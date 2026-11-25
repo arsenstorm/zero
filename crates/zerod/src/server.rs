@@ -309,7 +309,6 @@ pub type Peers = Arc<dyn Fn(Option<[u32; 8]>) -> bool + Send + Sync>;
 /// other process they're refused, so an agent can't approve itself or let itself write.
 pub(crate) const APP_ONLY: &[&str] = &[
     "choose",
-    "askAbout",
     "setParent",
     "setCwd",
     "answerAsk",
@@ -666,8 +665,8 @@ async fn handle(zerod: &Zerod, request: Request) -> Result<Value, String> {
         "desktopCall" | "desktopStop" => desktop::handle(zerod, request).await,
         "signIns" | "saveSignIn" | "codexSignIn" | "claudeSignIn" | "deleteSignIn" | "defaultSignIn" | "readUsage" | "accountActivity"
         | "claudeModels" => signins::handle(zerod, request).await,
-        "agentAsk" | "create" | "asks" | "choose" | "answerAsk" | "reply" | "askAbout" | "takeBack" | "withdraw" | "dismiss"
-        | "cancelRun" | "deliver" | "message" | "close" | "switchModel" => inbox::handle(zerod, request).await,
+        "agentAsk" | "create" | "asks" | "choose" | "answerAsk" | "reply" | "takeBack" | "withdraw" | "dismiss" | "cancelRun"
+        | "deliver" | "message" | "close" | "switchModel" => inbox::handle(zerod, request).await,
         "gitAccount" | "gitCheck" | "gitTokenStatus" => git(zerod, request).await,
         "mcpSignIn" => mcp_sign_in(zerod, request).await,
         "mcpServers" | "saveMcpServer" | "deleteMcpServer" | "reloadMcpServer" | "workspaces" | "saveWorkspace" | "deleteWorkspace"

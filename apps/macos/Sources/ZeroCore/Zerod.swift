@@ -1993,8 +1993,6 @@ public final class ZerodLink: @unchecked Sendable {
         _ = try await call("answerAsk", ["ask": ask, "option": option, "text": text])
     }
     public func reply(_ ask: String, text: String) async throws { _ = try await call("reply", ["ask": ask, "text": text]) }
-    /// A question about an open ask, to the task that asked it: the ask stays open, the answer comes back onto it.
-    public func askAbout(_ ask: String, text: String) async throws { _ = try await call("askAbout", ["ask": ask, "text": text]) }
     public func takeBack(_ ask: String) async throws -> Bool { try await call("takeBack", ["ask": ask]) as? Bool ?? false }
     public func withdraw(_ ask: String, reason: String?) async throws { _ = try await call("withdraw", ["ask": ask, "text": reason]) }
     public func dismiss(_ ask: String) async throws { _ = try await call("dismiss", ["ask": ask]) }

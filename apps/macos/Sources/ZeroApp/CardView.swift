@@ -46,8 +46,6 @@ struct CardView: View {
     @State private var callShown = false
     /// The ask's context, unfolded.
     @State private var contextShown = false
-    /// The "Ask about this" box, open.
-    @State private var aboutOpen = false
     @State private var scriptExpanded = false
     /// False until the entrance has played; cards already seen start true.
     @State private var entered = false
@@ -277,47 +275,27 @@ struct CardView: View {
             .fixedSize(horizontal: false, vertical: true)
     }
 
-    /// What the user asked about this ask from its card, each with the agent's answer; the newest unanswered one waits.
+    /// The agent's latest answer to the user's words about this ask (typed in the conversation while it was open):
+    /// what they asked, the answer's first lines, and a link to all of it there. Bounded, so a long answer doesn't make the
+    /// card taller than its dock.
     @ViewBuilder private var discussion: some View {
-        let replies = ask.replies ?? []
-        let waiting = controller.asking[ask.id].flatMap { asked in replies.contains { $0.question == asked } ? nil : asked }
-        if !replies.isEmpty || waiting != nil {
-            VStack(alignment: .leading, spacing: 10) {
-                ForEach(Array(replies.enumerated()), id: \.offset) { _, reply in
-                    VStack(alignment: .leading, spacing: 4) {
-                        if let question = reply.question { Text(question).font(.system(size: 13, weight: .medium)).textSelection(.enabled) }
-                        MarkdownText(reply.text, cwd: ask.agent.cwd ?? ask.cwd, size: 13).environment(\.linkTask, task)
+        if let reply = ask.replies?.last {
+            VStack(alignment: .leading, spacing: 4) {
+                if let question = reply.question { Text(question).font(.system(size: 13, weight: .medium)).lineLimit(1) }
+                Text(linked(reply.text)).font(.system(size: 13)).foregroundStyle(.secondary).tint(Theme.link).lineLimit(3)
+                if let task {
+                    Button {
+                        var link = URLComponents(string: TaskLinks.link(task))
+                        link?.fragment = reply.item
+                        if let url = link?.url { NSApp.sendAction(#selector(AppDelegate.openZeroURL(_:)), to: nil, from: url) }
+                    } label: {
+                        Text("Read the answer").font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary)
                     }
-                }
-                if let waiting {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(waiting).font(.system(size: 13, weight: .medium))
-                        Text("Waiting for the answer…").font(.system(size: 12)).foregroundStyle(.secondary)
-                    }
+                    .buttonStyle(.plain).pointerStyle(.link)
                 }
             }
             .padding(12).frame(maxWidth: .infinity, alignment: .leading)
             .background(Theme.code, in: RoundedRectangle(cornerRadius: 10))
-        }
-    }
-
-    /// A question about the ask, for its task: the ask stays open.
-    @ViewBuilder private var askAbout: some View {
-        if task != nil, ask.kind != .note {
-            let key = InboxController.aboutPrefix + ask.id
-            if aboutOpen {
-                ReplyBox(
-                    placeholder: "Ask \(controller.store.displayName(of: ask.agent.name)) about this…",
-                    text: Binding(get: { controller.drafts[key, default: ""] }, set: { controller.drafts[key] = $0 }),
-                    key: key, focus: focus,
-                    onSend: {
-                        controller.send(key); aboutOpen = false
-                    }, autofocus: true
-                )
-                .background(done ? Theme.doneRow : Theme.choice).clipShape(RoundedRectangle(cornerRadius: 10))
-            } else {
-                foldButton("Ask about this", $aboutOpen)
-            }
         }
     }
 
@@ -463,7 +441,6 @@ struct CardView: View {
         case .waiting:
             // Only a free-text question has its own reply box; option cards answer through their options.
             if ask.options.isEmpty { replyBox(placeholder: "Reply to \(controller.store.displayName(of: ask.agent.name))…") }
-            askAbout
         case .pending:
             EmptyView()
         case .answered where ask.lost:
@@ -509,7 +486,8 @@ struct CardView: View {
         let cap: Color =
             chosen ? (failed ? Theme.redCap : settled ? Theme.greenCap : Theme.orangeCap) : done ? Theme.doneCap : Theme.choiceCap
         // Answered from the box: its state where the box's send button was, at its foot, not centred on the row.
-        return HStack(alignment: boxLike ? .bottom : .center, spacing: 10) {
+        // With lines under it, its key sits by its label, not in the middle of the lines.
+        return HStack(alignment: boxLike ? .bottom : notes.isEmpty ? .center : .firstTextBaseline, spacing: 10) {
             if let key {
                 Text(key).font(.system(size: 10, weight: .bold)).frame(width: 18, height: 18)
                     .foregroundStyle(chosen ? .white : .primary)

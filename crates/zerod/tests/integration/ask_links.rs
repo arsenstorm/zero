@@ -217,6 +217,7 @@ async fn words_written_to_a_task_while_one_ask_is_open_are_about_it_and_so_is_th
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
     assert_eq!(replies.iter().map(|r| r.text.as_str()).collect::<Vec<_>>(), ["Yes, with staging."]);
+    assert_eq!(replies[0].question.as_deref(), Some("is bench 5 shared?"), "the card shows what it answers");
     assert!(!inbox.ask(&ask.id).unwrap().state.is_final(), "still the user's to answer");
 
     let other = inbox.create(question(&id, "Merge it?"), false);
@@ -229,39 +230,6 @@ async fn words_written_to_a_task_while_one_ask_is_open_are_about_it_and_so_is_th
     tokio::time::sleep(Duration::from_millis(100)).await;
     assert_eq!(inbox.ask(&ask.id).unwrap().replies.len(), 1);
     assert!(inbox.ask(&other.id).unwrap().replies.is_empty());
-}
-
-#[tokio::test]
-async fn a_question_asked_from_the_card_goes_to_its_task_and_its_answer_stays_on_the_card() {
-    // From the card itself, with two asks open: the words are about that card's ask, which stays open, and the agent's
-    // answer is kept with it, the user's question with it.
-    let w = world("links-card");
-    let (id, seen, inbox) = asking(&w).await;
-    let ask = inbox.create(question(&id, "Which bench?"), false);
-    let other = inbox.create(question(&id, "Merge it?"), false);
-    let (task, text) = inbox.ask_about(&ask.id, "is bench 5 shared?").unwrap();
-    assert_eq!(task, id);
-    assert!(text.starts_with("is bench 5 shared?") && text.contains(&ask.id) && text.contains("stays open"), "{text}");
-    w.daemon.send(&task, zerod::session::Message::text(&text), Default::default()).await.unwrap();
-    seen.said("user", 2).await;
-    seen.say(json!({"type": "assistant", "message": {"id": "m2", "content": [{"type": "text", "text": "Yes, with staging."}]}}));
-    seen.say(json!({"type": "result", "subtype": "success", "is_error": false, "result": "Yes, with staging."}));
-    let mut replies = vec![];
-    for _ in 0..300 {
-        replies = inbox.ask(&ask.id).unwrap().replies;
-        if !replies.is_empty() {
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(10)).await;
-    }
-    assert_eq!(replies.len(), 1);
-    assert_eq!((replies[0].question.as_deref(), replies[0].text.as_str()), (Some("is bench 5 shared?"), "Yes, with staging."));
-    assert!(!inbox.ask(&ask.id).unwrap().state.is_final(), "still the user's to answer");
-    assert!(inbox.ask(&other.id).unwrap().replies.is_empty(), "not the other card's");
-    // Only an open ask of a task Zero runs.
-    inbox.choose(&other.id, 0);
-    tokio::time::sleep(Duration::from_millis(100)).await;
-    assert!(inbox.ask_about(&other.id, "why?").is_err(), "answered already");
 }
 
 #[tokio::test]
