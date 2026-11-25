@@ -486,14 +486,15 @@ struct CardView: View {
         let cap: Color =
             chosen ? (failed ? Theme.redCap : settled ? Theme.greenCap : Theme.orangeCap) : done ? Theme.doneCap : Theme.choiceCap
         // Answered from the box: its state where the box's send button was, at its foot, not centred on the row.
-        // With lines under it, its key sits by its label, not in the middle of the lines.
-        return HStack(alignment: boxLike ? .bottom : notes.isEmpty ? .center : .firstTextBaseline, spacing: 10) {
+        // Its key and its state by its label's first line, centred on that line's capitals: not in the middle of lines
+        // under it or of a label that wraps, nor on the key's own small digit.
+        let firstLine = { (d: ViewDimensions) in d[VerticalAlignment.center] + NSFont.systemFont(ofSize: 13).capHeight / 2 }
+        return HStack(alignment: boxLike ? .bottom : .firstTextBaseline, spacing: 10) {
             if let key {
                 Text(key).font(.system(size: 10, weight: .bold)).frame(width: 18, height: 18)
                     .foregroundStyle(chosen ? .white : .primary)
                     .background(cap).clipShape(RoundedRectangle(cornerRadius: 5))
-                    // By its label's first line: centred on that line's capitals, not on the key's own small digit.
-                    .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + NSFont.systemFont(ofSize: 13).capHeight / 2 }
+                    .alignmentGuide(.firstTextBaseline, computeValue: firstLine)
             }
             // An answer with images pasted into the box: their tiles over its words, as the box had them.
             let (words, images) = PastedImages.split(text, folder: Attachments.folder.path)
@@ -529,6 +530,7 @@ struct CardView: View {
                     }
                 }
                 .frame(width: boxLike ? 15 : nil, height: boxLike ? 15 : nil)
+                .alignmentGuide(.firstTextBaseline, computeValue: firstLine)
             }
         }
         .padding(.horizontal, 10).padding(.vertical, 8)

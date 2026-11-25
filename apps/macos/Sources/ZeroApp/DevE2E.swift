@@ -258,6 +258,7 @@
                 "key \(window.isKeyWindow) (DevWindow), active \(NSApp.isActive)", how: "seam")
             check("Zero Browser is bundled in Zero Dev", ChromiumEngine.available, ChromiumEngine.app.path, how: "call")
 
+            await optionKeys()
             await links(window)
             await chromiumBasics()
             await questions()
@@ -2116,6 +2117,106 @@
         /// A step still running shows its spinner, folded under its turn's heading and open: never SwiftUI's red mark
         /// for a view it can't draw (the spinner is an AppKit view). The turn's block alone, drawn as the window draws
         /// it; the window with the step in it too, as images to look at (its badges are red, so not counted).
+        /// An option's key, and a chosen one's state, centred on its label's first line in every layout an option row
+        /// comes in: alone, with lines under it, wrapping, docked, chosen. Drawn as the cards are, measured to the pixel.
+        func optionKeys() async {
+            let agent = AgentIdentity(name: "e2e", host: "mac")
+            func choice(_ title: String, _ options: [String], leads: [String]? = nil, why: String? = nil) -> Ask {
+                var ask = Ask(kind: .choice, title: title, options: options, agent: agent)
+                ask.consequences = leads; ask.why = why
+                return ask
+            }
+            let long = "Hold the release until the migration has run on every shard of the cluster, then ship"
+            var chosen = choice("Ship it?", ["Hold the release", "Ship it now"], leads: ["Nothing changes today", ""])
+            (chosen.state, chosen.choice, chosen.answer) = (.answered, 0, "Hold the release")
+            let cases: [(String, Ask, Bool)] = [
+                (
+                    "notes",
+                    choice(
+                        "Which way?", ["Hover is enough", "Add a word", "Something else…"],
+                        leads: ["The row stays as it is", "A red word beside the icon", ""], why: "It says it already"), false
+                ),
+                ("plain", choice("Which way?", ["Hover is enough", "Add a word"]), false),
+                ("wrapping", choice("Which way?", [long, "Ship now"]), false),
+                ("wrapping notes", choice("Which way?", [long, "Ship now"], leads: ["Users wait a day", "Users get it today"]), false),
+                ("docked", choice("Which way?", ["Hover is enough", "Add a word"], leads: ["The row stays as it is", ""]), true),
+                ("chosen", chosen, false),
+            ]
+            struct Host: View {
+                let ask: Ask, inbox: InboxController, docked: Bool
+                @FocusState var focus: String?
+                var body: some View {
+                    CardView(ask: ask, controller: inbox, focus: $focus).environment(\.askDocked, docked)
+                        .frame(width: 420).background(Theme.card)
+                }
+            }
+            for (name, ask, docked) in cases {
+                let host = NSHostingView(rootView: Host(ask: ask, inbox: app.inbox, docked: docked))
+                host.frame = NSRect(origin: .zero, size: host.fittingSize)
+                let holder = NSWindow(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: false)
+                holder.contentView = host
+                holder.setFrameOrigin(DevWindow.away)
+                host.layoutSubtreeIfNeeded()
+                await pause(0.4)
+                guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { continue }
+                host.cacheDisplay(in: host.bounds, to: rep)
+                holder.isReleasedWhenClosed = false
+                holder.close()
+                let file = out.appendingPathComponent("option-keys-\(name.replacingOccurrences(of: " ", with: "-")).png")
+                try? rep.representation(using: .png, properties: [:])?.write(to: file)
+                let rows = Self.keyRows(rep, chosen: ask.state == .answered)
+                let off = rows.map { $0.key - $0.letter }
+                let worst = off.map(abs).max() ?? .infinity
+                check(
+                    "Options (\(name)): each key centred on its label's first line", rows.count >= 2 && worst <= 1,
+                    "\(rows.count) rows; key minus capital centre, px: \(off.map { String(format: "%.1f", $0) }); \(file.lastPathComponent)",
+                    how: "render")
+                if let mark = rows.first?.mark {
+                    check(
+                        "Options (\(name)): the chosen one's tick centred on its first line", abs(mark - rows[0].letter) <= 1,
+                        "tick minus capital centre \(String(format: "%.1f", mark - rows[0].letter)) px", how: "render")
+                }
+            }
+        }
+
+        /// Each option row of a card drawn at `rep`: the centre of its key box, of its label's first capital, and of the
+        /// state icon at its end when chosen, in pixels down from its top. Keys sit 24 pt in (card 14, row 10), labels 52.
+        static func keyRows(_ rep: NSBitmapImageRep, chosen: Bool) -> [(key: Double, letter: Double, mark: Double?)] {
+            let scale = Double(rep.pixelsWide) / 420
+            func lum(_ x: Int, _ y: Int) -> Double {
+                guard let c = rep.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { return 255 }
+                return Double(c.redComponent + c.greenComponent + c.blueComponent) / 3 * 255
+            }
+            let px = { (pt: Double) in Int(pt * scale) }
+            // Key boxes: runs of rows where the key's column differs from the row's surface just left of it.
+            var keys: [(Int, Int)] = []
+            var start: Int?
+            for y in 0..<rep.pixelsHigh {
+                let inKey = abs(lum(px(27), y) - lum(px(20), y)) > 3
+                if inKey, start == nil { start = y }
+                if !inKey, let s = start { if y - s >= px(14) { keys.append((s, y - 1)) }; start = nil }
+            }
+            return keys.map { top, bottom in
+                let surface = lum(px(48), (top + bottom) / 2)
+                // Its label's first letter (a capital): the ink in its first few points, from just above the key down.
+                var ink: [Int] = []
+                for y in max(0, top - px(6))...min(rep.pixelsHigh - 1, bottom + px(6)) {
+                    if (px(52)..<px(59)).contains(where: { abs(lum($0, y) - surface) > 40 }) { ink.append(y) }
+                }
+                // Its first run: the first line's capital, not a second line below it.
+                var run: [Int] = []
+                for y in ink where run.isEmpty || y - run.last! <= 1 { run.append(y) }
+                let letter = run.isEmpty ? -1 : Double(run.first! + run.last!) / 2
+                var mark: Double?
+                if chosen {
+                    let xs = (px(380)..<px(404))
+                    let marked = (top - px(6)...bottom + px(6)).filter { y in xs.contains { abs(lum($0, y) - surface) > 40 } }
+                    if let first = marked.first, let last = marked.last { mark = Double(first + last) / 2 }
+                }
+                return (Double(top + bottom) / 2, letter, mark)
+            }
+        }
+
         func runningStep(_ workspace: Workspace, _ window: NSWindow) async {
             let id = "e2e-running-step"
             let command = ConversationItem(
