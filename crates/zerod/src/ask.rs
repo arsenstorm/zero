@@ -130,6 +130,15 @@ pub struct Ask {
     /// For a question: what the user may want to know to answer it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub detail: Option<String>,
+    /// For a choice: what each option leads to, by its index ("" for none), from `--option "Label|what it leads to"`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub consequences: Vec<String>,
+    /// For a choice: why the first option is the one recommended, in a line.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub why: Option<String>,
+    /// For a question or choice: what more the user may want to read, folded under Details.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub context: Option<String>,
     /// For a run of a script file: the script, so the user reads what will run.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub script: Option<String>,
@@ -224,6 +233,9 @@ impl Ask {
             waits: None,
             delivery: None,
             detail: None,
+            consequences: vec![],
+            why: None,
+            context: None,
             script: None,
             same_as: None,
             request: None,

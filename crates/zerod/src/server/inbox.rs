@@ -126,6 +126,7 @@ fn ask_of(args: &Value, conversation: &Conversation, agent: AgentIdentity, ttl: 
             let mut ask = Ask::new(if options.is_empty() { AskKind::Question } else { AskKind::Choice }, &question, agent, ttl);
             ask.options = options;
             ask.detail = text("body");
+            (ask.why, ask.context) = (text("why"), text("context"));
             ask.command = text("code");
             ask.blocks = args["block"].as_bool().unwrap_or(false);
             ask.about = text("about").map(|anchor| crate::ask::About { anchor: Some(anchor), ..Default::default() });

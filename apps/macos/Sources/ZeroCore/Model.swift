@@ -73,6 +73,12 @@ public struct Ask: Codable, Identifiable, Equatable, Sendable {
     public enum Delivery: String, Codable, Sendable { case sending, delivered, failed }
     /// For a question: what the user may want to know to answer it, shown in smaller text under the question.
     public var detail: String?
+    /// For a choice: what each option leads to, by its index ("" for none).
+    public var consequences: [String]? = nil
+    /// For a choice: why the first option is the one recommended, in a line.
+    public var why: String? = nil
+    /// For a question or choice: what more the user may want to read, folded under Details.
+    public var context: String? = nil
     /// For a run of a script file (`sh path`, or the path itself): the script, so the user can read what will run.
     public var script: String?
     /// A run's kind (`zero run --allow PREFIX`): its command is this and one path after it; allowed for a task, the

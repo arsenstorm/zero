@@ -326,3 +326,35 @@ async fn an_asks_text_under_it_is_two_or_three_sentences_wherever_it_is_asked() 
     permission.body = "z".repeat(900);
     assert!(inbox.admit(&mut permission).is_ok());
 }
+
+#[tokio::test]
+async fn a_choice_says_what_each_option_leads_to_why_the_first_and_its_context_folded() {
+    // `--option "Label|consequence"`, wherever it's asked: the label alone is the option the user picks and the agent
+    // gets back; what it leads to is shown under it. The recommendation's why is a line; the context is longer, folded.
+    let w = world("links-consequences");
+    let (id, _seen, inbox) = asking(&w).await;
+    let mut ask = question(&id, "Which bench?");
+    ask.options = vec!["Bench 3|Free now; its data is a day old".into(), "Bench 5".into()];
+    ask.why = Some("It's free and the data is close enough".into());
+    ask.context = Some("c".repeat(1500));
+    inbox.admit(&mut ask).unwrap();
+    assert_eq!(ask.options, ["Bench 3", "Bench 5"]);
+    assert_eq!(ask.consequences, ["Free now; its data is a day old", ""]);
+    let made = inbox.create(ask.clone(), false);
+    let kept = inbox.ask(&made.id).unwrap();
+    assert_eq!(kept.consequences[0], "Free now; its data is a day old");
+    assert_eq!(kept.why.as_deref(), Some("It's free and the data is close enough"));
+    // Checked again (the CLI checks, then makes it): the same.
+    inbox.admit(&mut ask).unwrap();
+    assert_eq!(ask.consequences, ["Free now; its data is a day old", ""]);
+
+    let mut long = question(&id, "Which bench?");
+    long.options = vec![format!("Bench 3|{}", "x".repeat(141)), "Bench 5".into()];
+    assert!(inbox.admit(&mut long).unwrap_err().contains("140"));
+    let mut why = question(&id, "Which bench?");
+    why.why = Some("w".repeat(141));
+    assert!(inbox.admit(&mut why).unwrap_err().contains("--why"));
+    let mut context = question(&id, "Which bench?");
+    context.context = Some("c".repeat(1501));
+    assert!(inbox.admit(&mut context).unwrap_err().contains("--context"));
+}

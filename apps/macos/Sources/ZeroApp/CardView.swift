@@ -44,6 +44,8 @@ struct CardView: View {
     @State private var commandExpanded = false
     /// A call said in words (Ask.folded): shown on request.
     @State private var callShown = false
+    /// The ask's context, unfolded.
+    @State private var contextShown = false
     /// The "Ask about this" box, open.
     @State private var aboutOpen = false
     @State private var scriptExpanded = false
@@ -162,6 +164,14 @@ struct CardView: View {
             aboutLine
             // Why the agent wants it, or what it found, in its own words: six lines, the rest a click away.
             if let supporting, !supporting.isEmpty { supportingText(supporting) }
+            if let more = ask.context, !more.isEmpty {
+                if contextShown {
+                    MarkdownText(more, cwd: ask.agent.cwd ?? ask.cwd, size: 13).environment(\.linkTask, task)
+                        .padding(12).frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Theme.code, in: RoundedRectangle(cornerRadius: 10))
+                }
+                foldButton(contextShown ? "Hide details" : "Details", $contextShown)
+            }
             discussion
             if showsTerminal {
                 terminal
@@ -433,7 +443,9 @@ struct CardView: View {
         return Button {
             if retry { controller.store.deliverAnswer(ask.id) } else if !decided { controller.choose(index, on: ask.id) }
         } label: {
-            optionRow(shown, key: typed ? nil : "\(index + 1)", chosen: decided && ask.choice == index, decided: decided, boxLike: typed)
+            optionRow(
+                shown, key: typed ? nil : "\(index + 1)", chosen: decided && ask.choice == index, decided: decided, boxLike: typed,
+                notes: typed ? [] : notes(index))
         }.buttonStyle(.plain).allowsHitTesting(!decided || retry)
     }
 
@@ -479,7 +491,16 @@ struct CardView: View {
     /// options have (grey on its surface looked muddy).
     private var done: Bool { ask.doneCheck == true }
 
-    private func optionRow(_ text: String, key: String?, chosen: Bool, decided: Bool, boxLike: Bool = false) -> some View {
+    /// Under an option: what picking it leads to, and for the first, why the agent recommends it.
+    private func notes(_ index: Int) -> [String] {
+        let leads = ask.consequences.flatMap { $0.indices.contains(index) ? $0[index] : nil }
+        let why = index == 0 ? ask.why.map { "Recommended: " + $0 } : nil
+        return [leads, why].compactMap { $0 }.filter { !$0.isEmpty }
+    }
+
+    private func optionRow(
+        _ text: String, key: String?, chosen: Bool, decided: Bool, boxLike: Bool = false, notes: [String] = []
+    ) -> some View {
         // An answer Zero types into an agent that isn't waiting stays orange until it lands, and goes red if it can't.
         let failed = ask.delivery == .failed
         let settled = ask.state.isFinal && ask.delivery != .sending && !failed
@@ -506,6 +527,13 @@ struct CardView: View {
                     )
                     // The reply box's room at the end (its 56 pt, less the state icon and the gap before it).
                     .padding(.trailing, boxLike ? 56 - 15 - 10 : 0)
+                ForEach(notes, id: \.self) { note in
+                    Text(linked(note)).font(.system(size: 12)).foregroundStyle(
+                        done ? AnyShapeStyle(Theme.doneMuted) : AnyShapeStyle(.secondary)
+                    )
+                    .tint(Theme.link).fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, -4) // under its label, closer than the images above it
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if chosen {

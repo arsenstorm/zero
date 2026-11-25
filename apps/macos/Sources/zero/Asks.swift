@@ -112,6 +112,7 @@ func reason(_ ask: Ask) -> String? {
         kind: options.isEmpty ? .question : .choice, title: title, body: title == question ? "" : question, options: options,
         command: flag("code"), agent: agentIdentity(), ttl: ttl)
     ask.detail = flag("body")
+    (ask.why, ask.context) = (flag("why"), flag("context"))
     ask.about = about()
     // --block: it can't go on without the answer; Zero holds its other events until it's answered.
     ask.blocks = flag("block") != nil ? true : nil

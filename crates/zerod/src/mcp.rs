@@ -33,8 +33,10 @@ fn zero_tools() -> Vec<Value> {
         json!({"name": "zero_ask", "description": "Asks the user, in Zero's inbox: a question, or a choice with options. End your turn with [zero: asked <id>]; the answer comes to you as a message.",
                "inputSchema": {"type": "object", "required": ["question"], "properties": {
                    "question": string("The question, one line."),
-                   "options": {"type": "array", "items": {"type": "string"}, "description": "The choices, if it's one of a few."},
+                   "options": {"type": "array", "items": {"type": "string"}, "description": "The choices, if it's one of a few, the one you recommend first. \"Label|what it leads to\" says, in a line, what picking it does."},
                    "body": string("What the user needs to answer it: context, a recommendation."),
+                   "why": string("Why you recommend the first option, in a line."),
+                   "context": string("What more the user may want to read before deciding, folded under Details."),
                    "code": string("A command or snippet the question is about, shown as code."),
                    "about": string("The heading of yours it's about, as \"#bench-plan\" (GitHub's anchor); left out, your words just before it."),
                    "block": {"type": "boolean", "description": "You can't go on without the answer: Zero holds your other events until it's answered."}}}}),

@@ -100,6 +100,10 @@ struct State {
 
 /// The most an ask's text under it may be, in characters (the CLI says the same).
 const DETAIL: usize = 280;
+/// A line: what an option leads to, or why the first is recommended.
+const LINE: usize = 140;
+/// The context an ask folds under Details.
+const CONTEXT: usize = 1500;
 
 /// How long `zero done`'s token is good for.
 const DONE_WINDOW: Duration = Duration::from_secs(5 * 60);
@@ -211,7 +215,37 @@ impl Inbox {
                  recommend and why. Put anything longer in a file and give its path"
             ));
         }
+        if matches!(ask.kind, AskKind::Question | AskKind::Choice) {
+            Self::consequences(ask)?;
+        }
         self.about(ask)
+    }
+
+    /// A choice's options as the user picks them, what each leads to beside them (`--option "Label|what it leads to"`),
+    /// and its why and context in their bounds: a line each for the first two, a few paragraphs, folded, for the last.
+    fn consequences(ask: &mut Ask) -> Result<(), String> {
+        if ask.options.iter().any(|o| o.contains('|')) {
+            let (labels, consequences) = ask
+                .options
+                .iter()
+                .map(|o| match o.split_once('|') {
+                    Some((label, leads)) => (label.trim().to_string(), leads.trim().to_string()),
+                    None => (o.clone(), String::new()),
+                })
+                .unzip();
+            (ask.options, ask.consequences) = (labels, consequences);
+        }
+        let long = |text: &str, cap: usize| text.chars().count() > cap;
+        if ask.consequences.iter().any(|c| long(c, LINE)) {
+            return Err(format!("keep what each --option leads to to a line ({LINE} characters): put more in --context"));
+        }
+        if ask.why.as_deref().is_some_and(|w| long(w, LINE)) {
+            return Err(format!("keep --why to a line ({LINE} characters): put more in --context"));
+        }
+        if ask.context.as_deref().is_some_and(|c| long(c, CONTEXT)) {
+            return Err(format!("keep --context to {CONTEXT} characters: put anything longer in a file and give its path"));
+        }
+        Ok(())
     }
 
     /// What an ask from a zerod task is about (about.rs): the heading or item it names, else its agent's words just
