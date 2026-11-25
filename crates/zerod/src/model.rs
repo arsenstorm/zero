@@ -548,6 +548,15 @@ impl Usage {
 pub struct Failure {
     pub kind: FailureKind,
     pub message: String,
+    /// What Zero does next, as it decided once the turn ended: whether and when it tries again, else the user's step.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub again: Option<String>,
+}
+
+impl Failure {
+    pub fn of(message: &str) -> Failure {
+        Failure { kind: FailureKind::of(message), message: message.into(), again: None }
+    }
 }
 
 /// What went wrong, as far as what the user can do about it: wait for a reset, sign in with the CLI, check the

@@ -240,7 +240,7 @@ async fn a_lead_told_of_an_issue_that_leaves_its_row_alone_is_reminded_once() {
         "u3",
         ItemKind::User { text: zerod::model::from_line(&worker, "Worker ENG-7 failed: API Error: 500"), images: vec![], sent: None },
     ));
-    session.change(Change::Failed { failure: Some(Failure { kind: FailureKind::Other, message: "Something odd".into() }) });
+    session.change(Change::Failed { failure: Some(Failure { kind: FailureKind::Other, message: "Something odd".into(), again: None }) });
     session.change(Change::Status { status: Status::Idle, turn: None, error: Some("Something odd".into()) });
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert_eq!(reminded(&sent), 1);

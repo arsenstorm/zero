@@ -94,7 +94,7 @@ fn the_apps_attention_is_zerods() {
     cases.push(("stuck", stuck));
     let mut failed = base();
     failed.error = Some("Not logged in".into());
-    failed.failure = Some(Failure { kind: FailureKind::SignIn, message: "Not logged in".into() });
+    failed.failure = Some(Failure { kind: FailureKind::SignIn, message: "Not logged in".into(), again: None });
     cases.push(("failed", failed));
     let mut limited = base();
     limited.usage = Some(Usage {

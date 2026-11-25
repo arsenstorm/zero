@@ -241,7 +241,19 @@ pub fn board_in(
                 now: its.now,
                 needs: its.needs,
                 trouble: (own == State::Trouble)
-                    .then(|| lead.stalled.clone().or_else(|| lead.failure.as_ref().map(|f| f.message.clone())))
+                    .then(|| {
+                        lead.stalled
+                            .clone()
+                            .or_else(|| {
+                                lead.failure.as_ref().map(|f| f.again.as_ref().map_or(f.message.clone(), |a| format!("{} {a}", f.message)))
+                            })
+                            .or_else(|| {
+                                lead.usage
+                                    .as_ref()
+                                    .filter(|u| u.limited)
+                                    .map(|_| "Its usage limit is reached on every account. Zero carries it on once it resets.".to_string())
+                            })
+                    })
                     .flatten(),
                 asks: its.asks,
                 workers: team.len() - 1,

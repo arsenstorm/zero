@@ -389,7 +389,7 @@ impl Zerod {
         // Saved for later: in Later until it's resumed from there.
         rows.retain(|r| !daemon.is_saved(&r.session));
         for row in rows.iter_mut() {
-            row.wakes = daemon.next_wake(&row.session);
+            row.wakes = daemon.wakes(&row.session);
             row.paused_held = daemon.held_while_paused(&row.session);
             for member in row.team.iter_mut() {
                 member.paused_held = daemon.held_while_paused(&member.session)

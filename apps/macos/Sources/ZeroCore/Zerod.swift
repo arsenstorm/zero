@@ -386,6 +386,9 @@ public struct BoardRow: Decodable, Equatable, Sendable, Identifiable {
             if let ask = asks.first { return "A worker's ask: \(ask.title)" }
         case .handed:
             if let row = rows("over", "over to you") ?? needs { return row }
+        // What failed or looks stuck, and what Zero does next.
+        case .trouble:
+            if let trouble { return trouble }
         default: break
         }
         return ownState.title
@@ -610,6 +613,8 @@ public enum FailureKind: String, Decodable, Sendable { case limit, signIn, netwo
 public struct Failure: Decodable, Equatable, Sendable {
     public var kind: FailureKind
     public var message: String
+    /// What Zero does next: whether and when it tries again, else the user's step.
+    public var again: String?
 }
 
 /// What a session needs from the user, most urgent first: the bar's dot (zerod's `Conversation::attention`).
@@ -671,6 +676,20 @@ public struct Conversation: Decodable, Equatable, Sendable, Identifiable {
     }
 
     public func item(_ id: String) -> ConversationItem? { items.first { $0.id == id } }
+
+    /// The user's own last message, when its turn failed or a limit stopped it and nothing answered it since: where Zero
+    /// says so. Zero's own lines after it (a carry-on, an event) are passed over.
+    public var unanswered: String? {
+        guard attention == .failed || attention == .limited else { return nil }
+        for item in items.reversed() {
+            switch item.kind {
+            case .agent(_, true): return nil
+            case let .user(text, _) where ConversationItem.from(text) == nil: return item.id
+            default: continue
+            }
+        }
+        return nil
+    }
 
     /// What zerod's `Conversation::attention` says, step for step.
     public var attention: Attention {

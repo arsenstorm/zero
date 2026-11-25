@@ -295,8 +295,30 @@ struct ConversationView: View {
     private func row(_ block: TimelineBlock, turns: [String: String], newest: String? = nil, dimmed: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: Self.gap) {
             slot(block, turns: turns, newest: newest).opacity(dimmed ? 0.3 : 1)
+            // The user's last message, its turn failed: said where they sent it, with what Zero does next.
+            if block.id == conversation.unanswered { failedMark }
             if let item = rewinding, item.id == block.id { rewindBar(item) }
         }
+    }
+
+    private var failedMark: some View {
+        // At a limit: when it resets, Zero carries it on a minute later (zerod's after_reset).
+        let reset = (conversation.usage?.resetsAt).map { Date(timeIntervalSince1970: TimeInterval($0 + 60)) }
+        let limited = conversation.attention == .limited
+        let what = limited ? "the usage limit is reached" : conversation.failure?.message ?? "the turn failed"
+        let again =
+            limited
+            ? reset.map { "Zero carries it on once it resets, at \($0.formatted(date: .omitted, time: .shortened))." }
+            : conversation.failure?.again
+        return VStack(alignment: .trailing, spacing: 2) {
+            HStack(spacing: 5) {
+                NucleoIcon("circle-xmark", size: 12).foregroundStyle(.red)
+                Text("Not answered: \(what)").lineLimit(2).truncationMode(.tail)
+            }
+            if let again { Text(again).foregroundStyle(.secondary) }
+        }
+        .font(.system(size: 12)).multilineTextAlignment(.trailing).textSelection(.enabled)
+        .frame(maxWidth: .infinity, alignment: .trailing)
     }
 
     private func slot(_ block: TimelineBlock, turns: [String: String], newest: String?) -> some View {

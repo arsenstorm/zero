@@ -183,6 +183,13 @@ impl Daemon {
         self.schedules.lock().unwrap().iter().filter(|s| s.session == id).map(|s| s.at).min()
     }
 
+    /// When Zero next wakes the task: a schedule of its own, or, stopped at a limit, a minute after it resets.
+    pub fn wakes(&self, id: &str) -> Option<i64> {
+        let limited = self.session(id).is_ok_and(|s| s.attention() == Attention::Limited);
+        let reset = limited.then(|| self.resets.lock().unwrap().get(id).map(|at| at + 60)).flatten();
+        self.next_wake(id).into_iter().chain(reset).min()
+    }
+
     fn keep_schedules(&self) {
         crate::schedules::keep(&self.home, &self.schedules.lock().unwrap())
     }

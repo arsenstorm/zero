@@ -108,23 +108,47 @@ impl Daemon {
     }
 
     /// A turn its CLI ended on a server or network error, past its own retries: carried on, three turns in a row at
-    /// most (then it's the user's to see). A turn that ends otherwise starts the count again.
-    fn carry_on_after_error(&self, conversation: &Conversation) {
+    /// most (then it's the user's to see). A turn that ends otherwise starts the count again. Some(n): carried on the
+    /// nth time; Some(0): not again.
+    fn carry_on_after_error(&self, conversation: &Conversation) -> Option<u32> {
         if self.restarting.load(Ordering::Relaxed) {
-            return;
+            return None;
         }
         let mut carried = self.carried_on.lock().unwrap();
         if conversation.failure.as_ref().is_none_or(|f| f.kind != crate::model::FailureKind::Network) {
             carried.remove(&conversation.id);
-            return;
+            return None;
         }
         let times = carried.entry(conversation.id.clone()).or_insert(0);
-        if *times >= 3 {
-            return;
+        if *times >= CARRIES_AFTER_ERROR {
+            return Some(0);
         }
         *times += 1;
+        let times = *times;
         drop(carried);
         self.tell(&conversation.id, crate::model::from_line("zero", CARRY_ON_AFTER_ERROR));
+        Some(times)
+    }
+
+    /// A failed turn says what Zero does next, where the user sent it and on its row: tries again (how often), carries
+    /// on as another account, or leaves it to them, with their step.
+    fn say_again(&self, session: &crate::session::Session, conversation: &Conversation, carried: Option<u32>, switched: bool) {
+        use crate::model::FailureKind;
+        let Some(failure) = conversation.failure.as_ref().filter(|f| f.kind != FailureKind::Limit) else { return };
+        let again = match (carried, switched, failure.kind) {
+            (Some(0), ..) => {
+                format!("Zero tried again {CARRIES_AFTER_ERROR} times. Send a message to try again.")
+            }
+            (Some(n), ..) => format!("Zero tries again now ({n} of {CARRIES_AFTER_ERROR})."),
+            (_, true, _) => "Zero carries it on as another account now.".into(),
+            (_, _, FailureKind::SignIn) => {
+                "Sign in to its account again in Zero's Settings, then send a message. Zero holds its events until then.".into()
+            }
+            _ => "Zero doesn't try again by itself. Send a message to try again.".into(),
+        };
+        if failure.again.as_deref() != Some(again.as_str()) {
+            session.change(Change::Failed { failure: Some(crate::model::Failure { again: Some(again), ..failure.clone() }) });
+        }
     }
 
     /// Tasks stopped at a limit while no other account was free: carried on as one that's free now (a read of the
@@ -241,12 +265,13 @@ impl Daemon {
         }
         // Before its lead hears of it: a lead on the same account holds the report rather than failing on it.
         self.sign_in_heard(&conversation, came_to_an_end && conversation.failure.is_none());
+        let mut carried = None;
         if came_to_an_end {
             self.carry_read(&conversation);
             self.check_ending(&conversation);
             self.check_waiting(&conversation);
             self.check_issue_row(&conversation);
-            self.carry_on_after_error(&conversation);
+            carried = self.carry_on_after_error(&conversation);
             if let Some(ended) = self.ended.get() {
                 ended(&conversation)
             }
@@ -323,6 +348,9 @@ impl Daemon {
             Attention::Offline => self.switching.lock().unwrap().remove(id),
             _ => false,
         };
+        if came_to_an_end {
+            self.say_again(&session, &conversation, carried, switched);
+        }
         let reported_answer = switched && answered.is_some();
         let now = if reported_answer { Attention::Done } else { now };
         // A turn that only says it waits (on CI, on a verifier) is no news for its lead; a blocked one is.

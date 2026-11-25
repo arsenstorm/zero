@@ -238,6 +238,8 @@ pub const CARRY_ON_WAITING: &str = "Zero restarted while you were waiting on the
 pub const CARRY_ON_BACKGROUND: &str = "Zero restarted between your turns, which stopped what you had running in the background. Please start again what you still need, and carry on.";
 /// Every carry-on: Zero's words, never the user's.
 /// A turn its CLI gave up on, at a server or network error, past its own retries.
+/// How many turns in a row a server error is carried on, before it's the user's.
+pub const CARRIES_AFTER_ERROR: u32 = 3;
 pub const CARRY_ON_AFTER_ERROR: &str = "Your last turn ended on a server error from your provider. Please carry on where you left off.";
 pub const CARRIES: [&str; 3] = [CARRY_ON, CARRY_ON_WAITING, CARRY_ON_BACKGROUND];
 /// What a working session is told when the user pauses it, steering its turn to an end it can be picked up from.

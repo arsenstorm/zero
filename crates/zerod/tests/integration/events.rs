@@ -158,6 +158,11 @@ async fn a_session_stopped_by_a_limit_goes_on_once_it_resets() {
     let resets = now() + 30 * 60;
     seen.say(json!({"type": "rate_limit_event", "rate_limit_info": {"status": "rejected", "resetsAt": resets, "unifiedWindows": {}}}));
     until(&w.daemon, &id, |c| c.attention() == Attention::Limited).await;
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    // Its row says so, and when Zero carries it on: a minute after the reset.
+    assert_eq!(w.daemon.wakes(&id), Some(resets + 60));
+    let row = zerod::board::board(&[w.daemon.session(&id).unwrap().summary()], &[]).remove(0);
+    assert!(row.trouble.as_deref().is_some_and(|t| t.contains("usage limit") && t.contains("resets")), "{:?}", row.trouble);
     tokio::time::sleep(Duration::from_secs(29 * 60)).await;
     assert!(told(&seen).is_empty(), "not before the reset");
     tokio::time::sleep(Duration::from_secs(3 * 60)).await;

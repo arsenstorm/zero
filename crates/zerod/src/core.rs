@@ -4,7 +4,7 @@
 use serde_json::Value;
 
 use crate::adapter::{Adapter, Answers, Effects};
-use crate::model::{Change, Conversation, Failure, FailureKind, ItemKind, Status};
+use crate::model::{Change, Conversation, Failure, ItemKind, Status};
 
 pub struct Core {
     conversation: Conversation,
@@ -220,8 +220,10 @@ impl Core {
             self.stamp(change);
             self.conversation.apply(change.clone());
         }
-        let failure = self.conversation.error.as_ref().map(|message| Failure { kind: FailureKind::of(message), message: message.clone() });
-        if failure != self.conversation.failure {
+        let failure = self.conversation.error.as_deref().map(Failure::of);
+        // What Zero does next is the daemon's, set once the turn ended: kept while the failure is the same.
+        let same = |f: Option<&Failure>| f.map(|f| (f.kind, f.message.clone()));
+        if same(failure.as_ref()) != same(self.conversation.failure.as_ref()) {
             let change = Change::Failed { failure };
             self.conversation.apply(change.clone());
             changes.push(change);

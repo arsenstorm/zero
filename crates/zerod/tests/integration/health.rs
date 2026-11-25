@@ -101,7 +101,7 @@ fn attention_puts_what_needs_arsen_first() {
         status: zerod::model::ItemStatus::Done,
     });
     assert_eq!(conversation.attention(), Attention::Done, "it said so: an answer is waiting to be read");
-    conversation.failure = Some(zerod::model::Failure { kind: FailureKind::SignIn, message: "Not logged in".into() });
+    conversation.failure = Some(zerod::model::Failure { kind: FailureKind::SignIn, message: "Not logged in".into(), again: None });
     assert_eq!(conversation.attention(), Attention::Failed);
     conversation.questions.push(zerod::model::Question { id: "q".into(), item: None, fields: vec![] });
     assert_eq!(conversation.attention(), Attention::NeedsYou, "a question beats everything");
@@ -178,9 +178,7 @@ async fn fails(session: &Session, n: usize, error: &str) {
     session.change(zerod::model::Change::Status { status: Status::Working, turn: Some(format!("t{n}")), error: None });
     session.change(zerod::model::Change::Failed { failure: None });
     tokio::time::sleep(Duration::from_millis(100)).await;
-    session.change(zerod::model::Change::Failed {
-        failure: Some(zerod::model::Failure { kind: FailureKind::of(error), message: error.into() }),
-    });
+    session.change(zerod::model::Change::Failed { failure: Some(zerod::model::Failure::of(error)) });
     session.change(zerod::model::Change::Status { status: Status::Idle, turn: None, error: Some(error.into()) });
     tokio::time::sleep(Duration::from_millis(300)).await;
 }
@@ -257,4 +255,31 @@ async fn signed_out_holds_zeros_words_for_every_task_on_that_account_until_a_tur
     session.change(zerod::model::Change::Status { status: Status::Idle, turn: None, error: None });
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert!(sent.lock().unwrap().contains("A schedule came due"));
+}
+
+#[tokio::test]
+async fn a_failed_turn_says_whether_and_when_zero_tries_again_on_its_row() {
+    // Where the user sent it and on the task's row: what failed and what Zero does next, from what Zero does, not
+    // guessed. A server error it carries on three times; then it's the user's.
+    let error = "API Error: Server error mid-response. The response above may be incomplete.";
+    let (daemon, id, _sent) = failed_task("health-again", error).await;
+    let again = |daemon: &zerod::daemon::Daemon, id: &str| daemon.session(id).unwrap().summary().failure.and_then(|f| f.again);
+    assert_eq!(again(&daemon, &id).as_deref(), Some("Zero tries again now (1 of 3)."));
+    let session = daemon.session(&id).unwrap();
+    for n in 2..5 {
+        fails(&session, n, error).await
+    }
+    assert_eq!(again(&daemon, &id).as_deref(), Some("Zero tried again 3 times. Send a message to try again."));
+    let row = zerod::board::board(&[session.summary()], &[]).remove(0);
+    assert_eq!(row.trouble.as_deref(), Some(format!("{error} Zero tried again 3 times. Send a message to try again.").as_str()));
+
+    // Signed out with no other account: Zero holds its events until the user signs in again and writes.
+    let expired = "Failed to authenticate: OAuth session expired and could not be refreshed";
+    let (daemon, id, _sent) = failed_task("health-again-signed-out", expired).await;
+    let said = again(&daemon, &id).unwrap();
+    assert!(said.contains("Sign in") && said.contains("send a message"), "{said}");
+
+    // Anything else: Zero doesn't try again by itself, and says so.
+    let (daemon, id, _sent) = failed_task("health-again-other", "Something odd happened").await;
+    assert_eq!(again(&daemon, &id).as_deref(), Some("Zero doesn't try again by itself. Send a message to try again."));
 }
