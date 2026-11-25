@@ -279,8 +279,7 @@ struct ApprovalCard: View {
                             choose(choice)
                         } label: {
                             HStack(spacing: 10) {
-                                Text("\(index + 1)").font(.system(size: 10, weight: .bold)).frame(width: 18, height: 18)
-                                    .background(Theme.choiceCap).clipShape(RoundedRectangle(cornerRadius: 5))
+                                OptionKey(number: "\(index + 1)")
                                 Text(choice.label).font(.system(size: 13))
                                 Spacer()
                             }

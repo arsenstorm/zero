@@ -2205,7 +2205,7 @@
         }
 
         /// Each option row of a card drawn at `rep`: the centre of its key box, of its label's first capital, and of the
-        /// state icon at its end when chosen, in pixels down from its top. Keys sit 24 pt in (card 14, row 10), labels 52.
+        /// state icon at its end when chosen, in pixels down from its top. Keys sit 24 pt in (card 14, row 10), labels 54.
         static func keyRows(_ rep: NSBitmapImageRep, chosen: Bool) -> [(
             key: Double, letter: Double, mark: Double?, digit: (top: Int, bottom: Int), cap: (top: Int, bottom: Int)
         )] {
@@ -2224,11 +2224,11 @@
                 if !inKey, let s = start { if y - s >= px(14) { keys.append((s, y - 1)) }; start = nil }
             }
             return keys.map { top, bottom in
-                let surface = lum(px(48), (top + bottom) / 2)
+                let surface = lum(px(50), (top + bottom) / 2)
                 // Its label's first letter (a capital): the ink in its first few points, from just above the key down.
                 var ink: [Int] = []
                 for y in max(0, top - px(6))...min(rep.pixelsHigh - 1, bottom + px(6)) {
-                    if (px(52)..<px(59)).contains(where: { abs(lum($0, y) - surface) > 40 }) { ink.append(y) }
+                    if (px(54)..<px(61)).contains(where: { abs(lum($0, y) - surface) > 40 }) { ink.append(y) }
                 }
                 // Its first run: the first line's capital, not a second line below it.
                 var run: [Int] = []
@@ -2242,7 +2242,7 @@
                 }
                 // The digit: ink inside the key, well off its fill.
                 let fill = lum(px(27), (top + bottom) / 2)
-                let digit = (top...bottom).filter { y in (px(28)..<px(38)).contains { abs(lum($0, y) - fill) > 60 } }
+                let digit = (top...bottom).filter { y in (px(28)..<px(40)).contains { abs(lum($0, y) - fill) > 60 } }
                 return (
                     Double(top + bottom) / 2, letter, mark, (digit.first ?? -9, digit.last ?? -9), (run.first ?? -99, run.last ?? -99)
                 )

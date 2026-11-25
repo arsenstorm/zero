@@ -511,12 +511,7 @@ struct CardView: View {
         let firstLine = { (d: ViewDimensions) in d[VerticalAlignment.center] + NSFont.systemFont(ofSize: 13).capHeight / 2 }
         return HStack(alignment: boxLike ? .bottom : .firstTextBaseline, spacing: 10) {
             if let key {
-                // The label's size: its digit as tall as the label's capitals, top and bottom.
-                // Up half a point: centred on its line box, it sat a pixel below its capitals' middle (Zero Dev's checks
-                // measure it).
-                Text(key).font(.system(size: 13, weight: .semibold)).offset(y: -0.5).frame(width: 18, height: 18)
-                    .foregroundStyle(chosen ? .white : .primary)
-                    .background(cap).clipShape(RoundedRectangle(cornerRadius: 5))
+                OptionKey(number: key, fill: cap, ink: chosen ? .white : .primary)
                     .alignmentGuide(.firstTextBaseline, computeValue: firstLine)
             }
             // An answer with images pasted into the box: their tiles over its words, as the box had them.
@@ -576,4 +571,18 @@ struct CardView: View {
             .padding(.horizontal, 10)
     }
 
+}
+
+/// An option's key, as every option row has it (an ask's, a provider's question or approval, a page's): its number at the
+/// label's size, as tall as the label's capitals, in a key with room round it.
+struct OptionKey: View {
+    let number: String
+    var fill: Color = Theme.choiceCap
+    var ink: Color = .primary
+
+    var body: some View {
+        // Up half a point: centred on its line box, it sat a pixel below its capitals' middle (Zero Dev's checks measure it).
+        Text(number).font(.system(size: 13, weight: .semibold)).offset(y: -0.5).foregroundStyle(ink)
+            .frame(width: 20, height: 20).background(fill).clipShape(RoundedRectangle(cornerRadius: 6))
+    }
 }

@@ -526,8 +526,7 @@ private struct PageQuestionCard: View {
 
     private func row(_ index: Int, _ option: String) -> some View {
         HStack(spacing: 10) {
-            Text("\(index + 1)").font(.system(size: 10, weight: .bold)).frame(width: 18, height: 18)
-                .background(Theme.choiceCap).clipShape(RoundedRectangle(cornerRadius: 5))
+            OptionKey(number: "\(index + 1)")
             Text(option).font(.system(size: 13)).frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.horizontal, 10).padding(.vertical, 8)
