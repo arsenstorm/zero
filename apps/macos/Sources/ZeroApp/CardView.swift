@@ -492,6 +492,8 @@ struct CardView: View {
                 Text(key).font(.system(size: 10, weight: .bold)).frame(width: 18, height: 18)
                     .foregroundStyle(chosen ? .white : .primary)
                     .background(cap).clipShape(RoundedRectangle(cornerRadius: 5))
+                    // By its label's first line: centred on that line's capitals, not on the key's own small digit.
+                    .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + NSFont.systemFont(ofSize: 13).capHeight / 2 }
             }
             // An answer with images pasted into the box: their tiles over its words, as the box had them.
             let (words, images) = PastedImages.split(text, folder: Attachments.folder.path)
