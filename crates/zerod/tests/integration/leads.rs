@@ -869,8 +869,18 @@ async fn a_worker_waiting_on_a_background_run_is_reported_waiting_not_stopped() 
     // Its lead waiting on it waits on, too.
     assert!(w.daemon.wait(std::slice::from_ref(&worker), false, Duration::from_millis(200)).await.is_err(), "still running");
     led.say(turn_ends());
-    // The run finishes, and Claude carries the worker on: that turn's end reaches its lead as any.
+    // Woken by the run, it starts another and waits again: still waiting, no news for its lead.
     running.say(json!({"type": "system", "subtype": "task_notification", "task_id": "b1", "tool_use_id": "t1", "status": "completed"}));
+    running.say(json!({"type": "assistant", "message": {"id": "m1b", "content": [{"type": "tool_use", "id": "t2", "name": "Bash",
+        "input": {"command": "cargo test --doc", "run_in_background": true}}]}}));
+    until(&w.daemon, &worker, |c| c.attention() == Attention::Working).await;
+    running.say(json!({"type": "system", "subtype": "task_started", "task_id": "b2", "tool_use_id": "t2", "is_backgrounded": true}));
+    running.say(json!({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "t2", "content": "Running in the background"}]}}));
+    running.say(json!({"type": "result", "subtype": "success", "is_error": false, "result": ""}));
+    until(&w.daemon, &worker, |c| c.attention() != Attention::Working).await;
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    // The run finishes, and Claude carries the worker on: that turn's end reaches its lead as any.
+    running.say(json!({"type": "system", "subtype": "task_notification", "task_id": "b2", "tool_use_id": "t2", "status": "completed"}));
     running.say(json!({"type": "assistant", "message": {"id": "m2", "content": [{"type": "text", "text": "All 312 tests pass."}]}}));
     until(&w.daemon, &worker, |c| c.attention() == Attention::Working).await;
     running.say(turn_ends());

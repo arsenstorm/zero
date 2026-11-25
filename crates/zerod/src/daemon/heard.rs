@@ -700,6 +700,8 @@ fn reply_to(worker: &Conversation) -> String {
     format!("(It is session {}: `zero send {} \"…\"` to reply to it, `zero wait {}` to wait on it.)", worker.id, worker.id, worker.id)
 }
 
+const BACKGROUND_WAIT: &str = "is waiting on a background run";
+
 /// What a lead is told when a worker's turn ends with a run of its own still going in the background (`runs`: what
 /// runs, as far as its steps say), and what it said so far.
 fn waiting_on_background(worker: &Conversation, runs: &[String]) -> String {
@@ -707,17 +709,17 @@ fn waiting_on_background(worker: &Conversation, runs: &[String]) -> String {
     // Its answer, if this turn ended on one (an earlier turn's isn't news).
     let said =
         worker.answer().filter(|_| worker.ended() == Attention::Done).map(|a| format!(" It said: {}", clipped(a))).unwrap_or_default();
-    format!(
-        "Worker {} is waiting on a background run: it carries on when it finishes{running}.{said}\n\n{}",
-        named(worker),
-        reply_to(worker)
-    )
+    format!("Worker {} {BACKGROUND_WAIT}: it carries on when it finishes{running}.{said}\n\n{}", named(worker), reply_to(worker))
 }
 
-/// Two reports with the same news: the same words, or both waiting on the user's answer to the same ask.
+/// Two reports with the same news: the same words, both waiting on the user's answer to the same ask, or both
+/// waiting on a background run of its own (its CLI wakes it for each; another run is no news) with nothing said.
 fn same_report(last: &str, now: &str) -> bool {
     let ask = |report: &str| report.split_once(WAITS_ON_ASK).and_then(|(_, rest)| rest.split_once(')')).map(|(id, _)| id.to_string());
-    last == now.trim() || ask(last).is_some_and(|id| ask(now) == Some(id))
+    let background = |report: &str| report.contains(BACKGROUND_WAIT);
+    last == now.trim()
+        || ask(last).is_some_and(|id| ask(now) == Some(id))
+        || (background(last) && background(now) && !now.contains(" It said: "))
 }
 
 const WAITS_ON_ASK: &str = "is waiting on the user's answer (ask ";
