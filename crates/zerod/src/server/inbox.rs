@@ -122,6 +122,7 @@ fn ask_of(args: &Value, conversation: &Conversation, agent: AgentIdentity, ttl: 
             ask.options = options;
             ask.detail = text("body");
             (ask.why, ask.context) = (text("why"), text("context"));
+            ask.images = args["images"].as_array().into_iter().flatten().filter_map(|i| i.as_str()).map(crate::ask::Picture::of).collect();
             ask.command = text("code");
             ask.blocks = args["block"].as_bool().unwrap_or(false);
             ask.about = text("about").map(|anchor| crate::ask::About { anchor: Some(anchor), ..Default::default() });

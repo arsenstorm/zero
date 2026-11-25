@@ -104,6 +104,10 @@ const DETAIL: usize = 280;
 const LINE: usize = 140;
 /// The context an ask folds under Details.
 const CONTEXT: usize = 1500;
+/// An ask's pictures, side by side on its card.
+const PICTURES: usize = 4;
+/// A picture's caption.
+const CAPTION: usize = 40;
 
 /// How long `zero done`'s token is good for.
 const DONE_WINDOW: Duration = Duration::from_secs(5 * 60);
@@ -218,6 +222,7 @@ impl Inbox {
         if matches!(ask.kind, AskKind::Question | AskKind::Choice) {
             Self::consequences(ask)?;
         }
+        self.pictures(ask)?;
         self.about(ask)
     }
 
@@ -244,6 +249,36 @@ impl Inbox {
         }
         if ask.context.as_deref().is_some_and(|c| long(c, CONTEXT)) {
             return Err(format!("keep --context to {CONTEXT} characters: put anything longer in a file and give its path"));
+        }
+        Ok(())
+    }
+
+    /// An ask's pictures, four at most, each an image file there is: copied where Zero keeps attachments (beside its
+    /// log), so the card keeps them when the agent's own file goes. Already there (checked before), kept as they are.
+    fn pictures(&self, ask: &mut Ask) -> Result<(), String> {
+        if ask.images.len() > PICTURES {
+            return Err(format!("{PICTURES} --image at most: the card shows them side by side"));
+        }
+        let kept = attachments_dir(self.log.as_deref());
+        for (n, picture) in ask.images.iter_mut().enumerate() {
+            let path = Path::new(&picture.path);
+            if path.starts_with(&kept) {
+                continue;
+            }
+            let ext = path.extension().and_then(|e| e.to_str()).map(str::to_lowercase).unwrap_or_default();
+            if !["png", "jpg", "jpeg", "gif", "webp", "heic", "tiff"].contains(&ext.as_str()) {
+                return Err(format!("--image {} isn't an image (png, jpg, gif, webp, heic)", picture.path));
+            }
+            if !path.is_absolute() || !path.is_file() {
+                return Err(format!("--image {}: no such file (give its full path)", picture.path));
+            }
+            if picture.caption.as_ref().is_some_and(|c| c.chars().count() > CAPTION) {
+                return Err(format!("keep an --image's caption to {CAPTION} characters (\"Before\", \"Option A\")"));
+            }
+            std::fs::create_dir_all(&kept).map_err(|e| e.to_string())?;
+            let copy = kept.join(format!("ask-{}-{n}.{ext}", ask.id));
+            std::fs::copy(path, &copy).map_err(|e| format!("--image {}: {e}", picture.path))?;
+            picture.path = copy.to_string_lossy().into_owned();
         }
         Ok(())
     }
@@ -1465,6 +1500,14 @@ fn is_slash_command(message: &str) -> bool {
         "vim",
     ];
     message.strip_prefix('/').and_then(|rest| rest.split_whitespace().next()).is_some_and(|word| BUILT_IN.contains(&word))
+}
+
+/// Where Zero keeps attachments (pasted images, an ask's pictures): beside the inbox's log, as the app has them; else (a
+/// test's inbox) a temporary folder.
+fn attachments_dir(log: Option<&Path>) -> PathBuf {
+    log.and_then(Path::parent)
+        .map(|dir| dir.join("attachments"))
+        .unwrap_or_else(|| std::env::temp_dir().join(format!("zero-attachments-{}", std::process::id())))
 }
 
 /// Where detached runs keep their files: beside the inbox's log, else (an inbox with none, a test's) a temporary folder.

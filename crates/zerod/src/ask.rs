@@ -139,6 +139,9 @@ pub struct Ask {
     /// For a question or choice: what more the user may want to read, folded under Details.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub context: Option<String>,
+    /// Pictures the decision is about (before and after, option A and B), open on the card: Zero's own copies.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub images: Vec<Picture>,
     /// For a run of a script file: the script, so the user reads what will run.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub script: Option<String>,
@@ -208,6 +211,26 @@ pub struct Reply {
     pub at: Option<i64>,
 }
 
+/// A picture on an ask's card, and what it shows ("Before").
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+pub struct Picture {
+    pub path: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub caption: Option<String>,
+}
+
+impl Picture {
+    /// From `path|caption`, as `--image` takes it.
+    pub fn of(given: &str) -> Picture {
+        match given.split_once('|') {
+            Some((path, caption)) => {
+                Picture { path: path.trim().into(), caption: Some(caption.trim().into()).filter(|c: &String| !c.is_empty()) }
+            }
+            None => Picture { path: given.trim().into(), caption: None },
+        }
+    }
+}
+
 impl Ask {
     pub fn new(kind: AskKind, title: &str, agent: AgentIdentity, ttl_seconds: i64) -> Ask {
         let now = Time::now();
@@ -236,6 +259,7 @@ impl Ask {
             consequences: vec![],
             why: None,
             context: None,
+            images: vec![],
             script: None,
             same_as: None,
             request: None,

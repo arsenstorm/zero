@@ -133,9 +133,9 @@ struct Thumbnail: View {
 
     /// Its size fitted: `height` tall and up to 1.6 times as wide, kept to its proportions, no larger than its pixels
     /// at 2x (the decoded copy's are its own up to four times the box).
-    static func fitted(_ pixels: CGSize?, height: CGFloat) -> CGSize {
+    static func fitted(_ pixels: CGSize?, height: CGFloat, widest: CGFloat = 1.6) -> CGSize {
         guard let pixels, pixels.width > 0, pixels.height > 0 else { return CGSize(width: height, height: height) }
-        let scale = min(height * 1.6 / pixels.width, height / pixels.height, 0.5)
+        let scale = min(height * widest / pixels.width, height / pixels.height, 0.5)
         return CGSize(width: round(pixels.width * scale), height: round(pixels.height * scale))
     }
 
@@ -144,6 +144,8 @@ struct Thumbnail: View {
     /// To its own proportions, `side` tall and up to 1.6 times as wide at most (never larger than it is), rather than
     /// a square crop: a message's image, read in place.
     var fit = false
+    /// Fitted, how many times its height it may be wide.
+    var widest: CGFloat = 1.6
     /// The images it's one of (a message's), to move between once opened.
     var among: [String] = []
     /// What a click does instead of opening the image.
@@ -152,8 +154,8 @@ struct Thumbnail: View {
     @State private var hovered = false
 
     var body: some View {
-        let image = Thumbnail.image(path, side: fit ? side * 1.6 : side)
-        let size = fit ? Self.fitted(image?.size, height: side) : CGSize(width: side, height: side)
+        let image = Thumbnail.image(path, side: fit ? side * widest : side)
+        let size = fit ? Self.fitted(image?.size, height: side, widest: widest) : CGSize(width: side, height: side)
         Button {
             if let tap { tap() } else { ImageViewer.shared.show(path, among: among) }
         } label: {

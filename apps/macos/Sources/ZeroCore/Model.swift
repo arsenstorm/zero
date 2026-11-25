@@ -79,6 +79,19 @@ public struct Ask: Codable, Identifiable, Equatable, Sendable {
     public var why: String? = nil
     /// For a question or choice: what more the user may want to read, folded under Details.
     public var context: String? = nil
+    /// Pictures the decision is about (before and after, option A and B), open on the card: Zero's own copies.
+    public var images: [Picture]? = nil
+
+    public struct Picture: Codable, Equatable, Sendable {
+        public var path: String
+        public var caption: String?
+        /// From `path|caption`, as `--image` takes it; a relative path from `folder`.
+        public init(_ given: String, folder: String) {
+            let parts = given.split(separator: "|", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
+            path = URL(fileURLWithPath: parts[0], relativeTo: URL(fileURLWithPath: folder, isDirectory: true)).standardizedFileURL.path
+            caption = parts.count > 1 && !parts[1].isEmpty ? parts[1] : nil
+        }
+    }
     /// For a run of a script file (`sh path`, or the path itself): the script, so the user can read what will run.
     public var script: String?
     /// A run's kind (`zero run --allow PREFIX`): its command is this and one path after it; allowed for a task, the

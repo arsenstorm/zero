@@ -113,6 +113,7 @@ func reason(_ ask: Ask) -> String? {
         command: flag("code"), agent: agentIdentity(), ttl: ttl)
     ask.detail = flag("body")
     (ask.why, ask.context) = (flag("why"), flag("context"))
+    ask.images = pictures()
     ask.about = about()
     // --block: it can't go on without the answer; Zero holds its other events until it's answered.
     ask.blocks = flag("block") != nil ? true : nil
@@ -127,7 +128,14 @@ func reason(_ ask: Ask) -> String? {
         kind: .approve, title: what, body: flag("body") ?? "", options: ["Yes", "No", "Suggest something else…"],
         command: flag("code"), agent: agentIdentity(), ttl: ttl)
     approval.about = about()
+    approval.images = pictures()
     create(approval)
+}
+
+/// --image "path|caption", repeated: pictures shown open on the card.
+func pictures() -> [Ask.Picture]? {
+    let given = flags["image"] ?? []
+    return given.isEmpty ? nil : given.map { Ask.Picture($0, folder: FileManager.default.currentDirectoryPath) }
 }
 
 /// --about "#bench-plan": the heading of the agent's it's about, which zerod finds; left out, its words just before.

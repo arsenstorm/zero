@@ -162,6 +162,7 @@ struct CardView: View {
             aboutLine
             // Why the agent wants it, or what it found, in its own words: six lines, the rest a click away.
             if let supporting, !supporting.isEmpty { supportingText(supporting) }
+            if let pictures = ask.images, !pictures.isEmpty { picturesRow(pictures) }
             if let more = ask.context, !more.isEmpty {
                 if contextShown {
                     MarkdownText(more, cwd: ask.agent.cwd ?? ask.cwd, size: 13).environment(\.linkTask, task)
@@ -273,6 +274,25 @@ struct CardView: View {
     private func supportingText(_ supporting: String) -> some View {
         Text(linked(supporting)).font(.system(size: 13)).foregroundStyle(.secondary).tint(Theme.link).textSelection(.enabled)
             .fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// What the decision is about, open: each picture to its own proportions, its caption under it; a click opens it in
+    /// Zero's viewer, the others a key away.
+    private func picturesRow(_ pictures: [Ask.Picture]) -> some View {
+        ScrollView(.horizontal) {
+            HStack(alignment: .top, spacing: 10) {
+                ForEach(pictures, id: \.path) { picture in
+                    VStack(alignment: .leading, spacing: 4) {
+                        // One height for all, side by side: a wide one as wide as a 21:9 screenshot.
+                        Thumbnail(path: picture.path, side: docked ? 96 : 132, fit: true, widest: 2.4, among: pictures.map(\.path))
+                        if let caption = picture.caption {
+                            Text(caption).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1)
+                        }
+                    }
+                }
+            }
+        }
+        .scrollIndicators(.never)
     }
 
     /// The agent's latest answer to the user's words about this ask (typed in the conversation while it was open):

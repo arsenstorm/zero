@@ -7,10 +7,11 @@ func usage(help: Bool = false) -> Never {
     let text = """
         usage:
           zero ask     "short question?" [--option A --option B ...] [--body "details"] [--title T] [--code 'command or snippet'] [--block] [--about "#heading"]
-                       [--why "why the first option"] [--context "more, folded"]
+                       [--why "why the first option"] [--context "more, folded"] [--image "path|caption" ...]
                        the question is one line (about 12 words); the details the user may need go in --body
                        --option "Label|what it leads to": the card shows, in a line, what picking it does
                        --why: why you recommend the first option, a line; --context: more to read, folded under Details
+                       --image: up to 4 pictures the decision is about (before/after, option A/B), open on the card; also approve
                        --block: you can't go on without the answer; Zero holds your other events until it's answered
                        --about "#bench-plan": the heading of yours it's about (GitHub's anchor; also approve, run);
                        left out, the card shows your words just before the ask

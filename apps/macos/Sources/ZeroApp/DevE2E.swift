@@ -2126,6 +2126,24 @@
                 ask.consequences = leads; ask.why = why
                 return ask
             }
+            // Two pictures, wide and tall, as a before and after.
+            func pictured() -> Ask {
+                var ask = choice("Which header?", ["Keep the new one", "Go back"], leads: ["Ships with the release", ""])
+                ask.images = [(NSColor.systemBlue, 640, 360, "Before"), (NSColor.systemOrange, 300, 400, "After")].map {
+                    color, w, h, caption in
+                    let image = NSImage(size: NSSize(width: w, height: h), flipped: false) { rect in
+                        color.setFill(); rect.fill(); return true
+                    }
+                    let file = out.appendingPathComponent("picture-\(caption).png")
+                    if let tiff = image.tiffRepresentation,
+                        let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:])
+                    {
+                        try? png.write(to: file)
+                    }
+                    return Ask.Picture("\(file.path)|\(caption)", folder: "/")
+                }
+                return ask
+            }
             let long = "Hold the release until the migration has run on every shard of the cluster, then ship"
             var chosen = choice("Ship it?", ["Hold the release", "Ship it now"], leads: ["Nothing changes today", ""])
             (chosen.state, chosen.choice, chosen.answer) = (.answered, 0, "Hold the release")
@@ -2141,6 +2159,7 @@
                 ("wrapping notes", choice("Which way?", [long, "Ship now"], leads: ["Users wait a day", "Users get it today"]), false),
                 ("docked", choice("Which way?", ["Hover is enough", "Add a word"], leads: ["The row stays as it is", ""]), true),
                 ("chosen", chosen, false),
+                ("pictures", pictured(), false),
             ]
             struct Host: View {
                 let ask: Ask, inbox: InboxController, docked: Bool

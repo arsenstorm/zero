@@ -326,3 +326,41 @@ async fn a_choice_says_what_each_option_leads_to_why_the_first_and_its_context_f
     context.context = Some("c".repeat(1501));
     assert!(inbox.admit(&mut context).unwrap_err().contains("--context"));
 }
+
+#[tokio::test]
+async fn a_visual_choice_shows_its_pictures_kept_by_zero() {
+    // Before and after, or option A and option B, open on the card: copied where Zero keeps attachments, so the card
+    // keeps them when the agent's own file (a temporary screenshot) goes.
+    let w = world("links-pictures");
+    let (id, _seen, inbox) = asking(&w).await;
+    let shot = |name: &str| {
+        let path = w.project.join(name);
+        std::fs::write(&path, b"\x89PNG\r\n\x1a\n").unwrap();
+        path.to_str().unwrap().to_string()
+    };
+    let (before, after) = (shot("before.png"), shot("after.png"));
+    let mut ask = question(&id, "Which header?");
+    ask.images = vec![zerod::ask::Picture::of(&format!("{before}|Before")), zerod::ask::Picture::of(&after)];
+    inbox.admit(&mut ask).unwrap();
+    assert_eq!(ask.images[0].caption.as_deref(), Some("Before"));
+    assert_eq!(ask.images[1].caption, None);
+    for (picture, original) in ask.images.iter().zip([&before, &after]) {
+        assert_ne!(&picture.path, original, "a copy of its own");
+        assert_eq!(std::fs::read(&picture.path).unwrap(), b"\x89PNG\r\n\x1a\n");
+    }
+    std::fs::remove_file(&before).unwrap();
+    // Checked again (the CLI checks, then makes it): the same copies.
+    let copies: Vec<String> = ask.images.iter().map(|p| p.path.clone()).collect();
+    inbox.admit(&mut ask).unwrap();
+    assert_eq!(ask.images.iter().map(|p| p.path.clone()).collect::<Vec<_>>(), copies);
+
+    let mut missing = question(&id, "Which header?");
+    missing.images = vec![zerod::ask::Picture::of("/nowhere/shot.png")];
+    assert!(inbox.admit(&mut missing).unwrap_err().contains("/nowhere/shot.png"));
+    let mut not_an_image = question(&id, "Which header?");
+    not_an_image.images = vec![zerod::ask::Picture::of(&shot("notes.txt"))];
+    assert!(inbox.admit(&mut not_an_image).unwrap_err().contains("image"));
+    let mut many = question(&id, "Which header?");
+    many.images = (0..5).map(|n| zerod::ask::Picture::of(&shot(&format!("{n}.png")))).collect();
+    assert!(inbox.admit(&mut many).unwrap_err().contains("4"));
+}

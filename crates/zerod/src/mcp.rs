@@ -37,6 +37,7 @@ fn zero_tools() -> Vec<Value> {
                    "body": string("What the user needs to answer it: context, a recommendation."),
                    "why": string("Why you recommend the first option, in a line."),
                    "context": string("What more the user may want to read before deciding, folded under Details."),
+                   "images": {"type": "array", "items": {"type": "string"}, "description": "Up to 4 images the decision is about (before and after, option A and B), shown open on the card: full paths, each \"path|caption\" to name it."},
                    "code": string("A command or snippet the question is about, shown as code."),
                    "about": string("The heading of yours it's about, as \"#bench-plan\" (GitHub's anchor); left out, your words just before it."),
                    "block": {"type": "boolean", "description": "You can't go on without the answer: Zero holds your other events until it's answered."}}}}),
