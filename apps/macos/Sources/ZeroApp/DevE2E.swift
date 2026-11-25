@@ -2186,6 +2186,12 @@
                 let rows = Self.keyRows(rep, chosen: ask.state == .answered)
                 let off = rows.map { $0.key - $0.letter }
                 let worst = off.map(abs).max() ?? .infinity
+                // The digit as tall as the capital: its top and bottom on the capital's.
+                let edges = rows.map { max(abs($0.digit.top - $0.cap.top), abs($0.digit.bottom - $0.cap.bottom)) }
+                check(
+                    "Options (\(name)): each key's digit as tall as its label's capital", rows.count >= 2 && (edges.max() ?? 9) <= 1,
+                    "digit vs capital, top and bottom, worst px: \(edges); digit \(rows.map { "\($0.digit.top)–\($0.digit.bottom)" }), capital \(rows.map { "\($0.cap.top)–\($0.cap.bottom)" })",
+                    how: "render")
                 check(
                     "Options (\(name)): each key centred on its label's first line", rows.count >= 2 && worst <= 1,
                     "\(rows.count) rows; key minus capital centre, px: \(off.map { String(format: "%.1f", $0) }); \(file.lastPathComponent)",
@@ -2200,7 +2206,9 @@
 
         /// Each option row of a card drawn at `rep`: the centre of its key box, of its label's first capital, and of the
         /// state icon at its end when chosen, in pixels down from its top. Keys sit 24 pt in (card 14, row 10), labels 52.
-        static func keyRows(_ rep: NSBitmapImageRep, chosen: Bool) -> [(key: Double, letter: Double, mark: Double?)] {
+        static func keyRows(_ rep: NSBitmapImageRep, chosen: Bool) -> [(
+            key: Double, letter: Double, mark: Double?, digit: (top: Int, bottom: Int), cap: (top: Int, bottom: Int)
+        )] {
             let scale = Double(rep.pixelsWide) / 420
             func lum(_ x: Int, _ y: Int) -> Double {
                 guard let c = rep.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { return 255 }
@@ -2232,7 +2240,12 @@
                     let marked = (top - px(6)...bottom + px(6)).filter { y in xs.contains { abs(lum($0, y) - surface) > 40 } }
                     if let first = marked.first, let last = marked.last { mark = Double(first + last) / 2 }
                 }
-                return (Double(top + bottom) / 2, letter, mark)
+                // The digit: ink inside the key, well off its fill.
+                let fill = lum(px(27), (top + bottom) / 2)
+                let digit = (top...bottom).filter { y in (px(28)..<px(38)).contains { abs(lum($0, y) - fill) > 60 } }
+                return (
+                    Double(top + bottom) / 2, letter, mark, (digit.first ?? -9, digit.last ?? -9), (run.first ?? -99, run.last ?? -99)
+                )
             }
         }
 

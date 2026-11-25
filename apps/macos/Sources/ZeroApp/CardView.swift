@@ -511,7 +511,10 @@ struct CardView: View {
         let firstLine = { (d: ViewDimensions) in d[VerticalAlignment.center] + NSFont.systemFont(ofSize: 13).capHeight / 2 }
         return HStack(alignment: boxLike ? .bottom : .firstTextBaseline, spacing: 10) {
             if let key {
-                Text(key).font(.system(size: 10, weight: .bold)).frame(width: 18, height: 18)
+                // The label's size: its digit as tall as the label's capitals, top and bottom.
+                // Up half a point: centred on its line box, it sat a pixel below its capitals' middle (Zero Dev's checks
+                // measure it).
+                Text(key).font(.system(size: 13, weight: .semibold)).offset(y: -0.5).frame(width: 18, height: 18)
                     .foregroundStyle(chosen ? .white : .primary)
                     .background(cap).clipShape(RoundedRectangle(cornerRadius: 5))
                     .alignmentGuide(.firstTextBaseline, computeValue: firstLine)
