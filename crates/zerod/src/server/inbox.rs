@@ -30,6 +30,12 @@ pub(super) async fn handle(zerod: &Zerod, request: Request) -> Result<Value, Str
             inbox.reply(&request.ask()?, request.text.as_deref().ok_or("Reply with text")?);
             Ok(Value::Null)
         }
+        // The user's question about an open ask, from its card: to its task, the ask left open.
+        "askAbout" => {
+            let (task, words) = inbox.ask_about(&request.ask()?, request.text.as_deref().ok_or("Ask with text")?)?;
+            let message = crate::session::Message { text: &words, images: &[], context: None, sent: None };
+            zerod.daemon.send(&task, message, Default::default()).await.map(|_| Value::Null)
+        }
         "takeBack" => Ok(json!(inbox.take_back(&request.ask()?))),
         "withdraw" => {
             inbox.withdraw(&request.ask()?, request.text.as_deref());

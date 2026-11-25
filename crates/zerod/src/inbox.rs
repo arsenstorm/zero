@@ -269,6 +269,35 @@ impl Inbox {
         )
     }
 
+    /// The user's question about an open ask, from its card: for its task (by id), as the words it's given, the ask
+    /// left open and the agent's answer kept with it (keep_reply). Err when it isn't an open ask of a task Zero runs.
+    pub fn ask_about(&self, id: &str, text: &str) -> Result<(String, String), String> {
+        let ask = self.ask(id).ok_or_else(|| format!("No ask {id}"))?;
+        let task = ask
+            .agent
+            .reference
+            .clone()
+            .filter(|_| ask.agent.runtime.as_deref() == Some("zerod"))
+            .ok_or("Its agent isn't a task in Zero")?;
+        if ask.state.is_final() {
+            return Err("It's answered already".into());
+        }
+        let text = text.trim();
+        if text.is_empty() {
+            return Err("Ask something".into());
+        }
+        let said = &mut self.lock().said_on;
+        said.push((id.into(), text.into()));
+        let keep = said.len().saturating_sub(20);
+        said.drain(..keep);
+        let words = format!(
+            "{text}\n\n(The user asks this about your open ask {id} (\"{}\"), from its card. Answer them in your reply; the \
+             ask stays open: don't withdraw it or ask it again.)",
+            ask.title
+        );
+        Ok((task, words))
+    }
+
     /// A task's turn ended: the asks made in it are about the answer it ended on (about.rs answered).
     pub fn answered(&self, session: &str, items: &[crate::model::Item]) {
         for (id, about) in crate::about::answered(session, items, &self.asks()) {

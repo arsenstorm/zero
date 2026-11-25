@@ -192,6 +192,9 @@ pub struct About {
 pub struct Reply {
     pub item: String,
     pub text: String,
+    /// The user's words it answers, when they asked about the ask (on its card, or in the task with it the only one open).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub question: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub at: Option<i64>,
 }

@@ -119,6 +119,8 @@ public struct Ask: Codable, Identifiable, Equatable, Sendable {
         public var item: String
         public var text: String
         public var at: Int64?
+        /// The user's question it answers, asked from the card.
+        public var question: String?
     }
 
     /// A run Zero lost track of while it ran: it may or may not have finished.

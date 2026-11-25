@@ -90,7 +90,9 @@ pub fn reply(items: &[Item], asks: &[Ask], said: &[(String, String)]) -> Option<
     let answered = |a: &Ask| typed(a) && told.contains(&crate::inbox::Inbox::delivery_text(a));
     let written = |a: &Ask| said.iter().any(|(id, words)| *id == a.id && !words.is_empty() && told.contains(words.as_str()));
     let ask = asks.iter().rev().find(|a| a.replies.iter().all(|r| r.item != answer.id) && (answered(a) || written(a)))?;
-    (!text.is_empty()).then(|| (ask.id.clone(), Reply { item: answer.id.clone(), text: text.into(), at: answer.at }))
+    let question = said.iter().rev().find(|(id, words)| *id == ask.id && told.contains(words.as_str())).map(|(_, words)| words.clone());
+    let question = question.or_else(|| ask.answer.clone().filter(|_| answered(ask)));
+    (!text.is_empty()).then(|| (ask.id.clone(), Reply { item: answer.id.clone(), text: text.into(), at: answer.at, question }))
 }
 
 /// Answered in the user's own words (a reply typed, an option that takes words): a question back, maybe, and the

@@ -322,6 +322,11 @@ public final class Store {
         request { try await $0.reply(id, text: text) }
     }
 
+    /// Asks the agent about its open ask without answering it.
+    public func askAbout(_ id: String, text: String) async throws {
+        try await linked().askAbout(id, text: text)
+    }
+
     @discardableResult
     public func takeBack(_ id: String) -> Bool {
         guard let ask = ask(id), ask.state == .pending else { return false }

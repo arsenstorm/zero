@@ -562,6 +562,17 @@ final class InboxController {
                 }
                 delivering.remove(agent)
             }
+        } else if key.hasPrefix(Self.aboutPrefix) {
+            // A question about the ask, not its answer: it goes to the task, and the card shows it until the answer comes.
+            let id = String(key.dropFirst(Self.aboutPrefix.count))
+            asking[id] = text
+            Task {
+                do { try await store.askAbout(id, text: text) } catch {
+                    asking[id] = nil
+                    drafts[key] = text
+                    Log.write("asking about \(id) failed: \(error)")
+                }
+            }
         } else if let index = textOption[key] {
             textOption[key] = nil
             lastAnswered = key
@@ -587,6 +598,11 @@ final class InboxController {
     var takesKeys: Bool { answerable || composable }
 
     func composerKey(_ agent: String) -> String { "msg:" + agent }
+
+    /// A card's "Ask about this" box: its draft and focus key.
+    static let aboutPrefix = "about:"
+    /// Questions asked about an open ask, by its id, shown on its card until their answer is there.
+    var asking: [String: String] = [:]
 
     /// The Earlier row opened into its full card, if any.
     var expandedEarlier: String?

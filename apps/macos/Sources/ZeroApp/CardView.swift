@@ -44,6 +44,8 @@ struct CardView: View {
     @State private var commandExpanded = false
     /// A call said in words (Ask.folded): shown on request.
     @State private var callShown = false
+    /// The "Ask about this" box, open.
+    @State private var aboutOpen = false
     @State private var scriptExpanded = false
     /// False until the entrance has played; cards already seen start true.
     @State private var entered = false
@@ -160,6 +162,7 @@ struct CardView: View {
             aboutLine
             // Why the agent wants it, or what it found, in its own words: six lines, the rest a click away.
             if let supporting, !supporting.isEmpty { supportingText(supporting) }
+            discussion
             if showsTerminal {
                 terminal
             } else if let command = ask.command, ask.folded == true {
@@ -262,6 +265,50 @@ struct CardView: View {
     private func supportingText(_ supporting: String) -> some View {
         Text(linked(supporting)).font(.system(size: 13)).foregroundStyle(.secondary).tint(Theme.link).textSelection(.enabled)
             .fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// What the user asked about this ask from its card, each with the agent's answer; the newest unanswered one waits.
+    @ViewBuilder private var discussion: some View {
+        let replies = ask.replies ?? []
+        let waiting = controller.asking[ask.id].flatMap { asked in replies.contains { $0.question == asked } ? nil : asked }
+        if !replies.isEmpty || waiting != nil {
+            VStack(alignment: .leading, spacing: 10) {
+                ForEach(Array(replies.enumerated()), id: \.offset) { _, reply in
+                    VStack(alignment: .leading, spacing: 4) {
+                        if let question = reply.question { Text(question).font(.system(size: 13, weight: .medium)).textSelection(.enabled) }
+                        MarkdownText(reply.text, cwd: ask.agent.cwd ?? ask.cwd, size: 13).environment(\.linkTask, task)
+                    }
+                }
+                if let waiting {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(waiting).font(.system(size: 13, weight: .medium))
+                        Text("Waiting for the answer…").font(.system(size: 12)).foregroundStyle(.secondary)
+                    }
+                }
+            }
+            .padding(12).frame(maxWidth: .infinity, alignment: .leading)
+            .background(Theme.code, in: RoundedRectangle(cornerRadius: 10))
+        }
+    }
+
+    /// A question about the ask, for its task: the ask stays open.
+    @ViewBuilder private var askAbout: some View {
+        if task != nil, ask.kind != .note {
+            let key = InboxController.aboutPrefix + ask.id
+            if aboutOpen {
+                ReplyBox(
+                    placeholder: "Ask \(controller.store.displayName(of: ask.agent.name)) about this…",
+                    text: Binding(get: { controller.drafts[key, default: ""] }, set: { controller.drafts[key] = $0 }),
+                    key: key, focus: focus,
+                    onSend: {
+                        controller.send(key); aboutOpen = false
+                    }, autofocus: true
+                )
+                .background(done ? Theme.doneRow : Theme.choice).clipShape(RoundedRectangle(cornerRadius: 10))
+            } else {
+                foldButton("Ask about this", $aboutOpen)
+            }
+        }
     }
 
     @ViewBuilder private func commandBlock(_ command: String) -> some View {
@@ -404,6 +451,7 @@ struct CardView: View {
         case .waiting:
             // Only a free-text question has its own reply box; option cards answer through their options.
             if ask.options.isEmpty { replyBox(placeholder: "Reply to \(controller.store.displayName(of: ask.agent.name))…") }
+            askAbout
         case .pending:
             EmptyView()
         case .answered where ask.lost:
