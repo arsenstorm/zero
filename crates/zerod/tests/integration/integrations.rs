@@ -349,6 +349,8 @@ async fn agents_query_linear_through_zeros_connection_and_change_it_only_with_th
                 200,
                 "",
             ),
+            // Made: the issue read again, still where the approval showed it, then the move.
+            http(json!({"data": {"issue": {"state": {"name": "In Progress"}}}}), 200, ""),
             http(json!({"data": {"issueUpdate": {"success": true}}}), 200, ""),
         ],
     )
@@ -379,7 +381,98 @@ async fn agents_query_linear_through_zeros_connection_and_change_it_only_with_th
     answer(&inbox, &id, 0).await;
     let made = call(&socket, linear(change, json!({"approval": id}))).await.unwrap();
     assert_eq!(made["data"]["issueUpdate"]["success"], true);
-    assert_eq!(fetcher.asked.lock().unwrap().len(), 4);
+    assert_eq!(fetcher.asked.lock().unwrap().len(), 5);
+}
+
+#[tokio::test]
+async fn an_approved_move_is_refused_once_its_issue_has_moved_since() {
+    // The approval showed "In Progress → Done": someone moved it to In Review meanwhile, so that approval no longer says
+    // what the call does. A new one is needed; nothing is changed.
+    let (fetcher, inbox, socket) = connected(
+        "agents-linear-moved",
+        vec![
+            http(
+                json!({"data": {"issue": {"identifier": "ENG-1", "title": "Fix it", "state": {"name": "In Progress"}},
+                    "workflowState": {"name": "Done"}}}),
+                200,
+                "",
+            ),
+            // The early try's check: still In Progress then.
+            http(json!({"data": {"issue": {"state": {"name": "In Progress"}}}}), 200, ""),
+            http(json!({"data": {"issue": {"state": {"name": "In Review"}}}}), 200, ""),
+        ],
+    )
+    .await;
+    call(&socket, json!({"op": "configure", "linearChanges": true, "takeBack": 0})).await.unwrap();
+    let change = "mutation { issueUpdate(id: \"ENG-1\", input: {stateId: \"done\"}) { success } }";
+    let write = |more: Value| {
+        let mut args = json!({"query": change});
+        args.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        json!({"op": "linear", "session": "0123456789abcdef", "args": args})
+    };
+    let id = asked(&call(&socket, write(json!({}))).await.unwrap_err());
+    // Tried before the user answered: refused, and still checked once they have.
+    let early = call(&socket, write(json!({"approval": id}))).await.unwrap_err();
+    assert!(early.contains("isn't the user's approval"), "{early}");
+    answer(&inbox, &id, 0).await;
+    let refused = call(&socket, write(json!({"approval": id}))).await.unwrap_err();
+    assert!(refused.contains("In Review") && refused.contains("In Progress") && refused.contains("ask again"), "{refused}");
+    assert_eq!(fetcher.asked.lock().unwrap().len(), 3, "the lookup and two checks: no move");
+}
+
+#[tokio::test]
+async fn a_comment_and_a_move_in_one_call_are_one_card_in_words() {
+    let (fetcher, inbox, socket) = connected(
+        "agents-linear-both",
+        vec![
+            http(
+                json!({"data": {"issue": {"identifier": "ENG-1", "title": "Fix it", "state": {"name": "In Progress"}},
+                    "workflowState": {"name": "In Review"}}}),
+                200,
+                "",
+            ),
+            http(json!({"data": {"issue": {"state": {"name": "In Progress"}}}}), 200, ""),
+            http(json!({"data": {"commentCreate": {"success": true}, "issueUpdate": {"success": true}}}), 200, ""),
+        ],
+    )
+    .await;
+    call(&socket, json!({"op": "configure", "linearChanges": true, "takeBack": 0})).await.unwrap();
+    let doc = "mutation($i: String!, $s: String!, $b: String!) { commentCreate(input: {issueId: $i, body: $b}) { success } \
+               issueUpdate(id: $i, input: {stateId: $s}) { success } }";
+    let variables = json!({"i": "ENG-1", "s": "review", "b": "Ready for review: **#14017**."});
+    let write = |more: Value| {
+        let mut args = json!({"query": doc, "variables": variables});
+        args.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        json!({"op": "linear", "session": "0123456789abcdef", "args": args})
+    };
+    let id = asked(&call(&socket, write(json!({}))).await.unwrap_err());
+    let ask = inbox.ask(&id).unwrap();
+    assert_eq!(ask.title, "Comment on ENG-1 and move it to In Review?");
+    assert!(ask.body.contains("ENG-1 Fix it") && ask.body.contains("In Progress → In Review"), "{}", ask.body);
+    assert_eq!(ask.preview.as_deref(), Some("Ready for review: **#14017**."));
+    assert!(ask.folded);
+    answer(&inbox, &id, 0).await;
+    call(&socket, write(json!({"approval": id}))).await.unwrap();
+    assert_eq!(fetcher.asked.lock().unwrap().len(), 3, "the lookup, the check, then the call");
+}
+
+#[test]
+fn a_comment_and_a_move_of_one_issue_are_said_in_words_together() {
+    use zerod::integrations::linear_comment_and_move as both;
+    let none = Value::Null;
+    let at = |i: &str, s: &str, b: &str| Some((i.to_string(), s.to_string(), b.to_string()));
+    let doc = "mutation { commentCreate(input: {issueId: \"U-1\", body: \"Done\"}) { success } issueUpdate(id: \"U-1\", input: {stateId: \"s1\"}) { success } }";
+    assert_eq!(both(doc, &none), at("U-1", "s1", "Done"));
+    let flipped = "mutation { issueUpdate(input: {stateId: \"s1\"}, id: \"U-1\") { success } commentCreate(input: {body: \"Done\", issueId: \"U-1\"}) { comment { id } } }";
+    assert_eq!(both(flipped, &none), at("U-1", "s1", "Done"));
+    let other = "mutation { commentCreate(input: {issueId: \"U-1\", body: \"Done\"}) { success } issueUpdate(id: \"U-2\", input: {stateId: \"s1\"}) { success } }";
+    assert_eq!(both(other, &none), None, "two issues");
+    let more = "mutation { commentCreate(input: {issueId: \"U-1\", body: \"Done\"}) { success } issueUpdate(id: \"U-1\", input: {stateId: \"s1\"}) { success } issueDelete(id: \"U-1\") { success } }";
+    assert_eq!(both(more, &none), None, "more than the two");
+    let wider = "mutation { commentCreate(input: {issueId: \"U-1\", body: \"Done\"}) { success } issueUpdate(id: \"U-1\", input: {stateId: \"s1\", assigneeId: \"a\"}) { success } }";
+    assert_eq!(both(wider, &none), None, "more than the state");
+    // Each alone is still its own.
+    assert_eq!(both("mutation { commentCreate(input: {issueId: \"U-1\", body: \"Done\"}) { success } }", &none), None);
 }
 
 #[tokio::test]

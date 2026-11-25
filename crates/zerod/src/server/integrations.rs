@@ -63,6 +63,7 @@ async fn slack(zerod: &Zerod, request: &Request) -> Result<Value, String> {
                 said: None,
                 preview: None,
                 touches: vec![],
+                from: None,
                 why,
                 call,
             },
@@ -94,12 +95,30 @@ async fn linear(zerod: &Zerod, request: &Request) -> Result<Value, String> {
                 said: Some(said.body),
                 preview: said.preview,
                 touches: said.touches,
+                from: said.from,
                 why,
                 call,
             },
-            None => Write { allowed, setting, title: "Change Linear?".into(), said: None, preview: None, touches: vec![], why, call },
+            None => Write {
+                allowed,
+                setting,
+                title: "Change Linear?".into(),
+                said: None,
+                preview: None,
+                touches: vec![],
+                from: None,
+                why,
+                call,
+            },
         };
+        if let Some(approval) = args["approval"].as_str() {
+            still_shown(zerod, approval).await?;
+        }
         permit(zerod, request, &args, write)?;
+        // Spent: kept only for an approval not yet made (asked early, it's checked again when it is).
+        if let Some(approval) = args["approval"].as_str() {
+            SHOWN.lock().unwrap().remove(approval);
+        }
     }
     zerod.integrations.linear_for_agent(query, variables).await
 }
@@ -111,26 +130,24 @@ struct Said {
     body: String,
     preview: Option<String>,
     touches: Vec<crate::following::own::Touch>,
+    /// A move's issue and the state the approval showed it in: made only while it's still there.
+    from: Option<(String, String)>,
 }
 
 /// A lone state move or comment, its issue (and state) named by Linear. None for anything else, or when Linear doesn't
 /// name them.
 async fn said(zerod: &Zerod, query: &str, variables: &Value) -> Option<Said> {
     use crate::following::own;
+    if let Some((issue, state, comment)) = crate::integrations::linear_comment_and_move(query, variables) {
+        let (mut said, id, to) = moved(zerod, &issue, &state).await?;
+        said.title = format!("Comment on {id} and move it to {to}?");
+        said.body = said.body.replace("The task makes this change", "The task posts this comment and makes this change");
+        said.touches.push(own::linear_comment(&id, &comment));
+        said.preview = Some(comment);
+        return Some(said);
+    }
     if let Some((issue, state)) = crate::integrations::linear_state_move(query, variables) {
-        let query = "query($i: String!, $s: String!) { issue(id: $i) { identifier title state { name } } workflowState(id: $s) { name } }";
-        let read = zerod.integrations.linear_for_agent(query, Some(&json!({"i": issue, "s": state}))).await.ok()?;
-        let (issue, to) = (&read["data"]["issue"], read["data"]["workflowState"]["name"].as_str()?);
-        let (id, from) = (issue["identifier"].as_str()?, issue["state"]["name"].as_str()?);
-        return Some(Said {
-            title: format!("Move {id} to {to}?"),
-            body: format!(
-                "{id} {}: {from} → {to}. The task makes this change through Zero's connection once you approve it.",
-                issue["title"].as_str()?
-            ),
-            preview: None,
-            touches: vec![own::linear_state(id, to)],
-        });
+        return moved(zerod, &issue, &state).await.map(|(said, ..)| said);
     }
     let (issue, body) = crate::integrations::linear_comment(query, variables)?;
     let read = zerod
@@ -147,7 +164,46 @@ async fn said(zerod: &Zerod, query: &str, variables: &Value) -> Option<Said> {
         ),
         touches: vec![own::linear_comment(id, &body)],
         preview: Some(body),
+        from: None,
     })
+}
+
+/// A state move in words: its issue named, from and to, as Linear has them now; with its identifier and the state's name.
+async fn moved(zerod: &Zerod, issue: &str, state: &str) -> Option<(Said, String, String)> {
+    let query = "query($i: String!, $s: String!) { issue(id: $i) { identifier title state { name } } workflowState(id: $s) { name } }";
+    let read = zerod.integrations.linear_for_agent(query, Some(&json!({"i": issue, "s": state}))).await.ok()?;
+    let (named, to) = (&read["data"]["issue"], read["data"]["workflowState"]["name"].as_str()?);
+    let (id, from) = (named["identifier"].as_str()?, named["state"]["name"].as_str()?);
+    let said = Said {
+        title: format!("Move {id} to {to}?"),
+        body: format!(
+            "{id} {}: {from} → {to}. The task makes this change through Zero's connection once you approve it.",
+            named["title"].as_str()?
+        ),
+        preview: None,
+        touches: vec![crate::following::own::linear_state(id, to)],
+        from: Some((issue.to_string(), from.to_string())),
+    };
+    Some((said, id.to_string(), to.to_string()))
+}
+
+/// Approved moves, by approval: the issue and the state it was in when the user approved moving it.
+static SHOWN: std::sync::LazyLock<std::sync::Mutex<std::collections::HashMap<String, (String, String)>>> =
+    std::sync::LazyLock::new(Default::default);
+
+/// An approved move made only while its issue is where the approval showed it: moved since, it needs a new approval.
+/// Before the approval is spent, so a refused move leaves nothing taken as the task's own.
+async fn still_shown(zerod: &Zerod, approval: &str) -> Result<(), String> {
+    let Some((issue, from)) = SHOWN.lock().unwrap().get(approval).cloned() else { return Ok(()) };
+    let read =
+        zerod.integrations.linear_for_agent("query($i: String!) { issue(id: $i) { state { name } } }", Some(&json!({"i": issue}))).await?;
+    let now = read["data"]["issue"]["state"]["name"].as_str().unwrap_or("somewhere else");
+    if now != from {
+        return Err(format!(
+            "The issue is now {now}, not {from} as approval {approval} showed the user, so that approval doesn't cover this move: ask again"
+        ));
+    }
+    Ok(())
 }
 
 /// Approvals waiting with what their write will bring back as the task's own: given to the follows as it's made.
@@ -164,6 +220,7 @@ struct Write {
     said: Option<String>,
     preview: Option<String>,
     touches: Vec<crate::following::own::Touch>,
+    from: Option<(String, String)>,
     why: String,
     call: String,
 }
@@ -171,7 +228,7 @@ struct Write {
 /// Lets a write through once the user approved this very call, for this task, and only once. Without an approval it
 /// asks for one (the agent hears the answer as a message, then makes the call again with it).
 fn permit(zerod: &Zerod, request: &Request, args: &Value, write: Write) -> Result<(), String> {
-    let Write { allowed, setting, title, said, preview, touches, why, call } = write;
+    let Write { allowed, setting, title, said, preview, touches, from, why, call } = write;
     if !allowed {
         return Err(format!("{why}: agents read only, unless the user turns on {setting}. If the task needs it, ask the user."));
     }
@@ -209,6 +266,9 @@ fn permit(zerod: &Zerod, request: &Request, args: &Value, write: Write) -> Resul
     let id = zerod.inbox.create(ask, false).id;
     if !touches.is_empty() {
         OWN_WRITES.lock().unwrap().insert(id.clone(), touches);
+    }
+    if let Some(from) = from {
+        SHOWN.lock().unwrap().insert(id.clone(), from);
     }
     Err(format!(
         "{why}, so it needs the user's approval: asked them (ask {id}). End your turn with [zero: asked {id}]; once they approve, make the same call again with approval {id}."

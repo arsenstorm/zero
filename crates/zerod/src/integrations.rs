@@ -721,52 +721,71 @@ pub fn changes_linear(document: &str) -> bool {
     words.iter().any(|w| w == "mutation" || w == "subscription")
 }
 
-/// The arguments of a document's one top-level `field`, when that's all it is: a `mutation` (named or not, with
-/// variables or not) of `field(...)` alone, no alias, its selection plain braces (no string, no comment), nothing after.
-fn lone_mutation<'a>(document: &'a str, field: &str) -> Option<&'a str> {
+/// The top-level fields of a document that is one `mutation` (named or not, with variables or not), each with its
+/// arguments: `field(...) { ... }` in turn, no alias, each selection plain braces (no string, no comment), nothing after.
+fn mutation_fields(document: &str) -> Option<Vec<(&str, &str)>> {
     static HEAD: std::sync::LazyLock<regex::Regex> =
-        std::sync::LazyLock::new(|| regex::Regex::new(r"^\s*mutation\b\s*(?:\w+\s*)?(?:\([^)]*\)\s*)?\{\s*(\w+)\s*\(").unwrap());
-    let head = HEAD.captures(document)?;
-    if head.get(1)?.as_str() != field {
-        return None;
-    }
-    // The arguments: to their closing parenthesis, past what's in strings.
-    let from = head.get(0)?.end();
-    let (mut depth, mut quoted, mut escaped, mut close) = (1, false, false, None);
-    for (at, c) in document[from..].char_indices() {
-        match (quoted, escaped, c) {
-            (true, true, _) => escaped = false,
-            (true, false, '\\') => escaped = true,
-            (true, false, '"') => quoted = false,
-            (true, false, _) => {}
-            (false, _, '"') => quoted = true,
-            (false, _, '(') => depth += 1,
-            (false, _, ')') => {
-                depth -= 1;
-                if depth == 0 {
-                    close = Some(from + at);
-                    break;
-                }
-            }
-            _ => {}
+        std::sync::LazyLock::new(|| regex::Regex::new(r"^\s*mutation\b\s*(?:\w+\s*)?(?:\([^)]*\)\s*)?\{").unwrap());
+    static FIELD: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new(r"^\s*(\w+)\s*\(").unwrap());
+    let mut at = HEAD.find(document)?.end();
+    let mut fields = vec![];
+    loop {
+        let rest = &document[at..];
+        if rest.trim() == "}" && !fields.is_empty() {
+            return Some(fields);
         }
+        let head = FIELD.captures(rest)?;
+        let from = at + head.get(0)?.end();
+        // Its arguments: to their closing parenthesis, past what's in strings.
+        let (mut depth, mut quoted, mut escaped, mut close) = (1, false, false, None);
+        for (i, c) in document[from..].char_indices() {
+            match (quoted, escaped, c) {
+                (true, true, _) => escaped = false,
+                (true, false, '\\') => escaped = true,
+                (true, false, '"') => quoted = false,
+                (true, false, _) => {}
+                (false, _, '"') => quoted = true,
+                (false, _, '(') => depth += 1,
+                (false, _, ')') => {
+                    depth -= 1;
+                    if depth == 0 {
+                        close = Some(from + i);
+                        break;
+                    }
+                }
+                _ => {}
+            }
+        }
+        let close = close?;
+        // The fields it returns: one braced selection.
+        let selection = document[close + 1..].trim_start();
+        let start = document.len() - selection.len();
+        if !selection.starts_with('{') {
+            return None;
+        }
+        let mut depth = 0;
+        let end = selection.char_indices().find(|&(_, c)| {
+            depth += match c {
+                '{' => 1,
+                '}' => -1,
+                _ => 0,
+            };
+            depth == 0
+        })?;
+        if selection[..end.0].contains(['"', '#']) {
+            return None;
+        }
+        fields.push((head.get(1)?.as_str(), &document[from..close]));
+        at = start + end.0 + 1;
     }
-    let close = close?;
-    // What follows: the fields it returns, one braced selection, then the operation's close.
-    let rest = document[close + 1..].trim_start();
-    if rest.contains(['"', '#']) || !rest.starts_with('{') {
-        return None;
+}
+
+/// The arguments of a document's one top-level `field`, when that's all it is.
+fn lone_mutation<'a>(document: &'a str, field: &str) -> Option<&'a str> {
+    match mutation_fields(document)?.as_slice() {
+        [(name, args)] if *name == field => Some(args),
+        _ => None,
     }
-    let mut depth = 0;
-    let end = rest.char_indices().find(|&(_, c)| {
-        depth += match c {
-            '{' => 1,
-            '}' => -1,
-            _ => 0,
-        };
-        depth == 0
-    })?;
-    (rest[end.0 + 1..].trim() == "}").then(|| &document[from..close])
 }
 
 /// A GraphQL string's value: a quoted one (JSON's escapes), or a `$variable` given in `variables`. No block string.
@@ -781,12 +800,17 @@ fn graphql_string(raw: &str, variables: &Value) -> Option<String> {
 /// The issue and state of a document that only moves one issue to another state (`issueUpdate` with `stateId` alone,
 /// no alias, nothing else in it), its variables filled in: what an approval can say in words. Anything more, none.
 pub fn linear_state_move(document: &str, variables: &Value) -> Option<(String, String)> {
+    state_move(lone_mutation(document, "issueUpdate")?, variables)
+}
+
+/// An `issueUpdate`'s issue and state, from its arguments, when it moves the state alone.
+fn state_move(args: &str, variables: &Value) -> Option<(String, String)> {
     static MOVE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
         let value = r#"("(?:[^"\\]|\\.)*"|\$\w+)"#;
         let state = format!(r"input\s*:\s*\{{\s*stateId\s*:\s*{value}\s*\}}");
         regex::Regex::new(&format!(r"^\s*(?:id\s*:\s*{value}\s*,?\s*{state}|{state}\s*,?\s*id\s*:\s*{value})\s*$")).unwrap()
     });
-    let found = MOVE.captures(lone_mutation(document, "issueUpdate")?)?;
+    let found = MOVE.captures(args)?;
     let value = |i: usize| graphql_string(found.get(i)?.as_str(), variables);
     if found.get(1).is_some() { Some((value(1)?, value(2)?)) } else { Some((value(4)?, value(3)?)) }
 }
@@ -794,6 +818,24 @@ pub fn linear_state_move(document: &str, variables: &Value) -> Option<(String, S
 /// The issue and words of a document that only comments on one issue (`commentCreate` with `issueId` and `body`
 /// alone: no reply, nothing else in it), its variables filled in. Anything more, none.
 pub fn linear_comment(document: &str, variables: &Value) -> Option<(String, String)> {
+    comment(lone_mutation(document, "commentCreate")?, variables)
+}
+
+/// The issue, state and words of a document that comments on one issue and moves that same issue's state, and does
+/// nothing else (the two in either order, each as it would be alone). Anything more, none.
+pub fn linear_comment_and_move(document: &str, variables: &Value) -> Option<(String, String, String)> {
+    let fields = mutation_fields(document)?;
+    let args = |name: &str| fields.iter().find(|(field, _)| *field == name).map(|(_, args)| *args);
+    if fields.len() != 2 {
+        return None;
+    }
+    let (issue, state) = state_move(args("issueUpdate")?, variables)?;
+    let (commented, body) = comment(args("commentCreate")?, variables)?;
+    (issue == commented).then_some((issue, state, body))
+}
+
+/// A `commentCreate`'s issue and words, from its arguments, when it is a comment alone.
+fn comment(args: &str, variables: &Value) -> Option<(String, String)> {
     static COMMENT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
         let value = r#"("(?:[^"\\]|\\.)*"|\$\w+)"#;
         regex::Regex::new(&format!(
@@ -801,7 +843,7 @@ pub fn linear_comment(document: &str, variables: &Value) -> Option<(String, Stri
         ))
         .unwrap()
     });
-    let found = COMMENT.captures(lone_mutation(document, "commentCreate")?)?;
+    let found = COMMENT.captures(args)?;
     if let Some(name) = found.get(1) {
         let input = variables.get(name.as_str().strip_prefix('$')?)?.as_object()?;
         if input.keys().any(|k| k != "issueId" && k != "body") {
