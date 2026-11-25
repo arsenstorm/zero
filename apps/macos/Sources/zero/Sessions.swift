@@ -94,8 +94,10 @@ func describe(_ session: [String: Any]) -> String {
     guard let lead = targetSession() else { fail("zero: workers of which session? (--session ID)") }
     let workers = await zerod { try await $0.workers(of: lead) }
     for (worker, attention) in workers {
+        // As the board says it: an ending that waits (on CI, on its own worker) is Waiting; Blocked is `zero blocked`'s.
+        let state = attention == .blocked ? "waiting" : attention.rawValue
         print(
-            "\(worker.id)  \(attention.rawValue.padding(toLength: 9, withPad: " ", startingAt: 0))  \(Workspace.label(of: worker))\(worker.ticket.map { "  (\($0))" } ?? "")"
+            "\(worker.id)  \(state.padding(toLength: 9, withPad: " ", startingAt: 0))  \(Workspace.label(of: worker))\(worker.ticket.map { "  (\($0))" } ?? "")"
         )
     }
 }
