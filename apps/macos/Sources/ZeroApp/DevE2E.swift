@@ -2186,12 +2186,6 @@
                 let rows = Self.keyRows(rep, chosen: ask.state == .answered)
                 let off = rows.map { $0.key - $0.letter }
                 let worst = off.map(abs).max() ?? .infinity
-                // The digit as tall as the capital: its top and bottom on the capital's.
-                let edges = rows.map { max(abs($0.digit.top - $0.cap.top), abs($0.digit.bottom - $0.cap.bottom)) }
-                check(
-                    "Options (\(name)): each key's digit as tall as its label's capital", rows.count >= 2 && (edges.max() ?? 9) <= 1,
-                    "digit vs capital, top and bottom, worst px: \(edges); digit \(rows.map { "\($0.digit.top)–\($0.digit.bottom)" }), capital \(rows.map { "\($0.cap.top)–\($0.cap.bottom)" })",
-                    how: "render")
                 check(
                     "Options (\(name)): each key centred on its label's first line", rows.count >= 2 && worst <= 1,
                     "\(rows.count) rows; key minus capital centre, px: \(off.map { String(format: "%.1f", $0) }); \(file.lastPathComponent)",
@@ -2205,10 +2199,8 @@
         }
 
         /// Each option row of a card drawn at `rep`: the centre of its key box, of its label's first capital, and of the
-        /// state icon at its end when chosen, in pixels down from its top. Keys sit 24 pt in (card 14, row 10), labels 54.
-        static func keyRows(_ rep: NSBitmapImageRep, chosen: Bool) -> [(
-            key: Double, letter: Double, mark: Double?, digit: (top: Int, bottom: Int), cap: (top: Int, bottom: Int)
-        )] {
+        /// state icon at its end when chosen, in pixels down from its top. Keys sit 24 pt in (card 14, row 10), labels 52.
+        static func keyRows(_ rep: NSBitmapImageRep, chosen: Bool) -> [(key: Double, letter: Double, mark: Double?)] {
             let scale = Double(rep.pixelsWide) / 420
             func lum(_ x: Int, _ y: Int) -> Double {
                 guard let c = rep.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { return 255 }
@@ -2224,11 +2216,11 @@
                 if !inKey, let s = start { if y - s >= px(14) { keys.append((s, y - 1)) }; start = nil }
             }
             return keys.map { top, bottom in
-                let surface = lum(px(50), (top + bottom) / 2)
+                let surface = lum(px(48), (top + bottom) / 2)
                 // Its label's first letter (a capital): the ink in its first few points, from just above the key down.
                 var ink: [Int] = []
                 for y in max(0, top - px(6))...min(rep.pixelsHigh - 1, bottom + px(6)) {
-                    if (px(54)..<px(61)).contains(where: { abs(lum($0, y) - surface) > 40 }) { ink.append(y) }
+                    if (px(52)..<px(59)).contains(where: { abs(lum($0, y) - surface) > 40 }) { ink.append(y) }
                 }
                 // Its first run: the first line's capital, not a second line below it.
                 var run: [Int] = []
@@ -2240,12 +2232,7 @@
                     let marked = (top - px(6)...bottom + px(6)).filter { y in xs.contains { abs(lum($0, y) - surface) > 40 } }
                     if let first = marked.first, let last = marked.last { mark = Double(first + last) / 2 }
                 }
-                // The digit: ink inside the key, well off its fill.
-                let fill = lum(px(27), (top + bottom) / 2)
-                let digit = (top...bottom).filter { y in (px(28)..<px(40)).contains { abs(lum($0, y) - fill) > 60 } }
-                return (
-                    Double(top + bottom) / 2, letter, mark, (digit.first ?? -9, digit.last ?? -9), (run.first ?? -99, run.last ?? -99)
-                )
+                return (Double(top + bottom) / 2, letter, mark)
             }
         }
 

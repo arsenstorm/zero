@@ -573,16 +573,15 @@ struct CardView: View {
 
 }
 
-/// An option's key, as every option row has it (an ask's, a provider's question or approval, a page's): its number at the
-/// label's size, as tall as the label's capitals, in a key with room round it.
+/// An option's key, as every option row has it (an ask's, a provider's question or approval, a page's): a small bold
+/// number in its key, smaller than the label (the user's choice over one at the label's size).
 struct OptionKey: View {
     let number: String
     var fill: Color = Theme.choiceCap
     var ink: Color = .primary
 
     var body: some View {
-        // Up half a point: centred on its line box, it sat a pixel below its capitals' middle (Zero Dev's checks measure it).
-        Text(number).font(.system(size: 13, weight: .semibold)).offset(y: -0.5).foregroundStyle(ink)
-            .frame(width: 20, height: 20).background(fill).clipShape(RoundedRectangle(cornerRadius: 6))
+        Text(number).font(.system(size: 10, weight: .bold)).foregroundStyle(ink)
+            .frame(width: 18, height: 18).background(fill).clipShape(RoundedRectangle(cornerRadius: 5))
     }
 }
