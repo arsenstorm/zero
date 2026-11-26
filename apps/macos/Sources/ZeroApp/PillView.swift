@@ -215,6 +215,13 @@ struct PillView: View {
         }
         .onChange(of: names, initial: true) { controller.barOrder = $1 }
         .onChange(of: live, initial: true) { _, now in follow(now, dots: looks) }
+        // The pointer on a group's mark or dots, as the bar's tracking finds it: the group opens and closes by it.
+        .onChange(of: controller.barPointer) { old, new in
+            let was = group(of: old, in: groups), now = group(of: new, in: groups)
+            guard was?.workspace != now?.workspace else { return }
+            if let was { hover(was, false) }
+            if let now { hover(now, true) }
+        }
         // Nothing switched on: no bar at all, rather than an empty tab at the edge.
         .opacity(slim && !inbox ? 0 : 1)
         // The bar's drawn height, which the inbox uses for its scroll limits.
@@ -302,6 +309,7 @@ struct PillView: View {
                 .accessibilityHint("Opens the workspace in Zero's window")
                 .accessibilityAddTraits(.isButton)
                 .modifier(Slot(open: marked))
+                .modifier(BarSlot(controller: controller, key: InboxController.markSlot(group.workspace)))
             VStack(spacing: 0) {
                 ForEach(group.dots, id: \.self) { name in
                     if let dot = dots[name] {
@@ -321,6 +329,14 @@ struct PillView: View {
         // The whole group, mark and dots, keeps it open, so the pointer can go down to its dots.
         .onHover { on in hover(group, on) }
         .modifier(Slot(open: !shut.contains("g:\(group.workspace)")))
+    }
+
+    /// The group a bar slot belongs to: its mark's, or the one listing the dot.
+    private func group(of key: String?, in groups: [BarGroup]) -> BarGroup? {
+        guard let key else { return nil }
+        let mark = InboxController.markSlot("")
+        if key.hasPrefix(mark) { return groups.first { $0.workspace == key.dropFirst(mark.count) } }
+        return groups.first { $0.dots.contains(key) }
     }
 
     /// The pointer on a folded group or off it: open after 120 ms at rest on it (a pass-through down the bar opens

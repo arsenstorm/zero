@@ -51,6 +51,10 @@ final class InboxController {
     static let inboxSlot = "\u{0}inbox", newSlot = "\u{0}new", settingsSlot = "\u{0}settings"
     /// The control the bar last opened from the pointer, so moving within it doesn't reopen it.
     @ObservationIgnored var barHover: String?
+    /// `barHover` as the bar's view follows it: a workspace's folded group opens from the pointer on its mark or its
+    /// dots. Its own hover never came while the panel wasn't key (the bar's usual state), so it opened nothing.
+    var barPointer: String?
+    static func markSlot(_ workspace: String) -> String { "\u{0}mark:\(workspace)" }
     /// The pointer is on its way from the bar into the open panel (MenuAim): the bar's controls it crosses, and the
     /// bar's buttons, stay as they are until it stops heading in or rests.
     var barAiming = false

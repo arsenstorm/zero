@@ -141,6 +141,7 @@ extension AppDelegate {
     /// its neighbours, so the pointer never has to find the dot itself. At the top and the foot, the buttons' zones
     /// (`BarReach`, which also says which button is out): the inbox's opens the asks, the settings' closes a peek.
     private func hoverBar(at mouse: NSPoint) {
+        defer { if inbox.barPointer != inbox.barHover { inbox.barPointer = inbox.barHover } }
         let local = pill.convertPoint(fromScreen: mouse)
         let point = CGPoint(x: local.x, y: pill.frame.height - local.y) // SwiftUI's global space runs top down
         // The bar's top in its panel (`barTop`); above or below the bar is off it.
@@ -167,7 +168,10 @@ extension AppDelegate {
         let shown = Set([InboxController.newSlot] + inbox.barOrder)
         let under =
             zone
-            ?? inbox.barSlots.filter { shown.contains($0.key) && $0.value.insetBy(dx: -8, dy: -1).contains(point) }
+            ?? inbox.barSlots.filter {
+                (shown.contains($0.key) || $0.key.hasPrefix(InboxController.markSlot("")))
+                    && $0.value.insetBy(dx: -8, dy: -1).contains(point)
+            }
             .min { abs($0.value.midY - point.y) < abs($1.value.midY - point.y) }?.key
         guard let under, under != inbox.barHover else { if under == nil { inbox.barHover = nil }; return }
         inbox.barHover = under
@@ -176,6 +180,8 @@ extension AppDelegate {
         case InboxController.newSlot: peekNewAgent()
         // Down to the bar's settings: a peeked pane goes (one opened by a click stays).
         case InboxController.settingsSlot: if !openedByIntent && inboxPanel.isVisible { hideInbox() }
+        // A workspace's mark: the bar opens its group (PillView, by `barPointer`); nothing to peek.
+        case _ where under.hasPrefix(InboxController.markSlot("")): break
         default: peek(under)
         }
     }
