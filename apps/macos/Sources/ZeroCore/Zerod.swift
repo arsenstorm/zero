@@ -45,6 +45,8 @@ public struct ConversationItem: Decodable, Equatable, Sendable, Identifiable {
     public var at: Int?
     /// A message of yours: the id the app sent or queued it with (its own copy, shown at once; its queue entry).
     public var sent: String?
+    /// A message of yours: whether its model has it, as its CLI said (zerod's model.rs Delivery); nil when nothing said.
+    public var delivery: Delivery?
 
     public enum Kind: Equatable, Sendable {
         /// Your words, and the images sent with them (their files).
@@ -61,11 +63,13 @@ public struct ConversationItem: Decodable, Equatable, Sendable, Identifiable {
         case table(title: String, columns: [String], rows: [[String]])
     }
 
-    public init(id: String, turn: String?, kind: Kind, status: ItemStatus, at: Int? = nil, sent: String? = nil) {
-        self.id = id; self.turn = turn; self.kind = kind; self.status = status; self.at = at; self.sent = sent
+    public init(
+        id: String, turn: String?, kind: Kind, status: ItemStatus, at: Int? = nil, sent: String? = nil, delivery: Delivery? = nil
+    ) {
+        self.id = id; self.turn = turn; self.kind = kind; self.status = status; self.at = at; self.sent = sent; self.delivery = delivery
     }
 
-    private enum Keys: String, CodingKey { case id, turn, kind, status, at, sent }
+    private enum Keys: String, CodingKey { case id, turn, kind, status, at, sent, delivery }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: Keys.self)
@@ -75,7 +79,9 @@ public struct ConversationItem: Decodable, Equatable, Sendable, Identifiable {
         status = try c.decode(ItemStatus.self, forKey: .status)
         at = try c.decodeIfPresent(Int.self, forKey: .at)
         // zerod keeps it with the message's words (model.rs ItemKind::User).
-        sent = try c.nestedContainer(keyedBy: Keys.self, forKey: .kind).decodeIfPresent(String.self, forKey: .sent)
+        let words = try c.nestedContainer(keyedBy: Keys.self, forKey: .kind)
+        sent = try words.decodeIfPresent(String.self, forKey: .sent)
+        delivery = try words.decodeIfPresent(Delivery.self, forKey: .delivery)
     }
 
     public var date: Date? { at.map { Date(timeIntervalSince1970: Double($0) / 1000) } }

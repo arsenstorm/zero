@@ -274,6 +274,7 @@
             await history(window)
             await conversationEnd(workspace, window)
             await runningStep(workspace, window)
+            await deliveryLines(workspace, window)
             await codeFirst()
             check("Zero Dev never became the active app", !NSApp.isActive, "active \(NSApp.isActive)", how: "call")
             // Nothing of Zero Dev's on any display: its windows, panels and menus.
@@ -2280,6 +2281,182 @@
             }
             app.navigation.place = before
             workspace.devShow(nil, id: id)
+            await pause(0.5)
+        }
+
+        // MARK: What the CLI said of the user's message
+
+        /// The line under the user's message in each state, drawn in the window as the user has it (lifecycle-*.png):
+        /// SwiftUI's words can't be read back here, so the words are the model's (DeliveryLine, which the line draws
+        /// as they are), and the page with the line against the same page without `delivery` shows it drew. A message
+        /// whose turn failed keeps its "Not answered" line alone: that page is the same with `delivery` or without.
+        /// Held by Zero is the queue strip, as before; Stop's tip, its label alone (a tip is a panel over every app).
+        func deliveryLines(_ workspace: Workspace, _ window: NSWindow) async {
+            let now = Int(Date().timeIntervalSince1970 * 1000)
+            func user(_ id: String, _ text: String, _ delivery: Delivery?) -> ConversationItem {
+                ConversationItem(
+                    id: id, turn: "t1", kind: .user(text: text), status: .done, at: delivery?.written ?? now, delivery: delivery)
+            }
+            func step(_ id: String, _ line: String, ago: Int, running: Bool = false) -> ConversationItem {
+                ConversationItem(
+                    id: id, turn: "t1",
+                    kind: .command(command: line, cwd: Paths.dir.path, output: "", exitCode: running ? nil : 0, durationMs: nil),
+                    status: running ? .running : .done, at: now - ago)
+            }
+            let asked = user("u0", "Run the long build", Delivery(written: now - 200_000, received: now - 199_000))
+            let cases: [(name: String, status: SessionStatus, failed: Bool, items: [ConversationItem], expect: String)] = [
+                (
+                    "queue-command", .working, false,
+                    [
+                        asked, step("c1", "make install", ago: 125_000, running: true),
+                        user("u1", "Stop when it's built, the tests can wait", Delivery(written: now - 40_000)),
+                    ],
+                    "in Claude Code’s queue, behind “make install” (running 2m "
+                ),
+                (
+                    "queue-model", .working, false,
+                    [
+                        asked,
+                        ConversationItem(
+                            id: "r1", turn: "t1", kind: .reasoning(text: "Weighing the options"), status: .running, at: now - 30_000),
+                        user("u1", "Use the second option", Delivery(written: now - 20_000)),
+                    ],
+                    "in Claude Code’s queue, behind the model"
+                ),
+                (
+                    "received", .idle, false,
+                    [
+                        user("u1", "Status?", Delivery(written: now - 300_000, received: now - 290_000)),
+                        step("c1", "zero note \"Building the app\"", ago: 280_000), step("c2", "make", ago: 270_000),
+                        ConversationItem(
+                            id: "p1", turn: "t1",
+                            kind: .tool(name: "mcp__plugin_zero_zero__scratchpad_write", detail: #"{"pad":"e2epad"}"#),
+                            status: .done, at: now - 260_000),
+                        ConversationItem(
+                            id: "a1", turn: "t1", kind: .agent(text: "Built; the tests pass.", finalAnswer: true), status: .done,
+                            at: now - 250_000),
+                    ],
+                    "since then 3 tool calls, first words"
+                ),
+                (
+                    "lost", .idle, false,
+                    [
+                        asked, step("c1", "make install", ago: 190_000),
+                        user("u1", "Use the staging database", Delivery(written: now - 60_000, lost: now - 50_000)),
+                    ],
+                    "The model never got this message"
+                ),
+                (
+                    "lost-failed", .idle, true,
+                    [user("u1", "Use the staging database", Delivery(written: now - 60_000, lost: now - 50_000))],
+                    "The model never got this message"
+                ),
+                (
+                    "not-answered", .idle, true,
+                    [user("u1", "Fix the title", Delivery(written: now - 30_000, received: now - 29_000))],
+                    ""
+                ),
+            ]
+            func shown(_ id: String, _ items: [ConversationItem], status: SessionStatus, failed: Bool) -> Conversation {
+                var conversation = Conversation(id: id, provider: .claude, cwd: Paths.dir.path)
+                conversation.status = status
+                conversation.turn = status == .working ? "t1" : nil
+                conversation.items = items
+                if failed {
+                    conversation.failure = try? JSONDecoder().decode(
+                        Failure.self, from: Data(#"{"kind":"network","message":"API Error: 500"}"#.utf8))
+                }
+                conversation.seq = 3
+                return conversation
+            }
+            func picture(_ view: NSView) -> Data? {
+                view.layoutSubtreeIfNeeded()
+                let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds)
+                if let rep { view.cacheDisplay(in: view.bounds, to: rep) }
+                return rep?.representation(using: .png, properties: [:])
+            }
+            let before = app.navigation.place
+            for c in cases {
+                // A task of its own each: opened, it's all there (no playback carried over from the case before).
+                let id = "e2e-delivery-\(c.name)"
+                let with = shown(id, c.items, status: c.status, failed: c.failed)
+                let line = DeliveryLine.of(with.items)["u1"]
+                let words = line?.words(provider: .claude, now: Date()) ?? ""
+                var without = with
+                for index in without.items.indices { without.items[index].delivery = nil }
+                workspace.devShow(with, id: id)
+                app.navigation.place = .task(id)
+                await pause(1.5)
+                let drawn = window.contentView.flatMap(picture)
+                let file = out.appendingPathComponent("lifecycle-\(c.name).png")
+                try? drawn?.write(to: file)
+                workspace.devShow(without, id: id)
+                await pause(1.5)
+                let bare = window.contentView.flatMap(picture)
+                if c.name == "not-answered" {
+                    check(
+                        "A message whose turn failed shows its Not answered line alone, not its delivery's too",
+                        with.unanswered == "u1" && drawn != nil && drawn == bare,
+                        "unanswered \(with.unanswered ?? "none"); same page with delivery and without: \(drawn == bare); \(file.path)",
+                        how: "render")
+                } else {
+                    let stop =
+                        c.name == "queue-command"
+                        ? line == .waiting(behind: "“make install”", written: now - 40_000, running: now - 125_000, command: "c1") : true
+                    check(
+                        "Under the user's message, \(c.name): “\(words)”\(c.name == "queue-command" ? " with Stop it for the command" : "")",
+                        words.contains(c.expect) && stop && drawn != nil && drawn != bare,
+                        "model \(String(describing: line)); drawn differs from the page without delivery: \(drawn != bare); \(file.path)",
+                        how: "render")
+                }
+                if c.name == "received" {
+                    // Its writes through Zero open what they wrote; the counts with nothing to open stay words.
+                    let parts = line?.parts(provider: .claude, now: Date()) ?? []
+                    let opens = parts.compactMap { part in part.opens.map { "\(part.text) → \($0)" } }
+                    check(
+                        "The trail's note opens its step, its pad write the pad; tool calls and first words stay words",
+                        parts.first { $0.text == "1 note" }?.opens == .item("c1")
+                            && parts.first { $0.text == "1 pad write" }?.opens == .pad("zero://pad/e2epad")
+                            && parts.filter { $0.opens != nil }.count == 2,
+                        opens.joined(separator: "; "), how: "call")
+                }
+                if c.name == "queue-command" {
+                    let tip = DeliveryLine.stopTip(with)
+                    let host = NSHostingView(rootView: TipLabel(text: tip, shortcut: "⌘.").padding(8).background(Theme.card))
+                    host.frame = NSRect(origin: .zero, size: host.fittingSize)
+                    let holder = NSWindow(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: false)
+                    holder.isReleasedWhenClosed = false
+                    holder.contentView = host
+                    holder.setFrameOrigin(DevWindow.away)
+                    await pause(0.4)
+                    let tipFile = out.appendingPathComponent("lifecycle-stop-tip.png")
+                    try? picture(host)?.write(to: tipFile)
+                    holder.close()
+                    check(
+                        "Stop, with the user's message waiting in the CLI, says it starts the next turn",
+                        tip == "Stop. Your waiting message starts the next turn" && DeliveryLine.stopTip(without) == "Stop",
+                        "tip “\(tip)”; without a waiting message “\(DeliveryLine.stopTip(without))”; \(tipFile.path)", how: "render")
+                }
+                app.navigation.place = before
+                workspace.devShow(nil, id: id)
+            }
+
+            // Held by Zero: the queue strip, as it was.
+            let strip = QueueStrip(
+                queued: [Queued(id: "q1", text: "After this, update the docs", images: nil)], held: false, steer: { _ in }, edit: { _ in },
+                remove: { _ in }, release: {})
+            let host = NSHostingView(rootView: strip.frame(width: 520).padding(12).background(Theme.card))
+            host.frame = NSRect(origin: .zero, size: host.fittingSize)
+            let holder = NSWindow(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: false)
+            holder.isReleasedWhenClosed = false
+            holder.contentView = host
+            holder.setFrameOrigin(DevWindow.away)
+            await pause(0.4)
+            let heldFile = out.appendingPathComponent("lifecycle-held.png")
+            let held = picture(host)
+            try? held?.write(to: heldFile)
+            holder.close()
+            check("Held by Zero: the queue strip draws, as before (look at the image)", held != nil, heldFile.path, how: "render")
             await pause(0.5)
         }
     }

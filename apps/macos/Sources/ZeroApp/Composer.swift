@@ -29,6 +29,8 @@ struct Composer<Controls: View>: View {
     var active = true
     /// While the agent works: the send button stops it instead.
     var stop: (() -> Void)?
+    /// Stop's tip: what Stop does to a message of the user's waiting in the CLI (DeliveryLine.stopTip).
+    var stopTip = "Stop"
     /// While the agent works: what Return does (the message waits for after this turn); ⌘⏎ still sends to steer.
     var queue: (() -> Void)?
     /// A digit (1–9) typed with the composer empty, while a question waits above it: its option picked, as the
@@ -247,7 +249,7 @@ struct Composer<Controls: View>: View {
                         NucleoIcon("media-stop", fill: "glyph", size: 12).foregroundStyle(Theme.onKnob).frame(width: 28, height: 28)
                             .background(Theme.knob, in: Circle())
                     }
-                    .buttonStyle(.plain).keyboardShortcut(".", modifiers: .command).tip("Stop", shortcut: "⌘.")
+                    .buttonStyle(.plain).keyboardShortcut(".", modifiers: .command).tip(stopTip, shortcut: "⌘.")
                 } else {
                     Button(action: send) {
                         // A solid paper plane: the thin arrow rendered soft. Nudged off-centre, as its point is up and right.

@@ -170,7 +170,7 @@ final class TipView: NSView {
 }
 
 /// Codex's tooltip: light words on a dark pill in either appearance, and the shortcut, if any, on a key of its own.
-private struct TipLabel: View {
+struct TipLabel: View {
     let text: String
     let shortcut: String?
     /// As wide as its words on one line, at most 300 points. Past that it wraps, its lines balanced: the narrowest width

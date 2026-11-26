@@ -295,8 +295,23 @@ struct ConversationView: View {
     private func row(_ block: TimelineBlock, turns: [String: String], newest: String? = nil, dimmed: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: Self.gap) {
             slot(block, turns: turns, newest: newest).opacity(dimmed ? 0.3 : 1)
-            // The user's last message, its turn failed: said where they sent it, with what Zero does next.
-            if block.id == conversation.unanswered { failedMark }
+            // The user's last message, its turn failed: said where they sent it, with what Zero does next. Else what its
+            // CLI said of it: one line, never both. Lost goes first: the model never had it, whatever Zero does next.
+            let line = shape.deliveries[block.id]
+            if block.id == conversation.unanswered, line != .lost {
+                failedMark
+            } else if let line {
+                DeliveryMark(
+                    line: line, provider: conversation.provider,
+                    stopCommand: { item in Task { await workspace.stopCommand(conversation.id, item: item) } },
+                    open: { [workspace, id = conversation.id] opens in
+                        switch opens {
+                        // Gone to in the conversation as a link to a passage is: its fold opened, lit; an ask's step is its card.
+                        case let .item(item): workspace.reveal = Reveal(task: id, anchor: item)
+                        case let .pad(link): if let url = URL(string: link) { (NSApp.delegate as? AppDelegate)?.openZeroURL(url) }
+                        }
+                    })
+            }
             if let item = rewinding, item.id == block.id { rewindBar(item) }
         }
     }
@@ -527,7 +542,7 @@ struct ConversationView: View {
         playback.update(items, conversation: conversation.id, live: active && live.later == 0, now: Date())
         shape.update(
             items: items, shown: playback.count,
-            working: playback.working(conversation.status == .working || conversation.status == .waiting))
+            working: playback.working(conversation.status == .working || conversation.status == .waiting), complete: live.later == 0)
         let (blocks, turns) = (shape.blocks, shape.turns)
         let start = liftStart(blocks)
         let newest = blocks.last { if case .user = $0 { true } else { false } }?.id
@@ -1262,6 +1277,7 @@ struct ConversationView: View {
                 }), placeholder: placeholder, canSend: conversation.status != .starting, folder: conversation.cwd, workspace: workspace,
             images: $images, active: active,
             stop: shownBusy && conversation.terminal == nil ? { Task { await workspace.interrupt(conversation.id) } } : nil,
+            stopTip: DeliveryLine.stopTip(conversation),
             // Queued only while the agent is at it, or paused (asked, resumed or queued, as set): a message sent as
             // the last words read out goes straight to it.
             queue: (working || paused != nil) && conversation.terminal == nil
@@ -1472,9 +1488,11 @@ struct ConversationView: View {
 /// every item. Arrays left as they were compare at once (they share their storage).
 final class TimelineShape {
     private var merged: (items: [ConversationItem], sending: [Sending], all: [ConversationItem])?
-    private var made: (items: [ConversationItem], shown: Int, working: Bool)?
+    private var made: (items: [ConversationItem], shown: Int, working: Bool, complete: Bool)?
     private(set) var blocks: [TimelineBlock] = []
     private(set) var turns: [String: String] = [:]
+    /// The line under each of the user's own messages its CLI said something of (DeliveryLine).
+    private(set) var deliveries: [String: DeliveryLine] = [:]
     /// Turns' work with their answer under it (on screen, so being read out or read), and with a message after it:
     /// what folds them (WorkBlock).
     private(set) var answered: Set<String> = []
@@ -1497,9 +1515,10 @@ final class TimelineShape {
     private var spoken: Set<String> = []
 
     /// The blocks of the first `shown` items: those playback has reached.
-    func update(items: [ConversationItem], shown: Int, working: Bool) {
-        if let made, made.working == working, made.shown == shown, made.items == items { return }
-        made = (items, shown, working)
+    func update(items: [ConversationItem], shown: Int, working: Bool, complete: Bool) {
+        if let made, made.working == working, made.shown == shown, made.items == items, made.complete == complete { return }
+        made = (items, shown, working, complete)
+        deliveries = DeliveryLine.of(items, complete: complete)
         var blocks = TimelineBlock.of(shown >= items.count ? items : Array(items.prefix(shown)), working: working)
         for case let .work(_, work, _, _, true) in blocks where work.count == 1 {
             if case .agent = work[0].kind { spoken.insert(work[0].id) }
@@ -1900,5 +1919,49 @@ private struct Sinker<Card: View>: View {
                 foot.card = 0; foot.cardFrame = .zero; foot.overCard = false; foot.typing = false
                 foot.arriving = false; foot.riseEase = nil; foot.riseRoom = false; foot.rise = 0
             }
+    }
+}
+
+/// What the CLI said of one of the user's own messages, quiet under it, one line (DeliveryLine has the words): waiting
+/// in its queue, with Stop it where a command holds it up; received, and what came since, each write through Zero
+/// opening what it wrote; lost.
+struct DeliveryMark: View {
+    let line: DeliveryLine
+    let provider: Provider
+    /// Stop it: ends the command it waits behind (its item); the turn goes on and the model has the message.
+    let stopCommand: (String) -> Void
+    let open: (DeliveryLine.Opens) -> Void
+
+    var body: some View {
+        HStack(spacing: 8) {
+            if case let .waiting(_, _, _, command) = line {
+                // The wait counts up while it lasts, on the beat every running step's time keeps.
+                TimelineView(.periodic(from: .zeroBeat, by: 1)) { context in words(context.date) }
+                if let command {
+                    Button("Stop it") { stopCommand(command) }.buttonStyle(.plain).fontWeight(.medium)
+                        .tip("Stop this command so the model reads your message. The turn goes on.")
+                }
+            } else {
+                words(Date())
+            }
+        }
+        .font(.system(size: 12)).foregroundStyle(.secondary).frame(height: 16)
+        .frame(maxWidth: .infinity, alignment: .trailing)
+    }
+
+    private func words(_ now: Date) -> some View {
+        HStack(spacing: 0) {
+            ForEach(Array(line.parts(provider: provider, now: now).enumerated()), id: \.offset) { _, part in
+                if let opens = part.opens {
+                    Button {
+                        open(opens)
+                    } label: {
+                        TaskDetails.linked(part.text)
+                    }.buttonStyle(.plain)
+                } else {
+                    Text(part.text).lineLimit(1).truncationMode(.middle)
+                }
+            }
+        }
     }
 }
