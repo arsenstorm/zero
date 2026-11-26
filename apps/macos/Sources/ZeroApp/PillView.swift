@@ -254,9 +254,7 @@ struct PillView: View {
         }
         // Centred in its panel, its top held while the pointer is on it (`barTop`). The rest of the panel is empty and
         // lets the pointer through.
-        .padding(.top, controller.heldTop ?? 0)
-        .frame(height: controller.barPanel, alignment: controller.heldTop == nil ? .center : .top)
-        .frame(width: InboxController.pillWidth, alignment: .trailing)
+        .modifier(BarPlacement(top: controller.heldTop, panel: controller.barPanel))
     }
 
     /// The dots, between the bar's curves, grouped by workspace; at least a slot tall, so the curves always fit. Each
@@ -367,7 +365,7 @@ struct PillView: View {
                 }()
                 withAnimation(reduceMotion ? nil : barMotion(entering: true)) {
                     openGroup = id
-                    if lost > 0, let top = controller.heldTop { controller.heldTop = top + lost }
+                    if lost > 0, controller.heldTop != nil { controller.heldTop = controller.barTop + lost }
                 }
             }
         } else if openGroup == id {
@@ -656,6 +654,35 @@ func speaker(_ agent: String) -> String {
 /// A control's slot on the bar (`InboxController.barSlots`), kept as the control moves and dropped when it goes. Owned
 /// by the view that set it: when the bar changes shape the control's new view can set its slot before the old one
 /// disappears, and the old one's leaving mustn't clear it (the frames can be the same, so they can't tell them apart).
+/// The bar in its panel at its own full height: centred, or its top held at `top`, which gives way as far as the bar
+/// needs to end inside the panel (held as it grew, its foot would pass the panel's and the bar would be squeezed).
+/// `InboxController.barTop` works out the same top.
+private struct BarPlacement: ViewModifier {
+    let top: CGFloat?
+    let panel: CGFloat
+
+    func body(content: Content) -> some View {
+        Placement(top: top) { content }.frame(width: InboxController.pillWidth, height: panel)
+    }
+
+    private struct Placement: Layout {
+        let top: CGFloat?
+
+        func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+            proposal.replacingUnspecifiedDimensions()
+        }
+
+        func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+            guard let bar = subviews.first else { return }
+            let size = bar.sizeThatFits(ProposedViewSize(width: bounds.width, height: nil))
+            let fit = max(0, bounds.height - size.height)
+            bar.place(
+                at: CGPoint(x: bounds.maxX, y: bounds.minY + min(top ?? fit / 2, fit)), anchor: .topTrailing,
+                proposal: ProposedViewSize(size))
+        }
+    }
+}
+
 private struct BarSlot: ViewModifier {
     let controller: InboxController
     let key: String

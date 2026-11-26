@@ -38,10 +38,13 @@ final class InboxController {
     @ObservationIgnored var barSlotOwners: [String: UUID] = [:]
     /// The bar's panel: the screen's height at its edge, the bar centred in it (`barTop`). While the pointer is on the
     /// bar or its panel is open, its top holds (`heldTop`) and it grows and shrinks at its foot, so nothing moves under
-    /// the pointer. The pointer's zones, the inbox's hold and the inbox's cards (centred on `barMiddle`) go by it.
+    /// the pointer, until its foot meets the panel's: then its top gives way. The pointer's zones, the inbox's hold and the inbox's cards (centred on `barMiddle`) go by it.
     var barPanel: CGFloat = 600
     var heldTop: CGFloat?
-    var barTop: CGFloat { heldTop ?? max(0, (barPanel - barHeight) / 2) }
+    var barTop: CGFloat {
+        let fit = max(0, barPanel - barHeight)
+        return min(heldTop ?? fit / 2, fit)
+    }
     /// How far the bar's middle is below its panel's middle (above, negative): the inbox's cards line up with it.
     var barMiddle: CGFloat { barTop + barHeight / 2 - barPanel / 2 }
     /// The bar's panel's width: the bar's 44; the rest lets the pointer through.
