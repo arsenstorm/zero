@@ -54,6 +54,8 @@ final class InboxController {
     /// `barHover` as the bar's view follows it: a workspace's folded group opens from the pointer on its mark or its
     /// dots. Its own hover never came while the panel wasn't key (the bar's usual state), so it opened nothing.
     var barPointer: String?
+    /// The pointer is on the bar (`hoverBar`): its top holds. The bar's own hover never comes while its panel isn't key.
+    var pointerOnBar = false
     static func markSlot(_ workspace: String) -> String { "\u{0}mark:\(workspace)" }
     /// The pointer is on its way from the bar into the open panel (MenuAim): the bar's controls it crosses, and the
     /// bar's buttons, stay as they are until it stops heading in or rests.

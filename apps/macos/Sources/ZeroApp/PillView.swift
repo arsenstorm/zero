@@ -75,7 +75,6 @@ struct PillView: View {
     @State private var settling: Task<Void, Never>?
     /// The settings button in the bar's foot (Settings › Control bar), and the pointer on the bar that brings it out.
     @AppStorage("barFoot") private var barFoot = false
-    @State private var overBar = false
     /// Bumped as a new ask comes in while the inbox is folded: its arc brightens once.
     @State private var inboxPulse = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -209,8 +208,7 @@ struct PillView: View {
             }
         }
         .frame(width: 44)
-        .onHover { overBar = $0 }
-        .onChange(of: overBar || controller.panelOpen) { _, held in
+        .onChange(of: controller.pointerOnBar || controller.panelOpen) { _, held in
             withAnimation(reduceMotion ? nil : barMotion(entering: false)) { controller.heldTop = held ? controller.barTop : nil }
         }
         .onChange(of: names, initial: true) { controller.barOrder = $1 }
@@ -439,12 +437,12 @@ struct PillView: View {
     /// (`BarReach`); over the agents it stays folded.
     private var inboxOut: Bool {
         let asksOpen = controller.panelOpen && controller.agentFilter == nil && !controller.newAgentOpen
-        return settings.shows(.inbox) && (asksOpen || overBar && controller.barReach == .inbox)
+        return settings.shows(.inbox) && (asksOpen || controller.pointerOnBar && controller.barReach == .inbox)
     }
     /// The settings button is out with the pointer in its zone at the bar's foot, and in while the inbox's panel is
     /// open.
     private var settingsOut: Bool {
-        barFoot && overBar && controller.barReach == .settings && !controller.panelOpen
+        barFoot && controller.pointerOnBar && controller.barReach == .settings && !controller.panelOpen
     }
 
     private var inboxKnob: some View {

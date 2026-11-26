@@ -146,7 +146,9 @@ extension AppDelegate {
         let point = CGPoint(x: local.x, y: pill.frame.height - local.y) // SwiftUI's global space runs top down
         // The bar's top in its panel (`barTop`); above or below the bar is off it.
         let y = point.y - inbox.barTop
-        guard pill.isVisible, barRect.contains(mouse), (0...inbox.barHeight).contains(y) else {
+        let onBar = pill.isVisible && barRect.contains(mouse) && (0...inbox.barHeight).contains(y)
+        if inbox.pointerOnBar != onBar { inbox.pointerOnBar = onBar }
+        guard onBar else {
             inbox.barHover = nil
             if inbox.barReach != .neither { inbox.barReach = .neither }
             return
