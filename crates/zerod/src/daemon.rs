@@ -227,6 +227,11 @@ under you.";
 pub const NOTHING_WAKES_MARK: &str = "Nothing will wake you";
 pub const NOTHING_WAKES: &str = "Nothing will wake you: you follow nothing and have nothing running. Follow what you wait on \
 (`zero follow <url>`), end [zero: waiting on <task>] for another task, or say who you're waiting on.";
+/// NOTHING_WAKES for a turn that ended [zero: working]: the two ways on, never a bare "carry on" (most such turns had
+/// left the next step to the user).
+pub const NOTHING_WAKES_WORKING: &str = "Nothing will wake you: your turn ended [zero: working], but you follow nothing \
+and have nothing running, so no next step comes by itself. Either do the next step now, or end with what is true: \
+[zero: asked <id>] with a card if it needs the user, [zero: waiting on <who>] with what you wait on, or [zero: done].";
 /// What a lead is told when a worker's report reached it and the issue's row wasn't set in that turn (`zero issue`).
 pub const ISSUE_ROW_MARK: &str = "The issue's row wasn't set";
 /// Under the user's words when the task has asks open: for the agent, never shown as the user's.

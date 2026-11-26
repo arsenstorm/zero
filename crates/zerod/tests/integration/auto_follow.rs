@@ -177,6 +177,30 @@ async fn waiting_with_nothing_to_wake_it_is_told_once() {
 }
 
 #[tokio::test]
+async fn working_with_nothing_to_wake_it_is_told_once_with_its_two_choices() {
+    // [zero: working] is true only if something wakes the task: with nothing, it's told once, with the two ways on (the
+    // next step now, or an ending that says what's true), never a bare "carry on".
+    let (daemon, _, id, sent) = task("auto-follow-working").await;
+    let session = daemon.session(&id).unwrap();
+    turn(&session, 1, "ship it", "Next I'll run the tests.\n\n[zero: working]").await;
+    assert_eq!(warned(&sent), 1, "{}", sent.lock().unwrap());
+    assert!(sent.lock().unwrap().contains("do the next step now"), "{}", sent.lock().unwrap());
+    turn(&session, 2, &zerod::model::from_line("zero", NOTHING_WAKES_MARK), "Running them.\n\n[zero: working]").await;
+    assert_eq!(warned(&sent), 1, "once");
+
+    // The user's message queued for after the turn starts the next one: that wakes it.
+    let cwd = daemon.get(&id).unwrap().cwd;
+    let other = daemon.start(Provider::Claude, "fix it", zerod::daemon::Options { cwd: Some(cwd), ..Default::default() }).unwrap();
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    let session = daemon.session(&other).unwrap();
+    session.change(Change::Status { status: Status::Working, turn: Some("t1".into()), error: None });
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    daemon.queue(&other, "Also fix the footer.", &[]).unwrap();
+    turn(&session, 1, "fix it", "Fixed the header.\n\n[zero: working]").await;
+    assert_eq!(warned(&sent), 1, "{}", sent.lock().unwrap());
+}
+
+#[tokio::test]
 async fn a_workers_wait_is_quiet_only_when_something_will_wake_it() {
     // A bare [zero: waiting] is no news for the lead only while something can wake the worker (its CI, a watch): with
     // nothing, or waiting on the lead itself, the lead hears it, or the work stalls with no one told.
@@ -273,11 +297,13 @@ async fn waiting_on_a_worker_or_said_otherwise_isnt_told() {
     let session = daemon.session(&id).unwrap();
     turn(&session, 1, "check it", "Checked.\n\n[zero: done]").await;
     turn(&session, 2, "check it", "Next step soon.\n\n[zero: working]").await;
+    // Working with nothing to wake it is told (working_with_nothing_to_wake_it_is_told_once_with_its_two_choices).
+    assert_eq!(warned(&sent), 1, "{}", sent.lock().unwrap());
     let worker = daemon.spawn(&id, Provider::Claude, "fix it", Default::default()).unwrap();
     daemon.session(&worker).unwrap().change(Change::Status { status: Status::Working, turn: Some("w1".into()), error: None });
     tokio::time::sleep(Duration::from_millis(100)).await;
     turn(&session, 3, "fix it", "A worker is on it.\n\n[zero: waiting]").await;
-    assert_eq!(warned(&sent), 0, "{}", sent.lock().unwrap());
+    assert_eq!(warned(&sent), 1, "its worker wakes it: {}", sent.lock().unwrap());
 }
 
 #[tokio::test]

@@ -532,7 +532,7 @@ impl Daemon {
         }
     }
 
-    /// A task's turn ended waiting (`[zero: waiting]`) with nothing to wake it: it follows nothing, has nothing
+    /// A task's turn ended waiting (`[zero: waiting]`) or working (`[zero: working]`) with nothing to wake it: it follows nothing, has nothing
     /// running in the background, no worker of its own working or waiting on the user's answer, nothing watched or due, and no note of its own saying
     /// who it waits on (`--waiting`, `--needs`). It's told so once, not again until something could wake it: its reply,
     /// and turns after, are taken as they are. A worker isn't: its lead hears how it ended, and acts.
@@ -553,21 +553,26 @@ impl Daemon {
         if turn.first().is_some_and(told) || turn.last().is_some_and(|i| matches!(i.kind, ItemKind::Notice { .. })) {
             return;
         }
-        let waiting = turn.iter().rev().find_map(|i| match &i.kind {
-            ItemKind::Agent { text, final_answer: true } => text.trim_end().lines().last().map(|l| l.trim().starts_with("[zero: waiting")),
+        // [zero: working] too: a CLI can't pause and go on by itself, so it's true only if something wakes the task.
+        let ending = turn.iter().rev().find_map(|i| match &i.kind {
+            ItemKind::Agent { text, final_answer: true } => text.trim_end().lines().last().map(|l| l.trim().to_string()),
             _ => None,
         });
-        if waiting != Some(true) {
-            return;
-        }
-        if self.can_wake(conversation) {
+        let working = match ending.as_deref() {
+            Some(l) if l.starts_with("[zero: waiting") => false,
+            Some(l) if l.starts_with("[zero: working") => true,
+            _ => return,
+        };
+        // The user's message queued for after the turn starts the next one.
+        let queued = self.pending.lock().unwrap().get(id).is_some_and(|list| list.iter().any(|q| !q.report));
+        if queued || self.can_wake(conversation) {
             self.told_nothing_wakes.lock().unwrap().remove(id);
             return;
         }
         if !self.told_nothing_wakes.lock().unwrap().insert(id.to_string()) {
             return;
         }
-        self.tell(id, crate::model::from_line("zero", NOTHING_WAKES));
+        self.tell(id, crate::model::from_line("zero", if working { NOTHING_WAKES_WORKING } else { NOTHING_WAKES }));
     }
 
     /// Something will wake the task between turns: what it follows, a note saying who it waits on, a task it waits on, a
