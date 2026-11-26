@@ -25,7 +25,7 @@ fn the_images_go_on_the_next_message_of_yours_seen() {
         item: Item {
             id: "u".into(),
             turn: None,
-            kind: ItemKind::User { text: "look".into(), images: vec![], sent: None },
+            kind: ItemKind::User { text: "look".into(), images: vec![], sent: None, delivery: None },
             status: ItemStatus::Done,
             at: None,
         },
@@ -34,7 +34,7 @@ fn the_images_go_on_the_next_message_of_yours_seen() {
         item: Item {
             id: "v".into(),
             turn: None,
-            kind: ItemKind::User { text: "and this".into(), images: vec![], sent: None },
+            kind: ItemKind::User { text: "and this".into(), images: vec![], sent: None, delivery: None },
             status: ItemStatus::Done,
             at: None,
         },
@@ -57,18 +57,16 @@ fn each_provider_gets_images_its_own_way() {
     let png = dir.join("shot.png");
     std::fs::write(&png, [0x89, b'P', b'N', b'G']).unwrap();
     let path = png.to_str().unwrap().to_string();
+    let mut said = zerod::claude::user_message("look", std::slice::from_ref(&path));
+    said.as_object_mut().unwrap().remove("uuid");
     assert_eq!(
-        zerod::claude::user_message("look", std::slice::from_ref(&path)),
+        said,
         json!({"type": "user", "message": {"role": "user", "content": [
             {"type": "text", "text": "look"},
             {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": "iVBORw=="}},
         ]}})
     );
-    assert_eq!(
-        zerod::claude::user_message("look", &[]),
-        json!({"type": "user", "message": {"role": "user", "content": "look"}}),
-        "no images: as before"
-    );
+    assert_eq!(zerod::claude::user_message("look", &[])["message"], json!({"role": "user", "content": "look"}), "no images: as before");
     assert_eq!(
         zerod::codex::input("look", std::slice::from_ref(&path)),
         json!([{"type": "text", "text": "look", "text_elements": []}, {"type": "localImage", "path": path}])

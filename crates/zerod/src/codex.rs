@@ -36,23 +36,54 @@ pub struct Codex {
     pending: HashMap<String, String>,
     /// Codex's requests waiting for Zero: approval id → the JSON-RPC id to answer, and each choice's decision.
     requests: HashMap<String, (Value, Vec<Value>)>,
+    /// This process gives back the id Zero sends each message with (`clientId`): a steer is its item from when it's
+    /// written, and Codex's own item for it, when the model gets it, is the same message. An older Codex gives none back.
+    echoes: bool,
+    /// Steers with an item made as they were written, by their id.
+    made: std::collections::HashSet<String>,
+    /// Steers waiting for Codex's answer: request id → their id.
+    steers: HashMap<String, String>,
 }
 
 impl Adapter for Codex {
-    fn sent(&mut self, _: &Conversation, message: &Value) -> Vec<Change> {
+    fn sent(&mut self, conversation: &Conversation, message: &Value) -> Vec<Change> {
         if let (Some(id), Some(method)) = (message.get("id"), message["method"].as_str()) {
             self.pending.insert(key(id), method.into());
         }
-        vec![]
+        let params = &message["params"];
+        if let (Some(id), Some(client)) = (message.get("id"), params["clientUserMessageId"].as_str())
+            && message["method"] == "turn/steer"
+        {
+            self.steers.insert(key(id), client.into());
+        }
+        let Some(client) = params["clientUserMessageId"].as_str().filter(|_| self.echoes && message["method"] == "turn/steer") else {
+            return vec![];
+        };
+        let said = json!({"type": "userMessage", "id": format!("user-{}", conversation.seq + 1), "content": params["input"]});
+        let Some(item) = item(&said, conversation.turn.as_deref()) else { return vec![] };
+        self.made.insert(client.into());
+        vec![Change::Item { item }]
     }
 
     fn receive(&mut self, conversation: &Conversation, message: &Value) -> Effects {
         let mut effects = Effects::default();
         match (message.get("id"), message["method"].as_str()) {
             (Some(id), Some(method)) => self.request(conversation, id, method, &message["params"], &mut effects),
-            (Some(id), None) => self.response(conversation, id, message, &mut effects),
+            (Some(id), None) => {
+                self.steers.remove(&key(id));
+                self.response(conversation, id, message, &mut effects)
+            }
             (None, Some(method)) => notification(conversation, method, &message["params"], &mut effects),
             (None, None) => {}
+        }
+        if let Some(client) = self.received(message) {
+            self.echoes = true;
+            if self.made.contains(&client) {
+                effects.changes.retain(|c| !matches!(c, Change::Item { item } if matches!(item.kind, ItemKind::User { .. })));
+            }
+            if message["method"] == "item/completed" {
+                self.made.remove(&client);
+            }
         }
         effects
     }
@@ -75,9 +106,35 @@ impl Adapter for Codex {
         Ok(json!({"id": id, "result": {"answers": answers}}))
     }
 
+    fn written(&self, line: &Value) -> Option<String> {
+        matches!(line["method"].as_str(), Some("turn/start" | "turn/steer"))
+            .then(|| line["params"]["clientUserMessageId"].as_str().map(String::from))
+            .flatten()
+    }
+
+    fn received(&self, line: &Value) -> Option<String> {
+        let item = &line["params"]["item"];
+        (matches!(line["method"].as_str(), Some("item/started" | "item/completed")) && item["type"] == "userMessage")
+            .then(|| item["clientId"].as_str().map(String::from))
+            .flatten()
+    }
+
+    fn dropped(&self, line: &Value) -> Vec<String> {
+        if line["method"] == "turn/completed" && line["params"]["turn"]["status"] == "interrupted" {
+            return self.made.iter().cloned().collect();
+        }
+        match (line.get("id"), line.get("error")) {
+            (Some(id), Some(_)) if line.get("method").is_none() => self.steers.get(&key(id)).cloned().into_iter().collect(),
+            _ => vec![],
+        }
+    }
+
     fn ended(&mut self) {
         self.pending.clear();
         self.requests.clear();
+        self.echoes = false;
+        self.made.clear();
+        self.steers.clear();
     }
 }
 
@@ -362,7 +419,7 @@ fn item(value: &Value, turn: Option<&str>) -> Option<Item> {
                 })
                 .collect::<Vec<_>>()
                 .join("\n");
-            (ItemKind::User { text, images: vec![], sent: None }, ItemStatus::Done)
+            (ItemKind::User { text, images: vec![], sent: None, delivery: None }, ItemStatus::Done)
         }
         "agentMessage" => {
             // Started with no text yet, it is still being written.
@@ -642,19 +699,25 @@ async fn handshake(session: &Session, transport: Transport) -> Result<(), String
     session.write(json!({"method": "initialized"}))
 }
 
+/// A turn's or a steer's params with an id for the message, which its userMessage item gives back as `clientId`.
+pub fn with_id(mut params: Value) -> Value {
+    params["clientUserMessageId"] = json!(crate::claude::new_session_id());
+    params
+}
+
 /// Steers the turn in progress, or starts a new one.
 pub async fn send(session: &Session, text: &str, images: &[String], model: Option<&str>, effort: Option<&str>) -> Result<(), String> {
     let conversation = session.snapshot();
     let thread = conversation.thread.ok_or("Codex hasn't started the thread yet")?;
     match conversation.turn {
-        Some(turn) => session.request(|id| json!({"id": id, "method": "turn/steer", "params": {"threadId": thread, "expectedTurnId": turn, "input": input(text, images)}})).await.map(|_| ()),
+        Some(turn) => session.request(|id| json!({"id": id, "method": "turn/steer", "params": with_id(json!({"threadId": thread, "expectedTurnId": turn, "input": input(text, images)}))})).await.map(|_| ()),
         // The model and effort picked since the last turn (set_model) go with this one.
         None => self::turn(session, &thread, input(text, images), model.or(conversation.model.as_deref()), effort.or(conversation.effort.as_deref())).await,
     }
 }
 
 async fn turn(session: &Session, thread: &str, input: Value, model: Option<&str>, effort: Option<&str>) -> Result<(), String> {
-    session.request(|id| json!({"id": id, "method": "turn/start", "params": {"threadId": thread, "input": input, "model": model, "effort": effort}})).await?;
+    session.request(|id| json!({"id": id, "method": "turn/start", "params": with_id(json!({"threadId": thread, "input": input, "model": model, "effort": effort}))})).await?;
     // A turn's model and effort stay for the turns after it.
     if model.is_some() || effort.is_some() {
         session.change(Change::Thread { thread: thread.into(), model: model.map(Into::into), effort: effort.map(Into::into) });

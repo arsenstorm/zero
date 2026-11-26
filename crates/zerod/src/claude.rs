@@ -82,6 +82,8 @@ pub fn command(conversation: &Conversation, resume: bool, model: Option<&str>, e
         // applies to terminal sessions alone); Claude connects to the extension if Chrome has it.
         "--include-partial-messages",
         "--no-chrome",
+        // Each message echoed, with the id Zero gave it, as the model receives it (Core::receive).
+        "--replay-user-messages",
         // Print mode leaves Claude's thinking out (only its signature comes back): its summaries, to show them.
         "--thinking-display",
         "summarized",
@@ -173,10 +175,12 @@ pub fn new_session_id() -> String {
     format!("{}-{}-{}-{}-{}", &hex[..8], &hex[8..12], &hex[12..16], &hex[16..20], &hex[20..])
 }
 
-/// Your words as Claude Code's stream takes them, each image as data where its token stands (images.rs).
+/// Your words as Claude Code's stream takes them, each image as data where its token stands (images.rs), with an id of
+/// their own that its echo gives back.
 pub fn user_message(text: &str, images: &[String]) -> Value {
+    let uuid = new_session_id();
     if images.is_empty() {
-        return json!({"type": "user", "message": {"role": "user", "content": text}});
+        return json!({"type": "user", "uuid": uuid, "message": {"role": "user", "content": text}});
     }
     let content: Vec<Value> = crate::images::parts(text, images)
         .into_iter()
@@ -186,7 +190,7 @@ pub fn user_message(text: &str, images: &[String]) -> Value {
                 .map(|(mime, data)| json!({"type": "image", "source": {"type": "base64", "media_type": mime, "data": data}})),
         })
         .collect();
-    json!({"type": "user", "message": {"role": "user", "content": content}})
+    json!({"type": "user", "uuid": uuid, "message": {"role": "user", "content": content}})
 }
 
 impl Adapter for Claude {
@@ -203,7 +207,7 @@ impl Adapter for Claude {
                         at: None,
                         id: format!("user-{}", conversation.seq + 1),
                         turn: conversation.turn.clone(),
-                        kind: ItemKind::User { text, images: vec![], sent: None },
+                        kind: ItemKind::User { text, images: vec![], sent: None, delivery: None },
                         status: ItemStatus::Done,
                     },
                 }];
@@ -409,6 +413,14 @@ impl Adapter for Claude {
         let mut tasks: Vec<&String> = self.tasks.iter().collect();
         tasks.sort();
         tasks.into_iter().map(|task| json!({"type": "control_request", "request_id": format!("stop-{task}"), "request": {"subtype": "stop_task", "task_id": task}})).collect()
+    }
+
+    fn written(&self, line: &Value) -> Option<String> {
+        line["uuid"].as_str().filter(|_| line["type"] == "user").map(String::from)
+    }
+
+    fn received(&self, line: &Value) -> Option<String> {
+        line["uuid"].as_str().filter(|_| line["type"] == "user" && line["isReplay"] == true).map(String::from)
     }
 
     fn ended(&mut self) {
@@ -812,12 +824,14 @@ fn basename(path: &str) -> &str {
 
 /// Claude's process was started with the model and effort; it waits for its first message.
 pub async fn start(session: &Session, transport: Transport, prompt: &str, images: &[String]) -> Result<(), String> {
+    session.echoing();
     session.attach(transport);
     session.write(user_message(prompt, images))
 }
 
 /// Started again with `--resume`, it is the same conversation, waiting for the next message.
 pub async fn resume(session: &Session, transport: Transport) -> Result<(), String> {
+    session.echoing();
     session.attach(transport);
     session.change(Change::Status { status: Status::Idle, turn: None, error: None });
     Ok(())

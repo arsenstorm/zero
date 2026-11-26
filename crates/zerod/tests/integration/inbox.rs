@@ -684,7 +684,7 @@ async fn done_isnt_confirmed_while_the_users_answer_to_is_it_done_is_missing() {
         at: Some(at),
         id: id.into(),
         turn: None,
-        kind: zerod::model::ItemKind::User { text, images: vec![], sent: None },
+        kind: zerod::model::ItemKind::User { text, images: vec![], sent: None, delivery: None },
         status: zerod::model::ItemStatus::Done,
     };
     let question = s.ask_done(&agent, "Shipped");

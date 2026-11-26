@@ -38,7 +38,7 @@ fn item(id: &str, kind: ItemKind) -> Change {
 pub async fn turn(session: &zerod::session::Session, n: usize, said: &str, answer: &str) {
     session.change(Change::Status { status: Status::Working, turn: Some(format!("t{n}")), error: None });
     tokio::time::sleep(Duration::from_millis(100)).await;
-    session.change(item(&format!("u{n}"), ItemKind::User { text: said.into(), images: vec![], sent: None }));
+    session.change(item(&format!("u{n}"), ItemKind::User { text: said.into(), images: vec![], sent: None, delivery: None }));
     session.change(item(&format!("a{n}"), ItemKind::Agent { text: answer.into(), final_answer: true }));
     session.change(Change::Status { status: Status::Idle, turn: None, error: None });
     tokio::time::sleep(Duration::from_millis(300)).await;
@@ -156,7 +156,7 @@ async fn a_turn_stopped_by_the_user_or_a_restart_isnt_sent_back() {
     // Then a turn stopped before it answered: the earlier answer isn't this turn's.
     session.change(Change::Status { status: Status::Working, turn: Some("t3".into()), error: None });
     tokio::time::sleep(Duration::from_millis(100)).await;
-    session.change(item("u3", ItemKind::User { text: "Fix it".into(), images: vec![], sent: None }));
+    session.change(item("u3", ItemKind::User { text: "Fix it".into(), images: vec![], sent: None, delivery: None }));
     session.change(item("a3", ItemKind::Agent { text: "Looking at the logs.".into(), final_answer: false }));
     session.change(item("n3", ItemKind::Notice { text: "Interrupted".into(), error: false }));
     session.change(Change::Status { status: Status::Idle, turn: None, error: None });
@@ -171,7 +171,7 @@ async fn a_turn_stopped_after_it_said_something_isnt_sent_back_either() {
     let session = daemon.session(&id).unwrap();
     session.change(Change::Status { status: Status::Working, turn: Some("t1".into()), error: None });
     tokio::time::sleep(Duration::from_millis(100)).await;
-    session.change(item("u1", ItemKind::User { text: "Fix it".into(), images: vec![], sent: None }));
+    session.change(item("u1", ItemKind::User { text: "Fix it".into(), images: vec![], sent: None, delivery: None }));
     session.change(item("a1", ItemKind::Agent { text: "Fixed the CLI too:".into(), final_answer: true }));
     session.change(item("n1", ItemKind::Notice { text: "Interrupted".into(), error: false }));
     session.change(Change::Status { status: Status::Idle, turn: None, error: None });
@@ -203,7 +203,7 @@ async fn a_users_turn_zero_carries_on_is_still_theirs_and_isnt_sent_back() {
         async move {
             session.change(Change::Status { status: Status::Working, turn: Some(format!("s{n}")), error: None });
             tokio::time::sleep(Duration::from_millis(100)).await;
-            session.change(item(&format!("s{n}"), ItemKind::User { text: said, images: vec![], sent: None }));
+            session.change(item(&format!("s{n}"), ItemKind::User { text: said, images: vec![], sent: None, delivery: None }));
             session.change(Change::Status { status: Status::Idle, turn: None, error: None });
             tokio::time::sleep(Duration::from_millis(300)).await;
         }
@@ -258,7 +258,12 @@ async fn a_lead_told_of_an_issue_that_leaves_its_row_alone_is_reminded_once() {
     tokio::time::sleep(Duration::from_millis(100)).await;
     session.change(item(
         "u2",
-        ItemKind::User { text: zerod::model::from_line(&worker, "Worker ENG-7 finished: merged."), images: vec![], sent: None },
+        ItemKind::User {
+            text: zerod::model::from_line(&worker, "Worker ENG-7 finished: merged."),
+            images: vec![],
+            sent: None,
+            delivery: None,
+        },
     ));
     daemon.set_issue(&lead, "ENG-7", zerod::model::IssueState::Done, "merged").unwrap();
     session.change(item("a2", ItemKind::Agent { text: "ENG-7 is merged.\n\n[zero: done]".into(), final_answer: true }));
@@ -270,7 +275,12 @@ async fn a_lead_told_of_an_issue_that_leaves_its_row_alone_is_reminded_once() {
     tokio::time::sleep(Duration::from_millis(100)).await;
     session.change(item(
         "u3",
-        ItemKind::User { text: zerod::model::from_line(&worker, "Worker ENG-7 failed: API Error: 500"), images: vec![], sent: None },
+        ItemKind::User {
+            text: zerod::model::from_line(&worker, "Worker ENG-7 failed: API Error: 500"),
+            images: vec![],
+            sent: None,
+            delivery: None,
+        },
     ));
     session.change(Change::Failed { failure: Some(Failure { kind: FailureKind::Other, message: "Something odd".into(), again: None }) });
     session.change(Change::Status { status: Status::Idle, turn: None, error: Some("Something odd".into()) });

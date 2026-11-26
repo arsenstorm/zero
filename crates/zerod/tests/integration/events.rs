@@ -227,7 +227,7 @@ async fn after_compacting_the_agent_hears_zeros_record_word_for_word_not_only_it
             at: None,
             id: id.into(),
             turn: None,
-            kind: ItemKind::User { text: text.into(), images: vec![], sent: None },
+            kind: ItemKind::User { text: text.into(), images: vec![], sent: None, delivery: None },
             status: ItemStatus::Done,
         },
     };
@@ -339,6 +339,7 @@ async fn zeros_record_names_the_users_images_by_path_and_attaches_none() {
                 text: "it's buggy: [Image #1] and [Image #2]".into(),
                 images: vec!["/a/one.png".into(), "/a/two.png".into()],
                 sent: None,
+                delivery: None,
             },
             status: ItemStatus::Done,
         },

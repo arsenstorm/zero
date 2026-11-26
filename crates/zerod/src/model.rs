@@ -313,6 +313,9 @@ pub enum ItemKind {
         /// The id the app sent or queued it with: its own copy of the message and its queue entry are this item.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         sent: Option<String>,
+        /// Whether the model has it, as its CLI said; none when the process says nothing of it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        delivery: Option<Delivery>,
     },
     /// `final_answer`: the turn's answer, as opposed to commentary while working.
     Agent {
@@ -359,6 +362,19 @@ pub enum ItemKind {
         columns: Vec<String>,
         rows: Vec<Vec<String>>,
     },
+}
+
+/// A message of the user's on its way to the model, each time in milliseconds since 1970: written to the CLI; received,
+/// when the CLI said the model has it; lost, when the process ended before it said so. Written and neither: it waits
+/// in the CLI's queue. Never "read" or "answered": the model having it is all the CLI says.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Delivery {
+    pub written: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub received: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lost: Option<i64>,
 }
 
 /// What a tool returned, as its item keeps it: the start, where what a step opened is read from.

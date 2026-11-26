@@ -71,7 +71,7 @@ fn said(id: &str, kind: ItemKind) -> Change {
 }
 
 fn user(text: &str) -> ItemKind {
-    ItemKind::User { text: text.into(), images: vec![], sent: None }
+    ItemKind::User { text: text.into(), images: vec![], sent: None, delivery: None }
 }
 
 fn agent(text: &str, final_answer: bool) -> ItemKind {

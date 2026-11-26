@@ -64,7 +64,7 @@ async fn a_transcript_replays_each_providers_lines_through_its_own_adapter() {
 fn the_record_becomes_a_claude_code_session_with_every_message_and_command() {
     let mut conversation = Conversation::new("s", Provider::Codex, "/work/project");
     conversation.items = vec![
-        item("1", ItemKind::User { text: "Remember PERIWINKLE-42.".into(), images: vec![], sent: None }),
+        item("1", ItemKind::User { text: "Remember PERIWINKLE-42.".into(), images: vec![], sent: None, delivery: None }),
         item("2", ItemKind::Reasoning { text: "thinking".into() }),
         item("3", ItemKind::Agent { text: "Checking the machine.".into(), final_answer: false }),
         item(
@@ -182,7 +182,9 @@ fn the_record_becomes_a_claude_code_session_with_every_message_and_command() {
 fn a_long_record_hands_on_its_latest_part_within_a_context() {
     let mut conversation = Conversation::new("s", Provider::Claude, "/work");
     for n in 0..2000 {
-        conversation.items.push(item(&format!("u{n}"), ItemKind::User { text: format!("Message {n}"), images: vec![], sent: None }));
+        conversation
+            .items
+            .push(item(&format!("u{n}"), ItemKind::User { text: format!("Message {n}"), images: vec![], sent: None, delivery: None }));
         conversation.items.push(item(
             &format!("c{n}"),
             ItemKind::Command {

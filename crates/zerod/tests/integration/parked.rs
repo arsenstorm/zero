@@ -13,7 +13,7 @@ fn kept(name: &str, turns: usize) -> std::path::PathBuf {
     for n in 0..turns {
         let item = |id: String, kind| Item { id, turn: None, kind, status: ItemStatus::Done, at: None };
         session.change(Change::Item {
-            item: item(format!("u{n}"), ItemKind::User { text: format!("question {n}"), images: vec![], sent: None }),
+            item: item(format!("u{n}"), ItemKind::User { text: format!("question {n}"), images: vec![], sent: None, delivery: None }),
         });
         session.change(Change::Item { item: item(format!("a{n}"), ItemKind::Agent { text: format!("answer {n}"), final_answer: true }) });
     }

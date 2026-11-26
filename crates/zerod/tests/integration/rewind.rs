@@ -149,7 +149,7 @@ async fn a_rewind_is_refused_when_more_was_said_since_its_preview() {
     assert_eq!(seen, Some(2));
     let session = daemon.sessions().into_iter().find(|s| s.id() == id).unwrap();
     for (item, kind) in [
-        ("later", ItemKind::User { text: "something else".into(), images: vec![], sent: None }),
+        ("later", ItemKind::User { text: "something else".into(), images: vec![], sent: None, delivery: None }),
         ("later-answer", ItemKind::Agent { text: "done three".into(), final_answer: true }),
     ] {
         session.change(Change::Item { item: Item { at: None, id: item.into(), turn: None, kind, status: ItemStatus::Done } });
@@ -175,7 +175,7 @@ async fn a_rewind_said_over_since_isnt_undone() {
             at: None,
             id: "later".into(),
             turn: None,
-            kind: ItemKind::User { text: "something else".into(), images: vec![], sent: None },
+            kind: ItemKind::User { text: "something else".into(), images: vec![], sent: None, delivery: None },
             status: ItemStatus::Done,
         },
     });

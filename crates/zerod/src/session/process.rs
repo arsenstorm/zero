@@ -180,8 +180,11 @@ impl Session {
                 false
             }
         };
+        // Nor an echo's copy of the message (its images and all): its id is what says the model has it.
+        let echo = (message["isReplay"] == true).then(|| json!({"type": message["type"], "isReplay": true, "uuid": message["uuid"]}));
         if !piece && !repeated {
-            inner.record(json!({"in": crate::mcp_servers::redacted(&message).as_ref().unwrap_or(&message), "at": at}));
+            let kept = echo.or_else(|| crate::mcp_servers::redacted(&message));
+            inner.record(json!({"in": kept.as_ref().unwrap_or(&message), "at": at}));
         }
         inner.core().at(at);
         inner.heard = Instant::now();

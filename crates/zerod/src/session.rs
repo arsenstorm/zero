@@ -470,6 +470,16 @@ impl Session {
         self.lock().core().pausing(true)
     }
 
+    /// Its process, started now by this zerod, says when its model receives each message (Core::echoing).
+    pub(crate) fn echoing(&self) {
+        let mut inner = self.lock();
+        let at = now_ms();
+        inner.core().at(at);
+        inner.record(json!({"echoes": true, "at": at}));
+        let changes = inner.core().echoing();
+        inner.broadcast(changes);
+    }
+
     pub fn change(&self, change: Change) {
         let mut inner = self.lock();
         inner.core().at(now_ms());
@@ -647,6 +657,9 @@ pub fn replay_entry(core: &mut Core, entry: &Value) {
     }
     if let Some(sent) = entry["sent"].as_str() {
         core.mark(Some(sent.into()))
+    }
+    if entry.get("echoes").is_some() {
+        core.echoing();
     }
     if let Some(message) = entry.get("out") {
         core.sent(message);

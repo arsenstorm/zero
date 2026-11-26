@@ -98,7 +98,7 @@ fn claude_codes_session_file_comes_back_as_the_tasks_items() {
     assert_eq!(
         kinds,
         [
-            ItemKind::User { text: "List the files".into(), images: vec![], sent: None },
+            ItemKind::User { text: "List the files".into(), images: vec![], sent: None, delivery: None },
             ItemKind::Agent { text: "Listing them.".into(), final_answer: false },
             ItemKind::Command {
                 command: "ls".into(),

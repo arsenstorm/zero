@@ -426,7 +426,10 @@ async fn a_session_is_rebuilt_from_its_transcript_and_comes_back_offline() {
         let (live, _) = session(provider, Some(dir.clone()));
         let (transport, _) = play(fixture(name));
         live.start(transport, zerod::session::Message::text("go"), zerod::session::ModelChoice { model, effort: None }).await.unwrap();
-        let before = allow_all(&live, ChoiceKind::Allow).await;
+        allow_all(&live, ChoiceKind::Allow).await;
+        // Its process gone, as a reload finds it: a message Claude never echoed is lost in both.
+        live.stop();
+        let before = live.snapshot();
         let (events, _) = broadcast::channel(16);
         let after = Session::load(&dir, events).unwrap().snapshot();
         assert_eq!(after.status, Status::Offline, "{name}");

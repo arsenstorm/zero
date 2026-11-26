@@ -133,7 +133,7 @@ async fn a_pr_the_agent_sets_is_followed() {
 async fn turn(session: &zerod::session::Session, n: usize, said: &str, answer: &str) {
     session.change(Change::Status { status: Status::Working, turn: Some(format!("t{n}")), error: None });
     tokio::time::sleep(Duration::from_millis(100)).await;
-    step(session, &format!("u{n}"), ItemKind::User { text: said.into(), images: vec![], sent: None });
+    step(session, &format!("u{n}"), ItemKind::User { text: said.into(), images: vec![], sent: None, delivery: None });
     step(session, &format!("a{n}"), ItemKind::Agent { text: answer.into(), final_answer: true });
     session.change(Change::Status { status: Status::Idle, turn: None, error: None });
     tokio::time::sleep(Duration::from_millis(300)).await;

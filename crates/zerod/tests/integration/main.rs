@@ -37,6 +37,7 @@ mod later;
 mod launchd;
 mod leads;
 mod left;
+mod lifecycle;
 mod loops;
 mod mcp;
 mod mcp_auth;

@@ -54,7 +54,7 @@ impl Adapter for Acp {
                             at: None,
                             id: format!("user-{}", conversation.seq + 1),
                             turn: turn.clone(),
-                            kind: ItemKind::User { text, images: vec![], sent: None },
+                            kind: ItemKind::User { text, images: vec![], sent: None, delivery: None },
                             status: ItemStatus::Done,
                         },
                     },
@@ -95,6 +95,15 @@ impl Adapter for Acp {
     /// ACP's own questions (elicitation) aren't sent by OpenCode 2.1.4; none is ever open to answer.
     fn reply(&self, _: &Question, _: &Answers) -> Result<Value, String> {
         Err("The agent asked no question Zero can answer".into())
+    }
+
+    /// A prompt goes only to an agent between turns (Zero holds the rest), so the model has it as it's written.
+    fn written(&self, line: &Value) -> Option<String> {
+        line.get("id").filter(|_| line["method"] == "session/prompt").map(key)
+    }
+
+    fn received(&self, line: &Value) -> Option<String> {
+        self.written(line)
     }
 
     fn ended(&mut self) {
@@ -183,7 +192,7 @@ impl Acp {
                 let id = format!("{}-{}", kind.trim_end_matches("_chunk"), conversation.seq + 1);
                 let item = match kind {
                     "agent_thought_chunk" => ItemKind::Reasoning { text },
-                    "user_message_chunk" => ItemKind::User { text, images: vec![], sent: None },
+                    "user_message_chunk" => ItemKind::User { text, images: vec![], sent: None, delivery: None },
                     _ => ItemKind::Agent { text, final_answer: false },
                 };
                 let status = if kind == "user_message_chunk" { ItemStatus::Done } else { ItemStatus::Running };

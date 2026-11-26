@@ -414,6 +414,9 @@ async fn a_handoff_from_another_zerod_process_isnt_taken_over_by_its_descriptors
     assert!(new.take_over().is_empty(), "not taken over");
     for _ in 0..500 {
         if started.load(std::sync::atomic::Ordering::SeqCst) == 2 {
+            // The agent never echoed "build it" before it was stopped: the model never had it (lifecycle.rs).
+            let first = new.get(&id).unwrap().items.into_iter().find(|i| matches!(i.kind, ItemKind::User { .. })).unwrap();
+            assert!(matches!(first.kind, ItemKind::User { delivery: Some(Delivery { lost: Some(_), .. }), .. }), "{first:?}");
             return;
         }
         tokio::time::sleep(Duration::from_millis(10)).await;

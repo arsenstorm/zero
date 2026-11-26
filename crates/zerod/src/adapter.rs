@@ -31,6 +31,22 @@ pub trait Adapter: Send {
     fn stops(&self) -> Vec<Value> {
         vec![]
     }
+
+    /// The id Zero put on a message it wrote, for the provider to name when its model has the message (Core::sent).
+    fn written(&self, _line: &Value) -> Option<String> {
+        None
+    }
+
+    /// The id of the message this line says the model now has. On a line Zero wrote, it has it as it's written (ACP).
+    fn received(&self, _line: &Value) -> Option<String> {
+        None
+    }
+
+    /// The messages (by the ids written with them) this line says the CLI let go of, its process running on: Codex's
+    /// interrupted turn, or its refusal of a steer. Read before the line is taken in.
+    fn dropped(&self, _line: &Value) -> Vec<String> {
+        vec![]
+    }
 }
 
 /// What one line from the runtime leads to: changes to the conversation, and lines to send back at once.

@@ -4,7 +4,7 @@
 use serde_json::Value;
 
 use crate::adapter::{Adapter, Answers, Effects};
-use crate::model::{Change, Conversation, Failure, ItemKind, Status};
+use crate::model::{Change, Conversation, Delivery, Failure, ItemKind, Status};
 
 pub struct Core {
     conversation: Conversation,
@@ -18,12 +18,16 @@ pub struct Core {
     sent: Option<String>,
     /// Being paused for Zero's update: the agent's own note of the stop says so.
     pausing: bool,
+    /// The process attached now says when its model receives a message (Claude Code's echo): marked as Zero starts it.
+    echoes: bool,
+    /// Messages written to the process and not yet received: the id written with them, when, and their item if any.
+    waiting: Vec<(String, i64, Option<String>)>,
 }
 
 impl Core {
     pub fn new(conversation: Conversation) -> Self {
         let adapter = conversation.provider.adapter();
-        Core { conversation, adapter, clock: None, attach: vec![], sent: None, pausing: false }
+        Core { conversation, adapter, clock: None, attach: vec![], sent: None, pausing: false, echoes: false, waiting: vec![] }
     }
 
     /// The images sent with the next message of yours.
@@ -53,14 +57,17 @@ impl Core {
         if item.at.is_none() {
             item.at = known.and_then(|known| known.at).or(self.clock)
         }
-        if let ItemKind::User { images, sent, .. } = &mut item.kind {
+        if let ItemKind::User { images, sent, delivery, .. } = &mut item.kind {
             match known.map(|k| &k.kind) {
-                Some(ItemKind::User { images: kept, sent: was, .. }) => {
+                Some(ItemKind::User { images: kept, sent: was, delivery: had, .. }) => {
                     if images.is_empty() {
                         images.clone_from(kept)
                     }
                     if sent.is_none() {
                         sent.clone_from(was)
+                    }
+                    if delivery.is_none() {
+                        delivery.clone_from(had)
                     }
                 }
                 None => {
@@ -104,15 +111,85 @@ impl Core {
         &self.conversation
     }
 
+    /// A line written to the process. A message of the user's on it is written now: waiting in the CLI on a process that
+    /// echoes, received at once where the provider takes it as it's written, and with no state on any other.
     pub fn sent(&mut self, message: &Value) -> Vec<Change> {
-        let changes = self.adapter.sent(&self.conversation, message);
-        self.apply(changes)
+        let mut changes = self.adapter.sent(&self.conversation, message);
+        let (Some(id), Some(at)) = (self.adapter.written(message), self.clock) else { return self.apply(changes) };
+        let at_once = self.adapter.received(message).as_ref() == Some(&id);
+        if (self.echoes || at_once)
+            && let Some(delivery) = user_delivery(&mut changes)
+        {
+            *delivery = Some(Delivery { written: at, received: at_once.then_some(at), lost: None })
+        }
+        // Its item as applied: Zero's own line (a carry-on) has none, and a message sent again keeps its first item.
+        let changes = self.apply(changes);
+        if !at_once {
+            let item = changes.iter().find_map(|c| match c {
+                Change::Item { item } if matches!(item.kind, ItemKind::User { .. }) => Some(item.id.clone()),
+                _ => None,
+            });
+            self.waiting.push((id, at, item));
+        }
+        changes
     }
 
+    /// A line from the process. One saying the model has a message sets when, on its item; where the provider makes the
+    /// item only now (Codex), on the item it makes.
     pub fn receive(&mut self, message: &Value) -> Effects {
+        let dropped = self.adapter.dropped(message);
         let mut effects = self.adapter.receive(&self.conversation, message);
+        if let (Some(id), Some(at)) = (self.adapter.received(message), self.clock)
+            && let Some(found) = self.waiting.iter().position(|(waiting, ..)| *waiting == id)
+        {
+            let (_, written, item) = self.waiting.remove(found);
+            self.echoes = true;
+            match item.and_then(|item| self.conversation.item(&item).cloned()) {
+                Some(mut item) => {
+                    if let ItemKind::User { delivery: Some(delivery), .. } = &mut item.kind {
+                        delivery.received = Some(at);
+                        effects.changes.push(Change::Item { item });
+                    }
+                }
+                None => {
+                    if let Some(delivery) = user_delivery(&mut effects.changes) {
+                        *delivery = Some(Delivery { written, received: Some(at), lost: None })
+                    }
+                }
+            }
+        }
+        if !dropped.is_empty() {
+            let lost = self.lose_waiting(Some(&dropped));
+            effects.changes.extend(lost);
+        }
         effects.changes = self.apply(std::mem::take(&mut effects.changes));
         effects
+    }
+
+    /// A process Zero started that echoes each message as its model receives it. One before it that ended unrecorded (a
+    /// restart's failed hand-over, a crash) lost what it hadn't received.
+    pub fn echoing(&mut self) -> Vec<Change> {
+        let lost = self.lose_waiting(None);
+        self.echoes = true;
+        self.apply(lost)
+    }
+
+    /// Each message written to the process that its model never received (of `only`, those) is lost, now.
+    fn lose_waiting(&mut self, only: Option<&[String]>) -> Vec<Change> {
+        let at = self.clock;
+        let (gone, kept) = std::mem::take(&mut self.waiting).into_iter().partition(|(id, ..)| only.is_none_or(|only| only.contains(id)));
+        self.waiting = kept;
+        gone.into_iter()
+            .filter_map(|(_, written, item)| {
+                let mut item = self.conversation.item(&item?)?.clone();
+                let ItemKind::User { delivery: Some(delivery), .. } = &mut item.kind else { return None };
+                if delivery.received.is_some() || delivery.lost.is_some() {
+                    return None;
+                }
+                delivery.lost = Some(at.unwrap_or(written));
+                Some(Change::Item { item })
+            })
+            .collect()
     }
 
     pub fn answers(&self, message: &Value) -> Option<(String, Result<Value, String>)> {
@@ -172,7 +249,9 @@ impl Core {
     /// The runtime's process is gone: no turn, and nothing left to approve.
     pub fn offline(&mut self) -> Vec<Change> {
         self.adapter.ended();
-        let mut changes: Vec<Change> = self.conversation.approvals.iter().map(|a| Change::Resolved { approval: a.id.clone() }).collect();
+        let mut changes = self.lose_waiting(None);
+        self.echoes = false;
+        changes.extend(self.conversation.approvals.iter().map(|a| Change::Resolved { approval: a.id.clone() }));
         changes.extend(self.conversation.questions.iter().map(|q| Change::Answered { question: q.id.clone() }));
         changes.push(Change::Status { status: Status::Offline, turn: None, error: self.conversation.error.clone() });
         if self.conversation.stalled.is_some() {
@@ -230,6 +309,17 @@ impl Core {
         }
         changes
     }
+}
+
+/// Where a message of the user's among `changes` keeps its delivery.
+fn user_delivery(changes: &mut [Change]) -> Option<&mut Option<Delivery>> {
+    changes.iter_mut().find_map(|c| match c {
+        Change::Item { item } => match &mut item.kind {
+            ItemKind::User { delivery, .. } => Some(delivery),
+            _ => None,
+        },
+        _ => None,
+    })
 }
 
 /// A message's text without Zero's carry-on (delivered with what else was waiting, or more than once, it's still not

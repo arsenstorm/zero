@@ -104,7 +104,7 @@ fn done_or_merged_stands_through_turns_zero_started_until_the_user_speaks() {
         at: Some(at * 1000),
         id: format!("u{at}"),
         turn: None,
-        kind: ItemKind::User { text: text.into(), images: vec![], sent: None },
+        kind: ItemKind::User { text: text.into(), images: vec![], sent: None, delivery: None },
         status: ItemStatus::Done,
     };
     lead.items.push(said(&from_line("zero", "1 new event on what you follow"), 1_100));
@@ -480,7 +480,7 @@ fn a_lead_that_replied_stays_replied_while_parked() {
         at: None,
         id: "u1".into(),
         turn: None,
-        kind: ItemKind::User { text: "go on".into(), images: vec![], sent: None },
+        kind: ItemKind::User { text: "go on".into(), images: vec![], sent: None, delivery: None },
         status: ItemStatus::Done,
     });
     assert_eq!(board(&[quiet], &[])[0].state, State::Idle, "offline with no answer to read");
@@ -595,7 +595,7 @@ fn a_reply_to_a_turn_zero_started_is_quiet() {
         at: None,
         id: id.into(),
         turn: None,
-        kind: ItemKind::User { text: text.into(), images: vec![], sent: None },
+        kind: ItemKind::User { text: text.into(), images: vec![], sent: None, delivery: None },
         status: ItemStatus::Done,
     };
     let answer = |id: &str| Item {
@@ -839,7 +839,11 @@ fn the_users_word_that_a_task_is_done_settles_a_turn_that_ended_asking_them() {
 /// The user's own message at `at` seconds, and the agent's answer after it, ending its turn as `ending`.
 fn spoke_then_ended(lead: &mut Conversation, at: i64, ending: &str) {
     let item = |id: &str, ms: i64, kind: ItemKind| Item { at: Some(ms), id: id.into(), turn: None, kind, status: ItemStatus::Done };
-    lead.items.push(item(&format!("u{at}"), at * 1000, ItemKind::User { text: "How's it going?".into(), images: vec![], sent: None }));
+    lead.items.push(item(
+        &format!("u{at}"),
+        at * 1000,
+        ItemKind::User { text: "How's it going?".into(), images: vec![], sent: None, delivery: None },
+    ));
     let answer = format!("Looked into it.\n\n[zero: {ending}]");
     lead.items.push(item(&format!("a{at}"), at * 1000 + 1, ItemKind::Agent { text: answer, final_answer: true }));
 }
@@ -889,7 +893,7 @@ fn what_is_over_to_the_user_stands_through_turns_zero_started_until_they_speak()
         at: Some(1_100_000),
         id: "u1".into(),
         turn: None,
-        kind: ItemKind::User { text: from_line("zero", "1 new event on what you follow"), images: vec![], sent: None },
+        kind: ItemKind::User { text: from_line("zero", "1 new event on what you follow"), images: vec![], sent: None, delivery: None },
         status: ItemStatus::Done,
     });
     let asks = [handed, dot("Working", None), dot("Done", Some("done"))];
