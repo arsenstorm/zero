@@ -571,21 +571,28 @@ impl Daemon {
 
     /// Something will wake the task between turns: what it follows, a note saying who it waits on, a task it waits on, a
     /// run in the background, a worker under way (or waiting on something that will wake it), a watch or a reminder.
+    /// A task waited on counts while it's under way or can itself be woken: it will end a turn again. What it follows
+    /// counts while it may still have news, not once it has all ended.
     fn can_wake(&self, conversation: &Conversation) -> bool {
+        self.can_wake_within(conversation, 4)
+    }
+
+    /// `depth`: how far down a chain of waits it looks (two tasks waiting on each other would go round for ever).
+    fn can_wake_within(&self, conversation: &Conversation, depth: u8) -> bool {
         let id = conversation.id.as_str();
-        let working = |w: &Conversation| {
+        let under_way = |w: &Conversation| {
             matches!(w.attention(), Attention::Starting | Attention::Working | Attention::NeedsYou)
                 || self.background(&w.id).is_some()
                 || self.asking.get().is_some_and(|asking| asking(&w.id))
-                || (matches!(w.attention(), Attention::Idle | Attention::Blocked) && self.can_wake(w))
+                || (depth > 0 && matches!(w.attention(), Attention::Idle | Attention::Blocked) && self.can_wake_within(w, depth - 1))
         };
-        self.following.get().is_some_and(|following| !following.list(Some(id)).is_empty())
+        self.following.get().is_some_and(|following| following.wakes(id))
             || self.says_who.get().is_some_and(|says| says(conversation))
             || conversation.answer().and_then(crate::board::waits_on).is_some_and(|on| {
-                self.list().iter().any(|c| c.id != id && (c.id == on || crate::bridge::label(c).eq_ignore_ascii_case(on)))
+                self.list().iter().any(|c| c.id != id && (c.id == on || crate::bridge::label(c).eq_ignore_ascii_case(on)) && under_way(c))
             })
             || self.background(id).is_some()
-            || self.workers(id).iter().any(working)
+            || self.workers(id).iter().any(under_way)
             || !self.watches(Some(id)).is_empty()
             || self.next_wake(id).is_some()
     }

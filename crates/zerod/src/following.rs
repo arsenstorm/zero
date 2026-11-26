@@ -490,6 +490,16 @@ impl Following {
         !ending.is_empty() && kept.follows.iter().filter(|f| f.session == session).all(ended)
     }
 
+    /// Whether something `session` follows may still have news: not every one of them has ended (a merged pull
+    /// request's deploys still to come count as news to come).
+    pub fn wakes(&self, session: &str) -> bool {
+        let kept = self.kept.lock().unwrap();
+        kept.follows.iter().filter(|f| f.session == session).any(|f| {
+            let key = poll_key(&f.topic);
+            !ended(&key, kept.targets.get(&key).and_then(|t| t.state.as_ref()))
+        })
+    }
+
     /// Have everything polled on the next tick.
     pub fn hurry(&self) {
         let mut kept = self.kept.lock().unwrap();

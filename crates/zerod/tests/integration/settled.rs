@@ -246,3 +246,34 @@ async fn a_task_archived_with_its_work_ended_stops_following() {
     w.daemon.archive(&id).await.unwrap();
     assert!(f.list(Some(&id)).is_empty(), "its issue is done: it stops following");
 }
+
+#[tokio::test]
+async fn waiting_on_only_ended_things_is_told_nothing_wakes_it() {
+    // A merged pull request with nothing to deploy has nothing more to say, and a task waited on that's idle with
+    // nothing to wake it won't end a turn again: a wait on either stalls, so the task is told. A task waited on that
+    // can still be woken (it follows an open pull request) will end a turn later: that's no stall.
+    let home = temp_dir("settled-nothing-wakes");
+    let sent = Arc::new(Mutex::new(String::new()));
+    let daemon = Daemon::open(&home.join("zerod"), crate::endings::listening(sent.clone())).unwrap();
+    daemon.require_endings();
+    let following = following(&home, vec![pr("MERGED", Value::Null, "SUCCESS", &[]), pr("OPEN", Value::Null, "PENDING", &[])]);
+    daemon.set_following(following.clone());
+    let start = |name: &str| {
+        let id = daemon.start(Provider::Claude, name, Options { cwd: Some(home.to_str().unwrap().into()), ..Default::default() }).unwrap();
+        daemon.label(&id, Some(name), None).unwrap();
+        id
+    };
+    let warned = || sent.lock().unwrap().matches(zerod::daemon::NOTHING_WAKES_MARK).count();
+    let (shipper, reviewer, fixer, waiter) = (start("Shipper"), start("Reviewer"), start("Fixer"), start("Waiter"));
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    following.follow(&shipper, "github/o/r/42", false, vec![]).await.unwrap();
+    following.follow(&fixer, "github/o/r/43", false, vec![]).await.unwrap();
+    crate::endings::turn(&daemon.session(&shipper).unwrap(), 1, "ship it", "Merged.\n\n[zero: waiting]").await;
+    assert_eq!(warned(), 1, "{}", sent.lock().unwrap());
+    let session = daemon.session(&reviewer).unwrap();
+    crate::endings::turn(&session, 1, "review it", "Reviewed.\n\n[zero: done]").await;
+    crate::endings::turn(&daemon.session(&waiter).unwrap(), 1, "wait", "Asked for a review.\n\n[zero: waiting on reviewer]").await;
+    assert_eq!(warned(), 2, "{}", sent.lock().unwrap());
+    crate::endings::turn(&session, 2, "review it", "Pushed a fix.\n\n[zero: waiting on fixer]").await;
+    assert_eq!(warned(), 2, "the fixer follows an open pull request: {}", sent.lock().unwrap());
+}
