@@ -18,6 +18,10 @@ final class InboxController {
     /// Told when a text box in the inbox gains or loses focus, so Zero can be the active app while the user types.
     @ObservationIgnored var onTyping: ((Bool) -> Void)?
     var agentFilter: String?
+    /// A workspace's tasks, listed from the pointer on its mark on the bar (`WorkspaceTasks`): no asks show meanwhile.
+    var workspaceFilter: String?
+    /// A task picked from that list: the panel opens its timeline, as a click on its dot does.
+    @ObservationIgnored var onPickTask: ((String) -> Void)?
     /// True while the inbox is pinned open by a click; the pinned control shows a pin badge.
     var pinned = false
     /// Set for the frame in which the view switches (agent ↔ inbox): that change is a cut, not a morph.
@@ -54,9 +58,6 @@ final class InboxController {
     static let inboxSlot = "\u{0}inbox", newSlot = "\u{0}new", settingsSlot = "\u{0}settings"
     /// The control the bar last opened from the pointer, so moving within it doesn't reopen it.
     @ObservationIgnored var barHover: String?
-    /// `barHover` as the bar's view follows it: a workspace's folded group opens from the pointer on its mark or its
-    /// dots. Its own hover never came while the panel wasn't key (the bar's usual state), so it opened nothing.
-    var barPointer: String?
     /// The pointer is on the bar (`hoverBar`): its top holds. The bar's own hover never comes while its panel isn't key.
     var pointerOnBar = false
     static func markSlot(_ workspace: String) -> String { "\u{0}mark:\(workspace)" }
@@ -83,7 +84,7 @@ final class InboxController {
         holdTop = false
         switching = true
         cut {
-            agentFilter = nil; newAgentOpen = true
+            agentFilter = nil; workspaceFilter = nil; newAgentOpen = true
         }
         requestScroll(animated: false)
         DispatchQueue.main.async { self.switching = false }
@@ -96,14 +97,25 @@ final class InboxController {
         withTransaction(transaction, change)
     }
 
-    func show(agent: String?) {
-        let wasNew = newAgentOpen
+    func show(workspace: String) {
+        guard workspaceFilter != workspace else { return }
+        holdTop = false
+        switching = true
         cut {
-            newAgentOpen = false
+            newAgentOpen = false; agentFilter = nil; workspaceFilter = workspace
+        }
+        requestScroll(animated: false)
+        DispatchQueue.main.async { self.switching = false }
+    }
+
+    func show(agent: String?) {
+        let wasOther = newAgentOpen || workspaceFilter != nil
+        cut {
+            newAgentOpen = false; workspaceFilter = nil
         }
         // Hovering the control for the view already shown changes nothing: what the user opened stays open and
         // where it is.
-        guard agentFilter != agent || wasNew else { return }
+        guard agentFilter != agent || wasOther else { return }
         expandedEarlier = nil
         holdTop = false
         switching = true
@@ -471,6 +483,7 @@ final class InboxController {
     var waitingCards: Int { store.open.filter { $0.state == .waiting && shows($0) }.count }
 
     private func shows(_ ask: Ask) -> Bool {
+        if workspaceFilter != nil { return false }
         guard let agentFilter else { return ask.isForYou && (!ask.state.isFinal || (ask.answeredAt ?? .distantPast) >= inboxOpenedAt) }
         // Messages that never arrived (from before delivery confirmed first) are not part of the conversation.
         // Nor zerod's own marks of a task's state ("Working", "Offline"): the agent said none of them, and they were
@@ -718,7 +731,7 @@ final class InboxController {
         if let selected, textOption[selected] != nil { cancelTextOption(selected); event.window?.makeFirstResponder(nil); return true }
         if let last = lastAnswered, store.takeBack(last) { cancelAdvance(); selected = last; return true }
         if editing { focusedReply = nil; event.window?.makeFirstResponder(nil); return true }
-        if agentFilter != nil { agentFilter = nil; return true }
+        if agentFilter != nil || workspaceFilter != nil { agentFilter = nil; workspaceFilter = nil; return true }
         hide()
         return true
     }

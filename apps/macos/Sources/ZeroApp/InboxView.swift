@@ -21,7 +21,7 @@ struct InboxView: View {
     /// Each view starts from a fresh scroll position at its end: reusing the last view's carried its offset into
     /// the next, which showed it low for a moment before it settled.
     private var viewKey: String {
-        controller.newAgentOpen ? "+new" : (controller.agentFilter ?? "inbox")
+        controller.newAgentOpen ? "+new" : controller.workspaceFilter.map { "ws:" + $0 } ?? controller.agentFilter ?? "inbox"
     }
 
     var body: some View {
@@ -60,6 +60,8 @@ struct InboxView: View {
         VStack(spacing: 10) {
             if controller.newAgentOpen {
                 ComposerCard(controller: controller, focus: $focus, mode: .newAgent)
+            } else if let id = controller.workspaceFilter {
+                WorkspaceTasks(controller: controller, id: id)
             } else if controller.agentFilter != nil {
                 AgentTimeline(controller: controller, focus: $focus)
             } else {
@@ -168,5 +170,46 @@ struct InboxView: View {
         guard let id = controller.selected else { return }
         // On the bar's middle line, which sits `barMiddle` off the panel's.
         proxy.scrollTo(id, anchor: UnitPoint(x: 0.5, y: 0.5 + controller.barMiddle / max(1, viewHeight)))
+    }
+}
+
+/// A workspace's tasks, from the pointer on its mark on the bar: each with its state, as the sidebar lists them. A
+/// click opens that task's timeline here, as a click on its dot does.
+struct WorkspaceTasks: View {
+    let controller: InboxController
+    let id: String
+    @AppStorage("taskSort") private var taskSort = BoardRow.Sort.state
+    @AppStorage("taskOrder") private var taskOrder = ""
+
+    var body: some View {
+        let board = controller.workspace?.board ?? []
+        let rows = BoardRow.sorted(board, by: taskSort, order: taskOrder).filter { $0.workspace == id }
+        VStack(alignment: .leading, spacing: 0) {
+            Text(controller.workspace?.workspaces.first { $0.id == id }?.name ?? id)
+                .font(.system(size: 13, weight: .semibold))
+                .padding(.horizontal, 14).frame(height: 36)
+            ForEach(rows) { row in
+                Button {
+                    controller.onPickTask?("zerod-" + row.session)
+                } label: {
+                    HStack(spacing: 9) {
+                        TaskStateIcon(state: row.ownState).frame(width: 18)
+                        Text(row.task).font(.system(size: 13)).lineLimit(1)
+                        Spacer(minLength: 8)
+                        Text(row.ownState.title).font(.system(size: 12)).foregroundStyle(.secondary)
+                    }
+                    .padding(.horizontal, 14).frame(height: 30).contentShape(Rectangle())
+                }
+                .buttonStyle(Hovering(radius: 0, fill: .clear, hover: Theme.rowHover))
+            }
+            if rows.isEmpty {
+                Text("No tasks").font(.system(size: 13)).foregroundStyle(.secondary).padding(.horizontal, 14).frame(height: 30)
+            }
+        }
+        .padding(.bottom, 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.composer)
+        .clipShape(RoundedRectangle(cornerRadius: 18))
+        .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(Theme.stroke, lineWidth: 1))
     }
 }

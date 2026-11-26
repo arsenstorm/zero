@@ -58,12 +58,6 @@ struct PillView: View {
     let peek: (String?) -> Void
     /// The mark clicked: that workspace, in Zero's window.
     var openWorkspace: (String) -> Void = { _ in }
-    /// Another workspace's group folded to its mark, opened while the pointer is on it: after a moment's rest (a
-    /// pass-through down the bar opens nothing), closed after a short grace (an overshoot doesn't collapse it).
-    @State private var openGroup: String?
-    @State private var hoverGroup: Task<Void, Never>?
-    /// Each group's dots' height as drawn open (0 folded): what the bar loses above a group as one over it folds.
-    @State private var dotsHeight: [String: CGFloat] = [:]
     /// The groups as drawn (`follow`), which mid-change hold both states at once (`BarGroups.union`), and the board's
     /// as last followed. Nil until the first draw, which takes the board's as they are. A dot gone from the board keeps
     /// its last look here while its slot closes.
@@ -192,7 +186,7 @@ struct PillView: View {
         let looks = drawnDots.merging(dots.map { ($0.0, $0.1) }, uniquingKeysWith: { _, now in now })
         // The dots on the bar now: a folded group's are not (nor are their slots).
         let names = groups.flatMap { group in
-            !group.folds || openGroup == group.workspace ? group.dots.filter { !shut.contains("d:\(group.workspace)/\($0)") } : []
+            !group.folds ? group.dots.filter { !shut.contains("d:\(group.workspace)/\($0)") } : []
         }
         let parts = parts(groups: groups)
         let inbox = settings.shows(.inbox)
@@ -215,13 +209,6 @@ struct PillView: View {
         }
         .onChange(of: names, initial: true) { controller.barOrder = $1 }
         .onChange(of: live, initial: true) { _, now in follow(now, dots: looks) }
-        // The pointer on a group's mark or dots, as the bar's tracking finds it: the group opens and closes by it.
-        .onChange(of: controller.barPointer) { old, new in
-            let was = group(of: old, in: groups), now = group(of: new, in: groups)
-            guard was?.workspace != now?.workspace else { return }
-            if let was { hover(was, false) }
-            if let now { hover(now, true) }
-        }
         // Nothing switched on: no bar at all, rather than an empty tab at the edge.
         .opacity(slim && !inbox ? 0 : 1)
         // The bar's drawn height, which the inbox uses for its scroll limits.
@@ -230,11 +217,6 @@ struct PillView: View {
         } action: {
             controller.barHeight = $0
         }
-        // Outermost on purpose: placed inside, only the dots would animate and the shape would snap. One motion on the
-        // whole bar, the knobs' ease-out cubic: 220 ms as things come or open, 150 ms as they go (the board's changes
-        // by `follow`, the same curve). Reduce Motion: no movement (the dots still fade in and out, by their own
-        // transition).
-        .animation(reduceMotion ? nil : barMotion(entering: openGroup != nil), value: openGroup)
         // Behind the dots, so a dot's own menu (in front) answers on a dot and this one everywhere else on the bar.
         .background {
             RightClick {
@@ -275,7 +257,8 @@ struct PillView: View {
 
     /// A workspace's agents under its mark (the window's too, when more than one group shows). Only the window's is
     /// open; every other is folded to its mark, with a needs-you dot on it while something there waits on the user,
-    /// and opens while the pointer rests on it. Open, its dots have a segment beside them at the screen's edge. The
+    /// and the pointer on its mark lists its tasks in the panel beside the bar (the bar itself never grows from the
+    /// pointer, so nothing moves under it). Open, its dots have a segment beside them at the screen's edge. The
     /// window's mark and segment are its workspace's colour (or the strong neutral, without one); the others are
     /// monochrome: on the bar, colour is the window's workspace and state. A click on a mark opens its workspace.
     ///
@@ -283,7 +266,7 @@ struct PillView: View {
     /// fold closes the dots' slots, an arrival's slot opens, a departure's closes before it goes. So all of the bar
     /// moves together, at one speed, and nothing passes through anything; the segment rides on its dots' slots.
     private func groupView(_ group: BarGroup, dots: [String: Dot], marked: Bool) -> some View {
-        let open = !group.folds || openGroup == group.workspace
+        let open = !group.folds
         let space =
             workspace?.workspaces.first { $0.id == group.workspace } ?? ZerodLink.Workspace(id: group.workspace, name: group.workspace)
         let summary = BarGroups.summary(name: space.name, group)
@@ -322,59 +305,9 @@ struct PillView: View {
                     .frame(width: 3).padding(.vertical, 6).offset(x: 3)
                     .opacity(marked && !shownDots.isEmpty ? 1 : 0)
             }
-            .onGeometryChange(for: CGFloat.self) {
-                $0.size.height
-            } action: {
-                dotsHeight[group.workspace] = $0
-            }
         }
         .padding(.top, 4)
-        // The whole group, mark and dots, keeps it open, so the pointer can go down to its dots.
-        .onHover { on in hover(group, on) }
         .modifier(Slot(open: !shut.contains("g:\(group.workspace)")))
-    }
-
-    /// The group a bar slot belongs to: its mark's, or the one listing the dot.
-    private func group(of key: String?, in groups: [BarGroup]) -> BarGroup? {
-        guard let key else { return nil }
-        let mark = InboxController.markSlot("")
-        if key.hasPrefix(mark) { return groups.first { $0.workspace == key.dropFirst(mark.count) } }
-        return groups.first { $0.dots.contains(key) }
-    }
-
-    /// The pointer on a folded group or off it: open after 120 ms at rest on it (a pass-through down the bar opens
-    /// nothing; straight from another open group's mark, at once, as a tooltip's neighbours do), and not while it heads
-    /// into the open panel (the aim triangle); closed 200 ms after it leaves, unless it comes back.
-    private func hover(_ group: BarGroup, _ on: Bool) {
-        guard group.folds else { return }
-        hoverGroup?.cancel()
-        let id = group.workspace
-        if on {
-            guard openGroup != id else { return }
-            let wait: Duration = openGroup == nil ? .milliseconds(120) : .zero
-            hoverGroup = Task { @MainActor in
-                try? await Task.sleep(for: wait)
-                guard !Task.isCancelled, !controller.barAiming else { return }
-                // An open group above this one folds as it opens, which would move its mark up from under the pointer:
-                // the bar's held top comes down as far, in the same motion, so the mark stays where the pointer is.
-                let order = (drawn ?? []).map(\.workspace)
-                let lost: CGFloat = {
-                    guard let was = openGroup, let w = order.firstIndex(of: was), let n = order.firstIndex(of: id), w < n
-                    else { return 0 }
-                    return dotsHeight[was] ?? 0
-                }()
-                withAnimation(reduceMotion ? nil : barMotion(entering: true)) {
-                    openGroup = id
-                    if lost > 0, controller.heldTop != nil { controller.heldTop = controller.barTop + lost }
-                }
-            }
-        } else if openGroup == id {
-            hoverGroup = Task { @MainActor in
-                try? await Task.sleep(for: .milliseconds(200))
-                guard !Task.isCancelled else { return }
-                if openGroup == id { openGroup = nil }
-            }
-        }
     }
 
     /// The board's groups drawn, whatever changed them (an agent coming, going, changing state or workspace, the window
@@ -452,7 +385,8 @@ struct PillView: View {
     /// The inbox is out while its pane (the asks) is open, or with the pointer in its zone at the bar's top
     /// (`BarReach`); over the agents it stays folded.
     private var inboxOut: Bool {
-        let asksOpen = controller.panelOpen && controller.agentFilter == nil && !controller.newAgentOpen
+        let asksOpen =
+            controller.panelOpen && controller.agentFilter == nil && !controller.newAgentOpen && controller.workspaceFilter == nil
         return settings.shows(.inbox) && (asksOpen || controller.pointerOnBar && controller.barReach == .inbox)
     }
     /// The settings button is out with the pointer in its zone at the bar's foot, and in while the inbox's panel is
@@ -471,7 +405,9 @@ struct PillView: View {
             NucleoIcon("inbox", size: 16).offset(y: -0.5)
                 .foregroundStyle(.primary)
                 .overlay(alignment: .topTrailing) {
-                    if controller.pinned && selected == nil && !controller.newAgentOpen { PinBadge().offset(x: 4, y: -6) }
+                    if controller.pinned && selected == nil && !controller.newAgentOpen && controller.workspaceFilter == nil {
+                        PinBadge().offset(x: 4, y: -6)
+                    }
                 }
         }
         .onChange(of: controller.store.open.count) { before, now in

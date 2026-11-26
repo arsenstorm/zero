@@ -38,6 +38,7 @@ extension AppDelegate {
         pillHosting.sizingOptions = []
         pill = makePanel(size: NSSize(width: InboxController.pillWidth, height: 600), content: pillHosting)
         pill.acceptsMouseMovedEvents = true
+        inbox.onPickTask = { [weak self] name in self?.pin(agent: name) }
         let inboxView = NSHostingView(
             rootView: InboxView(controller: inbox)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing))
@@ -93,7 +94,8 @@ extension AppDelegate {
         // Without the bar, the window's inbox (the hotkey, a way back to an ask).
         guard settings.showBar else { inWindow(.inbox); return }
         layout()
-        notifier?.lookedAtAsks()
+        // A workspace's tasks show no asks: they aren't looked at.
+        if inbox.workspaceFilter == nil { notifier?.lookedAtAsks() }
         inbox.ensureSelection()
         openedByIntent = byIntent
         inbox.pinned = byIntent
@@ -123,6 +125,7 @@ extension AppDelegate {
         }
         returnTo = nil
         inbox.agentFilter = nil
+        inbox.workspaceFilter = nil
         openedByIntent = false
         inbox.pinned = false
         // Answered cards are dropped now, while hidden, so the next open starts clean on its first frame.
@@ -132,7 +135,9 @@ extension AppDelegate {
     /// A click on a pill control pins the inbox open on that view; the same click again unpins and closes it.
     func pin(agent: String?) {
         if navigation.barDocked || !settings.showBar { agent.map(openAgent) ?? inWindow(.inbox); return }
-        if openedByIntent && inboxPanel.isVisible && inbox.agentFilter == agent && !inbox.newAgentOpen { hideInbox(); return }
+        if openedByIntent && inboxPanel.isVisible && inbox.agentFilter == agent && !inbox.newAgentOpen && inbox.workspaceFilter == nil {
+            hideInbox(); return
+        }
         inbox.show(agent: agent)
         open(byIntent: true)
     }
@@ -141,7 +146,6 @@ extension AppDelegate {
     /// its neighbours, so the pointer never has to find the dot itself. At the top and the foot, the buttons' zones
     /// (`BarReach`, which also says which button is out): the inbox's opens the asks, the settings' closes a peek.
     private func hoverBar(at mouse: NSPoint) {
-        defer { if inbox.barPointer != inbox.barHover { inbox.barPointer = inbox.barHover } }
         let local = pill.convertPoint(fromScreen: mouse)
         let point = CGPoint(x: local.x, y: pill.frame.height - local.y) // SwiftUI's global space runs top down
         // The bar's top in its panel (`barTop`); above or below the bar is off it.
@@ -182,8 +186,9 @@ extension AppDelegate {
         case InboxController.newSlot: peekNewAgent()
         // Down to the bar's settings: a peeked pane goes (one opened by a click stays).
         case InboxController.settingsSlot: if !openedByIntent && inboxPanel.isVisible { hideInbox() }
-        // A workspace's mark: the bar opens its group (PillView, by `barPointer`); nothing to peek.
-        case _ where under.hasPrefix(InboxController.markSlot("")): break
+        // A workspace's mark: its tasks, in the panel.
+        case _ where under.hasPrefix(InboxController.markSlot("")):
+            peekWorkspace(String(under.dropFirst(InboxController.markSlot("").count)))
         default: peek(under)
         }
     }
@@ -195,6 +200,11 @@ extension AppDelegate {
         inbox.showNewAgent()
         open(byIntent: true)
         inbox.focusedReply = InboxController.newAgentKey
+    }
+
+    private func peekWorkspace(_ id: String) {
+        inbox.show(workspace: id)
+        if !inboxPanel.isVisible { open(byIntent: false) }
     }
 
     private func peekNewAgent() {
