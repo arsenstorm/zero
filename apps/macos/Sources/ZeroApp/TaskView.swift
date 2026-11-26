@@ -18,9 +18,14 @@ struct TaskPages: View {
     /// switch (⌥1–⌥9 too, with no hover to build it first) shows a page already built.
     @State private var warmed = 0
     /// Each in a hosting view of its own (PageHost), so kept pages cost a streamed update nothing: in one view graph,
-    /// every update of the window went through all of them (twice the cost at 8 pages). 16, at 3–8 MB each: a switch
-    /// back to one is ~30 ms, a page built again ~120.
+    /// every update of the window went through all of them (twice the cost at 8 pages). Up to 16 while Zero's footprint
+    /// is under `budget`: a page holds its conversation's whole view graph and drawing, a few MB for a short one, ~30 MB
+    /// for a long one (16 long ones took Zero past 600 MB). Over it, the oldest goes at each switch, down to `floor`:
+    /// the tasks at hand stay instant (~60 ms back to a kept page; ~150 to build one, ~500 when one goes as well). Zero
+    /// gives little of a page's memory back, so after a heavy stretch it stays at `floor`.
     private static let kept = 16
+    private static let floor = 4
+    private static let budget: Double = 300 * 1_048_576
 
     var body: some View {
         let kept = recent + (current.map { recent.contains($0) ? [] : [$0] } ?? [])
@@ -59,7 +64,9 @@ struct TaskPages: View {
             guard let current else { return }
             var list = recent.filter { $0 != current && workspace.conversation($0) != nil }
             list.append(current)
-            if list.count > Self.kept { list.removeFirst(list.count - Self.kept) }
+            // One page let go a switch: a long one's view graph takes ~150 ms to tear down, several at once a second.
+            let room = Double(MemoryWatch.footprint()) > Self.budget ? max(Self.floor, list.count - 1) : Self.kept
+            if list.count > room { list.removeFirst(list.count - room) }
             recent = list
         }
     }

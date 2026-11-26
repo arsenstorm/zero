@@ -131,6 +131,15 @@ public final class MemoryWatch {
         return (level, UInt64(stats.compressor_page_count) * UInt64(vm_kernel_page_size), swap.xsu_used, swap.xsu_total)
     }
 
+    /// Zero's own footprint (Activity Monitor's Memory), in bytes.
+    nonisolated public static func footprint() -> UInt64 {
+        var usage = rusage_info_v2()
+        let read = withUnsafeMutablePointer(to: &usage) {
+            $0.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) { proc_pid_rusage(getpid(), RUSAGE_INFO_V2, $0) }
+        }
+        return read == 0 ? usage.ri_phys_footprint : 0
+    }
+
     /// The user's processes with their footprints (another user's, such as WindowServer's, can't be read, and are left
     /// out). A few milliseconds for 800 processes.
     nonisolated public static func processes() -> [ProcessSample] {

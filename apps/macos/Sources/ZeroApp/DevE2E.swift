@@ -253,6 +253,11 @@
             }
             (window as? DevWindow)?.putBack("before the checks")
             await pause(1.5)
+            if CommandLine.arguments.contains("--memory") {
+                await memory(workspace, window)
+                await workspace.archive(task)
+                return finish()
+            }
             check(
                 "The workspace window is key to Zero Dev, which never becomes the active app", window.isKeyWindow && !NSApp.isActive,
                 "key \(window.isKeyWindow) (DevWindow), active \(NSApp.isActive)", how: "seam")
@@ -276,6 +281,7 @@
             await runningStep(workspace, window)
             await deliveryLines(workspace, window)
             await codeFirst()
+            await memory(workspace, window)
             check("Zero Dev never became the active app", !NSApp.isActive, "active \(NSApp.isActive)", how: "call")
             // Nothing of Zero Dev's on any display: its windows, panels and menus.
             let shown = NSApp.windows.filter { w in w.isVisible && NSScreen.screens.contains { $0.frame.intersects(w.frame) } }
@@ -2480,6 +2486,134 @@
             holder.close()
             check("Held by Zero: the queue strip draws, as before (look at the image)", held != nil, heldFile.path, how: "render")
             await pause(0.5)
+        }
+    }
+
+    extension DevE2E {
+        /// vmmap's dirty + swapped MB for IOSurface, CoreAnimation and Malloc Small.
+        nonisolated static func regions() -> String {
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: "/usr/bin/vmmap")
+            p.arguments = ["--summary", "\(getpid())"]
+            let pipe = Pipe()
+            p.standardOutput = pipe
+            p.standardError = FileHandle.nullDevice
+            guard (try? p.run()) != nil else { return "no vmmap | | " }
+            let text = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+            p.waitUntilExit()
+            func mb(_ s: Substring) -> Double {
+                let n = Double(s.dropLast()) ?? 0
+                switch s.last {
+                case "G": return n * 1024;
+                case "K": return n / 1024;
+                case "M": return n;
+                default: return 0
+                }
+            }
+            return ["IOSurface", "CoreAnimation", "Malloc Small"].map { name in
+                let line = text.split(separator: "\n").first { $0.hasPrefix(name + "  ") }
+                let cols = Array(line?.dropFirst(name.count).split(separator: " ") ?? [])
+                return String(format: "%.0f", cols.count > 3 ? mb(cols[2]) + mb(cols[3]) : 0)
+            }.joined(separator: " | ")
+        }
+
+        /// Zero's memory as 16 long conversations are opened one by one, then switched between: its footprint stays
+        /// under a bound however many pages are kept (TaskPages' budget). `--memory` runs only this, with vmmap's
+        /// regions at each step and more rounds, into memory.md beside the results.
+        func memory(_ workspace: Workspace, _ window: NSWindow) async {
+            let full = CommandLine.arguments.contains("--memory")
+            var md =
+                "| Step | Footprint MB | IOSurface | CoreAnimation | Malloc Small | Kept pages (+ the e2e task's) | Switch ms |\n|---|---|---|---|---|---|---|\n"
+            func mb() -> Double { Double(MemoryWatch.footprint()) / 1_048_576 }
+            /// The kept task pages' hosts (PageHost's), by identity, with the one other view hosting AnyView.
+            func hosts() -> Set<ObjectIdentifier> {
+                Set(
+                    views(NSView.self, in: window.contentView).filter { "\(type(of: $0))".hasPrefix("NSHostingView<AnyView>") }.map(
+                        ObjectIdentifier.init))
+            }
+            func pages() -> Int { hosts().count - 1 }
+            func read(_ step: String, _ ms: String = "") async {
+                guard full else { return }
+                await pause(2)
+                let regions = await Task.detached { DevE2E.regions() }.value
+                md += "| \(step) | \(String(format: "%.0f", mb())) | \(regions) | \(pages()) | \(ms) |\n"
+                try? md.write(to: out.appendingPathComponent("memory.md"), atomically: true, encoding: .utf8)
+            }
+            /// A switch to a task: from the place set to its page laid out, drawn and committed, in ms.
+            func open(_ id: String) -> Double {
+                let t = CACurrentMediaTime()
+                app.navigation.place = .task(id)
+                window.contentView?.layoutSubtreeIfNeeded()
+                window.displayIfNeeded()
+                CATransaction.flush()
+                return (CACurrentMediaTime() - t) * 1000
+            }
+            // TaskPages keeps pages while Zero is under 300 MB, and four whatever it is: so at most ~200 MB past the larger of
+            // 300 and where Zero started (after the other checks, anywhere from 70 to 450). Before, 16 added ~520 MB.
+            let name = "16 long conversations opened take Zero at most 200 MB past 300 MB or its start, the last four kept"
+            // Runs stopped part way leave their tasks behind, and every task Zero holds adds to its footprint.
+            for c in workspace.conversations
+            where c.id != task && ["Memory ", "Zero Dev e2e"].contains(where: Workspace.label(of: c).hasPrefix) {
+                await workspace.archive(c.id)
+            }
+            let start = mb()
+            await read("start")
+            var ids: [String] = []
+            for i in 0..<16 {
+                guard let id = await adoptTask(label: "Memory \(i)", answers: 80), await until(10, { workspace.conversation(id) != nil })
+                else { return check(name, false, "task \(i) not taken in", how: "event") }
+                await workspace.pause([id])
+                ids.append(id)
+            }
+            await read("16 tasks made, none opened")
+            var peak = 0.0
+            for (n, id) in ids.enumerated() {
+                let ms = open(id)
+                await pause(full ? 1.5 : 0.6)
+                peak = max(peak, mb())
+                if [1, 4, 8, 16].contains(n + 1) { await read("\(n + 1) opened", String(format: "%.0f", ms)) }
+            }
+            // As before the budget: round and round all 16, each switch to the page least recently shown.
+            for round in 1..<(full ? 5 : 1) {
+                var round_: [Double] = []
+                for id in ids {
+                    round_.append(open(id))
+                    await pause(0.4)
+                }
+                round_.sort()
+                await read("all 16, round \(round)", String(format: "median %.0f, min %.0f", round_[round_.count / 2], round_[0]))
+            }
+            // Back and forth between the last four, as the user goes between the tasks at hand: each opened once, then
+            // the same four pages kept (none built again) however far over the budget Zero is.
+            for id in ids.suffix(4) {
+                _ = open(id)
+                await pause(0.4)
+            }
+            let hand = hosts()
+            var times: [Double] = []
+            for round in 1...(full ? 2 : 1) {
+                var round_: [Double] = []
+                for id in ids.suffix(4) + ids.suffix(4) {
+                    round_.append(open(id))
+                    await pause(0.4)
+                    peak = max(peak, mb())
+                }
+                times += round_
+                round_.sort()
+                await read("last 4, round \(round)", String(format: "median %.0f, min %.0f", round_[round_.count / 2], round_[0]))
+            }
+            times.sort()
+            let (now, kept, held) = (mb(), pages(), hand.count >= 5 && hand.isSubset(of: hosts()))
+            app.navigation.place = .task(task)
+            for id in ids { await workspace.archive(id) }
+            check(
+                name, start > 0 && peak < max(start, 300) + 200 && held,
+                String(
+                    format:
+                        "%.0f MB at the start, peak %.0f, now %.0f, %d pages kept, the last four's %@; a switch between them: median %.0f ms, min %.0f",
+                    start, peak, now, kept, held ? "kept throughout" : "not all kept",
+                    times[times.count / 2], times[0]),
+                how: "event")
         }
     }
 #endif
