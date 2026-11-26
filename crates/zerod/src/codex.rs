@@ -41,7 +41,11 @@ pub struct Codex {
     echoes: bool,
     /// Steers with an item made as they were written, by their id.
     made: std::collections::HashSet<String>,
-    /// Steers waiting for Codex's answer: request id → their id.
+    /// Of those, the ones the model doesn't have yet, in the order written: their id and words.
+    unreceived: Vec<(String, Value)>,
+    /// Steers given again after a stop, for the turn the first of them started.
+    again: Vec<(String, Value)>,
+    /// Messages waiting for Codex's answer: request id → their id.
     steers: HashMap<String, String>,
 }
 
@@ -51,17 +55,20 @@ impl Adapter for Codex {
             self.pending.insert(key(id), method.into());
         }
         let params = &message["params"];
-        if let (Some(id), Some(client)) = (message.get("id"), params["clientUserMessageId"].as_str())
-            && message["method"] == "turn/steer"
-        {
-            self.steers.insert(key(id), client.into());
+        if let (Some(id), Some(client)) = (message.get("id"), self.written(message)) {
+            self.steers.insert(key(id), client);
         }
         let Some(client) = params["clientUserMessageId"].as_str().filter(|_| self.echoes && message["method"] == "turn/steer") else {
             return vec![];
         };
+        // Given again after a stop: its item is the one made as it was first written.
+        if self.made.contains(client) {
+            return vec![];
+        }
         let said = json!({"type": "userMessage", "id": format!("user-{}", conversation.seq + 1), "content": params["input"]});
         let Some(item) = item(&said, conversation.turn.as_deref()) else { return vec![] };
         self.made.insert(client.into());
+        self.unreceived.push((client.into(), params["input"].clone()));
         vec![Change::Item { item }]
     }
 
@@ -70,14 +77,22 @@ impl Adapter for Codex {
         match (message.get("id"), message["method"].as_str()) {
             (Some(id), Some(method)) => self.request(conversation, id, method, &message["params"], &mut effects),
             (Some(id), None) => {
-                self.steers.remove(&key(id));
+                // Refused, it's lost (Adapter::dropped), and never given again.
+                if let Some(client) = self.steers.remove(&key(id)).filter(|_| message.get("error").is_some()) {
+                    self.unreceived.retain(|(id, _)| *id != client);
+                    self.again.retain(|(id, _)| *id != client);
+                }
                 self.response(conversation, id, message, &mut effects)
             }
-            (None, Some(method)) => notification(conversation, method, &message["params"], &mut effects),
+            (None, Some(method)) => {
+                notification(conversation, method, &message["params"], &mut effects);
+                self.again(conversation, method, &message["params"], &mut effects)
+            }
             (None, None) => {}
         }
         if let Some(client) = self.received(message) {
             self.echoes = true;
+            self.unreceived.retain(|(id, _)| *id != client);
             if self.made.contains(&client) {
                 effects.changes.retain(|c| !matches!(c, Change::Item { item } if matches!(item.kind, ItemKind::User { .. })));
             }
@@ -120,9 +135,6 @@ impl Adapter for Codex {
     }
 
     fn dropped(&self, line: &Value) -> Vec<String> {
-        if line["method"] == "turn/completed" && line["params"]["turn"]["status"] == "interrupted" {
-            return self.made.iter().cloned().collect();
-        }
         match (line.get("id"), line.get("error")) {
             (Some(id), Some(_)) if line.get("method").is_none() => self.steers.get(&key(id)).cloned().into_iter().collect(),
             _ => vec![],
@@ -134,7 +146,39 @@ impl Adapter for Codex {
         self.requests.clear();
         self.echoes = false;
         self.made.clear();
+        self.unreceived.clear();
+        self.again.clear();
         self.steers.clear();
+    }
+}
+
+impl Codex {
+    /// Codex drops a steer still waiting when its turn is interrupted, and lets the command run on (0.160.1,
+    /// codex_intr.py). Zero gives each to the model again, under its own id, as Claude Code does by itself: the first
+    /// starts the next turn and the rest steer it. Refused, it's lost (Adapter::dropped).
+    fn again(&mut self, conversation: &Conversation, method: &str, params: &Value, effects: &mut Effects) {
+        let thread = &params["threadId"];
+        match method {
+            "turn/completed" if params["turn"]["status"] == "interrupted" && !self.unreceived.is_empty() => {
+                // Kept as unreceived until the model has them, to be given again if this turn is stopped too.
+                self.again = self.unreceived.clone();
+                let (client, input) = self.again.remove(0);
+                // With the model and effort picked since the last turn, as any turn (send).
+                let (model, effort) = (&conversation.model, &conversation.effort);
+                let params = json!({"threadId": thread, "clientUserMessageId": client, "input": input, "model": model, "effort": effort});
+                effects.replies.push(json!({"id": format!("again-{client}"), "method": "turn/start", "params": params}));
+            }
+            "turn/started" => {
+                for (client, input) in
+                    std::mem::take(&mut self.again).into_iter().filter(|(id, _)| self.unreceived.iter().any(|(u, _)| u == id))
+                {
+                    let params =
+                        json!({"threadId": thread, "expectedTurnId": params["turn"]["id"], "clientUserMessageId": client, "input": input});
+                    effects.replies.push(json!({"id": format!("again-{client}"), "method": "turn/steer", "params": params}));
+                }
+            }
+            _ => {}
+        }
     }
 }
 

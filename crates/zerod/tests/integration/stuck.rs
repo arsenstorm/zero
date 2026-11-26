@@ -239,6 +239,92 @@ async fn stop_it_ends_the_commands_processes_and_nothing_else() {
     session.stop();
 }
 
+/// A message of the user's (or Zero's, `from`) written to the CLI and not yet given to its model.
+fn waiting(text: &str) -> zerod::model::Change {
+    let delivery = Some(zerod::model::Delivery { written: 1, received: None, lost: None });
+    let kind = zerod::model::ItemKind::User { text: text.into(), images: vec![], sent: None, delivery };
+    zerod::model::Change::Item {
+        item: zerod::model::Item { at: None, id: "u1".into(), turn: Some("u".into()), kind, status: zerod::model::ItemStatus::Done },
+    }
+}
+
+async fn running(session: &Session, args: &str) {
+    for _ in 0..50 {
+        if session.running_command() && alive(args) {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    panic!("{args} never ran");
+}
+
+async fn gone(args: &str) -> bool {
+    for _ in 0..50 {
+        if !alive(args) {
+            return true;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    false
+}
+
+#[tokio::test]
+async fn stop_it_with_the_users_message_waiting_tells_the_agent_it_was_stopped_for_the_message() {
+    let dir = temp_dir("stuck-stop-waiting").canonicalize().unwrap();
+    let (events, _) = broadcast::channel(4096);
+    let session = Session::new(Conversation::new("s1", Provider::Codex, dir.to_str().unwrap()), None, events).unwrap();
+    session.attach(zerod::process::spawn(&cli("sleep 603"), &dir, "s1", None).unwrap());
+    running(&session, "sleep 603").await;
+    session.change(waiting(&zerod::model::from_line("zero", "a watched command ended")));
+    session.change(waiting("stop, use the other branch"));
+    let (_, note) = session.stop_command("c1").expect("its command is running");
+    let note = note.expect("a note of why");
+    assert!(note.contains("`sleep 603`") && note.contains("so their message is read") && note.contains("your call"), "{note}");
+    assert!(!note.contains("Try another way"), "that's for a stuck command: {note}");
+    assert!(gone("sleep 603").await);
+    session.stop();
+}
+
+#[tokio::test]
+async fn stop_it_with_only_zeros_words_waiting_has_no_such_note() {
+    let dir = temp_dir("stuck-stop-zero-waiting").canonicalize().unwrap();
+    let (events, _) = broadcast::channel(4096);
+    let session = Session::new(Conversation::new("s1", Provider::Codex, dir.to_str().unwrap()), None, events).unwrap();
+    session.attach(zerod::process::spawn(&cli("sleep 604"), &dir, "s1", None).unwrap());
+    running(&session, "sleep 604").await;
+    session.change(waiting(&zerod::model::from_line("zero", "a watched command ended")));
+    assert_eq!(session.stop_command("c1").expect("its command is running").1, None);
+    assert!(gone("sleep 604").await);
+    session.stop();
+}
+
+#[tokio::test]
+async fn stop_on_codex_ends_its_running_command_after_the_interrupt() {
+    // Probed on Codex 0.160.1 (codex_intr.py): turn/interrupt leaves a foreground command running to its end.
+    let dir = temp_dir("stuck-stop-codex").canonicalize().unwrap();
+    let turn = json!({"method": "turn/started", "params": {"threadId": "t", "turn": {"id": "u"}}});
+    let item = json!({"method": "item/started", "params": {"turnId": "u", "item": {"type": "commandExecution", "id": "c1",
+        "command": "sleep 605", "cwd": "/stuck-test/real", "status": "inProgress", "commandActions": []}}});
+    let done = json!({"method": "turn/completed", "params": {"threadId": "t", "turn": {"id": "u", "status": "interrupted"}}});
+    // It answers the interrupt (by its request's id) and ends the turn, leaving the command running, as Codex does.
+    let script = format!(
+        "echo '{turn}'\necho '{item}'\n/bin/sh -c 'sleep 605; :' &\nsleep 598 &\n\
+         while read -r l; do case \"$l\" in *turn/interrupt*)\n\
+         id=$(printf '%s' \"$l\" | sed -e 's/.*\"id\":\"\\([^\"]*\\)\".*/\\1/')\n\
+         printf '{{\"id\":\"%s\",\"result\":{{}}}}\\n' \"$id\"\necho '{done}';; esac; done\n"
+    );
+    std::fs::write(dir.join("codex.sh"), script).unwrap();
+    let (events, _) = broadcast::channel(4096);
+    let session = Session::new(Conversation::new("s1", Provider::Codex, dir.to_str().unwrap()), None, events).unwrap();
+    session.change(zerod::model::Change::Thread { thread: "t".into(), model: None, effort: None });
+    session.attach(zerod::process::spawn(&["/bin/sh".into(), dir.join("codex.sh").to_str().unwrap().into()], &dir, "s1", None).unwrap());
+    running(&session, "sleep 605").await;
+    session.interrupt().await.expect("interrupted");
+    assert!(gone("sleep 605").await, "the command doesn't run on after Stop");
+    assert!(alive("sleep 598"), "what isn't the command stays");
+    session.stop();
+}
+
 #[test]
 fn a_compound_command_is_named_by_the_part_that_runs_long_and_known_waiters_are_never_stuck() {
     let settings = Settings::default();

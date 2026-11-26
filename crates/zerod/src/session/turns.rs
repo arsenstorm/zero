@@ -91,7 +91,17 @@ impl Session {
 
     pub async fn interrupt(&self) -> Result<(), String> {
         match self.provider() {
-            Provider::Codex => codex::interrupt(self).await,
+            Provider::Codex => {
+                let running: Vec<String> = self.lock().running.keys().cloned().collect();
+                let stopped = codex::interrupt(self).await;
+                // Codex lets a foreground command run on after an interrupt (0.160.1, codex_intr.py): ended, as Claude
+                // Code ends it. After the interrupt, not before: ended first, it would give a message waiting behind
+                // it to the turn being stopped (codex_kill.py).
+                for item in running {
+                    let _ = self.stop_command(&item);
+                }
+                stopped
+            }
             Provider::Claude => claude::interrupt(self).await,
             Provider::Opencode => acp::interrupt(self).await,
         }

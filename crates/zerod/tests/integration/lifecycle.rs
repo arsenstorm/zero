@@ -233,17 +233,111 @@ fn a_steer_codex_refuses_is_lost_at_once_and_waits_for_nothing() {
     assert_eq!(users(core.conversation())[1].1, Some(Delivery { written: 10, received: None, lost: Some(11) }));
 }
 
+fn interrupted(turn: &str) -> Value {
+    json!({"method": "turn/completed", "params": {"threadId": "t", "turn": {"id": turn, "status": "interrupted"}}})
+}
+
+fn steered(client: &str, text: &str, at: i64) -> Value {
+    json!({"out": {"id": at, "method": "turn/steer", "params": {"threadId": "t", "expectedTurnId": "r", "clientUserMessageId": client, "input": [{"type": "text", "text": text, "text_elements": []}]}}, "at": at})
+}
+
+fn given(client: &str, text: &str, turn: &str) -> Value {
+    json!({"method": "item/started", "params": {"threadId": "t", "turnId": turn, "item": {"type": "userMessage", "id": format!("i-{client}"), "clientId": client, "content": [{"type": "text", "text": text}]}}})
+}
+
 #[test]
-fn a_steer_codex_hasnt_given_the_model_is_lost_when_the_turn_is_interrupted() {
-    // Probed on Codex 0.160.1 (codex_intr.py): no userMessage item, no new turn, and its process runs on.
-    let mut entries = codex_echoing();
-    entries.push(
-        json!({"in": {"method": "turn/completed", "params": {"threadId": "t", "turn": {"id": "r", "status": "interrupted"}}}, "at": 20}),
-    );
-    let core = core(Provider::Codex, &entries);
+fn a_steer_waiting_when_codex_is_stopped_starts_the_next_turn_as_the_same_message() {
+    // Probed on Codex 0.160.1: an interrupt drops a steer still waiting (codex_intr.py); a turn/start under the steer's
+    // own id then gives the model it, its userMessage item naming that id (codex_again.py). Claude Code does as much.
+    let mut core = core(Provider::Codex, &codex_echoing());
+    core.at(20);
+    let effects = core.receive(&interrupted("r"));
+    assert_eq!(users(core.conversation())[1].1, written(10), "still waiting, not lost");
+    assert!(core.conversation().users_message_waiting(), "what the app says at Stop: it starts the next turn");
+    let [again] = effects.replies.as_slice() else { panic!("one line back: {:?}", effects.replies) };
+    assert_eq!(again["method"], "turn/start");
+    assert_eq!((&again["params"]["threadId"], &again["params"]["clientUserMessageId"]), (&json!("t"), &json!("c1")));
+    assert_eq!(again["params"]["input"][0]["text"], "and tests");
+    core.at(21);
+    core.sent(again);
+    core.at(22);
+    core.receive(&json!({"method": "turn/started", "params": {"threadId": "t", "turn": {"id": "r2"}}}));
+    core.at(23);
+    core.receive(&given("c1", "and tests", "r2"));
     let messages = users(core.conversation());
-    assert_eq!(messages[0].1, Some(Delivery { written: 1, received: Some(3), lost: None }));
-    assert_eq!(messages[1].1, Some(Delivery { written: 10, received: None, lost: Some(20) }));
+    assert_eq!(messages.len(), 2, "the same message, not a second one: {messages:?}");
+    assert_eq!(messages[1].1, Some(Delivery { written: 10, received: Some(23), lost: None }));
+    assert!(!core.conversation().users_message_waiting());
+}
+
+#[test]
+fn two_steers_waiting_at_a_stop_start_the_next_turn_and_steer_it_in_order() {
+    let mut entries = codex_echoing();
+    entries.push(steered("c2", "and docs", 11));
+    let mut core = core(Provider::Codex, &entries);
+    core.at(20);
+    let effects = core.receive(&interrupted("r"));
+    let ids: Vec<_> = effects.replies.iter().map(|r| (r["method"].clone(), r["params"]["clientUserMessageId"].clone())).collect();
+    assert_eq!(ids, vec![(json!("turn/start"), json!("c1"))], "one turn at a time");
+    core.sent(&effects.replies[0]);
+    let effects = core.receive(&json!({"method": "turn/started", "params": {"threadId": "t", "turn": {"id": "r2"}}}));
+    let [steer] = effects.replies.as_slice() else { panic!("the second steers the new turn: {:?}", effects.replies) };
+    assert_eq!(
+        (&steer["method"], &steer["params"]["expectedTurnId"], &steer["params"]["clientUserMessageId"]),
+        (&json!("turn/steer"), &json!("r2"), &json!("c2"))
+    );
+    core.sent(steer);
+    assert_eq!(users(core.conversation()).len(), 3, "no item made again for it");
+    core.at(30);
+    core.receive(&given("c1", "and tests", "r2"));
+    core.receive(&given("c2", "and docs", "r2"));
+    let messages = users(core.conversation());
+    assert_eq!(messages.len(), 3, "{messages:?}");
+    assert_eq!(messages[2].1, Some(Delivery { written: 11, received: Some(30), lost: None }));
+}
+
+#[test]
+fn a_steer_codex_refuses_to_start_again_is_lost() {
+    let mut core = core(Provider::Codex, &codex_echoing());
+    core.at(20);
+    let effects = core.receive(&interrupted("r"));
+    core.sent(&effects.replies[0]);
+    core.at(21);
+    core.receive(&json!({"id": effects.replies[0]["id"], "error": {"code": -32600, "message": "no"}}));
+    assert_eq!(users(core.conversation())[1].1, Some(Delivery { written: 10, received: None, lost: Some(21) }));
+}
+
+#[test]
+fn a_steer_lost_is_never_given_again_at_a_later_stop() {
+    // Refused as it was written: a stop afterwards gives nothing again.
+    let mut entries = codex_echoing();
+    entries.push(json!({"in": {"id": 2, "error": {"code": -32600, "message": "no active turn"}}, "at": 11}));
+    let mut core = core(Provider::Codex, &entries);
+    assert!(core.receive(&interrupted("r")).replies.is_empty(), "lost stays lost");
+    // Refused when given again: the next stop gives nothing again either.
+    let mut core = self::core(Provider::Codex, &codex_echoing());
+    let again = core.receive(&interrupted("r")).replies.remove(0);
+    core.sent(&again);
+    core.receive(&json!({"id": again["id"], "error": {"code": -32600, "message": "no"}}));
+    core.receive(&json!({"method": "turn/started", "params": {"threadId": "t", "turn": {"id": "r3"}}}));
+    assert!(core.receive(&interrupted("r3")).replies.is_empty(), "lost stays lost");
+}
+
+#[test]
+fn a_transcript_replays_a_stopped_steer_given_again_as_one_received_message() {
+    // What zerod kept: the interrupt's line in, the turn/start it wrote back, and Codex's item for it.
+    let mut core = core(Provider::Codex, &codex_echoing());
+    core.at(20);
+    let again = core.receive(&interrupted("r")).replies.remove(0);
+    let mut entries = codex_echoing();
+    entries.extend([
+        json!({"in": interrupted("r"), "at": 20}),
+        json!({"out": again, "at": 21}),
+        json!({"in": given("c1", "and tests", "r2"), "at": 23}),
+    ]);
+    let messages = users(self::core(Provider::Codex, &entries).conversation());
+    assert_eq!(messages.len(), 2, "{messages:?}");
+    assert_eq!(messages[1].1, Some(Delivery { written: 10, received: Some(23), lost: None }));
 }
 
 #[test]

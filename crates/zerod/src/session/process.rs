@@ -370,6 +370,13 @@ impl Session {
         }
         inner.commands.stopped.insert(item.to_string());
         let note = inner.commands.stuck.as_ref().filter(|(id, _)| id == item).map(|(_, s)| s.note.clone());
+        let waiting = || {
+            format!(
+                "The user stopped `{}` from Zero so their message is read. Whether to run it again is your call.",
+                crate::stuck::key(&command)
+            )
+        };
+        let note = note.or_else(|| inner.core().conversation().users_message_waiting().then(waiting));
         Ok((command, note))
     }
 

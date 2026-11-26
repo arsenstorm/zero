@@ -862,6 +862,15 @@ impl Conversation {
         }
     }
 
+    /// A message of the user's own (not Zero's nor another task's) is written to the CLI and its model doesn't have
+    /// it yet: it waits behind what runs, and starts the next turn if the user stops this one.
+    pub fn users_message_waiting(&self) -> bool {
+        self.items.iter().any(|i| match &i.kind {
+            ItemKind::User { text, delivery: Some(d), .. } => d.received.is_none() && d.lost.is_none() && from(text).is_none(),
+            _ => false,
+        })
+    }
+
     pub fn item(&self, id: &str) -> Option<&Item> {
         self.items.iter().find(|item| item.id == id)
     }

@@ -124,7 +124,8 @@ impl Core {
         }
         // Its item as applied: Zero's own line (a carry-on) has none, and a message sent again keeps its first item.
         let changes = self.apply(changes);
-        if !at_once {
+        // Given again (Codex's steers after a stop): it waits as the message first written.
+        if !at_once && !self.waiting.iter().any(|(waiting, ..)| *waiting == id) {
             let item = changes.iter().find_map(|c| match c {
                 Change::Item { item } if matches!(item.kind, ItemKind::User { .. }) => Some(item.id.clone()),
                 _ => None,
