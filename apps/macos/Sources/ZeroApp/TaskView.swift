@@ -85,6 +85,12 @@ private struct PageHost<Content: View>: NSViewRepresentable {
         host.isHidden = !active
         if active || !wasHidden { host.rootView = AnyView(content().environment(\.self, context.environment)) }
     }
+
+    /// The size it's offered, never measured: measuring asked Auto Layout for the whole page's fitting size, every view
+    /// of every kept page, on each layout of the window (seconds on a long conversation).
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSHostingView<AnyView>, context: Context) -> CGSize? {
+        CGSize(width: proposal.width ?? 0, height: proposal.height ?? 0)
+    }
 }
 
 private struct TaskView: View {

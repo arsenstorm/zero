@@ -2069,65 +2069,9 @@ public final class ZerodLink: @unchecked Sendable {
     private struct Cleared: Decodable { let ids: [String]? }
 
     private func read() {
-        while let line = connection.readLine() {
-            let data = Data(line.utf8)
-            // An event's name read with the decoder, not the whole line made into Foundation objects first and then
-            // decoded again (a snapshot of every session: 29 ms of the one, then 91 ms of the other).
-            if let event = (try? JSONDecoder().decode(EventName.self, from: data))?.event {
-                if event == "board" {
-                    if let rows = try? JSONDecoder().decode(BoardFeed.self, from: data).rows { onFeed?(.board(rows)) }
-                    continue
-                }
-                if event == "pads" { onFeed?(.pads); continue }
-                if event == "loops" { onFeed?(.loops); continue }
-                if event == "later" { onFeed?(.later); continue }
-                if event == "following" { onFeed?(.following); continue }
-                if event == "workspaces" { onFeed?(.workspaces); continue }
-                if event == "signins" { onFeed?(.signins); continue }
-                if event == "mcp" { onFeed?(.mcp); continue }
-                if event == "restarting" { onFeed?(.restarting); continue }
-                if event == "uses" {
-                    if let tasks = try? JSONDecoder().decode(UsesFeed.self, from: data).tasks { onFeed?(.uses(tasks)) }
-                    continue
-                }
-                if event == "left" {
-                    if let tasks = try? JSONDecoder().decode(LeftFeed.self, from: data).tasks { onFeed?(.left(tasks)) }
-                    continue
-                }
-                if event == "clear" { onFeed?(.clear((try? JSONDecoder().decode(Cleared.self, from: data))?.ids ?? [])); continue }
-                let decoded: ZerodMirror.Message? =
-                    switch event {
-                    case "session":
-                        { () -> Snapshot? in
-                            do { return try JSONDecoder().decode(Snapshot.self, from: data) } catch {
-                                // Dropped, its task is missing from the app until it's fetched again: said, with why.
-                                Log.write(
-                                    "zerod: a task's snapshot didn't decode, so the app hasn't got it: \(String(describing: error).prefix(400))"
-                                )
-                                return nil
-                            }
-                        }().map { snapshot in
-                            onMessage?(.earlier(session: snapshot.conversation.id, count: snapshot.earlier ?? 0))
-                            return .session(snapshot.conversation)
-                        }
-                    case "change": (try? JSONDecoder().decode(ZerodEvent.self, from: data)).map { .change($0) }
-                    default: nil
-                    }
-                if let decoded { onMessage?(decoded) } else if let inbox = Self.inbox(event, data) { onInbox?(inbox) }
-                continue
-            }
-            guard let message = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { continue }
-            if let desktop = message["desktop"] as? [String: Any] {
-                onDesktop?(desktop)
-                continue
-            }
-            guard let id = message["id"] as? Int, let answer = lock.withLock({ waiting.removeValue(forKey: id) }) else { continue }
-            if message["ok"] as? Bool == true {
-                answer.resume(returning: message["result"] ?? NSNull())
-            } else {
-                answer.resume(throwing: ZerodError(message: message["error"] as? String ?? "zerod refused the request"))
-            }
-        }
+        // A detached thread has no pool of its own: every autoreleased object of every line read stayed for good
+        // (4.5 GB of dictionaries and strings after a day).
+        while let line = connection.readLine() { autoreleasepool { handle(line) } }
         let pending = lock.withLock {
             closed = true
             defer { waiting.removeAll() }
@@ -2136,6 +2080,66 @@ public final class ZerodLink: @unchecked Sendable {
         for answer in pending { answer.resume(throwing: ZerodError(message: "zerod closed the connection")) }
         connection.close()
         onClose?()
+    }
+
+    private func handle(_ line: String) {
+        let data = Data(line.utf8)
+        // An event's name read with the decoder, not the whole line made into Foundation objects first and then
+        // decoded again (a snapshot of every session: 29 ms of the one, then 91 ms of the other).
+        if let event = (try? JSONDecoder().decode(EventName.self, from: data))?.event {
+            if event == "board" {
+                if let rows = try? JSONDecoder().decode(BoardFeed.self, from: data).rows { onFeed?(.board(rows)) }
+                return
+            }
+            if event == "pads" { onFeed?(.pads); return }
+            if event == "loops" { onFeed?(.loops); return }
+            if event == "later" { onFeed?(.later); return }
+            if event == "following" { onFeed?(.following); return }
+            if event == "workspaces" { onFeed?(.workspaces); return }
+            if event == "signins" { onFeed?(.signins); return }
+            if event == "mcp" { onFeed?(.mcp); return }
+            if event == "restarting" { onFeed?(.restarting); return }
+            if event == "uses" {
+                if let tasks = try? JSONDecoder().decode(UsesFeed.self, from: data).tasks { onFeed?(.uses(tasks)) }
+                return
+            }
+            if event == "left" {
+                if let tasks = try? JSONDecoder().decode(LeftFeed.self, from: data).tasks { onFeed?(.left(tasks)) }
+                return
+            }
+            if event == "clear" { onFeed?(.clear((try? JSONDecoder().decode(Cleared.self, from: data))?.ids ?? [])); return }
+            let decoded: ZerodMirror.Message? =
+                switch event {
+                case "session":
+                    { () -> Snapshot? in
+                        do { return try JSONDecoder().decode(Snapshot.self, from: data) } catch {
+                            // Dropped, its task is missing from the app until it's fetched again: said, with why.
+                            Log.write(
+                                "zerod: a task's snapshot didn't decode, so the app hasn't got it: \(String(describing: error).prefix(400))"
+                            )
+                            return nil
+                        }
+                    }().map { snapshot in
+                        onMessage?(.earlier(session: snapshot.conversation.id, count: snapshot.earlier ?? 0))
+                        return .session(snapshot.conversation)
+                    }
+                case "change": (try? JSONDecoder().decode(ZerodEvent.self, from: data)).map { .change($0) }
+                default: nil
+                }
+            if let decoded { onMessage?(decoded) } else if let inbox = Self.inbox(event, data) { onInbox?(inbox) }
+            return
+        }
+        guard let message = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return }
+        if let desktop = message["desktop"] as? [String: Any] {
+            onDesktop?(desktop)
+            return
+        }
+        guard let id = message["id"] as? Int, let answer = lock.withLock({ waiting.removeValue(forKey: id) }) else { return }
+        if message["ok"] as? Bool == true {
+            answer.resume(returning: message["result"] ?? NSNull())
+        } else {
+            answer.resume(throwing: ZerodError(message: message["error"] as? String ?? "zerod refused the request"))
+        }
     }
 
     // Starting the daemon.
