@@ -60,7 +60,7 @@ private let clock: (Date) -> String = { "@\(Int($0.timeIntervalSince1970))" }
     let line = DeliveryLine.of(items)["u1"]
     #expect(
         line?.words(provider: .claude, now: Date(), time: clock)
-            == "Received @9 · since then 4 tool calls, first words @11, 1 note, 1 ask, 1 pad write")
+            == "Received · since then 4 tool calls, first words @11, 1 note, 1 ask, 1 pad write")
     // Each write through Zero opens its first since: its step (an ask's card), or the pad it wrote.
     let parts = line?.parts(provider: .claude, now: Date(), time: clock) ?? []
     #expect(parts.first { $0.text == "1 note" }?.opens == .item("c1"))
@@ -68,7 +68,7 @@ private let clock: (Date) -> String = { "@\(Int($0.timeIntervalSince1970))" }
     #expect(parts.first { $0.text == "4 tool calls" }?.opens == nil)
     // A window jumped to, newer pages not loaded: the time alone.
     #expect(parts.first { $0.text == "1 pad write" }?.opens == .pad("zero://pad/ab12"))
-    #expect(DeliveryLine.of(items, complete: false)["u1"]?.words(provider: .claude, now: Date(), time: clock) == "Received @9")
+    #expect(DeliveryLine.of(items, complete: false)["u1"]?.words(provider: .claude, now: Date(), time: clock) == "Received")
 }
 
 @Test func eachReceivedMessageHasItsOwnTrail() {
@@ -77,8 +77,8 @@ private let clock: (Date) -> String = { "@\(Int($0.timeIntervalSince1970))" }
         user("u2", Delivery(written: 3_000, received: 3_000)), command("c2", "ls", at: 4_000),
     ]
     let lines = DeliveryLine.of(items)
-    #expect(lines["u1"]?.words(provider: .claude, now: Date(), time: clock) == "Received @1 · since then 2 tool calls")
-    #expect(lines["u2"]?.words(provider: .claude, now: Date(), time: clock) == "Received @3 · since then 1 tool call")
+    #expect(lines["u1"]?.words(provider: .claude, now: Date(), time: clock) == "Received · since then 2 tool calls")
+    #expect(lines["u2"]?.words(provider: .claude, now: Date(), time: clock) == "Received · since then 1 tool call")
 }
 
 @Test func aLostMessageSaysTheModelNeverGotIt() {

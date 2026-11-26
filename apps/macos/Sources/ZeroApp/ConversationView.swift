@@ -295,23 +295,9 @@ struct ConversationView: View {
     private func row(_ block: TimelineBlock, turns: [String: String], newest: String? = nil, dimmed: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: Self.gap) {
             slot(block, turns: turns, newest: newest).opacity(dimmed ? 0.3 : 1)
-            // The user's last message, its turn failed: said where they sent it, with what Zero does next. Else what its
-            // CLI said of it: one line, never both. Lost goes first: the model never had it, whatever Zero does next.
-            let line = shape.deliveries[block.id]
-            if block.id == conversation.unanswered, line != .lost {
-                failedMark
-            } else if let line {
-                DeliveryMark(
-                    line: line, provider: conversation.provider,
-                    stopCommand: { item in Task { await workspace.stopCommand(conversation.id, item: item) } },
-                    open: { [workspace, id = conversation.id] opens in
-                        switch opens {
-                        // Gone to in the conversation as a link to a passage is: its fold opened, lit; an ask's step is its card.
-                        case let .item(item): workspace.reveal = Reveal(task: id, anchor: item)
-                        case let .pad(link): if let url = URL(string: link) { (NSApp.delegate as? AppDelegate)?.openZeroURL(url) }
-                        }
-                    })
-            }
+            // The user's last message, its turn failed: said where they sent it, with what Zero does next, unless the
+            // model never had it (lost, said on its time's row instead): one or the other, never both.
+            if block.id == conversation.unanswered, shape.deliveries[block.id] != .lost { failedMark }
             if let item = rewinding, item.id == block.id { rewindBar(item) }
         }
     }
@@ -336,10 +322,25 @@ struct ConversationView: View {
         .frame(maxWidth: .infinity, alignment: .trailing)
     }
 
+    /// What its CLI said of a message of the user's, on its time's row; none where its Not answered line says more.
+    private func delivery(_ id: String) -> DeliveryMark? {
+        guard let line = shape.deliveries[id], id != conversation.unanswered || line == .lost else { return nil }
+        return DeliveryMark(
+            line: line, provider: conversation.provider,
+            stopCommand: { [workspace, task = conversation.id] item in Task { await workspace.stopCommand(task, item: item) } },
+            open: { [workspace, task = conversation.id] opens in
+                switch opens {
+                // Gone to in the conversation as a link to a passage is: its fold opened, lit; an ask's step is its card.
+                case let .item(item): workspace.reveal = Reveal(task: task, anchor: item)
+                case let .pad(link): if let url = URL(string: link) { (NSApp.delegate as? AppDelegate)?.openZeroURL(url) }
+                }
+            })
+    }
+
     private func slot(_ block: TimelineBlock, turns: [String: String], newest: String?) -> some View {
         RowSlot(
             block: block, cwd: conversation.cwd, answered: shape.answered.contains(block.id), followed: shape.followed.contains(block.id),
-            turn: turns[block.id], entering: block.id == newest && !lifted, tracker: tracker,
+            turn: turns[block.id], entering: block.id == newest && !lifted, tracker: tracker, delivery: delivery(block.id),
             quote: quote, save: save, rewind: { rewinding = $0 }
         ).equatable()
             // Gone to from a link or an ask: a grey wash behind it a moment, Zero's own (not the system's blue), taking no
@@ -1568,18 +1569,19 @@ private struct RowSlot: View, Equatable {
     /// Your message just come in: it fades in (ConversationView.enter).
     let entering: Bool
     let tracker: ScrollTracker
+    let delivery: DeliveryMark?
     let quote: (String) -> Void
     let save: (String) -> Void
     let rewind: (ConversationItem) -> Void
 
     static func == (a: RowSlot, b: RowSlot) -> Bool {
         a.block == b.block && a.cwd == b.cwd && a.answered == b.answered && a.followed == b.followed && a.turn == b.turn
-            && a.entering == b.entering && a.tracker === b.tracker
+            && a.entering == b.entering && a.tracker === b.tracker && a.delivery == b.delivery
     }
 
     var body: some View {
         BlockRow(
-            block: block, cwd: cwd, answered: answered, followed: followed, quote: quote, save: save, rewind: rewind
+            block: block, cwd: cwd, answered: answered, followed: followed, delivery: delivery, quote: quote, save: save, rewind: rewind
         ).equatable()
             .id(block.id)
             .onScrollVisibilityChange(threshold: 0.05) { [tracker, turn, id = block.id] shown in
@@ -1922,15 +1924,17 @@ private struct Sinker<Card: View>: View {
     }
 }
 
-/// What the CLI said of one of the user's own messages, quiet under it, one line (DeliveryLine has the words): waiting
-/// in its queue, with Stop it where a command holds it up; received, and what came since, each write through Zero
-/// opening what it wrote; lost.
-struct DeliveryMark: View {
+/// What the CLI said of one of the user's own messages, after its time on the row under it (MessageBlock), one line
+/// (DeliveryLine has the words): waiting in its queue, with Stop it where a command holds it up; received, and what came
+/// since, each write through Zero opening what it wrote; lost. Compared by what it says: its actions don't change.
+struct DeliveryMark: View, Equatable {
     let line: DeliveryLine
     let provider: Provider
     /// Stop it: ends the command it waits behind (its item); the turn goes on and the model has the message.
     let stopCommand: (String) -> Void
     let open: (DeliveryLine.Opens) -> Void
+
+    static func == (a: DeliveryMark, b: DeliveryMark) -> Bool { a.line == b.line && a.provider == b.provider }
 
     var body: some View {
         HStack(spacing: 8) {
@@ -1938,15 +1942,13 @@ struct DeliveryMark: View {
                 // The wait counts up while it lasts, on the beat every running step's time keeps.
                 TimelineView(.periodic(from: .zeroBeat, by: 1)) { context in words(context.date) }
                 if let command {
-                    Button("Stop it") { stopCommand(command) }.buttonStyle(.plain).fontWeight(.medium)
+                    Button("Stop it") { stopCommand(command) }.buttonStyle(.plain).fontWeight(.medium).foregroundStyle(.secondary)
                         .tip("Stop this command so the model reads your message. The turn goes on.")
                 }
             } else {
                 words(Date())
             }
         }
-        .font(.system(size: 12)).foregroundStyle(.secondary).frame(height: 16)
-        .frame(maxWidth: .infinity, alignment: .trailing)
     }
 
     private func words(_ now: Date) -> some View {
@@ -1956,7 +1958,7 @@ struct DeliveryMark: View {
                     Button {
                         open(opens)
                     } label: {
-                        TaskDetails.linked(part.text)
+                        TaskDetails.linked(part.text).foregroundStyle(.secondary)
                     }.buttonStyle(.plain)
                 } else {
                     Text(part.text).lineLimit(1).truncationMode(.middle)

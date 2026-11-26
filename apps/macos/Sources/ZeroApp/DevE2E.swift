@@ -2441,6 +2441,28 @@
                 workspace.devShow(nil, id: id)
             }
 
+            // Nothing jumps: the message's block is as tall with no state as in each, its time's row holding them all.
+            let states: [(String, DeliveryLine?)] = [
+                ("none", nil),
+                ("waiting", .waiting(behind: "“make install”", written: now - 40_000, running: now - 125_000, command: "c1")),
+                ("received", DeliveryLine.of(cases[2].items)["u1"]), ("lost", .lost),
+            ]
+            var heights: [String] = []
+            var tall = Set<CGFloat>()
+            for (name, line) in states {
+                let mark = line.map { DeliveryMark(line: $0, provider: .claude, stopCommand: { _ in }, open: { _ in }) }
+                let block = MessageBlock(
+                    text: "Stop when it's built", date: Date(), mine: true, quote: { _ in }, save: { _ in }, delivery: mark
+                ) { Text("Stop when it's built").font(.system(size: 14.5)) }
+                let host = NSHostingView(rootView: block.frame(width: 900))
+                let height = host.fittingSize.height
+                tall.insert(height)
+                heights.append("\(name) \(height)")
+            }
+            check(
+                "A message's block keeps its height whatever its state: nothing moves as it changes", tall.count == 1,
+                heights.joined(separator: ", "), how: "render")
+
             // Held by Zero: the queue strip, as it was.
             let strip = QueueStrip(
                 queued: [Queued(id: "q1", text: "After this, update the docs", images: nil)], held: false, steer: { _ in }, edit: { _ in },

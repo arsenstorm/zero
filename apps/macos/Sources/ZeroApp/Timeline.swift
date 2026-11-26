@@ -14,6 +14,8 @@ struct BlockRow: View, Equatable {
     /// A turn's work: its answer is on screen under it; a message has come after it.
     var answered = false
     var followed = false
+    /// A message of yours: what its CLI said of it, on its time's row.
+    var delivery: DeliveryMark? = nil
     let quote: (String) -> Void
     let save: (String) -> Void
     /// Going back to a message of yours (RewindBar).
@@ -21,7 +23,7 @@ struct BlockRow: View, Equatable {
     @Environment(\.playback) private var playback
 
     static func == (a: BlockRow, b: BlockRow) -> Bool {
-        a.block == b.block && a.cwd == b.cwd && a.answered == b.answered && a.followed == b.followed
+        a.block == b.block && a.cwd == b.cwd && a.answered == b.answered && a.followed == b.followed && a.delivery == b.delivery
     }
 
     var body: some View {
@@ -32,7 +34,9 @@ struct BlockRow: View, Equatable {
                     // Not yours: a worker's report, or Zero's word. Read as such, on the left, folded past a few lines.
                     GivenMessage(from: given.from, text: given.text, cwd: cwd)
                 } else {
-                    MessageBlock(text: text, date: item.date, mine: true, quote: quote, save: save, rewind: { rewind(item) }) {
+                    MessageBlock(
+                        text: text, date: item.date, mine: true, quote: quote, save: save, rewind: { rewind(item) }, delivery: delivery
+                    ) {
                         ItemView(item: item, cwd: cwd)
                     }
                 }
@@ -623,6 +627,8 @@ struct MessageBlock<Content: View>: View {
     var rewind: (() -> Void)? = nil
     /// Whether its time shows: not while its words are still being read out and fading in (its row keeps its room).
     var stamped = true
+    /// Yours: what its CLI said of it, after its time, on the same row (so a change of state moves nothing).
+    var delivery: DeliveryMark? = nil
     @ViewBuilder let content: () -> Content
     @State private var hovered = false
     /// The row under it (copy, menu, time): its own room, kept whether shown or not, well clear of the words above
@@ -684,6 +690,13 @@ struct MessageBlock<Content: View>: View {
                     Text(Self.stamp(date)).font(.system(size: 11.5)).foregroundStyle(.tertiary)
                         .padding(mine ? .leading : .trailing, Self.inset)
                         .opacity(stamped ? 1 : 0)
+                }
+                if let delivery {
+                    HStack(spacing: 0) {
+                        Text(date == nil ? "" : " · ").foregroundStyle(.tertiary)
+                        delivery
+                    }
+                    .font(.system(size: 11.5)).foregroundStyle(.tertiary).lineLimit(1)
                 }
                 if !mine { actions }
             }

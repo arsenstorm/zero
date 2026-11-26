@@ -107,10 +107,11 @@ public enum DeliveryLine: Equatable, Sendable {
                     "Waiting \(took(written)) in \(provider.title)’s queue, behind \(behind)"
                         + (running.map { " (running \(took($0)))" } ?? ""))
             ]
-        case let .received(at, trail):
+        // After the message's own time, on its row (MessageBlock): no second time.
+        case let .received(_, trail):
             let since = trail.map { $0.parts(time: { time(date($0)) }) } ?? []
-            guard !since.isEmpty else { return [Part("Received \(time(date(at)))")] }
-            var parts = [Part("Received \(time(date(at))) · since then ")]
+            guard !since.isEmpty else { return [Part("Received")] }
+            var parts = [Part("Received · since then ")]
             for (index, part) in since.enumerated() {
                 if index > 0 { parts.append(Part(", ")) }
                 parts.append(part)
