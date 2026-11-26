@@ -12,7 +12,7 @@ func usage(help: Bool = false) -> Never {
                        --option "Label|what it leads to": the card shows, in a line, what picking it does
                        --why: why you recommend the first option, a line; --context: more to read, folded under Details
                        --image: up to 4 pictures the decision is about (before/after, option A/B), open on the card; also approve
-                       --block: you can't go on without the answer; Zero holds your other events until it's answered
+                       --block: you can't go on without the answer; Zero holds your other events until it's answered, but not CI failing or a push on a pull request you follow
                        --about "#bench-plan": the heading of yours it's about (GitHub's anchor; also approve, run);
                        left out, the card shows your words just before the ask
                        an option ending with "…" asks the user for text; the answer is then "label: text"

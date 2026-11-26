@@ -379,3 +379,34 @@ async fn a_blocking_ask_holds_what_else_comes_for_the_task_until_the_user_answer
     let words = seen.said("user", 2).await[1]["message"]["content"].as_str().unwrap().to_string();
     assert!(words.contains("The user answered your ask") && words.contains("1 new event"), "the answer, then what was held: {words}");
 }
+
+#[tokio::test]
+async fn a_ci_failure_passes_a_blocking_asks_hold() {
+    // A blocking ask holds what comes for the task, but not CI failing or a push on a pull request it follows: the
+    // user's answer may rest on it (following::Heard::Urgent). The rest still waits for the answer.
+    let w = world("events-blocking-urgent");
+    let (id, seen) = idle_claude(&w).await;
+    let inbox = zerod::inbox::Inbox::open(None, vec![std::sync::Arc::new(zerod::daemon::Sessions::of(&w.daemon))]);
+    inbox.configure(Duration::from_millis(20), 3600);
+    zerod::server::hold_while_blocked(&w.daemon, &inbox);
+    let agent = zerod::ask::AgentIdentity {
+        name: format!("zerod-{id}"),
+        host: "mac".into(),
+        runtime: Some("zerod".into()),
+        reference: Some(id.clone()),
+        ..Default::default()
+    };
+    let mut ask = zerod::ask::Ask::new(zerod::ask::AskKind::Choice, "Merge it?", agent, 3600);
+    ask.options = vec!["Yes".into(), "No".into()];
+    ask.waits = Some(false);
+    ask.blocks = true;
+    let ask = inbox.create(ask, false);
+    w.daemon.notify(&id, "1 new event: review by @sam").unwrap();
+    w.daemon.notify_urgent(&id, "1 new event: check failed: specs").unwrap();
+    let words = seen.said("user", 2).await[1]["message"]["content"].as_str().unwrap().to_string();
+    assert!(words.contains("check failed: specs") && !words.contains("review by @sam"), "{words}");
+    seen.say(serde_json::json!({"type": "result", "subtype": "success", "is_error": false, "result": "Fixing CI. [zero: asked x]"}));
+    inbox.choose(&ask.id, 0);
+    let words = seen.said("user", 3).await[2]["message"]["content"].as_str().unwrap().to_string();
+    assert!(words.contains("The user answered your ask") && words.contains("review by @sam"), "{words}");
+}

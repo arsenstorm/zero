@@ -309,8 +309,9 @@ fn poll_following(zerod: zerod::server::Zerod) {
                     |id, words, heard| match heard {
                         Heard::Own | Heard::Trouble => polled.say_quietly(id, words),
                         Heard::Settled if polled.settle(id, words, || zerod.done(id)) => settled.lock().unwrap().push(id.to_string()),
-                        Heard::Settled | Heard::News => {
-                            if let Err(error) = polled.notify(id, words) {
+                        Heard::Settled | Heard::News | Heard::Urgent => {
+                            let told = if heard == Heard::Urgent { polled.notify_urgent(id, words) } else { polled.notify(id, words) };
+                            if let Err(error) = told {
                                 eprintln!("zerod: couldn't tell {id} what it follows changed: {error}")
                             }
                         }

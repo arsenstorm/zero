@@ -483,3 +483,67 @@ async fn done_must_be_confirmed_by_zero_done() {
     turn(&session, 6, &zeros("1 new event on what you follow"), "Fixed.\n\n[zero: done]").await;
     assert_eq!(sent_back(&sent), 2, "the user spoke since it was confirmed: {}", sent.lock().unwrap());
 }
+
+#[tokio::test]
+async fn a_lead_waiting_on_its_worker_hears_its_turn_end_once() {
+    // The lead ends [zero: waiting on <its worker>]: the worker's report is what wakes it, not a second wake as well.
+    let home = temp_dir("endings-lead-waits-on-worker");
+    let (daemon, lead, sent) = task(&home, Provider::Claude).await;
+    let worker = daemon.spawn(&lead, Provider::Claude, "fix it", Default::default()).unwrap();
+    daemon.label(&worker, Some("STA-2 fix"), None).unwrap();
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    let told = || {
+        let waiting = std::fs::read_to_string(home.join("zerod/sessions").join(&lead).join("pending.json")).unwrap_or_default();
+        waiting + &sent.lock().unwrap()
+    };
+    turn(&daemon.session(&lead).unwrap(), 1, "hi", "Spawned the fixer.\n\n[zero: waiting on sta-2 fix]").await;
+    turn(&daemon.session(&worker).unwrap(), 1, "fix it", "Fixed and pushed.\n\n[zero: waiting]").await;
+    assert_eq!(told().matches(&format!("from: {worker} -->")).count(), 1, "{}", told());
+    assert_eq!(told().matches("which you wait on").count(), 0, "{}", told());
+}
+
+#[tokio::test]
+async fn a_worker_that_looks_stuck_reaches_its_lead_once() {
+    // Stuck mid-turn is news for its lead, once: the reason's minutes counting up isn't news again.
+    let home = temp_dir("endings-worker-stuck");
+    let (daemon, lead, sent) = task(&home, Provider::Claude).await;
+    let worker = daemon.spawn(&lead, Provider::Claude, "fix it", Default::default()).unwrap();
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    let told = || {
+        let waiting = std::fs::read_to_string(home.join("zerod/sessions").join(&lead).join("pending.json")).unwrap_or_default();
+        waiting + &sent.lock().unwrap()
+    };
+    let session = daemon.session(&worker).unwrap();
+    session.change(Change::Status { status: Status::Working, turn: Some("t1".into()), error: None });
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    for minutes in [9, 10] {
+        let reason = format!("Running `make test` for {minutes} min (usually 40 s) · looks stuck");
+        session.change(Change::Stalled { reason: Some(reason), command: None });
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    }
+    assert_eq!(told().matches(&format!("from: {worker} -->")).count(), 1, "{}", told());
+    assert!(told().contains("looks stuck: Running `make test` for 9 min"), "{}", told());
+}
+
+#[tokio::test]
+async fn a_waiter_mid_turn_hears_at_its_turn_end() {
+    // The verifier waits on the fixer, then is at work on something else when the fixer ends its turn: it hears of it
+    // once its own turn ends. Its wait may be over by then, so the words say what happened, not "which you wait on".
+    let home = temp_dir("endings-waiter-mid-turn");
+    let (daemon, lead, sent) = task(&home, Provider::Claude).await;
+    let fixer = daemon.spawn(&lead, Provider::Claude, "fix it", Default::default()).unwrap();
+    let verifier = daemon.spawn(&lead, Provider::Claude, "verify it", Default::default()).unwrap();
+    daemon.label(&fixer, Some("STA-3 fix"), None).unwrap();
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    let pending = || std::fs::read_to_string(home.join("zerod/sessions").join(&verifier).join("pending.json")).unwrap_or_default();
+    let (fixing, verifying) = (daemon.session(&fixer).unwrap(), daemon.session(&verifier).unwrap());
+    turn(&verifying, 1, "verify it", "Sent the fix list.\n\n[zero: waiting on sta-3 fix]").await;
+    verifying.change(Change::Status { status: Status::Working, turn: Some("t2".into()), error: None });
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    turn(&fixing, 1, "fix it", "Draft PR up.\n\n[zero: waiting]").await;
+    assert_eq!(pending().matches("STA-3 fix ended its turn: Draft PR up.").count(), 1, "kept for its turn's end: {}", pending());
+    assert!(!pending().contains("which you wait on"), "{}", pending());
+    turn(&verifying, 2, "(the user)", "Checked the logs.\n\n[zero: working]").await;
+    assert!(!pending().contains("Draft PR up."), "given at its turn's end: {}", pending());
+    assert_eq!(sent.lock().unwrap().matches("STA-3 fix ended its turn: Draft PR up.").count(), 1, "{}", sent.lock().unwrap());
+}

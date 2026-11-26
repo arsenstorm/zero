@@ -663,6 +663,9 @@ pub struct Queued {
     pub images: Vec<String>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub report: bool,
+    /// Passes a blocking ask's hold (following::Heard::Urgent).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub urgent: bool,
 }
 
 /// One step of a conversation's history, as sent to clients.

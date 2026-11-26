@@ -524,6 +524,7 @@ impl Daemon {
             text: words,
             images: vec![],
             report: true,
+            urgent: false,
         });
         self.keep_pending(&conversation.id);
         if between_turns(conversation) {
@@ -614,18 +615,17 @@ impl Daemon {
         self.wake_waiters(ended, &format!("{what}\n\n{}", reply_to(ended)), quiet)
     }
 
-    /// Every session between turns whose answer ends `[zero: waiting on <ended>]` (its id or name) is told `what`
-    /// became of it, a parked one resumed for it. Not its lead: it hears it as a report already. Nor a worker of
-    /// `ended`'s: its lead writes to it with zero send, so the lead's turns are no news to it (waiting on it is plain
-    /// waiting). A `quiet` end (a turn that said nothing) doesn't wake the one `ended` itself waits
-    /// on: two waiting on each other would wake each other forever.
+    /// Every session whose last answer ends `[zero: waiting on <ended>]` (its id or name) is told `what` became of it,
+    /// a parked one resumed for it; one at work hears at its turn's end, as what happened (its wait may be over). Not
+    /// its lead: it hears it as a report already. Nor a worker of `ended`'s: its lead writes to it with zero send, so
+    /// the lead's turns are no news to it (waiting on it is plain waiting). A `quiet` end (a turn that said nothing)
+    /// doesn't wake the one `ended` itself waits on: two waiting on each other would wake each other forever.
     pub(super) fn wake_waiters(&self, ended: &Conversation, what: &str, quiet: bool) {
         let name = crate::bridge::label(ended);
         for session in self.sessions() {
             let waiter = session.summary();
             if waiter.id == ended.id
                 || ended.parent.as_deref() == Some(waiter.id.as_str())
-                || !matches!(waiter.status, Status::Idle | Status::Offline)
                 || (quiet && self.waits_on_task(ended, &waiter.id))
                 || waiter.parent.as_deref() == Some(ended.id.as_str())
             {
@@ -633,7 +633,12 @@ impl Daemon {
             }
             let Some(on) = waiter.answer().and_then(crate::board::waits_on) else { continue };
             if on == ended.id || on.eq_ignore_ascii_case(&name) {
-                self.tell(&waiter.id, crate::model::from_line(&ended.id, &format!("{name}, which you wait on, {what}")));
+                let words = if matches!(waiter.status, Status::Working | Status::Waiting) {
+                    format!("While your turn ran, {name} {what}")
+                } else {
+                    format!("{name}, which you wait on, {what}")
+                };
+                self.tell(&waiter.id, crate::model::from_line(&ended.id, &words));
             }
         }
     }

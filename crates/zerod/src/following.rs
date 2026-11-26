@@ -58,9 +58,11 @@ pub const SEQUENCE: u32 = 20;
 /// How a follower hears of events: news wakes it; its own changes coming back are only noted in its conversation.
 /// Settled is news that only confirms an end (Event::settled): a finished task notes it and isn't woken. Trouble is
 /// for the user, noted in the task and never told its agent: what it follows can't be read until they fix something.
+/// Urgent is news that passes a blocking ask's hold (`urgent`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Heard {
     News,
+    Urgent,
     Own,
     Settled,
     Trouble,
@@ -838,40 +840,76 @@ impl Following {
                 wanted.push(event);
             }
             if !wanted.is_empty() {
-                kept.held.entry(session).or_insert_with(|| (now(), vec![])).1.extend(wanted);
+                let held = kept.held.entry(session).or_insert_with(|| (now(), vec![]));
+                // Quiet events wait for news: its window starts with the news.
+                if held.1.iter().all(quiet) {
+                    held.0 = now()
+                }
+                // A bot's comment edited again is held once, as it is now.
+                held.1.retain(|h| !(quiet(h) && wanted.iter().any(|w| quiet(w) && w.topic == h.topic && w.url == h.url)));
+                held.1.extend(wanted);
             }
         }
         self.keep(&kept);
     }
 
-    /// What's held for each session goes when it's mid-turn (its queue joins them) or its window has passed: its own
-    /// changes noted, the rest in one message that wakes it.
+    /// What's held for each session goes when it's mid-turn (its queue joins them) or its window has passed, in one
+    /// message that wakes it, its own changes after the news; its own changes alone are only noted. Quiet events
+    /// (`quiet`) wait for the next of the rest, while the session follows anything that may bring one.
     fn flush(&self, idle: &impl Fn(&str) -> bool, tell: &impl Fn(&str, &str, Heard)) {
         let window = self.window.load(Ordering::Relaxed);
         let mut kept = self.kept.lock().unwrap();
-        let due: Vec<String> =
-            kept.held.iter().filter(|(s, (since, _))| !idle(s) || now() - since >= window).map(|(s, _)| s.clone()).collect();
+        let following = |kept: &Kept, s: &str| kept.follows.iter().any(|f| f.session == s);
+        let due: Vec<String> = kept
+            .held
+            .iter()
+            .filter(|(s, (since, events))| (!idle(s) || now() - since >= window) && !(events.iter().all(quiet) && following(&kept, s)))
+            .map(|(s, _)| s.clone())
+            .collect();
         if due.is_empty() {
             return;
         }
         for session in due {
-            let Some((_, events)) = kept.held.remove(&session) else { continue };
-            let (mine, news): (Vec<&Event>, Vec<&Event>) = events.iter().partition(|e| self.own(&session, e));
-            if !mine.is_empty() {
+            let Some((since, events)) = kept.held.remove(&session) else { continue };
+            let (mine, news): (Vec<Event>, Vec<Event>) = events.into_iter().partition(|e| self.own(&session, e));
+            let back = (!mine.is_empty()).then(|| {
                 let what: Vec<String> = mine.iter().map(|e| format!("{} {}", name(&e.topic), e.summary.trim())).collect();
                 let s = if mine.len() == 1 { "" } else { "s" };
-                tell(&session, &format!("Your own change{s} on what you follow, heard back: {}", what.join("; ")), Heard::Own);
-            }
-            if news.iter().all(|e| e.settled) && !news.is_empty() {
-                let what: Vec<String> = news.iter().map(|e| line(e)).collect();
-                tell(&session, &what.join("; "), Heard::Settled);
-            } else if !news.is_empty() {
-                let text = format(&news, |topic| kept.targets.get(&poll_key(topic)).map(|t| t.summary.clone()).unwrap_or_default());
-                tell(&session, &text, Heard::News);
+                format!("Your own change{s} on what you follow, heard back: {}", what.join("; "))
+            });
+            if news.is_empty() || (news.iter().all(quiet) && following(&kept, &session)) {
+                if let Some(back) = back {
+                    tell(&session, &back, Heard::Own)
+                }
+                if !news.is_empty() {
+                    kept.held.insert(session, (since, news));
+                }
+            } else if news.iter().all(|e| e.settled) {
+                let what: Vec<String> = news.iter().map(line).chain(back).collect();
+                // Bots' edits alone, with nothing more to follow: noted, never a wake.
+                tell(&session, &what.join("; "), if news.iter().all(quiet) { Heard::Own } else { Heard::Settled });
+            } else {
+                let news: Vec<&Event> = news.iter().collect();
+                let mut text = format(&news, |topic| kept.targets.get(&poll_key(topic)).map(|t| t.summary.clone()).unwrap_or_default());
+                if let Some(back) = back {
+                    text.push_str(&format!("\n\n{back}"))
+                }
+                tell(&session, &text, if news.iter().any(|e| urgent(e)) { Heard::Urgent } else { Heard::News });
             }
         }
         self.keep(&kept);
     }
+}
+
+/// A pull request's check failing, or a push to it: the user's answer to a blocking ask (merge it?) may rest on it.
+fn urgent(e: &Event) -> bool {
+    is_pr(&e.topic) && matches!(e.kind.as_str(), "check_failed" | "push")
+}
+
+/// A bot editing its own words (GitHub's and Linear's `*_edited` by a bot, the only edits that settle): nothing to act
+/// on, nor to wake for, but kept to go with the next news.
+fn quiet(e: &Event) -> bool {
+    e.settled && e.kind.ends_with("_edited")
 }
 
 /// Whether nothing more is to come of the thing (github::ended, linear::ended): polled every ENDED_EVERY.

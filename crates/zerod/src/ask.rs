@@ -115,7 +115,8 @@ pub struct Ask {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub waits: Option<bool>,
     /// The agent can't go on without the answer (--block): until it's answered, Zero holds what else comes for the
-    /// task (its events, its workers' reports); the user's own words still go.
+    /// task (its events, its workers' reports); the user's own words still go, and so do CI failing or a push on a
+    /// pull request it follows (following::Heard::Urgent).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub blocks: bool,
     /// A done note the agent confirmed (`zero done`, with its token) or the user said was: the only done a task's row

@@ -1243,3 +1243,109 @@ async fn a_comment_zero_wrote_for_a_task_comes_back_as_its_own() {
     assert!(!following.own("s2", &event), "another task's news still");
     assert!(!following.own("s1", &Event { body: "Something else".into(), ..event.clone() }));
 }
+
+/// A bot editing its own comment (a preview's "Building" turning "Ready") wakes no one, mid-turn or between turns:
+/// the edit is held, through a restart, and goes with the task's next real event. A task that follows nothing any
+/// more has no next event: it hears the edit then.
+#[tokio::test]
+async fn a_bots_edit_waits_for_the_next_real_event() {
+    let bot = |body: &'static str| ("c1", "vercel[bot]", body);
+    let fetcher = canned(vec![
+        Ok(pr(vec![bot("Building")], vec![], vec![], "aaa", "OPEN")),
+        Ok(pr(vec![bot("Ready")], vec![], vec![], "aaa", "OPEN")),
+        Ok(pr(vec![bot("Ready at last")], vec![], vec![], "aaa", "OPEN")),
+        Ok(pr(vec![bot("Ready at last"), ("c2", "sam", "Looks off on mobile")], vec![], vec![], "aaa", "OPEN")),
+    ]);
+    let home = temp_dir("following-bot-edit");
+    let following = Following::open(&home, fetcher.clone(), Integrations::open(&home, fetcher.clone()));
+    following.set_window(0);
+    following.follow("s1", "github/o/r/42", false, vec![]).await.unwrap();
+    following.follow("s2", "github/o/r/42", false, vec![]).await.unwrap();
+    let told: Told = Arc::default();
+    following.hurry();
+    following.tick(|_| true, |_| false, listener(&told)).await;
+    following.tick(|_| true, |_| true, listener(&told)).await;
+    assert!(told.lock().unwrap().is_empty(), "{:?}", told.lock().unwrap());
+
+    following.unfollow("s2", None);
+    following.tick(|_| true, |_| true, listener(&told)).await;
+    let heard = told.lock().unwrap().clone();
+    assert_eq!(heard.len(), 1, "{heard:?}");
+    assert_eq!((heard[0].0.as_str(), heard[0].2), ("s2", Heard::Own));
+    assert!(heard[0].1.contains("edited by @vercel[bot]"), "{}", heard[0].1);
+
+    following.hurry();
+    following.tick(|_| true, |_| true, listener(&told)).await;
+    assert_eq!(told.lock().unwrap().len(), 1, "edited again: still held");
+    drop(following);
+    told.lock().unwrap().clear();
+    let following = Following::open(&home, fetcher.clone(), Integrations::open(&home, fetcher));
+    following.set_window(0);
+    following.hurry();
+    following.tick(|_| true, |_| true, listener(&told)).await;
+    let heard = told.lock().unwrap().clone();
+    assert_eq!(heard.len(), 1, "{heard:?}");
+    assert_eq!((heard[0].0.as_str(), heard[0].2), ("s1", Heard::News));
+    assert!(heard[0].1.starts_with("2 new events"), "{}", heard[0].1);
+    assert!(heard[0].1.contains("Ready at last") && heard[0].1.contains("Looks off on mobile"), "{}", heard[0].1);
+}
+
+/// A task's own change coming back with news rides in the news's one message, after it: a separate note is one the
+/// agent never reads.
+#[tokio::test]
+async fn own_changes_ride_with_news_in_one_message() {
+    let fetcher = canned(vec![Ok(issue("Working on", vec![])), Ok(issue("PM review", vec![("c2", "u2", "Thanks")]))]);
+    let home = temp_dir("following-own-rides");
+    std::fs::write(home.join("linear.json"), r#"{"name":"Acme","url_key":"acme","access":"lin_tok","refresh":null,"expires":9999999999}"#)
+        .unwrap();
+    let following = Following::open(&home, fetcher.clone(), Integrations::open(&home, fetcher));
+    following.follow("s1", "linear/ENG-1", false, vec![]).await.unwrap();
+    following.touched(
+        "s1",
+        &ItemKind::Tool {
+            name: "mcp__linear-server__save_issue".into(),
+            detail: r#"{"id":"ENG-1","state":"PM review"}"#.into(),
+            output: String::new(),
+        },
+    );
+    let told: Told = Arc::default();
+    following.hurry();
+    following.tick(|_| true, |_| false, listener(&told)).await;
+    let heard = told.lock().unwrap().clone();
+    assert_eq!(heard.len(), 1, "{heard:?}");
+    assert_eq!(heard[0].2, Heard::News);
+    assert!(heard[0].1.starts_with("1 new event"), "{}", heard[0].1);
+    assert!(heard[0].1.contains("Thanks") && heard[0].1.contains("→ PM review"), "{}", heard[0].1);
+}
+
+/// CI is told for the pull request's head only: green on the head a push replaced gives no "CI success".
+#[test]
+fn ci_on_an_old_head_isnt_told_after_a_push() {
+    let read = |checks: Vec<(&str, &str)>, head: &str| github::snapshot(&pr(vec![], vec![], checks, head, "OPEN")["data"]).unwrap();
+    let kinds = |old: &Value, new: &Value| github::diff(old, new, "github/o/r/42").into_iter().map(|e| e.kind).collect::<Vec<_>>();
+    let (a_pending, a_green, b_pending) = (read(vec![], "aaa"), read(vec![("specs", "SUCCESS")], "aaa"), read(vec![], "bbb"));
+    assert_eq!(kinds(&a_pending, &b_pending), ["push"]);
+    assert_eq!(kinds(&a_green, &b_pending), ["push"]);
+    assert_eq!(kinds(&b_pending, &read(vec![("specs", "SUCCESS")], "bbb")), ["checks"], "the new head's own green is told");
+}
+
+/// A push or a check failing on a pull request passes a blocking ask's hold: the user's answer may rest on it.
+#[tokio::test]
+async fn a_push_or_a_failing_check_is_urgent() {
+    let fetcher = canned(vec![
+        Ok(pr(vec![], vec![], vec![], "aaa", "OPEN")),
+        Ok(pr(vec![], vec![], vec![], "bbb", "OPEN")),
+        Ok(pr(vec![], vec![], vec![("specs", "FAILURE")], "bbb", "OPEN")),
+        Ok(pr(vec![("c1", "sam", "Nice")], vec![], vec![("specs", "FAILURE")], "bbb", "OPEN")),
+    ]);
+    let following = open("following-urgent", fetcher);
+    following.set_window(0);
+    following.follow("s1", "github/o/r/42", false, vec![]).await.unwrap();
+    let told: Told = Arc::default();
+    for _ in 0..3 {
+        following.hurry();
+        following.tick(|_| true, |_| true, listener(&told)).await;
+    }
+    let heard: Vec<Heard> = told.lock().unwrap().iter().map(|t| t.2).collect();
+    assert_eq!(heard, [Heard::Urgent, Heard::Urgent, Heard::News], "a push, CI failing, a comment");
+}

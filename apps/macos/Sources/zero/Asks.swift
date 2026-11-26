@@ -115,7 +115,7 @@ func reason(_ ask: Ask) -> String? {
     (ask.why, ask.context) = (flag("why"), flag("context"))
     ask.images = pictures()
     ask.about = about()
-    // --block: it can't go on without the answer; Zero holds its other events until it's answered.
+    // --block: it can't go on without the answer; Zero holds its other events until it's answered (not CI failing or a push).
     ask.blocks = flag("block") != nil ? true : nil
     create(ask)
 }

@@ -135,11 +135,13 @@ async fn a_pull_request_merged_approved_or_passing_only_settles() {
     let topic = "github/o/r/42";
     let open = || pr("OPEN", Value::Null, "PENDING", &[]);
     assert_eq!(heard(vec![open(), pr("MERGED", Value::Null, "PENDING", &[])], topic).await, [Heard::Settled], "merged");
+    // Closed unmerged settles too, and settled wakes a task that isn't done (a_live_task_hears_what_settles_quietly_only_when_done).
+    assert_eq!(heard(vec![open(), pr("CLOSED", Value::Null, "PENDING", &[])], topic).await, [Heard::Settled], "closed");
     assert_eq!(heard(vec![open(), pr("OPEN", json!("APPROVED"), "PENDING", &[])], topic).await, [Heard::Settled], "approved");
     assert_eq!(heard(vec![open(), pr("OPEN", Value::Null, "SUCCESS", &[])], topic).await, [Heard::Settled], "CI passing");
     assert_eq!(heard(vec![open(), pr("OPEN", Value::Null, "PENDING", &[("c1", "bot:vercel")])], topic).await, [Heard::Settled], "a bot");
     assert_eq!(heard(vec![open(), pr("OPEN", json!("CHANGES_REQUESTED"), "PENDING", &[])], topic).await, [Heard::News], "changes asked");
-    assert_eq!(heard(vec![open(), pr("OPEN", Value::Null, "FAILURE", &[])], topic).await, [Heard::News], "CI failing");
+    assert_eq!(heard(vec![open(), pr("OPEN", Value::Null, "FAILURE", &[])], topic).await, [Heard::Urgent], "CI failing");
     assert_eq!(heard(vec![open(), pr("OPEN", Value::Null, "PENDING", &[("c1", "pm")])], topic).await, [Heard::News], "a person");
     assert_eq!(heard(vec![pr("CLOSED", Value::Null, "PENDING", &[]), open()], topic).await, [Heard::News], "reopened");
 }

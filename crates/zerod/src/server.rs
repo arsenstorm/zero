@@ -551,8 +551,8 @@ pub fn offer_models(daemon: &Arc<Daemon>, inbox: &Arc<Inbox>) {
     });
 }
 
-/// A task with a blocking ask open (`zero ask --block`) hears nothing else until it's answered: the inbox tells the
-/// daemon which tasks those are.
+/// A task with a blocking ask open (`zero ask --block`) hears nothing else until it's answered, but urgent news
+/// (following::Heard::Urgent): the inbox tells the daemon which tasks those are.
 pub fn hold_while_blocked(daemon: &Arc<Daemon>, inbox: &Arc<Inbox>) {
     let inbox = Arc::downgrade(inbox);
     daemon.hold_while(Box::new(move |session| {

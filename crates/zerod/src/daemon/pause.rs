@@ -138,7 +138,7 @@ impl Daemon {
             if list.iter().any(|q| CARRIES.contains(&q.text.as_str())) {
                 continue;
             }
-            list.push(Queued { id: new_id(), text: (*words).into(), images: vec![], report: true });
+            list.push(Queued { id: new_id(), text: (*words).into(), images: vec![], report: true, urgent: false });
             drop(pending);
             self.keep_pending(id);
         }
@@ -238,6 +238,7 @@ impl Daemon {
                         text: crate::model::from_line("zero", RESUMED),
                         images: vec![],
                         report: true,
+                        urgent: false,
                     });
                     daemon.keep_pending(&id);
                     // Steered where the provider allows it; where it doesn't (OpenCode), the wait runs out and it's stopped.

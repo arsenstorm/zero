@@ -19,7 +19,7 @@ impl Daemon {
         }
         self.heard_from_user(id);
         let item = sent.filter(|s| !s.is_empty()).map_or_else(new_id, String::from);
-        let queued = Queued { id: item, text: text.into(), images: images.to_vec(), report: false };
+        let queued = Queued { id: item, text: text.into(), images: images.to_vec(), report: false, urgent: false };
         self.pending.lock().unwrap().entry(id.into()).or_default().push(queued.clone());
         self.hold(id, false);
         self.keep_pending(id);
@@ -376,9 +376,18 @@ impl Daemon {
         self.notify_from(id, "zero", text).map(|_| ())
     }
 
+    /// Zero's words that pass the hold of a blocking ask (following::Heard::Urgent).
+    pub fn notify_urgent(&self, id: &str, text: &str) -> Result<(), String> {
+        self.notify_as(id, "zero", text, true).map(|_| ())
+    }
+
     /// Words from another task (`zero send` inside one), marked as its, as a worker's report is. An archived task
     /// comes back (with its lead, if it went with one) to hear them. Gives why they wait, if something holds them.
     pub fn notify_from(&self, id: &str, from: &str, text: &str) -> Result<Option<String>, String> {
+        self.notify_as(id, from, text, false)
+    }
+
+    fn notify_as(&self, id: &str, from: &str, text: &str, urgent: bool) -> Result<Option<String>, String> {
         let unarchived = self.session(id).is_err() && self.exists(id);
         if unarchived {
             let root = archived_with(&self.home.join("archive").join(id)).unwrap_or_else(|| id.to_string());
@@ -394,7 +403,7 @@ impl Daemon {
             }
         }
         self.count_crossing(id, from);
-        self.tell(id, crate::model::from_line(from, text));
+        self.tell_as(id, crate::model::from_line(from, text), urgent);
         Ok(self.holding(&session.summary()).reason(Some(from)))
     }
 
@@ -410,17 +419,12 @@ impl Daemon {
             .filter(|((to, _), _)| to == id)
             .map(|((_, from), ceiling)| (from.clone(), *ceiling))
             .collect();
-        let everyone = if self.held_signed_out(conversation) {
-            Some("is signed out: it hears this once its account works again")
-        } else if self.blocked_by_ask(id) {
-            Some("waits on the user's answer to its blocking ask")
-        } else {
-            None
-        };
+        let everyone = self.held_signed_out(conversation).then_some("is signed out: it hears this once its account works again");
         Holding {
             paused: self.is_paused(id),
             stopped: self.held.lock().unwrap().contains(id),
             everyone,
+            asking: self.blocked_by_ask(id),
             senders: crossing
                 .into_iter()
                 .filter(|(from, ceiling)| *ceiling || !self.waits_on_task(conversation, from))
@@ -538,11 +542,17 @@ impl Daemon {
     /// Keeps `words` for `id` until it can take them; a parked (offline) session is resumed for them, and they go
     /// once it's between turns.
     pub(super) fn tell(&self, id: &str, words: String) {
+        self.tell_as(id, words, false)
+    }
+
+    /// `tell`, `urgent` words passing a blocking ask's hold.
+    fn tell_as(&self, id: &str, words: String, urgent: bool) {
         self.pending.lock().unwrap().entry(id.into()).or_default().push(Queued {
             id: new_id(),
             text: words.clone(),
             images: vec![],
             report: true,
+            urgent,
         });
         self.keep_pending(id);
         let Ok(session) = self.session(id) else { return };
@@ -778,7 +788,7 @@ pub(super) fn kept_pending(dir: &Path) -> Vec<Queued> {
         serde_json::from_slice::<Vec<String>>(&data)
             .unwrap_or_default()
             .into_iter()
-            .map(|text| Queued { id: new_id(), text, images: vec![], report: true })
+            .map(|text| Queued { id: new_id(), text, images: vec![], report: true, urgent: false })
             .collect()
     })
 }
@@ -854,6 +864,8 @@ pub(super) struct Holding {
     stopped: bool,
     /// Holds every task's words, and Zero's: only the user's go.
     everyone: Option<&'static str>,
+    /// Blocked on its own ask: as `everyone`, but urgent words go (Queued::urgent).
+    asking: bool,
     /// Tasks whose words wait for the user's (count_crossing), with their names, and whether past WAITING_CEILING.
     senders: HashMap<String, (String, bool)>,
 }
@@ -861,6 +873,10 @@ pub(super) struct Holding {
 impl Holding {
     /// Why words from `from` (a task's id, "zero"; none, the user's own) wait rather than go between its turns.
     pub(super) fn reason(&self, from: Option<&str>) -> Option<String> {
+        self.why(from, false)
+    }
+
+    fn why(&self, from: Option<&str>, urgent: bool) -> Option<String> {
         if self.paused {
             return Some("is paused by the user: it hears this when they resume it".into());
         }
@@ -871,6 +887,9 @@ impl Holding {
         if let Some(why) = self.everyone {
             return Some(why.into());
         }
+        if self.asking && !urgent {
+            return Some("waits on the user's answer to its blocking ask".into());
+        }
         self.senders.get(from).map(|(name, ceiling)| match ceiling {
             true => format!("holds messages from {name}, which it waits on: the two wrote to each other {WAITING_CEILING} times, until its lead or the user writes to it"),
             false => format!("holds messages from {name}: the two wrote to each other {BETWEEN_TASKS} times without the user, until the user writes to it"),
@@ -878,6 +897,6 @@ impl Holding {
     }
 
     pub(super) fn may_go(&self, queued: &Queued) -> bool {
-        self.reason(queued.report.then(|| crate::model::from(&queued.text).unwrap_or("zero"))).is_none()
+        self.why(queued.report.then(|| crate::model::from(&queued.text).unwrap_or("zero")), queued.urgent).is_none()
     }
 }
