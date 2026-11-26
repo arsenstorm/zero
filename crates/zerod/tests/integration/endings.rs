@@ -193,6 +193,34 @@ async fn a_turn_the_users_own_words_started_is_a_conversation_and_isnt_sent_back
 }
 
 #[tokio::test]
+async fn a_users_turn_zero_carries_on_is_still_theirs_and_isnt_sent_back() {
+    // Their message hit a limit (or the context filled): Zero's carry-on goes on with their turn, it doesn't start one.
+    let home = temp_dir("endings-carried");
+    let (daemon, id, sent) = task(&home, Provider::Claude).await;
+    let session = daemon.session(&id).unwrap();
+    let stopped = |n: usize, said: String| {
+        let session = session.clone();
+        async move {
+            session.change(Change::Status { status: Status::Working, turn: Some(format!("s{n}")), error: None });
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            session.change(item(&format!("s{n}"), ItemKind::User { text: said, images: vec![], sent: None }));
+            session.change(Change::Status { status: Status::Idle, turn: None, error: None });
+            tokio::time::sleep(Duration::from_millis(300)).await;
+        }
+    };
+    stopped(1, "What did I get done yesterday?".into()).await;
+    let limit = "Your account reached its usage limit, so Zero carries this task on as another account: carry on with what you were doing.";
+    turn(&session, 1, &zeros(limit), "Yesterday you merged two PRs.").await;
+    stopped(2, "And the day before?".into()).await;
+    turn(&session, 2, &zeros("Your conversation was just compacted. This is Zero's own record."), "Three PRs.").await;
+    assert_eq!(sent_back(&sent), 0, "{}", sent.lock().unwrap());
+    // An event's turn carried on is still one the user isn't in.
+    stopped(3, zeros("1 new event on what you follow: CI passed.")).await;
+    turn(&session, 3, &zeros(limit), "CI passed.").await;
+    assert_eq!(sent_back(&sent), 1, "{}", sent.lock().unwrap());
+}
+
+#[tokio::test]
 async fn a_lead_told_of_an_issue_that_leaves_its_row_alone_is_reminded_once() {
     // A worker's report changes where its issue stands: the lead's row for it is what the user reads coming back, so
     // a turn that heard the report and didn't set the row is told, once.

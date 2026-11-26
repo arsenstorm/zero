@@ -18,7 +18,7 @@ use crate::session::{Message, ModelChoice};
 const MESSAGES: usize = 8;
 const LONGEST: usize = 2000;
 /// How the recap starts: how it's known in the conversation.
-const HEAD: &str = "Your conversation was just compacted.";
+pub(crate) const HEAD: &str = "Your conversation was just compacted.";
 
 /// Hears each compaction end and gives that session its recap.
 pub fn start(daemon: Arc<Daemon>, inbox: Arc<Inbox>) {

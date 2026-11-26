@@ -479,7 +479,7 @@ impl Daemon {
         // Started by the user's own words: they're in the conversation, and a question in the reply is how one goes.
         // The rule is for turns they aren't in (an event, a worker's report, a wake-up), where words reach no one.
         // A worker's first words are its brief, from its lead: no conversation with the user.
-        if !worker && turn.first().is_some_and(|i| matches!(&i.kind, ItemKind::User { text, .. } if users_own(text))) {
+        if !worker && turn_origin(conversation).is_some_and(users_own) {
             return;
         }
         let Some(answer) = turn.iter().rev().find_map(|i| match &i.kind {
@@ -833,6 +833,21 @@ fn with_kept_report(worker: &Conversation, kept: &str) -> Conversation {
 fn this_turn(conversation: &Conversation) -> &[crate::model::Item] {
     let at = conversation.items.iter().rposition(|i| matches!(i.kind, ItemKind::User { .. }));
     at.map_or(&conversation.items[..], |at| &conversation.items[at..])
+}
+
+/// The words that started the turn now ending: Zero carrying a turn on (past a limit, an error, a restart, a compaction)
+/// goes on with the one it interrupted, whoever started that.
+fn turn_origin(conversation: &Conversation) -> Option<&str> {
+    conversation.items.iter().rev().find_map(|i| match &i.kind {
+        ItemKind::User { text, .. } if !carries_on(text) => Some(text.as_str()),
+        _ => None,
+    })
+}
+
+fn carries_on(text: &str) -> bool {
+    let text = text.strip_prefix(&crate::model::from_line("zero", "")).unwrap_or(text);
+    [CARRY_ON, CARRY_ON_WAITING, CARRY_ON_AFTER_ERROR, RESUMED, crate::recap::HEAD].iter().any(|zeros| text.starts_with(zeros))
+        || text.contains("Zero carries this task on as another account")
 }
 
 /// Words the user wrote themselves, not ones Zero gave the task (an event, a report, a send-back, a carry-on).
