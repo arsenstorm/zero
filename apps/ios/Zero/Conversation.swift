@@ -129,8 +129,12 @@ struct ConversationView: View {
         switch block {
         case let .user(item):
             // Yours being sent: its videos' tiles show how far they're up.
-            UserMessage(item: item, uploading: item.id.hasPrefix("sending-") ? model.uploaded[conversation.id] : nil)
-                .id(item.id).washed(washed == item.id)
+            VStack(alignment: .trailing, spacing: 6) {
+                UserMessage(item: item, uploading: item.id.hasPrefix("sending-") ? model.uploaded[conversation.id] : nil)
+                    .id(item.id).washed(washed == item.id)
+                // Your last message, its turn failed: said where you sent it, with what Zero does next (the Mac's).
+                if item.id == conversation.unanswered { failedMark }
+            }
         case let .work(id, items, start, end, live):
             WorkBlock(
                 model: model, session: conversation.id, items: items, start: start, end: end, live: live,
@@ -147,6 +151,27 @@ struct ConversationView: View {
             }
         case let .step(item): StepView(model: model, session: conversation.id, item: item)
         }
+    }
+
+    private var failedMark: some View {
+        // At a limit: when it resets, Zero carries it on a minute later (zerod's after_reset).
+        let reset = (conversation.usage?.resetsAt).map { Date(timeIntervalSince1970: TimeInterval($0 + 60)) }
+        let limited = conversation.attention == .limited
+        let what = limited ? "the usage limit is reached" : conversation.failure?.message ?? "the turn failed"
+        let again =
+            limited
+            ? reset.map { "Zero carries it on once it resets, at \($0.formatted(date: .omitted, time: .shortened))." }
+            : conversation.failure?.again
+        return VStack(alignment: .trailing, spacing: 2) {
+            HStack(spacing: 5) {
+                Image("circle-xmark-glyph").resizable().frame(width: 13, height: 13).foregroundStyle(.red)
+                Text("Not answered: \(what)").lineLimit(2).truncationMode(.tail)
+            }
+            if let again { Text(again).foregroundStyle(.secondary) }
+        }
+        .font(.footnote).multilineTextAlignment(.trailing)
+        .padding(.leading, 40).padding(.trailing, 12)
+        .frame(maxWidth: .infinity, alignment: .trailing)
     }
 
     /// To a message, its turn opened if it's folded there (WorkBlock), then washed a moment.
@@ -1314,6 +1339,10 @@ struct AskCard: View {
     var inRow = false
     @State private var typing: Int?
     @State private var words = ""
+    /// The ask's context, unfolded under Details.
+    @State private var contextShown = false
+    /// A picture opened full screen.
+    @State private var picture: String?
     @Environment(\.showMessage) private var showMessage
 
     /// A command for you to run yourself (an agent's question with `--code`: another machine's shell, sudo), laid out as
@@ -1384,6 +1413,17 @@ struct AskCard: View {
                 // Whole, always: zerod keeps it to 280 characters.
                 MarkdownView(text: supporting).font(.subheadline).foregroundStyle(.secondary)
             }
+            if let pictures = ask.images, !pictures.isEmpty { picturesRow(Array(pictures.prefix(4))) }
+            if let more = ask.context, !more.isEmpty {
+                if contextShown {
+                    MarkdownView(text: more).font(.subheadline)
+                        .padding(12).frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Theme.code, in: RoundedRectangle(cornerRadius: 10))
+                }
+                Button(contextShown ? "Hide details" : "Details") { contextShown.toggle() }
+                    .font(.footnote.weight(.medium)).foregroundStyle(.secondary).buttonStyle(.plain)
+            }
+            discussion
             if let command = ask.command {
                 // What runs is what's read: the command, the script it runs, and what it printed.
                 let shown = [(ask.kind == .run ? "$ " : "") + command, ask.script, ask.output.isEmpty ? nil : ask.output].compactMap { $0 }
@@ -1449,6 +1489,56 @@ struct AskCard: View {
         .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius).strokeBorder(flat ? AnyShapeStyle(.clear) : AnyShapeStyle(.quaternary)))
     }
 
+    /// What the decision is about, as the Mac's: each picture to its own proportions, one height for all, its caption
+    /// under it; a tap opens it full screen.
+    private func picturesRow(_ pictures: [Ask.Picture]) -> some View {
+        ScrollView(.horizontal) {
+            HStack(alignment: .top, spacing: 10) {
+                ForEach(pictures, id: \.path) { shown in
+                    ImageTile(path: shown.path, side: 96, widest: 2.4)
+                        .padding(.bottom, shown.caption == nil ? 0 : 20)
+                        // Over the tile's room, not beside it: a long caption is cut at the tile's width.
+                        .overlay(alignment: .bottomLeading) {
+                            if let caption = shown.caption {
+                                Text(caption).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+                            }
+                        }
+                        .accessibilityElement(children: .ignore).accessibilityLabel(shown.caption ?? "Picture")
+                        .accessibilityAddTraits(.isButton)
+                        .onTapGesture { picture = shown.path }
+                }
+            }
+        }
+        .scrollIndicators(.never)
+        .sheet(item: Binding(get: { picture.map(Opened.init) }, set: { picture = $0?.path })) { ImageViewer(path: $0.path) }
+    }
+
+    private struct Opened: Identifiable { let path: String; var id: String { path } }
+
+    /// The agent's latest answer to your words about this ask (sent in the conversation while it was open), as the
+    /// Mac's: what you asked in a line, the answer's first three, and the rest in the conversation.
+    @ViewBuilder private var discussion: some View {
+        if let reply = ask.replies?.last {
+            VStack(alignment: .leading, spacing: 4) {
+                if let question = reply.question { Text(question).font(.subheadline.weight(.medium)).lineLimit(1) }
+                MarkdownView.inline(reply.text).font(.subheadline).foregroundStyle(.secondary).lineLimit(3)
+                if let showMessage {
+                    Button("Read the answer") { showMessage(reply.item) }
+                        .font(.footnote.weight(.medium)).foregroundStyle(.secondary).buttonStyle(.plain)
+                }
+            }
+            .padding(12).frame(maxWidth: .infinity, alignment: .leading)
+            .background(Theme.code, in: RoundedRectangle(cornerRadius: 10))
+        }
+    }
+
+    /// Under an option, as the Mac's: what picking it leads to, and for the first, why the agent recommends it.
+    private func notes(_ index: Int) -> [String] {
+        let leads = ask.consequences.flatMap { $0.indices.contains(index) ? $0[index] : nil }
+        let why = index == 0 ? ask.why.map { "Recommended: " + $0 } : nil
+        return [leads, why].compactMap { $0 }.filter { !$0.isEmpty }
+    }
+
     /// What it's about, quietly under the question, as the Mac's: "About" and the message's title in one grey, the title
     /// a link in Zero's style (medium, a dashed line under it) where there's a conversation to go to.
     @ViewBuilder private var aboutLine: some View {
@@ -1482,17 +1572,20 @@ struct AskCard: View {
         let shown =
             chosen && Ask.expectsText(option) && answer.hasPrefix(label + ": ")
             ? String(answer.dropFirst(label.count + 2)) : chosen ? answer : option
-        return choiceRow(shown, muted: !chosen && Ask.expectsText(option), chosen: chosen, grouped: true)
-            .opacity(decided && !chosen ? 0.4 : 1)
-            .contentShape(Rectangle())
-            .onTapGesture {
-                if !decided {
-                    if Ask.expectsText(option) { words = ""; typing = index } else { Task { await model.choose(ask, option: index) } }
-                } else if chosen, ask.delivery == .failed {
-                    Task { await model.deliver(ask) }
-                }
+        return choiceRow(
+            shown, muted: !chosen && Ask.expectsText(option), chosen: chosen, grouped: true,
+            notes: chosen && Ask.expectsText(option) ? [] : notes(index)
+        )
+        .opacity(decided && !chosen ? 0.4 : 1)
+        .contentShape(Rectangle())
+        .onTapGesture {
+            if !decided {
+                if Ask.expectsText(option) { words = ""; typing = index } else { Task { await model.choose(ask, option: index) } }
+            } else if chosen, ask.delivery == .failed {
+                Task { await model.deliver(ask) }
             }
-            .allowsHitTesting(!decided || chosen)
+        }
+        .allowsHitTesting(!decided || chosen)
     }
 
     /// A reply to an ask without options, once sent: as a chosen option.
@@ -1504,15 +1597,24 @@ struct AskCard: View {
 
     /// `grouped`: a row of the options' group, which has the fill: only a chosen one colours its own.
     /// The option's words as the agent wrote them, "(Recommended)" and all, as the Mac shows them.
-    private func choiceRow(_ text: String, muted: Bool, chosen: Bool, grouped: Bool = false) -> some View {
-        HStack(alignment: .center, spacing: 8) {
-            Text(text)
-                .font(.subheadline.weight(.medium))
-                .foregroundStyle(
-                    muted ? (ask.doneCheck == true ? AnyShapeStyle(DoneShades.muted) : AnyShapeStyle(.secondary)) : AnyShapeStyle(.primary)
-                )
-                .frame(maxWidth: .infinity, alignment: .leading)
-            if chosen { standing }
+    private func choiceRow(_ text: String, muted: Bool, chosen: Bool, grouped: Bool = false, notes: [String] = []) -> some View {
+        let quiet = ask.doneCheck == true ? AnyShapeStyle(DoneShades.muted) : AnyShapeStyle(.secondary)
+        // With notes under it, the tick stays by the label's first line (its capitals' centre), as on the Mac.
+        return HStack(alignment: notes.isEmpty ? .center : .firstTextBaseline, spacing: 8) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(text)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(muted ? quiet : AnyShapeStyle(.primary))
+                ForEach(notes, id: \.self) { note in
+                    MarkdownView.inline(note).font(.footnote).foregroundStyle(quiet).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if chosen {
+                standing.alignmentGuide(.firstTextBaseline) {
+                    $0[VerticalAlignment.center] + UIFont.preferredFont(forTextStyle: .subheadline).capHeight / 2
+                }
+            }
         }
         // Room above and below: an option of two lines sat against the group's edge.
         .padding(.vertical, 11)
@@ -1900,22 +2002,30 @@ struct MessageImages: View {
 struct ImageTile: View {
     let path: String
     let side: CGFloat
+    /// Given: `side` tall and to its own proportions, up to this many times as wide (an ask's pictures), not a square.
+    var widest: CGFloat?
     @State private var image: UIImage?
 
-    init(path: String, side: CGFloat) {
+    init(path: String, side: CGFloat, widest: CGFloat? = nil) {
         self.path = path
         self.side = side
-        _image = State(initialValue: PhoneModel.shared.cachedImage(path, side: Int(side * 3)))
+        self.widest = widest
+        _image = State(initialValue: PhoneModel.shared.cachedImage(path, side: Int(side * (widest ?? 1) * 3)))
     }
 
     var body: some View {
         Group {
             if let image { Image(uiImage: image).resizable().scaledToFill() } else { Color.primary.opacity(0.08) }
         }
-        .frame(width: side, height: side)
+        .frame(width: width, height: side)
         .clipShape(RoundedRectangle(cornerRadius: 12))
         .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(.quaternary))
-        .task(id: path) { image = await PhoneModel.shared.image(path, side: Int(side * 3)) }
+        .task(id: path) { image = await PhoneModel.shared.image(path, side: Int(side * (widest ?? 1) * 3)) }
+    }
+
+    private var width: CGFloat {
+        guard let widest, let size = image?.size, size.height > 0 else { return side }
+        return min(side * widest, side * size.width / size.height)
     }
 }
 
