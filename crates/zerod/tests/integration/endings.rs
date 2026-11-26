@@ -218,6 +218,10 @@ async fn a_users_turn_zero_carries_on_is_still_theirs_and_isnt_sent_back() {
     stopped(3, zeros("1 new event on what you follow: CI passed.")).await;
     turn(&session, 3, &zeros(limit), "CI passed.").await;
     assert_eq!(sent_back(&sent), 1, "{}", sent.lock().unwrap());
+    // The user's turn ended where it stood: a recap after it starts a turn of Zero's.
+    turn(&session, 4, "Status?", "All green.\n\n[zero: done]").await;
+    turn(&session, 5, &zeros("Your conversation was just compacted. This is Zero's own record."), "Carrying on.").await;
+    assert_eq!(sent_back(&sent), 2, "{}", sent.lock().unwrap());
 }
 
 #[tokio::test]
@@ -362,6 +366,8 @@ async fn a_worker_that_only_says_it_waits_doesnt_wake_its_lead() {
         waiting + &sent.lock().unwrap()
     };
     let reports = || told().matches(&format!("from: {worker} -->")).count();
+    // Something wakes it (auto_follow.rs has one with nothing to).
+    daemon.remind(&worker, Duration::from_secs(3600), "Check CI").unwrap();
     turn(&session, 1, &zeros("CI success"), "[zero: waiting]").await;
     assert_eq!(reports(), 0, "{}", told());
     turn(&session, 2, &zeros("go on"), "Draft PR pushed.\n\n[zero: waiting]").await;

@@ -177,6 +177,37 @@ async fn waiting_with_nothing_to_wake_it_is_told_once() {
 }
 
 #[tokio::test]
+async fn a_workers_wait_is_quiet_only_when_something_will_wake_it() {
+    // A bare [zero: waiting] is no news for the lead only while something can wake the worker (its CI, a watch): with
+    // nothing, or waiting on the lead itself, the lead hears it, or the work stalls with no one told.
+    let (daemon, following, lead, sent) = task("auto-follow-worker-waits").await;
+    let home = std::path::PathBuf::from(daemon.get(&lead).unwrap().cwd);
+    let told = |worker: &str| {
+        let waiting = std::fs::read_to_string(home.join("zerod/sessions").join(&lead).join("pending.json")).unwrap_or_default();
+        (waiting + &sent.lock().unwrap()).matches(&format!("from: {worker} -->")).count()
+    };
+    let idle = daemon.spawn(&lead, Provider::Claude, "fix it", Default::default()).unwrap();
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    turn(&daemon.session(&idle).unwrap(), 1, "fix it", "[zero: waiting]").await;
+    assert_eq!(told(&idle), 1, "nothing will wake it: {}", sent.lock().unwrap());
+
+    let shipping = daemon.spawn(&lead, Provider::Claude, "ship it", Default::default()).unwrap();
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    let session = daemon.session(&shipping).unwrap();
+    step(&session, "c1", command("gh pr create --fill", "https://github.com/o/r/pull/7"));
+    settle().await;
+    assert_eq!(topics(&following, &shipping).len(), 1);
+    turn(&session, 1, "ship it", "[zero: waiting]").await;
+    assert_eq!(told(&shipping), 0, "its CI wakes it: {}", sent.lock().unwrap());
+    // The lead waiting on it isn't told nothing wakes it: the worker can be woken, and its next news wakes the lead.
+    turn(&daemon.session(&lead).unwrap(), 1, "ship it", "Sent it off.\n\n[zero: waiting]").await;
+    assert_eq!(warned(&sent), 0, "{}", sent.lock().unwrap());
+    // Waiting on its lead: the lead has to know.
+    turn(&session, 2, "ship it", &format!("[zero: waiting on {lead}]")).await;
+    assert_eq!(told(&shipping), 1, "{}", sent.lock().unwrap());
+}
+
+#[tokio::test]
 async fn waiting_on_another_task_is_something_that_wakes_it() {
     let (daemon, _, id, sent) = task("auto-follow-waits-on").await;
     let cwd = daemon.get(&id).unwrap().cwd;

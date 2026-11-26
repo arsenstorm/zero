@@ -353,9 +353,15 @@ impl Daemon {
         }
         let reported_answer = switched && answered.is_some();
         let now = if reported_answer { Attention::Done } else { now };
-        // A turn that only says it waits (on CI, on a verifier) is no news for its lead; a blocked one is.
+        // A turn that only says it waits (on CI, on a verifier) is no news for its lead while something will wake it; a
+        // blocked one is, one waiting on the lead itself, and one nothing will wake (the work would stall unseen).
         let quiet_wait = now == Attention::Blocked
-            && conversation.answer().is_some_and(|a| !crate::board::says_blocked(a) && crate::board::without_ending(a).trim().is_empty());
+            && conversation.answer().is_some_and(|a| {
+                !crate::board::says_blocked(a)
+                    && crate::board::without_ending(a).trim().is_empty()
+                    && conversation.parent.as_deref().is_none_or(|lead| crate::board::waits_on(a) != Some(lead))
+            })
+            && self.can_wake(&conversation);
         // Not for a turn the user paused, one being put away (archive wakes them), or one carried on as another account.
         if came_to_an_end && !restarting && !sent_back && !archiving && !self.is_paused(id) && (!switched || reported_answer) {
             self.wake_waiting_on(&conversation, now);
@@ -531,7 +537,9 @@ impl Daemon {
     /// and turns after, are taken as they are. A worker isn't: its lead hears how it ended, and acts.
     fn check_waiting(&self, conversation: &Conversation) {
         let id = conversation.id.as_str();
-        let Some(following) = self.following.get() else { return };
+        if self.following.get().is_none() {
+            return;
+        }
         if !self.endings.load(Ordering::Relaxed)
             || self.restarting.load(Ordering::Relaxed)
             || conversation.parent.is_some()
@@ -551,12 +559,27 @@ impl Daemon {
         if waiting != Some(true) {
             return;
         }
+        if self.can_wake(conversation) {
+            self.told_nothing_wakes.lock().unwrap().remove(id);
+            return;
+        }
+        if !self.told_nothing_wakes.lock().unwrap().insert(id.to_string()) {
+            return;
+        }
+        self.tell(id, crate::model::from_line("zero", NOTHING_WAKES));
+    }
+
+    /// Something will wake the task between turns: what it follows, a note saying who it waits on, a task it waits on, a
+    /// run in the background, a worker under way (or waiting on something that will wake it), a watch or a reminder.
+    fn can_wake(&self, conversation: &Conversation) -> bool {
+        let id = conversation.id.as_str();
         let working = |w: &Conversation| {
             matches!(w.attention(), Attention::Starting | Attention::Working | Attention::NeedsYou)
                 || self.background(&w.id).is_some()
                 || self.asking.get().is_some_and(|asking| asking(&w.id))
+                || (matches!(w.attention(), Attention::Idle | Attention::Blocked) && self.can_wake(w))
         };
-        if !following.list(Some(id)).is_empty()
+        self.following.get().is_some_and(|following| !following.list(Some(id)).is_empty())
             || self.says_who.get().is_some_and(|says| says(conversation))
             || conversation.answer().and_then(crate::board::waits_on).is_some_and(|on| {
                 self.list().iter().any(|c| c.id != id && (c.id == on || crate::bridge::label(c).eq_ignore_ascii_case(on)))
@@ -565,14 +588,6 @@ impl Daemon {
             || self.workers(id).iter().any(working)
             || !self.watches(Some(id)).is_empty()
             || self.next_wake(id).is_some()
-        {
-            self.told_nothing_wakes.lock().unwrap().remove(id);
-            return;
-        }
-        if !self.told_nothing_wakes.lock().unwrap().insert(id.to_string()) {
-            return;
-        }
-        self.tell(id, crate::model::from_line("zero", NOTHING_WAKES));
     }
 
     /// `ended` has come to the end of a turn (`now`, how): every session waiting on it is woken (wake_waiters). Not for
@@ -836,12 +851,19 @@ fn this_turn(conversation: &Conversation) -> &[crate::model::Item] {
 }
 
 /// The words that started the turn now ending: Zero carrying a turn on (past a limit, an error, a restart, a compaction)
-/// goes on with the one it interrupted, whoever started that.
+/// goes on with the one it interrupted, whoever started that. Not one that had ended where it stood: that was over.
 fn turn_origin(conversation: &Conversation) -> Option<&str> {
-    conversation.items.iter().rev().find_map(|i| match &i.kind {
-        ItemKind::User { text, .. } if !carries_on(text) => Some(text.as_str()),
-        _ => None,
-    })
+    let at = conversation.items.iter().rposition(|i| matches!(i.kind, ItemKind::User { .. }))?;
+    for item in conversation.items[..=at].iter().rev() {
+        match &item.kind {
+            ItemKind::User { text, .. } if !carries_on(text) => return Some(text),
+            ItemKind::Agent { text, final_answer: true } if crate::board::ending(text).is_some_and(|e| e != "working") => {
+                return None;
+            }
+            _ => {}
+        }
+    }
+    None
 }
 
 fn carries_on(text: &str) -> bool {
