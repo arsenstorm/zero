@@ -62,6 +62,8 @@ struct PillView: View {
     /// pass-through down the bar opens nothing), closed after a short grace (an overshoot doesn't collapse it).
     @State private var openGroup: String?
     @State private var hoverGroup: Task<Void, Never>?
+    /// Each group's dots' height as drawn open (0 folded): what the bar loses above a group as one over it folds.
+    @State private var dotsHeight: [String: CGFloat] = [:]
     /// The groups as drawn (`follow`), which mid-change hold both states at once (`BarGroups.union`), and the board's
     /// as last followed. Nil until the first draw, which takes the board's as they are. A dot gone from the board keeps
     /// its last look here while its slot closes.
@@ -322,6 +324,11 @@ struct PillView: View {
                     .frame(width: 3).padding(.vertical, 6).offset(x: 3)
                     .opacity(marked && !shownDots.isEmpty ? 1 : 0)
             }
+            .onGeometryChange(for: CGFloat.self) {
+                $0.size.height
+            } action: {
+                dotsHeight[group.workspace] = $0
+            }
         }
         .padding(.top, 4)
         // The whole group, mark and dots, keeps it open, so the pointer can go down to its dots.
@@ -350,7 +357,18 @@ struct PillView: View {
             hoverGroup = Task { @MainActor in
                 try? await Task.sleep(for: wait)
                 guard !Task.isCancelled, !controller.barAiming else { return }
-                openGroup = id
+                // An open group above this one folds as it opens, which would move its mark up from under the pointer:
+                // the bar's held top comes down as far, in the same motion, so the mark stays where the pointer is.
+                let order = (drawn ?? []).map(\.workspace)
+                let lost: CGFloat = {
+                    guard let was = openGroup, let w = order.firstIndex(of: was), let n = order.firstIndex(of: id), w < n
+                    else { return 0 }
+                    return dotsHeight[was] ?? 0
+                }()
+                withAnimation(reduceMotion ? nil : barMotion(entering: true)) {
+                    openGroup = id
+                    if lost > 0, let top = controller.heldTop { controller.heldTop = top + lost }
+                }
             }
         } else if openGroup == id {
             hoverGroup = Task { @MainActor in
