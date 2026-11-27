@@ -13,7 +13,7 @@ struct DitherBackground: NSViewRepresentable {
     @Environment(\.colorScheme) private var scheme
 
     func makeNSView(context: Context) -> MTKView {
-        let view = MTKView(frame: .zero, device: MTLCreateSystemDefaultDevice())
+        let view = Backdrop(frame: .zero, device: MTLCreateSystemDefaultDevice())
         view.isPaused = true
         view.enableSetNeedsDisplay = true
         view.framebufferOnly = true
@@ -27,6 +27,21 @@ struct DitherBackground: NSViewRepresentable {
     }
 
     func makeCoordinator() -> Renderer { Renderer() }
+
+    /// Drawn again whenever its appearance changes or it joins a window: SwiftUI's update for a light/dark switch
+    /// could come while the view was out of its window (a kept page) or not yet switched itself, and the page kept
+    /// the old mode's dots under the new mode's text.
+    final class Backdrop: MTKView {
+        override func viewDidChangeEffectiveAppearance() {
+            super.viewDidChangeEffectiveAppearance()
+            needsDisplay = true
+        }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            needsDisplay = true
+        }
+    }
 
     final class Renderer: NSObject, MTKViewDelegate {
         private var pipeline: MTLRenderPipelineState?
