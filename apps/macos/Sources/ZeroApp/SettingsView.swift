@@ -1157,7 +1157,7 @@ private struct AgentsPage: View {
 /// look; how it tells, in a dialog. zerod's setting, so it holds while the app is closed.
 private struct StuckCommandsRows: View {
     @State private var settings = StuckCommands()
-    @State private var link = try? ZerodLink()
+    @State private var link = try? ZerodLink.open()
     @State private var editing = false
 
     var body: some View {
@@ -1261,7 +1261,7 @@ private struct StuckThresholdsSheet: View {
 /// while, or never. zerod's setting, so it holds while the app is closed.
 private struct ArchiveCompletedPicker: View {
     @State private var seconds = 24 * 3600
-    @State private var link = try? ZerodLink()
+    @State private var link = try? ZerodLink.open()
     static let choices: [(String, Int)] = [
         ("Once you've read it", -1), ("After an hour", 3600), ("After a day", 24 * 3600), ("After a week", 7 * 24 * 3600), ("Never", 0),
     ]
@@ -1283,7 +1283,7 @@ private struct ArchiveCompletedPicker: View {
 /// Whether agents may use their CLI's own subagents. zerod's setting, read as each agent starts.
 private struct SubagentsSwitch: View {
     @State private var on = false
-    @State private var link = try? ZerodLink()
+    @State private var link = try? ZerodLink.open()
 
     var body: some View {
         Switch(
@@ -1301,7 +1301,7 @@ private struct SubagentsSwitch: View {
 /// Whether agents write their answers in plain technical English. zerod's setting, read as each agent starts.
 private struct PlainAnswersSwitch: View {
     @State private var on = true
-    @State private var link = try? ZerodLink()
+    @State private var link = try? ZerodLink.open()
 
     var body: some View {
         Switch(
@@ -1321,7 +1321,7 @@ private struct PlainAnswersSwitch: View {
 private struct BuildCacheRow: View {
     @State private var on = false
     @State private var tools: [(tool: String, use: String, found: Bool)] = []
-    @State private var link = try? ZerodLink()
+    @State private var link = try? ZerodLink.open()
 
     var body: some View {
         SettingRow(.buildCache) {
@@ -1354,7 +1354,7 @@ private struct CompactWindowPicker: View {
     /// 0 off, -1 a size of the user's.
     @State private var choice = 0
     @State private var text = ""
-    @State private var link = try? ZerodLink()
+    @State private var link = try? ZerodLink.open()
     @FocusState private var focused: Bool
     static let sizes = [200_000, 400_000, 600_000, 800_000]
 
@@ -1400,7 +1400,7 @@ private struct CompactWindowPicker: View {
 private struct PlacesCommandField: View {
     @State private var command = ""
     @State private var saved = ""
-    @State private var link = try? ZerodLink()
+    @State private var link = try? ZerodLink.open()
     @FocusState private var focused: Bool
 
     var body: some View {

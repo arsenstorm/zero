@@ -181,7 +181,10 @@ public enum AgentModels {
 public enum Projects {
     public static let key = "zeroProjects"
     public static let namesKey = "zeroProjectNames"
-    public static var folders: [String] { UserDefaults.standard.stringArray(forKey: key) ?? [] }
+    /// This Mac's, or the joined Mac's whose agents the app uses (read from it as the app connects).
+    public static var folders: [String] {
+        Joined.current != nil ? Joined.folders : UserDefaults.standard.stringArray(forKey: key) ?? []
+    }
 
     /// What a folder is called: the name the user gave it, else its own.
     public static func name(of path: String) -> String {
@@ -195,8 +198,9 @@ public enum Projects {
 
     /// A folder New task offers from now on, at the end of the list.
     public static func add(_ path: String) {
-        guard !folders.contains(path) else { return }
-        UserDefaults.standard.set(folders + [path], forKey: key)
+        let own = UserDefaults.standard.stringArray(forKey: key) ?? []
+        guard !own.contains(path) else { return }
+        UserDefaults.standard.set(own + [path], forKey: key)
     }
 
     /// The user's name for a folder; its own name (or none) takes the given one away.

@@ -23,7 +23,8 @@ private final class Mac: LineConnection, @unchecked Sendable {
             if let drop, parts >= drop { ended = true; lock.broadcast(); return }
         }
         let reply: [String: Any] =
-            (request["op"] as? String == "downloadPart" ? ZerodLink.Download.answer(request) : ZerodLink.Upload.answer(request, in: folder))
+            (request["op"] as? String == "downloadPart"
+            ? ZerodLink.Download.answer(request, under: [folder.path]) : ZerodLink.Upload.answer(request, in: folder))
             .map { ["id": request["id"] ?? 0, "ok": true, "result": $0] }
             ?? ["id": request["id"] ?? 0, "ok": false, "error": "refused"]
         lines.append(String(decoding: try JSONSerialization.data(withJSONObject: reply), as: UTF8.self))
@@ -129,6 +130,40 @@ private final class Counter: @unchecked Sendable {
     let folder = scratch()
     let secret = folder.appendingPathComponent("notes.txt")
     try Data("private".utf8).write(to: secret)
-    #expect(ZerodLink.Download.answer(["op": "downloadPart", "path": secret.path, "at": 0]) == nil)
-    #expect(ZerodLink.Download.answer(["op": "downloadPart", "path": folder.appendingPathComponent("gone.mp4").path, "at": 0]) == nil)
+    #expect(ZerodLink.Download.answer(["op": "downloadPart", "path": secret.path, "at": 0], under: [folder.path]) == nil)
+    let gone = folder.appendingPathComponent("gone.mp4").path
+    #expect(ZerodLink.Download.answer(["op": "downloadPart", "path": gone, "at": 0], under: [folder.path]) == nil)
+}
+
+@Test func aVideoOutsideZeroAndTheTasksFoldersIsntServed() throws {
+    let (zero, task, elsewhere) = (scratch(), scratch(), scratch())
+    let video = elsewhere.appendingPathComponent("clip.mp4")
+    try Data("video".utf8).write(to: video)
+    #expect(ZerodLink.Download.answer(["op": "downloadPart", "path": video.path, "at": 0], under: [zero.path, task.path]) == nil)
+    #expect(ZerodLink.Download.answer(["op": "downloadPart", "path": video.path, "at": 0], under: [elsewhere.path]) != nil)
+}
+
+/// What a phone may read on the Mac (an image, a video's parts): files under Zero's own folder or a task's, however
+/// the path is written.
+@Test func aPhoneReadsOnlyUnderZeroOrATasksFolder() throws {
+    let (zero, task, outside) = (scratch(), scratch(), scratch())
+    let roots = [zero.path, task.path]
+    let shot = zero.appendingPathComponent("uploads/shot.png")
+    try FileManager.default.createDirectory(at: shot.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try Data("png".utf8).write(to: shot)
+    let secret = outside.appendingPathComponent("id_ed25519")
+    try Data("key".utf8).write(to: secret)
+    #expect(ZerodLink.Download.readable(shot.path, under: roots))
+    #expect(ZerodLink.Download.readable(task.appendingPathComponent("src/main.swift").path, under: roots))
+    // Out through `..`, a link, or a folder whose name starts the same.
+    #expect(!ZerodLink.Download.readable(secret.path, under: roots))
+    #expect(!ZerodLink.Download.readable(task.path + "/../" + outside.lastPathComponent + "/id_ed25519", under: roots))
+    let link = task.appendingPathComponent("innocent.png")
+    try FileManager.default.createSymbolicLink(at: link, withDestinationURL: secret)
+    #expect(!ZerodLink.Download.readable(link.path, under: roots))
+    #expect(!ZerodLink.Download.readable(task.path + "-other/x.png", under: roots))
+    // A folder itself, a relative path, and roots that would be the whole disk aren't.
+    #expect(!ZerodLink.Download.readable(task.path, under: roots))
+    #expect(!ZerodLink.Download.readable("uploads/shot.png", under: roots))
+    #expect(!ZerodLink.Download.readable(secret.path, under: ["/", ""]))
 }

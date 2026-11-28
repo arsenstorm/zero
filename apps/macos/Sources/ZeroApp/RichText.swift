@@ -220,7 +220,9 @@ enum RichMarkdown {
     /// words when it can't be read.
     private static func picture(_ path: String, alt: String, size: CGFloat, indent: CGFloat, after: CGFloat) -> NSAttributedString {
         let paragraph = style(size: size, indent: indent, after: after)
-        guard let image = NSImage(contentsOfFile: path), image.size.width > 0, image.size.height > 0 else {
+        // Another Mac's file (Joined): its words for now, as this is rendered off the main thread and kept.
+        let image = HostImages.remote(path) ? nil : NSImage(contentsOfFile: path)
+        guard let image, image.size.width > 0, image.size.height > 0 else {
             return line(
                 AttributedString(alt.isEmpty ? path : alt), font: .systemFont(ofSize: size), style: paragraph, color: .secondaryLabelColor)
         }

@@ -72,7 +72,7 @@ public final class Store {
     /// on the connection closing, not on a timer.
     public func connect() async {
         while true {
-            if await ZerodLink.ensureRunning(), let fresh = try? ZerodLink() {
+            if let fresh = await ZerodLink.connect() {
                 let (closed, close) = AsyncStream.makeStream(of: Void.self)
                 fresh.onClose = { close.finish() }
                 fresh.onInbox = { [weak self] message in Task { @MainActor in self?.receive(message) } }
@@ -90,6 +90,9 @@ public final class Store {
             try? await Task.sleep(for: .seconds(2))
         }
     }
+
+    /// The app's agents moved to another Mac, or back: the inbox follows the new one's (its asks replace these).
+    public func moved() { link?.close() }
 
     func receive(_ message: ZerodLink.InboxMessage) {
         switch message {
@@ -402,7 +405,7 @@ public struct ZerodSpawner: AgentAdapter {
         guard let provider = Provider(rawValue: String(runtime.id.dropFirst("zerod:".count))) else {
             throw AdapterError("zerod can't run \(runtime.name)")
         }
-        let link = try ZerodLink()
+        let link = try ZerodLink.open()
         defer { link.close() }
         let session = try await link.start(
             provider: provider, cwd: target.id, prompt: prompt, model: model.flatMap { $0.id.isEmpty ? nil : $0.id },

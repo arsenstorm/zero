@@ -1116,7 +1116,12 @@ public final class ZerodLink: @unchecked Sendable {
         Thread.detachNewThread { [self] in read() }
     }
 
-    public func close() { connection.shutdown() }
+    public func close() { if !shared { connection.shutdown() } }
+    /// The app's one link to another Mac (ZerodLink.open): its users' `close` leaves it open for the rest.
+    var shared = false
+    /// Closed even when shared: the app's agents moved.
+    func end() { connection.shutdown() }
+    var isClosed: Bool { lock.withLock { closed } }
 
     // The daemon's requests (crates/zerod/src/server.rs).
 
@@ -2512,10 +2517,10 @@ extension ZerodLink {
             if let failed { throw failed }
         }
 
-        /// The Mac's end: a `downloadPart` of a video file, its size and the bytes from `at`. Only videos (a message's):
-        /// nothing else on the Mac is read. Nil: refused.
-        public static func answer(_ request: [String: Any]) -> Any? {
-            guard let path = request["path"] as? String, let at = request["at"] as? Int, at >= 0,
+        /// The Mac's end: a `downloadPart` of a video file, its size and the bytes from `at`. Only videos (a message's)
+        /// under `roots` (readable): nothing else on the Mac is read. Nil: refused.
+        public static func answer(_ request: [String: Any], under roots: [String]) -> Any? {
+            guard let path = request["path"] as? String, let at = request["at"] as? Int, at >= 0, readable(path, under: roots),
                 UTType(filenameExtension: URL(fileURLWithPath: path).pathExtension)?.conforms(to: .movie) == true,
                 let handle = FileHandle(forReadingAtPath: path)
             else { return nil }
@@ -2524,6 +2529,19 @@ extension ZerodLink {
                 let data = try? handle.read(upToCount: part)
             else { return nil }
             return ["size": Int(size), "data": data.base64EncodedString()]
+        }
+
+        /// Whether a phone may read the file at `path`: an absolute path under one of `roots` (Zero's own folder, a task's)
+        /// once links and `..` are resolved, so neither leads out of them. A root that is the whole disk counts for none.
+        public static func readable(_ path: String, under roots: [String]) -> Bool {
+            let parts = { (path: String) in URL(fileURLWithPath: path).resolvingSymlinksInPath().standardizedFileURL.pathComponents }
+            guard path.hasPrefix("/") else { return false }
+            let file = parts(path)
+            return roots.contains { root in
+                guard root.hasPrefix("/") else { return false }
+                let folder = parts(root)
+                return folder.count > 1 && file.count > folder.count && Array(file.prefix(folder.count)) == folder
+            }
         }
     }
 }

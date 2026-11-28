@@ -287,10 +287,14 @@ public final class Workspace {
     /// Starts zerod if it isn't running, follows its sessions, and connects again whenever the connection drops.
     public func connect() async {
         while true {
-            if link == nil, await ZerodLink.ensureRunning(), let fresh = try? ZerodLink() {
-                fresh.onMessage = { [weak self] message in Task { @MainActor in self?.receive(message) } }
-                fresh.onFeed = { [weak self] feed in
+            if link == nil, let fresh = await ZerodLink.connect() {
+                // A link left behind (the agents moved to another Mac) says nothing more.
+                fresh.onMessage = { [weak self, weak fresh] message in
+                    Task { @MainActor in if let self, self.link === fresh { self.receive(message) } }
+                }
+                fresh.onFeed = { [weak self, weak fresh] feed in
                     Task { @MainActor in
+                        guard self?.link === fresh else { return }
                         switch feed {
                         case let .board(rows):
                             guard let self, self.rawBoard != rows else { break }
@@ -315,8 +319,9 @@ public final class Workspace {
                         }
                     }
                 }
-                fresh.onClose = { [weak self] in
+                fresh.onClose = { [weak self, weak fresh] in
                     Task { @MainActor in
+                        guard self?.link === fresh else { return }
                         self?.link = nil; self?.connected = false; Log.write("zerod connection closed")
                         self?.closed?.resume(); self?.closed = nil
                     }
@@ -324,13 +329,23 @@ public final class Workspace {
                 link = fresh
                 if (try? await fresh.subscribe()) != nil {
                     connected = true
-                    onLink?(fresh)
                     updating = nil
                     // Opened while zerod restarts (an install reopens the app first): said straight away.
                     if (try? await fresh.restartStatus())?.restarting == true { followUpdate() }
                     // The MCP servers too, so the New workspace page and its form have them from their first frame.
                     await loadWorkspaces(); await loadIntegrations(); await loadMcpServers()
+                    // Another Mac's agents: its folders for New task, as this Mac's are its own.
+                    if Joined.current != nil { Joined.folders = (try? await fresh.call("projects")) as? [String] ?? [] }
+                    if moving {
+                        moving = false
+                        padsVersion += 1; loopsVersion += 1; followingVersion += 1
+                        await loadLater(); _ = await loadSignIns()
+                    }
                     Task { await refreshLinearTeams() }
+                } else if link === fresh {
+                    // Ended before it could say so (another Mac's tunnel, refused at once): let go, and tried again.
+                    link = nil
+                    fresh.close()
                 }
             }
             // Without one, looked for again soon: zerod back from a restart is picked up within a moment. With one,
@@ -345,8 +360,22 @@ public final class Workspace {
         }
     }
     @ObservationIgnored private var closed: CheckedContinuation<Void, Never>?
-    /// Each new connection, once it follows zerod: the app's desktop attaches to it (ZeroApp's Desktop).
-    @ObservationIgnored public var onLink: ((ZerodLink) -> Void)?
+    /// Connecting to the Mac the agents just moved to: what's read once per launch is read again from it.
+    @ObservationIgnored private var moving = false
+
+    /// The app's agents moved to another Mac, or back to this one (Settings › Devices): the last one's tasks and
+    /// board go with its link, and the next connection brings the new one's.
+    public func moved() {
+        let old = link
+        link = nil; connected = false; moving = true
+        closed?.resume(); closed = nil
+        let ids = Array(roster.keys)
+        mirror = ZerodMirror()
+        ids.forEach(sync)
+        rawBoard = []
+        resettle()
+        old?.close()
+    }
     /// zerod's paired devices changed (one added, removed, its level set).
     @ObservationIgnored public var onDevices: (() -> Void)?
 
@@ -895,7 +924,8 @@ public final class Workspace {
         advisor: String? = nil, permissions: Permissions = .auto,
         workspace: String? = nil
     ) async -> String? {
-        await attempt {
+        guard let images = await there(images) else { return nil }
+        return await attempt {
             try await $0.start(
                 provider: provider, cwd: cwd, prompt: prompt, images: images, model: model, effort: effort, advisor: advisor,
                 permissions: permissions, workspace: workspace)
@@ -914,6 +944,7 @@ public final class Workspace {
         // Shown at once, while its agent starts (a parked one takes seconds): the conversation's own takes its place.
         let echo = Sending(text: text, images: images)
         sending[session, default: []].append(echo)
+        guard let images = await there(images) else { settle(echo, in: session, sent: false); return false }
         let sent =
             await attempt { try await $0.send(session: session, text: text, images: images, model: model, effort: effort, id: echo.id) }
             != nil
@@ -947,6 +978,26 @@ public final class Workspace {
         return sent
     }
 
+    /// Files for the agents, as their Mac reads them: this Mac's as they are; on a joined Mac's, each sent there first
+    /// (in parts, as the phone sends a video) and its path there instead. Nil, said, if one couldn't be.
+    private func there(_ files: [String]) async -> [String]? {
+        guard Joined.current != nil else { return files }
+        var paths: [String] = []
+        for file in files {
+            // One not here is the other Mac's already (a queued message's, taken back into the box).
+            guard FileManager.default.fileExists(atPath: file) else { paths.append(file); continue }
+            let name = (file as NSString).lastPathComponent
+            do {
+                paths.append(
+                    try await ZerodLink.Upload.send(URL(fileURLWithPath: file), name: name, over: { try? ZerodLink.open() }) { _ in })
+            } catch {
+                lastError = "Couldn't send \(name) to the other Mac: \(error.localizedDescription)"
+                return nil
+            }
+        }
+        return paths
+    }
+
     /// A message's echo once it's sent: kept until the conversation has its own (Sending.merge stops showing it then),
     /// which comes a moment after the send's answer; removing it with the answer showed neither for a few frames. Gone
     /// at once when it wasn't sent.
@@ -978,6 +1029,7 @@ public final class Workspace {
     public func queue(_ session: String, text: String, images: [String] = [], id: String = "queuing-\(UUID().uuidString)") async {
         let echo = Queued(id: id, text: text, images: images.isEmpty ? nil : images)
         queuing[session, default: []].append(echo)
+        guard let images = await there(images) else { queuing[session]?.removeAll { $0.id == echo.id }; return }
         // While Zero restarts for an update it can't take it: kept (its echo stays in the queue) and sent once Zero is
         // back, for up to five minutes. Refused for a reason of its own, it says why and goes.
         for _ in 0..<300 {

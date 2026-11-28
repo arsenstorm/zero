@@ -155,3 +155,88 @@ private func invite(_ host: Tunnel.Host, at now: Date) -> Tunnel.Invite {
     #expect(devices == [PairedDevice(key: "a2V5", name: "Phone", kind: .phone, level: .owner)])
     #expect(DeviceLevel.watch < .work && DeviceLevel.work < .owner)
 }
+
+@Test func aMacSaysItsKindAndAPhoneFromBeforeKindsIsAPhone() throws {
+    let clock = Clock()
+    let host = Tunnel.Host(key: .init())
+    var mac = Tunnel.Phone(key: .init(), invite: invite(host, at: clock.now), name: "M1", kind: .mac)
+    #expect(try connect(host, &mac, at: clock.now)?.kind == .mac)
+    // An iPhone build from before kinds says none: a phone.
+    var phone = Tunnel.Phone(key: .init(), invite: invite(host, at: clock.now), name: "iPhone")
+    #expect(try connect(host, &phone, at: clock.now)?.kind == .phone)
+    let old = try JSONDecoder().decode(Tunnel.Hello.self, from: Data(#"{"name":"iPhone","code":"123456"}"#.utf8))
+    #expect(old.kind == nil)
+}
+
+@Test func aMacJoinsWithAnotherMacsPairLink() throws {
+    let host = Tunnel.Host(key: .init())
+    let link = host.invite(relay: "wss://relay.example", mac: "mac-1", level: .owner).link
+    let invite = try #require(Tunnel.Invite(link: link))
+    #expect(invite.mac == "mac-1" && invite.key == host.publicKey && invite.relay == "wss://relay.example")
+}
+
+@Test func theAgentsAreThisMacsUnlessAJoinedMacIsPicked() {
+    let m1 = JoinedMac(relay: "wss://r", mac: "a", key: Data([1]), name: "Studio")
+    #expect(Joined.host(agents: nil, among: [m1]) == nil)
+    #expect(Joined.host(agents: "a", among: [m1]) == m1)
+    // Picked, then left: this Mac's again.
+    #expect(Joined.host(agents: "a", among: []) == nil)
+}
+
+/// The relay and the Mac in one: frames from TunnelLines go to a Tunnel.Link, which answers the handshake and sends
+/// each line back.
+private final class EchoRelay: FrameSocket, @unchecked Sendable {
+    private let lock = NSLock()
+    private var link: Tunnel.Link
+    private var waiting: (@Sendable (Result<Data, Error>) -> Void)?
+    private var queued: [Data] = []
+    private(set) var kind: DeviceKind?
+
+    init(_ host: Tunnel.Host) { link = host.link() }
+
+    func send(_ frame: Data, done: @escaping @Sendable (Error?) -> Void) {
+        lock.lock()
+        switch try? link.receive(frame) {
+        case .send(let reply): queued.append(reply)
+        case .ready: kind = link.kind
+        case .lines(let lines): for line in lines { queued += (try? link.send(line)) ?? [] }
+        default: break
+        }
+        let deliver = next()
+        lock.unlock()
+        deliver?()
+        done(nil)
+    }
+
+    func receive(_ got: @escaping @Sendable (Result<Data, Error>) -> Void) {
+        lock.lock()
+        waiting = got
+        let deliver = next()
+        lock.unlock()
+        deliver?()
+    }
+
+    private func next() -> (() -> Void)? {
+        guard let waiting, !queued.isEmpty else { return nil }
+        self.waiting = nil
+        let frame = queued.removeFirst()
+        return { waiting(.success(frame)) }
+    }
+
+    func hangUp() {}
+}
+
+@Test func tunnelLinesPairAMacAndCarryItsLines() throws {
+    let host = Tunnel.Host(key: .init())
+    let relay = EchoRelay(host)
+    // Its code good from now: the relay's link takes frames at the real time.
+    let device = Tunnel.Phone(key: .init(), invite: host.invite(relay: "wss://relay.example", mac: "mac-1"), name: "M1", kind: .mac)
+    let lines = try TunnelLines(device: device, socket: relay)
+    // Written before the handshake is done: sent once it is.
+    try lines.write(line: #"{"id":1,"op":"name"}"#)
+    #expect(lines.readLine() == #"{"id":1,"op":"name"}"#)
+    #expect(relay.kind == .mac)
+    #expect(host.devices.map(\.name) == ["M1"])
+    lines.close()
+    #expect(lines.readLine() == nil)
+}

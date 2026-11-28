@@ -63,11 +63,13 @@ async fn connection(zerod: Zerod, stream: UnixStream) {
     let mut devices = zerod.integrations.devices.subscribe();
     let (read, mut write) = stream.into_split();
     let (out, mut lines_out) = mpsc::unbounded_channel::<Value>();
-    let scrubbing = bound.clone();
+    let (scrubbing, devices_now) = (bound.clone(), zerod.integrations.clone());
     let writer = tokio::spawn(async move {
         while let Some(mut message) = lines_out.recv().await {
-            if scrubbing.get().is_some() {
-                crate::devices::scrub_event(&mut message)
+            // A device's, by its level as it is now; a device gone is sent nothing more.
+            if let Some(key) = scrubbing.get() {
+                let Some(level) = devices_now.devices.level(key) else { break };
+                crate::devices::scrub_event(level, &mut message)
             }
             let mut line = serde_json::to_vec(&message).unwrap_or_default();
             line.push(b'\n');
@@ -198,13 +200,14 @@ async fn connection(zerod: Zerod, stream: UnixStream) {
         }
         let (zerod, out) = (zerod.clone(), out.clone());
         let desktop_call = request.op == "desktopCall";
-        let device = bound.get().is_some();
+        let device = bound.get().cloned();
         let handling = tokio::spawn(async move {
             let (id, op) = (request.id.clone(), request.op.clone());
             let answer = match handle(&zerod, request).await {
                 Ok(mut result) => {
-                    if device {
-                        crate::devices::scrub_result(&op, &mut result)
+                    if let Some(key) = device {
+                        let Some(level) = zerod.integrations.devices.level(&key) else { return };
+                        crate::devices::scrub_result(level, &op, &mut result)
                     }
                     json!({"id": id, "ok": true, "result": result})
                 }

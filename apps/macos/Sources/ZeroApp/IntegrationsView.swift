@@ -174,7 +174,7 @@ private struct AgentWrites: View {
     let setting: Setting
     let key: String
     @State private var on = false
-    @State private var link = try? ZerodLink()
+    @State private var link = try? ZerodLink.open()
 
     var body: some View {
         SettingsSection(title: "Agents") {
@@ -398,7 +398,7 @@ struct SlackConnect: View {
     @State private var token = ""
     /// Whether agents may post: the app is made with chat:write only then.
     @State private var posts = false
-    @State private var link = try? ZerodLink()
+    @State private var link = try? ZerodLink.open()
     @State private var waiting = false
     @State private var problem: String?
 

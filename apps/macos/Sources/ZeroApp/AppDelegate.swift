@@ -155,10 +155,7 @@ import ZeroCore
     /// zerod's sessions, their notifications, and the phones that see them.
     private func connectWorkspace() {
         workspace = Workspace()
-        workspace.onLink = { link in
-            Desktop.shared.attach(link)
-            Phones.shared.linked(link)
-        }
+        keepLocalLink()
         workspace.onDevices = { Task { await Phones.shared.sync() } }
         // A worker opened by its id, however (a link, a card, a report), shows on its lead's page, as the sidebar opens it;
         // a worker's worker has no row there, and keeps its own page.
@@ -182,6 +179,36 @@ import ZeroCore
         if !DevBuild.on { Phones.shared.start() }
         Task { [workspace] in await workspace?.connect() }
         workspace?.keepSlackFresh()
+    }
+
+    /// This Mac's own zerod, whichever Mac's agents the app uses: the desktop tools (Zero.app holds this Mac's
+    /// permissions) and the devices paired with this Mac stay on it. Connected again whenever it drops.
+    private func keepLocalLink() {
+        Task {
+            while true {
+                if await ZerodLink.ensureRunning(), let link = try? ZerodLink() {
+                    let (closed, close) = AsyncStream.makeStream(of: Void.self)
+                    link.onClose = { close.finish() }
+                    Desktop.shared.attach(link)
+                    Phones.shared.linked(link)
+                    for await _ in closed {}
+                }
+                try? await Task.sleep(for: .milliseconds(500))
+            }
+        }
+    }
+
+    /// Whose agents the app shows and steers: this Mac's (nil) or a joined Mac's (Settings › Devices). The window,
+    /// the inbox and what they read from it reconnect to it.
+    func useAgents(of mac: String?) {
+        guard Joined.agents != mac else { return }
+        Joined.agents = mac
+        Joined.folders = []
+        ZerodLink.moved()
+        HostModels.shared.forget()
+        HostImages.shared.forget()
+        workspace?.moved()
+        store.moved()
     }
 
     /// The MCP servers as the phones list them: their names, what they run, their workspaces, on or off.

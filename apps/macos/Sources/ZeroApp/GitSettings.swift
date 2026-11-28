@@ -10,7 +10,7 @@ import ZeroCore
     var tokenStatus: GitTokenStatus?
     /// The saved settings are in: nothing is saved before, so they're never overwritten with blanks.
     private(set) var loaded = false
-    @ObservationIgnored let link = try? ZerodLink()
+    @ObservationIgnored let link = try? ZerodLink.open()
 
     func load() async {
         guard let (kept, key) = try? await link?.agentGit() else { return }

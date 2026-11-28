@@ -125,26 +125,45 @@ pub fn allows(level: Level, op: &str) -> bool {
 
 /// What a device is answered without what it may never read: the values of MCP servers' env vars and headers kept in
 /// the file, in a list or save of them and in an agent's proposed server on its ask. A save given none keeps the
-/// value it had (mcp_servers::save), so an owner can still change the rest.
-pub fn scrub_result(op: &str, result: &mut Value) {
+/// value it had (mcp_servers::save), so an owner can still change the rest. At watch, nor a run's output (`zero run`).
+pub fn scrub_result(level: Level, op: &str, result: &mut Value) {
     match op {
         "mcpServers" => result.as_array_mut().into_iter().flatten().for_each(|server| hide_values(Some(server))),
         "saveMcpServer" => hide_values(Some(result)),
-        "asks" => result.as_array_mut().into_iter().flatten().for_each(|ask| hide_values(ask.get_mut("mcp"))),
+        "asks" => result.as_array_mut().into_iter().flatten().for_each(|ask| scrub_ask(level, ask)),
         _ => {}
     }
 }
 
-/// The same for what the inbox pushes (server.rs's header): an ask, and the asks.
-pub fn scrub_event(message: &mut Value) {
-    match message["event"].as_str() {
-        Some("ask") => hide_values(message.get_mut("ask").and_then(|a| a.get_mut("mcp"))),
-        Some("asks") => {
-            if let Some(asks) = message.get_mut("asks") {
-                scrub_result("asks", asks)
+/// The same for what's pushed (server.rs's header): an ask and the asks; at watch, a run's output as it streams and
+/// the command lines of what tasks left running (left.rs: a simulator's or container's name stays).
+pub fn scrub_event(level: Level, message: &mut Value) {
+    let event = message["event"].as_str().unwrap_or_default().to_string();
+    match event.as_str() {
+        "ask" => {
+            if let Some(ask) = message.get_mut("ask") {
+                scrub_ask(level, ask)
             }
         }
+        "asks" => {
+            if let Some(asks) = message.get_mut("asks") {
+                scrub_result(level, "asks", asks)
+            }
+        }
+        "output" if level == Watch => message["chunk"] = Value::from(""),
+        "left" if level == Watch => {
+            let tasks = message.get_mut("tasks").and_then(Value::as_object_mut).into_iter().flat_map(|t| t.values_mut());
+            let things = tasks.filter_map(|t| t.get_mut("things").and_then(Value::as_array_mut)).flatten();
+            things.filter(|thing| thing["kind"] == "process").for_each(|thing| thing["name"] = Value::from(""))
+        }
         _ => {}
+    }
+}
+
+fn scrub_ask(level: Level, ask: &mut Value) {
+    hide_values(ask.get_mut("mcp"));
+    if level == Watch && ask["kind"] == "run" && ask.get("output").is_some() {
+        ask["output"] = Value::from("")
     }
 }
 

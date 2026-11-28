@@ -52,8 +52,9 @@ public enum Tunnel {
         public var keyText: String { key.base64EncodedString() }
     }
 
-    /// What a phone says in the handshake's last message, encrypted: its name, and the code when it's pairing.
-    struct Hello: Codable { var name: String; var code: String? }
+    /// What a device says in the handshake's last message, encrypted: its name, the code when it's pairing, and what
+    /// it is (none: a phone, as phones from before kinds say nothing).
+    struct Hello: Codable { var name: String; var code: String?; var kind: DeviceKind? }
 
     /// How long a pairing code is good for.
     public static let codeLife: TimeInterval = 5 * 60
@@ -122,6 +123,8 @@ public enum Tunnel {
         public private(set) var device: Device?
         /// The level picked for it, when it paired just now (its code's): zerod is told it before anything else.
         public private(set) var paired: DeviceLevel?
+        /// What it said it is: zerod keeps it with the level when it pairs.
+        public private(set) var kind = DeviceKind.phone
 
         init(host: Host) {
             self.host = host
@@ -147,6 +150,7 @@ public enum Tunnel {
             transport = try handshake.split()
             self.device = device
             self.paired = paired
+            kind = hello.kind ?? .phone
             return .ready(device)
         }
 
@@ -167,14 +171,14 @@ public enum Tunnel {
         var transport: Noise.Transport?
         var joiner = Noise.Joiner()
 
-        /// Pairing, with the invite's code.
-        public init(key: Curve25519.KeyAgreement.PrivateKey, invite: Invite, name: String) {
-            self.init(key: key, mac: invite.key, hello: Hello(name: name, code: invite.code))
+        /// Pairing, with the invite's code. `kind`: none for a phone.
+        public init(key: Curve25519.KeyAgreement.PrivateKey, invite: Invite, name: String, kind: DeviceKind? = nil) {
+            self.init(key: key, mac: invite.key, hello: Hello(name: name, code: invite.code, kind: kind))
         }
 
         /// Paired already: the Mac's key, kept from the invite.
-        public init(key: Curve25519.KeyAgreement.PrivateKey, mac: Data, name: String) {
-            self.init(key: key, mac: mac, hello: Hello(name: name, code: nil))
+        public init(key: Curve25519.KeyAgreement.PrivateKey, mac: Data, name: String, kind: DeviceKind? = nil) {
+            self.init(key: key, mac: mac, hello: Hello(name: name, code: nil, kind: kind))
         }
 
         init(key: Curve25519.KeyAgreement.PrivateKey, mac: Data, hello: Hello) {

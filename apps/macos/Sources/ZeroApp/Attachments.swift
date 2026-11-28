@@ -116,6 +116,7 @@ struct Thumbnail: View {
     /// The image decoded once, small: about twice the tile's size for a Retina screen, not the whole screenshot on
     /// every redraw.
     static func image(_ path: String, side: CGFloat) -> NSImage? {
+        if HostImages.remote(path) { return HostImages.shared.image(path, side: Int(side * 2 * 2)) }
         let key = "\(side)|\(path)" as NSString
         if let kept = decoded.object(forKey: key) { return kept }
         guard let source = CGImageSourceCreateWithURL(URL(fileURLWithPath: path) as CFURL, nil),
@@ -437,7 +438,7 @@ struct ImageLightbox: View {
     var body: some View {
         ZStack {
             Color.black.opacity(0.55).contentShape(Rectangle()).onTapGesture { ImageViewer.shared.close() }
-            if let image = NSImage(contentsOfFile: path) {
+            if let image = HostImages.remote(path) ? HostImages.shared.image(path, side: 2400) : NSImage(contentsOfFile: path) {
                 Image(nsImage: image).resizable().aspectRatio(contentMode: .fit)
                     .clipShape(RoundedRectangle(cornerRadius: 10))
                     .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.white.opacity(0.15)))
@@ -489,4 +490,38 @@ struct ImageLightbox: View {
         guard paths.count > 1 else { return }
         index = (index + by + paths.count) % paths.count
     }
+}
+
+/// Images on the Mac whose agents the app uses, when it's another (Joined): a JPEG of each asked of it as its devices
+/// ask (the Bridge's `image`), kept in memory, and what shows it drawn again once it's in.
+@MainActor @Observable final class HostImages {
+    static let shared = HostImages()
+    private var images: [String: NSImage] = [:]
+    /// When each was asked for: one not reached is asked again after 10 s, not on every redraw.
+    @ObservationIgnored private var asked: [String: Date] = [:]
+
+    /// Whether the file is the other Mac's: all are but those pasted here and not yet sent, in this Mac's attachments.
+    nonisolated static func remote(_ path: String) -> Bool {
+        guard Joined.current != nil else { return false }
+        return !(path.hasPrefix(Attachments.folder.path + "/") && FileManager.default.fileExists(atPath: path))
+    }
+
+    /// No bigger than `side` pixels; nil until it's in (or if the other Mac can't read it).
+    func image(_ path: String, side: Int) -> NSImage? {
+        let key = "\(side)|\(path)"
+        if let image = images[key] { return image }
+        guard Date().timeIntervalSince(asked[key] ?? .distantPast) > 10 else { return nil }
+        asked[key] = Date()
+        Task {
+            guard let link = try? ZerodLink.open(),
+                let encoded = try? await link.call("image", ["path": path, "side": min(side, 2400)]) as? String,
+                let data = Data(base64Encoded: encoded), let image = NSImage(data: data)
+            else { return }
+            images[key] = image
+        }
+        return nil
+    }
+
+    /// The agents moved: their Mac's images go.
+    func forget() { images = [:]; asked = [:] }
 }

@@ -468,6 +468,8 @@ extension EnvironmentValues {
 
     /// The models a provider's CLI offers the signed-in account, from its own cache, and those the user added to Zero.
     static func catalogue(_ provider: Provider) -> [SpawnChoice] {
+        // Another Mac's agents: the models its selector offers, as it lists them for a device.
+        if Joined.current != nil { return HostModels.shared.list(provider) }
         // Kept for a few seconds: the control bar names every task's model on every redraw, each a read of the CLI's
         // cache (and a look at Claude Code's config). Its lists change rarely; a pick shows within seconds.
         // ponytail: a short TTL, not invalidation; drop it on the CLIs' cache changes if a stale list is ever seen.
@@ -598,5 +600,41 @@ struct ResumeDialog: View {
         if remember { pausedSend = choice }
         close()
         choose(choice)
+    }
+}
+
+/// The models of the Mac whose agents the app uses, when it's another (Joined): asked of it as its devices ask
+/// (the Bridge's `models`), kept a minute, and drawn again once in.
+@MainActor @Observable final class HostModels {
+    static let shared = HostModels()
+    private var lists: [Provider: [SpawnChoice]] = [:]
+    @ObservationIgnored private var asked: [Provider: Date] = [:]
+
+    func list(_ provider: Provider) -> [SpawnChoice] {
+        if Date().timeIntervalSince(asked[provider] ?? .distantPast) > 60 {
+            asked[provider] = Date()
+            Task {
+                guard let link = try? ZerodLink.open(),
+                    let all = try? await link.call("models", ["provider": provider.rawValue]) as? [[String: Any]]
+                    // Not reached: asked again in 10 s, not on every redraw.
+                else { asked[provider] = Date() - 50; return }
+                lists[provider] = all.map(Self.choice)
+            }
+        }
+        return lists[provider] ?? []
+    }
+
+    /// The agents moved: every list asked again.
+    func forget() { lists = [:]; asked = [:] }
+
+    private static func choice(_ model: [String: Any]) -> SpawnChoice {
+        let text = { (key: String) in (model[key] as? String).flatMap { $0.isEmpty ? nil : $0 } }
+        return SpawnChoice(
+            id: model["id"] as? String ?? "", name: model["name"] as? String ?? "", detail: text("detail"), icon: text("icon"),
+            provider: text("provider"), context: text("context"),
+            levels: (model["levels"] as? [[String: Any]] ?? []).map {
+                SpawnChoice(id: $0["id"] as? String ?? "", name: $0["name"] as? String ?? "")
+            },
+            defaultLevel: text("defaultLevel"))
     }
 }

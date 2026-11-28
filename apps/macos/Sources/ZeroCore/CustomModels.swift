@@ -17,7 +17,7 @@ import Observation
 
     /// Read from zerod: at launch and as Settings opens.
     public func load() async {
-        guard let link = try? ZerodLink(), let kept = try? await link.customModels() else { return }
+        guard let link = try? ZerodLink.open(), let kept = try? await link.customModels() else { return }
         if kept != models { models = kept }
     }
 
@@ -29,7 +29,7 @@ import Observation
 
     private func save(_ list: [Model]) async {
         models = list
-        try? await (try? ZerodLink())?.setCustomModels(list)
+        try? await (try? ZerodLink.open())?.setCustomModels(list)
     }
 
     /// A CLI's list with the user's models added: after its own, each with that CLI's effort levels; one the CLI

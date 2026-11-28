@@ -392,8 +392,8 @@ private final class Wire: @unchecked Sendable {
 
     /// A device paired just now, told zerod with its level before it binds a connection: on a socket of its own, as
     /// `asDevice` has to be the first line of the device's. False if zerod didn't keep it.
-    func save(_ device: Tunnel.Device, level: DeviceLevel) -> Bool {
-        let paired = PairedDevice(key: device.keyText, name: device.name, kind: .phone, level: level)
+    func save(_ device: Tunnel.Device, kind: DeviceKind, level: DeviceLevel) -> Bool {
+        let paired = PairedDevice(key: device.keyText, name: device.name, kind: kind, level: level)
         guard let socket = try? UnixSocket.connect(path: ZerodLink.socket) else { return false }
         defer { socket.close() }
         guard let fields = try? JSONSerialization.jsonObject(with: JSONEncoder().encode(paired)),
@@ -488,7 +488,9 @@ private final class Bridge {
     /// zerod refuses the rest. False to pass it on to zerod.
     private func handled(_ line: Data) -> Bool {
         guard let request = try? JSONSerialization.jsonObject(with: line) as? [String: Any], let op = request["op"] as? String,
-            DeviceOps.levels[op] != nil
+            DeviceOps.levels[op] != nil,
+            // A Mac reads zerod's own list (its values hidden there), as its app does here; a phone the short one.
+            !(op == "mcpServers" && link.kind == .mac)
         else { return false }
         guard DeviceOps.allows(level, op) else {
             if let reply = DeviceOps.refusal(id: request["id"], op: op) { toPhone(reply) }
@@ -523,8 +525,8 @@ private final class Bridge {
             guard let answer = ZerodLink.Upload.answer(request, in: Paths.dir.appendingPathComponent("uploads")) else { return nil }
             result = answer
         case "downloadPart":
-            // A message's video, in parts, for the phone to play (ZerodLink.Download): videos only.
-            guard let answer = ZerodLink.Download.answer(request) else { return nil }
+            // A message's video, in parts, for the phone to play (ZerodLink.Download): videos only, under readableRoots.
+            guard let answer = ZerodLink.Download.answer(request, under: Self.readableRoots()) else { return nil }
             result = answer
         case "name":
             // The Mac's own name (System Settings › General › Sharing), for the phone to say which it's paired with.
@@ -534,7 +536,7 @@ private final class Bridge {
         case "image":
             // An image in a message (an upload, a screenshot), or a video's first frame (one the phone sent with no
             // stills): a JPEG of it no bigger than asked, for the phone to show. Only images and videos are read.
-            guard let path = request["path"] as? String else { return nil }
+            guard let path = request["path"] as? String, ZerodLink.Download.readable(path, under: Self.readableRoots()) else { return nil }
             let side = min(request["side"] as? Int ?? 600, 2400)
             guard let image = Self.videoFrame(path, side: side) ?? Self.picture(path, side: side),
                 let jpeg = NSBitmapImageRep(cgImage: image).representation(using: .jpeg, properties: [.compressionFactor: 0.8])
@@ -572,6 +574,15 @@ private final class Bridge {
             return nil
         }
         return try? JSONSerialization.data(withJSONObject: ["id": request["id"] ?? NSNull(), "ok": true, "result": result])
+    }
+
+    /// What a phone may read files under, whatever its level: Zero's own folder (uploads, runs' output) and the folder of
+    /// each task zerod has. Asked of the main thread's copy, as `models` is.
+    private static func readableRoots() -> [String] {
+        let tasks = DispatchQueue.main.sync {
+            MainActor.assumeIsolated { (NSApp.delegate as? AppDelegate)?.workspace?.conversations.map(\.cwd) ?? [] }
+        }
+        return [Paths.dir.path] + tasks
     }
 
     private static func picture(_ path: String, side: Int) -> CGImage? {
@@ -621,7 +632,7 @@ private final class Bridge {
             case .ready(let device):
                 Log.write("phone: \(device.name) connected")
                 // Paired just now: zerod keeps it with the level picked, or it isn't paired at all.
-                if let level = link.paired, !wire.save(device, level: level) {
+                if let level = link.paired, !wire.save(device, kind: link.kind, level: level) {
                     Log.write("phone: zerod didn't keep \(device.name), so it isn't paired")
                     wire.host.remove(device.id)
                     close()
@@ -687,6 +698,10 @@ struct DevicesPage: View {
     @State private var editing = false
     /// Pairing a phone, in its wizard.
     @State private var pairing = false
+    /// Joining another Mac, in its dialog; the Macs joined, and whose agents the app uses.
+    @State private var joining = false
+    @State private var joined = Joined.macs
+    @State private var agents = Joined.agents
 
     var body: some View {
         VStack(alignment: .leading, spacing: 32) {
@@ -742,9 +757,48 @@ struct DevicesPage: View {
                     }
                 }
             }
+            otherMacs
         }
         .zeroDialog(isPresented: $editing) { RelaySheet(address: phones.relay == Phones.hosted ? "" : phones.relay) { phones.relay = $0 } }
         .zeroDialog(isPresented: $pairing) { PairDevice() }
+        .zeroDialog(isPresented: $joining) { JoinMac { joined = Joined.macs } }
+    }
+
+    /// Other Macs this one joined, to show and steer their tasks; whose agents the app uses.
+    private var otherMacs: some View {
+        SettingsSection(
+            title: "Other Macs", accessory: AnyView(GhostButton(title: "Join a Mac", icon: "plus", open: joining) { joining = true })
+        ) {
+            Rows {
+                SettingRow(title: "Agents", detail: "Whose tasks this window shows, and where new ones run.") {
+                    SettingChoice(
+                        id: "agents", choices: [[("This Mac", "")] + joined.map { ($0.name, $0.mac) }],
+                        selection: Binding(get: { agents ?? "" }, set: { use($0.isEmpty ? nil : $0) }))
+                }
+                ForEach(joined) { mac in
+                    SettingRow(
+                        picture: Nucleo.image("monitor", size: 18).map(Image.init(nsImage:)), title: mac.name, detail: state(of: mac)
+                    ) {
+                        RowButton(title: "Leave") {
+                            if agents == mac.mac { use(nil) }
+                            Joined.leave(mac.mac)
+                            joined = Joined.macs
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func state(of mac: JoinedMac) -> String {
+        guard agents == mac.mac else { return "Joined. Choose it under Agents to use its tasks." }
+        return (NSApp.delegate as? AppDelegate)?.workspace?.connected == true
+            ? "Connected: you're using its agents" : "Connecting… Zero has to be open on it."
+    }
+
+    private func use(_ mac: String?) {
+        agents = mac
+        (NSApp.delegate as? AppDelegate)?.useAgents(of: mac)
     }
 
     private var relayChoices: [[(title: String, value: String)]] {
@@ -936,6 +990,54 @@ private struct RelaySheet: View {
         guard address.hasPrefix("wss://") else { return }
         done(address)
         dismiss()
+    }
+}
+
+/// Joining another Mac: its pair link pasted (Settings › Devices › Add device there, then Copy), and this Mac paired
+/// with it as a Mac. Its agents are then a choice under Agents.
+private struct JoinMac: View {
+    let joined: () -> Void
+    @Environment(\.closeDialog) private var dismiss
+    @State private var link = ""
+    @State private var joining = false
+    @State private var problem: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            DialogTitle(
+                text: "Join another Mac",
+                detail: "On the other Mac, open Settings › Devices, choose Add device, then Copy its link and paste it here."
+            )
+            TextField("", text: $link, prompt: Text("zero://pair?relay=…")).textFieldStyle(.dialog).onSubmit(join).firstField()
+            // Its line kept, so nothing moves when it says what went wrong.
+            Text(problem ?? " ").font(.system(size: 12)).foregroundStyle(.red).lineLimit(2).frame(height: 32, alignment: .top)
+            HStack {
+                Spacer()
+                DialogButton(title: "Cancel") { dismiss() }
+                DialogButton(
+                    title: joining ? "Joining…" : "Join", kind: .primary, enabled: !joining && Tunnel.Invite(link: trimmed) != nil,
+                    action: join)
+            }
+        }
+        .frame(width: 420)
+    }
+
+    private var trimmed: String { link.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    private func join() {
+        guard !joining, Tunnel.Invite(link: trimmed) != nil else { return }
+        joining = true
+        problem = nil
+        Task {
+            do {
+                _ = try await Joined.join(trimmed)
+                joined()
+                dismiss()
+            } catch {
+                problem = (error as? ZerodError)?.message ?? error.localizedDescription
+            }
+            joining = false
+        }
     }
 }
 

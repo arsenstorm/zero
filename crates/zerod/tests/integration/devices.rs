@@ -17,6 +17,12 @@ async fn zerod(name: &str) -> (PathBuf, Arc<zerod::inbox::Inbox>, Arc<AtomicBool
 }
 
 async fn zerod_at(home: PathBuf) -> (PathBuf, Arc<zerod::inbox::Inbox>, Arc<AtomicBool>) {
+    let (socket, inbox, app, _) = serve_at(home).await;
+    (socket, inbox, app)
+}
+
+/// The same, with its daemon.
+async fn serve_at(home: PathBuf) -> (PathBuf, Arc<zerod::inbox::Inbox>, Arc<AtomicBool>, Arc<zerod::daemon::Daemon>) {
     // Every task started plays a recorded Claude start.
     let runtime: zerod::daemon::Runtime = Arc::new(|_, _, _| Ok(play(fixture("claude-command")).0));
     let inbox = zerod::inbox::Inbox::open(None, vec![]);
@@ -29,9 +35,10 @@ async fn zerod_at(home: PathBuf) -> (PathBuf, Arc<zerod::inbox::Inbox>, Arc<Atom
         Arc::new(move |_| app.load(Ordering::SeqCst))
     };
     let socket = home.join("zerod.sock");
+    let daemon = zerod::daemon::Daemon::open(&home, runtime).unwrap();
     tokio::spawn(zerod::server::serve(
         zerod::server::Zerod {
-            daemon: zerod::daemon::Daemon::open(&home, runtime).unwrap(),
+            daemon: daemon.clone(),
             inbox: inbox.clone(),
             integrations: integrations.clone(),
             following: zerod::following::Following::open(&home, commands(), integrations),
@@ -52,7 +59,7 @@ async fn zerod_at(home: PathBuf) -> (PathBuf, Arc<zerod::inbox::Inbox>, Arc<Atom
         }
         tokio::time::sleep(std::time::Duration::from_millis(10)).await
     }
-    (socket, inbox, app)
+    (socket, inbox, app, daemon)
 }
 
 /// One connection, held across its requests.
@@ -60,12 +67,14 @@ struct Client {
     lines: tokio::io::Lines<BufReader<OwnedReadHalf>>,
     write: OwnedWriteHalf,
     next: u64,
+    /// Every line read, events and answers.
+    seen: Vec<String>,
 }
 
 impl Client {
     async fn connect(socket: &Path) -> Client {
         let (read, write) = UnixStream::connect(socket).await.unwrap().into_split();
-        Client { lines: BufReader::new(read).lines(), write, next: 0 }
+        Client { lines: BufReader::new(read).lines(), write, next: 0, seen: vec![] }
     }
 
     /// A connection Zero.app opened for a device, bound to it.
@@ -85,6 +94,7 @@ impl Client {
                 .expect("an answer")
                 .unwrap()
                 .expect("the connection open");
+            self.seen.push(line.clone());
             let reply: Value = serde_json::from_str(&line).unwrap();
             if reply["id"] == json!(self.next) {
                 return if reply["ok"] == true { Ok(reply["result"].clone()) } else { Err(reply["error"].as_str().unwrap().to_string()) };
@@ -432,4 +442,52 @@ async fn a_vault_that_has_devices_already_counts_as_adopted() {
     let phone = json!({"key": "b25l", "name": "Phone", "kind": "phone", "level": "owner"});
     assert_eq!(client.call(json!({"op": "adoptDevices", "devices": [phone]})).await.unwrap(), json!({"adopted": false}));
     assert_eq!(client.call(json!({"op": "devices"})).await.unwrap().as_array().unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn a_watch_device_sees_no_command_lines_nor_run_output() {
+    let (socket, inbox, _, daemon) = serve_at(temp_dir("devices-watch-blank")).await;
+    add(&socket, "d2F0Y2g=", "watch").await;
+    add(&socket, "d29yaw==", "work").await;
+    let (mut watch, mut work) = (Client::device(&socket, "d2F0Y2g=").await, Client::device(&socket, "d29yaw==").await);
+    for phone in [&mut watch, &mut work] {
+        phone.call(json!({"op": "subscribe", "lazy": true})).await.unwrap();
+        phone.call(json!({"op": "inbox"})).await.unwrap();
+    }
+    // A process a task left running, by its command line.
+    let hints = [(
+        "s1".to_string(),
+        0,
+        zerod::left::Hint::Container { runtime: zerod::left::Runtime::Docker, id: Some("ab".repeat(32)), name: None },
+    )];
+    let ps = format!(r#"{{"ID":"{}","Names":"db","Labels":"","State":"running"}}"#, "ab".repeat(32));
+    let mut thing = zerod::left::containers(zerod::left::Runtime::Docker, &ps, &Default::default(), &hints).remove("s1").unwrap().remove(0);
+    (thing.kind, thing.name) = (zerod::left::Kind::Process, "curl -H 'Authorization: s3cret-line' api".into());
+    let left = zerod::left::Left { task: "s1".into(), archived: false, settled: false, things: vec![thing] };
+    daemon.publish_left([("s1".to_string(), left)].into());
+    // A zero run, run and streamed.
+    let agent = zerod::ask::AgentIdentity { name: "claude-1".into(), host: "mac".into(), ..Default::default() };
+    let mut run = zerod::ask::Ask::new(zerod::ask::AskKind::Run, "Run", agent, 3600);
+    (run.options, run.command, run.cwd) = (vec!["Run".into(), "Decline".into()], Some("printf s3cret-out".into()), Some("/tmp".into()));
+    let id = inbox.create(run, false).id;
+    inbox.choose(&id, 0);
+    // A work device sees both, as Zero.app does.
+    let seen = |client: &Client, what: &str| client.seen.iter().any(|l| l.contains(what));
+    for _ in 0..100 {
+        if seen(&work, "s3cret-line") && seen(&work, r#""event":"output""#) && inbox.ask(&id).unwrap().exit_code.is_some() {
+            break;
+        }
+        work.call(json!({"op": "hello"})).await.unwrap();
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await
+    }
+    assert!(seen(&work, "s3cret-line") && seen(&work, "s3cret-out"), "{:#?}", work.seen);
+    assert!(work.call(json!({"op": "asks"})).await.unwrap().to_string().contains("s3cret-out"));
+    // A watch device was told the same, without them.
+    let asks = watch.call(json!({"op": "asks"})).await.unwrap();
+    assert_eq!(asks[0]["command"], "printf s3cret-out", "what was asked stays: {asks}");
+    assert_eq!(asks[0]["output"], "", "{asks}");
+    assert!(seen(&watch, r#""event":"left""#) && seen(&watch, r#""event":"output""#), "{:#?}", watch.seen);
+    for line in &watch.seen {
+        assert!(!line.replace(r#""command":"printf s3cret-out""#, "").contains("s3cret"), "{line}");
+    }
 }
