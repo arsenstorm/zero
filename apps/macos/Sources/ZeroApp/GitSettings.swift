@@ -25,7 +25,7 @@ import ZeroCore
     func save() {
         guard loaded else { return }
         let git = git
-        Task { try? await link?.setAgentGit(git) }
+        saveSetting { [link] in try await link?.setAgentGit(git) }
     }
 
     func binding<Value>(_ path: WritableKeyPath<AgentGit, Value>) -> Binding<Value> {

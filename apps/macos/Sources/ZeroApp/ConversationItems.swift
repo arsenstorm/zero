@@ -22,7 +22,7 @@ struct ItemView: View {
                             if let video = tile.video {
                                 Thumbnail(
                                     path: tile.path.isEmpty ? video : tile.path, side: 200, fit: true,
-                                    tap: { NSWorkspace.shared.open(URL(fileURLWithPath: video)) }
+                                    tap: { HostFiles.open(video) }
                                 )
                                 .overlay { VideoBadge() }
                             } else {

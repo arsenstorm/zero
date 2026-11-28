@@ -187,7 +187,7 @@ private struct AgentWrites: View {
                             get: { on },
                             set: { chosen in
                                 on = chosen
-                                Task { _ = try? await link?.call("configure", [key: chosen]) }
+                                saveSetting({ [link, key] in _ = try await link?.call("configure", [key: chosen]) }, undo: { on = !chosen })
                             }))
                 }
             }

@@ -55,9 +55,8 @@ struct NewTaskView: View {
                                         var item = MenuItem("New folder in ~/Zero", "folder-plus") { project = "" }
                                         item.selected = !folders.contains(project)
                                         return item
-                                    }(),
-                                    MenuItem("Add folder…", "plus") { addFolder() },
-                                ],
+                                    }()
+                                ] + adding,
                             ].filter { !$0.isEmpty })
                     }
                     // What runs it on the right, beside Send, as Devin's mode; where it runs on the left.
@@ -174,6 +173,9 @@ struct NewTaskView: View {
 
     /// The chosen provider's models, from its CLI's own cache.
     private var models: [SpawnChoice] { ComposerRows.catalogue(chosen) }
+
+    /// "Add folder…", but not for a joined Mac's agents: this Mac's panel can't browse its folders.
+    private var adding: [MenuItem] { Joined.current == nil ? [MenuItem("Add folder…", "plus") { addFolder() }] : [] }
 
     /// A folder from Finder's panel: a project from now on (as Settings › Workspaces adds one), and this task's.
     private func addFolder() {

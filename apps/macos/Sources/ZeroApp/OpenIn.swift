@@ -55,6 +55,8 @@ struct OpenTarget {
     /// A path written in a message or an ask, clicked: a file shown in Finder, a folder opened where the task's
     /// folders open (the place first in "Open in").
     static func open(path: String) {
+        // The joined Mac's (a file here by the same path is another): fetched from it, if it's an image or a video.
+        if Joined.current != nil { return HostFiles.reveal(path) }
         var folder: ObjCBool = false
         guard FileManager.default.fileExists(atPath: path, isDirectory: &folder) else { return }
         if folder.boolValue {

@@ -1,5 +1,6 @@
 import AppKit
 import ImageIO
+import os
 import SwiftUI
 import UniformTypeIdentifiers
 import ZeroCore
@@ -35,6 +36,14 @@ enum Attachments {
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let url = folder.appendingPathComponent(UUID().uuidString.lowercased()).appendingPathExtension(ext)
         return (try? data.write(to: url)) != nil ? url : nil
+    }
+
+    /// Images pasted into a reply (PastedImages): this Mac's, and once it's sent to a joined Mac, that Mac's copies.
+    static func pasted(_ text: String) -> (words: String, images: [String]) {
+        let (words, images) = PastedImages.split(text, folder: folder.path)
+        guard Joined.current != nil, let zero = Joined.home?.zero else { return (words, images) }
+        let (rest, sent) = PastedImages.split(words, folder: zero + "/uploads")
+        return (rest, images + sent)
     }
 
     static func isImage(_ url: URL) -> Bool { UTType(filenameExtension: url.pathExtension)?.conforms(to: .image) == true }
@@ -419,8 +428,8 @@ enum ImageToken {
 @MainActor func imageActions(_ path: String) -> [[MenuItem]] {
     [
         [
-            MenuItem("Open with Preview", "image") { NSWorkspace.shared.open(URL(fileURLWithPath: path)) },
-            MenuItem("Show in Finder", "folder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)]) },
+            MenuItem("Open with Preview", "image") { HostFiles.open(path) },
+            MenuItem("Show in Finder", "folder") { HostFiles.reveal(path) },
         ]
     ]
 }
@@ -524,4 +533,93 @@ struct ImageLightbox: View {
 
     /// The agents moved: their Mac's images go.
     func forget() { images = [:]; asked = [:] }
+}
+
+/// Images in agents' answers on the joined Mac: answers are styled off the main thread and kept (RichMarkdown), so
+/// each image is asked of that Mac once, by the Mac and its path, and the answers are styled again once some are in.
+/// One it won't send keeps its words until the agents move.
+enum HostPictures {
+    private struct State {
+        var images: [String: Data] = [:]
+        var asked: Set<String> = []
+        var restyling = false
+    }
+    private static let state = OSAllocatedUnfairLock(initialState: State())
+
+    /// Nil until it's in (asked for now, the first time).
+    static func image(_ path: String) -> NSImage? {
+        guard let mac = Joined.current?.mac else { return nil }
+        let key = mac + "|" + path
+        let (data, ask) = state.withLock { state -> (Data?, Bool) in
+            if let data = state.images[key] { return (data, false) }
+            return (nil, state.asked.insert(key).inserted)
+        }
+        if let data { return NSImage(data: data) }
+        if ask { Task { await fetch(path, from: mac, key: key) } }
+        return nil
+    }
+
+    /// 1120 px: twice an answer's widest image (560 pt), for a Retina screen. Refused (not one it reads), it stays
+    /// words; not reached, it's asked again the next time the answer is styled.
+    private static func fetch(_ path: String, from mac: String, key: String) async {
+        let answer: Any?
+        do {
+            guard let link = try? ZerodLink.open() else { throw CancellationError() }
+            answer = try await link.call("image", ["path": path, "side": 1120])
+        } catch {
+            if !(error is ZerodError) { _ = state.withLock { $0.asked.remove(key) } }
+            return
+        }
+        guard let encoded = answer as? String, let data = Data(base64Encoded: encoded), Joined.current?.mac == mac else { return }
+        // Those that land together restyle the answers once, not once each (a page of them, at launch).
+        let first = state.withLock { state -> Bool in
+            state.images[key] = data
+            defer { state.restyling = true }
+            return !state.restyling
+        }
+        guard first else { return }
+        try? await Task.sleep(for: .milliseconds(300))
+        state.withLock { $0.restyling = false }
+        await MainActor.run { LinkInputs.shared.changed() }
+    }
+
+    /// The agents moved: their Mac's images go, and may be asked for again.
+    static func forget() { state.withLock { $0 = State() } }
+}
+
+/// A file of the joined Mac's opened here (Preview, Finder, a video's player): fetched from it once (the Bridge's
+/// `downloadPart`, which sends images and videos only) into a folder of its own in the temporary folder, by that Mac
+/// and path, and that copy opened. This Mac's files open as they are. What goes wrong, in the window's toast.
+@MainActor enum HostFiles {
+    private static var kept: [String: URL] = [:]
+    private static var fetching: Set<String> = []
+
+    static func open(_ path: String) { use(path) { NSWorkspace.shared.open($0) } }
+    static func reveal(_ path: String) { use(path) { NSWorkspace.shared.activateFileViewerSelecting([$0]) } }
+
+    private static func use(_ path: String, _ action: @escaping (URL) -> Void) {
+        guard HostImages.remote(path), let host = Joined.current else { return action(URL(fileURLWithPath: path)) }
+        let url = URL(fileURLWithPath: path)
+        guard Attachments.isImage(url) || Attachments.isVideo(url) else {
+            return say("Only images and videos open from \(host.name)")
+        }
+        let key = host.mac + "|" + path
+        if let file = kept[key], FileManager.default.fileExists(atPath: file.path) { return action(file) }
+        guard fetching.insert(key).inserted else { return }
+        Task {
+            defer { fetching.remove(key) }
+            let folder = FileManager.default.temporaryDirectory.appendingPathComponent("Zero/" + UUID().uuidString.prefix(8))
+            let file = folder.appendingPathComponent(url.lastPathComponent)
+            do {
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                try await ZerodLink.Download.fetch(path, into: file, over: { try? ZerodLink.open() }) { _ in }
+                kept[key] = file
+                action(file)
+            } catch {
+                say("Couldn't get \(url.lastPathComponent) from \(host.name): \(error.localizedDescription)")
+            }
+        }
+    }
+
+    private static func say(_ text: String) { (NSApp.delegate as? AppDelegate)?.workspace?.lastError = text }
 }

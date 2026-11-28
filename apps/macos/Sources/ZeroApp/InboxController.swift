@@ -587,11 +587,18 @@ final class InboxController {
         } else if let index = textOption[key] {
             textOption[key] = nil
             lastAnswered = key
-            store.answer(key, option: index, text: text)
+            store.answer(key, option: index, text: text) { [weak self] why in self?.unsent(key, text, option: index, why) }
         } else {
             lastAnswered = key
-            store.reply(key, text: text)
+            store.reply(key, text: text) { [weak self] why in self?.unsent(key, text, option: nil, why) }
         }
+    }
+
+    /// An answer whose images couldn't reach the joined Mac: back in its box to send again, and why said.
+    private func unsent(_ key: String, _ text: String, option: Int?, _ why: String) {
+        drafts[key] = text
+        if let option { textOption[key] = option }
+        workspace?.lastError = why
     }
 
     func dismiss(_ id: String) {

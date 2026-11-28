@@ -298,7 +298,7 @@ private struct MoveDialog: View {
             DialogTitle(
                 text: "Move to \(name)?",
                 detail:
-                    "Its \(moving.files == 1 ? "file goes" : "\(moving.files) files go") into \(name) with it. If \(name) has a file with the same name, nothing moves."
+                    "Its \(moving.files == 1 ? "file goes" : moving.files == 0 ? "files go" : "\(moving.files) files go") into \(name) with it. If \(name) has a file with the same name, nothing moves."
             )
             HStack(spacing: 8) {
                 Spacer()

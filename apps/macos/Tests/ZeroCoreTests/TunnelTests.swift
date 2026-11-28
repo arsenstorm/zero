@@ -240,3 +240,16 @@ private final class EchoRelay: FrameSocket, @unchecked Sendable {
     lines.close()
     #expect(lines.readLine() == nil)
 }
+
+/// A task's own folder is in ~/Zero of the Mac it runs on: a joined Mac's home as it said, none until it has.
+@Test func aTaskFolderIsInTheAgentsMacsZeroFolder() {
+    #expect(Projects.isTaskFolder("/Users/studio/Zero/fix-login", home: "/Users/studio"))
+    #expect(!Projects.isTaskFolder("/Users/me/Zero/fix-login", home: "/Users/studio"))
+    #expect(!Projects.isTaskFolder("/Users/studio/Zero/fix-login/src", home: "/Users/studio"))
+    #expect(!Projects.isTaskFolder("/Users/studio/Zero/fix-login", home: nil))
+    #expect(
+        Joined.Home(["home": "/Users/studio", "zero": "/Users/studio/.zero"])
+            == Joined.Home(home: "/Users/studio", zero: "/Users/studio/.zero"))
+    // An older Mac's Zero answers no such thing.
+    #expect(Joined.Home(nil) == nil)
+}

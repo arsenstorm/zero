@@ -191,13 +191,20 @@ public enum Projects {
         (UserDefaults.standard.dictionary(forKey: namesKey) as? [String: String])?[path] ?? (path as NSString).lastPathComponent
     }
 
-    /// A folder zerod made for a task started without a project: in ~/Zero, the task's own.
+    /// A folder zerod made for a task started without a project: in ~/Zero of the Mac it runs on, the task's own.
     public static func isTaskFolder(_ path: String) -> Bool {
-        (path as NSString).deletingLastPathComponent == NSHomeDirectory() + "/Zero"
+        isTaskFolder(path, home: Joined.current != nil ? Joined.home?.home : NSHomeDirectory())
     }
 
-    /// A folder New task offers from now on, at the end of the list.
+    /// `home`: that Mac's home folder; nil (a joined Mac that hasn't said) knows of none.
+    public static func isTaskFolder(_ path: String, home: String?) -> Bool {
+        guard let home else { return false }
+        return (path as NSString).deletingLastPathComponent == home + "/Zero"
+    }
+
+    /// A folder New task offers from now on, at the end of the list. This Mac's only: a joined Mac's list is its own.
     public static func add(_ path: String) {
+        guard Joined.current == nil else { return }
         let own = UserDefaults.standard.stringArray(forKey: key) ?? []
         guard !own.contains(path) else { return }
         UserDefaults.standard.set(own + [path], forKey: key)

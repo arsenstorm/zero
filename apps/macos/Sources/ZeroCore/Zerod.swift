@@ -2484,7 +2484,7 @@ extension ZerodLink {
         private static func piece(_ path: String, at: Int, over link: ZerodLink) async throws -> (size: Int, data: Data) {
             guard let answer = try await link.call("downloadPart", ["path": path, "at": at]) as? [String: Any],
                 let size = answer["size"] as? Int, let data = (answer["data"] as? String).flatMap({ Data(base64Encoded: $0) })
-            else { throw ZerodError(message: "The Mac didn't send the video") }
+            else { throw ZerodError(message: "The Mac didn't send the file") }
             return (size, data)
         }
 
@@ -2517,11 +2517,13 @@ extension ZerodLink {
             if let failed { throw failed }
         }
 
-        /// The Mac's end: a `downloadPart` of a video file, its size and the bytes from `at`. Only videos (a message's)
-        /// under `roots` (readable): nothing else on the Mac is read. Nil: refused.
+        /// The Mac's end: a `downloadPart` of a video or image file, its size and the bytes from `at`. Only those (a
+        /// message's, for a phone to play or a joined Mac to open) under `roots` (readable): nothing else on the Mac is
+        /// read, as Zero's own folder holds sign-ins. Nil: refused.
         public static func answer(_ request: [String: Any], under roots: [String]) -> Any? {
+            let type = (request["path"] as? String).flatMap { UTType(filenameExtension: URL(fileURLWithPath: $0).pathExtension) }
             guard let path = request["path"] as? String, let at = request["at"] as? Int, at >= 0, readable(path, under: roots),
-                UTType(filenameExtension: URL(fileURLWithPath: path).pathExtension)?.conforms(to: .movie) == true,
+                let type, type.conforms(to: .movie) || type.conforms(to: .image),
                 let handle = FileHandle(forReadingAtPath: path)
             else { return nil }
             defer { try? handle.close() }

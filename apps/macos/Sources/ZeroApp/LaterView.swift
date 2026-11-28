@@ -178,7 +178,7 @@ private struct LaterDetail: View {
                             }
                             ForEach(item.files, id: \.self) { file in
                                 Button {
-                                    NSWorkspace.shared.open(URL(fileURLWithPath: file))
+                                    HostFiles.open(file)
                                 } label: {
                                     TaskDetails.linked((file as NSString).lastPathComponent)
                                 }

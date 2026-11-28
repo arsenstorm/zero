@@ -194,10 +194,17 @@ public final class Store {
         if let box = outputs[ask.id], box.text != ask.output { box.text = ask.output }
     }
 
-    /// The take-back window and default expiry (seconds); sent again on every connect.
-    public func configure(takeBack: Double, ttl: Int) {
+    /// The take-back window and default expiry (seconds); sent again on every connect. `refused`: zerod didn't take a
+    /// change of them, and why (sent unchanged, as every change of the app's settings sends them, it isn't said).
+    public func configure(takeBack: Double, ttl: Int, refused: ((String) -> Void)? = nil) {
+        let differs = settings.map { $0.takeBack != takeBack || $0.ttl != ttl } ?? false
         settings = (takeBack, ttl)
-        request { try await $0.configure(takeBack: takeBack, ttl: ttl) }
+        request { link in
+            do { try await link.configure(takeBack: takeBack, ttl: ttl) } catch {
+                if differs { refused?(error.localizedDescription) }
+                throw error
+            }
+        }
     }
 
     /// A request with nothing to wait for; a failure is only logged.
@@ -284,7 +291,8 @@ public final class Store {
     /// Delivers the user's words to the agent's session, starting it again first when it is not running. The message
     /// joins the timeline once it has arrived; a failure throws and leaves nothing behind.
     public func message(_ text: String, to agent: String) async throws {
-        try await linked().message(text, to: agent)
+        let link = try linked()
+        try await link.message(try await Self.there(text), to: agent)
     }
 
     /// Takes the agent out of the bar and, unless its process is already gone, stops it, keeping its session.
@@ -310,19 +318,56 @@ public final class Store {
     }
 
     /// Picks a text option and supplies the text: the answer reads "label: text", or just the label if empty.
-    public func answer(_ id: String, option index: Int, text: String) {
+    /// `unsent`: its images couldn't reach the joined Mac, so it wasn't sent (the ask waits again), and why.
+    public func answer(_ id: String, option index: Int, text: String, unsent: ((String) -> Void)? = nil) {
         guard let ask = ask(id), ask.state == .waiting, index < ask.options.count else { return }
         let label = ask.options[index].trimmingCharacters(in: CharacterSet(charactersIn: "…. "))
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         stage(id, answer: trimmed.isEmpty ? label : "\(label): \(trimmed)", choice: index)
-        request { try await $0.answer(id, option: index, text: text) }
+        request { [weak self] link in
+            guard let text = await self?.there(text, for: id, unsent: unsent) else { return }
+            // Taken back while its images were on their way: not sent after all.
+            guard self?.ask(id)?.state == .pending else { return }
+            try await link.answer(id, option: index, text: text)
+        }
     }
 
     /// Typed reply. On a run card, text can only be a decline reason.
-    public func reply(_ id: String, text: String) {
+    public func reply(_ id: String, text: String, unsent: ((String) -> Void)? = nil) {
         guard let ask = ask(id), ask.state == .waiting else { return }
         stage(id, answer: text, choice: nil)
-        request { try await $0.reply(id, text: text) }
+        request { [weak self] link in
+            guard let text = await self?.there(text, for: id, unsent: unsent) else { return }
+            guard self?.ask(id)?.state == .pending else { return }
+            try await link.reply(id, text: text)
+        }
+    }
+
+    /// A reply's pasted images (PastedImages, in this Mac's attachments) as the agents' Mac reads them: this Mac's as
+    /// they are; on a joined Mac's, each sent there first (as the composer's are) and its path there instead.
+    static func there(_ text: String) async throws -> String {
+        guard Joined.current != nil else { return text }
+        let (words, images) = PastedImages.split(text, folder: Paths.dir.appendingPathComponent("attachments").path)
+        guard !images.isEmpty else { return text }
+        var sent: [String] = []
+        for image in images {
+            let name = (image as NSString).lastPathComponent
+            sent.append(try await ZerodLink.Upload.send(URL(fileURLWithPath: image), name: name, over: { try? ZerodLink.open() }) { _ in })
+        }
+        return PastedImages.join(words, sent)
+    }
+
+    /// The same for an ask's answer: one that can't go waits again, said through `unsent`, rather than naming files
+    /// the other Mac doesn't have.
+    private func there(_ text: String, for id: String, unsent: ((String) -> Void)?) async -> String? {
+        do { return try await Self.there(text) } catch {
+            guard ask(id)?.state == .pending else { return nil }
+            update(id) {
+                $0.state = .waiting; $0.answer = nil; $0.choice = nil
+            }
+            unsent?("Couldn't send an image to the other Mac: \(error.localizedDescription)")
+            return nil
+        }
     }
 
     @discardableResult

@@ -515,7 +515,7 @@ struct CardView: View {
                     .alignmentGuide(.firstTextBaseline, computeValue: firstLine)
             }
             // An answer with images pasted into the box: their tiles over its words, as the box had them.
-            let (words, images) = PastedImages.split(text, folder: Attachments.folder.path)
+            let (words, images) = Attachments.pasted(text)
             VStack(alignment: .leading, spacing: 8) {
                 if !images.isEmpty { PastedTiles(images: images) }
                 // A text option reads like a placeholder: pick it and the input appears with the same wording.

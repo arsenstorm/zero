@@ -220,8 +220,8 @@ enum RichMarkdown {
     /// words when it can't be read.
     private static func picture(_ path: String, alt: String, size: CGFloat, indent: CGFloat, after: CGFloat) -> NSAttributedString {
         let paragraph = style(size: size, indent: indent, after: after)
-        // Another Mac's file (Joined): its words for now, as this is rendered off the main thread and kept.
-        let image = HostImages.remote(path) ? nil : NSImage(contentsOfFile: path)
+        // Another Mac's file (Joined): its words until it's in from there (HostPictures styles the answers again then).
+        let image = HostImages.remote(path) ? HostPictures.image(path) : NSImage(contentsOfFile: path)
         guard let image, image.size.width > 0, image.size.height > 0 else {
             return line(
                 AttributedString(alt.isEmpty ? path : alt), font: .systemFont(ofSize: size), style: paragraph, color: .secondaryLabelColor)
@@ -1066,7 +1066,7 @@ final class RichTextView: NSTextView {
     /// A click on an image's pill opens the image; on a loop's pill, the loop.
     private func clickedRest(_ event: NSEvent) {
         if let hit = ImageToken.hit(event, in: self), let link = textStorage?.attribute(.link, at: hit.index, effectiveRange: nil) as? URL {
-            if hit.cell.video { NSWorkspace.shared.open(link); return }
+            if hit.cell.video { HostFiles.open(link.path); return }
             ImageViewer.shared.show(link.path, among: imagePaths)
             return
         }

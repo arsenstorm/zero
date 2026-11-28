@@ -1199,7 +1199,7 @@ private struct StuckCommandsRows: View {
 
     private func save() {
         let settings = settings
-        Task { try? await link?.setStuckCommands(settings) }
+        saveSetting { [link] in try await link?.setStuckCommands(settings) }
     }
 }
 
@@ -1272,8 +1272,9 @@ private struct ArchiveCompletedPicker: View {
             selection: Binding(
                 get: { seconds },
                 set: { chosen in
+                    let before = seconds
                     seconds = chosen
-                    Task { try? await link?.setArchiveCompleted(chosen) }
+                    saveSetting({ [link] in try await link?.setArchiveCompleted(chosen) }, undo: { seconds = before })
                 })
         )
         .task { if let kept = try? await link?.archiveCompleted() { seconds = Self.choices.contains { $0.1 == kept } ? kept : 24 * 3600 } }
@@ -1291,7 +1292,7 @@ private struct SubagentsSwitch: View {
                 get: { on },
                 set: { chosen in
                     on = chosen
-                    Task { try? await link?.setSubagents(chosen) }
+                    saveSetting({ [link] in try await link?.setSubagents(chosen) }, undo: { on = !chosen })
                 })
         )
         .task { if let kept = try? await link?.subagents() { on = kept } }
@@ -1309,7 +1310,7 @@ private struct PlainAnswersSwitch: View {
                 get: { on },
                 set: { chosen in
                     on = chosen
-                    Task { try? await link?.setPlainAnswers(chosen) }
+                    saveSetting({ [link] in try await link?.setPlainAnswers(chosen) }, undo: { on = !chosen })
                 })
         )
         .task { if let kept = try? await link?.plainAnswers() { on = kept } }
@@ -1336,7 +1337,7 @@ private struct BuildCacheRow: View {
                         get: { on },
                         set: { chosen in
                             on = chosen
-                            Task { try? await link?.setBuildCache(chosen) }
+                            saveSetting({ [link] in try await link?.setBuildCache(chosen) }, undo: { on = !chosen })
                         }))
             }
         }
@@ -1376,8 +1377,13 @@ private struct CompactWindowPicker: View {
                 selection: Binding(
                     get: { choice },
                     set: { chosen in
+                        let before = choice
                         choice = chosen
-                        if chosen == -1 { focused = true } else { Task { try? await link?.setCompactWindow(chosen) } }
+                        if chosen == -1 {
+                            focused = true
+                        } else {
+                            saveSetting({ [link] in try await link?.setCompactWindow(chosen) }, undo: { choice = before })
+                        }
                     })
             )
         }
@@ -1392,7 +1398,7 @@ private struct CompactWindowPicker: View {
         let typed = text.trimmingCharacters(in: .whitespaces).lowercased()
         guard let number = Int(typed.hasSuffix("k") ? String(typed.dropLast()) : typed), number > 0 else { return }
         let tokens = typed.hasSuffix("k") ? number * 1000 : number
-        Task { try? await link?.setCompactWindow(tokens) }
+        saveSetting { [link] in try await link?.setCompactWindow(tokens) }
     }
 }
 
@@ -1415,7 +1421,10 @@ private struct PlacesCommandField: View {
     private func save() {
         let command = command
         guard command != saved else { return }
-        Task { if (try? await link?.setPlacesCommand(command)) != nil { saved = command } }
+        saveSetting { [link] in
+            try await link?.setPlacesCommand(command)
+            saved = command
+        }
     }
 }
 
@@ -1723,10 +1732,24 @@ private struct FoldersPage: View {
     @State private var named = 0
 
     private struct Folder: Identifiable { let path: String; var id: String { path } }
+    /// A joined Mac's agents: its projects, shown as it has them; changed only there (saved here, they'd be this Mac's).
+    private var host: JoinedMac? { Joined.current }
+    private var addTip: String {
+        guard let host else { return "" }
+        return "\(host.name)'s projects: add them there"
+    }
+    private func rowTip(_ folder: String) -> String {
+        guard let host else { return (folder as NSString).abbreviatingWithTildeInPath }
+        return "On \(host.name): \(folder)"
+    }
 
     var body: some View {
         Sections {
-            SettingsSection(title: "Projects", accessory: AnyView(GhostButton(title: "Add folder", icon: "plus", action: addFolders))) {
+            SettingsSection(
+                title: "Projects",
+                accessory: AnyView(
+                    GhostButton(title: "Add folder", icon: "plus", action: addFolders).disabled(host != nil).tip(addTip))
+            ) {
                 card(empty: folders.isEmpty) {
                     ForEach(Array(folders.enumerated()), id: \.element) { index, folder in
                         if index > 0 { Hairline() } // edge to edge, as the row's hover fill is
@@ -1736,8 +1759,8 @@ private struct FoldersPage: View {
                             Spacer()
                         }
                         .padding(.horizontal, 18).frame(height: 44)
-                        .tip((folder as NSString).abbreviatingWithTildeInPath)
-                        .rowMenu("folder-\(folder)", first: index == 0, last: index == folders.count - 1) {
+                        .tip(rowTip(folder))
+                        .rowMenu("folder-\(folder)", enabled: host == nil, first: index == 0, last: index == folders.count - 1) {
                             ComposerRows.menu([
                                 [
                                     ("rename", "Rename…", "pen", false, { renaming = Folder(path: folder) }),
@@ -1787,6 +1810,19 @@ private struct FoldersPage: View {
         folders = list
         UserDefaults.standard.set(list, forKey: Projects.key)
         inbox.loadSpawnChoices(force: true)
+    }
+}
+
+/// A change to one of zerod's settings. On a joined Mac, one it refuses (that Mac lets this one work, not set it up)
+/// is said in the window's toast, as Zero's other failures are, and `undo` puts back what the page shows. On this Mac,
+/// as before.
+@MainActor func saveSetting(_ save: @escaping @MainActor () async throws -> Void, undo: @escaping @MainActor () -> Void = {}) {
+    Task { @MainActor in
+        do { try await save() } catch {
+            guard let host = Joined.current else { return }
+            undo()
+            (NSApp.delegate as? AppDelegate)?.workspace?.lastError = "\(host.name) didn't take the change: \(error.localizedDescription)"
+        }
     }
 }
 

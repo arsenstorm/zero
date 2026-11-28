@@ -465,18 +465,30 @@ struct TaskDetails: View {
                         row?.place
                         ?? (Projects.folders.contains(conversation.cwd)
                             ? Projects.name(of: conversation.cwd) : (conversation.cwd as NSString).abbreviatingWithTildeInPath)
-                    Button {
-                        NSWorkspace.shared.open(URL(fileURLWithPath: folder))
-                    } label: {
-                        Self.linked(shown).truncationMode(.middle)
+                    // On a joined Mac it's that Mac's folder: Finder here can't show it.
+                    if let host = Joined.current {
+                        Text(shown).lineLimit(1).truncationMode(.middle).foregroundStyle(.secondary).tip("On \(host.name): \(folder)")
+                    } else {
+                        Button {
+                            NSWorkspace.shared.open(URL(fileURLWithPath: folder))
+                        } label: {
+                            Self.linked(shown).truncationMode(.middle)
+                        }
+                        .buttonStyle(.plain).tip("Show \((folder as NSString).abbreviatingWithTildeInPath) in Finder")
                     }
-                    .buttonStyle(.plain).tip("Show \((folder as NSString).abbreviatingWithTildeInPath) in Finder")
                 }
                 if let branch = conversation.branch {
                     property("Branch") { Text(branch).lineLimit(1).truncationMode(.middle).tip(branch) }
                 }
                 // Finder, an editor, the terminal app in its folder: the last one used, or the list.
-                property("Open in") { OpenInButton(workspace: workspace, conversation: conversation) }
+                // On a joined Mac, in place but off: the editors and Finder are this Mac's, the folder that one's.
+                property("Open in") {
+                    if let host = Joined.current {
+                        Text("Finder").foregroundStyle(.tertiary).tip("On \(host.name)")
+                    } else {
+                        OpenInButton(workspace: workspace, conversation: conversation)
+                    }
+                }
                 // The task in the user's own terminal app, on its CLI's own resume; back once that CLI exits.
                 property("Continue") {
                     let open = conversation.terminal != nil

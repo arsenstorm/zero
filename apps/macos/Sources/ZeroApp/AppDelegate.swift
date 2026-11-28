@@ -204,9 +204,11 @@ import ZeroCore
         guard Joined.agents != mac else { return }
         Joined.agents = mac
         Joined.folders = []
+        Joined.home = nil
         ZerodLink.moved()
         HostModels.shared.forget()
         HostImages.shared.forget()
+        HostPictures.forget()
         workspace?.moved()
         store.moved()
     }
@@ -420,7 +422,11 @@ import ZeroCore
     }
 
     private func applySettings() {
-        store.configure(takeBack: settings.takeBackSeconds, ttl: settings.defaultTTLMinutes * 60)
+        store.configure(takeBack: settings.takeBackSeconds, ttl: settings.defaultTTLMinutes * 60) { [weak self] why in
+            // A joined Mac that lets this one work there, not set it up.
+            guard let host = Joined.current else { return }
+            self?.workspace?.lastError = "\(host.name) didn't take the change: \(why)"
+        }
         inbox.suggestFiles = settings.suggestFiles
         if hotKey != nil { registerHotKey() }
         placeBar()

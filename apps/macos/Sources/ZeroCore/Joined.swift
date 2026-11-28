@@ -38,7 +38,7 @@ public enum Joined {
     public static func host(agents: String?, among macs: [JoinedMac]) -> JoinedMac? { macs.first { $0.mac == agents } }
     public static var current: JoinedMac? { state.withLock { host(agents: $0.agents, among: $0.macs) } }
 
-    private struct State { var macs: [JoinedMac]; var agents: String?; var folders: [String] = [] }
+    private struct State { var macs: [JoinedMac]; var agents: String?; var folders: [String] = []; var home: Home? }
     private static let state = OSAllocatedUnfairLock(
         initialState: State(
             macs: UserDefaults.standard.data(forKey: macsKey).flatMap { try? JSONDecoder().decode([JoinedMac].self, from: $0) } ?? [],
@@ -92,6 +92,26 @@ public enum Joined {
     public static var folders: [String] {
         get { state.withLock { $0.folders } }
         set { state.withLock { $0.folders = newValue } }
+    }
+
+    /// Where the joined Mac keeps what Zero makes (the Bridge's `home`): its home folder and Zero's own. Nil until it
+    /// says, and from a Mac whose Zero is older than the question.
+    public struct Home: Equatable, Sendable {
+        public var home: String
+        public var zero: String
+        public init(home: String, zero: String) { self.home = home; self.zero = zero }
+        public init?(_ reply: Any?) {
+            guard let reply = reply as? [String: Any], let home = reply["home"] as? String, let zero = reply["zero"] as? String
+            else { return nil }
+            self.init(home: home, zero: zero)
+        }
+        public var answer: [String: String] { ["home": home, "zero": zero] }
+    }
+
+    /// The joined Mac's, read as the app connects to it.
+    public static var home: Home? {
+        get { state.withLock { $0.home } }
+        set { state.withLock { $0.home = newValue } }
     }
 }
 

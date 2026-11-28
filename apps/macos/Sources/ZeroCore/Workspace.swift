@@ -335,7 +335,10 @@ public final class Workspace {
                     // The MCP servers too, so the New workspace page and its form have them from their first frame.
                     await loadWorkspaces(); await loadIntegrations(); await loadMcpServers()
                     // Another Mac's agents: its folders for New task, as this Mac's are its own.
-                    if Joined.current != nil { Joined.folders = (try? await fresh.call("projects")) as? [String] ?? [] }
+                    if Joined.current != nil {
+                        Joined.folders = (try? await fresh.call("projects")) as? [String] ?? []
+                        Joined.home = Joined.Home(try? await fresh.call("home"))
+                    }
                     if moving {
                         moving = false
                         padsVersion += 1; loopsVersion += 1; followingVersion += 1

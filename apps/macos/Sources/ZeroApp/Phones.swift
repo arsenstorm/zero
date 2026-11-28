@@ -533,6 +533,9 @@ private final class Bridge {
             result = Host.current().localizedName ?? "your Mac"
         case "projects":
             result = Projects.folders
+        case "home":
+            // Where this Mac keeps what Zero makes: a joined Mac tells its tasks' own folders (in ~/Zero) by it.
+            result = Joined.Home(home: NSHomeDirectory(), zero: Paths.dir.path).answer
         case "image":
             // An image in a message (an upload, a screenshot), or a video's first frame (one the phone sent with no
             // stills): a JPEG of it no bigger than asked, for the phone to show. Only images and videos are read.

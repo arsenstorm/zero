@@ -384,7 +384,7 @@ struct Composer<Controls: View>: View {
     /// An attachment opened (its tile or pill clicked), counting from 1: an image in Zero, a video in the Mac's player.
     private func open(_ number: Int) {
         guard images.indices.contains(number - 1) else { return }
-        if Attachments.isVideo(images[number - 1]) { NSWorkspace.shared.open(images[number - 1]); return }
+        if Attachments.isVideo(images[number - 1]) { HostFiles.open(images[number - 1].path); return }
         ImageViewer.shared.show(
             images[number - 1].path, among: images.map(\.path).filter { !Attachments.isVideo(URL(fileURLWithPath: $0)) })
     }

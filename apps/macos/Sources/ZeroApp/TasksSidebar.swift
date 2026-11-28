@@ -464,20 +464,20 @@ struct PairSheet: View {
                             MenuItem(Workspace.label(of: other)) { Task { await workspace.setParent(id, other.id) } }
                         })
                 ]
-        // Out of its own new folder in ~/Zero: into a project (its files with it, asked first), or the folder made one.
+        // Out of its own new folder in ~/Zero: into a project (its files with it, asked first), or the folder made one
+        // (this Mac's: a joined Mac's projects are its own to add to).
+        let projects: [MenuItem] = Projects.folders.map { folder in
+            MenuItem(Projects.name(of: folder), "folder") { move(id, from: conversation?.cwd ?? "", to: folder, in: workspace) }
+        }
+        let newProject: [MenuItem] =
+            Joined.current != nil
+            ? []
+            : [MenuItem("New project from this folder", "folder-plus") { if let cwd = conversation?.cwd { Projects.add(cwd) } }]
         let toProject =
             worker || !(conversation.map { Projects.isTaskFolder($0.cwd) } ?? false)
             ? []
             : [
-                MenuItem(
-                    "Move to project", "folder",
-                    children: Projects.folders.map { folder in
-                        MenuItem(Projects.name(of: folder), "folder") { move(id, from: conversation?.cwd ?? "", to: folder, in: workspace) }
-                    } + [
-                        MenuItem("New project from this folder", "folder-plus") {
-                            if let cwd = conversation?.cwd { Projects.add(cwd) }
-                        }
-                    ])
+                MenuItem("Move to project", "folder", children: projects + newProject)
             ]
         let later =
             worker
@@ -507,6 +507,8 @@ struct PairSheet: View {
 
     /// Its files (none: nothing to ask) go with it; with some, the user says so first.
     private static func move(_ id: String, from cwd: String, to folder: String, in workspace: Workspace) {
+        // A joined Mac's folder can't be counted from here: asked first, its files not counted (0).
+        guard Joined.current == nil else { return Asked.shared.moving = Moving(id: id, folder: folder, files: 0) }
         let files = ((try? FileManager.default.contentsOfDirectory(atPath: cwd)) ?? []).filter { $0 != ".git" }.count
         if files == 0 {
             Task { await workspace.move(id, to: folder) }

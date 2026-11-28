@@ -296,6 +296,8 @@ public struct PairedDevice: Codable, Equatable, Sendable {
 public enum DeviceOps {
     public static let levels: [String: DeviceLevel] = [
         "name": .watch, "projects": .watch, "sidebar": .watch, "models": .watch, "image": .watch, "downloadPart": .watch,
+        // Where the Mac keeps what Zero makes (its home, Zero's folder): which of its tasks' folders are Zero's own.
+        "home": .watch,
         // Taking a task's notification off, and where the device's own pushes go.
         "looked": .watch, "pushToken": .watch,
         // A file kept on the Mac for a task to read: sending one to a task is work.

@@ -126,11 +126,18 @@ private final class Counter: @unchecked Sendable {
     #expect(macs[1].parts < 10)
 }
 
-@Test func onlyVideosAreServed() throws {
+/// Images too, for a joined Mac to open one in Preview; nothing else (Zero's folder holds sign-ins).
+@Test func onlyImagesAndVideosAreServed() throws {
     let folder = scratch()
     let secret = folder.appendingPathComponent("notes.txt")
     try Data("private".utf8).write(to: secret)
     #expect(ZerodLink.Download.answer(["op": "downloadPart", "path": secret.path, "at": 0], under: [folder.path]) == nil)
+    let json = folder.appendingPathComponent("claude-accounts.json")
+    try Data("{}".utf8).write(to: json)
+    #expect(ZerodLink.Download.answer(["op": "downloadPart", "path": json.path, "at": 0], under: [folder.path]) == nil)
+    let shot = folder.appendingPathComponent("shot.png")
+    try Data("png".utf8).write(to: shot)
+    #expect(ZerodLink.Download.answer(["op": "downloadPart", "path": shot.path, "at": 0], under: [folder.path]) != nil)
     let gone = folder.appendingPathComponent("gone.mp4").path
     #expect(ZerodLink.Download.answer(["op": "downloadPart", "path": gone, "at": 0], under: [folder.path]) == nil)
 }
