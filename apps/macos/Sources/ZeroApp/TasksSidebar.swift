@@ -465,7 +465,7 @@ struct PairSheet: View {
                         })
                 ]
         // Out of its own new folder in ~/Zero: into a project (its files with it, asked first), or the folder made one.
-        let move =
+        let toProject =
             worker || !(conversation.map { Projects.isTaskFolder($0.cwd) } ?? false)
             ? []
             : [
@@ -491,9 +491,10 @@ struct PairSheet: View {
         // As Linear's: the task itself first, then what its agent does, then copying and opening it elsewhere, then
         // putting it away.
         return [
-            [MenuItem("Rename task", "pen") { Asked.shared.renaming = task }] + statusItems(id, in: workspace) + moves + lead + move + [
-                MenuItem("Work with…", "link") { Asked.shared.pairing = task }
-            ],
+            [MenuItem("Rename task", "pen") { Asked.shared.renaming = task }] + statusItems(id, in: workspace) + moves + lead + toProject
+                + [
+                    MenuItem("Work with…", "link") { Asked.shared.pairing = task }
+                ],
             [MenuItem("Ask for a status update", "message-check") { Task { await workspace.notify(id, text: statusCheck) } }] + session,
             [TaskCopyMenu.item(id, in: workspace)]
                 + (conversation.map {

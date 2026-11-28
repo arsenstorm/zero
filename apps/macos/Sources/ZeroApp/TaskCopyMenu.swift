@@ -62,10 +62,14 @@ import ZeroCore
                     brief.now = row?.now
                     brief.answer = TaskCopy.lastAnswer(items())
                     brief.follows = workspace.followed.filter { $0.session == id }.map { "\($0.summary) (\($0.topic))" }
-                    brief.pending =
-                        (row?.asks.map { "Ask: \($0.title)" } ?? []) + [row?.needs.map { "Needs: \($0)" }].compactMap { $0 }
-                        + (row?.issues ?? []).filter { $0.state != "done" }.map { "\($0.ticket) (\($0.state)): \($0.text)" }
-                        + (row?.queued ?? []).map { "Queued message: \($0.text)" }
+                    // In parts: as one expression, an older compiler gave up type-checking it.
+                    let asks: [String] = (row?.asks ?? []).map { "Ask: \($0.title)" }
+                    let needs: [String] = row?.needs.map { ["Needs: \($0)"] } ?? []
+                    let issues: [String] = (row?.issues ?? []).filter { $0.state != "done" }.map {
+                        "\($0.ticket) (\($0.state)): \($0.text)"
+                    }
+                    let queued: [String] = (row?.queued ?? []).map { "Queued message: \($0.text)" }
+                    brief.pending = asks + needs + issues + queued
                     return TaskCopy.prompt(brief)
                 })
         }

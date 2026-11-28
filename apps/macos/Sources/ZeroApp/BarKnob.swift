@@ -28,7 +28,7 @@ struct BarKnob<Label: View>: View {
         ZStack {
             if reduceMotion {
                 // Reduce Motion: the arc and the button cross-fade, and the icon only fades.
-                seed(0, tint: tint).opacity(1 - open)
+                seed(0, tint: tint).opacity(1.0 - open)
                 seed(1, tint: tint).opacity(open)
                 label(hovered).opacity(open)
             } else {

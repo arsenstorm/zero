@@ -45,8 +45,10 @@ enum Integration: String, CaseIterable, Identifiable {
         for y in 0..<height {
             for x in 0..<width {
                 let i = (y * width + x) * 4
-                let light = (0.299 * Double(pixels[i]) + 0.587 * Double(pixels[i + 1]) + 0.114 * Double(pixels[i + 2])) / 255
-                let alpha = UInt8(max(0, min(1, (light - 0.28) / 0.22)) * Double(pixels[i + 3]))
+                let (r, g, b): (Double, Double, Double) = (Double(pixels[i]), Double(pixels[i + 1]), Double(pixels[i + 2]))
+                let light: Double = (0.299 * r + 0.587 * g + 0.114 * b) / 255
+                let level: Double = max(0, min(1, (light - 0.28) / 0.22))
+                let alpha = UInt8(level * Double(pixels[i + 3]))
                 (pixels[i], pixels[i + 1], pixels[i + 2], pixels[i + 3]) = (alpha, alpha, alpha, alpha)
                 if alpha > 40 { (minX, minY, maxX, maxY) = (min(minX, x), min(minY, y), max(maxX, x), max(maxY, y)) }
             }
