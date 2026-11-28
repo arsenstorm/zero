@@ -438,9 +438,10 @@ func prompt() -> Never {
     let previous = saved?.first.map(String.init)
     var now = timespec()
     clock_gettime(CLOCK_REALTIME, &now)
-    let typedRecently =
-        previous == "human"
-        && (saved?.dropFirst().first.flatMap { Double($0) }).map { Double(now.tv_sec) + Double(now.tv_nsec) / 1e9 - $0 < 600 } == true
+    // In steps: as one expression, a slower Mac's compiler gave up type-checking it.
+    let nowSeconds: Double = Double(now.tv_sec) + Double(now.tv_nsec) / 1e9
+    let typedAt: Double? = saved?.dropFirst().first.flatMap { Double($0) }
+    let typedRecently = previous == "human" && typedAt.map { nowSeconds - $0 < 600 } == true
     let machinery = ["<task-notification>", "<system-reminder>", "Caveat:"].contains { prompt.hasPrefix($0) }
     let zeroSaid = [
         "The user answered your ask", "The user declined your ask", "The user ran your command", "The user rejected your command",
