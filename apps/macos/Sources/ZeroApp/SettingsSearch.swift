@@ -81,10 +81,14 @@ enum Setting: String, CaseIterable {
             (.bar, "Agents in the bar", "Agents in the bar", "Rename them, remove them, and drag them into order.", ["rename", "reorder"])
         case .relay:
             (
-                .devices, "Relay", "Relay server", "Passes your phone's messages to this Mac, end-to-end encrypted.",
-                ["iphone", "mobile", "tunnel"]
+                .devices, "Relay", "Relay server", "Passes your devices' messages to this Mac, end-to-end encrypted.",
+                ["iphone", "mobile", "phone", "tunnel"]
             )
-        case .phones: (.devices, "Phones", "Phones", "Pair a phone, or remove one.", ["iphone", "mobile", "pair", "qr", "device"])
+        case .phones:
+            (
+                .devices, "Devices", "Devices", "Add a device, set what it can do, or remove one.",
+                ["iphone", "mobile", "phone", "mac", "pair", "qr", "level", "owner"]
+            )
         case .plugin:
             (
                 .agents, "Setup", "Zero plugin", "Lets your agents reach your inbox and use your scratchpads.",

@@ -126,3 +126,32 @@ private func invite(_ host: Tunnel.Host, at now: Date) -> Tunnel.Invite {
     #expect((0..<3).map { _ in pace.next(now: later) } == [0, 0, 0])
     #expect(pace.next(now: later) > 0)
 }
+
+@Test func aPhonePairedWithACodeGetsItsLevelOnce() throws {
+    let host = Tunnel.Host(key: .init())
+    let now = Date()
+    var phone = Tunnel.Phone(
+        key: .init(), invite: host.invite(relay: "wss://relay.example", mac: "mac-1", level: .watch, now: now), name: "Phone")
+    #expect(try connect(host, &phone, at: now)?.paired == .watch)
+    // Known after: its level is zerod's now, not the code's.
+    var again = Tunnel.Phone(key: phone.key, mac: host.publicKey, name: "Phone")
+    #expect(try connect(host, &again, at: now)?.paired == nil)
+}
+
+@Test func theAppAnswersADeviceOnlyWhatItsLevelAllows() {
+    #expect(DeviceOps.allows(.watch, "name"))
+    #expect(!DeviceOps.allows(.watch, "upload"))
+    #expect(DeviceOps.allows(.work, "uploadPart"))
+    #expect(!DeviceOps.allows(.work, "mcpServers"))
+    #expect(DeviceOps.allows(.owner, "mcpServers"))
+    // zerod not knowing the device, or an op the table lacks: refused.
+    #expect(!DeviceOps.allows(nil, "name"))
+    #expect(!DeviceOps.allows(.owner, "somethingNew"))
+}
+
+@Test func zerodsDevicesDecode() throws {
+    let line = #"[{"key":"a2V5","name":"Phone","kind":"phone","level":"owner","addedAt":1700000000}]"#
+    let devices = try JSONDecoder().decode([PairedDevice].self, from: Data(line.utf8))
+    #expect(devices == [PairedDevice(key: "a2V5", name: "Phone", kind: .phone, level: .owner)])
+    #expect(DeviceLevel.watch < .work && DeviceLevel.work < .owner)
+}

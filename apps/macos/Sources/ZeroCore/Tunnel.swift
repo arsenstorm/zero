@@ -48,6 +48,8 @@ public enum Tunnel {
         public var added: Date
         /// Where Apple's push reaches it, once it has said.
         public var push: String?
+        /// Its key as zerod knows it (devices.rs).
+        public var keyText: String { key.base64EncodedString() }
     }
 
     /// What a phone says in the handshake's last message, encrypted: its name, and the code when it's pairing.
@@ -60,7 +62,8 @@ public enum Tunnel {
     public final class Host {
         let key: Curve25519.KeyAgreement.PrivateKey
         public private(set) var devices: [Device]
-        var codes: [String: Date] = [:]
+        /// Each code on offer: until when, and the level the device pairing with it gets.
+        var codes: [String: (until: Date, level: DeviceLevel)] = [:]
         /// Told the devices whenever they change, to keep them.
         public var onChange: (([Device]) -> Void)?
 
@@ -71,11 +74,11 @@ public enum Tunnel {
 
         public var publicKey: Data { key.publicKey.rawRepresentation }
 
-        /// A new code, good once for `codeLife`, in an invite for the QR code.
-        public func invite(relay: String, mac: String, now: Date = Date()) -> Invite {
-            codes = codes.filter { $0.value > now }
+        /// A new code, good once for `codeLife`, in an invite for the QR code: the device pairing with it gets `level`.
+        public func invite(relay: String, mac: String, level: DeviceLevel = .work, now: Date = Date()) -> Invite {
+            codes = codes.filter { $0.value.until > now }
             let code = String(format: "%06d", Int.random(in: 0..<1_000_000))
-            codes[code] = now + Tunnel.codeLife
+            codes[code] = (now + Tunnel.codeLife, level)
             return Invite(relay: relay, mac: mac, key: publicKey, code: code)
         }
 
@@ -96,15 +99,16 @@ public enum Tunnel {
             onChange?(devices)
         }
 
-        /// The phone with this key: known already, or paired now with a code on offer (spent by it).
-        func admit(_ key: Data, _ hello: Hello, now: Date) -> Device? {
-            if let known = devices.first(where: { $0.key == key }) { return known }
-            guard let code = hello.code, let until = codes[code], until > now else { return nil }
+        /// The phone with this key: known already, or paired now with a code on offer (spent by it), with that code's
+        /// level.
+        func admit(_ key: Data, _ hello: Hello, now: Date) -> (device: Device, paired: DeviceLevel?)? {
+            if let known = devices.first(where: { $0.key == key }) { return (known, nil) }
+            guard let code = hello.code, let offer = codes[code], offer.until > now else { return nil }
             codes[code] = nil
             let device = Device(name: hello.name, key: key, added: now)
             devices.append(device)
             onChange?(devices)
-            return device
+            return (device, offer.level)
         }
     }
 
@@ -116,6 +120,8 @@ public enum Tunnel {
         var transport: Noise.Transport?
         var joiner = Noise.Joiner()
         public private(set) var device: Device?
+        /// The level picked for it, when it paired just now (its code's): zerod is told it before anything else.
+        public private(set) var paired: DeviceLevel?
 
         init(host: Host) {
             self.host = host
@@ -137,9 +143,10 @@ public enum Tunnel {
             guard let key = handshake.remote, let hello = try? JSONDecoder().decode(Hello.self, from: payload) else {
                 return .refused("No hello")
             }
-            guard let device = host.admit(key, hello, now: now) else { return .refused("Not paired") }
+            guard let (device, paired) = host.admit(key, hello, now: now) else { return .refused("Not paired") }
             transport = try handshake.split()
             self.device = device
+            self.paired = paired
             return .ready(device)
         }
 
@@ -253,5 +260,55 @@ extension Tunnel {
             allowance -= 1
             return allowance >= 0 ? 0 : -allowance / rate
         }
+    }
+}
+
+/// What a paired device may do on this Mac, each level all of the one before: see (watch), act on tasks (work), change
+/// Zero's setup (owner). Set on the Mac, kept by zerod (devices.rs), which checks every op it answers against it.
+public enum DeviceLevel: String, Codable, CaseIterable, Comparable, Sendable {
+    case watch, work, owner
+
+    public static func < (a: DeviceLevel, b: DeviceLevel) -> Bool {
+        allCases.firstIndex(of: a)! < allCases.firstIndex(of: b)!
+    }
+}
+
+public enum DeviceKind: String, Codable, Sendable { case mac, phone }
+
+/// A paired device as zerod keeps it: its key (base64), name, kind and level.
+public struct PairedDevice: Codable, Equatable, Sendable {
+    public var key: String
+    public var name: String
+    public var kind: DeviceKind
+    public var level: DeviceLevel
+
+    public init(key: String, name: String, kind: DeviceKind, level: DeviceLevel) {
+        self.key = key; self.name = name; self.kind = kind; self.level = level
+    }
+}
+
+/// The requests the Mac app answers itself for a device, rather than zerod (Phones.swift's Bridge), and the level each
+/// needs, by the same rule as zerod's (devices.rs's LEVELS): an op not here isn't answered by the app at all.
+public enum DeviceOps {
+    public static let levels: [String: DeviceLevel] = [
+        "name": .watch, "projects": .watch, "sidebar": .watch, "models": .watch, "image": .watch, "downloadPart": .watch,
+        // Taking a task's notification off, and where the device's own pushes go.
+        "looked": .watch, "pushToken": .watch,
+        // A file kept on the Mac for a task to read: sending one to a task is work.
+        "upload": .work, "uploadPart": .work, "uploadDone": .work,
+        "mcpServers": .owner,
+    ]
+
+    /// Whether a device at `level` (none: zerod doesn't know it) may make `op`, one the app answers.
+    public static func allows(_ level: DeviceLevel?, _ op: String) -> Bool {
+        guard let level, let needs = levels[op] else { return false }
+        return needs <= level
+    }
+
+    /// The answer to an op refused.
+    public static func refusal(id: Any?, op: String) -> Data? {
+        try? JSONSerialization.data(withJSONObject: [
+            "id": id ?? NSNull(), "ok": false, "error": "Your device's level doesn't allow \(op)",
+        ])
     }
 }

@@ -17,6 +17,7 @@ pub mod codex_login;
 pub mod core;
 pub mod daemon;
 pub mod desktop;
+pub mod devices;
 pub mod firefox;
 pub mod following;
 pub mod git;

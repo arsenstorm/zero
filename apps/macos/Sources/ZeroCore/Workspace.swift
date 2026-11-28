@@ -307,6 +307,7 @@ public final class Workspace {
                         case .workspaces: self?.workspacesVersion += 1; Task { await self?.loadWorkspaces() }
                         case .signins: Task { await self?.loadSignIns() }
                         case .mcp: Task { await self?.loadMcpServers() }
+                        case .devices: self?.onDevices?()
                         case .restarting: self?.followUpdate()
                         case .clear: break
                         case let .uses(tasks): if self?.uses != tasks { self?.uses = tasks }
@@ -346,6 +347,8 @@ public final class Workspace {
     @ObservationIgnored private var closed: CheckedContinuation<Void, Never>?
     /// Each new connection, once it follows zerod: the app's desktop attaches to it (ZeroApp's Desktop).
     @ObservationIgnored public var onLink: ((ZerodLink) -> Void)?
+    /// zerod's paired devices changed (one added, removed, its level set).
+    @ObservationIgnored public var onDevices: (() -> Void)?
 
     func receive(_ message: ZerodMirror.Message) {
         if !mirror.receive(message) { onBehind() }

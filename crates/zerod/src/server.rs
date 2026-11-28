@@ -137,6 +137,10 @@ struct Request {
     /// defaultSignIn: {cli, id}.
     signin: Option<Value>,
     limit: Option<usize>,
+    /// asDevice, removeDevice: a device's public key; saveDevice: the device; adoptDevices: the app's paired phones.
+    key: Option<String>,
+    device: Option<Value>,
+    devices: Option<Value>,
     /// configure: the write switches, kept with the integrations' tokens rather than in settings.json.
     #[serde(rename = "slackPosts")]
     slack_posts: Option<bool>,
@@ -343,6 +347,11 @@ pub(crate) const APP_ONLY: &[&str] = &[
     "disconnectSlack",
     "connectLinear",
     "disconnectLinear",
+    "asDevice",
+    "devices",
+    "saveDevice",
+    "removeDevice",
+    "adoptDevices",
 ];
 
 impl Zerod {
@@ -670,7 +679,9 @@ async fn handle(zerod: &Zerod, request: Request) -> Result<Value, String> {
         "gitAccount" | "gitCheck" | "gitTokenStatus" => git(zerod, request).await,
         "mcpSignIn" => mcp_sign_in(zerod, request).await,
         "mcpServers" | "saveMcpServer" | "deleteMcpServer" | "reloadMcpServer" | "workspaces" | "saveWorkspace" | "deleteWorkspace"
-        | "reorderWorkspaces" | "settings" | "configure" | "gitKey" => setup(zerod, request),
+        | "reorderWorkspaces" | "settings" | "configure" | "gitKey" | "devices" | "saveDevice" | "removeDevice" | "adoptDevices" => {
+            setup(zerod, request)
+        }
         other => unknown(other),
     }
 }
@@ -762,6 +773,28 @@ fn setup(zerod: &Zerod, request: Request) -> Result<Value, String> {
             Ok(json!(ordered))
         }
         "workspaces" => Ok(json!(daemon.workspaces.list())),
+        "devices" => Ok(json!(zerod.integrations.devices.list())),
+        "saveDevice" => {
+            let device =
+                serde_json::from_value(request.device.clone().ok_or("Which device?")?).map_err(|e| format!("Not a device: {e}"))?;
+            let saved = zerod.integrations.save_device(device)?;
+            let _ = zerod.notices.send("devices");
+            Ok(json!(saved))
+        }
+        "adoptDevices" => {
+            let devices =
+                serde_json::from_value(request.devices.clone().ok_or("Which devices?")?).map_err(|e| format!("Not devices: {e}"))?;
+            let adopted = zerod.integrations.adopt_devices(devices)?;
+            if adopted {
+                let _ = zerod.notices.send("devices");
+            }
+            Ok(json!({"adopted": adopted}))
+        }
+        "removeDevice" => {
+            zerod.integrations.remove_device(request.key.as_deref().ok_or("Which device?")?)?;
+            let _ = zerod.notices.send("devices");
+            Ok(Value::Null)
+        }
         "settings" => {
             let mut settings = json!(Settings::load(daemon.home()));
             if let Some(key) = crate::git::public_key(daemon.home()) {

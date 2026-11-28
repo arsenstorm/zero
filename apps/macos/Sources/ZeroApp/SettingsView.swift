@@ -16,7 +16,7 @@ struct SettingsView: View {
     var showOnboarding: () -> Void = {}
 
     enum Page: String, CaseIterable, Identifiable {
-        case general = "General", inbox = "Inbox", bar = "Control bar", devices = "Phone"
+        case general = "General", inbox = "Inbox", bar = "Control bar", devices = "Devices"
         case agents = "Agents", signins = "Accounts and models", git = "Git", chrome = "Browsers", desktop = "Desktop"
         case mcp = "MCP servers"
         case workspaces = "Workspaces", github = "GitHub", linear = "Linear", slack = "Slack"
@@ -41,7 +41,7 @@ struct SettingsView: View {
         /// GitHub, Linear and Slack: drawn with their own marks.
         var integration: Integration? { Integration(rawValue: rawValue.lowercased()) }
         /// The pages before the groups: General (Zero's version and health at its foot), the inbox, the control bar and
-        /// the phone, which everyone meets.
+        /// the devices, which everyone meets.
         static let top: [Page] = [.general, .inbox, .bar, .devices]
         /// Then what agents run with (the tools they use among them), how the work is laid out, and the services Zero
         /// connects to.
@@ -492,6 +492,9 @@ struct SettingChoice<Value: Hashable>: View {
     @Binding var selection: Value
     /// A choice's own mark before its title (a terminal app's icon), where it has one.
     var icon: (Value) -> Image? = { _ in nil }
+    /// A line on each choice, under its title: given, the choices open as a short list rather than a menu (which has
+    /// no room for one).
+    var detail: ((Value) -> String)? = nil
     @State private var anchor = CGRect.zero
     @State private var hovered = false
 
@@ -499,7 +502,7 @@ struct SettingChoice<Value: Hashable>: View {
         let open = WorkspaceSelector.shared.open == id
         let chosen = choices.joined().first { $0.value == selection } ?? choices.first?.first
         Button {
-            WorkspaceSelector.shared.toggle(id, kind: .menu, anchor: anchor, rows: { sections })
+            WorkspaceSelector.shared.toggle(id, kind: detail == nil ? .menu : .project, anchor: anchor, rows: { sections })
         } label: {
             HStack(spacing: 5) {
                 if let mark = chosen.flatMap({ icon($0.value) }) { mark.resizable().frame(width: 16, height: 16) }
@@ -525,7 +528,7 @@ struct SettingChoice<Value: Hashable>: View {
 
     private func row(_ choice: (title: String, value: Value)) -> SelectorRow {
         SelectorRow(
-            id: "\(choice.value)", title: choice.title, provider: nil, providerIcon: nil, detail: nil, context: nil,
+            id: "\(choice.value)", title: choice.title, provider: nil, providerIcon: nil, detail: detail?(choice.value), context: nil,
             levels: [], defaultLevel: nil, modelID: nil, selected: choice.value == selection, pick: { selection = choice.value },
             image: icon(choice.value))
     }

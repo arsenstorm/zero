@@ -57,10 +57,18 @@ async fn connection(zerod: Zerod, stream: UnixStream) {
     let token = crate::peer::audit_token(std::os::fd::AsRawFd::as_raw_fd(&stream));
     // Whether the peer may make the app's own ops: asked once, the first time it makes one.
     let mut app: Option<bool> = None;
+    // The device Zero.app said this connection is for (asDevice), by its key: set once, before anything else.
+    let bound: Arc<std::sync::OnceLock<String>> = Arc::default();
+    let mut first = true;
+    let mut devices = zerod.integrations.devices.subscribe();
     let (read, mut write) = stream.into_split();
     let (out, mut lines_out) = mpsc::unbounded_channel::<Value>();
+    let scrubbing = bound.clone();
     let writer = tokio::spawn(async move {
-        while let Some(message) = lines_out.recv().await {
+        while let Some(mut message) = lines_out.recv().await {
+            if scrubbing.get().is_some() {
+                crate::devices::scrub_event(&mut message)
+            }
             let mut line = serde_json::to_vec(&message).unwrap_or_default();
             line.push(b'\n');
             if write.write_all(&line).await.is_err() {
@@ -73,10 +81,21 @@ async fn connection(zerod: Zerod, stream: UnixStream) {
     let mut desktop: Option<u64> = None;
     let mut calls = vec![];
     let mut lines = BufReader::new(read).lines();
-    while let Ok(Some(line)) = lines.next_line().await {
+    loop {
+        let line = tokio::select! {
+            line = lines.next_line() => match line { Ok(Some(line)) => line, _ => break },
+            // A device's level changed, or it's gone: removed, its connections close.
+            changed = devices.changed(), if bound.get().is_some() => {
+                if changed.is_err() || bound.get().is_some_and(|key| zerod.integrations.devices.level(key).is_none()) {
+                    writer.abort();
+                    break;
+                }
+                continue
+            }
+        };
         // An unknown provider is refused here, as a bad request: zerod only starts what it has an adapter for. The
         // refusal keeps the request's id when there is one, so the client knows which request it was.
-        let request: Request = match serde_json::from_str(&line) {
+        let mut request: Request = match serde_json::from_str(&line) {
             Ok(request) => request,
             Err(error) => {
                 let id = serde_json::from_str::<Value>(&line).ok().and_then(|v| v.get("id").cloned()).unwrap_or(Value::Null);
@@ -84,9 +103,53 @@ async fn connection(zerod: Zerod, stream: UnixStream) {
                 continue;
             }
         };
-        if super::APP_ONLY.contains(&request.op.as_str()) && !*app.get_or_insert_with(|| (zerod.peers)(token)) {
+        let was_first = std::mem::replace(&mut first, false);
+        if let Some(key) = bound.get() {
+            // A device's connection: its level, as it is now, is the only check.
+            let Some(level) = zerod.integrations.devices.level(key) else {
+                writer.abort();
+                break;
+            };
+            if !crate::devices::allows(level, &request.op) {
+                let error = format!("{} isn't open to this device: its level is {level:?}, set on this Mac", request.op);
+                let _ = out.send(json!({"id": request.id, "ok": false, "error": error}));
+                continue;
+            }
+            // Below owner, a task started takes the default permissions, and an agent's proposed MCP server (zero mcp
+            // add) isn't approved: both are the owner's to set.
+            if level < crate::devices::Level::Owner {
+                request.permissions = None;
+                let answering = matches!(request.op.as_str(), "choose" | "answerAsk" | "reply" | "deliver");
+                if answering && request.ask().ok().and_then(|id| zerod.inbox.ask(&id)).is_some_and(|a| a.mcp.is_some()) {
+                    let error = "An MCP server is the owner's to add: this device's level is lower, set on this Mac";
+                    let _ = out.send(json!({"id": request.id, "ok": false, "error": error}));
+                    continue;
+                }
+            }
+        } else if super::APP_ONLY.contains(&request.op.as_str()) && !*app.get_or_insert_with(|| (zerod.peers)(token)) {
             let error = format!("{} is the user's to do, and only Zero.app does it: ask the user instead (zero ask)", request.op);
             let _ = out.send(json!({"id": request.id, "ok": false, "error": error}));
+            continue;
+        }
+        // Zero.app says which device this connection is for, first thing; an unknown key gets nothing, not even a link.
+        if request.op == "asDevice" {
+            let key = request.key.clone().unwrap_or_default();
+            let answer = if !was_first {
+                Err("asDevice comes first on a connection, and once".to_string())
+            } else if zerod.integrations.devices.level(&key).is_none() {
+                Err(format!("{key} isn't a device paired with this Mac"))
+            } else {
+                let _ = bound.set(key);
+                Ok(())
+            };
+            let refused = answer.is_err();
+            let _ = out.send(match answer {
+                Ok(()) => json!({"id": request.id, "ok": true, "result": null}),
+                Err(error) => json!({"id": request.id, "ok": false, "error": error}),
+            });
+            if refused && was_first {
+                break;
+            }
             continue;
         }
         if request.op == "subscribe" {
@@ -135,10 +198,16 @@ async fn connection(zerod: Zerod, stream: UnixStream) {
         }
         let (zerod, out) = (zerod.clone(), out.clone());
         let desktop_call = request.op == "desktopCall";
+        let device = bound.get().is_some();
         let handling = tokio::spawn(async move {
-            let id = request.id.clone();
+            let (id, op) = (request.id.clone(), request.op.clone());
             let answer = match handle(&zerod, request).await {
-                Ok(result) => json!({"id": id, "ok": true, "result": result}),
+                Ok(mut result) => {
+                    if device {
+                        crate::devices::scrub_result(&op, &mut result)
+                    }
+                    json!({"id": id, "ok": true, "result": result})
+                }
                 Err(error) => json!({"id": id, "ok": false, "error": error}),
             };
             let _ = out.send(answer);
@@ -159,6 +228,7 @@ async fn connection(zerod: Zerod, stream: UnixStream) {
         zerod.desktop.detach(desktop)
     }
     drop(out);
+    // Aborted (its device removed), it has closed the socket already.
     let _ = writer.await;
 }
 

@@ -132,6 +132,12 @@ struct Secrets {
     mcp: BTreeMap<String, McpToken>,
     #[serde(default, flatten)]
     writes: Writes,
+    /// The devices paired with this Mac, and their levels (devices.rs).
+    #[serde(default)]
+    devices: Vec<crate::devices::Device>,
+    /// The app's paired phones were taken in as devices (adopt_devices): done once, decided here.
+    #[serde(default, rename = "devicesAdopted")]
+    devices_adopted: bool,
 }
 
 pub struct Integrations {
@@ -155,6 +161,9 @@ pub struct Integrations {
     /// Who gh is signed in as, once it has said.
     github: Mutex<Option<String>>,
     mcp: Mutex<BTreeMap<String, McpToken>>,
+    /// Kept in the vault with the tokens: changed through save_device and remove_device.
+    pub devices: crate::devices::Devices,
+    devices_adopted: std::sync::atomic::AtomicBool,
 }
 
 impl Integrations {
@@ -203,6 +212,9 @@ impl Integrations {
             signing_in: Mutex::new((None, false)),
             github: Mutex::new(None),
             mcp: Mutex::new(secrets.mcp),
+            // A vault with devices already is past the app's phones being taken in.
+            devices_adopted: (secrets.devices_adopted || !secrets.devices.is_empty()).into(),
+            devices: crate::devices::Devices::new(secrets.devices),
         });
         if left_in_files && let Err(error) = integrations.save() {
             eprintln!("zerod: couldn't move the integrations' tokens out of their files: {error}")
@@ -228,9 +240,41 @@ impl Integrations {
         self.save()
     }
 
-    /// Everything kept as it is now: the tokens and switches in the vault first, then the connections in their files
-    /// without their tokens (none left, the file goes). The vault refusing, the files stay as they were.
+    /// A device added or changed, kept in the vault first.
+    pub fn save_device(&self, device: crate::devices::Device) -> Result<crate::devices::Device, String> {
+        let _saving = self.saving.lock().unwrap();
+        self.devices.save(device, |devices| self.save_with(devices))
+    }
+
+    /// The app's paired phones, from before devices were zerod's, saved as given: once only, as the app's own record
+    /// of them is anyone's to edit. Whether they were (false: adopted before, nothing saved).
+    pub fn adopt_devices(&self, devices: Vec<crate::devices::Device>) -> Result<bool, String> {
+        use std::sync::atomic::Ordering;
+        let _saving = self.saving.lock().unwrap();
+        if self.devices_adopted.swap(true, Ordering::SeqCst) {
+            return Ok(false);
+        }
+        let saved = self.devices.save_all(devices, |devices| self.save_with(devices));
+        if let Err(error) = saved {
+            self.devices_adopted.store(false, Ordering::SeqCst);
+            return Err(error);
+        }
+        Ok(true)
+    }
+
+    pub fn remove_device(&self, key: &str) -> Result<(), String> {
+        let _saving = self.saving.lock().unwrap();
+        self.devices.remove(key, |devices| self.save_with(devices))
+    }
+
     fn save(&self) -> Result<(), String> {
+        self.save_with(&self.devices.list())
+    }
+
+    /// Everything kept as it is now (the devices as given): the tokens, switches and devices in the vault first, then
+    /// the connections in their files without their tokens (none left, the file goes). The vault refusing, the files
+    /// stay as they were.
+    fn save_with(&self, devices: &[crate::devices::Device]) -> Result<(), String> {
         let slack = self.slack.lock().unwrap().clone();
         let linear = self.linear.lock().unwrap().clone();
         let secrets = Secrets {
@@ -238,6 +282,8 @@ impl Integrations {
             linear: linear.as_ref().map(|a| (a.access.clone(), a.refresh.clone())),
             mcp: self.mcp.lock().unwrap().clone(),
             writes: self.writes(),
+            devices: devices.to_vec(),
+            devices_adopted: self.devices_adopted.load(std::sync::atomic::Ordering::SeqCst),
         };
         self.vault.write(&serde_json::to_vec(&secrets).map_err(|e| e.to_string())?)?;
         let (slack_file, linear_file) = (self.home.join("slack.json"), self.home.join("linear.json"));

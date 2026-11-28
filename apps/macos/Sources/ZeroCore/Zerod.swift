@@ -1053,6 +1053,8 @@ public final class ZerodLink: @unchecked Sendable {
         case workspaces
         case signins
         case mcp
+        /// The paired devices or their levels changed.
+        case devices
         /// zerod is restarting as a new build: pausing turns between steps first.
         case restarting
         /// Notifications to take off a phone, by id: seen on the Mac (from the Mac's bridge, not zerod).
@@ -1686,6 +1688,23 @@ public final class ZerodLink: @unchecked Sendable {
 
     public func workspaces() async throws -> [Workspace] { try decode([Workspace].self, from: await call("workspaces")) }
 
+    /// The devices paired with this Mac, with their levels (Zero.app's alone, as are the next two).
+    public func devices() async throws -> [PairedDevice] { try decode([PairedDevice].self, from: await call("devices")) }
+
+    /// Adds a device, or changes its name, kind or level.
+    public func saveDevice(_ device: PairedDevice) async throws {
+        _ = try await call("saveDevice", ["device": try JSONSerialization.jsonObject(with: JSONEncoder().encode(device))])
+    }
+
+    public func removeDevice(key: String) async throws { _ = try await call("removeDevice", ["key": key]) }
+
+    /// The devices paired before zerod kept them, given it once ever: true the time it takes them, false every time
+    /// after (it saves nothing then).
+    public func adoptDevices(_ devices: [PairedDevice]) async throws -> Bool {
+        let fields = try JSONSerialization.jsonObject(with: JSONEncoder().encode(devices))
+        return (try await call("adoptDevices", ["devices": fields]) as? [String: Any])?["adopted"] as? Bool ?? false
+    }
+
     /// One of the CLIs' sign-ins Zero keeps (zerod's signins.rs): what it is, never its value (that's in the
     /// Keychain, under `signInKeychain` by its id, or in a Codex account's own home).
     public struct SignIn: Codable, Equatable, Sendable, Identifiable {
@@ -2104,6 +2123,7 @@ public final class ZerodLink: @unchecked Sendable {
             if event == "workspaces" { onFeed?(.workspaces); return }
             if event == "signins" { onFeed?(.signins); return }
             if event == "mcp" { onFeed?(.mcp); return }
+            if event == "devices" { onFeed?(.devices); return }
             if event == "restarting" { onFeed?(.restarting); return }
             if event == "uses" {
                 if let tasks = try? JSONDecoder().decode(UsesFeed.self, from: data).tasks { onFeed?(.uses(tasks)) }

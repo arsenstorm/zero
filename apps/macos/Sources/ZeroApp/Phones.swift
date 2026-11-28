@@ -9,9 +9,9 @@ import ZeroCore
 
 /// Zero's phones: the Mac's end of the tunnel (ZeroCore's Tunnel). It keeps a WebSocket to the user's relay and, for
 /// each phone that connects through it, runs the handshake and then passes lines between the phone and a socket of
-/// its own to zerod, as the app's own link does. The Mac's key and its relay token live in the Keychain (through the
-/// `security` tool, so no build of Zero has to ask for the password); the paired
-/// phones (names and public keys) in the app's defaults.
+/// its own to zerod, bound to that device (`asDevice`) so zerod gives it only its level. The Mac's key and its relay
+/// token live in the Keychain (through the `security` tool, so no build of Zero has to ask for the password); the paired
+/// phones (names and public keys) in the app's defaults, their levels in zerod's vault (devices.rs).
 @MainActor @Observable final class Phones {
     static let shared = Phones()
 
@@ -20,6 +20,11 @@ import ZeroCore
     enum Status: Equatable { case off, connecting, connected, failed(String), closed(String), limited(String) }
     private(set) var status = Status.off
     private(set) var devices: [Tunnel.Device] = []
+    /// zerod's devices, by key: their kinds and levels, the only levels there are. One zerod lacks has none, and is
+    /// refused.
+    private(set) var known: [String: PairedDevice] = [:] {
+        didSet { let levels = known.mapValues(\.level); wire.queue.async { [wire] in wire.levels = levels } }
+    }
     /// The QR code's invite while Add a phone is showing.
     var invite: Tunnel.Invite?
 
@@ -96,9 +101,53 @@ import ZeroCore
             .replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
     }
 
+    /// Started once zerod's devices are known (`sync`): a phone reaching the Mac before then would be refused.
     func start() {
+        wanted = true
+        guard synced else { return }
         if !relay.isEmpty { connect() }
         watchWake()
+    }
+    @ObservationIgnored private var wanted = false
+    @ObservationIgnored private var synced = false
+    @ObservationIgnored private var link: ZerodLink?
+
+    /// The app's link to zerod, each time it connects: the devices read from it.
+    func linked(_ link: ZerodLink) {
+        self.link = link
+        Task { await sync() }
+    }
+
+    /// zerod's devices read again. The first time since launch, the phones paired before devices had levels are
+    /// offered to zerod as owner (what they could do until now): zerod takes them once ever (adoptDevices) and never
+    /// again, so a level lowered later stays, and a device missing there isn't added back. Only a code saves one after.
+    func sync() async {
+        guard let link else { return }
+        do {
+            if !synced {
+                let paired = devices.map { PairedDevice(key: $0.keyText, name: $0.name, kind: .phone, level: .owner) }
+                if try await link.adoptDevices(paired) { Log.write("phones: zerod took the \(paired.count) paired phones as owner") }
+            }
+            let list = try await link.devices()
+            known = Dictionary(list.map { ($0.key, $0) }, uniquingKeysWith: { a, _ in a })
+        } catch {
+            Log.write("phones: couldn't read zerod's devices, \(error)")
+            return
+        }
+        if !synced {
+            synced = true
+            if wanted { start() }
+        }
+    }
+
+    /// A device's level, set on zerod.
+    func setLevel(_ level: DeviceLevel, of device: Tunnel.Device) {
+        guard var paired = known[device.keyText], paired.level != level else { return }
+        paired.level = level
+        Task {
+            do { try await link?.saveDevice(paired) } catch { Log.write("phones: couldn't set \(device.name)'s level, \(error)") }
+            await sync()
+        }
     }
 
     /// Back from sleep: the relay's socket checked at once. Asleep, it may have died without saying so, and the ping
@@ -129,10 +178,11 @@ import ZeroCore
         }
     }
 
-    func addPhone() {
+    /// A code for a device to pair with, the device getting `level`.
+    func addDevice(level: DeviceLevel) {
         let (relay, mac) = (relay, mac)
         wire.queue.async { [wire] in
-            let invite = wire.host.invite(relay: relay, mac: mac)
+            let invite = wire.host.invite(relay: relay, mac: mac, level: level)
             DispatchQueue.main.async { MainActor.assumeIsolated { Phones.shared.invite = invite } }
         }
     }
@@ -185,12 +235,19 @@ import ZeroCore
         }
     }
 
+    /// Gone from both lists: the tunnel's (it can't connect) and zerod's (its connections close).
     func remove(_ device: Tunnel.Device) {
         let id = device.id
         wire.queue.async { [wire] in
             wire.host.remove(id)
             // Its connections end with it.
             for (conn, bridge) in wire.bridges where bridge.device?.id == id { wire.close(conn) }
+        }
+        Task {
+            do { try await link?.removeDevice(key: device.keyText) } catch {
+                Log.write("phones: zerod didn't remove \(device.name), \(error)")
+            }
+            await sync()
         }
     }
 
@@ -328,8 +385,34 @@ private final class Wire: @unchecked Sendable {
     let host: Tunnel.Host
     var socket: URLSessionWebSocketTask?
     var bridges: [String: Bridge] = [:]
+    /// zerod's levels, by device key: the main thread's `known`, copied in as it changes.
+    var levels: [String: DeviceLevel] = [:]
 
     init(host: Tunnel.Host) { self.host = host }
+
+    /// A device paired just now, told zerod with its level before it binds a connection: on a socket of its own, as
+    /// `asDevice` has to be the first line of the device's. False if zerod didn't keep it.
+    func save(_ device: Tunnel.Device, level: DeviceLevel) -> Bool {
+        let paired = PairedDevice(key: device.keyText, name: device.name, kind: .phone, level: level)
+        guard let socket = try? UnixSocket.connect(path: ZerodLink.socket) else { return false }
+        defer { socket.close() }
+        guard let fields = try? JSONSerialization.jsonObject(with: JSONEncoder().encode(paired)),
+            let line = try? JSONSerialization.data(withJSONObject: ["id": 1, "op": "saveDevice", "device": fields]),
+            (try? socket.write(line: String(decoding: line, as: UTF8.self))) != nil,
+            Self.ok(socket.readLine())
+        else { return false }
+        levels[paired.key] = level
+        Task { @MainActor in await Phones.shared.sync() }
+        return true
+    }
+
+    /// Whether zerod's answer says it did it, its error logged if not.
+    static func ok(_ answer: String?) -> Bool {
+        let said = answer.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
+        if said?["ok"] as? Bool == true { return true }
+        Log.write("phones: zerod said \(said?["error"] as? String ?? "nothing")")
+        return false
+    }
 
     private struct Frame: Codable { var conn: String; var open: Bool?; var data: String?; var close: Bool? }
     /// The relay's {"limit": why}: said until a phone reaches this Mac again.
@@ -389,6 +472,8 @@ private final class Bridge {
     private let wire: Wire
     private var zerod: UnixSocket?
     var device: Tunnel.Device? { link.device }
+    /// Its level as zerod has it now: none until zerod knows it.
+    private var level: DeviceLevel? { device.flatMap { wire.levels[$0.keyText] } }
 
     init(link: Tunnel.Link, conn: String, wire: Wire) {
         self.link = link
@@ -399,12 +484,26 @@ private final class Bridge {
     private func send(_ frame: Data) { wire.send(frame, to: conn) }
     private func close() { wire.close(conn) }
 
-    /// The phone's own requests, answered here rather than by zerod: where its pushes go, an image it sends (kept
-    /// where zerod can read it, its path given back), and the projects a new task can start in.
-    private func answered(_ line: Data) -> Data? {
-        guard let request = try? JSONSerialization.jsonObject(with: line) as? [String: Any], let op = request["op"] as? String else {
-            return nil
+    /// The phone's request, if it's one the app answers (DeviceOps): answered, or refused for its device's level, as
+    /// zerod refuses the rest. False to pass it on to zerod.
+    private func handled(_ line: Data) -> Bool {
+        guard let request = try? JSONSerialization.jsonObject(with: line) as? [String: Any], let op = request["op"] as? String,
+            DeviceOps.levels[op] != nil
+        else { return false }
+        guard DeviceOps.allows(level, op) else {
+            if let reply = DeviceOps.refusal(id: request["id"], op: op) { toPhone(reply) }
+            return true
         }
+        if op == "mcpServers" { answerLater(request); return true }
+        guard let reply = answered(request, op) else { return false }
+        toPhone(reply)
+        return true
+    }
+
+    /// The phone's own requests, answered here rather than by zerod: where its pushes go, an image it sends (kept
+    /// where zerod can read it, its path given back), and the projects a new task can start in. Each is in
+    /// DeviceOps's table: one that isn't never gets here.
+    private func answered(_ request: [String: Any], _ op: String) -> Data? {
         let result: Any
         switch op {
         case "pushToken":
@@ -505,10 +604,7 @@ private final class Bridge {
     }
 
     /// The phone's requests answered once the Mac has looked: the MCP servers (zerod's own list has their values).
-    private func answeredLater(_ line: Data) -> Bool {
-        guard let request = try? JSONSerialization.jsonObject(with: line) as? [String: Any], request["op"] as? String == "mcpServers" else {
-            return false
-        }
+    private func answerLater(_ request: [String: Any]) {
         let id = request["id"] ?? NSNull()
         Task { @MainActor [weak self, wire] in
             let servers = await Phones.shared.mcpServers?() ?? []
@@ -516,7 +612,6 @@ private final class Bridge {
                 wire.queue.async { self?.toPhone(reply) }
             }
         }
-        return true
     }
 
     func receive(_ frame: Data) {
@@ -525,15 +620,21 @@ private final class Bridge {
             case .send(let reply): send(reply)
             case .ready(let device):
                 Log.write("phone: \(device.name) connected")
-                open()
+                // Paired just now: zerod keeps it with the level picked, or it isn't paired at all.
+                if let level = link.paired, !wire.save(device, level: level) {
+                    Log.write("phone: zerod didn't keep \(device.name), so it isn't paired")
+                    wire.host.remove(device.id)
+                    close()
+                    return
+                }
+                open(device)
             case .refused(let why):
                 Log.write("phone: refused, \(why)")
                 close()
             case .lines(let lines):
                 PhoneUse.touched()
                 for line in lines {
-                    if let reply = answered(line) { toPhone(reply); continue }
-                    if answeredLater(line) { continue }
+                    if handled(line) { continue }
                     let (pass, reply) = Tunnel.screen(line)
                     if let reply { toPhone(reply) }
                     if let pass, let text = String(data: pass, encoding: .utf8) { try? zerod?.write(line: text) }
@@ -545,8 +646,17 @@ private final class Bridge {
         }
     }
 
-    private func open() {
+    private func open(_ device: Tunnel.Device) {
         guard let socket = try? UnixSocket.connect(path: ZerodLink.socket) else { close(); return }
+        // Bound to the device first, so zerod answers it only what its level allows; its answer is the app's, not the
+        // phone's. zerod refusing (it doesn't know the device), the phone goes.
+        let bind = try? JSONSerialization.data(withJSONObject: ["id": "asDevice", "op": "asDevice", "key": device.keyText])
+        guard let bind, (try? socket.write(line: String(decoding: bind, as: UTF8.self))) != nil, Wire.ok(socket.readLine()) else {
+            Log.write("phone: zerod refused \(device.name)'s connection")
+            socket.close()
+            close()
+            return
+        }
         zerod = socket
         // zerod's lines, read on a thread of their own, sealed and sent on the wire's queue.
         Thread.detachNewThread { [weak self, wire] in
@@ -570,7 +680,7 @@ private final class Bridge {
     func end() { zerod?.shutdown(); zerod = nil }
 }
 
-/// Settings › Phone: the relay, the phones paired, and Add a phone's QR code.
+/// Settings › Devices: the relay, the devices paired and what each can do, and Add a device's code.
 struct DevicesPage: View {
     @Bindable private var phones = Phones.shared
     /// Your own relay's address, being written in its dialog.
@@ -600,19 +710,32 @@ struct DevicesPage: View {
             }
             // Pairing as Accounts adds an account: a quiet button by the heading, its steps in a dialog.
             SettingsSection(
-                title: "Phones",
+                title: "Devices",
                 accessory: AnyView(
-                    GhostButton(title: "Pair phone", icon: "plus", open: pairing) { pairing = true }
+                    GhostButton(title: "Add device", icon: "plus", open: pairing) { pairing = true }
                         .disabled(phones.relay.isEmpty).tip(phones.relay.isEmpty ? "Set a relay first" : ""))
             ) {
                 Rows {
                     ForEach(phones.devices) { device in
-                        SettingRow(title: device.name, detail: "Paired \(device.added.formatted(date: .abbreviated, time: .omitted))") {
-                            RowButton(title: "Remove") { phones.remove(device) }
+                        let paired = phones.known[device.keyText]
+                        SettingRow(
+                            picture: Nucleo.image(paired?.kind == .mac ? "monitor" : "mobile", size: 18).map(Image.init(nsImage:)),
+                            title: device.name, detail: "Paired \(device.added.formatted(date: .abbreviated, time: .omitted))"
+                        ) {
+                            HStack(spacing: 6) {
+                                // Its level is zerod's: until zerod has said, there's none to change.
+                                LevelChoice(
+                                    id: "device.level.\(device.id)",
+                                    level: Binding(get: { paired?.level ?? .work }, set: { phones.setLevel($0, of: device) })
+                                )
+                                .disabled(paired == nil).opacity(paired == nil ? 0.4 : 1)
+                                .tip(paired == nil ? "Zero hasn't reached zerod yet" : "")
+                                RowButton(title: "Remove") { phones.remove(device) }
+                            }
                         }
                     }
                     if phones.devices.isEmpty {
-                        Text("None yet. Pair your iPhone, and your tasks come with you.").font(.system(size: 13)).foregroundStyle(
+                        Text("None yet. Add your iPhone, and your tasks come with you.").font(.system(size: 13)).foregroundStyle(
                             .tertiary
                         )
                         .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 18).frame(height: 44)
@@ -621,7 +744,7 @@ struct DevicesPage: View {
             }
         }
         .zeroDialog(isPresented: $editing) { RelaySheet(address: phones.relay == Phones.hosted ? "" : phones.relay) { phones.relay = $0 } }
-        .zeroDialog(isPresented: $pairing) { PairPhone() }
+        .zeroDialog(isPresented: $pairing) { PairDevice() }
     }
 
     private var relayChoices: [[(title: String, value: String)]] {
@@ -640,6 +763,35 @@ struct DevicesPage: View {
         case .failed(let why): "Can't reach it: \(why)"
         case .closed(let message): "It has closed: " + message
         case .limited(let why): why
+        }
+    }
+}
+
+/// What a device may do on this Mac, in Zero's selector, a line on each.
+private struct LevelChoice: View {
+    let id: String
+    @Binding var level: DeviceLevel
+
+    var body: some View {
+        SettingChoice(
+            id: id, choices: [DeviceLevel.allCases.map { (title: $0.title, value: $0) }], selection: $level, detail: \.summary)
+    }
+}
+
+extension DeviceLevel {
+    fileprivate var title: String {
+        switch self {
+        case .watch: "Watch"
+        case .work: "Work"
+        case .owner: "Owner"
+        }
+    }
+
+    fileprivate var summary: String {
+        switch self {
+        case .watch: "Sees tasks, conversations and questions."
+        case .work: "Also answers questions, writes to tasks, starts and stops them."
+        case .owner: "Also changes settings, workspaces, MCP servers and sign-ins."
         }
     }
 }
@@ -787,12 +939,14 @@ private struct RelaySheet: View {
     }
 }
 
-/// Pairing a phone, step by step: Zero on the iPhone, then this Mac's code to scan (it lasts five minutes), then the
-/// phone that paired. Moves on to the last step by itself once the phone has.
-private struct PairPhone: View {
+/// Pairing a device, step by step: Zero on it and what it can do here, then this Mac's code to scan or its link to
+/// paste (it lasts five minutes), then the device that paired. Moves on to the last step by itself once it has.
+private struct PairDevice: View {
     @Bindable private var phones = Phones.shared
     @Environment(\.closeDialog) private var dismiss
     @State private var step = 0
+    /// The level the code gives the device pairing with it: Next makes a new code with it.
+    @State private var level = DeviceLevel.work
     @State private var codeAt = Date.now
     /// The phones paired when the code was made: one more is the one that just paired.
     @State private var before: Set<String> = []
@@ -839,24 +993,44 @@ private struct PairPhone: View {
     private var getZero: some View {
         VStack(alignment: .leading, spacing: 14) {
             DialogTitle(
-                text: "Get Zero on your iPhone",
+                text: "Add a device",
                 detail:
                     "Your tasks and questions come with you: answer what's waiting, write to a task, and get notified when something needs you."
             )
             Text("Install Zero on your iPhone, open it, and choose Next here when it shows Scan the code.")
                 .font(.system(size: 12.5)).fixedSize(horizontal: false, vertical: true)
+            DialogPart(title: "What it can do on this Mac") { LevelChoice(id: "pair.level", level: $level) }
         }
     }
 
     private var scan: some View {
-        HStack(alignment: .top, spacing: 18) {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .top, spacing: 18) { scanCode }
+            // The same code as a link, for a device that pastes it rather than scanning (a Mac, a simulator).
+            HStack(spacing: 6) {
+                Text(phones.invite?.link ?? " ").font(.system(size: 11.5, design: .monospaced)).foregroundStyle(.secondary)
+                    .lineLimit(1).truncationMode(.middle).textSelection(.enabled)
+                Spacer(minLength: 0)
+                GhostButton(title: "Copy", icon: "copy") {
+                    guard let link = phones.invite?.link else { return }
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(link, forType: .string)
+                }
+                .disabled(phones.invite == nil)
+            }
+            .frame(height: 26)
+        }
+    }
+
+    @ViewBuilder private var scanCode: some View {
+        Group {
             if let invite = phones.invite, let code = QRCode.image(invite.link) {
                 Image(nsImage: code).interpolation(.none).resizable().frame(width: 168, height: 168)
                     .padding(10).background(.white, in: RoundedRectangle(cornerRadius: 10))
                 VStack(alignment: .leading, spacing: 8) {
                     DialogTitle(
                         text: "Scan the code",
-                        detail: "In Zero on your iPhone, tap Scan the code and point the camera here."
+                        detail: "In Zero on your iPhone, tap Scan the code and point the camera here. Or copy the link below."
                     )
                     TimelineView(.periodic(from: .zeroBeat, by: 1)) { context in
                         let left = max(0, 300 - Int(context.date.timeIntervalSince(codeAt)))
@@ -865,26 +1039,23 @@ private struct PairPhone: View {
                     }
                     Spacer(minLength: 0)
                     GhostButton(title: "New code", icon: "arrow-rotate-clockwise:glyph") { newCode() }
-                    // For a phone without a camera to hand (a simulator): the same code as a link to open.
-                    GhostButton(title: "Copy link", icon: "copy") {
-                        NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString(invite.link, forType: .string)
-                    }
                 }
                 .frame(height: 188, alignment: .top)
             }
         }
+        .frame(height: 188, alignment: .top)
     }
 
     private var paired: some View {
         let phone = phones.devices.first { !before.contains($0.id) }
         return DialogTitle(
-            text: "\(phone?.name ?? "Your phone") is paired",
-            detail: "It reaches this Mac through the relay whenever Zero is open here. Remove it from this page any time."
+            text: "\(phone?.name ?? "Your device") is paired",
+            detail:
+                "It reaches this Mac through the relay whenever Zero is open here, at \(level.title). Change its level or remove it on this page any time."
         )
     }
 
-    private func newCode() { before = Set(phones.devices.map(\.id)); phones.addPhone(); codeAt = .now }
+    private func newCode() { before = Set(phones.devices.map(\.id)); phones.addDevice(level: level); codeAt = .now }
 
     private func close() { phones.invite = nil; dismiss() }
 }

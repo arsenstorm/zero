@@ -22,6 +22,7 @@ mod compact;
 mod compare;
 mod coordination;
 mod desktop;
+mod devices;
 mod e2e;
 mod endings;
 mod events;

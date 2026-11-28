@@ -1,0 +1,332 @@
+//! Devices: other Zero installs (a Mac, an iPhone) the user paired with this one, each known by its public key and
+//! given a level here. Zero.app opens a connection to zerod for each and says which device it's for (`asDevice`);
+//! from then on every op on it is checked against LEVELS. Agents' own connections are never bound, so this leaves
+//! them as they were. Kept in zerod's vault (vault.rs) with the integrations' tokens, never in a file any of the
+//! user's processes can edit: an agent can't give a device of its own a level.
+
+use std::sync::Mutex;
+
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+/// What a device may do, each level all of the one before. `Never` is no device's: an op no level reaches.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[serde(rename_all = "camelCase")]
+pub enum Level {
+    /// Sees tasks, conversations, the board and asks.
+    Watch,
+    /// Answers asks, approvals and questions; speaks to, starts, stops, pauses and archives tasks.
+    Work,
+    /// Changes settings, workspaces, permissions, MCP servers, connections and sign-ins (never reading one).
+    Owner,
+    Never,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub enum Kind {
+    Mac,
+    Phone,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Device {
+    /// Its public key, base64: who it is.
+    pub key: String,
+    pub name: String,
+    pub kind: Kind,
+    pub level: Level,
+    /// When it was added, in seconds since 1970.
+    #[serde(default)]
+    pub added_at: i64,
+}
+
+/// The devices, as the vault holds them; changed only once the vault has kept the change (Integrations).
+pub struct Devices {
+    list: Mutex<Vec<Device>>,
+    /// Told of every change, so live connections take a new level, or close with their device gone.
+    changed: tokio::sync::watch::Sender<()>,
+}
+
+impl Devices {
+    pub fn new(list: Vec<Device>) -> Devices {
+        Devices { list: Mutex::new(list), changed: tokio::sync::watch::channel(()).0 }
+    }
+
+    pub fn list(&self) -> Vec<Device> {
+        self.list.lock().unwrap().clone()
+    }
+
+    /// A device's level, by its key; none for a key that isn't one, or one at `never`.
+    pub fn level(&self, key: &str) -> Option<Level> {
+        self.list.lock().unwrap().iter().find(|d| d.key == key).map(|d| d.level).filter(|l| *l != Level::Never)
+    }
+
+    /// Adds a device, or changes the name, kind and level of the one with its key (when it was added stays), once
+    /// `keep` has kept the list it makes.
+    pub fn save(&self, device: Device, keep: impl FnOnce(&[Device]) -> Result<(), String>) -> Result<Device, String> {
+        Ok(self.save_all(vec![device], keep)?.remove(0))
+    }
+
+    /// The same for several at once: all of them kept, or none.
+    pub fn save_all(&self, devices: Vec<Device>, keep: impl FnOnce(&[Device]) -> Result<(), String>) -> Result<Vec<Device>, String> {
+        let mut list = self.list.lock().unwrap();
+        let mut changed = list.clone();
+        let mut saved = vec![];
+        for mut device in devices {
+            device.key = device.key.trim().to_string();
+            device.name = device.name.trim().to_string();
+            if device.key.is_empty() {
+                return Err("A device needs its key".into());
+            }
+            if device.level == Level::Never {
+                return Err("A device's level is watch, work or owner".into());
+            }
+            match changed.iter_mut().find(|d| d.key == device.key) {
+                Some(kept) => {
+                    device.added_at = kept.added_at;
+                    *kept = device.clone()
+                }
+                None => {
+                    device.added_at = crate::now();
+                    changed.push(device.clone())
+                }
+            }
+            saved.push(device)
+        }
+        keep(&changed)?;
+        *list = changed;
+        self.changed.send_modify(|_| {});
+        Ok(saved)
+    }
+
+    pub fn remove(&self, key: &str, keep: impl FnOnce(&[Device]) -> Result<(), String>) -> Result<(), String> {
+        let mut list = self.list.lock().unwrap();
+        let changed: Vec<Device> = list.iter().filter(|d| d.key != key).cloned().collect();
+        if changed.len() == list.len() {
+            return Err("No such device".into());
+        }
+        keep(&changed)?;
+        *list = changed;
+        self.changed.send_modify(|_| {});
+        Ok(())
+    }
+
+    pub fn subscribe(&self) -> tokio::sync::watch::Receiver<()> {
+        self.changed.subscribe()
+    }
+}
+
+/// Whether a device at `level` may make `op`: one not in LEVELS is refused, so a new op is safe until it's given one.
+pub fn allows(level: Level, op: &str) -> bool {
+    level != Never && LEVELS.iter().find(|(o, _)| *o == op).is_some_and(|(_, needs)| *needs != Never && *needs <= level)
+}
+
+/// What a device is answered without what it may never read: the values of MCP servers' env vars and headers kept in
+/// the file, in a list or save of them and in an agent's proposed server on its ask. A save given none keeps the
+/// value it had (mcp_servers::save), so an owner can still change the rest.
+pub fn scrub_result(op: &str, result: &mut Value) {
+    match op {
+        "mcpServers" => result.as_array_mut().into_iter().flatten().for_each(|server| hide_values(Some(server))),
+        "saveMcpServer" => hide_values(Some(result)),
+        "asks" => result.as_array_mut().into_iter().flatten().for_each(|ask| hide_values(ask.get_mut("mcp"))),
+        _ => {}
+    }
+}
+
+/// The same for what the inbox pushes (server.rs's header): an ask, and the asks.
+pub fn scrub_event(message: &mut Value) {
+    match message["event"].as_str() {
+        Some("ask") => hide_values(message.get_mut("ask").and_then(|a| a.get_mut("mcp"))),
+        Some("asks") => {
+            if let Some(asks) = message.get_mut("asks") {
+                scrub_result("asks", asks)
+            }
+        }
+        _ => {}
+    }
+}
+
+fn hide_values(server: Option<&mut Value>) {
+    let Some(server) = server else { return };
+    for field in ["env", "headers"] {
+        if let Some(values) = server.get_mut(field).and_then(Value::as_array_mut) {
+            values.iter_mut().filter_map(Value::as_object_mut).for_each(|v| {
+                v.insert("value".into(), Value::Null);
+            })
+        }
+    }
+}
+
+use Level::{Never, Owner, Watch, Work};
+
+/// Every op zerod answers, and the level a device needs to make it. A test (devices.rs in the integration tests)
+/// fails when an op is answered but missing here.
+pub const LEVELS: &[(&str, Level)] = &[
+    // Watch: reading tasks, their conversations, the board and the inbox, and what the app shows beside them. None of
+    // these answers a secret: sign-ins are listed without their values, integrations without their tokens.
+    ("hello", Watch),
+    ("selfCheck", Watch),
+    ("list", Watch),
+    ("get", Watch),
+    ("workers", Watch),
+    ("result", Watch),
+    ("wait", Watch),
+    ("usage", Watch),
+    ("board", Watch),
+    ("recent", Watch),
+    ("items", Watch),
+    ("window", Watch),
+    ("outline", Watch),
+    ("anchor", Watch),
+    ("archived", Watch),
+    ("restartStatus", Watch),
+    ("rewindPreview", Watch),
+    ("subscribe", Watch),
+    ("inbox", Watch),
+    ("asks", Watch),
+    ("workspaces", Watch),
+    ("settings", Watch),
+    ("claudeModels", Watch),
+    ("integrations", Watch),
+    ("linearTeams", Watch),
+    ("following", Watch),
+    ("watches", Watch),
+    ("schedules", Watch),
+    ("loops", Watch),
+    ("loop", Watch),
+    ("browsers", Watch),
+    ("browserState", Watch),
+    ("browserSettings", Watch),
+    // Seeing a task's reply on the device is the user seeing it.
+    ("seen", Watch),
+    // Work: answering asks, approvals and questions; speaking to and steering tasks; starting, stopping, pausing,
+    // archiving them; and what the user keeps beside them (notes, Later, loops, follows, wake-ups). A start below owner
+    // takes no permissions of its own, and an ask proposing an MCP server is left to an owner (connection.rs): both are
+    // the owner's to set.
+    ("choose", Work),
+    ("answerAsk", Work),
+    ("reply", Work),
+    ("takeBack", Work),
+    ("withdraw", Work),
+    ("dismiss", Work),
+    ("cancelRun", Work),
+    ("deliver", Work),
+    ("message", Work),
+    ("close", Work),
+    ("switchModel", Work),
+    ("decide", Work),
+    ("answer", Work),
+    ("send", Work),
+    ("queue", Work),
+    ("unqueue", Work),
+    ("notify", Work),
+    ("introduce", Work),
+    ("start", Work),
+    ("spawn", Work),
+    ("adopt", Work),
+    ("migrate", Work),
+    ("detach", Work),
+    ("setParent", Work),
+    ("setCwd", Work),
+    ("archive", Work),
+    ("unarchive", Work),
+    ("saveForLater", Work),
+    ("resumeLater", Work),
+    ("stopLeft", Work),
+    ("release", Work),
+    ("resume", Work),
+    ("openTerminal", Work),
+    ("closeTerminal", Work),
+    ("rewind", Work),
+    ("unrewind", Work),
+    ("branch", Work),
+    ("switch", Work),
+    ("interrupt", Work),
+    ("stop", Work),
+    ("restartAgent", Work),
+    ("pause", Work),
+    ("unpause", Work),
+    ("label", Work),
+    ("setAdvisor", Work),
+    ("placeInWorkspace", Work),
+    ("setStatus", Work),
+    ("attr", Work),
+    ("issue", Work),
+    ("table", Work),
+    ("place", Work),
+    ("expect", Work),
+    ("stopCommand", Work),
+    ("unwatch", Work),
+    ("remind", Work),
+    ("schedule", Work),
+    ("unschedule", Work),
+    ("follow", Work),
+    ("unfollow", Work),
+    ("pad", Work),
+    ("later", Work),
+    ("saveLoop", Work),
+    ("deleteLoop", Work),
+    // Stopping an agent at the Mac's desktop is a safety stop, not driving it.
+    ("desktopStop", Work),
+    // Owner: Zero's setup. Settings, workspaces, task permissions, MCP servers (listed without their values),
+    // connections, sign-ins (added, replaced, removed, the default chosen: never read), Chrome's setup, restarting zerod,
+    // and running a command or reading a file of the device's choosing on the Mac (as MCP servers can).
+    ("configure", Owner),
+    ("setPermissions", Owner),
+    ("mcpServers", Owner),
+    ("saveMcpServer", Owner),
+    ("deleteMcpServer", Owner),
+    ("reloadMcpServer", Owner),
+    ("mcpSignIn", Owner),
+    ("saveWorkspace", Owner),
+    ("deleteWorkspace", Owner),
+    ("reorderWorkspaces", Owner),
+    ("gitAccount", Owner),
+    ("gitCheck", Owner),
+    ("gitTokenStatus", Owner),
+    ("signIns", Owner),
+    ("accountActivity", Owner),
+    ("readUsage", Owner),
+    ("saveSignIn", Owner),
+    ("codexSignIn", Owner),
+    ("claudeSignIn", Owner),
+    ("deleteSignIn", Owner),
+    ("defaultSignIn", Owner),
+    ("connectLinear", Owner),
+    ("disconnectLinear", Owner),
+    ("connectSlack", Owner),
+    ("disconnectSlack", Owner),
+    ("refreshSlack", Owner),
+    ("saveBrowserSettings", Owner),
+    ("browserSetup", Owner),
+    ("checkSafari", Owner),
+    ("openFirefox", Owner),
+    ("firefox", Owner),
+    ("restart", Owner),
+    ("watch", Owner),
+    // A file of the device's choosing on the Mac, its lines told to a task the device reads.
+    ("watchFile", Owner),
+    // Never: devices are this Mac's to manage, and a connection is one device, said once. The rest are agents' and
+    // Zero's own processes: a task's calls that drive the user's Chrome or desktop, or act with the user's Slack and
+    // Linear tokens; an agent's own asks; Zero.app's and Chrome's ends of their links; and the agents' signing key,
+    // read from a file on the Mac.
+    ("asDevice", Never),
+    ("devices", Never),
+    ("saveDevice", Never),
+    ("removeDevice", Never),
+    ("adoptDevices", Never),
+    ("agentAsk", Never),
+    ("create", Never),
+    ("slack", Never),
+    ("linear", Never),
+    ("browserCall", Never),
+    ("desktopCall", Never),
+    ("browserAttach", Never),
+    ("browserAnswer", Never),
+    ("desktopAttach", Never),
+    ("desktopAnswer", Never),
+    ("zeroBrowser", Never),
+    ("gitKey", Never),
+];
