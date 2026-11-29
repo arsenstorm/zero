@@ -444,20 +444,40 @@ public enum NoticeText {
         return linked
     }
 
-    /// Zero's word to an agent about one of its asks, as its folded row reads to the user: what came of it ("Ask
-    /// answered with “…”"), not "The user answered your ask…", which is written for the agent. Nil for anything else.
-    public static func headline(_ text: String) -> String? {
-        if text.hasPrefix("The user answered your ask "), let colon = text.range(of: "\"): ") {
-            let answer =
-                text[colon.upperBound...].split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: false).first.map(String.init)
-                ?? ""
-            return "Ask answered with “\(answer)”"
+    /// Zero's word to an agent about one of its asks, as its folded row reads to the user: which ask and what came of
+    /// it, as Earlier's row says it ("Ship it? · Yes", "Ship it? · declined"), not "The user answered your ask…",
+    /// which is written for the agent. A run in `Ask.runEnd`'s words. `ask` finds the ask by its id, so an approval's
+    /// title asks (`Ask.asked`); without it, the title as written. Nil for anything else.
+    public static func headline(_ text: String, ask: (String) -> Ask? = { _ in nil }) -> String? {
+        if text.hasPrefix("The user ran your command ") {
+            if text.contains("Zero lost track of it") { return "Command lost" }
+            if let failed = text.range(of: "It FAILED with exit ") {
+                let code = text[failed.upperBound...].prefix { $0.isNumber || $0 == "-" }
+                return "Command ran, exited \(code)"
+            }
+            return "Command ran"
         }
-        if text.hasPrefix("The user declined your ask ") { return "Ask declined" }
-        if text.hasPrefix("Your ask "), text.contains(" expired without an answer") { return "Ask expired" }
-        if text.hasPrefix("The user ran your command ") { return "Command ran" }
         if text.hasPrefix("The user rejected your command ") { return "Command declined" }
-        return nil
+        let outcome: String
+        if text.hasPrefix("The user answered your ask "), let colon = text.range(of: "\"): ") {
+            let rest = text[colon.upperBound...]
+            outcome = rest.split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: false).first.map(String.init) ?? ""
+        } else if text.hasPrefix("The user declined your ask ") {
+            outcome = "declined"
+        } else if text.hasPrefix("Your ask "), text.contains(" expired without an answer") {
+            outcome = "expired"
+        } else {
+            return nil
+        }
+        return "\(asked(text, ask: ask)) · \(outcome)"
+    }
+
+    /// The ask's name in Zero's word: its `asked` when it's known, else its title as written ("your ask ID (\"…\")").
+    private static func asked(_ text: String, ask: (String) -> Ask?) -> String {
+        guard let open = text.range(of: " (\""), let close = text.range(of: "\")", range: open.upperBound..<text.endIndex)
+        else { return "Ask" }
+        let id = text[..<open.lowerBound].split(separator: " ").last.map(String.init) ?? ""
+        return ask(id)?.asked ?? String(text[open.upperBound..<close.lowerBound])
     }
 
     /// Zero's word to a task moved under a lead (adopt.rs): the lead's name and session, for "Moved under …" with the

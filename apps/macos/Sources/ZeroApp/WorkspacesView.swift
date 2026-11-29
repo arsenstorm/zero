@@ -175,7 +175,7 @@ struct WorkspaceForm: View {
             }
             field("Colour") { WorkspaceColourPicker(color: $workspace.color) }
             // On, as Settings › Plain answers says; off, never for this workspace's tasks.
-            field("Answers") { WorkspacePlainAnswers(value: $workspace.plainAnswers) }
+            field("Plain answers") { WorkspacePlainAnswers(value: $workspace.plainAnswers) }
             WorkspaceServersPicker(servers: model.mcpServers, on: $servers, workspace: workspace.id, all: model.workspaces.map(\.id)) {
                 dismiss()
                 openServers()

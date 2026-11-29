@@ -96,7 +96,7 @@ The agent wants to run a command on your Mac and see its output. The card reads 
 
 The card keeps its question, **Allow this command?**, in every state. A pill beside it shows the state. While the command runs, the pill reads **Running** and the output scrolls in the box. **Stop**, in red, stops it. **Terminal** follows its output in your terminal app.
 
-Then the pill reads **Ran** or **Declined**. Every option stays under the output: the one you picked has its tick, the others are faded. The output box keeps its height, so the card doesn't move when the command ends. If the command failed, **Exited** and its exit code show in red under the output. If Zero lost track of the command while it ran, the card shows **Lost: check what it did before running it again**.
+Then the pill reads **Ran** or **Declined**. Every option stays under the output: the one you picked has its tick, the others are faded. The output box keeps its height, so the card doesn't move when the command ends. If the command failed, **Exited** and its exit code show in red under the output. If Zero lost track of the command while it ran, the pill reads **Lost**, and the card shows **Lost: check what it did before running it again**.
 
 When several agents ask for the same command in the same folder, they share one card. Its byline reads, for example, "and 2 other agents". One answer goes to all of them.
 
@@ -149,6 +149,8 @@ A permission request folds a long command after eight lines. To read the rest, c
 Some questions ask for a secret, such as a password. The agent asks these only in the task's conversation, never in the inbox, as a form with a **Secret** box and an **Answer** button. The form also shows for a question before it reaches the inbox, with the answers as buttons and a box that reads **Your answer** or **Or say something else**.
 
 In the conversation itself, each ask the agent sent through Zero is a step that reads **Asked**, or **Asked to run** for a command, then what it asked. At its right is what became of it: **Waiting on you**, **Running**, **Ran**, **Ran, exited** and the code, **Lost**, **Declined**, **Expired**, or the answer you picked.
+
+Zero's word to the agent about an ask also shows in the conversation, folded to one line: the ask and what became of it, for example **Run the migration on staging? · Yes** or **Ship it? · expired**. For a command, the line reads **Command ran**, **Command ran, exited** and the code, **Command lost**, or **Command declined**.
 
 ## Find answered asks on the Inbox page
 

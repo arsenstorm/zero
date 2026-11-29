@@ -128,8 +128,10 @@ struct QueueStrip: View {
             // Not the composer's white: the queue is behind the composer, a step back from it.
             .background(Theme.composer)
             // Concentric: the Steer pill's 12 plus its 4 inset is the surface's 16; plus the surface's 2, the tab's 18.
-            .clipShape(UnevenRoundedRectangle(topLeadingRadius: 16, topTrailingRadius: 16, style: .continuous))
-            .padding(.horizontal, 2)
+            // Edged, out to the card's hairline and square, as the tab is: 2 in, a strip of the tab's grey ran down
+            // inside the line, a second edge.
+            .clipShape(UnevenRoundedRectangle(topLeadingRadius: edged ? 0 : 16, topTrailingRadius: edged ? 0 : 16, style: .continuous))
+            .padding(.horizontal, edged ? 1 : 2)
         }
         // Codex's tab: flat grey, no edge, a little in from the card's sides; the card's shadow gives it depth. The
         // card sits 4 down inside its own column (the composer's top padding), so 16 here puts 12 of the tab under it:
@@ -394,7 +396,7 @@ struct ComposerChip: View {
                 Text(label).font(.system(size: roomy ? 14.5 : 13)).lineLimit(1)
                     .foregroundStyle(
                         tint.map(AnyShapeStyle.init)
-                            ?? (prominent || roomy ? AnyShapeStyle(.primary.opacity(roomy ? 0.8 : 1)) : AnyShapeStyle(.secondary)))
+                            ?? (prominent ? AnyShapeStyle(.primary.opacity(roomy ? 0.8 : 1)) : AnyShapeStyle(.secondary)))
                 if pending { NucleoIcon("clock", size: 11).foregroundStyle(.secondary) }
                 // The same chip on New task as on the task page: roomier there, but the same words and chevron.
                 NucleoIcon("chevron-down", size: 10).foregroundStyle(.secondary).rotationEffect(.degrees(open ? 180 : 0))

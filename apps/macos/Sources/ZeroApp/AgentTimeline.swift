@@ -156,17 +156,19 @@ private struct EarlierDetail: View {
     }
 
     /// A run's output as the card's terminal draws it (`TerminalView`): a quiet "$", the command semibold, then the
-    /// output without its last newlines. Anything else: the command alone.
+    /// output without its last newlines, for any run that started (output or not). A run that never started (declined,
+    /// expired) and anything else: the command alone, as the card's command box has it.
     private func transcript(_ command: String) -> Text {
-        guard ask.kind == .run, !ask.output.isEmpty else { return Text(command) }
+        guard ask.kind == .run, ask.state == .running || ask.state == .answered else { return Text(command) }
         let bold = Font.system(size: 12, weight: .semibold, design: .monospaced)
         var prompt = AttributedString("$ ")
         prompt.font = bold
         prompt.foregroundColor = Color(nsColor: .tertiaryLabelColor)
-        var said = AttributedString(command + "\n")
-        said.font = bold
         let tail = ask.output.suffix(2000)
         let printed = String(tail.reversed().drop { $0 == "\n" }.reversed())
+        // No line under the command when nothing was printed.
+        var said = AttributedString(printed.isEmpty ? command : command + "\n")
+        said.font = bold
         return Text(prompt + said + AttributedString(printed))
     }
 
@@ -226,7 +228,7 @@ private struct EarlierRow: View {
                 .font(.system(size: 12)).monospacedDigit().foregroundStyle(.secondary).lineLimit(1).fixedSize()
                 .frame(minWidth: 34, alignment: .leading)
             NucleoIcon(symbol, size: 12).foregroundStyle(.tertiary).frame(width: 14)
-            Text(summary).font(.system(size: 12)).foregroundStyle(open ? .primary : .secondary).lineLimit(1)
+            summaryText.font(.system(size: 12)).foregroundStyle(open ? .primary : .secondary).lineLimit(1)
             Spacer(minLength: 4)
             if let agent = controller.agentFilter, controller.store.canMessage(agent) {
                 Button {
@@ -267,6 +269,15 @@ private struct EarlierRow: View {
         case .running where ask.kind == .run: "running"
         default: ask.runEnd
         }
+    }
+
+    /// The row's line: a run named by its command has it monospaced, as every command in Zero is, its state words
+    /// in the row's font.
+    private var summaryText: Text {
+        guard ask.kind == .run, let command = ask.commandLine else { return Text(summary) }
+        var head = AttributedString(command)
+        head.font = Font.system(size: 12, design: .monospaced)
+        return Text(head + AttributedString(" · " + (stateWord ?? "ran")))
     }
 
     /// A transcript line: who said it, then the first line of what they said.

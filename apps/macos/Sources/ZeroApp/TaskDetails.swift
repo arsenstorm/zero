@@ -413,14 +413,16 @@ struct TaskDetails: View {
                         .lineLimit(1).tip([conversation.provider.title, conversation.model].compactMap { $0 }.joined(separator: " · "))
                     }
                 }
-                property("Acts") {
+                // The composer chip's own words; what they mean, as its selector says it, in the tip.
+                property("Permissions") {
                     if conversation.permissions == .unrestricted {
                         HStack(spacing: 5) {
                             NucleoIcon("bolt-lightning", fill: "glyph", size: 12).foregroundStyle(.orange)
-                            Text("Without asking")
+                            Text("Unrestricted")
                         }
+                        .tip("Anything, without asking")
                     } else {
-                        Text("Asks before what isn't safe")
+                        Text("Auto").tip("\(conversation.provider.title) decides what's safe, and asks you the rest")
                     }
                 }
                 if let signin = workspace.signins.first(where: { $0.id == conversation.signin }) {
@@ -532,7 +534,8 @@ struct TaskDetails: View {
 
     private func property(_ name: String, @ViewBuilder value: () -> some View) -> some View {
         GridRow {
-            Text(name).foregroundStyle(.secondary).frame(width: 58, alignment: .leading)
+            // As wide as its longest label, "Permissions", so every section's values start at one edge.
+            Text(name).foregroundStyle(.secondary).frame(width: 72, alignment: .leading)
             value().frame(maxWidth: .infinity, alignment: .leading)
         }
     }

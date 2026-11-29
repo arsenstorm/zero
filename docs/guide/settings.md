@@ -94,7 +94,7 @@ The iPhone app, coming soon, calls this Mac **Your Mac** and unpairs with **Unpa
 | Terminal app | Settings › Agents › Tasks | The app a task opens in, and where **Terminal** on a running command follows its output: Ghostty, Terminal, iTerm or Warp when installed, each with its icon, or **Other app…**. The task's actions name the app you chose, such as **Open in Ghostty**. By default, Ghostty when it's installed, else Terminal. |
 | Suggest files after @ | Settings › Agents › Tasks | Typing <kbd>@</kbd> in a message box also lists files from the task's project, after your loops. Off by default. |
 | Sending to a paused task | Settings › Agents › Tasks | What sending a message to a paused task does: **Ask**, **Resume and send** or **Queue message**. Default: **Ask**. Ticking **Don't ask again** in the dialog sets it too. |
-| Plain answers | Settings › Agents › Tasks | Agents write their replies in short sentences and plain words, with steps as lists. A workspace can turn it off, under **Answers**. While this is off, every workspace's switch is off and can't be changed. The change takes effect the next time each task starts. On by default. |
+| Plain answers | Settings › Agents › Tasks | Agents write their replies in short sentences and plain words, with steps as lists. A workspace can turn it off, under its own **Plain answers**. While this is off, every workspace's switch is off and can't be changed. The change takes effect the next time each task starts. On by default. |
 | When a command looks stuck | Settings › Agents › Stuck commands | What Zero does about a command that looks stuck: **Tell me**, **Stop it** or **Never check**. A command looks stuck when it runs well past its usual time with no output and no CPU, or waits for input that no one will type. When Zero stops one, it tells the agent why, and the agent carries on. |
 | Thresholds | Settings › Agents › Stuck commands | When a command counts as stuck, in one line, such as **3 min silent, or 3× its usual time.** **Change…** opens a dialog: **Hung after** (no output and no CPU for 1 to 15 minutes), **Past its usual time** (2× to 10× its usual time, and at least 1 to 30 minutes), and **Never stop commands containing**, words separated by commas, such as `migrate, deploy`. Hidden when the setting above is **Never check**. |
 
@@ -139,7 +139,7 @@ Click an account to open it in place: how much it has used of each usage window,
 
 Each row has a workspace's icon and name, and a **⋯** menu with **Edit…** and **Delete…**. **Delete…** asks again in its row: **Delete** deletes it, and its tasks are Zero's again. **Cancel** keeps it. Drag a row up or down to change the order, here and on the window's rail. The **Zero** workspace is always there: it can't be deleted or renamed.
 
-**Add workspace…**, beside the page's title, opens the **New workspace** page, as the **+** on the window's rail does. Editing a workspace has its **Name**, **Icon**, **Colour**, **Answers** and the **MCP servers** its tasks get.
+**Add workspace…**, beside the page's title, opens the **New workspace** page, as the **+** on the window's rail does. Editing a workspace has its **Name**, **Icon**, **Colour**, **Plain answers** and the **MCP servers** its tasks get.
 
 | Setting | Where | What it does |
 |---|---|---|
@@ -172,7 +172,7 @@ See [Workspaces and folders](/docs/workspaces-and-folders).
 
 | Setting | Where | What it does |
 |---|---|---|
-| Workspaces | Settings › Slack › Workspaces | The Slack workspaces Zero is connected to. Their channels and message links open in Slack. **Connect Slack** adds one. Until one is connected, the page opens on **Connect Slack**, and **Connect…** opens its steps. Each workspace's row has a **Disconnect** button that removes it. |
+| Workspaces | Settings › Slack › Workspaces | The Slack workspaces Zero is connected to. Their channels and message links open in Slack. **Connect Slack…** adds one. Until one is connected, the page opens on **Connect Slack**, and **Connect…** opens its steps. Each workspace's row has a **Disconnect** button that removes it. |
 | Let agents post | Settings › Slack › Agents | Agents read Slack through Zero with `zero slack`. When this is on, they can also post, and you approve each post first. Zero's Slack app has the `chat:write` scope only while this is on. After you change it, add or remove `chat:write` in the app's **User Token Scopes** in Slack, reinstall the app and connect Slack again with the new token. A dialog says so as you change it. Only Zero's app can change this setting. Off by default. |
 | Following | Settings › Slack › Following | The threads and channels agents follow. Shown once Slack is connected. |
 

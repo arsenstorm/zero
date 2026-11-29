@@ -393,7 +393,10 @@ struct EmptyState: View {
 struct PageTitle: View {
     static let font = Font.system(size: 26, weight: .semibold)
     let text: String
-    var body: some View { Text(text).font(Self.font).lineLimit(2) }
+    /// Every page's one rule: at most 2 lines, then "…", the whole title in its tip when cut. nil only where the
+    /// title is the page's content (a Later note), shown whole.
+    var lines: Int? = 2
+    var body: some View { Text(text).lineLimit(lines).truncationMode(.tail).cutTip(text).font(Self.font) }
 
     /// The line under a page's title (where it's from, when it was edited): 13 secondary, 6 under the title.
     static let subtitle = Font.system(size: 13)
@@ -1727,13 +1730,17 @@ private struct BrowserRows: View {
             SettingsSection(title: "Dialogs") {
                 Rows {
                     SettingRow(.pageDialogs) {
-                        Switch(
-                            isOn: Binding(
-                                get: { dialogs },
-                                set: { on in
-                                    dialogs = on
-                                    Task { await workspace.replaceDialogs(on) }
-                                }))
+                        // Its state as a pill beside the switch, not words in its title.
+                        HStack(spacing: 8) {
+                            StatePill(text: "Experimental", color: Theme.quiet)
+                            Switch(
+                                isOn: Binding(
+                                    get: { dialogs },
+                                    set: { on in
+                                        dialogs = on
+                                        Task { await workspace.replaceDialogs(on) }
+                                    }))
+                        }
                     }
                 }
             }

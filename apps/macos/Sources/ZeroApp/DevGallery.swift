@@ -113,16 +113,24 @@
                 // The fold's own words (QuietTurns' title: "A note from Zero", "3 updates from …", "… reported back"):
                 // "nothing needed" alone also ends a report's line.
                 let titles = ["from Zero", "updates from", "reported back"]
-                guard let frame = window.contentView?.superview, let fold = titles.lazy.compactMap({ [self] in textAt(frame, $0) }).first
+                guard let frame = window.contentView?.superview,
+                    let line = recognized(frame).first(where: { seen in
+                        titles.contains { seen.topCandidates(1).first?.string.contains($0) == true }
+                    })
                 else {
                     return check("Gallery: the lead's updates unfolded", false, "no fold (\(titles)) on the lead's page", how: "event")
                 }
+                let box = line.boundingBox
+                let fold = CGPoint(x: box.midX * frame.bounds.width, y: (1 - box.midY) * frame.bounds.height)
                 // Opened in place, its turns are lines more under it, in the conversation's column (the lead's page is short:
                 // they show). The whole window's count fell as it opened, round 8: the sidebar's lines change on their own.
+                // From the fold's left edge, not its middle: a long title (round 10: "… and Rewrite the navigation") put its
+                // middle right of the turns' lines, none counted, and the second click folded it again.
+                let left = box.minX * frame.bounds.width - 40
                 let under = { [self] in
                     recognized(frame).filter {
                         let (x, y) = ($0.boundingBox.minX * frame.bounds.width, (1 - $0.boundingBox.midY) * frame.bounds.height)
-                        return y > fold.y + 4 && x > fold.x - 150
+                        return y > fold.y + 4 && x > left
                     }.count
                 }
                 let before = under()
@@ -228,6 +236,8 @@
                     let top = recognized(frame).max { $0.boundingBox.height < $1.boundingBox.height }
                     return (top?.topCandidates(1).first?.string ?? "", (top?.boundingBox.minX ?? 0) * frame.bounds.width)
                 }
+                // The list's rows once they're drawn (round 10: read too soon, the page showed no rows and no Design).
+                for _ in 0..<10 where textsAt(frame, "Design").isEmpty { await pause(0.5) }
                 let (before, left) = title()
                 func rows() -> Int { recognized(frame).filter { $0.boundingBox.maxX * frame.bounds.width < left - 20 }.count }
                 let count = rows()
@@ -237,6 +247,8 @@
                     await pause(0.8)
                 }
                 let after = title().0, now = rows()
+                // What it read, kept beside the results when it fails (not in index.md).
+                if !(before.contains("Standup") && after == before && now != count) { write(frame, "debug-pads-design-check.png") }
                 check(
                     "Gallery: opening the Design folder keeps Standup in the editor",
                     before.contains("Standup") && after == before && now != count,
@@ -297,7 +309,41 @@
                     at: "Agents in the bar"
                 ) { navigation.openSettings(barPage.rawValue) }
             }
+            if let barPage {
+                await shoot(
+                    "settings-\(slug(barPage.rawValue))-bar-on-placement",
+                    "Settings › \(barPage.rawValue), the bar on, from Placement's heading: the section whole", at: "Placement"
+                ) { navigation.openSettings(barPage.rawValue) }
+            }
             app.settings.showBar = barWas
+            // Search settings' results page: a word on several pages.
+            await shoot("settings-search-results", "Settings' search results for “agent”: entries under their pages") {
+                navigation.openSettings("General")
+                await pause(0.8)
+                let editor = await focusSearch(window)
+                editor?.insertText("agent", replacementRange: NSRange(location: 0, length: (editor?.string as NSString?)?.length ?? 0))
+                await pause(0.8)
+                check("Gallery: Settings' search results", editor != nil, editor == nil ? "no search field" : "typed “agent”", how: "event")
+            }
+            await key(53, "\u{1b}")
+            await pause(0.5)
+            // General's health with a warning: a hang Zero Dev's own watchdog would have written (its file in ~/.zero-dev).
+            let hangFile = Paths.dir.appendingPathComponent("app-hang.json")
+            // AppHang as JSONEncoder writes it (a date as seconds since 2001): its memberwise init isn't ZeroCore's to give.
+            try? Data(#"{"at":\#(Date().addingTimeInterval(-600).timeIntervalSinceReferenceDate),"seconds":7}"#.utf8).write(to: hangFile)
+            await HealthMonitor.shared.check()
+            check(
+                "Gallery: a health warning to show", HealthMonitor.shared.trouble,
+                HealthMonitor.shared.trouble ? "trouble: a hang 10 minutes ago" : "no trouble after the hang file", how: "call")
+            await shoot(
+                "settings-general-health-warning", "Settings › General's end with a health warning: the app stopped responding",
+                end: true
+            ) { navigation.openSettings("General") }
+            await shoot("settings-health-dot", "The gear with its trouble dot, on a task page", in: "acme-web") {
+                navigation.place = .task(seeded.rich)
+            }
+            try? FileManager.default.removeItem(at: hangFile)
+            await HealthMonitor.shared.check()
             UserDefaults.standard.set(true, forKey: AgentsAdvanced.key)
             await shoot("settings-agents-advanced", "Settings › Agents with Advanced open") {
                 navigation.openSettings(SettingsView.Page.agents.rawValue)
@@ -576,6 +622,24 @@
             await shoot("later-stress", "Later under stress", stress: "titles long, unbroken, RTL, CJK; 12 items", in: stress.space) {
                 navigation.place = .later
             }
+            if let item = stress.later, let titled = workspace.later.first(where: { $0.id == item })?.task {
+                // Eighteen more, to thirty: the list's last row opened, so the list scrolls to it.
+                for n in 1...18 { _ = await zero(["later", "save", "Follow-up \(n) from the stress task", "--asked"], as: titled) }
+                await pause(1)
+                let last = workspace.later.last { $0.task == titled }
+                await shoot(
+                    "later-stress-last-open", "Later under stress with its list's last item open: its row brought into view",
+                    stress: "30 items", in: stress.space
+                ) {
+                    if let last { navigation.place = .laterItem(last.id) }
+                    await pause(1)
+                    let words = String((last?.note ?? "").prefix(14))
+                    let drawn = window.contentView?.superview.map { textsAt($0, words) } ?? []
+                    check(
+                        "Gallery: Later's open item's row is in the list's view", !words.isEmpty && drawn.contains { $0.x < 300 },
+                        "\"\(words)\" drawn at \(drawn.map { "\(Int($0.x)), \(Int($0.y))" })", how: "render")
+                }
+            }
             if let item = stress.later {
                 await shoot(
                     "later-item-stress", "A Later item under stress", stress: "unbroken title, twelve links, an unbroken URL",
@@ -619,6 +683,14 @@
                 check(
                     "Gallery: the pads' list scrolled to its end", scrolled, scrolled ? "scrolled" : "no list taller than its column",
                     how: "event")
+            }
+            await shoot(
+                "pads-stress-thumb-end", "Scratchpads under stress, the list's thumb dragged to its track's end: the last row whole",
+                stress: "40 pads in 12 folders"
+            ) {
+                navigation.place = .pads
+                await pause(0.8)
+                await thumbDrag(window)
             }
             await shoot(
                 "pads-stress-top", "Scratchpads under stress, the list scrolled back to its top: the folders above the open pad",
@@ -875,25 +947,46 @@
             // A task page with an approval answered in its conversation.
             if let deploy = await adoptFixture(
                 label: "Deploy the dark mode preview", ticket: "ACME-160", project: "acme-web",
-                [.user("Deploy a preview of the dark mode PR."), .say("The preview needs the appearance column first.")]),
+                // The agent's own `zero` calls in its turn: each becomes the conversation's "Asked …" step for the ask it
+                // made (ConversationItem.ask(in:), by the command's words and its time). Made with --async outside a turn,
+                // round 10 showed Zero's notice instead.
+                [
+                    .user("Deploy a preview of the dark mode PR."), .say("The preview needs the appearance column first."),
+                    .run("zero approve \"Run the migration on the preview\" --code \"bin/rails db:migrate\"", ""),
+                    .run("zero run \"ls\" --why \"To see what the preview builds from\"", ""),
+                    .run("zero run \"test -f Gemfile.lock\" --why \"To check the lockfile is there\"", ""),
+                    .say("Migrated and deployed. The lockfile is missing, so the preview runs on the last one built."),
+                ]),
                 let link = try? ZerodLink()
             {
                 try? await link.placeInWorkspace(session: deploy, workspace: "acme-web")
-                let asked = await zero(
-                    ["approve", "Run the migration on the preview", "--code", "bin/rails db:migrate", "--async"], as: deploy)
-                let id = asked.trimmingCharacters(in: .whitespacesAndNewlines)
+                // The approval answered Run; the runs run here (zerod runs them in the task's folder): `ls` ends 0, the test 1.
+                var ids: [String] = []
+                for args in [
+                    ["approve", "Run the migration on the preview", "--code", "bin/rails db:migrate", "--async"],
+                    ["run", "ls", "--why", "To see what the preview builds from", "--async"],
+                    ["run", "test -f Gemfile.lock", "--why", "To check the lockfile is there", "--async"],
+                ] {
+                    ids.append(await zero(args, as: deploy).trimmingCharacters(in: .whitespacesAndNewlines))
+                }
                 await pause(1)
-                var said = "chose"
-                do { try await link.choose(id, option: 0) } catch { said = "\(error)" }
+                var said: [String] = []
+                for id in ids {
+                    do { try await link.choose(id, option: 0); said.append("chose") } catch { said.append("\(error)") }
+                }
                 link.close()
-                // Past the undo window (takeBackSeconds), when the answer is sent.
-                await pause(4)
-                let state = app.store.asks.first { $0.id == id }?.state
+                // Past the undo window (takeBackSeconds), when the answer is sent, and the runs' time to end.
+                await pause(6)
+                let ended = ids.map { id in app.store.asks.first { $0.id == id } }
                 check(
-                    "Gallery: an approval answered on a task", state == .answered, "\(said); ask \(id): \(String(describing: state))",
+                    "Gallery: an approval answered and two runs ended on a task",
+                    ended.allSatisfy { $0?.state == .answered } && ended.dropFirst().map { $0?.exitCode } == [0, 1],
+                    "\(said); \(ended.map { "\($0?.id ?? "?"): \($0?.state.rawValue ?? "none"), exit \($0?.exitCode.map { "\($0)" } ?? "-")" })",
                     how: "call")
                 await shoot(
-                    "task-approval-answered", "A task page with an approval answered in its conversation", in: "acme-web", end: true
+                    "task-approval-answered",
+                    "A task page with its asks in its turn: an approval answered, a run that ran, one that failed",
+                    in: "acme-web", end: true
                 ) { navigation.place = .task(deploy) }
             }
             // Written now: a thousand asks may leave Zero Dev too busy to finish.
@@ -1097,7 +1190,9 @@
             }
             guard let scroll = scrolls.max(by: { $0.frame.width < $1.frame.width }), let page = scroll.documentView else { return }
             let clip = scroll.contentView
-            clip.scroll(to: NSPoint(x: clip.bounds.minX, y: page.isFlipped ? 0 : page.frame.height - clip.bounds.height))
+            // Its top inset shown (round 10: from y 0 the page opened 38 pt scrolled).
+            let inset = scroll.contentInsets.top
+            clip.scroll(to: NSPoint(x: clip.bounds.minX, y: page.isFlipped ? -inset : page.frame.height - clip.bounds.height + inset))
             scroll.reflectScrolledClipView(clip)
         }
 
@@ -1305,6 +1400,22 @@
                         .answered, 0, $0.options[0], .now, false, .failed
                     )
                 },
+                // A long answer while it sends: whether its label wraps one more line than at rest (round 8's question).
+                variant(choice, "choice-sending-long") {
+                    $0.options[0] =
+                        "Keep it for one release, then remove it once the docs, the onboarding tour and the release notes all point at Settings instead"
+                    ($0.state, $0.choice, $0.answer, $0.answeredAt, $0.waits, $0.delivery) = (
+                        .answered, 0, $0.options[0], .now, false, .sending
+                    )
+                },
+                variant(command, "command-failed") {
+                    ($0.state, $0.choice, $0.answer, $0.answeredAt) = (.answered, 0, $0.options.first, .now)
+                    ($0.output, $0.exitCode) = ("✓ lint\n✗ unit: 2 failed\n", 1)
+                },
+                variant(command, "command-lost") {
+                    ($0.state, $0.choice, $0.answer, $0.answeredAt) = (.answered, 0, $0.options.first, .now)
+                    ($0.output, $0.status) = ("\n(Zero lost track of this command: it may or may not have finished.)\n", "lost")
+                },
                 variant(choice, "choice-context") {
                     $0.detail = "The header's toggle predates Settings. Removing it saves a click for nobody: both are one click away."
                     $0.context =
@@ -1491,6 +1602,27 @@
                         ?? "The panel: an agent's Earlier, its \(ask.state.rawValue) ask opened")
             }
             timeline.expandedEarlier = nil
+            // An ask card in the panel, the agent's newest: open, then answered (its card stays as the latest exchange).
+            if var ask = open.first(where: { $0.kind == .choice && $0.command == nil }) {
+                ask.id = "panel-open"
+                ask.agent = agent
+                ask.createdAt = Date().addingTimeInterval(-60)
+                // Its own store each time: a Store's asks are set as zerod sends them, not by hand.
+                func agentPanel(_ asks: [Ask]) -> Panel {
+                    let controller = InboxController(store: Store(asks: asks))
+                    controller.store.zeroTask = app.store.zeroTask
+                    controller.workspace = workspace
+                    controller.agentFilter = agent.name
+                    return Panel { AnyView(AgentTimeline(controller: controller, focus: $0)) }
+                }
+                shots += await captureView(
+                    agentPanel(history + [ask]), "panel-agent-open", "The panel: an agent's timeline with its newest ask open")
+                (ask.state, ask.choice, ask.answer, ask.answeredAt) = (.answered, 0, ask.options.first, Date().addingTimeInterval(-30))
+                shots += await captureView(
+                    agentPanel(history + [ask]), "panel-agent-answered", "The panel: the same ask answered, its card in place")
+            } else {
+                check("Gallery: the panel's ask card", false, "no open choice to show", how: "call")
+            }
             shots += await captureView(
                 Panel { _ in AnyView(QuietCard(controller: InboxController(store: Store()))) }, "panel-empty", "The panel's empty inbox")
             return shots
@@ -1743,6 +1875,53 @@
         }
 
         /// The sidebar's list (the leftmost scroll view wider than 150 pt, as `sidebarLines` reads) scrolled to its end.
+        /// The column list's thin scrollbar, by the hand (pads M1, round 10): pressed without moving, the list stays where it
+        /// is; dragged down past its track's end, the list reaches its end (its inset past its content). Events through the
+        /// window, as a hand's are: a press, drags, a release on the thumb at the list's right edge (ThinScrollbar: 12 pt
+        /// wide, 2 pt in, 10 pt out; the thumb at least 32 pt long, 4 pt from the top).
+        func thumbDrag(_ window: NSWindow) async {
+            let name = "Gallery: the pads list's thumb"
+            guard scrollListToEnd(window, top: true) else { return check(name, false, "no list taller than its column", how: "event") }
+            await pause(0.5)
+            let lists = views(NSScrollView.self, in: window.contentView).filter { scroll in
+                guard !scroll.isHiddenOrHasHiddenAncestor, let page = scroll.documentView else { return false }
+                return scroll.visibleRect.width > 150 && scroll.convert(scroll.bounds, to: nil).minX >= 0
+                    && page.frame.height > scroll.contentView.bounds.height + 1
+            }
+            guard let scroll = lists.min(by: { $0.convert($0.bounds, to: nil).minX < $1.convert($1.bounds, to: nil).minX }),
+                let page = scroll.documentView
+            else { return check(name, false, "no list", how: "event") }
+            let clip = scroll.contentView
+            let frame = scroll.convert(scroll.bounds, to: nil)
+            let end = page.frame.height - clip.bounds.height + scroll.contentInsets.bottom
+            func event(_ type: NSEvent.EventType, _ at: NSPoint) -> NSEvent? {
+                NSEvent.mouseEvent(
+                    with: type, location: at, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                    windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
+            }
+            let start = NSPoint(x: frame.maxX + 2, y: frame.maxY - 16)
+            let before = clip.bounds.minY
+            guard let down = event(.leftMouseDown, start) else { return check(name, false, "no event", how: "event") }
+            window.sendEvent(down)
+            await pause(0.4)
+            let pressed = clip.bounds.minY
+            for step in 1...12 {
+                if let drag = event(.leftMouseDragged, NSPoint(x: start.x, y: start.y - frame.height * CGFloat(step) / 10)) {
+                    window.sendEvent(drag)
+                }
+                await pause(0.05)
+            }
+            if let up = event(.leftMouseUp, NSPoint(x: start.x, y: start.y - frame.height * 1.2)) { window.sendEvent(up) }
+            await pause(0.6)
+            let after = clip.bounds.minY
+            check(
+                "\(name): a press moves nothing", abs(pressed - before) < 1, "y \(Int(before)) before the press, \(Int(pressed)) pressed",
+                how: "event")
+            check(
+                "\(name): dragged to the end, the list's end shows", abs(after - end) < 1,
+                "y \(Int(after)) after the drag; the list's end at \(Int(end))", how: "event")
+        }
+
         func scrollListToEnd(_ window: NSWindow, top: Bool = false) -> Bool {
             let lists = views(NSScrollView.self, in: window.contentView).filter { scroll in
                 guard !scroll.isHiddenOrHasHiddenAncestor, let page = scroll.documentView else { return false }
@@ -1753,8 +1932,13 @@
                 let page = scroll.documentView
             else { return false }
             let clip = scroll.contentView
-            let end = page.isFlipped ? page.frame.height - clip.bounds.height : 0
-            clip.scroll(to: NSPoint(x: clip.bounds.minX, y: top ? page.frame.height - clip.bounds.height - end : end))
+            // To where the hand scrolls it: past the content's top and end by the list's insets (12 pt each, round 9).
+            let insets = scroll.contentInsets
+            let y =
+                page.isFlipped
+                ? (top ? -insets.top : page.frame.height - clip.bounds.height + insets.bottom)
+                : (top ? page.frame.height - clip.bounds.height + insets.top : -insets.bottom)
+            clip.scroll(to: NSPoint(x: clip.bounds.minX, y: y))
             scroll.reflectScrolledClipView(clip)
             return true
         }

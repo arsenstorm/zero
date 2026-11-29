@@ -156,6 +156,9 @@ struct WorkBlock: View {
     /// The first thing under the heading, note or step, this far further down: a step's line has room above its words
     /// and a note's text has none, so a first note sat too close.
     static let first: CGFloat = 4
+    /// Between its opened steps; a fold of quiet turns spaces its rows so too, and the conversation's gap after it shows
+    /// where it ends.
+    static let stepSpacing: CGFloat = 12
 
     var body: some View {
         VStack(alignment: .leading, spacing: Self.spacing) {
@@ -207,7 +210,7 @@ struct WorkBlock: View {
             let steps = live && streamingWords != nil ? Array(items.dropLast()) : items
             let lead = lead(steps: steps)
             if open, !steps.isEmpty {
-                VStack(alignment: .leading, spacing: 12) {
+                VStack(alignment: .leading, spacing: Self.stepSpacing) {
                     // Each step knows when the next began (a thought's length); the last, when the turn ended.
                     ForEach(Array(steps.enumerated()), id: \.element.id) { index, item in
                         StepOrAsk(item: item, cwd: cwd, until: index + 1 < items.count ? items[index + 1].date : (live ? nil : end))
@@ -427,6 +430,9 @@ struct QuietTurns<Content: View>: View {
         return words
     }
 
+    /// `from` without its names, when they don't fit: cut, a name lost its end ("and ot…").
+    private var count: String { turns == 1 ? "An update" : "\(turns) updates" }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             // A turn's heading, as WorkBlock's: what happened, and a chevron to open it.
@@ -438,7 +444,10 @@ struct QuietTurns<Content: View>: View {
                     // Tasks' reports: theirs, in the pixel family. Zero's alone have no icon.
                     if senders.contains(where: { $0 != "zero" }) { PixelIcon("px-robot-smile").padding(.trailing, 2) }
                     HStack(spacing: 0) {
-                        Text(from).lineLimit(1).truncationMode(.tail)
+                        ViewThatFits(in: .horizontal) {
+                            Text(from).lineLimit(1).fixedSize()
+                            Text(count).lineLimit(1).truncationMode(.tail)
+                        }
                         Text(" · nothing needed").fixedSize()
                     }
                     NucleoIcon("chevron-down", size: 10).rotationEffect(.degrees(open ? 0 : -90))
@@ -452,7 +461,7 @@ struct QuietTurns<Content: View>: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             // Opened, its turns sit under the heading as a "Worked for" block's steps do, apart from the next row.
             if open {
-                VStack(alignment: .leading, spacing: ConversationView.gap) { content() }
+                VStack(alignment: .leading, spacing: WorkBlock.stepSpacing) { content() }
                     .padding(.top, WorkBlock.spacing + WorkBlock.first)
             }
         }
@@ -465,6 +474,7 @@ struct GivenMessage: View {
     let cwd: String
     @State private var open = false
     @Environment(\.taskLink) private var link
+    @Environment(\.askInbox) private var inbox
 
     /// Another task's message, not a worker's report (which says whose it is): the task's name, opening it.
     private var sender: String? {
@@ -566,7 +576,7 @@ struct GivenMessage: View {
     /// Its first line, as words: the heading of the folded row. Without a closing colon: folded, it read as if the
     /// line after it were what it introduces.
     private var first: String {
-        if from == "zero", let headline = NoticeText.headline(text) { return headline }
+        if from == "zero", let headline = NoticeText.headline(text, ask: { inbox?.store.ask($0) }) { return headline }
         let line = worker?.says ?? text.split(whereSeparator: \.isNewline).first.map(String.init) ?? text
         let words = line.replacingOccurrences(of: "**", with: "").replacingOccurrences(of: "`", with: "")
         return words.hasSuffix(":") ? String(words.dropLast()) : words
@@ -998,14 +1008,21 @@ struct ThinScrollbar: View {
         let across = axis == .vertical
         GeometryReader { space in
             if let geometry = tracker.geometry {
-                // What's on screen against the whole conversation; past either end (insets, a bounce) counts as the end.
-                let total = across ? geometry.contentSize.height : geometry.contentSize.width
-                let visible = min(across ? geometry.visibleRect.height : geometry.visibleRect.width, total)
+                // What's on screen against the whole of it, insets and all, in ScrollPosition's points (from the content's
+                // top, where the offset has the top inset in it): given the offset, a press jumped the list by its inset,
+                // and the end was out of reach by both. Past either end (a bounce) counts as the end.
+                let insets = geometry.contentInsets
+                let before = across ? insets.top : insets.leading
+                let after = across ? insets.bottom : insets.trailing
+                let content = across ? geometry.contentSize.height : geometry.contentSize.width
+                let total = content + before + after
+                let visible = min(across ? geometry.containerSize.height : geometry.containerSize.width, total)
                 if total > visible + 1 {
                     let track = (across ? space.size.height : space.size.width) - 8
                     let length = max(32, track * visible / total)
                     let room = total - visible
-                    let offset = min(max(across ? geometry.visibleRect.minY : geometry.visibleRect.minX, 0), room)
+                    let scrolled = across ? geometry.contentOffset.y : geometry.contentOffset.x
+                    let offset = min(max(scrolled + before, 0), room)
                     let along = 4 + (track - length) * offset / room
                     let thick: CGFloat = hovered || dragFrom != nil ? 6 : 4
                     Capsule().fill(Theme.thumb)
@@ -1086,9 +1103,11 @@ struct ThinScrollbars: ViewModifier {
             }
     }
 
+    /// As a point `scrollTo(y:)` takes back: the offset with its top inset (a list's margin), or each return came
+    /// back that much higher.
     private func keep() {
-        guard axis == .vertical, let remember, let y = tracker.geometry?.contentOffset.y else { return }
-        ScrollMemory.offsets[remember] = max(0, y)
+        guard axis == .vertical, let remember, let g = tracker.geometry else { return }
+        ScrollMemory.offsets[remember] = max(0, g.contentOffset.y + g.contentInsets.top)
     }
 }
 

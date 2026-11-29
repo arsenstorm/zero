@@ -387,9 +387,9 @@ public struct BoardRow: Decodable, Equatable, Sendable, Identifiable {
         }
         switch ownState {
         case .needsYou:
-            if let ask = asks.first(where: { !workers.contains($0.id) }) { return "Ask: \(ask.asked)" }
+            if let ask = asks.first(where: { !workers.contains($0.id) }) { return "Ask: \(ask.listTitle)" }
             if let row = rows("you", "on you") { return row }
-            if let ask = asks.first { return "A worker's ask: \(ask.asked)" }
+            if let ask = asks.first { return "A worker's ask: \(ask.listTitle)" }
         case .handed:
             if let row = rows("over", "over to you") ?? needs { return row }
         // What failed or looks stuck, and what Zero does next.
@@ -493,8 +493,16 @@ public struct BoardRow: Decodable, Equatable, Sendable, Identifiable {
         public var title: String
         /// Nil from an older zerod.
         public var kind: AskKind?
+        /// A run's first command line; nil for any other kind, and from an older zerod.
+        public var command: String?
         /// Its title as its card asks it: an approval's with its "?".
         public var asked: String { kind == .approve || kind == .permission ? Ask.asking(title) : title }
+        public var isRun: Bool { kind == .run }
+        /// What a list calls it, as `Ask.listTitle`: a run under the default title by its command.
+        public var listTitle: String {
+            guard isRun, title == "Run a command", let command else { return asked }
+            return command
+        }
     }
 
     public struct Member: Decodable, Equatable, Sendable {

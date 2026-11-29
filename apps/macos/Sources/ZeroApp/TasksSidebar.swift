@@ -17,10 +17,6 @@ struct TasksSidebar: View {
     @State private var tops = Tops()
     final class Tops {
         var y: [String: CGFloat] = [:];
-        /// The list's own top in the same space, and where it's scrolled: a row's place in the list, for the reveal.
-        /// Kept here, not in state: read only by the reveal, a scroll mustn't redraw the sidebar.
-        var list: CGFloat = 0
-        var scroll: ScrollGeometry?
         subscript(_ id: String) -> CGFloat? {
             get { y[id] }
             set { y[id] = newValue }
@@ -52,6 +48,8 @@ struct TasksSidebar: View {
     @State private var revealUntil = Date.distantPast
     /// Where the list is scrolled: ThinScrollbars' binding and the reveal's.
     @State private var position = ScrollPosition()
+    /// The rows' places in the list and its scroll, for the reveal (`ColumnRows`, as the pads' list).
+    @State private var places = ColumnRows()
 
     /// The lead being dragged, as the control bar's dots are: how far the pointer has moved it.
     @State private var drag: (lead: String, y: CGFloat)?
@@ -140,13 +138,8 @@ struct TasksSidebar: View {
             // the other workspace's in (the list's .animation took a switch for tasks coming and going: 250 ms).
             ScrollView {
                 taskList(all: all, workersOf: workersOf, earlier: earlier).id(workspace.current)
-                    .onGeometryChange(for: CGFloat.self) {
-                        $0.frame(in: .named("tasks")).minY
-                    } action: { [tops] in
-                        tops.list = $0
-                    }
             }
-            .onScrollGeometryChange(for: ScrollGeometry.self, of: { $0 }) { [tops] _, now in tops.scroll = now }
+            .onScrollGeometryChange(for: ScrollGeometry.self, of: { $0 }) { [places] _, now in places.scroll = now }
             // The task open, however it was opened (a link, a card, a report): its row scrolled into view. Again
             // once the window has gone to its workspace (just after, WorkspaceView), whose list holds the row.
             .onChange(of: [place.key, navigation.worker ?? "", workspace.current], initial: true) {
@@ -285,6 +278,7 @@ struct TasksSidebar: View {
             )
             // Its own id, for the reveal: a row inside its lead's group isn't found by the group's.
             .id(row.session)
+            .columnRow(row.session, in: places)
             .zeroContextMenu("task-\(row.session)") { TaskMenu.items(row.session, in: workspace, navigation: navigation) }
             .onGeometryChange(for: CGFloat.self) {
                 $0.frame(in: .named("tasks")).minY
@@ -328,6 +322,7 @@ struct TasksSidebar: View {
             }
         )
         .id(worker.id)
+        .columnRow(worker.id, in: places)
         .zeroContextMenu("worker-\(worker.id)") { TaskMenu.items(worker.id, in: workspace, navigation: navigation) }
         .onGeometryChange(for: CGFloat.self) {
             $0.frame(in: .named("tasks")).minY
@@ -349,36 +344,15 @@ struct TasksSidebar: View {
         .hidden()
     }
 
-    /// The open task's row scrolled to, no further than needed (a worker's lead shows its workers meanwhile, `leads`).
-    /// Through the scroll view's one position (ThinScrollbars binds it): a ScrollViewReader's scroll beside that
-    /// binding moved nothing (round 4's log: the row drawn below the fold, unmoved after both). Not animated, as
-    /// the pads' list reveals.
+    /// The open task's row scrolled to, no further than needed (a worker's lead shows its workers meanwhile, `leads`),
+    /// clear of the list's soft edges and its footer. Not animated, as the pads' list reveals.
     private func reveal() {
         guard let row = openRow else { return }
-        // No anchor: only as far as brings it into view, nothing when it's there. Again once a lead's workers have
-        // unfolded (their rows' place known only then).
-        DispatchQueue.main.async { position.scrollTo(id: row) }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-            position.scrollTo(id: row)
-            DispatchQueue.main.async { clearOfFades(row) }
-        }
+        places.reveal(row, position: $position, top: Self.fadeTop, bottom: Self.fadeBottom)
     }
 
     private static let fadeTop: CGFloat = 20
     private static let fadeBottom: CGFloat = 28
-
-    /// The open row brought out from under the list's soft edges (or the footer), once scrolled to: brought only to an
-    /// edge, it sat dimmed, as a row that runs on below does. One clear of them already stays where it is.
-    private func clearOfFades(_ row: String) {
-        guard let g = tops.scroll, let top = tops[row].map({ $0 - tops.list }) else { return }
-        let height = TaskRow.height
-        let high = g.visibleRect.minY + max(g.contentInsets.top, Self.fadeTop)
-        let low = g.visibleRect.maxY - max(g.contentInsets.bottom, Self.fadeBottom)
-        let by: CGFloat = top + height > low ? top + height - low : top < high ? top - high : 0
-        guard abs(by) > 0.5 else { return }
-        // ScrollPosition's point is from the content's top; the offset has the top inset in it.
-        position.scrollTo(y: max(0, g.contentOffset.y + g.contentInsets.top + by))
-    }
 
     /// The row that holds the task open: its own, or for a worker's worker (no row of its own) the direct worker it's
     /// under; its lead's when it isn't under it.

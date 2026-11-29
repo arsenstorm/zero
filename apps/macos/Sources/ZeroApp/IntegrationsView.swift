@@ -145,7 +145,7 @@ struct IntegrationPage: View {
             switch integration {
             case .slack:
                 SettingsSection(
-                    title: "Workspaces", accessory: AnyView(GhostButton(title: "Connect Slack", icon: "plus") { connectingSlack = true })
+                    title: "Workspaces", accessory: AnyView(GhostButton(title: "Connect Slack…", icon: "plus") { connectingSlack = true })
                 ) {
                     Rows {
                         ForEach(workspace.integrations?.slack ?? [], id: \.team.id) { connected in

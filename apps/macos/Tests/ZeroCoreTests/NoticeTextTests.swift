@@ -12,14 +12,31 @@ import Testing
 
 /// Zero's word to an agent about its ask, folded in the chat: said for the user, what came of it, not "The user…".
 @Test func anAsksOutcomeReadsAsWhatCameOfIt() {
+    // Which ask, then what came of it, as Earlier's row says it.
     #expect(
         NoticeText.headline("The user answered your ask k3x9qa (\"Ship it?\"): Something else: not yet\nmore")
-            == "Ask answered with “Something else: not yet”")
-    #expect(NoticeText.headline("The user declined your ask k3x9qa (\"Ship it?\"): later") == "Ask declined")
+            == "Ship it? · Something else: not yet")
+    #expect(NoticeText.headline("The user declined your ask k3x9qa (\"Ship it?\"): later") == "Ship it? · declined")
+    #expect(NoticeText.headline("The user declined your ask k3x9qa (\"Ship it?\").") == "Ship it? · declined")
     #expect(
         NoticeText.headline("Your ask k3x9qa (\"Ship it?\") expired without an answer from the user. Decide without it or ask again.")
-            == "Ask expired")
-    #expect(NoticeText.headline("The user ran your command k3x9qa (`ls`). It succeeded (exit 0).") == "Command ran")
+            == "Ship it? · expired")
+    // An approval's title asks, as its card does, once its ask is known.
+    var approval = Ask(kind: .approve, title: "Run the migration", agent: AgentIdentity(name: "a", host: "mac"))
+    approval.id = "k3x9qa"
+    #expect(
+        NoticeText.headline("The user answered your ask k3x9qa (\"Run the migration\"): Yes", ask: { $0 == "k3x9qa" ? approval : nil })
+            == "Run the migration? · Yes")
+    #expect(NoticeText.headline("The user answered your ask k3x9qa (\"Run the migration\"): Yes") == "Run the migration · Yes")
+    // A run in the words Earlier gives it (`Ask.runEnd`): a lost or failed run never reads as plainly ran.
+    #expect(NoticeText.headline("The user ran your command k3x9qa (`ls`). It succeeded (exit 0). It printed nothing.") == "Command ran")
+    #expect(
+        NoticeText.headline("The user ran your command k3x9qa (`ls`). It FAILED with exit 2. Last of its output:\n```\nno\n```")
+            == "Command ran, exited 2")
+    #expect(
+        NoticeText.headline(
+            "The user ran your command k3x9qa (`ls`), but Zero lost track of it while it ran: it may or may not have finished. Check what it did before running it again."
+        ) == "Command lost")
     #expect(NoticeText.headline("The user rejected your command k3x9qa (`rm -rf x`): no") == "Command declined")
     #expect(NoticeText.headline("1 new event on what you follow:") == nil)
 }

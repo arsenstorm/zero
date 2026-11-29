@@ -194,9 +194,9 @@ enum Setting: String, CaseIterable {
             )
         case .pageDialogs:
             (
-                .chrome, "Dialogs", "Replace pages' dialogs in agents' tabs (experimental)",
+                .chrome, "Dialogs", "Replace pages' dialogs in agents' tabs",
                 "Alerts and prompts answer at once; the agent is told.",
-                ["popup"]
+                ["popup", "experimental"]
             )
         case .accessibility:
             (

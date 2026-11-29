@@ -87,8 +87,11 @@ struct AgentAskCard: View {
                 .foregroundStyle(.secondary).frame(width: 14, height: 16)
             Text(ask.kind == .run ? "Asked to run" : "Asked").fontWeight(.medium)
             // Its whole title on hover, by the words cut short (on the full-width row, it showed at the row's middle).
-            Text(ask.kind == .run ? (ask.command ?? ask.title) : ask.asked).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail)
-                .tip(ask.asked)
+            // A command monospaced, as every command in Zero is.
+            Text(ask.kind == .run ? (ask.command ?? ask.title) : ask.asked)
+                .font(ask.kind == .run && ask.command != nil ? .system(size: 12, design: .monospaced) : .system(size: 12))
+                .foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail)
+                .tip(ask.kind == .run ? (ask.command ?? ask.title) : ask.asked)
             Spacer(minLength: 8)
             Text(answered).foregroundStyle(.secondary).lineLimit(1)
         }

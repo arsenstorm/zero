@@ -213,7 +213,9 @@ struct CardView: View {
             // card is declined or expires.
             ZStack(alignment: .trailing) {
                 ForEach(pillWords, id: \.self) { StatePill(text: $0, color: Theme.quiet).fixedSize().hidden() }
-                if let statePill { StatePill(text: statePill, color: Theme.quiet).fixedSize() }
+                if let statePill {
+                    StatePill(text: statePill, color: ask.lost ? Theme.trouble : Theme.quiet).fixedSize()
+                }
             }
             // A run's: an approved MCP server is also running for a moment, while Zero gives it out.
             if ask.state == .running && ask.kind == .run {
@@ -237,14 +239,15 @@ struct CardView: View {
     }
 
     /// Every word `statePill` can say for this kind.
-    private var pillWords: [String] { ask.kind == .run ? ["Running", "Ran", "Declined", "Expired"] : ["Declined", "Expired"] }
+    private var pillWords: [String] { ask.kind == .run ? ["Running", "Ran", "Lost", "Declined", "Expired"] : ["Declined", "Expired"] }
 
     /// A card's state, as one pill by its question (which stays the headline), for every kind: a run's Running and Ran,
-    /// anyone's Declined and Expired. A lost run says so under it instead; an answer shows in its ticked row.
+    /// anyone's Declined and Expired. A lost run's Lost, in trouble's colour, as Earlier has it, its line under it
+    /// saying what to do; an answer shows in its ticked row.
     private var statePill: String? {
         switch ask.state {
         case .running where ask.kind == .run: return "Running"
-        case .answered where ask.kind == .run && !ask.lost: return "Ran"
+        case .answered where ask.kind == .run: return ask.lost ? "Lost" : "Ran"
         case .declined: return "Declined"
         case .expired: return "Expired"
         default: return nil

@@ -206,8 +206,8 @@ private struct LaterDetail: View {
                 VStack(alignment: .leading, spacing: 18) {
                     HStack(alignment: .top, spacing: 12) {
                         VStack(alignment: .leading, spacing: PageTitle.gap) {
-                            // The page title's font, its lines unlimited: a note can be long.
-                            Text(item.note).font(PageTitle.font).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                            // The note is the page's content, not only its title: shown whole.
+                            PageTitle(text: item.note, lines: nil).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                             HStack(spacing: 4) {
                                 // A saved task's title is already its name: Resume task is the way back to it.
                                 if item.resume == nil, let task = item.task, let from = item.from {

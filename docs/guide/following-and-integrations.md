@@ -98,7 +98,7 @@ The page then shows **Connected as** and your GitHub login. To disconnect, sign 
 3. Copy the **User OAuth Token** that Slack shows.
 4. Paste the token in the `xoxp-…` box in Zero and click **Connect**.
 
-To connect more than one Slack workspace, click **Connect Slack** beside **Workspaces** and do the same steps for each one.
+To connect more than one Slack workspace, click **Connect Slack…** beside **Workspaces** and do the same steps for each one.
 
 Zero's Slack app gets the `chat:write` scope only while **Let agents post** is on. A token without `chat:write` can't post, even if someone else gets it. After you turn **Let agents post** on or off, add or remove `chat:write` under **User Token Scopes** on the app's **OAuth & Permissions** page in Slack. Then reinstall the app and paste the new token. A Slack connection made before agents could follow or search Slack also needs new scopes: add the scopes from the app's manifest in the same way.
 
@@ -126,4 +126,4 @@ When an agent's message names a pull request, a commit, an issue or a Slack chan
 | Link pull requests and commits | Settings › GitHub › Links | `repo#123`, `#123` and commit hashes open on GitHub. On by default. |
 | Link issues | Settings › Linear › Links | Issue keys such as `ABC-123` open the issue. On by default. |
 | Open issues in the Linear app | Settings › Linear › Links | Opens issues in Linear's app, not in the browser. On by default. Greyed out when Linear's app isn't installed. |
-| Slack | Settings › Slack › Workspaces | The Slack workspaces that Zero is connected to. Their #channels and message links open in Slack. **Connect Slack** adds a workspace. **Disconnect** removes it. |
+| Slack | Settings › Slack › Workspaces | The Slack workspaces that Zero is connected to. Their #channels and message links open in Slack. **Connect Slack…** adds a workspace. **Disconnect** removes it. |

@@ -51,3 +51,13 @@ import Testing
     #expect(try decode(#"{"id":"1","title":"Which one","kind":"question"}"#).asked == "Which one")
     #expect(try decode(#"{"id":"1","title":"Merge it"}"#).asked == "Merge it", "an older zerod sends no kind")
 }
+
+@Test func aWaitingRunOnTheBoardIsNamedAsTheInboxNamesIt() throws {
+    let decode = { (json: String) in try JSONDecoder().decode(BoardRow.Waiting.self, from: Data(json.utf8)) }
+    let run = try decode(#"{"id":"1","title":"Run a command","kind":"run","command":"gh pr checks 151"}"#)
+    #expect(run.listTitle == "gh pr checks 151")
+    #expect(run.isRun)
+    #expect(try decode(#"{"id":"1","title":"Deploy","kind":"run","command":"make deploy"}"#).listTitle == "Deploy", "its own title")
+    #expect(try decode(#"{"id":"1","title":"Merge it","kind":"approve"}"#).listTitle == "Merge it?")
+    #expect(try decode(#"{"id":"1","title":"Run a command"}"#).listTitle == "Run a command", "an older zerod")
+}

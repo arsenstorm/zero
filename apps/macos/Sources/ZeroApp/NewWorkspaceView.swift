@@ -57,7 +57,7 @@ struct NewWorkspacePage: View {
             DialogPart(title: "Colour") {
                 WorkspaceColourPicker(color: $draft.color)
             }
-            DialogPart(title: "Answers") {
+            DialogPart(title: "Plain answers") {
                 WorkspacePlainAnswers(value: $draft.plainAnswers)
             }
             WorkspaceServersPicker(

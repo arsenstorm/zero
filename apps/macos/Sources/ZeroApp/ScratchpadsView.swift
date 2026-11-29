@@ -460,7 +460,14 @@ private struct PadEditor: View {
     /// The title cut short to fit; a click makes it a field to rename the pad in.
     @ViewBuilder private var titleField: some View {
         if editingTitle {
-            PromptField(prompt: "Untitled", text: $title, font: PageTitle.font)
+            // At most the title's 2 lines, so a click doesn't change its height. A title is one line of words: a
+            // newline typed or pasted becomes a space.
+            let oneLine = Binding {
+                title
+            } set: {
+                title = $0.replacingOccurrences(of: "\n", with: " ")
+            }
+            PromptField(prompt: "Untitled", text: oneLine, font: PageTitle.font, axis: .vertical).lineLimit(1...2)
                 .focused($titleFocused)
                 .onAppear { titleFocused = true }
                 .onSubmit { titleFocused = false }
@@ -468,9 +475,8 @@ private struct PadEditor: View {
                     if !now { editingTitle = false; rename() }
                 }
         } else {
-            Text(title.isEmpty ? "Untitled" : title)
+            PageTitle(text: title.isEmpty ? "Untitled" : title)
                 .foregroundStyle(title.isEmpty ? .tertiary : .primary)
-                .lineLimit(1).truncationMode(.tail).cutTip(title).font(PageTitle.font)
                 .contentShape(Rectangle())
                 .onTapGesture { editingTitle = true }
                 .pointerStyle(.horizontalText)
@@ -912,8 +918,8 @@ struct CutText: View {
 }
 
 extension View {
-    /// A tip on one line of `text`: the whole of it, or `whole`, only when the line is cut or `whole` says more. Its font
-    /// set after this, so the measure and the line are set alike.
+    /// A tip on `text` set in a line or a few: the whole of it, or `whole`, only when it's cut or `whole` says more. Its
+    /// font set after this, so the measure and the text are set alike.
     func cutTip(_ text: String, whole: String? = nil) -> some View { modifier(CutTip(text: text, whole: whole ?? text)) }
 }
 
@@ -921,24 +927,27 @@ private struct CutTip: ViewModifier {
     let text: String
     let whole: String
     @State private var full: CGFloat = 0
-    @State private var shown: CGFloat = 0
+    @State private var shown = CGSize.zero
 
+    /// The text laid out whole at the shown width (1 pt over, so a line that just fits doesn't wrap), against the shown
+    /// height: cut when it needs more lines than the shown ones, whatever their limit (a page title has two).
     func body(content: Content) -> some View {
         content
-            .onGeometryChange(for: CGFloat.self) {
-                $0.size.width
+            .onGeometryChange(for: CGSize.self) {
+                $0.size
             } action: {
                 shown = $0
             }
-            .background(alignment: .leading) {
-                Text(text).lineLimit(1).fixedSize().hidden()
+            .background(alignment: .topLeading) {
+                Text(text).fixedSize(horizontal: false, vertical: true).frame(width: shown.width + 1, alignment: .topLeading)
+                    .hidden()
                     .onGeometryChange(for: CGFloat.self) {
-                        $0.size.width
+                        $0.size.height
                     } action: {
                         full = $0
                     }
             }
-            .tip(full > shown + 0.5 || whole != text ? whole : "")
+            .tip(full > shown.height + 0.5 || whole != text ? whole : "")
     }
 }
 
@@ -948,11 +957,34 @@ struct GroupLabel: View {
     var body: some View { Text(text).font(.system(size: 12, weight: .semibold)) }
 }
 
-/// Where a column list's rows sit (Scratchpads', Loops'), and where it's scrolled: read only by its reveal, so a scroll
-/// doesn't redraw the list (the tasks sidebar's `Tops`).
+/// Where a column list's rows sit (Scratchpads', Loops', Later's, the tasks sidebar's), and where it's scrolled: read
+/// only by its reveal, so a scroll doesn't redraw the list.
 final class ColumnRows {
     var frames: [String: CGRect] = [:]
     var scroll: ScrollGeometry?
+
+    /// `id`'s row scrolled to through the list's one position (ThinScrollbars binds it; a ScrollViewReader's scroll
+    /// beside it moved nothing). No anchor: only as far as brings it into view, nothing when it's there. Again once
+    /// what opens around it (folders, a lead's workers) has its place, then out from under the fades at the ends.
+    func reveal(_ id: String, position: Binding<ScrollPosition>, top: CGFloat, bottom: CGFloat) {
+        DispatchQueue.main.async { position.wrappedValue.scrollTo(id: id) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+            position.wrappedValue.scrollTo(id: id)
+            DispatchQueue.main.async { self.clearOfFades(id, position: position, top: top, bottom: bottom) }
+        }
+    }
+
+    /// Brought only to an edge, the row sat under a fade (or the list's inset, a footer over it), dimmed as a row that
+    /// runs on past it. One clear of them already stays where it is.
+    private func clearOfFades(_ id: String, position: Binding<ScrollPosition>, top: CGFloat, bottom: CGFloat) {
+        guard let g = scroll, let row = frames[id] else { return }
+        let high = max(g.contentInsets.top, top)
+        let low = g.containerSize.height - max(g.contentInsets.bottom, bottom)
+        let by: CGFloat = row.maxY > low ? row.maxY - low : row.minY < high ? row.minY - high : 0
+        guard abs(by) > 0.5 else { return }
+        // ScrollPosition's point is from the content's top; the offset has the top inset in it.
+        position.wrappedValue.scrollTo(y: max(0, g.contentOffset.y + g.contentInsets.top + by))
+    }
 }
 
 extension View {
@@ -986,25 +1018,8 @@ private struct ColumnList: ViewModifier {
             .softEdges(top: Self.fade, bottom: Self.fade)
     }
 
-    /// No anchor: only as far as brings it into view, nothing when it's there. Again once its folders have opened
-    /// (its place known only then), then out from under the fades.
     private func reveal() {
         guard let open else { return }
-        DispatchQueue.main.async { position.scrollTo(id: open) }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-            position.scrollTo(id: open)
-            DispatchQueue.main.async { clearOfFades(open) }
-        }
-    }
-
-    /// Brought only to an edge, the row sat under a fade, dimmed as a row that runs on past it.
-    private func clearOfFades(_ id: String) {
-        guard let g = rows.scroll, let row = rows.frames[id] else { return }
-        let high = Self.fade
-        let low = g.containerSize.height - Self.fade
-        let by: CGFloat = row.maxY > low ? row.maxY - low : row.minY < high ? row.minY - high : 0
-        guard abs(by) > 0.5 else { return }
-        // ScrollPosition's point is from the content's top; the offset has the top inset in it.
-        position.scrollTo(y: max(0, g.contentOffset.y + g.contentInsets.top + by))
+        rows.reveal(open, position: $position, top: Self.fade, bottom: Self.fade)
     }
 }
