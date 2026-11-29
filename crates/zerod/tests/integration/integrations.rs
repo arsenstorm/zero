@@ -309,6 +309,8 @@ async fn agents_read_slack_through_zeros_connection_and_post_only_with_the_users
     let id = asked(&call(&socket, post.clone()).await.unwrap_err());
     let ask = inbox.ask(&id).unwrap();
     assert_eq!(ask.kind, zerod::ask::AskKind::Approve);
+    // One refusal and one free-text option on every approval, worded alike.
+    assert_eq!(ask.options, ["Yes", "Reject", "Something else…"]);
     assert!(ask.command.as_deref().unwrap().contains("chat.postMessage") && ask.command.as_deref().unwrap().contains("text=Deployed"));
     assert_eq!(ask.agent.reference.as_deref(), Some("0123456789abcdef"), "the task's own ask");
     let early =

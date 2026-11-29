@@ -1,0 +1,856 @@
+//! The other Macs' tasks, mirrored here. Over this Mac's link out to each paired Mac (tunnel.rs), zerod follows that
+//! Mac's own sessions, board and asks, and serves them to its own clients that ask with `macs: true`: ids suffixed
+//! `@<device>` (the first 4 bytes of its key, in hex), `device` set to its key. A Mac's link is answered with that
+//! Mac's own only, so nothing goes round. A session's items are fetched only for a client that opened it (`recent`).
+//! The last summaries are kept in `peers/<device>/sessions.json`, so a Mac's tasks show, offline, after a restart.
+
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use tokio::sync::{broadcast, mpsc, oneshot};
+
+use crate::devices::Level;
+use crate::model::{Change, Conversation};
+use crate::server::Zerod;
+
+/// What changed in a mirror: each client's connection sends what it should of it (`serve`).
+#[derive(Clone, Debug)]
+pub enum Mirrored {
+    /// A session: a change applied in order (its seq and the change), else anything else (a snapshot, offline).
+    Session {
+        device: String,
+        id: String,
+        change: Option<(u64, Value)>,
+    },
+    Board,
+    /// The asks again, whole.
+    Asks,
+    /// One ask, new or changed, or gone, or its run's output: its id suffixed.
+    Ask(Value),
+    Removed(String),
+    Output(String, Value),
+}
+
+/// What a client here may ask of another Mac: its tasks' reads, steering them, answering their asks, its files and
+/// what starting a task there needs. Never its setup (settings, sign-ins, MCP servers, restart): that's made there.
+pub const FORWARD: &[&str] = &[
+    "recent",
+    "items",
+    "window",
+    "outline",
+    "anchor",
+    "get",
+    "workers",
+    "result",
+    "send",
+    "queue",
+    "unqueue",
+    "decide",
+    "answer",
+    "seen",
+    "interrupt",
+    "stop",
+    "pause",
+    "unpause",
+    "archive",
+    "unarchive",
+    "label",
+    "setPermissions",
+    "choose",
+    "answerAsk",
+    "reply",
+    "takeBack",
+    "dismiss",
+    "cancelRun",
+    "image",
+    "downloadPart",
+    "upload",
+    "uploadPart",
+    "uploadDone",
+    "name",
+    "home",
+    "projects",
+    "models",
+    "start",
+];
+
+pub struct Federation {
+    /// By device (short id); None until read from `peers/`.
+    macs: Mutex<Option<HashMap<String, Mirror>>>,
+    told: broadcast::Sender<Mirrored>,
+    /// Clients here that ask with `macs` (`Watching`): only while there's one do the other Macs stream to this one.
+    watchers: Mutex<usize>,
+    /// What each Mac may send this one in a day (UTC) before it stops streaming: through the relay, its day's limit
+    /// is shared with the phones.
+    budget: std::sync::atomic::AtomicU64,
+}
+
+/// A day's bytes from one Mac: about two hours of a reply streaming, a tenth of the relay's day.
+const BUDGET: u64 = 200 << 20;
+
+impl Default for Federation {
+    fn default() -> Federation {
+        let budget = std::sync::atomic::AtomicU64::new(BUDGET);
+        Federation { macs: Mutex::default(), told: broadcast::channel(1024).0, watchers: Mutex::default(), budget }
+    }
+}
+
+/// A day's budget other than the default (tests).
+pub fn daily_budget(zerod: &Zerod, bytes: u64) {
+    zerod.integrations.tunnel.federation.budget.store(bytes, std::sync::atomic::Ordering::SeqCst)
+}
+
+/// Bytes from the Mac `key` on its link `via` the relay (a direct one costs the relay nothing): past the day's budget
+/// it stops streaming here until 00:00 UTC, its tasks and its state saying so (`limitedUntil`), and its list is asked
+/// for when one's wanted (`refresh`).
+pub(crate) fn counted(zerod: &Zerod, key: &str, bytes: usize, via: &str) {
+    if via != "relay" {
+        return;
+    }
+    let (budget, day) = (zerod.integrations.tunnel.federation.budget.load(std::sync::atomic::Ordering::SeqCst), crate::now() / 86_400);
+    let device = short(key);
+    let over = with(zerod, |macs| {
+        let mirror = macs.get_mut(&device)?;
+        if mirror.spent.0 != day {
+            mirror.spent = (day, 0);
+        }
+        mirror.spent.1 += bytes as u64;
+        (mirror.spent.1 > budget && mirror.following).then(|| mirror.sessions.keys().cloned().collect::<Vec<_>>())
+    });
+    if let Some(ids) = over {
+        follow(zerod);
+        for id in ids {
+            tell(zerod, Mirrored::Session { device: device.clone(), id, change: None })
+        }
+    }
+}
+
+/// When a Mac over its day's budget streams here again: the next 00:00 UTC, in seconds.
+fn limited_until(zerod: &Zerod, mirror: &Mirror) -> Option<i64> {
+    let budget = zerod.integrations.tunnel.federation.budget.load(std::sync::atomic::Ordering::SeqCst);
+    let day = crate::now() / 86_400;
+    (mirror.spent.0 == day && mirror.spent.1 > budget).then_some((day + 1) * 86_400)
+}
+
+/// The `devices` answer's word for the Mac `key`: until when it's limited, if it is.
+pub fn limited(zerod: &Zerod, key: &str) -> Option<i64> {
+    with(zerod, |macs| macs.get(&short(key)).and_then(|mirror| limited_until(zerod, mirror)))
+}
+
+/// A client here showing the other Macs' tasks, board or asks: they stream here while one is held.
+pub struct Watching(Zerod);
+
+pub fn watch(zerod: &Zerod) -> Watching {
+    *zerod.integrations.tunnel.federation.watchers.lock().unwrap() += 1;
+    follow(zerod);
+    Watching(zerod.clone())
+}
+
+impl Drop for Watching {
+    fn drop(&mut self) {
+        *self.0.integrations.tunnel.federation.watchers.lock().unwrap() -= 1;
+        follow(&self.0);
+    }
+}
+
+/// Each linked Mac asked to stream here (subscribe, inbox, and its list) or to stop, as the watchers say. A line the
+/// link has no room for now is tried again on the next tick.
+fn follow(zerod: &Zerod) {
+    let (budget, day) = (zerod.integrations.tunnel.federation.budget.load(std::sync::atomic::Ordering::SeqCst), crate::now() / 86_400);
+    let mut moved = false;
+    let started = with(zerod, |macs| {
+        // Read under the mirrors' lock: a watcher leaving as another comes can't stop a stream the newcomer wants.
+        let watched = *zerod.integrations.tunnel.federation.watchers.lock().unwrap() > 0;
+        let mut started = vec![];
+        for (device, mirror) in macs.iter_mut() {
+            let want = watched && (mirror.spent.0 != day || mirror.spent.1 <= budget);
+            if !mirror.online || mirror.following == want {
+                continue;
+            }
+            let Some(link) = &mirror.link else { continue };
+            let requests = match want {
+                true => vec![json!({"id": "mirror", "op": "subscribe", "lazy": true}), json!({"id": "mirror", "op": "inbox"})],
+                false => vec![json!({"id": "mirror", "op": "unsubscribe"})],
+            };
+            if link
+                .try_reserve_many(requests.len())
+                .map(|permits| permits.zip(requests).for_each(|(p, r)| p.send(r.to_string().into_bytes())))
+                .is_err()
+            {
+                continue;
+            }
+            mirror.following = want;
+            moved = true;
+            if want {
+                started.push(device.clone())
+            } else if !watched {
+                // No one left to show them; over its budget they stay wanted, fetched whole once it streams again.
+                mirror.wanted.clear()
+            }
+        }
+        started
+    });
+    // Limited, or back from it: the devices' states say so.
+    if moved {
+        let _ = zerod.notices.send("devices");
+    }
+    for device in started {
+        let zerod = zerod.clone();
+        tokio::spawn(async move {
+            if let Ok(list) = ask(&zerod, &device, json!({"op": "list"})).await {
+                listed(&zerod, &device, list);
+            }
+        });
+    }
+}
+
+/// With nobody watching, the linked Macs' lists asked there and then, so a `list` with `macs` is as they are now. A
+/// Mac slow to answer is shown as last listed, not waited for.
+pub async fn refresh(zerod: &Zerod) {
+    let quiet: Vec<String> = with(zerod, |macs| macs.iter().filter(|(_, m)| m.online && !m.following).map(|(d, _)| d.clone()).collect());
+    for device in quiet {
+        if let Ok(Ok(list)) = tokio::time::timeout(Duration::from_secs(3), ask(zerod, &device, json!({"op": "list"}))).await {
+            listed(zerod, &device, list);
+        }
+    }
+}
+
+/// Where a request's answer goes.
+type Answer = oneshot::Sender<Result<Value, String>>;
+
+#[derive(Serialize, Deserialize, Default)]
+struct Mirror {
+    key: String,
+    sessions: BTreeMap<String, Entry>,
+    #[serde(skip)]
+    online: bool,
+    #[serde(skip)]
+    asks: Vec<Value>,
+    #[serde(skip)]
+    board: Vec<Value>,
+    #[serde(skip)]
+    link: Option<mpsc::Sender<Vec<u8>>>,
+    #[serde(skip)]
+    /// Requests out, by id: each one's answer, and the session a `recent` was for (stored as it's heard).
+    waiting: HashMap<u64, (Answer, Option<String>)>,
+    #[serde(skip)]
+    next: u64,
+    /// Sessions a client here opened: their items are kept, and fetched again when they fall behind.
+    #[serde(skip)]
+    wanted: HashSet<String>,
+    #[serde(skip)]
+    fetching: HashSet<String>,
+    #[serde(skip)]
+    changed: bool,
+    /// It's streaming here: asked to while a client watches (`follow`).
+    #[serde(skip)]
+    following: bool,
+    /// The day (UTC) and the bytes it sent this one that day.
+    #[serde(skip)]
+    spent: (i64, u64),
+    /// Linked, but its zerod doesn't say it honours `cap`: nothing goes to it.
+    #[serde(skip)]
+    older: bool,
+}
+
+#[derive(Serialize, Deserialize, Clone)]
+struct Entry {
+    conversation: Conversation,
+    /// The other Mac's word for it, until its items are here to work it out.
+    #[serde(default)]
+    attention: Value,
+    #[serde(default)]
+    earlier: u64,
+}
+
+/// A device's short id: the first 4 bytes of its key, in hex (a push's collapse id too).
+pub fn short_of(key: &[u8]) -> String {
+    key.iter().take(4).map(|b| format!("{b:02x}")).collect()
+}
+
+fn short(key: &str) -> String {
+    short_of(&crate::images::unbase64(key).unwrap_or_default())
+}
+
+/// An id from a mirror, as its own id and its device's short id.
+pub fn split(id: &str) -> Option<(&str, &str)> {
+    id.rsplit_once('@')
+}
+
+fn with<T>(zerod: &Zerod, change: impl FnOnce(&mut HashMap<String, Mirror>) -> T) -> T {
+    let federation = &zerod.integrations.tunnel.federation;
+    let mut macs = federation.macs.lock().unwrap();
+    change(macs.get_or_insert_with(|| read(zerod)))
+}
+
+fn read(zerod: &Zerod) -> HashMap<String, Mirror> {
+    let peers = zerod.daemon.home().join("peers");
+    let mut macs = HashMap::new();
+    for dir in std::fs::read_dir(peers).into_iter().flatten().flatten() {
+        let file = dir.path().join("sessions.json");
+        if let Some(mirror) = std::fs::read(file).ok().and_then(|bytes| serde_json::from_slice::<Mirror>(&bytes).ok()) {
+            macs.insert(short(&mirror.key), mirror);
+        }
+    }
+    macs
+}
+
+/// The summaries kept for after a restart, if they changed.
+fn keep(zerod: &Zerod, device: &str, mirror: &mut Mirror) {
+    if !std::mem::take(&mut mirror.changed) {
+        return;
+    }
+    let sessions = mirror.sessions.iter().map(|(id, entry)| (id.clone(), summary_entry(entry))).collect();
+    let kept = Mirror { key: mirror.key.clone(), sessions, ..Mirror::default() };
+    let dir = zerod.daemon.home().join("peers").join(device);
+    let (file, written) = (dir.join("sessions.json"), dir.join("sessions.json.new"));
+    if std::fs::create_dir_all(&dir).is_ok() && std::fs::write(&written, serde_json::to_vec(&kept).unwrap_or_default()).is_ok() {
+        let _ = std::fs::rename(written, file);
+    }
+}
+
+fn summary_entry(entry: &Entry) -> Entry {
+    let conversation = Conversation { items: vec![], ..entry.conversation.clone() };
+    Entry { conversation, attention: attention(entry), earlier: entry.earlier + entry.conversation.items.len() as u64 }
+}
+
+fn attention(entry: &Entry) -> Value {
+    if entry.conversation.items.is_empty() && !entry.attention.is_null() {
+        return entry.attention.clone();
+    }
+    json!(entry.conversation.attention())
+}
+
+fn tell(zerod: &Zerod, mirrored: Mirrored) {
+    let _ = zerod.integrations.tunnel.federation.told.send(mirrored);
+}
+
+pub fn subscribe(zerod: &Zerod) -> broadcast::Receiver<Mirrored> {
+    zerod.integrations.tunnel.federation.told.subscribe()
+}
+
+/// The link to `key` is up: its sessions, board and asks followed while a client here watches.
+pub(crate) fn linked(zerod: &Zerod, key: &str, link: mpsc::Sender<Vec<u8>>) {
+    with(zerod, |macs| {
+        let mirror = macs.entry(short(key)).or_default();
+        mirror.key = key.to_string();
+        (mirror.online, mirror.following, mirror.link, mirror.older) = (true, false, Some(link), false);
+    });
+    follow(zerod);
+}
+
+/// The link to `key` is up, but its zerod is older: requests for it are refused, as it would run them at this Mac's
+/// level and not at the asker's.
+pub(crate) fn older(zerod: &Zerod, key: &str) {
+    with(zerod, |macs| {
+        let mirror = macs.entry(short(key)).or_default();
+        mirror.key = key.to_string();
+        mirror.older = true;
+    });
+}
+
+/// The link to `key` is gone: its tasks offline, its questions left unanswered.
+pub(crate) fn unlinked(zerod: &Zerod, key: &str) {
+    let device = short(key);
+    let ids = with(zerod, |macs| {
+        let Some(mirror) = macs.get_mut(&device) else { return vec![] };
+        (mirror.online, mirror.following, mirror.link, mirror.asks, mirror.board) = (false, false, None, vec![], vec![]);
+        mirror.waiting.clear();
+        mirror.fetching.clear();
+        mirror.changed = true;
+        keep(zerod, &device, mirror);
+        mirror.sessions.keys().cloned().collect()
+    });
+    for id in ids {
+        tell(zerod, Mirrored::Session { device: device.clone(), id, change: None })
+    }
+    tell(zerod, Mirrored::Board);
+    tell(zerod, Mirrored::Asks);
+}
+
+/// Every half minute while linked: the summaries kept, if they changed, and a follow that found no room tried again.
+pub(crate) fn tick(zerod: &Zerod, key: &str) {
+    let device = short(key);
+    with(zerod, |macs| {
+        if let Some(mirror) = macs.get_mut(&device) {
+            keep(zerod, &device, mirror)
+        }
+    });
+    follow(zerod)
+}
+
+/// No longer paired: its mirror and what was kept of it gone.
+pub(crate) fn forget(zerod: &Zerod, key: &str) {
+    let device = short(key);
+    let gone = with(zerod, |macs| macs.remove(&device));
+    let _ = std::fs::remove_dir_all(zerod.daemon.home().join("peers").join(&device));
+    if let Some(gone) = gone {
+        for id in gone.sessions.into_keys() {
+            tell(zerod, Mirrored::Session { device: device.clone(), id, change: None })
+        }
+        tell(zerod, Mirrored::Board);
+        tell(zerod, Mirrored::Asks);
+    }
+}
+
+/// A line from the other Mac on the link out: an answer to one of this Mac's requests, or one of its events.
+pub(crate) fn heard(zerod: &Zerod, key: &str, said: Value) {
+    let device = short(key);
+    if let Some(id) = said["id"].as_u64() {
+        let answer = if said["ok"] == true { Ok(said["result"].clone()) } else { Err(said["error"].as_str().unwrap_or("").to_string()) };
+        let Some((waiting, recent)) = with(zerod, |macs| macs.get_mut(&device).and_then(|m| m.waiting.remove(&id))) else { return };
+        // Stored here, in the link's order: a change read after it applies to it, never to an older summary.
+        if let (Some(_), Ok(recent)) = (recent, &answer)
+            && let Ok(conversation) = serde_json::from_value(recent["conversation"].clone())
+        {
+            snapshot(zerod, &device, conversation, recent["earlier"].as_u64().unwrap_or(0))
+        }
+        let _ = waiting.send(answer);
+        return;
+    }
+    match said["event"].as_str().unwrap_or("") {
+        "session" => {
+            if let Ok(conversation) = serde_json::from_value(said["conversation"].clone()) {
+                snapshot(zerod, &device, conversation, said["earlier"].as_u64().unwrap_or(0))
+            }
+        }
+        "change" => changed(zerod, &device, said),
+        "summary" => summarized(zerod, &device, said["conversation"].clone()),
+        "board" => {
+            let rows = said["rows"].as_array().cloned().unwrap_or_default();
+            with(zerod, |macs| macs.get_mut(&device).map(|m| m.board = rows));
+            tell(zerod, Mirrored::Board)
+        }
+        "asks" => {
+            let asks = said["asks"].as_array().cloned().unwrap_or_default();
+            with(zerod, |macs| macs.get_mut(&device).map(|m| m.asks = asks));
+            tell(zerod, Mirrored::Asks)
+        }
+        "ask" => {
+            let ask = said["ask"].clone();
+            let key = with(zerod, |macs| {
+                let mirror = macs.get_mut(&device)?;
+                match mirror.asks.iter_mut().find(|a| a["id"] == ask["id"]) {
+                    Some(kept) => *kept = ask.clone(),
+                    None => mirror.asks.push(ask.clone()),
+                }
+                Some(mirror.key.clone())
+            });
+            if let Some(key) = key {
+                tell(zerod, Mirrored::Ask(suffixed_ask(ask, &device, &key)))
+            }
+        }
+        "removed" => {
+            let id = said["ask"].as_str().unwrap_or("").to_string();
+            with(zerod, |macs| macs.get_mut(&device).map(|m| m.asks.retain(|a| a["id"] != id.as_str())));
+            tell(zerod, Mirrored::Removed(format!("{id}@{device}")))
+        }
+        "output" => tell(zerod, Mirrored::Output(format!("{}@{device}", said["ask"].as_str().unwrap_or("")), said["chunk"].clone())),
+        // The rest of its feed (uses, left, its notices) is its own Mac's business.
+        _ => {}
+    }
+}
+
+/// A session as it is there now, items and all: kept unless what's here is newer.
+fn snapshot(zerod: &Zerod, device: &str, conversation: Conversation, earlier: u64) {
+    let id = conversation.id.clone();
+    let kept = with(zerod, |macs| {
+        let mirror = macs.get_mut(device)?;
+        mirror.fetching.remove(&id);
+        let newer = mirror.sessions.get(&id).filter(|e| e.conversation.seq > conversation.seq);
+        if newer.is_some_and(|e| !e.conversation.items.is_empty()) {
+            return None;
+        }
+        // Only a summary is newer: this one's items kept, and fetched again to catch up.
+        if newer.is_some() && mirror.fetching.insert(id.clone()) {
+            fetch(zerod, device, &id)
+        }
+        mirror.sessions.insert(id.clone(), Entry { conversation, attention: Value::Null, earlier });
+        mirror.changed = true;
+        Some(())
+    });
+    if kept.is_some() {
+        tell(zerod, Mirrored::Session { device: device.into(), id, change: None })
+    }
+}
+
+/// A change to one of its sessions: applied in order, else the session fetched again.
+fn changed(zerod: &Zerod, device: &str, said: Value) {
+    let (id, seq) = (said["session"].as_str().unwrap_or("").to_string(), said["seq"].as_u64().unwrap_or(0));
+    let Ok(change) = serde_json::from_value::<Change>(said["change"].clone()) else { return };
+    let applied = with(zerod, |macs| {
+        let mirror = macs.get_mut(device)?;
+        match mirror.sessions.get(&id).map(|e| e.conversation.seq) {
+            Some(known) if seq <= known => Some(false),
+            // Archived there: gone from the list here too, whatever came between (a client is told as of one gone).
+            Some(_) if change == Change::Archived => {
+                mirror.sessions.remove(&id);
+                mirror.wanted.remove(&id);
+                mirror.changed = true;
+                Some(true)
+            }
+            Some(known) if seq == known + 1 => {
+                let entry = mirror.sessions.get_mut(&id)?;
+                // ponytail: items grow until the next snapshot; trim to RECENT if a long-open task's memory matters.
+                entry.conversation.apply(change);
+                entry.attention = Value::Null;
+                mirror.changed = true;
+                Some(true)
+            }
+            // New here, or one skipped: fetched whole, once at a time.
+            _ => {
+                if mirror.fetching.insert(id.clone()) {
+                    fetch(zerod, device, &id)
+                }
+                Some(false)
+            }
+        }
+    });
+    if applied == Some(true) {
+        tell(zerod, Mirrored::Session { device: device.into(), id, change: Some((seq, said["change"].clone())) })
+    }
+}
+
+/// A task its Mac sends as its summary (one no client here opened): its row, without items. One opened here that
+/// comes so is behind there, and fetched whole.
+fn summarized(zerod: &Zerod, device: &str, summary: Value) {
+    let Ok(conversation) = serde_json::from_value::<Conversation>(summary.clone()) else { return };
+    let id = conversation.id.clone();
+    let told = with(zerod, |macs| {
+        let mirror = macs.get_mut(device)?;
+        if mirror.wanted.contains(&id) {
+            if mirror.fetching.insert(id.clone()) {
+                fetch(zerod, device, &id)
+            }
+            return None;
+        }
+        if mirror.sessions.get(&id).is_some_and(|e| e.conversation.seq >= conversation.seq) {
+            return None;
+        }
+        mirror.sessions.insert(id.clone(), Entry { conversation, attention: summary["attention"].clone(), earlier: 0 });
+        mirror.changed = true;
+        Some(())
+    });
+    if told.is_some() {
+        tell(zerod, Mirrored::Session { device: device.into(), id, change: None })
+    }
+}
+
+/// A session's latest items and how many came before, fetched from its Mac.
+fn fetch(zerod: &Zerod, device: &str, id: &str) {
+    let (zerod, device, id) = (zerod.clone(), device.to_string(), id.to_string());
+    tokio::spawn(async move {
+        // Stored as it's heard (`heard`); whatever came, it can be fetched again.
+        let _ = ask(&zerod, &device, json!({"op": "recent", "session": id})).await;
+        with(&zerod, |macs| macs.get_mut(&device).map(|m| m.fetching.remove(&id)));
+    });
+}
+
+/// Its `list` as the link came up: every session's summary, and the ones opened here fetched again if behind.
+fn listed(zerod: &Zerod, device: &str, list: Value) {
+    let mut told = vec![];
+    with(zerod, |macs| {
+        let Some(mirror) = macs.get_mut(device) else { return };
+        let mut sessions = BTreeMap::new();
+        for summary in list.as_array().into_iter().flatten() {
+            let Ok(conversation) = serde_json::from_value::<Conversation>(summary.clone()) else { continue };
+            let id = conversation.id.clone();
+            let kept = mirror.sessions.remove(&id);
+            let behind = kept.as_ref().is_none_or(|e| e.conversation.seq < conversation.seq);
+            let entry = match kept {
+                Some(kept) if !behind => kept,
+                Some(kept) if mirror.wanted.contains(&id) => {
+                    if mirror.fetching.insert(id.clone()) {
+                        fetch(zerod, device, &id)
+                    }
+                    kept
+                }
+                _ => Entry { conversation, attention: summary["attention"].clone(), earlier: 0 },
+            };
+            // Every one told: those that didn't move are online again (a client drops a summary it has already).
+            told.push(id.clone());
+            sessions.insert(id, entry);
+        }
+        told.extend(mirror.sessions.keys().cloned());
+        mirror.sessions = sessions;
+        mirror.changed = true;
+    });
+    for id in told {
+        tell(zerod, Mirrored::Session { device: device.into(), id, change: None })
+    }
+}
+
+/// A request to the Mac `device` over this Mac's link to it: its answer, or why there's none.
+async fn ask(zerod: &Zerod, device: &str, mut request: Value) -> Result<Value, String> {
+    let (answer, answered) = oneshot::channel();
+    let asked = with(zerod, |macs| {
+        let mirror = macs.get_mut(device).filter(|m| m.online)?;
+        mirror.next += 1;
+        request["id"] = json!(mirror.next);
+        let recent = (request["op"] == "recent").then(|| request["session"].as_str().unwrap_or("").to_string());
+        mirror.waiting.insert(mirror.next, (answer, recent));
+        Some((mirror.next, mirror.link.clone()?))
+    });
+    let (id, link) = asked.ok_or_else(|| offline_now(zerod, device))?;
+    link.send(request.to_string().into_bytes()).await.map_err(|_| offline_now(zerod, device))?;
+    let name = || name(zerod, device);
+    match tokio::time::timeout(Duration::from_secs(30), answered).await {
+        Ok(Ok(answer)) => answer,
+        Ok(Err(_)) => Err(format!("{} went offline", name())),
+        Err(_) => {
+            with(zerod, |macs| macs.get_mut(device).map(|m| m.waiting.remove(&id)));
+            Err(format!("{} didn't answer", name()))
+        }
+    }
+}
+
+/// Why a request for `device` can't go: not a Mac paired with this one, or offline since it was last seen. Not
+/// queued: the user decides again once it's back.
+fn offline_now(zerod: &Zerod, device: &str) -> String {
+    let Some((key, older)) = with(zerod, |macs| macs.get(device).map(|m| (m.key.clone(), m.older))) else {
+        return format!("Mac {device} isn't paired with this one");
+    };
+    if older {
+        return format!("{} runs an older Zero: update it to steer its tasks from here", name(zerod, device));
+    }
+    match crate::device_state::of(zerod, &key)["lastSeen"].as_i64() {
+        Some(seen) => format!("{} is offline since {}", name(zerod, device), clock(seen)),
+        None => format!("{} is offline", name(zerod, device)),
+    }
+}
+
+/// A time as the user's clock shows it: its hour and minute today, else its day too. std has no time zones: date has.
+fn clock(at: i64) -> String {
+    let format = if crate::now() - at < 20 * 3600 { "+%H:%M" } else { "+%-d %b %H:%M" };
+    let shown = std::process::Command::new("/bin/date").args(["-r", &at.to_string(), format]).output();
+    shown.ok().map(|out| String::from_utf8_lossy(&out.stdout).trim().to_string()).filter(|s| !s.is_empty()).unwrap_or_else(|| {
+        let minutes = (crate::now() - at) / 60;
+        format!("{minutes} min ago")
+    })
+}
+
+fn name(zerod: &Zerod, device: &str) -> String {
+    let key = with(zerod, |macs| macs.get(device).map(|m| m.key.clone())).unwrap_or_default();
+    zerod.integrations.devices.list().into_iter().find(|d| d.key == key).map(|d| d.name).unwrap_or_else(|| "The other Mac".into())
+}
+
+/// The paired Mac a client's request is for: the one whose session or ask it names by a suffixed id, or the one it
+/// names as `device` (its short id or its key: a file there, a picture of one, its settings).
+pub fn target(zerod: &Zerod, request: &Value) -> Option<String> {
+    for field in ["session", "ask"] {
+        if let Some((_, device)) = request[field].as_str().and_then(split) {
+            return Some(device.to_string());
+        }
+    }
+    let named = request["device"].as_str()?;
+    with(zerod, |macs| macs.iter().find(|(device, m)| *device == named || m.key == named).map(|(device, _)| device.clone()))
+        .or_else(|| zerod.integrations.devices.list().into_iter().find(|d| d.key == named).map(|d| short(&d.key)))
+}
+
+/// A client's request made on the Mac `device`, at no more than `cap`: its ids without their suffix on the way, the
+/// session in its answer with it on the way back. A session's latest items (`recent`) are kept here too, and wanted
+/// from now on.
+pub async fn forward(zerod: &Zerod, device: &str, mut request: Value, cap: Level) -> Result<Value, String> {
+    let op = request["op"].as_str().unwrap_or("");
+    if !FORWARD.contains(&op) {
+        return Err(format!("{op} isn't made on another Mac from here: make it on that Mac"));
+    }
+    for field in ["session", "ask"] {
+        if let Some((id, _)) = request[field].as_str().and_then(split) {
+            request[field] = json!(id);
+        }
+    }
+    if let Some(request) = request.as_object_mut() {
+        request.remove("id");
+        // Answered there as its own: never forwarded on.
+        request.remove("device");
+        request.remove("macs");
+    }
+    request["cap"] = json!(cap);
+    let (op, id) = (request["op"].as_str().unwrap_or("").to_string(), request["session"].as_str().unwrap_or("").to_string());
+    if op == "recent" {
+        // Wanted from now on (its items kept, its changes applied); the answer is stored as it's heard (`heard`).
+        with(zerod, |macs| macs.get_mut(device).map(|m| m.wanted.insert(id.clone())));
+    }
+    let mut answer = ask(zerod, device, request).await?;
+    let key = with(zerod, |macs| macs.get(device).map(|m| m.key.clone())).unwrap_or_default();
+    if op == "recent" {
+        suffix_conversation(&mut answer["conversation"], device, &key);
+    } else if op == "get" {
+        suffix_conversation(&mut answer, device, &key);
+    } else if op == "workers" {
+        answer.as_array_mut().into_iter().flatten().for_each(|worker| suffix_conversation(worker, device, &key));
+    } else if answer.get("session").is_some() {
+        suffix(&mut answer["session"], device);
+    }
+    Ok(answer)
+}
+
+fn suffix(value: &mut Value, device: &str) {
+    if let Some(id) = value.as_str().filter(|id| !id.is_empty()) {
+        *value = json!(format!("{id}@{device}"))
+    }
+}
+
+fn suffix_conversation(conversation: &mut Value, device: &str, key: &str) {
+    suffix(&mut conversation["id"], device);
+    if conversation.get("parent").is_some() {
+        suffix(&mut conversation["parent"], device)
+    }
+    conversation["device"] = json!(key);
+}
+
+fn suffixed_ask(mut ask: Value, device: &str, key: &str) -> Value {
+    suffix(&mut ask["id"], device);
+    if ask["agent"].get("session").is_some() {
+        suffix(&mut ask["agent"]["session"], device)
+    }
+    ask["device"] = json!(key);
+    ask
+}
+
+/// A session as a client that hasn't opened it sees it: no items, offline since its Mac was last seen.
+fn summary(zerod: &Zerod, mirror: &Mirror, device: &str, entry: &Entry) -> Value {
+    let summary = summary_entry(entry);
+    let mut shown = json!(summary.conversation);
+    shown["attention"] = summary.attention;
+    offline(zerod, mirror, &mut shown);
+    suffix_conversation(&mut shown, device, &mirror.key);
+    shown
+}
+
+/// A task of a Mac that isn't streaming here: offline since it was last seen, or limited until 00:00 UTC.
+fn offline(zerod: &Zerod, mirror: &Mirror, conversation: &mut Value) {
+    if !mirror.online {
+        conversation["status"] = json!("offline");
+        conversation["since"] = crate::device_state::of(zerod, &mirror.key)["lastSeen"].clone();
+    } else if let Some(until) = limited_until(zerod, mirror) {
+        conversation["limitedUntil"] = json!(until);
+    }
+}
+
+/// Every mirror's sessions as summaries, for `list`.
+pub fn list(zerod: &Zerod) -> Vec<Value> {
+    with(zerod, |macs| {
+        let mut list = vec![];
+        for (device, mirror) in macs.iter() {
+            list.extend(mirror.sessions.values().map(|entry| summary(zerod, mirror, device, entry)))
+        }
+        list
+    })
+}
+
+/// Every mirror's board rows, sessions suffixed.
+pub fn board(zerod: &Zerod) -> Vec<Value> {
+    with(zerod, |macs| {
+        let mut rows = vec![];
+        for (device, mirror) in macs.iter() {
+            for row in &mirror.board {
+                let mut row = row.clone();
+                suffix(&mut row["session"], device);
+                for member in row["team"].as_array_mut().into_iter().flatten() {
+                    suffix(&mut member["session"], device)
+                }
+                row["device"] = json!(mirror.key);
+                rows.push(row)
+            }
+        }
+        rows
+    })
+}
+
+/// Every mirror's asks, ids suffixed.
+pub fn asks(zerod: &Zerod) -> Vec<Value> {
+    with(zerod, |macs| {
+        let mut asks = vec![];
+        for (device, mirror) in macs.iter() {
+            asks.extend(mirror.asks.iter().map(|ask| suffixed_ask(ask.clone(), device, &mirror.key)))
+        }
+        asks
+    })
+}
+
+/// A session event for a client: its summary, or (opened) its whole latest, with its seq.
+fn shown(zerod: &Zerod, device: &str, id: &str, whole: bool) -> Option<(Value, u64)> {
+    with(zerod, |macs| {
+        let mirror = macs.get(device)?;
+        let entry = mirror.sessions.get(id)?;
+        let seq = entry.conversation.seq;
+        if !whole {
+            return Some((json!({"event": "session", "conversation": summary(zerod, mirror, device, entry), "earlier": 0}), seq));
+        }
+        let mut conversation = json!(entry.conversation);
+        offline(zerod, mirror, &mut conversation);
+        suffix_conversation(&mut conversation, device, &mirror.key);
+        Some((json!({"event": "session", "conversation": conversation, "earlier": entry.earlier}), seq))
+    })
+}
+
+/// The mirrors' sessions for one subscribed client: their summaries, then, for those it opened (`open`, their seq
+/// as it has them), each change in order or a fresh snapshot when it would skip one; for the rest, a summary again
+/// whenever it shows something new.
+pub async fn serve(zerod: Zerod, out: mpsc::UnboundedSender<Value>, open: Arc<Mutex<HashMap<String, u64>>>) {
+    let _watching = watch(&zerod);
+    let mut told = subscribe(&zerod);
+    let mut sent: HashMap<String, Value> = HashMap::new();
+    let all = |zerod: &Zerod| {
+        with(zerod, |macs| macs.iter().flat_map(|(d, m)| m.sessions.keys().map(|id| (d.clone(), id.clone()))).collect::<Vec<_>>())
+    };
+    let send = |device: &str, id: &str, sent: &mut HashMap<String, Value>| -> bool {
+        let named = format!("{id}@{device}");
+        let opened = open.lock().unwrap().contains_key(&named);
+        // Gone (dropped from its Mac's list, or the Mac unpaired): cleared as an archived one is.
+        let Some((event, seq)) = shown(&zerod, device, id, opened) else {
+            let had = sent.remove(&named).is_some() | open.lock().unwrap().remove(&named).is_some();
+            return !had || out.send(json!({"event": "change", "session": named, "seq": 0, "change": {"type": "archived"}})).is_ok();
+        };
+        if opened {
+            open.lock().unwrap().insert(named, seq);
+            return out.send(event).is_ok();
+        }
+        let mut seen = event["conversation"].clone();
+        seen.as_object_mut().map(|c| c.remove("seq"));
+        if sent.get(&named) == Some(&seen) {
+            return true;
+        }
+        sent.insert(named, seen);
+        out.send(event).is_ok()
+    };
+    for (device, id) in all(&zerod) {
+        if !send(&device, &id, &mut sent) {
+            return;
+        }
+    }
+    loop {
+        let going = match told.recv().await {
+            Ok(Mirrored::Session { device, id, change }) => {
+                let named = format!("{id}@{device}");
+                let known = open.lock().unwrap().get(&named).copied();
+                match (known, change) {
+                    // 0: opened, nothing sent since (connection.rs): the next goes whole.
+                    (Some(known), Some((seq, _))) if known > 0 && seq <= known => true,
+                    (Some(known), Some((seq, change))) if known > 0 && seq == known + 1 => {
+                        match change["type"] == "archived" {
+                            true => drop((open.lock().unwrap().remove(&named), sent.remove(&named))),
+                            false => drop(open.lock().unwrap().insert(named.clone(), seq)),
+                        }
+                        out.send(json!({"event": "change", "session": named, "seq": seq, "change": change})).is_ok()
+                    }
+                    _ => send(&device, &id, &mut sent),
+                }
+            }
+            Ok(_) => true,
+            Err(broadcast::error::RecvError::Lagged(_)) => {
+                told = told.resubscribe();
+                all(&zerod).iter().all(|(device, id)| send(device, id, &mut sent))
+            }
+            Err(broadcast::error::RecvError::Closed) => false,
+        };
+        if !going {
+            return;
+        }
+    }
+}

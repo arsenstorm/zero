@@ -394,7 +394,7 @@ async fn a_kind_of_run_allowed_for_a_task_runs_without_asking_again() {
     let task = AgentIdentity { session: Some("01a1task".into()), ..agent("lead") };
     let query = |file: &str, who: &AgentIdentity| {
         let mut run = Ask::new(AskKind::Run, "Production read", who.clone(), 3600);
-        run.options = ["Run", "Reject", "Suggest something else…"].map(String::from).to_vec();
+        run.options = ["Run", "Reject", "Something else…"].map(String::from).to_vec();
         run.command = Some(format!("{prefix} {file}"));
         run.allow = Some(prefix.clone());
         run

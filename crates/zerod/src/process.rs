@@ -73,7 +73,7 @@ pub fn spawn(argv: &[String], cwd: &Path, id: &str, stderr: Option<&Path>) -> st
     let mut command = Command::new(program);
     // A group of its own, so stopping it stops what it started too (session.rs): the login shell may run the CLI as a
     // child rather than become it, and the CLI runs MCP servers, all holding its output open.
-    // Settings › Git: the agents' own committer and signing key, where the user set them up.
+    // Settings › Agents › Git: the agents' own committer and signing key, where the user set them up.
     command
         .args(arguments)
         .current_dir(cwd)

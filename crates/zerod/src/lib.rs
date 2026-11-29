@@ -4,6 +4,7 @@
 pub mod about;
 pub mod acp;
 pub mod adapter;
+pub mod alerts;
 pub mod ask;
 pub mod board;
 pub mod bridge;
@@ -17,7 +18,10 @@ pub mod codex_login;
 pub mod core;
 pub mod daemon;
 pub mod desktop;
+pub mod device_ops;
+pub mod device_state;
 pub mod devices;
+pub mod federation;
 pub mod firefox;
 pub mod following;
 pub mod git;

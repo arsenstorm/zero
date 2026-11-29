@@ -261,10 +261,18 @@ async fn a_lazy_subscriber_gets_no_snapshots_until_a_session_changes_and_asks_fo
     assert!(!opened.approvals.is_empty() && !opened.items.is_empty(), "the conversation, when it's opened");
     assert_eq!(recent["result"]["earlier"], 0);
 
-    // It moves: its snapshot comes, then its changes.
+    // It moves: whole first, as the phone stores what it opened only after a change could reach it; then its changes.
     let approval = opened.approvals[0].clone();
+    phone.events.retain(|e| e["conversation"]["id"] != session.as_str() && e["session"] != session.as_str());
     control.call(json!({"op": "decide", "session": session, "approval": approval.id, "choice": approval.choices[0].id})).await;
-    let mut phone_mirror = vec![];
+    let first = loop {
+        let event = phone.event().await;
+        if event["conversation"]["id"] == session.as_str() || event["session"] == session.as_str() {
+            break event;
+        }
+    };
+    assert_eq!(first["event"], "session", "{first}");
+    let mut phone_mirror = vec![serde_json::from_value(first["conversation"].clone()).unwrap()];
     let done = phone.follow(&mut phone_mirror, &session, |c| c.approvals.is_empty() && c.status == Status::Idle).await;
     assert!(done.approvals.is_empty());
 }
@@ -963,7 +971,15 @@ async fn an_agent_proposes_an_mcp_server_and_once_the_user_approves_its_task_has
     // A new one is for the asking task's workspace; one the user rejects is never kept.
     let docs = client.call(agent(json!({"tool": "mcp", "name": "Docs", "url": "https://docs.example/mcp", "why": "the API docs"}))).await;
     let docs = docs["result"]["id"].as_str().unwrap().to_string();
-    assert_eq!(find_ask(&mut client, &docs).await["title"], "Add the MCP server Docs?");
+    let asked = find_ask(&mut client, &docs).await;
+    assert_eq!(asked["title"], "Add the MCP server Docs?");
+    assert_eq!(asked["options"], json!(["Add it", "Reject", "Something else…"]));
+    // Its address as a command is shown, on its own, as every card shows what's approved; the words say the rest.
+    assert_eq!(asked["command"], "https://docs.example/mcp");
+    let body = asked["body"].as_str().unwrap();
+    // Where it goes, said as a place: "In the Default workspace." (a bare "For Default" read as a stray line).
+    assert!(body.starts_with("the API docs\n\nIn the ") && body.contains(" workspace") && body.ends_with('.'), "{body}");
+    assert!(!body.contains("docs.example"), "{body}");
     client.call(json!({"op": "choose", "ask": docs, "option": 0})).await;
     let rejected = client.call(agent(json!({"tool": "mcp", "name": "Nope", "command": "nope", "why": "no"}))).await;
     client.call(json!({"op": "choose", "ask": rejected["result"]["id"], "option": 1})).await;
@@ -1019,7 +1035,8 @@ async fn a_task_asks_runs_and_notes_through_zeros_tools_whatever_sandbox_its_age
     let question = asks.iter().find(|a| a["id"] == id.as_str()).unwrap();
     assert_eq!((question["kind"].as_str(), question["title"].as_str()), (Some("choice"), Some("Start the check, or wait for Dana?")));
     assert_eq!(question["agent"]["runtime"], "zerod", "the task's own ask, joining its approvals in the inbox");
-    assert!(asks.iter().any(|a| a["kind"] == "run" && a["command"] == "bin/prod-check" && a["body"] == "the counts"));
+    let run = asks.iter().find(|a| a["kind"] == "run" && a["command"] == "bin/prod-check").unwrap();
+    assert_eq!((run["body"].as_str(), run["options"].clone()), (Some("the counts"), json!(["Run", "Reject", "Something else…"])));
     // A tool call never waits for its answer: the answer goes to the task as a message, as for `zero ask --async`.
     assert!(asks.iter().filter(|a| a["kind"] == "choice" || a["kind"] == "run").all(|a| a["waits"] == false), "{asks:?}");
     assert!(asks.iter().any(|a| a["kind"] == "note" && a["status"] == "waiting"));
@@ -1693,7 +1710,7 @@ async fn an_agent_says_which_workspaces_a_server_is_for_and_an_edit_keeps_them_u
 
     let (body, kept) =
         approve(&mut client, json!({"tool": "mcp", "name": "Docs", "command": "docs", "why": "docs", "workspaces": "all"})).await;
-    assert!(body.contains("for every workspace"), "{body}");
+    assert!(body.ends_with("\n\nIn every workspace."), "{body}");
     assert_eq!(kept, json!([]));
 
     let (body, kept) = approve(&mut client, json!({"tool": "mcp", "name": "docs", "command": "docs2", "why": "a fix"})).await;

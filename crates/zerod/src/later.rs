@@ -28,6 +28,8 @@ pub struct Item {
     /// Each attached file's path.
     pub files: Vec<String>,
     pub created: i64,
+    /// When it was saved, in milliseconds: the order of items saved within one second (`created` is whole seconds).
+    pub saved: i64,
     pub updated: i64,
     pub done: bool,
     /// Saved by an agent without the user asking: shown apart until the user keeps it, and gone after a week if they
@@ -136,6 +138,7 @@ impl Later {
             links: new.links,
             files,
             created: now,
+            saved: crate::now_ms(),
             updated: now,
             done: false,
             suggested,
@@ -177,7 +180,7 @@ impl Later {
                 Some(item)
             })
             .collect();
-        items.sort_by(|a, b| a.done.cmp(&b.done).then(b.created.cmp(&a.created)).then(a.id.cmp(&b.id)));
+        items.sort_by(|a, b| a.done.cmp(&b.done).then(b.created.cmp(&a.created)).then(b.saved.cmp(&a.saved)).then(a.id.cmp(&b.id)));
         items
     }
 

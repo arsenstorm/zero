@@ -1,0 +1,272 @@
+//! What a device asks that zerod answers itself, with Zero.app closed (device_ops.rs): files up in parts and down, and
+//! the Mac's name and folders. No app is attached in these tests.
+
+use std::path::{Path, PathBuf};
+
+use crate::common::temp_dir;
+use crate::tunnel::{Phone, Relay, code, host, phone, relay};
+use serde_json::json;
+use zerod::images::{base64, unbase64};
+use zerod::noise::Key;
+
+/// A part as the apps send them (ZerodLink.Upload.part).
+const PART: usize = 4 * 47 * 1024;
+
+/// A Mac whose zerod lives in Zero's folder as the user's does (`<zero>/zerod`), and a phone paired at `level`.
+async fn mac_and_phone(name: &str, level: &str) -> (PathBuf, PathBuf, Phone, Relay) {
+    let (zero, relay) = (temp_dir(name), relay().await);
+    let home = zero.join("zerod");
+    std::fs::create_dir_all(&home).unwrap();
+    let (socket, _zerod, mac) = host(&home, &relay, name).await;
+    let invite = code(&socket, level).await;
+    let device = phone(&relay, name, mac.public(), &Key::random(), json!({"name": "Phone", "code": invite.code})).await.unwrap();
+    (zero, socket, device, relay)
+}
+
+fn bytes(n: usize) -> Vec<u8> {
+    (0..n).map(|i| (i * 7 % 251) as u8).collect()
+}
+
+async fn download(device: &mut Phone, path: &str) -> Result<Vec<u8>, String> {
+    let mut got = vec![];
+    loop {
+        let part = device.call(json!({"op": "downloadPart", "path": path, "at": got.len()})).await?;
+        let data = unbase64(part["data"].as_str().unwrap()).unwrap();
+        let size = part["size"].as_u64().unwrap() as usize;
+        assert!(data.len() <= PART);
+        got.extend(data);
+        if got.len() >= size {
+            return Ok(got);
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_video_goes_up_in_parts_and_comes_back_byte_for_byte() {
+    let (zero, _socket, mut device, _relay) = mac_and_phone("device-ops-1", "work").await;
+    let video = bytes(2 * PART + 1000);
+    let id = "8F14E45F-CEEA-467A-9575-1B0A8A6E5B4C";
+    // In any order, one sent twice: the phone sends a few at once, and again after a dropped link.
+    for at in [PART, 0, 2 * PART, PART] {
+        let data = base64(&video[at..(at + PART).min(video.len())]);
+        device.call(json!({"op": "uploadPart", "upload": id, "at": at, "data": data})).await.unwrap();
+    }
+    let short = device.call(json!({"op": "uploadDone", "upload": id, "name": "clip.mov", "size": video.len() + 1})).await;
+    assert!(short.is_err(), "a size the parts don't add up to is refused");
+    let kept = device.call(json!({"op": "uploadDone", "upload": id, "name": "../clip.mov", "size": video.len()})).await.unwrap();
+    let kept = kept.as_str().unwrap();
+    assert!(Path::new(kept).starts_with(zero.join("uploads")) && kept.ends_with("-clip.mov"), "{kept}");
+    assert_eq!(std::fs::read(kept).unwrap(), video);
+    assert_eq!(download(&mut device, kept).await.unwrap(), video, "the same bytes back, in parts");
+    let image = device.call(json!({"op": "upload", "data": base64(b"jpeg"), "name": "shot.jpg"})).await.unwrap();
+    assert_eq!(std::fs::read(image.as_str().unwrap()).unwrap(), b"jpeg");
+    let bad = device.call(json!({"op": "uploadPart", "upload": "../../x", "at": 0, "data": base64(b"x")})).await;
+    assert!(bad.is_err(), "an upload's id is a UUID, never a path");
+}
+
+#[tokio::test]
+async fn only_images_and_videos_under_zero_and_the_tasks_folders_are_read() {
+    let (zero, _socket, mut device, _relay) = mac_and_phone("device-ops-2", "watch").await;
+    std::fs::write(zero.join("secrets.json"), "{}").unwrap();
+    std::fs::write(zero.join("a.png"), b"png").unwrap();
+    let elsewhere = temp_dir("device-ops-2-elsewhere");
+    std::fs::write(elsewhere.join("b.png"), b"png").unwrap();
+    std::os::unix::fs::symlink(elsewhere.join("b.png"), zero.join("link.png")).unwrap();
+    assert_eq!(download(&mut device, zero.join("a.png").to_str().unwrap()).await.unwrap(), b"png");
+    for refused in [
+        zero.join("secrets.json"),
+        elsewhere.join("b.png"),
+        zero.join("link.png"),
+        zero.join("zerod/../../device-ops-2-elsewhere/b.png"),
+        PathBuf::from("a.png"),
+    ] {
+        let read = device.call(json!({"op": "downloadPart", "path": refused, "at": 0})).await;
+        assert!(read.is_err(), "{} read: {read:?}", refused.display());
+    }
+    let upload = device.call(json!({"op": "upload", "data": base64(b"x"), "name": "x.jpg"})).await;
+    assert!(upload.unwrap_err().contains("level"), "a Watch device sends nothing");
+}
+
+#[tokio::test]
+async fn the_macs_name_and_folders_come_from_zerod() {
+    let (zero, _socket, mut device, _relay) = mac_and_phone("device-ops-3", "watch").await;
+    let name = device.call(json!({"op": "name"})).await.unwrap();
+    assert!(!name.as_str().unwrap().is_empty());
+    let home = device.call(json!({"op": "home"})).await.unwrap();
+    assert_eq!(home["zero"], json!(zero));
+    assert_eq!(home["home"], json!(std::env::var("HOME").unwrap()));
+}
+
+/// A BMP of `width` × `height`, grey: the one image format simple enough to write by hand.
+pub(crate) fn bmp(width: u32, height: u32) -> Vec<u8> {
+    let row = (width * 3).div_ceil(4) * 4;
+    let size = 54 + row * height;
+    let mut out = b"BM".to_vec();
+    for field in [size, 0, 54, 40] {
+        out.extend(field.to_le_bytes())
+    }
+    out.extend(width.to_le_bytes());
+    out.extend(height.to_le_bytes());
+    out.extend(1u16.to_le_bytes());
+    out.extend(24u16.to_le_bytes());
+    for field in [0u32, row * height, 2835, 2835, 0, 0] {
+        out.extend(field.to_le_bytes())
+    }
+    out.resize(size as usize, 0x80);
+    out
+}
+
+/// A JPEG's width, as sips reads it.
+fn width_of(jpeg: &[u8], dir: &Path) -> u32 {
+    let file = dir.join("got.jpg");
+    std::fs::write(&file, jpeg).unwrap();
+    let printed = std::process::Command::new("/usr/bin/sips").args(["-g", "pixelWidth"]).arg(&file).output().unwrap();
+    let printed = String::from_utf8_lossy(&printed.stdout).to_string();
+    printed.split_whitespace().last().unwrap().parse().unwrap()
+}
+
+#[tokio::test]
+async fn an_image_comes_back_as_a_jpeg_no_wider_than_asked() {
+    let (zero, _socket, mut device, _relay) = mac_and_phone("device-ops-4", "watch").await;
+    std::fs::write(zero.join("wide.bmp"), bmp(3000, 300)).unwrap();
+    std::fs::write(zero.join("notes.txt"), "text").unwrap();
+    let small = device.call(json!({"op": "image", "path": zero.join("wide.bmp"), "side": 40})).await.unwrap();
+    let small = unbase64(small.as_str().unwrap()).unwrap();
+    assert_eq!(&small[..2], [0xff, 0xd8], "a JPEG");
+    assert_eq!(width_of(&small, &zero), 40);
+    let large = device.call(json!({"op": "image", "path": zero.join("wide.bmp"), "side": 5000})).await.unwrap();
+    assert_eq!(width_of(&unbase64(large.as_str().unwrap()).unwrap(), &zero), 2400, "never larger than 2400");
+    let elsewhere = temp_dir("device-ops-4-elsewhere");
+    std::fs::write(elsewhere.join("b.bmp"), bmp(10, 10)).unwrap();
+    for refused in [zero.join("notes.txt"), elsewhere.join("b.bmp")] {
+        assert!(device.call(json!({"op": "image", "path": refused})).await.is_err(), "{}", refused.display());
+    }
+}
+
+#[tokio::test]
+async fn a_videos_frame_comes_back_as_a_jpeg() {
+    let (zero, _socket, mut device, _relay) = mac_and_phone("device-ops-5", "watch").await;
+    let clip = zero.join("clip.mov");
+    std::fs::copy(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/clip.mov"), &clip).unwrap();
+    let frame = device.call(json!({"op": "image", "path": clip, "side": 80})).await.unwrap();
+    let frame = unbase64(frame.as_str().unwrap()).unwrap();
+    assert_eq!(&frame[..2], [0xff, 0xd8], "a JPEG");
+    assert!(width_of(&frame, &zero) <= 80);
+}
+
+/// What a phone asks that the app's state answers: a provider's models, the sidebar's order, the projects.
+async fn answers(device: &mut Phone) -> Vec<serde_json::Value> {
+    let mut got = vec![];
+    for call in [json!({"op": "models", "provider": "claude"}), json!({"op": "sidebar"}), json!({"op": "projects"})] {
+        got.push(device.call(call).await.unwrap())
+    }
+    got
+}
+
+fn app_state() -> serde_json::Value {
+    json!({
+        "models": {"claude": [{"id": "opus", "name": "Opus"}]},
+        "sidebar": {"sort": "state", "order": "a,b"},
+        "projects": ["/Users/me/code/zero"],
+        "notify": {"needsYou": true, "trouble": true, "finished": false},
+        "sounds": true,
+    })
+}
+
+#[tokio::test]
+async fn the_apps_state_is_the_apps_to_tell() {
+    let home = temp_dir("device-ops-6");
+    let mut zerod = crate::tunnel::zerod_in(&home);
+    zerod.peers = std::sync::Arc::new(|_| false);
+    let socket = home.join("zerod.sock");
+    tokio::spawn(zerod::server::serve(zerod, socket.clone()));
+    while tokio::net::UnixStream::connect(&socket).await.is_err() {
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await
+    }
+    let told = crate::tunnel::call(&socket, json!({"op": "appState", "args": app_state()})).await;
+    assert!(told.unwrap_err().contains("only Zero.app"), "an agent doesn't say what the app shows");
+}
+
+#[tokio::test]
+async fn a_phone_has_the_apps_state_with_the_app_closed_and_after_a_restart() {
+    let (zero, socket, mut device, relay) = mac_and_phone("device-ops-7", "work").await;
+    assert!(device.call(json!({"op": "sidebar"})).await.unwrap_err().contains("Zero isn't open"), "nothing told yet");
+    crate::tunnel::call(&socket, json!({"op": "appState", "args": app_state()})).await.unwrap();
+    let expected = vec![json!([{"id": "opus", "name": "Opus"}]), json!({"sort": "state", "order": "a,b"}), json!(["/Users/me/code/zero"])];
+    assert_eq!(answers(&mut device).await, expected);
+    assert!(device.call(json!({"op": "models", "provider": "codex"})).await.is_err(), "a provider the app didn't say");
+    drop(device);
+    // Started again, with no app: it's kept in zerod's home.
+    let (again, _zerod) = crate::tunnel::zerod_at(&zero.join("zerod")).await;
+    crate::tunnel::until(&again, |s| s["status"] == "connected").await;
+    let mac = crate::tunnel::call(&again, json!({"op": "tunnel"})).await.unwrap();
+    let mac: [u8; 32] = unbase64(mac["key"].as_str().unwrap()).unwrap().try_into().unwrap();
+    let invite = code(&again, "work").await;
+    let mut device = phone(&relay, "device-ops-7", mac, &Key::random(), json!({"name": "Phone", "code": invite.code})).await.unwrap();
+    assert_eq!(answers(&mut device).await, expected);
+}
+
+#[tokio::test]
+async fn a_phone_lists_the_mcp_servers_without_their_values() {
+    let (_zero, socket, mut device, _relay) = mac_and_phone("device-ops-8", "owner").await;
+    let server =
+        json!({"name": "api", "command": "/bin/echo", "args": ["hi"], "env": [{"name": "TOKEN", "value": "s3cret", "from": "file"}]});
+    crate::tunnel::call(&socket, json!({"op": "saveMcpServer", "server": server})).await.unwrap();
+    let remote = json!({"name": "docs", "url": "https://mcp.example.com", "enabled": false});
+    crate::tunnel::call(&socket, json!({"op": "saveMcpServer", "server": remote})).await.unwrap();
+    let listed = device.call(json!({"op": "mcpServers"})).await.unwrap();
+    assert!(!listed.to_string().contains("s3cret"), "{listed}");
+    let api = listed.as_array().unwrap().iter().find(|s| s["name"] == "api").unwrap();
+    assert_eq!((api["runs"].as_str(), api["enabled"].as_bool()), (Some("/bin/echo hi"), Some(true)), "{api}");
+    let docs = listed.as_array().unwrap().iter().find(|s| s["name"] == "docs").unwrap();
+    assert_eq!((docs["runs"].as_str(), docs["enabled"].as_bool()), (Some("https://mcp.example.com"), Some(false)));
+}
+
+#[tokio::test]
+async fn an_upload_missing_a_part_is_refused_whole() {
+    let (_zero, _socket, mut device, _relay) = mac_and_phone("device-ops-9", "work").await;
+    let video = bytes(3 * PART);
+    let id = "1F14E45F-CEEA-467A-9575-1B0A8A6E5B4C";
+    for at in [0, 2 * PART] {
+        device.call(json!({"op": "uploadPart", "upload": id, "at": at, "data": base64(&video[at..at + PART])})).await.unwrap();
+    }
+    let done = device.call(json!({"op": "uploadDone", "upload": id, "name": "clip.mov", "size": video.len()})).await;
+    assert!(done.unwrap_err().contains("missing"), "the middle part never came: its zeros aren't the video");
+    let between = device.call(json!({"op": "uploadPart", "upload": id, "at": 17, "data": base64(b"x")})).await;
+    assert!(between.is_err(), "a part starts where the apps' parts start");
+}
+
+#[tokio::test]
+async fn a_device_has_one_large_video_unfinished_at_most_and_a_days_old_parts_go() {
+    let (zero, _socket, mut device, _relay) = mac_and_phone("device-ops-10", "work").await;
+    let parts = zero.join("uploads").join("parts");
+    // Given up a day and more ago, on whatever device: swept as the next part comes.
+    let old = parts.join("0a0b0c0d").join("2f14e45f-ceea-467a-9575-1b0a8a6e5b4c");
+    std::fs::create_dir_all(old.parent().unwrap()).unwrap();
+    std::fs::write(&old, b"old").unwrap();
+    let day_ago = std::time::SystemTime::now() - std::time::Duration::from_secs(25 * 3600);
+    std::fs::File::options().write(true).open(&old).unwrap().set_modified(day_ago).unwrap();
+    // A video near the largest, its last part first: the file is as long as the video.
+    let last = ((4u64 << 30) / PART as u64 - 1) * PART as u64;
+    let big = "3F14E45F-CEEA-467A-9575-1B0A8A6E5B4C";
+    device.call(json!({"op": "uploadPart", "upload": big, "at": last, "data": base64(b"end")})).await.unwrap();
+    assert!(!old.exists(), "a day's old parts are gone");
+    let more =
+        device.call(json!({"op": "uploadPart", "upload": "4F14E45F-CEEA-467A-9575-1B0A8A6E5B4C", "at": last, "data": base64(b"x")})).await;
+    assert!(more.unwrap_err().contains("4 GiB"), "over its quota");
+    device.call(json!({"op": "uploadPart", "upload": big, "at": 0, "data": base64(b"start")})).await.unwrap();
+}
+
+#[tokio::test]
+async fn a_devices_finished_uploads_count_inside_its_four_gigabytes() {
+    let (zero, _socket, mut device, _relay) = mac_and_phone("device-ops-11", "work").await;
+    let image = device.call(json!({"op": "upload", "data": base64(b"jpeg"), "name": "shot.jpg"})).await.unwrap();
+    let mine = Path::new(image.as_str().unwrap()).parent().unwrap().to_path_buf();
+    assert!(mine.starts_with(zero.join("uploads")) && mine != zero.join("uploads"), "kept by its device: {mine:?}");
+    // A video sent before, finished, near the 4 GiB.
+    std::fs::File::create(mine.join("ab12cd34-long.mov")).unwrap().set_len((4u64 << 30) - 10).unwrap();
+    let refused = device.call(json!({"op": "upload", "data": base64(b"another jpeg"), "name": "two.jpg"})).await.unwrap_err();
+    assert!(refused.contains("4 GiB"), "{refused}");
+    let part = device.call(json!({"op": "uploadPart", "upload": "5F14E45F-CEEA-467A-9575-1B0A8A6E5B4C", "at": 0, "data": base64(b"x".repeat(100).as_slice())})).await;
+    assert!(part.unwrap_err().contains("4 GiB"), "parts count against the same");
+}

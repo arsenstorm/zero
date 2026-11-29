@@ -135,7 +135,7 @@ fn ask_of(args: &Value, conversation: &Conversation, agent: AgentIdentity, ttl: 
             ask.body = why;
             ask.command = Some(command);
             ask.cwd = text("cwd").or(Some(conversation.cwd.clone()));
-            ask.options = ["Run", "Reject", "Suggest something else…"].map(String::from).to_vec();
+            ask.options = ["Run", "Reject", "Something else…"].map(String::from).to_vec();
             ask
         }
         Some("note") => {
@@ -199,12 +199,12 @@ fn mcp_ask(
         None => None,
     };
     let (server, was) = daemon.mcp_servers.proposal(proposed, &daemon.workspace_of(conversation), scope);
-    let scoped = |server: &McpServer| {
+    let scope = |server: &McpServer| {
         let names: Vec<String> =
             server.workspaces.iter().map(|id| workspaces.iter().find(|w| w.id == *id).map_or(id.clone(), |w| w.name.clone())).collect();
-        let scope = if names.is_empty() { "every workspace".to_string() } else { names.join(", ") };
-        format!("{}, for {scope}", server.describe())
+        if names.is_empty() { "every workspace".to_string() } else { names.join(", ") }
     };
+    let scoped = |server: &McpServer| format!("{}, for {}", server.describe(), scope(server));
     let (title, yes) = match &was {
         Some(_) => (format!("Change the MCP server {}?", server.id), "Change it"),
         None => (format!("Add the MCP server {}?", server.name), "Add it"),
@@ -212,9 +212,21 @@ fn mcp_ask(
     let mut ask = Ask::new(AskKind::Approve, &title, agent, ttl);
     ask.body = match &was {
         Some(old) => format!("{why}\n\nNow: {}\nWas: {}", scoped(&server), scoped(old)),
-        None => format!("{why}\n\n{}", scoped(&server)),
+        // Its address is the command, shown as every card shows what's approved; the words say the rest.
+        // Where it goes, as a place: "In the Acme Web workspace, started when first used."
+        None => {
+            let place = match server.workspaces.len() {
+                0 => "every workspace".to_string(),
+                1 => format!("the {} workspace", scope(&server)),
+                _ => format!("the {} workspaces", scope(&server)),
+            };
+            format!("{why}\n\nIn {place}{}.", server.terms())
+        }
     };
-    ask.options = [yes, "Reject", "Suggest something else…"].map(String::from).to_vec();
+    ask.options = [yes, "Reject", "Something else…"].map(String::from).to_vec();
+    if was.is_none() {
+        ask.command = Some(server.address());
+    }
     ask.mcp = Some(server);
     Ok(ask)
 }

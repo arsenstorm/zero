@@ -292,8 +292,12 @@ pub fn read(seen: Option<(&str, i64)>, latest: Option<&str>, now: i64) -> bool {
     seen.is_some_and(|(answer, at)| Some(answer) == latest && at <= now)
 }
 
-/// The rows whose reply the user has read: Read rather than Replied, on every client alike.
+/// The rows whose reply the user has read: Read rather than Replied, on every client alike. A worker's too, on its
+/// lead's row (a worker's Replied doesn't raise the lead's state, so that stays).
 pub fn mark_read(rows: &mut [Row], read: &dyn Fn(&str) -> bool) {
+    for member in rows.iter_mut().flat_map(|r| r.team.iter_mut()).filter(|m| m.state == State::Answered && read(&m.session)) {
+        member.state = State::Read
+    }
     for row in rows.iter_mut().filter(|r| (r.state == State::Answered || r.own == State::Answered) && read(&r.session)) {
         if row.state == State::Answered {
             row.state = State::Read

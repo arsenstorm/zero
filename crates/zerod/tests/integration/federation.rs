@@ -1,0 +1,732 @@
+//! The other Macs' tasks on this one (federation.rs): over a link out to each paired Mac, zerod mirrors its sessions,
+//! board and asks for clients that ask with `macs: true`, ids suffixed `@<device>`. Two or three zerods here, joined
+//! over plugs (duplex pairs, real Noise, no relay).
+
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use crate::common::temp_dir;
+use crate::tunnel::{call, zerod_at};
+use serde_json::{Value, json};
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+use tokio::net::unix::{OwnedReadHalf, OwnedWriteHalf};
+use zerod::images::base64;
+use zerod::model::{Change, Provider, Status};
+use zerod::noise::Key;
+
+struct Mac {
+    home: PathBuf,
+    socket: PathBuf,
+    zerod: zerod::server::Zerod,
+    key: Key,
+}
+
+impl Mac {
+    fn device(&self) -> String {
+        base64(&self.key.public())
+    }
+
+    /// Its short id, as ids from it are suffixed: the first 4 bytes of its key, in hex.
+    fn short(&self) -> String {
+        self.key.public()[..4].iter().map(|b| format!("{b:02x}")).collect()
+    }
+
+    /// A task here, idle.
+    async fn task(&self) -> String {
+        let options = zerod::daemon::Options { cwd: Some(self.home.to_str().unwrap().into()), ..Default::default() };
+        let id = self.zerod.daemon.start(Provider::Claude, "hi", options).unwrap();
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        self.change(&id, Change::Status { status: Status::Idle, turn: None, error: None });
+        id
+    }
+
+    fn change(&self, id: &str, change: Change) {
+        self.zerod.daemon.session(id).unwrap().change(change);
+    }
+
+    fn title(&self, id: &str, title: &str) {
+        self.change(id, Change::Title { title: Some(title.into()) })
+    }
+
+    fn seq(&self, id: &str) -> u64 {
+        self.zerod.daemon.get(id).unwrap().seq
+    }
+}
+
+async fn mac(name: &str) -> Mac {
+    let home = temp_dir(name);
+    let (socket, zerod) = zerod_at(&home).await;
+    let key = Key::random();
+    let keys = zerod::tunnel::Keys { key: base64(&key.bytes()), token: "t".into(), mac: name.into(), relay: String::new() };
+    zerod.integrations.adopt_tunnel(keys, vec![]).unwrap();
+    Mac { home, socket, zerod, key }
+}
+
+/// Each lists the other at Owner. No `mac` field: neither dials the other on its own, the plugs do.
+fn pair(a: &Mac, b: &Mac) {
+    for (here, there) in [(a, b), (b, a)] {
+        let device = json!({"key": there.device(), "name": format!("Mac {}", there.short()), "kind": "mac", "level": "owner"});
+        here.zerod.integrations.save_device(serde_json::from_value(device).unwrap()).unwrap();
+    }
+}
+
+/// A's link out to B over a plug; aborting what this gives pulls it.
+fn plug(a: &Mac, b: &Mac) -> tokio::task::JoinHandle<()> {
+    let (ours, theirs) = tokio::io::duplex(1 << 16);
+    let (near, far) = tokio::io::duplex(1 << 16);
+    tokio::spawn(zerod::tunnel::accept(b.zerod.clone(), theirs, "192.168.1.60".parse().unwrap()));
+    tokio::spawn(zerod::tunnel::link_over(a.zerod.clone(), b.device(), far));
+    tokio::spawn(async move {
+        let (mut ours, mut near) = (ours, near);
+        let _ = tokio::io::copy_bidirectional(&mut ours, &mut near).await;
+    })
+}
+
+/// A's link out to B over a plug that counts the bytes B sends A, as if direct; aborting the handle pulls it.
+fn counted(a: &Mac, b: &Mac) -> (tokio::task::JoinHandle<()>, std::sync::Arc<std::sync::atomic::AtomicUsize>) {
+    counted_via(a, b, "direct")
+}
+
+/// The same, the link going `via` the relay or direct.
+fn counted_via(a: &Mac, b: &Mac, via: &'static str) -> (tokio::task::JoinHandle<()>, std::sync::Arc<std::sync::atomic::AtomicUsize>) {
+    use tokio::io::AsyncReadExt;
+    let (ours, theirs) = tokio::io::duplex(1 << 16);
+    let (near, far) = tokio::io::duplex(1 << 16);
+    tokio::spawn(zerod::tunnel::accept(b.zerod.clone(), theirs, "192.168.1.63".parse().unwrap()));
+    tokio::spawn(zerod::tunnel::link_through(a.zerod.clone(), b.device(), via, far));
+    let count = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let counting = count.clone();
+    let pump = tokio::spawn(async move {
+        let ((mut from_b, mut to_b), (mut from_a, mut to_a)) = (tokio::io::split(ours), tokio::io::split(near));
+        let up = async move { tokio::io::copy(&mut from_a, &mut to_b).await };
+        let down = async move {
+            let mut buffer = vec![0; 1 << 16];
+            while let Ok(n) = from_b.read(&mut buffer).await {
+                if n == 0 || to_a.write_all(&buffer[..n]).await.is_err() {
+                    break;
+                }
+                counting.fetch_add(n, std::sync::atomic::Ordering::SeqCst);
+            }
+        };
+        tokio::select! { _ = up => {}, _ = down => {} }
+    });
+    (pump, count)
+}
+
+/// The list with the other Macs' tasks, once `check` holds of it, for up to ten seconds.
+async fn listed(socket: &Path, check: impl Fn(&[Value]) -> bool) -> Vec<Value> {
+    for _ in 0..500 {
+        let list = call(socket, json!({"op": "list", "macs": true})).await.unwrap();
+        if check(list.as_array().unwrap()) {
+            return list.as_array().unwrap().clone();
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await
+    }
+    panic!("never: {}", call(socket, json!({"op": "list", "macs": true})).await.unwrap())
+}
+
+fn find<'a>(list: &'a [Value], id: &str) -> Option<&'a Value> {
+    list.iter().find(|s| s["id"] == id)
+}
+
+/// A client of the socket that keeps the events it is sent.
+struct Client {
+    lines: tokio::io::Lines<BufReader<OwnedReadHalf>>,
+    write: OwnedWriteHalf,
+    next: u64,
+    events: Vec<Value>,
+}
+
+impl Client {
+    async fn connect(socket: &Path) -> Client {
+        let (read, write) = tokio::net::UnixStream::connect(socket).await.unwrap().into_split();
+        Client { lines: BufReader::new(read).lines(), write, next: 0, events: vec![] }
+    }
+
+    async fn line(&mut self, wait: Duration) -> Option<Value> {
+        let line = tokio::time::timeout(wait, self.lines.next_line()).await.ok()?.unwrap()?;
+        Some(serde_json::from_str(&line).unwrap())
+    }
+
+    async fn call(&mut self, mut request: Value) -> Result<Value, String> {
+        self.next += 1;
+        request["id"] = json!(self.next);
+        self.write.write_all(format!("{request}\n").as_bytes()).await.unwrap();
+        loop {
+            let message = self.line(Duration::from_secs(10)).await.expect("an answer");
+            if message.get("event").is_some() {
+                self.events.push(message);
+            } else if message["id"] == self.next {
+                return if message["ok"] == true { Ok(message["result"].clone()) } else { Err(message["error"].as_str().unwrap().into()) };
+            }
+        }
+    }
+
+    /// The events about `session` until `check` holds of one, for up to ten seconds: all of them, in order.
+    async fn until(&mut self, session: &str, check: impl Fn(&Value) -> bool) -> Vec<Value> {
+        let mut seen = vec![];
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+        loop {
+            let event = match self.events.is_empty() {
+                false => self.events.remove(0),
+                true => self.line(deadline - tokio::time::Instant::now()).await.unwrap_or_else(|| panic!("never: {seen:?}")),
+            };
+            if about(&event) == Some(session) {
+                let done = check(&event);
+                seen.push(event);
+                if done {
+                    return seen;
+                }
+            }
+        }
+    }
+
+    /// Every event about `session` that comes within `wait`.
+    async fn during(&mut self, session: &str, wait: Duration) -> Vec<Value> {
+        let deadline = tokio::time::Instant::now() + wait;
+        let mut seen: Vec<Value> = std::mem::take(&mut self.events).into_iter().filter(|e| about(e) == Some(session)).collect();
+        while let Some(event) = self.line(deadline.saturating_duration_since(tokio::time::Instant::now())).await {
+            if about(&event) == Some(session) {
+                seen.push(event)
+            }
+        }
+        seen
+    }
+}
+
+fn about(event: &Value) -> Option<&str> {
+    event["session"].as_str().or(event["conversation"]["id"].as_str())
+}
+
+#[tokio::test]
+async fn a_task_on_b_shows_on_a_with_its_device_and_its_id_suffixed() {
+    let (a, b) = (mac("federation-1").await, mac("federation-2").await);
+    pair(&a, &b);
+    let _plug = plug(&a, &b);
+    let own = a.task().await;
+    let id = b.task().await;
+    let theirs = format!("{id}@{}", b.short());
+    let list = listed(&a.socket, |l| find(l, &theirs).is_some()).await;
+    assert_eq!(find(&list, &theirs).unwrap()["device"], b.device());
+    assert!(find(&list, &own).is_some(), "beside A's own");
+    assert!(find(&list, &own).unwrap().get("device").is_none(), "A's own carry no device");
+    let plain = call(&a.socket, json!({"op": "list"})).await.unwrap();
+    assert!(find(plain.as_array().unwrap(), &theirs).is_none(), "only for a client that asks with macs");
+    // The other Mac's link to A gets A's own only (B's link asks with macs; A never answers it so).
+    assert_eq!(list.iter().filter(|s| s["id"].as_str().unwrap().contains('@')).count(), 1);
+}
+
+#[tokio::test]
+async fn only_a_client_that_opened_a_mirrored_task_gets_its_changes() {
+    let (a, b) = (mac("federation-3").await, mac("federation-4").await);
+    pair(&a, &b);
+    let _plug = plug(&a, &b);
+    let id = b.task().await;
+    let theirs = format!("{id}@{}", b.short());
+    listed(&a.socket, |l| find(l, &theirs).is_some()).await;
+    let (mut opened, mut other) = (Client::connect(&a.socket).await, Client::connect(&a.socket).await);
+    for client in [&mut opened, &mut other] {
+        client.call(json!({"op": "subscribe", "macs": true})).await.unwrap();
+    }
+    let recent = opened.call(json!({"op": "recent", "session": theirs})).await.unwrap();
+    assert_eq!(recent["conversation"]["id"], theirs);
+    let from = recent["conversation"]["seq"].as_u64().unwrap();
+    assert_eq!(from, b.seq(&id));
+    opened.events.clear();
+    b.title(&id, "One");
+    b.title(&id, "Two");
+    let changes = opened.until(&theirs, |e| e["seq"] == from + 2 || e["conversation"]["seq"] == from + 2).await;
+    // The first since it opened comes whole (the client may not have stored its answer yet), the rest in order.
+    let seqs: Vec<u64> = changes.iter().map(|e| e["seq"].as_u64().or(e["conversation"]["seq"].as_u64()).unwrap()).collect();
+    assert_eq!(changes[0]["event"], "session", "{changes:?}");
+    assert!(changes[0]["conversation"]["items"].as_array().is_some_and(|i| !i.is_empty()), "whole");
+    assert!(seqs.windows(2).all(|w| w[1] == w[0] + 1), "in order, none skipped or doubled: {seqs:?}");
+    let summaries = other.until(&theirs, |e| e["conversation"]["title"] == "Two").await;
+    assert!(summaries.iter().all(|e| e["event"] == "session"), "only summaries: {summaries:?}");
+    assert!(summaries.iter().all(|e| e["conversation"]["items"] == json!([])), "no items for a task not opened");
+    assert!(other.during(&theirs, Duration::from_millis(300)).await.iter().all(|e| e["event"] == "session"));
+}
+
+#[tokio::test]
+async fn bs_tasks_go_offline_when_unplugged_and_come_back_fresh() {
+    let (a, b) = (mac("federation-5").await, mac("federation-6").await);
+    pair(&a, &b);
+    let plugged = plug(&a, &b);
+    let id = b.task().await;
+    let theirs = format!("{id}@{}", b.short());
+    listed(&a.socket, |l| find(l, &theirs).is_some()).await;
+    let mut opened = Client::connect(&a.socket).await;
+    opened.call(json!({"op": "subscribe", "macs": true})).await.unwrap();
+    opened.call(json!({"op": "recent", "session": theirs})).await.unwrap();
+    plugged.abort();
+    let list = listed(&a.socket, |l| find(l, &theirs).is_some_and(|s| s["status"] == "offline")).await;
+    assert!(find(&list, &theirs).unwrap()["since"].as_i64().is_some(), "offline since it was last seen");
+    b.title(&id, "While away");
+    let _plug = plug(&a, &b);
+    let fresh = opened.until(&theirs, |e| e["event"] == "session" && e["conversation"]["title"] == "While away").await;
+    let snapshot = fresh.last().unwrap();
+    assert_ne!(snapshot["conversation"]["status"], "offline");
+    assert_eq!(snapshot["conversation"]["seq"].as_u64(), Some(b.seq(&id)), "the snapshot is B's as it is now");
+    b.title(&id, "After");
+    let after = opened.until(&theirs, |e| e["event"] == "change").await;
+    assert_eq!(after.last().unwrap()["seq"].as_u64(), Some(b.seq(&id)), "changes go on from the snapshot, none doubled");
+}
+
+#[tokio::test]
+async fn a_sees_bs_own_tasks_never_those_b_mirrors_from_c() {
+    let (a, b, c) = (mac("federation-7").await, mac("federation-8").await, mac("federation-9").await);
+    pair(&a, &b);
+    pair(&b, &c);
+    let (_ab, _bc) = (plug(&a, &b), plug(&b, &c));
+    let on_b = b.task().await;
+    let on_c = c.task().await;
+    let from_c = format!("{on_c}@{}", c.short());
+    listed(&b.socket, |l| find(l, &from_c).is_some()).await;
+    let from_b = format!("{on_b}@{}", b.short());
+    let list = listed(&a.socket, |l| find(l, &from_b).is_some()).await;
+    assert!(list.iter().all(|s| !s["id"].as_str().unwrap().contains(&on_c)), "{list:?}");
+    let mut board = Client::connect(&a.socket).await;
+    board.call(json!({"op": "subscribe", "macs": true})).await.unwrap();
+    let rows = loop {
+        let event = board.line(Duration::from_secs(10)).await.expect("the board");
+        if event["event"] == "board" && event["rows"].as_array().unwrap().iter().any(|r| r["session"] == from_b) {
+            break event["rows"].clone();
+        }
+    };
+    assert!(rows.as_array().unwrap().iter().all(|r| !r["session"].as_str().unwrap().contains(&on_c)), "{rows}");
+}
+
+#[tokio::test]
+async fn bs_asks_show_on_a_with_their_ids_suffixed() {
+    let (a, b) = (mac("federation-10").await, mac("federation-11").await);
+    pair(&a, &b);
+    let _plug = plug(&a, &b);
+    let id = b.task().await;
+    let theirs = format!("{id}@{}", b.short());
+    listed(&a.socket, |l| find(l, &theirs).is_some()).await;
+    let mut inbox = Client::connect(&a.socket).await;
+    inbox.call(json!({"op": "inbox", "macs": true})).await.unwrap();
+    let agent =
+        zerod::ask::AgentIdentity { name: format!("zerod-{id}"), host: "mac".into(), session: Some(id.clone()), ..Default::default() };
+    let ask = b.zerod.inbox.create(zerod::ask::Ask::new(zerod::ask::AskKind::Choice, "Merge it?", agent, 3600), false).id;
+    let suffixed = format!("{ask}@{}", b.short());
+    let shown = loop {
+        let event = inbox.line(Duration::from_secs(10)).await.expect("the ask");
+        let asks = if event["event"] == "asks" { event["asks"].as_array().unwrap().clone() } else { vec![event["ask"].clone()] };
+        if let Some(shown) = asks.into_iter().find(|a| a["id"] == suffixed) {
+            break shown;
+        }
+    };
+    assert_eq!((shown["agent"]["session"].as_str(), shown["device"].as_str()), (Some(theirs.as_str()), Some(b.device().as_str())));
+}
+
+#[tokio::test]
+async fn a_restarted_shows_bs_tasks_offline_from_what_it_kept() {
+    let (a, b) = (mac("federation-12").await, mac("federation-13").await);
+    pair(&a, &b);
+    let plugged = plug(&a, &b);
+    let id = b.task().await;
+    b.title(&id, "Kept");
+    let theirs = format!("{id}@{}", b.short());
+    listed(&a.socket, |l| find(l, &theirs).is_some_and(|s| s["title"] == "Kept")).await;
+    plugged.abort();
+    listed(&a.socket, |l| find(l, &theirs).is_some_and(|s| s["status"] == "offline")).await;
+    let again = crate::tunnel::zerod_in(&a.home);
+    let socket = a.home.join("again.sock");
+    tokio::spawn(zerod::server::serve(again, socket.clone()));
+    while tokio::net::UnixStream::connect(&socket).await.is_err() {
+        tokio::time::sleep(Duration::from_millis(10)).await
+    }
+    let list = listed(&socket, |l| find(l, &theirs).is_some()).await;
+    let kept = find(&list, &theirs).unwrap();
+    assert_eq!((kept["title"].as_str(), kept["status"].as_str()), (Some("Kept"), Some("offline")));
+}
+
+#[tokio::test]
+async fn the_link_stays_up_through_a_burst() {
+    let (a, b) = (mac("federation-14").await, mac("federation-15").await);
+    pair(&a, &b);
+    let _plug = plug(&a, &b);
+    let id = b.task().await;
+    let theirs = format!("{id}@{}", b.short());
+    listed(&a.socket, |l| find(l, &theirs).is_some()).await;
+    let mut watching = Client::connect(&a.socket).await;
+    watching.call(json!({"op": "subscribe", "macs": true})).await.unwrap();
+    for n in 0..500 {
+        b.title(&id, &format!("Title {n}"));
+    }
+    watching.until(&theirs, |e| e["conversation"]["title"] == "Title 499").await;
+    let list = listed(&a.socket, |l| find(l, &theirs).is_some_and(|s| s["title"] == "Title 499")).await;
+    assert_ne!(find(&list, &theirs).unwrap()["status"], "offline");
+}
+
+#[tokio::test]
+async fn a_task_that_didnt_move_while_unplugged_shows_online_again() {
+    let (a, b) = (mac("federation-16").await, mac("federation-17").await);
+    pair(&a, &b);
+    let plugged = plug(&a, &b);
+    let id = b.task().await;
+    let theirs = format!("{id}@{}", b.short());
+    listed(&a.socket, |l| find(l, &theirs).is_some()).await;
+    let mut client = Client::connect(&a.socket).await;
+    client.call(json!({"op": "subscribe", "macs": true})).await.unwrap();
+    plugged.abort();
+    client.until(&theirs, |e| e["conversation"]["status"] == "offline").await;
+    let _plug = plug(&a, &b);
+    client.until(&theirs, |e| e["event"] == "session" && e["conversation"]["status"] != "offline").await;
+}
+
+#[tokio::test]
+async fn a_macs_link_gets_nothing_mirrored_even_when_it_asks() {
+    let (b, c) = (mac("federation-18").await, mac("federation-19").await);
+    pair(&b, &c);
+    let _plug = plug(&b, &c);
+    let on_c = c.task().await;
+    let from_c = format!("{on_c}@{}", c.short());
+    listed(&b.socket, |l| find(l, &from_c).is_some()).await;
+    let agent =
+        zerod::ask::AgentIdentity { name: format!("zerod-{on_c}"), host: "mac".into(), session: Some(on_c.clone()), ..Default::default() };
+    c.zerod.inbox.create(zerod::ask::Ask::new(zerod::ask::AskKind::Choice, "Merge it?", agent, 3600), false);
+    // Another Mac, D, linked to B as its device: it asks as a client would.
+    let d = Key::random();
+    let device = json!({"key": base64(&d.public()), "name": "Mac D", "kind": "mac", "level": "owner"});
+    b.zerod.integrations.save_device(serde_json::from_value(device).unwrap()).unwrap();
+    let (ours, theirs) = tokio::io::duplex(1 << 16);
+    tokio::spawn(zerod::tunnel::accept(b.zerod.clone(), theirs, "192.168.1.61".parse().unwrap()));
+    let mut link = crate::tunnel::direct_over(ours, b.key.public(), &d, json!({"name": "Mac D", "kind": "mac"})).await.unwrap();
+    let list = link.call(json!({"op": "list", "macs": true})).await.unwrap();
+    assert!(list.as_array().unwrap().iter().all(|s| !s["id"].as_str().unwrap().contains('@')), "{list}");
+    assert!(link.call(json!({"op": "recent", "session": from_c})).await.is_err(), "not forwarded on to C");
+    link.call(json!({"op": "subscribe", "macs": true})).await.unwrap();
+    link.call(json!({"op": "inbox", "macs": true})).await.unwrap();
+    while let Some(line) = link.line().await {
+        assert!(!line.to_string().contains(&format!("@{}", c.short())), "nothing of C's: {line}");
+        if line["event"] == "asks" {
+            break;
+        }
+    }
+}
+
+/// A and B paired and plugged, a task on B mirrored on A: its id there.
+async fn steered(name: &str) -> (Mac, Mac, tokio::task::JoinHandle<()>, String, String) {
+    let (a, b) = (mac(&format!("{name}-a")).await, mac(&format!("{name}-b")).await);
+    pair(&a, &b);
+    let plugged = plug(&a, &b);
+    let id = b.task().await;
+    let theirs = format!("{id}@{}", b.short());
+    listed(&a.socket, |l| find(l, &theirs).is_some()).await;
+    (a, b, plugged, id, theirs)
+}
+
+#[tokio::test]
+async fn a_message_sent_on_a_reaches_bs_task_and_its_change_comes_back() {
+    let (a, b, _plug, id, theirs) = steered("federation-20").await;
+    let mut client = Client::connect(&a.socket).await;
+    client.call(json!({"op": "subscribe", "macs": true})).await.unwrap();
+    let from = client.call(json!({"op": "recent", "session": theirs})).await.unwrap()["conversation"]["seq"].as_u64().unwrap();
+    client.call(json!({"op": "send", "session": theirs, "text": "Ship it from A"})).await.unwrap();
+    let changes = client.until(&theirs, |e| e.to_string().contains("Ship it from A")).await;
+    let came = changes.last().unwrap();
+    let seq = came["seq"].as_u64().or(came["conversation"]["seq"].as_u64()).unwrap();
+    assert!(seq > from, "after what it opened: {changes:?}");
+    assert!(json!(b.zerod.daemon.get(&id).unwrap().items).to_string().contains("Ship it from A"), "on B");
+}
+
+#[tokio::test]
+async fn an_ask_on_b_answered_on_a_closes_on_both_and_only_once() {
+    let (a, b, _plug, id, _) = steered("federation-21").await;
+    let agent =
+        zerod::ask::AgentIdentity { name: format!("zerod-{id}"), host: "mac".into(), session: Some(id.clone()), ..Default::default() };
+    let mut ask = zerod::ask::Ask::new(zerod::ask::AskKind::Choice, "Merge it?", agent, 3600);
+    ask.options = vec!["Merge".into(), "Wait".into()];
+    let ask = b.zerod.inbox.create(ask, false).id;
+    let suffixed = format!("{ask}@{}", b.short());
+    let mut inbox = Client::connect(&a.socket).await;
+    inbox.call(json!({"op": "inbox", "macs": true})).await.unwrap();
+    loop {
+        let asks = call(&a.socket, json!({"op": "asks"})).await;
+        if inbox.events.iter().any(|e| e.to_string().contains(&suffixed)) || asks.is_ok_and(|a| a.to_string().contains(&suffixed)) {
+            break;
+        }
+        if let Some(event) = inbox.line(Duration::from_secs(10)).await {
+            inbox.events.push(event)
+        }
+    }
+    inbox.call(json!({"op": "choose", "ask": suffixed, "option": 0})).await.unwrap();
+    assert_ne!(b.zerod.inbox.ask(&ask).map(|a| a.state), Some(zerod::ask::AskState::Waiting), "answered on B");
+    let closed = loop {
+        let event = match inbox.events.is_empty() {
+            false => inbox.events.remove(0),
+            true => inbox.line(Duration::from_secs(10)).await.expect("closed on A"),
+        };
+        let gone = event["event"] == "removed" && event["ask"] == suffixed;
+        if gone || (event["event"] == "ask" && event["ask"]["id"] == suffixed && event["ask"]["state"] != "waiting") {
+            break event;
+        }
+    };
+    assert!(closed["event"] == "removed" || closed["ask"]["state"] != "waiting");
+    // A second answer, from anywhere, changes nothing: the first one stands.
+    inbox.call(json!({"op": "choose", "ask": suffixed, "option": 1})).await.unwrap();
+    assert_eq!(b.zerod.inbox.ask(&ask).and_then(|a| a.choice), Some(0));
+}
+
+#[tokio::test]
+async fn whoever_asks_on_a_steers_b_at_no_more_than_their_own_level() {
+    let (a, b, _plug, _, theirs) = steered("federation-22").await;
+    // A phone of A's at Watch: refused on A, before anything goes to B.
+    let watch = Key::random();
+    let phone = json!({"key": base64(&watch.public()), "name": "iPhone", "kind": "phone", "level": "watch"});
+    a.zerod.integrations.save_device(serde_json::from_value(phone).unwrap()).unwrap();
+    let (ours, them) = tokio::io::duplex(1 << 16);
+    tokio::spawn(zerod::tunnel::accept(a.zerod.clone(), them, "192.168.1.62".parse().unwrap()));
+    let mut iphone = crate::tunnel::direct_over(ours, a.key.public(), &watch, json!({"name": "iPhone"})).await.unwrap();
+    let refused = iphone.call(json!({"op": "send", "session": theirs, "text": "hi"})).await.unwrap_err();
+    assert!(refused.contains("isn't open to this device"), "{refused}");
+    // An agent on A (not Zero.app): Work there, so B refuses it the owner's ops and takes its messages.
+    let mut agents = a.zerod.clone();
+    agents.peers = std::sync::Arc::new(|_| false);
+    let socket = a.home.join("agents.sock");
+    tokio::spawn(zerod::server::serve(agents, socket.clone()));
+    while tokio::net::UnixStream::connect(&socket).await.is_err() {
+        tokio::time::sleep(Duration::from_millis(10)).await
+    }
+    call(&socket, json!({"op": "send", "session": theirs, "text": "From an agent on A"})).await.unwrap();
+    // Zero.app on A: Owner.
+    call(&a.socket, json!({"op": "setPermissions", "session": theirs, "permissions": "unrestricted"})).await.unwrap();
+    let _ = b;
+}
+
+#[tokio::test]
+async fn a_picture_of_a_file_on_b_opens_on_a() {
+    let (a, b, _plug, _, _) = steered("federation-23").await;
+    let file = b.home.join("shot.bmp");
+    std::fs::write(&file, crate::device_ops::bmp(300, 200)).unwrap();
+    let picture = call(&a.socket, json!({"op": "image", "device": b.short(), "path": file, "side": 40})).await.unwrap();
+    let jpeg = zerod::images::unbase64(picture.as_str().unwrap()).unwrap();
+    assert_eq!(&jpeg[..2], [0xff, 0xd8], "a JPEG, made on B");
+}
+
+#[tokio::test]
+async fn a_message_to_an_offline_mac_is_refused_with_when_it_was_last_seen() {
+    let (a, _b, plugged, _, theirs) = steered("federation-24").await;
+    plugged.abort();
+    listed(&a.socket, |l| find(l, &theirs).is_some_and(|s| s["status"] == "offline")).await;
+    let refused = call(&a.socket, json!({"op": "send", "session": theirs, "text": "hi"})).await.unwrap_err();
+    assert!(refused.contains("is offline since"), "{refused}");
+    let unknown = call(&a.socket, json!({"op": "send", "session": "0123@ffffffff", "text": "hi"})).await.unwrap_err();
+    assert!(unknown.contains("isn't paired"), "{unknown}");
+}
+
+#[tokio::test]
+async fn a_task_on_b_archived_from_a_leaves_as_on_b() {
+    let (a, b, _plug, id, theirs) = steered("federation-25").await;
+    let mut other = Client::connect(&a.socket).await;
+    other.call(json!({"op": "subscribe", "macs": true})).await.unwrap();
+    other.until(&theirs, |e| e["event"] == "session").await;
+    call(&a.socket, json!({"op": "archive", "session": theirs})).await.unwrap();
+    other.until(&theirs, |e| e["event"] == "change" && e["change"]["type"] == "archived").await;
+    listed(&a.socket, |l| find(l, &theirs).is_none()).await;
+    let got = call(&a.socket, json!({"op": "get", "session": theirs})).await;
+    assert!(got.is_err() || got.unwrap()["id"] == theirs, "a whole conversation comes back with its id suffixed");
+    let _ = (b, id);
+}
+
+#[tokio::test]
+async fn a_whole_conversation_from_b_comes_with_its_id_suffixed() {
+    let (a, b, _plug, _, theirs) = steered("federation-26").await;
+    let got = call(&a.socket, json!({"op": "get", "session": theirs})).await.unwrap();
+    assert_eq!((got["id"].as_str(), got["device"].as_str()), (Some(theirs.as_str()), Some(b.device().as_str())));
+}
+
+#[tokio::test]
+async fn only_the_ops_meant_for_another_mac_go_to_it() {
+    let (a, b, _plug, _, theirs) = steered("federation-27").await;
+    for request in [
+        json!({"op": "signIns", "device": b.device()}),
+        json!({"op": "restart", "device": b.short()}),
+        json!({"op": "saveMcpServer", "device": b.short(), "server": {"name": "x"}}),
+        json!({"op": "restartAgent", "session": theirs}),
+    ] {
+        let refused = call(&a.socket, request.clone()).await.unwrap_err();
+        assert!(refused.contains("isn't made on another Mac"), "{request}: {refused}");
+    }
+    call(&a.socket, json!({"op": "seen", "session": theirs})).await.unwrap();
+}
+
+#[tokio::test]
+async fn b_streams_to_a_only_while_a_client_on_a_asks_with_macs() {
+    let (a, b) = (mac("federation-28").await, mac("federation-29").await);
+    pair(&a, &b);
+    let (_plug, from_b) = counted(&a, &b);
+    let id = b.task().await;
+    let theirs = format!("{id}@{}", b.short());
+    listed(&a.socket, |l| find(l, &theirs).is_some()).await;
+    let quiet = || async {
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        let before = from_b.load(std::sync::atomic::Ordering::SeqCst);
+        for n in 0..5 {
+            b.title(&id, &format!("Unwatched {n}"));
+        }
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        from_b.load(std::sync::atomic::Ordering::SeqCst) - before
+    };
+    assert_eq!(quiet().await, 0, "nobody on A asks with macs: B sends nothing");
+    // The list still says B's tasks as they are: asked of B there and then.
+    listed(&a.socket, |l| find(l, &theirs).is_some_and(|s| s["title"] == "Unwatched 4")).await;
+    let mut watching = Client::connect(&a.socket).await;
+    watching.call(json!({"op": "subscribe", "macs": true})).await.unwrap();
+    b.title(&id, "Watched");
+    watching.until(&theirs, |e| e["conversation"]["title"] == "Watched").await;
+    drop(watching);
+    assert_eq!(quiet().await, 0, "the last one gone: B stops");
+    let mut inbox = Client::connect(&a.socket).await;
+    inbox.call(json!({"op": "inbox", "macs": true})).await.unwrap();
+    let agent =
+        zerod::ask::AgentIdentity { name: format!("zerod-{id}"), host: "mac".into(), session: Some(id.clone()), ..Default::default() };
+    let ask = b.zerod.inbox.create(zerod::ask::Ask::new(zerod::ask::AskKind::Choice, "Merge it?", agent, 3600), false).id;
+    let suffixed = format!("{ask}@{}", b.short());
+    while !inbox.line(Duration::from_secs(10)).await.expect("B's ask, for an inbox with macs").to_string().contains(&suffixed) {}
+}
+
+/// A reply on B growing, word by word, in an item of its own.
+fn streaming(b: &Mac, id: &str, words: usize) {
+    let item = zerod::model::Item {
+        at: None,
+        id: "reply".into(),
+        turn: None,
+        kind: zerod::model::ItemKind::Agent { text: String::new(), final_answer: false },
+        status: zerod::model::ItemStatus::Running,
+    };
+    b.change(id, Change::Item { item });
+    for _ in 0..words {
+        b.change(id, Change::Delta { item: "reply".into(), text: "word ".repeat(40) });
+    }
+}
+
+#[tokio::test]
+async fn a_task_on_b_that_no_one_opened_reaches_a_as_its_summary_only() {
+    let (a, b) = (mac("federation-30").await, mac("federation-31").await);
+    pair(&a, &b);
+    let (_plug, from_b) = counted(&a, &b);
+    let id = b.task().await;
+    let theirs = format!("{id}@{}", b.short());
+    listed(&a.socket, |l| find(l, &theirs).is_some()).await;
+    let mut watching = Client::connect(&a.socket).await;
+    watching.call(json!({"op": "subscribe", "macs": true})).await.unwrap();
+    b.title(&id, "Seen");
+    watching.until(&theirs, |e| e["conversation"]["title"] == "Seen").await;
+    streaming(&b, &id, 1);
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let before = from_b.load(std::sync::atomic::Ordering::SeqCst);
+    streaming(&b, &id, 50);
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let sent = from_b.load(std::sync::atomic::Ordering::SeqCst) - before;
+    assert!(sent < 4_000, "a reply's 10 KB of words stay on B while no one opened it: {sent} bytes");
+    // Opened, its items come, and its words after.
+    let recent = watching.call(json!({"op": "recent", "session": theirs})).await.unwrap();
+    assert!(recent["conversation"]["items"].to_string().contains("word"), "{recent}");
+    b.change(&id, Change::Delta { item: "reply".into(), text: "Last".into() });
+    watching.until(&theirs, |e| e.to_string().contains("Last")).await;
+}
+
+#[tokio::test]
+async fn a_task_opened_on_a_while_b_streams_it_always_comes_whole() {
+    let (a, b) = (mac("federation-32").await, mac("federation-33").await);
+    pair(&a, &b);
+    let _plug = plug(&a, &b);
+    let id = b.task().await;
+    let theirs = format!("{id}@{}", b.short());
+    listed(&a.socket, |l| find(l, &theirs).is_some()).await;
+    let mut watching = Client::connect(&a.socket).await;
+    watching.call(json!({"op": "subscribe", "macs": true})).await.unwrap();
+    streaming(&b, &id, 1);
+    let burst = {
+        let (zerod, id) = (b.zerod.clone(), id.clone());
+        tokio::spawn(async move {
+            for n in 0..300 {
+                zerod.daemon.session(&id).unwrap().change(Change::Delta { item: "reply".into(), text: format!("w{n} ") });
+                tokio::task::yield_now().await;
+            }
+        })
+    };
+    watching.call(json!({"op": "recent", "session": theirs})).await.unwrap();
+    watching.events.clear();
+    burst.await.unwrap();
+    let last = b.seq(&id);
+    let events = watching.until(&theirs, |e| e["seq"] == last || e["conversation"]["seq"] == last).await;
+    for whole in events.iter().filter(|e| e["event"] == "session" && e["conversation"]["seq"].as_u64() > Some(0)) {
+        assert!(whole["conversation"]["items"].to_string().contains("w"), "an opened task's snapshot has its items: {whole}");
+    }
+}
+
+#[tokio::test]
+async fn a_mac_that_sent_its_days_budget_through_the_relay_streams_no_more_that_day_and_says_so() {
+    let (a, b) = (mac("federation-34").await, mac("federation-35").await);
+    pair(&a, &b);
+    zerod::federation::daily_budget(&a.zerod, 30_000);
+    let (_plug, from_b) = counted_via(&a, &b, "relay");
+    let id = b.task().await;
+    let theirs = format!("{id}@{}", b.short());
+    listed(&a.socket, |l| find(l, &theirs).is_some()).await;
+    let mut watching = Client::connect(&a.socket).await;
+    watching.call(json!({"op": "subscribe", "macs": true})).await.unwrap();
+    watching.call(json!({"op": "recent", "session": theirs})).await.unwrap();
+    streaming(&b, &id, 100);
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let spent = from_b.load(std::sync::atomic::Ordering::SeqCst);
+    assert!(spent < 60_000, "stopped near its budget: {spent} bytes");
+    streaming(&b, &id, 50);
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert_eq!(from_b.load(std::sync::atomic::Ordering::SeqCst), spent, "nothing streams after");
+    // Never frozen without a word: the Mac and its opened task say until when.
+    let midnight = (zerod::now() / 86_400 + 1) * 86_400;
+    let devices = call(&a.socket, json!({"op": "devices"})).await.unwrap();
+    assert_eq!(devices[0]["limitedUntil"], midnight, "{devices}");
+    let marked = watching.until(&theirs, |e| e["conversation"]["limitedUntil"] == midnight).await;
+    assert!(!marked.last().unwrap()["conversation"]["items"].as_array().unwrap().is_empty(), "the opened task, whole and marked");
+    b.title(&id, "Asked");
+    listed(&a.socket, |l| find(l, &theirs).is_some_and(|s| s["title"] == "Asked")).await;
+}
+
+#[tokio::test]
+async fn a_mac_that_doesnt_say_it_honours_cap_is_never_forwarded_to() {
+    let (a, b) = (mac("federation-36").await, mac("federation-37").await);
+    // B answers A's link as an older zerod does: its peerHello refused, so its tasks would run at A's link level.
+    let on_a = json!({"key": b.device(), "name": "Mac B", "kind": "mac", "level": "owner"});
+    a.zerod.integrations.save_device(serde_json::from_value(on_a).unwrap()).unwrap();
+    let on_b = json!({"key": a.device(), "name": "Mac A", "kind": "phone", "level": "owner"});
+    b.zerod.integrations.save_device(serde_json::from_value(on_b).unwrap()).unwrap();
+    let _plug = plug(&a, &b);
+    let id = b.task().await;
+    let theirs = format!("{id}@{}", b.short());
+    let devices = loop {
+        let devices = call(&a.socket, json!({"op": "devices"})).await.unwrap();
+        if devices[0]["state"] == "online" {
+            break devices;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await
+    };
+    assert_eq!(devices[0]["key"], b.device());
+    let refused = call(&a.socket, json!({"op": "send", "session": theirs, "text": "hi"})).await.unwrap_err();
+    assert!(refused.contains("older Zero"), "{refused}");
+}
+
+#[tokio::test]
+async fn a_direct_link_has_no_budget() {
+    let (a, b) = (mac("federation-38").await, mac("federation-39").await);
+    pair(&a, &b);
+    zerod::federation::daily_budget(&a.zerod, 30_000);
+    let (_plug, from_b) = counted(&a, &b);
+    let id = b.task().await;
+    let theirs = format!("{id}@{}", b.short());
+    listed(&a.socket, |l| find(l, &theirs).is_some()).await;
+    let mut watching = Client::connect(&a.socket).await;
+    watching.call(json!({"op": "subscribe", "macs": true})).await.unwrap();
+    watching.call(json!({"op": "recent", "session": theirs})).await.unwrap();
+    streaming(&b, &id, 300);
+    b.change(&id, Change::Delta { item: "reply".into(), text: "Last".into() });
+    watching.until(&theirs, |e| e.to_string().contains("Last")).await;
+    assert!(from_b.load(std::sync::atomic::Ordering::SeqCst) > 60_000, "twice the relay's budget, direct");
+    let devices = call(&a.socket, json!({"op": "devices"})).await.unwrap();
+    assert!(devices[0].get("limitedUntil").is_none(), "{devices}");
+}

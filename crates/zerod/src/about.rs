@@ -123,15 +123,23 @@ fn whole(item: &Item, text: &str) -> About {
     About { item: item.id.clone(), anchor: None, title, text: clip(text.trim()), at: item.at }
 }
 
-/// The first line, without Markdown's marks, cut at a word near TITLE characters.
+/// The first line, without Markdown's marks, cut at a word near TITLE characters. A URL goes before any word does,
+/// when the words left still say something; a cut never leaves less than half a title ("See…").
 fn first_words(text: &str) -> String {
     let line = text.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or("");
     let line = line.trim_start_matches(['#', '>', '-', '*', ' ']).replace(['*', '`'], "");
     if line.chars().count() <= TITLE {
         return line;
     }
+    let kept: Vec<&str> = line.split_whitespace().filter(|w| !w.starts_with("http://") && !w.starts_with("https://")).collect();
+    let plain = kept.join(" ");
+    let line = if plain.chars().count() >= TITLE / 2 { plain } else { line };
+    if line.chars().count() <= TITLE {
+        return line;
+    }
     let cut: String = line.chars().take(TITLE).collect();
-    let cut = cut.rsplit_once(' ').map_or(cut.as_str(), |(head, _)| head);
+    let worded = cut.rsplit_once(' ').map_or(cut.as_str(), |(head, _)| head);
+    let cut = if worded.chars().count() >= TITLE / 2 { worded } else { cut.as_str() };
     format!("{}…", cut.trim_end_matches([',', ';', ':', '.', ' ']))
 }
 

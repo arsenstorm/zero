@@ -17,9 +17,9 @@ use zerod::noise::{Handshake, Joiner, Key, Transport, open_note, pieces};
 use zerod::tunnel::{Codes, Invite};
 use zerod::websocket::{Message, over, read_frame, server_frame};
 
-/// A zerod on its own home, not yet serving its socket.
-fn zerod_in(home: &Path) -> zerod::server::Zerod {
-    let runtime: zerod::daemon::Runtime = Arc::new(|_, _, _| Err(std::io::Error::other("no agents here")));
+/// A zerod on its own home, not yet serving its socket. Its tasks' agents hear what they're sent and say nothing.
+pub(crate) fn zerod_in(home: &Path) -> zerod::server::Zerod {
+    let runtime = crate::endings::listening(Arc::new(Mutex::new(String::new())));
     let commands = || Arc::new(zerod::integrations::Commands::default());
     let integrations = zerod::integrations::Integrations::open(home, commands());
     zerod::server::Zerod {
@@ -39,7 +39,7 @@ fn zerod_in(home: &Path) -> zerod::server::Zerod {
 }
 
 /// A zerod on its own home, the app's ops allowed, and its socket.
-async fn zerod_at(home: &Path) -> (PathBuf, zerod::server::Zerod) {
+pub(crate) async fn zerod_at(home: &Path) -> (PathBuf, zerod::server::Zerod) {
     let socket = home.join("zerod.sock");
     let zerod = zerod_in(home);
     tokio::spawn(zerod::server::serve(zerod.clone(), socket.clone()));
@@ -53,7 +53,7 @@ async fn zerod_at(home: &Path) -> (PathBuf, zerod::server::Zerod) {
 }
 
 /// One request on a connection of its own: its result, or its error.
-async fn call(socket: &Path, request: Value) -> Result<Value, String> {
+pub(crate) async fn call(socket: &Path, request: Value) -> Result<Value, String> {
     let stream = UnixStream::connect(socket).await.unwrap();
     let (read, mut write) = stream.into_split();
     let mut request = request;
@@ -70,7 +70,7 @@ async fn call(socket: &Path, request: Value) -> Result<Value, String> {
 }
 
 /// Until `check` holds of the tunnel's status, for up to ten seconds.
-async fn until(socket: &Path, check: impl Fn(&Value) -> bool) -> Value {
+pub(crate) async fn until(socket: &Path, check: impl Fn(&Value) -> bool) -> Value {
     for _ in 0..500 {
         let status = call(socket, json!({"op": "tunnel"})).await.unwrap();
         if check(&status) {
@@ -82,7 +82,7 @@ async fn until(socket: &Path, check: impl Fn(&Value) -> bool) -> Value {
 }
 
 /// A zerod with the tunnel the app hands over (its key, token and relay id), on `relay`, connected to it.
-async fn host(home: &Path, relay: &Relay, mac: &str) -> (PathBuf, zerod::server::Zerod, Key) {
+pub(crate) async fn host(home: &Path, relay: &Relay, mac: &str) -> (PathBuf, zerod::server::Zerod, Key) {
     let (socket, zerod) = zerod_at(home).await;
     let key = Key::random();
     let keys = json!({"key": base64(&key.bytes()), "token": format!("token-{mac}"), "mac": mac, "relay": relay.url});
@@ -93,36 +93,41 @@ async fn host(home: &Path, relay: &Relay, mac: &str) -> (PathBuf, zerod::server:
 
 /// The relay as apps/relay is, in plain ws:// on this Mac: one Mac per id, phones' binary frames passed to it as
 /// {conn, data} and back, and the pushes posted to it kept.
-struct Relay {
+pub(crate) struct Relay {
     url: String,
     address: String,
-    pushes: Arc<Mutex<Vec<Value>>>,
+    pub(crate) pushes: Arc<Mutex<Vec<Value>>>,
     registered: Arc<Mutex<HashMap<String, Value>>>,
+    /// How many pushes still to refuse, as the real relay does over its limits (429).
+    pub(crate) refusing: Arc<std::sync::atomic::AtomicUsize>,
 }
 
 type Macs = Arc<Mutex<HashMap<String, mpsc::UnboundedSender<Vec<u8>>>>>;
 type Phones = Arc<Mutex<HashMap<String, mpsc::UnboundedSender<Vec<u8>>>>>;
 
-async fn relay() -> Relay {
+pub(crate) async fn relay() -> Relay {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap().to_string();
     let (pushes, registered) = (Arc::new(Mutex::new(vec![])), Arc::new(Mutex::new(HashMap::new())));
     let (macs, phones): (Macs, Phones) = Default::default();
     let (kept, said) = (pushes.clone(), registered.clone());
+    let refusing = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let refuse = refusing.clone();
     tokio::spawn(async move {
         let mut next = 0;
         loop {
             let (stream, _) = listener.accept().await.unwrap();
             next += 1;
-            tokio::spawn(relayed(stream, format!("c{next}"), macs.clone(), phones.clone(), kept.clone(), said.clone()));
+            let (kept, said, refuse) = (kept.clone(), said.clone(), refuse.clone());
+            tokio::spawn(relayed(stream, format!("c{next}"), macs.clone(), phones.clone(), kept, said, refuse));
         }
     });
-    Relay { url: format!("ws://{address}"), address, pushes, registered }
+    Relay { url: format!("ws://{address}"), address, pushes, registered, refusing }
 }
 
 async fn relayed(
     stream: TcpStream, conn: String, macs: Macs, phones: Phones, pushes: Arc<Mutex<Vec<Value>>>,
-    registered: Arc<Mutex<HashMap<String, Value>>>,
+    registered: Arc<Mutex<HashMap<String, Value>>>, refusing: Arc<std::sync::atomic::AtomicUsize>,
 ) {
     let (read, mut write) = stream.into_split();
     let mut read = BufReader::new(read);
@@ -143,6 +148,11 @@ async fn relayed(
     if path.starts_with("/push/") {
         let mut body = vec![0; length];
         read.read_exact(&mut body).await.unwrap();
+        let refused = refusing.fetch_update(std::sync::atomic::Ordering::SeqCst, std::sync::atomic::Ordering::SeqCst, |n| n.checked_sub(1));
+        if refused.is_ok() {
+            let _ = write.write_all(b"HTTP/1.1 429 Too Many Requests\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}").await;
+            return;
+        }
         pushes.lock().unwrap().push(serde_json::from_slice(&body).unwrap());
         let _ = write.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}").await;
         return;
@@ -202,7 +212,7 @@ async fn relayed(
 }
 
 /// A phone's end of the tunnel, as TunnelLines is: frames on a socket, Noise as the initiator, then lines.
-struct Phone {
+pub(crate) struct Phone {
     send: mpsc::UnboundedSender<Vec<u8>>,
     frames: mpsc::UnboundedReceiver<Vec<u8>>,
     transport: Transport,
@@ -212,7 +222,7 @@ struct Phone {
 
 /// Through the relay to the Mac `mac`, whose key is `theirs`, saying `hello`. None: refused before the handshake
 /// was done.
-async fn phone(relay: &Relay, mac: &str, theirs: [u8; 32], key: &Key, hello: Value) -> Option<Phone> {
+pub(crate) async fn phone(relay: &Relay, mac: &str, theirs: [u8; 32], key: &Key, hello: Value) -> Option<Phone> {
     let stream = TcpStream::connect(&relay.address).await.unwrap();
     let (send, mut receive) = over(stream, &relay.address, &format!("/phone/{mac}"), &[]).await.ok()?;
     let (frames_out, mut outgoing) = mpsc::unbounded_channel::<Vec<u8>>();
@@ -242,7 +252,9 @@ async fn direct(address: std::net::SocketAddr, theirs: [u8; 32], key: &Key, hell
 }
 
 /// The same over any stream; the Mac's keepalives (empty frames) skipped.
-async fn direct_over<S: AsyncRead + AsyncWrite + Send + 'static>(stream: S, theirs: [u8; 32], key: &Key, hello: Value) -> Option<Phone> {
+pub(crate) async fn direct_over<S: AsyncRead + AsyncWrite + Send + 'static>(
+    stream: S, theirs: [u8; 32], key: &Key, hello: Value,
+) -> Option<Phone> {
     let (mut read, mut write) = tokio::io::split(stream);
     let (frames_out, mut outgoing) = mpsc::unbounded_channel::<Vec<u8>>();
     let (arrived, frames) = mpsc::unbounded_channel();
@@ -285,13 +297,18 @@ async fn shake(
 
 impl Phone {
     /// The next line from the Mac; none once it has closed (or said nothing for five seconds).
-    async fn line(&mut self) -> Option<Value> {
+    pub(crate) async fn line(&mut self) -> Option<Value> {
         loop {
             let frame = tokio::time::timeout(Duration::from_secs(5), self.frames.recv()).await.ok()??;
             if let Some(line) = self.joiner.add(&frame, &mut self.transport.receive).ok()? {
                 return serde_json::from_slice(&line).ok();
             }
         }
+    }
+
+    /// An empty frame, as the apps' keepalive on the direct path: a quiet link stays open.
+    pub(crate) fn keepalive(&self) {
+        let _ = self.send.send(vec![]);
     }
 
     fn say(&mut self, line: &Value) {
@@ -305,7 +322,7 @@ impl Phone {
     }
 
     /// A request's answer: its result or its error; "closed" when the Mac closed instead.
-    async fn call(&mut self, mut request: Value) -> Result<Value, String> {
+    pub(crate) async fn call(&mut self, mut request: Value) -> Result<Value, String> {
         self.next += 1;
         request["id"] = json!(self.next);
         self.say(&request);
@@ -319,12 +336,12 @@ impl Phone {
 }
 
 /// A code on offer, as its invite.
-async fn code(socket: &Path, level: &str) -> Invite {
+pub(crate) async fn code(socket: &Path, level: &str) -> Invite {
     let offered = call(socket, json!({"op": "pairCode", "args": {"level": level}})).await.unwrap();
     Invite::parse(offered["link"].as_str().unwrap()).expect("a pair link")
 }
 
-fn device<'a>(devices: &'a Value, key: &Key) -> Option<&'a Value> {
+pub(crate) fn device<'a>(devices: &'a Value, key: &Key) -> Option<&'a Value> {
     devices.as_array().unwrap().iter().find(|d| d["key"] == base64(&key.public()))
 }
 
@@ -419,7 +436,7 @@ async fn the_tunnel_is_adopted_once() {
 }
 
 /// B enters A's code; both see the same check code; neither lists the other until both say Pair.
-async fn pair(
+pub(crate) async fn pair(
     a: &Path, b: &Path, a_level: &str, b_level: &str, a_says: bool, b_says: bool,
 ) -> (Result<Value, String>, Result<Value, String>) {
     let invite = code(a, a_level).await;
@@ -577,14 +594,14 @@ async fn the_apps_own_device_ops_go_to_the_app_and_are_kept_for_when_it_is_close
         json!([{"id": "opus"}]),
         "kept for the app closed"
     );
-    let closed = paired.call(json!({"op": "image", "path": "/tmp/x.png"})).await.unwrap_err();
+    let closed = paired.call(json!({"op": "sidebar"})).await.unwrap_err();
     assert!(closed.contains("Zero isn't open"), "{closed}");
     let refused = paired.call(json!({"op": "mcpServers"})).await.unwrap_err();
     assert!(refused.contains("level"), "a work phone doesn't list MCP servers: {refused}");
 }
 
 /// A zerod with a tunnel of its own and no relay: only the direct path.
-fn direct_only(name: &str) -> (zerod::server::Zerod, Key) {
+pub(crate) fn direct_only(name: &str) -> (zerod::server::Zerod, Key) {
     let zerod = zerod_in(&temp_dir(name));
     let key = Key::random();
     let keys = zerod::tunnel::Keys { key: base64(&key.bytes()), token: "t".into(), mac: "m".into(), relay: String::new() };
@@ -605,6 +622,8 @@ fn paired(zerod: &zerod::server::Zerod, level: zerod::devices::Level) -> Key {
         mac: None,
         push: None,
         addresses: vec![],
+        trusted: false,
+        theirs: None,
     };
     zerod.integrations.save_device(device).unwrap();
     key
@@ -779,7 +798,7 @@ async fn a_known_phone_with_a_new_code_pairs_again_at_its_level() {
 }
 
 /// Devices on a Mac, once `check` holds of them, for up to ten seconds.
-async fn devices_until(socket: &Path, check: impl Fn(&Value) -> bool) -> Value {
+pub(crate) async fn devices_until(socket: &Path, check: impl Fn(&Value) -> bool) -> Value {
     for _ in 0..500 {
         let devices = call(socket, json!({"op": "devices"})).await.unwrap();
         if check(&devices) {
@@ -841,4 +860,34 @@ async fn the_relay_is_tried_later_each_time_and_left_alone_while_limited() {
     let limited = said.iter().position(|s| s.starts_with("limited")).unwrap();
     assert_eq!(said[limited..], ["limited: Today's 2 GB are used"; 2], "a failure doesn't hide the limit: {said:?}");
     assert_eq!(said[0], "connecting");
+}
+
+#[tokio::test]
+async fn a_code_pairs_only_the_kind_it_was_made_for_and_nothing_pairs_as_a_mac_by_saying_so() {
+    let (dir, relay) = (temp_dir("tunnel-kinds"), relay().await);
+    let (socket, _zerod, mac) = host(&dir, &relay, "m-kinds").await;
+    let offer = |kind: Option<&str>| {
+        let socket = socket.clone();
+        let args = match kind {
+            Some(kind) => json!({"level": "owner", "kind": kind}),
+            None => json!({"level": "owner"}),
+        };
+        async move { call(&socket, json!({"op": "pairCode", "args": args})).await.unwrap()["code"].as_str().unwrap().to_string() }
+    };
+    let refused = [
+        // A Mac's app joining as before, or anything saying it's a Mac: never paired as one at once.
+        json!({"name": "Mac", "kind": "mac", "code": offer(None).await}),
+        // A phone's code: no Mac pairs with it.
+        json!({"name": "Mac", "kind": "mac", "mac": "m-other", "code": offer(Some("phone")).await}),
+        // A Mac's code: no phone pairs with it.
+        json!({"name": "Phone", "code": offer(Some("mac")).await}),
+    ];
+    for hello in refused {
+        let mut device = phone(&relay, "m-kinds", mac.public(), &Key::random(), hello.clone()).await.unwrap();
+        assert_eq!(device.call(json!({"op": "list"})).await, Err("closed".into()), "{hello}");
+    }
+    assert_eq!(call(&socket, json!({"op": "devices"})).await.unwrap(), json!([]));
+    let mut paired =
+        phone(&relay, "m-kinds", mac.public(), &Key::random(), json!({"name": "Phone", "code": offer(Some("phone")).await})).await.unwrap();
+    paired.call(json!({"op": "list"})).await.expect("a phone's code pairs a phone");
 }

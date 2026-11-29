@@ -51,6 +51,31 @@ pub struct Device {
     /// A Mac: its addresses on the user's own networks, for the direct path.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub addresses: Vec<String>,
+    /// A Mac at Owner: this Mac's switch to share its setup with it (trustDevice). In effect only with `theirs` the same.
+    #[serde(default)]
+    pub trusted: bool,
+    /// A Mac: its own level for this one and its own switch, as its last `peerHello` said.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub theirs: Option<Peer>,
+}
+
+/// One Mac's view of another: the level it gives it and whether it trusts it.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
+pub struct Peer {
+    pub level: Level,
+    pub trusted: bool,
+}
+
+impl Device {
+    /// Trust in effect: both switches on, Owner both ways.
+    pub fn in_effect(&self) -> bool {
+        // Paired zerod to zerod (`mac`), never a device that said it's a Mac.
+        self.kind == Kind::Mac
+            && self.mac.is_some()
+            && self.trusted
+            && self.level == Level::Owner
+            && self.theirs == Some(Peer { level: Level::Owner, trusted: true })
+    }
 }
 
 /// The devices, as the vault holds them; changed only once the vault has kept the change (Integrations).
@@ -104,9 +129,14 @@ impl Devices {
                     if device.addresses.is_empty() {
                         device.addresses = std::mem::take(&mut kept.addresses)
                     }
+                    // Trust is trustDevice's to set, and their view peerHello's. A Mac below Owner loses it, so
+                    // raising it again doesn't bring it back unasked.
+                    device.trusted = kept.trusted && device.kind == Kind::Mac && device.level == Level::Owner;
+                    device.theirs = kept.theirs;
                     *kept = device.clone()
                 }
                 None => {
+                    (device.trusted, device.theirs) = (false, None);
                     device.added_at = crate::now();
                     changed.push(device.clone())
                 }
@@ -117,6 +147,21 @@ impl Devices {
         *list = changed;
         self.changed.send_modify(|_| {});
         Ok(saved)
+    }
+
+    /// One device changed by `change`, kept or not at all.
+    pub fn change(
+        &self, key: &str, change: impl FnOnce(&mut Device) -> Result<(), String>, keep: impl FnOnce(&[Device]) -> Result<(), String>,
+    ) -> Result<Device, String> {
+        let mut list = self.list.lock().unwrap();
+        let mut changed = list.clone();
+        let device = changed.iter_mut().find(|d| d.key == key).ok_or("No such device")?;
+        change(device)?;
+        let device = device.clone();
+        keep(&changed)?;
+        *list = changed;
+        self.changed.send_modify(|_| {});
+        Ok(device)
     }
 
     pub fn remove(&self, key: &str, keep: impl FnOnce(&[Device]) -> Result<(), String>) -> Result<(), String> {
@@ -198,6 +243,9 @@ fn hide_values(server: Option<&mut Value>) {
 
 use Level::{Never, Owner, Watch, Work};
 
+/// What only another Mac's zerod asks, over its link to this one (tunnel::peer_op): no device's, and never the socket's.
+pub const PEER_OPS: &[&str] = &["peerHello"];
+
 /// Every op zerod answers, and the level a device needs to make it. A test (devices.rs in the integration tests)
 /// fails when an op is answered but missing here.
 pub const LEVELS: &[(&str, Level)] = &[
@@ -221,6 +269,7 @@ pub const LEVELS: &[(&str, Level)] = &[
     ("restartStatus", Watch),
     ("rewindPreview", Watch),
     ("subscribe", Watch),
+    ("unsubscribe", Watch),
     ("inbox", Watch),
     ("asks", Watch),
     ("workspaces", Watch),
@@ -362,6 +411,9 @@ pub const LEVELS: &[(&str, Level)] = &[
     ("pairConfirm", Never),
     ("push", Never),
     ("tellDevices", Never),
+    ("appState", Never),
+    ("presence", Never),
+    ("trustDevice", Never),
     ("serveDevices", Never),
     ("deviceAnswer", Never),
     ("agentAsk", Never),

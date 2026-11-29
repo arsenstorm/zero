@@ -529,6 +529,30 @@ fn a_reply_the_user_has_seen_is_read_for_every_client() {
 }
 
 #[test]
+fn a_workers_reply_the_user_has_seen_is_read_as_a_leads_is() {
+    use zerod::board::mark_read;
+    let answered = |id: &str| {
+        let mut task = session(id, "/w", Status::Idle);
+        task.parent = Some("lead".into());
+        task.items.push(Item {
+            id: format!("{id}-1"),
+            turn: None,
+            kind: ItemKind::Agent { text: "Just an answer.".into(), final_answer: true },
+            status: ItemStatus::Done,
+            at: None,
+        });
+        task
+    };
+    let mut rows = board(&[session("lead", "/w", Status::Working), answered("w1"), answered("w2")], &[]);
+    let state = |rows: &[zerod::board::Row], id: &str| rows[0].team.iter().find(|m| m.session == id).unwrap().state;
+    assert_eq!(state(&rows, "w1"), State::Answered);
+    mark_read(&mut rows, &|id| id == "w1");
+    assert_eq!(state(&rows, "w1"), State::Read, "seen: read, on the worker's row as on a lead's");
+    assert_eq!(state(&rows, "w2"), State::Answered, "not seen: still unread");
+    assert_eq!((rows[0].state, rows[0].own), (State::Working, State::Working), "the lead's own unchanged");
+}
+
+#[test]
 fn a_done_task_is_archived_once_its_been_done_a_while_counted_from_when_it_said_so() {
     // From when it said it was done (its answer, its note), not from when zerod first saw it: a restart, as an update
     // brings, doesn't start the clock again.
@@ -829,11 +853,20 @@ fn the_users_word_that_a_task_is_done_settles_a_turn_that_ended_asking_them() {
         at: None,
     });
     assert_eq!(board(std::slice::from_ref(&lead), &[])[0].state, State::NeedsYou);
-    let marked = || confirmed(note("a", "You marked it done", Some("done"), None));
+    let marked = || confirmed(note("a", "You marked it done.", Some("done"), None));
     assert_eq!(board(std::slice::from_ref(&lead), &[marked()])[0].state, State::Done);
     let mut open = Ask::new(AskKind::Choice, "Deploy now?", agent("a"), 600);
     open.state = AskState::Waiting;
     assert_eq!(board(&[lead], &[marked(), open])[0].state, State::NeedsYou, "an open ask is still theirs");
+}
+
+#[test]
+fn marking_a_task_leaves_a_confirmed_note_in_a_sentence() {
+    let inbox = zerod::inbox::Inbox::open(None, vec![]);
+    let agent = zerod::ask::AgentIdentity { name: "zerod-a".into(), host: "mac".into(), ..Default::default() };
+    inbox.mark(&agent, "done");
+    let note = inbox.asks().into_iter().find(|a| a.agent.name == "zerod-a").expect("a note");
+    assert_eq!((note.body.as_str(), note.status.as_deref(), note.confirmed), ("You marked it done.", Some("done"), true));
 }
 
 /// The user's own message at `at` seconds, and the agent's answer after it, ending its turn as `ending`.

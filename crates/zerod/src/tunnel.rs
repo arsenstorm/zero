@@ -65,30 +65,40 @@ impl Keys {
     }
 }
 
-/// The codes on offer, each good once until its time, giving the device that pairs with it its level.
+/// The codes on offer, each good once until its time, giving the device that pairs with it its level, and what it
+/// may pair: a phone, a Mac, or either (none said).
 #[derive(Default)]
 pub struct Codes {
-    offers: HashMap<String, (i64, Level)>,
+    offers: HashMap<String, (i64, Level, Option<Kind>)>,
     wrong: u32,
 }
 
 impl Codes {
     pub fn offer(&mut self, level: Level, now: i64) -> String {
-        self.offers.retain(|_, (until, _)| *until > now);
+        self.offer_for(level, None, now)
+    }
+
+    pub fn offer_for(&mut self, level: Level, kind: Option<Kind>, now: i64) -> String {
+        self.offers.retain(|_, (until, _, _)| *until > now);
         let code = loop {
             let code = format!("{:06}", u32::from_le_bytes(crate::noise::random()) % 1_000_000);
             if !self.offers.contains_key(&code) {
                 break code;
             }
         };
-        self.offers.insert(code.clone(), (now + CODE_LIFE, level));
+        self.offers.insert(code.clone(), (now + CODE_LIFE, level, kind));
         code
     }
 
     /// The code's level, spending it; none for one expired, spent or never offered.
     pub fn take(&mut self, code: &str, now: i64) -> Option<Level> {
+        self.take_for(code, now).map(|(level, _)| level)
+    }
+
+    /// The code's level and what it may pair, spending it.
+    pub fn take_for(&mut self, code: &str, now: i64) -> Option<(Level, Option<Kind>)> {
         match self.offers.remove(code) {
-            Some((until, level)) => (until > now).then_some(level),
+            Some((until, level, kind)) => (until > now).then_some((level, kind)),
             None => {
                 self.wrong += 1;
                 if self.wrong >= WRONG_TRIES {
@@ -188,8 +198,9 @@ struct App {
     next: u64,
 }
 
-/// The requests the app answers for a device rather than zerod (ZeroCore's DeviceOps, the same levels): where its
-/// pushes go is zerod's; the rest need the app's own APIs (images, the selector's models, the sidebar's order).
+/// The requests the app answered for a device (ZeroCore's DeviceOps, the same levels): where its pushes go, files up
+/// and down and the Mac's name and folders are zerod's now (device_ops.rs); the rest still need the app's own APIs
+/// (images, the selector's models, the sidebar's order).
 const DEVICE_OPS: &[(&str, Level)] = &[
     ("name", Level::Watch),
     ("projects", Level::Watch),
@@ -206,9 +217,6 @@ const DEVICE_OPS: &[(&str, Level)] = &[
     ("mcpServers", Level::Owner),
 ];
 
-/// The app's answers kept, so a phone has them with the app closed: what changes only at the Mac.
-const KEPT: &[&str] = &["name", "projects", "sidebar", "models", "home"];
-
 pub struct Tunnel {
     keys: Mutex<Option<Keys>>,
     codes: Mutex<Codes>,
@@ -220,7 +228,10 @@ pub struct Tunnel {
     /// Every device link's lines, for what the app tells them all (tellDevices).
     told: Mutex<Vec<mpsc::Sender<Vec<u8>>>>,
     app: Mutex<App>,
-    kept: Mutex<HashMap<String, Value>>,
+    /// What only the app knows (appState), as it last said it: read from zerod's home once (device_ops.rs).
+    pub(crate) app_state: Mutex<Option<Value>>,
+    /// The phones' notifications, decided here (alerts.rs), and where the app says the user is.
+    pub(crate) alerting: Mutex<crate::alerts::Alerting>,
     /// The direct path's port, once it listens: told to Macs pairing, so they come straight here.
     port: Mutex<Option<u16>>,
     shaking_relay: AtomicUsize,
@@ -231,6 +242,10 @@ pub struct Tunnel {
     heard: AtomicI64,
     /// Told when the keys or the relay change: the relay socket starts again.
     changed: watch::Sender<()>,
+    /// Each device's links up, and when it was last seen (device_state.rs).
+    pub(crate) states: crate::device_state::States,
+    /// The paired Macs' tasks, mirrored (federation.rs).
+    pub(crate) federation: crate::federation::Federation,
 }
 
 impl Tunnel {
@@ -243,13 +258,16 @@ impl Tunnel {
             links: Mutex::default(),
             told: Mutex::default(),
             app: Mutex::default(),
-            kept: Mutex::default(),
+            app_state: Mutex::default(),
+            alerting: Mutex::default(),
             port: Mutex::new(None),
             shaking_relay: AtomicUsize::new(0),
             shaking_direct: AtomicUsize::new(0),
             direct: Mutex::default(),
             heard: AtomicI64::new(0),
             changed: watch::channel(()).0,
+            states: Default::default(),
+            federation: Default::default(),
         }
     }
 
@@ -294,7 +312,23 @@ impl Tunnel {
         app.next += 1;
         let id = app.next;
         app.out = Some((id, out));
+        // Until it says where the user is, it's an app that pushes for itself (alerts.rs).
+        self.alerting.lock().unwrap().presence = None;
         id
+    }
+
+    pub(crate) fn app_open(&self) -> bool {
+        self.app.lock().unwrap().out.is_some()
+    }
+
+    /// An event for the app, answered by nothing: whether it's there to hear it.
+    pub(crate) fn tell_app(&self, event: Value) -> bool {
+        self.app.lock().unwrap().out.as_ref().is_some_and(|(_, out)| out.send(event).is_ok())
+    }
+
+    /// When a phone was last heard from, in ms.
+    pub(crate) fn phone_heard(&self) -> i64 {
+        self.heard.load(Ordering::SeqCst)
     }
 
     /// Its connection closed: what it was asked fails now, rather than at the timeout.
@@ -302,7 +336,8 @@ impl Tunnel {
         let mut app = self.app.lock().unwrap();
         if app.out.as_ref().is_some_and(|(at, _)| *at == id) {
             app.out = None;
-            app.waiting.clear()
+            app.waiting.clear();
+            self.alerting.lock().unwrap().presence = None
         }
     }
 
@@ -341,7 +376,7 @@ impl Tunnel {
 
     /// Lines to every device linked now: an event the app says (a notification taken off). Not kept for one whose
     /// queue is full: it's being dropped.
-    fn tell(&self, line: &Value) {
+    pub(crate) fn tell(&self, line: &Value) {
         let line = line.to_string().into_bytes();
         self.told.lock().unwrap().retain(|link| !matches!(link.try_send(line.clone()), Err(mpsc::error::TrySendError::Closed(_))))
     }
@@ -724,7 +759,7 @@ fn addresses(tunnel: &Tunnel) -> Vec<String> {
 }
 
 /// This Mac's name (System Settings › General › Sharing), as the app said it.
-fn mac_name() -> String {
+pub(crate) fn mac_name() -> String {
     static NAME: std::sync::OnceLock<String> = std::sync::OnceLock::new();
     NAME.get_or_init(|| {
         std::process::Command::new("/usr/sbin/scutil")
@@ -813,14 +848,19 @@ async fn answer(zerod: Zerod, send: mpsc::Sender<Vec<u8>>, mut frames: mpsc::Rec
     let devices = &zerod.integrations.devices;
     let known = devices.list().into_iter().find(|d| d.key == device && d.level != Level::Never);
     // A known device's wrong code counts as a wrong try too: it's still served, but it can't guess on for ever.
-    let level = hello.code.as_deref().and_then(|code| tunnel.codes.lock().unwrap().take(code, crate::now()));
-    let Some(level) = level else {
+    let offer = hello.code.as_deref().and_then(|code| tunnel.codes.lock().unwrap().take_for(code, crate::now()));
+    let Some((level, meant)) = offer else {
         if let Some(known) = known {
-            serve(zerod, reader, writer, device, known.kind).await
+            serve(zerod, reader, writer, device, known.kind, via(direct)).await
         }
         return;
     };
-    let kind = hello.kind.unwrap_or(Kind::Phone);
+    // Nothing is a Mac by saying so: a Mac pairs zerod to zerod (its relay id in its hello), saved only once both
+    // users say Pair beside the check code; anything else is a phone. A code made for one kind pairs only that kind.
+    let kind = if hello.mac.is_some() { Kind::Mac } else { Kind::Phone };
+    if (hello.kind == Some(Kind::Mac) && kind == Kind::Phone) || meant.is_some_and(|meant| meant != kind) {
+        return;
+    }
     let saving = Device {
         key: device.clone(),
         name: hello.name.clone(),
@@ -831,10 +871,11 @@ async fn answer(zerod: Zerod, send: mpsc::Sender<Vec<u8>>, mut frames: mpsc::Rec
         mac: hello.mac.clone(),
         push: None,
         addresses: hello.addresses.clone(),
+        trusted: false,
+        theirs: None,
     };
-    // A Mac's zerod: saved only once both users say Pair. A phone, or a Mac's app from before zerod paired (no relay id
-    // of its own), pairs at once, as it did.
-    if kind == Kind::Mac && hello.mac.is_some() {
+    // A Mac's zerod: saved only once both users say Pair. A phone pairs at once.
+    if kind == Kind::Mac {
         let mut writer = writer;
         let me = json!({"pairing": {"name": mac_name(), "addresses": addresses(tunnel)}});
         if writer.say(me.to_string().as_bytes()).await {
@@ -847,12 +888,17 @@ async fn answer(zerod: Zerod, send: mpsc::Sender<Vec<u8>>, mut frames: mpsc::Rec
         return;
     }
     let _ = zerod.notices.send("devices");
-    serve(zerod, reader, writer, device, kind).await
+    serve(zerod, reader, writer, device, kind, via(direct)).await
+}
+
+fn via(direct: bool) -> &'static str {
+    if direct { "direct" } else { "relay" }
 }
 
 /// A device's link served as the socket's connections are, bound to it: its lines to zerod, zerod's to it, and the ops
 /// only the app answers (DeviceOps) taken out on the way.
-async fn serve(zerod: Zerod, mut reader: Reader, mut writer: Writer, key: String, kind: Kind) {
+async fn serve(zerod: Zerod, mut reader: Reader, mut writer: Writer, key: String, kind: Kind, via: &'static str) {
+    let _live = crate::device_state::up(&zerod, &key, via);
     let (ours, theirs) = tokio::io::duplex(1 << 16);
     let connection = tokio::spawn(crate::server::serve_device(zerod.clone(), theirs, key.clone()));
     let (read, mut write) = tokio::io::split(ours);
@@ -883,6 +929,7 @@ async fn serve(zerod: Zerod, mut reader: Reader, mut writer: Writer, key: String
         if kind == Kind::Phone {
             zerod.integrations.tunnel.heard.store(crate::now_ms(), Ordering::SeqCst)
         }
+        crate::device_state::heard(&zerod, &key);
         match screen(&line, kind) {
             Screened::Zerod => {}
             Screened::Refused(answer) => {
@@ -921,6 +968,7 @@ async fn serve(zerod: Zerod, mut reader: Reader, mut writer: Writer, key: String
     for task in [connection, sealing, answers] {
         task.abort()
     }
+    zerod.integrations.tunnel.told.lock().unwrap().retain(|told| !told.same_channel(&lines));
 }
 
 /// What needs the Mac in front of you, whatever a device's level: setting up Chrome, a provider's own terminal, an
@@ -961,22 +1009,43 @@ fn screen(line: &[u8], kind: Kind) -> Screened {
 async fn device_op(zerod: &Zerod, key: &str, kind: Kind, needs: Level, request: Value) -> Value {
     let (id, op) = (request["id"].clone(), request["op"].as_str().unwrap_or("").to_string());
     let tunnel = &zerod.integrations.tunnel;
-    let answer = match zerod.integrations.devices.level(key) {
+    // Forwarded by another Mac: at no more than the level of whoever asked there.
+    let cap: Option<Level> = serde_json::from_value(request["cap"].clone()).ok();
+    let linked = zerod.integrations.devices.level(key);
+    let answer = match linked.map(|level| cap.map_or(level, |cap| cap.min(level))) {
         Some(level) if level >= needs && op == "pushToken" => push_token(zerod, key, request["token"].as_str()),
+        // Its push goes from the other phones here; the Mac's own notification, the app's, there too.
+        Some(level) if level >= needs && op == "looked" => {
+            crate::alerts::looked(zerod, request["session"].as_str().unwrap_or("")).await;
+            let event = json!({"event": "deviceOp", "request": request, "device": key, "kind": kind, "level": level});
+            let zerod = zerod.clone();
+            tokio::spawn(async move { zerod.integrations.tunnel.ask_app(event).await });
+            Ok(Value::Null)
+        }
+        // A phone's for a file on another Mac (`device`): asked there, at the phone's level.
+        Some(level)
+            if level >= needs
+                && kind == Kind::Phone
+                && let Some(device) = crate::federation::target(zerod, &request) =>
+        {
+            crate::federation::forward(zerod, &device, request.clone(), level).await
+        }
+        Some(level)
+            if level >= needs
+                && let Some(answer) = crate::device_ops::answer(zerod, key, &op, &request).await =>
+        {
+            answer
+        }
+        // The app while it's open, else what it last said (appState, or its answers kept).
         Some(level) if level >= needs => {
-            let kept_as = format!("{op}:{}", request["provider"].as_str().unwrap_or(""));
             let event = json!({"event": "deviceOp", "request": request, "device": key, "kind": kind, "level": level});
             match tunnel.ask_app(event).await {
                 Ok(result) => {
-                    if KEPT.contains(&op.as_str()) {
-                        tunnel.kept.lock().unwrap().insert(kept_as, result.clone());
-                    }
+                    crate::device_ops::remember(zerod, &op, &request, &result);
                     Ok(result)
                 }
                 Err(error) if !error.is_empty() => Err(error),
-                Err(_) => {
-                    tunnel.kept.lock().unwrap().get(&kept_as).cloned().ok_or(format!("Zero isn't open on the Mac, and {op} needs it"))
-                }
+                Err(_) => crate::device_ops::kept(zerod, &op, &request).ok_or(format!("Zero isn't open on the Mac, and {op} needs it")),
             }
         }
         _ => Err(format!("Your device's level doesn't allow {op}")),
@@ -1115,6 +1184,7 @@ async fn peers(zerod: Zerod) {
             if !paired {
                 task.abort();
                 zerod.integrations.tunnel.links.lock().unwrap().remove(key);
+                crate::federation::forget(&zerod, key);
             }
             paired
         });
@@ -1134,32 +1204,118 @@ async fn keep_link(zerod: Zerod, mac: Device) {
     let Some(theirs) = unbase64(&mac.key).and_then(|k| <[u8; 32]>::try_from(k).ok()) else { return };
     let mut wait = 5;
     loop {
+        // Read again each time: its addresses and relay as they are now, not as they were when it paired.
+        let Some(mac) = zerod.integrations.devices.list().into_iter().find(|d| d.key == mac.key) else { return };
         if let Some(keys) = tunnel.keys() {
             let hello = Hello { name: mac_name(), kind: Some(Kind::Mac), ..Hello::default() };
             let relay = mac.relay.clone().unwrap_or_else(|| keys.relay.clone());
-            if let Ok((mut reader, mut writer, _, via)) =
+            if let Ok((reader, writer, _, via)) =
                 dial(&keys, &relay, mac.mac.as_deref().unwrap_or(""), theirs, &mac.addresses, &hello).await
+                && run_link(&zerod, &mac.key, via, reader, writer).await
             {
-                // Asked something every half minute, so a link gone dead (the other Mac slept) is noticed. Linked only
-                // once it answers: a Mac that removed this one closes the link after the handshake.
-                loop {
-                    if !writer.say(br#"{"id":"link","op":"hello"}"#).await {
-                        break;
-                    }
-                    match tokio::time::timeout(Duration::from_secs(60), reader.line()).await {
-                        Ok(Some(_)) => {
-                            tunnel.links.lock().unwrap().insert(mac.key.clone(), via);
-                            wait = 5;
-                            tokio::time::sleep(Duration::from_secs(30)).await
-                        }
-                        _ => break,
-                    }
-                }
-                tunnel.links.lock().unwrap().remove(&mac.key);
+                wait = 5;
             }
         }
         tokio::time::sleep(Duration::from_secs(wait)).await;
         wait = (wait * 2).min(60);
+    }
+}
+
+/// A link out to a paired Mac. This Mac's view of it is said every half minute and at once when it changes
+/// (peerHello): the other then knows whether trust is in effect, and a link gone dead (the other Mac slept) is
+/// noticed once it's quiet a minute. Linked once it answers (a Mac that removed this one closes the link after the
+/// handshake); from then on its sessions, board and asks are mirrored here (federation.rs). Whether it was linked.
+async fn run_link(zerod: &Zerod, key: &str, via: &'static str, mut reader: Reader, mut writer: Writer) -> bool {
+    let tunnel = &zerod.integrations.tunnel;
+    let (lines, mut to_mac) = mpsc::channel::<Vec<u8>>(QUEUE);
+    let mut sealing = tokio::spawn(async move {
+        while let Some(line) = to_mac.recv().await {
+            if !writer.say(&line).await {
+                break;
+            }
+        }
+    });
+    let mut changed = zerod.integrations.devices.subscribe();
+    let mut tick = tokio::time::interval(Duration::from_secs(30));
+    let mut quiet = Box::pin(tokio::time::sleep(Duration::from_secs(60)));
+    let mut live = None;
+    loop {
+        tokio::select! {
+            _ = tick.tick() => crate::federation::tick(zerod, key),
+            changed = changed.changed() => if changed.is_err() { break },
+            _ = &mut quiet => break,
+            _ = &mut sealing => break,
+            // The one reader: answers and events alike, never waiting on a client here (federation.rs broadcasts).
+            line = reader.line() => {
+                let Some(line) = line else { break };
+                quiet.as_mut().reset(tokio::time::Instant::now() + Duration::from_secs(60));
+                crate::device_state::heard(zerod, key);
+                crate::federation::counted(zerod, key, line.len(), via);
+                let Ok(said) = serde_json::from_slice::<Value>(&line) else { continue };
+                if said["id"] == "link" {
+                    if live.is_none() {
+                        tunnel.links.lock().unwrap().insert(key.to_string(), via);
+                        live = Some(crate::device_state::up(zerod, key, via));
+                        // An older zerod refuses peerHello and ignores `cap`: none of its tasks steered from here.
+                        let honours = said["result"]["honours"].as_array().is_some_and(|h| h.iter().any(|h| h == "cap"));
+                        match said["ok"] == true && honours {
+                            true => crate::federation::linked(zerod, key, lines.clone()),
+                            false => crate::federation::older(zerod, key),
+                        }
+                    }
+                } else if said["id"] != "mirror" {
+                    crate::federation::heard(zerod, key, said);
+                }
+                continue;
+            }
+        }
+        let Some(ours) = zerod.integrations.devices.list().into_iter().find(|d| d.key == key) else { break };
+        let said = json!({"id": "link", "op": "peerHello", "args": {"level": ours.level, "trusted": ours.trusted}});
+        if lines.send(said.to_string().into_bytes()).await.is_err() {
+            break;
+        }
+    }
+    tunnel.links.lock().unwrap().remove(key);
+    if live.is_some() {
+        crate::federation::unlinked(zerod, key);
+    }
+    sealing.abort();
+    live.is_some()
+}
+
+/// A link out to the paired Mac `key` over `stream`, framed as the direct path is: what a test joins two zerods with.
+pub async fn link_over<S: AsyncRead + AsyncWrite + Send + 'static>(zerod: Zerod, key: String, stream: S) {
+    link_through(zerod, key, "direct", stream).await
+}
+
+/// The same, as if `via` the relay or direct (what a link through the relay costs is counted: federation.rs).
+pub async fn link_through<S: AsyncRead + AsyncWrite + Send + 'static>(zerod: Zerod, key: String, via: &'static str, stream: S) {
+    let Some(ours) = zerod.integrations.tunnel.keys().and_then(|keys| keys.key()) else { return };
+    let Some(theirs) = unbase64(&key).and_then(|k| <[u8; 32]>::try_from(k).ok()) else { return };
+    let hello = Hello { name: mac_name(), kind: Some(Kind::Mac), ..Hello::default() };
+    if let Ok((reader, writer, _)) = shake(ours, framed(stream), theirs, &hello).await {
+        run_link(&zerod, &key, via, reader, writer).await;
+    }
+}
+
+/// What another Mac's zerod asks (devices::PEER_OPS), on its link to this one, bound to its key.
+pub(crate) async fn peer_op(zerod: &Zerod, key: &str, op: &str, args: &Value) -> Result<Value, String> {
+    match op {
+        // Its level for this Mac and its switch: kept with it, so trust in effect is known on both sides.
+        "peerHello" => {
+            let theirs: crate::devices::Peer = serde_json::from_value(args.clone()).map_err(|e| format!("Not a peerHello: {e}"))?;
+            let known = zerod.integrations.devices.list().into_iter().find(|d| d.key == key).ok_or("No such device")?;
+            if known.theirs != Some(theirs) {
+                zerod.integrations.change_device(key, |device| {
+                    device.theirs = Some(theirs);
+                    Ok(())
+                })?;
+                let _ = zerod.notices.send("devices");
+            }
+            // What this zerod honours of what the other one sends: a forwarded request's `cap`.
+            Ok(json!({"honours": ["cap"]}))
+        }
+        other => Err(format!("Unknown peer op {other}")),
     }
 }
 
@@ -1209,7 +1365,8 @@ pub async fn op(zerod: &Zerod, op: &str, args: Value) -> Result<Value, String> {
             if level == Level::Never {
                 return Err("A device's level is watch, work or owner".into());
             }
-            let code = tunnel.codes.lock().unwrap().offer(level, crate::now());
+            let kind = serde_json::from_value(args["kind"].clone()).ok();
+            let code = tunnel.codes.lock().unwrap().offer_for(level, kind, crate::now());
             let invite = Invite { relay: keys.relay, mac: keys.mac, key: key.public(), code: code.clone() };
             Ok(json!({"link": invite.link(), "code": code, "until": crate::now() + CODE_LIFE}))
         }
@@ -1223,6 +1380,26 @@ pub async fn op(zerod: &Zerod, op: &str, args: Value) -> Result<Value, String> {
             Ok(json!(replied.await.map_err(|_| "That pairing has ended")??))
         }
         "push" => push(zerod, &args).await,
+        "appState" => crate::device_ops::keep_app_state(zerod, args),
+        "presence" => crate::alerts::presence(zerod, &args),
+        "trustDevice" => {
+            let trusted = args["trusted"] == true;
+            let device = zerod.integrations.change_device(args["key"].as_str().unwrap_or(""), |device| {
+                if device.kind == Kind::Phone {
+                    return Err("A phone is never trusted with this Mac's setup: only a Mac at Owner is".into());
+                }
+                if trusted && device.mac.is_none() {
+                    return Err(format!("{} joined before Macs paired zerod to zerod: pair it again to trust it", device.name));
+                }
+                if trusted && device.level != Level::Owner {
+                    return Err(format!("Trusting {} needs it at Owner here: it's at {:?}", device.name, device.level));
+                }
+                device.trusted = trusted;
+                Ok(())
+            })?;
+            let _ = zerod.notices.send("devices");
+            Ok(json!(device))
+        }
         "tellDevices" => {
             tunnel.tell(&args);
             Ok(Value::Null)
@@ -1269,6 +1446,8 @@ async fn pair_with(zerod: &Zerod, args: &Value) -> Result<Value, String> {
         mac: Some(invite.mac),
         push: None,
         addresses,
+        trusted: false,
+        theirs: None,
     };
     let check = check(hash);
     let (id, _) = pending(zerod, reader, writer, name.clone(), check.clone(), device);
@@ -1278,11 +1457,11 @@ async fn pair_with(zerod: &Zerod, args: &Value) -> Result<Value, String> {
 /// A notification for every phone that takes them: `note` (its words) sealed for each with this Mac's key, so Apple
 /// carries only `payload`'s generic line; sent through the relay's /push. Those the relay can't send (it has no push
 /// key: 404, 501), or every one with no relay, come back for the app to send with the Mac's own.
-async fn push(zerod: &Zerod, args: &Value) -> Result<Value, String> {
+pub(crate) async fn push(zerod: &Zerod, args: &Value) -> Result<Value, String> {
     let keys = zerod.integrations.tunnel.keys().ok_or("Zero's tunnel isn't set up on this Mac yet")?;
     let key = keys.key().ok_or("This Mac's tunnel has no key")?;
     let note = args.get("note").filter(|n| !n.is_null()).map(|n| n.to_string());
-    let mut fallback = vec![];
+    let (mut fallback, mut refused) = (vec![], vec![]);
     for phone in zerod.integrations.devices.list().into_iter().filter(|d| d.kind == Kind::Phone && d.level != Level::Never) {
         let Some(token) = phone.push else { continue };
         let mut payload = args["payload"].clone();
@@ -1295,20 +1474,32 @@ async fn push(zerod: &Zerod, args: &Value) -> Result<Value, String> {
             continue;
         }
         let body = json!({"token": token, "payload": payload, "collapse": args["collapse"], "quiet": args["quiet"] == true});
-        let url = format!("{}/push/{}", https(&keys.relay), keys.mac);
-        let config = crate::integrations::curl_config(&url, Some(&keys.token), &body.to_string(), "application/json")
-            + "write-out = \"\\n%{http_code}\"\n";
-        let printed = zerod.integrations.fetch(["curl", "-sS", "-K", "-"].map(String::from).to_vec(), Some(config)).await;
-        let status = printed.as_deref().unwrap_or("").trim_end().rsplit('\n').next().and_then(|s| s.trim().parse::<u16>().ok());
-        match status {
+        match post(zerod, &keys, &body).await {
             Some(200) => {}
             Some(404 | 501) => fallback.push(json!({"token": token, "payload": payload})),
-            other => {
-                eprintln!("zerod: the relay didn't take a push: {}", other.map(|s| s.to_string()).unwrap_or_else(|| "no answer".into()))
-            }
+            _ => refused.push(body),
         }
     }
-    Ok(json!({"fallback": fallback}))
+    Ok(json!({"fallback": fallback, "refused": refused}))
+}
+
+/// A push the relay refused before (`push`'s `refused`), posted again: whether it took it.
+pub(crate) async fn repush(zerod: &Zerod, body: &Value) -> bool {
+    let Some(keys) = zerod.integrations.tunnel.keys() else { return false };
+    post(zerod, &keys, body).await == Some(200)
+}
+
+/// One push to the relay's /push: its HTTP status, if it answered.
+async fn post(zerod: &Zerod, keys: &Keys, body: &Value) -> Option<u16> {
+    let url = format!("{}/push/{}", https(&keys.relay), keys.mac);
+    let config = crate::integrations::curl_config(&url, Some(&keys.token), &body.to_string(), "application/json")
+        + "write-out = \"\\n%{http_code}\"\n";
+    let printed = zerod.integrations.fetch(["curl", "-sS", "-K", "-"].map(String::from).to_vec(), Some(config)).await;
+    let status = printed.as_deref().unwrap_or("").trim_end().rsplit('\n').next().and_then(|s| s.trim().parse::<u16>().ok());
+    if status != Some(200) {
+        eprintln!("zerod: the relay didn't take a push: {}", status.map(|s| s.to_string()).unwrap_or_else(|| "no answer".into()))
+    }
+    status
 }
 
 /// The relay's address over HTTP(S), for its /push.

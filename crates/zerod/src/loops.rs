@@ -74,7 +74,7 @@ impl Loops {
         let file = self.file(name)?;
         for child in self.children_of(body) {
             if child == name || self.reaches(&child, name, 0) {
-                return Err(format!("@{child} leads back to {name}: a loop names its children, never a parent"));
+                return Err(format!("@{child} leads back to @{name}: a loop names its children, never a parent."));
             }
         }
         let workspace = match workspace {

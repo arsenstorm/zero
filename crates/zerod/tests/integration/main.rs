@@ -4,6 +4,7 @@
 //! another, so 46 of them spent minutes before any test ran.
 
 mod adopt;
+mod alerts;
 mod answers;
 mod ask_links;
 mod attributes;
@@ -22,10 +23,13 @@ mod compact;
 mod compare;
 mod coordination;
 mod desktop;
+mod device_ops;
+mod device_state;
 mod devices;
 mod e2e;
 mod endings;
 mod events;
+mod federation;
 mod firefox;
 mod following;
 mod git;
@@ -55,6 +59,7 @@ mod paging;
 mod parked;
 mod parking;
 mod pause;
+mod peers;
 mod perf;
 mod process;
 mod replies;

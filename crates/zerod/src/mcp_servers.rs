@@ -80,15 +80,24 @@ pub struct Resolved {
 impl McpServer {
     /// How it runs, in a line: its command and arguments or its URL, when it starts, and the values it's given.
     pub fn describe(&self) -> String {
-        let how = match (&self.command, &self.url) {
+        format!("`{}`{}", self.address(), self.terms())
+    }
+
+    /// Its command and arguments, or its URL.
+    pub fn address(&self) -> String {
+        match (&self.command, &self.url) {
             (Some(command), _) => [command].into_iter().chain(&self.args).cloned().collect::<Vec<_>>().join(" "),
             (None, Some(url)) => url.clone(),
             (None, None) => String::new(),
-        };
+        }
+    }
+
+    /// When it starts and the values it's given, as words after its address: ", started when first used, given A".
+    pub fn terms(&self) -> String {
         let names: Vec<&str> = self.env.iter().chain(&self.headers).map(|v| v.name.as_str()).collect();
         let lazy = if self.lazy { ", started when first used" } else { "" };
         let given = if names.is_empty() { String::new() } else { format!(", given {}", names.join(", ")) };
-        format!("`{how}`{lazy}{given}")
+        format!("{lazy}{given}")
     }
 
     /// Its values, from where each is kept; `keychain` reads one (service, account).

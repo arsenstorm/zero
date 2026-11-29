@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader};
@@ -13,7 +13,7 @@ use tokio::sync::{broadcast, mpsc};
 
 use super::{RECENT, Request, Zerod, handle};
 use crate::daemon::Daemon;
-use crate::inbox::{Inbox, InboxEvent};
+use crate::inbox::InboxEvent;
 
 /// Serves until the listener fails. The socket is the owner's only: whoever can write to it runs agents.
 pub async fn serve(zerod: Zerod, socket: PathBuf) -> std::io::Result<()> {
@@ -27,6 +27,7 @@ pub async fn serve(zerod: Zerod, socket: PathBuf) -> std::io::Result<()> {
     // The devices' tunnel (tunnel.rs), once the app hands it over. Zero Dev's zerod has no devices of its own.
     if !cfg!(feature = "dev") {
         tokio::spawn(crate::tunnel::run(zerod.clone()));
+        tokio::spawn(crate::alerts::run(zerod.clone()));
     }
     let _ = std::fs::remove_file(&socket);
     let listener = UnixListener::bind(&socket)?;
@@ -75,6 +76,8 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(zerod: Zerod, stream:
     // else. Set once.
     let bound: Arc<std::sync::OnceLock<String>> = Arc::default();
     let mut first = device.is_none();
+    // A link through the tunnel, its key proved by the handshake: the only connection a peer op is answered on.
+    let linked = device.is_some();
     if let Some(key) = device {
         let _ = bound.set(key);
     }
@@ -96,7 +99,16 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(zerod: Zerod, stream:
             }
         }
     });
-    let (mut subscription, mut inbox, mut feed) = (None, None, None);
+    let (mut subscription, mut inbox, mut feed, mut mirrored) = (None, None, None, None);
+    // A Mac's link is answered with this Mac's own tasks only: nothing it mirrors goes round.
+    let mac_link = linked
+        && bound
+            .get()
+            .is_some_and(|key| zerod.integrations.devices.list().iter().any(|d| &d.key == key && d.kind == crate::devices::Kind::Mac));
+    // A lazy subscription's sessions as it has them, by seq: one fetched whole (`recent`) counts as sent.
+    let known: Arc<Mutex<HashMap<String, u64>>> = Arc::default();
+    // The other Macs' sessions this client opened, by the seq it has (federation::serve).
+    let open: Arc<Mutex<HashMap<String, u64>>> = Arc::default();
     let mut browser: Option<String> = None;
     let mut desktop: Option<u64> = None;
     let mut serving: Option<u64> = None;
@@ -125,12 +137,31 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(zerod: Zerod, stream:
             }
         };
         let was_first = std::mem::replace(&mut first, false);
+        if mac_link {
+            request.macs = None
+        }
+        if crate::devices::PEER_OPS.contains(&request.op.as_str()) {
+            let mac = bound.get().filter(|key| {
+                linked && zerod.integrations.devices.list().iter().any(|d| &&d.key == key && d.kind == crate::devices::Kind::Mac)
+            });
+            let answer = match mac {
+                Some(key) => crate::tunnel::peer_op(&zerod, key, &request.op, request.args.as_ref().unwrap_or(&Value::Null)).await,
+                None => Err(format!("{} is between paired Macs, over their link", request.op)),
+            };
+            let _ = out.send(match answer {
+                Ok(result) => json!({"id": request.id, "ok": true, "result": result}),
+                Err(error) => json!({"id": request.id, "ok": false, "error": error}),
+            });
+            continue;
+        }
+        // A device's connection: its level as it is now, lowered by a forwarded request's cap, is the only check.
+        let mut level = None;
         if let Some(key) = bound.get() {
-            // A device's connection: its level, as it is now, is the only check.
-            let Some(level) = zerod.integrations.devices.level(key) else {
+            let Some(linked) = zerod.integrations.devices.level(key) else {
                 writer.abort();
                 break;
             };
+            let level = *level.insert(request.cap.map_or(linked, |cap| cap.min(linked)));
             if !crate::devices::allows(level, &request.op) {
                 let error = format!("{} isn't open to this device: its level is {level:?}, set on this Mac", request.op);
                 let _ = out.send(json!({"id": request.id, "ok": false, "error": error}));
@@ -175,12 +206,20 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(zerod: Zerod, stream:
         }
         if request.op == "subscribe" {
             // Again (the app's copy fell behind, or lacks a task): started afresh, every session sent again.
-            if let Some(running) = subscription.take() {
+            for running in [subscription.take(), mirrored.take()].into_iter().flatten() {
                 tokio::task::JoinHandle::<()>::abort(&running)
             }
-            subscription = Some(tokio::spawn(subscribe(zerod.daemon.clone(), out.clone(), request.lazy.unwrap_or(false))));
+            known.lock().unwrap().clear();
+            let lazy = request.lazy.unwrap_or(false);
+            let events = zerod.daemon.subscribe();
+            subscription = Some(tokio::spawn(subscribe(zerod.daemon.clone(), events, out.clone(), lazy, mac_link, known.clone())));
+            let macs = request.macs == Some(true);
+            if macs {
+                open.lock().unwrap().clear();
+                mirrored = Some(tokio::spawn(crate::federation::serve(zerod.clone(), out.clone(), open.clone())));
+            }
             if feed.is_none() {
-                feed = Some(tokio::spawn(self::feed(zerod.clone(), out.clone())))
+                feed = Some(tokio::spawn(self::feed(zerod.clone(), out.clone(), macs)))
             }
             let _ = out.send(json!({"id": request.id, "ok": true, "result": null}));
             continue;
@@ -220,29 +259,76 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(zerod: Zerod, stream:
             zerod.integrations.tunnel.app_answered(request.args.as_ref().unwrap_or(&Value::Null));
             continue;
         }
+        // Another Mac whose clients stopped watching this one's tasks: its subscription and inbox stop.
+        if request.op == "unsubscribe" {
+            for running in [subscription.take(), mirrored.take(), feed.take(), inbox.take()].into_iter().flatten() {
+                tokio::task::JoinHandle::<()>::abort(&running)
+            }
+            known.lock().unwrap().clear();
+            open.lock().unwrap().clear();
+            let _ = out.send(json!({"id": request.id, "ok": true, "result": null}));
+            continue;
+        }
         if request.op == "inbox" {
             if inbox.is_none() {
-                inbox = Some(tokio::spawn(follow_inbox(zerod.inbox.clone(), out.clone())))
+                inbox = Some(tokio::spawn(follow_inbox(zerod.clone(), out.clone(), request.macs == Some(true))))
             }
             let _ = out.send(json!({"id": request.id, "ok": true, "result": null}));
+            continue;
+        }
+        // Another Mac's session or ask, by its suffixed id, or a file or setting of its (`device`): asked on that Mac,
+        // at no more than whoever asks here. Never for a Mac's own link: nothing goes on from it.
+        let raw =
+            (!mac_link && (line.contains('@') || line.contains("\"device\""))).then(|| serde_json::from_str::<Value>(&line).ok()).flatten();
+        if let Some((raw, device)) = raw.and_then(|raw| crate::federation::target(&zerod, &raw).map(|device| (raw, device))) {
+            let cap = level.unwrap_or_else(|| match *app.get_or_insert_with(|| (zerod.peers)(token)) {
+                true => crate::devices::Level::Owner,
+                false => crate::devices::Level::Work,
+            });
+            let (zerod, out, open, id) = (zerod.clone(), out.clone(), open.clone(), request.id.clone());
+            tokio::spawn(async move {
+                let answer = crate::federation::forward(&zerod, &device, raw, cap).await;
+                // Opened, at no seq yet, before the answer goes: from now on it's sent whole, its next change too
+                // (federation::serve), as the client may not have stored this answer when a change reaches it.
+                if let Some((session, _)) = answer.as_ref().ok().and_then(fetched) {
+                    open.lock().unwrap().insert(session, 0);
+                }
+                let _ = out.send(match answer {
+                    Ok(result) => json!({"id": id, "ok": true, "result": result}),
+                    Err(error) => json!({"id": id, "ok": false, "error": error}),
+                });
+            });
             continue;
         }
         let (zerod, out) = (zerod.clone(), out.clone());
         let desktop_call = request.op == "desktopCall";
         let device = bound.get().cloned();
+        let known = known.clone();
         let handling = tokio::spawn(async move {
             let (id, op) = (request.id.clone(), request.op.clone());
+            let mut fetched_whole = None;
             let answer = match handle(&zerod, request).await {
                 Ok(mut result) => {
-                    if let Some(key) = device {
-                        let Some(level) = zerod.integrations.devices.level(&key) else { return };
-                        crate::devices::scrub_result(level, &op, &mut result)
+                    // Only a Mac's link reads its answers and changes in order (tunnel::run_link); a phone stores what it
+                    // opened after a change could reach it, so it gets the next change as a snapshot.
+                    if op == "recent" && mac_link {
+                        fetched_whole = fetched(&result);
+                    }
+                    if let (Some(key), Some(asked)) = (device, level) {
+                        let Some(now) = zerod.integrations.devices.level(&key) else { return };
+                        crate::devices::scrub_result(asked.min(now), &op, &mut result)
                     }
                     json!({"id": id, "ok": true, "result": result})
                 }
                 Err(error) => json!({"id": id, "ok": false, "error": error}),
             };
             let _ = out.send(answer);
+            // A session fetched whole counts as sent to a lazy subscription, once the answer is on its way.
+            if let Some((session, seq)) = fetched_whole {
+                let mut known = known.lock().unwrap();
+                let had = known.entry(session).or_insert(seq);
+                *had = (*had).max(seq);
+            }
         });
         // A desktop call ends with its caller: no action done for no one (its card stays, for the next call).
         if desktop_call {
@@ -250,7 +336,7 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(zerod: Zerod, stream:
             calls.push(handling)
         }
     }
-    for task in [subscription, inbox, feed].into_iter().flatten().chain(calls) {
+    for task in [subscription, inbox, feed, mirrored].into_iter().flatten().chain(calls) {
         task.abort()
     }
     if let Some(browser) = browser {
@@ -271,9 +357,10 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(zerod: Zerod, stream:
 /// four times a second while sessions change, and every half minute for what changes on its own, places and clocks),
 /// each notice ("pads"), and what tasks' processes use and what they left running, at once and whenever it changes
 /// enough to show (uses.rs, left.rs).
-async fn feed(zerod: Zerod, out: mpsc::UnboundedSender<Value>) {
+async fn feed(zerod: Zerod, out: mpsc::UnboundedSender<Value>, macs: bool) {
     let (mut sessions, mut asks, mut notices, mut queues) =
         (zerod.daemon.subscribe(), zerod.inbox.subscribe(), zerod.notices.subscribe(), zerod.daemon.subscribe_queues());
+    let mut mirrored = crate::federation::subscribe(&zerod);
     let (mut uses, mut left) = (zerod.daemon.uses(), zerod.daemon.left());
     if out.send(json!({"event": "uses", "tasks": *uses.borrow_and_update()})).is_err()
         || out.send(json!({"event": "left", "tasks": *left.borrow_and_update()})).is_err()
@@ -283,7 +370,10 @@ async fn feed(zerod: Zerod, out: mpsc::UnboundedSender<Value>) {
     let mut tick = tokio::time::interval(std::time::Duration::from_secs(30));
     let mut last: Option<Value> = None;
     loop {
-        let rows = json!(zerod.shared_board());
+        let mut rows = json!(zerod.shared_board());
+        if macs {
+            rows.as_array_mut().into_iter().for_each(|rows| rows.extend(crate::federation::board(&zerod)))
+        }
         if last.as_ref() != Some(&rows) {
             if out.send(json!({"event": "board", "rows": rows})).is_err() {
                 return;
@@ -293,6 +383,7 @@ async fn feed(zerod: Zerod, out: mpsc::UnboundedSender<Value>) {
         tokio::select! {
             heard = sessions.recv() => if matches!(heard, Err(broadcast::error::RecvError::Closed)) { return },
             heard = asks.recv() => if matches!(heard, Err(broadcast::error::RecvError::Closed)) { return },
+            heard = mirrored.recv(), if macs => if matches!(heard, Err(broadcast::error::RecvError::Closed)) { return },
             // A queue changed by the user's hand (queued, taken out, sent): shown at once, not after the settle.
             heard = queues.recv() => match heard { Err(broadcast::error::RecvError::Closed) => return, _ => continue },
             notice = notices.recv() => match notice {
@@ -315,43 +406,64 @@ async fn feed(zerod: Zerod, out: mpsc::UnboundedSender<Value>) {
         while sessions.try_recv().is_ok() {}
         while asks.try_recv().is_ok() {}
         while queues.try_recv().is_ok() {}
+        while mirrored.try_recv().is_ok() {}
     }
 }
 
 /// Every session's snapshot, then each change after it; a session seen for the first time, or one whose changes
 /// skipped ahead (the subscriber fell behind), gets a fresh snapshot instead.
-async fn subscribe(daemon: Arc<Daemon>, out: mpsc::UnboundedSender<Value>, lazy: bool) {
-    // Listening starts before the snapshots, so no change falls between the two; ones already in a snapshot are skipped.
-    let mut events = daemon.subscribe();
-    let mut known: HashMap<String, u64> = HashMap::new();
+// Listening (`events`) starts before the snapshots and the next request, so no change falls between; ones already in a
+// snapshot are skipped.
+async fn subscribe(
+    daemon: Arc<Daemon>, mut events: broadcast::Receiver<crate::model::Event>, out: mpsc::UnboundedSender<Value>, lazy: bool,
+    summaries: bool, known: Arc<Mutex<HashMap<String, u64>>>,
+) {
+    // A Mac's link (`summaries`): a task it didn't open goes as its summary, and only when that changed (not its seq),
+    // so a reply streaming on this Mac isn't sent word by word to a Mac that shows only the task's row.
+    let mut summarized: HashMap<String, Value> = HashMap::new();
+    let mut summary = |session: &crate::session::Session| {
+        let summary = super::sessions::summary(&session.summary());
+        let mut seen = summary.clone();
+        seen.as_object_mut().map(|s| s.remove("seq"));
+        if summarized.get(&session.id()) == Some(&seen) {
+            return true;
+        }
+        summarized.insert(session.id(), seen);
+        out.send(json!({"event": "summary", "conversation": summary})).is_ok()
+    };
     // A snapshot carries a session's latest items and how many came before: the app asks for older pages as it needs them.
-    let snapshot = |known: &mut HashMap<String, u64>, session: &crate::session::Session| {
+    let snapshot = |session: &crate::session::Session| {
         let (conversation, earlier) = session.recent(RECENT);
-        known.insert(conversation.id.clone(), conversation.seq);
+        known.lock().unwrap().insert(conversation.id.clone(), conversation.seq);
         out.send(json!({"event": "session", "conversation": conversation, "earlier": earlier})).is_ok()
     };
     for session in daemon.sessions() {
-        if !lazy && !snapshot(&mut known, &session) {
+        if !lazy && !snapshot(&session) {
             return;
         }
     }
     loop {
         let sent = match events.recv().await {
-            Ok(event) => match known.get(&event.session).copied() {
+            Ok(event) => match known_seq(&known, &event.session) {
                 Some(seq) if event.seq <= seq => true,
                 // An undone rewind brings back what clients let go of: they're sent the session afresh instead.
                 Some(seq) if event.seq == seq + 1 && event.change != crate::model::Change::Unrewound => {
                     // Archived, it's gone from the app: brought back, it starts again at the number it was archived at,
                     // which would read as sent already. Forgotten, its return is sent afresh, as a new session is.
                     if event.change == crate::model::Change::Archived {
-                        known.remove(&event.session);
+                        known.lock().unwrap().remove(&event.session);
                     } else {
-                        known.insert(event.session.clone(), event.seq);
+                        known.lock().unwrap().insert(event.session.clone(), event.seq);
                     }
                     out.send(json!({"event": "change", "session": event.session, "seq": event.seq, "change": event.change})).is_ok()
                 }
+                // Archived, it's gone and has no snapshot: said even of one this lazy subscriber never fetched.
+                _ if event.change == crate::model::Change::Archived => {
+                    out.send(json!({"event": "change", "session": event.session, "seq": event.seq, "change": event.change})).is_ok()
+                }
                 _ => match daemon.session(&event.session) {
-                    Ok(session) => snapshot(&mut known, &session),
+                    Ok(session) if summaries => summary(&session),
+                    Ok(session) => snapshot(&session),
                     Err(_) => true,
                 },
             },
@@ -363,12 +475,12 @@ async fn subscribe(daemon: Arc<Daemon>, out: mpsc::UnboundedSender<Value>, lazy:
                 let behind: Vec<_> = daemon
                     .sessions()
                     .into_iter()
-                    .filter(|s| match known.get(&s.id()) {
+                    .filter(|s| match known.lock().unwrap().get(&s.id()) {
                         Some(&seq) => s.seq() != seq,
-                        None => !lazy,
+                        None => !lazy || summaries,
                     })
                     .collect();
-                behind.iter().all(|s| snapshot(&mut known, s))
+                behind.iter().all(|s| if summaries && known_seq(&known, &s.id()).is_none() { summary(s) } else { snapshot(s) })
             }
             Err(broadcast::error::RecvError::Closed) => return,
         };
@@ -378,27 +490,54 @@ async fn subscribe(daemon: Arc<Daemon>, out: mpsc::UnboundedSender<Value>, lazy:
     }
 }
 
-/// The inbox's asks, then each change; one that falls behind gets a fresh snapshot.
-async fn follow_inbox(inbox: Arc<Inbox>, out: mpsc::UnboundedSender<Value>) {
-    let mut events = inbox.subscribe();
-    let snapshot = |inbox: &Inbox| {
+/// The session a `recent` answer holds, and its seq.
+fn fetched(recent: &Value) -> Option<(String, u64)> {
+    Some((recent["conversation"]["id"].as_str()?.to_string(), recent["conversation"]["seq"].as_u64()?))
+}
+
+/// A session's seq as a subscription has it, the lock let go at once (the match after takes it again).
+fn known_seq(known: &Mutex<HashMap<String, u64>>, session: &str) -> Option<u64> {
+    known.lock().unwrap().get(session).copied()
+}
+
+/// The inbox's asks, then each change; one that falls behind gets a fresh snapshot. With `macs`, the paired Macs'
+/// asks too, their ids suffixed (federation.rs).
+async fn follow_inbox(zerod: Zerod, out: mpsc::UnboundedSender<Value>, macs: bool) {
+    let _watching = macs.then(|| crate::federation::watch(&zerod));
+    let inbox = zerod.inbox.clone();
+    let (mut events, mut mirrored) = (inbox.subscribe(), crate::federation::subscribe(&zerod));
+    let snapshot = || {
         let (offline, reachable) = inbox.agents();
-        out.send(json!({"event": "asks", "asks": inbox.asks(), "offline": offline, "reachable": reachable})).is_ok()
+        let mut asks = json!(inbox.asks());
+        if macs {
+            asks.as_array_mut().into_iter().for_each(|asks| asks.extend(crate::federation::asks(&zerod)))
+        }
+        out.send(json!({"event": "asks", "asks": asks, "offline": offline, "reachable": reachable})).is_ok()
     };
-    if !snapshot(&inbox) {
+    if !snapshot() {
         return;
     }
     loop {
-        let sent = match events.recv().await {
-            Ok(InboxEvent::Ask(ask)) => out.send(json!({"event": "ask", "ask": ask})).is_ok(),
-            Ok(InboxEvent::Output { id, chunk }) => out.send(json!({"event": "output", "ask": id, "chunk": chunk})).is_ok(),
-            Ok(InboxEvent::Removed(id)) => out.send(json!({"event": "removed", "ask": id})).is_ok(),
-            Ok(InboxEvent::Trimmed) => snapshot(&inbox),
-            Ok(InboxEvent::Agents { offline, reachable }) => {
-                out.send(json!({"event": "agents", "offline": offline, "reachable": reachable})).is_ok()
-            }
-            Err(broadcast::error::RecvError::Lagged(_)) => snapshot(&inbox),
-            Err(broadcast::error::RecvError::Closed) => return,
+        let sent = tokio::select! {
+            event = events.recv() => match event {
+                Ok(InboxEvent::Ask(ask)) => out.send(json!({"event": "ask", "ask": ask})).is_ok(),
+                Ok(InboxEvent::Output { id, chunk }) => out.send(json!({"event": "output", "ask": id, "chunk": chunk})).is_ok(),
+                Ok(InboxEvent::Removed(id)) => out.send(json!({"event": "removed", "ask": id})).is_ok(),
+                Ok(InboxEvent::Trimmed) => snapshot(),
+                Ok(InboxEvent::Agents { offline, reachable }) => {
+                    out.send(json!({"event": "agents", "offline": offline, "reachable": reachable})).is_ok()
+                }
+                Err(broadcast::error::RecvError::Lagged(_)) => snapshot(),
+                Err(broadcast::error::RecvError::Closed) => return,
+            },
+            told = mirrored.recv(), if macs => match told {
+                Ok(crate::federation::Mirrored::Asks) | Err(broadcast::error::RecvError::Lagged(_)) => snapshot(),
+                Ok(crate::federation::Mirrored::Ask(ask)) => out.send(json!({"event": "ask", "ask": ask})).is_ok(),
+                Ok(crate::federation::Mirrored::Removed(id)) => out.send(json!({"event": "removed", "ask": id})).is_ok(),
+                Ok(crate::federation::Mirrored::Output(id, chunk)) => out.send(json!({"event": "output", "ask": id, "chunk": chunk})).is_ok(),
+                Ok(_) => true,
+                Err(broadcast::error::RecvError::Closed) => return,
+            },
         };
         if !sent {
             return;

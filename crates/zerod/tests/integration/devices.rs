@@ -376,7 +376,7 @@ async fn a_level_changed_or_a_device_removed_holds_on_its_live_connections() {
     assert!(again.call(json!({"op": "asDevice", "key": "bGl2ZQ=="})).await.is_err());
 }
 
-/// Every op zerod answers has a level in the one table (devices.rs): one added without is refused for devices, and
+/// Every op zerod answers has a level in the one table (devices.rs), or is another Mac's (PEER_OPS): one added without is refused for devices, and
 /// this fails until someone says what level it is. Ops reach their handlers only through `handle`'s match, or are
 /// answered by the connection itself (`request.op == …`).
 #[test]
@@ -387,7 +387,14 @@ fn every_op_zerod_answers_has_a_level() {
     let connection = include_str!("../../src/server/connection.rs");
     let mut dispatched: Vec<String> = quoted(body);
     dispatched.extend(connection.split("request.op == ").skip(1).filter_map(|rest| quoted(rest).into_iter().next()));
+    let tunnel = include_str!("../../src/tunnel.rs");
+    let peer = &tunnel[tunnel.find("async fn peer_op(").unwrap()..];
+    let arms = peer[..peer.find("other => Err(").unwrap()].lines().filter(|line| line.trim_start().starts_with('"'));
+    let peered: Vec<String> = arms.flat_map(|arm| quoted(arm).into_iter().take(1)).collect();
     let table: Vec<&str> = zerod::devices::LEVELS.iter().map(|(op, _)| *op).collect();
+    let both: Vec<&&str> = zerod::devices::PEER_OPS.iter().filter(|op| table.contains(op)).collect();
+    assert!(both.is_empty(), "an op is a device's (LEVELS) or another Mac's (PEER_OPS), never both: {both:?}");
+    assert_eq!(peered, zerod::devices::PEER_OPS, "PEER_OPS are the ops tunnel::peer_op answers");
     let missing: Vec<&String> = dispatched.iter().filter(|op| !table.contains(&op.as_str())).collect();
     assert!(missing.is_empty(), "give these a level in devices::LEVELS: {missing:?}");
     let stale: Vec<&&str> = table.iter().filter(|op| !dispatched.contains(&op.to_string())).collect();

@@ -30,7 +30,11 @@ fn a_loop_names_its_children_never_a_parent() {
     let loops = Loops::open(&temp_dir("loops-cycle"));
     loops.save("batch", "", "Start workers on @ticket-worker.").unwrap();
     loops.save("ticket-worker", "", "Do the ticket.").unwrap();
-    assert!(loops.save("ticket-worker", "", "When done, run @batch again.").unwrap_err().contains("leads back"));
+    // Said as the user reads it: both names as they're written, and a sentence.
+    assert_eq!(
+        loops.save("ticket-worker", "", "When done, run @batch again.").unwrap_err(),
+        "@batch leads back to @ticket-worker: a loop names its children, never a parent."
+    );
     assert!(loops.save("batch", "", "Run @batch again.").unwrap_err().contains("leads back"));
 }
 

@@ -264,7 +264,14 @@ pub(super) async fn reads(zerod: &Zerod, request: Request) -> Result<Value, Stri
     match request.op.as_str() {
         "hello" => Ok(json!({"version": VERSION, "pid": std::process::id()})),
         "selfCheck" => Ok(crate::self_check::report(daemon.home())),
-        "list" => Ok(json!(daemon.sessions().iter().map(|s| summary(&s.summary())).collect::<Vec<_>>())),
+        "list" => {
+            let mut list: Vec<Value> = daemon.sessions().iter().map(|s| summary(&s.summary())).collect();
+            if request.macs == Some(true) {
+                crate::federation::refresh(zerod).await;
+                list.extend(crate::federation::list(zerod))
+            }
+            Ok(json!(list))
+        }
         "get" => {
             daemon.get(&request.session()?).map(|c| json!(c)).ok_or_else(|| format!("No session {}", request.session.unwrap_or_default()))
         }
@@ -416,7 +423,7 @@ async fn wait(zerod: &Zerod, request: &Request) -> Result<Value, String> {
 }
 
 /// A session for a list: everything but its items, and how it's doing, which can't be told without them.
-fn summary(conversation: &Conversation) -> Value {
+pub(super) fn summary(conversation: &Conversation) -> Value {
     let mut summary = json!(Conversation { items: vec![], ..conversation.clone() });
     summary["attention"] = json!(conversation.attention());
     summary

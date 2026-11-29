@@ -1,5 +1,5 @@
-//! Settings › Git: process-local Git identity, signing, and optional GitHub credentials for agents. The default keeps
-//! the user's author identity and GitHub CLI sign-in. Opt-in settings make agents authors with a coauthor trailer and
+//! Settings › Agents › Git: process-local Git identity, signing, and optional GitHub credentials for agents. The
+//! default keeps the user's author identity and GitHub CLI sign-in. Opt-in settings make agents authors with a coauthor trailer and
 //! give them a separate scoped GitHub token. The user's own terminal and Git config stay as they are.
 
 use std::path::{Path, PathBuf};

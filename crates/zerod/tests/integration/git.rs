@@ -1,5 +1,5 @@
-//! Settings › Git: agents commit with an identity and signing key of their own, and push over HTTPS with the user's
-//! GitHub CLI sign-in, so nothing waits on the user's own key (1Password locked, the Mac away). The user's own terminal
+//! Settings › Agents › Git: agents commit with an identity and signing key of their own, and push over HTTPS with the
+//! user's GitHub CLI sign-in, so nothing waits on the user's own key (1Password locked, the Mac away). The user's own terminal
 //! keeps theirs: only the agents' processes get it.
 
 use crate::common::temp_dir;

@@ -678,7 +678,7 @@ impl Inbox {
 
     /// The user's own word on where a task stands (done, waiting, blocked): taken as its agent's confirmed note.
     pub fn mark(&self, agent: &AgentIdentity, status: &str) {
-        self.confirm(agent, &format!("You marked it {status}"), status)
+        self.confirm(agent, &format!("You marked it {status}."), status)
     }
 
     /// The task done or blocked, confirmed: a note the board takes as said.

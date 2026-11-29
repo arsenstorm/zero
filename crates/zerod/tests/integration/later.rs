@@ -81,6 +81,20 @@ fn the_list_puts_whats_open_first_newest_first_and_finds_by_words() {
 }
 
 #[test]
+fn items_saved_in_one_second_list_newest_first_as_saved() {
+    // An agent saving a few in a burst gets them back in its order, not by their random ids.
+    let later = Later::open(&temp_dir("later-burst"));
+    let saved: Vec<String> = (1..=8)
+        .map(|n| {
+            std::thread::sleep(std::time::Duration::from_millis(2));
+            later.save(New { note: format!("Item {n}"), ..Default::default() }).unwrap().id
+        })
+        .collect();
+    let listed: Vec<String> = later.list(None).into_iter().map(|i| i.id).collect();
+    assert_eq!(listed, saved.into_iter().rev().collect::<Vec<_>>());
+}
+
+#[test]
 fn the_tools_are_called_by_name() {
     let later = Later::open(&temp_dir("later-call"));
     let saved = call(&later, "save", &json!({"note": "Write the docs", "artifact": "All of it", "links": ["https://x.dev"]})).unwrap();

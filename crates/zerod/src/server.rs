@@ -83,6 +83,8 @@ struct Request {
     /// `pad`: a scratchpad tool (list, read, write…) and its arguments, as the MCP server's.
     tool: Option<String>,
     args: Option<Value>,
+    /// A request another Mac forwards: the level of whoever asked there. A device's link runs it at no more.
+    cap: Option<crate::devices::Level>,
     /// An MCP server to save, or the id of one to delete.
     server: Option<Value>,
     /// A queued message, a command, or a schedule: its id.
@@ -118,6 +120,8 @@ struct Request {
     browser: Option<Value>,
     /// subscribe: no snapshots up front (a phone, on a slow link): each session's comes once it changes, or `recent`.
     lazy: Option<bool>,
+    /// With the paired Macs' tasks, board rows and asks too (federation.rs): list, subscribe and inbox.
+    macs: Option<bool>,
     /// start, spawn, placeInWorkspace: a workspace's id; saveWorkspace: the workspace itself.
     workspace: Option<Value>,
     /// follow: a topic or URL, what to hear of it (mine: the pull requests followed; about: words); unfollow: topics, or all.
@@ -360,6 +364,9 @@ pub(crate) const APP_ONLY: &[&str] = &[
     "pairConfirm",
     "push",
     "tellDevices",
+    "appState",
+    "presence",
+    "trustDevice",
     "serveDevices",
     "deviceAnswer",
 ];
@@ -687,9 +694,8 @@ async fn handle(zerod: &Zerod, request: Request) -> Result<Value, String> {
         "agentAsk" | "create" | "asks" | "choose" | "answerAsk" | "reply" | "takeBack" | "withdraw" | "dismiss" | "cancelRun"
         | "deliver" | "message" | "close" | "switchModel" => inbox::handle(zerod, request).await,
         "gitAccount" | "gitCheck" | "gitTokenStatus" => git(zerod, request).await,
-        "adoptTunnel" | "tunnel" | "setRelay" | "pairCode" | "pairWith" | "pairConfirm" | "push" | "tellDevices" => {
-            crate::tunnel::op(zerod, &request.op, request.args.unwrap_or_default()).await
-        }
+        "adoptTunnel" | "tunnel" | "setRelay" | "pairCode" | "pairWith" | "pairConfirm" | "push" | "tellDevices" | "appState"
+        | "presence" | "trustDevice" => crate::tunnel::op(zerod, &request.op, request.args.unwrap_or_default()).await,
         "mcpSignIn" => mcp_sign_in(zerod, request).await,
         "mcpServers" | "saveMcpServer" | "deleteMcpServer" | "reloadMcpServer" | "workspaces" | "saveWorkspace" | "deleteWorkspace"
         | "reorderWorkspaces" | "settings" | "configure" | "gitKey" | "devices" | "saveDevice" | "removeDevice" | "adoptDevices" => {
@@ -699,8 +705,8 @@ async fn handle(zerod: &Zerod, request: Request) -> Result<Value, String> {
     }
 }
 
-/// Settings › Git's lookups on GitHub, with the user's GitHub CLI: an account's committer, and whether the agents' key is
-/// one of its signing keys.
+/// Settings › Agents › Git's lookups on GitHub, with the user's GitHub CLI: an account's committer, and whether the
+/// agents' key is one of its signing keys.
 async fn git(zerod: &Zerod, request: Request) -> Result<Value, String> {
     let login = request.args.as_ref().and_then(|a| a["login"].as_str()).unwrap_or("").to_string();
     match request.op.as_str() {
@@ -786,7 +792,21 @@ fn setup(zerod: &Zerod, request: Request) -> Result<Value, String> {
             Ok(json!(ordered))
         }
         "workspaces" => Ok(json!(daemon.workspaces.list())),
-        "devices" => Ok(json!(zerod.integrations.devices.list())),
+        "devices" => {
+            let devices = zerod.integrations.devices.list();
+            let listed = devices.iter().map(|d| {
+                let mut listed = json!(d);
+                listed["inEffect"] = json!(d.in_effect());
+                for (field, value) in crate::device_state::of(zerod, &d.key).as_object().into_iter().flatten() {
+                    listed[field] = value.clone()
+                }
+                if let Some(until) = crate::federation::limited(zerod, &d.key) {
+                    listed["limitedUntil"] = json!(until)
+                }
+                listed
+            });
+            Ok(json!(listed.collect::<Vec<_>>()))
+        }
         "saveDevice" => {
             let device =
                 serde_json::from_value(request.device.clone().ok_or("Which device?")?).map_err(|e| format!("Not a device: {e}"))?;

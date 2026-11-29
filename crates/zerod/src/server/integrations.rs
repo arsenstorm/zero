@@ -260,7 +260,7 @@ fn permit(zerod: &Zerod, request: &Request, args: &Value, write: Write) -> Resul
     ask.preview = preview;
     ask.body = said.unwrap_or_else(|| "The task makes this call through Zero's connection once you approve it.".into());
     ask.command = Some(call);
-    ask.options = ["Yes", "No", "Suggest something else…"].map(String::from).to_vec();
+    ask.options = ["Yes", "Reject", "Something else…"].map(String::from).to_vec();
     // The answer goes to the task as a message: nothing waits on it.
     ask.waits = Some(false);
     let id = zerod.inbox.create(ask, false).id;

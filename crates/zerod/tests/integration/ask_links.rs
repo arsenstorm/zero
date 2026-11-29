@@ -364,3 +364,29 @@ async fn a_visual_choice_shows_its_pictures_kept_by_zero() {
     many.images = (0..5).map(|n| zerod::ask::Picture::of(&shot(&format!("{n}.png")))).collect();
     assert!(inbox.admit(&mut many).unwrap_err().contains("4"));
 }
+
+/// An About line made of the agent's first words is a phrase the user can read: a URL is dropped before the words
+/// are, and a cut never leaves a word or two ("See…").
+#[test]
+fn an_about_title_is_cut_to_words_worth_reading() {
+    let title = |text: &str| {
+        let kind = ItemKind::Agent { text: text.into(), final_answer: false };
+        let item = Item { id: "i1".into(), turn: None, kind, status: ItemStatus::Done, at: None };
+        zerod::about::automatic(&[item]).unwrap().title
+    };
+    let url = "https://example.com/very/long/path/that/never/breaks/because/it/has/no/spaces";
+    // The words around a URL say what it's about: the URL goes first.
+    let read = title(&format!("Read {url} and fix the flaky settings test before the release"));
+    assert_eq!(read, "Read and fix the flaky settings test before the release");
+    // Nothing but a word and a URL: cut in the URL, not down to the word.
+    let cut = title(&format!("See {url}"));
+    assert!(cut.starts_with("See https://example.com/") && cut.ends_with('…') && cut.chars().count() <= 61, "{cut}");
+    // An unbroken name: cut at the length, not at a space that leaves nothing.
+    let long = "Refactor_the_PaymentProcessorAdapterFactoryProviderSingletonToUseDependencyInjection";
+    assert_eq!(title(long).chars().count(), 61, "{}", title(long));
+    // Words: cut at a word, as before.
+    assert_eq!(
+        title("The migration needs a bench with the October data loaded and a quiet hour to run in"),
+        "The migration needs a bench with the October data loaded…"
+    );
+}
