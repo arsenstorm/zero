@@ -104,6 +104,11 @@ dev-stop:
 e2e:
 	@mkdir -p build-dev && lockf -k build-dev/e2e.lock $(MACOS)/scripts/e2e.sh
 
+# Every page and state of Zero Dev drawn to images for design review (DevGallery), from an empty state of its own:
+# build-dev/gallery/*.png and index.md. Shares e2e's lock: both run Zero Dev.
+gallery:
+	@mkdir -p build-dev && lockf -k build-dev/e2e.lock $(MACOS)/scripts/gallery.sh
+
 test:
 	cargo test --workspace
 	swift test --package-path $(MACOS)
@@ -128,4 +133,4 @@ lint:
 	swift format lint --strict --recursive --parallel $(SWIFT_SOURCES)
 	bun run format:check
 
-.PHONY: build zerod bundle dmg slim install release run dev dev-stop e2e test setup format lint
+.PHONY: build zerod bundle dmg slim install release run dev dev-stop e2e gallery test setup format lint

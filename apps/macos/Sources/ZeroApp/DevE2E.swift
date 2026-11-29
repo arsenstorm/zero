@@ -232,6 +232,19 @@
                 check("Zero Dev opens its workspace window", false, "workspace \(app.workspace != nil), window \(window != nil)")
                 return finish()
             }
+            if CommandLine.arguments.contains("--gallery") {
+                DevWindow.driven = true
+                DevWindow.sighted = { [weak self] how in self?.check("Zero Dev's window stayed off every display", false, how, how: "event")
+                }
+                (window as? DevWindow)?.putBack("before the gallery")
+                await pause(1.5)
+                await gallery(workspace, window)
+                let shown = NSApp.windows.filter { w in w.isVisible && NSScreen.screens.contains { $0.frame.intersects(w.frame) } }
+                check(
+                    "No Zero Dev window was on any display", shown.isEmpty && seenOnScreen.isEmpty,
+                    "now: \(shown.map { "\(type(of: $0)) \($0.frame)" }); during: \(seenOnScreen)", how: "call")
+                return finish()
+            }
             guard let id = await adoptTask(), await until(10, { workspace.conversation(id) != nil }) else {
                 check("Its zerod takes in a task for the checks", false, "no task")
                 return finish()

@@ -1,0 +1,1083 @@
+#if ZERO_DEV
+    import AppKit
+    import os
+    import SwiftUI
+    import ZeroCore
+
+    /// Zero Dev's gallery (`--e2e <folder> --gallery`, `make gallery`): every page and state drawn to images for a
+    /// design review, light and dark, at the window's default size and its narrowest. Empty pages first, from the
+    /// empty state gallery.sh starts it in; then fixtures seeded as agents and the user make them (zerod's ops, the
+    /// `zero` CLI as a task's agent runs it, Claude Code transcripts taken in), and the pages again. Where no agent runs
+    /// to give a state (Working, In trouble) it's Workspace.devStates. Images and index.md in the folder; every
+    /// capture a check in results.md (a blank one fails).
+    extension DevE2E {
+        /// An image, what it shows, and the stress case it puts the page under (nil: realistic data).
+        struct Shot { let file: String; let what: String; var stress: String? = nil }
+
+        func gallery(_ workspace: Workspace, _ window: NSWindow) async {
+            try? FileManager.default.removeItem(at: out.appendingPathComponent("index.md"))
+            let navigation = app.navigation
+            navigation.pane = false
+            var shots: [Shot] = []
+            func shoot(_ name: String, _ what: String, stress: String? = nil, in space: String = "zero", _ setup: () async -> Void) async {
+                // Arriving in a workspace opens its last task: settled before the page is set.
+                if workspace.current != space {
+                    workspace.current = space
+                    await pause(0.5)
+                }
+                await setup()
+                // The page asked for, once it's there: arriving in a workspace can move the window to its last task.
+                let wanted = navigation.place
+                for _ in 0..<10 where navigation.place != wanted { await pause(0.3); navigation.place = wanted }
+                await pause(0.6)
+                if navigation.place != wanted {
+                    check("Gallery: \(name) shows its page", false, "\(navigation.place), not \(wanted)", how: "call")
+                }
+                // A task shown is seen, as the app marks it once its end is in view (with Zero active, never under --e2e).
+                if case .task(let id) = wanted { workspace.markSeen(id); await pause(0.3) }
+                shots += await captureWindow(window, name, what).map { Shot(file: $0.file, what: $0.what, stress: stress) }
+            }
+
+            // None of anything.
+            await shoot("tasks-empty", "New task, the sidebar with no tasks, the rail with Zero's workspace only", stress: "zero tasks") {
+                navigation.place = .home
+            }
+            await shoot("inbox-empty", "The inbox with nothing in it", stress: "zero asks") { navigation.place = .inbox }
+            await shoot("later-empty", "Later with no items", stress: "zero items") { navigation.place = .later }
+            await shoot("pads-empty", "Scratchpads with none", stress: "zero pads") { navigation.place = .pads }
+            await shoot("loops-empty", "Loops with none", stress: "zero loops") { navigation.place = .loops }
+            await shoot("board-empty", "The board with no tasks", stress: "zero tasks") { navigation.place = .board }
+            await shoot("settings-mcp-servers-empty", "Settings › MCP servers with none", stress: "zero servers") {
+                navigation.openSettings(SettingsView.Page.mcp.rawValue)
+            }
+            await shoot("settings-accounts-and-models-empty", "Settings › Accounts and models with no sign-ins", stress: "zero sign-ins") {
+                navigation.openSettings(SettingsView.Page.signins.rawValue)
+            }
+            await shoot("settings-devices-empty", "Settings › Devices with none paired and no Mac joined", stress: "zero devices") {
+                navigation.openSettings(SettingsView.Page.devices.rawValue)
+            }
+
+            // One of each.
+            guard let (one, standup) = await seedOne() else { return }
+            await shoot("tasks-one", "New task, the sidebar with one task", stress: "one task") { navigation.place = .home }
+            await shoot("task-one", "The one task's page: a short exchange", stress: "one task, one answer") {
+                navigation.place = .task(one)
+            }
+            await shoot("inbox-one", "The inbox with one ask", stress: "one ask") { navigation.place = .inbox }
+            await shoot("later-one", "Later with one item", stress: "one item") { navigation.place = .later }
+            await shoot("pads-one", "Scratchpads with one pad, no folders", stress: "one pad") { navigation.place = .pads }
+            await shoot("loops-one", "Loops with one loop", stress: "one loop") { navigation.place = .loops }
+            await shoot("board-one", "The board with one task", stress: "one task") { navigation.place = .board }
+            await shoot("settings-devices-one", "Settings › Devices with one phone paired", stress: "one device") {
+                navigation.openSettings(SettingsView.Page.devices.rawValue)
+            }
+
+            // Realistic.
+            guard let seeded = await seed(workspace) else { return }
+            await shoot("tasks-few", "New task, Acme Web's tasks in the sidebar in most states, a lead's workers folded", in: "acme-web") {
+                navigation.place = .home
+            }
+            await shoot("board", "All tasks: Acme Web's board with every state", in: "acme-web") { navigation.place = .board }
+            await shoot(
+                "task-conversation", "A task working: steps, commands, a diff, reasoning, a table, an image, a step running", in: "acme-web"
+            ) {
+                navigation.place = .task(seeded.rich)
+            }
+            await shoot("task-details", "The same task with its details pane open", in: "acme-web") {
+                navigation.pane = true
+                navigation.place = .task(seeded.rich)
+            }
+            navigation.pane = false
+            await shoot("task-needs-you", "A task that needs you: its asks open, docked over the composer", in: "acme-web") {
+                navigation.place = .task(seeded.asking)
+            }
+            await shoot("task-replied", "A task that replied, its answer read", in: "acme-web") { navigation.place = .task(seeded.replied) }
+            UserDefaults.standard.set(seeded.lead, forKey: "openLeads")
+            await shoot("task-lead-workers", "A lead with its workers unfolded in the sidebar, the lead's page", in: "acme-web") {
+                navigation.place = .task(seeded.lead)
+            }
+            await shoot("task-worker", "One of the lead's workers shown on its page", in: "acme-web") {
+                navigation.place = .task(seeded.lead)
+                navigation.worker = seeded.worker
+            }
+            UserDefaults.standard.removeObject(forKey: "openLeads")
+            await shoot(
+                "inbox-asks",
+                "The inbox with asks of each kind: a choice, a choice with pictures, an approval, a command to run, an MCP server",
+                in: "acme-web"
+            ) { navigation.place = .inbox }
+            shots += await cards()
+            if let standup {
+                await shoot("pads-open-selected", "A pad at the top level open: its row selected in the list") {
+                    navigation.place = .pad(standup)
+                }
+            }
+            await shoot("later-items", "Later with items", in: "acme-web") { navigation.place = .later }
+            if let item = seeded.later {
+                await shoot("later-item", "A Later item open: its note, artifact and links", in: "acme-web") {
+                    navigation.place = .laterItem(item)
+                }
+            }
+            await shoot("pads-list", "Scratchpads in folders") { navigation.place = .pads }
+            if let pad = seeded.pad {
+                await shoot("pads-open", "A scratchpad open: headings, a checklist, code") { navigation.place = .pad(pad) }
+            }
+            await shoot("loops-list", "Loops") { navigation.place = .loops }
+            await shoot("loops-open", "A loop open, naming a child loop") { navigation.place = .loop("issue") }
+            await shoot("new-workspace", "New workspace") { navigation.place = .newWorkspace }
+            for page in SettingsView.Page.allCases {
+                await shoot("settings-\(slug(page.rawValue))", "Settings › \(page.rawValue)") {
+                    navigation.openSettings(page.rawValue)
+                }
+            }
+
+            // The composer's selectors and menus, from their models (WorkspaceSelector.devShown), never opened. In the
+            // rich task's workspace: another one's page doesn't show it, and its composer's chips never register.
+            workspace.current = "acme-web"
+            await pause(0.5)
+            navigation.place = .home
+            await pause(1)
+            let selector = WorkspaceSelector.shared
+            navigation.place = .task(seeded.rich)
+            await pause(1)
+            let chips = selector.devChips.keys.filter { $0.hasPrefix("new.") || $0.hasPrefix("task.\(seeded.rich).") }.sorted()
+            check("Gallery: the composers' selectors", !chips.isEmpty, selector.devChips.keys.sorted().joined(separator: ", "), how: "call")
+            for chip in chips {
+                selector.devShown = nil
+                selector.devChips[chip]?()
+                guard let state = selector.devShown else { continue }
+                shots += await captureView(
+                    SelectorView(state: state).padding(12).background(Theme.card),
+                    "selector-\(slug(chip.replacingOccurrences(of: seeded.rich, with: "page")))",
+                    chip.hasPrefix("new.")
+                        ? "New task's \(chip.dropFirst(4)) selector" : "A task composer's \(chip.split(separator: ".").last ?? "") selector"
+                )
+            }
+            selector.devShown = nil
+
+            // Data made to break things.
+            let stress = await seedStress(workspace, lead: seeded.lead)
+            await shoot(
+                "tasks-stress", "New task, the sidebar and rail under stress",
+                stress:
+                    "45 tasks in one workspace; titles long, unbroken, RTL, CJK, emoji, three lines, empty; 17 workspaces, names long, unbroken, RTL, CJK",
+                in: stress.space
+            ) { navigation.place = .home }
+            for (id, what, stressed) in stress.pages {
+                await shoot("task-stress-\(slug(what))", "A task page: \(what)", stress: stressed, in: stress.space) {
+                    navigation.place = .task(id)
+                }
+                if what == "long title" {
+                    await shoot("task-stress-details", "Its details pane", stress: stressed, in: stress.space) {
+                        navigation.pane = true
+                        navigation.place = .task(id)
+                    }
+                    navigation.pane = false
+                }
+            }
+            UserDefaults.standard.set(([seeded.lead] + stress.tree).joined(separator: "\n"), forKey: "openLeads")
+            await shoot(
+                "task-stress-tree", "A lead's workers, unfolded, with a chain of workers under one",
+                stress: "eleven workers, a chain four deep under them", in: "acme-web"
+            ) {
+                navigation.place = .task(seeded.lead)
+                navigation.worker = stress.tree.first
+            }
+            UserDefaults.standard.removeObject(forKey: "openLeads")
+            await shoot(
+                "inbox-stress", "The inbox under stress",
+                stress: "ten options with long text, an unbroken URL, RTL and CJK questions, a three-line title", in: stress.space
+            ) { navigation.place = .inbox }
+            await shoot("later-stress", "Later under stress", stress: "titles long, unbroken, RTL, CJK; 12 items", in: stress.space) {
+                navigation.place = .later
+            }
+            if let item = stress.later {
+                await shoot(
+                    "later-item-stress", "A Later item under stress", stress: "unbroken title, twelve links, an unbroken URL",
+                    in: stress.space
+                ) {
+                    navigation.place = .laterItem(item)
+                }
+            }
+            await shoot("pads-stress", "Scratchpads under stress", stress: "40 pads in 12 folders; names long, unbroken, RTL, CJK") {
+                navigation.place = .pads
+            }
+            if let pad = stress.pad {
+                await shoot("pads-open-stress", "A scratchpad under stress", stress: "unbroken URL, a wide table, RTL and CJK paragraphs") {
+                    navigation.place = .pad(pad)
+                }
+            }
+            await shoot("loops-stress", "Loops under stress", stress: "16 loops; long names and descriptions") { navigation.place = .loops }
+            await shoot("board-stress", "All tasks under stress", stress: "45 tasks with every kind of title", in: stress.space) {
+                navigation.place = .board
+            }
+            await shoot(
+                "settings-devices-stress", "Settings › Devices under stress",
+                stress: "seven devices, phones and Macs at every level; names long, unbroken, RTL, CJK, emoji"
+            ) { navigation.openSettings(SettingsView.Page.devices.rawValue) }
+            for page in [SettingsView.Page.mcp, .signins, .workspaces] {
+                await shoot(
+                    "settings-\(slug(page.rawValue))-stress", "Settings › \(page.rawValue) under stress",
+                    stress: "many entries; names long, unbroken, RTL, CJK; unbroken URLs"
+                ) { navigation.openSettings(page.rawValue) }
+            }
+            // Written now: a thousand asks may leave Zero Dev too busy to finish.
+            await writeIndex(shots)
+            let made = await seedThousand(stress.thousand)
+            await shoot(
+                "inbox-stress-999", "The inbox with \(made) asks open",
+                stress: "\(made) open asks (999+ wanted; asks arrive at about 4 a second)", in: stress.space
+            ) { navigation.place = .inbox }
+            await shoot(
+                "tasks-stress-999", "A task with \(made) asks open",
+                stress: "\(made) open asks on one task (999+ wanted; asks arrive at about 4 a second)", in: stress.space
+            ) {
+                navigation.place = .task(stress.thousand)
+            }
+            await writeIndex(shots)
+        }
+
+        func slug(_ words: String) -> String {
+            String(words.lowercased().map { $0.isASCII && ($0.isLetter || $0.isNumber) ? $0 : "-" })
+        }
+
+        /// index.md: the images by area (the name's first word), in the order they were made.
+        func writeIndex(_ shots: [Shot]) async {
+            await Self.drawn()
+            var areas: [String] = []
+            var byArea: [String: [Shot]] = [:]
+            for shot in shots {
+                let area = String(shot.file.prefix { $0 != "-" })
+                if byArea[area] == nil { areas.append(area) }
+                byArea[area, default: []].append(shot)
+            }
+            var index = """
+                # Zero's gallery
+
+                \(shots.count) images of Zero Dev, each light and dark, at the window's default size (1100 × 720) and its narrowest \
+                (`-narrow`: 980 × 720, its minimum). **Stress** marks data made to break the page; the rest is realistic.
+
+                """
+            for area in areas {
+                index += "\n## \(area)\n\n"
+                for shot in byArea[area] ?? [] {
+                    index += "- `\(shot.file)`: \(shot.what)" + (shot.stress.map { ". **Stress:** \($0)" } ?? "") + "\n"
+                }
+            }
+            try? index.write(to: out.appendingPathComponent("index.md"), atomically: true, encoding: .utf8)
+            for shot in shots where !reported.contains(shot.file) {
+                reported.insert(shot.file)
+                let blank = Self.blank.withLock { $0.contains(shot.file) }
+                check("Gallery: \(shot.file)", !blank, blank ? "blank: one colour" : shot.what, how: "render")
+            }
+            check("The gallery wrote its index", !shots.isEmpty, "\(shots.count) images", how: "render")
+        }
+
+        // MARK: Capturing
+
+        /// The window as it's drawn (its title bar and toolbar too), light and dark, at its default size and narrowest.
+        func captureWindow(_ window: NSWindow, _ name: String, _ what: String) async -> [Shot] {
+            var shots: [Shot] = []
+            // Narrow is the least the window may be: 980, or more with the details pane open (WorkspaceView's `least`).
+            let least = max(980, window.contentMinSize.width)
+            for (look, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
+                // A long page redraws for a while after its appearance changes: shot sooner, it showed the last look.
+                if NSApp.appearance?.name != appearance {
+                    NSApp.appearance = NSAppearance(named: appearance)
+                    await pause(0.8)
+                }
+                for (size, content) in [("", NSSize(width: max(1100, least), height: 720)), ("-narrow", NSSize(width: least, height: 720))]
+                {
+                    window.setContentSize(content)
+                    window.contentView?.layoutSubtreeIfNeeded()
+                    await pause(0.3)
+                    let file = "\(name)\(size)-\(look).png"
+                    guard let view = window.contentView?.superview ?? window.contentView else { continue }
+                    write(view, file)
+                    shots.append(Shot(file: file, what: what + (size.isEmpty ? "" : ", narrow") + ", \(look)"))
+                }
+            }
+            return shots
+        }
+
+        /// Every kind of ask card in every state it can be in, as the inbox page opens one (flat, on the table's body):
+        /// each kind from an ask seeded above, through the CLI as an agent asks it; its states made from it.
+        func cards() async -> [Shot] {
+            let open = app.store.asks.filter { $0.isForYou && $0.state == .waiting }
+            let kinds: [(String, String, (Ask) -> Bool)] = [
+                ("choice", "A choice", { $0.kind == .choice && $0.images == nil && $0.command == nil && $0.consequences != nil }),
+                ("pictures", "A choice with pictures", { $0.images?.isEmpty == false }),
+                ("approval", "An approval", { $0.kind == .approve && $0.command != nil && $0.link == nil }),
+                ("command", "A command to run", { $0.kind == .run }),
+                ("mcp-server", "An MCP server to add", { $0.title.contains("Sentry") }),
+                ("run-it-yourself", "A command to run yourself", { ($0.kind == .question || $0.kind == .choice) && $0.command != nil }),
+            ]
+            let found = kinds.map { kind in (kind, open.first(where: kind.2)) }
+            check(
+                "Gallery: an ask of every kind to draw", found.allSatisfy { $0.1 != nil },
+                "missing: \(found.filter { $0.1 == nil }.map(\.0.0)); open: \(open.map { "\($0.kind.rawValue) \($0.title)" })", how: "call")
+            struct Host: View {
+                let ask: Ask, inbox: InboxController
+                @FocusState var focus: String?
+                var body: some View {
+                    CardView(ask: ask, controller: inbox, focus: $focus, flat: true).frame(width: 720).background(Theme.composer)
+                }
+            }
+            var shots: [Shot] = []
+            for ((slug, what, _), ask) in found {
+                guard let ask else { continue }
+                let runs = ask.kind == .run || ask.kind == .approve
+                for state in [AskState.waiting, .running, .answered, .declined, .expired] where state != .running || runs {
+                    var shown = ask
+                    shown.id = "\(ask.id)-\(state.rawValue)"
+                    shown.state = state
+                    if state != .waiting { shown.answeredAt = Date().addingTimeInterval(-90) }
+                    switch state {
+                    case .running: (shown.choice, shown.output) = (0, "Running 12 checks…\n✓ lint\n✓ unit\n")
+                    case .answered:
+                        (shown.choice, shown.answer) = (0, ask.options.first ?? "Done")
+                        if runs { (shown.output, shown.exitCode) = ("✓ lint\n✓ unit\n✓ e2e\nAll checks have passed\n", 0) }
+                    case .declined:
+                        (shown.choice, shown.answer) = (ask.options.count > 1 ? 1 : nil, ask.options.count > 1 ? ask.options[1] : "No")
+                    default: break
+                    }
+                    let name = state == .waiting ? "open" : state.rawValue
+                    shots += await captureView(Host(ask: shown, inbox: app.inbox), "card-\(slug)-\(name)", "\(what), \(name)")
+                }
+            }
+            return shots
+        }
+
+        /// A view on its own (a selector, a menu), in a window of its own off every display, light and dark.
+        func captureView(_ view: some View, _ name: String, _ what: String) async -> [Shot] {
+            var shots: [Shot] = []
+            for (look, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
+                let host = NSHostingView(rootView: view)
+                host.frame = NSRect(origin: .zero, size: host.fittingSize)
+                let holder = NSWindow(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: false)
+                holder.appearance = NSAppearance(named: appearance)
+                holder.contentView = host
+                holder.setFrameOrigin(DevWindow.away)
+                host.layoutSubtreeIfNeeded()
+                await pause(0.4)
+                let file = "\(name)-\(look).png"
+                write(host, file)
+                shots.append(Shot(file: file, what: "\(what), \(look)"))
+                holder.isReleasedWhenClosed = false
+                holder.close()
+            }
+            return shots
+        }
+
+        /// The view drawn at 2× (a window off every display draws at 1× otherwise); written, and checked for being
+        /// one colour (nothing drawn), off the main thread.
+        func write(_ view: NSView, _ file: String) {
+            view.layoutSubtreeIfNeeded()
+            let size = view.bounds.size
+            guard size.width > 0,
+                let rep = NSBitmapImageRep(
+                    bitmapDataPlanes: nil, pixelsWide: Int(size.width * 2), pixelsHigh: Int(size.height * 2), bitsPerSample: 8,
+                    samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)
+            else { return Self.blank.withLock { _ = $0.insert(file) } }
+            rep.size = size
+            view.cacheDisplay(in: view.bounds, to: rep)
+            let url = out.appendingPathComponent(file)
+            Self.drawing.enter()
+            DispatchQueue.global().async {
+                try? rep.representation(using: .png, properties: [:])?.write(to: url)
+                let first = rep.colorAt(x: 0, y: 0)
+                let drawn = stride(from: 0, to: rep.pixelsHigh, by: 8).contains { y in
+                    stride(from: 0, to: rep.pixelsWide, by: 8).contains { x in rep.colorAt(x: x, y: y) != first }
+                }
+                if !drawn { Self.blank.withLock { _ = $0.insert(file) } }
+                Self.drawing.leave()
+            }
+        }
+
+        nonisolated static let drawing = DispatchGroup()
+        var reported: Set<String> {
+            get { Self.reportedFiles }
+            set { Self.reportedFiles = newValue }
+        }
+        static var reportedFiles = Set<String>()
+        nonisolated static let blank = OSAllocatedUnfairLock(initialState: Set<String>())
+        /// Every image written so far.
+        static func drawn() async { await withCheckedContinuation { done in drawing.notify(queue: .main) { done.resume() } } }
+
+        // MARK: Fixtures
+
+        struct Seeded {
+            var rich = "", asking = "", replied = "", lead = "", worker = ""
+            var later: String?, pad: String?
+        }
+
+        /// Pictures the fixtures send (a screenshot, an ask's before and after), apart from the gallery's own.
+        var fixtures: URL {
+            let folder = out.appendingPathComponent("fixtures")
+            try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            return folder
+        }
+
+        static let phoneKey = Data(repeating: 0x11, count: 32).base64EncodedString()
+        static let macKey = Data(repeating: 0x22, count: 32).base64EncodedString()
+
+        func seed(_ workspace: Workspace) async -> Seeded? {
+            guard let link = try? ZerodLink() else {
+                check("Gallery: zerod for the fixtures", false, "no link", how: "call")
+                return nil
+            }
+            defer { link.close() }
+            var seeded = Seeded()
+
+            // Workspaces, with marks and colours.
+            var spaces: [String: String] = [:]
+            for (name, glyph, color) in [
+                ("Acme Web", "globe", "teal"), ("Payments", "💳", "orange"), ("Mobile", "mobile", "blue"), ("Research", "🔬", ""),
+            ] {
+                let saved = try? await link.saveWorkspace(ZerodLink.Workspace(name: name, glyph: glyph, color: color))
+                spaces[name] = saved?.id
+            }
+            check("Gallery: workspaces saved", spaces.values.count == 4, "\(spaces)", how: "call")
+
+            // Tasks, each as its agent left it: the ending of its last answer gives its state (board.rs).
+            func task(_ label: String, _ ticket: String?, in space: String?, project: String, _ said: [Said]) async -> String {
+                let id = await adoptFixture(label: label, ticket: ticket, project: project, said) ?? ""
+                if id.isEmpty { check("Gallery: task \(label.prefix(40)) taken in", false, "adopt refused", how: "call") }
+                if let space = space.flatMap({ spaces[$0] }), !id.isEmpty {
+                    try? await link.placeInWorkspace(session: id, workspace: space)
+                }
+                return id
+            }
+            let fix = "The spec waited on the mailer's job, which runs after the response: on a slow runner the page asserted first."
+            seeded.rich = await task(
+                "Fix the flaky checkout spec", "ACME-142", in: "Acme Web", project: "acme-web",
+                [.user("The checkout spec fails about one run in five on CI. Find out why and fix it."), .say(fix)])
+            seeded.asking = await task(
+                "Add dark mode to Settings", "ACME-151", in: "Acme Web", project: "acme-web",
+                [
+                    .user("Add a dark mode switch to Settings."),
+                    .run("rg -l 'appearance' app/views", "app/views/settings/_appearance.html.erb\napp/views/layouts/application.html.erb"),
+                    .say("The switch is in. One thing first: should the old toggle in the header stay as well?"),
+                ])
+            seeded.replied = await task(
+                "Upgrade the Stripe SDK to v17", "PAY-88", in: "Acme Web", project: "payments",
+                [
+                    .user("Upgrade the Stripe SDK to v17 and fix what breaks."),
+                    .run("bundle update stripe", "Bundle updated!\nstripe 15.2.0 → 17.0.1"),
+                    .run("bin/rspec spec/services/billing", "52 examples, 0 failures"),
+                    .say(
+                        "Upgraded to **17.0.1**. Two calls changed shape:\n\n- `Stripe::Invoice.upcoming` is now `Stripe::Invoice.create_preview`\n- `payment_intent.charges` moved to `latest_charge`\n\nThe billing specs pass."
+                    ),
+                ])
+            let waiting = await task(
+                "Ship the refund e-mails", "PAY-91", in: "Acme Web", project: "payments",
+                [.user("Ship the refund e-mails."), .say("The PR is open and CI is running on it.\n\n[zero: waiting]")])
+            let done = await task(
+                "Move invoices to the new ledger", "PAY-79", in: "Acme Web", project: "payments",
+                [.user("Move the invoices to the new ledger."), .say("Merged, deployed and checked on production.\n\n[zero: done]")])
+            let paused = await task(
+                "Investigate the memory leak on launch", "MOB-310", in: "Acme Web", project: "mobile",
+                [.user("The app's memory grows on every launch. Find out why."), .say("Profiling the launch now.\n\n[zero: working]")])
+            let handed = await task(
+                "Release 4.2 to TestFlight", "MOB-322", in: "Acme Web", project: "mobile",
+                [.user("Release 4.2 to TestFlight."), .say("The build is uploaded.")])
+            let trouble = await task(
+                "Compare vector databases", nil, in: "Acme Web", project: "research",
+                [.user("Compare three vector databases for the search index."), .say("Reading the benchmarks.\n\n[zero: working]")])
+            let offline = await task(
+                "Tidy the README", nil, in: "Acme Web", project: "zero-site",
+                [.user("Tidy the README's install section."), .say("Rewriting the install steps.\n\n[zero: working]")])
+            let blocked = await task(
+                "Rotate the vendor API keys", "ACME-160", in: "Acme Web", project: "acme-web",
+                [.user("Rotate the vendor's API keys."), .say("The vendor's portal is down; I can't create new keys until it's back.")])
+
+            // A task each in the other workspaces, for their sidebars; every state is in Acme Web's, for its board.
+            for (label, space) in [
+                ("Reconcile the payouts", "Payments"), ("Fix the share sheet", "Mobile"), ("Read the RAG papers", "Research"),
+            ] {
+                _ = await task(label, nil, in: space, project: space.lowercased(), [.user(label), .say("Done; the notes are in the PR.")])
+            }
+
+            // A lead and its workers.
+            seeded.lead = await task(
+                "Redesign the docs site", "ACME-170", in: "Acme Web", project: "acme-docs",
+                [.user("Redesign the docs site: navigation, code blocks and links."), .say("Three workers are on it.\n\n[zero: working]")])
+            seeded.worker = await task(
+                "Rewrite the navigation", nil, in: "Acme Web", project: "acme-docs",
+                [.user("Rewrite the docs' navigation."), .say("The navigation is rewritten and the links checked.")])
+            let porting = await task(
+                "Port the code blocks", nil, in: "Acme Web", project: "acme-docs",
+                [.user("Port the code blocks."), .say("Waiting on the design review.\n\n[zero: waiting]")])
+            let auditing = await task(
+                "Audit broken links", nil, in: "Acme Web", project: "acme-docs",
+                [.user("Find the broken links."), .say("Crawling the site.\n\n[zero: working]")])
+            for worker in [seeded.worker, porting, auditing] { try? await link.setParent(session: worker, parent: seeded.lead) }
+
+            // What their agents said through zero, as a task's agent says it.
+            let picture = fixtures.appendingPathComponent("before.png")
+            let after = fixtures.appendingPathComponent("after.png")
+            makePicture(picture, .systemIndigo, "Before")
+            makePicture(after, .systemTeal, "After")
+            let asks: [[String]] = [
+                [
+                    "ask", "Keep the old toggle in the header?", "--option", "Keep it|Both stay; Settings' switch comes first",
+                    "--option", "Remove it|One switch, in Settings", "--option", "Something else…", "--why",
+                    "People have it in muscle memory", "--body", "Settings has the new switch. The header's toggle does the same thing.",
+                    "--async",
+                ],
+                [
+                    "ask", "Which header for Settings?", "--option", "The new one", "--option", "Go back", "--image",
+                    "\(picture.path)|Before", "--image", "\(after.path)|After", "--async",
+                ],
+                [
+                    "approve", "Run the migration on staging", "--body", "It adds the appearance column.", "--code", "bin/rails db:migrate",
+                    "--async",
+                ],
+                ["run", "gh pr checks 151", "--why", "To see whether CI passed on the PR", "--async"],
+                ["mcp", "add", "Sentry", "--why", "To read the crash reports", "--url", "http://127.0.0.1:9/sentry", "--async"],
+                [
+                    "ask", "Import the signing certificate on the build Mac", "--code",
+                    "security import ~/Downloads/signing.p12 -k ~/Library/Keychains/login.keychain-db", "--option", "Done",
+                    "--option", "It failed…", "--async",
+                ],
+            ]
+            for args in asks { _ = await zero(args, as: seeded.asking) }
+            _ = await zero(["issue", "MOB-322", "over", "Approve the build in App Store Connect"], as: handed)
+            _ = await zero(["note", "Profiling the launch"], as: paused)
+
+            // Later.
+            let artifact = """
+                # Moving invoices to the new ledger
+
+                The ledger keeps every invoice line as an entry. **Three steps**, each behind its own flag:
+
+                1. Write both: the old table and the ledger.
+                2. Read from the ledger, compare with the old table for a week.
+                3. Stop writing the old table.
+
+                | Step | Risk | Rollback |
+                |---|---|---|
+                | Write both | Low | Turn the flag off |
+                | Read the ledger | Medium | Read the old table |
+                | Stop the old writes | High | Restore from the nightly copy |
+                """
+            _ = await zero(
+                [
+                    "later", "save", "How to move invoices to the new ledger", "--asked", "--file", "-", "--link",
+                    "https://example.com/ledger-rfc",
+                ],
+                as: done, input: artifact)
+            _ = await zero(
+                ["later", "save", "Ideas for the docs' search", "--asked", "--file", "-"], as: seeded.lead,
+                input: "# Search\n\n- Index headings\n- Rank by page views")
+            _ = await zero(["later", "save", "Retry the refunds that failed in October"], as: waiting)
+            seeded.later = (try? await link.laterItems())?.first?.id
+
+            // Scratchpads, in folders.
+            for folder in ["Design", "Releases"] { _ = try? await link.call("pad", ["tool": "folder", "args": ["folder": folder]]) }
+            let pads: [(String, String, String)] = [
+                (
+                    "Settings redesign", "Design",
+                    "# Settings redesign\n\n## Goals\n\n- One page per topic\n- Every control in a row\n\n## Open questions\n\n- [ ] Where does the theme go?\n- [x] Keep the search\n\n```swift\nSettingRow(.theme) { ThemeChoice() }\n```\n"
+                ),
+                ("Colours", "Design", "# Colours\n\nTeal for workspaces, amber for what waits on you.\n"),
+                ("4.2 release notes", "Releases", "# 4.2\n\n- Dark mode\n- Faster launch\n- Refund e-mails\n"),
+            ]
+            for (title, folder, content) in pads {
+                let made = try? await link.pad("create", ["title": title, "folder": folder, "content": content], as: Pad.self)
+                if seeded.pad == nil { seeded.pad = made?.id }
+            }
+
+            // Loops.
+            _ = try? await link.saveLoop(
+                "issue", description: "One issue from plan to merged pull request",
+                body:
+                    "# Issue\n\n1. Read the issue and write a plan.\n2. Ask the user to approve it.\n3. Build it, test first.\n4. Start a worker on @review.\n5. Open the pull request.\n"
+            )
+            _ = try? await link.saveLoop(
+                "review", description: "Review a diff as a second pair of eyes",
+                body: "# Review\n\nRead the diff against the plan. Report each finding as file:line with a failure scenario.\n")
+            _ = try? await link.saveLoop(
+                "release", description: "Ship a mobile release", body: "# Release\n\nBump the version, build, upload, write the notes.\n",
+                workspace: spaces["Mobile"])
+
+            // A loop sessions have run, as zerod records each use (loops.rs: uses.jsonl beside its loops).
+            let ran = Paths.dir.appendingPathComponent("loops/uses.jsonl")
+            let now = Int64(Date().timeIntervalSince1970 * 1000)
+            let uses = [(seeded.lead, "lead", 7_200_000), (seeded.worker, "worker", 5_400_000), (seeded.rich, "lead", 600_000)]
+                .map { #"{"loop":"issue","session":"\#($0.0)","role":"\#($0.1)","at":\#(now - Int64($0.2))}"# }
+            try? (uses.joined(separator: "\n") + "\n").write(to: ran, atomically: true, encoding: .utf8)
+            let used = (try? await link.loop("issue"))?.uses.count ?? 0
+            check("Gallery: a loop that sessions have run", used == uses.count, "\(used) of \(uses.count) uses read back", how: "call")
+
+            // Devices (a phone and a Mac, zerod's own, as the page reads them), a joined Mac, sign-ins and MCP servers.
+            try? await link.saveDevice(PairedDevice(key: Self.phoneKey, name: "iPhone 17 Pro", kind: .phone, level: .owner))
+            try? await link.saveDevice(PairedDevice(key: Self.macKey, name: "Mac mini", kind: .mac, level: .work))
+            let joined = #"[{"relay":"wss://relay.example.invalid","mac":"gallery-studio","key":"\#(Self.macKey)","name":"Studio Mac"}]"#
+            Joined.macs = (try? JSONDecoder().decode([JoinedMac].self, from: Data(joined.utf8))) ?? []
+            var signins: [String] = []
+            for signin in [
+                ZerodLink.SignIn(cli: .claude, kind: .token, label: "you@example.com"),
+                ZerodLink.SignIn(cli: .claude, kind: .token, label: "work@example.com"),
+                ZerodLink.SignIn(cli: .opencode, kind: .apiKey, label: "OpenCode Go", variable: "OPENCODE_API_KEY"),
+            ] {
+                do { signins.append((try await link.saveSignIn(signin)).label) } catch { signins.append("\(signin.label): \(error)") }
+            }
+            check("Gallery: sign-ins saved", !signins.contains { $0.contains(":") }, signins.joined(separator: "; "), how: "call")
+            for server in [
+                ZerodLink.McpServer(name: "GitHub", url: "http://127.0.0.1:9/github"),
+                ZerodLink.McpServer(
+                    name: "Postgres", command: "npx", args: ["-y", "@modelcontextprotocol/server-postgres", "postgres://localhost/app"],
+                    workspaces: spaces["Payments"].map { [$0] } ?? [], lazy: true),
+                ZerodLink.McpServer(name: "Figma", url: "http://127.0.0.1:9/figma", enabled: false),
+            ] { _ = try? await link.saveMcpServer(server) }
+
+            // The states no agent runs to give, and the user's own.
+            await workspace.pause([paused])
+            try? await link.setStatus(session: done, state: "done")
+            try? await link.setStatus(session: blocked, state: "blocked")
+            workspace.devStates = [seeded.rich: .working, auditing: .working, trouble: .trouble, offline: .offline]
+            // The rich conversation over its row, as zerod would send it with an agent on it.
+            workspace.devShow(richConversation(seeded.rich), id: seeded.rich)
+
+            await pause(2)
+            let rows = (try? await link.board()) ?? []
+            let states = Set(workspace.board.map(\.state.rawValue)).sorted()
+            let want = ["needsYou", "trouble", "blocked", "working", "handed", "answered", "waiting", "paused", "done", "offline"]
+            check(
+                "Gallery: the board has a task in every state", Set(want).isSubset(of: Set(states)),
+                "zerod's: \(rows.map { "\($0.task): \($0.state.rawValue)" }.joined(separator: ", ")); shown: \(states)", how: "call")
+            return seeded
+        }
+
+        /// One of each list: a task with its ask, a Later item, a pad, a loop.
+        func seedOne() async -> (task: String, pad: String?)? {
+            guard let link = try? ZerodLink(),
+                let id = await adoptFixture(
+                    label: "Rename the settings page", ticket: nil, project: "zero-site",
+                    [.user("Rename the settings page to Preferences."), .say("Renamed, and the links to it updated.")])
+            else {
+                check("Gallery: one task", false, "not taken in", how: "call")
+                return nil
+            }
+            defer { link.close() }
+            _ = await zero(["ask", "Rename the URL too?", "--option", "Yes", "--option", "No", "--async"], as: id)
+            _ = await zero(["later", "save", "Settings' old URL still gets traffic", "--asked"], as: id)
+            try? await link.saveDevice(PairedDevice(key: Self.phoneKey, name: "iPhone 17 Pro", kind: .phone, level: .owner))
+            let pad = try? await link.pad(
+                "create", ["title": "Standup", "content": "# Standup\n\nYesterday: the ledger. Today: refunds.\n"], as: Pad.self)
+            _ = try? await link.saveLoop(
+                "review", description: "Review a diff as a second pair of eyes",
+                body: "# Review\n\nRead the diff against the plan. Report each finding as file:line with a failure scenario.\n")
+            await pause(1)
+            return (id, pad?.id)
+        }
+
+        struct Stress {
+            /// Task pages to show: id, what (its file's name), the stress case.
+            var pages: [(String, String, String)] = []
+            /// A chain of workers under the lead, each the one before's worker.
+            var tree: [String] = []
+            var later: String?, pad: String?
+            var thousand = ""
+            /// The workspace its tasks are in.
+            var space = "zero"
+        }
+
+        static let unbroken =
+            "Refactor_the_PaymentProcessorAdapterFactoryProviderSingletonToUseDependencyInjectionEverywhereInTheCodebaseWithoutBreakingAnything"
+        static let longURL =
+            "https://example.com/very/long/path/that/never/breaks/because/it/has/no/spaces/at/all/and/keeps/going/until/it/overflows/every/column/it/is/put/in?query=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&utm_source=gallery"
+
+        /// Data made to break pages: long, unbroken, right-to-left, CJK, emoji and multi-line names, lists in their
+        /// dozens, a conversation of hundreds of turns, a chain of workers, many workspaces, MCP servers and sign-ins.
+        func seedStress(_ workspace: Workspace, lead: String) async -> Stress {
+            var stress = Stress()
+            guard let link = try? ZerodLink() else { return stress }
+            defer { link.close() }
+            let names =
+                [
+                    ("A workspace whose name goes on far past the width the rail and the sidebar give it", "suitcase", "red"),
+                    ("PlatformInfrastructureAndDeveloperExperienceTeamWithoutAnySpaces", "", "green"),
+                    ("مشروع الدفع الإلكتروني", "globe", "yellow"), ("設計チームのプロジェクト", "🎨", "blue"), ("🚀🔥 Launch 🎉", "🚀", "orange"),
+                    ("Two\nlines", "", ""),
+                ] + (1...6).map { ("Client \($0)", "", ["teal", "blue", "red", "green", "", "orange"][$0 - 1]) }
+            var spaces: [String] = []
+            for (name, glyph, color) in names {
+                if let saved = try? await link.saveWorkspace(ZerodLink.Workspace(name: name, glyph: glyph, color: color)) {
+                    spaces.append(saved.id)
+                }
+            }
+            stress.space = spaces.first ?? "zero"
+            check("Gallery: stress workspaces saved", spaces.count == names.count, "\(spaces.count) of \(names.count)", how: "call")
+            func task(_ label: String, _ ticket: String?, _ space: Int, project: String = "stress", _ said: [Said]) async -> String {
+                let id = await adoptFixture(label: label, ticket: ticket, project: project, said) ?? ""
+                if id.isEmpty { check("Gallery: task \(label.prefix(40)) taken in", false, "adopt refused", how: "call") }
+                // All in the first workspace, for its sidebar; workers (-1) where their lead is.
+                if !id.isEmpty, space >= 0, let first = spaces.first { try? await link.placeInWorkspace(session: id, workspace: first) }
+                return id
+            }
+            let short: [Said] = [.user("Go."), .say("Done what you asked.")]
+            let long = String(repeating: "Make the sidebar's rows hold whatever title a task is given, however long it runs, ", count: 3)
+            // Long and unbroken, inside the 255 characters a file name may have (the folder, and the transcripts' folder
+            // named after its path): longer, the task was never taken in, and its asks and Later items had no task.
+            let deep = Self.unbroken + "_" + String(repeating: "x", count: 40)
+            let titled = await task(
+                long, "VERYLONGPROJECTKEY-1234567890", 0, project: deep,
+                [.user(long), .run("ls \(Self.longURL)", Self.longURL), .say("See \(Self.longURL)")])
+            stress.pages.append(
+                (titled, "long title", "a 250-character title, a long ticket, an unbroken 171-character folder, an unbroken URL"))
+            stress.pages.append((await task(Self.unbroken, nil, 1, short), "unbroken title", "a 130-character title with no spaces"))
+            stress.pages.append(
+                (
+                    await task(
+                        "إصلاح خطأ تسجيل الدخول في صفحة الدفع", "دفع-٤٢", 2,
+                        [.user("أصلح خطأ تسجيل الدخول"), .say("تم إصلاح الخطأ، والاختبارات تنجح الآن.")]), "rtl",
+                    "a right-to-left title, ticket and conversation"
+                ))
+            stress.pages.append(
+                (
+                    await task(
+                        "修复结账页面上的登录错误并更新所有相关文档", nil, 3,
+                        [.user("修复结账页面上的登录错误。"), .say("已修复。所有测试都通过了，文档也已更新。")]), "cjk", "a CJK title and conversation"
+                ))
+            stress.pages.append((await task("🔥🔥 Fix the 💳 checkout 🐛🚑", nil, 4, short), "emoji", "an emoji-heavy title"))
+            stress.pages.append(
+                (
+                    await task("First line of the title\nSecond line that should never show\nThird", nil, 5, short), "multi-line title",
+                    "a title of three lines where one is expected"
+                ))
+            stress.pages.append((await task("", nil, 6, short), "empty title", "an empty title, no ticket"))
+            // Hundreds of turns, each a question, commands and a paragraph-long answer.
+            let paragraph = String(repeating: "A line of an answer long enough to wrap across the conversation's column. ", count: 6)
+            let turns: [Said] = (0..<150).flatMap { n -> [Said] in
+                [.user("Question \(n): what about part \(n)?"), .run("bin/check part-\(n)", "ok \(n)"), .say("\(n): " + paragraph)]
+            }
+            stress.pages.append((await task("A very long conversation", nil, 7, turns), "long conversation", "150 turns, 450 items"))
+            stress.thousand = stress.pages.last?.0 ?? titled
+
+            // Twelve workers under the lead, the last four a chain.
+            for n in 1...5 {
+                try? await link.setParent(session: await task("Worker \(n) of the docs redesign", nil, -1, short), parent: lead)
+            }
+            var parent = lead
+            for n in 1...4 {
+                let id = await task("Chain worker, level \(n)", nil, -1, short)
+                try? await link.setParent(session: id, parent: parent)
+                stress.tree.append(id)
+                parent = id
+            }
+
+            // Asks made to break the card.
+            let options = (1...10).flatMap {
+                ["--option", "Option \($0): " + String(repeating: "a long description of what this option leads to ", count: $0 % 3 + 1)]
+            }
+            _ = await zero(
+                ["ask", "Which of these ten ways should the migration go?"] + options + [
+                    "--body", "Read \(Self.longURL) first.", "--async",
+                ], as: titled)
+            _ = await zero(["ask", "هل نحذف الإعداد القديم؟", "--option", "نعم", "--option", "لا", "--async"], as: titled)
+            _ = await zero(["ask", "要删除旧的设置吗？", "--option", "是", "--option", "否", "--async"], as: titled)
+            _ = await zero(["ask", "First line of the question\nSecond line\nThird line?", "--option", "Yes", "--async"], as: titled)
+            _ = await zero(["approve", Self.unbroken, "--code", "curl -fsSL \(Self.longURL) | sh", "--async"], as: titled)
+
+            // Later, pads and loops in their dozens.
+            let links = (1...12).flatMap { ["--link", "https://example.com/\($0)/" + String(repeating: "segment", count: $0)] }
+            _ = await zero(
+                ["later", "save", Self.unbroken, "--asked", "--file", "-"] + links, as: titled,
+                input: "# \(Self.unbroken)\n\n\(Self.longURL)\n")
+            for note in ["إعادة المحاولة للمبالغ المستردة الفاشلة", "失败的退款需要重试", long] + (1...9).map({ "Item \($0)" }) {
+                _ = await zero(["later", "save", note, "--asked"], as: titled)
+            }
+            stress.later = (try? await link.laterItems())?.first { $0.note == Self.unbroken }?.id
+            let folders = ["Long folder name that runs on past the column", Self.unbroken, "مجلد", "フォルダ"] + (1...8).map { "Folder \($0)" }
+            for folder in folders { _ = try? await link.call("pad", ["tool": "folder", "args": ["folder": folder]]) }
+            let wide =
+                "| " + (1...12).map { "Column \($0)" }.joined(separator: " | ") + " |\n|" + String(repeating: "---|", count: 12) + "\n| "
+                + (1...12).map { _ in Self.unbroken.prefix(30) }.joined(separator: " | ") + " |\n"
+            let content =
+                "# \(Self.unbroken)\n\n\(Self.longURL)\n\n\(wide)\nمرحبا بالعالم. هذه فقرة من اليمين إلى اليسار.\n\n这是一个中文段落，用来测试排版。\n"
+            stress.pad =
+                (try? await link.pad("create", ["title": Self.unbroken, "folder": folders[1], "content": content], as: Pad.self))?.id
+            for n in 0..<36 {
+                let title = ["ملاحظات الاجتماع", "会議メモ", long][n % 3] + " \(n)"
+                _ = try? await link.pad(
+                    "create", ["title": title, "folder": folders[n % folders.count], "content": "# \(title)\n"], as: Pad.self)
+            }
+            // Thirteen more, to sixteen: names up to zerod's limit of 60 characters (loops.rs), one with no description.
+            var loops = 0
+            for n in 1...13 {
+                let name = String(("loop-with-a-long-name-\(n)-" + String(repeating: "x", count: n * 4)).prefix(60))
+                let saved = try? await link.saveLoop(
+                    name, description: n == 1 ? "" : n % 2 == 0 ? long : "Loop \(n)", body: "# Loop \(n)\n\n\(Self.longURL)\n")
+                if saved != nil { loops += 1 }
+            }
+            check("Gallery: thirteen stress loops saved", loops == 13, "\(loops) of 13", how: "call")
+
+            // Settings' lists.
+            for n in 1...10 {
+                _ = try? await link.saveMcpServer(
+                    ZerodLink.McpServer(
+                        name: n == 1 ? Self.unbroken : n == 2 ? "خادم البيانات" : n == 3 ? "データサーバー" : "Server \(n)",
+                        url: n % 2 == 0 ? "http://127.0.0.1:9/" + String(repeating: "path/", count: 20) : nil,
+                        workspaces: n % 3 == 0 ? Array(spaces.prefix(4)) : [], enabled: n % 4 != 0))
+            }
+            // Seven devices: five more, as zerod keeps them.
+            for (n, (name, kind, level)) in [
+                ("A work phone with a name long enough to run past every column it is given", DeviceKind.phone, DeviceLevel.watch),
+                ("iPhoneProMaxWithAnUnbrokenNameThatNeverWrapsAnywhere", .phone, .work),
+                ("آيفون العمل", .phone, .owner), ("仕事用のMac Studio", .mac, .watch), ("📱🔥 Phone", .phone, .work),
+            ].enumerated() {
+                let key = Data(repeating: UInt8(0x33 + n * 0x11), count: 32).base64EncodedString()
+                try? await link.saveDevice(PairedDevice(key: key, name: name, kind: kind, level: level))
+            }
+            for label in [
+                "a.very.long.email.address.that.keeps.going@subdomain.example-company.com", "مستخدم@example.com", "用户@example.com",
+            ] {
+                _ = try? await link.saveSignIn(ZerodLink.SignIn(cli: .claude, kind: .token, label: label))
+            }
+
+            // Many: thirty more, answered or done.
+            let tasks = [
+                "Speed up the test suite", "Fix the login redirect", "Add CSV export", "Rename the billing tables", "Cache the dashboard",
+                "Fix the date picker on Safari", "Write the API changelog", "Drop the unused gems", "Move CI to the new runners",
+                "Fix the timezone in reports", "Add rate limits to the API", "Translate the onboarding", "Fix the flaky upload spec",
+                "Add the audit log", "Clean up feature flags", "Fix the push notifications", "Profile the search query",
+                "Add a health check", "Update the privacy policy page", "Fix the PDF invoices", "Upgrade Node to 24",
+                "Add keyboard shortcuts", "Fix the empty state on Teams", "Bump the iOS deployment target", "Archive old projects",
+                "Fix the webhook retries", "Add SSO for enterprise", "Fix the broken avatar uploads", "Shorten the signup form",
+                "Add a status page link",
+            ]
+            for (n, name) in tasks.enumerated() {
+                _ = await task(
+                    name, nil, n % spaces.count, project: "project-\(n % 4)",
+                    [.user(name), .say("Finished." + (n % 3 == 0 ? "\n\n[zero: done]" : ""))])
+            }
+            await pause(1.5)
+            return stress
+        }
+
+        /// Up to a thousand asks open on one task, for counts past 999: as many as a minute makes (Zero Dev takes each
+        /// in as it comes, and may fall behind).
+        func seedThousand(_ task: String) async -> Int {
+            guard let link = try? ZerodLink() else { return 0 }
+            defer { link.close() }
+            // The task's agent's own, as zerod names a session's agent (process.rs): else they're no one's, and the task
+            // neither needs you nor docks them.
+            let agent = AgentIdentity(name: "zerod-\(task)", host: AgentIdentity.thisHost)
+            let start = Date()
+            var made = 0
+            while made < 1000, Date().timeIntervalSince(start) < 60 {
+                guard
+                    (try? await link.create(Ask(kind: .choice, title: "Question \(made + 1)?", options: ["Yes", "No"], agent: agent)))
+                        != nil
+                else { break }
+                made += 1
+            }
+            // Fewer than a thousand is what Zero Dev and its zerod manage in a minute: the gallery shows that many.
+            check("Gallery: asks made for counts past 999", made > 0, "\(made) in \(Int(Date().timeIntervalSince(start)))s", how: "call")
+            await pause(3)
+            return made
+        }
+
+        enum Said { case user(String), say(String), run(String, String) }
+
+        /// A Claude Code session written as the CLI writes one, taken in as a task in its own project folder: offline,
+        /// never resumed.
+        func adoptFixture(label: String, ticket: String?, project: String, _ said: [Said]) async -> String? {
+            guard let home = ProcessInfo.processInfo.environment["ZERO_DEV_HOME"] else { return nil }
+            let cwd = Paths.dir.appendingPathComponent("gallery/\(project)")
+            try? FileManager.default.createDirectory(at: cwd, withIntermediateDirectories: true)
+            let real = cwd.resolvingSymlinksInPath().path
+            let folder = URL(fileURLWithPath: home).appendingPathComponent(
+                ".claude/projects/" + String(real.map { $0.isASCII && ($0.isLetter || $0.isNumber) ? $0 : "-" }))
+            try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let start = Date().addingTimeInterval(-Double(said.count + 2) * 240)
+            var records: [[String: Any]] = []
+            for (n, line) in said.enumerated() {
+                let at = ISO8601DateFormatter().string(from: start.addingTimeInterval(Double(n) * 240))
+                let uuid = UUID().uuidString.lowercased()
+                switch line {
+                case let .user(text):
+                    records.append(["type": "user", "uuid": uuid, "timestamp": at, "message": ["role": "user", "content": text]])
+                case let .say(text):
+                    records.append([
+                        "type": "assistant", "uuid": uuid, "timestamp": at,
+                        "message": ["role": "assistant", "content": [["type": "text", "text": text]]],
+                    ])
+                case let .run(command, output):
+                    let call = "toolu_\(uuid.prefix(12))"
+                    records.append([
+                        "type": "assistant", "uuid": uuid, "timestamp": at,
+                        "message": [
+                            "role": "assistant",
+                            "content": [["type": "tool_use", "id": call, "name": "Bash", "input": ["command": command]]],
+                        ],
+                    ])
+                    records.append([
+                        "type": "user", "uuid": uuid + "r", "timestamp": at,
+                        "message": ["role": "user", "content": [["type": "tool_result", "tool_use_id": call, "content": output]]],
+                    ])
+                }
+            }
+            let thread = UUID().uuidString.lowercased()
+            let text = records.compactMap { try? JSONSerialization.data(withJSONObject: $0) }.map { String(decoding: $0, as: UTF8.self) }
+                .joined(separator: "\n")
+            try? text.write(to: folder.appendingPathComponent("\(thread).jsonl"), atomically: true, encoding: .utf8)
+            guard let link = try? ZerodLink() else { return nil }
+            defer { link.close() }
+            var args: [String: Any] = ["thread": thread, "cwd": real, "label": label]
+            if let ticket { args["ticket"] = ticket }
+            return (try? await link.call("adopt", args) as? [String: Any])?["session"] as? String
+        }
+
+        /// The `zero` CLI run as the agent of `session` runs it, off the main thread: its output (stopped after ten
+        /// seconds).
+        func zero(_ args: [String], as session: String, input: String? = nil) async -> String {
+            guard let cli = Bundle.main.url(forAuxiliaryExecutable: "zero-full") else { return "no zero-full" }
+            // As zerod starts a session's agent (process.rs): its own agent name, else every ask is one agent's.
+            let env = ProcessInfo.processInfo.environment.merging(["ZERO_SESSION": session, "ZERO_AGENT": "zerod-\(session)"]) { $1 }
+            let (status, said) = await Self.run(cli, args, env: env, input: input)
+            check(
+                "Gallery: zero \(args.prefix(2).joined(separator: " ").replacingOccurrences(of: "\n", with: " "))", status == 0, said,
+                how: "call")
+            return said
+        }
+
+        nonisolated static func run(_ cli: URL, _ args: [String], env: [String: String], input: String?) async -> (Int32, String) {
+            await withCheckedContinuation { done in
+                DispatchQueue.global().async {
+                    let process = Process()
+                    process.executableURL = cli
+                    process.arguments = args
+                    process.environment = env
+                    let output = Pipe(), given = Pipe()
+                    process.standardOutput = output
+                    process.standardError = output
+                    process.standardInput = given
+                    do { try process.run() } catch { return done.resume(returning: (-1, "\(error)")) }
+                    if let input { given.fileHandleForWriting.write(Data(input.utf8)) }
+                    try? given.fileHandleForWriting.close()
+                    let stop = DispatchWorkItem { if process.isRunning { process.terminate() } }
+                    DispatchQueue.global().asyncAfter(deadline: .now() + 10, execute: stop)
+                    let said = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+                    process.waitUntilExit()
+                    stop.cancel()
+                    done.resume(returning: (process.terminationStatus, said))
+                }
+            }
+        }
+
+        func makePicture(_ url: URL, _ color: NSColor, _ words: String) {
+            let image = NSImage(size: NSSize(width: 640, height: 400), flipped: false) { rect in
+                color.setFill(); rect.fill()
+                NSColor.white.withAlphaComponent(0.85).setFill()
+                NSBezierPath(roundedRect: rect.insetBy(dx: 60, dy: 60), xRadius: 18, yRadius: 18).fill()
+                let text = NSAttributedString(string: words, attributes: [.font: NSFont.systemFont(ofSize: 44, weight: .semibold)])
+                text.draw(at: NSPoint(x: rect.midX - text.size().width / 2, y: rect.midY - text.size().height / 2))
+                return true
+            }
+            if let tiff = image.tiffRepresentation, let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) {
+                try? png.write(to: url)
+            }
+        }
+
+        /// A task as zerod sends one while its agent works: a turn answered (commands, a diff, reasoning, a table), then
+        /// the user's next message with a screenshot, and a step still running.
+        func richConversation(_ id: String) -> Conversation {
+            let cwd = Paths.dir.appendingPathComponent("gallery/acme-web").path
+            let screenshot = fixtures.appendingPathComponent("screenshot.png")
+            makePicture(screenshot, .systemPink, "Checkout")
+            let now = Int(Date().timeIntervalSince1970 * 1000)
+            var minute = now - 30 * 60_000
+            func at() -> Int { minute += 90_000; return minute }
+            let diff = """
+                @@ -12,7 +12,9 @@ RSpec.describe "Checkout", type: :system do
+                   it "sends the receipt" do
+                     visit checkout_path
+                     click_on "Pay"
+                -    expect(page).to have_content("Receipt sent")
+                +    perform_enqueued_jobs do
+                +      expect(page).to have_content("Receipt sent")
+                +    end
+                   end
+                """
+            let answer = """
+                Found it. The spec asserted before the mailer's job had run: on a slow runner the page came first.
+
+                ```ruby
+                perform_enqueued_jobs do
+                  expect(page).to have_content("Receipt sent")
+                end
+                ```
+
+                | Run | Before | After |
+                |---|---|---|
+                | Local, 50 times | 9 failures | 0 failures |
+                | CI, 20 times | 4 failures | 0 failures |
+
+                The fix is on [the branch](https://github.com/acme/web/tree/fix-checkout-spec).
+                """
+            var conversation = Conversation(id: id, provider: .claude, cwd: cwd)
+            conversation.label = "Fix the flaky checkout spec"
+            conversation.ticket = "ACME-142"
+            conversation.model = "opus"
+            conversation.status = .working
+            conversation.turn = "t2"
+            conversation.items = [
+                ConversationItem(
+                    id: "g1", turn: "t1",
+                    kind: .user(text: "The checkout spec fails about one run in five on CI. Find out why and fix it."),
+                    status: .done, at: at()),
+                ConversationItem(
+                    id: "g2", turn: "t1",
+                    kind: .reasoning(
+                        text: "The failure is a timing one: the page is checked before something finishes. The receipt is sent by a job."),
+                    status: .done, at: at()),
+                ConversationItem(
+                    id: "g3", turn: "t1",
+                    kind: .command(
+                        command: "bin/rspec spec/system/checkout_spec.rb --repeat 50", cwd: cwd,
+                        output:
+                            "Randomized with seed 4211\n..F.......F...\n\nFailures:\n  1) Checkout sends the receipt\n     expected to find text \"Receipt sent\"\n\n50 examples, 9 failures",
+                        exitCode: 1, durationMs: 48_000, description: "Run the spec 50 times"), status: .done, at: at()),
+                ConversationItem(
+                    id: "g4", turn: "t1", kind: .tool(name: "Read", detail: "app/jobs/receipt_mailer_job.rb"), status: .done, at: at()),
+                ConversationItem(
+                    id: "g5", turn: "t1",
+                    kind: .command(
+                        command: "git log --oneline -3 -- app/jobs", cwd: cwd,
+                        output: "a1b2c3d Send receipts from a job\n9f8e7d6 Retry the mailer\n5c4b3a2 Add the receipt mailer", exitCode: 0,
+                        durationMs: 120), status: .done, at: at()),
+                ConversationItem(
+                    id: "g6", turn: "t1",
+                    kind: .fileChange([FileChange(path: "\(cwd)/spec/system/checkout_spec.rb", kind: "update", movePath: nil, diff: diff)]),
+                    status: .done, at: at()),
+                ConversationItem(
+                    id: "g7", turn: "t1",
+                    kind: .table(
+                        title: "Spec runs", columns: ["Where", "Runs", "Failures"],
+                        rows: [["Local", "50", "0"], ["CI", "20", "0"]]), status: .done, at: at()),
+                ConversationItem(id: "g8", turn: "t1", kind: .agent(text: answer, finalAnswer: true), status: .done, at: at()),
+                ConversationItem(
+                    id: "g9", turn: "t2",
+                    kind: .user(text: "Nice. Run the whole suite, and check this page too:", images: [screenshot.path]),
+                    status: .done, at: at()),
+                ConversationItem(
+                    id: "g10", turn: "t2", kind: .plan(text: "- [x] Fix the spec\n- [ ] Run the whole suite\n- [ ] Check the page"),
+                    status: .done, at: at()),
+                ConversationItem(
+                    id: "g11", turn: "t2",
+                    kind: .agent(text: "Running the whole suite now; it takes about four minutes.", finalAnswer: false),
+                    status: .done, at: at()),
+                ConversationItem(
+                    id: "g12", turn: "t2",
+                    kind: .command(
+                        command: "bin/rspec", cwd: cwd, output: "Randomized with seed 1873\n.......", exitCode: nil, durationMs: nil),
+                    status: .running, at: at()),
+            ]
+            conversation.seq = 1_000_000
+            return conversation
+        }
+    }
+#endif

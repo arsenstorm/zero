@@ -119,7 +119,17 @@ public final class Workspace {
     }
 
     func resettle() {
-        let rows = rawBoard
+        var rows = rawBoard
+        #if ZERO_DEV
+            rows = rows.map { row in
+                guard let state = devStates[row.session] else { return row }
+                var row = row
+                (row.state, row.own) = (state, state)
+                // An agent at work is running: its row under Running, as a live session's is.
+                row.online = state != .offline
+                return row
+            }
+        #endif
         if rows != board {
             for row in rows where board.first(where: { $0.session == row.session })?.state != row.state {
                 Log.write("task \(row.session) \(row.state.rawValue): \(row.task)")
@@ -781,6 +791,10 @@ public final class Workspace {
 
         /// Zero Dev's harness: a conversation shown as zerod would send it (a step running, say), with no agent behind
         /// it; nil takes it away again.
+        /// Zero Dev's gallery (DevGallery): a row's state as zerod would give it where no agent runs to put it there
+        /// (Working, In trouble); kept over zerod's until taken out.
+        public var devStates: [String: BoardRow.State] = [:] { didSet { resettle() } }
+
         public func devShow(_ conversation: Conversation?, id: String) {
             mirror.receive(conversation.map { .session($0) } ?? .change(ZerodEvent(session: id, seq: 0, change: .archived)))
             sync(id)
