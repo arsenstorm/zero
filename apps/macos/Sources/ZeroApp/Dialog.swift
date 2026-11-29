@@ -179,9 +179,10 @@ extension View { func firstField() -> some View { modifier(FirstField()) } }
 struct DialogFieldStyle: TextFieldStyle {
     func _body(configuration: TextField<Self._Label>) -> some View {
         // Clipped 2 pt outside the text, inside its padding: a long name stops short of the field's edge, and the caret
-        // and the first glyph's stem, drawn at the text's own edge, still show. The text stays 10 pt in.
+        // and the first glyph's stem, drawn at the text's own edge, still show. The text stays 10 pt in. 7 pt above and
+        // below: one 16 pt line is still 30 pt high, and more lines keep the same inset.
         configuration.textFieldStyle(.plain).font(.system(size: 13)).padding(.horizontal, 2).clipped()
-            .padding(.horizontal, 8).frame(minHeight: 30)
+            .padding(.horizontal, 8).padding(.vertical, 7).frame(minHeight: 30)
             .background(Theme.row, in: RoundedRectangle(cornerRadius: 8))
     }
 }

@@ -94,7 +94,7 @@
             ) {
                 navigation.place = .task(seeded.rich)
             }
-            await shoot("task-details", "The same task with its details pane open", in: "acme-web") {
+            await shoot("task-details", "The same task with its details pane open: its long note cut at three lines", in: "acme-web") {
                 navigation.pane = true
                 navigation.place = .task(seeded.rich)
             }
@@ -117,13 +117,21 @@
                 else {
                     return check("Gallery: the lead's updates unfolded", false, "no fold (\(titles)) on the lead's page", how: "event")
                 }
-                // Opened in place, its turns are lines more on the page (the lead's page is short: they show).
-                let before = lines(frame).count
-                _ = await clickAt(window, fold) { [self] in lines(frame).count > before }
+                // Opened in place, its turns are lines more under it, in the conversation's column (the lead's page is short:
+                // they show). The whole window's count fell as it opened, round 8: the sidebar's lines change on their own.
+                let under = { [self] in
+                    recognized(frame).filter {
+                        let (x, y) = ($0.boundingBox.minX * frame.bounds.width, (1 - $0.boundingBox.midY) * frame.bounds.height)
+                        return y > fold.y + 4 && x > fold.x - 150
+                    }.count
+                }
+                let before = under()
+                _ = await clickAt(window, fold) { under() > before }
                 await pause(0.6)
-                let after = lines(frame).count
+                let after = under()
                 check(
-                    "Gallery: the lead's updates unfolded", after > before, "\(before) lines before the click on the fold, \(after) after",
+                    "Gallery: the lead's updates unfolded", after > before,
+                    "\(before) lines under the fold before the click, \(after) after",
                     how: "event")
             }
             await shoot("task-worker", "One of the lead's workers shown on its page", in: "acme-web") {
@@ -206,6 +214,34 @@
                 }
             }
             await shoot("pads-list", "Scratchpads in folders") { navigation.place = .pads }
+            // With nothing picked, opening a folder keeps the editor's pad (round 8, pads): its top row once, Standup.
+            if let frame = window.contentView?.superview {
+                let kept = UserDefaults.standard.string(forKey: "padsOpen")
+                UserDefaults.standard.set("", forKey: "padsOpen")
+                navigation.place = .home
+                await pause(0.5)
+                navigation.place = .pads
+                await pause(1)
+                func title() -> (String, CGFloat) {
+                    let top = recognized(frame).max { $0.boundingBox.height < $1.boundingBox.height }
+                    return (top?.topCandidates(1).first?.string ?? "", (top?.boundingBox.minX ?? 0) * frame.bounds.width)
+                }
+                let (before, left) = title()
+                func rows() -> Int { recognized(frame).filter { $0.boundingBox.maxX * frame.bounds.width < left - 20 }.count }
+                let count = rows()
+                let design = textsAt(frame, "Design").filter { $0.x < left }.min { $0.x < $1.x }
+                if let design {
+                    _ = await clickAt(window, design) { rows() != count }
+                    await pause(0.8)
+                }
+                let after = title().0, now = rows()
+                check(
+                    "Gallery: opening the Design folder keeps Standup in the editor",
+                    before.contains("Standup") && after == before && now != count,
+                    "before: \"\(before)\", after: \"\(after)\"; rows left of it \(count) → \(now); Design "
+                        + (design.map { "clicked at \(Int($0.x)), \(Int($0.y))" } ?? "not found"), how: "event")
+                UserDefaults.standard.set(kept, forKey: "padsOpen")
+            }
             if let pad = seeded.pad {
                 await shoot("pads-open", "A scratchpad open: headings, a checklist, code") { navigation.place = .pad(pad) }
             }
@@ -342,15 +378,60 @@
                     "45 tasks in one workspace; titles long, unbroken, RTL, CJK, emoji, three lines, empty; 17 workspaces, names long, unbroken, RTL, CJK",
                 in: stress.space
             ) { navigation.place = .home }
+            // After the window goes to its least width and back, the lowest answer's last line ends above its time (round 8
+            // M1): a line apart (about 27 pt, centre to centre), not drawn over it, nor a blank line lower (about 50 pt).
+            func answerAboveTime(_ name: String) async {
+                var least = max(980, window.contentMinSize.width)
+                if navigation.pane {
+                    least = max(
+                        least, PanelWidth.windowLeast(sidebar: UserDefaults.standard.object(forKey: "sidebarWidth") as? Double ?? 250))
+                }
+                for width in [max(1100, least), least, max(1100, least)] {
+                    window.setContentSize(NSSize(width: width, height: 720))
+                    window.contentView?.layoutSubtreeIfNeeded()
+                    await pause(0.8)
+                }
+                window.displayIfNeeded()
+                guard let frame = window.contentView?.superview else { return }
+                let w = frame.bounds.width, h = frame.bounds.height
+                let seen = recognized(frame).map { ($0.topCandidates(1).first?.string ?? "", $0.boundingBox) }
+                // Each time in the conversation's column: right of the sidebar (its edge near 300 pt), left of the details
+                // pane when it's open (its edge near the window's width less 372 pt). Read top left down, in points.
+                let rows = seen.map { (text: $0.0, x: $0.1.minX * w, right: $0.1.maxX * w, y: (1 - $0.1.midY) * h) }
+                let times = rows.filter { row in
+                    let clock = row.text.range(of: #"^\d{1,2}:\d{2}(\s?[AP]M)?$"#, options: .regularExpression) != nil
+                    let inColumn = row.x > 300 && (!navigation.pane || row.right < w - 370)
+                    return clock && inColumn
+                }
+                // Over each, the nearest line in its column (starting where it starts, as an answer does), below the bar; a
+                // line level with it is drawn over it.
+                let gaps = times.compactMap { time -> (String, String, CGFloat)? in
+                    let over = rows.filter { row in
+                        let sameColumn = abs(row.x - time.x) < 40
+                        let higher = row.y < time.y + 4 && row.y > 44
+                        return sameColumn && higher && row.text != time.text
+                    }
+                    return over.max { $0.y < $1.y }.map { ($0.text, time.text, time.y - $0.y) }
+                }
+                let wrong = gaps.filter { !(16...38).contains($0.2) }
+                let sizes = gaps.map(\.2)
+                check(
+                    "Gallery: \(name)'s answers end above their times", !gaps.isEmpty && wrong.isEmpty,
+                    "\(times.count) times, \(gaps.count) measured, \(Int(sizes.min() ?? 0))–\(Int(sizes.max() ?? 0)) pt (about 27 expected)"
+                        + (wrong.first.map { "; \"\($0.0.prefix(40))\" is \(Int($0.2)) pt above \($0.1)" } ?? "")
+                        + "; widths \(Int(max(1100, least))) → \(Int(least)) → \(Int(max(1100, least))) pt", how: "render")
+            }
             for (id, what, stressed) in stress.pages {
                 await shoot("task-stress-\(slug(what))", "A task page: \(what)", stress: stressed, in: stress.space) {
                     navigation.place = .task(id)
                 }
+                if what == "long conversation" { await answerAboveTime("task-stress-long-conversation") }
                 if what == "long title" {
                     await shoot("task-stress-details", "Its details pane", stress: stressed, in: stress.space) {
                         navigation.pane = true
                         navigation.place = .task(id)
                     }
+                    await answerAboveTime("task-stress-details")
                     navigation.pane = false
                 }
             }
@@ -427,9 +508,20 @@
                     "Gallery: two asks answered, one declined", said == ["chose", "chose", "declined"], said.joined(separator: ", "),
                     how: "call")
             }
+            if let asker = stress.pages.first?.0 {
+                let asked = await zero(
+                    ["ask", "Rename the export's CSV columns too?", "--option", "Yes", "--option", "No", "--async"], as: asker)
+                let id = asked.trimmingCharacters(in: .whitespacesAndNewlines)
+                _ = await zero(["withdraw", id, "--reason", "Done another way"], as: asker)
+                await pause(1)
+                let expired = app.store.asks.first { $0.id == id }?.state == .expired
+                check("Gallery: a withdrawn ask expired, for the Answered page", expired, "ask \(id)", how: "call")
+            }
             UserDefaults.standard.set("answered", forKey: "inboxFilter")
-            await shoot("inbox-answered", "The inbox's Answered: two asks answered, one approval declined, newest first", in: stress.space)
-            {
+            await shoot(
+                "inbox-answered", "The inbox's Answered: two asks answered, one approval declined, one withdrawn (Expired), newest first",
+                in: stress.space
+            ) {
                 navigation.place = .inbox
             }
             // One agent's asks, after some were answered: its card folded (its ×), so the Answered heading and pills show.
@@ -465,18 +557,22 @@
             ) {
                 navigation.place = .pads
                 await pause(1)
-                // The pad it opens (ScratchpadsPage.shown: the top level's first, by folder then title) has its row in view.
-                let pads = workspace.padsHere, top = pads.filter { $0.folder.isEmpty }
-                let first = (top.isEmpty ? pads : top).min { a, b in
-                    let folders = a.folder.localizedStandardCompare(b.folder)
-                    return folders == .orderedSame
-                        ? a.title.localizedStandardCompare(b.title) == .orderedAscending : folders == .orderedAscending
+                // The pad it opens has its row in the list's view: its title, the page's largest words, among the words drawn
+                // left of the page (the list's rows as they show). Read off the window, so whichever pad the page opens (its
+                // tree's top row since round 7) and whatever list holds it.
+                guard let frame = window.contentView?.superview else { return }
+                let seen = recognized(frame)
+                let title = seen.max { $0.boundingBox.height < $1.boundingBox.height }
+                let name = title?.topCandidates(1).first?.string ?? ""
+                let left = (title?.boundingBox.minX ?? 0) * frame.bounds.width
+                let rows = seen.filter { $0.boundingBox.maxX * frame.bounds.width < left - 20 }.compactMap {
+                    $0.topCandidates(1).first?.string
                 }
-                let name = String((first?.title.isEmpty == false ? first!.title : "Untitled").prefix(16))
-                let shown = sidebarLines(window) ?? []
+                // Its longest word: a row cuts a title short, and right-to-left words may come back in another order.
+                let word = name.split(separator: " ").map(String.init).max { $0.count < $1.count } ?? ""
                 check(
-                    "Gallery: the open pad's row is in the list's view", shown.contains { $0.contains(name) },
-                    "\"\(name)…\" among \(shown.count) lines in view: \(shown.prefix(6))", how: "render")
+                    "Gallery: the open pad's row is in the list's view", word.count >= 3 && rows.contains { $0.contains(word) },
+                    "open: \"\(name)\" (\"\(word)\"); \(rows.count) rows in view, the last: \(rows.suffix(4))", how: "render")
             }
             await shoot(
                 "pads-stress-end", "Scratchpads under stress, the list scrolled to its end: the RTL and CJK folders",
@@ -607,17 +703,15 @@
                 _ = window.makeFirstResponder(nil)
             }
             await newWorkspacePrompt(window)
-            // Its field focused as the page appears: reached afresh (from the board), as the rail's + reaches it.
-            await shoot("new-workspace-focused", "New workspace as it opens: its name field focused, the caret in it") {
-                navigation.place = .board
-                await pause(0.8)
-                navigation.place = .newWorkspace
-                await pause(1)
-                let focused = (window.firstResponder as? NSTextView)?.isFieldEditor == true
-                check(
-                    "Gallery: New workspace's field focused as it opens", focused,
-                    "first responder: \(String(describing: window.firstResponder.map { type(of: $0) }))", how: "event")
-            }
+            // Its field focused as the page appears, reached afresh (from the board), as the rail's + reaches it. Checked, not
+            // shot: off every display no caret draws, so the focused page looks as the unfocused one does (round 8).
+            navigation.place = .board
+            await pause(0.8)
+            navigation.place = .newWorkspace
+            await pause(1)
+            check(
+                "Gallery: New workspace's field focused as it opens", (window.firstResponder as? NSTextView)?.isFieldEditor == true,
+                "first responder: \(String(describing: window.firstResponder.map { type(of: $0) }))", how: "event")
             // Settings › Agents' Plain answers off: the workspace's own switch can't turn them on (settings M1).
             if let link = try? ZerodLink(), let plain = try? await link.plainAnswers() {
                 let off = (try? await link.setPlainAnswers(false)) != nil
@@ -807,7 +901,8 @@
         /// the rail.
         func sidebarLines(_ window: NSWindow) -> [String]? {
             let lists = views(NSScrollView.self, in: window.contentView).filter { scroll in
-                !scroll.isHiddenOrHasHiddenAncestor && scroll.documentView != nil && scroll.contentView.bounds.width > 150
+                !scroll.isHiddenOrHasHiddenAncestor && scroll.documentView != nil && scroll.visibleRect.width > 150
+                    && scroll.convert(scroll.bounds, to: nil).minX >= 0
             }
             guard let clip = lists.min(by: { $0.convert($0.bounds, to: nil).minX < $1.convert($1.bounds, to: nil).minX })?.contentView,
                 let rep = clip.bitmapImageRepForCachingDisplay(in: clip.bounds)
@@ -878,7 +973,10 @@
                 if let found = textAt(frame, words) {
                     let shown = clip.convert(clip.bounds, to: frame)
                     let top = frame.isFlipped ? shown.minY : frame.bounds.height - shown.maxY
-                    move(by: found.y - top - 40)
+                    // Below the title bar (the page runs under it) and clear of the page's 40 pt top fade: round 8 cut
+                    // "Agents in the bar" there.
+                    let bar = frame.bounds.height - window.contentLayoutRect.maxY
+                    move(by: found.y - max(top, bar) - 64)
                     return true
                 }
                 let before = clip.bounds.minY
@@ -1096,6 +1194,14 @@
                         .answered, 0, $0.options[0], .now, false, .failed
                     )
                 },
+                // Its answer failed on an option of two lines and more: the red row keeps the card's height.
+                variant(choice, "choice-failed-long") {
+                    $0.options[0] =
+                        "Keep it for one release, then remove it once the docs, the onboarding tour and the release notes all point at Settings instead"
+                    ($0.state, $0.choice, $0.answer, $0.answeredAt, $0.waits, $0.delivery) = (
+                        .answered, 0, $0.options[0], .now, false, .failed
+                    )
+                },
                 variant(choice, "choice-context") {
                     $0.detail = "The header's toggle predates Settings. Removing it saves a click for nobody: both are one click away."
                     $0.context =
@@ -1133,7 +1239,7 @@
                 typed.id = ask.id.replacingOccurrences(of: "-choice-replying", with: "-choice-typed")
                 let draft = "Keep both for one release, then drop the header's once the docs point at Settings."
                 // Round 5's S4: a kept draft opens with the caret at its end, so a key typed adds to it instead of wiping it.
-                let keeps: (NSView) async -> Void = { [self] host in
+                let keeps: (NSView, InboxController) async -> Void = { [self] host, inbox in
                     await pause(0.5)
                     guard let editor = host.window?.firstResponder as? NSTextView else {
                         return check(
@@ -1144,15 +1250,19 @@
                     let selected = editor.selectedRange()
                     editor.insertText("!", replacementRange: selected)
                     let after = editor.string
+                    // Judged by what the key left: the box's words, then the letter, the caret having stood at their end. (Read
+                    // before the key, the field editor held a character more than the box, round 8: not the box's words.)
+                    let words = String(after.dropLast())
                     check(
                         "Gallery: a kept draft takes a letter at its end",
-                        before.hasPrefix(draft) && after == before + "!"
-                            && selected == NSRange(location: (before as NSString).length, length: 0),
+                        after.hasSuffix("!") && words.hasPrefix(draft)
+                            && selected == NSRange(location: (words as NSString).length, length: 0),
                         "held \((before as NSString).length) of the draft's \((draft as NSString).length); selection \(selected.location)+\(selected.length); after one key: \"\(after.suffix(40))\"",
                         how: "event")
-                    // Put back for the shot (and the next appearance's box, which shares the draft): ⌫, as typed.
-                    editor.deleteBackward(nil)
-                    await pause(0.3)
+                    // Put back for the shot and the next appearance's box, through the draft both read (a ⌫ in the field reached
+                    // the field alone, round 8).
+                    inbox.drafts[typed.id] = draft
+                    await pause(0.5)
                 }
                 shots += await drawOpened(typed, "card-choice-typed", "choice typed: an answer written in its box", then: keeps) {
                     $0.textOption[typed.id] = index
@@ -1238,8 +1348,25 @@
                 }
                 history.append(ask)
             }
+            // Runs: zerod's run asks, ended three ways (AgentTimeline's stateLine: Ran, Exited N, Lost).
+            var runs: [(String, Ask)] = []
+            if let run = open.first(where: { $0.kind == .run }) {
+                let ends: [(String, Int32?, String?)] = [("ran", 0, nil), ("failed", 1, nil), ("lost", nil, "lost")]
+                for (index, (slug, code, status)) in ends.enumerated() {
+                    var ask = run
+                    ask.id = "panel-run-\(slug)"
+                    ask.agent = agent
+                    (ask.state, ask.choice, ask.answer, ask.exitCode, ask.status) = (.answered, 0, ask.options.first, code, status)
+                    ask.output = code == 0 ? "✓ lint\n✓ unit\nAll checks have passed\n" : code == 1 ? "✓ lint\n✗ unit: 2 failed\n" : ""
+                    ask.createdAt = Date().addingTimeInterval(Double(index - 8) * 600)
+                    ask.answeredAt = ask.createdAt.addingTimeInterval(120)
+                    runs.append((slug, ask))
+                }
+            }
+            check("Gallery: the panel's runs", runs.count == 3, "\(runs.map(\.0)) of ran, failed, lost", how: "call")
+            history = runs.map(\.1) + history
             check(
-                "Gallery: the panel's agent history", history.count == picks.count,
+                "Gallery: the panel's agent history", history.count == picks.count + runs.count,
                 "\(history.map(\.state.rawValue)) of answered, declined, expired",
                 how: "call")
             let timeline = InboxController(store: Store(asks: history))
@@ -1254,9 +1381,11 @@
             shots += await captureView(draw, "panel-agent-earlier", "The panel: an agent's timeline, its Earlier list")
             for ask in history {
                 timeline.expandedEarlier = ask.id
+                let run = runs.first { $0.1.id == ask.id }?.0
                 shots += await captureView(
-                    draw, "panel-agent-earlier-\(ask.state.rawValue)", "The panel: an agent's Earlier, its \(ask.state.rawValue) ask opened"
-                )
+                    draw, run.map { "panel-agent-earlier-run-\($0)" } ?? "panel-agent-earlier-\(ask.state.rawValue)",
+                    run.map { "The panel: an agent's Earlier, a run that \($0 == "lost" ? "was lost" : $0) opened" }
+                        ?? "The panel: an agent's Earlier, its \(ask.state.rawValue) ask opened")
             }
             timeline.expandedEarlier = nil
             shots += await captureView(
@@ -1269,7 +1398,7 @@
         /// the drawing.
         func drawOpened(
             _ ask: Ask, _ name: String, _ what: String, click: (String, String)? = nil,
-            then: ((NSView) async -> Void)? = nil, setup: (InboxController) -> Void = { _ in }
+            then: ((NSView, InboxController) async -> Void)? = nil, setup: (InboxController) -> Void = { _ in }
         ) async -> [Shot] {
             struct Host: View {
                 let ask: Ask, inbox: InboxController
@@ -1283,7 +1412,7 @@
             let inbox = InboxController(store: store)
             setup(inbox)
             let shots = await captureView(Host(ask: ask, inbox: inbox), name, what) { [self] host in
-                if let then { await then(host) }
+                if let then { await then(host, inbox) }
                 guard let (fold, opened) = click else { return }
                 guard let point = textAt(host, fold) else {
                     return check("Gallery: \(name) unfolds", false, "no \"\(fold)\" on the card", how: "event")
@@ -1496,12 +1625,17 @@
                     caretInk = max(caretInk, count)
                 }
             }
+            // Zero Dev's window, off every display, draws no caret (round 8: its indicator in place, no px in three renders), while a
+            // card's window does. So the caret is checked by its indicator: shown, in the field, at the text's start.
+            let atStart = caretRect.map { abs($0.minX - CGFloat(x0) / scale) < 6 } ?? false
             check(
-                "Gallery: New workspace's Name field shows its caret", editing != nil && caretRect != nil && caretInk > 0,
+                "Gallery: New workspace's Name field shows its caret", editing != nil && caretRect != nil && atStart,
                 editing == nil
                     ? "the field didn't take the focus"
-                    : caretRect.map { "caret at x \(Int($0.minX)) (prompt at \(Int(CGFloat(x0) / scale))), \(caretInk) px drawn" }
-                        ?? "no insertion indicator in the field (an off-screen window may draw none)",
+                    : caretRect.map {
+                        "its indicator at x \(Int($0.minX)), the prompt at \(Int(CGFloat(x0) / scale)); \(caretInk) px drawn (none expected off-screen)"
+                    }
+                        ?? "no insertion indicator in the field",
                 how: "render")
         }
 
@@ -1509,7 +1643,8 @@
         func scrollListToEnd(_ window: NSWindow) -> Bool {
             let lists = views(NSScrollView.self, in: window.contentView).filter { scroll in
                 guard !scroll.isHiddenOrHasHiddenAncestor, let page = scroll.documentView else { return false }
-                return scroll.contentView.bounds.width > 150 && page.frame.height > scroll.contentView.bounds.height + 1
+                return scroll.visibleRect.width > 150 && scroll.convert(scroll.bounds, to: nil).minX >= 0
+                    && page.frame.height > scroll.contentView.bounds.height + 1
             }
             guard let scroll = lists.min(by: { $0.convert($0.bounds, to: nil).minX < $1.convert($1.bounds, to: nil).minX }),
                 let page = scroll.documentView
@@ -1579,7 +1714,11 @@
             _ view: some View, _ name: String, _ what: String, prepare: ((NSView) async -> Void)? = nil
         ) async -> [Shot] {
             var shots: [Shot] = []
+            // The app's look set with the window's: what reads NSApp's (round 8: an emoji row in the panel) drew dark on light.
+            let appLook = NSApp.appearance
+            defer { NSApp.appearance = appLook }
             for (look, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
+                NSApp.appearance = NSAppearance(named: appearance)
                 let host = NSHostingView(rootView: view)
                 host.frame = NSRect(origin: .zero, size: host.fittingSize)
                 // To be clicked, a window ordered in: no click reaches a SwiftUI Button in one never ordered in (a probe).
@@ -1857,6 +1996,12 @@
             for args in asks { _ = await zero(args, as: seeded.asking) }
             _ = await zero(["issue", "MOB-322", "over", "Approve the build in App Store Connect"], as: handed)
             _ = await zero(["note", "Profiling the launch"], as: paused)
+            // A note longer than the details pane's three lines, as an agent posts one (`zero note`).
+            _ = await zero(
+                [
+                    "note",
+                    "Moved the theme switch into Settings › Appearance and wired it to the system setting. The header's toggle still works and reads the same value, so the two can't disagree. Next: the docs' screenshots, the release note, and a last pass over the dark palette's contrast in the sidebar, which the reviewers flagged twice.",
+                ], as: seeded.rich)
 
             // Later.
             let artifact = """

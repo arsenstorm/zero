@@ -153,11 +153,34 @@ struct QueueStrip: View {
                     Theme.stroke.frame(width: 1).offset(x: left + card.width - 1)
                 }
                 .allowsHitTesting(false)
+                .onGeometryChange(
+                    for: [CGRect].self,
+                    of: { proxy in
+                        let pane = CoordinateSpace.named(ConversationView.pane)
+                        return [proxy.frame(in: pane), proxy.frame(in: .global), proxy.bounds(of: .named(ConversationView.pane)) ?? .zero]
+                    }
+                ) { frames in
+                    Self.edgeTrace("strip pane=\(frames[0]) global=\(frames[1]) paneBounds=\(frames[2]) card=\(card) scale=\(scale)")
+                }
             }
         }
         .onHover(perform: hover)
         // -24: the 16 plus the 8 the composer's stack puts between them (ConversationView.composerOverlay).
         .padding(.horizontal, 13).padding(.bottom, -24)
+    }
+
+    @Environment(\.displayScale) private var scale
+
+    /// Dev only, round 8 N5: where the strip's lines and the card are, to /tmp/zero-strip-edge.log. Out once read.
+    static func edgeTrace(_ step: String) {
+        guard DevBuild.on else { return }
+        let line = "\(Date().timeIntervalSince1970) \(step)\n"
+        let url = URL(fileURLWithPath: "/tmp/zero-strip-edge.log")
+        if let file = try? FileHandle(forWritingTo: url) {
+            file.seekToEndOfFile(); file.write(Data(line.utf8)); try? file.close()
+        } else {
+            try? Data(line.utf8).write(to: url)
+        }
     }
 
     private var title: String {
@@ -469,7 +492,7 @@ extension EnvironmentValues {
                     pick(provider, catalogue(provider).first { $0.id == model.id } ?? SpawnChoice(id: model.id, name: model.name))
                 }
                 Dialogs.shared.show(AnyView(step), owner: "add-model", closed: {})
-            }, action: true)
+            }, glyph: "plus", action: true)
     }
 
     /// A task's choices: its own provider's models, then each provider that can take it over (ConversationView.takeOver).

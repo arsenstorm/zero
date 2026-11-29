@@ -23,8 +23,14 @@ struct LoopsPage: View {
     @State private var search = ""
     @FocusState private var searchFocus: Bool
 
-    /// The loop picked, else the list's first, as Later opens its first.
-    private var shown: String? { if case .loop(let name) = navigation.place { name } else { workspace.loopsHere.first?.name } }
+    /// The loop picked, else the list's first, as Later opens its first: kept once made, while it's in the list, so a
+    /// loop added above it doesn't swap the page.
+    private var shown: String? {
+        if case .loop(let name) = navigation.place { return name }
+        if let first, workspace.loopsHere.contains(where: { $0.name == first }) { return first }
+        return workspace.loopsHere.first?.name
+    }
+    @State private var first: String?
 
     var body: some View {
         HStack(spacing: 0) {
@@ -85,6 +91,9 @@ struct LoopsPage: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity).background(Theme.card)
         }
         .task(id: workspace.loopsVersion) { await workspace.loadLoops() }
+        .onChange(of: workspace.loopsHere.map(\.name), initial: true) { _, names in
+            if first.map({ !names.contains($0) }) ?? true { first = names.first }
+        }
         .zeroDialog(isPresented: $naming) {
             NewLoopSheet(workspace: workspace) { navigation.place = .loop($0) }
         }

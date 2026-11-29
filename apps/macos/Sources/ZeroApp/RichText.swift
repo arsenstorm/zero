@@ -1122,7 +1122,7 @@ final class RichTextView: NSTextView {
         // table's narrowest among them) with no change of frame after: laid out at its width again before it's drawn,
         // or it drew as laid out for the measure, a table's cells missing or misplaced until something redrew it.
         if let container = textContainer, bounds.width > 0, container.size.width != bounds.width {
-            _ = size(at: bounds.width)
+            remeasure(at: bounds.width, was: bounds.height, in: "draw")
             if !dirtyRect.contains(bounds) { needsDisplay = true }
         }
         super.draw(dirtyRect)
@@ -1133,7 +1133,7 @@ final class RichTextView: NSTextView {
     override func setFrameSize(_ size: NSSize) {
         super.setFrameSize(size)
         if let container = textContainer, size.width > 0, container.size.width != size.width {
-            _ = self.size(at: size.width)
+            remeasure(at: size.width, was: size.height, in: "frame")
             // Laid out anew at this width: drawn anew, all of it (a table's cells move, and what AppKit kept of
             // them showed until hovered).
             needsDisplay = true
@@ -1141,6 +1141,28 @@ final class RichTextView: NSTextView {
         // Moved or resized without a scroll (steps above it folding, the window resized): looked at again, so one
         // whose drawing was let go and has come near is drawn, never shown blank.
         if letGo { keepDrawn() }
+    }
+
+    /// Laid out again at `width` outside SwiftUI's measure (a frame or a draw at a width it wasn't measured at): a
+    /// height other than the frame's is SwiftUI's to give it, so it's told to measure again (`sizeThatFits`). Kept at
+    /// the old height, a line more drew over the time under it, and a line less left a blank line.
+    private func remeasure(at width: CGFloat, was height: CGFloat, in step: String) {
+        let now = size(at: width).height
+        Self.widthTrace("\(step) \(ObjectIdentifier(self).hashValue) width=\(width) frame=\(height) laidOut=\(now)")
+        if abs(now - height) > 0.5 { invalidateIntrinsicContentSize() }
+    }
+
+    /// Dev only, round 8 M1 and M2: a text's height against its frame after a width change, and the conversation's
+    /// scroll then (ConversationView), to /tmp/zero-width-change.log. Out once read.
+    static func widthTrace(_ step: String) {
+        guard DevBuild.on else { return }
+        let line = "\(Date().timeIntervalSince1970) \(step)\n"
+        let url = URL(fileURLWithPath: "/tmp/zero-width-change.log")
+        if let file = try? FileHandle(forWritingTo: url) {
+            file.seekToEndOfFile(); file.write(Data(line.utf8)); try? file.close()
+        } else {
+            try? Data(line.utf8).write(to: url)
+        }
     }
 
     /// On whole pixels: text drawn at a fractional position is resampled, and blurs.
@@ -1274,6 +1296,7 @@ private struct RichTextBox: NSViewRepresentable {
         let width = proposal.width.map { min($0, 10_000) } ?? 560 + bleed
         view.show(text)
         let text = view.size(at: max(1, width))
+        RichTextView.widthTrace("measure \(ObjectIdentifier(view).hashValue) width=\(width) height=\(text.height)")
         // As wide as its text, when it hugs (a message of yours); else the width it's given.
         return CGSize(width: hugs ? min(width, text.width) : width, height: text.height)
     }

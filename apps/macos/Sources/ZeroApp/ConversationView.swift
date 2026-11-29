@@ -782,6 +782,10 @@ struct ConversationView: View {
         tracker.geometry = now
         tracker.scrollerAgrees = tracker.scroller.map { abs($0.contentView.bounds.origin.y - now.contentOffset.y) < 0.5 } ?? false
         let grew = now.contentSize.height - before.contentSize.height
+        if Date().timeIntervalSince(foot.resized) < 3 || abs(now.containerSize.width - before.containerSize.width) > 0.5 {
+            let page = "offset=\(now.contentOffset.y) content=\(now.contentSize.height) visible=\(now.containerSize)"
+            RichTextView.widthTrace("scroll \(page) end=\(Self.end(of: now)) following=\(following) lifted=\(lifted)")
+        }
         // Narrower or wider (the details pane opened, the window resized) while at the end: still at it, at once.
         // The words re-wrap taller over the next layouts; glided to, the page sat that far short of its end for the
         // glide (for good in a window that gets no frames), the last message's time under the docked card.
@@ -2010,6 +2014,9 @@ private struct Sinker<Card: View>: View {
             // window, and the arrow went behind the card).
             .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .named(ConversationView.pane)) }) { [foot] in
                 if foot.cardFrame != $0 { foot.cardFrame = $0 }
+            }
+            .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { [foot] in
+                QueueStrip.edgeTrace("card global=\($0) pane=\(foot.cardFrame)")
             }
             .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { [foot] in if foot.card != $0 { foot.card = $0 } }
             .onAppear { [foot] in foot.shownCard = id }

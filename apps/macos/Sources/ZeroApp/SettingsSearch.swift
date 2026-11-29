@@ -220,12 +220,12 @@ enum Setting: String, CaseIterable {
             )
         case .githubToken:
             (
-                .github, "Agents' access", "Give agents their own GitHub token",
+                .github, "Agents", "Give agents their own GitHub token",
                 "Their gh commands and pushes reach only what it allows.",
                 ["pat", "permissions"]
             )
         case .githubPush:
-            (.github, "Agents' access", "Push with the GitHub CLI's sign-in", "Rather than SSH, which may wait on your own key.", ["https"])
+            (.github, "Agents", "Push with the GitHub CLI's sign-in", "Rather than SSH, which may wait on your own key.", ["https"])
         case .linearConnection: (.linear, "Connection", "Connection", "Linear, connected and kept on this Mac.", [])
         case .linearLinks: (.linear, "Links", "Link issues", "ABC-123 in messages opens the issue.", ["tickets"])
         case .linearApp: (.linear, "Links", "Open issues in the Linear app", "Rather than the browser.", [])

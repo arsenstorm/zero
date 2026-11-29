@@ -88,7 +88,11 @@ struct BoardView: View {
         return String(read.characters)
     }
 
-    static func firstLine(_ text: String) -> String { String(text.split(whereSeparator: \.isNewline).first ?? "") }
+    /// A title's first line, "…" after it when more lines follow, as the sidebar and the panel cut it.
+    static func firstLine(_ text: String) -> String {
+        let lines = text.split(whereSeparator: \.isNewline)
+        return String(lines.first ?? "") + (lines.count > 1 ? "…" : "")
+    }
 }
 
 /// One task's row: its title (and folder), its state, what it does now, and its ⋯, quiet until the row is pointed at.

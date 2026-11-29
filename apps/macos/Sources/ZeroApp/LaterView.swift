@@ -37,10 +37,16 @@ struct LaterPage: View {
         guard !query.isEmpty else { return listed }
         return listed.filter { $0.note.lowercased().contains(query) || ($0.task ?? "").lowercased().contains(query) }
     }
-    /// What's open: the one picked, else the first in the list, as the inbox opens its oldest ask.
+    /// What's open: the one picked, else the first in the list, as Pads and Loops open theirs. That first is kept while
+    /// it's listed, so a new item at the top never changes the open page.
     private var open: String? {
-        shown ?? listed.first { $0.suggested != true || $0.done }?.id ?? listed.first?.id
+        if let shown { return shown }
+        if let first, listed.contains(where: { $0.id == first }) { return first }
+        return listFirst
     }
+    @State private var first: String?
+    /// The list's first: its first note or task, else its first suggestion.
+    private var listFirst: String? { listed.first { $0.suggested != true || $0.done }?.id ?? listed.first?.id }
 
     var body: some View {
         HStack(spacing: 0) {
@@ -96,6 +102,9 @@ struct LaterPage: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity).background(Theme.card)
         }
         .task { await workspace.loadLater() }
+        .onChange(of: listed.map(\.id), initial: true) { _, ids in
+            if first.map({ !ids.contains($0) }) ?? true { first = listFirst }
+        }
         .zeroDialog(isPresented: $writing) {
             LaterWriter { note, artifact in
                 Task { if let id = await workspace.saveLater(note: note, artifact: artifact) { navigation.place = .laterItem(id) } }

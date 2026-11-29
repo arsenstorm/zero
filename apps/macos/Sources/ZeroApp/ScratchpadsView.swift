@@ -50,8 +50,15 @@ struct ScratchpadsPage: View {
 
     /// The pad picked, else the list's top pad as it's drawn (in an open folder or at the top level), as Later opens its
     /// first; with every pad in a closed folder, the first in the tree's order, its folders then opened.
+    /// Kept once made, while it's in the list: opening or closing a folder to look in it swapped the editor's pad.
     private var shown: String? {
         if case .pad(let id) = navigation.place { return id }
+        if let first, workspace.padsHere.contains(where: { $0.id == first }) { return first }
+        return topPad
+    }
+    /// The first pick, kept (navigation.place stays .pads: it has no way to replace a place without a Back step).
+    @State private var first: String?
+    private var topPad: String? {
         let opened = Set(open.split(separator: "\n").map(String.init))
         return (firstPad(in: "", all: false, opened: opened) ?? firstPad(in: "", all: true, opened: opened))?.id
     }
@@ -89,6 +96,10 @@ struct ScratchpadsPage: View {
                 .scrollIndicators(.never)
                 // The open pad shows in the list: its folders opened, its row scrolled to once they're laid out (no
                 // anchor: only as far as brings it into view).
+                // The first pick made once the list has pads, and again only when it's gone from it.
+                .onChange(of: workspace.padsHere.map(\.id), initial: true) { _, ids in
+                    if first.map({ !ids.contains($0) }) ?? true { first = topPad }
+                }
                 .onChange(of: shownPlace, initial: true) { _, place in
                     guard let place else { return }
                     var path = ""
@@ -603,6 +614,8 @@ extension NSAttributedString.Key {
 /// How Markdown is shown: the text stays as typed, its marks dimmed, its meaning styled.
 enum MarkdownStyle {
     static let body = NSFont.systemFont(ofSize: 14)
+    /// In a box of its own (Later's note): 13 pt, as every dialog field.
+    static let boxedBody = NSFont.systemFont(ofSize: 13)
     static let mono = NSFont.monospacedSystemFont(ofSize: 12.5, weight: .regular)
     static let paragraph: NSParagraphStyle = {
         let style = NSMutableParagraphStyle()
@@ -672,11 +685,14 @@ enum MarkdownStyle {
     /// while the caret isn't on it.
     /// `atStart`: the text is the document's first, so a heading on its first shown line has no room above it.
     /// `loops`: the loops' names, an @name of one shown as a token is in a message.
-    static func apply(to storage: NSTextStorage, title: String? = nil, atStart: Bool = true, loops: Set<String> = []) {
+    /// `body`: the words' font, `boxedBody` in a box of its own.
+    static func apply(
+        to storage: NSTextStorage, title: String? = nil, atStart: Bool = true, loops: Set<String> = [], body: NSFont = MarkdownStyle.body
+    ) {
         let text = storage.string
         let nsText = text as NSString
         let whole = NSRange(location: 0, length: nsText.length)
-        storage.setAttributes(base, range: whole)
+        storage.setAttributes(base.merging([.font: body]) { $1 }, range: whole)
         let folded = foldedTitle(nsText, title)
         let firstShown = atStart ? NSMaxRange(folded ?? NSRange(location: 0, length: 0)) : -1
         let dim = NSColor.tertiaryLabelColor
@@ -765,7 +781,7 @@ enum MarkdownStyle {
             if box.location != NSNotFound {
                 // A checklist's item: its box drawn as one, the bullet before it folded away, a ticked one's words quiet.
                 let ticked = nsText.substring(with: NSRange(location: box.location + 1, length: 1)).lowercased() == "x"
-                evenBox(storage, at: box.location)
+                evenBox(storage, at: box.location, body: body)
                 storage.addAttribute(
                     .zeroGlyph, value: ticked ? "ticked" : "box", range: NSRange(location: box.location, length: 3))
                 if isBullet {
@@ -780,7 +796,7 @@ enum MarkdownStyle {
                 }
             } else {
                 if isBullet { storage.addAttribute(.zeroGlyph, value: "bullet", range: bullet) }
-                evenMarker(storage, NSRange(location: bullet.location, length: NSMaxRange(match.range) - bullet.location))
+                evenMarker(storage, NSRange(location: bullet.location, length: NSMaxRange(match.range) - bullet.location), body: body)
             }
         }
         for match in mention.matches(in: text, range: whole) where outside(match.range) {
@@ -807,7 +823,7 @@ enum MarkdownStyle {
             let target = (text as NSString).substring(with: match.range(at: 2))
             if let url = URL(string: target) {
                 storage.addAttribute(.link, value: url, range: match.range(at: 1))
-                medium(storage, match.range(at: 1))
+                medium(storage, match.range(at: 1), body: body)
             }
             storage.addAttributes(
                 [.foregroundColor: dim, .zeroMark: true],
@@ -817,7 +833,7 @@ enum MarkdownStyle {
         for match in bare.matches(in: text, range: whole) where outside(match.range) {
             if let url = URL(string: (text as NSString).substring(with: match.range)) {
                 storage.addAttribute(.link, value: url, range: match.range)
-                medium(storage, match.range)
+                medium(storage, match.range, body: body)
             }
         }
         directed(storage, skipping: fenced)
@@ -838,7 +854,7 @@ enum MarkdownStyle {
 
     /// A bullet's or a number's marker and its space as wide as a checklist's box and its space, so the words of every
     /// kind of list start at one x; a number's digits at one width (2 isn't narrower than 1).
-    private static func evenMarker(_ storage: NSTextStorage, _ range: NSRange) {
+    private static func evenMarker(_ storage: NSTextStorage, _ range: NSRange, body: NSFont) {
         guard range.length > 0 else { return }
         let digits = NSFont.monospacedDigitSystemFont(ofSize: body.pointSize, weight: .regular)
         storage.addAttribute(.font, value: digits, range: range)
@@ -850,7 +866,7 @@ enum MarkdownStyle {
 
     /// Every box ("[ ]", "[x]") as wide as the widest, its middle letter kerned: drawn over, a ticked item's words
     /// started further right than an unticked one's.
-    private static func evenBox(_ storage: NSTextStorage, at location: Int) {
+    private static func evenBox(_ storage: NSTextStorage, at location: Int, body: NSFont) {
         let font = storage.attribute(.font, at: location, effectiveRange: nil) as? NSFont ?? body
         let width = { (box: String) in NSAttributedString(string: box, attributes: [.font: font]).size().width }
         let own = width((storage.string as NSString).substring(with: NSRange(location: location, length: 3)))
@@ -878,7 +894,7 @@ enum MarkdownStyle {
     }
 
     /// A link in body text reads at medium weight (links in prose: the text's colour, medium, underlined).
-    private static func medium(_ storage: NSTextStorage, _ range: NSRange) {
+    private static func medium(_ storage: NSTextStorage, _ range: NSRange, body: NSFont) {
         guard let font = storage.attribute(.font, at: range.location, effectiveRange: nil) as? NSFont, font == body else { return }
         storage.addAttribute(.font, value: NSFont.systemFont(ofSize: body.pointSize, weight: .medium), range: range)
     }

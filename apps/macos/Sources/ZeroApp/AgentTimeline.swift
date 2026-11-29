@@ -129,7 +129,7 @@ private struct EarlierDetail: View {
             if ask.kind == .note || ask.kind == .message {
                 MarkdownText(ask.body, cwd: ask.agent.cwd ?? ask.cwd)
             } else {
-                Text(ask.title).font(.system(size: 13, weight: .semibold)).textSelection(.enabled).fixedSize(
+                Text(ask.asked).font(.system(size: 13, weight: .semibold)).textSelection(.enabled).fixedSize(
                     horizontal: false, vertical: true)
                 if !ask.body.isEmpty, ask.body != ask.title {
                     Text(ask.body).font(.system(size: 12)).foregroundStyle(.secondary).textSelection(.enabled).fixedSize(
@@ -201,10 +201,11 @@ private struct EarlierRow: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            // The clock time, as every list gives it (`When.stamp`), not an age; a clock time's width at least, so the icons line up.
+            // The clock time, as every list gives it (`When.stamp`), not an age, at 12 pt secondary as every list's time:
+            // a clock time's width at least, so the icons line up.
             WhenText(date: ask.answeredAt ?? ask.createdAt)
-                .font(.system(size: 11)).monospacedDigit().foregroundStyle(.tertiary).lineLimit(1).fixedSize().frame(
-                    minWidth: 30, alignment: .leading)
+                .font(.system(size: 12)).monospacedDigit().foregroundStyle(.secondary).lineLimit(1).fixedSize()
+                .frame(minWidth: 34, alignment: .leading)
             NucleoIcon(symbol, size: 12).foregroundStyle(.tertiary).frame(width: 14)
             Text(summary).font(.system(size: 12)).foregroundStyle(open ? .primary : .secondary).lineLimit(1)
             Spacer(minLength: 4)
@@ -256,8 +257,8 @@ private struct EarlierRow: View {
         case .note where ask.status == "closed": return "Closed"
         case .note: return speaker(ask.agent.name) + ": " + (ask.body.split(whereSeparator: \.isNewline).first.map(String.init) ?? ask.body)
         case .message: return "You: " + ask.body
-        case .run: return "\(ask.title) · " + (stateWord ?? "ran, exit \(ask.exitCode ?? 0)")
-        default: return "\(ask.title) · " + (stateWord ?? ask.answer ?? "answered")
+        case .run: return "\(ask.listTitle) · " + (stateWord ?? "ran, exit \(ask.exitCode ?? 0)")
+        default: return "\(ask.listTitle) · " + (stateWord ?? ask.answer ?? "answered")
         }
     }
 }

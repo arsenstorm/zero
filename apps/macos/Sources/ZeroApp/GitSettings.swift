@@ -3,7 +3,7 @@ import SwiftUI
 import ZeroCore
 
 /// Agents' Git settings as zerod keeps them (git.rs), shared by Settings › Agents › Git (who agents commit as) and GitHub ›
-/// Agents' access (their token and how they push).
+/// Agents (their token and how they push).
 @MainActor @Observable final class AgentGitSettings {
     var git = AgentGit()
     var publicKey: String?
@@ -93,7 +93,7 @@ struct GitPage: View {
                     }
                 }
             }
-            // The folders limit the GitHub token and HTTPS pushes too (GitHub › Agents' access): shown while any is on.
+            // The folders limit the GitHub token and HTTPS pushes too (GitHub › Agents): shown while any is on.
             if git.enabled || git.scopedToken || git.https {
                 SettingsSection(
                     title: "Only in these folders", accessory: AnyView(GhostButton(title: "Add folder…", icon: "plus", action: addFolder))
@@ -174,7 +174,7 @@ struct GitPage: View {
     }
 }
 
-/// GitHub › Agents' access: a GitHub token of their own (in the Keychain), and pushing over HTTPS with the GitHub
+/// GitHub › Agents: a GitHub token of their own (in the Keychain), and pushing over HTTPS with the GitHub
 /// CLI's sign-in rather than SSH.
 struct AgentsGitHubAccess: View {
     @State private var model = AgentGitSettings()
@@ -186,7 +186,8 @@ struct AgentsGitHubAccess: View {
     private var tokenSaved: Bool { model.tokenStatus?.configured == true }
 
     var body: some View {
-        SettingsSection(title: "Agents") {
+        // The search's name for it, so a result can't name a heading the page doesn't have.
+        SettingsSection(title: Setting.githubToken.section) {
             Rows {
                 SettingRow(.githubToken) {
                     Switch(

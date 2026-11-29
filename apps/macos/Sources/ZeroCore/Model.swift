@@ -154,6 +154,21 @@ public struct Ask: Codable, Identifiable, Equatable, Sendable {
     /// An ask for the user to answer: not a note or a message, not expired, and not a run sharing another's card.
     public var isForYou: Bool { kind != .note && kind != .message && state != .expired && sameAs == nil }
 
+    /// A question as a card asks it: with its "?".
+    public static func asking(_ title: String) -> String { title.hasSuffix("?") ? title : title + "?" }
+
+    /// One name in every list and card (the Inbox, Earlier, the card): an approval's title asks, with its "?".
+    public var asked: String { kind == .approve || kind == .permission ? Ask.asking(title) : title }
+
+    /// A run under the default title: its command's first line, as its card shows it.
+    public var commandLine: String? {
+        guard kind == .run, title == "Run a command", let command else { return nil }
+        return command.split(separator: "\n").first.map(String.init) ?? command
+    }
+
+    /// What a list calls it.
+    public var listTitle: String { commandLine ?? asked }
+
     /// An option ending with "…" asks for text: picking it opens an input, and the answer is "label: text".
     public static func expectsText(_ option: String) -> Bool { option.hasSuffix("…") || option.hasSuffix("...") }
 

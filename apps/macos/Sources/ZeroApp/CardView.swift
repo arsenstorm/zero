@@ -102,8 +102,7 @@ struct CardView: View {
     private var headline: String {
         switch ask.kind {
         case .run: return "Allow this command?"
-        case .permission: return ask.title.hasSuffix("?") ? ask.title : ask.title + "?"
-        case .approve: return ask.title.hasSuffix("?") ? ask.title : ask.title + "?"
+        case .permission, .approve: return ask.asked
         case .note, .message: return ask.body
         default: return ask.body.isEmpty ? ask.title : ask.body
         }
@@ -171,7 +170,8 @@ struct CardView: View {
             if let more = ask.context, !more.isEmpty {
                 foldButton(contextShown ? "Hide details" : "Show details", $contextShown)
                 if contextShown {
-                    MarkdownText(more, cwd: ask.agent.cwd ?? ask.cwd, size: 13).environment(\.linkTask, task)
+                    // Headings at the text's size: an agent's # never outranks the question it supports.
+                    MarkdownText(more, cwd: ask.agent.cwd ?? ask.cwd, size: 13, compact: true).environment(\.linkTask, task)
                         .padding(12).frame(maxWidth: .infinity, alignment: .leading)
                         .background(Theme.code, in: RoundedRectangle(cornerRadius: 10))
                 }
@@ -376,8 +376,7 @@ struct CardView: View {
 
     private func commandBox(_ command: String) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(command).font(.system(size: 12, design: .monospaced)).textSelection(.enabled)
-                .lineLimit(commandIsLong && !commandExpanded && !flat ? Self.collapsedLines : nil)
+            CommandText(text: command, maxLines: commandIsLong && !commandExpanded && !flat ? Self.collapsedLines : nil)
                 .fixedSize(horizontal: false, vertical: true)
                 // Clear of the Copy chip over its top right, which hid the end of the first line.
                 .padding(.trailing, 64)
@@ -398,10 +397,12 @@ struct CardView: View {
 
     @ViewBuilder private func scriptText(_ script: String) -> some View {
         Rectangle().fill(Theme.stroke).frame(height: 1)
-        Text(script.trimmingCharacters(in: .whitespacesAndNewlines)).font(.system(size: 11.5, design: .monospaced))
-            .foregroundStyle(.secondary).textSelection(.enabled)
-            // Flat (the one card looked at), in full, as its command is.
-            .lineLimit(scriptExpanded || flat ? nil : 12).fixedSize(horizontal: false, vertical: true)
+        // Flat (the one card looked at), in full, as its command is.
+        CommandText(
+            text: script.trimmingCharacters(in: .whitespacesAndNewlines), size: 11.5, color: .secondaryLabelColor,
+            maxLines: scriptExpanded || flat ? nil : 12
+        )
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     /// Long enough to fold, docked: its fold is in the command's footer.
@@ -580,7 +581,10 @@ struct CardView: View {
         // is In trouble's), chosen by its edge and its solid key; green once there, red if it can't get there.
         let failed = ask.delivery == .failed
         let settled = ask.state.isFinal && ask.delivery != .sending && !failed
-        let sending = chosen && !failed && !settled
+        // A run under way: its pill and its terminal say so, and it can't be taken back from here, so the Run row is
+        // chosen but plain: its filled key, no outline, no spinner.
+        let runs = ask.kind == .run && ask.state == .running
+        let sending = chosen && !failed && !settled && !runs
         // A refusal delivered isn't a success: green with a tick read as approved beside a Declined pill.
         let refused = chosen && settled && ask.state == .declined
         let green = settled && !refused
@@ -590,7 +594,7 @@ struct CardView: View {
             chosen
             ? (failed ? Theme.redCap : green ? Theme.greenCap : refused ? Theme.choiceCap : Theme.knob)
             : done ? Theme.doneCap : Theme.choiceCap
-        let keyInk: Color = sending ? Theme.onKnob : chosen && !refused ? .white : .primary
+        let keyInk: Color = sending || (chosen && runs) ? Theme.onKnob : chosen && !refused ? .white : .primary
         // Answered from the box: its state where the box's send button was, at its foot, not centred on the row.
         // Its key and its state by its label's first line, centred on that line's capitals: not in the middle of lines
         // under it or of a label that wraps, nor on the key's own small digit.
@@ -633,7 +637,7 @@ struct CardView: View {
                 }
                 .font(.system(size: 12)).lineLimit(1).fixedSize()
             }
-            if chosen {
+            if chosen && !runs {
                 ZStack {
                     if failed {
                         NucleoIcon("xmark", size: 13).foregroundStyle(Theme.errorText)
@@ -681,5 +685,68 @@ struct OptionKey: View {
     var body: some View {
         Text(number).font(.system(size: 10, weight: .bold)).foregroundStyle(ink)
             .frame(width: 18, height: 18).background(fill).clipShape(RoundedRectangle(cornerRadius: 5))
+    }
+}
+
+/// A command as it will run: wrapped at any character, so a flag never splits at its hyphen into two words, and a
+/// wrapped line hangs two characters in, so a soft wrap never reads as a line of its own. The whole of it shows (no
+/// sideways scroll), and it selects and copies as its own characters.
+private struct CommandText: NSViewRepresentable {
+    let text: String
+    var size: CGFloat = 12
+    var color: NSColor = .labelColor
+    var maxLines: Int?
+
+    func makeNSView(context: Context) -> NSTextView {
+        // TextKit 1: its layout manager measures the height for SwiftUI.
+        let view = NSTextView(usingTextLayoutManager: false)
+        view.isEditable = false
+        view.isSelectable = true
+        view.drawsBackground = false
+        view.selectedTextAttributes = [.backgroundColor: Theme.selection]
+        view.textContainerInset = .zero
+        view.textContainer?.lineFragmentPadding = 0
+        view.textContainer?.widthTracksTextView = true
+        view.isVerticallyResizable = false
+        view.isHorizontallyResizable = false
+        return view
+    }
+
+    func updateNSView(_ view: NSTextView, context: Context) {
+        let styled = styledText
+        if view.textStorage?.isEqual(to: styled) != true { view.textStorage?.setAttributedString(styled) }
+        view.textContainer?.maximumNumberOfLines = maxLines ?? 0
+        view.textContainer?.lineBreakMode = .byTruncatingTail
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSTextView, context: Context) -> CGSize? {
+        guard let container = nsView.textContainer, let layout = nsView.layoutManager else { return nil }
+        // No width offered (an ideal size): its longest line's, so it never measures as nothing.
+        let offered = proposal.width.flatMap { $0.isFinite ? $0 : nil }
+        let kept = container.size
+        container.size = NSSize(width: offered ?? .greatestFiniteMagnitude, height: .greatestFiniteMagnitude)
+        layout.ensureLayout(for: container)
+        let used = layout.usedRect(for: container)
+        // Its drawing width back: the view's frame may not change after this, so nothing would set it again.
+        if offered == nil { container.size = kept }
+        return CGSize(width: offered ?? ceil(used.width), height: ceil(used.height))
+    }
+
+    /// Each line its own paragraph, a wrap hanging two characters further in than the line's own indent.
+    private var styledText: NSAttributedString {
+        let font = NSFont.monospacedSystemFont(ofSize: size, weight: .regular)
+        let character = ("0" as NSString).size(withAttributes: [.font: font]).width
+        let styled = NSMutableAttributedString()
+        let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
+        for (index, line) in lines.enumerated() {
+            let paragraph = NSMutableParagraphStyle()
+            paragraph.lineBreakMode = .byCharWrapping
+            let indent = line.prefix { $0 == " " || $0 == "\t" }.count
+            paragraph.headIndent = CGFloat(indent + 2) * character
+            let said = String(line) + (index < lines.count - 1 ? "\n" : "")
+            let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color, .paragraphStyle: paragraph]
+            styled.append(NSAttributedString(string: said, attributes: attributes))
+        }
+        return styled
     }
 }

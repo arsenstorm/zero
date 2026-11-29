@@ -245,7 +245,7 @@ struct ApprovalCard: View {
     private var question: String {
         if approval.command != nil { return "Allow this command?" }
         if !approval.changes.isEmpty { return approval.changes.count == 1 ? "Allow this change?" : "Allow these changes?" }
-        return approval.title.hasSuffix("?") ? approval.title : approval.title + "?"
+        return Ask.asking(approval.title)
     }
 
     @Environment(\.askPager) private var pager

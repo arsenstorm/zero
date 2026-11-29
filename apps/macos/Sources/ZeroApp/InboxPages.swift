@@ -69,7 +69,13 @@ struct InboxSidebar: View {
                 Text(title).font(.system(size: 13)).lineLimit(1)
                 Spacer(minLength: 0)
                 if let state { state.font(.system(size: 12)).fixedSize() }
-                if let count, count > 0 { Text("\(count)").font(.system(size: 12)).monospacedDigit().foregroundStyle(.secondary) }
+                // An agent's count in one 26 pt slot, there or not: up to three digits keep every state icon in one column.
+                if state != nil {
+                    Text((count ?? 0) > 0 ? String(count ?? 0) : "").font(.system(size: 12)).monospacedDigit()
+                        .foregroundStyle(.secondary).lineLimit(1).frame(width: 26, alignment: .trailing)
+                } else if let count, count > 0 {
+                    Text("\(count)").font(.system(size: 12)).monospacedDigit().foregroundStyle(.secondary)
+                }
             }
             .foregroundStyle(.primary)
             .padding(.horizontal, 10).frame(height: 30)
@@ -224,15 +230,11 @@ struct AsksPage: View {
 
     /// What a row says: its title; a run under the default title, its command's first line, as the card shows it.
     @ViewBuilder private func rowTitle(_ ask: Ask) -> some View {
-        if ask.kind == .run, ask.title == "Run a command", let command = ask.command {
-            let first = command.split(separator: "\n").first.map(String.init) ?? command
+        if let first = ask.commandLine, let command = ask.command {
             Text(first).font(.system(size: 12, design: .monospaced)).foregroundStyle(.primary).lineLimit(1).truncationMode(.tail)
                 .tip(command)
         } else {
-            // An approval asks, as its card's headline does.
-            let approval = (ask.kind == .approve || ask.kind == .permission) && !ask.title.hasSuffix("?")
-            let title = approval ? ask.title + "?" : ask.title
-            Text(title).fontWeight(.medium).foregroundStyle(.primary).lineLimit(1).tip(title)
+            Text(ask.asked).fontWeight(.medium).foregroundStyle(.primary).lineLimit(1).tip(ask.asked)
         }
     }
 

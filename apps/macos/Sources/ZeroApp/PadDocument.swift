@@ -77,7 +77,7 @@ struct PadDocument: View {
                                     showLine: showing?.part == index ? showing?.line : nil,
                                     title: index == 0 ? title : nil,
                                     sectionLink: sectionLink, padLink: padLink, linkName: linkName, done: regroup,
-                                    focus: caretMoved)
+                                    focus: caretMoved, bodyFont: boxed ? MarkdownStyle.boxedBody : MarkdownStyle.body)
                             case let .table(lead, body, gap):
                                 TableGrid(markdown: Binding(get: { body }, set: { set(index, .table(lead: lead, body: $0, gap: gap)) }))
                                     // As much room above as its Add row and column line takes below it: one rhythm round it.
@@ -190,6 +190,8 @@ private struct PadTextField: NSViewRepresentable {
     let done: () -> Void
     /// The text took the caret, or gave it up.
     let focus: (NSView, Bool) -> Void
+    /// The words' font: smaller in a box of its own (PadDocument.boxed).
+    var bodyFont = MarkdownStyle.body
 
     static let focusLast = Notification.Name("PadTextField.focusLast")
 
@@ -204,8 +206,9 @@ private struct PadTextField: NSViewRepresentable {
         view.drawsBackground = false
         view.isRichText = false
         view.allowsUndo = true
-        view.font = MarkdownStyle.body
-        view.typingAttributes = MarkdownStyle.base
+        view.font = bodyFont
+        view.bodyFont = bodyFont
+        view.typingAttributes = MarkdownStyle.base.merging([.font: bodyFont]) { $1 }
         view.isAutomaticQuoteSubstitutionEnabled = false
         view.isAutomaticDashSubstitutionEnabled = false
         view.isAutomaticTextReplacementEnabled = false
@@ -267,7 +270,7 @@ private struct PadTextField: NSViewRepresentable {
         guard let container = view.textContainer, let manager = view.layoutManager else { return nil }
         if container.size.width != width { container.size = NSSize(width: width, height: .greatestFiniteMagnitude) }
         manager.ensureLayout(for: container)
-        let height = max(manager.usedRect(for: container).height, MarkdownStyle.body.boundingRectForFont.height + 5)
+        let height = max(manager.usedRect(for: container).height, bodyFont.boundingRectForFont.height + 5)
         return CGSize(width: width, height: ceil(height) + 4)
     }
 
@@ -276,6 +279,7 @@ private struct PadTextField: NSViewRepresentable {
         /// A table or the like was put in: the pad is cut into text and tables again, so it shows as a grid.
         var structured: (() -> Void)?
         var placeholder = "" { didSet { if placeholder != oldValue { needsDisplay = true } } }
+        var bodyFont = MarkdownStyle.body
         var focusChanged: ((Bool) -> Void)?
 
         override func becomeFirstResponder() -> Bool {
@@ -467,12 +471,27 @@ private struct PadTextField: NSViewRepresentable {
 
         override func draw(_ dirtyRect: NSRect) {
             super.draw(dirtyRect)
-            if string.isEmpty, !placeholder.isEmpty {
+            if !placeholder.isEmpty, let at = unwritten {
                 (placeholder as NSString).draw(
-                    at: NSPoint(x: 0, y: 0), withAttributes: [.font: MarkdownStyle.body, .foregroundColor: NSColor.tertiaryLabelColor])
+                    at: NSPoint(x: 0, y: at), withAttributes: [.font: bodyFont, .foregroundColor: NSColor.tertiaryLabelColor])
             }
             drawGlyphs(dirtyRect)
             drawLanguages(dirtyRect)
+        }
+
+        /// Where the prompt goes when nothing is written: at the top of an empty text, or on the line after a title that
+        /// hides under the header (an agent's pad is often "# Title" alone). Nil once there are words.
+        private var unwritten: CGFloat? {
+            if string.isEmpty { return 0 }
+            guard let storage = textStorage, let manager = layoutManager,
+                (storage.attribute(.zeroMark, at: 0, effectiveRange: nil) as? Int) == -1
+            else { return nil }
+            var fold = NSRange()
+            _ = storage.attribute(.zeroMark, at: 0, longestEffectiveRange: &fold, in: NSRange(location: 0, length: storage.length))
+            let rest = (string as NSString).substring(from: NSMaxRange(fold))
+            guard rest.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+            let line = manager.extraLineFragmentRect
+            return line.isEmpty ? 0 : line.minY + textContainerOrigin.y
         }
 
         /// The characters drawn in a rect: what the overlays below look over, not the whole pad on each caret blink.
@@ -496,7 +515,7 @@ private struct PadTextField: NSViewRepresentable {
                 let line = manager.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
                 let baseline = origin.y + line.minY + manager.location(forGlyphAt: glyph).y
                 let x = origin.x + line.minX + manager.location(forGlyphAt: glyph).x
-                let font = storage.attribute(.font, at: range.location, effectiveRange: nil) as? NSFont ?? MarkdownStyle.body
+                let font = storage.attribute(.font, at: range.location, effectiveRange: nil) as? NSFont ?? bodyFont
                 // The box's middle on the words' middle: half their cap height above the baseline.
                 let middle = baseline - font.capHeight / 2
                 switch kind {
@@ -568,7 +587,7 @@ private struct PadTextField: NSViewRepresentable {
             styledTitle = parent.title
             guard let storage = view.textStorage, let manager = view.layoutManager else { return }
             storage.beginEditing()
-            MarkdownStyle.apply(to: storage, title: parent.title, atStart: parent.firstLine == 1, loops: loops)
+            MarkdownStyle.apply(to: storage, title: parent.title, atStart: parent.firstLine == 1, loops: loops, body: parent.bodyFont)
             let text = storage.string as NSString
             hide(
                 in: storage,
@@ -600,7 +619,7 @@ private struct PadTextField: NSViewRepresentable {
         {
             guard edited.contains(.editedCharacters) else { return }
             styledTitle = parent.title
-            MarkdownStyle.apply(to: storage, title: parent.title, atStart: parent.firstLine == 1, loops: loops)
+            MarkdownStyle.apply(to: storage, title: parent.title, atStart: parent.firstLine == 1, loops: loops, body: parent.bodyFont)
             // The marks hidden again but on the line being written (the selection's change redraws them).
             hide(
                 in: storage,
