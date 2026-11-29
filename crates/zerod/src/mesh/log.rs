@@ -3,7 +3,7 @@
 //! on its key; two networks become one by a join both pairing machines sign; any member removes any member.
 //!
 //! Members are folded in two passes, the second never feeding the first:
-//! 1. When an op is added: its signer must be a member as its own ancestors have it. A removal that passes this
+//! 1. When an op is added: its parents must be one network, and its signer a member as its own ancestors have it. A removal that passes this
 //!    always takes effect, and a removed key stays removed (one key is never in a network twice).
 //! 2. When members are read: an admission or join counts only if its signer is a member through ops that count, and
 //!    the op comes before every removal of its signer. One concurrent with its signer's removal, or backdated past
@@ -12,7 +12,8 @@
 //!
 //! What it can't tell apart: with no clock, a removal backdated by a removed machine looks like one made at the same
 //! time as its own removal. Two machines removing each other at once are both removed, so a removed machine can
-//! still remove others by backdating (it can't admit, join or read anything new).
+//! still remove others by backdating, and so can machines it brings in by an admission or join that doesn't count.
+//! It fails safe (docs/mesh.md): they can wreck the network, never admit, join or read anything new.
 //!
 //! Each op is signed under its network's id, a function of its parents: a genesis's own id, a join's hash for the
 //! ops after it, and one id made of several when an op follows heads of more than one (a member that hasn't seen a
@@ -42,6 +43,7 @@ pub const BAD_RECORD: &str = "an identity record that doesn't check";
 pub const NOT_A_MEMBER: &str = "not a member";
 pub const KEY_TWICE: &str = "a key already in the network";
 pub const ONE_NETWORK: &str = "both sides of the join are one network";
+pub const NOT_ONE_NETWORK: &str = "its parents are in networks that never joined";
 pub const NOT_PROVED: &str = "no finished handshake proved that key";
 
 const VERSION: u8 = 1;
@@ -201,6 +203,8 @@ struct Op {
     frontier: BTreeSet<Hash>,
     /// A genesis's id, a join's hash: the id of the ops after it.
     id: MeshId,
+    /// The genesis ops of its network, as the first pass has it.
+    roots: BTreeSet<Hash>,
     /// The first pass's view once it's taken.
     view: View,
 }
@@ -249,6 +253,23 @@ impl Log {
         Ok(ancestors)
     }
 
+    /// The genesis ops of the one network `parents` are in: networks become one only by a join, so parents in two that
+    /// never joined are refused (an op there would let one network's members act on the other's).
+    fn network_of(&self, parents: &[Hash]) -> Result<BTreeSet<Hash>, Refused> {
+        let mut networks: Vec<BTreeSet<Hash>> = vec![];
+        for parent in parents {
+            let mut roots = self.op(parent)?.roots.clone();
+            let (same, rest): (Vec<_>, Vec<_>) = networks.into_iter().partition(|n| !n.is_disjoint(&roots));
+            same.into_iter().for_each(|n| roots.extend(n));
+            networks = rest;
+            networks.push(roots);
+        }
+        match networks.len() {
+            1 => Ok(networks.pop().expect("one")),
+            _ => Err(Invalid(NOT_ONE_NETWORK)),
+        }
+    }
+
     fn frontier(&self, parents: &[Hash]) -> Result<BTreeSet<Hash>, Refused> {
         let mut all = BTreeSet::new();
         for parent in parents {
@@ -295,7 +316,7 @@ impl Log {
         if self.index.contains_key(&hash) {
             return Ok(hash);
         }
-        let (effect, parents, view, frontier, id) = match parsed {
+        let (effect, parents, view, frontier, id, roots) = match parsed {
             Parsed::Genesis { nonce, record } => {
                 let id = genesis_id(record[1..33].try_into().expect("32 bytes"), &nonce);
                 let identity = Identity::open(&id, record).map_err(|_| Invalid(BAD_RECORD))?;
@@ -303,10 +324,10 @@ impl Log {
                     return Err(Invalid(BAD_SIGNATURE));
                 }
                 let view = View { ids: [identity].into(), removed: BTreeSet::new() };
-                (Effect::Genesis(identity), vec![], view, BTreeSet::from([hash]), id)
+                (Effect::Genesis(identity), vec![], view, BTreeSet::from([hash]), id, BTreeSet::from([hash]))
             }
             Parsed::Admit { parents, author, record } => {
-                let (mut view, id) = (self.view_of(&parents)?, self.id(&parents)?);
+                let (mut view, id, roots) = (self.view_of(&parents)?, self.id(&parents)?, self.network_of(&parents)?);
                 if !checks(&author, &id, 0) {
                     return Err(Invalid(BAD_SIGNATURE));
                 }
@@ -319,10 +340,10 @@ impl Log {
                 }
                 view.ids.insert(identity);
                 let frontier = self.frontier(&parents)?;
-                (Effect::Admit { author, identity }, parents, view, frontier, [0; 32])
+                (Effect::Admit { author, identity }, parents, view, frontier, [0; 32], roots)
             }
             Parsed::Remove { parents, author, target } => {
-                let (mut view, id) = (self.view_of(&parents)?, self.id(&parents)?);
+                let (mut view, id, roots) = (self.view_of(&parents)?, self.id(&parents)?, self.network_of(&parents)?);
                 if !checks(&author, &id, 0) {
                     return Err(Invalid(BAD_SIGNATURE));
                 }
@@ -331,15 +352,16 @@ impl Log {
                 }
                 view.removed.insert(target);
                 let frontier = self.frontier(&parents)?;
-                (Effect::Remove { target }, parents, view, frontier, [0; 32])
+                (Effect::Remove { target }, parents, view, frontier, [0; 32], roots)
             }
             Parsed::Join { taker_parents, giver_parents, taker, giver, .. } => {
                 let (taking, giving) = (self.view_of(&taker_parents)?, self.view_of(&giver_parents)?);
+                let (taking_roots, giving_roots) = (self.network_of(&taker_parents)?, self.network_of(&giver_parents)?);
                 let id = join_id(&self.id(&taker_parents)?, &self.id(&giver_parents)?);
                 if !checks(&taker, &id, 0) || !checks(&giver, &id, 1) {
                     return Err(Invalid(BAD_SIGNATURE));
                 }
-                if !self.ancestors_of(&taker_parents)?.is_disjoint(&self.ancestors_of(&giver_parents)?) {
+                if !taking_roots.is_disjoint(&giving_roots) {
                     return Err(Invalid(ONE_NETWORK));
                 }
                 if taking.member(&taker).is_none() || giving.member(&giver).is_none() {
@@ -351,13 +373,14 @@ impl Log {
                 let mut view = taking;
                 view.union(&giving);
                 let parents: Vec<Hash> = taker_parents.iter().chain(&giver_parents).copied().collect::<BTreeSet<_>>().into_iter().collect();
-                (Effect::Join { taker, giver, taker_parents, giver_parents }, parents, view, BTreeSet::from([hash]), hash)
+                let roots = taking_roots.union(&giving_roots).copied().collect();
+                (Effect::Join { taker, giver, taker_parents, giver_parents }, parents, view, BTreeSet::from([hash]), hash, roots)
             }
         };
         let mut ancestors = self.ancestors_of(&parents)?;
         ancestors.insert(hash);
         self.index.insert(hash, self.ops.len());
-        self.ops.push(Op { hash, bytes: bytes.to_vec(), effect, parents, ancestors, frontier, id, view });
+        self.ops.push(Op { hash, bytes: bytes.to_vec(), effect, parents, ancestors, frontier, id, roots, view });
         Ok(hash)
     }
 

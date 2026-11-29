@@ -3,7 +3,7 @@
 
 use std::collections::BTreeSet;
 
-use zerod::mesh::log::{BAD_SIGNATURE, Hash, KEY_TWICE, Log, NOT_A_MEMBER, NOT_AN_OP, NOT_PROVED, Refused};
+use zerod::mesh::log::{BAD_SIGNATURE, Hash, KEY_TWICE, Log, NOT_A_MEMBER, NOT_AN_OP, NOT_ONE_NETWORK, NOT_PROVED, ONE_NETWORK, Refused};
 use zerod::mesh::{Context, Machine, sign};
 use zerod::noise::Handshake;
 
@@ -113,6 +113,21 @@ fn an_admission_needs_a_finished_handshake_on_the_records_key() {
     let record = c.identity(&log.id(&log.heads()).unwrap());
     let (_, with_other) = shake(&other, &a);
     assert_eq!(log.admit(&a, &log.heads(), &record, &with_other), Err(Refused::Invalid(NOT_PROVED)));
+}
+
+/// The join of the taker's network and the giver's, each side signing from a copy of its log that holds both.
+fn join(taker: &Machine, at_taker: &Log, giver: &Machine, at_giver: &Log) -> Vec<u8> {
+    let (mut t, mut g) = (copy(at_taker), copy(at_giver));
+    let body_heads = (t.heads(), g.heads());
+    sync(&mut t, at_giver);
+    sync(&mut g, at_taker);
+    let (taking, giving) = shake(taker, giver);
+    let body = Log::join_body(&body_heads.0, &body_heads.1, &taker.public().signing, &giver.public().signing, &taking);
+    Log::join(&body, &t.sign_join(taker, &body, &taking).unwrap(), &g.sign_join(giver, &body, &giving).unwrap())
+}
+
+fn owned(log: &Log) -> Vec<Vec<u8>> {
+    log.ops().map(<[u8]>::to_vec).collect()
 }
 
 /// Two networks of two, joined by a1 taking b1's code: each side's machines sign nothing but their own network's.
@@ -326,4 +341,90 @@ fn a_duplicate_is_taken_as_it_is() {
     let count = log.ops().count();
     assert_eq!(log.add(&op), log.add(&op));
     assert_eq!(log.ops().count(), count);
+}
+
+#[test]
+fn a_network_that_never_joined_cant_act_on_this_one() {
+    let (a, b, x1) = (Machine::random(), Machine::random(), Machine::random());
+    let (mut log, x) = (network(&[&a, &b]), network(&[&x1]));
+    let both = [log.heads(), x.heads()].concat();
+    sync(&mut log, &x);
+    // x1 is a member of its own network, and a of this one: an op following both heads names them both.
+    let removal = log.remove(&x1, &both, &a.public().signing).unwrap();
+    assert_eq!(log.add(&removal), Err(Refused::Invalid(NOT_ONE_NETWORK)));
+    let admission = admission(&log, &x1, &both, &Machine::random());
+    assert_eq!(log.add(&admission), Err(Refused::Invalid(NOT_ONE_NETWORK)));
+    assert_eq!(keys(&log), of(&[&a, &b]));
+}
+
+#[test]
+fn a_network_cant_join_itself() {
+    let (a1, a2) = (Machine::random(), Machine::random());
+    let mut log = network(&[&a1, &a2]);
+    let (taking, giving) = shake(&a1, &a2);
+    let heads = log.heads();
+    let body = Log::join_body(&heads, &heads, &a1.public().signing, &a2.public().signing, &taking);
+    let join = Log::join(&body, &log.sign_join(&a1, &body, &taking).unwrap(), &log.sign_join(&a2, &body, &giving).unwrap());
+    assert_eq!(log.add(&join), Err(Refused::Invalid(ONE_NETWORK)));
+}
+
+/// A member that hasn't seen a join admits; an op then follows both. The same members on a log of either network,
+/// whatever order the ops arrive in.
+#[test]
+fn an_op_after_a_join_and_an_admission_it_missed_counts_the_same_in_either_network() {
+    let (a1, a2, b1, c, d) = (Machine::random(), Machine::random(), Machine::random(), Machine::random(), Machine::random());
+    let (at_a, at_b) = (network(&[&a1, &a2]), network(&[&b1]));
+    let joined = join(&a1, &at_a, &b1, &at_b);
+    let missed = admission(&at_a, &a2, &at_a.heads(), &c);
+    let mut everything = copy(&at_a);
+    sync(&mut everything, &at_b);
+    everything.add(&joined).unwrap();
+    everything.add(&missed).unwrap();
+    assert_eq!(everything.heads().len(), 2);
+    let after = admit(&mut everything, &a1, &d);
+    let all = of(&[&a1, &a2, &b1, &c, &d]);
+    let a_side = [owned(&at_b), vec![joined.clone(), missed.clone(), after.clone()]].concat();
+    let b_side = [owned(&at_a), vec![joined, missed, after]].concat();
+    assert_eq!(members_in_every_order(&at_a, &a_side), [all.clone()].into());
+    assert_eq!(members_in_every_order(&at_b, &b_side), [all].into());
+}
+
+/// Two joins at once, each by a different member of one network; an op then follows both, under one id made of both.
+#[test]
+fn an_op_after_two_joins_at_once_counts_the_same_in_every_network() {
+    let machines: Vec<Machine> = (0..5).map(|_| Machine::random()).collect();
+    let [a1, a2, b1, c1, e] = &machines[..] else { unreachable!() };
+    let (at_a, at_b, at_c) = (network(&[a1, a2]), network(&[b1]), network(&[c1]));
+    let (with_b, with_c) = (join(a1, &at_a, b1, &at_b), join(a2, &at_a, c1, &at_c));
+    let mut everything = copy(&at_a);
+    sync(&mut everything, &at_b);
+    sync(&mut everything, &at_c);
+    everything.add(&with_b).unwrap();
+    everything.add(&with_c).unwrap();
+    assert_eq!(everything.heads().len(), 2);
+    let after = admit(&mut everything, b1, e);
+    let all = of(&[a1, a2, b1, c1, e]);
+    let tail = vec![with_b, with_c, after];
+    for (base, others) in [(&at_a, [&at_b, &at_c]), (&at_b, [&at_a, &at_c]), (&at_c, [&at_a, &at_b])] {
+        let ops = [owned(others[0]), owned(others[1]), tail.clone()].concat();
+        assert_eq!(members_in_every_order(base, &ops), [all.clone()].into());
+    }
+}
+
+/// The trade-off, wider: a machine a removed machine brings in by a join that doesn't count is never a member, but
+/// its removals still take effect.
+#[test]
+fn a_machine_a_removed_machine_brings_in_can_still_remove() {
+    let (a, b, c, x1) = (Machine::random(), Machine::random(), Machine::random(), Machine::random());
+    let (base, at_x) = (network(&[&a, &b, &c]), network(&[&x1]));
+    let removal = base.remove(&a, &base.heads(), &b.public().signing).unwrap();
+    // b's join names the heads before its removal: backdated.
+    let joined = join(&b, &base, &x1, &at_x);
+    let mut log = copy(&base);
+    sync(&mut log, &at_x);
+    log.add(&removal).unwrap();
+    let joined = log.add(&joined).unwrap();
+    assert_eq!(keys(&log), of(&[&a, &c]));
+    log.add(&log.remove(&x1, &[joined], &a.public().signing).unwrap()).unwrap();
+    assert_eq!(keys(&log), of(&[&c]));
 }
