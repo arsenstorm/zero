@@ -622,16 +622,17 @@ struct CardView: View {
                     .tint(.primary).fixedSize(horizontal: false, vertical: true)
                     .padding(.top, -4) // under its label, closer than the images above it
                 }
-                // Why it's red, said in its row, and how to send it again (a click on the row): never a tooltip alone.
-                if chosen && failed {
-                    HStack(spacing: 8) {
-                        Text("Couldn't reach the agent.").foregroundStyle(.secondary)
-                        Text("Retry").fontWeight(.medium).foregroundStyle(.primary)
-                    }
-                    .font(.system(size: 12)).padding(.top, -4)
-                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            // Why it's red, said in its row, and how to send it again (a click on the row): never a tooltip alone. On the
+            // label's first line, before the ×, so the row keeps its height.
+            if chosen && failed {
+                HStack(spacing: 8) {
+                    Text("Couldn't reach the agent.").foregroundStyle(.secondary)
+                    Text("Retry").fontWeight(.medium).foregroundStyle(.primary)
+                }
+                .font(.system(size: 12)).lineLimit(1).fixedSize()
+            }
             if chosen {
                 ZStack {
                     if failed {

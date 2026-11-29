@@ -1081,8 +1081,13 @@ final class RichTextView: NSTextView {
 
     /// Its size laid out at `width`: that tall, and as wide as its widest line (a short message's bubble hugs it).
     func size(at width: CGFloat) -> CGSize {
-        if let measured, measured.width == width { return CGSize(width: measured.used, height: measured.height) }
         guard let container = textContainer, let layout = layoutManager else { return .zero }
+        // Only while the container is still at that width: something else can move it (a frame change, a measure at
+        // another width), and the cache then said "laid out" while the words were wrapped for the width before, drawn so
+        // in the new frame (the details pane opening: a line 24 pt past its column, or 37 pt short of it).
+        if let measured, measured.width == width, container.size.width == width {
+            return CGSize(width: measured.used, height: measured.height)
+        }
         if container.size.width != width { container.size = NSSize(width: width, height: .greatestFiniteMagnitude) }
         layout.ensureLayout(for: container)
         let used = layout.usedRect(for: container)
@@ -1112,7 +1117,6 @@ final class RichTextView: NSTextView {
     override var textContainerOrigin: NSPoint { NSPoint(x: super.textContainerOrigin.x, y: textContainerInset.height) }
 
     override func draw(_ dirtyRect: NSRect) {
-        trace("draw")
         NSGraphicsContext.current?.cgContext.setShouldSmoothFonts(false)
         // Measured at another width since it was laid out at its own (SwiftUI asks a text its size at several, a
         // table's narrowest among them) with no change of frame after: laid out at its width again before it's drawn,
@@ -1127,7 +1131,6 @@ final class RichTextView: NSTextView {
     /// Laid out at the width it's given, whatever it was last measured at: SwiftUI measures a cell at its narrowest
     /// too (a table's), and that measure left as the layout drew the words a letter a line, over the rows below.
     override func setFrameSize(_ size: NSSize) {
-        trace("frame to \(size.width)")
         super.setFrameSize(size)
         if let container = textContainer, size.width > 0, container.size.width != size.width {
             _ = self.size(at: size.width)
@@ -1138,21 +1141,6 @@ final class RichTextView: NSTextView {
         // Moved or resized without a scroll (steps above it folding, the window resized): looked at again, so one
         // whose drawing was let go and has come near is drawn, never shown blank.
         if letGo { keepDrawn() }
-    }
-
-    // TEMP (round 6 tasks M1): the stress page's unbroken URL, its widths as the pane resizes the column, in a dev build
-    // only. Take out once read.
-    func trace(_ step: String) {
-        guard DevBuild.on, let words = textStorage?.string, words.contains("query=aaaa") else { return }
-        let window = window?.contentLayoutRect.width ?? -1
-        let line =
-            "\(Date().timeIntervalSince1970) \(step) frame=\(frame.width) bounds=\(bounds.width) container=\(textContainer?.size.width ?? -1) window=\(window) inWindow=\(self.window != nil)\n"
-        let url = URL(fileURLWithPath: "/tmp/zero-text-width.log")
-        if let file = try? FileHandle(forWritingTo: url) {
-            file.seekToEndOfFile(); file.write(Data(line.utf8)); try? file.close()
-        } else {
-            try? Data(line.utf8).write(to: url)
-        }
     }
 
     /// On whole pixels: text drawn at a fractional position is resampled, and blurs.
@@ -1285,7 +1273,6 @@ private struct RichTextBox: NSViewRepresentable {
         let bleed = RichTextView.bleed * 2
         let width = proposal.width.map { min($0, 10_000) } ?? 560 + bleed
         view.show(text)
-        view.trace("asked \(proposal.width.map { "\($0)" } ?? "nil")")
         let text = view.size(at: max(1, width))
         // As wide as its text, when it hugs (a message of yours); else the width it's given.
         return CGSize(width: hugs ? min(width, text.width) : width, height: text.height)

@@ -48,16 +48,23 @@ struct ScratchpadsPage: View {
         }
     }
 
-    /// The pad picked, else the list's first (the top level's, else any), as Later opens its first.
+    /// The pad picked, else the list's top pad as it's drawn (in an open folder or at the top level), as Later opens its
+    /// first; with every pad in a closed folder, the first in the tree's order, its folders then opened.
     private var shown: String? {
         if case .pad(let id) = navigation.place { return id }
-        let top = workspace.padsHere.filter { $0.folder.isEmpty }
-        let first = (top.isEmpty ? workspace.padsHere : top).min { a, b in
-            let folders = a.folder.localizedStandardCompare(b.folder)
-            return folders == .orderedSame ? a.title.localizedStandardCompare(b.title) == .orderedAscending : folders == .orderedAscending
-        }
-        return first?.id
+        let opened = Set(open.split(separator: "\n").map(String.init))
+        return (firstPad(in: "", all: false, opened: opened) ?? firstPad(in: "", all: true, opened: opened))?.id
     }
+
+    /// The first pad in the tree's order: each folder's (open, unless `all`) before the folder's own pads, as `tree` draws.
+    private func firstPad(in folder: String, all: Bool, opened: Set<String>) -> PadSummary? {
+        for child in workspace.padFolders where parent(of: child) == folder && (all || opened.contains(child)) {
+            if let pad = firstPad(in: child, all: all, opened: opened) { return pad }
+        }
+        return workspace.padsHere.filter { $0.folder == folder }.min { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+    }
+    /// The list's one scroll position (ThinScrollbars binds it): a ScrollViewReader's scroll beside it moved nothing.
+    @State private var position = ScrollPosition()
     /// The open pad and its folder, once the list has it.
     private var shownPlace: PadPlace? {
         shown.flatMap { id in workspace.padsHere.first { $0.id == id }.map { PadPlace(id: id, folder: $0.folder) } }
@@ -74,30 +81,31 @@ struct ScratchpadsPage: View {
                 ]
             ) {
                 ListSearch(text: $search, focused: $searchFocus, enabled: !workspace.padsHere.isEmpty).padding(.bottom, 6)
-                ScrollViewReader { reader in
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 1) { rows }.padding(.bottom, 8)
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 1) { rows }.padding(.bottom, 8)
+                }
+                // In the sidebar's padding: at its edge, clear of the rows. Its position is the reveal's too.
+                .thinScrollbar(outset: 10, remember: "sidebar.pads", position: $position)
+                .scrollIndicators(.never)
+                // The open pad shows in the list: its folders opened, its row scrolled to once they're laid out (no
+                // anchor: only as far as brings it into view).
+                .onChange(of: shownPlace, initial: true) { _, place in
+                    guard let place else { return }
+                    var path = ""
+                    for part in place.folder.split(separator: "/") {
+                        path = path.isEmpty ? String(part) : path + "/" + part
+                        toggle(path, to: true)
                     }
-                    .thinScrollbar(outset: 10, remember: "sidebar.pads") // in the sidebar's padding: at its edge, clear of the rows
-                    .scrollIndicators(.never)
-                    // The open pad shows in the list: its folders opened, its row scrolled to.
-                    .onChange(of: shownPlace, initial: true) { _, place in
-                        guard let place else { return }
-                        var path = ""
-                        for part in place.folder.split(separator: "/") {
-                            path = path.isEmpty ? String(part) : path + "/" + part
-                            toggle(path, to: true)
-                        }
-                        DispatchQueue.main.async { reader.scrollTo(place.id) }
-                    }
+                    DispatchQueue.main.async { position.scrollTo(id: place.id) }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { position.scrollTo(id: place.id) }
                 }
             }
             Rectangle().fill(Theme.stroke).frame(width: 1)
             Group {
                 if let shown {
                     PadEditor(workspace: workspace, navigation: navigation, id: shown).id(shown)
-                } else {
-                    // Nothing picked opens the first, so this is an empty list.
+                } else if workspace.padsLoaded {
+                    // Nothing picked opens the first, so this is an empty list; before zerod's first answer, nothing.
                     EmptyState(
                         title: "No scratchpads yet",
                         detail: "Notes you and your agents share: copy a pad's link to hand it to one.",
@@ -130,7 +138,8 @@ struct ScratchpadsPage: View {
         }
     }
 
-    // The tree: top-level pads, then each folder with its pads and folders when it's open. A search shows matches flat.
+    // The tree: each folder, with its folders and pads when it's open, then the top-level pads. A search shows matches
+    // flat.
 
     @ViewBuilder private var rows: some View {
         let query = search.trimmingCharacters(in: .whitespaces).lowercased()
@@ -421,7 +430,7 @@ private struct PadEditor: View {
             // One line: the folder gives way in its middle, the time always shows.
             // A pad at the top shows the time alone: "Scratchpads" is the column's title beside it.
             HStack(spacing: 0) {
-                if !pad.folder.isEmpty { Text(pad.folder).lineLimit(1).truncationMode(.middle) }
+                if !pad.folder.isEmpty { Text(pad.folder).lineLimit(1).truncationMode(.middle).cutTip(pad.folder) }
                 WhenText(date: Date(timeIntervalSince1970: TimeInterval(pad.updated))) {
                     (pad.folder.isEmpty ? "Edited " : " · Edited ") + $0
                 }

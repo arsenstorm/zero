@@ -24,8 +24,11 @@ struct WorkspaceView: View {
         .frame(minWidth: least, minHeight: 600)
         // With the side panel open the window keeps room for both it and the conversation: wider if it must be.
         .onChange(of: [least, navigation.ready ? 1 : 0], initial: true) { fit(least) }
-        // Loops named in messages read as pills: the names, for the renderer.
-        .task { await workspace.loadLoops() }
+        // Loops named in messages read as pills, and pad links as their pads' titles: the names, for the renderer. Both
+        // listed with the window, so their pages never show "none yet" before zerod answers.
+        .task {
+            await workspace.loadLoops(); await workspace.loadPads()
+        }
         .task { await workspace.loadLater() }
         .onChange(of: workspace.loops.map(\.name), initial: true) { _, names in LoopNames.known = names }
         .onChange(of: workspace.pads, initial: true) { _, pads in

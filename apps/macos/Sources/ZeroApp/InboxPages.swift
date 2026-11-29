@@ -211,12 +211,13 @@ struct AsksPage: View {
         }
     }
 
-    /// An answered ask's state, as a pill: Declined on the Answered page; every answer's on an agent's, among its waiting asks.
+    /// A finished ask's state, as a pill: Declined and Expired everywhere (neither was answered); Answered too on an
+    /// agent's page, among its waiting asks.
     private func answerPill(_ ask: Ask) -> String? {
         switch ask.state {
         case .declined: "Declined"
         case .answered where agentShown != nil: "Answered"
-        case .expired where agentShown != nil: "Expired"
+        case .expired: "Expired"
         default: nil
         }
     }

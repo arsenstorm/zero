@@ -74,8 +74,8 @@ struct LoopsPage: View {
             Group {
                 if let shown {
                     LoopEditor(workspace: workspace, navigation: navigation, name: shown).id(shown)
-                } else {
-                    // Nothing picked opens the first, so this is an empty list.
+                } else if workspace.loopsLoaded {
+                    // Nothing picked opens the first, so this is an empty list; before zerod's first answer, nothing.
                     EmptyState(
                         title: "No loops yet",
                         detail: "A loop is an instruction an agent follows when a message names it as @name.",
@@ -152,10 +152,11 @@ private struct NewLoopSheet: View {
             PromptField(prompt: "Name", text: $name, dialog: true).onSubmit(submit).firstField()
             // The name it will have, or why it can't: one line, kept, so the sheet doesn't jump.
             Text(problem ?? refusal ?? (slug.isEmpty ? " " : "@" + slug))
-                .font(.system(size: 12)).foregroundStyle(
+                .foregroundStyle(
                     problem != nil || refusal != nil ? AnyShapeStyle(Theme.errorText) : AnyShapeStyle(.secondary)
                 )
-                .lineLimit(1).truncationMode(problem == nil && refusal == nil ? .middle : .tail).tip(problem ?? refusal ?? "")
+                .lineLimit(1).truncationMode(problem == nil && refusal == nil ? .middle : .tail)
+                .cutTip(problem ?? refusal ?? "").font(.system(size: 12))
             HStack {
                 Spacer()
                 DialogButton(title: "Cancel") { dismiss() }
@@ -272,13 +273,12 @@ private struct LoopEditor: View {
                             Button {
                                 navigation.place = .loop(child)
                             } label: {
-                                Text("@" + child).lineLimit(1).truncationMode(.middle)
+                                Text("@" + child).lineLimit(1).truncationMode(.middle).cutTip("@" + child)
                             }
                             .buttonStyle(.plain).font(.system(size: 12.5, weight: .medium)).foregroundStyle(Theme.tokenText.asColor)
                             .padding(.horizontal, 6).padding(.vertical, 2).background(
                                 Theme.tokenFill.asColor, in: RoundedRectangle(cornerRadius: 5)
                             )
-                            .tip("@" + child)
                         }
                     }
                 }

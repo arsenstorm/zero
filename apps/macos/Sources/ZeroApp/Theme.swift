@@ -99,6 +99,9 @@ enum Theme {
     /// A ticked checkbox: the knob's black in light; in dark a grey, as solid white was glaring on the dark card.
     static let checkOn = dynamic(dark: NSColor(white: 0.36, alpha: 1), light: .black)
     static let checkMark = dynamic(dark: NSColor(white: 0.95, alpha: 1), light: .white)
+    /// An unticked checkbox's edge: 3:1 on a tray's grey, as a control's boundary needs (white 0.46 on 0.16 in dark,
+    /// 0.54 on 0.94 in light). The field's fill alone is the tray's in dark.
+    static let checkEdge = dynamic(dark: NSColor(white: 0.46, alpha: 1), light: NSColor(white: 0.54, alpha: 1))
     /// Code on a card, in a command's box or an answer's block alike: a step darker than the card in both appearances.
     static let codeColor = dynamicColor(dark: NSColor(white: 0, alpha: 0.35), light: NSColor(white: 0, alpha: 0.05))
     static let code = Color(nsColor: codeColor)
@@ -301,15 +304,6 @@ struct WhenText: View {
     let date: Date
     var words: (String) -> String = { $0 }
     var body: some View { TimelineView(.everyMinute) { context in Text(words(When.stamp(date, now: context.date))) } }
-}
-
-/// 45s, 31m, 2h, 3d.
-func shortAge(_ date: Date, now: Date = Date()) -> String {
-    let seconds = max(0, Int(now.timeIntervalSince(date)))
-    if seconds < 60 { return "\(seconds)s" }
-    if seconds < 3600 { return "\(seconds / 60)m" }
-    if seconds < 86400 { return "\(seconds / 3600)h" }
-    return "\(seconds / 86400)d"
 }
 
 /// What an agent outside Zero (a terminal's) is doing, from its asks; drawn as the task state it maps to (`state`).

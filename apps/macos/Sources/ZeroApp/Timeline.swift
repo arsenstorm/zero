@@ -407,23 +407,24 @@ struct QuietTurns<Content: View>: View {
     @ViewBuilder let content: () -> Content
     @Environment(\.taskLink) private var link
 
-    /// Named, as an event in the conversation: "ENG-1 playground reported back · nothing needed".
-    private var title: String {
+    /// Who they were from, as an event in the conversation: "ENG-1 playground reported back" (then " · nothing needed",
+    /// kept whole while this is cut at its end).
+    private var from: String {
         var names: [String] = []
         for sender in senders {
             let name = sender == "zero" ? "Zero" : link?.name(sender) ?? "A task"
             if !names.contains(name) { names.append(name) }
         }
-        let who: String
+        let words: String
         switch names.count {
-        case 0: who = turns == 1 ? "An update" : "\(turns) updates"
+        case 0: words = turns == 1 ? "An update" : "\(turns) updates"
         // Zero doesn't report back (tasks do): its own are notes.
-        case 1 where senders.allSatisfy({ $0 == "zero" }): who = turns == 1 ? "A note from Zero" : "\(turns) notes from Zero"
-        case 1: who = names[0] + (turns == 1 ? " reported back" : " reported back \(turns) times")
-        case 2: who = "\(turns) updates from \(names[0]) and \(names[1])"
-        default: who = "\(turns) updates from \(names[0]) and others"
+        case 1 where senders.allSatisfy({ $0 == "zero" }): words = turns == 1 ? "A note from Zero" : "\(turns) notes from Zero"
+        case 1: words = names[0] + (turns == 1 ? " reported back" : " reported back \(turns) times")
+        case 2: words = "\(turns) updates from \(names[0]) and \(names[1])"
+        default: words = "\(turns) updates from \(names[0]) and others"
         }
-        return who + " · nothing needed"
+        return words
     }
 
     var body: some View {
@@ -436,7 +437,10 @@ struct QuietTurns<Content: View>: View {
                 HStack(spacing: 6) {
                     // Tasks' reports: theirs, in the pixel family. Zero's alone have no icon.
                     if senders.contains(where: { $0 != "zero" }) { PixelIcon("px-robot-smile").padding(.trailing, 2) }
-                    Text(title).lineLimit(1).truncationMode(.middle)
+                    HStack(spacing: 0) {
+                        Text(from).lineLimit(1).truncationMode(.tail)
+                        Text(" · nothing needed").fixedSize()
+                    }
                     NucleoIcon("chevron-down", size: 10).rotationEffect(.degrees(open ? 0 : -90))
                 }
                 .font(.system(size: 13)).foregroundStyle(.secondary)

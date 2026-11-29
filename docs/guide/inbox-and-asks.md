@@ -51,7 +51,7 @@ Once you pick an answer:
 
 1. The row turns orange with a spinner. For a moment, you can take it back. See [Take an answer back](#take-an-answer-back).
 2. The row turns green with a tick once the agent has it. The other rows fade.
-3. When Zero can't reach the agent, the row turns red with a cross. Point at it to read **Couldn't reach the agent. Click to try again.**, and click it to send the answer again.
+3. When Zero can't reach the agent, the row turns red. Beside its cross, it reads **Couldn't reach the agent.** and **Retry**. Click the row to send the answer again.
 
 Three seconds after your answer lands, the panel selects the next waiting ask.
 
@@ -175,13 +175,13 @@ Click a row to open its card under it, and answer it there as in the panel. The 
 
 Point at an agent's mark on the control bar, or click it, to see just that agent in the panel. From the top:
 
-- **Earlier**: a short list of what came before, newest at the bottom. It shows six rows at a time and scrolls. Each row has how long ago it was, an icon for its kind, and one line. The line is **You:** and your message, the agent's name and its note, or an ask with what became of it: **· rejected**, **· ran, exit 0**, or the answer. **Closed** marks where the agent was removed or went offline.
+- **Earlier**: a short list of what came before, newest at the bottom. It shows six rows at a time and scrolls. Each row has the time it was answered or sent, an icon for its kind, and one line. The line is **You:** and your message, the agent's name and its note, or an ask with what became of it: **· declined**, **· expired**, **· running**, **· lost**, **· ran, exit 0**, or the answer. **Closed** marks where the agent was removed or went offline.
 - **The latest exchange**: your last message, and what the agent has said since. While it works on your message, a row reads the agent's name and **is working…**.
 - **The latest answer**, for a task in Zero, when it's newer than the task's last ask or note. The card shows the task's name, how long ago it answered, and the first part of the answer. **Open task** opens it in Zero's window.
 - **The asks still waiting** from this agent.
 - **A message box**, **Message** and the agent's name, when Zero can reach the agent.
 
-Click a row in **Earlier** to read it in full under the list: the whole message, or the ask with its answer and, for a command, its output. Click it again to close it. To start a message that quotes a row, point at it and click the arrow at its right. The arrow's tip reads **Reply to this**.
+Click a row in **Earlier** to read it in full under the list: the whole message, or the ask with its output for a command, and what became of it: the answer, or a **Declined**, **Expired**, **Running**, **Ran** or **Lost** pill. Click it again to close it. To start a message that quotes a row, point at it and click the arrow at its right. The arrow's tip reads **Reply to this**.
 
 When nothing has come from the agent yet, the panel reads **Nothing from this agent yet**.
 

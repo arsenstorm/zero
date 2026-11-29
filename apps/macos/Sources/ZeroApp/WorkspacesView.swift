@@ -219,17 +219,24 @@ struct WorkspaceForm: View {
 }
 
 /// A workspace's Plain answers, in its edit and on the New workspace page: on, as Settings › Plain answers says
-/// (kept as nil); off, never for its tasks.
+/// (kept as nil); off, never for its tasks. zerod gives them only with Settings' switch on too, so while that's off
+/// this one shows off and can't be changed, why on hover (as Settings' bar-only rows).
 struct WorkspacePlainAnswers: View {
     @Binding var value: Bool?
+    /// Settings › Agents › Plain answers; nil until zerod says.
+    @State private var global: Bool?
+    @State private var link = try? ZerodLink.open()
 
     var body: some View {
+        let off = global == false
         HStack(spacing: 8) {
-            Text("Plain answers").font(.system(size: 13))
+            Text("Short sentences and plain words").font(.system(size: 13)).foregroundStyle(.primary).lineLimit(1)
             Spacer(minLength: 8)
-            Switch(isOn: Binding(get: { value ?? true }, set: { value = $0 ? nil : false }))
+            Switch(isOn: Binding(get: { !off && value != false }, set: { value = $0 ? nil : false }))
         }
+        .disabled(off).opacity(off ? 0.5 : 1).tip(off ? "Plain answers are off in Settings › Agents" : "")
         .padding(.horizontal, 9).frame(height: 32)
         .padding(4).background(Theme.row, in: RoundedRectangle(cornerRadius: 10))
+        .task { if let kept = try? await link?.plainAnswers() { global = kept } }
     }
 }

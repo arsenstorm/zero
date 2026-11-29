@@ -75,11 +75,12 @@ struct TaskDetails: View {
                             .foregroundStyle(.secondary)
                     }
                 }
-                if let words = row.trouble ?? row.needs ?? row.now, !words.isEmpty {
-                    Text(Self.inline(words).proseLinks(size: 12.5)).foregroundStyle(.secondary).tint(Theme.link).fixedSize(
-                        horizontal: false, vertical: true
-                    )
-                    .frame(maxWidth: Self.measure, alignment: .leading)
+                // The agent's note, never its answer's first line again (the conversation beside shows that).
+                let note = BoardRow.note(row.now, answer: TaskCopy.lastAnswer(conversation.items))
+                if let words = row.trouble ?? row.needs ?? note, !words.isEmpty {
+                    Text(Self.inline(words).proseLinks(size: 12.5)).foregroundStyle(.secondary).tint(Theme.link)
+                        .lineLimit(3).truncationMode(.tail).fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: Self.measure, alignment: .leading)
                 }
                 if let next = nextTurn(row.next) { Text(next).foregroundStyle(.tertiary) }
                 ForEach(asks) { ask in

@@ -15,8 +15,10 @@ struct QueueStrip: View {
     /// The agent at it, as the page shows it (ConversationView.shownWorking): a row steers it mid-turn; not, a row
     /// is sent now.
     var working = true
-    /// A card is docked above it: its sides carry the card's hairline.
-    var edged = false
+    /// The card docked above it, in the conversation's pane (Foot.cardFrame); zero, none. Its sides carry the card's
+    /// hairline on down.
+    var card: CGRect = .zero
+    private var edged: Bool { card != .zero }
     /// The pointer on it: the question card behind it comes up, as for the composer.
     var hover: (Bool) -> Void = { _ in }
     let steer: (Queued) -> Void
@@ -141,13 +143,14 @@ struct QueueStrip: View {
         )
         // Under a docked card, the card's hairline carries on down the tab's sides to the composer: one outline for
         // card and tab, or the card reads as torn off where the tab covers its border. Alone, the tab keeps no edge.
-        // Half a point out, on the card's own border's x: in line with the tab's edge, the line stepped in by a pixel.
+        // At the card's own x (its border is its frame's outer point, ArticlePanel), not the tab's: an offset tuned by
+        // eye landed a pixel out as soon as either moved.
         .overlay {
             if edged {
-                HStack(spacing: 0) {
-                    Theme.stroke.frame(width: 1).offset(x: -0.5)
-                    Spacer(minLength: 0)
-                    Theme.stroke.frame(width: 1).offset(x: 0.5)
+                GeometryReader { proxy in
+                    let left = card.minX - proxy.frame(in: .named(ConversationView.pane)).minX
+                    Theme.stroke.frame(width: 1).offset(x: left)
+                    Theme.stroke.frame(width: 1).offset(x: left + card.width - 1)
                 }
                 .allowsHitTesting(false)
             }

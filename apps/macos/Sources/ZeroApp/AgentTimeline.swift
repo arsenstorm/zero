@@ -145,18 +145,48 @@ private struct EarlierDetail: View {
                         .padding(8).frame(maxWidth: .infinity, alignment: .leading)
                         .background(Theme.code).clipShape(RoundedRectangle(cornerRadius: 8))
                 }
-                if ask.kind != .run, let answer = ask.answer {
-                    // Declined is the user's choice, not an error: quiet, with the card's tick.
-                    let declined = ask.state == .declined
-                    NucleoLabel(answer, icon: declined ? "check" : "circle-check", fill: declined ? "outline" : "glyph", size: 13)
-                        .font(.system(size: 12, weight: .medium)).foregroundStyle(
-                            declined ? AnyShapeStyle(.secondary) : AnyShapeStyle(Theme.success))
-                }
-                // Expired, no answer came: said, so it doesn't read as still open (the inbox page's pill).
-                if ask.state == .expired { StatePill(text: "Expired", color: Theme.quiet) }
+                stateLine
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// Its state, always, in the card header's words (so it never reads as still open): an answer with its tick; a
+    /// refusal, an expiry and a run as pills, with what was typed and how the run ended.
+    @ViewBuilder private var stateLine: some View {
+        switch ask.state {
+        case .declined:
+            HStack(spacing: 8) {
+                if let typed { Text(typed).font(.system(size: 12)).foregroundStyle(.secondary) }
+                StatePill(text: "Declined", color: Theme.quiet)
+            }
+        case .expired:
+            StatePill(text: "Expired", color: Theme.quiet)
+        case .running where ask.kind == .run:
+            StatePill(text: "Running", color: Theme.quiet)
+        case .answered where ask.kind == .run && ask.lost:
+            StatePill(text: "Lost", color: Theme.trouble)
+        case .answered where ask.kind == .run:
+            HStack(spacing: 8) {
+                StatePill(text: "Ran", color: Theme.quiet)
+                if let code = ask.exitCode, code != 0 {
+                    Text("Exited \(code)").font(.system(size: 12)).foregroundStyle(Theme.errorText)
+                }
+            }
+        case .answered:
+            if let answer = ask.answer {
+                NucleoLabel(answer, icon: "circle-check", fill: "glyph", size: 13)
+                    .font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.success)
+            }
+        default:
+            EmptyView()
+        }
+    }
+
+    /// What the user typed with a refusal (Something else), not the option's own label, which the pill already says.
+    private var typed: String? {
+        guard let answer = ask.answer, !answer.isEmpty else { return nil }
+        return ask.options.contains(answer) ? nil : answer
     }
 }
 
@@ -171,10 +201,10 @@ private struct EarlierRow: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            TimelineView(.periodic(from: .zeroBeat, by: 1)) { context in
-                Text(shortAge(ask.answeredAt ?? ask.createdAt, now: context.date))
-                    .font(.system(size: 11)).monospacedDigit().foregroundStyle(.tertiary).frame(width: 30, alignment: .trailing)
-            }
+            // The clock time, as every list gives it (`When.stamp`), not an age; a clock time's width at least, so the icons line up.
+            WhenText(date: ask.answeredAt ?? ask.createdAt)
+                .font(.system(size: 11)).monospacedDigit().foregroundStyle(.tertiary).lineLimit(1).fixedSize().frame(
+                    minWidth: 30, alignment: .leading)
             NucleoIcon(symbol, size: 12).foregroundStyle(.tertiary).frame(width: 14)
             Text(summary).font(.system(size: 12)).foregroundStyle(open ? .primary : .secondary).lineLimit(1)
             Spacer(minLength: 4)
@@ -204,8 +234,19 @@ private struct EarlierRow: View {
         case .message: "circle-arrow-up"
         case .run: "terminal"
         case .permission: "lock"
-        case .approve: "badge-check"
-        case .question, .choice: "circle-question"
+        // An approval is a question to the user: a tick read as approved beside "declined".
+        case .approve, .question, .choice: "circle-question"
+        }
+    }
+
+    /// The card pill's words, said before any answer: an expired ask was never answered, an expired run never ran.
+    private var stateWord: String? {
+        switch ask.state {
+        case .declined: "declined"
+        case .expired: "expired"
+        case .running where ask.kind == .run: "running"
+        case .answered where ask.lost: "lost"
+        default: nil
         }
     }
 
@@ -215,8 +256,8 @@ private struct EarlierRow: View {
         case .note where ask.status == "closed": return "Closed"
         case .note: return speaker(ask.agent.name) + ": " + (ask.body.split(whereSeparator: \.isNewline).first.map(String.init) ?? ask.body)
         case .message: return "You: " + ask.body
-        case .run: return "\(ask.title) · " + (ask.state == .declined ? "declined" : "ran, exit \(ask.exitCode ?? 0)")
-        default: return "\(ask.title) · " + (ask.state == .declined ? "declined" : (ask.answer ?? "answered"))
+        case .run: return "\(ask.title) · " + (stateWord ?? "ran, exit \(ask.exitCode ?? 0)")
+        default: return "\(ask.title) · " + (stateWord ?? ask.answer ?? "answered")
         }
     }
 }

@@ -184,9 +184,10 @@ struct WorkspaceTasks: View {
     var body: some View {
         let board = controller.workspace?.board ?? []
         let rows = BoardRow.sorted(board, by: taskSort, order: taskOrder).filter { $0.workspace == id }
+        let name = controller.workspace?.workspaces.first { $0.id == id }?.name ?? id
         VStack(alignment: .leading, spacing: 0) {
-            Text(controller.workspace?.workspaces.first { $0.id == id }?.name ?? id)
-                // One line in its fixed row: the whole name is in the sidebar.
+            // One line in its fixed row, a line break as a space (as Settings shows it): the whole name is in the sidebar.
+            Text(name.replacingOccurrences(of: "\n", with: " "))
                 .font(.system(size: 13, weight: .semibold)).lineLimit(1)
                 .padding(.horizontal, 14).frame(height: 36)
             ForEach(rows) { row in
@@ -194,7 +195,8 @@ struct WorkspaceTasks: View {
                     controller.onPickTask?("zerod-" + row.session)
                 } label: {
                     HStack(spacing: 9) {
-                        Text(row.task).font(.system(size: 13)).lineLimit(1)
+                        // Its own colour, as the tasks sidebar's rows: with emoji in it, the words came out near-white in light.
+                        Text(row.task).font(.system(size: 13)).foregroundStyle(.primary).lineLimit(1)
                         Spacer(minLength: 8)
                         // At the row's end, alone, as the tasks sidebar draws a task's state: its word is its tip.
                         TaskStateIcon(state: row.shownState).font(.system(size: 12)).fixedSize()
@@ -210,8 +212,7 @@ struct WorkspaceTasks: View {
         }
         .padding(.bottom, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.composer)
-        .clipShape(RoundedRectangle(cornerRadius: 18))
-        .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(Theme.stroke, lineWidth: 1))
+        // A card as the panel's others are (Earlier, a reply): not the composer, whose place only the empty card takes.
+        .card()
     }
 }

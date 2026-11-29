@@ -80,7 +80,8 @@ struct PadDocument: View {
                                     focus: caretMoved)
                             case let .table(lead, body, gap):
                                 TableGrid(markdown: Binding(get: { body }, set: { set(index, .table(lead: lead, body: $0, gap: gap)) }))
-                                    .padding(.vertical, 10)
+                                    // As much room above as its Add row and column line takes below it: one rhythm round it.
+                                    .padding(.top, 32).padding(.bottom, 10)
                             }
                         }
                         .id(index)
@@ -954,7 +955,7 @@ private struct CellField: View {
     var body: some View {
         let typing = focus.wrappedValue == spot
         TextField("", text: $draft, axis: .vertical)
-            .textFieldStyle(.plain).font(.system(size: 13.5, weight: header ? .semibold : .regular))
+            .textFieldStyle(.plain)
             .lineLimit(typing ? 1...6 : 1...1)
             // The field stays under the words, to take the click; its own text shows only while typing.
             .foregroundStyle(typing ? AnyShapeStyle(.primary) : AnyShapeStyle(.clear))
@@ -965,7 +966,9 @@ private struct CellField: View {
                 }
             }
             .focused(focus, equals: spot)
-            .tip(typing ? "" : value)
+            // On the field, which takes the hover; measured against its width, its font set after so both are alike.
+            .cutTip(typing ? "" : value)
+            .font(.system(size: 13.5, weight: header ? .semibold : .regular))
             .onAppear { draft = value }
             .onChange(of: value) { _, now in if !typing { draft = now } }
             .onChange(of: draft) { _, now in if now.trimmingCharacters(in: .whitespaces) != value { commit(now) } }

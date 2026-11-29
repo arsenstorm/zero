@@ -302,6 +302,36 @@ extension BoardRow {
         return out
     }
 
+    /// What the row says of where it is (`now`), when it's the agent's note: zerod falls back to its last answer's
+    /// first line of prose, which the conversation beside the details pane already shows. Nil then, or with nothing.
+    public static func note(_ now: String?, answer: String?) -> String? {
+        guard let now, !now.isEmpty else { return nil }
+        guard let answer, let first = firstProse(answer) else { return now }
+        return first == now ? nil : now
+    }
+
+    /// An answer's first line of prose, as zerod's board reads it (board.rs): trimmed, not a table row, heading, rule or
+    /// Zero's ending; a list item without its marker.
+    static func firstProse(_ answer: String) -> String? {
+        let lines = answer.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).map {
+            $0.trimmingCharacters(in: .whitespaces)
+        }
+        guard let line = lines.first(where: isProse) else { return nil }
+        for marker in ["- ", "* "] where line.hasPrefix(marker) {
+            return String(line.dropFirst(marker.count)).trimmingCharacters(in: .whitespaces)
+        }
+        let digits = line.prefix { $0.isASCII && $0.isNumber }
+        if !digits.isEmpty, line.dropFirst(digits.count).hasPrefix(". ") {
+            return String(line.dropFirst(digits.count + 2)).trimmingCharacters(in: .whitespaces)
+        }
+        return line
+    }
+
+    private static func isProse(_ line: String) -> Bool {
+        let says = ["|", "#", "---", "[zero:"]
+        return !line.isEmpty && !says.contains { line.hasPrefix($0) }
+    }
+
     /// The sidebar row that holds `task` under `lead`: the lead's own, or the direct worker `task` is under (a worker's
     /// workers have no rows). None when it isn't under this lead.
     public static func sidebarRow(of task: String, under lead: String, parents: [String: String]) -> String? {

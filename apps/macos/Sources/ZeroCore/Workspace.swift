@@ -62,6 +62,9 @@ public final class Workspace {
     public private(set) var padFolders: [String] = []
     /// The current workspace's pads; `pads` keeps them all, for links to any. Folders are every workspace's.
     public var padsHere: [PadSummary] { pads.filter { $0.workspace == current } }
+    /// Whether zerod has listed the pads, and the loops, once: until then an empty list isn't "none yet".
+    public private(set) var padsLoaded = false
+    public private(set) var loopsLoaded = false
     /// The loops (named instructions, zerod's loops.rs), as zerod last listed them; bumped when one changes.
     public private(set) var loopsVersion = 0
     public private(set) var loops: [ZerodLink.Loop] = []
@@ -662,7 +665,12 @@ public final class Workspace {
 
     public func loadLoops() async {
         guard let list = try? await link?.loops() else { return }
+        listed(list)
+    }
+
+    func listed(_ list: [ZerodLink.Loop]) {
         if list != loops { loops = list }
+        if !loopsLoaded { loopsLoaded = true }
     }
 
     public func readLoop(_ name: String) async -> ZerodLink.Loop? { try? await link?.loop(name) }
@@ -826,8 +834,13 @@ public final class Workspace {
 
     public func loadPads() async {
         guard let list = try? await link?.pad("list", [:], as: PadList.self) else { return }
+        listed(list)
+    }
+
+    func listed(_ list: PadList) {
         if list.pads != pads { pads = list.pads }
         if list.folders != padFolders { padFolders = list.folders }
+        if !padsLoaded { padsLoaded = true }
     }
 
     public func readPad(_ id: String) async -> Pad? {

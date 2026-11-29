@@ -156,12 +156,12 @@ private struct LaterRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(item.note).font(.system(size: 13)).lineLimit(1).strikethrough(item.done, color: .secondary)
-            // The task it came from; when, on its page.
-            if let source { Text(source).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1) }
+            // The task it came from; when, on its page. None keeps its line's room, so the note stays on the first line.
+            Text(source ?? " ").font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1)
         }
         .opacity(item.done ? 0.55 : 1)
         // Fixed, as Loops' two-line rows: the note in full is on its page.
-        .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 10).frame(height: source == nil ? 30 : 42)
+        .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 10).frame(height: 42)
     }
 
     /// A saved task's note is that task's name: once is enough.

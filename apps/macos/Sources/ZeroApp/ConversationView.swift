@@ -1005,7 +1005,7 @@ struct ConversationView: View {
                 left: { [tracker] in room = max(room, tracker.columnHeight) })
             if !queued.isEmpty || held || paused != nil {
                 QueueStrip(
-                    queued: queued, sent: sentOn, held: held, paused: paused, working: shownWorking, edged: foot.cardFrame != .zero,
+                    queued: queued, sent: sentOn, held: held, paused: paused, working: shownWorking, card: foot.cardFrame,
                     hover: { [foot] inside in if foot.overQueue != inside { foot.overQueue = inside } },
                     steer: { item in Task { await workspace.steer(conversation.id, item: item) } },
                     edit: { item in

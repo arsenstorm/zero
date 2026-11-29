@@ -31,7 +31,7 @@ A workspace can also have MCP servers for its own tasks only. See [Browsers and 
 From the window:
 
 1. Click **+**, **New workspace**, under the workspaces' buttons on the rail.
-2. Type a **Name**, and pick an **Icon** and a **Colour**. Turn off **Plain answers** if its tasks shouldn't use them. Pick the **MCP servers** its tasks get. The preview shows how the workspace will look on the rail.
+2. Type a **Name**, and pick an **Icon** and a **Colour**. Under **Answers**, turn off **Short sentences and plain words** if its tasks shouldn't use them. While **Plain answers** is off in **Settings › Agents**, the switch is off and can't be changed. Pick the **MCP servers** its tasks get. The preview shows how the workspace will look on the rail.
 3. Click **Create workspace**, or press <kbd>Return</kbd>. Zero shows the new workspace and opens its **New task** page. **Cancel**, or <kbd>Esc</kbd>, goes back to where you were.
 
 Servers that every workspace gets aren't listed: the page says **Some MCP servers are already available in every workspace.** **Configure**, beside **MCP servers**, opens **Settings › MCP servers**. While you have fewer than nine workspaces, the page also says which <kbd>⌥</kbd> key will show the new one.

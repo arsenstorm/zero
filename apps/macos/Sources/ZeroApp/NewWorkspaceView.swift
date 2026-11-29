@@ -164,11 +164,13 @@ struct WorkspaceServersPicker: View {
     var body: some View {
         // As DialogPart lays out Icon and Colour: the label, 6 pt, the tray.
         VStack(alignment: .leading, spacing: 6) {
+            // A label's height, as Name's and Icon's: Configure overhangs it evenly instead of setting it.
             HStack {
                 Text("MCP servers").font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary)
                 Spacer()
                 GhostButton(title: "Configure", icon: "sliders", action: configure)
             }
+            .frame(height: 15)
             // By where each stood as zerod last said: those every workspace has aren't choices here, only named.
             let chosen = servers.filter { !$0.isShared(among: all) }, everywhere = servers.filter { $0.isShared(among: all) }
             if servers.isEmpty {

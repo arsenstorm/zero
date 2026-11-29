@@ -68,3 +68,15 @@ private func row(_ id: String, _ task: String) -> BoardRow {
     #expect(BoardRow.sidebarRow(of: "other", under: "lead", parents: parents) == nil)
     #expect(BoardRow.sidebarRow(of: "a", under: "lead", parents: parents) == nil)
 }
+
+/// zerod's `now` is the agent's note, or with none its last answer's first line of prose: the details pane, beside the
+/// conversation, shows only a note, never the answer again.
+@Test func theDetailsPaneShowsANoteNeverTheAnswerAgain() {
+    let answer = "| a | b |\n# Plan\n---\n- Three workers are on it.\n\nMore below."
+    #expect(BoardRow.note("Three workers are on it.", answer: answer) == nil)
+    #expect(BoardRow.note("The spec waited on the mailer's job.", answer: answer) == "The spec waited on the mailer's job.")
+    #expect(BoardRow.note("Ship it", answer: "[zero: working]\n  1. Ship it\nthen") == nil)
+    #expect(BoardRow.note("Ship it", answer: nil) == "Ship it")
+    #expect(BoardRow.note(nil, answer: answer) == nil)
+    #expect(BoardRow.note("", answer: nil) == nil)
+}
