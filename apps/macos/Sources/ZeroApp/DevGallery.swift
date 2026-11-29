@@ -106,36 +106,39 @@
                 navigation.place = .task(seeded.rich)
             }
             navigation.pane = false
-            // The bubble's width after the pane shuts (round 13: a lead's stayed 220 pt narrow, three lines): the user's long
-            // message and the table, shot after the pane opened and closed, its lines as wide as before the pane opened.
+            // The bubble's width after the pane shuts (round 13: a lead's stayed 220 pt narrow, three lines): a task of its own
+            // that replied, its last turn the user's long message and an answer with a table, all at the page's end, where the
+            // page opens (rounds 15 and 16 scrolled a working task's page to its top, and it went back to its end).
+            let wide = await adoptFixture(
+                label: "Find what else waits on the mailer", ticket: "ACME-171", project: "acme-web",
+                [
+                    .user(Self.longAsk),
+                    .say(
+                        "Three specs wait on a job the same way:\n\n| Spec | Waits on | Fix |\n|---|---|---|\n| checkout | the mailer | perform_enqueued_jobs |\n| refunds | the mailer | perform_enqueued_jobs |\n| invoices | the exporter | a fake clock |\n"
+                    ),
+                ])
+            if let wide, let link = try? ZerodLink() {
+                try? await link.placeInWorkspace(session: wide, workspace: "acme-web")
+                link.close()
+            }
             await shoot(
-                "task-pane-closed", "A task with a table, at its top: the user's long message after the details pane opened and closed",
+                "task-pane-closed", "A task's last turn, the user's long message and a table, after the details pane opened and closed",
                 in: "acme-web"
             ) {
-                navigation.place = .task(seeded.rich)
-                await pause(0.8)
-                // The first message in view: the task works, so its page follows its end, and a scroll of the clip alone was
-                // undone (round 15). A hand's scroll first, as the user's lets go of the end; then the top. Measured without
-                // a scroll after the pane shuts: a scroll lays the rows out again and could hide the fault.
-                let letGo = await letGoOfEnd(window)
-                scrollToTop(window)
-                await pause(0.6)
+                guard let wide else {
+                    return check("Gallery: the user's bubble as wide after the details pane closes", false, "no task", how: "call")
+                }
+                navigation.place = .task(wide)
+                await pause(1)
                 let before = bubbleWidth(window)
                 navigation.pane = true
                 await pause(1)
                 navigation.pane = false
                 await pause(1)
-                var after = bubbleWidth(window)
-                var how = ""
-                if after == 0 {
-                    scrollToTop(window)
-                    await pause(0.6)
-                    after = bubbleWidth(window)
-                    how = " (scrolled back to the top to see it)"
-                }
+                let after = bubbleWidth(window)
                 check(
                     "Gallery: the user's bubble as wide after the details pane closes", before > 0 && abs(after - before) < 4,
-                    "widest line \(Int(before)) pt before the pane, \(Int(after)) pt after\(how); \(letGo)", how: "render")
+                    "widest line \(Int(before)) pt before the pane, \(Int(after)) pt after", how: "render")
             }
             await shoot("task-needs-you", "A task that needs you: its asks open, docked over the composer", in: "acme-web") {
                 navigation.place = .task(seeded.asking)
@@ -400,7 +403,8 @@
                 navigation.place = .pads
                 await pause(1)
                 let selector = WorkspaceSelector.shared
-                let clicked = await trashedMore(window, "Notes from the call")
+                // Its row cuts the title ("Notes from the cal…", round 16): words from before the cut.
+                let clicked = await trashedMore(window, "Notes from the")
                 let purge = selector.devShown?.sections.flatMap(\.rows).first { $0.title == "Delete forever…" }
                 purge?.pick()
                 selector.devShown = nil
@@ -1068,17 +1072,43 @@
                     let name = app.workspace.padsHere.first { $0.id == pad }?.title ?? ""
                     // The field under the click: the pad's table holds cells with the same words (round 15 took one for it).
                     let clickedAt = NSPoint(x: at.x, y: frame.bounds.height - at.y)
-                    @MainActor func field() -> NSTextField? {
-                        views(NSTextField.self, in: window.contentView).first {
-                            $0.isEditable && !$0.isHiddenOrHasHiddenAncestor && $0.stringValue == name
-                                && $0.convert($0.bounds, to: nil).insetBy(dx: -8, dy: -8).contains(clickedAt)
+                    // A vertical TextField (the title's) draws as a text view, not an NSTextField (round 16 found none).
+                    @MainActor func field() -> NSView? {
+                        func under(_ view: NSView) -> Bool {
+                            !view.isHiddenOrHasHiddenAncestor
+                                && view.convert(view.bounds, to: nil).insetBy(dx: -8, dy: -8).contains(clickedAt)
                         }
+                        let fields: [NSView] = views(NSTextField.self, in: window.contentView).filter {
+                            $0.isEditable && $0.stringValue == name && under($0)
+                        }
+                        let texts: [NSView] = views(NSTextView.self, in: window.contentView).filter {
+                            $0.isEditable && $0.string == name && under($0)
+                        }
+                        return (fields + texts).first
                     }
                     _ = await clickAt(window, at) { field() != nil || window.firstResponder is NSTextView }
                     var shown = field()
                     for _ in 0..<10 where shown == nil {
                         await pause(0.1)
                         shown = field()
+                    }
+                    // A third way, where the view's own events and the window's did nothing: the press and release posted to
+                    // the app's queue, as the hand's come.
+                    var route = ""
+                    if shown == nil {
+                        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                            if let e = NSEvent.mouseEvent(
+                                with: type, location: clickedAt, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
+                            {
+                                NSApp.postEvent(e, atStart: false)
+                            }
+                        }
+                        for _ in 0..<10 where shown == nil {
+                            await pause(0.1)
+                            shown = field()
+                        }
+                        route = shown == nil ? " (posted to the queue too)" : " (by events posted to the queue)"
                     }
                     var how = "the field took the caret itself"
                     if let shown, !(window.firstResponder is NSTextView) {
@@ -1092,7 +1122,7 @@
                         "clicked at \(Int(at.x)), \(Int(at.y)); "
                             + (shown == nil
                                 ? "no field after the click (the tap missed, or the field shut at once); first responder: \(String(describing: window.firstResponder))"
-                                : how),
+                                : how) + route,
                         how: "event"
                     )
                 }
@@ -2363,6 +2393,9 @@
                     }
                 ),
                 ("through the window", { (e: NSEvent) in window.sendEvent(e) }),
+                // The app's queue, as the hand's come: a gesture that tracks the drag reads its events from there (round 16:
+                // neither way above moved the list).
+                ("posted to the queue", { (e: NSEvent) in NSApp.postEvent(e, atStart: false) }),
             ]
             for (way, send) in ways {
                 guard let down = event(.leftMouseDown, start) else { return "no event" }
@@ -2377,7 +2410,7 @@
                 await pause(0.6)
                 if by == 0 || moved() { return way }
             }
-            return "neither way moved it"
+            return "no way moved it"
         }
 
         /// The column list's thin scrollbar, by the hand (pads M1, round 10): dragged down past its track's end, the list
@@ -2520,41 +2553,6 @@
                 if selector.devShown != nil { return "More at \(Int(at.x)), \(Int(at.y))" }
             }
             return "no menu from a click left of the list's right end (\(Int(right)))"
-        }
-
-        /// A trackpad's scroll up the page's own list, posted as `swipe` posts one (its phases, so SwiftUI reads it as the
-        /// user's): the page stops following its end. Tried both ways, as the delta's sign depends on natural scrolling;
-        /// says which way left the end.
-        func letGoOfEnd(_ window: NSWindow) async -> String {
-            guard let scroll = pageScroll(window), let page = scroll.documentView else { return "no page to scroll" }
-            let clip = scroll.contentView
-            func atEnd() -> Bool {
-                abs(clip.bounds.maxY - page.frame.height - scroll.contentInsets.bottom) < 2 || clip.bounds.maxY >= page.frame.height
-            }
-            let box = scroll.convert(scroll.bounds, to: nil)
-            let at = NSPoint(x: box.midX, y: box.midY)
-            for fingers in [240.0, -240] {
-                let phases: [(CGScrollPhase, Double)] = [(.began, 0)] + Array(repeating: (.changed, fingers / 4), count: 4) + [(.ended, 0)]
-                var events: [NSEvent] = []
-                for (phase, step) in phases {
-                    guard
-                        let made = NSEvent.mouseEvent(
-                            with: .mouseMoved, location: at, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-                            windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 0, pressure: 0),
-                        let cg = made.cgEvent
-                    else { return "no event" }
-                    cg.type = .scrollWheel
-                    cg.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
-                    cg.setIntegerValueField(.scrollWheelEventScrollPhase, value: Int64(phase.rawValue))
-                    cg.setIntegerValueField(.scrollWheelEventPointDeltaAxis1, value: Int64(step))
-                    cg.setDoubleValueField(.scrollWheelEventFixedPtDeltaAxis1, value: step)
-                    if let e = NSEvent(cgEvent: cg), e.type == .scrollWheel { events.append(e) }
-                }
-                for e in events { NSApp.postEvent(e, atStart: false) }
-                await pause(0.8)
-                if !atEnd() { return "let go of the end by a hand's scroll (\(Int(fingers)))" }
-            }
-            return "a hand's scroll left the page at its end"
         }
 
         /// The widest drawn line of the rich task's first message (its words, as recognized), in points.

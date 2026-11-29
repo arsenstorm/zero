@@ -1032,6 +1032,9 @@ final class ColumnRows {
     /// made before that replaced it, so every return to a page moved a list whose open row was in view. Again once
     /// what opens around it (folders, a lead's workers) has its place.
     func reveal(_ id: String, position: Binding<ScrollPosition>, top: CGFloat, bottom: CGFloat) {
+        if DevBuild.on {
+            Log.write("TRACE reveal \(id) offset \(scroll?.contentOffset.y ?? -1) frame \(frames[id].map { "\($0)" } ?? "nil")")
+        }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { self.bring(id, position: position, top: top, bottom: bottom) }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { self.bring(id, position: position, top: top, bottom: bottom) }
     }
@@ -1040,12 +1043,23 @@ final class ColumnRows {
     /// runs on past it; one clear of them stays where it is. A row with no place yet is scrolled to by its id.
     private func bring(_ id: String, position: Binding<ScrollPosition>, top: CGFloat, bottom: CGFloat) {
         guard let g = scroll, let row = frames[id] else {
+            // TRACE(pads-return): dev only, out once the list's move on return is found.
+            if DevBuild.on {
+                Log.write(
+                    "TRACE bring \(id) no place (scroll \(scroll == nil ? "nil" : "known"), frame \(frames[id].map { "\($0)" } ?? "nil")): scrollTo(id:)"
+                )
+            }
             position.wrappedValue.scrollTo(id: id)
             return
         }
         let high = max(g.contentInsets.top, top)
         let low = g.containerSize.height - max(g.contentInsets.bottom, bottom)
         let by: CGFloat = row.maxY > low ? row.maxY - low : row.minY < high ? row.minY - high : 0
+        if DevBuild.on {
+            Log.write(
+                "TRACE bring \(id) row \(row.minY)...\(row.maxY) clear \(high)...\(low) offset \(g.contentOffset.y) inset \(g.contentInsets.top): by \(by)"
+            )
+        }
         guard abs(by) > 0.5 else { return }
         // ScrollPosition's point is from the content's top; the offset has the top inset in it.
         position.wrappedValue.scrollTo(y: max(0, g.contentOffset.y + g.contentInsets.top + by))
