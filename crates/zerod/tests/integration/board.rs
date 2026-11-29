@@ -143,7 +143,10 @@ fn an_open_ask_of_a_worker_needs_the_user() {
         a
     };
     let row = &board(&[lead, worker], &[answered, ask.clone()])[0];
-    assert_eq!((row.state, row.asks.clone()), (State::NeedsYou, vec![Waiting { id: ask.id, title: "Merge it?".into() }]));
+    assert_eq!(
+        (row.state, row.asks.clone()),
+        (State::NeedsYou, vec![Waiting { id: ask.id, title: "Merge it?".into(), kind: AskKind::Approve }])
+    );
 }
 
 #[test]
