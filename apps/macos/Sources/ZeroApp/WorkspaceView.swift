@@ -423,11 +423,21 @@ struct Rail: View {
             }
             .overlay(alignment: .topTrailing) { RailDot().opacity(AsksPage.waiting(inbox).isEmpty ? 0 : 1) }
             Rectangle().fill(Color.primary.opacity(0.12)).frame(width: 18, height: 1).padding(.vertical, 2)
-            ForEach(Array(workspace.workspaces.enumerated()), id: \.element.id) { index, space in
-                spaceItem(space, index: index)
+            // The workspaces scroll in the rail's own column: laid out in the rail itself, enough of them made the
+            // rail taller than the window, and the window's content was pushed up under its title bar.
+            ScrollView(.vertical) {
+                VStack(spacing: 6) {
+                    ForEach(Array(workspace.workspaces.enumerated()), id: \.element.id) { index, space in
+                        spaceItem(space, index: index)
+                    }
+                    add
+                }
+                .frame(maxWidth: .infinity).padding(.vertical, 4)
             }
-            add
-            Spacer()
+            .scrollBounceBehavior(.basedOnSize)
+            .thinScrollbar()
+            .transformAnchorPreference(key: RailMarks.self, value: .bounds) { $0["scroll"] = $1 }
+            .padding(.vertical, -4)
             RailTasks(workspace: workspace, open: open)
             RailUsage(workspace: workspace) { navigation.openSettings(SettingsView.Page.signins.rawValue) }
             // Zero's own trouble (HealthMonitor), said quietly: a dot on Settings, which then opens on General.
@@ -447,7 +457,11 @@ struct Rail: View {
         // One bar for the whole rail, at its edge beside the item marked: it slides from item to item, never fading.
         .overlayPreferenceValue(RailMarks.self) { marks in
             GeometryReader { rail in
-                if let mark = marks[marked] {
+                // A workspace scrolled out of the rail's column has no bar beside the inbox or Settings.
+                let scrolled = marked.hasPrefix("workspace:") || marked == "new"
+                if let mark = marks[marked],
+                    !scrolled || marks["scroll"].map({ rail[$0].minY...rail[$0].maxY ~= rail[mark].midY }) ?? true
+                {
                     // In the marked workspace's colour, if it has one, changing as it slides: never black beside red.
                     let space = workspace.workspaces.first { "workspace:" + $0.id == marked }
                     Capsule().fill(space.flatMap { WorkspaceColors.color($0.color) } ?? Color.primary)
