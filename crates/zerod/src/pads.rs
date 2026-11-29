@@ -22,6 +22,10 @@ pub struct Pads {
     /// The pads in the trash by id, kept in .trash.json: where each lies and where it came from, so it goes back under
     /// its id and its links still reach it.
     trash: Mutex<BTreeMap<String, Trashed>>,
+    /// Held over a change to the files and the index together, and over a sync's walk to its match: a pad made
+    /// between the two otherwise lost its id.
+    // ponytail: one lock for every pad; per-folder locks if pads ever get busy.
+    files: Mutex<()>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -98,7 +102,13 @@ impl Pads {
         let workspaces =
             std::fs::read(root.join(".workspaces.json")).ok().and_then(|data| serde_json::from_slice(&data).ok()).unwrap_or_default();
         let trash = std::fs::read(root.join(".trash.json")).ok().and_then(|data| serde_json::from_slice(&data).ok()).unwrap_or_default();
-        let pads = Pads { root: root.into(), index: Mutex::new(index), workspaces: Mutex::new(workspaces), trash: Mutex::new(trash) };
+        let pads = Pads {
+            root: root.into(),
+            index: Mutex::new(index),
+            workspaces: Mutex::new(workspaces),
+            trash: Mutex::new(trash),
+            files: Mutex::new(()),
+        };
         pads.sync();
         pads
     }
@@ -187,6 +197,7 @@ impl Pads {
         };
         let title = clean_title(&title)?;
         std::fs::create_dir_all(self.root.join(&folder)).map_err(|e| e.to_string())?;
+        let files = self.files.lock().unwrap();
         let file = (1..)
             .map(|n| join(&folder, &if n == 1 { title.clone() } else { format!("{title} {n}") }))
             .find(|file| !self.root.join(file).exists())
@@ -194,6 +205,7 @@ impl Pads {
         std::fs::write(self.root.join(&file), content).map_err(|e| e.to_string())?;
         let id = self.new_id();
         self.index.lock().unwrap().insert(id.clone(), file.clone());
+        drop(files);
         self.save_index();
         Ok(self.pad(&id, &file, content))
     }
@@ -269,8 +281,10 @@ impl Pads {
             .map(|n| self.root.join(TRASH).join(if n == 1 { format!("{title}.md") } else { format!("{title} {n}.md") }))
             .find(|p| !p.exists())
             .unwrap();
+        let files = self.files.lock().unwrap();
         std::fs::rename(self.root.join(&file), &to).map_err(|e| e.to_string())?;
         self.index.lock().unwrap().remove(&id);
+        drop(files);
         self.save_index();
         let record = Trashed { file: relative(&to, &self.root), title, folder: folder_of(&file), workspace: self.workspace_of(&id) };
         self.trash.lock().unwrap().insert(id.clone(), record);
@@ -305,12 +319,14 @@ impl Pads {
         let (id, _) = parse_link(pad);
         let record = self.trash.lock().unwrap().get(&id).cloned().ok_or_else(|| format!("No scratchpad {id} in the trash"))?;
         std::fs::create_dir_all(self.root.join(&record.folder)).map_err(|e| e.to_string())?;
+        let files = self.files.lock().unwrap();
         let file = (1..)
             .map(|n| join(&record.folder, &if n == 1 { record.title.clone() } else { format!("{} {n}", record.title) }))
             .find(|file| !self.root.join(file).exists())
             .unwrap();
         std::fs::rename(self.root.join(&record.file), self.root.join(&file)).map_err(|e| e.to_string())?;
         self.index.lock().unwrap().insert(id.clone(), file.clone());
+        drop(files);
         self.save_index();
         self.trash.lock().unwrap().remove(&id);
         self.save_trash();
@@ -428,11 +444,13 @@ impl Pads {
 
     fn relocate(&self, id: &str, from: &str, to: String) -> Result<Pad, String> {
         if to != from {
+            let files = self.files.lock().unwrap();
             if self.root.join(&to).exists() {
                 return Err(format!("There's already a {} in {}", title_of(&to), shown(&folder_of(&to))));
             }
             std::fs::rename(self.root.join(from), self.root.join(&to)).map_err(|e| e.to_string())?;
             self.index.lock().unwrap().insert(id.into(), to.clone());
+            drop(files);
             self.save_index();
         }
         let (_, text) = self.load(id)?;
@@ -469,6 +487,7 @@ impl Pads {
                 }
             }
         }
+        let _files = self.files.lock().unwrap();
         let mut files = vec![];
         walk(&self.root, &self.root, &mut files);
         let changed = {

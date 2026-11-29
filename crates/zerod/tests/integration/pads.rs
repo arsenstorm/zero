@@ -199,3 +199,26 @@ fn a_pad_is_in_a_workspace_kept_beside_the_files_else_zeros() {
     assert_eq!((&placed["workspace"], &placed["folder"]), (&serde_json::json!("zero"), &serde_json::json!("Work")));
     assert!(call(&again, "move", &serde_json::json!({"pad": theirs.id}), &gone).is_err());
 }
+
+#[test]
+fn a_pad_made_while_another_request_lists_keeps_its_id() {
+    // A listing walks the folder, then matches the index to what it saw: a pad made between the two lost its id
+    // (the gallery's third pad, round 20: "No scratchpad enjzn7" on its very next request).
+    let root = temp_dir("pads-race");
+    let pads = std::sync::Arc::new(Pads::open(&root));
+    let done = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let lister = {
+        let (pads, done) = (pads.clone(), done.clone());
+        std::thread::spawn(move || {
+            while !done.load(std::sync::atomic::Ordering::Relaxed) {
+                pads.list(None);
+            }
+        })
+    };
+    let made: Vec<String> = (0..300).map(|n| pads.create(&format!("Pad {n}"), "", "x").unwrap().id).collect();
+    done.store(true, std::sync::atomic::Ordering::Relaxed);
+    lister.join().unwrap();
+    let lost: Vec<&String> = made.iter().filter(|id| pads.read(id, None).is_err()).collect();
+    assert!(lost.is_empty(), "{} of 300 lost their id", lost.len());
+    assert_eq!(pads.list(None).len(), 300, "no file listed twice under a second id");
+}
