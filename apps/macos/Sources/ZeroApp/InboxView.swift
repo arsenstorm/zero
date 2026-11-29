@@ -203,7 +203,7 @@ struct WorkspaceTasks: View {
                 .buttonStyle(Hovering(radius: 0, fill: .clear, hover: Theme.rowHover))
             }
             if rows.isEmpty {
-                Text("No tasks").font(.system(size: 13)).foregroundStyle(.secondary).padding(.horizontal, 14).frame(height: 30)
+                Text("No tasks").font(.system(size: 13)).foregroundStyle(.tertiary).padding(.horizontal, 14).frame(height: 30)
             }
         }
         .padding(.bottom, 8)

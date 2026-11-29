@@ -57,8 +57,11 @@ struct MarkdownText: View {
                 .onChange(of: LinkInputs.shared.version) { styleLong() }
         } else {
             // Its words while it's styled: a long answer never holds up the page.
+            // Set the way it runs (RichText sets each paragraph so; here, the whole by its first letter).
+            let rtl = Bidi.rightToLeft(text)
             Text(ZeroEnding.split(text).0).font(.system(size: size)).lineSpacing(round(size * 0.42)).textSelection(.enabled)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .multilineTextAlignment(rtl ? .trailing : .leading)
+                .frame(maxWidth: .infinity, alignment: rtl ? .trailing : .leading)
                 .onChange(of: text, initial: true) { styleLong() }
                 .onChange(of: LinkInputs.shared.version) { styleLong() }
         }

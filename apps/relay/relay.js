@@ -10,7 +10,7 @@
 //
 // Closing it: set the CLOSED variable (`npx wrangler secret put CLOSED`, or in the dashboard) to what Zero should tell its
 // users, such as where to run their own. Every connection is then refused with 410 and that message, and Zero shows it
-// in Settings › Phone and stops trying.
+// in Settings › Devices and stops trying.
 //
 // Between the relay and the Mac, text frames of JSON: {"conn","open"}, {"conn","data"} (base64), {"conn","close"}, and
 // the Mac's {"push": [tokens]}, its phones' push tokens: the only ones /push sends to.

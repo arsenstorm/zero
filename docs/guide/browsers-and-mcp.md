@@ -68,13 +68,13 @@ When a task in **Auto** permissions first opens a site, Zero has the task's own 
 
 To let agents use Firefox, install Firefox Developer Edition. Agents that ask for Firefox then use it, with your sign-ins. Zero opens it with remote control on and adds its own extension.
 
-In **Settings › Browsers › Firefox**, the **Firefox Developer Edition** row shows **Connected** while Zero controls Firefox. **Open** opens it now.
+In **Settings › Browsers › Agents' browsers**, the **Firefox Developer Edition** row shows **Connected** while Zero controls Firefox. **Open** opens it now.
 
 ## Compare a page across browsers
 
 An agent that checks a change to a web page can run one step in Chrome, Firefox and Safari at the same time. It then sees the page in each browser, side by side. Chrome and Firefox are yours, and you're signed in. Safari is an automation window that's signed out of everything and keeps nothing.
 
-To make sure that Safari's automation windows work, open **Settings › Browsers › Safari**. Then click **Try it** on the **Let agents use Safari** row. If Safari refuses remote control, turn on **Allow remote automation** in Safari's own settings, under **Developer**.
+To make sure that Safari's automation windows work, open **Settings › Browsers › Agents' browsers**. Then click **Try it** on the **Let agents use Safari** row. If Safari refuses remote control, turn on **Allow remote automation** in Safari's own settings, under **Developer**.
 
 ## Add an MCP server
 

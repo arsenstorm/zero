@@ -9,9 +9,9 @@ OUT="${E2E_OUT:-$PWD/build-dev/e2e}"
 rm -rf "$OUT"; mkdir -p "$OUT"
 trap '"$S/dev-run.sh" stop' EXIT INT TERM
 "$S/dev-run.sh" start --e2e "$OUT" ${E2E_ARGS:-} || exit 1
-# The checks take about two minutes; a run that hangs is stopped at ten.
+# The checks take about two minutes; a run that hangs is stopped at ten (E2E_WAIT, in seconds: the gallery's longer).
 # A crash ends the wait at once: nothing will write the results.
-for n in $(seq 1 1200); do
+for n in $(seq 1 $((${E2E_WAIT:-600} * 2))); do
   [ -f "$OUT/results.json" ] && break
   [ $n -gt 20 ] && ! pgrep -f "$PWD/build-dev/Zero Dev.app/Contents/MacOS/Zero" >/dev/null && break
   sleep 0.5

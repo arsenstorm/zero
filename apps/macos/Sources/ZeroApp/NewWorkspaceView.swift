@@ -1,55 +1,47 @@
 import SwiftUI
 import ZeroCore
 
-/// A new workspace, as a page of its own: its name, icon, colour and the MCP servers its tasks get, beside a preview of
-/// how it will sit in the rail and head its sidebar; a few lines on what a workspace keeps apart. Create workspace makes
-/// it, shows it and opens its New task page; Cancel or Esc goes back to where the window was.
+/// A new workspace, as a page of its own: its name, icon, colour and the MCP servers its tasks get. The rail shows its
+/// mark as it's made, where the + is. Create workspace makes it, shows it and opens its New task page; Cancel or Esc
+/// goes back to where the window was.
 struct NewWorkspacePage: View {
     let workspace: Workspace
+    /// The form, kept by the window so the rail can show it.
+    @Binding var draft: ZerodLink.Workspace
     /// Made: its id, to show it.
     let created: (String) -> Void
     let cancel: () -> Void
     /// Settings › MCP servers, where a server is given to some workspaces only.
     var openServers: () -> Void = {}
-    @State var draft = ZerodLink.Workspace(name: "", glyph: WorkspaceForm.icons[0])
     /// The MCP servers' switches as set here, by server.
     @State var servers: [String: Bool] = [:]
     @State private var creating = false
     @State private var problem: String?
 
+    static let fresh = ZerodLink.Workspace(name: "", glyph: WorkspaceForm.icons[0])
+
     private var name: String { draft.name.trimmingCharacters(in: .whitespaces) }
-    /// Its ⌥ number once made: the rail's next place, if one of the first nine.
-    private var number: Int? { workspace.workspaces.count < 9 ? workspace.workspaces.count + 1 : nil }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 28) {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("New workspace").font(.system(size: 22, weight: .semibold))
-                    Text("Keep one part of your work apart from the rest, such as your own projects and your job.")
-                        .font(.system(size: 13)).foregroundStyle(.secondary)
-                }
-                HStack(alignment: .top, spacing: 32) {
-                    form.frame(width: 400)
-                    VStack(alignment: .leading, spacing: 20) {
-                        NewWorkspacePreview(workspace: workspace, draft: draft)
-                        apart
-                    }
-                    .frame(width: 280)
-                }
+                PageTitle(text: "New workspace")
+                form
                 HStack(spacing: 8) {
                     if let problem { Text(problem).font(.system(size: 12)).foregroundStyle(.red) }
                     Spacer()
                     DialogButton(title: "Cancel", action: cancel).keyboardShortcut(.cancelAction)
                     DialogButton(title: "Create workspace", kind: .primary, enabled: !name.isEmpty && !creating, action: create)
                 }
-                .frame(width: 712)
             }
+            .frame(width: 400)
             .padding(.vertical, 56)
             .frame(maxWidth: .infinity)
         }
         .thinScrollbar()
         .task { await workspace.loadMcpServers() }
+        // Left, made or not: the next one starts blank.
+        .onDisappear { draft = Self.fresh }
     }
 
     private var form: some View {
@@ -69,23 +61,6 @@ struct NewWorkspacePage: View {
         }
     }
 
-    /// What a workspace is, in a few plain lines.
-    private var apart: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            line("list-checkbox", "Its own tasks, Later, scratchpads and loops. Agents it starts work in it too.")
-            line("inbox", "One Inbox for every workspace: each ask says which workspace it's from.")
-            line("folder", "The same projects as your other workspaces: tasks start in any of them.")
-            if let number { line("command", "\u{2325}\(number) shows it from anywhere in the window.") }
-        }
-    }
-
-    private func line(_ icon: String, _ text: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
-            NucleoIcon(icon, size: 14).foregroundStyle(.secondary).frame(width: 16).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 3 }
-            Text(text).font(.system(size: 12.5)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-        }
-    }
-
     private func create() {
         guard !name.isEmpty, !creating else { return }
         creating = true
@@ -100,52 +75,6 @@ struct NewWorkspacePage: View {
             await WorkspaceServersPicker.save(servers, in: id, all: workspace.workspaces.map(\.id), before: before, model: workspace)
             created(id)
         }
-    }
-}
-
-/// How the new workspace will look: a slice of the rail with it in place (its mark, the bar beside it), and the head
-/// of its sidebar.
-struct NewWorkspacePreview: View {
-    let workspace: Workspace
-    let draft: ZerodLink.Workspace
-
-    var body: some View {
-        HStack(alignment: .top, spacing: 0) {
-            VStack(spacing: 6) {
-                ForEach(workspace.workspaces.suffix(2)) { space in
-                    WorkspaceMark(workspace: space, size: 17).frame(width: 32, height: 32)
-                }
-                WorkspaceMark(workspace: draft, selected: true, size: 17).frame(width: 32, height: 32)
-                    .overlay(alignment: .leading) {
-                        // The rail's bar, in the workspace's colour as it is there.
-                        Capsule().fill(WorkspaceColors.color(draft.color) ?? Color.primary).frame(width: 3, height: 20).offset(x: -8)
-                            .animation(.easeOut(duration: 0.15), value: draft.color)
-                    }
-            }
-            .padding(.top, 14).frame(width: 48).frame(maxHeight: .infinity, alignment: .top)
-            .background(Theme.rail)
-            VStack(alignment: .leading, spacing: 1) {
-                SidebarTitle(title: draft.name.trimmingCharacters(in: .whitespaces).isEmpty ? "New workspace" : draft.name)
-                    .foregroundStyle(draft.name.trimmingCharacters(in: .whitespaces).isEmpty ? .tertiary : .primary)
-                    .padding(.bottom, 4)
-                ForEach(
-                    [("New task", "compose"), ("All tasks", "list-checkbox"), ("Later", "bookmark"), ("Scratchpads", "note-3")], id: \.0
-                ) {
-                    SidebarItem($0.0, icon: $0.1) {}.allowsHitTesting(false)
-                }
-            }
-            .padding(.horizontal, 8).padding(.top, 8)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .background(Theme.composer)
-            .overlay(alignment: .leading) { Rectangle().fill(Theme.stroke).frame(width: 1) }
-        }
-        .frame(height: 196)
-        .clipShape(RoundedRectangle(cornerRadius: 14))
-        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Theme.stroke))
-        // It fades out at its foot: a slice, not the whole window.
-        .mask(
-            LinearGradient(
-                stops: [.init(color: .black, location: 0.7), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
     }
 }
 
@@ -215,8 +144,8 @@ struct WorkspaceColourPicker: View {
 }
 
 /// The MCP servers a workspace's tasks get, under a heading with Configure for Settings › MCP servers: those given to
-/// some workspaces only, a row each (its name, in the primary tone and ticked while it's on here); those every
-/// workspace has, not choices here, named in a line under them. None connected: a quiet row.
+/// some workspaces only, a row each with its checkbox; those every workspace has aren't choices here. None to choose:
+/// a quiet row.
 struct WorkspaceServersPicker: View {
     let servers: [ZerodLink.McpServer]
     /// The switches as the user has set them here, by server; the rest as each server is now.
@@ -253,11 +182,12 @@ struct WorkspaceServersPicker: View {
                 }
                 .padding(4).background(Theme.row, in: RoundedRectangle(cornerRadius: 10))
             }
-            if !everywhere.isEmpty {
-                // Not named one by one: which they are is Settings' (Configure), this only says they come with it.
-                Text("Some MCP servers are already available in every workspace.")
-                    .font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, chosen.isEmpty ? 0 : 2)
+            if chosen.isEmpty, !everywhere.isEmpty {
+                // Nothing to choose: said in the tray, so the heading isn't left over nothing. Which they are is
+                // Settings' (Configure).
+                Text("Every server is in every workspace").font(.system(size: 13)).foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, ServerChoice.inset).frame(height: 32)
+                    .padding(4).background(Theme.row, in: RoundedRectangle(cornerRadius: 10))
             }
         }
     }
@@ -274,9 +204,8 @@ struct WorkspaceServersPicker: View {
     }
 }
 
-/// A server to switch on for the workspace: its name, in the primary tone with a check while it's on, the secondary
-/// while it's off. Flat either way: a raised tile says "the one picked", and any number can be on. The whole row
-/// switches it.
+/// A server to switch on for the workspace: its name and a checkbox at the row's end. Flat either way: a raised tile
+/// says "the one picked", and any number can be on. The whole row switches it.
 private struct ServerChoice: View {
     let name: String
     /// It starts or ends the tray: its fill takes the tray's corners there (10 less the tray's 4 of padding).
@@ -292,9 +221,11 @@ private struct ServerChoice: View {
     var body: some View {
         let top: CGFloat = first ? 6 : 0, bottom: CGFloat = last ? 6 : 0
         HStack(spacing: 8) {
-            Text(name).font(.system(size: 13)).foregroundStyle(on ? .primary : .secondary).lineLimit(1)
+            Text(name).font(.system(size: 13)).lineLimit(1)
             Spacer(minLength: 8)
-            NucleoIcon("check", size: 13).foregroundStyle(.primary).opacity(on ? 1 : 0)
+            // Its state shown either way: without a control, a server switched off only greyed, and read as disabled.
+            // The row is the one target (its tap below): the box only shows the state.
+            Toggle(isOn: $on) { EmptyView() }.toggleStyle(.dialogCheckbox).allowsHitTesting(false)
         }
         .padding(.horizontal, Self.inset).frame(height: 32)
         .background(

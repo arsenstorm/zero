@@ -69,7 +69,8 @@ struct PillView: View {
     @State private var shut: Set<String> = []
     @State private var drawnMarked = false
     @State private var settling: Task<Void, Never>?
-    /// The settings button in the bar's foot (Settings › Control bar), and the pointer on the bar that brings it out.
+    /// The settings button in the bar's foot (Settings › Inbox and control bar), and the pointer on the bar that brings it
+    /// out.
     @AppStorage("barFoot") private var barFoot = false
     /// Bumped as a new ask comes in while the inbox is folded: its arc brightens once.
     @State private var inboxPulse = 0
@@ -114,8 +115,8 @@ struct PillView: View {
     }
 
     /// The bar's dots: every workspace's tasks as the sidebar lists them (its order, its icons), then the agents
-    /// outside Zero that have asks; those the user's choice of agents (Settings › Control bar) keeps. Built from
-    /// the agents with asks alone, it showed other things than the sidebar, in other shapes.
+    /// outside Zero that have asks; those the user's choice of agents (Settings › Inbox and control bar) keeps. Built
+    /// from the agents with asks alone, it showed other things than the sidebar, in other shapes.
     private func dots(_ agents: [(String, AgentStatus)]) -> [(String, Dot)] {
         let mode = settings.barAgents
         guard mode != .none else { return [] }

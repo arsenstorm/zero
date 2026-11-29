@@ -405,6 +405,24 @@ public enum NoticeText {
         if text.hasPrefix("The user rejected your command ") { return "Command rejected" }
         return nil
     }
+
+    /// Zero's word to a task moved under a lead (adopt.rs): the lead's name and session, for "Moved under …" with the
+    /// name opening it. The words themselves are for the agent (the id, "you report to it"). Nil for anything else.
+    public static func moved(_ text: String) -> (name: String, id: String)? {
+        let lead: Substring
+        if let end = text.range(of: ") took this task on: you're its worker now") {
+            lead = text[..<end.lowerBound]
+        } else if let end = text.range(of: "): you're its worker now"),
+            let under = text[..<end.lowerBound].range(of: " moved this task under ")
+        {
+            lead = text[under.upperBound..<end.lowerBound]
+        } else {
+            return nil
+        }
+        // The id is the last parenthesis: the name may hold its own.
+        guard let open = lead.range(of: " (", options: .backwards) else { return nil }
+        return (String(lead[..<open.lowerBound]), String(lead[open.upperBound...]))
+    }
 }
 
 /// Nucleo's pixel family marks the lines an agent is responsible for: a worker's report, another task's message, its own
@@ -434,6 +452,16 @@ public enum AgentIcons {
         // The earliest state named: the worker's own name comes before it, and may hold any words.
         let found = states.compactMap { state, icon in line.range(of: state).map { ($0.lowerBound, icon) } }
         return found.min { $0.0 < $1.0 }?.1 ?? "px-robot"
+    }
+
+    /// A worker's report line (heard.rs) as its name and what it says after it, split at the earliest state named.
+    public static func worker(_ text: String) -> (name: String, says: String)? {
+        guard text.hasPrefix("Worker ") else { return nil }
+        let line = text.split(whereSeparator: \.isNewline).first.map(String.init) ?? text
+        let found = states.compactMap { state, _ in line.range(of: state) }
+        guard let state = found.min(by: { $0.lowerBound < $1.lowerBound }) else { return nil }
+        let name = line[line.index(line.startIndex, offsetBy: 7)..<state.lowerBound]
+        return (String(name), String(line[line.index(after: state.lowerBound)...]))
     }
 
     /// A quiet line an agent caused: what it follows, said as it followed it (or opened it).

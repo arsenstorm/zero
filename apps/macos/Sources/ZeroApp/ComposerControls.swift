@@ -363,8 +363,9 @@ struct ComposerChip: View {
         Button(action: unlessClicked(toggle)) {
             HStack(spacing: 5) {
                 if let icon {
-                    icon.resizable().aspectRatio(contentMode: .fit).frame(width: roomy ? 16 : 14, height: roomy ? 16 : 14).clipShape(
-                        RoundedRectangle(cornerRadius: 3))
+                    // No plate: a template mark (OpenAI's, OpenCode's) in the secondary colour, as a symbol is.
+                    icon.resizable().aspectRatio(contentMode: .fit).frame(width: roomy ? 16 : 14, height: roomy ? 16 : 14)
+                        .foregroundStyle(.secondary)
                 } else if let symbol {
                     NucleoIcon(symbol, size: roomy ? 15 : 13).foregroundStyle(
                         tint.map(AnyShapeStyle.init) ?? (roomy ? AnyShapeStyle(.primary.opacity(0.7)) : AnyShapeStyle(.secondary)))
@@ -428,7 +429,7 @@ extension EnvironmentValues {
                 : catalogue.map { model in
                     SelectorRow(
                         id: provider.rawValue + "/" + model.id, title: model.name, provider: model.provider,
-                        providerIcon: choiceIcon(model.icon) ?? provider.mark,
+                        providerIcon: (model.icon == "openai" ? provider.mark : choiceIcon(model.icon)) ?? provider.mark,
                         detail: model.detail, context: model.context, levels: model.levels, defaultLevel: model.defaultLevel,
                         modelID: provider.rawValue + "/" + model.id, selected: selected(provider, model.id),
                         pick: { pick(provider, model) },
@@ -458,7 +459,8 @@ extension EnvironmentValues {
     static func taskModels(_ conversation: Conversation, chosen: (Provider, String?), pick: @escaping (Provider, SpawnChoice) -> Void)
         -> [SelectorSection]
     {
-        let providers = [conversation.provider] + ConversationView.takeOver.filter { $0 != conversation.provider }
+        // One order everywhere (New task's), the task's own among those that can take it over; the tick says which.
+        let providers = Provider.allCases.filter { $0 == conversation.provider || ConversationView.takeOver.contains($0) }
         return models(
             providers,
             selected: { provider, id in
@@ -525,17 +527,18 @@ extension EnvironmentValues {
 }
 
 extension Provider {
-    /// Its mark, as the control bar's chips show it.
+    /// Its mark, as the control bar's chips show it. OpenAI's knot without its white tile, in the text's colour, as
+    /// Claude's and OpenCode's have none.
     @MainActor var mark: Image? {
         switch self {
         case .claude: choiceIcon("claude")
-        case .codex: choiceIcon("openai")
+        case .codex: choiceIcon("openai-glyph")
         case .opencode: choiceIcon("opencode")
         }
     }
 
-    /// Its mark alone, made for a circle (the usage rings): OpenAI's knot without its tile, in the text's colour.
-    @MainActor var glyph: Image? { self == .codex ? choiceIcon("openai-glyph") : mark }
+    /// Its mark, made for a circle (the usage rings): the same as `mark`, all three tile-free.
+    @MainActor var glyph: Image? { mark }
 
     /// How big its glyph is drawn to fill a circle as Claude's does at 11: a dense knot or block looks bigger.
     var glyphSize: CGSize {

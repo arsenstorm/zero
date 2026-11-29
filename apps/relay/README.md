@@ -18,7 +18,7 @@ So the hosted relay isn't a free pipe, each Mac gets:
 | Phone connections | 10 at once | Refused: closed with 1008 and the reason. |
 | Frame size | 128 KB | The socket that sent it is closed with 1009. Noise's frames are 64 KB at most (87 KB as the Mac's base64). |
 | Frames | 100 a second, after a burst of 1000 | The socket that sent it is closed with 1008. A page of a conversation or a shared photo fits in the burst. |
-| Data | 2 GB a UTC day, both ways | Nothing passed until 00:00 UTC: phones are closed (1008) and refused with the reason, and the Mac is told `{"limit": reason}`, which Settings › Phone shows. Each frame counts as 1 KB at least. |
+| Data | 2 GB a UTC day, both ways | Nothing passed until 00:00 UTC: phones are closed (1008) and refused with the reason, and the Mac is told `{"limit": reason}`, which Settings › Devices shows. Each frame counts as 1 KB at least. |
 
 Running your own, change them in `limits` in `relay.js`.
 
@@ -27,14 +27,14 @@ Deploy it to your own Cloudflare account (Workers with Durable Objects, on the f
     cd apps/relay
     npx wrangler deploy
 
-Then put its address (`wss://zero-relay.<your account>.workers.dev`) in Zero's Settings › Phone. Without one, Zero
+Then put its address (`wss://zero-relay.<your account>.workers.dev`) in Zero's Settings › Devices. Without one, Zero
 uses the hosted relay at `wss://relay.withzero.dev`.
 
 ## Closing a relay
 
 Set the `CLOSED` variable to a message for its users (`npx wrangler secret put CLOSED`), for example where to run their
 own. `/status` then answers `{"open": false, "message": …}`, every connection is refused with 410 and the same JSON,
-and Zero shows the message in Settings › Phone and stops connecting. Remove the variable to open it again.
+and Zero shows the message in Settings › Devices and stops connecting. Remove the variable to open it again.
 
 ## Notifications
 

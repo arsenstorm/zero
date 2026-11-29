@@ -689,7 +689,7 @@ struct DesktopPage: View {
         if granted {
             Text("Granted").font(.system(size: 12)).foregroundStyle(.secondary)
         } else {
-            RowButton(title: "Grant", enabled: !DevBuild.on) { if !DevBuild.on { ask() } }
+            DialogButton(title: "Grant", size: .compact, enabled: !DevBuild.on) { if !DevBuild.on { ask() } }
                 .tip(DevBuild.on ? "Zero Dev never asks for permissions" : "macOS asks you, then lists Zero in System Settings")
         }
     }

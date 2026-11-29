@@ -14,8 +14,8 @@ final class Settings {
     /// The control bar in the workspace window: when the window fills its screen, always while it's open, or never.
     enum BarDock: String, CaseIterable { case auto, always, never }
     var barDock: BarDock { didSet { defaults.set(barDock.rawValue, forKey: "barDock"); onChange?() } }
-    /// What the bar shows, in its order (Settings › Control bar › In the bar): the parts switched off, and which
-    /// agents have a dot. Defaults keep the bar as it was.
+    /// What the bar shows, in its order (Settings › Inbox and control bar › Control bar): the parts switched off, and
+    /// which agents have a dot. Defaults keep the bar as it was.
     var barParts: [BarPart] { didSet { defaults.set(barParts.map(\.rawValue), forKey: "barParts") } }
     var barHidden: Set<BarPart> { didSet { defaults.set(barHidden.map(\.rawValue), forKey: "barHidden") } }
     var barAgents: BarAgents { didSet { defaults.set(barAgents.rawValue, forKey: "barAgents") } }

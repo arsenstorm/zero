@@ -114,9 +114,15 @@ struct IntegrationPage: View {
                         }
                     }
                 }
-                AgentWrites(setting: .linearWrites, key: "linearChanges")
+                AgentWrites(
+                    setting: .linearWrites, key: "linearChanges", service: "Linear", connected: isConnected,
+                    after: "Zero asks Linear for write access only while this is on. Disconnect Linear, then connect it again.")
             case .slack:
-                AgentWrites(setting: .slackPosts, key: "slackPosts")
+                AgentWrites(
+                    setting: .slackPosts, key: "slackPosts", service: "Slack", connected: isConnected,
+                    after:
+                        "Zero's Slack app has chat:write only while this is on. In Slack, add or remove chat:write in the app's User Token Scopes, reinstall the app, then connect Slack again with the new token."
+                )
             }
             if let workspace, integration.account(in: workspace.integrations) != nil {
                 SettingsSection(title: "Following") {
@@ -131,6 +137,8 @@ struct IntegrationPage: View {
         .zeroDialog(isPresented: $connectingSlack) { if let workspace { SlackConnect(workspace: workspace) } }
     }
 
+    private var isConnected: Bool { workspace.flatMap { integration.account(in: $0.integrations) } != nil }
+
     @ViewBuilder private func connection(_ workspace: Workspace) -> some View {
         if let account = integration.account(in: workspace.integrations) {
             switch integration {
@@ -144,7 +152,9 @@ struct IntegrationPage: View {
                                 title: connected.team.name,
                                 detail: "\(connected.team.domain).slack.com: its #channels and message links open in Slack."
                             ) {
-                                RowButton(title: "Disconnect") { Task { await workspace.disconnectSlack(team: connected.team.id) } }
+                                DialogButton(title: "Disconnect", size: .compact) {
+                                    Task { await workspace.disconnectSlack(team: connected.team.id) }
+                                }
                             }
                         }
                     }
@@ -157,15 +167,18 @@ struct IntegrationPage: View {
                             detail: integration == .github
                                 ? "Through the GitHub CLI, signed in as it already is." : "Kept on this Mac."
                         ) {
-                            if integration == .linear { RowButton(title: "Disconnect") { Task { await workspace.disconnectLinear() } } }
+                            if integration == .linear {
+                                DialogButton(title: "Disconnect", size: .compact) { Task { await workspace.disconnectLinear() } }
+                            }
                         }
                     }
                 }
             }
         } else {
-            SettingsSection(title: "Connection") {
-                ConnectCard(integration: integration, workspace: workspace) { connectingSlack = true }.bleedingCard()
-            }
+            // The card says what it is ("Connect Linear"), so no heading over it; a search for the connection lands here.
+            ConnectCard(integration: integration, workspace: workspace) { connectingSlack = true }.bleedingCard()
+                .environment(\.cardBleed, 18)
+                .id(Setting.anchor(section: "Connection"))
         }
     }
 }
@@ -175,8 +188,13 @@ struct IntegrationPage: View {
 private struct AgentWrites: View {
     let setting: Setting
     let key: String
+    let service: String
+    /// Connected now: a change then needs a step in the service (`after`), said in a dialog as the switch changes.
+    let connected: Bool
+    let after: String
     @State private var on = false
     @State private var link = try? ZerodLink.open()
+    @State private var changed = false
 
     var body: some View {
         SettingsSection(title: "Agents") {
@@ -187,12 +205,32 @@ private struct AgentWrites: View {
                             get: { on },
                             set: { chosen in
                                 on = chosen
+                                changed = connected
                                 saveSetting({ [link, key] in _ = try await link?.call("configure", [key: chosen]) }, undo: { on = !chosen })
                             }))
                 }
             }
         }
+        .zeroDialog(isPresented: $changed) { ReconnectNote(title: "Connect \(service) again", detail: after) }
         .task { if let settings = try? await link?.call("settings") as? [String: Any] { on = settings[key] as? Bool ?? false } }
+    }
+}
+
+/// The step a change needs in the service itself, said once as it's made.
+private struct ReconnectNote: View {
+    let title: String
+    let detail: String
+    @Environment(\.closeDialog) private var dismiss
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            DialogTitle(text: title, detail: detail)
+            HStack {
+                Spacer()
+                DialogButton(title: "OK", kind: .primary) { dismiss() }
+            }
+        }
+        .frame(width: 400)
     }
 }
 
@@ -247,14 +285,16 @@ struct ConnectCard: View {
                 .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Theme.stroke))
                 .overlay(integration.icon(size: 30).foregroundStyle(.primary))
                 .padding(.bottom, 18)
-            PageTitle(text: "Connect \(integration.title)").padding(.bottom, 6)
+            Text("Connect \(integration.title)").font(.system(size: 17, weight: .semibold)).padding(.bottom, 6)
             BalancedText(pitch, font: .systemFont(ofSize: 13), maxWidth: 380)
                 .foregroundStyle(.secondary).padding(.bottom, 20)
             switch integration {
             case .linear:
-                SolidButton(title: waiting ? "Waiting for Linear…" : "Connect Linear", enabled: !waiting) { connectLinear() }
+                DialogButton(title: waiting ? "Waiting for Linear…" : "Connect", kind: .primary, enabled: !waiting, returnKey: false) {
+                    connectLinear()
+                }
             case .slack:
-                SolidButton(title: "Connect Slack…", action: connectSlack)
+                DialogButton(title: "Connect…", kind: .primary, returnKey: false, action: connectSlack)
             case .github:
                 HStack(spacing: 8) {
                     Text("gh auth login").font(.system(size: 12.5).monospaced())
@@ -264,9 +304,9 @@ struct ConnectCard: View {
                 .background(Theme.code, in: RoundedRectangle(cornerRadius: 9))
                 .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(Theme.stroke))
                 .padding(.bottom, 14)
-                SolidButton(title: waiting ? "Checking…" : "Check again", enabled: !waiting) { check() }
+                DialogButton(title: waiting ? "Checking…" : "Check again", kind: .primary, enabled: !waiting, returnKey: false) { check() }
                 Text("Run it in a terminal to sign the GitHub CLI in. No GitHub CLI? brew install gh.")
-                    .font(.system(size: 11)).foregroundStyle(.tertiary).padding(.top, 12)
+                    .font(.system(size: 12)).foregroundStyle(.secondary).padding(.top, 12)
             }
         }
         .padding(.horizontal, 32).padding(.vertical, 40)

@@ -1354,7 +1354,8 @@ public final class ZerodLink: @unchecked Sendable {
     }
     public func setPlacesCommand(_ command: String) async throws { _ = try await call("configure", ["places": command]) }
 
-    /// Settings › Git: the identity agents' Git commits and signs as, and the public half of their signing key.
+    /// Settings › Agents › Git: the identity agents' Git commits and signs as, and the public half of their signing
+    /// key.
     public func agentGit() async throws -> (AgentGit, String?) {
         let settings = try await call("settings") as? [String: Any] ?? [:]
         var git = AgentGit()

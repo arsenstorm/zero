@@ -26,7 +26,7 @@ struct QuestionCard: View {
 
     var body: some View {
         let asks = asks
-        // The table's panel: a grey shell and strip around the card's own surface, one tone, as the other cards are.
+        // The panel: its strip over the cards, on one surface, as the other cards are.
         ArticlePanel {
             HStack(spacing: 6) {
                 NucleoIcon("circle-question", fill: "glyph", size: 13)
@@ -150,6 +150,16 @@ private struct PlainQuestionCard: View {
         return own.isEmpty ? options : options + [own]
     }
 
+    /// A question's inline Markdown, its links underlined.
+    private static func linked(_ markdown: String) -> AttributedString {
+        var text =
+            (try? AttributedString(markdown: markdown, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)))
+            ?? AttributedString(markdown)
+        let links = text.runs.filter { $0.link != nil }.map(\.range)
+        for range in links { text[range].underlineStyle = .single }
+        return text
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             ForEach(question.fields) { field in
@@ -157,11 +167,9 @@ private struct PlainQuestionCard: View {
                     if question.fields.count > 1, let header = field.header {
                         Text(header).font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
                     }
-                    Text(
-                        (try? AttributedString(markdown: field.question, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)))
-                            ?? AttributedString(field.question)
-                    )
-                    .font(.system(size: 13, weight: .medium)).lineSpacing(5).textSelection(.enabled).tint(Theme.link)
+                    // Its links as Markdown's everywhere (RichText): the words' own colour, medium, underlined.
+                    Text(Self.linked(field.question))
+                        .font(.system(size: 13, weight: .medium)).lineSpacing(5).textSelection(.enabled).tint(.primary)
                     if !field.options.isEmpty {
                         WrappingStack(spacing: 6) {
                             ForEach(field.options, id: \.label) { option in
@@ -305,6 +313,8 @@ extension EnvironmentValues {
     @Entry var askDockMax: CGFloat? = nil
     /// Told when a text box in a docked card gains or loses focus.
     @Entry var dockFocus: ConversationView.Foot? = nil
+    /// Docked: the conversation's last agent message, just above the card. An ask about it doesn't say so again.
+    @Entry var askLastSaid: String? = nil
     /// A docked card held at a height (a step between cards easing it), not its own; nil, its own.
     @Entry var askDockHeight: CGFloat? = nil
     /// Told a docked card's own height as it's laid out, while a step eases to it.
@@ -481,4 +491,83 @@ private struct HeldHeight: ViewModifier, Animatable {
         set { height = newValue }
     }
     func body(content: Content) -> some View { content.environment(\.askDockHeight, on ? height : nil) }
+}
+
+/// A panel: its strip on top (a table's headings, an ask's kind) over a hairline, then its body, on one surface, so
+/// nothing in it is a card in a card (the rows inside, an ask's options, are its only fills).
+struct ArticlePanel<Strip: View, Content: View>: View {
+    @ViewBuilder let strip: () -> Strip
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        let shape =
+            docked
+            ? AnyShape(UnevenRoundedRectangle(topLeadingRadius: 18, topTrailingRadius: 18, style: .continuous))
+            : AnyShape(RoundedRectangle(cornerRadius: 12))
+        VStack(alignment: .leading, spacing: 0) {
+            strip()
+            Hairline()
+            Group {
+                // Docked above the composer: sized by DockFit, its body filling it, and scrolling only once it's at
+                // its most (a scroll view measured unbounded is its content's height). Nothing folds. Not
+                // ViewThatFits: measured inside DockFit it tripped a SwiftUI precondition (crashes 2026-11-11).
+                if docked, dockMax != nil {
+                    scrolling
+                } else {
+                    content()
+                }
+            }
+            // Docked, its surface runs on under what's in front of it (the composer, or the queue's tab).
+            .padding(.bottom, docked ? AskDock.tuck : 0)
+        }
+        .modifier(DockFit(most: docked ? dockMax : nil, held: dockHeight, own: dockOwn))
+        .background(doneCard ? Theme.doneSurface : Theme.composer, in: shape)
+        .overlay(shape.stroke(Theme.stroke).padding(0.5))
+        // Bled out by a cell's 16, so its text lines up with the page's. Docked above the composer, as wide as the
+        // composer instead.
+        .padding(.horizontal, docked ? 0 : -16)
+    }
+
+    @Environment(\.askDocked) private var docked
+    @Environment(\.doneCard) private var doneCard
+    @Environment(\.askDockHeight) private var dockHeight
+    @Environment(\.dockOwn) private var dockOwn
+    @Environment(\.askDockMax) private var dockMax
+
+    private var scrolling: some View {
+        ScrollView { content().frame(maxWidth: .infinity, alignment: .leading) }
+            .scrollBounceBehavior(.basedOnSize)
+            .thinScrollbar()
+            .frame(maxHeight: .infinity, alignment: .top)
+    }
+}
+
+/// A docked card's height: its own, so it grows as its box is typed in (held at the tallest card's, the box scrolled
+/// inside a card with room to grow), and at most its share of the page (uncapped, a long one took more than the
+/// window). Held at another while a step between cards eases it (AskDock), told its own as it goes.
+private struct DockFit: ViewModifier {
+    let most: CGFloat?
+    let held: CGFloat?
+    let own: ((CGFloat) -> Void)?
+    func body(content: Content) -> some View {
+        if let most { Fit(most: most, held: held, report: own) { content } } else { content }
+    }
+
+    private struct Fit: Layout {
+        let most: CGFloat
+        let held: CGFloat?
+        let report: ((CGFloat) -> Void)?
+        func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+            guard let view = subviews.first else { return .zero }
+            // Its own height: what it takes unconstrained (its body's content, not the scroll view after it).
+            let own = view.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil)).height
+            // Told after the layout: state changed in it is dropped.
+            if let report { DispatchQueue.main.async { report(own) } }
+            let height = min(held ?? own, most)
+            return CGSize(width: view.sizeThatFits(ProposedViewSize(width: proposal.width, height: height)).width, height: height)
+        }
+        func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+            subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
+        }
+    }
 }

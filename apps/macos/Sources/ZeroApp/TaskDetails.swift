@@ -76,8 +76,10 @@ struct TaskDetails: View {
                     }
                 }
                 if let words = row.trouble ?? row.needs ?? row.now, !words.isEmpty {
-                    Text(Self.inline(words)).foregroundStyle(.secondary).tint(Theme.link).fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: Self.measure, alignment: .leading)
+                    Text(Self.inline(words).proseLinks(size: 12.5)).foregroundStyle(.secondary).tint(Theme.link).fixedSize(
+                        horizontal: false, vertical: true
+                    )
+                    .frame(maxWidth: Self.measure, alignment: .leading)
                 }
                 if let next = nextTurn(row.next) { Text(next).foregroundStyle(.tertiary) }
                 ForEach(asks) { ask in
@@ -152,14 +154,9 @@ struct TaskDetails: View {
                         navigation.worker = member.session
                     } label: {
                         HStack(alignment: .top, spacing: 8) {
-                            Group {
-                                if member.state == .working {
-                                    TaskStateIcon(state: member.state)
-                                } else {
-                                    PixelIcon(Self.workerIcon(member.state), height: 12).foregroundStyle(.secondary)
-                                }
-                            }
-                            .frame(width: 14, height: 16).tip(TaskStateIcon.look(member.state).name)
+                            // The sidebar's icon for the same worker, so it reads the same in both.
+                            TaskStateIcon(state: member.state)
+                                .frame(width: 14, height: 16).tip(TaskStateIcon.look(member.state).name)
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(workspace.conversation(member.session).map(Workspace.label(of:)) ?? member.place).fontWeight(.medium)
                                     .lineLimit(1)
@@ -175,18 +172,6 @@ struct TaskDetails: View {
                     .opacity([.done, .idle, .offline].contains(member.state) ? 0.6 : 1)
                 }
             }
-        }
-    }
-
-    /// A worker's state as AgentIcons words its reports.
-    private static func workerIcon(_ state: BoardRow.State) -> String {
-        switch state {
-        case .needsYou: "px-circle-question"
-        case .trouble: "px-robot-angry"
-        case .blocked: "px-robot-ban"
-        case .done, .handed: "px-robot-heart"
-        case .waiting: "px-robot-sleeping"
-        default: "px-robot"
         }
     }
 
@@ -218,7 +203,7 @@ struct TaskDetails: View {
             section("Links") {
                 VStack(alignment: .leading, spacing: 12) {
                     ForEach(own) { link in
-                        LinkRow(icon: link.icon) { linkWords(link.title, link.url) }
+                        LinkRow { linkWords(link.title, link.url) }
                     }
                     ForEach(live) { issueLinks($0) }
                     if !other.isEmpty || !groups.channels.isEmpty {
@@ -245,7 +230,7 @@ struct TaskDetails: View {
         let closed = group.changes.filter(\.closed)
         let count = closed.reduce(0) { $0 + $1.follows.count }
         return VStack(alignment: .leading, spacing: 4) {
-            LinkRow(icon: "ticket", pill: group.issue?.state.map { ($0, .secondary) }, unfollow: group.issue.map(unfollowing)) {
+            LinkRow(pill: group.issue?.state.map { ($0, .secondary) }, unfollow: group.issue.map(unfollowing)) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     let url = group.issue?.url ?? Self.ticketURL(group.ticket)
                     if let url {
@@ -255,7 +240,7 @@ struct TaskDetails: View {
                             Self.linked(group.ticket)
                         }.buttonStyle(.plain).fixedSize().tip(url.absoluteString)
                     } else {
-                        Text(group.ticket).fontWeight(.medium).fixedSize()
+                        Text(group.ticket).fixedSize()
                     }
                     if let issue = group.issue { name(issue.name ?? issue.title, error: issue) }
                 }
@@ -273,7 +258,7 @@ struct TaskDetails: View {
 
     /// A pull request, or the same change in several repositories: each one's repo#number, its name, its state.
     private func change(_ change: LinkGroups.Change) -> some View {
-        LinkRow(icon: "github:glyph", pill: change.state.map(Self.pill)) {
+        LinkRow(pill: change.state.map(Self.pill)) {
             Task { for follow in change.follows { await workspace.unfollow(session: follow.session, topic: follow.topic) } }
         } words: {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -294,9 +279,8 @@ struct TaskDetails: View {
 
     /// A followed thing about no issue: a pull request or issue by its number and name, a thread by its line.
     private func followLine(_ follow: ZerodLink.Followed) -> some View {
-        let icon = ["github": "github:glyph", "linear": "ticket", "slack": "slack:glyph"][follow.source] ?? "link"
         let url = follow.url?.absoluteString ?? ""
-        return LinkRow(icon: icon, pill: follow.state.map(Self.pill), unfollow: unfollowing(follow)) {
+        return LinkRow(pill: follow.state.map(Self.pill), unfollow: unfollowing(follow)) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 if let thing = follow.name {
                     let ref = follow.source == "github" ? Self.shown(url) : String(follow.topic.split(separator: "/").last ?? "")
@@ -319,7 +303,7 @@ struct TaskDetails: View {
 
     /// Its channels in a line, each its own link (an × to unfollow under the pointer).
     private func channels(_ follows: [ZerodLink.Followed]) -> some View {
-        LinkRow(icon: "slack:glyph") {
+        LinkRow {
             WrappingStack(spacing: 8) {
                 ForEach(follows) { follow in
                     ChannelChip(name: follow.title, url: follow.url?.absoluteString ?? "", open: open, unfollow: unfollowing(follow))
@@ -441,7 +425,7 @@ struct TaskDetails: View {
         }
     }
 
-    /// What its processes use now, the split on hover; a dash while nothing runs (parked), keeping the row's place.
+    /// What its processes use now, the split on hover; a quiet line while nothing runs (parked), keeping the row's place.
     @ViewBuilder private var uses: some View {
         if let uses = workspace.uses[conversation.id] {
             let parts = [
@@ -450,7 +434,7 @@ struct TaskDetails: View {
             Text("\(Self.bytes(uses.memory)) · \(Int(uses.cpu.rounded()))% CPU").monospacedDigit().lineLimit(1)
                 .tip(parts.joined(separator: " · "))
         } else {
-            Text("–").foregroundStyle(.secondary).tip("Nothing running: its agent is parked until there's work")
+            Text("Nothing running").foregroundStyle(.tertiary).tip("Its agent is parked until there's work")
         }
     }
 
@@ -490,12 +474,12 @@ struct TaskDetails: View {
                     }
                 }
                 // The task in the user's own terminal app, on its CLI's own resume; back once that CLI exits.
-                property("Continue") {
+                property("Terminal") {
                     let open = conversation.terminal != nil
                     Button {
                         Task { open ? await workspace.closeTerminal(conversation.id) : await workspace.openTerminal(conversation.id) }
                     } label: {
-                        Self.linked(open ? "Back to Zero" : "In \(TerminalApp.shared.name)")
+                        Self.linked(open ? "Back to Zero" : "Open in \(TerminalApp.shared.name)")
                     }
                     .buttonStyle(.plain).disabled(!open && conversation.thread == nil)
                     .tip(!open && conversation.thread == nil ? "Its CLI hasn't started a session to resume yet" : "")
@@ -512,7 +496,8 @@ struct TaskDetails: View {
     ) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text(title).font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary)
+                // A heading, not a label: primary and heavier than the rows' secondary labels.
+                Text(title).font(.system(size: 12, weight: .semibold))
                 Spacer()
                 if let trailing { Button(trailing, action: action).buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(.secondary) }
             }
@@ -654,9 +639,9 @@ struct TaskLinksList: Identifiable, Equatable {
     }
 }
 
-/// A line of the task's links: its kind's icon, its words, its state as a pill, and an × to unfollow under the pointer.
+/// A line of the task's links: its words (a ticket's "ACME-142" and a pull request's "#151" say which it is, so no
+/// icon), its state as a pill, and an × to unfollow under the pointer.
 private struct LinkRow<Words: View>: View {
-    let icon: String
     var pill: (String, Color)?
     var unfollow: (() -> Void)?
     @ViewBuilder let words: Words
@@ -664,8 +649,6 @@ private struct LinkRow<Words: View>: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            NucleoIcon(icon, size: 12).foregroundStyle(.tertiary).frame(width: 14)
-                .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4 }
             // 2.5 above and below: a line's 20 pt, and a wrapped one keeps the same gap to the next row.
             words.padding(.vertical, 2.5).frame(maxWidth: .infinity, alignment: .leading)
             // The × takes the pill's place under the pointer, so the pills end at the column's edge and nothing moves.

@@ -23,3 +23,17 @@ import Testing
     #expect(NoticeText.headline("The user rejected your command k3x9qa (`rm -rf x`): no") == "Command rejected")
     #expect(NoticeText.headline("1 new event on what you follow:") == nil)
 }
+
+/// Zero's word to a task moved under a lead is written for the agent (its id, "you report to it"); the user reads
+/// whose worker it became, the lead's name opening it.
+@Test func aMoveUnderALeadReadsAsWhoseWorkerItIs() {
+    let moved = NoticeText.moved(
+        "The user moved this task under Redesign the docs site (v2) (01a22487bcfa000e): you're its worker now, and you report to it. You're a worker: …"
+    )
+    #expect(moved?.name == "Redesign the docs site (v2)")
+    #expect(moved?.id == "01a22487bcfa000e")
+    let took = NoticeText.moved("Docs lead (01a2): you're its worker now, and you report to it.")
+    #expect(took == nil)
+    #expect(NoticeText.moved("Docs lead (01a2) took this task on: you're its worker now, and you report to it.")?.id == "01a2")
+    #expect(NoticeText.moved("Ask declined") == nil)
+}

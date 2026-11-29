@@ -39,18 +39,21 @@ private final class TitleBarHost: NSView {
         self.workspace = workspace
         self.navigation = navigation
         host = NSHostingView(rootView: TitleBar(workspace: workspace, navigation: navigation, inset: 0))
+        // The toolbar takes the item's fitting size as its least width. The SwiftUI's own sizes kept out of it: with
+        // them, a long or unbroken title's whole width was that least, so the item went into the overflow menu (a
+        // native »), and stayed there. The title truncates in whatever the row gives it instead.
+        host.sizingOptions = []
         super.init(frame: NSRect(x: 0, y: 0, width: 600, height: 28))
         host.translatesAutoresizingMaskIntoConstraints = false
         addSubview(host)
         NSLayoutConstraint.activate([
             host.leadingAnchor.constraint(equalTo: leadingAnchor), host.trailingAnchor.constraint(equalTo: trailingAnchor),
             host.topAnchor.constraint(equalTo: topAnchor), host.bottomAnchor.constraint(equalTo: bottomAnchor),
-            heightAnchor.constraint(equalToConstant: 28), widthAnchor.constraint(greaterThanOrEqualToConstant: 200),
+            heightAnchor.constraint(equalToConstant: 28),
+            // Between these, the toolbar stretches it over the rest of the row. Not a wide constraint at a low
+            // priority: the fitting size gives way to it, so the least width became 10,000 and nothing fit.
+            widthAnchor.constraint(greaterThanOrEqualToConstant: 200), widthAnchor.constraint(lessThanOrEqualToConstant: 10_000),
         ])
-        // As wide as the row lets it be.
-        let wide = widthAnchor.constraint(equalToConstant: 10_000)
-        wide.priority = .defaultLow
-        wide.isActive = true
         setContentHuggingPriority(.init(1), for: .horizontal)
     }
 

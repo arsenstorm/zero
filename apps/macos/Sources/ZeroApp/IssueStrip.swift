@@ -378,15 +378,8 @@ struct Count: View {
     let count: Int
     var body: some View {
         let look = TaskStateIcon.look(state)
-        let grey = look.color == .secondary
-        HStack(spacing: 4) {
-            NucleoIcon(look.symbol, fill: "glyph", size: 12).foregroundStyle(look.color)
-            Text("\(count)").font(.system(size: 11.5, weight: .medium)).monospacedDigit()
-                .foregroundStyle(grey ? AnyShapeStyle(.secondary) : AnyShapeStyle(look.color))
-        }
-        .padding(.leading, 6).padding(.trailing, 7).padding(.vertical, 3)
-        .background((grey ? Color.secondary : look.color).opacity(0.12), in: Capsule())
-        .tip(look.name)
+        StatePill(text: "\(count)", color: look.color) { NucleoIcon(look.symbol, fill: "glyph", size: 12).foregroundStyle(look.color) }
+            .monospacedDigit().fixedSize().tip(look.name)
     }
 }
 

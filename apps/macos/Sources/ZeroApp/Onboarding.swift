@@ -84,7 +84,7 @@ struct OnboardingView: View {
                         .font(.system(size: 12, design: .monospaced)).padding(12)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .background(Theme.code).clipShape(RoundedRectangle(cornerRadius: 10))
-                    SolidButton(title: "Send test ask", action: tryIt).padding(.top, 6)
+                    DialogButton(title: "Send test ask", kind: .primary, returnKey: false, action: tryIt).padding(.top, 6)
                 }
             }
         }
@@ -119,7 +119,9 @@ struct OnboardingView: View {
                 }
                 .buttonStyle(PressableStyle()).padding(.trailing, 2)
             }
-            SolidButton(title: step == .tryIt ? "Done" : "Continue") { step == .tryIt ? finish() : go(1) }
+            DialogButton(title: step == .tryIt ? "Done" : "Continue", kind: .primary, returnKey: false) {
+                step == .tryIt ? finish() : go(1)
+            }
         }
     }
 
@@ -179,38 +181,6 @@ struct OnboardingRow<Trailing: View>: View {
     }
 }
 
-/// A small solid button for a row: black in light mode, white in dark; faded and inert when disabled.
-struct RowButton: View {
-    let title: String
-    var enabled = true
-    var action: () -> Void = {}
-    var body: some View {
-        Button(action: action) {
-            Text(title).font(.system(size: 12, weight: .semibold)).fixedSize().foregroundStyle(Theme.onKnob)
-                .padding(.horizontal, 12).frame(height: 26)
-                .background(Theme.knob, in: Capsule())
-                .opacity(enabled ? 1 : 0.4)
-        }
-        .buttonStyle(PressableStyle()).disabled(!enabled)
-    }
-}
-
-/// Black in light mode, white in dark: the one primary action on a page.
-struct SolidButton: View {
-    let title: String
-    var enabled = true
-    let action: () -> Void
-    var body: some View {
-        Button(action: action) {
-            Text(title).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.onKnob)
-                .padding(.horizontal, 16).frame(height: 32)
-                .background(Theme.knob, in: Capsule())
-                .opacity(enabled ? 1 : 0.4)
-        }
-        .buttonStyle(PressableStyle()).disabled(!enabled)
-    }
-}
-
 struct PressableStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.scaleEffect(configuration.isPressed && !Motion.reduced ? 0.96 : 1).animation(
@@ -228,7 +198,7 @@ private struct StatusControl: View {
             NucleoLabel("Allowed", icon: "circle-check", fill: "glyph")
                 .font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.done)
         } else {
-            RowButton(title: label, action: action)
+            DialogButton(title: label, size: .compact, action: action)
         }
     }
 }
@@ -273,7 +243,7 @@ private struct AgentsStep: View {
                 case (true, true):
                     NucleoLabel("Plugin added", icon: "circle-check", fill: "glyph").font(.system(size: 12, weight: .medium))
                         .foregroundStyle(Theme.done)
-                case (true, false): RowButton(title: "Add plugin") { check.addPlugin() }
+                case (true, false): DialogButton(title: "Add plugin", size: .compact) { check.addPlugin() }
                 default: Spinner().frame(width: 12, height: 12)
                 }
             }

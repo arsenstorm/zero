@@ -2,8 +2,7 @@ import AppKit
 import SwiftUI
 import ZeroCore
 
-// The board: every task at once, most urgent first, as a panel from arsenstorm.com: a grey shell carrying the
-// headings, a lighter body, hairlines between rows.
+// The board: every task at once, most urgent first, as a list on a card (ListCard), hairlines between rows.
 
 struct BoardView: View {
     let workspace: Workspace
@@ -13,84 +12,72 @@ struct BoardView: View {
     var body: some View {
         // The workspace shown, as the sidebar: another workspace's tasks are there.
         let rows = workspace.board.filter { $0.workspace == workspace.current }
-        // A column of one place says nothing.
-        let places = Set(rows.map(\.place)).count > 1
+        // One place says nothing: a task's folder shows under its title only when there are several.
+        let places = Set(rows.map(\.place).filter { !$0.isEmpty }).count > 1
         let (running, offline) = (rows.filter(\.online), rows.filter { !$0.online })
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                heading("Running", "Agents at work now, most urgent first.")
-                table(running, places: places, empty: "Nothing is running. Start a task, or message one below to resume it.")
-                if !offline.isEmpty {
-                    heading("Offline", "Not running now. Each shows the state it was last in; a message resumes it.").padding(.top, 14)
-                    table(offline, places: places).opacity(0.85)
+            if !rows.isEmpty {
+                VStack(alignment: .leading, spacing: 32) {
+                    SettingsSection(title: "Running") {
+                        table(running, places: places, empty: "Nothing is running")
+                    }
+                    if !offline.isEmpty { SettingsSection(title: "Offline") { table(offline, places: places) } }
                 }
+                .centredColumn(1040)
+                .padding(.vertical, 36)
             }
-            .centredColumn(1040)
-            .padding(.vertical, 36)
         }
         .thinScrollbar(remember: "board")
         .overlay {
+            // No tasks at all: the page's one empty state, not the Running table's too.
             if rows.isEmpty {
                 EmptyState(
-                    title: "No tasks", detail: "Start one with New task (⌘N). Each shows here as a row, its workers folded in.",
-                    icon: "list-checkbox"
-                )
+                    title: "No tasks", detail: "Each task shows here as a row, its workers folded in.", icon: "list-checkbox",
+                    action: ("New task", { navigation.place = .home }))
             }
-        }
-    }
-
-    private func heading(_ title: String, _ detail: String) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(title).font(.system(size: 15, weight: .semibold))
-            Text(detail).font(.system(size: 12)).foregroundStyle(.secondary)
         }
     }
 
     private func table(_ rows: [BoardRow], places: Bool, empty: String? = nil) -> some View {
-        ArticlePanel {
-            // The headings in the shell's strip, over the columns they name.
-            line(
-                head: true, places: places, task: Text("Task"), place: Text("Where"), state: Text("State"), now: Text("Now"),
-                actions: Text("")
-            )
-            .padding(.vertical, -3)
+        ListCard {
+            line(head: true, task: Text("Task"), state: Text("State"), now: Text("Now"), actions: Text(""))
         } content: {
             VStack(spacing: 0) {
                 // No rows: the table stays, its body saying why.
                 if rows.isEmpty, let empty {
-                    Text(empty).font(.system(size: 13)).foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(.vertical, 22)
+                    Text(empty).font(.system(size: 13)).foregroundStyle(.tertiary)
+                        .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading).padding(.horizontal, 18)
                 }
                 ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
-                    if index > 0 { Rectangle().fill(Theme.stroke).frame(height: 1) }
+                    if index > 0 { Hairline() }
                     Button {
                         open(row.session)
                     } label: {
                         line(
-                            head: false, places: places,
-                            task: VStack(alignment: .leading, spacing: 2) {
-                                // Three lines at most; the whole of it on hover.
-                                Text(row.task).foregroundStyle(.primary).lineLimit(3).tip(row.task)
-                                if row.workers > 0 {
-                                    Text(row.workers == 1 ? "1 worker" : "\(row.workers) workers").font(.system(size: 12)).foregroundStyle(
-                                        .secondary)
+                            head: false,
+                            // One line each, the whole of it on hover: a title's first line, as the sidebar shows it. Its
+                            // folder under it on every row when there are several, so the rows keep one height.
+                            task: VStack(alignment: .leading, spacing: 1) {
+                                HStack(spacing: 6) {
+                                    Text(Self.firstLine(row.task)).font(.system(size: 13, weight: .medium)).lineLimit(1).tip(row.task)
+                                    if row.workers > 0 {
+                                        Text(row.workers == 1 ? "1 worker" : "\(row.workers) workers").foregroundStyle(.secondary)
+                                            .fixedSize()
+                                    }
+                                }
+                                // A row with no place keeps the line's room.
+                                if places {
+                                    Text(row.place.isEmpty ? " " : row.place).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(
+                                        1)
                                 }
                             },
-                            place: Text(row.place).foregroundStyle(.secondary),
-                            state: VStack(alignment: .leading, spacing: 3) {
-                                StateLabel(state: row.state)
-                                if let needs = needs(row) {
-                                    Text(needs).font(.system(size: 11.5)).foregroundStyle(.secondary).lineLimit(3).tip(needs)
-                                }
-                            },
-                            now: Text(
-                                (try? AttributedString(
-                                    markdown: row.now ?? "", options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)))
-                                    ?? AttributedString(row.now ?? "")
-                            )
-                            .lineLimit(3).tip(row.now ?? ""),
+                            // What it waits on the user for, in the pill's tip: a line under it changed the row's height.
+                            state: StateLabel(state: Self.shown(row.state, online: row.online)).tip(needs(row) ?? ""),
+                            now: Text(Self.now(row.now ?? ""))
+                                .foregroundStyle(.secondary).lineLimit(1).tip(row.now ?? ""),
                             actions: Text(""))
                     }
-                    .buttonStyle(Hovering(radius: 0, hover: Theme.rowHover))
+                    .buttonStyle(Hovering(radius: 0, hover: Theme.row))
                     // Over the row's last column, not in its label: a menu inside a button gives its clicks to the button.
                     .overlay(alignment: .trailing) {
                         RowActions(workspace: workspace, navigation: navigation, id: row.session).padding(.trailing, 12)
@@ -100,24 +87,47 @@ struct BoardView: View {
         }
     }
 
-    /// One row of the table, the header included: two fixed columns, the rest sharing what's left.
-    private func line(head: Bool, places: Bool, task: some View, place: some View, state: some View, now: some View, actions: some View)
-        -> some View
-    {
-        HStack(alignment: .firstTextBaseline, spacing: 16) {
-            task.frame(maxWidth: .infinity, alignment: .leading)
-            if places { place.frame(width: 140, alignment: .leading) }
-            state.frame(width: 170, alignment: .leading)
+    /// One row of the table, the header included: the state's column fixed, the task and what it does now sharing what's
+    /// left, the task never under 180.
+    private func line(head: Bool, task: some View, state: some View, now: some View, actions: some View) -> some View {
+        HStack(alignment: .center, spacing: 16) {
+            task.frame(minWidth: 180, maxWidth: .infinity, alignment: .leading)
+            state.frame(width: 150, alignment: .leading)
             now.frame(maxWidth: .infinity, alignment: .leading)
             actions.frame(width: 28)
         }
         .font(head ? .system(size: 12, weight: .medium) : .system(size: 13))
         .tracking(head ? -0.2 : 0)
-        .foregroundStyle(head ? AnyShapeStyle(.primary) : AnyShapeStyle(.primary.opacity(0.85)))
-        .multilineTextAlignment(.leading)
-        .padding(.horizontal, 16).padding(.vertical, 10)
+        .foregroundStyle(head ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
+        // One row height in both of a page's tables (the Inbox's too): its state pill's.
+        .frame(minHeight: head ? 0 : 20).padding(.horizontal, 18).padding(.vertical, head ? 7 : 10)
         .contentShape(Rectangle())
     }
+
+    /// The state a row shows: one not running isn't at work or waiting now, so it says Offline; what stays true while
+    /// it's away (Needs you, Blocked, Over to you, Replied, Done) shows as it is.
+    static func shown(_ state: BoardRow.State, online: Bool) -> BoardRow.State {
+        guard !online else { return state }
+        switch state {
+        case .working, .waiting, .inTerminal: return .offline
+        default: return state
+        }
+    }
+
+    /// What a task does now, its Markdown read. Its links as prose's (the text's colour, underlined) and not followed:
+    /// the row is the button, and opens the task.
+    private static func now(_ markdown: String) -> AttributedString {
+        var text =
+            (try? AttributedString(markdown: markdown, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)))
+            ?? AttributedString(markdown)
+        for run in text.runs where run.link != nil {
+            text[run.range].link = nil
+            text[run.range].underlineStyle = .single
+        }
+        return text
+    }
+
+    private static func firstLine(_ text: String) -> String { String(text.split(whereSeparator: \.isNewline).first ?? "") }
 
     /// What a blocked task waits on the user for: an open ask first, then what the agent handed over.
     private func needs(_ row: BoardRow) -> String? {
@@ -153,62 +163,6 @@ private struct RowActions: View {
             anchor = $0
         }
         .tip("More")
-    }
-}
-
-/// A panel as arsenstorm.com draws one, in the app's own greys: the rail's grey as a shell 2 pt thick with a strip on
-/// top (here, the table's headings), around a body in the sidebar's grey.
-struct ArticlePanel<Strip: View, Content: View>: View {
-    @ViewBuilder let strip: () -> Strip
-    @ViewBuilder let content: () -> Content
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            strip()
-            Group {
-                // Docked above the composer: sized by DockFit, its body filling it, and scrolling only once it's at
-                // its most (a scroll view measured unbounded is its content's height). Nothing folds. Not
-                // ViewThatFits: measured inside DockFit it tripped a SwiftUI precondition (crashes 2026-11-11).
-                if docked, dockMax != nil {
-                    scrolling
-                } else {
-                    content()
-                }
-            }
-            // Docked, its surface runs on under what's in front of it (the composer, or the queue's tab).
-            .padding(.bottom, docked ? AskDock.tuck : 0)
-            .background(doneCard ? Theme.doneSurface : Theme.composer)
-            .clipShape(
-                docked
-                    ? AnyShape(UnevenRoundedRectangle(topLeadingRadius: 16, topTrailingRadius: 16, style: .continuous))
-                    : AnyShape(RoundedRectangle(cornerRadius: 10)))
-        }
-        .padding(docked ? EdgeInsets(top: 0, leading: 2, bottom: 0, trailing: 2) : EdgeInsets(top: 2, leading: 2, bottom: 2, trailing: 2))
-        .modifier(DockFit(most: docked ? dockMax : nil, held: dockHeight, own: dockOwn))
-        // Docked, a tab behind the composer as the queue's is (its grey, its top corners, concentric with the surface's
-        // 16 at 2 in); otherwise a panel in the page.
-        .background(
-            doneCard ? Theme.doneShell : docked ? Theme.fieldTab : Theme.rail,
-            in: docked
-                ? AnyShape(UnevenRoundedRectangle(topLeadingRadius: 18, topTrailingRadius: 18, style: .continuous))
-                : AnyShape(RoundedRectangle(cornerRadius: 12))
-        )
-        // Bled out by its inner padding (the shell's 2 pt and a cell's 16), so its text lines up with the page's, as
-        // the site's panels do with its prose. Docked above the composer, as wide as the composer instead.
-        .padding(.horizontal, docked ? 0 : -18)
-    }
-
-    @Environment(\.askDocked) private var docked
-    @Environment(\.doneCard) private var doneCard
-    @Environment(\.askDockHeight) private var dockHeight
-    @Environment(\.dockOwn) private var dockOwn
-    @Environment(\.askDockMax) private var dockMax
-
-    private var scrolling: some View {
-        ScrollView { content().frame(maxWidth: .infinity, alignment: .leading) }
-            .scrollBounceBehavior(.basedOnSize)
-            .thinScrollbar()
-            .frame(maxHeight: .infinity, alignment: .top)
     }
 }
 
@@ -292,36 +246,6 @@ struct Marquee: View {
             } completion: {
                 if offset == 0 { scrolling = false }
             }
-        }
-    }
-}
-
-/// A docked card's height: its own, so it grows as its box is typed in (held at the tallest card's, the box scrolled
-/// inside a card with room to grow), and at most its share of the page (uncapped, a long one took more than the
-/// window). Held at another while a step between cards eases it (AskDock), told its own as it goes.
-private struct DockFit: ViewModifier {
-    let most: CGFloat?
-    let held: CGFloat?
-    let own: ((CGFloat) -> Void)?
-    func body(content: Content) -> some View {
-        if let most { Fit(most: most, held: held, report: own) { content } } else { content }
-    }
-
-    private struct Fit: Layout {
-        let most: CGFloat
-        let held: CGFloat?
-        let report: ((CGFloat) -> Void)?
-        func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-            guard let view = subviews.first else { return .zero }
-            // Its own height: what it takes unconstrained (its body's content, not the scroll view after it).
-            let own = view.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil)).height
-            // Told after the layout: state changed in it is dropped.
-            if let report { DispatchQueue.main.async { report(own) } }
-            let height = min(held ?? own, most)
-            return CGSize(width: view.sizeThatFits(ProposedViewSize(width: proposal.width, height: height)).width, height: height)
-        }
-        func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-            subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
         }
     }
 }

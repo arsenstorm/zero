@@ -12,7 +12,7 @@ Your phone reaches your Mac through a relay: a server on the internet that passe
 
 To run your own relay, deploy `apps/relay` from Zero's source code. Its README shows how. Then, on your Mac:
 
-1. Go to **Settings › Phone › Relay**.
+1. Go to **Settings › Devices › Relay**.
 2. Click the chip on the **Relay server** row and choose **Your own relay…**.
 3. Type the relay's `wss://` address and click **Use it**.
 
@@ -35,13 +35,13 @@ Open Settings with <kbd>⌘</kbd> <kbd>,</kbd> or the gear at the foot of the wi
 You pair once. After that, the phone finds your Mac by itself.
 
 1. On your iPhone, open Zero. It shows the **Pair with your Mac** screen.
-2. On your Mac, go to **Settings › Phone** and click **Pair phone**, beside the **Phones** heading.
+2. On your Mac, go to **Settings › Devices** and click **Add device**, beside the **Paired** heading.
 3. Click **Next**. The Mac shows a QR code.
 4. On the phone, tap **Scan the code** and point the camera at the QR code.
 
 The code lasts five minutes, and the Mac counts down the time left. When it expires, click **New code**. **Copy link** copies the same code as a link, for a phone that can't scan it. Copy the link to your phone and tap **Paste a pairing link**. A wrong link shows **That isn't a Zero pairing link.**
 
-When the phone has paired, the Mac says so with the phone's name. Click **Done**. The phone then shows in **Settings › Phone › Phones**, with the date you paired it.
+When the phone has paired, the Mac says so with the phone's name. Click **Done**. The phone then shows in **Settings › Devices › Paired**, with the date you paired it.
 
 ## How your messages stay private
 
@@ -244,4 +244,4 @@ On the phone, open the menu, choose **Settings**, tap **Unpair this phone**, the
 
 After that, the phone can't reach your Mac until you pair it again. Unpairing on the phone leaves it in the Mac's list.
 
-To cut a phone off from the Mac's side, for example after you lose it, go to **Settings › Phone › Phones** on the Mac and click **Remove** next to the phone.
+To cut a phone off from the Mac's side, for example after you lose it, go to **Settings › Devices › Paired** on the Mac, click **Remove…** next to the phone, then **Remove**.

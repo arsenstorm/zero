@@ -23,6 +23,18 @@ public enum NewTaskChoice {
         defaults.set(all, forKey: key)
     }
 
+    /// What New task opens on: the choice kept, and with no model picked (Claude's "opus" counts as picked), `first`,
+    /// the first the CLI lists now, kept from here on. Codex reorders its list by itself, and the next task would
+    /// otherwise move to another model unseen. OpenCode's default is its own config's, so it's never pinned.
+    public static func pinned(for provider: Provider, first: String?, in defaults: UserDefaults = .standard) -> (
+        model: String, effort: String, advisor: String
+    ) {
+        let choice = kept(for: provider, in: defaults)
+        guard choice.model.isEmpty, provider != .opencode, let first, !first.isEmpty else { return choice }
+        keep(provider, model: first, effort: choice.effort, advisor: choice.advisor, in: defaults)
+        return (first, choice.effort, choice.advisor)
+    }
+
     private static let permissionsKey = "newTaskPermissions"
 
     /// The permissions last picked for the CLI: Auto at first, or when what was kept isn't one Zero has any more.

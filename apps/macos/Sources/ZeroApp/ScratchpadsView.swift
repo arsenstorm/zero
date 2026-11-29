@@ -48,27 +48,47 @@ struct ScratchpadsPage: View {
     }
 
     private var shown: String? { if case .pad(let id) = navigation.place { id } else { nil } }
+    /// The open pad and its folder, once the list has it.
+    private var shownPlace: PadPlace? {
+        shown.flatMap { id in workspace.padsHere.first { $0.id == id }.map { PadPlace(id: id, folder: $0.folder) } }
+    }
+    private struct PadPlace: Equatable { let id: String, folder: String }
 
     var body: some View {
         HStack(spacing: 0) {
             SidebarColumn(title: "Scratchpads", back: { navigation.place = navigation.homePlace }) {
                 searchBar.padding(.bottom, 6)
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 1) { rows }.padding(.bottom, 8)
+                ScrollViewReader { reader in
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 1) { rows }.padding(.bottom, 8)
+                    }
+                    .thinScrollbar(outset: 10, remember: "sidebar.pads") // in the sidebar's padding: at its edge, clear of the rows
+                    .scrollIndicators(.never)
+                    // The open pad shows in the list: its folders opened, its row scrolled to.
+                    .onChange(of: shownPlace, initial: true) { _, place in
+                        guard let place else { return }
+                        var path = ""
+                        for part in place.folder.split(separator: "/") {
+                            path = path.isEmpty ? String(part) : path + "/" + part
+                            toggle(path, to: true)
+                        }
+                        DispatchQueue.main.async { reader.scrollTo(place.id) }
+                    }
                 }
-                .thinScrollbar(outset: 10, remember: "sidebar.pads") // in the sidebar's padding: at its edge, clear of the rows
-                .scrollIndicators(.never)
             }
             Rectangle().fill(Theme.stroke).frame(width: 1)
             Group {
                 if let shown {
                     PadEditor(workspace: workspace, navigation: navigation, id: shown).id(shown)
                 } else {
-                    EmptyState(
-                        title: "No scratchpad open",
-                        detail: "Notes you and your agents share. Copy a pad's link, or a section's, to hand it to an agent.",
-                        icon: "note-3", action: ("New scratchpad", { create(in: "") })
-                    )
+                    if workspace.padsHere.isEmpty {
+                        EmptyState(
+                            title: "No scratchpads yet",
+                            detail: "Notes you and your agents share. Copy a pad's link, or a section's, to hand it to an agent.",
+                            icon: "note-3", action: ("New scratchpad", { create(in: "") }))
+                    } else {
+                        EmptyState(title: "No scratchpad open", icon: "note-3")
+                    }
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity).background(Theme.card)
@@ -97,49 +117,22 @@ struct ScratchpadsPage: View {
         }
     }
 
-    /// Search, with New and New folder beside it; once something is typed the field takes the row and the two slide
-    /// off to the right.
-    @FocusState private var searchFocused: Bool
+    /// Search, with New and New folder beside it.
     private var searchBar: some View {
-        let searching = !search.isEmpty
-        return HStack(spacing: 4) {
-            HStack(spacing: 7) {
-                NucleoIcon("magnifier", size: 13).foregroundStyle(.secondary)
-                TextField("Search", text: $search).textFieldStyle(.plain).font(.system(size: 13)).focused($searchFocused)
-                if searching {
-                    Button {
-                        search = ""
-                    } label: {
-                        NucleoIcon("xmark", size: 11).foregroundStyle(.secondary)
-                    }
-                    .buttonStyle(.plain).tip("Clear")
-                }
+        ListSearch(text: $search) {
+            Button {
+                create(in: "")
+            } label: {
+                NucleoIcon("compose", size: 15).frame(width: 30, height: 30)
             }
-            .padding(.horizontal, 10).frame(height: 30)
-            .searchField()
-            // The whole bar is the field: a click on its padding focuses it too.
-            .contentShape(Rectangle()).onTapGesture { searchFocused = true }
-            if !searching {
-                Group {
-                    Button {
-                        create(in: "")
-                    } label: {
-                        NucleoIcon("compose", size: 15).frame(width: 30, height: 30)
-                    }
-                    .buttonStyle(Hovering()).tip("New scratchpad")
-                    Button {
-                        naming = .folder(in: "")
-                    } label: {
-                        NucleoIcon("folder-plus", size: 15).frame(width: 30, height: 30)
-                    }
-                    .buttonStyle(Hovering()).tip("New folder")
-                }
-                .foregroundStyle(.secondary)
-                .transition(Motion.transition(.move(edge: .trailing).combined(with: .opacity)))
+            .buttonStyle(Hovering()).tip("New scratchpad")
+            Button {
+                naming = .folder(in: "")
+            } label: {
+                NucleoIcon("folder-plus", size: 15).frame(width: 30, height: 30)
             }
+            .buttonStyle(Hovering()).tip("New folder")
         }
-        .animation(Motion.animation(.snappy(duration: 0.25)), value: searching)
-        .clipped()
     }
 
     // The tree: top-level pads, then each folder with its pads and folders when it's open. A search shows matches flat.
@@ -184,7 +177,7 @@ struct ScratchpadsPage: View {
                 Text(name(of: folder)).font(.system(size: 13)).lineLimit(1)
                 Spacer(minLength: 0)
                 Text("\(workspace.padsHere.filter { $0.folder == folder || $0.folder.hasPrefix(folder + "/") }.count)")
-                    .font(.system(size: 11.5)).foregroundStyle(.tertiary).monospacedDigit()
+                    .font(.system(size: 12)).foregroundStyle(.secondary).monospacedDigit()
             }
             .padding(.leading, 10 + CGFloat(depth) * 14).padding(.trailing, 10).frame(height: 30)
         }
@@ -204,7 +197,7 @@ struct ScratchpadsPage: View {
         Button {
             navigation.place = .pad(pad.id)
         } label: {
-            HStack(spacing: 9) {
+            HStack(spacing: 7) {
                 NucleoIcon("file-content", size: 15).foregroundStyle(.secondary)
                 Text(pad.title).font(.system(size: 13)).lineLimit(1)
                 if showFolder && !pad.folder.isEmpty { Text(pad.folder).font(.system(size: 11.5)).foregroundStyle(.tertiary).lineLimit(1) }
@@ -214,6 +207,7 @@ struct ScratchpadsPage: View {
             .frame(height: 30)
         }
         .buttonStyle(Hovering(selected: shown == pad.id))
+        .id(pad.id)
         .onHover { if $0 { workspace.prefetchPad(pad.id) } }
         .draggable(pad.link)
         .zeroContextMenu("pad-\(pad.id)") {
@@ -274,6 +268,56 @@ struct ScratchpadsPage: View {
 
     private func parent(of folder: String) -> String { folder.split(separator: "/").dropLast().joined(separator: "/") }
     private func name(of folder: String) -> String { folder.split(separator: "/").last.map(String.init) ?? folder }
+}
+
+/// A sidebar list's search (the pads', the loops'), with its buttons beside it; once something is typed the field takes
+/// the row and they slide off to the right.
+struct ListSearch<Buttons: View>: View {
+    @Binding var text: String
+    let buttons: Buttons
+    @FocusState private var focused: Bool
+
+    init(text: Binding<String>, @ViewBuilder buttons: () -> Buttons) {
+        _text = text
+        self.buttons = buttons()
+    }
+
+    var body: some View {
+        let searching = !text.isEmpty
+        return HStack(spacing: 4) {
+            HStack(spacing: 7) {
+                NucleoIcon("magnifier", size: 13).foregroundStyle(.secondary)
+                TextField("Search", text: $text).textFieldStyle(.plain).font(.system(size: 13)).focused($focused)
+                if !searching && !focused {
+                    Text("⌘F").font(.system(size: 11.5)).foregroundStyle(.tertiary)
+                } else if searching {
+                    Button {
+                        text = ""
+                    } label: {
+                        NucleoIcon("xmark", size: 11).foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain).tip("Clear")
+                }
+            }
+            .padding(.horizontal, 10).frame(height: 30)
+            .searchField()
+            // The whole bar is the field: a click on its padding focuses it too.
+            .contentShape(Rectangle()).onTapGesture { focused = true }
+            // ⌘F from anywhere on the page, as Settings' search.
+            .background { Button("") { focused = true }.keyboardShortcut("f", modifiers: .command).hidden() }
+            if !searching {
+                HStack(spacing: 4) { buttons }
+                    .foregroundStyle(.secondary)
+                    .transition(Motion.transition(.move(edge: .trailing).combined(with: .opacity)))
+            }
+        }
+        .animation(Motion.animation(.snappy(duration: 0.25)), value: searching)
+        .clipped()
+    }
+}
+
+extension ListSearch where Buttons == EmptyView {
+    init(text: Binding<String>) { self.init(text: text) { EmptyView() } }
 }
 
 /// A name asked for in Zero's dialog: a new folder's, a pad's new title, a task's.
@@ -346,8 +390,13 @@ private struct PadEditor: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if let pad {
-                header(pad)
-                if let conflict { banner(conflict) }
+                // The conversation's column: the page reads as a task's does, not as a sheet across the window. The
+                // pad's scroll view takes the pane, its column inside it, so its bar is at the pane's edge.
+                Group {
+                    header(pad)
+                    if let conflict { banner(conflict) }
+                }
+                .centredColumn(760)
                 PadDocument(
                     text: $text,
                     scrollToLine: Binding(
@@ -357,7 +406,7 @@ private struct PadEditor: View {
                         pad.sections.last { $0.line <= line }.map { section in
                             (PadLinks.section(pad.id, section.slug), "\(pad.title) › \(section.title)")
                         }
-                    }, padLink: (pad.link, pad.title)
+                    }, padLink: (pad.link, pad.title), title: pad.title
                 )
                 .onChange(of: text) { _, now in if now != saved { scheduleSave() } }
             } else if missing {
@@ -365,8 +414,6 @@ private struct PadEditor: View {
                     .top, 40)
             }
         }
-        // The conversation's column: the page reads as a task's does, not as a sheet across the window.
-        .centredColumn(760)
         .task {
             if pad == nil { await load() } else { await refresh() }
             scrollTo = navigation.padSection
@@ -407,44 +454,71 @@ private struct PadEditor: View {
     }
 
     private func header(_ pad: Pad) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: PageTitle.gap) {
             HStack(alignment: .center, spacing: 8) {
-                TextField("Untitled", text: $title)
-                    .textFieldStyle(.plain).font(.system(size: 26, weight: .semibold))
-                    .onSubmit(rename)
-                Spacer()
-                GhostButton(title: "Copy link", icon: "link") { PadLinks.copy(pad.link, title: pad.title) }
-                    .tip("Copy this pad's link")
-                // A Markdown link, and each section's, in Zero's menu under the chevron (its right edge on the chevron's).
-                let toggle = {
-                    let width = SelectorView.width(.menu)
-                    WorkspaceSelector.shared.toggle(
-                        "pad-links", kind: .menu,
-                        anchor: CGRect(x: linkAnchor.maxX - width, y: linkAnchor.minY, width: width, height: linkAnchor.height)
-                    ) { ZeroContextMenu.sections(links(pad)) }
-                }
-                Button(action: unlessClicked(toggle)) {
-                    NucleoIcon("chevron-down", size: 10).frame(width: 26, height: 26)
-                }
-                .buttonStyle(Hovering(selected: WorkspaceSelector.shared.open == "pad-links", radius: 13)).foregroundStyle(.secondary)
-                .opensOnPress(toggle)
-                .onGeometryChange(for: CGRect.self) {
-                    $0.frame(in: .global)
-                } action: {
-                    linkAnchor = $0
-                }
-                .tip("A Markdown link, or a section's")
+                titleField.layoutPriority(1)
+                Spacer(minLength: 0)
+                linkButtons(pad).fixedSize()
             }
-            Text(
-                [
-                    pad.folder.isEmpty ? "Scratchpads" : pad.folder,
-                    "Edited " + Date(timeIntervalSince1970: TimeInterval(pad.updated)).formatted(.relative(presentation: .named)),
-                ]
-                .joined(separator: " · ")
-            )
-            .font(.system(size: 12)).foregroundStyle(.secondary)
+            // One line: the folder gives way in its middle, the time always shows.
+            HStack(spacing: 0) {
+                Text(pad.folder.isEmpty ? "Scratchpads" : pad.folder).lineLimit(1).truncationMode(.middle)
+                WhenText(date: Date(timeIntervalSince1970: TimeInterval(pad.updated))) { " · Edited " + $0 }.lineLimit(1).fixedSize()
+            }
+            .font(PageTitle.subtitle).foregroundStyle(.secondary)
         }
         .padding(.top, 28).padding(.bottom, 12)
+    }
+
+    @State private var editingTitle = false
+    @FocusState private var titleFocused: Bool
+
+    /// The title cut short to fit; a click makes it a field to rename the pad in.
+    @ViewBuilder private var titleField: some View {
+        if editingTitle {
+            TextField("Untitled", text: $title)
+                .textFieldStyle(.plain).font(PageTitle.font)
+                .focused($titleFocused)
+                .onAppear { titleFocused = true }
+                .onSubmit { titleFocused = false }
+                .onChange(of: titleFocused) { _, now in
+                    if !now { editingTitle = false; rename() }
+                }
+        } else {
+            Text(title.isEmpty ? "Untitled" : title)
+                .font(PageTitle.font).foregroundStyle(title.isEmpty ? .tertiary : .primary)
+                .lineLimit(1).truncationMode(.tail)
+                .contentShape(Rectangle())
+                .onTapGesture { editingTitle = true }
+                .pointerStyle(.horizontalText)
+        }
+    }
+
+    /// Copy link and the chevron with the Markdown and section links: one control.
+    private func linkButtons(_ pad: Pad) -> some View {
+        HStack(spacing: 0) {
+            GhostButton(title: "Copy link", icon: "link") { PadLinks.copy(pad.link, title: pad.title) }
+                .tip("Copy this pad's link")
+            // A Markdown link, and each section's, in Zero's menu under the chevron (its right edge on the chevron's).
+            let open = {
+                let width = SelectorView.width(.menu)
+                WorkspaceSelector.shared.toggle(
+                    "pad-links", kind: .menu,
+                    anchor: CGRect(x: linkAnchor.maxX - width, y: linkAnchor.minY, width: width, height: linkAnchor.height)
+                ) { ZeroContextMenu.sections(links(pad)) }
+            }
+            Button(action: unlessClicked(open)) {
+                NucleoIcon("chevron-down", size: 10).frame(width: 26, height: 26)
+            }
+            .buttonStyle(Hovering(selected: WorkspaceSelector.shared.open == "pad-links", radius: 13)).foregroundStyle(.secondary)
+            .opensOnPress(open)
+            .onGeometryChange(for: CGRect.self) {
+                $0.frame(in: .global)
+            } action: {
+                linkAnchor = $0
+            }
+            .tip("A Markdown link, or a section's")
+        }
     }
 
     private func banner(_ message: String) -> some View {
@@ -529,134 +603,17 @@ private struct PadEditor: View {
     }
 }
 
-/// Markdown as you type it, styled as it reads: headings large, emphasis and code shown, links clickable (a
-/// zero://pad link opens that pad). Right-click copies the link of the section under the pointer.
-struct MarkdownEditor: NSViewRepresentable {
-    @Binding var text: String
-    @Binding var scrollTo: String?
-    let sectionLink: (String) -> (link: String, title: String)?
-    let padLink: (link: String, title: String)
-    let sections: [PadSection]
-
-    func makeCoordinator() -> Coordinator { Coordinator(self) }
-
-    func makeNSView(context: Context) -> NSScrollView {
-        let scroll = NSTextView.scrollableTextView()
-        scroll.drawsBackground = false
-        scroll.hasVerticalScroller = true
-        scroll.verticalScroller = ThinScroller()
-        scroll.scrollerStyle = .overlay
-        let view = scroll.documentView as! NSTextView
-        view.textContainer?.replaceLayoutManager(RichLayoutManager())
-        // TextKit 1, as the composer's field: TextKit 2 lands a click a line below where it was, with the paragraphs'
-        // line height stretched (reading the layout manager once makes the view fall back).
-        _ = view.layoutManager
-        view.delegate = context.coordinator
-        view.textStorage?.delegate = context.coordinator
-        view.drawsBackground = false
-        view.isRichText = false
-        view.allowsUndo = true
-        view.font = MarkdownStyle.body
-        view.typingAttributes = MarkdownStyle.base
-        // Markdown is meant as typed: no curly quotes, dashes or replaced text.
-        view.isAutomaticQuoteSubstitutionEnabled = false
-        view.isAutomaticDashSubstitutionEnabled = false
-        view.isAutomaticTextReplacementEnabled = false
-        view.isAutomaticSpellingCorrectionEnabled = false
-        view.isAutomaticLinkDetectionEnabled = false
-        view.linkTextAttributes = [.foregroundColor: Theme.linkColor, .cursor: NSCursor.pointingHand]
-        view.insertionPointColor = .textColor
-        view.textContainerInset = NSSize(width: 0, height: 8)
-        // The column is the view itself, kept to the page's column and centred in the clip, rather than a full-width
-        // view with a huge inset: with an inset of hundreds of points the text view's hit-testing lands a click
-        // at the end of its line (it takes the inset off twice), while its drawing is right.
-        view.autoresizingMask = []
-        view.isHorizontallyResizable = false
-        view.textContainer?.widthTracksTextView = true
-        view.string = text
-        context.coordinator.view = view
-        return scroll
+/// A menu item that copies a Markdown link (a pad's text menu: the pad's, a section's).
+final class LinkItem: NSMenuItem {
+    let link: String, label: String
+    init(title: String, link: String, label: String) {
+        self.link = link
+        self.label = label
+        super.init(title: title, action: #selector(copyLink), keyEquivalent: "")
+        target = self
     }
-
-    func updateNSView(_ scroll: NSScrollView, context: Context) {
-        context.coordinator.parent = self
-        guard let view = scroll.documentView as? NSTextView else { return }
-        if view.string != text {
-            let selection = view.selectedRanges
-            view.string = text
-            view.selectedRanges = selection.filter { $0.rangeValue.upperBound <= (text as NSString).length }
-        }
-        if let slug = scrollTo, let section = sections.first(where: { $0.slug == slug }) {
-            DispatchQueue.main.async {
-                scrollTo = nil
-                let lines = (view.string as NSString)
-                var location = 0
-                for _ in 1..<section.line { location = NSMaxRange(lines.lineRange(for: NSRange(location: location, length: 0))) }
-                let range = lines.lineRange(for: NSRange(location: min(location, lines.length), length: 0))
-                view.scrollRangeToVisible(range)
-                view.setSelectedRange(NSRange(location: range.location, length: 0))
-                view.showFindIndicator(for: range)
-            }
-        }
-    }
-
-    final class Coordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate {
-        var parent: MarkdownEditor
-        weak var view: NSTextView?
-        init(_ parent: MarkdownEditor) { self.parent = parent }
-
-        func textDidChange(_ notification: Notification) {
-            guard let view else { return }
-            parent.text = view.string
-        }
-
-        func textStorage(_ storage: NSTextStorage, didProcessEditing edited: NSTextStorageEditActions, range: NSRange, changeInLength: Int)
-        {
-            guard edited.contains(.editedCharacters) else { return }
-            MarkdownStyle.apply(to: storage)
-        }
-
-        @objc func resized(_ note: Notification) {
-            guard let view, let clip = note.object as? NSView else { return }
-            let width = min(clip.bounds.width, 760)
-            view.setFrameSize(NSSize(width: width, height: view.frame.height))
-            view.setFrameOrigin(NSPoint(x: ((clip.bounds.width - width) / 2).rounded(), y: 0))
-        }
-
-        func textView(_ view: NSTextView, clickedOnLink link: Any, at charIndex: Int) -> Bool {
-            guard let url = (link as? URL) ?? (link as? String).flatMap(URL.init(string:)) else { return false }
-            LinearLinks.open(url)
-            return true
-        }
-
-        func textView(_ view: NSTextView, menu: NSMenu, for event: NSEvent, at charIndex: Int) -> NSMenu? {
-            let line =
-                (view.string as NSString).substring(to: min(charIndex, (view.string as NSString).length)).filter { $0 == "\n" }.count + 1
-            var items: [NSMenuItem] = []
-            if let section = parent.sections.last(where: { $0.line <= line }), let found = parent.sectionLink(section.slug) {
-                items.append(LinkItem(title: "Copy link to “\(section.title)”", link: found.link, label: found.title))
-            }
-            if !parent.padLink.link.isEmpty {
-                items.append(LinkItem(title: "Copy link to scratchpad", link: parent.padLink.link, label: parent.padLink.title))
-            }
-            for (index, item) in items.enumerated() { menu.insertItem(item, at: index) }
-            if !items.isEmpty { menu.insertItem(.separator(), at: items.count) }
-            return menu
-        }
-    }
-
-    /// A menu item that copies a Markdown link.
-    final class LinkItem: NSMenuItem {
-        let link: String, label: String
-        init(title: String, link: String, label: String) {
-            self.link = link
-            self.label = label
-            super.init(title: title, action: #selector(copyLink), keyEquivalent: "")
-            target = self
-        }
-        required init(coder: NSCoder) { fatalError() }
-        @objc func copyLink() { PadLinks.copy(link, title: label, markdown: true) }
-    }
+    required init(coder: NSCoder) { fatalError() }
+    @objc func copyLink() { PadLinks.copy(link, title: label, markdown: true) }
 }
 
 extension NSAttributedString.Key {
@@ -665,6 +622,15 @@ extension NSAttributedString.Key {
     static let zeroMark = NSAttributedString.Key("zeroMark")
     /// A mark hidden now: its glyphs aren't drawn and take no room (PadTextField's layout manager).
     static let zeroHidden = NSAttributedString.Key("zeroHidden")
+    /// A mark drawn as a glyph away from the line being written ("bullet", "box", "ticked"): its text kept, in clear ink,
+    /// so it keeps its room and a click on a box still finds it.
+    static let zeroGlyph = NSAttributedString.Key("zeroGlyph")
+    /// A `zeroGlyph` drawn now (PadTextField's view draws it).
+    static let zeroDrawn = NSAttributedString.Key("zeroDrawn")
+    /// A line that folds to this height while its marks are hidden: a code fence, the title's heading.
+    static let zeroCollapse = NSAttributedString.Key("zeroCollapse")
+    /// A code block's language, on its opening fence: shown at the panel's corner while the fence is hidden.
+    static let zeroCodeLanguage = NSAttributedString.Key("zeroCodeLanguage")
 }
 
 /// How Markdown is shown: the text stays as typed, its marks dimmed, its meaning styled.
@@ -689,6 +655,22 @@ enum MarkdownStyle {
         style.tailIndent = -12
         return style
     }()
+    /// A heading: well clear of what's above it, close to its own text.
+    static let headingParagraph: NSParagraphStyle = {
+        let style = paragraph.mutableCopy() as! NSMutableParagraphStyle
+        style.paragraphSpacingBefore = 16
+        style.paragraphSpacing = 4
+        return style
+    }()
+    /// The empty line under a heading, 4 pt, so the heading sits with its text.
+    static let gapParagraph: NSParagraphStyle = {
+        let style = NSMutableParagraphStyle()
+        style.minimumLineHeight = 4
+        style.maximumLineHeight = 4
+        return style
+    }()
+    /// How tall a code fence's line is while it's hidden: with the panel's reach, 12 pt round the code, as at its sides.
+    static let fenceHeight: CGFloat = 4
     /// A quote's lines, beside the bar drawn at their left.
     static let quoteParagraph: NSParagraphStyle = {
         let style = paragraph.mutableCopy() as! NSMutableParagraphStyle
@@ -712,33 +694,62 @@ enum MarkdownStyle {
     private static let quote = regex("^>[^\\n]*")
     private static let rule = regex("^(-{3,}|\\*{3,})[ \\t]*$")
 
-    static func apply(to storage: NSTextStorage) {
+    /// `title`: the page's header shows it, so a first line "# <title>" (and the empty lines after it) folds away
+    /// while the caret isn't on it.
+    static func apply(to storage: NSTextStorage, title: String? = nil) {
         let text = storage.string
-        let whole = NSRange(location: 0, length: (text as NSString).length)
+        let nsText = text as NSString
+        let whole = NSRange(location: 0, length: nsText.length)
         storage.setAttributes(base, range: whole)
         let dim = NSColor.tertiaryLabelColor
         var fenced: [NSRange] = []
         for match in fence.matches(in: text, range: whole) {
             fenced.append(match.range)
-            // A panel behind it (RichLayoutManager), its text inset from the panel's edges; the fences dimmed.
+            // A panel behind it (RichLayoutManager), its text inset from the panel's edges; the fences dimmed, and
+            // folded away off the line being written (each its own mark, so one shown doesn't show the other).
             storage.addAttributes(
                 [.font: mono, .foregroundColor: NSColor.labelColor, .zeroCodeBlock: true, .paragraphStyle: codeParagraph],
                 range: match.range)
-            let nsText = text as NSString
             let open = nsText.lineRange(for: NSRange(location: match.range.location, length: 0))
-            storage.addAttribute(.foregroundColor, value: dim, range: open)
             let close = nsText.lineRange(for: NSRange(location: max(match.range.location, NSMaxRange(match.range) - 1), length: 0))
-            if close.location != open.location { storage.addAttribute(.foregroundColor, value: dim, range: close) }
+            // Not closed yet (it runs to the end): its last line is code, not a fence.
+            let closed = match.range(at: 2).location != NSNotFound && match.range(at: 2).length > 0 && close.location != open.location
+            for line in closed ? [open, close] : [open] {
+                storage.addAttributes(
+                    [.foregroundColor: dim, .zeroMark: line.location, .zeroCollapse: fenceHeight], range: line)
+            }
+            let language = nsText.substring(with: open).trimmingCharacters(
+                in: CharacterSet(charactersIn: "`~").union(.whitespacesAndNewlines))
+            if !language.isEmpty, closed {
+                storage.addAttribute(.zeroCodeLanguage, value: language, range: NSRange(location: open.location, length: 1))
+            }
         }
         let outside = { (range: NSRange) in !fenced.contains { NSIntersectionRange($0, range).length > 0 } }
         for match in heading.matches(in: text, range: whole) where outside(match.range) {
             let level = match.range(at: 1).length
             let size: CGFloat = [24, 20, 17, 15, 14, 14][level - 1]
-            storage.addAttributes([.font: NSFont.systemFont(ofSize: size, weight: level <= 2 ? .bold : .semibold)], range: match.range)
+            let line = nsText.lineRange(for: match.range)
+            storage.addAttributes(
+                [.font: NSFont.systemFont(ofSize: size, weight: level <= 2 ? .bold : .semibold), .paragraphStyle: headingParagraph],
+                range: line)
             storage.addAttribute(.foregroundColor, value: dim, range: match.range(at: 1))
             storage.addAttribute(
                 .zeroMark, value: true,
                 range: NSRange(location: match.range.location, length: min(match.range(at: 1).length + 1, match.range.length)))
+            // An empty line under it is a 4 pt gap: the heading groups with what it heads.
+            if NSMaxRange(line) < nsText.length, nsText.character(at: NSMaxRange(line)) == 10 {
+                storage.addAttribute(.paragraphStyle, value: gapParagraph, range: NSRange(location: NSMaxRange(line), length: 1))
+            }
+        }
+        if let title, !title.isEmpty, nsText.length > 0 {
+            let first = nsText.lineRange(for: NSRange(location: 0, length: 0))
+            let words = nsText.substring(with: first).trimmingCharacters(in: .whitespacesAndNewlines)
+            if words == "# " + title.trimmingCharacters(in: .whitespaces) {
+                var end = NSMaxRange(first)
+                while end < nsText.length, nsText.character(at: end) == 10 { end += 1 }
+                let folded = NSRange(location: 0, length: end)
+                storage.addAttributes([.zeroMark: -1, .zeroCollapse: CGFloat(0)], range: folded)
+            }
         }
         for match in bold.matches(in: text, range: whole) where outside(match.range) {
             let font = (storage.attribute(.font, at: match.range.location, effectiveRange: nil) as? NSFont) ?? body
@@ -770,6 +781,27 @@ enum MarkdownStyle {
         }
         for match in marker.matches(in: text, range: whole) where outside(match.range) {
             storage.addAttribute(.foregroundColor, value: NSColor.secondaryLabelColor, range: match.range)
+            let bullet = match.range(at: 1)
+            let box = match.range(at: 2)
+            let isBullet = "-*+".contains(nsText.substring(with: bullet))
+            if box.location != NSNotFound {
+                // A checklist's item: its box drawn as one, the bullet before it folded away, a ticked one's words quiet.
+                let ticked = nsText.substring(with: NSRange(location: box.location + 1, length: 1)).lowercased() == "x"
+                storage.addAttribute(
+                    .zeroGlyph, value: ticked ? "ticked" : "box", range: NSRange(location: box.location, length: 3))
+                if isBullet {
+                    storage.addAttribute(
+                        .zeroMark, value: true, range: NSRange(location: bullet.location, length: box.location - bullet.location))
+                }
+                if ticked {
+                    let line = nsText.lineRange(for: match.range)
+                    storage.addAttribute(
+                        .foregroundColor, value: NSColor.tertiaryLabelColor,
+                        range: NSRange(location: NSMaxRange(match.range), length: max(0, NSMaxRange(line) - NSMaxRange(match.range))))
+                }
+            } else if isBullet {
+                storage.addAttribute(.zeroGlyph, value: "bullet", range: bullet)
+            }
         }
         for match in quote.matches(in: text, range: whole) where outside(match.range) {
             storage.addAttributes(
@@ -782,7 +814,10 @@ enum MarkdownStyle {
         }
         for match in link.matches(in: text, range: whole) where outside(match.range) {
             let target = (text as NSString).substring(with: match.range(at: 2))
-            if let url = URL(string: target) { storage.addAttribute(.link, value: url, range: match.range(at: 1)) }
+            if let url = URL(string: target) {
+                storage.addAttribute(.link, value: url, range: match.range(at: 1))
+                medium(storage, match.range(at: 1))
+            }
             storage.addAttributes(
                 [.foregroundColor: dim, .zeroMark: true],
                 range: NSRange(location: match.range(at: 1).location + match.range(at: 1).length, length: match.range(at: 2).length + 3))
@@ -791,7 +826,16 @@ enum MarkdownStyle {
         for match in bare.matches(in: text, range: whole) where outside(match.range) {
             if let url = URL(string: (text as NSString).substring(with: match.range)) {
                 storage.addAttribute(.link, value: url, range: match.range)
+                medium(storage, match.range)
             }
         }
+        // Each character a font that has it (Arabic, Chinese, emoji): the styles above set the system font on all.
+        storage.fixAttributes(in: whole)
+    }
+
+    /// A link in body text reads at medium weight (links in prose: the text's colour, medium, underlined).
+    private static func medium(_ storage: NSTextStorage, _ range: NSRange) {
+        guard let font = storage.attribute(.font, at: range.location, effectiveRange: nil) as? NSFont, font == body else { return }
+        storage.addAttribute(.font, value: NSFont.systemFont(ofSize: body.pointSize, weight: .medium), range: range)
     }
 }

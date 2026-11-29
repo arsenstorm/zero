@@ -79,7 +79,7 @@ import Testing
     navigation.goBack()
     #expect(navigation.place == .task("t1"))
     navigation.goForward()
-    navigation.openSettings("Git") // in Settings already: the page is a step
+    navigation.openSettings("Devices") // in Settings already: the page is a step
     navigation.goBack()
     #expect(navigation.place == .settings && navigation.settingsPage == "General")
 }
@@ -183,4 +183,18 @@ import Testing
     // Over something that scrolls sideways (a table, code, the side panel's page), the gesture is its own.
     #expect(swipe.scroll(began: true, momentum: false, fingers: 40, dy: 0, free: false) == nil)
     #expect(swipe.scroll(began: false, momentum: false, fingers: 200, dy: 0, free: false) == nil)
+}
+
+/// Pages that were merged open where their settings went: Inbox and Control bar on "Inbox and control bar", Git on
+/// Agents at its Git section (Settings' anchor for it).
+@MainActor @Test func aMergedPageOpensWhereItsSettingsWent() {
+    let navigation = Navigation()
+    navigation.openSettings("Inbox")
+    #expect(navigation.settingsPage == "Inbox and control bar" && navigation.settingsSection == nil)
+    navigation.openSettings("Control bar")
+    #expect(navigation.settingsPage == "Inbox and control bar")
+    navigation.openSettings("Git")
+    #expect(navigation.settingsPage == "Agents" && navigation.settingsSection == "section:Git")
+    navigation.openSettings("Git", section: "section:Only in these folders")
+    #expect(navigation.settingsSection == "section:Only in these folders", "a section asked for wins")
 }

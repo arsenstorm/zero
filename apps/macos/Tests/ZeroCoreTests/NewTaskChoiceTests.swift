@@ -68,3 +68,27 @@ import Testing
     #expect(ToolNames.link(#"{"file_path":"/tmp/a","pattern":"http"}"#) == nil)
     #expect(ToolNames.link("not json") == nil)
 }
+
+/// Nothing picked, New task keeps the model it shows the first time, so the CLI reordering its list later (Codex
+/// rewrites its own cache) never moves the next task onto another model. A pick, OpenCode (its config's) and an
+/// empty catalogue are left as they are.
+@Test func newTaskPinsTheFirstModelItShows() throws {
+    let defaults = try #require(UserDefaults(suiteName: "zero-tests-new-task-pin"))
+    defaults.removePersistentDomain(forName: "zero-tests-new-task-pin")
+    #expect(NewTaskChoice.pinned(for: .codex, first: nil, in: defaults).model == "", "no catalogue yet: nothing to pin")
+    #expect(NewTaskChoice.pinned(for: .codex, first: "gpt-6.1-sol", in: defaults).model == "gpt-6.1-sol")
+    #expect(NewTaskChoice.pinned(for: .codex, first: "gpt-6.1-terra", in: defaults).model == "gpt-6.1-sol", "reordered: kept")
+    #expect(NewTaskChoice.kept(for: .codex, in: defaults).model == "gpt-6.1-sol", "stored")
+    #expect(NewTaskChoice.pinned(for: .claude, first: "default", in: defaults).model == "opus", "Claude's own default")
+    #expect(NewTaskChoice.pinned(for: .opencode, first: "glm-5.3", in: defaults).model == "", "OpenCode's config decides")
+    NewTaskChoice.keep(.claude, model: "", effort: "high", in: defaults)
+    #expect(NewTaskChoice.pinned(for: .claude, first: "default", in: defaults) == ("default", "high", ""), "pinned, effort kept")
+}
+
+/// Codex's names read as the model's own: its codename, then its version.
+@Test func codexNamesReadCodenameFirst() {
+    #expect(AgentModels.codexDisplayName("GPT-6.1 Terra") == "Terra 6.1")
+    #expect(AgentModels.codexDisplayName("GPT-6.1-Sol") == "Sol 6.1")
+    #expect(AgentModels.codexDisplayName("GPT-5.5") == "GPT 5.5")
+    #expect(AgentModels.codexDisplayName("Daybreak Blue") == "Daybreak Blue")
+}

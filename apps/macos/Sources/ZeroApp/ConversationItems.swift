@@ -82,7 +82,7 @@ struct ItemView: View {
                         }
                     }
                     .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4.5 }
-                    Text(NoticeText.attributed(text))
+                    Text(NoticeText.attributed(text).proseLinks(size: 12))
                 }
                 .font(.system(size: 12)).foregroundStyle(.secondary).tint(Theme.link)
             }
@@ -159,8 +159,8 @@ struct CautionCallout<Actions: View>: View {
             .padding(.horizontal, 14).padding(.vertical, 7)
             VStack(alignment: .leading, spacing: 12) {
                 Text(
-                    (try? AttributedString(markdown: body, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)))
-                        ?? AttributedString(body)
+                    ((try? AttributedString(markdown: body, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)))
+                        ?? AttributedString(body)).proseLinks(size: 13)
                 )
                 .font(.system(size: 13)).lineSpacing(5).foregroundStyle(colors.ink).tint(Theme.link)
                 .textSelection(.enabled)
@@ -248,14 +248,8 @@ struct RiskLabel: View {
     let level: String
     var body: some View {
         let color: Color = level == "low" ? .green : level == "medium" ? .orange : .red
-        HStack(spacing: 5) {
-            Circle().fill(color).frame(width: 7, height: 7)
-            Text(level.capitalized).font(.system(size: 11.5, weight: .medium)).foregroundStyle(
-                level == "low" ? AnyShapeStyle(Theme.done) : AnyShapeStyle(color))
-        }
-        .padding(.leading, 7).padding(.trailing, 8).padding(.vertical, 3)
-        .background(color.opacity(0.12), in: Capsule())
-        .fixedSize()
+        StatePill(text: level.capitalized, color: level == "low" ? Theme.done : color) { Circle().fill(color).frame(width: 7, height: 7) }
+            .fixedSize()
     }
 }
 
@@ -636,5 +630,18 @@ private struct ToolCard: View {
                 .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.stroke))
             }
         }
+    }
+}
+
+extension AttributedString {
+    /// Its links as every link in prose is drawn (RichText's): medium (or a heading's weight), on a solid underline; the colour is the view's
+    /// tint (`Theme.link`, the text's own). A SwiftUI Text underlines no link by itself.
+    func proseLinks(size: CGFloat, weight: Font.Weight = .medium) -> AttributedString {
+        var out = self
+        for run in out.runs where run.link != nil {
+            out[run.range].underlineStyle = .single
+            out[run.range].font = .system(size: size, weight: weight)
+        }
+        return out
     }
 }

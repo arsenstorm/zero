@@ -58,22 +58,22 @@ enum Setting: String, CaseIterable {
         case .showLog: (.general, "Help", "Show log", "What Zero did and when.", ["logs", "debug", "diagnostics"])
         case .showWelcome:
             (.general, "Help", "Show welcome again", "The welcome screens, as at first launch.", ["onboarding", "intro", "tour"])
-        case .undoAnswer: (.inbox, "Answers", "Undo an answer", "Esc takes it back within this time.", ["take back", "escape"])
+        case .undoAnswer: (.bar, "Answers", "Undo an answer", "Esc takes it back within this time.", ["take back", "escape"])
         case .askExpiry:
-            (.inbox, "Answers", "Unanswered asks expire after", "When the agent didn't set its own expiry.", ["timeout", "ttl"])
+            (.bar, "Answers", "Unanswered asks expire after", "When the agent didn't set its own expiry.", ["timeout", "ttl"])
         case .showBar:
             (
                 .bar, "Control bar", "Show the control bar", "Off, asks reach you in Zero's window, notifications and the Dock.",
                 ["pill", "hide"]
             )
-        case .barInbox: (.bar, "In the bar", "Inbox", "Open asks, blue while one waits.", ["count"])
-        case .barAgents: (.bar, "In the bar", "Agents", "A dot for each task, as the sidebar lists them.", ["dots", "tasks", "pinned"])
+        case .barInbox: (.bar, "Control bar", "Inbox", "Open asks, blue while one waits.", ["count"])
+        case .barAgents: (.bar, "Control bar", "Agents", "A dot for each task, as the sidebar lists them.", ["dots", "tasks", "pinned"])
         case .barAgentsFrom:
             (
-                .bar, "In the bar", "Show agents from", "Other workspaces' agents under their mark, folded while nothing there needs you.",
+                .bar, "Control bar", "Show agents from", "Other workspaces' agents under their mark, folded while nothing there needs you.",
                 []
             )
-        case .barSettingsButton: (.bar, "In the bar", "Settings button", "Under the bar, out when the pointer is on it.", ["gear"])
+        case .barSettingsButton: (.bar, "Control bar", "Settings button", "Under the bar, out when the pointer is on it.", ["gear"])
         case .followScreen: (.bar, "Placement", "Follow the active screen", "The bar moves to the screen you use.", ["display", "monitor"])
         case .barInWindow:
             (.bar, "Placement", "Show the bar in Zero's window", "Rather than at the screen's edge.", ["dock", "docked", "full screen"])
@@ -86,7 +86,7 @@ enum Setting: String, CaseIterable {
             )
         case .phones:
             (
-                .devices, "Devices", "Devices", "Add a device, set what it can do, or remove one.",
+                .devices, "Paired", "Paired", "Add a device, set what it can do, or remove one.",
                 ["iphone", "mobile", "phone", "mac", "pair", "qr", "level", "owner"]
             )
         case .plugin:
@@ -97,7 +97,7 @@ enum Setting: String, CaseIterable {
         case .archiveDone:
             (
                 .agents, "Tasks", "Archive done tasks",
-                "Done means finished end to end. Put away then; back when something they follow changes.", ["put away"]
+                "When a task is done.", ["put away", "finished"]
             )
         case .terminalApp:
             (
@@ -111,7 +111,7 @@ enum Setting: String, CaseIterable {
         case .plainAnswers:
             (
                 .agents, "Tasks", "Plain answers",
-                "Short sentences, simple words, steps as lists. A workspace can turn it off. From each task's next start.",
+                "Short sentences and plain words in replies.",
                 ["simplified english", "ste", "writing"]
             )
         case .stuckCommands:
@@ -152,19 +152,19 @@ enum Setting: String, CaseIterable {
         case .opencodeAccounts: (.signins, "OpenCode", "OpenCode", "Its accounts and models.", Self.accountWords)
         case .commitAsAgent:
             (
-                .git, "Agents' commits", "Agents commit as their own account",
+                .agents, "Git", "Agents commit as their own account",
                 "Their commits are signed and verified; your terminal keeps your key.", ["github account", "verified"]
             )
         case .signingKey:
-            (.git, "Agents' commits", "Signing key", "The key agents sign their commits with.", ["ssh", "verified", "private key"])
+            (.agents, "Git", "Signing key", "The key agents sign their commits with.", ["ssh", "verified", "private key"])
         case .coauthor:
             (
-                .git, "Agents' commits", "Credit you as co-author",
+                .agents, "Git", "Credit you as co-author",
                 "Agents become the author and add you as Co-authored-by. Off: you stay the author.", []
             )
-        case .coauthorName: (.git, "Agents' commits", "Your name and email", "Whom the co-author line names.", ["email"])
+        case .coauthorName: (.agents, "Git", "Your name and email", "Whom the co-author line names.", ["email"])
         case .gitFolders:
-            (.git, "Only in these folders", "Only in these folders", "Where agents commit this way: every folder, or those you add.", [])
+            (.agents, "Only in these folders", "Only in these folders", "Where agents commit this way: every folder, or those you add.", [])
         case .openLinksIn:
             (
                 .chrome, "Side panel", "Open links in",
@@ -179,20 +179,23 @@ enum Setting: String, CaseIterable {
             )
         case .chrome:
             (
-                .chrome, "Chrome", "Zero for Chrome", "Lets agents use Chrome, each task in tabs of its own",
+                .chrome, "Agents' browsers", "Zero for Chrome", "Lets agents use Chrome, each task in tabs of its own.",
                 ["extension", "browser", "tabs"]
             )
         case .firefox:
             (
-                .chrome, "Firefox", "Firefox Developer Edition", "Opened by Zero under remote control when an agent asks for it",
+                .chrome, "Agents' browsers", "Firefox Developer Edition", "Opened by Zero under remote control when an agent asks for it.",
                 ["browser"]
             )
         case .safari:
-            (.chrome, "Safari", "Let agents use Safari", "For comparing pages: a signed-out Safari window with real clicks", ["browser"])
+            (
+                .chrome, "Agents' browsers", "Let agents use Safari", "For comparing pages: a signed-out Safari window with real clicks.",
+                ["browser"]
+            )
         case .pageDialogs:
             (
                 .chrome, "Dialogs", "Replace pages' dialogs in agents' tabs (experimental)",
-                "A page's alert, confirm or prompt answers at once and is told to the agent, so its window never comes forward",
+                "A page's alert, confirm or prompt answers at once and is told to the agent, so its window never comes forward.",
                 ["popup"]
             )
         case .accessibility:
@@ -218,7 +221,7 @@ enum Setting: String, CaseIterable {
         case .githubToken:
             (
                 .github, "Agents' access", "Give agents their own GitHub token",
-                "Limits what their gh commands and pushes can reach. Only in the folders Settings › Git keeps it to.",
+                "Limits what their gh commands and pushes can reach. Only in the folders Settings › Agents › Git keeps it to.",
                 ["pat", "permissions"]
             )
         case .githubPush:
@@ -229,14 +232,14 @@ enum Setting: String, CaseIterable {
         case .linearWrites:
             (
                 .linear, "Agents", "Let agents make changes",
-                "Agents read Linear through Zero. On, they can change it too, each change approved by you. Zero asks Linear for write access only while this is on: after changing it, disconnect and connect Linear again.",
+                "Each change needs your approval.",
                 ["write"]
             )
         case .slackConnection: (.slack, "Connection", "Connection", "Slack workspaces, their #channels and message links.", [])
         case .slackPosts:
             (
                 .slack, "Agents", "Let agents post",
-                "Agents read Slack through Zero. On, they can post too, each post approved by you. Zero's Slack app has chat:write only while this is on: after changing it, add or remove chat:write in the app's User Token Scopes in Slack, reinstall it, and connect Slack again with the new token.",
+                "Each post needs your approval.",
                 ["write", "message"]
             )
         }
@@ -382,7 +385,7 @@ struct SettingsResults: View {
     private func card(_ entries: [SettingsEntry], from start: Int) -> some View {
         VStack(spacing: 0) {
             ForEach(Array(entries.enumerated()), id: \.element.id) { offset, entry in
-                if offset > 0 { Hairline().padding(.horizontal, 18) }
+                if offset > 0 { Hairline() }
                 let index = start + offset
                 // Square, but for the card's own corners at its ends.
                 let top: CGFloat = offset == 0 ? 14 : 0, bottom: CGFloat = offset == entries.count - 1 ? 14 : 0

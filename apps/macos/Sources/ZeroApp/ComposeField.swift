@@ -109,7 +109,7 @@ struct ComposeField: NSViewRepresentable {
         view.font = Self.font
         view.textColor = .labelColor
         view.selectedTextAttributes = [.backgroundColor: Theme.selection]
-        view.linkTextAttributes = [.foregroundColor: Theme.linkColor, .cursor: NSCursor.pointingHand]
+        view.linkTextAttributes = Theme.linkAttributes
         view.insertionPointColor = .textColor
         view.textContainerInset = TokenTextView.inset // room for a token's pill at the edges
         view.textContainer?.lineFragmentPadding = 0

@@ -33,10 +33,10 @@ struct AboutSections: View {
                         detail: String(Setting.showLog.detail.dropLast()) + ": "
                             + Log.file.path.replacingOccurrences(of: NSHomeDirectory(), with: "~")
                     ) {
-                        RowButton(title: "Show log") { NSWorkspace.shared.open(Log.file) }
+                        DialogButton(title: "Show log", size: .compact) { NSWorkspace.shared.open(Log.file) }
                     }
                     SettingRow(.showWelcome) {
-                        RowButton(title: "Open", action: showOnboarding)
+                        DialogButton(title: "Open", size: .compact, action: showOnboarding)
                     }
                 }
             }
@@ -72,15 +72,15 @@ private struct HealthPage: View {
         let monitor = HealthMonitor.shared
         switch fix {
         case .restartZerod:
-            RowButton(title: "Restart zerod", enabled: !busy) { run { await monitor.restartZerod() } }
+            DialogButton(title: "Restart zerod", size: .compact, enabled: !busy) { run { await monitor.restartZerod() } }
                 .tip("Running agents pause between steps, then carry on under a zerod Zero starts")
-        case .startZerod: RowButton(title: "Start zerod", enabled: !busy) { run { await monitor.startZerod() } }
+        case .startZerod: DialogButton(title: "Start zerod", size: .compact, enabled: !busy) { run { await monitor.startZerod() } }
         case .openReport(let url):
-            RowButton(title: "Open report") {
+            DialogButton(title: "Open report", size: .compact) {
                 NSWorkspace.shared.open(url)
                 run { await monitor.markSeen() }
             }
-        case .dismiss: RowButton(title: "Dismiss") { run { await monitor.markSeen() } }
+        case .dismiss: DialogButton(title: "Dismiss", size: .compact) { run { await monitor.markSeen() } }
         }
     }
 

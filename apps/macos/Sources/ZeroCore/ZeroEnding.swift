@@ -50,3 +50,15 @@ public enum Ago {
         }
     }
 }
+
+/// When something happened (or will), one way everywhere: "5:39 PM" today, "Oct 7 at 5:39 PM" before, with the year once
+/// it isn't this one; in the user's own clock and words. A list's corner, short of room, takes `Ago.short` instead.
+public enum When {
+    public static func stamp(_ date: Date, now: Date = Date(), calendar: Calendar = .current, locale: Locale = .current) -> String {
+        var style = Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone)
+        if calendar.isDate(date, inSameDayAs: now) { return date.formatted(style.hour().minute()) }
+        style = style.month(.abbreviated).day()
+        if !calendar.isDate(date, equalTo: now, toGranularity: .year) { style = style.year() }
+        return date.formatted(style.hour().minute())
+    }
+}

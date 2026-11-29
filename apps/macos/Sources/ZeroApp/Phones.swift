@@ -449,6 +449,8 @@ struct DevicesPage: View {
     @State private var joining = false
     @State private var joined = Joined.macs
     @State private var agents = Joined.agents
+    /// The device whose Remove was clicked, asking again in its row (as Accounts does).
+    @State private var removing: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 32) {
@@ -462,17 +464,15 @@ struct DevicesPage: View {
                                 get: { phones.relay == Phones.hosted ? "hosted" : "own" },
                                 set: { picked in
                                     if picked == "hosted" { phones.useHostedRelay() } else if picked == "edit" { editing = true }
-                                }))
+                                })
+                        )
+                        .tip("It passes your devices' messages to this Mac, end-to-end encrypted: it can't read them.")
                     }
                 }
-                Text(
-                    "It passes your phone's messages to this Mac, end-to-end encrypted: it can't read them. You can run your own from apps/relay."
-                )
-                .font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             // Pairing as Accounts adds an account: a quiet button by the heading, its steps in a dialog.
             SettingsSection(
-                title: "Devices",
+                title: "Paired",
                 accessory: AnyView(
                     GhostButton(title: "Add device", icon: "plus", open: pairing) { pairing = true }
                         .disabled(phones.relay.isEmpty).tip(phones.relay.isEmpty ? "Set a relay first" : ""))
@@ -482,22 +482,29 @@ struct DevicesPage: View {
                         let added = phones.added[device.key] ?? .now
                         SettingRow(
                             picture: Nucleo.image(device.kind == .mac ? "monitor" : "mobile", size: 18).map(Image.init(nsImage:)),
-                            title: device.name, detail: "Paired \(added.formatted(date: .abbreviated, time: .omitted))"
+                            title: device.name, detail: "Paired " + When.stamp(added)
                         ) {
                             HStack(spacing: 6) {
                                 LevelChoice(
                                     id: "device.level.\(device.key)",
                                     level: Binding(get: { device.level }, set: { phones.setLevel($0, of: device) })
                                 )
-                                RowButton(title: "Remove") { phones.remove(device) }
+                                if removing == device.key {
+                                    DialogButton(title: "Cancel", size: .compact) { removing = nil }
+                                    DialogButton(title: "Remove", kind: .destructive, size: .compact) {
+                                        removing = nil
+                                        phones.remove(device)
+                                    }
+                                    .tip("It has to be paired again to come back")
+                                } else {
+                                    DialogButton(title: "Remove…", kind: .destructive, size: .compact) { removing = device.key }
+                                }
                             }
                         }
                     }
                     if phones.devices.isEmpty {
-                        Text("None yet. Add your iPhone, and your tasks come with you.").font(.system(size: 13)).foregroundStyle(
-                            .tertiary
-                        )
-                        .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 18).frame(height: 44)
+                        Text("None yet").font(.system(size: 13)).foregroundStyle(.tertiary)
+                            .frame(maxWidth: .infinity, alignment: .leading).frame(height: 44)
                     }
                 }
             }
@@ -523,7 +530,7 @@ struct DevicesPage: View {
                     SettingRow(
                         picture: Nucleo.image("monitor", size: 18).map(Image.init(nsImage:)), title: mac.name, detail: state(of: mac)
                     ) {
-                        RowButton(title: "Leave") {
+                        DialogButton(title: "Leave", kind: .destructive, size: .compact) {
                             if agents == mac.mac { use(nil) }
                             Joined.leave(mac.mac)
                             joined = Joined.macs
@@ -682,7 +689,7 @@ enum PhoneUse {
     static var last: Date { lock.lock(); defer { lock.unlock() }; return at }
 }
 
-/// Your own relay's address, in a dialog: the one Settings › Phone's chip offers instead of Zero's.
+/// Your own relay's address, in a dialog: the one Settings › Devices' relay chip offers instead of Zero's.
 private struct RelaySheet: View {
     @State var address: String
     let done: (String) -> Void

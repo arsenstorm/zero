@@ -88,7 +88,7 @@ struct AgentTimeline: View {
             HStack(spacing: 6) {
                 Text(speaker(agent)).font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary)
                 if let at = reply.at {
-                    Text("· " + at.formatted(.relative(presentation: .named))).font(.system(size: 11)).foregroundStyle(.tertiary)
+                    WhenText(date: at) { "· " + $0 }.font(.system(size: 11)).foregroundStyle(.tertiary)
                 }
                 Spacer()
                 Button("Open task") {

@@ -201,24 +201,14 @@ private struct TaskView: View {
 }
 
 /// The window's title bar beside the back and forward arrows, from where the page starts: on a task's page its name,
-/// and what can be done with it (stop a turn, the rest in a menu), and the pane's toggle.
+/// and what can be done with it (stop a turn, the rest in a menu), and the pane's toggle. The bar names only what has
+/// no title in its page (a task): the Inbox, All tasks and the rest say theirs in the page or its sidebar.
 struct TitleBar: View {
     let workspace: Workspace
     @Bindable var navigation: Navigation
     /// How far in from the bar's own edge the page starts, with the sidebar at its standard width.
     let inset: CGFloat
     @AppStorage(SidebarWidth.key) private var sidebarWidth = SidebarWidth.standard
-    @AppStorage(InboxFilter.key) private var inboxFilter = InboxFilter.waiting
-    @AppStorage(InboxFilter.titleKey) private var inboxFilterTitle = ""
-
-    /// "Inbox" for what's waiting; "Inbox – Answered", or the agent's name, for the rest.
-    private var inboxTitle: String {
-        switch inboxFilter {
-        case InboxFilter.waiting: "Inbox"
-        case InboxFilter.answered: "Inbox – Answered"
-        default: "Inbox – " + inboxFilterTitle
-        }
-    }
 
     var body: some View {
         HStack(spacing: 6) {
@@ -227,9 +217,7 @@ struct TitleBar: View {
             {
                 // The line between the sidebar and the title, there only when a title is.
                 Rectangle().fill(Theme.stroke).frame(width: 1, height: 16).padding(.trailing, 12)
-                Text(workspace.board.first { $0.session == lead }?.task ?? workspace.conversation(lead).map(Workspace.label(of:)) ?? "")
-                    .font(.system(size: 13, weight: .medium)).lineLimit(1)
-                    .onTapGesture(count: 2, perform: Self.doubleClicked)
+                title(lead: lead, worker: navigation.worker).onTapGesture(count: 2, perform: Self.doubleClicked)
                 drag
                 actions(conversation)
                 if navigation.pane {
@@ -242,18 +230,31 @@ struct TitleBar: View {
                 ) {
                     navigation.pane.toggle()
                 }
-            } else if navigation.ready, navigation.place == .board || navigation.place == .inbox {
-                // The page's name in the bar, as a task's is.
-                Rectangle().fill(Theme.stroke).frame(width: 1, height: 16).padding(.trailing, 12)
-                Text(navigation.place == .inbox ? inboxTitle : "All tasks").font(.system(size: 13, weight: .medium)).lineLimit(1)
-                    .onTapGesture(count: 2, perform: Self.doubleClicked)
-                drag
             } else {
                 drag
             }
         }
         .padding(.leading, max(0, inset + CGFloat(sidebarWidth - SidebarWidth.standard))).padding(.trailing, 4)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    /// The task's name; on a worker's page, its lead's name (quieter, truncating first), a chevron, then the worker's.
+    @ViewBuilder private func title(lead: String, worker: String?) -> some View {
+        let own = Text(name(of: worker ?? lead)).font(.system(size: 13, weight: .medium)).lineLimit(1).frame(minWidth: 0)
+        if let worker, worker != lead {
+            HStack(spacing: 6) {
+                Text(name(of: lead)).font(.system(size: 13)).foregroundStyle(.secondary).lineLimit(1).frame(minWidth: 0)
+                    .layoutPriority(0)
+                NucleoIcon("chevron-right", size: 10).foregroundStyle(.tertiary)
+                own.layoutPriority(1)
+            }
+        } else {
+            own
+        }
+    }
+
+    private func name(of session: String) -> String {
+        workspace.board.first { $0.session == session }?.task ?? workspace.conversation(session).map(Workspace.label(of:)) ?? ""
     }
 
     /// The bar's empty stretch still moves the window and zooms it on a double-click, as a title bar does.

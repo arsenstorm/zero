@@ -19,7 +19,10 @@
             let navigation = app.navigation
             navigation.pane = false
             var shots: [Shot] = []
-            func shoot(_ name: String, _ what: String, stress: String? = nil, in space: String = "zero", _ setup: () async -> Void) async {
+            func shoot(
+                _ name: String, _ what: String, stress: String? = nil, in space: String = "zero", end: Bool = false,
+                _ setup: () async -> Void
+            ) async {
                 // Arriving in a workspace opens its last task: settled before the page is set.
                 if workspace.current != space {
                     workspace.current = space
@@ -35,7 +38,7 @@
                 }
                 // A task shown is seen, as the app marks it once its end is in view (with Zero active, never under --e2e).
                 if case .task(let id) = wanted { workspace.markSeen(id); await pause(0.3) }
-                shots += await captureWindow(window, name, what).map { Shot(file: $0.file, what: $0.what, stress: stress) }
+                shots += await captureWindow(window, name, what, end: end).map { Shot(file: $0.file, what: $0.what, stress: stress) }
             }
 
             // None of anything.
@@ -129,6 +132,43 @@
                 await shoot("settings-\(slug(page.rawValue))", "Settings › \(page.rawValue)") {
                     navigation.openSettings(page.rawValue)
                 }
+                await shoot("settings-\(slug(page.rawValue))-end", "Settings › \(page.rawValue), scrolled to its end", end: true) {
+                    navigation.openSettings(page.rawValue)
+                }
+            }
+            await shoot("pads-search", "Scratchpads searched: the pads found") {
+                navigation.place = .pads
+                await pause(0.8)
+                let found = search(window, "release")
+                check("Gallery: pads searched", found, found ? "typed in the search field" : "no search field", how: "event")
+            }
+            await shoot("pads-search-none", "Scratchpads searched: nothing found", stress: "a search that finds nothing") {
+                navigation.place = .pads
+                await pause(0.8)
+                _ = search(window, "zzzz")
+            }
+            // A loop naming its own parent: zerod refuses the save, and the page says why.
+            await shoot("loops-open-error", "A loop whose save zerod refused: its banner", stress: "an edit zerod refuses") {
+                navigation.place = .loop("review")
+                await pause(1)
+                let typed = typeInEditor(window, "\n\nThen start a worker on @issue.\n")
+                check("Gallery: typed in the loop", typed, typed ? "typed in its editor" : "no editor", how: "event")
+                await pause(1.5)
+            }
+            // A pad changed elsewhere (an agent's write) while the user types in it.
+            if let pad = seeded.pad {
+                await shoot("pads-open-conflict", "A pad changed elsewhere while being typed in: its banner", stress: "a write conflict") {
+                    navigation.place = .pad(pad)
+                    await pause(1)
+                    let typed = typeInEditor(window, "\n\nA line typed here.\n")
+                    if let link = try? ZerodLink() {
+                        _ = try? await link.call(
+                            "pad", ["tool": "write", "args": ["pad": pad, "content": "# Settings redesign\n\nRewritten by an agent.\n"]])
+                        link.close()
+                    }
+                    check("Gallery: typed in the pad", typed, typed ? "typed in its editor" : "no editor", how: "event")
+                    await pause(1.5)
+                }
             }
 
             // The composer's selectors and menus, from their models (WorkspaceSelector.devShown), never opened. In the
@@ -175,6 +215,31 @@
                     navigation.pane = false
                 }
             }
+            // The window's bar keeps the page's title through a long, unbroken one and after it (tasks.md #1): its item
+            // never goes into the toolbar's » overflow, where it once stayed, and it has the row's width.
+            func titleInBar() -> (Bool, String) {
+                let item = window.toolbar?.items.first { $0.itemIdentifier.rawValue == "title" }
+                let shown = window.toolbar?.visibleItems?.contains { $0.itemIdentifier.rawValue == "title" } == true
+                let width = item?.view?.frame.width ?? 0
+                return (shown && width > 200, "in the bar: \(shown), width \(Int(width)) pt, window \(Int(window.frame.width)) pt")
+            }
+            if let long = stress.pages.first(where: { $0.1 == "unbroken title" })?.0 {
+                for (place, what) in [(long, "an unbroken title"), (seeded.rich, "a short title after it")] {
+                    if workspace.current != (place == long ? stress.space : "acme-web") {
+                        workspace.current = place == long ? stress.space : "acme-web"
+                        await pause(0.5)
+                    }
+                    for width in [1100.0, 980] {
+                        navigation.place = .task(place)
+                        window.setContentSize(NSSize(width: width, height: 720))
+                        await pause(0.8)
+                        let (ok, how) = titleInBar()
+                        check(
+                            "The window's bar keeps its title on \(what) at \(Int(width)) pt, never in the » overflow", ok, how, how: "call"
+                        )
+                    }
+                }
+            }
             UserDefaults.standard.set(([seeded.lead] + stress.tree).joined(separator: "\n"), forKey: "openLeads")
             await shoot(
                 "task-stress-tree", "A lead's workers, unfolded, with a chain of workers under one",
@@ -212,6 +277,15 @@
                 navigation.place = .board
             }
             await shoot(
+                "board-stress-end", "All tasks under stress, scrolled to the end",
+                stress: "the rows below the fold, the empty title among them",
+                in: stress.space, end: true
+            ) { navigation.place = .board }
+            await shoot(
+                "settings-devices-stress-end", "Settings › Devices under stress, scrolled to its end", stress: "the last of seven devices",
+                end: true
+            ) { navigation.openSettings(SettingsView.Page.devices.rawValue) }
+            await shoot(
                 "settings-devices-stress", "Settings › Devices under stress",
                 stress: "seven devices, phones and Macs at every level; names long, unbroken, RTL, CJK, emoji"
             ) { navigation.openSettings(SettingsView.Page.devices.rawValue) }
@@ -219,6 +293,10 @@
                 await shoot(
                     "settings-\(slug(page.rawValue))-stress", "Settings › \(page.rawValue) under stress",
                     stress: "many entries; names long, unbroken, RTL, CJK; unbroken URLs"
+                ) { navigation.openSettings(page.rawValue) }
+                await shoot(
+                    "settings-\(slug(page.rawValue))-stress-end", "Settings › \(page.rawValue) under stress, scrolled to its end",
+                    stress: "the last of many entries", end: true
                 ) { navigation.openSettings(page.rawValue) }
             }
             // Written now: a thousand asks may leave Zero Dev too busy to finish.
@@ -276,7 +354,9 @@
         // MARK: Capturing
 
         /// The window as it's drawn (its title bar and toolbar too), light and dark, at its default size and narrowest.
-        func captureWindow(_ window: NSWindow, _ name: String, _ what: String) async -> [Shot] {
+        /// The window, light and dark, at the default size and the least. `end`: the page scrolled to its end, and
+        /// left out at a size where the page has nothing below the fold.
+        func captureWindow(_ window: NSWindow, _ name: String, _ what: String, end: Bool = false) async -> [Shot] {
             var shots: [Shot] = []
             // Narrow is the least the window may be: 980, or more with the details pane open (WorkspaceView's `least`).
             let least = max(980, window.contentMinSize.width)
@@ -291,6 +371,10 @@
                     window.setContentSize(content)
                     window.contentView?.layoutSubtreeIfNeeded()
                     await pause(0.3)
+                    if end {
+                        guard scrollToEnd(window) else { continue }
+                        await pause(0.4)
+                    }
                     let file = "\(name)\(size)-\(look).png"
                     guard let view = window.contentView?.superview ?? window.contentView else { continue }
                     write(view, file)
@@ -298,6 +382,44 @@
                 }
             }
             return shots
+        }
+
+        /// The page's own scroll view (the widest that has more than it shows) scrolled to its end: false when there's
+        /// none, nothing below the fold.
+        func scrollToEnd(_ window: NSWindow) -> Bool {
+            let scrolls = views(NSScrollView.self, in: window.contentView).filter { scroll in
+                guard !scroll.isHiddenOrHasHiddenAncestor, let page = scroll.documentView else { return false }
+                return page.frame.height > scroll.contentView.bounds.height + 1
+            }
+            guard let scroll = scrolls.max(by: { $0.frame.width < $1.frame.width }), let page = scroll.documentView else { return false }
+            let clip = scroll.contentView
+            clip.scroll(to: NSPoint(x: clip.bounds.minX, y: page.isFlipped ? page.frame.height - clip.bounds.height : 0))
+            scroll.reflectScrolledClipView(clip)
+            return true
+        }
+
+        /// What the user types in the page's editor (the tallest text view that takes typing), at its end.
+        func typeInEditor(_ window: NSWindow, _ text: String) -> Bool {
+            guard
+                let field = views(NSTextView.self, in: window.contentView).filter({ $0.isEditable && !$0.isHiddenOrHasHiddenAncestor })
+                    .max(by: { $0.frame.height < $1.frame.height })
+            else { return false }
+            let end = (field.string as NSString).length
+            field.setSelectedRange(NSRange(location: end, length: 0))
+            field.insertText(text, replacementRange: NSRange(location: end, length: 0))
+            return true
+        }
+
+        /// Words typed in a search field (its placeholder says Search), as the user types them.
+        func search(_ window: NSWindow, _ words: String) -> Bool {
+            guard
+                let field = views(NSTextField.self, in: window.contentView).first(where: {
+                    $0.isEditable && !$0.isHiddenOrHasHiddenAncestor
+                        && ($0.placeholderString ?? "").localizedCaseInsensitiveContains("search")
+                }), window.makeFirstResponder(field), let editor = field.currentEditor() as? NSTextView
+            else { return false }
+            editor.insertText(words, replacementRange: NSRange(location: 0, length: (editor.string as NSString).length))
+            return true
         }
 
         /// Every kind of ask card in every state it can be in, as the inbox page opens one (flat, on the table's body):
@@ -326,7 +448,7 @@
             var shots: [Shot] = []
             for ((slug, what, _), ask) in found {
                 guard let ask else { continue }
-                let runs = ask.kind == .run || ask.kind == .approve
+                let runs = ask.kind == .run || (ask.kind == .approve && slug != "mcp-server")
                 for state in [AskState.waiting, .running, .answered, .declined, .expired] where state != .running || runs {
                     var shown = ask
                     shown.id = "\(ask.id)-\(state.rawValue)"
@@ -601,8 +723,9 @@
                 "release", description: "Ship a mobile release", body: "# Release\n\nBump the version, build, upload, write the notes.\n",
                 workspace: spaces["Mobile"])
 
-            // A loop sessions have run, as zerod records each use (loops.rs: uses.jsonl beside its loops).
-            let ran = Paths.dir.appendingPathComponent("loops/uses.jsonl")
+            // A loop sessions have run, as zerod records each use (loops.rs: uses.jsonl beside its loops, in Zero Dev's
+            // zerod's own ~/.zero-dev under its HOME).
+            let ran = DevBuild.home.appendingPathComponent(".zero-dev/loops/uses.jsonl")
             let now = Int64(Date().timeIntervalSince1970 * 1000)
             let uses = [(seeded.lead, "lead", 7_200_000), (seeded.worker, "worker", 5_400_000), (seeded.rich, "lead", 600_000)]
                 .map { #"{"loop":"issue","session":"\#($0.0)","role":"\#($0.1)","at":\#(now - Int64($0.2))}"# }
@@ -783,13 +906,17 @@
 
             // Later, pads and loops in their dozens.
             let links = (1...12).flatMap { ["--link", "https://example.com/\($0)/" + String(repeating: "segment", count: $0)] }
+            // Notes as long as `zero later save` takes (under 100 characters): the whole of each in its artifact.
+            let unbrokenNote = String(Self.unbroken.prefix(99)), longNote = String(long.prefix(99))
             _ = await zero(
-                ["later", "save", Self.unbroken, "--asked", "--file", "-"] + links, as: titled,
+                ["later", "save", unbrokenNote, "--asked", "--file", "-"] + links, as: titled,
                 input: "# \(Self.unbroken)\n\n\(Self.longURL)\n")
-            for note in ["إعادة المحاولة للمبالغ المستردة الفاشلة", "失败的退款需要重试", long] + (1...9).map({ "Item \($0)" }) {
-                _ = await zero(["later", "save", note, "--asked"], as: titled)
+            for note in ["إعادة المحاولة للمبالغ المستردة الفاشلة", "失败的退款需要重试", longNote] + (1...9).map({ "Item \($0)" }) {
+                _ = await zero(
+                    ["later", "save", note, "--asked"] + (note == longNote ? ["--file", "-"] : []), as: titled,
+                    input: note == longNote ? long : nil)
             }
-            stress.later = (try? await link.laterItems())?.first { $0.note == Self.unbroken }?.id
+            stress.later = (try? await link.laterItems())?.first { $0.note == unbrokenNote }?.id
             let folders = ["Long folder name that runs on past the column", Self.unbroken, "مجلد", "フォルダ"] + (1...8).map { "Folder \($0)" }
             for folder in folders { _ = try? await link.call("pad", ["tool": "folder", "args": ["folder": folder]]) }
             let wide =

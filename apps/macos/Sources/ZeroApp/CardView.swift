@@ -13,13 +13,19 @@ struct CardView: View {
     var flat = false
     /// Who asked, under the question: left out where that's already plain (a task's own status).
     var showsByline = true
+    /// Folds the card back to its row (the inbox page): an × at the header's end.
+    var onFold: (() -> Void)?
 
-    init(ask: Ask, controller: InboxController, focus: FocusState<String?>.Binding, flat: Bool = false, showsByline: Bool = true) {
+    init(
+        ask: Ask, controller: InboxController, focus: FocusState<String?>.Binding, flat: Bool = false, showsByline: Bool = true,
+        onFold: (() -> Void)? = nil
+    ) {
         self.ask = ask
         self.controller = controller
         self.focus = focus
         self.flat = flat
         self.showsByline = showsByline
+        self.onFold = onFold
         // A card already seen is shown as it is from its first frame, even in a view built afresh.
         _entered = State(initialValue: controller.seen.contains(ask.id))
     }
@@ -32,9 +38,8 @@ struct CardView: View {
 
     private func step(_ number: Int, _ title: String) -> some View {
         HStack(spacing: 8) {
-            Text("\(number)").font(.system(size: 10, weight: .bold)).frame(width: 18, height: 18)
-                .background(Theme.keycap, in: Circle())
-            Text(title).font(.system(size: 12.5, weight: .semibold))
+            OptionKey(number: "\(number)")
+            Text(title).font(.system(size: 13, weight: .semibold))
         }
     }
     /// With several questions open, the waiting ones your keys won't answer step back; finished cards never dim.
@@ -127,7 +132,7 @@ struct CardView: View {
             .background(Theme.knob)
             .clipShape(RoundedRectangle(cornerRadius: 18))
             if ask.status == "starting" {
-                Text("Starting…").font(.system(size: 11)).foregroundStyle(.tertiary).padding(.trailing, 6)
+                Text("Starting…").font(.system(size: 12)).foregroundStyle(.tertiary).padding(.trailing, 6)
             }
         }
         .frame(maxWidth: .infinity, alignment: .trailing)
@@ -169,7 +174,7 @@ struct CardView: View {
                         .padding(12).frame(maxWidth: .infinity, alignment: .leading)
                         .background(Theme.code, in: RoundedRectangle(cornerRadius: 10))
                 }
-                foldButton(contextShown ? "Hide details" : "Details", $contextShown)
+                foldButton(contextShown ? "Hide details" : "Show details", $contextShown)
             }
             discussion
             if showsTerminal {
@@ -212,7 +217,7 @@ struct CardView: View {
             VStack(alignment: .leading, spacing: 3) {
                 // Not selectable: as a selectable text (an AppKit view of its own) it went blank, docked, as the user typed
                 // in the composer, and showed again only once selected.
-                Text(linked(headline)).font(.system(size: 15, weight: .semibold)).tint(Theme.link)
+                Text(linked(headline, size: 15, weight: .semibold)).font(.system(size: 15, weight: .semibold)).tint(.primary)
                     .fixedSize(horizontal: false, vertical: true)
                 if showsByline, let byline {
                     Text(byline).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1)
@@ -230,20 +235,30 @@ struct CardView: View {
                 Button("Stop") { controller.store.cancelRun(ask.id) }
                     .buttonStyle(.plain).font(.system(size: 12, weight: .medium)).foregroundStyle(.red)
             }
+            if let onFold {
+                Button(action: onFold) {
+                    NucleoIcon("xmark", size: 11).foregroundStyle(.secondary).frame(width: 24, height: 24)
+                }
+                .buttonStyle(Hovering(radius: 6)).tip("Fold it back")
+                // Centred on the headline's first line, not hung from its baseline.
+                .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 5 }
+            }
         }
     }
 
     /// An agent's words and nothing else; the time is in Earlier once the card folds away.
     @ViewBuilder private var noteText: some View {
         MarkdownText(ask.body, cwd: ask.agent.cwd ?? ask.cwd).environment(\.linkTask, task)
-        if ask.status == "blocked" { Text("Blocked").font(.system(size: 11, weight: .medium)).foregroundStyle(.red) }
+        if ask.status == "blocked" { Text("Blocked").font(.system(size: 12, weight: .medium)).foregroundStyle(.red) }
     }
 
     /// Its words with what they name made links, as a message's are: a Linear ticket, a pull request (repo#123, #123 in
     /// the agent's own repository), a commit, a Slack channel; "#anchor", a passage of its task's conversation.
-    private func linked(_ words: String) -> AttributedString {
+    /// Drawn as every link in prose: the primary colour (the view's tint), medium, a solid underline; no blue.
+    private func linked(_ words: String, size: CGFloat, weight: Font.Weight = .medium) -> AttributedString {
         let links = MarkdownText.links(cwd: ask.agent.cwd ?? ask.cwd, yours: false, task: task)
         return MarkdownText.inline(task.map { TaskLinks.absolute(words, task: $0) } ?? words, links: links)
+            .proseLinks(size: size, weight: weight)
     }
 
     /// The zerod task that asked: what its About and "#anchor" links point into.
@@ -252,7 +267,9 @@ struct CardView: View {
     /// What it's about, quietly under the question: the agent's words just before it, or the heading it named. One grey;
     /// its title is a link as the pane draws them, going to those words in the conversation.
     @ViewBuilder private var aboutLine: some View {
-        if let about = ask.about, let task {
+        // Docked under the very words it's about, it would repeat them: there only when they're further up (its one
+        // link back to them), and always in the inbox.
+        if let about = ask.about, let task, !(docked && about.item == lastSaid) {
             HStack(spacing: 5) {
                 Text("About")
                 Button {
@@ -272,7 +289,7 @@ struct CardView: View {
     /// In full, always: two or three sentences at most (zerod refuses more, Inbox::admit), so nothing to fold, and
     /// nothing changes the card's height under the pointer.
     private func supportingText(_ supporting: String) -> some View {
-        Text(linked(supporting)).font(.system(size: 13)).foregroundStyle(.secondary).tint(Theme.link).textSelection(.enabled)
+        Text(linked(supporting, size: 13)).font(.system(size: 13)).foregroundStyle(.secondary).tint(.primary).textSelection(.enabled)
             .fixedSize(horizontal: false, vertical: true)
     }
 
@@ -302,14 +319,14 @@ struct CardView: View {
         if let reply = ask.replies?.last {
             VStack(alignment: .leading, spacing: 4) {
                 if let question = reply.question { Text(question).font(.system(size: 13, weight: .medium)).lineLimit(1) }
-                Text(linked(reply.text)).font(.system(size: 13)).foregroundStyle(.secondary).tint(Theme.link).lineLimit(3)
+                Text(linked(reply.text, size: 13)).font(.system(size: 13)).foregroundStyle(.secondary).tint(.primary).lineLimit(3)
                 if let task {
                     Button {
                         var link = URLComponents(string: TaskLinks.link(task))
                         link?.fragment = reply.item
                         if let url = link?.url { NSApp.sendAction(#selector(AppDelegate.openZeroURL(_:)), to: nil, from: url) }
                     } label: {
-                        Text("Read the answer").font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary)
+                        Text("Read the answer").font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary)
                     }
                     .buttonStyle(.plain).pointerStyle(.link)
                 }
@@ -354,19 +371,19 @@ struct CardView: View {
             .foregroundStyle(.secondary).textSelection(.enabled)
             .lineLimit(scriptExpanded ? nil : 12).fixedSize(horizontal: false, vertical: true)
         if script.split(separator: "\n").count > 12 {
-            foldButton(scriptExpanded ? "Show less" : "Show the whole script", $scriptExpanded)
+            foldButton(scriptExpanded ? "Hide the script" : "Show the script", $scriptExpanded)
         }
     }
 
     private var commandFooter: some View {
         HStack {
             if let folder {
-                Text(folder.replacingOccurrences(of: NSHomeDirectory(), with: "~")).font(.system(size: 10)).foregroundStyle(.secondary)
+                Text(folder.replacingOccurrences(of: NSHomeDirectory(), with: "~")).font(.system(size: 12)).foregroundStyle(.secondary)
                     .lineLimit(1).truncationMode(.middle)
             }
             Spacer()
             if commandIsLong && !flat {
-                foldButton(commandExpanded ? "Show less" : "Show all", $commandExpanded)
+                foldButton(commandExpanded ? "Hide the command" : "Show the command", $commandExpanded)
             }
         }
     }
@@ -375,7 +392,7 @@ struct CardView: View {
         Button(title) {
             controller.holdTop = true; expanded.wrappedValue.toggle()
         }
-        .buttonStyle(.plain).font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary)
+        .buttonStyle(.plain).font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary)
     }
 
     private var tellStep: some View {
@@ -399,7 +416,7 @@ struct CardView: View {
     }
 
     private var options: some View {
-        VStack(spacing: docked ? 6 : 12) {
+        VStack(spacing: 6) {
             ForEach(Array(ask.options.enumerated()), id: \.offset) { index, option in
                 if !decided, controller.textOption[ask.id] == index {
                     // Focused once it's there, chosen by a click or its number: focus asked for before it was there
@@ -527,10 +544,10 @@ struct CardView: View {
                     // The reply box's room at the end (its 56 pt, less the state icon and the gap before it).
                     .padding(.trailing, boxLike ? 56 - 15 - 10 : 0)
                 ForEach(notes, id: \.self) { note in
-                    Text(linked(note)).font(.system(size: 12)).foregroundStyle(
+                    Text(linked(note, size: 12)).font(.system(size: 12)).foregroundStyle(
                         done ? AnyShapeStyle(Theme.doneMuted) : AnyShapeStyle(.secondary)
                     )
-                    .tint(Theme.link).fixedSize(horizontal: false, vertical: true)
+                    .tint(.primary).fixedSize(horizontal: false, vertical: true)
                     .padding(.top, -4) // under its label, closer than the images above it
                 }
             }
@@ -563,6 +580,7 @@ struct CardView: View {
     }
 
     @Environment(\.askDocked) private var docked
+    @Environment(\.askLastSaid) private var lastSaid
 
     /// Same height as the reply box, so the footer swaps text without moving anything.
     private func statusRow(_ text: String, color: Color) -> some View {

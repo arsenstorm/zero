@@ -7,91 +7,36 @@ import ZeroCore
 
 struct WorkspacesPage: View {
     let workspace: Workspace?
+    /// Add workspace, from the page's title: its dialog open.
+    @Binding var adding: Bool
     /// Settings › MCP servers, from a workspace's form.
     var openServers: () -> Void = {}
     @State private var editing: ZerodLink.Workspace?
-    @State private var adding = false
-    /// The row being dragged and how far: the others make way, and it lands where it's let go, in the rail's order too.
-    @State private var drag: (id: String, y: CGFloat)?
-    private static let step: CGFloat = 44
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 32) {
-            if let workspace {
-                SettingsSection(
-                    title: "Workspaces", accessory: AnyView(GhostButton(title: "Add workspace", icon: "plus") { adding = true })
-                ) {
-                    VStack(spacing: 0) {
-                        ForEach(Array(workspace.workspaces.enumerated()), id: \.element.id) { index, w in
-                            let moving = drag?.id == w.id
-                            WorkspaceRow(
-                                workspace: w, current: w.id == workspace.current, edit: { editing = w },
-                                delete: w.id == "zero" ? nil : { Task { await workspace.deleteWorkspace(w.id) } }
-                            )
-                            // Its line above it, drawn on it (no height of its own), so a row moves with its line.
-                            .overlay(alignment: .top) { if index > 0 && !moving { Hairline().padding(.horizontal, 18) } }
-                            .background(moving ? Theme.card : .clear)
-                            .offset(y: moving ? drag?.y ?? 0 : shift(of: w.id, in: workspace))
-                            .animation(moving ? nil : Motion.animation(.easeOut(duration: 0.2)), value: dropIndex(in: workspace))
-                            .zIndex(moving ? 1 : 0)
-                            .gesture(
-                                DragGesture(minimumDistance: 4)
-                                    .onChanged { change in
-                                        // Within the card: from the top row's place to the last's.
-                                        let low = -CGFloat(index) * Self.step,
-                                            high = CGFloat(workspace.workspaces.count - 1 - index) * Self.step
-                                        drag = (w.id, min(max(change.translation.height, low), high))
-                                    }
-                                    .onEnded { _ in land(in: workspace) })
-                        }
-                    }
-                    .clipShape(RoundedRectangle(cornerRadius: 14))
-                    .bleedingCard()
-                }
-                .task(id: workspace.workspacesVersion) { await workspace.loadWorkspaces() }
-                .zeroDialog(item: $editing) { w in
-                    WorkspaceForm(
-                        workspace: w, model: workspace, save: { edited in Task { await workspace.saveWorkspace(edited) } },
-                        openServers: openServers)
-                }
-                .zeroDialog(isPresented: $adding) {
-                    WorkspaceForm(workspace: ZerodLink.Workspace(name: ""), model: workspace) { made in
-                        Task { await workspace.saveWorkspace(made) }
-                    }
+        if let workspace {
+            // The page is named Workspaces, so the card has no heading of its own; Add workspace is by the title.
+            DraggableRows(ids: workspace.workspaces.map(\.id), move: { workspace.reorderWorkspaces($0) }) { id in
+                if let w = workspace.workspaces.first(where: { $0.id == id }) {
+                    WorkspaceRow(
+                        workspace: w, current: w.id == workspace.current, edit: { editing = w },
+                        delete: w.id == "zero" ? nil : { Task { await workspace.deleteWorkspace(w.id) } })
                 }
             }
-        }
-    }
-}
-
-extension WorkspacesPage {
-    /// Where the dragged row would land now: past each row whose middle it has crossed.
-    private func dropIndex(in model: Workspace) -> Int? {
-        let ids = model.workspaces.map(\.id)
-        guard let drag, let from = ids.firstIndex(of: drag.id) else { return nil }
-        return min(max(from + Int((drag.y / Self.step).rounded()), 0), ids.count - 1)
-    }
-
-    private func shift(of id: String, in model: Workspace) -> CGFloat {
-        let ids = model.workspaces.map(\.id)
-        guard let drag, drag.id != id, let from = ids.firstIndex(of: drag.id), let to = dropIndex(in: model), let i = ids.firstIndex(of: id)
-        else { return 0 }
-        if from < to, i > from, i <= to { return -Self.step }
-        if to < from, i >= to, i < from { return Self.step }
-        return 0
-    }
-
-    private func land(in model: Workspace) {
-        guard let drag else { return }
-        var ids = model.workspaces.map(\.id)
-        let to = dropIndex(in: model)
-        withAnimation(Motion.animation(.easeOut(duration: 0.2))) {
-            if let from = ids.firstIndex(of: drag.id), let to, to != from {
-                ids.remove(at: from)
-                ids.insert(drag.id, at: to)
-                model.reorderWorkspaces(ids)
+            .environment(\.cardBleed, 18)
+            // Where a search for Workspaces lands.
+            .id(Setting.anchor(section: Setting.workspaces.section))
+            .task(id: workspace.workspacesVersion) { await workspace.loadWorkspaces() }
+            .zeroDialog(item: $editing) { w in
+                WorkspaceForm(
+                    workspace: w, model: workspace, save: { edited in Task { await workspace.saveWorkspace(edited) } },
+                    openServers: openServers)
             }
-            self.drag = nil
+            .zeroDialog(isPresented: $adding) {
+                WorkspaceForm(workspace: ZerodLink.Workspace(name: ""), model: workspace) { made in
+                    Task { await workspace.saveWorkspace(made) }
+                }
+            }
         }
     }
 }
@@ -107,10 +52,11 @@ private struct WorkspaceRow: View {
         HStack(spacing: 12) {
             WorkspaceMark(workspace: workspace, size: 15).frame(width: 28)
             HStack(spacing: 8) {
-                Text(workspace.name).font(.system(size: 13, weight: .medium))
+                // One line, whatever the name holds: a row keeps its height.
+                Text(workspace.name.replacingOccurrences(of: "\n", with: " ")).font(.system(size: 13, weight: .medium))
+                    .lineLimit(1).truncationMode(.tail)
                 if current {
-                    Text("Shown").font(.system(size: 11.5, weight: .medium)).foregroundStyle(.secondary)
-                        .padding(.horizontal, 8).padding(.vertical, 3).background(Theme.chip, in: Capsule())
+                    StatePill(text: "Shown", color: .secondary)
                 }
             }
             Spacer(minLength: 8)
@@ -125,7 +71,7 @@ private struct WorkspaceRow: View {
             }
             .opacity(hovered ? 1 : 0)
         }
-        .padding(.leading, 18).padding(.trailing, 10).frame(height: 44)
+        .padding(.leading, 18).padding(.trailing, 10)
         .contentShape(Rectangle())
         .onHover { hovered = $0 }
         .onTapGesture(count: 2, perform: edit)
@@ -176,7 +122,8 @@ struct WorkspaceMark: View {
         .foregroundStyle(tint != nil ? Color.white : selected ? Color.primary : Color.secondary)
         .frame(width: size + 13, height: size + 13)
         .background {
-            RoundedRectangle(cornerRadius: 8).fill(tint ?? .clear)
+            // No colour: a quiet tile, so every mark in the rail is one.
+            RoundedRectangle(cornerRadius: 8).fill(tint ?? Theme.chip)
                 // The system gradient's light at the top, as `.gradient` draws it, there only with a colour.
                 .overlay(
                     LinearGradient(colors: [.white.opacity(0.18), .clear], startPoint: .top, endPoint: .bottom)

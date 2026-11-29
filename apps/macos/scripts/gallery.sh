@@ -29,8 +29,28 @@ mkdir -p "$KEPT"
 if defaults export $DOMAIN "$KEPT/defaults.plist" 2>/dev/null; then defaults delete $DOMAIN 2>/dev/null; else rm -f "$KEPT/defaults.plist"; fi
 trap restore EXIT INT TERM
 
+# The CLIs' own files in Zero Dev's home (DevBuild.home), fixed, so every run draws the same lists: Codex's model
+# catalogue (names with hyphens and spaces, as Codex writes them) and Claude Code's MCP servers, a user one and a
+# project's.
+mkdir -p "$DEV/home/.codex"
+levels='[{"effort":"low","description":"Fast, light reasoning"},{"effort":"medium","description":"Balanced"},{"effort":"high","description":"Deeper reasoning"},{"effort":"xhigh","description":"The deepest, slowest"}]'
+model() { printf '{"slug":"%s","display_name":"%s","description":"%s","priority":%s,"visibility":"list","context_window":%s,"default_reasoning_level":"medium","supported_reasoning_levels":%s}' "$1" "$2" "$3" "$4" "$5" "$levels"; }
+cat > "$DEV/home/.codex/models_cache.json" <<JSON
+{"models":[
+$(model gpt-6.1-terra "GPT-6.1 Terra" "Efficient model that excels at visual understanding and computer use." 1 400000),
+$(model sol-6.1 "Sol 6.1" "Previous generation model for coding and everyday work." 2 500000),
+$(model gpt-5.5 "GPT-5.5" "A general model for long tasks." 3 1000000),
+$(model daybreak-blue "Daybreak Blue" "A small, quick model." 4 128000),
+$(model hidden-model "Hidden" "Not listed." 5 128000 | sed 's/"visibility":"list"/"visibility":"hide"/')
+]}
+JSON
+cat > "$DEV/home/.claude.json" <<'JSON'
+{"mcpServers":{"linear":{"type":"http","url":"https://mcp.example.invalid/linear"}},
+ "projects":{"/Users/you/acme-web":{"mcpServers":{"postgres":{"command":"npx","args":["-y","@modelcontextprotocol/server-postgres","postgres://localhost/acme"],"env":{"PGPASSWORD":"x"}}}}}}
+JSON
+
 start=$(date +%s)
-E2E_BUILT=1 E2E_OUT="$OUT" E2E_ARGS=--gallery "$S/e2e.sh" >/dev/null
+E2E_BUILT=1 E2E_WAIT=1500 E2E_OUT="$OUT" E2E_ARGS=--gallery "$S/e2e.sh" >/dev/null
 ok=$?
 restore
 trap - EXIT INT TERM

@@ -16,7 +16,7 @@ From the top:
 - **The workspace.** Its icon shows only when you have more than one workspace. Click it to see your workspaces and switch to another one.
 - **A line**, then **one mark for each task** in the workspace, workers included. They're in the same order as the window's sidebar. Each mark is the task's state icon, the same one the sidebar shows. A blue spinner means the task is working.
 - **Agents outside Zero**, such as Claude Code in a terminal. When one asks you something, it shows as a coloured dot after the tasks.
-- **The settings button**, at the foot of the bar, when you turn it on in **Settings › Control bar › In the bar**. It folds into an arc too. Click it to change what the bar shows.
+- **The settings button**, at the foot of the bar, when you turn it on in **Settings › Inbox and control bar › Control bar**. It folds into an arc too. Click it to change what the bar shows.
 
 With the pointer on the bar, only the button nearer to it comes out: the inbox near the top, the settings button near the foot. Over the tasks, both come out.
 
@@ -68,21 +68,24 @@ Right-click the mark of an agent outside Zero:
 
 Right-click the bar for:
 
-- **Customise bar…**: opens **Settings › Control bar**.
+- **Customise bar…**: opens **Settings › Inbox and control bar**.
 - **Open log**: opens `~/.zero/asks.jsonl`, the file where Zero records every ask and answer.
 - **Settings…**: opens Zero's settings.
 - **Quit Zero**: quits the app.
 
 ## Settings for the bar
 
-These are in **Settings › Control bar**. Open Settings with <kbd>⌘</kbd> <kbd>,</kbd> or the gear at the foot of the window's left rail.
+These are in **Settings › Inbox and control bar**. Open Settings with <kbd>⌘</kbd> <kbd>,</kbd> or the gear at the foot of the window's left rail.
 
 | Setting | Where | What it does |
 |---|---|---|
-| In the bar | Settings › Control bar › In the bar | Turns the bar's parts on or off, and sets their order: drag a row up or down. **Inbox** stays first. **Workspace** shows only while you have more than one. **Agents** shows **All tasks**, **Only those that need you**, **Pinned tasks only** or **None**. |
-| Settings button | Settings › Control bar › In the bar | Puts the settings button at the foot of the bar. It comes out when the pointer is on the bar. |
-| Follow the active screen | Settings › Control bar › Placement | On: the bar moves to the screen you're using. Off: it stays on the screen where it first appeared. |
-| Show the bar in Zero's window | Settings › Control bar › Placement | Puts the bar in Zero's window, not on the screen's edge: **When it fills the screen**, **Always** or **Never**. **When it fills the screen** is the default. |
-| Agents in the bar | Settings › Control bar › Agents in the bar | The agents outside Zero that the bar shows. Rename or remove one, or drag them into a new order. A removed agent comes back when it next asks you something. |
+| Show the control bar | Settings › Inbox and control bar › Control bar | Off: asks reach you in Zero's window, in notifications and on the Dock instead. While it's off, the bar's other settings are greyed out. On by default. |
+| Inbox | Settings › Inbox and control bar › Control bar | Turns the bar's inbox, at its top, on or off. On by default. |
+| Agents | Settings › Inbox and control bar › Control bar | Which tasks the bar shows as dots: **All tasks**, **Only those that need you**, **Pinned tasks only** or **None**. |
+| Show agents from | Settings › Inbox and control bar › Control bar | **All workspaces** or **The window's workspace**. Other workspaces' agents show under their mark, folded while nothing there needs you. |
+| Settings button | Settings › Inbox and control bar › Control bar | Puts the settings button at the foot of the bar. It comes out when the pointer is on the bar. |
+| Follow the active screen | Settings › Inbox and control bar › Placement | On: the bar moves to the screen you're using. Off: it stays on the screen where it first appeared. |
+| Show the bar in Zero's window | Settings › Inbox and control bar › Placement | Puts the bar in Zero's window, not on the screen's edge: **When it fills the screen**, **Always** or **Never**. **When it fills the screen** is the default. |
+| Agents in the bar | Settings › Inbox and control bar › Agents in the bar | The agents outside Zero that the bar shows. Rename or remove one, or drag them into a new order. A removed agent comes back when it next asks you something. |
 
 The **Inbox hotkey** opens the inbox from any app. It's <kbd>⌥</kbd> <kbd>Space</kbd> unless you change it in **Settings › General › Zero › Inbox hotkey**.

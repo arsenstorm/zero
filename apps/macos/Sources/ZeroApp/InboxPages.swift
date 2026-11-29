@@ -5,8 +5,6 @@ import ZeroCore
 /// What the inbox page shows, kept between visits: what's waiting, what's been answered, or one agent's asks.
 enum InboxFilter {
     static let key = "inboxFilter"
-    /// The agent's name as shown, for the title bar, which doesn't know the inbox's agents.
-    static let titleKey = "inboxFilterTitle"
     static let waiting = "waiting", answered = "answered"
     static func agent(_ name: String) -> String { "agent:" + name }
 }
@@ -16,7 +14,6 @@ enum InboxFilter {
 struct InboxSidebar: View {
     @Bindable var controller: InboxController
     @AppStorage(InboxFilter.key) private var filter = InboxFilter.waiting
-    @AppStorage(InboxFilter.titleKey) private var filterTitle = ""
 
     var body: some View {
         let asks = AsksPage.asks(controller)
@@ -28,14 +25,19 @@ struct InboxSidebar: View {
         SidebarColumn(title: "Inbox") {
             ScrollView {
                 VStack(alignment: .leading, spacing: 1) {
-                    row(InboxFilter.waiting, "Waiting on you", count: waiting.count) { NucleoIcon("hourglass", size: 15) }
+                    row(InboxFilter.waiting, "Waiting on you", count: waiting.count) { NucleoIcon("hand-3", size: 15) }
                     row(InboxFilter.answered, "Answered", count: nil) { NucleoIcon("circle-check", size: 15) }
                     if !agents.isEmpty {
                         SidebarHeading(text: "Agents")
                         ForEach(agents, id: \.self) { name in
                             let open = waiting.filter { $0.agent.name == name }.count
                             row(InboxFilter.agent(name), controller.store.displayName(of: name), count: open > 0 ? open : nil) {
-                                Circle().fill(open > 0 ? AgentStatus.needsYou.color : Theme.stroke).frame(width: 7, height: 7)
+                                // Its task's state, as the workspace's sidebar shows it; an asker with no task, a quiet dot.
+                                if let owner = taskRow(of: name, asks: asks) {
+                                    TaskStateIcon(state: owner.ownState)
+                                } else {
+                                    Circle().fill(Theme.stroke).frame(width: 7, height: 7)
+                                }
                             }
                         }
                     }
@@ -46,9 +48,17 @@ struct InboxSidebar: View {
         }
     }
 
+    /// The task an agent asks from: its own session (a task's agent is "zerod-" and its session), or the row its asks
+    /// are on.
+    private func taskRow(of name: String, asks: [Ask]) -> BoardRow? {
+        let board = controller.workspace?.board ?? []
+        let ids = Set(asks.filter { $0.agent.name == name }.map(\.id))
+        return board.first { "zerod-" + $0.session == name } ?? board.first { $0.asks.contains { ids.contains($0.id) } }
+    }
+
     private func row(_ id: String, _ title: String, count: Int?, @ViewBuilder icon: () -> some View) -> some View {
         Button {
-            filter = id; filterTitle = title
+            filter = id
         } label: {
             HStack(spacing: 9) {
                 icon().foregroundStyle(.secondary).frame(width: 18)
@@ -111,91 +121,73 @@ struct AsksPage: View {
     }
 
     private func table(_ asks: [Ask], open: String?) -> some View {
-        ArticlePanel {
-            line(head: true, ask: Text("Ask"), agent: Text("Agent"), kind: Text("Kind"), since: Text("When")).padding(.vertical, -3)
+        // Headings only over rows: a lone open card has no columns.
+        ListCard(headed: asks.contains { $0.id != open }) {
+            line(head: true, ask: Text("Ask"), agent: Text("Agent"), since: Text("When"))
         } content: {
             VStack(spacing: 0) {
                 ForEach(Array(asks.enumerated()), id: \.element.id) { index, ask in
-                    if index > 0 { Rectangle().fill(Theme.stroke).frame(height: 1) }
+                    if index > 0 { Hairline() }
                     // Open, the row becomes the control bar's card (flat, to answer it here): the card says what the
-                    // row did, so it isn't said twice. Its × folds it back to a row.
+                    // row did, so it isn't said twice. Its × (in its header) folds it back to a row.
                     if open == ask.id {
-                        CardView(ask: ask, controller: controller, focus: $focus, flat: true)
-                            // Room at the right for the ×, clear of the card's own corner (a run's Stop sits there).
-                            .padding(.trailing, 30)
-                            // Whether the task is done: on the done card's own purple, as everywhere else it's asked;
-                            // its purple rows on the open row's grey read as broken.
-                            .background(ask.doneCheck == true ? Theme.doneSurface : Theme.rowHover)
-                            .overlay(alignment: .topTrailing) {
-                                Button {
-                                    picked = ""
-                                } label: {
-                                    NucleoIcon("xmark", size: 11).foregroundStyle(.secondary).frame(width: 24, height: 24)
-                                }
-                                .buttonStyle(Hovering(radius: 6)).tip("Fold it back").padding(10)
-                            }
+                        CardView(ask: ask, controller: controller, focus: $focus, flat: true, onFold: { picked = "" })
+                            // On the list's own card, never a card raised in it; whether the task is done on the done
+                            // card's own purple, as everywhere else it's asked.
+                            .background(ask.doneCheck == true ? Theme.doneSurface : .clear)
                     } else {
                         Button {
                             picked = ask.id
                         } label: {
                             line(
                                 head: false,
-                                ask: Text(ask.title).foregroundStyle(.primary).lineLimit(2).tip(ask.title),
+                                ask: Text(ask.title).foregroundStyle(.primary).lineLimit(1).tip(ask.title),
                                 agent: Text(controller.store.displayName(of: ask.agent.name)).foregroundStyle(.secondary).lineLimit(1),
-                                kind: Text(Self.kind(ask)).foregroundStyle(.secondary),
                                 since: since(ask))
                         }
-                        .buttonStyle(Hovering(radius: 0, fill: .clear, hover: Theme.rowHover))
+                        .buttonStyle(Hovering(radius: 0, fill: .clear, hover: Theme.row))
                     }
                 }
             }
         }
     }
 
-    private func line(head: Bool, ask: some View, agent: some View, kind: some View, since: some View) -> some View {
+    /// No Kind column: the ask's title says what it is ("Run the migration…", "Add the MCP server Sentry?").
+    private func line(head: Bool, ask: some View, agent: some View, since: some View) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 16) {
             ask.frame(maxWidth: .infinity, alignment: .leading)
             agent.frame(width: 180, alignment: .leading)
-            kind.frame(width: 100, alignment: .leading)
-            since.frame(width: 110, alignment: .leading)
+            // "Nov 26 at 9:12 AM · declined" on one line.
+            since.frame(width: 180, alignment: .leading)
         }
         .font(head ? .system(size: 12, weight: .medium) : .system(size: 13))
         .tracking(head ? -0.2 : 0)
-        .foregroundStyle(head ? AnyShapeStyle(.primary) : AnyShapeStyle(.primary.opacity(0.85)))
-        .padding(.horizontal, 16).padding(.vertical, 10)
+        .foregroundStyle(head ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary.opacity(0.85)))
+        // One row height in both of a page's tables: a state pill's, the Board's tallest cell.
+        .frame(minHeight: head ? 0 : 20).padding(.horizontal, 18).padding(.vertical, head ? 7 : 10)
         .contentShape(Rectangle())
     }
 
-    private static func kind(_ ask: Ask) -> String {
-        switch ask.kind {
-        case .question, .choice: "Question"
-        case .approve, .permission: "Approval"
-        case .run: "Command"
-        case .note: "Note"
-        case .message: "Message"
-        }
-    }
-
-    /// When it was asked (waiting, in needs-you blue) or answered: the time today, the date before.
+    /// When it was asked or answered, as every time in Zero is: secondary.
     private func since(_ ask: Ask) -> some View {
         let date = ask.state.isFinal ? (ask.answeredAt ?? ask.createdAt) : ask.createdAt
-        return Text(MessageBlock<EmptyView>.stamp(date) + (ask.state == .declined ? " · declined" : ""))
-            .foregroundStyle(ask.state.isFinal ? AnyShapeStyle(.secondary) : AnyShapeStyle(AgentStatus.needsYou.color)).lineLimit(1)
+        return WhenText(date: date) { $0 + (ask.state == .declined ? " · declined" : "") }.foregroundStyle(.secondary).lineLimit(1)
     }
 
     /// Nothing to show: said plainly, with what would show here.
     private var empty: some View {
-        let (title, detail): (String, String) =
+        let (title, detail): (String, String?) =
             switch filter {
             case InboxFilter.waiting:
                 (
                     "You're all caught up",
-                    "When an agent asks you something, wants an approval or needs a command run, it lands here, and the bar's inbox gets a dot."
+                    "When an agent asks you something or needs a go, it lands here."
                 )
-            case InboxFilter.answered: ("Nothing answered yet", "Asks you answer show here, newest first.")
-            default: ("Nothing from this agent yet", "Its questions, approvals and commands show here when it asks.")
+            // Beside a sidebar that already lists asks: the title alone.
+            case InboxFilter.answered: ("Nothing answered yet", nil)
+            default: ("Nothing from this agent yet", nil)
             }
-        return EmptyState(title: title, detail: detail, icon: "inbox").padding(.top, 40)
+        return EmptyState(title: title, detail: detail, icon: "inbox")
     }
 }
 

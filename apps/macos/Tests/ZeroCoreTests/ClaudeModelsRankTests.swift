@@ -89,10 +89,28 @@ import Testing
             "claude-opus-4-1",
         ])
     #expect(choices.map(\.name).prefix(2) == ["Opus 5.5", "Fable 5.2"])
-    #expect(choices[0].detail == "Claude Code's default. For complex work. Follows the latest Opus.")
+    #expect(choices[0].detail == "Claude Code's default. For complex work.")
     #expect(choices[1].detail?.hasPrefix("Claude Code's default") == false)
     #expect(choices[0].levels.map(\.id) == ["low", "high"])
     #expect(choices[4].detail == "Most capable · claude-fable-5-1")
     #expect(choices[5].levels.isEmpty, "Haiku 4.5 takes no effort")
     #expect(ClaudeModels.row(for: "claude-opus-5-5", in: choices) == "opus", "a task on what the alias runs is on the alias")
+}
+
+/// Claude Code describes an alias as "Opus 5.5 · Best for… · $4/$20 per Mtok": the selector's two lines keep what it's
+/// for; the version goes on the context line (unless the name says it), and the price is left out.
+@Test func anAliasesDetailIsWhatItsFor() {
+    typealias L = ClaudeModels.Listed
+    let listed = [
+        L(value: "default", resolvedModel: "claude-opus-5-5", displayName: "Default (recommended)", description: "Opus 5.5"),
+        L(
+            value: "opus", resolvedModel: "claude-opus-5-5", displayName: "Opus",
+            description: "Opus 5.5 · Best for everyday, complex tasks · $4/$20 per Mtok"),
+        L(value: "sonnet", resolvedModel: "claude-sonnet-5-5", displayName: "Sonnet 5.5", description: "Sonnet 5.5 · Fast · $3/$15"),
+    ]
+    let choices = ClaudeModels.choices(used: [], extras: [], listed: listed)
+    #expect(choices[0].detail == "Claude Code's default. Best for everyday, complex tasks.")
+    #expect(choices[0].context == "Opus 5.5")
+    #expect(choices[1].detail == "Fast.")
+    #expect(choices[1].context == nil, "its name says the version")
 }

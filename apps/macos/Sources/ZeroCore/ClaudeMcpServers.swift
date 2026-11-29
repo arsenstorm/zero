@@ -19,9 +19,9 @@ public enum ClaudeMcpServers {
     }
 
     public static func list(
-        home: URL = FileManager.default.homeDirectoryForCurrentUser,
+        home: URL = DevBuild.home,
         config: URL = ProcessInfo.processInfo.environment["CLAUDE_CONFIG_DIR"].map { URL(fileURLWithPath: $0) }
-            ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".claude")
+            ?? DevBuild.home.appendingPathComponent(".claude")
     ) -> [Server] {
         guard let data = try? Data(contentsOf: home.appendingPathComponent(".claude.json")),
             let state = try? JSONSerialization.jsonObject(with: data) as? [String: Any]

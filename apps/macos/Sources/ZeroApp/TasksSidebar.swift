@@ -122,8 +122,9 @@ struct TasksSidebar: View {
                 ScrollView {
                     taskList(all: all, workersOf: workersOf, earlier: earlier).id(workspace.current)
                 }
-                // The task open, however it was opened (a link, a card, a report): its row scrolled into view.
-                .onChange(of: place.key + "|" + (navigation.worker ?? ""), initial: true) { reveal(in: proxy) }
+                // The task open, however it was opened (a link, a card, a report): its row scrolled into view. Again
+                // once the window has gone to its workspace (just after, WorkspaceView), whose list holds the row.
+                .onChange(of: [place.key, navigation.worker ?? "", workspace.current], initial: true) { reveal(in: proxy) }
             }
             .thinScrollbar(outset: 10, remember: "sidebar.tasks") // in the sidebar's padding: at its edge, clear of the rows
             .scrollIndicators(.never)
@@ -142,13 +143,14 @@ struct TasksSidebar: View {
         VStack(alignment: .leading, spacing: 1) {
             tasksHeader
             if workspace.board.isEmpty {
-                Text("No tasks").font(.system(size: 13)).foregroundStyle(.tertiary).padding(.horizontal, 10)
+                Text("No tasks").font(.system(size: 13)).foregroundStyle(.tertiary).padding(.horizontal, 10).frame(height: 30)
             }
             leads(all: all, workersOf: workersOf)
             if !earlier.isEmpty {
                 SidebarHeading(text: "Earlier")
                 ForEach(earlier) { lead in
-                    SidebarItem(Workspace.label(of: lead), selected: place == .task(lead.id)) { place = .task(lead.id) }
+                    // A task row, so its title is on the leads' edge, past the chevron's slot.
+                    TaskRow(title: Workspace.label(of: lead), state: nil, selected: place == .task(lead.id)) { place = .task(lead.id) }
                         .zeroContextMenu("task-\(lead.id)") { TaskMenu.items(lead.id, in: workspace, navigation: navigation) }
                 }
             }
@@ -237,7 +239,9 @@ struct TasksSidebar: View {
         let ids = rows.map(\.session)
         return VStack(alignment: .leading, spacing: 0) {
             TaskRow(
-                title: row.task, state: row.ownState, selected: place == .task(row.session) && navigation.worker == nil,
+                // As the board shows it: one not running says Offline, not the work it was last at.
+                title: row.task, state: BoardView.shown(row.ownState, online: row.online),
+                selected: place == .task(row.session) && navigation.worker == nil,
                 fold: workers.isEmpty ? nil : open, why: row.why,
                 action: {
                     // Its worker shown, the same task: back to the lead.
@@ -274,7 +278,8 @@ struct TasksSidebar: View {
 
     private func workerRow(_ worker: Conversation, of row: BoardRow, branch: TaskRow.Branch) -> some View {
         TaskRow(
-            title: Workspace.label(of: worker), state: row.member(worker.id)?.state ?? TaskRow.state(of: worker),
+            title: Workspace.label(of: worker),
+            state: row.member(worker.id).map { BoardView.shown($0.state, online: $0.online) } ?? TaskRow.state(of: worker),
             selected: navigation.worker == worker.id,
             // Its own why: the issue rows a member's row carries are its lead's.
             branch: branch,

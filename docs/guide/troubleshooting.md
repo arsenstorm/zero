@@ -63,7 +63,7 @@ When a task says your account "can't use" a model, Zero moves the task to an acc
 The control bar is on the right edge of one screen, halfway down. It shows in every Space, including over apps in full screen.
 
 - **Is Zero running?** Look for Zero's icon in the menu bar. If the icon isn't there, open Zero from your Applications folder.
-- **More than one screen?** The bar stays on the screen where it showed first. To move it to the screen you're using, turn on **Settings › Control bar › Placement › Follow the active screen**.
+- **More than one screen?** The bar stays on the screen where it showed first. To move it to the screen you're using, turn on **Settings › Inbox and control bar › Placement › Follow the active screen**.
 
 See [The control bar](/docs/control-bar).
 
@@ -87,7 +87,7 @@ mkdir -p ~/.local/bin && ln -sf /Applications/Zero.app/Contents/MacOS/zero-cli ~
 
 **Claude Code has the Zero plugin.** The plugin teaches Claude Code to ask you in Zero. Turn on **Settings › Agents › Setup › Zero plugin**. When Zero can't install the plugin, the reason shows under the switch. The same switch adds Zero's tools to Codex's and OpenCode's configuration.
 
-**The ask hasn't expired.** An ask without its own expiry expires after 1 hour and leaves **Waiting on you**. To give asks more time, change **Settings › Inbox › Answers › Unanswered asks expire after**. Answered asks are under **Answered** on the **Inbox** page, the tray in the window's left rail.
+**The ask hasn't expired.** An ask without its own expiry expires after 1 hour and leaves **Waiting on you**. To give asks more time, change **Settings › Inbox and control bar › Answers › Unanswered asks expire after**. Answered asks are under **Answered** on the **Inbox** page, the tray in the window's left rail.
 
 **No notifications.** When asks reach the inbox but no notifications come, check that Zero may send them in macOS's **System Settings › Notifications**. Then check that the kinds you want are on in **Settings › General › Notifications**.
 
@@ -127,7 +127,7 @@ Zero never stops any of these itself.
 
 The iPhone app, coming soon, reaches your Mac through a relay. The relay is a server that passes your phone's encrypted messages without being able to read them. Notifications on your iPhone come through the relay too.
 
-On the Mac, open **Settings › Phone**. The **Relay server** row shows which relay Zero uses on its right: **Zero's relay** by default. Under its name, the row says how the connection is:
+On the Mac, open **Settings › Devices**. The **Relay server** row shows which relay Zero uses on its right: **Zero's relay** by default. Under its name, the row says how the connection is:
 
 | The **Relay server** row reads | What it means |
 |---|---|
@@ -139,11 +139,11 @@ On the Mac, open **Settings › Phone**. The **Relay server** row shows which re
 
 To use your own relay, click the relay's name on the **Relay server** row and choose **Your own relay…**. Type its address, which starts with `wss://`, and click **Use it**. Phones paired before then must pair again with a new code.
 
-To pair a phone, click **Pair phone** under **Phones**. On the **Scan the code** step, the code expires after five minutes. Click **New code** to get another. For a phone without a camera, **Copy link** copies the same code as a link.
+To pair a phone, click **Add device** beside **Paired**. On the **Scan the code** step, the code expires after five minutes. Click **New code** to get another. For a phone without a camera, **Copy link** copies the same code as a link.
 
 On the iPhone, **Can't reach** and your Mac's name means that the phone can't get through. Zero must be open on your Mac, and the Mac must be online. Tap **Try again**. The iPhone's own Settings page shows the same status under **Your Mac › Connection**, with **Reconnect**.
 
-To start again, remove the phone on the Mac: in **Settings › Phone › Phones**, click **Remove**. Or tap **Unpair this phone** in the iPhone's Settings, then **Unpair**. Then pair again.
+To start again, remove the phone on the Mac: in **Settings › Devices › Paired**, click **Remove…**, then **Remove**. Or tap **Unpair this phone** in the iPhone's Settings, then **Unpair**. Then pair again.
 
 Zero logs each phone that connects or is refused in `~/.zero/zero.log`. These lines start with `phone:` and `phones:`. Lines about notifications sent to your iPhone start with `push:`.
 

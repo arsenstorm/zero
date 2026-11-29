@@ -25,7 +25,7 @@ struct FollowRows: View {
                     ).frame(height: 44)
             }
             ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
-                if index > 0 { Hairline().padding(.horizontal, 18) }
+                if index > 0 { Hairline() }
                 FollowRow(row: row, task: workspace.roster[row.session].map(Workspace.label(of:)) ?? "a task that is gone") {
                     Task { await workspace.unfollow(session: row.session, topic: row.topic) }
                 }
@@ -62,9 +62,7 @@ private struct FollowRow: View {
         if !filter.isEmpty { parts.append(filter) }
         if row.lastPoll > 0 {
             parts.append(
-                "read "
-                    + RelativeDateTimeFormatter().localizedString(
-                        for: Date(timeIntervalSince1970: TimeInterval(row.lastPoll)), relativeTo: Date()))
+                "read " + When.stamp(Date(timeIntervalSince1970: TimeInterval(row.lastPoll))))
         }
         return parts.joined(separator: " · ")
     }
@@ -80,8 +78,7 @@ private struct FollowRow: View {
             Button {
                 NSWorkspace.shared.open(URL(string: "zero://task/\(row.session)")!)
             } label: {
-                Text(task).font(.system(size: 12, weight: .medium)).lineLimit(1).foregroundStyle(.secondary)
-                    .padding(.horizontal, 8).frame(height: 24).background(Theme.chip, in: Capsule())
+                StatePill(text: task, color: .secondary)
             }
             .buttonStyle(.plain).tip("Open the task that follows it")
             Button(action: unfollow) { NucleoIcon("xmark", size: 11).foregroundStyle(.secondary).frame(width: 28, height: 28) }

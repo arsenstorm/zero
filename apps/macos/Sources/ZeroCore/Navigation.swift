@@ -68,10 +68,17 @@ public final class Navigation {
     /// Settings, on `page` (else the page it was on last). Coming in, the page is set before the place, so it isn't
     /// a step of its own: back goes to where Settings was opened from.
     public func openSettings(_ page: String? = nil, section: String? = nil) {
-        if let page { settingsPage = page }
-        settingsSection = section
+        let moved = page.flatMap { Self.merged[$0] }
+        if let page { settingsPage = moved?.page ?? page }
+        settingsSection = section ?? moved?.section
         place = .settings
     }
+
+    /// Settings' pages merged into others, and where on them their settings are now (a section by Settings' anchor
+    /// for it, "section:" and its title).
+    private static let merged: [String: (page: String, section: String?)] = [
+        "Inbox": ("Inbox and control bar", nil), "Control bar": ("Inbox and control bar", nil), "Git": ("Agents", "section:Git"),
+    ]
     /// Past the splash: the window shows its places, and the toolbar its arrows.
     public var ready = false
     /// The side panel on a task's right (its details and tabs), open or not, as it was last left.

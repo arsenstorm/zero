@@ -4,7 +4,7 @@ description: "Keep tasks apart by workspace, and tell Zero which folders your pr
 order: 6
 ---
 
-Workspaces keep your tasks apart by who they're for, such as your own projects and your job. Projects are the folders your tasks start in. **Settings › Git** sets how agents commit in them.
+Workspaces keep your tasks apart by who they're for, such as your own projects and your job. Projects are the folders your tasks start in. **Settings › Agents › Git** sets how agents commit in them.
 
 Open Settings with <kbd>⌘</kbd> <kbd>,</kbd> or the gear at the foot of the window's left rail.
 
@@ -92,17 +92,17 @@ Each project shows with its folder's name. Point at a row to see the folder's fu
 
 ## Set how agents commit
 
-**Settings › Git** gives your agents a Git identity of their own. When it's on, the identity you set here commits and signs their commits. You stay the author unless you turn on **Credit you as co-author**.
+**Settings › Agents › Git** gives your agents a Git identity of their own. When it's on, the identity you set here commits and signs their commits. You stay the author unless you turn on **Credit you as co-author**.
 
 So nothing waits on your own signing key: agents commit and push while your key is locked or you're away. Only the agents' processes get this identity. Your own Git settings and your own terminal keep yours.
 
 | Setting | Where | What it does |
 |---|---|---|
-| Agents commit as their own account | Settings › Git › Agents' commits | Turns the agents' identity on. Off by default. While it's off, the other rows are hidden. |
-| Account | Settings › Git › Agents' commits | The GitHub account that commits and signs. Click **Choose…** or **Change…**, type the account's login and click **Use**. Its name and GitHub's noreply email become the committer. |
-| Signing key | Settings › Git › Agents' commits | The private key the agents sign with. It must have no passphrase. Click **Choose…** or **Replace…** and pick the key file. A pill shows **On** and the login when the key is one of the account's signing keys on GitHub, so commits show as Verified. **Not on** means you still need to add it to the account as a signing key. |
-| Credit you as co-author | Settings › Git › Agents' commits | On: the agents' account is the author too, and Zero adds a `Co-authored-by` trailer for you. **Your name and email**, with **Set…**, sets the name and email in it. Left blank, Zero uses each repository's `user.name` and `user.email`. Off by default: you stay the author. |
-| Only in these folders | Settings › Git › Only in these folders | Keeps the agents' identity, and their GitHub token, to these folders and the folders inside them. Click **Add folder** to add one, and **Remove** to take one off. With no folders added, it reads **Every folder**, and agents in all folders commit this way. |
+| Agents commit as their own account | Settings › Agents › Git | Turns the agents' identity on. Off by default. While it's off, the other rows are hidden. |
+| Account | Settings › Agents › Git | The GitHub account that commits and signs. Click **Choose…** or **Change…**, type the account's login and click **Use**. Its name and GitHub's noreply email become the committer. |
+| Signing key | Settings › Agents › Git | The private key the agents sign with. It must have no passphrase. Click **Choose…** or **Replace…** and pick the key file. A pill shows **On** and the login when the key is one of the account's signing keys on GitHub, so commits show as Verified. **Not on** means you still need to add it to the account as a signing key. |
+| Credit you as co-author | Settings › Agents › Git | On: the agents' account is the author too, and Zero adds a `Co-authored-by` trailer for you. **Your name and email**, with **Set…**, sets the name and email in it. Left blank, Zero uses each repository's `user.name` and `user.email`. Off by default: you stay the author. |
+| Only in these folders | Settings › Agents › Only in these folders | Keeps the agents' identity, and their GitHub token, to these folders and the folders inside them. Click **Add folder** to add one, and **Remove** to take one off. With no folders added, it reads **Every folder**, and agents in all folders commit this way. |
 
 The identity applies only when it's on and both an account and a signing key are set.
 

@@ -109,9 +109,13 @@ enum Theme {
     /// Selected text, everywhere text is (Codex's): a neutral grey, the same whether the window is active or not, that
     /// light text stays readable on in dark mode and dark text in light. The caret is the text's own colour.
     static let selection = dynamicColor(dark: NSColor(white: 0.36, alpha: 1), light: NSColor(white: 0.82, alpha: 1))
-    /// A link inside text: the conversation's colour, in every pad, card and notice.
-    static let linkColor = NSColor.linkColor
+    /// A link inside text, in every pad, card and notice: the text's own colour on a solid underline, never blue.
+    static let linkColor = NSColor.labelColor
     static let link = Color(nsColor: linkColor)
+    /// An NSTextView's `linkTextAttributes`, so its links match the SwiftUI ones.
+    static let linkAttributes: [NSAttributedString.Key: Any] = [
+        .foregroundColor: linkColor, .underlineStyle: NSUnderlineStyle.single.rawValue, .cursor: NSCursor.pointingHand,
+    ]
     /// The thin scrollbar's thumb: rgb(161 161 170 / 70%) light, rgb(113 113 122 / 70%) dark, the site's zinc.
     static let thumb = dynamic(
         dark: NSColor(srgbRed: 113 / 255, green: 113 / 255, blue: 122 / 255, alpha: 0.7),
@@ -185,6 +189,36 @@ enum Theme {
     static let doneMuted = dynamic(dark: hsl(292, 0.55, 0.75), light: hsl(292, 0.30, 0.48))
     static let redRow = dynamic(
         dark: NSColor(red: 0.32, green: 0.14, blue: 0.14, alpha: 1), light: NSColor(red: 0.99, green: 0.89, blue: 0.89, alpha: 1))
+}
+
+/// The one pill: its word on a wash of its colour, 11.5 medium, an optional mark before it (a task's state icon).
+/// A neutral tag ("Shown", "Every workspace") is `StatePill(text:color: .secondary)`.
+struct StatePill<Leading: View>: View {
+    let text: String
+    let color: Color
+    @ViewBuilder var leading: () -> Leading
+
+    var body: some View {
+        // 4 after a mark, and 5 before it: the mark's own frame leaves the rest, measured 6 either side.
+        HStack(spacing: 4) {
+            leading()
+            Text(text).font(.system(size: 11.5, weight: .medium)).foregroundStyle(color).lineLimit(1)
+        }
+        .padding(.leading, Leading.self == EmptyView.self ? 8 : 5).padding(.trailing, 8).padding(.vertical, 3)
+        .background(color.opacity(0.12), in: Capsule())
+    }
+}
+
+extension StatePill where Leading == EmptyView {
+    init(text: String, color: Color) { self.init(text: text, color: color) { EmptyView() } }
+}
+
+/// When something happened, as `When.stamp` says it ("Edited 23:40" with `words`), drawn again each minute so today's
+/// time turns into a date at midnight. Only the words redraw, never the row around them.
+struct WhenText: View {
+    let date: Date
+    var words: (String) -> String = { $0 }
+    var body: some View { TimelineView(.everyMinute) { context in Text(words(When.stamp(date, now: context.date))) } }
 }
 
 /// 45s, 31m, 2h, 3d.

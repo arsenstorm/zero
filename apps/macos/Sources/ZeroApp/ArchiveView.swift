@@ -78,7 +78,7 @@ struct ArchiveSheet: View {
                 Text(task.task).font(.system(size: 13, weight: .medium)).lineLimit(1)
                 // What it last heard while archived, when it heard something: why it's still here and not back.
                 if let quiet = task.quiet, let at = task.quietAt {
-                    let when = Date(timeIntervalSince1970: TimeInterval(at) / 1000).formatted(.relative(presentation: .named))
+                    let when = When.stamp(Date(timeIntervalSince1970: TimeInterval(at) / 1000))
                     Text("\(quiet) · \(when)").font(.system(size: 11.5)).foregroundStyle(.secondary).lineLimit(1)
                         .tip(details(task))
                 } else {
@@ -89,7 +89,7 @@ struct ArchiveSheet: View {
             if restoring == task.id {
                 Spinner().frame(width: 14, height: 14)
             } else {
-                RowButton(title: "Unarchive", enabled: restoring == nil) {
+                DialogButton(title: "Unarchive", size: .compact, enabled: restoring == nil) {
                     restoring = task.id
                     Task {
                         await workspace.unarchive(task.id)
@@ -105,7 +105,7 @@ struct ArchiveSheet: View {
     }
 
     private func details(_ task: ZerodLink.Archived) -> String {
-        var parts = [task.date.formatted(.relative(presentation: .named))]
+        var parts = [When.stamp(task.date)]
         if task.workers > 0 { parts.append(task.workers == 1 ? "1 worker" : "\(task.workers) workers") }
         if let id = task.workspace, let name = workspace.workspaces.first(where: { $0.id == id })?.name { parts.append(name) }
         return parts.joined(separator: " · ")

@@ -20,7 +20,6 @@ struct NewTaskView: View {
     @State private var starting = false
     /// Where the composer is in the window: the backdrop frosts that place, found in its own view by AppKit.
     @State private var composer = CGRect.zero
-    @Environment(\.colorScheme) private var scheme
 
     private var chosen: Provider { Provider(rawValue: provider) ?? .codex }
     /// The workspace the task starts in: the one shown, unless picked.
@@ -40,7 +39,7 @@ struct NewTaskView: View {
                 ) {
                     // Where it starts: a project picked here, else a new folder of its own in ~/Zero (zerod makes it).
                     ComposerChip(
-                        id: "new.project", label: folders.contains(project) ? Projects.name(of: project) : "Select folder",
+                        id: "new.project", label: folders.contains(project) ? Projects.name(of: project) : "New folder",
                         symbol: "folder", kind: .menu
                     ) {
                         ZeroContextMenu.sections(
@@ -130,12 +129,13 @@ struct NewTaskView: View {
                     Text("Zero").font(.system(size: 28, weight: .semibold))
                 }
                 // Lifted off the dots: a halo of the page's own colour, close and then wide.
-                .shadow(color: scheme == .dark ? .black.opacity(0.85) : .white, radius: 4)
-                .shadow(color: scheme == .dark ? .black.opacity(0.6) : .white.opacity(0.9), radius: 14)
+                .shadow(color: Theme.card, radius: 4)
+                .shadow(color: Theme.card.opacity(0.9), radius: 14)
                 .padding(.leading, 8)
                 .alignmentGuide(.top) { $0[.bottom] + 14 }
             }
-            .centredColumn(680)
+            // The task page's column: the composer keeps its width as the task starts.
+            .centredColumn(ConversationView.column)
             Spacer()
         }
         .frame(maxWidth: .infinity)
@@ -145,7 +145,8 @@ struct NewTaskView: View {
         }
         .onAppear {
             if !folders.contains(project) { project = "" }
-            (model, effort, advisor) = NewTaskChoice.kept(for: chosen)
+            // Nothing picked yet: the model the chip shows now, kept, so the CLI reordering its list can't move it.
+            (model, effort, advisor) = NewTaskChoice.pinned(for: chosen, first: models.first?.id)
             permissions = NewTaskChoice.permissions(for: chosen)
             if let kept = Drafts.load("new") { prompt = kept.text; images = kept.images }
             // Started from something saved for later: its words, over whatever was being written.

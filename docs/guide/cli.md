@@ -51,7 +51,7 @@ Zero refuses an ask whose question is longer than 140 characters or whose detail
 
 | Setting | Where | What it does |
 |---|---|---|
-| Unanswered asks expire after | Settings › Inbox › Answers | How long an ask waits for you before it expires, unless the agent sets its own with `--ttl`. The default is 1 hour. |
+| Unanswered asks expire after | Settings › Inbox and control bar › Answers | How long an ask waits for you before it expires, unless the agent sets its own with `--ttl`. The default is 1 hour. |
 
 Open Settings with <kbd>⌘</kbd> <kbd>,</kbd> or the gear at the foot of the window's left rail.
 

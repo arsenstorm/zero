@@ -122,7 +122,7 @@ private struct CarriedIcon: ViewModifier, Animatable {
 /// A bar button's diameter: a slot's width, so the hollow's radius (half the bar's width) leaves a 6 pt gap round it.
 let barKnob: CGFloat = 32
 
-/// Settings › Control bar, as the bar's settings button and its "Customise bar…" open it.
+/// Settings › Inbox and control bar, as the bar's settings button and its "Customise bar…" open it.
 @MainActor func customiseBar() {
     guard let app = NSApp.delegate as? AppDelegate else { return }
     app.navigation.settingsPage = SettingsView.Page.bar.rawValue

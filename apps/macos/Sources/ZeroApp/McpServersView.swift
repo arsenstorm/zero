@@ -19,25 +19,23 @@ struct McpServersPage: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 32) {
             if let workspace {
-                SettingsSection(title: "Servers") {
+                // Adding as Devices and Accounts add: a quiet button by the heading, its form in a dialog.
+                SettingsSection(
+                    title: "Servers",
+                    accessory: AnyView(
+                        GhostButton(title: "Add server", icon: "plus") {
+                            given = [:]; editing = ZerodLink.McpServer()
+                        })
+                ) {
                     VStack(spacing: 0) {
                         ForEach(Array(workspace.mcpServers.enumerated()), id: \.element.id) { index, server in
-                            if index > 0 { Hairline().padding(.horizontal, 18) }
+                            if index > 0 { Hairline() }
                             row(server, in: workspace)
                         }
-                        if !workspace.mcpServers.isEmpty { Hairline() }
-                        Button {
-                            given = [:]; editing = ZerodLink.McpServer()
-                        } label: {
-                            NucleoLabel("Add a server", icon: "plus", size: 13).font(.system(size: 13)).foregroundStyle(.secondary)
-                                .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 18).frame(height: 44).contentShape(
-                                    Rectangle())
+                        if workspace.mcpServers.isEmpty {
+                            Text("None yet").font(.system(size: 13)).foregroundStyle(.tertiary)
+                                .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 18).frame(height: 44)
                         }
-                        .buttonStyle(Hovering(radius: 0))
-                        .clipShape(
-                            UnevenRoundedRectangle(
-                                topLeadingRadius: workspace.mcpServers.isEmpty ? 14 : 0, bottomLeadingRadius: 14,
-                                bottomTrailingRadius: 14, topTrailingRadius: workspace.mcpServers.isEmpty ? 14 : 0))
                     }
                     .bleedingCard()
                 }
@@ -48,9 +46,9 @@ struct McpServersPage: View {
                 if !claudes.isEmpty {
                     SettingsSection(title: "Claude Code's servers") {
                         VStack(spacing: 0) {
-                            ForEach(Array(claudes.enumerated()), id: \.element.id) { index, server in
-                                if index > 0 { Hairline().padding(.horizontal, 18) }
-                                claudeRow(server, in: workspace)
+                            ForEach(Array(claudeGroups.enumerated()), id: \.element.first!.name) { index, entries in
+                                if index > 0 { Hairline() }
+                                claudeRow(entries, in: workspace)
                             }
                         }
                         .bleedingCard()
@@ -69,31 +67,47 @@ struct McpServersPage: View {
         }
     }
 
-    /// One of Claude Code's own: read-only (`claude mcp` changes it), with its sign-in state.
-    private func claudeRow(_ server: ClaudeMcpServers.Server, in workspace: Workspace) -> some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(server.name).font(.system(size: 13, weight: .medium))
-                Text(server.detail).font(.system(size: 11.5, design: .monospaced))
-                    .foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+    /// Claude Code's servers by name, in its order: one it has in several projects is one row. Its own (every project)
+    /// first in each, as the one brought into Zero.
+    private var claudeGroups: [[ClaudeMcpServers.Server]] {
+        var order: [String] = []
+        var byName: [String: [ClaudeMcpServers.Server]] = [:]
+        for server in claudes {
+            if byName[server.name] == nil { order.append(server.name) }
+            byName[server.name, default: []].append(server)
+        }
+        return order.map { name in byName[name]!.sorted { $0.project == nil && $1.project != nil } }
+    }
+
+    /// One of Claude Code's own: read-only (`claude mcp` changes it), where it applies, and its sign-in state.
+    private func claudeRow(_ entries: [ClaudeMcpServers.Server], in workspace: Workspace) -> some View {
+        let server = entries[0]
+        let scope =
+            entries.contains { $0.project == nil }
+            ? "Every project" : entries.compactMap(\.project).map { Projects.name(of: $0) }.joined(separator: ", ")
+        let unsigned = entries.first { $0.needsSignIn }
+        return HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(server.name).font(.system(size: 13, weight: .medium)).lineLimit(1)
+                Text(scope).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail)
             }
+            .tip(server.detail)
             Spacer(minLength: 8)
-            pill(server.project.map { ($0 as NSString).lastPathComponent } ?? "Every project")
-            if signingIn.contains(server.id) {
+            if entries.contains(where: { signingIn.contains($0.id) }) {
                 pill("Waiting for sign-in…")
-            } else if server.needsSignIn {
+            } else if let unsigned {
                 pill("Needs sign-in")
-                RowButton(title: "Sign in") {
+                DialogButton(title: "Sign in", size: .compact) {
                     Task {
-                        guard let page = await workspace.mcpSignIn(server.name, cwd: server.project) else { return }
+                        guard let page = await workspace.mcpSignIn(unsigned.name, cwd: unsigned.project) else { return }
                         NSWorkspace.shared.open(page)
-                        signingIn.insert(server.id)
+                        signingIn.insert(unsigned.id)
                     }
                 }
             }
             // Under its own name, so the sign-in Claude Code keeps for it carries on.
             if !workspace.mcpServers.contains(where: { $0.name == server.name }) {
-                RowButton(title: "Manage in Zero") {
+                DialogButton(title: "Manage in Zero", size: .compact) {
                     given = server.values
                     editing = server.zeros
                 }
@@ -105,19 +119,24 @@ struct McpServersPage: View {
 
     private func row(_ server: ZerodLink.McpServer, in workspace: Workspace) -> some View {
         HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(server.name).font(.system(size: 13, weight: .medium))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(server.name).font(.system(size: 13, weight: .medium)).lineLimit(1)
                 Text(server.url ?? ([server.command ?? ""] + server.args).joined(separator: " ")).font(
-                    .system(size: 11.5, design: .monospaced)
+                    .system(size: 12, design: .monospaced)
                 )
                 .foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
             }
             Spacer(minLength: 8)
-            // Where it applies: every workspace, or the ones it's in, as pills.
-            HStack(spacing: 4) {
-                if server.workspaces.isEmpty { pill("Every workspace") }
-                ForEach(server.workspaces, id: \.self) { id in pill(workspace.workspaces.first { $0.id == id }?.name ?? id) }
+            // Where it applies, in one pill: every workspace, the one it's in, or how many, named in its tip.
+            let names = server.workspaces.map { id in workspace.workspaces.first { $0.id == id }?.name ?? id }
+            Group {
+                switch names.count {
+                case 0: pill("Every workspace")
+                case 1: pill(names[0])
+                default: pill("\(names.count) workspaces").tip(names.joined(separator: ", "))
+                }
             }
+            .frame(maxWidth: 160, alignment: .trailing).layoutPriority(1)
             Switch(
                 isOn: Binding(
                     get: { server.enabled },
@@ -128,12 +147,12 @@ struct McpServersPage: View {
                     })
             ).tip(server.enabled ? "On: given to tasks as they start" : "Off")
             if server.command != nil, server.enabled {
-                RowButton(title: "Reload") {
+                DialogButton(title: "Reload", size: .compact) {
                     Task { await workspace.reloadMcpServer(server) }
                 }
                 .tip("Starts it again in the running tasks that have it")
             }
-            RowButton(title: "Edit…") {
+            DialogButton(title: "Edit…", size: .compact) {
                 given = [:]; editing = server
             }
         }
@@ -141,8 +160,7 @@ struct McpServersPage: View {
     }
 
     private func pill(_ text: String) -> some View {
-        Text(text).font(.system(size: 11.5, weight: .medium)).foregroundStyle(.secondary)
-            .padding(.horizontal, 8).padding(.vertical, 3).background(Theme.row, in: Capsule())
+        StatePill(text: text, color: .secondary)
     }
 }
 

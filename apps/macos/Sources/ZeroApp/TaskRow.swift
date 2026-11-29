@@ -2,14 +2,16 @@ import AppKit
 import SwiftUI
 import ZeroCore
 
-/// What a task's state looks like, in colours that say it at a glance: orange it waits on you, red it's in trouble,
-/// blue it works, green it's ready for you, grey the rest.
-/// A task in the sidebar: a lead with a chevron that folds its workers away, each worker under it on a dotted
-/// branch. The state sits at the right, as on every task row.
+/// What a task's state looks like, in colours that say it at a glance: blue it needs you, orange or red it's in trouble,
+/// indigo it's replied, purple it's done, grey the rest (at work, it spins).
+/// A task in the sidebar: a lead with a chevron at its leading edge that folds its workers away, as an outline view's,
+/// each worker under it on a dotted branch hung from that chevron. Every lead keeps the chevron's slot, so their titles
+/// share one edge. The state sits at the right, as on every task row.
 struct TaskRow: View {
     enum Branch { case middle, last }
     let title: String
-    let state: BoardRow.State
+    /// Nil for a row with none to show (Earlier's, parked and off the board).
+    let state: BoardRow.State?
     let selected: Bool
     @State private var hovering = false
     /// Where the press that opened it began: a task opens as the button goes down (on its release, the switch waited
@@ -36,17 +38,21 @@ struct TaskRow: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 6) {
-                if let branch { Branched(last: branch == .last).frame(width: 34) }
+                if let branch {
+                    Branched(last: branch == .last).frame(width: 34)
+                } else {
+                    // The chevron's slot, centred on the branch's line (the chevron is drawn in the overlay below, so
+                    // its click is its own).
+                    Color.clear.frame(width: Self.slot, height: 1)
+                }
                 Marquee(text: title, moving: hovering).font(.system(size: 13))
-                // A lead with workers: room for its chevron (drawn in the overlay below, so its click is its own).
-                if fold != nil { Color.clear.frame(width: 16, height: 1) }
                 if let detail { Text(detail).font(.system(size: 11).monospacedDigit()).foregroundStyle(.secondary).fixedSize() }
                 // The icon keeps its place however long the title: the title gives way, not the state.
-                TaskStateIcon(state: state).font(.system(size: 12)).fixedSize().layoutPriority(1).tip(why)
+                if let state { TaskStateIcon(state: state).font(.system(size: 12)).fixedSize().layoutPriority(1).tip(why) }
             }
             .foregroundStyle(.primary)
-            // In from the edge as the heading is; a worker's title sits on its branch.
-            .padding(.leading, branch != nil ? 0 : 10).padding(.trailing, 10).frame(height: 30)
+            // A lead's slot from 4 in, its centre on the branch's line; a worker's title sits on its branch.
+            .padding(.leading, branch != nil ? 0 : Branched.x - Self.slot / 2).padding(.trailing, 10).frame(height: 30)
         }
         .buttonStyle(Hovering(selected: selected))
         .onHover { hovering = $0 }
@@ -67,8 +73,9 @@ struct TaskRow: View {
                     pressedAt = nil; _ = reorder?.ended()
                 }
         )
-        // Just left of the state icon, outside the row's own button so its click is its own.
-        .overlay(alignment: .trailing) {
+        // In its slot at the leading edge, centred on the branch's line; outside the row's own button so its click is
+        // its own.
+        .overlay(alignment: .leading) {
             if let fold {
                 Button(action: toggle) {
                     NucleoIcon("chevron-down", size: 10).foregroundStyle(.secondary).rotationEffect(.degrees(fold ? 0 : -90))
@@ -77,10 +84,13 @@ struct TaskRow: View {
                 // Its own hover, a rounded square, in place of the row's.
                 .buttonStyle(Hovering(radius: 5))
                 .tip(fold ? "Hide its workers" : "Show its workers")
-                .padding(.trailing, 10 + 14 + 4)
+                .padding(.leading, Branched.x - 10)
             }
         }
     }
+
+    /// A lead's room for its chevron, before its title.
+    static let slot: CGFloat = 16
 
     /// A worker's state in the sidebar's terms: how it ended its last turn, if it said, else what it's doing.
     static func state(of worker: Conversation) -> BoardRow.State {
@@ -109,7 +119,7 @@ struct TaskRow: View {
 
     /// The dotted line from the lead down to this worker, and across to it; it runs on past a worker that isn't last.
     private struct Branched: View {
-        /// Where the line runs: under the centre of the lead's chevron, in the middle of the tree's column.
+        /// Where the line runs: under the centre of the lead's chevron, at its leading edge.
         static let x: CGFloat = 12
         static var line: some View { Rectangle().fill(.secondary.opacity(0.35)) }
         let last: Bool
@@ -135,7 +145,7 @@ struct TaskStateIcon: View {
         Group {
             // At work it spins, as everywhere else in Zero something under way does.
             if state == .working {
-                Spinner().frame(width: 12, height: 12).frame(width: 14, height: 14)
+                Spinner(color: Color(nsColor: .secondaryLabelColor)).frame(width: 12, height: 12).frame(width: 14, height: 14)
             } else {
                 NucleoIcon(Self.look(state).symbol, fill: "glyph", size: 14).foregroundStyle(Self.look(state).color)
             }
@@ -151,17 +161,18 @@ struct TaskStateIcon: View {
         case .trouble: ("triangle-warning", .orange, "In trouble")
         // Can't go on at all, as its agent confirmed (zero blocked): red, kept for what's big.
         case .blocked: ("circle-minus", .red, "Blocked")
-        case .working: ("arrow-rotate-clockwise", .blue, "Working")
+        // Grey: the spinning says it works, and blue is left to Needs you, the one state that wants the user.
+        case .working: ("arrow-rotate-clockwise", .secondary, "Working")
         // Done, with a step for the user: a calm to-do, not a decision.
         case .handed: ("hand-holding-box", .teal, "Over to you")
         // The next move is someone else's: grey, as it asks nothing of the user.
         case .waiting: ("hourglass", .secondary, "Waiting")
         case .answered: ("message-check", .indigo, "Replied")
-        // Nothing left it can do: purple, as GitHub shows a PR merged or an issue completed.
+        // Nothing left it can do: purple, Zero's Done colour (Theme.doneInk), as GitHub shows a PR merged.
         case .done: ("badge-check", .purple, "Done")
         case .paused: ("circle-pause", .secondary, "Paused")
         // The user has it in their own terminal: theirs, under way.
-        case .inTerminal: ("terminal", .blue, "In \(TerminalApp.shared.name)")
+        case .inTerminal: ("terminal", .secondary, "In \(TerminalApp.shared.name)")
         // Replied, and read: greyed, so what still needs reading stands out.
         case .read: ("message-check", .secondary, "Replied")
         case .idle: ("moon", .secondary, "Idle")
@@ -300,12 +311,7 @@ struct TaskPeekCard: View {
             if let queued = row.queued, !queued.isEmpty { line("clock", "\(queued.count) queued" + (row.held == true ? ", held" : "")) }
             if let wakes = row.wakes {
                 let at = Date(timeIntervalSince1970: TimeInterval(wakes))
-                line(
-                    "clock",
-                    "Wakes "
-                        + (Calendar.current.isDateInToday(at)
-                            ? at.formatted(date: .omitted, time: .shortened)
-                            : at.formatted(.dateTime.weekday(.abbreviated).hour().minute())))
+                line("clock", "Wakes " + When.stamp(at))
             }
         }
         .padding(.horizontal, 14).padding(.vertical, 12)
@@ -321,28 +327,15 @@ struct TaskPeekCard: View {
     }
 }
 
-/// The symbol and its name, for the board's State column.
 /// A task's state as a pill: its icon and name on a wash of its colour.
 struct StateLabel: View {
     let state: BoardRow.State
 
     var body: some View {
         let look = TaskStateIcon.look(state)
-        let tint: Color = look.color == .secondary ? .secondary : look.color
-        // 4, not the leading 5: the icon's scaled frame leaves 1 either side, and the word's own bearing adds 1 more
-        // after it; measured, 6 before the icon and 6 after.
-        HStack(spacing: 4) {
-            TaskStateIcon(state: state).scaleEffect(0.86)
-            Text(look.name).font(.system(size: 11.5, weight: .medium))
-                .foregroundStyle(
-                    look.color == .secondary
-                        ? AnyShapeStyle(.secondary) : AnyShapeStyle(look.color))
-        }
-        .padding(.leading, 5).padding(.trailing, 8).padding(.vertical, 3)
-        .background(tint.opacity(0.12), in: Capsule())
-        .fixedSize()
         // Level with the words beside it in a row aligned on baselines: the pill's middle where their baseline sits
         // (its spinner has no baseline of its own).
-        .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4.5 }
+        StatePill(text: look.name, color: look.color) { TaskStateIcon(state: state).scaleEffect(0.86) }.fixedSize()
+            .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4.5 }
     }
 }

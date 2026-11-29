@@ -11,7 +11,7 @@ struct ZerodAgentRow: View {
         SettingRow(.zerodAtLogin, detail: detail) {
             switch state {
             case .on: StatePill(text: "On", color: Theme.done)
-            case .off: RowButton(title: "Login Items") { ZerodAgent.openLoginItems() }
+            case .off: DialogButton(title: "Login Items", size: .compact) { ZerodAgent.openLoginItems() }
             case .unavailable: StatePill(text: "Not in this build", color: .secondary)
             }
         }

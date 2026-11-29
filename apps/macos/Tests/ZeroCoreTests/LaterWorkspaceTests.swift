@@ -19,3 +19,14 @@ private func item(_ workspace: String?) throws -> ZerodLink.LaterItem {
     #expect(try item(nil).workspace(among: known) == "zero")
     #expect(try item("gone").workspace(among: known) == "zero")
 }
+
+/// An item's page shows its note as the title: an artifact that opens with the same heading drops it, not said twice.
+@Test func anArtifactDropsAHeadingThatRepeatsTheNote() {
+    let note = "How to move invoices to the new ledger"
+    #expect(laterBody("# Moving invoices to the new ledger\n\nThe ledger keeps…", note: note) == "The ledger keeps…")
+    #expect(laterBody("\n# how to move invoices to the new ledger!\nText", note: note) == "Text")
+    // Another heading, a lower one, or none: kept.
+    #expect(laterBody("# Search\n\n- Index headings", note: "Ideas for the docs' search") == "# Search\n\n- Index headings")
+    #expect(laterBody("## Moving invoices to the new ledger\nText", note: note) == "## Moving invoices to the new ledger\nText")
+    #expect(laterBody("Text only", note: note) == "Text only")
+}

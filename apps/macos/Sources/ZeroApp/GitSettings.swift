@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 import ZeroCore
 
-/// Agents' Git settings as zerod keeps them (git.rs), shared by Settings › Git (who agents commit as) and GitHub ›
+/// Agents' Git settings as zerod keeps them (git.rs), shared by Settings › Agents › Git (who agents commit as) and GitHub ›
 /// Agents' access (their token and how they push).
 @MainActor @Observable final class AgentGitSettings {
     var git = AgentGit()
@@ -37,7 +37,7 @@ import ZeroCore
     }
 }
 
-/// Settings › Git: who agents commit as. Off, nothing else shows: their commits are as yours.
+/// Settings › Agents › Git: who agents commit as. Off, nothing else shows: their commits are as yours.
 struct GitPage: View {
     @State private var model = AgentGitSettings()
     @State private var problem: String?
@@ -50,7 +50,7 @@ struct GitPage: View {
 
     var body: some View {
         Sections {
-            SettingsSection(title: "Agents' commits") {
+            SettingsSection(title: "Git") {
                 Rows {
                     SettingRow(.commitAsAgent) {
                         Switch(isOn: model.binding(\.enabled))
@@ -60,7 +60,7 @@ struct GitPage: View {
                             title: git.login.isEmpty ? "Account" : git.login,
                             detail: git.email.isEmpty ? "The GitHub account that commits and signs." : "\(git.name) · \(git.email)"
                         ) {
-                            RowButton(title: git.login.isEmpty ? "Choose…" : "Change…") { choosing = true }
+                            DialogButton(title: git.login.isEmpty ? "Choose…" : "Change…", size: .compact) { choosing = true }
                         }
                         SettingRow(
                             .signingKey,
@@ -77,7 +77,7 @@ struct GitPage: View {
                                             ? "One of the account's signing keys: its commits show as Verified"
                                             : "Add it to the account as a signing key, or its commits show as Unverified")
                                 }
-                                RowButton(title: model.publicKey == nil ? "Choose…" : "Replace…", action: chooseKey)
+                                DialogButton(title: model.publicKey == nil ? "Choose…" : "Replace…", size: .compact, action: chooseKey)
                             }
                         }
                         SettingRow(.coauthor) { Switch(isOn: model.binding(\.agentsAuthor)) }
@@ -87,7 +87,7 @@ struct GitPage: View {
                                 detail: git.coauthorName.isEmpty || git.coauthorEmail.isEmpty
                                     ? "From each repository's Git config."
                                     : "\(git.coauthorName) · \(git.coauthorEmail)"
-                            ) { RowButton(title: "Set…") { editingCoauthor = true } }
+                            ) { DialogButton(title: "Set…", size: .compact) { editingCoauthor = true } }
                         }
                     }
                 }
@@ -107,7 +107,7 @@ struct GitPage: View {
                             SettingRow(
                                 title: (folder as NSString).lastPathComponent, detail: (folder as NSString).abbreviatingWithTildeInPath
                             ) {
-                                RowButton(title: "Remove") {
+                                DialogButton(title: "Remove", kind: .destructive, size: .compact) {
                                     model.git.folders.removeAll { $0 == folder }; model.save()
                                 }
                             }
@@ -205,12 +205,12 @@ struct AgentsGitHubAccess: View {
                 if tokenSaved {
                     SettingRow(title: "Token", detail: tokenDetail) {
                         HStack(spacing: 8) {
-                            RowButton(title: "Remove") {
+                            DialogButton(title: "Remove", kind: .destructive, size: .compact) {
                                 Keychain.saveString(nil, service: "Zero GitHub token", account: "agents")
                                 model.git.scopedToken = false; model.save()
                                 Task { await model.refreshToken() }
                             }
-                            RowButton(title: "Replace…") { editingToken = true }
+                            DialogButton(title: "Replace…", size: .compact) { editingToken = true }
                         }
                     }
                 }

@@ -465,7 +465,7 @@ import ZeroCore
 
     @objc private func showConfiguration() { openSettings() }
 
-    /// The same switch as Settings › Control bar's.
+    /// The same switch as Settings › Inbox and control bar's.
     @objc private func toggleBar() { settings.showBar.toggle() }
 
     @objc func goBack() { navigation.goBack() }

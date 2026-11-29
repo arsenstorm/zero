@@ -18,6 +18,7 @@ book-open                book-open                 outline glyph
 bookmark                 bookmark                  outline glyph
 brain                    brain                     outline glyph
 check                    check                     outline
+checkbox                 square                    outline
 checkbox-checked         square-check
 chevron-down             chevron-down              outline
 chevron-expand-y         chevrons-up-down          outline

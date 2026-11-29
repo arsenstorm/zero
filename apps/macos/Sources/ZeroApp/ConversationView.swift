@@ -92,6 +92,16 @@ struct ConversationView: View {
     /// The one gap between any two blocks of the conversation: room for a message's row (copy, menu, time) under it with
     /// a margin either side (MessageBlock), the same under everything else, so the page has one rhythm.
     static let gap: CGFloat = 28
+    /// The conversation's one column: its words, the composer, the queue's strip and the docked ask share it, so their
+    /// edges line up at every window width.
+    static let column: CGFloat = 760
+
+    /// The last agent message the page shows: one that's only Zero's ending ("[zero: asked …]") draws nothing.
+    static func lastSaid(_ items: [ConversationItem]) -> String? {
+        items.last { item in
+            if case let .agent(text, _) = item.kind { !ZeroEnding.split(text).0.isEmpty } else { false }
+        }?.id
+    }
     static let slide = Animation.smooth(duration: slideDuration)
     /// The card's rise: ease-out cubic, the curve the room at the end grows on, step for step.
     static let rise = Animation.timingCurve(0.33, 1, 0.68, 1, duration: slideDuration)
@@ -341,6 +351,7 @@ struct ConversationView: View {
         RowSlot(
             block: block, cwd: conversation.cwd, answered: shape.answered.contains(block.id), followed: shape.followed.contains(block.id),
             turn: turns[block.id], entering: block.id == newest && !lifted, tracker: tracker, delivery: delivery(block.id),
+            last: shape.lastMessage == block.id,
             quote: quote, save: save, rewind: { rewinding = $0 }
         ).equatable()
             // Gone to from a link or an ask: a grey wash behind it a moment, Zero's own (not the system's blue), taking no
@@ -585,7 +596,7 @@ struct ConversationView: View {
         .background { ScrollHandle(tracker: tracker) }
         .frame(minHeight: room, alignment: .top)
         .padding(.top, 20 + boardRoom)
-        .centredColumn(760)
+        .centredColumn(Self.column)
         .environment(\.askInbox, inbox)
         .environment(\.playback, playback)
         .environment(\.askSession, conversation.id)
@@ -960,12 +971,13 @@ struct ConversationView: View {
                     release: { Task { await workspace.release(conversation.id) } },
                     resume: { Task { await workspace.unpause([conversation.id]) } }
                 )
-                .frame(maxWidth: 680)
                 .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { [foot] in foot.stripHeight = $0 }
                 .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .named(Self.pane)) }) { [foot] in
                     if foot.stripFrame != $0 { foot.stripFrame = $0 }
                 }
                 .onDisappear { [foot] in foot.stripFrame = .zero }
+                // Measured above as the strip itself, then placed in the column.
+                .centredColumn(ConversationView.column)
             } else {
                 StripRoom(foot: foot)
             }
@@ -1395,8 +1407,7 @@ struct ConversationView: View {
         .agentProof()
         // Its shell's place, inside the column (which spans the page, margins and all).
         .modifier(ComposerPlace(foot: foot))
-        // A little narrower than the conversation.
-        .centredColumn(680)
+        .centredColumn(Self.column)
         .padding(.top, 4).padding(.bottom, 16)
     }
 
@@ -1500,6 +1511,8 @@ final class TimelineShape {
     private(set) var followed: Set<String> = []
     /// Answers right under their turn's work: as near it as its steps and notes are to each other (LiftStack.Headed).
     private(set) var headed: Set<String> = []
+    /// The last message, yours or an answer: its time always shows, the others' on hover.
+    private(set) var lastMessage: String?
     private var folded: (blocks: [TimelineBlock], rows: [TimelineRow])?
     private let folds = TimelineRow.Folds()
 
@@ -1532,6 +1545,15 @@ final class TimelineShape {
             blocks.insert(.work(id: "work-" + answer.id, items: [], start: asked.date, end: answer.date, live: false), at: index)
         }
         self.blocks = blocks
+        lastMessage =
+            blocks.last { block in
+                switch block {
+                case .answer: true
+                // Not a report or Zero's word given as one of yours (GivenMessage): those have no time.
+                case let .user(item): if case let .user(text, _) = item.kind { ConversationItem.from(text) == nil } else { false }
+                default: false
+                }
+            }?.id
         turns = TimelineBlock.turns(blocks)
         answered = []
         followed = []
@@ -1570,18 +1592,20 @@ private struct RowSlot: View, Equatable {
     let entering: Bool
     let tracker: ScrollTracker
     let delivery: DeliveryMark?
+    let last: Bool
     let quote: (String) -> Void
     let save: (String) -> Void
     let rewind: (ConversationItem) -> Void
 
     static func == (a: RowSlot, b: RowSlot) -> Bool {
         a.block == b.block && a.cwd == b.cwd && a.answered == b.answered && a.followed == b.followed && a.turn == b.turn
-            && a.entering == b.entering && a.tracker === b.tracker && a.delivery == b.delivery
+            && a.entering == b.entering && a.tracker === b.tracker && a.delivery == b.delivery && a.last == b.last
     }
 
     var body: some View {
         BlockRow(
-            block: block, cwd: cwd, answered: answered, followed: followed, delivery: delivery, quote: quote, save: save, rewind: rewind
+            block: block, cwd: cwd, answered: answered, followed: followed, delivery: delivery, last: last, quote: quote, save: save,
+            rewind: rewind
         ).equatable()
             .id(block.id)
             .onScrollVisibilityChange(threshold: 0.05) { [tracker, turn, id = block.id] shown in
@@ -1844,9 +1868,11 @@ private struct DockSlot: View {
             asks: asks, inbox: inbox, page: page, foot: foot, answer: answer, decide: decide
         )
         .equatable()
+        // The words just above it: an ask about them doesn't name them again (CardView's About).
+        .environment(\.askLastSaid, ConversationView.lastSaid(conversation.items))
         // At the queue's strip's inset, a queue there or not: one width, so a queue coming or going moves nothing.
         .padding(.horizontal, 13)
-        .frame(maxWidth: 680)
+        .centredColumn(ConversationView.column)
         .padding(.bottom, ids.isEmpty ? 0 : -(AskDock.tuck + 8))
         .onChange(of: ids, initial: true) { old, new in
             // The last one answered fades out (AskDock, on `slide`): the page's fade round it goes with it, not a

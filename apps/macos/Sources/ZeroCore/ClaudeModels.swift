@@ -7,7 +7,7 @@ import Foundation
 /// itself. Then the options Claude Code caches for the signed-in account in ~/.claude.json (the `[1m]` variants), and
 /// every version a task ran or the user typed.
 public enum ClaudeModels {
-    private static let home = FileManager.default.homeDirectoryForCurrentUser
+    private static let home = DevBuild.home
 
     /// Claude Code's aliases, most capable first.
     static let aliases = ["fable", "opus", "sonnet", "haiku"]
@@ -66,13 +66,15 @@ public enum ClaudeModels {
             let marked = named.first { $0.resolvedModel != nil && $0.resolvedModel == fallback }?.value
             choices = named.map { model in
                 if let resolved = model.resolvedModel { current[model.value] = resolved }
-                let parts = [
-                    model.value == marked ? "Claude Code's default." : nil,
-                    model.description.flatMap { $0.isEmpty ? nil : $0.hasSuffix(".") ? $0 : $0 + "." },
-                    "Follows the latest \(model.value.capitalized).",
-                ]
-                return listedRow(
-                    model, name: model.displayName ?? model.value.capitalized, detail: parts.compactMap { $0 }.joined(separator: " "))
+                let name = model.displayName ?? model.value.capitalized
+                // "Opus 5.5 · Best for… · $4/$20 per Mtok": what it's for in the detail's two lines, the version on the
+                // context line unless the name says it, no price.
+                let said = (model.description ?? "").components(separatedBy: " · ").filter { !$0.isEmpty && !$0.contains("$") }
+                let version = said.first { $0.hasPrefix(model.value.capitalized + " ") }
+                let use = said.filter { $0 != version }.joined(separator: " · ")
+                var parts: [String] = model.value == marked ? ["Claude Code's default."] : []
+                if !use.isEmpty { parts.append(use.hasSuffix(".") ? use : use + ".") }
+                return listedRow(model, name: name, detail: parts.joined(separator: " "), context: version == name ? nil : version)
             }
             for model in listed where model.value.hasPrefix("claude-") { offered[model.value] = model }
         } else {
@@ -114,10 +116,10 @@ public enum ClaudeModels {
     }
 
     /// A model Claude Code listed, with the effort levels it says it takes (none for one without effort, Haiku 4.5's).
-    private static func listedRow(_ model: Listed, name: String, detail: String) -> SpawnChoice {
+    private static func listedRow(_ model: Listed, name: String, detail: String, context: String? = nil) -> SpawnChoice {
         let efforts = model.supportedEffortLevels ?? []
         return SpawnChoice(
-            id: model.value, name: name, detail: detail, icon: "claude", provider: "Anthropic",
+            id: model.value, name: name, detail: detail, icon: "claude", provider: "Anthropic", context: context,
             levels: efforts.map { SpawnChoice(id: $0, name: $0) }, defaultLevel: efforts.contains("high") ? "high" : nil)
     }
 

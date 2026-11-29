@@ -59,3 +59,14 @@ import Testing
         #expect(step(plain) == nil)
     }
 }
+
+/// A worker's report line splits into its name and what it says, so the name stands apart ("Chain worker, level 2",
+/// then "stopped: its process ended"), whatever words the name holds.
+@Test func aWorkersReportSplitsIntoItsNameAndWhatItSays() {
+    let split = AgentIcons.worker("Worker Chain worker, level 2 stopped: its process ended\n\nReply to it.")
+    #expect(split?.name == "Chain worker, level 2")
+    #expect(split?.says == "stopped: its process ended")
+    #expect(AgentIcons.worker("Worker ENG-142 auth-fix (ENG-142) finished: PR #318 is open")?.says == "finished: PR #318 is open")
+    #expect(AgentIcons.worker("Worker without a state") == nil)
+    #expect(AgentIcons.worker("Moved under a lead") == nil)
+}

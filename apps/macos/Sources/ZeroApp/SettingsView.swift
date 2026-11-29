@@ -16,8 +16,8 @@ struct SettingsView: View {
     var showOnboarding: () -> Void = {}
 
     enum Page: String, CaseIterable, Identifiable {
-        case general = "General", inbox = "Inbox", bar = "Control bar", devices = "Devices"
-        case agents = "Agents", signins = "Accounts and models", git = "Git", chrome = "Browsers", desktop = "Desktop"
+        case general = "General", bar = "Inbox and control bar", devices = "Devices"
+        case agents = "Agents", signins = "Accounts and models", chrome = "Browsers", desktop = "Desktop"
         case mcp = "MCP servers"
         case workspaces = "Workspaces", github = "GitHub", linear = "Linear", slack = "Slack"
         var id: String { rawValue }
@@ -25,12 +25,10 @@ struct SettingsView: View {
         var icon: String {
             switch self {
             case .general: "sliders"
-            case .inbox: "inbox"
-            case .bar: "sidebar-right"
+            case .bar: "inbox"
             case .devices: "mobile"
             case .agents: "robot"
             case .signins: "circle-user"
-            case .git: "code-branch"
             case .chrome: "globe"
             case .desktop: "cursor-rays"
             case .mcp: "plug"
@@ -40,14 +38,12 @@ struct SettingsView: View {
         }
         /// GitHub, Linear and Slack: drawn with their own marks.
         var integration: Integration? { Integration(rawValue: rawValue.lowercased()) }
-        /// The pages before the groups: General (Zero's version and health at its foot), the inbox, the control bar and
-        /// the devices, which everyone meets.
-        static let top: [Page] = [.general, .inbox, .bar, .devices]
-        /// Then what agents run with (the tools they use among them), how the work is laid out, and the services Zero
-        /// connects to.
+        /// The pages before the groups, which everyone meets: General (Zero's version and health at its foot), how
+        /// agents work (Git among it), the workspaces, the inbox with the control bar, and the devices.
+        static let top: [Page] = [.general, .agents, .workspaces, .bar, .devices]
+        /// Then what agents run with, and the services Zero connects to. No heading names a page under it.
         static let groups: [(String, [Page])] = [
-            ("Agents", [.agents, .signins, .git, .chrome, .desktop, .mcp]), ("Work", [.workspaces]),
-            ("Connections", [.github, .linear, .slack]),
+            ("Tools", [.signins, .chrome, .desktop, .mcp]), ("Connections", [.github, .linear, .slack]),
         ]
     }
     /// The page open, kept in the window's history (Navigation) so back and forward go between pages; on its own
@@ -67,6 +63,8 @@ struct SettingsView: View {
     @State private var opening: Setting?
     /// The row lit where a result landed.
     @State private var lit: Setting?
+    /// Add workspace, by Workspaces' title: its dialog open.
+    @State private var addingWorkspace = false
 
     private var searched: Bool { !query.trimmingCharacters(in: .whitespaces).isEmpty }
     private var results: [(page: String, entries: [SettingsEntry])] { SettingsSearch.results(Setting.index, for: query) }
@@ -129,15 +127,21 @@ struct SettingsView: View {
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    PageTitle(text: page.rawValue).padding(.bottom, 24)
+                    HStack {
+                        PageTitle(text: page.rawValue)
+                        if page == .workspaces, workspace != nil {
+                            Spacer()
+                            GhostButton(title: "Add workspace", icon: "plus", open: addingWorkspace) { addingWorkspace = true }
+                        }
+                    }
+                    .padding(.bottom, 24)
                     content
                 }
-                .frame(maxWidth: 680, alignment: .leading)
-                .padding(.horizontal, 36)
+                // The document pages' column (Later, Scratchpads, Loops), so the title keeps its place between pages.
                 // Centred in the width the scroll view offers. (containerRelativeFrame here took the window's
                 // width, wider than the page, and pushed the sidebar off the window's left edge.)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 28)
+                .centredColumn(760)
+                .padding(.vertical, 36)
             }
             .frame(maxWidth: .infinity)
             .thinScrollbar()
@@ -184,17 +188,16 @@ struct SettingsView: View {
     @ViewBuilder private var content: some View {
         switch page {
         case .general: GeneralPage(settings: settings, workspace: workspace, showOnboarding: showOnboarding) { page = $0 }
-        case .inbox, .bar: InboxPage(settings: settings, store: store, inbox: inbox, workspace: workspace, bar: page == .bar)
+        case .bar: InboxPage(settings: settings, store: store, inbox: inbox, workspace: workspace)
         case .devices: DevicesPage()
         case .agents: AgentsPage(settings: settings)
         case .signins: SignInsPage(workspace: workspace)
-        case .git: GitPage()
         case .chrome: if let workspace { BrowserRows(workspace: workspace) }
         case .desktop: DesktopPage()
         case .mcp: McpServersPage(workspace: workspace)
         case .workspaces:
             Sections {
-                WorkspacesPage(workspace: workspace) { page = .mcp }
+                WorkspacesPage(workspace: workspace, adding: $addingWorkspace) { page = .mcp }
                 FoldersPage(inbox: inbox)
             }
         case .github, .linear, .slack: IntegrationPage(integration: page.integration!, workspace: workspace)
@@ -215,6 +218,8 @@ struct SidebarColumn<Content: View>: View {
     let title: String
     /// Back to where it was reached from (the tasks' sidebar), as a chevron before the title.
     var back: (() -> Void)? = nil
+    /// A new one (a note, a loop), as a compose button at the title line's end.
+    var compose: (tip: String, run: () -> Void)? = nil
     @ViewBuilder let content: () -> Content
     @AppStorage(SidebarWidth.key) private var width = SidebarWidth.standard
     /// The width when the drag began.
@@ -222,7 +227,7 @@ struct SidebarColumn<Content: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 1) {
-            SidebarTitle(title: title, back: back).padding(.bottom, 4)
+            SidebarTitle(title: title, back: back, compose: compose).padding(.bottom, 4)
             content()
         }
         .padding(.horizontal, 10).padding(.top, 8)
@@ -253,6 +258,7 @@ struct SidebarColumn<Content: View>: View {
 struct SidebarTitle: View {
     let title: String
     var back: (() -> Void)? = nil
+    var compose: (tip: String, run: () -> Void)? = nil
 
     var body: some View {
         HStack(spacing: 4) {
@@ -265,6 +271,13 @@ struct SidebarTitle: View {
                 .buttonStyle(Hovering(radius: 6)).tip("Back to tasks").padding(.leading, -5)
             }
             Text(title).font(.system(size: 13, weight: .semibold)).lineLimit(1)
+            if let compose {
+                Spacer(minLength: 0)
+                Button(action: compose.run) {
+                    NucleoIcon("compose", size: 15).foregroundStyle(.secondary).frame(width: 22, height: 22).contentShape(Rectangle())
+                }
+                .buttonStyle(Hovering(radius: 6)).tip(compose.tip).padding(.trailing, -5)
+            }
         }
         .padding(.horizontal, 10).frame(height: 30, alignment: .leading)
     }
@@ -348,7 +361,8 @@ extension SidebarItem where Icon == EmptyView {
 /// Nothing to show: an icon in a soft circle, what would show here, and maybe the way to start one.
 struct EmptyState: View {
     let title: String
-    let detail: String
+    /// What would show here: for a first run only. Beside a list the user has, the title alone.
+    var detail: String? = nil
     var icon = "triangle-warning"
     var action: (title: String, run: () -> Void)?
 
@@ -358,21 +372,29 @@ struct EmptyState: View {
                 .frame(width: 64, height: 64).background(Theme.row, in: Circle())
             VStack(spacing: 6) {
                 Text(title).font(.system(size: 17, weight: .semibold))
-                Text(detail).font(.system(size: 13)).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 360)
+                if let detail {
+                    Text(detail).font(.system(size: 13)).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 360)
+                }
             }
             if let action { DialogButton(title: action.title, action: action.run) }
         }
     }
 }
 
-/// A page's title.
+/// A page's title. `font` for a title that is a field or runs to more lines; `Subtitle` for the line under it.
 struct PageTitle: View {
+    static let font = Font.system(size: 26, weight: .semibold)
     let text: String
-    var body: some View { Text(text).font(.system(size: 26, weight: .semibold)).lineLimit(2) }
+    var body: some View { Text(text).font(Self.font).lineLimit(2) }
+
+    /// The line under a page's title (where it's from, when it was edited): 13 secondary, 6 under the title.
+    static let subtitle = Font.system(size: 13)
+    static let gap: CGFloat = 6
 }
 
 extension View {
-    /// Settings' card: its surface, rounded, with a hairline edge. Rows put theirs on one.
+    /// Zero's one card for content on a page: its surface, rounded 14, with a hairline edge. Settings' rows (`Rows`)
+    /// and a page's lists (`ListCard`) sit on it.
     func settingsCard() -> some View {
         background(Theme.card, in: RoundedRectangle(cornerRadius: 14))
             .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Theme.stroke))
@@ -381,6 +403,29 @@ extension View {
     /// A column at most `width` wide, centred in what's left, its contents to its leading edge.
     func centredColumn(_ width: CGFloat) -> some View {
         frame(maxWidth: width, alignment: .leading).padding(.horizontal, 36).frame(maxWidth: .infinity)
+    }
+}
+
+/// A list on a page (the Board's tables, the Inbox's): Settings' card, its column headings as 12 medium secondary words
+/// over a hairline, no strip. Bled out by its rows' 18 pt, so their text lines up with the page's. Rows under the
+/// pointer take `Theme.row`, square but at the card's corners.
+struct ListCard<Header: View, Content: View>: View {
+    /// Off, no headings and no line under them: a list whose one row says what it is (the Inbox with one card open).
+    var headed = true
+    @ViewBuilder let header: () -> Header
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if headed {
+                header()
+                Hairline()
+            }
+            content()
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 14))
+        .settingsCard()
+        .padding(.horizontal, -18)
     }
 }
 
@@ -395,10 +440,9 @@ struct Rows<Content: View>: View {
             VStack(spacing: 0) {
                 ForEach(Array(children.enumerated()), id: \.offset) { index, child in
                     if index > 0 { Hairline() }
-                    child.environment(\.rowEnds, (index == 0, index == children.count - 1))
+                    child.environment(\.rowEnds, (index == 0, index == children.count - 1)).padding(.horizontal, 18)
                 }
             }
-            .padding(.horizontal, 18)
             .bleedingCard()
         }
     }
@@ -409,7 +453,7 @@ struct Rows<Content: View>: View {
 struct Switch: View {
     @Binding var isOn: Bool
     var body: some View {
-        Toggle("", isOn: $isOn).labelsHidden().toggleStyle(.switch).focusEffectDisabled().scaleEffect(44 / 54).frame(width: 44, height: 20)
+        Toggle("", isOn: $isOn).labelsHidden().toggleStyle(.switch).scaleEffect(44 / 54).frame(width: 44, height: 20)
     }
 }
 
@@ -506,7 +550,9 @@ struct SettingChoice<Value: Hashable>: View {
         } label: {
             HStack(spacing: 5) {
                 if let mark = chosen.flatMap({ icon($0.value) }) { mark.resizable().frame(width: 16, height: 16) }
-                Text(chosen?.title ?? "").font(.system(size: 13)).lineLimit(1)
+                // "Blow (default)" says so in the menu; the chip names the choice alone, so it doesn't widen.
+                Text(chosen.map { $0.title.replacingOccurrences(of: " (default)", with: "") } ?? "").font(.system(size: 13))
+                    .lineLimit(1)
                 NucleoIcon("chevron-down", size: 10).foregroundStyle(.secondary).rotationEffect(.degrees(open ? 180 : 0))
             }
             .padding(.horizontal, 8).frame(height: 28)
@@ -609,7 +655,7 @@ struct SettingRow<Control: View>: View {
                 picture.resizable().aspectRatio(contentMode: .fit).frame(width: 20, height: 20).clipShape(RoundedRectangle(cornerRadius: 5))
             }
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.system(size: 13, weight: .medium))
+                Text(title).font(.system(size: 13, weight: .medium)).lineLimit(1).truncationMode(.middle)
                 Text(detail).font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 if let more {
                     Button {
@@ -654,18 +700,18 @@ struct UpdateRow: View {
             SettingRow(setting: .updates, title: "Zero \(updater.current)", detail: "Checking for updates…") { EmptyView() }
         case .upToDate:
             SettingRow(setting: .updates, title: "Zero \(updater.current)", detail: "Up to date.") {
-                RowButton(title: "Check now") { Task { await updater.check() } }
+                DialogButton(title: "Check now", size: .compact) { Task { await updater.check() } }
             }
         case .failed(let problem):
             SettingRow(setting: .updates, title: "Zero \(updater.current)", detail: problem) {
-                RowButton(title: "Check again") { Task { await updater.check() } }
+                DialogButton(title: "Check again", size: .compact) { Task { await updater.check() } }
             }
         case .available(let release):
             SettingRow(
                 setting: .updates, title: "Zero \(release.version) is available",
                 detail: "Updating restarts Zero: running agents pause between steps for a few seconds, then carry on."
             ) {
-                RowButton(title: "Update and restart") { Task { await updater.install(release) } }
+                DialogButton(title: "Update and restart", size: .compact) { Task { await updater.install(release) } }
             }
         case .installing(let release):
             SettingRow(
@@ -704,8 +750,6 @@ private struct GeneralPage: View {
                     notification(.notifyTrouble, .trouble, $settings.notifyTrouble)
                     notification(.notifyFinished, .finished, $settings.notifyFinished)
                 }
-                Text("While you're in Zero, you hear the sound instead of seeing a notification.")
-                    .font(.system(size: 12)).foregroundStyle(.secondary)
             }
             AboutSections(settings: settings, showOnboarding: showOnboarding)
         }
@@ -739,7 +783,7 @@ private struct SetupChecklist: View {
                         if installing {
                             Spinner().frame(width: 12, height: 12)
                         } else {
-                            RowButton(title: "Install") {
+                            DialogButton(title: "Install", size: .compact) {
                                 installing = true
                                 Task {
                                     _ = await ClaudePlugin.install() ?? AgentMCP.install()
@@ -753,13 +797,13 @@ private struct SetupChecklist: View {
                         "An account for an agent", "Claude, ChatGPT or an API key, for your agents to run as.",
                         done: workspace?.signins.isEmpty == false
                     ) {
-                        RowButton(title: "Add account") { go(.signins) }
+                        DialogButton(title: "Add account", size: .compact) { go(.signins) }
                     }
                     step("Your phone (optional)", "Your tasks and asks on your iPhone.", done: !Phones.shared.devices.isEmpty) {
-                        RowButton(title: "Pair") { go(.devices) }
+                        DialogButton(title: "Pair", size: .compact) { go(.devices) }
                     }
                     step("Chrome for agents (optional)", "Agents use Chrome, each task in tabs of its own.", done: chrome) {
-                        RowButton(title: "Set up") { go(.chrome) }
+                        DialogButton(title: "Set up", size: .compact) { go(.chrome) }
                     }
                 }
             }
@@ -853,14 +897,12 @@ private struct SoundPicker: View {
     }
 }
 
-/// The inbox and the control bar: where the bar sits, how answers and asks behave, and the bar's agents.
-/// Settings › Inbox (answers and asks), or, with `bar`, Settings › Control bar.
+/// Settings › Inbox and control bar: how answers and asks behave, what the bar shows and where it sits, and its agents.
 private struct InboxPage: View {
     @Bindable var settings: Settings
     let store: Store
     let inbox: InboxController
     let workspace: Workspace?
-    let bar: Bool
     /// The agent being renamed, in the dialog every rename in Zero uses.
     @State private var renaming: Agent?
     private struct Agent: Identifiable { let id: String }
@@ -869,7 +911,60 @@ private struct InboxPage: View {
     static let never = 10 * 365 * 1440
 
     var body: some View {
-        if bar { barSections } else { answers }
+        Sections {
+            answers
+            // The bar's own switch first; the rest greyed out while it's off. The inbox leads the bar and the agents
+            // follow: two parts, so nothing to reorder.
+            SettingsSection(title: "Control bar") {
+                Rows {
+                    SettingRow(.showBar) {
+                        Switch(isOn: $settings.showBar)
+                    }
+                    SettingRow(.barInbox) {
+                        Switch(
+                            isOn: Binding(
+                                get: { !settings.barHidden.contains(.inbox) },
+                                set: { on in if on { settings.barHidden.remove(.inbox) } else { settings.barHidden.insert(.inbox) } }))
+                    }
+                    .barOnly(settings.showBar)
+                    SettingRow(.barAgents) {
+                        SettingChoice(
+                            id: "barAgents",
+                            choices: [
+                                [("All tasks", BarAgents.all), ("Only those that need you", .needsYou), ("Pinned tasks only", .pinned)],
+                                [("None", .none)],
+                            ],
+                            selection: $settings.barAgents)
+                    }
+                    .barOnly(settings.showBar)
+                    SettingRow(.barAgentsFrom) {
+                        SettingChoice(
+                            id: "barAgentsFrom",
+                            choices: [[("All workspaces", BarAgentsFrom.all), ("The window's workspace", .window)]],
+                            selection: $settings.barAgentsFrom)
+                    }
+                    .barOnly(settings.showBar)
+                    SettingRow(.barSettingsButton) {
+                        Switch(isOn: $barFoot)
+                    }
+                    .barOnly(settings.showBar)
+                }
+            }
+            SettingsSection(title: "Placement") {
+                Rows {
+                    SettingRow(.followScreen) {
+                        Switch(isOn: $settings.followActiveScreen)
+                    }
+                    SettingRow(.barInWindow) {
+                        SettingChoice(
+                            id: "barDock", choices: [[("When it fills the screen", .auto), ("Always", .always), ("Never", .never)]],
+                            selection: $settings.barDock)
+                    }
+                }
+                .barOnly(settings.showBar)
+            }
+            SettingsSection(title: "Agents in the bar") { list.barOnly(settings.showBar) }
+        }
     }
 
     private var answers: some View {
@@ -892,49 +987,6 @@ private struct InboxPage: View {
         }
     }
 
-    private var barSections: some View {
-        Sections {
-            SettingsSection(title: "Control bar") {
-                Rows {
-                    SettingRow(.showBar) {
-                        Switch(isOn: $settings.showBar)
-                    }
-                }
-            }
-            SettingsSection(title: "In the bar") {
-                VStack(spacing: 10) {
-                    BarPartsCard(settings: settings)
-                    Rows {
-                        SettingRow(.barAgentsFrom) {
-                            SettingChoice(
-                                id: "barAgentsFrom",
-                                choices: [[("All workspaces", BarAgentsFrom.all), ("The window's workspace", .window)]],
-                                selection: $settings.barAgentsFrom)
-                        }
-                        SettingRow(.barSettingsButton) {
-                            Switch(isOn: $barFoot)
-                        }
-                    }
-                }
-                .barOnly(settings.showBar)
-            }
-            SettingsSection(title: "Placement") {
-                Rows {
-                    SettingRow(.followScreen) {
-                        Switch(isOn: $settings.followActiveScreen)
-                    }
-                    SettingRow(.barInWindow) {
-                        SettingChoice(
-                            id: "barDock", choices: [[("When it fills the screen", .auto), ("Always", .always), ("Never", .never)]],
-                            selection: $settings.barDock)
-                    }
-                }
-                .barOnly(settings.showBar)
-            }
-            SettingsSection(title: "Agents in the bar") { list.barOnly(settings.showBar) }
-        }
-    }
-
     /// 15 min, 1 h, 1 day, Never.
     static func duration(_ minutes: Int) -> String {
         if minutes >= never { return "Never" }
@@ -943,35 +995,21 @@ private struct InboxPage: View {
         return "\(minutes) min"
     }
 
+    /// The bar's own list, dragged into its order: workers folded into their leads, as the dots are. A removed agent
+    /// comes back when it next asks something.
     @ViewBuilder private var list: some View {
-        // The bar's own list: workers folded into their leads, as the dots are.
         let agents = inbox.barAgents(settings: settings, workspace: workspace)
-        let names = agents.map(\.0)
-        if names.isEmpty {
-            Text("No agents yet. They appear here when they first ask you something.").font(.system(size: 13)).foregroundStyle(.tertiary)
+        if agents.isEmpty {
+            Rows {
+                Text("None yet").font(.system(size: 13)).foregroundStyle(.tertiary)
+                    .frame(maxWidth: .infinity, alignment: .leading).frame(height: 44)
+            }
         } else {
-            VStack(alignment: .leading, spacing: 10) {
-                List {
-                    ForEach(names, id: \.self) { name in
-                        HStack(spacing: 10) {
-                            Circle().fill((agents.first { $0.0 == name }?.1 ?? .closed).color).frame(width: 8, height: 8)
-                            Text(store.displayName(of: name)).font(.system(size: 13, weight: .medium)).lineLimit(1)
-                            Spacer()
-                            IconButton(symbol: "pen", help: "Rename") { renaming = Agent(id: name) }
-                            IconButton(symbol: "trash", help: store.canStop(name) ? "Remove and stop" : "Remove") { store.closeAgent(name) }
-                        }
-                        .padding(.vertical, 4)
-                        .listRowBackground(Color.clear)
-                    }
-                    .onMove { from, to in
-                        var order = names
-                        order.move(fromOffsets: from, toOffset: to)
-                        settings.agentOrder = order
-                    }
-                }
-                .listStyle(.plain).scrollContentBackground(.hidden).frame(height: min(320, CGFloat(names.count) * 44 + 8))
-                Text("Drag to reorder. A removed agent comes back when it next asks you something.")
-                    .font(.system(size: 12)).foregroundStyle(.secondary)
+            DraggableRows(ids: agents.map(\.0), move: { settings.agentOrder = $0 }) { name in
+                BarAgentRow(
+                    name: store.displayName(of: name), color: (agents.first { $0.0 == name }?.1 ?? .closed).color,
+                    removeTip: store.canStop(name) ? "Remove and stop" : "Remove", rename: { renaming = Agent(id: name) },
+                    remove: { store.closeAgent(name) })
             }
             .zeroDialog(item: $renaming) { agent in
                 NameSheet(
@@ -984,104 +1022,95 @@ private struct InboxPage: View {
     }
 }
 
-/// The bar's parts in its order, top to bottom: each switched on or off (for Agents, which of them), dragged to
-/// reorder. Rows of one height, so a dragged row steps over its neighbours a row at a time. The inbox is first and
-/// stays there: the bar draws it in its top curve, wherever it is in the order.
-private struct BarPartsCard: View {
-    @Bindable var settings: Settings
-    @State private var drag: (part: BarPart, y: CGFloat)?
-    @State private var hovered: BarPart?
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    private let height: CGFloat = 60
+/// An agent in the bar's list: its state's dot and name, rename and remove on hover (as a workspace's row).
+private struct BarAgentRow: View {
+    let name: String
+    let color: Color
+    let removeTip: String
+    let rename: () -> Void
+    let remove: () -> Void
+    @State private var hovered = false
 
     var body: some View {
-        let parts = settings.barParts.filter { $0 != .inbox }
+        HStack(spacing: 10) {
+            Circle().fill(color).frame(width: 8, height: 8)
+            Text(name).font(.system(size: 13, weight: .medium)).lineLimit(1)
+            Spacer(minLength: 8)
+            HStack(spacing: 2) {
+                Button(action: rename) { NucleoIcon("pen", size: 14).foregroundStyle(.secondary).frame(width: 28, height: 28) }
+                    .buttonStyle(Hovering(radius: 7)).tip("Rename")
+                Button(action: remove) { NucleoIcon("trash", size: 14).foregroundStyle(.secondary).frame(width: 28, height: 28) }
+                    .buttonStyle(Hovering(radius: 7)).tip(removeTip)
+            }
+            .opacity(hovered ? 1 : 0)
+        }
+        .padding(.leading, 18).padding(.trailing, 10)
+        .contentShape(Rectangle())
+        .onHover { hovered = $0 }
+    }
+}
+
+/// Rows on a card that are dragged into order (the workspaces, the bar's agents): the others make way a row at a
+/// time, and the row lands where it's let go. Rows of one height, each with its own 18 pt inset.
+struct DraggableRows<ID: Hashable, Row: View>: View {
+    let ids: [ID]
+    var height: CGFloat = 44
+    let move: ([ID]) -> Void
+    @ViewBuilder let row: (ID) -> Row
+    @State private var drag: (id: ID, y: CGFloat)?
+
+    var body: some View {
         VStack(spacing: 0) {
-            SettingRow(Self.setting(.inbox)) { control(.inbox) }
-                .environment(\.rowEnds, (true, false))
-                .padding(.horizontal, 18)
-                .frame(height: height)
-                .background(
-                    hovered == .inbox ? Theme.row : .clear,
-                    in: UnevenRoundedRectangle(topLeadingRadius: 14, bottomLeadingRadius: 0, bottomTrailingRadius: 0, topTrailingRadius: 14)
-                )
-                .onHover { hovered = $0 ? .inbox : (hovered == .inbox ? nil : hovered) }
-            ForEach(Array(parts.enumerated()), id: \.element) { index, part in
-                row(part, index: index, among: parts)
+            ForEach(Array(ids.enumerated()), id: \.element) { index, id in
+                let moving = drag?.id == id
+                row(id)
+                    .frame(height: height)
+                    // The whole row takes the pointer, its padding too: hover and drag don't miss its edges.
+                    .contentShape(Rectangle())
+                    // Its line above it, drawn on it (no height of its own), so a row moves with its line.
+                    .overlay(alignment: .top) { if index > 0 && !moving { Hairline() } }
+                    .background(moving ? Theme.card : .clear)
+                    .offset(y: moving ? drag?.y ?? 0 : shift(index))
+                    .animation(moving ? nil : Motion.animation(.easeOut(duration: 0.2)), value: dropIndex)
+                    .zIndex(moving ? 1 : 0)
+                    .gesture(
+                        DragGesture(minimumDistance: 4)
+                            .onChanged { change in
+                                // Within the card: from the top row's place to the last's.
+                                let low = -CGFloat(index) * height, high = CGFloat(ids.count - 1 - index) * height
+                                drag = (id, min(max(change.translation.height, low), high))
+                            }
+                            .onEnded { _ in land() })
             }
         }
+        .clipShape(RoundedRectangle(cornerRadius: 14))
         .bleedingCard()
     }
 
-    private func dropIndex(in parts: [BarPart]) -> Int? {
-        guard let drag, let from = parts.firstIndex(of: drag.part) else { return nil }
-        return max(0, min(parts.count - 1, from + Int((drag.y / height).rounded())))
+    /// Where the dragged row would land now: past each row whose middle it has crossed.
+    private var dropIndex: Int? {
+        guard let drag, let from = ids.firstIndex(of: drag.id) else { return nil }
+        return min(max(from + Int((drag.y / height).rounded()), 0), ids.count - 1)
     }
 
     /// While dragging, the rows between the start and the drop step aside by one.
-    private func shift(_ index: Int, in parts: [BarPart]) -> CGFloat {
-        guard let drag, let from = parts.firstIndex(of: drag.part), let to = dropIndex(in: parts) else { return 0 }
+    private func shift(_ index: Int) -> CGFloat {
+        guard let drag, let from = ids.firstIndex(of: drag.id), let to = dropIndex, index != from else { return 0 }
         if from < to, index > from, index <= to { return -height }
-        if from > to, index >= to, index < from { return height }
+        if to < from, index >= to, index < from { return height }
         return 0
     }
 
-    private func row(_ part: BarPart, index: Int, among parts: [BarPart]) -> some View {
-        let dragging = drag?.part == part
-        // Square, but for the card's own corners at its foot (the inbox's row has its top).
-        let bottom: CGFloat = index == parts.count - 1 ? 14 : 0
-        return SettingRow(Self.setting(part)) { control(part) }
-            .environment(\.rowEnds, (false, index == parts.count - 1))
-            .padding(.horizontal, 18)
-            .frame(height: height)
-            .background(
-                hovered == part || dragging ? Theme.row : .clear,
-                in: UnevenRoundedRectangle(
-                    topLeadingRadius: 0, bottomLeadingRadius: bottom, bottomTrailingRadius: bottom, topTrailingRadius: 0)
-            )
-            // Edge to edge, as the fill is; it travels with its row.
-            .overlay(alignment: .top) { if !dragging { Hairline() } }
-            .contentShape(Rectangle())
-            .onHover { hovered = $0 ? part : (hovered == part ? nil : hovered) }
-            .pointerStyle(dragging ? .grabActive : .grabIdle)
-            .offset(y: dragging ? drag!.y : shift(index, in: parts))
-            .animation(dragging || reduceMotion ? nil : .snappy(duration: 0.2), value: dropIndex(in: parts))
-            .zIndex(dragging ? 1 : 0)
-            .gesture(
-                DragGesture(minimumDistance: 4)
-                    .onChanged { drag = (part, $0.translation.height) }
-                    .onEnded { _ in
-                        if let to = dropIndex(in: parts), let from = parts.firstIndex(of: part) {
-                            var order = parts
-                            order.move(fromOffsets: [from], toOffset: to > from ? to + 1 : to)
-                            settings.barParts = [.inbox] + order
-                        }
-                        drag = nil
-                    })
-    }
-
-    private static func setting(_ part: BarPart) -> Setting {
-        switch part {
-        case .inbox: .barInbox
-        case .agents: .barAgents
-        }
-    }
-
-    @ViewBuilder private func control(_ part: BarPart) -> some View {
-        switch part {
-        case .agents:
-            SettingChoice(
-                id: "barAgents",
-                choices: [
-                    [("All tasks", BarAgents.all), ("Only those that need you", .needsYou), ("Pinned tasks only", .pinned)],
-                    [("None", .none)],
-                ],
-                selection: $settings.barAgents)
-        default:
-            Switch(
-                isOn: Binding(
-                    get: { !settings.barHidden.contains(part) },
-                    set: { on in if on { settings.barHidden.remove(part) } else { settings.barHidden.insert(part) } }))
+    private func land() {
+        guard let drag else { return }
+        withAnimation(Motion.animation(.easeOut(duration: 0.2))) {
+            if let from = ids.firstIndex(of: drag.id), let to = dropIndex, to != from {
+                var order = ids
+                order.remove(at: from)
+                order.insert(drag.id, at: to)
+                move(order)
+            }
+            self.drag = nil
         }
     }
 }
@@ -1128,6 +1157,7 @@ private struct AgentsPage: View {
                 }
             }
             SettingsSection(title: "Stuck commands") { StuckCommandsRows() }
+            GitPage()
             SettingsSection(
                 title: "Advanced",
                 accessory: AnyView(
@@ -1176,7 +1206,7 @@ private struct StuckCommandsRows: View {
                         }))
             }
             if settings.when != .never {
-                SettingRow(.stuckThresholds, detail: thresholds) { RowButton(title: "Change…") { editing = true } }
+                SettingRow(.stuckThresholds, detail: thresholds) { DialogButton(title: "Change…", size: .compact) { editing = true } }
             }
         }
         .task {
@@ -1459,11 +1489,18 @@ private struct BrowserRows: View {
                             id: "openLinksIn",
                             choices: [
                                 [
-                                    ("Default browser, except development addresses", LinksOpenIn.development),
-                                    ("Side panel", .panel), ("Default browser", .browser),
+                                    ("Browser, local in Zero", LinksOpenIn.development), ("Side panel", .panel),
+                                    ("Default browser", .browser),
                                 ]
                             ],
-                            selection: $openLinksIn)
+                            selection: $openLinksIn,
+                            detail: {
+                                switch $0 {
+                                case .development: "Development addresses in the side panel, the rest in the default browser."
+                                case .panel: "Every link in the task's side panel."
+                                case .browser: "Every link in the default browser."
+                                }
+                            })
                     }
                     if openLinksIn == .development {
                         SettingRow(.panelHosts) { EmptyView() }
@@ -1485,34 +1522,47 @@ private struct BrowserRows: View {
                     }
                 }
             }
-            SettingsSection(title: "Chrome") { chrome }
-            SettingsSection(title: "Firefox") {
-                Rows {
-                    SettingRow(
-                        .firefox,
-                        detail: firefoxError
-                            ?? (firefox
-                                ? "Under Zero's remote control, with your sign-ins"
-                                : "Opened by Zero under remote control when an agent asks for it")
-                    ) {
-                        if firefox {
-                            Text("Connected").font(.system(size: 12)).foregroundStyle(.secondary)
-                        } else if opening {
-                            Spinner().frame(width: 12, height: 12)
-                        } else {
-                            RowButton(title: "Open") { openFirefox() }
+            // One card, a row a browser: each row names its own browser.
+            SettingsSection(title: "Agents' browsers") {
+                VStack(alignment: .leading, spacing: 8) {
+                    Rows {
+                        SettingRow(
+                            .chrome,
+                            detail: chromes.map {
+                                $0.isEmpty
+                                    ? "Not connected. Set it up so agents can use Chrome."
+                                    : "Connected. Each task works in tabs of its own."
+                            }
+                        ) {
+                            DialogButton(title: chromes?.isEmpty == false ? "Set up again" : "Set up", size: .compact, action: setUp)
+                        }
+                        SettingRow(
+                            .firefox, detail: firefoxError ?? (firefox ? "Under Zero's remote control, with your sign-ins." : nil)
+                        ) {
+                            if firefox {
+                                Text("Connected").font(.system(size: 12)).foregroundStyle(.secondary)
+                            } else if opening {
+                                Spinner().frame(width: 12, height: 12)
+                            } else {
+                                DialogButton(title: "Open", size: .compact) { openFirefox() }
+                            }
+                        }
+                        SettingRow(
+                            .safari, detail: safari.map { $0.isEmpty ? "Working. Comparisons get a signed-out Safari window." : $0 }
+                        ) {
+                            if trying {
+                                Spinner().frame(width: 12, height: 12)
+                            } else {
+                                DialogButton(title: "Try it", size: .compact) { trySafari() }
+                            }
                         }
                     }
-                }
-            }
-            SettingsSection(title: "Safari") {
-                Rows {
-                    SettingRow(
-                        .safari,
-                        detail: safari.map { $0.isEmpty ? "Working · comparisons get a signed-out Safari window" : $0 }
-                            ?? "For comparing pages: a signed-out Safari window with real clicks"
-                    ) {
-                        if trying { Spinner().frame(width: 12, height: 12) } else { RowButton(title: "Try it") { trySafari() } }
+                    if let folder {
+                        Text(
+                            "In Chrome's Extensions page (open now): turn on Developer mode, choose Load unpacked, and pick the folder Finder shows (\((folder as NSString).abbreviatingWithTildeInPath)). Zero for Chrome connects by itself."
+                        )
+                        .font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        .textSelection(.enabled)
                     }
                 }
             }
@@ -1541,27 +1591,6 @@ private struct BrowserRows: View {
         }
     }
 
-    private var chrome: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Rows {
-                SettingRow(
-                    .chrome,
-                    detail: chromes.map {
-                        $0.isEmpty ? "Not connected · set it up so agents can use Chrome" : "Connected · each task works in tabs of its own"
-                    } ?? "Lets agents use Chrome, each task in tabs of its own"
-                ) {
-                    RowButton(title: chromes?.isEmpty == false ? "Set up again" : "Set up", action: setUp)
-                }
-            }
-            if let folder {
-                Text(
-                    "In Chrome's Extensions page (open now): turn on Developer mode, choose Load unpacked, and pick the folder Finder shows (\((folder as NSString).abbreviatingWithTildeInPath)). Zero for Chrome connects by itself."
-                )
-                .font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
-            }
-        }
-    }
-
     private func openFirefox() {
         opening = true
         firefoxError = nil
@@ -1578,7 +1607,7 @@ private struct BrowserRows: View {
             VStack(spacing: 0) {
                 ForEach(blocked, id: \.self) { site in
                     BlockedSiteRow(site: site) { saveSites(blocked.filter { $0 != site }) }
-                    Hairline().padding(.horizontal, 18)
+                    Hairline()
                 }
                 HStack(spacing: 10) {
                     NucleoIcon("plus", size: 13).foregroundStyle(.secondary)
@@ -1703,24 +1732,6 @@ private struct PluginRow: View {
     }
 }()
 
-/// A round button with one symbol, for row actions; `help` names it on hover.
-private struct IconButton: View {
-    let symbol: String
-    let help: String
-    var enabled = true
-    /// Solid black (white in dark mode) with the symbol in the opposite colour: a state that is on.
-    var filled = false
-    let action: () -> Void
-    var body: some View {
-        Button(action: action) {
-            NucleoIcon(symbol, size: 13)
-                .foregroundStyle(filled ? AnyShapeStyle(Theme.onKnob) : enabled ? AnyShapeStyle(.primary) : AnyShapeStyle(.tertiary))
-                .frame(width: 26, height: 26).background(filled ? Theme.knob : Theme.chip).clipShape(Circle())
-        }
-        .buttonStyle(PressableStyle()).disabled(!enabled).tip(help).accessibilityLabel(help)
-    }
-}
-
 /// The folders Zero's own agents start in. Each runs in a terminal of its own, so it keeps running whether or not
 /// Zero is open.
 /// Projects: where agents start. Each folder a row with a name of the user's choosing (its own until then); what's done to one, in its menu.
@@ -1775,8 +1786,6 @@ private struct FoldersPage: View {
                     }
                 }
                 .id(named)
-                Text("The folders New task offers. Without one, a task gets a new folder in ~/Zero.").font(.system(size: 12))
-                    .foregroundStyle(.secondary)
             }
         }
         .zeroDialog(item: $renaming) { folder in

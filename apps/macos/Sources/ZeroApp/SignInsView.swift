@@ -12,16 +12,19 @@ struct SignInsPage: View {
     @State private var adding: Adding?
     /// The CLI a model is being added for, in its dialog.
     @State private var addingModel: Provider?
-    /// Every account's turns by day, once read.
-    @State private var activity = AccountActivity()
+    /// Every account's turns by day; nil until read, so the section keeps its place while it loads.
+    @State private var activity: AccountActivity?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 32) {
             if let workspace {
                 // Every account's turns together, kept by zerod whatever becomes of the accounts: replacing a sign-in
                 // doesn't lose its days.
-                SettingsSection(title: "Activity") {
-                    ActivityGraph(activity: activity).padding(18).bleedingCard()
+                // Read and empty (no turn yet): no section. Not read yet: shown, so nothing moves as it comes in.
+                if activity.map({ !$0.totals.isEmpty }) ?? true {
+                    SettingsSection(title: "Activity") {
+                        ActivityGraph(activity: activity ?? AccountActivity()).padding(18).bleedingCard()
+                    }
                 }
                 ForEach([Provider.claude, .codex, .opencode], id: \.self) { cli in
                     SettingsSection(
@@ -182,15 +185,15 @@ private struct SignInRow: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 3) {
+                VStack(alignment: .leading, spacing: 2) {
                     Text(signin.label).font(.system(size: 13, weight: .medium)).lineLimit(1)
                     if signin.pending == true {
                         HStack(spacing: 6) {
                             Spinner().frame(width: 10, height: 10); Text("Signing in… finish in your browser")
                         }
-                        .font(.system(size: 11.5)).foregroundStyle(.secondary)
+                        .font(.system(size: 12)).foregroundStyle(.secondary)
                     } else {
-                        Text(detail).font(.system(size: 11.5)).foregroundStyle(.secondary)
+                        Text(detail).font(.system(size: 12)).foregroundStyle(.secondary)
                     }
                 }
                 Spacer(minLength: 8)
@@ -420,12 +423,9 @@ struct UsageAccount: View {
         return (limit + windows + [UsageShown.stale(usage, now: now)].compactMap { $0 }).joined(separator: "\n")
     }
 
-    /// A reset as a time: today's alone ("19:40"), later ones with their day ("Mon 10:00").
+    /// A reset as a time, as Zero says every time (`When.stamp`).
     static func clock(_ at: Int, now: Int) -> String {
-        let date = Date(timeIntervalSince1970: TimeInterval(at))
-        let today = Calendar.current.isDate(date, inSameDayAs: Date(timeIntervalSince1970: TimeInterval(now)))
-        return today
-            ? date.formatted(.dateTime.hour().minute()) : date.formatted(.dateTime.weekday(.abbreviated).hour().minute())
+        When.stamp(Date(timeIntervalSince1970: TimeInterval(at)), now: Date(timeIntervalSince1970: TimeInterval(now)))
     }
 }
 
@@ -722,14 +722,16 @@ private struct AddAccount: View {
             }
             HStack(spacing: 8) {
                 field("Its code, if Claude shows one", text: $code).onSubmit { claude.submit(code: code) }
-                RowButton(title: "Send", enabled: !code.trimmed.isEmpty && claude.status != .checking) { claude.submit(code: code) }
+                DialogButton(title: "Send", size: .compact, enabled: !code.trimmed.isEmpty && claude.status != .checking) {
+                    claude.submit(code: code)
+                }
             }
         case .done:
             // Claude didn't say whose the token is: its name is asked here, as part of signing in.
             if let saved = claude.saved, saved.label == ClaudeSignIn.unnamed {
                 HStack(spacing: 8) {
                     field("Whose account is this? (its email, or a name)", text: $label).firstField().onSubmit { name(saved) }
-                    RowButton(title: "Save", enabled: !label.trimmed.isEmpty) { name(saved) }
+                    DialogButton(title: "Save", size: .compact, enabled: !label.trimmed.isEmpty) { name(saved) }
                 }
             } else {
                 Color.clear.frame(height: 0).onAppear(perform: done)
@@ -828,7 +830,7 @@ private struct AddedModels: View {
         if !mine.isEmpty {
             VStack(spacing: 0) {
                 ForEach(Array(mine.enumerated()), id: \.element.id) { index, model in
-                    if index > 0 { Hairline().padding(.horizontal, 18) }
+                    if index > 0 { Hairline() }
                     HStack(spacing: 12) {
                         VStack(alignment: .leading, spacing: 3) {
                             Text(model.name).font(.system(size: 13, weight: .medium))
@@ -836,7 +838,9 @@ private struct AddedModels: View {
                             if let note = availability(model) { Text(note).font(.system(size: 11.5)).foregroundStyle(.secondary) }
                         }
                         Spacer()
-                        RowButton(title: "Remove") { Task { await CustomModels.shared.remove(model) } }
+                        DialogButton(title: "Remove", kind: .destructive, size: .compact) {
+                            Task { await CustomModels.shared.remove(model) }
+                        }
                     }
                     .padding(.horizontal, 18).padding(.vertical, 12)
                 }
@@ -971,6 +975,9 @@ struct ActivityGraph: View {
                     }
                 }
             }
+            // Its weeks' width is its own, but it takes the width offered: measured below, the weeks follow a window that
+            // narrows instead of holding it open. Not clipped: this month's name runs into the card's padding.
+            .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
             HStack(spacing: 4) {
                 Text(total == 0 ? "Counted from today" : "\(total) turn\(total == 1 ? "" : "s") in \(weeks) weeks").monospacedDigit()
                 Spacer()

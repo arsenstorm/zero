@@ -12,6 +12,8 @@ struct WorkspaceView: View {
     /// The inbox's asks and how they're answered: the panel's, shown here too.
     let inbox: InboxController
     let settings: () -> SettingsView
+    /// New workspace's form, here so the rail shows the mark being made.
+    @State private var newWorkspace = NewWorkspacePage.fresh
 
     var body: some View {
         ZStack {
@@ -32,14 +34,14 @@ struct WorkspaceView: View {
         // Each workspace opens on the task last open in it: kept as tasks are opened, and gone back to on a switch.
         .onChange(of: [navigation.place.key, navigation.worker ?? ""]) {
             guard case .task(let id) = navigation.place, let lead = workspace.conversation(id) else { return }
-            let home = workspace.workspace(of: root(lead))
-            navigation.remember(id, worker: navigation.worker, in: home)
+            let owner = home(of: lead)
+            navigation.remember(id, worker: navigation.worker, in: owner)
             // A task of another workspace opened (a notification, the inbox, a link): the window goes to its workspace.
             // Remembered first, so arriving there keeps this task open.
-            if home != workspace.current { workspace.current = home }
+            if owner != workspace.current { workspace.current = owner }
         }
         .onChange(of: workspace.current) { _, now in
-            navigation.arrive(in: now) { id in workspace.conversation(id).map { workspace.workspace(of: root($0)) == now } ?? false }
+            navigation.arrive(in: now) { id in workspace.conversation(id).map { home(of: $0) == now } ?? false }
         }
         // The rail and the strip above the panel: translucent grey over what's behind the window, blurred, as Codex's.
         .background {
@@ -118,6 +120,18 @@ struct WorkspaceView: View {
         return top
     }
 
+    /// The workspace a task's page belongs in: as the board places its lead (zerod's word, which the sidebar lists it
+    /// by), else as the conversation says. The conversation's field alone may be unset or stale, and fell back to Zero.
+    private func home(of conversation: Conversation) -> String {
+        let top = root(conversation)
+        if let row = workspace.board.first(where: { $0.session == top.id }),
+            workspace.workspaces.contains(where: { $0.id == row.workspace })
+        {
+            return row.workspace
+        }
+        return workspace.workspace(of: top)
+    }
+
     /// Until zerod has given the rail its integrations and the sidebar its tasks, the window shows Zero's mark alone,
     /// with no arrows or title bar.
     private func show() {
@@ -128,7 +142,7 @@ struct WorkspaceView: View {
 
     private var window: some View {
         HStack(spacing: 0) {
-            Rail(navigation: navigation, inbox: inbox, workspace: workspace) { id in
+            Rail(navigation: navigation, inbox: inbox, workspace: workspace, draft: newWorkspace) { id in
                 // A worker opens under its lead, as its row does.
                 if let lead = workspace.conversation(id)?.parent {
                     navigation.place = .task(lead); navigation.worker = id
@@ -149,7 +163,7 @@ struct WorkspaceView: View {
                 case .later, .laterItem: LaterPage(workspace: workspace, navigation: navigation)
                 case .newWorkspace:
                     NewWorkspacePage(
-                        workspace: workspace,
+                        workspace: workspace, draft: $newWorkspace,
                         // Made, it's the workspace shown (zerod's save makes it current): its New task page.
                         created: { _ in navigation.place = .home },
                         cancel: { if navigation.canGoBack { navigation.goBack() } else { navigation.place = navigation.homePlace } },
@@ -385,6 +399,8 @@ struct Rail: View {
     @Bindable var navigation: Navigation
     let inbox: InboxController
     let workspace: Workspace
+    /// The workspace being made on New workspace: its mark where the + is, while the page is open.
+    let draft: ZerodLink.Workspace
     /// Opens a task by its session (the Tasks card's).
     let open: (String) -> Void
     @State private var editing: ZerodLink.Workspace?
@@ -395,6 +411,8 @@ struct Rail: View {
     /// From one workspace's mark to the next.
     private static let step: CGFloat = 32 + 6
     @State private var monitor: Any?
+    /// Whether workspaces lie beyond the rail's scroll above and below: a fade at that end.
+    @State private var railBeyond = [false, false]
 
     private var place: Navigation.Place { navigation.place }
 
@@ -418,26 +436,39 @@ struct Rail: View {
             // inbox's lists was open last.
             item("inbox", selected: marked == "inbox", help: "Inbox") {
                 UserDefaults.standard.set(InboxFilter.waiting, forKey: InboxFilter.key)
-                UserDefaults.standard.set("", forKey: InboxFilter.titleKey)
                 navigation.place = .inbox
             }
             .overlay(alignment: .topTrailing) { RailDot().opacity(AsksPage.waiting(inbox).isEmpty ? 0 : 1) }
-            Rectangle().fill(Color.primary.opacity(0.12)).frame(width: 18, height: 1).padding(.vertical, 2)
+            Rectangle().fill(Theme.stroke).frame(width: 18, height: 1).padding(.vertical, 2)
             // The workspaces scroll in the rail's own column: laid out in the rail itself, enough of them made the
-            // rail taller than the window, and the window's content was pushed up under its title bar.
+            // rail taller than the window, and the window's content was pushed up under its title bar. The + stays
+            // under them, always in view; a fade at an end with more beyond it, as the sidebar's list has.
             ScrollView(.vertical) {
                 VStack(spacing: 6) {
                     ForEach(Array(workspace.workspaces.enumerated()), id: \.element.id) { index, space in
                         spaceItem(space, index: index)
                     }
-                    add
                 }
                 .frame(maxWidth: .infinity).padding(.vertical, 4)
             }
             .scrollBounceBehavior(.basedOnSize)
             .thinScrollbar()
+            .onScrollGeometryChange(for: [Bool].self) { geometry in
+                let top = geometry.contentOffset.y + geometry.contentInsets.top
+                return [top > 0.5, top + geometry.containerSize.height < geometry.contentSize.height - 0.5]
+            } action: { _, beyond in
+                railBeyond = beyond
+            }
+            .softEdges(top: railBeyond[0] ? 16 : 0, bottom: railBeyond[1] ? 16 : 0)
+            .animation(.easeOut(duration: 0.15), value: railBeyond)
+            // No taller than its marks (a scroll view takes all the height offered): the + right under the last.
+            .frame(maxHeight: CGFloat(workspace.workspaces.count) * Self.step + 2)
             .transformAnchorPreference(key: RailMarks.self, value: .bounds) { $0["scroll"] = $1 }
             .padding(.vertical, -4)
+            // Its height first, up to its cap; the Spacer below takes the rest (shared equally, it scrolled in half).
+            .layoutPriority(1)
+            add
+            Spacer(minLength: 0)
             RailTasks(workspace: workspace, open: open)
             RailUsage(workspace: workspace) { navigation.openSettings(SettingsView.Page.signins.rawValue) }
             // Zero's own trouble (HealthMonitor), said quietly: a dot on Settings, which then opens on General.
@@ -458,12 +489,12 @@ struct Rail: View {
         .overlayPreferenceValue(RailMarks.self) { marks in
             GeometryReader { rail in
                 // A workspace scrolled out of the rail's column has no bar beside the inbox or Settings.
-                let scrolled = marked.hasPrefix("workspace:") || marked == "new"
+                let scrolled = marked.hasPrefix("workspace:")
                 if let mark = marks[marked],
                     !scrolled || marks["scroll"].map({ rail[$0].minY...rail[$0].maxY ~= rail[mark].midY }) ?? true
                 {
                     // In the marked workspace's colour, if it has one, changing as it slides: never black beside red.
-                    let space = workspace.workspaces.first { "workspace:" + $0.id == marked }
+                    let space = marked == "new" ? draft : workspace.workspaces.first { "workspace:" + $0.id == marked }
                     Capsule().fill(space.flatMap { WorkspaceColors.color($0.color) } ?? Color.primary)
                         .frame(width: 3, height: 20).position(x: 1.5, y: rail[mark].midY)
                         .animation(Motion.animation(Self.slide), value: marked)
@@ -554,12 +585,17 @@ struct Rail: View {
     }
 
     /// Under the workspaces: a + to make one, on its own page (the bar beside it while that's open).
+    /// The +; while New workspace is open, the mark being made in its place, where the workspace will be.
     private var add: some View {
         let open = place == .newWorkspace
         return Button {
             navigation.place = .newWorkspace
         } label: {
-            AddMark(open: open)
+            if open {
+                WorkspaceMark(workspace: draft, selected: true, size: 17).frame(width: 32, height: 32)
+            } else {
+                AddMark(open: open)
+            }
         }
         .buttonStyle(Hovering(fill: .clear, hover: Theme.railHover))
         .anchorPreference(key: RailMarks.self, value: .bounds) { ["new": $0] }

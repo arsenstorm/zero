@@ -19,32 +19,37 @@ struct LaterPage: View {
         let known = Set(workspace.workspaces.map(\.id))
         return workspace.later.filter { $0.workspace(among: known) == workspace.current }
     }
+    /// The list: this workspace's, and first an item of another workspace's opened here (a zero://later/ link), so
+    /// what's open always has its row.
+    private var listed: [ZerodLink.LaterItem] {
+        let mine = here
+        guard let shown, !mine.contains(where: { $0.id == shown }), let other = workspace.later.first(where: { $0.id == shown })
+        else { return mine }
+        return [other] + mine
+    }
+    /// What's open: the one picked, else the first in the list, as the inbox opens its oldest ask.
+    private var open: String? {
+        shown ?? listed.first { $0.suggested != true || $0.done }?.id ?? listed.first?.id
+    }
 
     var body: some View {
         HStack(spacing: 0) {
-            SidebarColumn(title: "Later", back: { navigation.place = navigation.homePlace }) {
-                HStack(spacing: 4) {
-                    Spacer(minLength: 0)
-                    Button {
-                        writing = true
-                    } label: {
-                        NucleoIcon("compose", size: 15).frame(width: 30, height: 30)
-                    }
-                    .buttonStyle(Hovering()).foregroundStyle(.secondary).tip("Write one")
-                }
-                .padding(.bottom, 6)
+            SidebarColumn(title: "Later", back: { navigation.place = navigation.homePlace }, compose: ("New note", { writing = true })) {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 1) {
-                        let suggested = here.filter { $0.suggested == true && !$0.done }
-                        ForEach(here.filter { $0.suggested != true || $0.done }) { item in row(item) }
+                        let suggested = listed.filter { $0.suggested == true && !$0.done }
+                        ForEach(listed.filter { $0.suggested != true || $0.done }) { item in row(item) }
                         if !suggested.isEmpty {
+                            // Unfolded while what's open is among them, so it always has its row.
+                            let unfolded = suggestionsOpen || suggested.contains { $0.id == open }
                             Button {
-                                suggestionsOpen.toggle()
+                                suggestionsOpen = !unfolded
                             } label: {
                                 HStack(spacing: 6) {
-                                    Text("Suggested by agents · \(suggested.count)")
-                                    NucleoIcon("chevron-down", size: 10).rotationEffect(.degrees(suggestionsOpen ? 0 : -90))
+                                    Text("Suggested by agents")
+                                    NucleoIcon("chevron-down", size: 10).rotationEffect(.degrees(unfolded ? 0 : -90))
                                     Spacer(minLength: 0)
+                                    Text("\(suggested.count)").font(.system(size: 12)).monospacedDigit()
                                 }
                                 // SidebarHeading's type and gaps.
                                 .font(.system(size: 13)).foregroundStyle(.secondary)
@@ -52,7 +57,7 @@ struct LaterPage: View {
                             }
                             .buttonStyle(.plain)
                             .tip("Saved without you asking; keep the ones you want, the rest go a week after they were saved")
-                            if suggestionsOpen { ForEach(suggested) { item in row(item) } }
+                            if unfolded { ForEach(suggested) { item in row(item) } }
                         }
                     }
                     .padding(.bottom, 8)
@@ -62,15 +67,13 @@ struct LaterPage: View {
             }
             Rectangle().fill(Theme.stroke).frame(width: 1)
             Group {
-                if let shown {
-                    LaterDetail(workspace: workspace, navigation: navigation, id: shown).id(shown)
+                if let open {
+                    LaterDetail(workspace: workspace, navigation: navigation, id: open).id(open)
                 } else {
                     EmptyState(
-                        title: here.isEmpty ? "Nothing saved for later" : "Nothing open",
-                        detail:
-                            "Save a task for later (right-click it in the sidebar): it leaves the sidebar, paused, until you resume it here. Agents save notes here too, each with everything behind it, in full.",
-                        icon: "bookmark", action: ("Write one…", { writing = true })
-                    )
+                        title: "Nothing saved for later",
+                        detail: "Tasks you save for later wait here, paused, with the notes agents save for you.",
+                        icon: "bookmark", action: ("New note…", { writing = true }))
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity).background(Theme.card)
@@ -93,7 +96,7 @@ struct LaterPage: View {
         } label: {
             LaterRow(item: item)
         }
-        .buttonStyle(Hovering(selected: shown == item.id))
+        .buttonStyle(Hovering(selected: open == item.id))
         .zeroContextMenu("later-\(item.id)") {
             [
                 [MenuItem("Copy link", "link") { copy(item.link) }]
@@ -108,7 +111,7 @@ struct LaterPage: View {
                 [
                     MenuItem(item.suggested == true ? "Dismiss" : "Delete", item.suggested == true ? "xmark" : "trash") {
                         Task {
-                            await workspace.deleteLater(item.id); if shown == item.id { navigation.place = .later }
+                            await workspace.deleteLater(item.id); if open == item.id { navigation.place = .later }
                         }
                     }
                 ],
@@ -122,13 +125,13 @@ private struct LaterRow: View {
     let item: ZerodLink.LaterItem
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(item.note).font(.system(size: 13, weight: .medium)).lineLimit(1).strikethrough(item.done, color: .secondary)
-            Text([item.task, item.createdAt.formatted(.relative(presentation: .named))].compactMap { $0 }.joined(separator: " · "))
-                .font(.system(size: 11.5)).foregroundStyle(.secondary).lineLimit(1)
+            Text(item.note).font(.system(size: 13)).lineLimit(1).strikethrough(item.done, color: .secondary)
+            // The task it came from; when, on its page.
+            if let task = item.task { Text(task).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1) }
         }
         .opacity(item.done ? 0.55 : 1)
         // Fixed, as Loops' two-line rows: the note in full is on its page.
-        .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 10).frame(height: 42)
+        .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 10).frame(height: item.task == nil ? 30 : 42)
     }
 }
 
@@ -140,14 +143,16 @@ private struct LaterDetail: View {
     @State private var item: ZerodLink.LaterItem?
     @State private var version: Int?
     @State private var missing = false
+    @State private var linksShown = false
+    private static let fewLinks = 3
 
     var body: some View {
         ScrollView {
             if let item {
                 VStack(alignment: .leading, spacing: 18) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(item.note).font(.system(size: 22, weight: .medium)).textSelection(.enabled).fixedSize(
-                            horizontal: false, vertical: true)
+                    VStack(alignment: .leading, spacing: PageTitle.gap) {
+                        // The page title's font, its lines unlimited: a note can be long.
+                        Text(item.note).font(PageTitle.font).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                         HStack(spacing: 6) {
                             if let task = item.task, let from = item.from {
                                 Button {
@@ -155,28 +160,35 @@ private struct LaterDetail: View {
                                 } label: {
                                     TaskDetails.linked(task)
                                 }
-                                .buttonStyle(.plain).tip("Open the task it came from")
+                                // Primary, as every property link: the line around it is secondary.
+                                .buttonStyle(.plain).foregroundStyle(.primary).tip("Open the task it came from")
                                 Text("·")
                             }
-                            Text(item.createdAt.formatted(.relative(presentation: .named)))
+                            WhenText(date: item.createdAt)
                             if item.done { StatePill(text: "Done", color: Theme.doneInk) }
                             if item.suggested == true && !item.done { StatePill(text: "Suggested", color: .secondary) }
                             if item.resume != nil && !item.done { StatePill(text: "Task", color: .secondary) }
                         }
-                        .font(.system(size: 12)).foregroundStyle(.secondary)
+                        .font(PageTitle.subtitle).foregroundStyle(.secondary)
                     }
                     actions(item)
                     if !item.links.isEmpty || !item.files.isEmpty {
                         VStack(alignment: .leading, spacing: 4) {
-                            ForEach(item.links, id: \.self) { link in
+                            // A few, the rest a click away: a dozen pushed the artifact off the first screen.
+                            let many = item.links.count + item.files.count > Self.fewLinks + 1
+                            ForEach(many && !linksShown ? Array(item.links.prefix(Self.fewLinks)) : item.links, id: \.self) { link in
                                 Button {
                                     if let url = URL(string: link) { LinearLinks.open(url) }
                                 } label: {
-                                    TaskDetails.linked(link)
+                                    // Its end shows: where a link goes is at the end of its path.
+                                    TaskDetails.linked(link).truncationMode(.middle)
                                 }
                                 .buttonStyle(.plain)
                             }
-                            ForEach(item.files, id: \.self) { file in
+                            ForEach(
+                                many && !linksShown ? Array(item.files.prefix(max(0, Self.fewLinks - item.links.count))) : item.files,
+                                id: \.self
+                            ) { file in
                                 Button {
                                     HostFiles.open(file)
                                 } label: {
@@ -184,12 +196,18 @@ private struct LaterDetail: View {
                                 }
                                 .buttonStyle(.plain)
                             }
+                            if many {
+                                Button(linksShown ? "Hide links" : "Show \(item.links.count + item.files.count) links") {
+                                    linksShown.toggle()
+                                }
+                                .buttonStyle(.plain).font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary)
+                            }
                         }
                         .font(.system(size: 12.5)).foregroundStyle(.primary)
                     }
                     Rectangle().fill(Theme.stroke).frame(height: 1)
                     if let artifact = item.artifact, !artifact.isEmpty {
-                        MarkdownText(artifact, size: 13.5)
+                        MarkdownText(laterBody(artifact, note: item.note), size: 13.5)
                     } else {
                         Text("No artifact: the note is all there is.").font(.system(size: 13)).foregroundStyle(.tertiary)
                     }
@@ -220,7 +238,7 @@ private struct LaterDetail: View {
         // A task saved whole: picked up where it was, its conversation and all, not started over from a note.
         if item.resume != nil && !item.done {
             HStack(spacing: 8) {
-                RowButton(title: "Resume task") {
+                DialogButton(title: "Resume task", kind: .primary, size: .compact) {
                     Task { if let session = await workspace.resumeLater(item.id) { navigation.place = .task(session) } }
                 }
                 GhostButton(title: "Copy", icon: "copy", action: copyAll)
@@ -235,7 +253,7 @@ private struct LaterDetail: View {
         } else {
             let tasks = workspace.board.filter { $0.workspace == workspace.current }
             HStack(spacing: 8) {
-                RowButton(title: "Start a task from this") {
+                DialogButton(title: "Start a task from this", kind: .primary, size: .compact) {
                     workspace.pendingDrafts["new"] = laterPickUp(item)
                     navigation.place = .home
                 }
@@ -272,8 +290,7 @@ private struct LaterDetail: View {
                         choices: [
                             item.versions.reversed().map { v in
                                 (
-                                    title: "Version \(v.version) · "
-                                        + Date(timeIntervalSince1970: TimeInterval(v.at)).formatted(.relative(presentation: .named)),
+                                    title: "Version \(v.version) · " + When.stamp(Date(timeIntervalSince1970: TimeInterval(v.at))),
                                     value: v.version
                                 )
                             }
@@ -306,16 +323,6 @@ private struct LaterDetail: View {
     }
 }
 
-/// A pill for a state, as the board's: its word on a wash of its colour.
-struct StatePill: View {
-    let text: String
-    let color: Color
-    var body: some View {
-        Text(text).font(.system(size: 11.5, weight: .medium)).foregroundStyle(color)
-            .padding(.horizontal, 8).padding(.vertical, 3).background(color.opacity(0.12), in: Capsule())
-    }
-}
-
 /// Writing one yourself: the note, and anything behind it.
 private struct LaterWriter: View {
     let save: (String, String) -> Void
@@ -325,19 +332,16 @@ private struct LaterWriter: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            DialogTitle(text: "Write one")
+            DialogTitle(text: "New note")
             TextField("What's to be done, in a sentence", text: $note, axis: .vertical).textFieldStyle(.dialog).lineLimit(1...3)
                 .firstField()
-            MarkdownEditor(text: $artifact, scrollTo: .constant(nil), sectionLink: { _ in nil }, padLink: ("", ""), sections: [])
-                .padding(.horizontal, 10).frame(minHeight: 160)
-                .overlay(alignment: .topLeading) {
-                    if artifact.isEmpty {
-                        Text("Anything behind it, in Markdown (optional)").font(.system(size: 14)).foregroundStyle(.tertiary).padding(
-                            .leading, 10
-                        ).padding(.top, 8).allowsHitTesting(false)
-                    }
-                }
-                .background(Theme.row, in: RoundedRectangle(cornerRadius: 8))
+            // The pads' editor in a box: a fixed height, so the dialog doesn't grow as it's typed in.
+            PadDocument(
+                text: $artifact, scrollToLine: .constant(nil), sectionLink: { _ in nil }, padLink: ("", ""), memory: "later.writer",
+                boxed: true, placeholder: "Anything behind it, in Markdown (optional)"
+            )
+            .frame(height: 180)
+            .background(Theme.row, in: RoundedRectangle(cornerRadius: 8))
             HStack {
                 Spacer()
                 DialogButton(title: "Cancel") { dismiss() }

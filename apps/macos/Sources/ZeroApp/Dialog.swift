@@ -129,27 +129,34 @@ struct DialogPart<Content: View>: View {
     }
 }
 
-/// A dialog's buttons: the one to save filled, the rest on the row grey; Delete in red.
+/// Zero's one button. `primary` (black in light, white in dark) only for a view's or a dialog's one main action;
+/// `secondary` on the row grey for the rest; `destructive` in red (Remove, Leave, Delete). `compact` is a row's own
+/// action, in a settings card or a list: 12.5 medium, 26 pt. A dialog's primary takes Return; `returnKey: false` on a
+/// page, where Return belongs to what's being typed.
 struct DialogButton: View {
     enum Kind { case primary, secondary, destructive }
+    enum Size { case regular, compact }
     let title: String
     var kind = Kind.secondary
+    var size = Size.regular
     var enabled = true
+    var returnKey = true
     let action: () -> Void
 
     var body: some View {
+        let compact = size == .compact
+        let ink: AnyShapeStyle =
+            kind == .primary ? AnyShapeStyle(Theme.onKnob) : kind == .destructive ? AnyShapeStyle(Color.red) : AnyShapeStyle(.primary)
         let button = Button(action: action) {
-            Text(title).font(.system(size: 13, weight: .medium))
-                .foregroundStyle(
-                    kind == .primary
-                        ? AnyShapeStyle(Theme.onKnob) : kind == .destructive ? AnyShapeStyle(Color.red) : AnyShapeStyle(.primary)
-                )
-                .padding(.horizontal, 14).frame(height: 30)
+            Text(title).font(.system(size: compact ? 12.5 : 13, weight: .medium))
+                .fixedSize(horizontal: compact, vertical: false)
+                .foregroundStyle(ink)
+                .padding(.horizontal, compact ? 12 : 14).frame(height: compact ? 26 : 30)
                 .background(kind == .primary ? Theme.knob : Theme.row, in: Capsule())
                 .opacity(enabled ? 1 : 0.4)
         }
         .buttonStyle(PressableStyle()).disabled(!enabled)
-        if kind == .primary { button.keyboardShortcut(.defaultAction) } else { button }
+        if kind == .primary, !compact, returnKey { button.keyboardShortcut(.defaultAction) } else { button }
     }
 }
 

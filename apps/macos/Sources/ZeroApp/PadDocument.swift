@@ -13,11 +13,22 @@ struct PadDocument: View {
     /// The link to the section a line is in, and to the pad: for the text's menu.
     let sectionLink: (Int) -> (link: String, title: String)?
     let padLink: (link: String, title: String)
+    /// What the pad's link names in the text's menu ("Copy link to scratchpad"): a loop's page says loop.
+    var linkName = "scratchpad"
+    /// The pad's title: its first line, a "# " heading of the same words, is the page's header's and hides under it.
+    var title: String? = nil
+    /// Where it was scrolled is kept by this name: a loop's page keeps its own.
+    var memory = "pad"
+    /// In a box of its own (a dialog's field): no formatting bar, no page column or room below the end.
+    var boxed = false
+    var placeholder = "Write in Markdown…"
     /// The pad cut into text and tables; until the first time, cut as it's first drawn (not after, in a second pass).
     @State private var kept: [Part]?
     private var parts: [Part] { kept ?? Self.group(text) }
     /// Where a section's line is now, in the part that has it.
     @State private var showing: (part: Int, line: Int)?
+    /// The caret is in the pad's text: the formatting bar shows only then.
+    @State private var writing = false
 
     enum Part: Equatable {
         /// Text, and the line breaks after it that set off the table that follows: those aren't the text's to delete,
@@ -35,12 +46,21 @@ struct PadDocument: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            PadToolbar()
-                .onAppear { if kept == nil { kept = Self.group(text) } }
-            Rectangle().fill(Theme.stroke).frame(height: 1)
+            // Laid out always, so nothing moves as it comes and goes.
+            if !boxed {
+                VStack(alignment: .leading, spacing: 0) {
+                    PadToolbar()
+                    Rectangle().fill(Theme.stroke).frame(height: 1)
+                }
+                .opacity(writing ? 1 : 0)
+                .allowsHitTesting(writing)
+                .animation(Motion.animation(.easeOut(duration: 0.15)), value: writing)
+                .centredColumn(760)
+            }
             pages
         }
         // Changed elsewhere (an agent, through zerod): cut again from the new text.
+        .onAppear { if kept == nil { kept = Self.group(text) } }
         .onChange(of: text) { _, now in if now != parts.map(\.markdown).joined() { regroup() } }
     }
 
@@ -55,9 +75,11 @@ struct PadDocument: View {
                                 PadTextField(
                                     text: Binding(get: { words }, set: { set(index, .text($0, gap: gap)) }),
                                     firstLine: firstLine(of: index), isLast: index == parts.count - 1,
-                                    placeholder: parts.count == 1 ? "Write in Markdown…" : "",
+                                    placeholder: parts.count == 1 ? placeholder : "",
                                     showLine: showing?.part == index ? showing?.line : nil,
-                                    sectionLink: sectionLink, padLink: padLink, done: regroup)
+                                    title: index == 0 ? title : nil,
+                                    sectionLink: sectionLink, padLink: padLink, linkName: linkName, done: regroup,
+                                    focus: caretMoved)
                             case let .table(lead, body, gap):
                                 TableGrid(markdown: Binding(get: { body }, set: { set(index, .table(lead: lead, body: $0, gap: gap)) }))
                                     .padding(.vertical, 10)
@@ -66,11 +88,13 @@ struct PadDocument: View {
                         .id(index)
                     }
                     // Below the end: a click writes on from there.
-                    Color.clear.frame(height: 160).contentShape(Rectangle()).onTapGesture { focusEnd() }
+                    Color.clear.frame(height: boxed ? 8 : 160).contentShape(Rectangle()).onTapGesture { focusEnd() }
                 }
                 .padding(.vertical, 8)
+                // The column inside the scroll view, which takes the pane: its bar at the pane's edge, clear of the text.
+                .modifier(Column(width: boxed ? nil : 760))
             }
-            .thinScrollbar(remember: "pad")
+            .thinScrollbar(remember: memory)
             .scrollIndicators(.never)
             .onChange(of: scrollToLine) { _, line in
                 guard let line else { return }
@@ -80,6 +104,20 @@ struct PadDocument: View {
                 showing = (part, line - firstLine(of: part) + 1)
             }
         }
+    }
+
+    /// The page's column, or (boxed) the box's width less its padding.
+    private struct Column: ViewModifier {
+        let width: CGFloat?
+        func body(content: Content) -> some View {
+            if let width { content.centredColumn(width) } else { content.padding(.horizontal, 10) }
+        }
+    }
+
+    /// A text of the pad took the caret or gave it up; given up, the bar stays if another text took it.
+    private func caretMoved(_ view: NSView, _ now: Bool) {
+        if now { writing = true; return }
+        DispatchQueue.main.async { writing = view.window?.firstResponder is PadTextField.FieldView }
     }
 
     private func set(_ index: Int, _ part: Part) {
@@ -143,10 +181,15 @@ private struct PadTextField: NSViewRepresentable {
     let placeholder: String
     /// A line of this text to bring into view, from 1.
     let showLine: Int?
+    /// The pad's title, for its first text: a first line "# <title>" hides (PadDocument.title).
+    let title: String?
     let sectionLink: (Int) -> (link: String, title: String)?
     let padLink: (link: String, title: String)
+    let linkName: String
     /// The text was left: the pad is cut into text and tables again.
     let done: () -> Void
+    /// The text took the caret, or gave it up.
+    let focus: (NSView, Bool) -> Void
 
     static let focusLast = Notification.Name("PadTextField.focusLast")
 
@@ -168,7 +211,7 @@ private struct PadTextField: NSViewRepresentable {
         view.isAutomaticTextReplacementEnabled = false
         view.isAutomaticSpellingCorrectionEnabled = false
         view.isAutomaticLinkDetectionEnabled = false
-        view.linkTextAttributes = [.foregroundColor: Theme.linkColor, .cursor: NSCursor.pointingHand]
+        view.linkTextAttributes = Theme.linkAttributes
         view.insertionPointColor = .textColor
         view.textContainerInset = .zero
         view.textContainer?.lineFragmentPadding = 0
@@ -177,6 +220,9 @@ private struct PadTextField: NSViewRepresentable {
         view.string = text
         view.placeholder = placeholder
         view.structured = { [weak coordinator = context.coordinator] in coordinator?.parent.done() }
+        view.focusChanged = { [weak view, weak coordinator = context.coordinator] now in
+            if let view { coordinator?.parent.focus(view, now) }
+        }
         view.pasted = { [weak view] image in
             guard let view, let path = PadImages.keep(image) else { return }
             view.insertText("![](\(path))", replacementRange: view.selectedRange())
@@ -203,6 +249,8 @@ private struct PadTextField: NSViewRepresentable {
             view.string = text
             view.setSelectedRange(NSRange(location: min(selection.location, (text as NSString).length), length: 0))
         }
+        // Renamed: the first line hides, or shows, by the new title.
+        if context.coordinator.styledTitle != title { context.coordinator.restyle(view) }
         if let line = showLine, context.coordinator.shown != line {
             context.coordinator.shown = line
             DispatchQueue.main.async { view.show(line: line) }
@@ -223,6 +271,19 @@ private struct PadTextField: NSViewRepresentable {
         /// A table or the like was put in: the pad is cut into text and tables again, so it shows as a grid.
         var structured: (() -> Void)?
         var placeholder = "" { didSet { if placeholder != oldValue { needsDisplay = true } } }
+        var focusChanged: ((Bool) -> Void)?
+
+        override func becomeFirstResponder() -> Bool {
+            let took = super.becomeFirstResponder()
+            if took { focusChanged?(true) }
+            return took
+        }
+
+        override func resignFirstResponder() -> Bool {
+            let gave = super.resignFirstResponder()
+            if gave { focusChanged?(false) }
+            return gave
+        }
 
         override func paste(_ sender: Any?) {
             let board = NSPasteboard.general
@@ -405,6 +466,81 @@ private struct PadTextField: NSViewRepresentable {
                 (placeholder as NSString).draw(
                     at: NSPoint(x: 0, y: 0), withAttributes: [.font: MarkdownStyle.body, .foregroundColor: NSColor.tertiaryLabelColor])
             }
+            drawGlyphs(dirtyRect)
+            drawLanguages(dirtyRect)
+        }
+
+        /// The characters drawn in a rect: what the overlays below look over, not the whole pad on each caret blink.
+        private func characters(in rect: NSRect) -> NSRange? {
+            guard let manager = layoutManager, let container = textContainer else { return nil }
+            let glyphs = manager.glyphRange(
+                forBoundingRect: rect.offsetBy(dx: -textContainerOrigin.x, dy: -textContainerOrigin.y), in: container)
+            return manager.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)
+        }
+
+        /// Bullets and checklist boxes where their marks are drawn (`zeroDrawn`), on the marks' own room.
+        private func drawGlyphs(_ dirty: NSRect) {
+            guard let storage = textStorage, let manager = layoutManager, let shown = characters(in: dirty), shown.length > 0 else {
+                return
+            }
+            let origin = textContainerOrigin
+            var tick: NSImage?, empty: NSImage?
+            storage.enumerateAttribute(.zeroDrawn, in: shown) { value, range, _ in
+                guard let kind = value as? String else { return }
+                let glyph = manager.glyphIndexForCharacter(at: range.location)
+                let line = manager.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
+                let baseline = origin.y + line.minY + manager.location(forGlyphAt: glyph).y
+                let x = origin.x + line.minX + manager.location(forGlyphAt: glyph).x
+                let font = storage.attribute(.font, at: range.location, effectiveRange: nil) as? NSFont ?? MarkdownStyle.body
+                // The box's middle on the words' middle: half their cap height above the baseline.
+                let middle = baseline - font.capHeight / 2
+                switch kind {
+                case "bullet":
+                    ("•" as NSString).draw(
+                        at: NSPoint(x: x, y: baseline - font.ascender),
+                        withAttributes: [.font: font, .foregroundColor: NSColor.secondaryLabelColor])
+                case "ticked":
+                    if tick == nil {
+                        tick = Nucleo.image("checkbox-checked", size: 14).map { Self.tinted($0, NSColor.secondaryLabelColor) }
+                    }
+                    tick?.draw(
+                        in: NSRect(x: x - 1, y: middle - 7, width: 14, height: 14), from: .zero, operation: .sourceOver, fraction: 1,
+                        respectFlipped: true, hints: nil)
+                default:
+                    if empty == nil { empty = Nucleo.image("checkbox", size: 14).map { Self.tinted($0, NSColor.secondaryLabelColor) } }
+                    empty?.draw(
+                        in: NSRect(x: x - 1, y: middle - 7, width: 14, height: 14), from: .zero, operation: .sourceOver, fraction: 1,
+                        respectFlipped: true, hints: nil)
+                }
+            }
+        }
+
+        /// A code block's language at its panel's top right, while its opening fence (which says it) is hidden.
+        private func drawLanguages(_ dirty: NSRect) {
+            guard let storage = textStorage, let manager = layoutManager, let container = textContainer, let shown = characters(in: dirty)
+            else { return }
+            let whole = NSRange(location: 0, length: storage.length)
+            storage.enumerateAttribute(.zeroCodeLanguage, in: shown) { value, range, _ in
+                guard let language = value as? String, storage.attribute(.zeroHidden, at: range.location, effectiveRange: nil) != nil
+                else { return }
+                var block = NSRange()
+                guard storage.attribute(.zeroCodeBlock, at: range.location, longestEffectiveRange: &block, in: whole) != nil else { return }
+                let panel = RichLayoutManager.panel(
+                    for: block, storage: storage, manager: manager, container: container, origin: textContainerOrigin)
+                let words = NSAttributedString(
+                    string: language, attributes: [.font: NSFont.systemFont(ofSize: 11), .foregroundColor: NSColor.tertiaryLabelColor])
+                words.draw(at: NSPoint(x: panel.maxX - 10 - words.size().width, y: panel.minY + 5))
+            }
+        }
+
+        /// A template icon in a colour, drawn in the appearance it's drawn in.
+        private static func tinted(_ icon: NSImage, _ color: NSColor) -> NSImage {
+            NSImage(size: icon.size, flipped: false) { rect in
+                icon.draw(in: rect)
+                color.set()
+                rect.fill(using: .sourceAtop)
+                return true
+            }
         }
     }
 
@@ -412,7 +548,30 @@ private struct PadTextField: NSViewRepresentable {
         var parent: PadTextField
         var observer: NSObjectProtocol?
         var shown: Int?
-        init(_ parent: PadTextField) { self.parent = parent }
+        /// The title the text was last styled for.
+        var styledTitle: String?
+        init(_ parent: PadTextField) {
+            self.parent = parent
+            styledTitle = parent.title
+        }
+
+        /// Styled again with nothing typed (the title changed), the marks hidden as they were.
+        func restyle(_ view: NSTextView) {
+            styledTitle = parent.title
+            guard let storage = view.textStorage, let manager = view.layoutManager else { return }
+            storage.beginEditing()
+            MarkdownStyle.apply(to: storage, title: parent.title)
+            let text = storage.string as NSString
+            hide(
+                in: storage,
+                showing: view.window?.firstResponder === view
+                    ? text.lineRange(for: NSRange(location: min(view.selectedRange().location, text.length), length: 0)) : nil)
+            storage.endEditing()
+            let whole = NSRange(location: 0, length: storage.length)
+            manager.invalidateGlyphs(forCharacterRange: whole, changeInLength: 0, actualCharacterRange: nil)
+            manager.invalidateLayout(forCharacterRange: whole, actualCharacterRange: nil)
+            shownLines = nil
+        }
 
         func textDidChange(_ notification: Notification) {
             guard let view = notification.object as? NSTextView else { return }
@@ -432,7 +591,8 @@ private struct PadTextField: NSViewRepresentable {
         func textStorage(_ storage: NSTextStorage, didProcessEditing edited: NSTextStorageEditActions, range: NSRange, changeInLength: Int)
         {
             guard edited.contains(.editedCharacters) else { return }
-            MarkdownStyle.apply(to: storage)
+            styledTitle = parent.title
+            MarkdownStyle.apply(to: storage, title: parent.title)
             // The marks hidden again but on the line being written (the selection's change redraws them).
             hide(
                 in: storage,
@@ -449,10 +609,20 @@ private struct PadTextField: NSViewRepresentable {
         private func hide(in storage: NSTextStorage, showing lines: NSRange?) {
             let whole = NSRange(location: 0, length: storage.length)
             storage.removeAttribute(.zeroHidden, range: whole)
+            storage.removeAttribute(.zeroDrawn, range: whole)
+            let onCaret = { (range: NSRange) in
+                lines.map { NSIntersectionRange(range, $0).length > 0 || NSLocationInRange(range.location, $0) } ?? false
+            }
             storage.enumerateAttribute(.zeroMark, in: whole) { value, range, _ in
-                guard value != nil else { return }
-                if let lines, NSIntersectionRange(range, lines).length > 0 || NSLocationInRange(range.location, lines) { return }
+                guard value != nil, !onCaret(range) else { return }
                 storage.addAttribute(.zeroHidden, value: true, range: range)
+            }
+            // A bullet or a box: as written on the line being written, drawn as one elsewhere (FieldView.draw).
+            storage.enumerateAttribute(.zeroGlyph, in: whole) { value, range, _ in
+                guard let value else { return }
+                let raw = onCaret(range)
+                storage.addAttribute(.foregroundColor, value: raw ? NSColor.secondaryLabelColor : NSColor.clear, range: range)
+                if !raw { storage.addAttribute(.zeroDrawn, value: value, range: range) }
             }
         }
 
@@ -508,9 +678,28 @@ private struct PadTextField: NSViewRepresentable {
             _ manager: NSLayoutManager, shouldUse action: NSLayoutManager.ControlCharacterAction, forControlCharacterAt index: Int
         ) -> NSLayoutManager.ControlCharacterAction {
             guard let storage = manager.textStorage, index < storage.length,
-                storage.attribute(.zeroHidden, at: index, effectiveRange: nil) != nil
+                storage.attribute(.zeroHidden, at: index, effectiveRange: nil) != nil,
+                // A hidden line's break still ends it: the line folds (below), it doesn't run into the next.
+                (storage.string as NSString).character(at: index) != 10
             else { return action }
             return .zeroAdvancement
+        }
+
+        /// A line whose marks are hidden and that folds (a code fence, the title's heading): its height is its fold's.
+        func layoutManager(
+            _ manager: NSLayoutManager, shouldSetLineFragmentRect rect: UnsafeMutablePointer<NSRect>,
+            lineFragmentUsedRect used: UnsafeMutablePointer<NSRect>, baselineOffset: UnsafeMutablePointer<CGFloat>,
+            in container: NSTextContainer, forGlyphRange glyphs: NSRange
+        ) -> Bool {
+            guard let storage = manager.textStorage, glyphs.length > 0 else { return false }
+            let first = manager.characterIndexForGlyph(at: glyphs.location)
+            guard first < storage.length, storage.attribute(.zeroHidden, at: first, effectiveRange: nil) != nil,
+                let height = storage.attribute(.zeroCollapse, at: first, effectiveRange: nil) as? CGFloat
+            else { return false }
+            rect.pointee.size.height = height
+            used.pointee.size.height = height
+            baselineOffset.pointee = min(baselineOffset.pointee, height)
+            return true
         }
 
         func textView(_ view: NSTextView, clickedOnLink link: Any, at charIndex: Int) -> Bool {
@@ -553,11 +742,13 @@ private struct PadTextField: NSViewRepresentable {
                 + (view.string as NSString).substring(to: min(charIndex, (view.string as NSString).length)).filter { $0 == "\n" }.count
             var items: [NSMenuItem] = []
             if let section = parent.sectionLink(line) {
-                items.append(MarkdownEditor.LinkItem(title: "Copy link to “\(section.title)”", link: section.link, label: section.title))
+                items.append(LinkItem(title: "Copy link to “\(section.title)”", link: section.link, label: section.title))
             }
-            items.append(MarkdownEditor.LinkItem(title: "Copy link to scratchpad", link: parent.padLink.link, label: parent.padLink.title))
+            if !parent.padLink.link.isEmpty {
+                items.append(LinkItem(title: "Copy link to \(parent.linkName)", link: parent.padLink.link, label: parent.padLink.title))
+            }
             for (index, item) in items.enumerated() { menu.insertItem(item, at: index) }
-            menu.insertItem(.separator(), at: items.count)
+            if !items.isEmpty { menu.insertItem(.separator(), at: items.count) }
             return menu
         }
     }
@@ -610,17 +801,25 @@ private struct PadToolbar: View {
 private struct TableGrid: View {
     @Binding var markdown: String
     @State private var hovered = false
+    /// The cell the caret is in, if it's in this table.
+    @FocusState private var focus: CellField.Spot?
+    /// Columns cut off at either side: faded out there, so the table reads as one that scrolls.
+    @State private var hiddenLeft = false
+    @State private var hiddenRight = false
 
     var body: some View {
         let rows = PadBlocks.cells(markdown)
         let width = rows.map(\.count).max() ?? 0
         VStack(alignment: .leading, spacing: 6) {
-            ScrollView(.horizontal, showsIndicators: false) {
+            ScrollView(.horizontal) {
                 Grid(alignment: .leading, horizontalSpacing: 0, verticalSpacing: 0) {
                     ForEach(rows.indices, id: \.self) { r in
                         GridRow {
                             ForEach(0..<width, id: \.self) { c in
-                                CellField(value: c < rows[r].count ? rows[r][c] : "", header: r == 0) { value in
+                                CellField(
+                                    value: c < rows[r].count ? rows[r][c] : "", header: r == 0, focus: $focus,
+                                    spot: .init(row: r, column: c)
+                                ) { value in
                                     change { rows in
                                         while rows[r].count <= c { rows[r].append("") }
                                         rows[r][c] = value.replacingOccurrences(of: "\n", with: " ")
@@ -667,24 +866,46 @@ private struct TableGrid: View {
                 }
                 .clipShape(RoundedRectangle(cornerRadius: 8))
                 .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.stroke))
+                // Room under the grid for the bar, so it doesn't sit on the last row.
+                .padding(.bottom, hiddenLeft || hiddenRight ? 10 : 0)
             }
+            .thinScrollbar(.horizontal)
+            .onScrollGeometryChange(for: [Bool].self) { geometry in
+                [geometry.contentOffset.x > 1, geometry.contentSize.width - geometry.contentOffset.x - geometry.containerSize.width > 1]
+            } action: { _, now in
+                hiddenLeft = now[0]
+                hiddenRight = now[1]
+            }
+            .mask {
+                HStack(spacing: 0) {
+                    LinearGradient(colors: [.clear, .black], startPoint: .leading, endPoint: .trailing).frame(width: hiddenLeft ? 24 : 0)
+                    Color.black
+                    LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing).frame(width: hiddenRight ? 24 : 0)
+                }
+            }
+            // Always laid out, so nothing moves: faint while the caret is in the table (their shortcuts work then), whole
+            // on hover.
             HStack(spacing: 14) {
-                Button {
-                    change { $0.append(Array(repeating: "", count: width)) }
-                } label: {
-                    NucleoLabel("Add row", icon: "plus", size: 12)
-                }
-                Button {
-                    change { rows in for i in rows.indices { rows[i].append(i == 0 ? "Column" : "") } }
-                } label: {
-                    NucleoLabel("Add column", icon: "plus", size: 12)
-                }
+                Button(action: addRow) { NucleoLabel("Add row", icon: "plus", size: 12) }
+                    .keyboardShortcut(focus == nil ? nil : KeyboardShortcut(.downArrow, modifiers: [.option, .command]))
+                    .tip("Add row", shortcut: "⌥⌘↓")
+                Button(action: addColumn) { NucleoLabel("Add column", icon: "plus", size: 12) }
+                    .keyboardShortcut(focus == nil ? nil : KeyboardShortcut(.rightArrow, modifiers: [.option, .command]))
+                    .tip("Add column", shortcut: "⌥⌘→")
             }
             .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(.secondary)
-            // Always laid out, shown on hover: nothing moves as the pointer passes.
-            .opacity(hovered ? 1 : 0)
+            .opacity(hovered ? 1 : focus != nil ? 0.5 : 0)
         }
         .onHover { hovered = $0 }
+    }
+
+    private func addRow() {
+        let width = PadBlocks.cells(markdown).map(\.count).max() ?? 0
+        change { $0.append(Array(repeating: "", count: width)) }
+    }
+
+    private func addColumn() {
+        change { rows in for i in rows.indices { rows[i].append(i == 0 ? "Column" : "") } }
     }
 
     private func change(_ edit: (inout [[String]]) -> Void) {
@@ -694,20 +915,34 @@ private struct TableGrid: View {
     }
 }
 
-/// A cell being typed in keeps what's typed (a space at its end too), though the table's Markdown trims its cells.
+/// A cell being typed in keeps what's typed (a space at its end too), though the table's Markdown trims its cells. Away
+/// from the caret it's one line, cut short with an ellipsis, the whole of it in its tip.
 private struct CellField: View {
+    struct Spot: Hashable { let row: Int, column: Int }
     let value: String
     let header: Bool
+    let focus: FocusState<Spot?>.Binding
+    let spot: Spot
     let commit: (String) -> Void
     @State private var draft = ""
-    @FocusState private var focused: Bool
 
     var body: some View {
+        let typing = focus.wrappedValue == spot
         TextField("", text: $draft, axis: .vertical)
             .textFieldStyle(.plain).font(.system(size: 13.5, weight: header ? .semibold : .regular))
-            .focused($focused)
+            .lineLimit(typing ? 1...6 : 1...1)
+            // The field stays under the words, to take the click; its own text shows only while typing.
+            .foregroundStyle(typing ? AnyShapeStyle(.primary) : AnyShapeStyle(.clear))
+            .overlay(alignment: .leading) {
+                if !typing {
+                    Text(draft).font(.system(size: 13.5, weight: header ? .semibold : .regular))
+                        .lineLimit(1).truncationMode(.tail).allowsHitTesting(false)
+                }
+            }
+            .focused(focus, equals: spot)
+            .tip(typing ? "" : value)
             .onAppear { draft = value }
-            .onChange(of: value) { _, now in if !focused { draft = now } }
+            .onChange(of: value) { _, now in if !typing { draft = now } }
             .onChange(of: draft) { _, now in if now.trimmingCharacters(in: .whitespaces) != value { commit(now) } }
     }
 }

@@ -122,7 +122,7 @@ public enum AgentModels {
 
     /// Codex's own catalogue for the signed-in account, from its cache: listed models in its order.
     private static func codexModels() -> [SpawnChoice] {
-        let cache = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".codex/models_cache.json")
+        let cache = DevBuild.home.appendingPathComponent(".codex/models_cache.json")
         guard let data = try? Data(contentsOf: cache), let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
             let models = json["models"] as? [[String: Any]]
         else { return [] }
@@ -150,14 +150,14 @@ public enum AgentModels {
     /// The Claude account the new agent will run under, from the account switcher's record when present.
     public static func spawnNote(for runtime: SpawnChoice) -> String? {
         guard runtime.name.lowercased().contains("claude") else { return nil }
-        let switcher = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".config/claude-switcher/accounts.json")
+        let switcher = DevBuild.home.appendingPathComponent(".config/claude-switcher/accounts.json")
         if let data = try? Data(contentsOf: switcher), let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
             let accounts = json["accounts"] as? [[String: Any]],
             let active = accounts.first(where: { $0["active"] as? Bool == true }), let email = active["email"] as? String
         {
             return email
         }
-        let config = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".claude.json")
+        let config = DevBuild.home.appendingPathComponent(".claude.json")
         if let data = try? Data(contentsOf: config), let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
             let account = json["oauthAccount"] as? [String: Any]
         {
@@ -166,10 +166,10 @@ public enum AgentModels {
         return nil
     }
 
-    /// "GPT-5.6-Luna" reads "Luna 5.6", "GPT-6.1-Sol" reads "Sol 6.1", "GPT-5.5" reads "GPT 5.5"; anything not
-    /// starting with GPT ("Daybreak Blue") is left as it is.
+    /// "GPT-5.6-Luna" reads "Luna 5.6", "GPT-6.1 Terra" reads "Terra 6.1" (Codex uses both separators), "GPT-5.5"
+    /// reads "GPT 5.5"; anything not starting with GPT ("Daybreak Blue") is left as it is.
     static func codexDisplayName(_ name: String) -> String {
-        let parts = name.split(separator: "-").map(String.init)
+        let parts = name.split(whereSeparator: { $0 == "-" || $0 == " " }).map(String.init)
         guard parts.count >= 2, parts[0].uppercased() == "GPT" else { return name }
         let version = parts[1]
         let codename = parts.dropFirst(2).joined(separator: " ")

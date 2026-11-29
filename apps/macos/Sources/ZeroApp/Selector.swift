@@ -282,7 +282,7 @@ struct SelectorView: View {
                 HStack(spacing: 0) {
                     list.frame(width: Self.paneWidth, height: Self.modelListHeight)
                     Rectangle().fill(Theme.menuLine).frame(width: 1).padding(.vertical, 10)
-                    details.frame(width: Self.paneWidth - 1, height: Self.modelListHeight)
+                    details.frame(width: Self.paneWidth - 1, height: Self.modelListHeight, alignment: .top)
                 }
                 .frame(height: Self.modelListHeight) // a vertical Divider would otherwise stretch the row to the strip
             } else if sections.count > 1 {

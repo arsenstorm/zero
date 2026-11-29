@@ -99,7 +99,30 @@ enum RichMarkdown {
         }
         // No space after the last paragraph: the view ends where the text does.
         if trimmed, out.length > 0, out.string.hasSuffix("\n") { out.deleteCharacters(in: NSRange(location: out.length - 1, length: 1)) }
+        directed(out)
         return out
+    }
+
+    /// Each paragraph set the way it runs, by its first strong letter: natural alignment goes by the app's language,
+    /// so an Arabic answer started at the left with its full stop there.
+    private static func directed(_ out: NSMutableAttributedString) {
+        let string = out.string as NSString
+        var at = 0
+        while at < string.length {
+            let paragraph = string.paragraphRange(for: NSRange(location: at, length: 0))
+            at = NSMaxRange(paragraph)
+            // Prose only: a code block keeps its lines as written, and a table's cells their columns' order.
+            guard Bidi.rightToLeft(string.substring(with: paragraph)),
+                out.attribute(.zeroCodeBlock, at: paragraph.location, effectiveRange: nil) == nil
+            else { continue }
+            out.enumerateAttribute(.paragraphStyle, in: paragraph) { value, range, _ in
+                if let blocks = (value as? NSParagraphStyle)?.textBlocks, !blocks.isEmpty { return }
+                let turned = (value as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle ?? NSMutableParagraphStyle()
+                turned.alignment = .right
+                turned.baseWritingDirection = .rightToLeft
+                out.addAttribute(.paragraphStyle, value: turned, range: range)
+            }
+        }
     }
 
     /// The same text quieter, for a preview beside the page: headings at the text's own size, code without its pill,
@@ -272,7 +295,7 @@ enum RichMarkdown {
                 let opens = link.scheme == nil ? URL(string: "zero://task/#" + (link.fragment ?? "")) : link
             {
                 attributes[.zeroOpens] = opens; attributes[.cursor] = NSCursor.pointingHand
-                attributes[.foregroundColor] = Theme.linkColor
+                linkLook(&attributes, font: font, traits: traits)
                 out.append(NSAttributedString(string: piece, attributes: attributes))
                 continue
             }
@@ -290,13 +313,13 @@ enum RichMarkdown {
             // A path that's there (SlashWord): opened by Zero, a file shown in Finder, a folder where "Open in" opens it.
             if let link = run.link, link.isFileURL, ImageToken.number(inLabel: piece) == nil {
                 attributes[.zeroOpens] = link; attributes[.cursor] = NSCursor.pointingHand
-                attributes[.foregroundColor] = Theme.linkColor
+                linkLook(&attributes, font: font, traits: traits)
                 out.append(NSAttributedString(string: piece, attributes: attributes))
                 continue
             }
             // A link's colour is its own, in the text (not the view's link style): so it fades in with the words around
             // it as they stream, rather than showing at full strength ahead of them.
-            if let link = run.link { attributes[.link] = link; attributes[.foregroundColor] = Theme.linkColor }
+            if let link = run.link { attributes[.link] = link; linkLook(&attributes, font: font, traits: traits) }
             // An image's token (ImageToken.linked): its pill, which opens the image.
             if let link = run.link, link.isFileURL, let named = ImageToken.number(inLabel: piece) {
                 let token = NSMutableAttributedString(attributedString: ImageToken.attachment(named.number, font: font, video: named.video))
@@ -315,6 +338,17 @@ enum RichMarkdown {
         return out
     }
 
+    /// A link in prose: the primary colour, medium, a solid underline; no blue (a property's link is dashed instead).
+    private static func linkLook(_ attributes: inout [NSAttributedString.Key: Any], font: NSFont, traits: NSFontDescriptor.SymbolicTraits) {
+        attributes[.foregroundColor] = NSColor.labelColor
+        // In the words' own colour, so it fades in with them as they stream.
+        attributes[.underlineStyle] = NSUnderlineStyle.single.rawValue
+        // Bold or italic keep their own font; plain words take medium.
+        if traits.isEmpty, !(attributes[.zeroCode] as? Bool ?? false) {
+            attributes[.font] = NSFont.systemFont(ofSize: font.pointSize, weight: .medium)
+        }
+    }
+
     private static func table(
         _ rows: [[String]], size: CGFloat, indent: CGFloat, after: CGFloat, inline: (_ text: String, _ row: String?) -> AttributedString
     )
@@ -329,9 +363,14 @@ enum RichMarkdown {
         table.setValue(100, type: .percentageValueType, for: .width)
         table.collapsesBorders = true
         table.setWidth(indent, type: .absoluteValueType, for: .margin, edge: .minX)
-        let font = { (r: Int) in NSFont.systemFont(ofSize: size, weight: r == 0 ? .semibold : .regular) }
+        // The header as a list's column headings are: 12 medium secondary.
+        let font = { (r: Int) in r == 0 ? NSFont.systemFont(ofSize: 12, weight: .medium) : NSFont.systemFont(ofSize: size) }
         let cells = rows.enumerated().map { r, row in
-            (0..<columns).map { c in styled(inline(c < row.count ? row[c] : "", row.joined(separator: " | ")), font: font(r)) }
+            (0..<columns).map { c in
+                styled(
+                    inline(c < row.count ? row[c] : "", row.joined(separator: " | ")), font: font(r),
+                    color: r == 0 ? .secondaryLabelColor : .labelColor)
+            }
         }
         let padding = { (c: Int) -> CGFloat in (c == 0 ? 0 : 6) + (c == columns - 1 ? 0 : 14) }
         var natural = [CGFloat](repeating: 0, count: columns), least = natural
@@ -355,7 +394,8 @@ enum RichMarkdown {
                 // paragraphs around the table do (6 pt in, they read as out of line).
                 block.setWidth(c == 0 ? 0 : 6, type: .absoluteValueType, for: .padding, edge: .minX)
                 block.setWidth(c == columns - 1 ? 0 : 14, type: .absoluteValueType, for: .padding, edge: .maxX)
-                block.setWidth(r == 0 ? 1 : 0, type: .absoluteValueType, for: .border, edge: .maxY)
+                // A hairline under the header and between rows, so it reads as a table, not loose text.
+                block.setWidth(r == rows.count - 1 ? 0 : 1, type: .absoluteValueType, for: .border, edge: .maxY)
                 block.setBorderColor(Theme.strokeColor)
                 block.setValue(widths[c] / 700 * 100, type: .percentageValueType, for: .width)
                 let paragraph = style(size: size, after: 0)

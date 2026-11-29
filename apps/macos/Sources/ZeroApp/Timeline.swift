@@ -3,8 +3,9 @@ import SwiftUI
 import ZeroCore
 
 // A conversation read as Codex shows one: your messages, then each turn's work folded into "Worked for 2m 37s ›" with
-// only its answer in full. Hovering a message shows when it was sent, a copy button and a menu. A rail on the left
-// has a tick for each of your messages, bright for those on screen; hovering one previews it, clicking goes there.
+// only its answer in full. Hovering a message shows when it was sent (the last one's always shows), a copy button and
+// a menu. A rail on the left has a tick for each of your messages, bright for those on screen; hovering one previews
+// it, clicking goes there.
 
 /// One block of the timeline, drawn again only when the block itself (or the folder its links use) changed: the quote
 /// and save actions don't count.
@@ -16,6 +17,8 @@ struct BlockRow: View, Equatable {
     var followed = false
     /// A message of yours: what its CLI said of it, on its time's row.
     var delivery: DeliveryMark? = nil
+    /// The conversation's last message: its time always shows.
+    var last = false
     let quote: (String) -> Void
     let save: (String) -> Void
     /// Going back to a message of yours (RewindBar).
@@ -24,6 +27,7 @@ struct BlockRow: View, Equatable {
 
     static func == (a: BlockRow, b: BlockRow) -> Bool {
         a.block == b.block && a.cwd == b.cwd && a.answered == b.answered && a.followed == b.followed && a.delivery == b.delivery
+            && a.last == b.last
     }
 
     var body: some View {
@@ -35,7 +39,8 @@ struct BlockRow: View, Equatable {
                     GivenMessage(from: given.from, text: given.text, cwd: cwd)
                 } else {
                     MessageBlock(
-                        text: text, date: item.date, mine: true, quote: quote, save: save, rewind: { rewind(item) }, delivery: delivery
+                        text: text, date: item.date, mine: true, quote: quote, save: save, rewind: { rewind(item) }, delivery: delivery,
+                        last: last
                     ) {
                         ItemView(item: item, cwd: cwd)
                     }
@@ -47,7 +52,7 @@ struct BlockRow: View, Equatable {
                 let readout = playback?.readout(item.id)
                 MessageBlock(
                     text: text, date: item.date, mine: false, quote: quote, save: save,
-                    stamped: (readout?.done ?? true) && item.status != .running
+                    stamped: (readout?.done ?? true) && item.status != .running, last: last
                 ) {
                     // Being read out (Playback), or its last words fading: carried on from where the live words were.
                     if let readout {
@@ -139,25 +144,6 @@ struct WorkBlock: View {
         return showsNotes && !said.isEmpty ? 0 : Self.first
     }
 
-    /// Where the line under the turn's grey lines goes: above the first thing it said (or its words, or its answer
-    /// below it), so "Working for…" and the steps before any message read as one group, apart from what it says.
-    private enum Rule: Equatable { case none, above(String), words, bottom }
-
-    /// None while you have it open: the steps listed are the detail you asked for, and a line among them read oddly.
-    private func rule(steps: [ConversationItem]) -> Rule {
-        guard worked, !open else { return .none }
-        if showsNotes, let first = said.first { return .above(first.item.id) }
-        if live, streamingWords != nil { return .words }
-        if !live, answered { return .bottom }
-        return .none
-    }
-
-    /// The line, drawn in the gap above what it's on (`above`: how far up from its top): it takes no room, so it
-    /// coming or going moves nothing.
-    private func line(_ above: CGFloat) -> some View {
-        Rectangle().fill(Theme.stroke).frame(height: 1).offset(y: -above).allowsHitTesting(false)
-    }
-
     /// Your next message going (or come): the page moves for it anyway, so the turn folds. Sent from the composer, at
     /// once, as the page lifts the message; come from the queue's strip, eased, as the page glides.
     private func foldForNextMessage(animated: Bool) {
@@ -168,10 +154,8 @@ struct WorkBlock: View {
     /// Between its heading, steps and notes, and above its answer (LiftStack.Headed).
     static let spacing: CGFloat = 10
     /// The first thing under the heading, note or step, this far further down: a step's line has room above its words
-    /// and a note's text has none, so a first note touched the rule.
+    /// and a note's text has none, so a first note sat too close.
     static let first: CGFloat = 4
-    /// The line's place above the first thing it said: this far up from that thing's frame (into the gap above it).
-    static let ruleAbove: CGFloat = 3
 
     var body: some View {
         VStack(alignment: .leading, spacing: Self.spacing) {
@@ -222,7 +206,6 @@ struct WorkBlock: View {
             // The words streaming in aren't a step: they're read out below, fading in, open or folded.
             let steps = live && streamingWords != nil ? Array(items.dropLast()) : items
             let lead = lead(steps: steps)
-            let rule = rule(steps: steps)
             if open, !steps.isEmpty {
                 VStack(alignment: .leading, spacing: 12) {
                     // Each step knows when the next began (a thought's length); the last, when the turn ended.
@@ -250,8 +233,6 @@ struct WorkBlock: View {
                         }
                     }
                     .padding(.top, index == 0 ? Self.first : 0)
-                    // Halfway, to the eye, between the line above's baseline and these words' tops.
-                    .overlay(alignment: .top) { if rule == .above(note.item.id) { line(Self.ruleAbove) } }
                     .transition(.opacity)
                 }
             }
@@ -269,7 +250,6 @@ struct WorkBlock: View {
                         }
                     }
                     .padding(.top, lead)
-                    .overlay(alignment: .top) { if rule == .words { line(Self.ruleAbove) } }
                     // The answer's row's room (MessageBlock), there already: it was in a frame as the turn ended.
                     .padding(.bottom, MessageBlock<EmptyView>.room)
                 } else {
@@ -294,8 +274,6 @@ struct WorkBlock: View {
         // Ended, its answer under it where its words were read out while it was live: they were `spacing` under what's
         // above plus the lead, and the answer is `spacing` under this block (LiftStack.Headed).
         .padding(.bottom, live ? 0 : lead(steps: items))
-        // Over, its answer below: the line where it was above the words they became.
-        .overlay(alignment: .bottom) { if rule(steps: items) == .bottom { line(-(Self.spacing - Self.ruleAbove - lead(steps: items))) } }
         // A message after it (one queued, sent on by zerod as the turn ended, moving in): as for one you send.
         .onChange(of: followed) { _, now in if now { foldForNextMessage(animated: true) } }
         // Its words still the last thing a moment and a half after they started (an answer, not a note between steps,
@@ -439,6 +417,8 @@ struct QuietTurns<Content: View>: View {
         let who: String
         switch names.count {
         case 0: who = turns == 1 ? "An update" : "\(turns) updates"
+        // Zero doesn't report back (tasks do): its own are notes.
+        case 1 where senders.allSatisfy({ $0 == "zero" }): who = turns == 1 ? "A note from Zero" : "\(turns) notes from Zero"
         case 1: who = names[0] + (turns == 1 ? " reported back" : " reported back \(turns) times")
         case 2: who = "\(turns) updates from \(names[0]) and \(names[1])"
         default: who = "\(turns) updates from \(names[0]) and others"
@@ -484,6 +464,26 @@ struct GivenMessage: View {
         return link.name(from)
     }
 
+    /// A worker's report, its name set apart from what it says ("Chain worker, level 2" · "stopped: …").
+    private var worker: (name: String, says: String)? {
+        guard from != "zero", link != nil else { return nil }
+        return AgentIcons.worker(text)
+    }
+
+    /// Zero's word that this task was moved under a lead: the user reads "Moved under" and the lead's name; the rest
+    /// (its id, "you report to it") is the agent's.
+    private var moved: (name: String, id: String)? {
+        guard from == "zero", link != nil else { return nil }
+        return NoticeText.moved(text)
+    }
+
+    /// The name at the line's start, opening its task: the sender's, the worker's, or the lead's it was moved under.
+    private var named: (name: String, id: String)? {
+        if let sender { return (sender, from) }
+        if let worker { return (worker.name, from) }
+        return moved
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .top, spacing: 8) {
@@ -500,28 +500,19 @@ struct GivenMessage: View {
                 // Another task's: its name, then what it says, on one line whatever their lengths, each cut short as
                 // needed (the name at its full width squeezed the words beside it into a column of lines). Opened, the
                 // whole report is below, first line and all, and the line holds just the name: no height changes.
-                if let sender, let link {
-                    Button(sender) { link.open(from) }.buttonStyle(.plain).fontWeight(.medium).lineLimit(1).truncationMode(.tail)
+                if moved != nil { Text("Moved under").foregroundStyle(.secondary).lineLimit(1).fixedSize() }
+                if let named, let link {
+                    Button(named.name) { link.open(named.id) }.buttonStyle(.plain).fontWeight(.medium).lineLimit(1)
+                        .truncationMode(.tail)
                         .frame(maxWidth: 360, alignment: .leading).fixedSize(horizontal: false, vertical: true)
                         .layoutPriority(1)
-                        .tip("Open \(sender)")
+                        .tip("Open \(named.name)")
                 }
-                Button {
-                    ConversationView.folded = Date()
-                    open.toggle()
-                } label: {
-                    HStack(alignment: .top, spacing: 8) {
-                        if !(open && sender != nil) {
-                            Text(first).foregroundStyle(.secondary).lineLimit(open ? nil : 1).truncationMode(.tail)
-                        }
-                        Spacer(minLength: 0)
-                        if !rest.isEmpty || sender != nil {
-                            NucleoIcon("chevron-down", size: 10).rotationEffect(.degrees(open ? 0 : -90)).foregroundStyle(.secondary)
-                        }
-                    }
-                    .contentShape(Rectangle())
+                if moved != nil {
+                    Spacer(minLength: 0)
+                } else {
+                    fold
                 }
-                .buttonStyle(.plain)
             }
             // Opened, what follows its heading: the heading itself is the row above, said once. Events on what's
             // followed as cards of their own (their text is written for the agent).
@@ -540,11 +531,31 @@ struct GivenMessage: View {
         .font(.system(size: 12))
     }
 
+    /// The row's words and its chevron, opening the rest under.
+    private var fold: some View {
+        Button {
+            ConversationView.folded = Date()
+            open.toggle()
+        } label: {
+            HStack(alignment: .top, spacing: 8) {
+                if !(open && sender != nil) {
+                    Text(first).foregroundStyle(.secondary).lineLimit(open ? nil : 1).truncationMode(.tail)
+                }
+                Spacer(minLength: 0)
+                if !rest.isEmpty || sender != nil {
+                    NucleoIcon("chevron-down", size: 10).rotationEffect(.degrees(open ? 0 : -90)).foregroundStyle(.secondary)
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
     /// Its first line, as words: the heading of the folded row. Without a closing colon: folded, it read as if the
     /// line after it were what it introduces.
     private var first: String {
         if from == "zero", let headline = NoticeText.headline(text) { return headline }
-        let line = text.split(whereSeparator: \.isNewline).first.map(String.init) ?? text
+        let line = worker?.says ?? text.split(whereSeparator: \.isNewline).first.map(String.init) ?? text
         let words = line.replacingOccurrences(of: "**", with: "").replacingOccurrences(of: "`", with: "")
         return words.hasSuffix(":") ? String(words.dropLast()) : words
     }
@@ -629,6 +640,8 @@ struct MessageBlock<Content: View>: View {
     var stamped = true
     /// Yours: what its CLI said of it, after its time, on the same row (so a change of state moves nothing).
     var delivery: DeliveryMark? = nil
+    /// The conversation's last message: its time always shows; the others' on hover, as their actions do.
+    var last = false
     @ViewBuilder let content: () -> Content
     @State private var hovered = false
     /// The row under it (copy, menu, time): its own room, kept whether shown or not, well clear of the words above
@@ -680,20 +693,21 @@ struct MessageBlock<Content: View>: View {
     var body: some View {
         VStack(alignment: mine ? .trailing : .leading, spacing: 0) {
             content()
-            // When it was sent, always, in line with the words' edge; copy and more after it (before it, under yours,
-            // so the time is by the words' edge either way), a tile each with nothing between, so the icons sit evenly
-            // apart and the time as far from them. They're always there and show on hover (and while their menu is
-            // open): nothing moves as the pointer passes.
+            // When it was sent, in line with the words' edge; copy and more after it (before it, under yours, so the
+            // time is by the words' edge either way), a tile each with nothing between, so the icons sit evenly apart
+            // and the time as far from them. They're always there and show on hover (and while their menu is open),
+            // the last message's time always: nothing moves as the pointer passes.
             HStack(spacing: 0) {
                 if mine { actions }
+                let timeShown = stamped && (last || hovered || WorkspaceSelector.shared.open == menuID)
                 if let date {
-                    Text(Self.stamp(date)).font(.system(size: 11.5)).foregroundStyle(.tertiary)
+                    Text(When.stamp(date)).font(.system(size: 11.5)).foregroundStyle(.tertiary)
                         .padding(mine ? .leading : .trailing, Self.inset)
-                        .opacity(stamped ? 1 : 0)
+                        .opacity(timeShown ? 1 : 0)
                 }
                 if let delivery {
                     HStack(spacing: 0) {
-                        Text(date == nil ? "" : " · ").foregroundStyle(.tertiary)
+                        Text(date == nil ? "" : " · ").foregroundStyle(.tertiary).opacity(timeShown ? 1 : 0)
                         delivery
                     }
                     .font(.system(size: 11.5)).foregroundStyle(.tertiary).lineLimit(1)
@@ -717,15 +731,6 @@ struct MessageBlock<Content: View>: View {
     private func copy() {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
-    }
-
-    /// "5:39 PM" today, "Oct 7, 5:39 PM" before, with the year when it isn't this one.
-    static func stamp(_ date: Date) -> String {
-        let calendar = Calendar.current
-        if calendar.isDateInToday(date) { return date.formatted(date: .omitted, time: .shortened) }
-        let sameYear = calendar.isDate(date, equalTo: .now, toGranularity: .year)
-        return date.formatted(
-            sameYear ? .dateTime.month(.abbreviated).day().hour().minute() : .dateTime.month(.abbreviated).day().year().hour().minute())
     }
 }
 
@@ -819,10 +824,10 @@ struct MessageRail: View, Equatable {
                     // Centred on its tick, kept inside the view near its ends.
                     let y = min(max(top + pitch * (CGFloat(hovered) + 0.5), 60), space.size.height - 60)
                     let mark = marks[scrubbed]
-                    // In the margin left of the conversation's column (centredColumn(760)) where there's room, so it
+                    // In the margin left of the conversation's column (ConversationView.column) where there's room, so it
                     // covers none of its words; never past the window's edge.
                     let page = tracker.geometry?.containerSize.width ?? 0
-                    let margin = (page - min(760, page - 72)) / 2 - (inset + 40) - 12
+                    let margin = (page - min(ConversationView.column, page - 72)) / 2 - (inset + 40) - 12
                     let width = max(160, min(320, max(240, margin), page - (inset + 40) - 12))
                     preview(mark, width: width)
                         .fixedSize()
@@ -944,9 +949,10 @@ struct WayDown: View {
 }
 
 /// A scrollbar as arsenstorm.com has one: a thin rounded thumb on no track, the full height of what scrolls; it
-/// widens under the pointer and drags.
+/// widens under the pointer and drags. Sideways (`.horizontal`), the same along the bottom edge.
 struct ThinScrollbar: View {
     let tracker: ScrollTracker
+    var axis: Axis = .vertical
     let scrollTo: (CGFloat) -> Void
     @State private var hovered = false
     @State private var dragFrom: CGFloat?
@@ -955,23 +961,27 @@ struct ThinScrollbar: View {
     @State private var hiding: Task<Void, Never>?
 
     var body: some View {
+        let across = axis == .vertical
         GeometryReader { space in
             if let geometry = tracker.geometry {
                 // What's on screen against the whole conversation; past either end (insets, a bounce) counts as the end.
-                let total = geometry.contentSize.height
-                let visible = min(geometry.visibleRect.height, total)
+                let total = across ? geometry.contentSize.height : geometry.contentSize.width
+                let visible = min(across ? geometry.visibleRect.height : geometry.visibleRect.width, total)
                 if total > visible + 1 {
-                    let track = space.size.height - 8
+                    let track = (across ? space.size.height : space.size.width) - 8
                     let length = max(32, track * visible / total)
                     let room = total - visible
-                    let offset = min(max(geometry.visibleRect.minY, 0), room)
-                    let y = 4 + (track - length) * offset / room
+                    let offset = min(max(across ? geometry.visibleRect.minY : geometry.visibleRect.minX, 0), room)
+                    let along = 4 + (track - length) * offset / room
+                    let thick: CGFloat = hovered || dragFrom != nil ? 6 : 4
                     Capsule().fill(Theme.thumb)
-                        .frame(width: hovered || dragFrom != nil ? 6 : 4, height: length)
+                        .frame(width: across ? thick : length, height: across ? length : thick)
                         .opacity(shown || hovered || dragFrom != nil ? 1 : 0)
-                        .frame(width: 12, height: length)
+                        .frame(width: across ? 12 : length, height: across ? length : 12)
                         .contentShape(Rectangle())
-                        .position(x: space.size.width - 6, y: y + length / 2)
+                        .position(
+                            x: across ? space.size.width - 6 : along + length / 2, y: across ? along + length / 2 : space.size.height - 6
+                        )
                         .onHover { inside in
                             withAnimation(.easeOut(duration: 0.12)) { hovered = inside }
                             if !inside { reveal() }
@@ -981,7 +991,7 @@ struct ThinScrollbar: View {
                                 .onChanged { drag in
                                     let start = dragFrom ?? offset
                                     if dragFrom == nil { dragFrom = start }
-                                    let moved = drag.translation.height * room / max(track - length, 1)
+                                    let moved = (across ? drag.translation.height : drag.translation.width) * room / max(track - length, 1)
                                     scrollTo(min(max(start + moved, 0), room))
                                 }
                                 .onEnded { _ in
@@ -990,8 +1000,8 @@ struct ThinScrollbar: View {
                 }
             }
         }
-        .frame(width: 12)
-        .onChange(of: tracker.geometry?.contentOffset.y) { reveal() }
+        .frame(width: across ? 12 : nil, height: across ? nil : 12)
+        .onChange(of: across ? tracker.geometry?.contentOffset.y : tracker.geometry?.contentOffset.x) { reveal() }
     }
 
     /// Shown now, faded out once scrolling has stopped for a moment.
@@ -1012,6 +1022,8 @@ struct ThinScrollbars: ViewModifier {
     var outset: CGFloat = 0
     /// Where it's scrolled, kept by this name: back there on coming back to it (back and forward, or Zero reopened).
     var remember: String? = nil
+    /// A scroll view that scrolls sideways (a pad's wide table): the bar along its bottom edge. Not remembered.
+    var axis: Axis = .vertical
     @State private var tracker = ScrollTracker()
     @State private var position = ScrollPosition()
 
@@ -1020,8 +1032,12 @@ struct ThinScrollbars: ViewModifier {
             .scrollIndicators(.never)
             .scrollPosition($position)
             .onScrollGeometryChange(for: ScrollGeometry.self, of: { $0 }) { _, now in tracker.geometry = now }
-            .overlay(alignment: .trailing) {
-                ThinScrollbar(tracker: tracker) { position.scrollTo(y: $0) }.padding(.trailing, 2).offset(x: outset)
+            .overlay(alignment: axis == .vertical ? .trailing : .bottom) {
+                if axis == .vertical {
+                    ThinScrollbar(tracker: tracker) { position.scrollTo(y: $0) }.padding(.trailing, 2).offset(x: outset)
+                } else {
+                    ThinScrollbar(tracker: tracker, axis: .horizontal) { position.scrollTo(x: $0) }.padding(.bottom, 2)
+                }
             }
             .onScrollPhaseChange { _, phase in if phase == .idle { keep() } }
             .onDisappear(perform: keep)
@@ -1033,7 +1049,7 @@ struct ThinScrollbars: ViewModifier {
     }
 
     private func keep() {
-        guard let remember, let y = tracker.geometry?.contentOffset.y else { return }
+        guard axis == .vertical, let remember, let y = tracker.geometry?.contentOffset.y else { return }
         ScrollMemory.offsets[remember] = max(0, y)
     }
 }
@@ -1042,6 +1058,11 @@ extension View {
     /// The one scrollbar Zero has, the chat's, on this scroll view.
     func thinScrollbar(outset: CGFloat = 0, remember: String? = nil) -> some View {
         modifier(ThinScrollbars(outset: outset, remember: remember))
+    }
+
+    /// The same bar on a scroll view that scrolls sideways, along its bottom edge.
+    func thinScrollbar(_ axis: Axis) -> some View {
+        modifier(ThinScrollbars(axis: axis))
     }
 }
 
