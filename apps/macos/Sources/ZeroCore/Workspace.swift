@@ -66,7 +66,7 @@ public final class Workspace {
     public private(set) var loopsVersion = 0
     public private(set) var loops: [ZerodLink.Loop] = []
     /// The current workspace's loops; `loops` keeps them all, for `@name` anywhere.
-    public var loopsHere: [ZerodLink.Loop] { loops.filter { $0.workspace == current } }
+    public var loopsHere: [ZerodLink.Loop] { LoopName.sorted(loops.filter { $0.workspace == current }) }
     /// What sessions follow (pull requests, issues, threads; zerod's following.rs), as zerod last listed them; bumped
     /// when a follow is made, taken back, or read again.
     public private(set) var followingVersion = 0
@@ -121,9 +121,10 @@ public final class Workspace {
     func resettle() {
         var rows = rawBoard
         #if ZERO_DEV
-            rows = rows.map { row in
-                guard let state = devStates[row.session] else { return row }
+            rows = rows.filter { !devOffBoard.contains($0.session) }.map { row in
                 var row = row
+                if let queued = devQueued[row.session] { row.queued = queued }
+                guard let state = devStates[row.session] else { return row }
                 (row.state, row.own) = (state, state)
                 // An agent at work is running: its row under Running, as a live session's is.
                 row.online = state != .offline
@@ -324,7 +325,11 @@ public final class Workspace {
                         case .devices: self?.onDevices?()
                         case .restarting: self?.followUpdate()
                         case .clear: break
-                        case let .uses(tasks): if self?.uses != tasks { self?.uses = tasks }
+                        case var .uses(tasks):
+                            #if ZERO_DEV
+                                tasks.merge(self?.devUses ?? [:]) { $1 }
+                            #endif
+                            if self?.uses != tasks { self?.uses = tasks }
                         case let .left(tasks): if self?.left != tasks { self?.left = tasks }
                         }
                     }
@@ -794,6 +799,12 @@ public final class Workspace {
         /// Zero Dev's gallery (DevGallery): a row's state as zerod would give it where no agent runs to put it there
         /// (Working, In trouble); kept over zerod's until taken out.
         public var devStates: [String: BoardRow.State] = [:] { didSet { resettle() } }
+        /// The gallery's: tasks off the board, as zerod archives finished ones (the sidebar's Earlier); messages queued
+        /// for a task, as zerod's row carries them (the queue's strip).
+        public var devOffBoard: Set<String> = [] { didSet { resettle() } }
+        public var devQueued: [String: [Queued]] = [:] { didSet { resettle() } }
+        /// The gallery's: what a task's processes use, as zerod's feed gives it for a running one; kept over the feed's.
+        public var devUses: [String: TaskUses] = [:] { didSet { uses.merge(devUses) { $1 } } }
 
         public func devShow(_ conversation: Conversation?, id: String) {
             mirror.receive(conversation.map { .session($0) } ?? .change(ZerodEvent(session: id, seq: 0, change: .archived)))

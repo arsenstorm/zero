@@ -93,7 +93,7 @@ struct PillView: View {
 
     /// Every agent that has spoken and has not been closed, with its status. Expired asks don't count. A worker's
     /// agent (its session under a lead, by the board) is no dot of its own: it shows under its lead in the sidebar.
-    private var agents: [(String, AgentStatus)] { controller.barAgents(settings: settings, workspace: workspace) }
+    private var agents: [(String, BoardRow.State)] { controller.barAgents(settings: settings, workspace: workspace) }
 
     /// The sidebar's sort and dragged order, shared: the bar lists the tasks as the sidebar does.
     @AppStorage("taskSort") private var taskSort = BoardRow.Sort.state
@@ -102,7 +102,7 @@ struct PillView: View {
     @AppStorage("barPinned") private var barPinned = ""
 
     /// A dot: one of Zero's tasks, drawn as the sidebar draws it, or an agent outside Zero (a terminal's) with asks.
-    private enum Mark: Equatable { case task(BoardRow.State, why: String), agent(AgentStatus) }
+    private enum Mark: Equatable { case task(BoardRow.State, why: String), agent(BoardRow.State) }
 
     /// A dot and what the bar groups it by.
     private struct Dot {
@@ -117,7 +117,7 @@ struct PillView: View {
     /// The bar's dots: every workspace's tasks as the sidebar lists them (its order, its icons), then the agents
     /// outside Zero that have asks; those the user's choice of agents (Settings › Inbox and control bar) keeps. Built
     /// from the agents with asks alone, it showed other things than the sidebar, in other shapes.
-    private func dots(_ agents: [(String, AgentStatus)]) -> [(String, Dot)] {
+    private func dots(_ agents: [(String, BoardRow.State)]) -> [(String, Dot)] {
         let mode = settings.barAgents
         guard mode != .none else { return [] }
         let pinned = BarPins.set(barPinned)
@@ -276,7 +276,7 @@ struct PillView: View {
             BarMark(workspace: space, active: group.window)
                 .overlay(alignment: .topTrailing) {
                     // Something there waits on the user: the rail's dot, in the needs-you colour, cut out of the bar.
-                    Circle().fill(AgentStatus.needsYou.color).frame(width: 7, height: 7)
+                    Circle().fill(Theme.needsYou.mark).frame(width: 7, height: 7)
                         // Cut out in the rail's grey, the colour the bar's surface comes to.
                         .padding(1.5).background(Theme.rail, in: Circle())
                         .offset(x: 4, y: -4)
@@ -455,8 +455,10 @@ struct PillView: View {
             case .task(let state, _):
                 TaskStateIcon(state: state).font(.system(size: 12)).id(state)
                     .transition(.opacity.animation(.easeOut(duration: 0.2)))
-            case .agent(let status):
-                Group { if status == .working { Spinner() } else { Circle().fill(status.color) } }.frame(width: 11, height: 11)
+            // An agent outside Zero: its state in the same icons, so a colour means one thing on the whole bar.
+            case .agent(let state):
+                TaskStateIcon(state: state).font(.system(size: 12)).id(state)
+                    .transition(.opacity.animation(.easeOut(duration: 0.2)))
             }
         }
         .frame(width: 14, height: 14)

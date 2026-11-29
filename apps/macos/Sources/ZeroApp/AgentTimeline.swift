@@ -88,7 +88,7 @@ struct AgentTimeline: View {
             HStack(spacing: 6) {
                 Text(speaker(agent)).font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary)
                 if let at = reply.at {
-                    WhenText(date: at) { "· " + $0 }.font(.system(size: 11)).foregroundStyle(.tertiary)
+                    WhenText(date: at) { "· " + $0 }.font(.system(size: 11.5)).foregroundStyle(.tertiary)
                 }
                 Spacer()
                 Button("Open task") {
@@ -147,7 +147,7 @@ private struct EarlierDetail: View {
                 }
                 if ask.kind != .run, let answer = ask.answer {
                     NucleoLabel(answer, icon: ask.state == .declined ? "circle-xmark" : "circle-check", fill: "glyph", size: 13)
-                        .font(.system(size: 12, weight: .medium)).foregroundStyle(ask.state == .declined ? .red : Theme.done)
+                        .font(.system(size: 12, weight: .medium)).foregroundStyle(ask.state == .declined ? .red : Theme.success)
                 }
             }
         }

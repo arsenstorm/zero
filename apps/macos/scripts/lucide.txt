@@ -32,6 +32,7 @@ circle-question          circle-question-mark      glyph
 circle-user              circle-user
 circle-xmark             circle-x                  glyph
 city-building            building-2                outline glyph
+clipboard-arrow-in       clipboard-paste           outline
 clock                    clock                     glyph
 code                     code                      outline glyph
 code-branch              git-branch                outline glyph

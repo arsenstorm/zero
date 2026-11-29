@@ -357,7 +357,7 @@ struct CardView: View {
         .padding(10).frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.code).clipShape(RoundedRectangle(cornerRadius: 10))
         // Copied in one click, the script with it: what you run is what you read.
-        .overlay(alignment: .topTrailing) { CopyCommand(text: [command, ask.script].compactMap { $0 }.joined(separator: "\n")).padding(6) }
+        .overlay(alignment: .topTrailing) { CopyButton(text: [command, ask.script].compactMap { $0 }.joined(separator: "\n")).padding(6) }
         .onGeometryChange(for: CGFloat.self) {
             $0.size.height
         } action: {
@@ -409,8 +409,10 @@ struct CardView: View {
             controller.drafts[ask.id] = NSPasteboard.general.string(forType: .string)?.trimmingCharacters(in: .whitespacesAndNewlines)
             controller.choose(typed, on: ask.id)
         } label: {
-            NucleoLabel("Paste output", icon: "copy", size: 12).font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary)
-                .padding(.horizontal, 8).padding(.vertical, 4).contentShape(Rectangle())
+            NucleoLabel("Paste output", icon: "clipboard-arrow-in", size: 12).font(.system(size: 12, weight: .medium)).foregroundStyle(
+                .secondary
+            )
+            .padding(.horizontal, 8).padding(.vertical, 4).contentShape(Rectangle())
         }
         .buttonStyle(Hovering(radius: 6)).tip("Put what you copied into the reply, to send")
     }
@@ -449,17 +451,19 @@ struct CardView: View {
         // A text option answered: its words as they were in the box, laid out as the box was (no key, the box's room
         // at the end), so sending changes nothing in its place. With "Something else: " before them and a key cap
         // beside, they wrapped otherwise and the card grew.
-        let typed = decided && ask.choice == index && Ask.expectsText(option)
+        let chosen = decided && ask.choice == index
         let label = option.replacingOccurrences(of: "…", with: "").replacingOccurrences(of: "...", with: "")
         let answer = ask.answer ?? option
-        let shown =
-            typed && answer.hasPrefix(label + ": ")
-            ? String(answer.dropFirst(label.count + 2)) : decided && ask.choice == index ? answer : option
+        let said = answer.hasPrefix(label + ": ") ? String(answer.dropFirst(label.count + 2)) : answer
+        // Picked with no words of its own ("It failed…" and nothing typed): an ordinary row, its key and its label.
+        let wordless = said.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || said == option || said == label
+        let typed = chosen && Ask.expectsText(option) && !wordless
+        let shown = typed ? said : chosen ? (Ask.expectsText(option) ? label : answer) : option
         return Button {
             if retry { controller.store.deliverAnswer(ask.id) } else if !decided { controller.choose(index, on: ask.id) }
         } label: {
             optionRow(
-                shown, key: typed ? nil : "\(index + 1)", chosen: decided && ask.choice == index, decided: decided, boxLike: typed,
+                shown, key: typed ? nil : "\(index + 1)", chosen: chosen, decided: decided, boxLike: typed,
                 notes: typed ? [] : notes(index))
         }.buttonStyle(.plain).allowsHitTesting(!decided || retry)
     }
@@ -487,18 +491,27 @@ struct CardView: View {
         case .declined:
             EmptyView() // the chosen row already shows the rejection, and any text that came with it
         case .expired:
-            statusRow("Expired", color: .secondary)
+            // A state, as a pill at the card's edge, in the reply box's height so nothing moves.
+            StatePill(text: "Expired", color: Theme.quiet).frame(maxWidth: .infinity, minHeight: 34, maxHeight: 34, alignment: .leading)
         }
     }
 
     /// Once a run starts, the command box takes exactly the space it and the options had, fixed, like a small
     /// terminal: the command on the first line, the output scrolling beneath it and following the newest line.
+    /// Answered, it's as tall as what it printed, up to that space: nothing moves under the pointer while it runs, and
+    /// a short run doesn't hold an empty box after.
     private var terminal: some View {
-        TerminalView(command: ask.command ?? "", output: controller.store.output(of: ask.id))
-            .padding(10)
-            .frame(maxWidth: .infinity, alignment: .topLeading)
-            .frame(height: commandHeight + 12 + optionsHeight)
-            .background(Theme.code).clipShape(RoundedRectangle(cornerRadius: 10))
+        // The store's, as it streams; the ask's own when the store has none yet (drawn before its history came).
+        let streamed = controller.store.output(of: ask.id)
+        let room = commandHeight + 12 + optionsHeight
+        let answered = ask.state == .answered
+        return TerminalView(
+            command: ask.command ?? "", output: streamed.isEmpty ? ask.output : streamed, hugs: answered ? room - 20 : nil
+        )
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .frame(height: answered ? nil : room)
+        .background(Theme.code).clipShape(RoundedRectangle(cornerRadius: 10))
     }
 
     /// Whether the task is done: its rows, key caps and box in the done question's shades, not the grey a question's
@@ -515,20 +528,28 @@ struct CardView: View {
     private func optionRow(
         _ text: String, key: String?, chosen: Bool, decided: Bool, boxLike: Bool = false, notes: [String] = []
     ) -> some View {
-        // An answer Zero types into an agent that isn't waiting stays orange until it lands, and goes red if it can't.
+        // An answer Zero types into an agent that isn't waiting is grey until it lands, as anything under way is (orange
+        // is In trouble's), chosen by its edge and its solid key; green once there, red if it can't get there.
         let failed = ask.delivery == .failed
         let settled = ask.state.isFinal && ask.delivery != .sending && !failed
+        let sending = chosen && !failed && !settled
+        // A refusal delivered isn't a success: green with a tick read as approved under "Command rejected".
+        let refused = chosen && settled && ask.state == .declined
+        let green = settled && !refused
         let surface: Color =
-            chosen ? (failed ? Theme.redRow : settled ? Theme.greenRow : Theme.orangeRow) : done ? Theme.doneRow : Theme.choice
+            chosen ? (failed ? Theme.redRow : green ? Theme.greenRow : Theme.choice) : done ? Theme.doneRow : Theme.choice
         let cap: Color =
-            chosen ? (failed ? Theme.redCap : settled ? Theme.greenCap : Theme.orangeCap) : done ? Theme.doneCap : Theme.choiceCap
+            chosen
+            ? (failed ? Theme.redCap : green ? Theme.greenCap : refused ? Theme.choiceCap : Theme.knob)
+            : done ? Theme.doneCap : Theme.choiceCap
+        let keyInk: Color = sending ? Theme.onKnob : chosen && !refused ? .white : .primary
         // Answered from the box: its state where the box's send button was, at its foot, not centred on the row.
         // Its key and its state by its label's first line, centred on that line's capitals: not in the middle of lines
         // under it or of a label that wraps, nor on the key's own small digit.
         let firstLine = { (d: ViewDimensions) in d[VerticalAlignment.center] + NSFont.systemFont(ofSize: 13).capHeight / 2 }
         return HStack(alignment: boxLike ? .bottom : .firstTextBaseline, spacing: 10) {
             if let key {
-                OptionKey(number: key, fill: cap, ink: chosen ? .white : .primary)
+                OptionKey(number: key, fill: cap, ink: keyInk)
                     .alignmentGuide(.firstTextBaseline, computeValue: firstLine)
             }
             // An answer with images pasted into the box: their tiles over its words, as the box had them.
@@ -558,10 +579,10 @@ struct CardView: View {
                         NucleoIcon("xmark", size: 13).foregroundStyle(.red)
                             .transition(.opacity)
                     } else if settled {
-                        NucleoIcon("check", size: 13).foregroundStyle(Theme.done)
+                        NucleoIcon("check", size: 13).foregroundStyle(refused ? AnyShapeStyle(.secondary) : AnyShapeStyle(Theme.success))
                             .transition(.opacity)
                     } else {
-                        Spinner(color: .orange).frame(width: 12, height: 12).transition(.opacity)
+                        Spinner().frame(width: 12, height: 12).transition(.opacity)
                     }
                 }
                 .frame(width: boxLike ? 15 : nil, height: boxLike ? 15 : nil)
@@ -571,6 +592,7 @@ struct CardView: View {
         .padding(.horizontal, 10).padding(.vertical, 8)
         .background(surface)
         .clipShape(RoundedRectangle(cornerRadius: 10))
+        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.selectedStroke.opacity(sending ? 1 : 0)))
         .tip(chosen && failed ? "Couldn't reach the agent; click to try again" : "")
         .opacity(decided && !chosen ? 0.4 : 1)
         // Colour only: surface, key cap and icon ease between states; the row itself never moves.
@@ -586,7 +608,6 @@ struct CardView: View {
     private func statusRow(_ text: String, color: Color) -> some View {
         Text(text).font(.system(size: 12)).foregroundStyle(color).lineLimit(1)
             .frame(maxWidth: .infinity, minHeight: 34, maxHeight: 34, alignment: .leading)
-            .padding(.horizontal, 10)
     }
 
 }

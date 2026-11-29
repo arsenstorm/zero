@@ -52,7 +52,7 @@ const captions: Record<string, string> = {
   workers:
     "A task in the sidebar, its workers under it, each with its own state.",
 };
-const yesNo = ["Yes", "No", "Suggest something else…"];
+const yesNo = ["Yes", "Reject", "Something else…"];
 ---
 
 <figure class="doc-figure not-prose my-8">
@@ -93,7 +93,7 @@ const yesNo = ["Yes", "No", "Suggest something else…"];
           byline="Fix the flaky login test · Reproduce it on CI"
           supporting="To run the login test against the CI image, 50 times."
           command="docker run --rm ci-image npm test -- login.spec.ts --repeat 50"
-          options={["Run", "Reject", "Suggest something else…"]}
+          options={["Run", "Reject", "Something else…"]}
         />
       </div>
     )}

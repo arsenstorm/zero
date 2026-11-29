@@ -31,7 +31,6 @@ A step you've done shows **Done**. The list goes away once the plugin and an acc
 | Setting | Where | What it does |
 |---|---|---|
 | Launch Zero at login | Settings › General › Zero | Opens Zero when you log in to your Mac, so agents can always reach you. |
-| Inbox hotkey | Settings › General › Zero | The keys that open the inbox, from any app. Click the button, then press a combination that includes <kbd>⌘</kbd>, <kbd>⌥</kbd>, <kbd>⌃</kbd> or <kbd>⇧</kbd>. <kbd>Esc</kbd> cancels. Default: <kbd>⌥</kbd> <kbd>Space</kbd>. |
 | Needs you | Settings › General › Notifications | A notification when a task asks you something or has a step for you (**Over to you**), or one of its workers asks. Asks from agents outside Zero count too. On by default. |
 | In trouble | Settings › General › Notifications | A notification when a task fails, gets stuck, runs out of usage, or is blocked. On by default. |
 | Finished | Settings › General › Notifications | A notification when a task is done, replied, or waiting on someone else. On by default. |
@@ -42,11 +41,11 @@ At the foot of General, **About**, **Health** and **Help**:
 
 | Setting | Where | What it does |
 |---|---|---|
-| Zero and its version | Settings › General › About | Shows the version you have and whether it's up to date. **Check now** looks for an update. When an update is out, the row reads **Zero**, the new version's number and **is available**. Click **Update and restart** to install it. Zero quits and opens again as the new version. Running agents pause for a few seconds, then continue. Zero never updates without your click. |
+| Zero and its version | Settings › General › About | Shows the version you have and whether it's up to date. **Check for updates** looks for an update. When an update is out, the row reads **Zero**, the new version's number and **is available**. Click **Update and restart** to install it. Zero quits and opens again as the new version. Running agents pause for a few seconds, then continue. Zero never updates without your click. |
 | Start Zero's daemon at login | Settings › General › About | Shown only when the daemon doesn't start at login. Then it starts when Zero opens, not at login, and not without the app. When it's off in the Mac's Login Items, **Login Items** opens the Mac's settings, where you switch Zero back on. A build that can't add it shows **Not in this build**. |
 | Icons | Settings › General › About | Which icons this copy of Zero draws. **Icons: Nucleo** in official builds. **Icons: Lucide** in a build from source, which differs in nothing else. |
-| Health | Settings › General › Health | Zero's own checks: **zerod**, **The zero command**, **Quarantine**, **Open files**, **zerod's build**, **Crashes** and **Zero's window**. Each has its state as a pill: **OK**, **Past** for a crash or hang that isn't recent, **Look**, **Failing** or **Unknown**. A check that found a problem has its fix beside it: **Restart zerod**, **Start zerod**, **Open report** or **Dismiss**. **Check now** runs the checks again. |
-| Show log | Settings › General › Help | **Show log** opens the file where Zero records what it did and when. The row shows its path. |
+| Health | Settings › General › Health | Zero's own checks: **zerod**, **The zero command**, **Quarantine**, **Open files**, **zerod's build**, **Crashes** and **Zero's window**. A check that isn't OK has its state as a pill: **Past** for a crash or hang that isn't recent, **Look**, **Failing** or **Unknown**. A check that found a problem has its fix beside it: **Restart zerod**, **Start zerod**, **Open report** or **Dismiss**. **Check now** runs the checks again. |
+| Log | Settings › General › Help | **Show** opens the file where Zero records what it did and when. The row shows its path. |
 | Show welcome again | Settings › General › Help | **Open** shows the welcome screens again. |
 
 To give each task state its own sound, choose **Each state's sound…**. The dialog has a sound for **Needs you**, **Over to you**, **In trouble**, **Blocked**, **Replied**, **Waiting** and **Done**. Defaults: Blow for Needs you and Over to you, Bottle for In trouble and Blocked, Hero for the rest. When the states of one kind have different sounds, its chip reads **Each state's sound…**.
@@ -59,8 +58,9 @@ While you're in Zero, you hear the sound and get no notification. **None** turns
 
 | Setting | Where | What it does |
 |---|---|---|
-| Undo an answer | Settings › Inbox and control bar › Answers | How long you can press <kbd>Esc</kbd> to take an answer back after you give it: **Off**, **1 s**, **2 s**, **3 s** or **5 s**. Default: **2 s**. |
-| Unanswered asks expire after | Settings › Inbox and control bar › Answers | How long an ask waits before it expires, unless the agent sets its own time: **15 min**, **1 h**, **4 h**, **1 day** or **Never**. Default: **1 h**. |
+| Inbox hotkey | Settings › Inbox and control bar › Inbox | The keys that open the inbox, from any app. Click the button, then press a combination that includes <kbd>⌘</kbd>, <kbd>⌥</kbd>, <kbd>⌃</kbd> or <kbd>⇧</kbd>. <kbd>Esc</kbd> cancels. Default: <kbd>⌥</kbd> <kbd>Space</kbd>. |
+| Undo an answer | Settings › Inbox and control bar › Inbox | How long you can press <kbd>Esc</kbd> to take an answer back after you give it: **Off**, **1 s**, **2 s**, **3 s** or **5 s**. Default: **2 s**. |
+| Unanswered asks expire after | Settings › Inbox and control bar › Inbox | How long an ask waits before it expires, unless the agent sets its own time: **15 min**, **1 h**, **4 h**, **1 day** or **Never**. Default: **1 h**. |
 | Show the control bar | Settings › Inbox and control bar › Control bar | Off: asks reach you in Zero's window, in notifications and on the Dock instead. While it's off, the bar's other settings are greyed out and read **The control bar is off** on hover. On by default. |
 | Inbox | Settings › Inbox and control bar › Control bar | The bar's inbox, at its top: open asks, blue while one waits. On by default. |
 | Agents | Settings › Inbox and control bar › Control bar | A dot for each task: **All tasks**, **Only those that need you**, **Pinned tasks only** or **None**. |
@@ -78,10 +78,10 @@ See [The control bar](/docs/control-bar) for the bar, and [The inbox and asks](/
 
 | Setting | Where | What it does |
 |---|---|---|
-| Relay server | Settings › Devices › Relay | The relay that passes messages between your devices and this Mac. The messages are encrypted end to end, and the relay can't read them. Default: **Zero's relay**. To use your own, choose **Your own relay…**, type its `wss://` address and click **Use it**. **Change address…** changes it later. Phones paired before must pair again. The row shows the status under its name: **Off**, **Connecting…**, **Connected: your devices can reach this Mac, with Zero open or not**, **Can't reach it:** and the reason, or **It has closed:** and the relay's message. When the day's 2 GB through the relay are used, it says so. |
+| Relay server | Settings › Devices › Relay | The relay that passes messages between your devices and this Mac. The messages are encrypted end to end, and the relay can't read them. Default: **Zero's relay**. To use your own, choose **Your own relay…**, type its `wss://` address and click **Use it**. **Change address…** changes it later. Phones paired before must pair again. The row shows the status under its name: **Not connected** (or **Not connected: no relay set**), **Connecting…**, **Connected: your devices can reach this Mac, with Zero open or not**, **Can't reach it:** and the reason, or **It has closed:** and the relay's message. When the day's 2 GB through the relay are used, it says so. |
 | Add device | Settings › Devices › Paired | Opens the steps to pair a phone and shows a QR code to scan with Zero on your phone. The code lasts five minutes. **New code** makes another. **Copy link** copies the same code as a link. |
-| Each paired device | Settings › Devices › Paired | The device's name, when it was paired, and what it can do on this Mac. **Remove…** asks again in its row: **Remove** unpairs it, **Cancel** keeps it. **None yet** until you pair one. |
-| Other Macs | Settings › Devices › Other Macs | **Enter a code** joins another Mac. **Agents** picks whose tasks this window shows: **This Mac** or a joined Mac. **Leave** leaves a joined Mac. |
+| Each paired device | Settings › Devices › Paired | The device's name, when it was paired, and what it can do on this Mac. Its **⋯** menu has **Remove…**, which asks again in its row: **Remove** unpairs it, **Cancel** keeps it. **None yet** until you pair one. |
+| Other Macs | Settings › Devices › Other Macs | **Enter a code** joins another Mac. **None yet** until you join one. **Agents** picks whose tasks this window shows: **This Mac** or a joined Mac. A joined Mac's **⋯** menu has **Leave…**, which asks again in its row: **Leave** leaves it, **Cancel** keeps it. |
 
 The iPhone app, coming soon, calls this Mac **Your Mac** and unpairs with **Unpair this phone**. See [The iPhone app](/docs/iphone).
 
@@ -96,7 +96,7 @@ The iPhone app, coming soon, calls this Mac **Your Mac** and unpairs with **Unpa
 | Sending to a paused task | Settings › Agents › Tasks | What sending a message to a paused task does: **Ask**, **Resume and send** or **Queue message**. Default: **Ask**. Ticking **Don't ask again** in the dialog sets it too. |
 | Plain answers | Settings › Agents › Tasks | Agents write their replies in short sentences and plain words, with steps as lists. A workspace can turn it off. The change takes effect the next time each task starts. On by default. |
 | When a command looks stuck | Settings › Agents › Stuck commands | What Zero does about a command that looks stuck: **Tell me**, **Stop it** or **Never check**. A command looks stuck when it runs well past its usual time with no output and no CPU, or waits for input that no one will type. When Zero stops one, it tells the agent why, and the agent carries on. |
-| Thresholds | Settings › Agents › Stuck commands | When a command counts as stuck, in one line. **Change…** opens a dialog: **Hung after** (no output and no CPU for 1 to 15 minutes), **Past its usual time** (2× to 10× its usual time, and at least 1 to 30 minutes), and **Never stop commands containing**, words separated by commas, such as `migrate, deploy`. Hidden when the setting above is **Never check**. |
+| Thresholds | Settings › Agents › Stuck commands | When a command counts as stuck, in one line, such as **3 min silent, or 3× its usual time.** **Change…** opens a dialog: **Hung after** (no output and no CPU for 1 to 15 minutes), **Past its usual time** (2× to 10× its usual time, and at least 1 to 30 minutes), and **Never stop commands containing**, words separated by commas, such as `migrate, deploy`. Hidden when the setting above is **Never check**. |
 
 **Advanced** holds the settings that few people change. Click **Show** in its heading to see them, and **Hide** to fold them away again.
 
@@ -180,18 +180,18 @@ To stop a follow, point at its row under **Following** and click **×**, **Unfol
 
 ## MCP servers
 
-Set up an MCP server here once, and Zero gives it to your tasks as they start, in every agent. **Add server**, beside the **Servers** heading, opens the form. Each server's row shows where it applies (**Every workspace**, one workspace, or how many, named on hover), a switch, and **Edit…**. In the form, **Start when first used** keeps a command's server stopped until a task first calls it. Until then, Zero answers from what the server said last time.
+Set up an MCP server here once, and Zero gives it to your tasks as they start, in every agent. **Add server**, beside the **Servers** heading, opens the form. Each server's row shows the workspaces it's limited to (one name, or how many, named on hover; nothing for every workspace), a switch, and a **⋯** menu with **Edit…** and, for a running command, **Reload in running tasks**. In the form, **Start when first used** keeps a command's server stopped until a task first calls it. Until then, Zero answers from what the server said last time.
 
-**Claude Code's servers** lists the servers in Claude Code's own settings, one row each, with its projects or **Every project** under its name. Point at the name for its command or address. One that needs you to sign in shows **Needs sign-in** and **Sign in**, which opens its sign-in page in your browser. One that isn't in Zero yet shows **Manage in Zero**, which opens the form with the server's settings filled in. Save it, and Zero gives it to every task in every agent and account. [Browsers and MCP servers](/docs/browsers-and-mcp) explains every field.
+**Claude Code's servers** lists the servers in Claude Code's own settings, one row each, with its projects or **Every project** under its name. Point at the name for its command or address. One that needs you to sign in shows **Needs sign-in** and **Sign in**, which opens its sign-in page in your browser. One that isn't in Zero yet shows **Manage in Zero** (in its **⋯** menu while it needs a sign-in), which opens the form with the server's settings filled in. Save it, and Zero gives it to every task in every agent and account. [Browsers and MCP servers](/docs/browsers-and-mcp) explains every field.
 
 ## Browsers
 
 | Setting | Where | What it does |
 |---|---|---|
 | Open links in | Settings › Browsers › Side panel | Where links you click in Zero open: **Browser, local in Zero** (development addresses in the task's side panel, the rest in the default browser), **Side panel** or **Default browser**. <kbd>⌥</kbd>-click opens a link in the other place. Default: **Browser, local in Zero**. |
-| Zero for Chrome | Settings › Browsers › Agents' browsers | Lets agents use Chrome, each task in tabs of its own. **Set up** installs the extension's files, shows them in Finder and opens Chrome's Extensions page. The row shows whether it's connected. |
+| Chrome | Settings › Browsers › Agents' browsers | Lets agents use Chrome, each task in tabs of its own. **Set up** installs the extension's files, shows them in Finder and opens Chrome's Extensions page. The row shows whether it's connected. |
 | Firefox Developer Edition | Settings › Browsers › Agents' browsers | Zero opens it under remote control when an agent asks for Firefox. **Open** opens it now. Shows **Connected** while it's under Zero's control. |
-| Let agents use Safari | Settings › Browsers › Agents' browsers | A signed-out Safari window, for comparing how a page looks in each browser. **Try it** checks that it works. |
+| Safari | Settings › Browsers › Agents' browsers | A signed-out Safari window, for comparing how a page looks in each browser. **Open** checks that it works. |
 | Blocked sites | Settings › Browsers › Blocked sites | Sites that no task can use. Type one in **Add a site (bank.com)** and press <kbd>Return</kbd>. To take a site off, point at it and click the bin, **Unblock it**. Empty by default. |
 
 [Browsers and MCP servers](/docs/browsers-and-mcp) explains each browser and how agents use it.

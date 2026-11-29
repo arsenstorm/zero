@@ -88,4 +88,4 @@ These are in **Settings › Inbox and control bar**. Open Settings with <kbd>⌘
 | Show the bar in Zero's window | Settings › Inbox and control bar › Placement | Puts the bar in Zero's window, not on the screen's edge: **When it fills the screen**, **Always** or **Never**. **When it fills the screen** is the default. |
 | Agents in the bar | Settings › Inbox and control bar › Agents in the bar | The agents outside Zero that the bar shows. Rename or remove one, or drag them into a new order. A removed agent comes back when it next asks you something. |
 
-The **Inbox hotkey** opens the inbox from any app. It's <kbd>⌥</kbd> <kbd>Space</kbd> unless you change it in **Settings › General › Zero › Inbox hotkey**.
+The **Inbox hotkey** opens the inbox from any app. It's <kbd>⌥</kbd> <kbd>Space</kbd> unless you change it in **Settings › Inbox and control bar › Inbox › Inbox hotkey**.

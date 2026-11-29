@@ -70,7 +70,8 @@ struct GitPage: View {
                             HStack(spacing: 10) {
                                 if model.publicKey != nil, !git.login.isEmpty, let onGitHub {
                                     StatePill(
-                                        text: onGitHub ? "On \(git.login)" : "Not on \(git.login)", color: onGitHub ? Theme.done : .orange
+                                        text: onGitHub ? "On \(git.login)" : "Not on \(git.login)",
+                                        color: onGitHub ? StateColor(Theme.success) : Theme.trouble
                                     )
                                     .tip(
                                         onGitHub

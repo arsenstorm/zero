@@ -51,7 +51,7 @@ struct NewTaskView: View {
                                 },
                                 [
                                     {
-                                        var item = MenuItem("New folder in ~/Zero", "folder-plus") { project = "" }
+                                        var item = MenuItem("New folder in ~/Zero", "folder") { project = "" }
                                         item.selected = !folders.contains(project)
                                         return item
                                     }()

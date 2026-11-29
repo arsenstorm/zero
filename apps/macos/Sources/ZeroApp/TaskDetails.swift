@@ -230,7 +230,7 @@ struct TaskDetails: View {
         let closed = group.changes.filter(\.closed)
         let count = closed.reduce(0) { $0 + $1.follows.count }
         return VStack(alignment: .leading, spacing: 4) {
-            LinkRow(pill: group.issue?.state.map { ($0, .secondary) }, unfollow: group.issue.map(unfollowing)) {
+            LinkRow(pill: group.issue?.state.map { ($0, Theme.quiet) }, unfollow: group.issue.map(unfollowing)) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     let url = group.issue?.url ?? Self.ticketURL(group.ticket)
                     if let url {
@@ -343,8 +343,10 @@ struct TaskDetails: View {
     }
 
     /// A pull request's state as GitHub colours it; an issue's status grey, as each team names its own.
-    private static func pill(_ state: String) -> (String, Color) {
-        let color: Color = ["merged": .purple, "open": .green, "closed": .red][state] ?? .secondary
+    /// GitHub's state in GitHub's colours, at the palette's contrast for their words.
+    private static func pill(_ state: String) -> (String, StateColor) {
+        let open = StateColor(Theme.success)
+        let color = ["merged": Theme.done, "open": open, "closed": Theme.blocked][state] ?? Theme.quiet
         return (state.prefix(1).uppercased() + state.dropFirst(), color)
     }
 
@@ -388,7 +390,8 @@ struct TaskDetails: View {
                         }
                         Text(
                             ModelNames.agent(
-                                modelName ?? conversation.provider.title, effort: conversation.effort.map { effortLabel($0, short: true) },
+                                ConversationView.modelName(conversation.provider, chosen: conversation.model),
+                                effort: conversation.effort.map { effortLabel($0, short: true) },
                                 advisor: advisor)
                         )
                         .lineLimit(1).tip([conversation.provider.title, conversation.model].compactMap { $0 }.joined(separator: " · "))
@@ -539,11 +542,6 @@ struct TaskDetails: View {
         return ClaudeModels.advisors(for: conversation.model ?? "").contains { $0.id == advisor } ? advisor : nil
     }
 
-    private var modelName: String? {
-        guard let model = conversation.model else { return nil }
-        return ComposerRows.catalogue(conversation.provider).first { $0.id == model }?.name ?? ModelNames.readable(model)
-    }
-
     // MARK: Shared with other views
 
     static func bytes(_ count: UInt64) -> String {
@@ -642,7 +640,7 @@ struct TaskLinksList: Identifiable, Equatable {
 /// A line of the task's links: its words (a ticket's "ACME-142" and a pull request's "#151" say which it is, so no
 /// icon), its state as a pill, and an × to unfollow under the pointer.
 private struct LinkRow<Words: View>: View {
-    var pill: (String, Color)?
+    var pill: (String, StateColor)?
     var unfollow: (() -> Void)?
     @ViewBuilder let words: Words
     @State private var hovered = false

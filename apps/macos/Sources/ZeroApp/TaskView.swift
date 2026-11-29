@@ -217,8 +217,10 @@ struct TitleBar: View {
             {
                 // The line between the sidebar and the title, there only when a title is.
                 Rectangle().fill(Theme.stroke).frame(width: 1, height: 16).padding(.trailing, 12)
-                title(lead: lead, worker: navigation.worker).onTapGesture(count: 2, perform: Self.doubleClicked)
-                drag
+                // The title first, then the drag stretch with what's left (as siblings, each took half the bar), never
+                // less than 40 pt of it to move the window by.
+                title(lead: lead, worker: navigation.worker).onTapGesture(count: 2, perform: Self.doubleClicked).layoutPriority(1)
+                drag.frame(minWidth: 40)
                 actions(conversation)
                 if navigation.pane {
                     // From the panel's left edge to the toggle: the panel's width less the toggle, its gap and the
@@ -314,6 +316,13 @@ private struct BarButton: View {
             }
             .foregroundStyle(selected ? .primary : .secondary).frame(width: 28, height: 28)
         }
-        .buttonStyle(Hovering(selected: selected, radius: 7, fill: Theme.chip)).tip(help, shortcut: shortcut)
+        .buttonStyle(Hovering(selected: selected, radius: 7, fill: Theme.chip))
+        // In light the chip is the bar's own grey: a hairline shows it's on, as the rail's no-colour tile has.
+        .overlay {
+            if selected && scheme == .light { RoundedRectangle(cornerRadius: 7).strokeBorder(Theme.stroke).allowsHitTesting(false) }
+        }
+        .tip(help, shortcut: shortcut)
     }
+
+    @Environment(\.colorScheme) private var scheme
 }

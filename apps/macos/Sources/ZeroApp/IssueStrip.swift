@@ -95,7 +95,7 @@ struct IssueStrip: View {
             if first != nil { Rectangle().fill(Theme.stroke).frame(width: 1, height: 16).padding(.horizontal, 2) }
             if let first {
                 HStack(spacing: 5) {
-                    if first.state == "you" { PixelIcon("px-circle-question", height: 12).foregroundStyle(.blue) }
+                    if first.state == "you" { PixelIcon("px-circle-question", height: 12).foregroundStyle(Theme.needsYou.mark) }
                     Text(first.ticket).foregroundStyle(.secondary)
                     Text(needs(first) ?? first.text).fontWeight(.medium).foregroundStyle(.primary)
                 }
@@ -378,7 +378,7 @@ struct Count: View {
     let count: Int
     var body: some View {
         let look = TaskStateIcon.look(state)
-        StatePill(text: "\(count)", color: look.color) { NucleoIcon(look.symbol, fill: "glyph", size: 12).foregroundStyle(look.color) }
+        StatePill(text: "\(count)", color: look.color) { NucleoIcon(look.symbol, fill: "glyph", size: 12).foregroundStyle(look.color.mark) }
             .monospacedDigit().fixedSize().tip(look.name)
     }
 }
@@ -393,7 +393,7 @@ struct Progress: View {
             HStack(spacing: 1.5) {
                 ForEach(counts, id: \.state) { state, count in
                     let look = TaskStateIcon.look(state)
-                    Rectangle().fill(look.color == .secondary ? Color.secondary.opacity(0.3) : look.color.opacity(0.7))
+                    Rectangle().fill(look.color == Theme.quiet ? Color.secondary.opacity(0.3) : look.color.mark.opacity(0.7))
                         .frame(width: max(3, room * CGFloat(count) / CGFloat(max(total, 1))))
                 }
             }

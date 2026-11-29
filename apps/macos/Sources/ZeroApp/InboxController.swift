@@ -280,7 +280,7 @@ final class InboxController {
 
     /// The bar's dots: one per agent with live asks, workers folded into their lead (the board's team or the sessions'
     /// parent links), each in its team's most urgent state, in the user's order.
-    func barAgents(settings: Settings, workspace: Workspace?) -> [(String, AgentStatus)] {
+    func barAgents(settings: Settings, workspace: Workspace?) -> [(String, BoardRow.State)] {
         let rows = workspace?.board ?? []
         // A worker: a session with a lead, by the sessions' own parent links (the board's rows don't always carry
         // their team).
@@ -292,27 +292,24 @@ final class InboxController {
         let byAgent = store.byAgent
         let seen = store.agentOrder.filter { name in byAgent[name]?.contains { !(session($0).map(workers.contains) ?? false) } ?? false }
         return settings.sorted(seen)
-            .map { name -> (String, AgentStatus) in
+            .compactMap { name -> (String, BoardRow.State)? in
                 let own = byAgent[name] ?? []
-                var status = AgentStatus.of(own)
+                // A task's state as the board has it (a Replied one is Replied, not Working); an agent outside Zero's
+                // from its asks.
+                let state: BoardRow.State
                 if let lead = own.first.flatMap(session), let row = rows.first(where: { $0.session == lead }) {
-                    switch row.state {
-                    case .needsYou: status = .needsYou
-                    case .trouble: status = .trouble
-                    case .blocked: status = .blocked
-                    case .waiting: status = .waiting
-                    case .handed: status = .handed
-                    case .working: status = .working
-                    case .done: status = .done
-                    // On hold: off the bar, as a task that isn't running is.
-                    case .paused: status = .offline
-                    default: break
-                    }
+                    state = row.state
+                } else {
+                    let status = AgentStatus.of(own)
+                    // Closed: the user shut it, no dot until it speaks again.
+                    if status == .closed { return nil }
+                    state = status.state
                 }
-                // A session that is not running is no dot of the bar's, whatever its last note said: the bar is what's active.
-                return (name, status != .closed && store.offline.contains(name) ? .offline : status)
+                // On hold, or a session that is not running, whatever its last note said: off the bar, which is what's
+                // active.
+                if state == .paused || state == .offline || store.offline.contains(name) { return nil }
+                return (name, state)
             }
-            .filter { $0.1 != .closed && $0.1 != .offline }
     }
 
     /// The runtime an existing agent runs on, by its name ("claude-120" runs on the "Claude" tool).

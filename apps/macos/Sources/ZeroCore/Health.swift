@@ -99,7 +99,7 @@ public enum Health {
             } else if let exe = zerod.exe, exe != appZerod {
                 checks.append(check(.build, .warning, "Runs \(exe), not this app's.", .restartZerod))
             } else {
-                checks.append(check(.build, .ok, "This app's."))
+                checks.append(check(.build, .ok, "The same as this app's."))
             }
         } else {
             checks.append(check(.zerod, .failing, "Not answering on zerod.sock.", .startZerod))

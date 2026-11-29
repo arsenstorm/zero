@@ -7,7 +7,6 @@ import ZeroCore
 struct BoardView: View {
     let workspace: Workspace
     let navigation: Navigation
-    private func open(_ id: String) { navigation.place = .task(id) }
 
     var body: some View {
         // The workspace shown, as the sidebar: another workspace's tasks are there.
@@ -15,73 +14,49 @@ struct BoardView: View {
         // One place says nothing: a task's folder shows under its title only when there are several.
         let places = Set(rows.map(\.place).filter { !$0.isEmpty }).count > 1
         let (running, offline) = (rows.filter(\.online), rows.filter { !$0.online })
-        ScrollView {
-            if !rows.isEmpty {
-                VStack(alignment: .leading, spacing: 32) {
-                    SettingsSection(title: "Running") {
-                        table(running, places: places, empty: "Nothing is running")
+        // No tasks at all: the page's one empty state, not the Running table's too, in the page's whole frame (an
+        // overlay on an empty scroll view got no width).
+        if rows.isEmpty {
+            EmptyState(
+                title: "No tasks", detail: "Each task shows here as a row, its workers folded in.", icon: "list-checkbox",
+                action: ("New task", { navigation.place = .home })
+            )
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    // The page's name, as Settings' and the Inbox's pages have theirs.
+                    PageTitle(text: "All tasks").padding(.bottom, 24)
+                    VStack(alignment: .leading, spacing: 32) {
+                        // Nothing running: the line alone under its heading, no card of headings over nothing.
+                        SettingsSection(title: "Running") {
+                            if running.isEmpty {
+                                Text("Nothing is running").font(.system(size: 13)).foregroundStyle(.tertiary).frame(height: 40)
+                            } else {
+                                table(running, places: places, head: true)
+                            }
+                        }
+                        // Its columns are the card above's: their headings once, on the first card shown.
+                        if !offline.isEmpty {
+                            SettingsSection(title: "Offline") { table(offline, places: places, head: running.isEmpty) }
+                        }
                     }
-                    if !offline.isEmpty { SettingsSection(title: "Offline") { table(offline, places: places) } }
                 }
                 .centredColumn(1040)
-                .padding(.vertical, 36)
+                .padding(.vertical, PageTitle.top)
             }
-        }
-        .thinScrollbar(remember: "board")
-        .overlay {
-            // No tasks at all: the page's one empty state, not the Running table's too.
-            if rows.isEmpty {
-                EmptyState(
-                    title: "No tasks", detail: "Each task shows here as a row, its workers folded in.", icon: "list-checkbox",
-                    action: ("New task", { navigation.place = .home }))
-            }
+            .thinScrollbar(remember: "board")
         }
     }
 
-    private func table(_ rows: [BoardRow], places: Bool, empty: String? = nil) -> some View {
-        ListCard {
-            line(head: true, task: Text("Task"), state: Text("State"), now: Text("Now"), actions: Text(""))
+    private func table(_ rows: [BoardRow], places: Bool, head: Bool) -> some View {
+        ListCard(headed: head) {
+            Self.line(head: true, task: Text("Task"), state: Text("State"), now: Text("Now"), actions: Text(""))
         } content: {
             VStack(spacing: 0) {
-                // No rows: the table stays, its body saying why.
-                if rows.isEmpty, let empty {
-                    Text(empty).font(.system(size: 13)).foregroundStyle(.tertiary)
-                        .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading).padding(.horizontal, 18)
-                }
                 ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
                     if index > 0 { Hairline() }
-                    Button {
-                        open(row.session)
-                    } label: {
-                        line(
-                            head: false,
-                            // One line each, the whole of it on hover: a title's first line, as the sidebar shows it. Its
-                            // folder under it on every row when there are several, so the rows keep one height.
-                            task: VStack(alignment: .leading, spacing: 1) {
-                                HStack(spacing: 6) {
-                                    Text(Self.firstLine(row.task)).font(.system(size: 13, weight: .medium)).lineLimit(1).tip(row.task)
-                                    if row.workers > 0 {
-                                        Text(row.workers == 1 ? "1 worker" : "\(row.workers) workers").foregroundStyle(.secondary)
-                                            .fixedSize()
-                                    }
-                                }
-                                // A row with no place keeps the line's room.
-                                if places {
-                                    Text(row.place.isEmpty ? " " : row.place).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(
-                                        1)
-                                }
-                            },
-                            // What it waits on the user for, in the pill's tip: a line under it changed the row's height.
-                            state: StateLabel(state: Self.shown(row.state, online: row.online)).tip(needs(row) ?? ""),
-                            now: Text(Self.now(row.now ?? ""))
-                                .foregroundStyle(.secondary).lineLimit(1).tip(row.now ?? ""),
-                            actions: Text(""))
-                    }
-                    .buttonStyle(Hovering(radius: 0, hover: Theme.row))
-                    // Over the row's last column, not in its label: a menu inside a button gives its clicks to the button.
-                    .overlay(alignment: .trailing) {
-                        RowActions(workspace: workspace, navigation: navigation, id: row.session).padding(.trailing, 12)
-                    }
+                    BoardRowView(workspace: workspace, navigation: navigation, row: row, places: places)
                 }
             }
         }
@@ -89,7 +64,7 @@ struct BoardView: View {
 
     /// One row of the table, the header included: the state's column fixed, the task and what it does now sharing what's
     /// left, the task never under 180.
-    private func line(head: Bool, task: some View, state: some View, now: some View, actions: some View) -> some View {
+    static func line(head: Bool, task: some View, state: some View, now: some View, actions: some View) -> some View {
         HStack(alignment: .center, spacing: 16) {
             task.frame(minWidth: 180, maxWidth: .infinity, alignment: .leading)
             state.frame(width: 150, alignment: .leading)
@@ -114,23 +89,61 @@ struct BoardView: View {
         }
     }
 
-    /// What a task does now, its Markdown read. Its links as prose's (the text's colour, underlined) and not followed:
-    /// the row is the button, and opens the task.
-    private static func now(_ markdown: String) -> AttributedString {
-        var text =
+    /// What a task does now, its Markdown read as plain words: no link (the row is the button and opens the task), no
+    /// bold, italic or code, which stood out of a quiet line.
+    static func now(_ markdown: String) -> AttributedString {
+        let read =
             (try? AttributedString(markdown: markdown, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)))
             ?? AttributedString(markdown)
-        for run in text.runs where run.link != nil {
-            text[run.range].link = nil
-            text[run.range].underlineStyle = .single
-        }
-        return text
+        return AttributedString(String(read.characters))
     }
 
-    private static func firstLine(_ text: String) -> String { String(text.split(whereSeparator: \.isNewline).first ?? "") }
+    static func firstLine(_ text: String) -> String { String(text.split(whereSeparator: \.isNewline).first ?? "") }
+}
+
+/// One task's row: its title (and folder), its state, what it does now, and its ⋯, quiet until the row is pointed at.
+private struct BoardRowView: View {
+    let workspace: Workspace
+    let navigation: Navigation
+    let row: BoardRow
+    let places: Bool
+    @State private var hovered = false
+
+    var body: some View {
+        Button {
+            navigation.place = .task(row.session)
+        } label: {
+            BoardView.line(
+                head: false,
+                // One line each, the whole of it on hover: a title's first line, as the sidebar shows it. Its folder
+                // under it on every row when there are several, so the rows keep one height.
+                task: VStack(alignment: .leading, spacing: 1) {
+                    HStack(spacing: 6) {
+                        Text(BoardView.firstLine(row.task)).font(.system(size: 13, weight: .medium)).lineLimit(1).tip(row.task)
+                        if row.workers > 0 {
+                            Text(row.workers == 1 ? "1 worker" : "\(row.workers) workers").foregroundStyle(.secondary).fixedSize()
+                        }
+                    }
+                    // A row with no place keeps the line's room.
+                    if places {
+                        Text(row.place.isEmpty ? " " : row.place).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                },
+                // What it waits on the user for, in the pill's tip: a line under it changed the row's height.
+                state: StateLabel(state: BoardView.shown(row.state, online: row.online)).tip(needs ?? ""),
+                now: Text(BoardView.now(row.now ?? "")).foregroundStyle(.secondary).lineLimit(1).tip(row.now ?? ""),
+                actions: Text(""))
+        }
+        .buttonStyle(Hovering(radius: 0, hover: Theme.row))
+        // Over the row's last column, not in its label: a menu inside a button gives its clicks to the button.
+        .overlay(alignment: .trailing) {
+            RowActions(workspace: workspace, navigation: navigation, id: row.session, quiet: !hovered).padding(.trailing, 12)
+        }
+        .onHover { hovered = $0 }
+    }
 
     /// What a blocked task waits on the user for: an open ask first, then what the agent handed over.
-    private func needs(_ row: BoardRow) -> String? {
+    private var needs: String? {
         if let first = row.asks.first { return first.title + (row.asks.count > 1 ? " (+\(row.asks.count - 1) more)" : "") }
         return row.needs
     }
@@ -141,6 +154,8 @@ private struct RowActions: View {
     let workspace: Workspace
     let navigation: Navigation
     let id: String
+    /// Tertiary while its row isn't pointed at: a column of the same mark at full strength said nothing.
+    var quiet = false
     @State private var anchor = CGRect.zero
 
     var body: some View {
@@ -155,7 +170,8 @@ private struct RowActions: View {
         Button(action: unlessClicked(toggle)) {
             NucleoIcon("dots", size: 15).frame(width: 30, height: 30)
         }
-        .buttonStyle(Hovering(selected: WorkspaceSelector.shared.open == name)).foregroundStyle(.secondary)
+        .buttonStyle(Hovering(selected: WorkspaceSelector.shared.open == name))
+        .foregroundStyle(quiet && WorkspaceSelector.shared.open != name ? AnyShapeStyle(.tertiary) : AnyShapeStyle(.secondary))
         .opensOnPress(toggle)
         .onGeometryChange(for: CGRect.self) {
             $0.frame(in: .global)

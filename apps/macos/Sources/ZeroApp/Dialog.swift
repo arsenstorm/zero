@@ -227,7 +227,9 @@ struct DialogCheckbox: ToggleStyle {
             } label: {
                 HStack(spacing: 8) {
                     RoundedRectangle(cornerRadius: 4)
-                        .fill(configuration.isOn ? Theme.checkOn : Theme.row)
+                        // Off, the field's white (in dark, its grey): on a tray's grey, the tray's own fill left
+                        // only a hairline.
+                        .fill(configuration.isOn ? Theme.checkOn : Theme.field)
                         .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(configuration.isOn ? .clear : Theme.stroke))
                         .overlay { if configuration.isOn { NucleoIcon("check", size: 10).foregroundStyle(Theme.checkMark) } }
                         .frame(width: 16, height: 16)

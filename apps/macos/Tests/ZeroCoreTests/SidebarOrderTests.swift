@@ -47,3 +47,13 @@ private func row(_ id: String, _ task: String) -> BoardRow {
     #expect(other.ask(in: [ask], session: "s1") == nil, "not a zero ask: no card")
     #expect(step.ask(in: [ask], session: "s2") == nil, "another session's")
 }
+
+/// The task open keeps the place it had when it was opened, whatever its state does to the sort (Replied turning Read
+/// as it's read sorts it lower): nothing moves under the pointer. Gone from the rows, nothing is held.
+@Test func theOpenTaskKeepsItsPlace() {
+    let resorted = [row("a", "A"), row("b", "B"), row("c", "C"), row("open", "Read now")]
+    #expect(BoardRow.kept(resorted, open: "open", at: 1).map(\.session) == ["a", "open", "b", "c"])
+    #expect(BoardRow.kept(resorted, open: "open", at: 9).map(\.session) == ["a", "b", "c", "open"])
+    #expect(BoardRow.kept(resorted, open: "gone", at: 0).map(\.session) == ["a", "b", "c", "open"])
+    #expect(BoardRow.kept(resorted, open: nil, at: nil).map(\.session) == ["a", "b", "c", "open"])
+}

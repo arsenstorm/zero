@@ -14,7 +14,7 @@ Some keys, such as the number keys in the inbox, work only when you aren't typin
 
 To change the Inbox hotkey:
 
-1. Open **Settings › General › Zero › Inbox hotkey**. To open Settings, press <kbd>⌘</kbd> <kbd>,</kbd> or click the gear at the foot of the window's left rail.
+1. Open **Settings › Inbox and control bar › Inbox › Inbox hotkey**. To open Settings, press <kbd>⌘</kbd> <kbd>,</kbd> or click the gear at the foot of the window's left rail.
 2. Click the button. While it waits for keys, the button reads **Press keys…**.
 3. Press the new keys. They must include at least one of <kbd>⌘</kbd>, <kbd>⌥</kbd>, <kbd>⌃</kbd> or <kbd>⇧</kbd>. <kbd>Esc</kbd> cancels.
 
@@ -51,7 +51,7 @@ Each <kbd>Esc</kbd> does the first of these that applies:
 2. Closes an open model or project list.
 3. Closes the agent's screen in the panel.
 4. Closes the open text box of an answer.
-5. Takes back the answer you picked last, while its row is still orange: 2 seconds by default. To change the time, go to **Settings › Inbox and control bar › Answers › Undo an answer**.
+5. Takes back the answer you picked last, while its row is still orange: 2 seconds by default. To change the time, go to **Settings › Inbox and control bar › Inbox › Undo an answer**.
 6. Leaves the box you're typing in.
 7. Leaves the agent's view and goes back to the inbox.
 8. Hides the panel.

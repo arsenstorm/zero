@@ -109,6 +109,6 @@ Closing the window with <kbd>⌘</kbd> <kbd>W</kbd> leaves Zero in the menu bar,
 Zero checks for a new version when it opens and every six hours after that. It installs one only when you say so.
 
 - When a new version is out, the menu bar icon's menu shows **Update to Zero** and the version. Choose it to go to **Settings › General › About**.
-- In **Settings › General › About**, the first row shows your version. It reads **Up to date.** with **Check now**, or names the new version with **Update and restart**.
+- In **Settings › General › About**, the first row shows your version. It reads **Up to date.** with **Check for updates**, or names the new version with **Update and restart**.
 
 Click **Update and restart**. Zero quits and opens again as the new version. Agents that are working pause between steps for a few seconds, then carry on.

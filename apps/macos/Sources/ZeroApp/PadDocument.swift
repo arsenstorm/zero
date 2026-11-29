@@ -90,7 +90,8 @@ struct PadDocument: View {
                     // Below the end: a click writes on from there.
                     Color.clear.frame(height: boxed ? 8 : 160).contentShape(Rectangle()).onTapGesture { focusEnd() }
                 }
-                .padding(.vertical, 8)
+                // Under the header straight away (the formatting bar's row is the gap); a box's own room inside it.
+                .padding(.top, boxed ? 8 : 0).padding(.bottom, 8)
                 // The column inside the scroll view, which takes the pane: its bar at the pane's edge, clear of the text.
                 .modifier(Column(width: boxed ? nil : 760))
             }
@@ -560,7 +561,7 @@ private struct PadTextField: NSViewRepresentable {
             styledTitle = parent.title
             guard let storage = view.textStorage, let manager = view.layoutManager else { return }
             storage.beginEditing()
-            MarkdownStyle.apply(to: storage, title: parent.title)
+            MarkdownStyle.apply(to: storage, title: parent.title, atStart: parent.firstLine == 1)
             let text = storage.string as NSString
             hide(
                 in: storage,
@@ -592,7 +593,7 @@ private struct PadTextField: NSViewRepresentable {
         {
             guard edited.contains(.editedCharacters) else { return }
             styledTitle = parent.title
-            MarkdownStyle.apply(to: storage, title: parent.title)
+            MarkdownStyle.apply(to: storage, title: parent.title, atStart: parent.firstLine == 1)
             // The marks hidden again but on the line being written (the selection's change redraws them).
             hide(
                 in: storage,
@@ -810,6 +811,7 @@ private struct TableGrid: View {
     var body: some View {
         let rows = PadBlocks.cells(markdown)
         let width = rows.map(\.count).max() ?? 0
+        let columns = Self.widths(rows, count: width)
         VStack(alignment: .leading, spacing: 6) {
             ScrollView(.horizontal) {
                 Grid(alignment: .leading, horizontalSpacing: 0, verticalSpacing: 0) {
@@ -826,7 +828,9 @@ private struct TableGrid: View {
                                     }
                                 }
                                 .padding(.horizontal, 10).padding(.vertical, 7)
-                                .frame(minWidth: 90, maxWidth: 280, alignment: .leading)
+                                // A width of its own (a sideways scroll view proposes none), so a long cell is cut with
+                                // an ellipsis at it rather than clipped mid-letter.
+                                .frame(width: columns[c], alignment: .leading)
                                 .background(r == 0 ? Theme.fieldTab : Color.clear)
                                 .overlay(alignment: .trailing) { if c < width - 1 { Rectangle().fill(Theme.stroke).frame(width: 1) } }
                                 .overlay(alignment: .bottom) { if r < rows.count - 1 { Rectangle().fill(Theme.stroke).frame(height: 1) } }
@@ -897,6 +901,19 @@ private struct TableGrid: View {
             .opacity(hovered ? 1 : focus != nil ? 0.5 : 0)
         }
         .onHover { hovered = $0 }
+    }
+
+    /// Each column as wide as its widest cell's words and padding, 90 to 280 pt.
+    private static func widths(_ rows: [[String]], count: Int) -> [CGFloat] {
+        (0..<count).map { c in
+            let widest =
+                rows.indices.map { r -> CGFloat in
+                    guard c < rows[r].count else { return 0 }
+                    let font = NSFont.systemFont(ofSize: 13.5, weight: r == 0 ? .semibold : .regular)
+                    return NSAttributedString(string: rows[r][c], attributes: [.font: font]).size().width
+                }.max() ?? 0
+            return min(280, max(90, ceil(widest) + 21))
+        }
     }
 
     private func addRow() {

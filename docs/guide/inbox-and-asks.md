@@ -44,7 +44,7 @@ Click an answer's row, or type its number.
 
 - **Number keys.** In the panel, <kbd>1</kbd>, <kbd>2</kbd> and <kbd>3</kbd> pick the first three answers of the selected card. Every row shows its number, but only the first three answer from the keyboard. Click any row after the third.
 - **Arrows.** <kbd>↑</kbd> and <kbd>↓</kbd> select the card above or below.
-- **Typing.** Start typing and your words go into the selected card's reply box. When the card has an answer that ends in "…", such as **Suggest something else…**, that answer opens into a box and takes your words. When the card has neither, your words go into the message box of the agent you're looking at. <kbd>Return</kbd> puts the cursor in that box without typing anything.
+- **Typing.** Start typing and your words go into the selected card's reply box. When the card has an answer that ends in "…", such as **Something else…**, that answer opens into a box and takes your words. When the card has neither, your words go into the message box of the agent you're looking at. <kbd>Return</kbd> puts the cursor in that box without typing anything.
 - **Sending.** Press <kbd>Return</kbd> in a reply box to send, or click the paper plane at its right. Paste an image with <kbd>⌘</kbd> <kbd>V</kbd> and its file path goes into your reply, for the agent to open.
 
 Once you pick an answer:
@@ -61,7 +61,7 @@ Press <kbd>Delete</kbd> to remove a finished card from the panel.
 
 Picked the wrong answer? Press <kbd>Esc</kbd> in the inbox panel while the row is still orange. The card goes back to waiting, with nothing chosen, and you can answer again.
 
-You have 2 seconds unless you change it. Set the time in **Settings › Inbox and control bar › Answers › Undo an answer**: **Off**, **1 s**, **2 s**, **3 s** or **5 s**. At **Off**, every answer goes at once.
+You have 2 seconds unless you change it. Set the time in **Settings › Inbox and control bar › Inbox › Undo an answer**: **Off**, **1 s**, **2 s**, **3 s** or **5 s**. At **Off**, every answer goes at once.
 
 Taking back works only in the inbox panel. Once the row turns green, the agent has your answer.
 
@@ -79,7 +79,7 @@ One choice has its own look: **Is this task done?**, in purple, with **Done** an
 
 ### An approval
 
-The agent asks whether it can do something, such as "Delete the old build folder?". The answers are **Yes**, **No** and **Suggest something else…**. Both **No** and **Suggest something else…** count as declining.
+The agent asks whether it can do something, such as "Delete the old build folder?". The answers are **Yes**, **Reject** and **Something else…**. Both **Reject** and **Something else…** count as declining.
 
 Zero sends one approval of its own: **Sign in to** and an MCP server's name, when a task needs you to sign in to that server. Click **Open the sign-in page** and sign in on this Mac, or **Not now**. See [Browsers and MCP servers](/docs/browsers-and-mcp).
 
@@ -92,7 +92,7 @@ The agent wants to run a command on your Mac and see its output. The card reads 
 | **Run** | Runs the command on your Mac. |
 | **Run, and allow the same for this task** | Shows only when the agent offers it. Runs the command, and later commands of the same kind from the same task, in the same folder, run without asking. "The same kind" means the same command with a different file path after it. |
 | **Reject** | The command doesn't run. |
-| **Suggest something else…** | Opens a box to tell the agent what to do instead. The command doesn't run. |
+| **Something else…** | Opens a box to tell the agent what to do instead. The command doesn't run. |
 
 While the command runs, the card reads **Running command…** and its output scrolls in the box. **Stop**, in red, stops it. **Terminal** follows its output in your terminal app.
 
@@ -195,7 +195,7 @@ An ask you don't answer in time expires and leaves the inbox and the Inbox page.
 | Asks where the agent set its own time | The agent's time |
 | Permission requests from a task in Zero | 24 hours |
 
-To change the default, go to **Settings › Inbox and control bar › Answers › Unanswered asks expire after**: **15 min**, **1 h**, **4 h**, **1 day** or **Never**.
+To change the default, go to **Settings › Inbox and control bar › Inbox › Unanswered asks expire after**: **15 min**, **1 h**, **4 h**, **1 day** or **Never**.
 
 An agent can also withdraw an ask it no longer needs, and it leaves the inbox the same way. When the ask was a command that's running, the command stops.
 
@@ -226,9 +226,9 @@ Most are in **Settings › Inbox and control bar**.
 
 | Setting | Where | What it does |
 |---|---|---|
-| Undo an answer | Settings › Inbox and control bar › Answers | How long <kbd>Esc</kbd> can take an answer back: **Off**, **1 s**, **2 s**, **3 s** or **5 s**. **2 s** by default. |
-| Unanswered asks expire after | Settings › Inbox and control bar › Answers | How long an ask waits when the agent set no time: **15 min**, **1 h**, **4 h**, **1 day** or **Never**. **1 h** by default. |
-| Inbox hotkey | Settings › General › Zero | The keys that open the inbox, from any app. <kbd>⌥</kbd> <kbd>Space</kbd> by default. |
+| Undo an answer | Settings › Inbox and control bar › Inbox | How long <kbd>Esc</kbd> can take an answer back: **Off**, **1 s**, **2 s**, **3 s** or **5 s**. **2 s** by default. |
+| Unanswered asks expire after | Settings › Inbox and control bar › Inbox | How long an ask waits when the agent set no time: **15 min**, **1 h**, **4 h**, **1 day** or **Never**. **1 h** by default. |
+| Inbox hotkey | Settings › Inbox and control bar › Inbox | The keys that open the inbox, from any app. <kbd>⌥</kbd> <kbd>Space</kbd> by default. |
 
 Zero records every ask and answer in `~/.zero/asks.jsonl`. To open it, right-click the control bar and choose **Open log**.
 

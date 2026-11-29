@@ -34,7 +34,10 @@ struct LaterPage: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            SidebarColumn(title: "Later", back: { navigation.place = navigation.homePlace }, compose: ("New note", { writing = true })) {
+            SidebarColumn(
+                title: "Later", back: { navigation.place = navigation.homePlace },
+                actions: [SidebarAction(tip: "New note", run: { writing = true })]
+            ) {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 1) {
                         let suggested = listed.filter { $0.suggested == true && !$0.done }
@@ -45,9 +48,10 @@ struct LaterPage: View {
                             Button {
                                 suggestionsOpen = !unfolded
                             } label: {
-                                HStack(spacing: 6) {
+                                // Its fold chevron first, as a sidebar's folds have it (Pads' folders, a lead's workers).
+                                HStack(spacing: 7) {
+                                    NucleoIcon("chevron-down", size: 10).rotationEffect(.degrees(unfolded ? 0 : -90)).frame(width: 10)
                                     Text("Suggested by agents")
-                                    NucleoIcon("chevron-down", size: 10).rotationEffect(.degrees(unfolded ? 0 : -90))
                                     Spacer(minLength: 0)
                                     Text("\(suggested.count)").font(.system(size: 12)).monospacedDigit()
                                 }
@@ -165,9 +169,9 @@ private struct LaterDetail: View {
                                 Text("·")
                             }
                             WhenText(date: item.createdAt)
-                            if item.done { StatePill(text: "Done", color: Theme.doneInk) }
-                            if item.suggested == true && !item.done { StatePill(text: "Suggested", color: .secondary) }
-                            if item.resume != nil && !item.done { StatePill(text: "Task", color: .secondary) }
+                            if item.done { StatePill(text: "Done", color: Theme.done) }
+                            if item.suggested == true && !item.done { StatePill(text: "Suggested", color: Theme.quiet) }
+                            if item.resume != nil && !item.done { StatePill(text: "Task", color: Theme.quiet) }
                         }
                         .font(PageTitle.subtitle).foregroundStyle(.secondary)
                     }
@@ -205,14 +209,13 @@ private struct LaterDetail: View {
                         }
                         .font(.system(size: 12.5)).foregroundStyle(.primary)
                     }
-                    Rectangle().fill(Theme.stroke).frame(height: 1)
+                    // Nothing under the actions when there's nothing behind the note.
                     if let artifact = item.artifact, !artifact.isEmpty {
+                        Rectangle().fill(Theme.stroke).frame(height: 1)
                         MarkdownText(laterBody(artifact, note: item.note), size: 13.5)
-                    } else {
-                        Text("No artifact: the note is all there is.").font(.system(size: 13)).foregroundStyle(.tertiary)
                     }
                 }
-                .padding(.vertical, 28)
+                .padding(.vertical, PageTitle.top)
                 .centredColumn(760)
             } else if missing {
                 EmptyState(title: "Nothing saved as \(id)", detail: "It may have been deleted.").frame(maxWidth: .infinity).padding(
@@ -251,59 +254,75 @@ private struct LaterDetail: View {
                 .tip("Back to the sidebar, on hold, and out of Later")
             }
         } else {
-            let tasks = workspace.board.filter { $0.workspace == workspace.current }
-            HStack(spacing: 8) {
-                DialogButton(title: "Start a task from this", kind: .primary, size: .compact) {
-                    workspace.pendingDrafts["new"] = laterPickUp(item)
-                    navigation.place = .home
+            // One row while it fits; narrower (a suggestion's Keep at 980 pt), the versions and Delete on a line of
+            // their own, so the row never pushes the window wider.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) {
+                    leadingActions(item, copyAll: copyAll)
+                    Spacer()
+                    trailingActions(item)
                 }
-                menuButton("later-send", "Send to a task", icon: "arrow-up-right") {
-                    [
-                        tasks.map { row in
-                            MenuItem(row.task) {
-                                Task {
-                                    await workspace.send(row.session, text: laterPickUp(item)); navigation.place = .task(row.session)
-                                }
-                            }
-                        }
-                    ]
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 8) { leadingActions(item, copyAll: copyAll) }
+                    HStack(spacing: 8) { trailingActions(item) }
                 }
-                .disabled(tasks.isEmpty).tip(tasks.isEmpty ? "No task to send it to" : "")
-                GhostButton(title: "Copy", icon: "copy", action: copyAll)
-                if item.suggested == true {
-                    GhostButton(title: "Keep", icon: "bookmark") {
+            }
+        }
+    }
+
+    @ViewBuilder private func leadingActions(_ item: ZerodLink.LaterItem, copyAll: @escaping () -> Void) -> some View {
+        let tasks = workspace.board.filter { $0.workspace == workspace.current }
+        DialogButton(title: "Start a task from this", kind: .primary, size: .compact) {
+            workspace.pendingDrafts["new"] = laterPickUp(item)
+            navigation.place = .home
+        }
+        menuButton("later-send", "Send to a task", icon: "arrow-up-right") {
+            [
+                tasks.map { row in
+                    MenuItem(row.task) {
                         Task {
-                            await workspace.editLater(item.id, ["keep": true]); await load()
+                            await workspace.send(row.session, text: laterPickUp(item)); navigation.place = .task(row.session)
                         }
                     }
-                    .tip("Keep it in Later; otherwise it goes a week after it was saved")
                 }
-                GhostButton(title: item.done ? "Not done" : "Done", icon: item.done ? "undo" : "check") {
-                    Task {
-                        await workspace.editLater(item.id, ["done": !item.done]); await load()
+            ]
+        }
+        .disabled(tasks.isEmpty).tip(tasks.isEmpty ? "No task to send it to" : "")
+        GhostButton(title: "Copy", icon: "copy", action: copyAll)
+        if item.suggested == true {
+            GhostButton(title: "Keep", icon: "bookmark") {
+                Task {
+                    await workspace.editLater(item.id, ["keep": true]); await load()
+                }
+            }
+            .tip("Keep it in Later; otherwise it goes a week after it was saved")
+        }
+        GhostButton(title: item.done ? "Not done" : "Done", icon: item.done ? "undo" : "check") {
+            Task {
+                await workspace.editLater(item.id, ["done": !item.done]); await load()
+            }
+        }
+    }
+
+    @ViewBuilder private func trailingActions(_ item: ZerodLink.LaterItem) -> some View {
+        if item.versions.count > 1 {
+            SettingChoice(
+                id: "later-version",
+                choices: [
+                    item.versions.reversed().map { v in
+                        (
+                            title: "Version \(v.version) · " + When.stamp(Date(timeIntervalSince1970: TimeInterval(v.at))),
+                            value: v.version
+                        )
                     }
-                }
-                Spacer()
-                if item.versions.count > 1 {
-                    SettingChoice(
-                        id: "later-version",
-                        choices: [
-                            item.versions.reversed().map { v in
-                                (
-                                    title: "Version \(v.version) · " + When.stamp(Date(timeIntervalSince1970: TimeInterval(v.at))),
-                                    value: v.version
-                                )
-                            }
-                        ],
-                        selection: Binding(
-                            get: { version ?? item.version }, set: { version = $0 == item.versions.last?.version ? nil : $0 })
-                    )
-                }
-                GhostButton(title: item.suggested == true ? "Dismiss" : "Delete", icon: item.suggested == true ? "xmark" : "trash") {
-                    Task {
-                        await workspace.deleteLater(item.id); navigation.place = .later
-                    }
-                }
+                ],
+                selection: Binding(
+                    get: { version ?? item.version }, set: { version = $0 == item.versions.last?.version ? nil : $0 })
+            )
+        }
+        GhostButton(title: item.suggested == true ? "Dismiss" : "Delete", icon: item.suggested == true ? "xmark" : "trash") {
+            Task {
+                await workspace.deleteLater(item.id); navigation.place = .later
             }
         }
     }

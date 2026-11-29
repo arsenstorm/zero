@@ -13,6 +13,7 @@ struct QuestionCard: View {
     let inbox: InboxController
     let send: ([String: [String]]) -> Void
     @FocusState private var focus: String?
+    @Environment(\.askPager) private var pager
 
     private var asks: [Ask] {
         let order = question.fields.map { question.id + "#" + $0.id }
@@ -27,12 +28,14 @@ struct QuestionCard: View {
     var body: some View {
         let asks = asks
         // The panel: its strip over the cards, on one surface, as the other cards are.
-        ArticlePanel {
+        // Its strip for the provider's own header ("Auth method"), or the pager; never just the word "Question".
+        let header = question.fields.count == 1 ? question.fields.first?.header : nil
+        ArticlePanel(showsStrip: header?.isEmpty == false || (pager?.count ?? 0) > 1) {
             HStack(spacing: 6) {
-                NucleoIcon("circle-question", fill: "glyph", size: 13)
-                Text(question.fields.count == 1 ? (question.fields.first?.header ?? "Question") : "Questions").font(
-                    .system(size: 12, weight: .medium)
-                ).tracking(-0.2)
+                if let header, !header.isEmpty {
+                    NucleoIcon("circle-question", fill: "glyph", size: 13)
+                    Text(header).font(.system(size: 12, weight: .medium)).tracking(-0.2)
+                }
             }
             .foregroundStyle(.secondary)
             .padding(.horizontal, 14).frame(height: QueueStrip.heading)
@@ -97,18 +100,13 @@ struct AgentAskCard: View {
             .environment(\.doneCard, ask.doneCheck == true)
     }
 
+    @Environment(\.askPager) private var pager
+
+    /// No kind over it (its headline says what it's asking, as the inbox's row does): a strip only for the pager, with
+    /// several asks.
     private var cardBody: some View {
-        ArticlePanel {
-            HStack(spacing: 6) {
-                NucleoIcon(ask.kind == .run ? "terminal" : "circle-question", fill: ask.kind == .run ? "outline" : "glyph", size: 13)
-                Text(ask.kind == .run ? "Run on your Mac" : ask.kind == .approve ? "Approval" : "Question").font(
-                    .system(size: 12, weight: .medium)
-                ).tracking(-0.2)
-            }
-            // Whether the task is done: a question still, in the Done state's colour, so it reads as the one it is.
-            .foregroundStyle(ask.doneCheck == true ? AnyShapeStyle(Theme.doneInk) : AnyShapeStyle(.secondary))
-            .padding(.horizontal, 14).frame(height: QueueStrip.heading)
-            .modifier(PagedStrip())
+        ArticlePanel(showsStrip: (pager?.count ?? 0) > 1) {
+            Spacer(minLength: 0).frame(height: QueueStrip.heading).modifier(PagedStrip())
         } content: {
             CardView(ask: ask, controller: inbox, focus: $focus, flat: true, showsByline: false)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -250,15 +248,12 @@ struct ApprovalCard: View {
         return approval.title.hasSuffix("?") ? approval.title : approval.title + "?"
     }
 
+    @Environment(\.askPager) private var pager
+
+    /// As the agent's asks: "Allow this command?" says it's an approval; a strip only for the pager.
     var body: some View {
-        ArticlePanel {
-            HStack(spacing: 6) {
-                NucleoIcon("shield", size: 13)
-                Text("Approval").font(.system(size: 12, weight: .medium)).tracking(-0.2)
-            }
-            .foregroundStyle(.secondary)
-            .padding(.horizontal, 14).frame(height: QueueStrip.heading)
-            .modifier(PagedStrip())
+        ArticlePanel(showsStrip: (pager?.count ?? 0) > 1) {
+            Spacer(minLength: 0).frame(height: QueueStrip.heading).modifier(PagedStrip())
         } content: {
             VStack(alignment: .leading, spacing: 10) {
                 VStack(alignment: .leading, spacing: 4) {
@@ -496,6 +491,8 @@ private struct HeldHeight: ViewModifier, Animatable {
 /// A panel: its strip on top (a table's headings, an ask's kind) over a hairline, then its body, on one surface, so
 /// nothing in it is a card in a card (the rows inside, an ask's options, are its only fills).
 struct ArticlePanel<Strip: View, Content: View>: View {
+    /// Off, no strip and no line under it: a card whose headline says what it is, with no pager to show.
+    var showsStrip = true
     @ViewBuilder let strip: () -> Strip
     @ViewBuilder let content: () -> Content
 
@@ -505,8 +502,10 @@ struct ArticlePanel<Strip: View, Content: View>: View {
             ? AnyShape(UnevenRoundedRectangle(topLeadingRadius: 18, topTrailingRadius: 18, style: .continuous))
             : AnyShape(RoundedRectangle(cornerRadius: 12))
         VStack(alignment: .leading, spacing: 0) {
-            strip()
-            Hairline()
+            if showsStrip {
+                strip()
+                Hairline()
+            }
             Group {
                 // Docked above the composer: sized by DockFit, its body filling it, and scrolling only once it's at
                 // its most (a scroll view measured unbounded is its content's height). Nothing folds. Not
@@ -538,6 +537,8 @@ struct ArticlePanel<Strip: View, Content: View>: View {
         ScrollView { content().frame(maxWidth: .infinity, alignment: .leading) }
             .scrollBounceBehavior(.basedOnSize)
             .thinScrollbar()
+            // More below (an option cut at the composer) or above, faded, as the rail's list is.
+            .scrollFades()
             .frame(maxHeight: .infinity, alignment: .top)
     }
 }

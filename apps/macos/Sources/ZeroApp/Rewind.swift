@@ -218,7 +218,7 @@ struct RewindCard: View {
             HStack(spacing: 6) {
                 Text(change.path).font(.system(size: 12, design: .monospaced)).lineLimit(1).truncationMode(.middle)
                 Spacer(minLength: 8)
-                if change.insertions > 0 { Text("+\(change.insertions)").foregroundStyle(Theme.done) }
+                if change.insertions > 0 { Text("+\(change.insertions)").foregroundStyle(Theme.success) }
                 if change.deletions > 0 { Text("−\(change.deletions)").foregroundStyle(Theme.removed) }
             }
             .font(.system(size: 12)).monospacedDigit()

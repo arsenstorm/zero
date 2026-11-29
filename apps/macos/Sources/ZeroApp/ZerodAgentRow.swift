@@ -10,9 +10,9 @@ struct ZerodAgentRow: View {
     var body: some View {
         SettingRow(.zerodAtLogin, detail: detail) {
             switch state {
-            case .on: StatePill(text: "On", color: Theme.done)
+            case .on: StatePill(text: "On", color: StateColor(Theme.success))
             case .off: DialogButton(title: "Login Items", size: .compact) { ZerodAgent.openLoginItems() }
-            case .unavailable: StatePill(text: "Not in this build", color: .secondary)
+            case .unavailable: StatePill(text: "Not in this build", color: Theme.quiet)
             }
         }
     }

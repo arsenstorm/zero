@@ -196,7 +196,7 @@ private struct StatusControl: View {
     var body: some View {
         if done {
             NucleoLabel("Allowed", icon: "circle-check", fill: "glyph")
-                .font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.done)
+                .font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.success)
         } else {
             DialogButton(title: label, size: .compact, action: action)
         }
@@ -242,7 +242,7 @@ private struct AgentsStep: View {
                 case (false, _): Text("Not installed").font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary)
                 case (true, true):
                     NucleoLabel("Plugin added", icon: "circle-check", fill: "glyph").font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(Theme.done)
+                        .foregroundStyle(Theme.success)
                 case (true, false): DialogButton(title: "Add plugin", size: .compact) { check.addPlugin() }
                 default: Spinner().frame(width: 12, height: 12)
                 }

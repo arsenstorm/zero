@@ -31,7 +31,21 @@ struct TasksSidebar: View {
     @State private var sortAnchor = CGRect.zero
     @State private var showingArchive = false
 
-    private func sorted(_ rows: [BoardRow]) -> [BoardRow] { BoardRow.sorted(rows, by: sort, order: order) }
+    /// The rows in the sidebar's order, the task open held where it was when it was opened (`held`).
+    private func sorted(_ rows: [BoardRow]) -> [BoardRow] {
+        BoardRow.kept(BoardRow.sorted(rows, by: sort, order: order), open: held?.session, at: held?.index)
+    }
+
+    /// This workspace's leads as the sidebar lists them.
+    private var shownLeads: [BoardRow] { sorted(workspace.board.filter { $0.workspace == workspace.current }) }
+
+    /// The task open and the place its row had as it was opened: reading it (Replied to Read) re-sorts it, and the row
+    /// clicked moved away under the pointer, often out of view. Let go when another task opens.
+    private struct Held { let session: String; let index: Int }
+    @State private var held: Held?
+    /// Until when a change to the rows shown (a lead unfolding, a re-sort) brings the open row into view again: just
+    /// after it was opened, never while the user scrolls the list later.
+    @State private var revealUntil = Date.distantPast
 
     /// The lead being dragged, as the control bar's dots are: how far the pointer has moved it.
     @State private var drag: (lead: String, y: CGFloat)?
@@ -124,7 +138,13 @@ struct TasksSidebar: View {
                 }
                 // The task open, however it was opened (a link, a card, a report): its row scrolled into view. Again
                 // once the window has gone to its workspace (just after, WorkspaceView), whose list holds the row.
-                .onChange(of: [place.key, navigation.worker ?? "", workspace.current], initial: true) { reveal(in: proxy) }
+                .onChange(of: [place.key, navigation.worker ?? "", workspace.current], initial: true) {
+                    hold()
+                    revealUntil = Date().addingTimeInterval(1.5)
+                    reveal(in: proxy)
+                }
+                // Its row where it's drawn: after its lead unfolds, or the list settles.
+                .onChange(of: shownLeads.map(\.session) + [opened]) { if Date() < revealUntil { reveal(in: proxy) } }
             }
             .thinScrollbar(outset: 10, remember: "sidebar.tasks") // in the sidebar's padding: at its edge, clear of the rows
             .scrollIndicators(.never)
@@ -249,6 +269,8 @@ struct TasksSidebar: View {
                     navigation.worker = nil
                 }, toggle: { toggle(row.session) }, reorder: reorder(row.session, in: rows)
             )
+            // Its own id, for the reveal: a row inside its lead's group isn't found by the group's.
+            .id(row.session)
             .zeroContextMenu("task-\(row.session)") { TaskMenu.items(row.session, in: workspace, navigation: navigation) }
             .onGeometryChange(for: CGFloat.self) {
                 $0.frame(in: .named("tasks")).minY
@@ -291,6 +313,7 @@ struct TasksSidebar: View {
                 navigation.worker = worker.id
             }
         )
+        .id(worker.id)
         .zeroContextMenu("worker-\(worker.id)") { TaskMenu.items(worker.id, in: workspace, navigation: navigation) }
         .onGeometryChange(for: CGFloat.self) {
             $0.frame(in: .named("tasks")).minY
@@ -302,7 +325,7 @@ struct TasksSidebar: View {
 
     /// ⌘1 to ⌘9: the first nine tasks as the sidebar shows them (this workspace's, leads only), as a browser's tabs.
     private var taskShortcuts: some View {
-        let rows = sorted(workspace.board.filter { $0.workspace == workspace.current }).prefix(9)
+        let rows = shownLeads.prefix(9)
         return ForEach(Array(rows.enumerated()), id: \.element.session) { index, row in
             Button("") {
                 place = .task(row.session); navigation.worker = nil
@@ -316,7 +339,21 @@ struct TasksSidebar: View {
     private func reveal(in proxy: ScrollViewProxy) {
         guard case let .task(lead) = place else { return }
         let row = navigation.worker ?? lead
+        // No anchor: only as far as brings it into view, nothing when it's there. Again once a lead's workers have
+        // unfolded (their rows' place known only then).
         DispatchQueue.main.async { withAnimation(Motion.animation(.easeOut(duration: 0.2))) { proxy.scrollTo(row) } }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+            withAnimation(Motion.animation(.easeOut(duration: 0.2))) { proxy.scrollTo(row) }
+        }
+    }
+
+    /// A task opened: its row held at the place it has now, as the user saw it; the one held before takes its own.
+    private func hold() {
+        guard case let .task(lead) = place else { held = nil; return }
+        guard held?.session != lead else { return }
+        // As `leads` lists them, those just starting included.
+        let rows = sorted(workspace.board.filter { $0.workspace == workspace.current } + starting(workspace.conversations))
+        held = rows.firstIndex { $0.session == lead }.map { Held(session: lead, index: $0) }
     }
 
     private func toggle(_ lead: String) {
@@ -533,7 +570,7 @@ struct PairSheet: View {
         let states: [(BoardRow.State, String)] = [(.done, "done"), (.waiting, "waiting"), (.blocked, "blocked")]
         let choices = states.map { state, word in
             let look = TaskStateIcon.look(state)
-            return MenuItem(look.name, glyph: look.symbol, tint: look.color, selected: now == state) {
+            return MenuItem(look.name, glyph: look.symbol, tint: look.color.mark, selected: now == state) {
                 Task { await workspace.setStatus(id, word) }
             }
         }

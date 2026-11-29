@@ -82,7 +82,7 @@ struct DiffText: View {
             .padding(.vertical, 3).frame(maxWidth: .infinity, alignment: .leading)
             .background(Theme.tint)
         } else {
-            let tint: Color? = line.kind == .added ? Theme.done : line.kind == .removed ? Theme.removed : nil
+            let tint: Color? = line.kind == .added ? Theme.success : line.kind == .removed ? Theme.removed : nil
             HStack(spacing: 0) {
                 Text(line.old.map(String.init) ?? "").frame(width: gutter, alignment: .trailing)
                 Text(line.new.map(String.init) ?? "").frame(width: gutter, alignment: .trailing)

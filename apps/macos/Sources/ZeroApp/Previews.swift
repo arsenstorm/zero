@@ -48,7 +48,7 @@ enum Preview {
                 options: ["Yes", "Yes, and don't ask again", "No, and tell Codex what to do differently…"],
                 command: "npm install stripe", agent: codex),
             Ask(
-                kind: .run, title: "Production read: Source.count", options: ["Run", "Reject", "Suggest something else…"],
+                kind: .run, title: "Production read: Source.count", options: ["Run", "Reject", "Something else…"],
                 command: "bin/production console <<< 'puts Source.count'", cwd: "/Users/arsen/x", agent: lead),
             made(Ask(kind: .choice, title: "Deploy", body: "Deploy to staging now?", options: ["Yes", "Not yet…"], agent: lead), chose: 0),
             made(
@@ -95,14 +95,14 @@ enum Preview {
         // A run before and after completion, to compare the terminal's height with the options' space.
         var finished = made(
             Ask(
-                kind: .run, title: "Production read", options: ["Run", "Reject", "Suggest something else…"],
+                kind: .run, title: "Production read", options: ["Run", "Reject", "Something else…"],
                 command: "echo one; echo two", cwd: "/tmp", agent: lead), chose: 0)
         finished.output = "one\ntwo\n"
         finished.exitCode = 0
         let runs = Store(asks: [
             finished,
             Ask(
-                kind: .run, title: "Production read", options: ["Run", "Reject", "Suggest something else…"],
+                kind: .run, title: "Production read", options: ["Run", "Reject", "Something else…"],
                 command: "echo one; echo two", cwd: "/tmp", agent: lead),
         ])
         write(CardStack(controller: InboxController(store: runs)).padding(12).background(Color(white: 0.5)), "runs.png")

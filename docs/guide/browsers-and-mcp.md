@@ -13,11 +13,11 @@ MCP servers give agents more tools. Add a server once in Zero, and every task ge
 Agents use Chrome through Zero for Chrome, an extension that you add to Chrome once.
 
 1. Open **Settings › Browsers**. To open Settings, press <kbd>⌘</kbd> <kbd>,</kbd> or click the gear at the foot of the window's left rail.
-2. Under **Chrome**, click **Set up** on the **Zero for Chrome** row. Finder shows the extension's folder, and Chrome opens its Extensions page.
+2. Under **Chrome**, click **Set up** on the **Chrome** row. Finder shows the extension's folder, and Chrome opens its Extensions page.
 3. On Chrome's Extensions page, turn on **Developer mode**.
 4. Click **Load unpacked** and pick the folder that Finder shows. Its path is also under the row in Settings.
 
-Zero for Chrome connects by itself. The row then reads **Connected · each task works in tabs of its own**, and the button reads **Set up again**. Before that, the row reads **Not connected · set it up so agents can use Chrome**.
+Zero for Chrome connects by itself. The row then reads **Connected · each task works in tabs of its own**, and the button reads **Set up again**. Before that, the row reads **Not connected.**
 
 You set it up once. When a new version of Zero brings a newer extension, the extension reloads itself.
 
@@ -74,7 +74,7 @@ In **Settings › Browsers › Agents' browsers**, the **Firefox Developer Editi
 
 An agent that checks a change to a web page can run one step in Chrome, Firefox and Safari at the same time. It then sees the page in each browser, side by side. Chrome and Firefox are yours, and you're signed in. Safari is an automation window that's signed out of everything and keeps nothing.
 
-To make sure that Safari's automation windows work, open **Settings › Browsers › Agents' browsers**. Then click **Try it** on the **Let agents use Safari** row. If Safari refuses remote control, turn on **Allow remote automation** in Safari's own settings, under **Developer**.
+To make sure that Safari's automation windows work, open **Settings › Browsers › Agents' browsers**. Then click **Open** on the **Safari** row. If Safari refuses remote control, turn on **Allow remote automation** in Safari's own settings, under **Developer**.
 
 ## Add an MCP server
 
@@ -121,7 +121,7 @@ OpenCode signs in to a server only in a terminal, with `opencode mcp auth <serve
 
 ## Choose which workspaces get a server
 
-In the server's form, turn off **Every workspace**. Then tick the workspaces whose tasks get the server. The server's row in **Settings › MCP servers** shows **Every workspace**, or the names of its workspaces.
+In the server's form, turn off **Every workspace**. Then tick the workspaces whose tasks get the server. The server's row in **Settings › MCP servers** then shows its workspace's name, or how many workspaces it has.
 
 Or choose from the workspace: open **Settings › Workspaces**, point at a workspace and click the pen, **Edit**. Under **MCP servers**, tick the servers for its tasks. Servers for every workspace aren't listed there: the form says **Some MCP servers are already available in every workspace.** The **New workspace** page, from the **+** on the window's rail, has the same list. When you take a server out of its last workspace, Zero turns the server off rather than give it to every workspace. See [Workspaces and folders](/docs/workspaces-and-folders).
 

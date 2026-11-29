@@ -247,8 +247,8 @@ private struct TableCard: View {
 struct RiskLabel: View {
     let level: String
     var body: some View {
-        let color: Color = level == "low" ? .green : level == "medium" ? .orange : .red
-        StatePill(text: level.capitalized, color: level == "low" ? Theme.done : color) { Circle().fill(color).frame(width: 7, height: 7) }
+        let color = level == "low" ? StateColor(Theme.success) : level == "medium" ? Theme.trouble : Theme.blocked
+        StatePill(text: level.capitalized, color: color) { Circle().fill(color.mark).frame(width: 7, height: 7) }
             .fixedSize()
     }
 }
@@ -458,7 +458,7 @@ struct FileChangeCard: View {
                     + Text(folder.isEmpty ? "" : "  " + folder).font(.system(size: 12, design: .monospaced)).foregroundStyle(.tertiary))
                     .lineLimit(1).truncationMode(.tail)
                 let added = lines.count { $0.kind == .added }, removed = lines.count { $0.kind == .removed }
-                if added > 0 { Text("+\(added)").foregroundStyle(Theme.done).monospacedDigit().fixedSize() }
+                if added > 0 { Text("+\(added)").foregroundStyle(Theme.success).monospacedDigit().fixedSize() }
                 if removed > 0 { Text("−\(removed)").foregroundStyle(Theme.removed).monospacedDigit().fixedSize() }
             }
             if open && !lines.isEmpty {

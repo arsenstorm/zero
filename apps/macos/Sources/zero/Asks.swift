@@ -125,7 +125,7 @@ func reason(_ ask: Ask) -> String? {
     shortHeadline(what)
     shortDetail(flag("body"), flag: "body")
     var approval = Ask(
-        kind: .approve, title: what, body: flag("body") ?? "", options: ["Yes", "No", "Suggest something else…"],
+        kind: .approve, title: what, body: flag("body") ?? "", options: ["Yes", "Reject", "Something else…"],
         command: flag("code"), agent: agentIdentity(), ttl: ttl)
     approval.about = about()
     approval.images = pictures()
@@ -157,7 +157,7 @@ func about() -> Ask.About? { flag("about").map { Ask.About(anchor: $0) } }
     let folder = flag("cwd") ?? FileManager.default.currentDirectoryPath
     var run = Ask(
         kind: .run, title: flag("title") ?? flag("ticket") ?? "Run a command", body: flag("why") ?? flag("body") ?? "",
-        options: ["Run", "Reject", "Suggest something else…"], command: shell, cwd: folder, agent: agentIdentity(), ttl: ttl)
+        options: ["Run", "Reject", "Something else…"], command: shell, cwd: folder, agent: agentIdentity(), ttl: ttl)
     run.script = Ask.script(of: shell, cwd: folder)
     run.about = about()
     if let prefix = flag("allow") {

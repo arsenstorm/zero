@@ -5,7 +5,7 @@ export const heroAsk = {
   byline: "Fix the flaky login test",
   supporting:
     "With the cookie write before the redirect, the test passes 50 runs out of 50.",
-  options: ["Yes", "No", "Suggest something else…"],
+  options: ["Yes", "Reject", "Something else…"],
 };
 
 /** The inbox section's asks: two from each agent, each its own (nothing else on the page shows them). */
@@ -16,34 +16,34 @@ export const inboxAsks = [
     headline: "Limit each account, not each key?",
     supporting:
       "One account can hold many keys, so a limit per key lets it go past the limit.",
-    options: ["Yes", "No", "Suggest something else…"],
+    options: ["Yes", "Reject", "Something else…"],
   },
   {
     agent: "Codex",
     task: "Move the date pickers to version 9",
     headline: "Update the date picker now?",
     command: "pnpm up react-day-picker@9",
-    options: ["Update", "Not now", "Suggest something else…"],
+    options: ["Update", "Not now", "Something else…"],
   },
   {
     agent: "OpenCode",
     task: "Write the 2.4 changelog",
     headline: "Mention the removed export flag?",
     supporting: "Nobody used it in the last 90 days.",
-    options: ["Yes", "No", "Suggest something else…"],
+    options: ["Yes", "Reject", "Something else…"],
   },
   {
     agent: "Claude Code",
     task: "Split the settings screen",
     headline: "Keep the old screen behind a flag?",
     supporting: "Then you can switch back if people miss it.",
-    options: ["Yes", "No", "Suggest something else…"],
+    options: ["Yes", "Reject", "Something else…"],
   },
   {
     agent: "Codex",
     task: "Clean up the test fixtures",
     headline: "Delete the 14 unused fixtures?",
-    options: ["Delete", "Keep", "Suggest something else…"],
+    options: ["Delete", "Keep", "Something else…"],
   },
   {
     agent: "OpenCode",
@@ -51,6 +51,6 @@ export const inboxAsks = [
     headline: "Rebuild the index tonight?",
     supporting:
       "It takes about 20 minutes, and search is slower while it runs.",
-    options: ["Yes", "No", "Suggest something else…"],
+    options: ["Yes", "Reject", "Something else…"],
   },
 ];

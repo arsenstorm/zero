@@ -504,8 +504,9 @@ struct GivenMessage: View {
                 if let named, let link {
                     Button(named.name) { link.open(named.id) }.buttonStyle(.plain).fontWeight(.medium).lineLimit(1)
                         .truncationMode(.tail)
-                        .frame(maxWidth: 360, alignment: .leading).fixedSize(horizontal: false, vertical: true)
-                        .layoutPriority(1)
+                        // As wide as the name, at most 360 (beyond, it truncates): at the frame's whole width a short
+                        // name left a hole before its words.
+                        .frame(maxWidth: 360, alignment: .leading).fixedSize()
                         .tip("Open \(named.name)")
                 }
                 if moved != nil {
@@ -665,6 +666,10 @@ struct MessageBlock<Content: View>: View {
         ])
     }
 
+    /// Its row (time, copy, more) at the trailing edge: under yours, and under an answer that runs right to left, whose
+    /// words start there.
+    private var atEnd: Bool { mine || Bidi.rightToLeft(text) }
+
     /// Rewind (yours), copy, and more in a menu: shown on hover.
     private var actions: some View {
         HStack(spacing: 0) {
@@ -691,18 +696,18 @@ struct MessageBlock<Content: View>: View {
     }
 
     var body: some View {
-        VStack(alignment: mine ? .trailing : .leading, spacing: 0) {
+        VStack(alignment: atEnd ? .trailing : .leading, spacing: 0) {
             content()
             // When it was sent, in line with the words' edge; copy and more after it (before it, under yours, so the
             // time is by the words' edge either way), a tile each with nothing between, so the icons sit evenly apart
             // and the time as far from them. They're always there and show on hover (and while their menu is open),
             // the last message's time always: nothing moves as the pointer passes.
             HStack(spacing: 0) {
-                if mine { actions }
+                if atEnd { actions }
                 let timeShown = stamped && (last || hovered || WorkspaceSelector.shared.open == menuID)
                 if let date {
                     Text(When.stamp(date)).font(.system(size: 11.5)).foregroundStyle(.tertiary)
-                        .padding(mine ? .leading : .trailing, Self.inset)
+                        .padding(atEnd ? .leading : .trailing, Self.inset)
                         .opacity(timeShown ? 1 : 0)
                 }
                 if let delivery {
@@ -712,12 +717,12 @@ struct MessageBlock<Content: View>: View {
                     }
                     .font(.system(size: 11.5)).foregroundStyle(.tertiary).lineLimit(1)
                 }
-                if !mine { actions }
+                if !atEnd { actions }
             }
             .frame(height: Self.row)
             .padding(.top, Self.margin)
         }
-        .frame(maxWidth: .infinity, alignment: mine ? .trailing : .leading)
+        .frame(maxWidth: .infinity, alignment: atEnd ? .trailing : .leading)
         .contentShape(Rectangle())
         // The pointer moving onto it, not the page moving under a still pointer (following the end, a turn ending).
         .onContinuousHover { phase in
@@ -771,7 +776,7 @@ struct MessageRail: View, Equatable {
     private static let rest: CGFloat = 10
 
     var body: some View {
-        let visible = Set(tracker.seen.values)
+        let visible = tracker.onScreen
         GeometryReader { space in
             // Ten points apart, down to seven when there are many; past that, each tick stands for a run of messages
             // rather than the ticks packing into a block. Moving within a tick's zone scrubs through its run.
@@ -871,6 +876,22 @@ struct MessageRail: View, Equatable {
     var geometry: ScrollGeometry?
     /// The blocks on screen, by the message of yours each answers to.
     var seen: [String: String] = [:]
+    /// Where each message of yours starts in the conversation's column (`column`'s space): which turns are on screen,
+    /// read against the visible rect, for the rail. Scroll visibility alone reported none on a page opened at its end.
+    var starts: [String: CGFloat] = [:]
+    static let column = "conversationColumn"
+
+    /// The turns on screen, by the message of yours each starts at: from `seen`, and from where they lie.
+    var onScreen: Set<String> {
+        var out = Set(seen.values)
+        guard let visible = geometry?.visibleRect, !starts.isEmpty else { return out }
+        let ordered = starts.sorted { $0.value < $1.value }
+        for (index, start) in ordered.enumerated() {
+            let end = index + 1 < ordered.count ? ordered[index + 1].value : .infinity
+            if start.value < visible.maxY, end > visible.minY { out.insert(start.key) }
+        }
+        return out
+    }
     /// The conversation's own height (without the room an answered card keeps): read when a card leaves, never by a
     /// view's body, so its every change redraws nothing.
     var columnHeight: CGFloat = 0

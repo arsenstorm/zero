@@ -83,8 +83,9 @@ enum Theme {
     static let fieldEdge = dynamic(dark: NSColor(white: 1, alpha: 0.08), light: NSColor(white: 0, alpha: 0.07))
     static let fieldTab = dynamic(dark: NSColor(white: 0.13, alpha: 1), light: NSColor(white: 0.955, alpha: 1))
     static let sendIdle = dynamic(dark: NSColor(white: 0.36, alpha: 1), light: NSColor(white: 0.56, alpha: 1))
-    /// "Done" in a pill: the system green reads pale as small text on its own light fill; this one has weight.
-    static let done = dynamic(
+    /// Success in words (an answer landed, a check passed, "On GitHub"): the system green reads pale as small text on
+    /// its own light fill; this one has weight. Not the Done state, which is purple (`Theme.done`).
+    static let success = dynamic(
         dark: NSColor(red: 0.40, green: 0.82, blue: 0.50, alpha: 1), light: NSColor(red: 0.09, green: 0.50, blue: 0.22, alpha: 1))
     /// An answer's row: a tint over whatever it sits on (a card, a question's panel), so it reads as a button on both.
     static let choice = dynamic(dark: NSColor(white: 1, alpha: 0.07), light: NSColor(white: 0, alpha: 0.05))
@@ -165,10 +166,9 @@ enum Theme {
     static let selectedStroke = dynamic(dark: NSColor(white: 0.45, alpha: 1), light: NSColor(white: 0.70, alpha: 1))
     /// Key cap fills for a chosen option: deeper in dark mode so the white digit keeps its contrast.
     static let greenCap = dynamic(dark: NSColor(red: 0.16, green: 0.55, blue: 0.27, alpha: 1), light: NSColor.systemGreen)
-    static let orangeCap = dynamic(dark: NSColor(red: 0.78, green: 0.45, blue: 0.08, alpha: 1), light: NSColor.systemOrange)
     static let redCap = dynamic(dark: NSColor(red: 0.75, green: 0.22, blue: 0.20, alpha: 1), light: NSColor.systemRed)
-    /// Pastel surfaces for a chosen option: delivered (mint), still sendable or on its way (apricot), and
-    /// not delivered (rose).
+    /// Pastel surfaces for a chosen option, delivered (mint) and not delivered (rose); the apricot is a banner's
+    /// (`Banner`). An answer on its way is grey, as anything under way is.
     static let greenRow = dynamic(
         dark: NSColor(red: 0.13, green: 0.25, blue: 0.16, alpha: 1), light: NSColor(red: 0.87, green: 0.96, blue: 0.89, alpha: 1))
     static let orangeRow = dynamic(
@@ -191,26 +191,100 @@ enum Theme {
         dark: NSColor(red: 0.32, green: 0.14, blue: 0.14, alpha: 1), light: NSColor(red: 0.99, green: 0.89, blue: 0.89, alpha: 1))
 }
 
+/// A state's two colours: its icon or dot (`mark`), and its word on a pill (`text`), the pill's wash `mark` at 12 %.
+struct StateColor: Equatable {
+    let mark: Color
+    let text: Color
+}
+
+extension StateColor {
+    /// One ink for both, where the ink already reads as words on its wash (`Theme.success`).
+    init(_ ink: Color) { self.init(mark: ink, text: ink) }
+}
+
+/// The state palette: one colour per state wherever a state is drawn (the sidebar, the Board, the bar, the rail, the
+/// details pane, the inbox). Each `text` is 4.7:1 or more on its pill's wash over white, the sidebar and a hovered row
+/// in light, the card and a hovered row in dark. Blue is Needs you alone; Replied is the text's own colour, greyed
+/// once read (as a mail app shows unread); the states that ask nothing of the user are grey, told apart by their glyphs.
+extension Theme {
+    static let needsYou = StateColor(mark: .blue, text: dynamic(dark: rgb(0.28, 0.64, 1.00), light: rgb(0.01, 0.38, 0.73)))
+    static let trouble = StateColor(mark: .orange, text: dynamic(dark: .systemOrange, light: rgb(0.61, 0.31, 0.00)))
+    static let blocked = StateColor(mark: .red, text: dynamic(dark: rgb(1.00, 0.44, 0.41), light: rgb(0.76, 0.00, 0.11)))
+    static let handed = StateColor(mark: .teal, text: dynamic(dark: .systemTeal, light: rgb(0.02, 0.44, 0.47)))
+    /// Done: purple, as GitHub shows a merged pull request (`doneInk`, the done question's hue too).
+    static let done = StateColor(mark: doneInk, text: dynamic(dark: rgb(0.92, 0.37, 1.00), light: rgb(0.65, 0.01, 0.73)))
+    static let replied = StateColor(mark: .primary, text: .primary)
+    /// Every state that asks nothing of the user, and a neutral tag ("Shown", "Suggested").
+    static let quiet = StateColor(mark: .secondary, text: .secondary)
+
+    /// A task's state in the palette. The one table: no view keeps a state colour of its own.
+    static func state(_ state: BoardRow.State) -> StateColor {
+        switch state {
+        case .needsYou: needsYou
+        case .trouble: trouble
+        case .blocked: blocked
+        case .handed: handed
+        case .done: done
+        case .answered: replied
+        case .working, .waiting, .paused, .inTerminal, .read, .idle, .offline: quiet
+        }
+    }
+}
+
 /// The one pill: its word on a wash of its colour, 11.5 medium, an optional mark before it (a task's state icon).
-/// A neutral tag ("Shown", "Every workspace") is `StatePill(text:color: .secondary)`.
+/// A neutral tag ("Shown", "Every workspace") is `StatePill(text:color: Theme.quiet)`.
 struct StatePill<Leading: View>: View {
     let text: String
-    let color: Color
+    let color: StateColor
     @ViewBuilder var leading: () -> Leading
 
     var body: some View {
         // 4 after a mark, and 5 before it: the mark's own frame leaves the rest, measured 6 either side.
         HStack(spacing: 4) {
             leading()
-            Text(text).font(.system(size: 11.5, weight: .medium)).foregroundStyle(color).lineLimit(1)
+            Text(text).font(.system(size: 11.5, weight: .medium)).foregroundStyle(color.text).lineLimit(1)
         }
         .padding(.leading, Leading.self == EmptyView.self ? 8 : 5).padding(.trailing, 8).padding(.vertical, 3)
-        .background(color.opacity(0.12), in: Capsule())
+        .background(color.mark.opacity(0.12), in: Capsule())
     }
 }
 
 extension StatePill where Leading == EmptyView {
-    init(text: String, color: Color) { self.init(text: text, color: color) { EmptyView() } }
+    init(text: String, color: StateColor) { self.init(text: text, color: color) { EmptyView() } }
+}
+
+/// Something to know about the page, on an apricot strip: a warning icon, zerod's or Zero's words, and what can be done
+/// about it (compact `DialogButton`s). A pad's conflict, a loop that didn't save.
+struct Banner<Actions: View>: View {
+    let message: String
+    @ViewBuilder var actions: () -> Actions
+
+    var body: some View {
+        HStack(spacing: 10) {
+            NucleoIcon("triangle-warning", size: 14).foregroundStyle(Theme.amber.ink)
+            Text(message).font(.system(size: 12.5)).fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            actions()
+        }
+        .padding(.horizontal, 14).padding(.vertical, 8)
+        .background(Theme.orangeRow, in: RoundedRectangle(cornerRadius: 8))
+    }
+}
+
+extension Banner where Actions == EmptyView {
+    init(message: String) { self.init(message: message) { EmptyView() } }
+}
+
+/// A dot on the rail, cut out of it as the Dock cuts out its badges: Needs you's blue by default (something waits on
+/// the user), Trouble's orange on Settings when Health has something to look at. Whole points only (an 8 pt dot in a
+/// 2 pt ring, centred on whole points): at 1x a half point blurs it off its place.
+struct RailDot: View {
+    var color = Theme.needsYou.mark
+    var body: some View {
+        Circle().fill(color).frame(width: 8, height: 8)
+            .padding(2).background(Theme.rail, in: Circle())
+            .offset(x: 1, y: -1).allowsHitTesting(false)
+    }
 }
 
 /// When something happened, as `When.stamp` says it ("Edited 23:40" with `words`), drawn again each minute so today's
@@ -230,9 +304,8 @@ func shortAge(_ date: Date, now: Date = Date()) -> String {
     return "\(seconds / 86400)d"
 }
 
-/// What an agent's dot says, in the board's colours: blue it needs you, orange it's in trouble, teal it's over to you,
-/// grey it waits on someone else, purple it's done, blue it is working. Closed means the user shut it: no dot until it
-/// speaks again.
+/// What an agent outside Zero (a terminal's) is doing, from its asks; drawn as the task state it maps to (`state`).
+/// Closed means the user shut it: no dot until it speaks again.
 enum AgentStatus {
     case needsYou, trouble, blocked, handed, waiting, done, working, closed, offline
 
@@ -247,17 +320,17 @@ enum AgentStatus {
         }
     }
 
-    var color: Color {
+    /// Its dot, as a task's state: the bar and Settings draw it with `TaskStateIcon`.
+    var state: BoardRow.State {
         switch self {
-        case .needsYou: return .blue
-        case .trouble: return .orange
-        case .blocked: return .red
-        case .handed: return .teal
-        case .waiting: return .secondary
-        // Done: purple, as GitHub shows a merged pull request.
-        case .done: return .purple
-        case .working: return .blue
-        case .closed, .offline: return .secondary
+        case .needsYou: .needsYou
+        case .trouble: .trouble
+        case .blocked: .blocked
+        case .handed: .handed
+        case .waiting: .waiting
+        case .done: .done
+        case .working: .working
+        case .closed, .offline: .offline
         }
     }
 }
@@ -280,7 +353,8 @@ enum Motion {
 /// conversation with it, for as long as any task worked (a third of a core, and the Mac's battery). An AppKit view in a
 /// row that SwiftUI moves with an animation goes straight to where the row ends up, not with it, for that moment.
 struct Spinner: View {
-    var color: Color = .blue
+    /// Grey, as a working task's: anything under way is, so blue is left to Needs you.
+    var color = Color(nsColor: .secondaryLabelColor)
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var body: some View {
         if reduceMotion { Circle().fill(color) } else { SpinnerLayer(color: NSColor(color)) }
@@ -294,7 +368,7 @@ private struct SpinnerLayer: NSViewRepresentable {
 }
 
 final class SpinnerView: NSView {
-    var color: NSColor = .systemBlue { didSet { recolor() } }
+    var color: NSColor = .secondaryLabelColor { didSet { recolor() } }
     private let arc = CAShapeLayer()
 
     override init(frame: NSRect) {

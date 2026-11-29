@@ -411,8 +411,6 @@ struct Rail: View {
     /// From one workspace's mark to the next.
     private static let step: CGFloat = 32 + 6
     @State private var monitor: Any?
-    /// Whether workspaces lie beyond the rail's scroll above and below: a fade at that end.
-    @State private var railBeyond = [false, false]
 
     private var place: Navigation.Place { navigation.place }
 
@@ -453,14 +451,7 @@ struct Rail: View {
             }
             .scrollBounceBehavior(.basedOnSize)
             .thinScrollbar()
-            .onScrollGeometryChange(for: [Bool].self) { geometry in
-                let top = geometry.contentOffset.y + geometry.contentInsets.top
-                return [top > 0.5, top + geometry.containerSize.height < geometry.contentSize.height - 0.5]
-            } action: { _, beyond in
-                railBeyond = beyond
-            }
-            .softEdges(top: railBeyond[0] ? 16 : 0, bottom: railBeyond[1] ? 16 : 0)
-            .animation(.easeOut(duration: 0.15), value: railBeyond)
+            .scrollFades()
             // No taller than its marks (a scroll view takes all the height offered): the + right under the last.
             .frame(maxHeight: CGFloat(workspace.workspaces.count) * Self.step + 2)
             .transformAnchorPreference(key: RailMarks.self, value: .bounds) { $0["scroll"] = $1 }
@@ -478,7 +469,7 @@ struct Rail: View {
                 if trouble { navigation.openSettings(SettingsView.Page.general.rawValue) } else { navigation.place = .settings }
             }
             .overlay(alignment: .topTrailing) {
-                Circle().fill(.orange).frame(width: 6, height: 6).padding(6).opacity(trouble ? 1 : 0).allowsHitTesting(false)
+                RailDot(color: Theme.trouble.mark).opacity(trouble ? 1 : 0)
             }
             .keyboardShortcut(",", modifiers: .command)
         }
@@ -683,16 +674,6 @@ private struct AddMark: View {
     }
 }
 
-/// Something waiting on the user, in the rail: a red dot, cut out of the rail as the Dock cuts out its badges.
-/// Whole points only (an 8 pt dot in a 2 pt ring, centred on whole points): at 1x a half point blurs it off its place.
-struct RailDot: View {
-    var body: some View {
-        Circle().fill(Color.red).frame(width: 8, height: 8)
-            .padding(2).background(Theme.rail, in: Circle())
-            .offset(x: 1, y: -1).allowsHitTesting(false)
-    }
-}
-
 /// An error, said quietly: its icon and words on a menu's card, and a close button. It goes by itself after six
 /// seconds (a new error starts the count again).
 private struct ErrorToast: View {
@@ -749,4 +730,25 @@ private struct LoadingMark: View {
             }
         }
     }
+}
+
+/// A scroll view's ends faded while there's more beyond them, 16 pt, and sharp where it ends: the rail's workspaces, a
+/// docked card's long body. Without it, a line cut flat at the edge read as broken, not as more to scroll.
+private struct ScrollFades: ViewModifier {
+    @State private var beyond = [false, false]
+    func body(content: Content) -> some View {
+        content
+            .onScrollGeometryChange(for: [Bool].self) { geometry in
+                let top = geometry.contentOffset.y + geometry.contentInsets.top
+                return [top > 0.5, top + geometry.containerSize.height < geometry.contentSize.height - 0.5]
+            } action: { _, now in
+                beyond = now
+            }
+            .softEdges(top: beyond[0] ? 16 : 0, bottom: beyond[1] ? 16 : 0)
+            .animation(.easeOut(duration: 0.15), value: beyond)
+    }
+}
+
+extension View {
+    func scrollFades() -> some View { modifier(ScrollFades()) }
 }

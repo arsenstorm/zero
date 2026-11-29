@@ -18,16 +18,23 @@ struct LoopsPage: View {
     let workspace: Workspace
     @Bindable var navigation: Navigation
     @State private var naming = false
+    /// The loop the user asked to delete, until they confirm.
+    @State private var deleting: ZerodLink.Loop?
     @State private var search = ""
+    @FocusState private var searchFocus: Bool
 
     private var shown: String? { if case .loop(let name) = navigation.place { name } else { nil } }
 
     var body: some View {
         HStack(spacing: 0) {
-            SidebarColumn(title: "Loops", back: { navigation.place = navigation.homePlace }, compose: ("New loop", { naming = true })) {
-                ListSearch(text: $search).padding(.bottom, 6)
+            SidebarColumn(
+                title: "Loops", back: { navigation.place = navigation.homePlace },
+                actions: [SidebarAction(tip: "New loop", run: { naming = true })]
+            ) {
+                ListSearch(text: $search, focused: $searchFocus, enabled: !workspace.loopsHere.isEmpty).padding(.bottom, 6)
                 ScrollView {
                     VStack(alignment: .leading, spacing: 1) {
+                        if found.isEmpty && !search.trimmingCharacters(in: .whitespaces).isEmpty { NoMatches() }
                         ForEach(found) { loop in
                             Button {
                                 navigation.place = .loop(loop.name)
@@ -38,8 +45,8 @@ struct LoopsPage: View {
                                         Text(loop.description).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1)
                                     }
                                 }
-                                .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 10).frame(
-                                    height: loop.description.isEmpty ? 30 : 42)
+                                // One height, a description or none: it saves as it's typed, and the row jumped.
+                                .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 10).frame(height: 42)
                             }
                             .buttonStyle(Hovering(selected: shown == loop.name))
                             .zeroContextMenu("loop-\(loop.name)") {
@@ -51,11 +58,7 @@ struct LoopsPage: View {
                                         }
                                     ],
                                     [
-                                        MenuItem("Delete", "trash") {
-                                            Task {
-                                                await workspace.deleteLoop(loop.name); if shown == loop.name { navigation.place = .loops }
-                                            }
-                                        }
+                                        MenuItem("Delete…", "trash") { deleting = loop }
                                     ],
                                 ]
                             }
@@ -87,6 +90,15 @@ struct LoopsPage: View {
         .zeroDialog(isPresented: $naming) {
             NewLoopSheet(workspace: workspace) { navigation.place = .loop($0) }
         }
+        // A loop has no trash to come back from, as a pad has: asked first.
+        .zeroDialog(item: $deleting) { loop in
+            DeleteLoopSheet(name: loop.name) {
+                Task {
+                    await workspace.deleteLoop(loop.name)
+                    if shown == loop.name { navigation.place = .loops }
+                }
+            }
+        }
     }
 
     /// The loops the search finds, by name or description.
@@ -94,6 +106,28 @@ struct LoopsPage: View {
         let query = search.trimmingCharacters(in: .whitespaces).lowercased()
         guard !query.isEmpty else { return workspace.loopsHere }
         return workspace.loopsHere.filter { $0.name.contains(query) || $0.description.lowercased().contains(query) }
+    }
+}
+
+/// "Delete @name?", in Zero's dialog.
+private struct DeleteLoopSheet: View {
+    let name: String
+    let confirm: () -> Void
+    @Environment(\.closeDialog) private var dismiss
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            DialogTitle(text: "Delete @\(name)?")
+            Text("It goes at once: a loop has no trash.").font(.system(size: 13)).foregroundStyle(.secondary)
+            HStack {
+                Spacer()
+                DialogButton(title: "Cancel") { dismiss() }
+                DialogButton(title: "Delete", kind: .destructive) {
+                    confirm(); dismiss()
+                }
+            }
+        }
+        .frame(width: 340)
     }
 }
 
@@ -160,16 +194,15 @@ private struct LoopEditor: View {
     @State private var problem: String?
     @State private var save: Task<Void, Never>?
     @State private var missing = false
+    /// The line under the title being typed in: a field then, words on the page otherwise.
+    @State private var describing = false
+    @FocusState private var describeFocus: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if let loop {
                 // As a pad's page: the column inside, the editor's scroll view across the pane.
-                Group {
-                    header(loop)
-                    if let problem { banner(problem) }
-                }
-                .centredColumn(760)
+                header(loop).centredColumn(760)
                 PadDocument(
                     text: $text, scrollToLine: .constant(nil), sectionLink: { _ in nil }, padLink: ("zero://loop/" + name, "@" + name),
                     linkName: "loop", memory: "loop"
@@ -178,8 +211,12 @@ private struct LoopEditor: View {
                 .onChange(of: description) { _, now in if now != saved.description { scheduleSave() } }
                 if !loop.children.isEmpty || !loop.uses.isEmpty { footer(loop).centredColumn(760) }
             } else if missing {
-                EmptyState(title: "No such loop", detail: "It may have been deleted.").frame(maxWidth: .infinity).padding(.top, 40)
+                EmptyState(title: "No such loop", detail: "It may have been deleted.").frame(maxWidth: .infinity, maxHeight: .infinity)
             }
+        }
+        // Over the foot of the pane, as a pad's conflict: it takes no room, so the text doesn't move under the caret.
+        .overlay(alignment: .bottom) {
+            if let problem { FloatingBanner { Banner(message: problem) } }
         }
         .task { await load() }
         .task(id: workspace.loopsVersion) { await refresh() }
@@ -196,37 +233,54 @@ private struct LoopEditor: View {
                 }
                 .tip("Copy @\(loop.name) to name it in a message")
             }
-            TextField("What this loop is for, in a line", text: $description).textFieldStyle(.plain).font(PageTitle.subtitle)
-                .foregroundStyle(.secondary)
+            description(loop)
         }
-        .padding(.top, 28).padding(.bottom, 12)
+        // Straight on to the formatting bar's row, as a pad's header.
+        .padding(.top, PageTitle.top)
     }
 
-    /// The loops it names, and the sessions that ran it, latest first.
+    /// The line under the title, secondary as on every page: words, and a field only while it's typed in (the field
+    /// drew its words in the primary colour on the page, whatever its style said).
+    @ViewBuilder private func description(_ loop: ZerodLink.Loop) -> some View {
+        if describing {
+            TextField("What this loop is for, in a line", text: $description).textFieldStyle(.plain).font(PageTitle.subtitle)
+                .foregroundStyle(.secondary)
+                .focused($describeFocus)
+                .onAppear { describeFocus = true }
+                .onSubmit { describeFocus = false }
+                .onChange(of: describeFocus) { if !describeFocus { describing = false } }
+        } else {
+            Text(description.isEmpty ? "What this loop is for, in a line" : description).font(PageTitle.subtitle).lineLimit(1)
+                .foregroundStyle(description.isEmpty ? .tertiary : .secondary)
+                .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+                .pointerStyle(.horizontalText)
+                .onTapGesture { describing = true }
+        }
+    }
+
+    /// The loops it names, and the sessions that ran it, latest first: each under its label, 6 pt below it.
     private func footer(_ loop: ZerodLink.Loop) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 16) {
             if !loop.children.isEmpty {
-                HStack(spacing: 6) {
+                VStack(alignment: .leading, spacing: 6) {
                     Text("Names").font(.system(size: 12.5)).foregroundStyle(.secondary)
-                    ForEach(loop.children, id: \.self) { child in
-                        Button("@" + child) { navigation.place = .loop(child) }
-                            .buttonStyle(.plain).font(.system(size: 12.5, weight: .medium)).foregroundStyle(Theme.tokenText.asColor)
-                            .padding(.horizontal, 6).padding(.vertical, 2).background(
-                                Theme.tokenFill.asColor, in: RoundedRectangle(cornerRadius: 5))
+                    HStack(spacing: 6) {
+                        ForEach(loop.children, id: \.self) { child in
+                            Button("@" + child) { navigation.place = .loop(child) }
+                                .buttonStyle(.plain).font(.system(size: 12.5, weight: .medium)).foregroundStyle(Theme.tokenText.asColor)
+                                .padding(.horizontal, 6).padding(.vertical, 2).background(
+                                    Theme.tokenFill.asColor, in: RoundedRectangle(cornerRadius: 5))
+                        }
                     }
                 }
             }
             if !loop.uses.isEmpty {
-                Text("Run by").font(.system(size: 12.5)).foregroundStyle(.secondary)
-                ForEach(Array(loop.uses.reversed().prefix(12).enumerated()), id: \.offset) { _, use in
-                    HStack(spacing: 8) {
-                        Button(title(of: use.session)) { navigation.place = .task(use.session) }.buttonStyle(.plain).font(
-                            .system(size: 13, weight: .medium))
-                        Text(use.role).font(.system(size: 12)).foregroundStyle(.secondary)
-                        if let known = state(of: use.session) { StateLabel(state: known) }
-                        Spacer(minLength: 0)
-                        WhenText(date: Date(timeIntervalSince1970: TimeInterval(use.at) / 1000)).font(.system(size: 12))
-                            .foregroundStyle(.tertiary)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Run by").font(.system(size: 12.5)).foregroundStyle(.secondary)
+                    VStack(alignment: .leading, spacing: 8) {
+                        ForEach(Array(loop.uses.reversed().prefix(12).enumerated()), id: \.offset) { _, use in
+                            useRow(use)
+                        }
                     }
                 }
             }
@@ -234,6 +288,24 @@ private struct LoopEditor: View {
         .padding(.vertical, 16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .overlay(alignment: .top) { Rectangle().fill(Theme.stroke).frame(height: 1) }
+    }
+
+    /// A session that ran it: its title on one line (the whole of it on hover), its role, state and when.
+    private func useRow(_ use: ZerodLink.Loop.Use) -> some View {
+        let named = title(of: use.session)
+        return HStack(spacing: 8) {
+            Button {
+                navigation.place = .task(use.session)
+            } label: {
+                Text(BoardView.firstLine(named)).font(.system(size: 13, weight: .medium)).lineLimit(1)
+            }
+            .buttonStyle(.plain).tip(named)
+            Text(use.role).font(.system(size: 12)).foregroundStyle(.secondary).fixedSize()
+            if let known = state(of: use.session) { StateLabel(state: known) }
+            Spacer(minLength: 0)
+            WhenText(date: Date(timeIntervalSince1970: TimeInterval(use.at) / 1000)).font(.system(size: 12))
+                .monospacedDigit().foregroundStyle(.secondary).fixedSize()
+        }
     }
 
     private func title(of session: String) -> String {
@@ -246,17 +318,6 @@ private struct LoopEditor: View {
     private func state(of session: String) -> BoardRow.State? {
         if let row = workspace.board.first(where: { $0.session == session }) { return BoardView.shown(row.state, online: row.online) }
         return workspace.board.lazy.compactMap { $0.member(session) }.first.map { BoardView.shown($0.state, online: $0.online) }
-    }
-
-    private func banner(_ message: String) -> some View {
-        HStack(spacing: 10) {
-            NucleoIcon("triangle-warning", size: 14).foregroundStyle(Theme.amber.ink)
-            Text(message).font(.system(size: 12.5))
-            Spacer()
-        }
-        .padding(.horizontal, 14).padding(.vertical, 8)
-        .background(Theme.orangeRow, in: RoundedRectangle(cornerRadius: 8))
-        .padding(.bottom, 8)
     }
 
     private func load() async {

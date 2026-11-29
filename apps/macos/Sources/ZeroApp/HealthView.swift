@@ -30,10 +30,9 @@ struct AboutSections: View {
                 Rows {
                     SettingRow(
                         .showLog,
-                        detail: String(Setting.showLog.detail.dropLast()) + ": "
-                            + Log.file.path.replacingOccurrences(of: NSHomeDirectory(), with: "~")
+                        detail: Log.file.path.replacingOccurrences(of: NSHomeDirectory(), with: "~")
                     ) {
-                        DialogButton(title: "Show log", size: .compact) { NSWorkspace.shared.open(Log.file) }
+                        DialogButton(title: "Show", size: .compact) { NSWorkspace.shared.open(Log.file) }
                     }
                     SettingRow(.showWelcome) {
                         DialogButton(title: "Open", size: .compact, action: showOnboarding)
@@ -59,7 +58,10 @@ private struct HealthPage: View {
                     SettingRow(title: check.title, detail: check.detail) {
                         HStack(spacing: 10) {
                             if let fix = check.fix { button(fix) }
-                            StatePill(text: Self.label(check.state), color: Self.color(check.state))
+                            // An OK check reads its detail alone: a column of OKs says nothing.
+                            if check.state != .ok {
+                                StatePill(text: Self.label(check.state), color: Self.color(check.state))
+                            }
                         }
                     }
                 }
@@ -101,13 +103,13 @@ private struct HealthPage: View {
         }
     }
 
-    static func color(_ state: HealthCheck.State) -> Color {
+    static func color(_ state: HealthCheck.State) -> StateColor {
         switch state {
-        case .ok: Theme.done
-        case .info: .secondary
-        case .warning: .orange
-        case .failing: .red
-        case .unknown: .secondary
+        case .ok: StateColor(Theme.success)
+        case .info, .unknown: Theme.quiet
+        // Trouble's and Blocked's, as they mean.
+        case .warning: Theme.trouble
+        case .failing: Theme.blocked
         }
     }
 }

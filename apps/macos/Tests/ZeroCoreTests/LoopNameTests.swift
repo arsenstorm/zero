@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import ZeroCore
 
@@ -17,4 +18,12 @@ import Testing
     #expect(!LoopName.valid(""))
     #expect(!LoopName.valid("-a") && !LoopName.valid("a-"))
     #expect(!LoopName.valid("Ticket") && !LoopName.valid("a b") && !LoopName.valid("a_b"))
+}
+
+/// Loops list by their names as a person reads numbers in them: 2 before 10, as the pads list sorts its titles.
+@Test func loopsSortAsWordsWithNumbers() throws {
+    let names = ["loop-10", "loop-2", "batch", "loop-1"]
+    let json = "[" + names.map { #"{"name":"\#($0)","description":"","body":"","children":[],"uses":[]}"# }.joined(separator: ",") + "]"
+    let loops = try JSONDecoder().decode([ZerodLink.Loop].self, from: Data(json.utf8))
+    #expect(LoopName.sorted(loops).map(\.name) == ["batch", "loop-1", "loop-2", "loop-10"])
 }

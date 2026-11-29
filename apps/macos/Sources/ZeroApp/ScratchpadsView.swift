@@ -32,6 +32,7 @@ struct ScratchpadsPage: View {
     let workspace: Workspace
     @Bindable var navigation: Navigation
     @State private var search = ""
+    @FocusState private var searchFocus: Bool
     /// The folders shown open, one per line.
     @AppStorage("padsOpen") private var open = ""
     @State private var naming: Naming?
@@ -56,8 +57,14 @@ struct ScratchpadsPage: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            SidebarColumn(title: "Scratchpads", back: { navigation.place = navigation.homePlace }) {
-                searchBar.padding(.bottom, 6)
+            SidebarColumn(
+                title: "Scratchpads", back: { navigation.place = navigation.homePlace },
+                actions: [
+                    SidebarAction(icon: "folder-plus", tip: "New folder", run: { naming = .folder(in: "") }),
+                    SidebarAction(tip: "New scratchpad", run: { create(in: "") }),
+                ]
+            ) {
+                ListSearch(text: $search, focused: $searchFocus, enabled: !workspace.padsHere.isEmpty).padding(.bottom, 6)
                 ScrollViewReader { reader in
                     ScrollView {
                         VStack(alignment: .leading, spacing: 1) { rows }.padding(.bottom, 8)
@@ -84,7 +91,7 @@ struct ScratchpadsPage: View {
                     if workspace.padsHere.isEmpty {
                         EmptyState(
                             title: "No scratchpads yet",
-                            detail: "Notes you and your agents share. Copy a pad's link, or a section's, to hand it to an agent.",
+                            detail: "Notes you and your agents share: copy a pad's link to hand it to one.",
                             icon: "note-3", action: ("New scratchpad", { create(in: "") }))
                     } else {
                         EmptyState(title: "No scratchpad open", icon: "note-3")
@@ -117,32 +124,14 @@ struct ScratchpadsPage: View {
         }
     }
 
-    /// Search, with New and New folder beside it.
-    private var searchBar: some View {
-        ListSearch(text: $search) {
-            Button {
-                create(in: "")
-            } label: {
-                NucleoIcon("compose", size: 15).frame(width: 30, height: 30)
-            }
-            .buttonStyle(Hovering()).tip("New scratchpad")
-            Button {
-                naming = .folder(in: "")
-            } label: {
-                NucleoIcon("folder-plus", size: 15).frame(width: 30, height: 30)
-            }
-            .buttonStyle(Hovering()).tip("New folder")
-        }
-    }
-
     // The tree: top-level pads, then each folder with its pads and folders when it's open. A search shows matches flat.
 
     @ViewBuilder private var rows: some View {
         let query = search.trimmingCharacters(in: .whitespaces).lowercased()
         if !query.isEmpty {
-            ForEach(workspace.padsHere.filter { $0.title.lowercased().contains(query) || $0.folder.lowercased().contains(query) }) { pad in
-                padRow(pad, depth: 0, showFolder: true)
-            }
+            let found = workspace.padsHere.filter { $0.title.lowercased().contains(query) || $0.folder.lowercased().contains(query) }
+            if found.isEmpty { NoMatches() }
+            ForEach(found) { pad in padRow(pad, depth: 0, showFolder: true) }
         } else {
             tree(in: "", depth: 0)
         }
@@ -200,10 +189,11 @@ struct ScratchpadsPage: View {
             HStack(spacing: 7) {
                 NucleoIcon("file-content", size: 15).foregroundStyle(.secondary)
                 Text(pad.title).font(.system(size: 13)).lineLimit(1)
-                if showFolder && !pad.folder.isEmpty { Text(pad.folder).font(.system(size: 11.5)).foregroundStyle(.tertiary).lineLimit(1) }
+                if showFolder && !pad.folder.isEmpty { Text(pad.folder).font(.system(size: 12)).foregroundStyle(.tertiary).lineLimit(1) }
                 Spacer(minLength: 0)
             }
-            .padding(.leading, 10 + CGFloat(depth) * 14 + (depth > 0 || !workspace.padFolders.isEmpty ? 17 : 0)).padding(.trailing, 10)
+            // The folders' chevron gutter kept with no folder too, so rows don't move when the first is made.
+            .padding(.leading, 10 + CGFloat(depth) * 14 + 17).padding(.trailing, 10)
             .frame(height: 30)
         }
         .buttonStyle(Hovering(selected: shown == pad.id))
@@ -268,56 +258,6 @@ struct ScratchpadsPage: View {
 
     private func parent(of folder: String) -> String { folder.split(separator: "/").dropLast().joined(separator: "/") }
     private func name(of folder: String) -> String { folder.split(separator: "/").last.map(String.init) ?? folder }
-}
-
-/// A sidebar list's search (the pads', the loops'), with its buttons beside it; once something is typed the field takes
-/// the row and they slide off to the right.
-struct ListSearch<Buttons: View>: View {
-    @Binding var text: String
-    let buttons: Buttons
-    @FocusState private var focused: Bool
-
-    init(text: Binding<String>, @ViewBuilder buttons: () -> Buttons) {
-        _text = text
-        self.buttons = buttons()
-    }
-
-    var body: some View {
-        let searching = !text.isEmpty
-        return HStack(spacing: 4) {
-            HStack(spacing: 7) {
-                NucleoIcon("magnifier", size: 13).foregroundStyle(.secondary)
-                TextField("Search", text: $text).textFieldStyle(.plain).font(.system(size: 13)).focused($focused)
-                if !searching && !focused {
-                    Text("⌘F").font(.system(size: 11.5)).foregroundStyle(.tertiary)
-                } else if searching {
-                    Button {
-                        text = ""
-                    } label: {
-                        NucleoIcon("xmark", size: 11).foregroundStyle(.secondary)
-                    }
-                    .buttonStyle(.plain).tip("Clear")
-                }
-            }
-            .padding(.horizontal, 10).frame(height: 30)
-            .searchField()
-            // The whole bar is the field: a click on its padding focuses it too.
-            .contentShape(Rectangle()).onTapGesture { focused = true }
-            // ⌘F from anywhere on the page, as Settings' search.
-            .background { Button("") { focused = true }.keyboardShortcut("f", modifiers: .command).hidden() }
-            if !searching {
-                HStack(spacing: 4) { buttons }
-                    .foregroundStyle(.secondary)
-                    .transition(Motion.transition(.move(edge: .trailing).combined(with: .opacity)))
-            }
-        }
-        .animation(Motion.animation(.snappy(duration: 0.25)), value: searching)
-        .clipped()
-    }
-}
-
-extension ListSearch where Buttons == EmptyView {
-    init(text: Binding<String>) { self.init(text: text) { EmptyView() } }
 }
 
 /// A name asked for in Zero's dialog: a new folder's, a pad's new title, a task's.
@@ -392,11 +332,7 @@ private struct PadEditor: View {
             if let pad {
                 // The conversation's column: the page reads as a task's does, not as a sheet across the window. The
                 // pad's scroll view takes the pane, its column inside it, so its bar is at the pane's edge.
-                Group {
-                    header(pad)
-                    if let conflict { banner(conflict) }
-                }
-                .centredColumn(760)
+                header(pad).centredColumn(760)
                 PadDocument(
                     text: $text,
                     scrollToLine: Binding(
@@ -410,8 +346,24 @@ private struct PadEditor: View {
                 )
                 .onChange(of: text) { _, now in if now != saved { scheduleSave() } }
             } else if missing {
-                EmptyState(title: "No such scratchpad", detail: "It may have been moved to the trash.").frame(maxWidth: .infinity).padding(
-                    .top, 40)
+                EmptyState(title: "No such scratchpad", detail: "It may have been moved to the trash.")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        // Over the foot of the pane, taking no room: shown while the user types, it moved the line being written.
+        .overlay(alignment: .bottom) {
+            if let conflict {
+                FloatingBanner {
+                    Banner(message: "Changed elsewhere while you were typing.") {
+                        DialogButton(title: "Keep mine", size: .compact) { Task { await write(force: true) } }
+                        DialogButton(title: "Take theirs", size: .compact) {
+                            Task {
+                                self.conflict = nil; await load()
+                            }
+                        }
+                    }
+                    .tip(conflict)
+                }
             }
         }
         .task {
@@ -467,7 +419,8 @@ private struct PadEditor: View {
             }
             .font(PageTitle.subtitle).foregroundStyle(.secondary)
         }
-        .padding(.top, 28).padding(.bottom, 12)
+        // Straight on to the formatting bar's row: its own padding is the gap.
+        .padding(.top, PageTitle.top)
     }
 
     @State private var editingTitle = false
@@ -519,24 +472,6 @@ private struct PadEditor: View {
             }
             .tip("A Markdown link, or a section's")
         }
-    }
-
-    private func banner(_ message: String) -> some View {
-        HStack(spacing: 10) {
-            NucleoIcon("triangle-warning", size: 14).foregroundStyle(Theme.amber.ink)
-            Text("Changed elsewhere while you were typing.").font(.system(size: 12.5))
-            Spacer()
-            Button("Keep mine") { Task { await write(force: true) } }
-            Button("Take theirs") {
-                Task {
-                    conflict = nil; await load()
-                }
-            }
-        }
-        .padding(.horizontal, 14).padding(.vertical, 8)
-        .background(Theme.orangeRow, in: RoundedRectangle(cornerRadius: 8))
-        .padding(.bottom, 8)
-        .tip(message)
     }
 
     private func load() async {
@@ -603,6 +538,20 @@ private struct PadEditor: View {
     }
 }
 
+/// A banner floated over the foot of a document page (a pad's conflict, a loop's error): in the page's column, 16 pt up,
+/// lifted off the text under it.
+struct FloatingBanner<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+    var body: some View {
+        content()
+            .compositingGroup()
+            .shadow(color: .black.opacity(0.12), radius: 10, y: 3)
+            .centredColumn(760)
+            .padding(.bottom, 16)
+            .transition(Motion.transition(.opacity))
+    }
+}
+
 /// A menu item that copies a Markdown link (a pad's text menu: the pad's, a section's).
 final class LinkItem: NSMenuItem {
     let link: String, label: String
@@ -662,6 +611,12 @@ enum MarkdownStyle {
         style.paragraphSpacing = 4
         return style
     }()
+    /// A heading on the document's first shown line: nothing above it to keep clear of.
+    static let firstHeadingParagraph: NSParagraphStyle = {
+        let style = headingParagraph.mutableCopy() as! NSMutableParagraphStyle
+        style.paragraphSpacingBefore = 0
+        return style
+    }()
     /// The empty line under a heading, 4 pt, so the heading sits with its text.
     static let gapParagraph: NSParagraphStyle = {
         let style = NSMutableParagraphStyle()
@@ -696,11 +651,14 @@ enum MarkdownStyle {
 
     /// `title`: the page's header shows it, so a first line "# <title>" (and the empty lines after it) folds away
     /// while the caret isn't on it.
-    static func apply(to storage: NSTextStorage, title: String? = nil) {
+    /// `atStart`: the text is the document's first, so a heading on its first shown line has no room above it.
+    static func apply(to storage: NSTextStorage, title: String? = nil, atStart: Bool = true) {
         let text = storage.string
         let nsText = text as NSString
         let whole = NSRange(location: 0, length: nsText.length)
         storage.setAttributes(base, range: whole)
+        let folded = foldedTitle(nsText, title)
+        let firstShown = atStart ? NSMaxRange(folded ?? NSRange(location: 0, length: 0)) : -1
         let dim = NSColor.tertiaryLabelColor
         var fenced: [NSRange] = []
         for match in fence.matches(in: text, range: whole) {
@@ -730,7 +688,10 @@ enum MarkdownStyle {
             let size: CGFloat = [24, 20, 17, 15, 14, 14][level - 1]
             let line = nsText.lineRange(for: match.range)
             storage.addAttributes(
-                [.font: NSFont.systemFont(ofSize: size, weight: level <= 2 ? .bold : .semibold), .paragraphStyle: headingParagraph],
+                [
+                    .font: NSFont.systemFont(ofSize: size, weight: level <= 2 ? .bold : .semibold),
+                    .paragraphStyle: line.location == firstShown ? firstHeadingParagraph : headingParagraph,
+                ],
                 range: line)
             storage.addAttribute(.foregroundColor, value: dim, range: match.range(at: 1))
             storage.addAttribute(
@@ -741,16 +702,7 @@ enum MarkdownStyle {
                 storage.addAttribute(.paragraphStyle, value: gapParagraph, range: NSRange(location: NSMaxRange(line), length: 1))
             }
         }
-        if let title, !title.isEmpty, nsText.length > 0 {
-            let first = nsText.lineRange(for: NSRange(location: 0, length: 0))
-            let words = nsText.substring(with: first).trimmingCharacters(in: .whitespacesAndNewlines)
-            if words == "# " + title.trimmingCharacters(in: .whitespaces) {
-                var end = NSMaxRange(first)
-                while end < nsText.length, nsText.character(at: end) == 10 { end += 1 }
-                let folded = NSRange(location: 0, length: end)
-                storage.addAttributes([.zeroMark: -1, .zeroCollapse: CGFloat(0)], range: folded)
-            }
-        }
+        if let folded { storage.addAttributes([.zeroMark: -1, .zeroCollapse: CGFloat(0)], range: folded) }
         for match in bold.matches(in: text, range: whole) where outside(match.range) {
             let font = (storage.attribute(.font, at: match.range.location, effectiveRange: nil) as? NSFont) ?? body
             storage.addAttribute(.font, value: NSFontManager.shared.convert(font, toHaveTrait: .boldFontMask), range: match.range)
@@ -787,6 +739,7 @@ enum MarkdownStyle {
             if box.location != NSNotFound {
                 // A checklist's item: its box drawn as one, the bullet before it folded away, a ticked one's words quiet.
                 let ticked = nsText.substring(with: NSRange(location: box.location + 1, length: 1)).lowercased() == "x"
+                evenBox(storage, at: box.location)
                 storage.addAttribute(
                     .zeroGlyph, value: ticked ? "ticked" : "box", range: NSRange(location: box.location, length: 3))
                 if isBullet {
@@ -829,8 +782,49 @@ enum MarkdownStyle {
                 medium(storage, match.range)
             }
         }
+        directed(storage, skipping: fenced)
         // Each character a font that has it (Arabic, Chinese, emoji): the styles above set the system font on all.
         storage.fixAttributes(in: whole)
+    }
+
+    /// The first line "# <title>" and the empty lines after it, when the page's header shows that title.
+    private static func foldedTitle(_ text: NSString, _ title: String?) -> NSRange? {
+        guard let title, !title.isEmpty, text.length > 0 else { return nil }
+        let first = text.lineRange(for: NSRange(location: 0, length: 0))
+        let words = text.substring(with: first).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard words == "# " + title.trimmingCharacters(in: .whitespaces) else { return nil }
+        var end = NSMaxRange(first)
+        while end < text.length, text.character(at: end) == 10 { end += 1 }
+        return NSRange(location: 0, length: end)
+    }
+
+    /// Every box ("[ ]", "[x]") as wide as the widest, its middle letter kerned: drawn over, a ticked item's words
+    /// started further right than an unticked one's.
+    private static func evenBox(_ storage: NSTextStorage, at location: Int) {
+        let font = storage.attribute(.font, at: location, effectiveRange: nil) as? NSFont ?? body
+        let width = { (box: String) in NSAttributedString(string: box, attributes: [.font: font]).size().width }
+        let own = width((storage.string as NSString).substring(with: NSRange(location: location, length: 3)))
+        let widest = max(width("[ ]"), width("[x]"), width("[X]"))
+        storage.addAttribute(.kern, value: widest - own, range: NSRange(location: location + 1, length: 1))
+    }
+
+    /// Each line set the way it runs, by its first strong letter, as messages are (RichText's `directed`): an Arabic
+    /// paragraph from the right. A code block keeps its lines as written.
+    private static func directed(_ storage: NSTextStorage, skipping fenced: [NSRange]) {
+        let text = storage.string as NSString
+        var at = 0
+        while at < text.length {
+            let line = text.paragraphRange(for: NSRange(location: at, length: 0))
+            at = NSMaxRange(line)
+            guard Bidi.rightToLeft(text.substring(with: line)), !fenced.contains(where: { NSIntersectionRange($0, line).length > 0 })
+            else { continue }
+            storage.enumerateAttribute(.paragraphStyle, in: line) { value, range, _ in
+                let turned = (value as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle ?? NSMutableParagraphStyle()
+                turned.alignment = .right
+                turned.baseWritingDirection = .rightToLeft
+                storage.addAttribute(.paragraphStyle, value: turned, range: range)
+            }
+        }
     }
 
     /// A link in body text reads at medium weight (links in prose: the text's colour, medium, underlined).

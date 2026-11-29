@@ -7,7 +7,7 @@ import ZeroCore
 
 struct WorkspacesPage: View {
     let workspace: Workspace?
-    /// Add workspace, from the page's title: its dialog open.
+    /// Add workspace, from the list's heading: its dialog open.
     @Binding var adding: Bool
     /// Settings › MCP servers, from a workspace's form.
     var openServers: () -> Void = {}
@@ -15,15 +15,20 @@ struct WorkspacesPage: View {
 
     var body: some View {
         if let workspace {
-            // The page is named Workspaces, so the card has no heading of its own; Add workspace is by the title.
-            DraggableRows(ids: workspace.workspaces.map(\.id), move: { workspace.reorderWorkspaces($0) }) { id in
-                if let w = workspace.workspaces.first(where: { $0.id == id }) {
-                    WorkspaceRow(
-                        workspace: w, current: w.id == workspace.current, edit: { editing = w },
-                        delete: w.id == "zero" ? nil : { Task { await workspace.deleteWorkspace(w.id) } })
+            // Add on the section's heading, as Devices and MCP servers have theirs.
+            SettingsSection(
+                title: "In the rail",
+                accessory: AnyView(GhostButton(title: "Add workspace", icon: "plus", open: adding) { adding = true })
+            ) {
+                DraggableRows(ids: workspace.workspaces.map(\.id), move: { workspace.reorderWorkspaces($0) }) { id in
+                    if let w = workspace.workspaces.first(where: { $0.id == id }) {
+                        WorkspaceRow(
+                            workspace: w, current: w.id == workspace.current, edit: { editing = w },
+                            delete: w.id == "zero" ? nil : { Task { await workspace.deleteWorkspace(w.id) } })
+                    }
                 }
+                .environment(\.cardBleed, 18)
             }
-            .environment(\.cardBleed, 18)
             // Where a search for Workspaces lands.
             .id(Setting.anchor(section: Setting.workspaces.section))
             .task(id: workspace.workspacesVersion) { await workspace.loadWorkspaces() }
@@ -56,7 +61,7 @@ private struct WorkspaceRow: View {
                 Text(workspace.name.replacingOccurrences(of: "\n", with: " ")).font(.system(size: 13, weight: .medium))
                     .lineLimit(1).truncationMode(.tail)
                 if current {
-                    StatePill(text: "Shown", color: .secondary)
+                    StatePill(text: "Shown", color: Theme.quiet)
                 }
             }
             Spacer(minLength: 8)
@@ -111,6 +116,7 @@ struct WorkspaceMark: View {
     let workspace: ZerodLink.Workspace
     var selected = false
     var size: CGFloat = 17
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         let tint = WorkspaceColors.color(workspace.color)
@@ -122,8 +128,13 @@ struct WorkspaceMark: View {
         .foregroundStyle(tint != nil ? Color.white : selected ? Color.primary : Color.secondary)
         .frame(width: size + 13, height: size + 13)
         .background {
-            // No colour: a quiet tile, so every mark in the rail is one.
+            // No colour: a quiet tile, so every mark in the rail is one. In light, Theme.chip is the rail's own grey,
+            // so a hairline draws its edge (a white fill would vanish on Settings' white card).
             RoundedRectangle(cornerRadius: 8).fill(tint ?? Theme.chip)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.stroke)
+                        .opacity(tint == nil && scheme == .light ? 1 : 0)
+                )
                 // The system gradient's light at the top, as `.gradient` draws it, there only with a colour.
                 .overlay(
                     LinearGradient(colors: [.white.opacity(0.18), .clear], startPoint: .top, endPoint: .bottom)

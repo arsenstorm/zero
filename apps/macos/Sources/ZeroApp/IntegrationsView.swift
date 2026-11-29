@@ -50,7 +50,8 @@ enum Integration: String, CaseIterable, Identifiable {
                 let level: Double = max(0, min(1, (light - 0.28) / 0.22))
                 let alpha = UInt8(level * Double(pixels[i + 3]))
                 (pixels[i], pixels[i + 1], pixels[i + 2], pixels[i + 3]) = (alpha, alpha, alpha, alpha)
-                if alpha > 40 { (minX, minY, maxX, maxY) = (min(minX, x), min(minY, y), max(maxX, x), max(maxY, y)) }
+                // Half opaque or more: the tile's anti-aliased edges would widen the crop and leave stray marks.
+                if alpha > 128 { (minX, minY, maxX, maxY) = (min(minX, x), min(minY, y), max(maxX, x), max(maxY, y)) }
             }
         }
         guard maxX > minX,
@@ -281,9 +282,9 @@ struct ConnectCard: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            RoundedRectangle(cornerRadius: 16).fill(Theme.composer).frame(width: 64, height: 64)
-                .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Theme.stroke))
-                .overlay(integration.icon(size: 30).foregroundStyle(.primary))
+            // EmptyState's disc, so every "nothing here yet" layout has one icon disc.
+            integration.icon(size: 30).foregroundStyle(.primary)
+                .frame(width: 64, height: 64).background(Theme.row, in: Circle())
                 .padding(.bottom, 18)
             Text("Connect \(integration.title)").font(.system(size: 17, weight: .semibold)).padding(.bottom, 6)
             BalancedText(pitch, font: .systemFont(ofSize: 13), maxWidth: 380)
@@ -299,14 +300,13 @@ struct ConnectCard: View {
                 HStack(spacing: 8) {
                     Text("gh auth login").font(.system(size: 12.5).monospaced())
                     CopyButton(text: "gh auth login", size: 24)
+                        .tip("Run it in a terminal. No GitHub CLI? brew install gh")
                 }
                 .padding(.leading, 12).padding(.trailing, 4).frame(height: 34)
                 .background(Theme.code, in: RoundedRectangle(cornerRadius: 9))
                 .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(Theme.stroke))
                 .padding(.bottom, 14)
                 DialogButton(title: waiting ? "Checking…" : "Check again", kind: .primary, enabled: !waiting, returnKey: false) { check() }
-                Text("Run it in a terminal to sign the GitHub CLI in. No GitHub CLI? brew install gh.")
-                    .font(.system(size: 12)).foregroundStyle(.secondary).padding(.top, 12)
             }
         }
         .padding(.horizontal, 32).padding(.vertical, 40)
@@ -317,8 +317,7 @@ struct ConnectCard: View {
         switch integration {
         case .linear: "Issue ids in messages open in Linear, and agents can follow an issue or one of its threads to hear its changes."
         case .github: "Agents follow pull requests through the GitHub CLI: reviews, comments, CI and merges reach them between turns."
-        case .slack:
-            "Channels and threads named in messages open in Slack itself, and agents can follow a thread or a channel to hear its replies. Zero reads channels, messages and names, and posts only if you let agents."
+        case .slack: "Channels and threads in messages open in Slack, and agents can follow them to hear replies."
         }
     }
 

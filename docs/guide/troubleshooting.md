@@ -87,7 +87,7 @@ mkdir -p ~/.local/bin && ln -sf /Applications/Zero.app/Contents/MacOS/zero-cli ~
 
 **Claude Code has the Zero plugin.** The plugin teaches Claude Code to ask you in Zero. Turn on **Settings › Agents › Setup › Zero plugin**. When Zero can't install the plugin, the reason shows under the switch. The same switch adds Zero's tools to Codex's and OpenCode's configuration.
 
-**The ask hasn't expired.** An ask without its own expiry expires after 1 hour and leaves **Waiting on you**. To give asks more time, change **Settings › Inbox and control bar › Answers › Unanswered asks expire after**. Answered asks are under **Answered** on the **Inbox** page, the tray in the window's left rail.
+**The ask hasn't expired.** An ask without its own expiry expires after 1 hour and leaves **Waiting on you**. To give asks more time, change **Settings › Inbox and control bar › Inbox › Unanswered asks expire after**. Answered asks are under **Answered** on the **Inbox** page, the tray in the window's left rail.
 
 **No notifications.** When asks reach the inbox but no notifications come, check that Zero may send them in macOS's **System Settings › Notifications**. Then check that the kinds you want are on in **Settings › General › Notifications**.
 
@@ -143,7 +143,7 @@ To pair a phone, click **Add device** beside **Paired**. On the **Scan the code*
 
 On the iPhone, **Can't reach** and your Mac's name means that the phone can't get through. Zero must be open on your Mac, and the Mac must be online. Tap **Try again**. The iPhone's own Settings page shows the same status under **Your Mac › Connection**, with **Reconnect**.
 
-To start again, remove the phone on the Mac: in **Settings › Devices › Paired**, click **Remove…**, then **Remove**. Or tap **Unpair this phone** in the iPhone's Settings, then **Unpair**. Then pair again.
+To start again, remove the phone on the Mac: in **Settings › Devices › Paired**, click the device's **⋯**, choose **Remove…**, then click **Remove**. Or tap **Unpair this phone** in the iPhone's Settings, then **Unpair**. Then pair again.
 
 Zero logs each phone that connects or is refused in `~/.zero/zero.log`. These lines start with `phone:` and `phones:`. Lines about notifications sent to your iPhone start with `push:`.
 
@@ -153,7 +153,7 @@ Zero keeps its logs in the `.zero` folder in your home folder. To open this fold
 
 | File | What it holds | How to open it |
 |---|---|---|
-| `~/.zero/zero.log` | What the app did and when: phone connections, notification permission, and problems it found. The previous log is beside it as `zero.log.1`. | **Settings › General › Help › Show log** |
+| `~/.zero/zero.log` | What the app did and when: phone connections, notification permission, and problems it found. The previous log is beside it as `zero.log.1`. | **Settings › General › Help › Log › Show** |
 | `~/.zero/zerod.log` | Messages from Zero's background service, which runs your tasks. For example, failed sign-ins and usage that it couldn't read. | Open it from Finder. |
 | `~/.zero/asks.jsonl` | Every ask and every answer, one per line. | Right-click the control bar away from the tasks' dots, and choose **Open log**. |
 | `~/.zero/zerod/sessions/` | A folder for each task. `transcript.jsonl` holds everything that the task and its agent said to each other. `stderr.log` holds the agent's own errors. | Open it from Finder. The folder with the most recent change belongs to the task that worked last. |

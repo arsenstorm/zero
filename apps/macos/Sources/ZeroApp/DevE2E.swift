@@ -2112,26 +2112,40 @@
 
         // MARK: A running step
 
-        /// Red and spinner-blue pixels in a view drawn as the window has it (cacheDisplay), and through ImageRenderer.
-        static func pixels(_ rep: NSBitmapImageRep?) -> (red: Int, blue: Int) {
+        /// Red pixels in a view drawn as the window has it (cacheDisplay), and the spinner's grey ones: only inside
+        /// its own frame (`spinner`, in pixels from the top left), as the step's text is grey too.
+        static func pixels(_ rep: NSBitmapImageRep?, spinner: CGRect? = nil) -> (red: Int, grey: Int) {
             guard let rep else { return (0, 0) }
-            var red = 0, blue = 0
+            var red = 0, grey = 0
+            let inside = spinner?.intersection(CGRect(x: 0, y: 0, width: rep.pixelsWide, height: rep.pixelsHigh))
+            // The page under the arc: the frame's corner, which a round arc leaves clear.
+            let page = inside.flatMap { rep.colorAt(x: Int($0.minX), y: Int($0.minY))?.usingColorSpace(.sRGB)?.brightnessComponent }
             for y in 0..<rep.pixelsHigh {
                 for x in 0..<rep.pixelsWide {
                     guard let c = rep.colorAt(x: x, y: y)?.usingColorSpace(.sRGB), c.alphaComponent > 0.5 else { continue }
                     if c.redComponent > 0.75 && c.greenComponent < 0.45 && c.blueComponent < 0.45 { red += 1 }
-                    if c.blueComponent > 0.75 && c.redComponent < 0.45 && c.greenComponent < 0.7 { blue += 1 }
+                    guard let inside, let page, inside.contains(CGPoint(x: x, y: y)) else { continue }
+                    let (r, g, b) = (c.redComponent, c.greenComponent, c.blueComponent)
+                    if max(r, g, b) - min(r, g, b) < 0.08 && abs(c.brightnessComponent - page) > 0.15 { grey += 1 }
                 }
             }
-            return (red, blue)
+            return (red, grey)
         }
 
-        func drawn(_ view: NSView, _ name: String) -> (red: Int, blue: Int) {
+        func drawn(_ view: NSView, _ name: String) -> (red: Int, grey: Int) {
             view.layoutSubtreeIfNeeded()
             let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds)
             if let rep { view.cacheDisplay(in: view.bounds, to: rep) }
             try? rep?.representation(using: .png, properties: [:])?.write(to: out.appendingPathComponent("\(name).png"))
-            return Self.pixels(rep)
+            // The spinner's frame in the picture's pixels, its rows counted from the top.
+            let spinner = views(SpinnerView.self, in: view).first.flatMap { spinner -> CGRect? in
+                guard let rep, view.bounds.width > 0 else { return nil }
+                var frame = view.convert(spinner.bounds, from: spinner)
+                if !view.isFlipped { frame.origin.y = view.bounds.height - frame.maxY }
+                let scale = CGFloat(rep.pixelsWide) / view.bounds.width
+                return CGRect(x: frame.minX * scale, y: frame.minY * scale, width: frame.width * scale, height: frame.height * scale)
+            }
+            return Self.pixels(rep, spinner: spinner)
         }
 
         /// A step still running shows its spinner, folded under its turn's heading and open: never SwiftUI's red mark
@@ -2275,8 +2289,8 @@
                 if open { NotificationCenter.default.post(name: WorkBlock.unfold, object: "c1") }
                 await pause(0.8)
                 let seen = drawn(host, "running-step-\(open ? "open" : "folded")")
-                counts.append("\(open ? "open" : "folded"): red \(seen.red), blue \(seen.blue)")
-                ok = ok && seen.red == 0 && seen.blue > 0
+                counts.append("\(open ? "open" : "folded"): red \(seen.red), spinner grey \(seen.grey)")
+                ok = ok && seen.red == 0 && seen.grey > 0
                 holder.isReleasedWhenClosed = false
                 holder.close()
             }

@@ -59,14 +59,14 @@ struct BarKnob<Label: View>: View {
     /// The arc (or ring, or button) on the bar's surface, the waiting colour laid over it by `tint`, all of it on the
     /// arc and none of it on the button, and the bar's hairline round it (blue while waiting, fading with it).
     private func seed(_ open: CGFloat, tint: CGFloat) -> some View {
-        let shape = BarSeed(open: open, top: top), blue = AgentStatus.needsYou.color.opacity(tint * (1 - open))
+        let shape = BarSeed(open: open, top: top), blue = Theme.needsYou.mark.opacity(tint * (1 - open))
         // The blue inside the surface's own cut, not a shape filled over it: a filled shape draws as a vector shape
         // layer, its edges harder and thinner on screen than the masked surface's; in the same cut it's the settings
         // arc exactly, in blue. Its border the same way, a colour cut to the outline: grey, or blue while waiting.
         let waiting = tint * (1 - open)
         return BarSurface(shape: shape, colour: blue)
             .overlay(Outline.drawn(Theme.stroke.opacity(1 - waiting), round: shape))
-            .overlay(Outline.drawn(AgentStatus.needsYou.color.opacity(waiting), round: shape))
+            .overlay(Outline.drawn(Theme.needsYou.mark.opacity(waiting), round: shape))
     }
 }
 
@@ -95,7 +95,7 @@ struct Glow: ViewModifier {
     var glow: CGFloat
 
     func body(content: Content) -> some View {
-        content.brightness(0.2 * glow).shadow(color: AgentStatus.needsYou.color.opacity(0.7 * glow), radius: 3.5 * glow)
+        content.brightness(0.2 * glow).shadow(color: Theme.needsYou.mark.opacity(0.7 * glow), radius: 3.5 * glow)
     }
 }
 

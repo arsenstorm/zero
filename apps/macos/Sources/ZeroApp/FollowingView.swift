@@ -78,7 +78,7 @@ private struct FollowRow: View {
             Button {
                 NSWorkspace.shared.open(URL(string: "zero://task/\(row.session)")!)
             } label: {
-                StatePill(text: task, color: .secondary)
+                StatePill(text: task, color: Theme.quiet)
             }
             .buttonStyle(.plain).tip("Open the task that follows it")
             Button(action: unfollow) { NucleoIcon("xmark", size: 11).foregroundStyle(.secondary).frame(width: 28, height: 28) }

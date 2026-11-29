@@ -29,7 +29,7 @@ enum Setting: String, CaseIterable {
         switch self {
         case .launchAtLogin:
             (.general, "Zero", "Launch Zero at login", "So agents can always reach you.", ["startup", "login item", "open"])
-        case .inboxHotkey: (.general, "Zero", "Inbox hotkey", "Opens the inbox from any app.", ["shortcut", "keyboard", "global", "key"])
+        case .inboxHotkey: (.bar, "Inbox", "Inbox hotkey", "Opens the inbox from any app.", ["shortcut", "keyboard", "global", "key"])
         case .notifyNeedsYou:
             (
                 .general, "Notifications", "Needs you", "A task asks you something or has a step for you, or one of its workers asks.",
@@ -55,22 +55,22 @@ enum Setting: String, CaseIterable {
         case .icons: (.general, "About", "Icons", "Which icons this build draws.", ["nucleo", "lucide"])
         case .health:
             (.general, "Health", "Health", "Zero's own checks, and what to do when one fails.", ["diagnostics", "status", "problem"])
-        case .showLog: (.general, "Help", "Show log", "What Zero did and when.", ["logs", "debug", "diagnostics"])
+        case .showLog: (.general, "Help", "Log", "What Zero did and when.", ["show log", "logs", "debug", "diagnostics"])
         case .showWelcome:
             (.general, "Help", "Show welcome again", "The welcome screens, as at first launch.", ["onboarding", "intro", "tour"])
-        case .undoAnswer: (.bar, "Answers", "Undo an answer", "Esc takes it back within this time.", ["take back", "escape"])
+        case .undoAnswer: (.bar, "Inbox", "Undo an answer", "Esc takes it back within this time.", ["take back", "escape"])
         case .askExpiry:
-            (.bar, "Answers", "Unanswered asks expire after", "When the agent didn't set its own expiry.", ["timeout", "ttl"])
+            (.bar, "Inbox", "Unanswered asks expire after", "When the agent didn't set its own expiry.", ["timeout", "ttl"])
         case .showBar:
             (
-                .bar, "Control bar", "Show the control bar", "Off, asks reach you in Zero's window, notifications and the Dock.",
+                .bar, "Control bar", "Show the control bar", "Asks and agents at the screen's edge.",
                 ["pill", "hide"]
             )
         case .barInbox: (.bar, "Control bar", "Inbox", "Open asks, blue while one waits.", ["count"])
         case .barAgents: (.bar, "Control bar", "Agents", "A dot for each task, as the sidebar lists them.", ["dots", "tasks", "pinned"])
         case .barAgentsFrom:
             (
-                .bar, "Control bar", "Show agents from", "Other workspaces' agents under their mark, folded while nothing there needs you.",
+                .bar, "Control bar", "Show agents from", "Other workspaces' agents, under their mark.",
                 []
             )
         case .barSettingsButton: (.bar, "Control bar", "Settings button", "Under the bar, out when the pointer is on it.", ["gear"])
@@ -97,7 +97,7 @@ enum Setting: String, CaseIterable {
         case .archiveDone:
             (
                 .agents, "Tasks", "Archive done tasks",
-                "When a task is done.", ["put away", "finished"]
+                "", ["put away", "finished"]
             )
         case .terminalApp:
             (
@@ -117,7 +117,7 @@ enum Setting: String, CaseIterable {
         case .stuckCommands:
             (
                 .agents, "Stuck commands", "When a command looks stuck",
-                "Stuck: well past its usual time, with no output and no CPU, or waiting for input no one will type. Stopped, its agent is told why and carries on.",
+                "Tell you, or stop it and tell its agent.",
                 ["hung", "hang", "timeout", "kill"]
             )
         case .stuckThresholds:
@@ -168,7 +168,7 @@ enum Setting: String, CaseIterable {
         case .openLinksIn:
             (
                 .chrome, "Side panel", "Open links in",
-                "Where links you click in Zero open. Option-click opens one in the other place.",
+                "Where links you click in Zero open.",
                 ["localhost", "development", "default browser", "github", "option"]
             )
         case .panelHosts:
@@ -179,7 +179,7 @@ enum Setting: String, CaseIterable {
             )
         case .chrome:
             (
-                .chrome, "Agents' browsers", "Zero for Chrome", "Lets agents use Chrome, each task in tabs of its own.",
+                .chrome, "Agents' browsers", "Chrome", "Lets agents use Chrome, each task in tabs of its own.",
                 ["extension", "browser", "tabs"]
             )
         case .firefox:
@@ -189,13 +189,13 @@ enum Setting: String, CaseIterable {
             )
         case .safari:
             (
-                .chrome, "Agents' browsers", "Let agents use Safari", "For comparing pages: a signed-out Safari window with real clicks.",
+                .chrome, "Agents' browsers", "Safari", "For comparing pages: a signed-out Safari window with real clicks.",
                 ["browser"]
             )
         case .pageDialogs:
             (
                 .chrome, "Dialogs", "Replace pages' dialogs in agents' tabs (experimental)",
-                "A page's alert, confirm or prompt answers at once and is told to the agent, so its window never comes forward.",
+                "Alerts and prompts answer at once; the agent is told.",
                 ["popup"]
             )
         case .accessibility:
@@ -221,7 +221,7 @@ enum Setting: String, CaseIterable {
         case .githubToken:
             (
                 .github, "Agents' access", "Give agents their own GitHub token",
-                "Limits what their gh commands and pushes can reach. Only in the folders Settings › Agents › Git keeps it to.",
+                "Their gh commands and pushes reach only what it allows.",
                 ["pat", "permissions"]
             )
         case .githubPush:
@@ -273,54 +273,70 @@ extension EnvironmentValues {
     @Entry var rowEnds: (first: Bool, last: Bool) = (false, false)
 }
 
-/// Settings' search, at the top of its sidebar: ⌘F says itself while it's empty, × in its place once something is
-/// typed. ↑↓ move through the results, ↩ opens one, Esc clears.
-struct SettingsSearchField: View {
-    @Binding var query: String
+/// A sidebar list's search (Settings', the pads', the loops'): ⌘F from anywhere on the page focuses it and says itself
+/// while it's empty, × in its place once something is typed, Esc clears. `move` and `submit`: ↑↓ through the results
+/// and ↩ to open one, where the list has them (Settings).
+struct ListSearch: View {
+    @Binding var text: String
     var focused: FocusState<Bool>.Binding
-    let move: (Int) -> Void
-    let open: () -> Void
+    var prompt = "Search"
+    var move: ((Int) -> Void)? = nil
+    var submit: (() -> Void)? = nil
+    /// Off while the list is empty, in place (no ⌘F, no hint), so nothing moves when its first item comes.
+    var enabled = true
 
     var body: some View {
         HStack(spacing: 7) {
             NucleoIcon("magnifier", size: 13).foregroundStyle(.secondary)
-            TextField("Search settings", text: $query).textFieldStyle(.plain).font(.system(size: 13))
+            TextField(prompt, text: $text).textFieldStyle(.plain).font(.system(size: 13))
                 .focused(focused)
-                .onSubmit(open)
-                .onKeyPress(.upArrow) {
-                    move(-1)
-                    return .handled
-                }
-                .onKeyPress(.downArrow) {
-                    move(1)
-                    return .handled
-                }
+                .onSubmit { submit?() }
+                .onKeyPress(.upArrow) { step(-1) }
+                .onKeyPress(.downArrow) { step(1) }
                 .onKeyPress(.escape) {
-                    guard !query.isEmpty else { return .ignored }
-                    query = ""
+                    guard !text.isEmpty else { return .ignored }
+                    text = ""
                     return .handled
                 }
+            // One slot for the hint and the ×, so the field never changes width.
             Group {
-                if query.isEmpty {
-                    Text("⌘F").font(.system(size: 11.5)).foregroundStyle(.tertiary)
-                } else {
+                if !text.isEmpty {
+                    // Cleared, the field keeps the caret, to type again.
                     Button {
-                        query = ""
+                        text = ""
+                        focused.wrappedValue = true
                     } label: {
-                        NucleoIcon("xmark", size: 11).foregroundStyle(.secondary).frame(width: 20, height: 20).contentShape(Rectangle())
+                        NucleoIcon("xmark", size: 11).foregroundStyle(.secondary).frame(width: 22, height: 22).contentShape(Rectangle())
                     }
                     .buttonStyle(.plain).tip("Clear")
+                } else if !focused.wrappedValue && enabled {
+                    Text("⌘F").font(.system(size: 11.5)).foregroundStyle(.tertiary)
                 }
             }
-            .frame(width: 20)
+            .frame(width: 22)
         }
         .padding(.leading, 10).padding(.trailing, 6).frame(height: 30)
         .searchField()
         // The whole field takes the click, its padding too.
-        .contentShape(Rectangle()).onTapGesture { focused.wrappedValue = true }
-        .padding(.bottom, 6)
-        // ⌘F from anywhere in Settings.
-        .background { Button("") { focused.wrappedValue = true }.keyboardShortcut("f", modifiers: .command).hidden() }
+        .contentShape(Rectangle()).onTapGesture { if enabled { focused.wrappedValue = true } }
+        .background {
+            if enabled { Button("") { focused.wrappedValue = true }.keyboardShortcut("f", modifiers: .command).hidden() }
+        }
+        .disabled(!enabled)
+        .opacity(enabled ? 1 : 0.5)
+    }
+
+    private func step(_ by: Int) -> KeyPress.Result {
+        guard let move else { return .ignored }
+        move(by)
+        return .handled
+    }
+}
+
+/// A search that found nothing in a sidebar's list: said in one line, as an empty list is.
+struct NoMatches: View {
+    var body: some View {
+        Text("No matches").font(.system(size: 13)).foregroundStyle(.tertiary).padding(.horizontal, 10).frame(height: 30)
     }
 }
 
@@ -395,8 +411,10 @@ struct SettingsResults: View {
                     HStack(spacing: 12) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(entry.title).font(.system(size: 13, weight: .medium))
-                            Text(entry.detail).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(2)
-                                .fixedSize(horizontal: false, vertical: true)
+                            if !entry.detail.isEmpty {
+                                Text(entry.detail).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(2)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
                         }
                         Spacer(minLength: 16)
                         if entry.section != entry.title {

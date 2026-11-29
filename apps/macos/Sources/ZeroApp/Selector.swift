@@ -225,8 +225,16 @@ struct SelectorView: View {
     }
     static let submenuGap: CGFloat = 4
     private static let paneWidth: CGFloat = 240
-    /// The model list is always eight rows tall, so neither a tab change nor a hover moves anything.
-    private static let modelListHeight: CGFloat = 8 * rowHeight + 8 + 7
+    /// The model list is always eight rows tall, or the details pane at its fullest if that is taller, so neither a tab
+    /// change nor a hover moves anything, and no provider's details are cut (Claude's Advisor row was).
+    private static let modelListHeight: CGFloat = max(8 * rowHeight + 8 + 7, detailsHeight)
+    /// The details at their fullest, its whole-point rows as `details` sets them: 14 above and below; a provider's icon
+    /// and its gap; the title; two lines of description; the context; Effort and its slider; Advisor and its choices.
+    private static let detailsHeight: CGFloat = {
+        let icon: CGFloat = 36 + 10, words: CGFloat = 16 + (4 + 28) + (4 + 14)
+        let effort: CGFloat = 16 + 14 + 6 + 22, advisor: CGFloat = 16 + 14 + 6 + 22
+        return 14 + icon + words + effort + advisor + 14
+    }()
     private static let rowHeight: CGFloat = 28
     /// Linear's menu words: 13 points at weight 450, between regular and medium.
     private static let menuStroke: CGFloat = 1.7

@@ -72,7 +72,8 @@ struct SettingsView: View {
     var body: some View {
         HStack(spacing: 0) {
             SidebarColumn(title: "Settings") {
-                SettingsSearchField(query: $query, focused: $searching, move: move, open: openSelected)
+                ListSearch(text: $query, focused: $searching, prompt: "Search settings", move: move, submit: openSelected)
+                    .padding(.bottom, 6)
                 ForEach(Page.top) { item($0) }
                 ForEach(Page.groups, id: \.0) { group, pages in
                     SidebarHeading(text: group)
@@ -127,21 +128,15 @@ struct SettingsView: View {
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    HStack {
-                        PageTitle(text: page.rawValue)
-                        if page == .workspaces, workspace != nil {
-                            Spacer()
-                            GhostButton(title: "Add workspace", icon: "plus", open: addingWorkspace) { addingWorkspace = true }
-                        }
-                    }
-                    .padding(.bottom, 24)
+                    PageTitle(text: page.rawValue)
+                        .padding(.bottom, 24)
                     content
                 }
                 // The document pages' column (Later, Scratchpads, Loops), so the title keeps its place between pages.
                 // Centred in the width the scroll view offers. (containerRelativeFrame here took the window's
                 // width, wider than the page, and pushed the sidebar off the window's left edge.)
                 .centredColumn(760)
-                .padding(.vertical, 36)
+                .padding(.vertical, PageTitle.top)
             }
             .frame(maxWidth: .infinity)
             .thinScrollbar()
@@ -218,8 +213,8 @@ struct SidebarColumn<Content: View>: View {
     let title: String
     /// Back to where it was reached from (the tasks' sidebar), as a chevron before the title.
     var back: (() -> Void)? = nil
-    /// A new one (a note, a loop), as a compose button at the title line's end.
-    var compose: (tip: String, run: () -> Void)? = nil
+    /// What to make here (a note, a loop, a pad and a folder), as buttons at the title line's end.
+    var actions: [SidebarAction] = []
     @ViewBuilder let content: () -> Content
     @AppStorage(SidebarWidth.key) private var width = SidebarWidth.standard
     /// The width when the drag began.
@@ -227,7 +222,7 @@ struct SidebarColumn<Content: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 1) {
-            SidebarTitle(title: title, back: back, compose: compose).padding(.bottom, 4)
+            SidebarTitle(title: title, back: back, actions: actions).padding(.bottom, 4)
             content()
         }
         .padding(.horizontal, 10).padding(.top, 8)
@@ -253,12 +248,19 @@ struct SidebarColumn<Content: View>: View {
     }
 }
 
+/// A button on a sidebar's title line: a new one of what the list holds.
+struct SidebarAction {
+    var icon = "compose"
+    let tip: String
+    let run: () -> Void
+}
+
 /// Where the sidebar is (the workspace, Settings, a page): its name in the rows' line, in from the edge as their text
 /// is, so the rows below keep their places whether or not it has a way back.
 struct SidebarTitle: View {
     let title: String
     var back: (() -> Void)? = nil
-    var compose: (tip: String, run: () -> Void)? = nil
+    var actions: [SidebarAction] = []
 
     var body: some View {
         HStack(spacing: 4) {
@@ -271,12 +273,18 @@ struct SidebarTitle: View {
                 .buttonStyle(Hovering(radius: 6)).tip("Back to tasks").padding(.leading, -5)
             }
             Text(title).font(.system(size: 13, weight: .semibold)).lineLimit(1)
-            if let compose {
+            if !actions.isEmpty {
                 Spacer(minLength: 0)
-                Button(action: compose.run) {
-                    NucleoIcon("compose", size: 15).foregroundStyle(.secondary).frame(width: 22, height: 22).contentShape(Rectangle())
+                HStack(spacing: 2) {
+                    ForEach(actions, id: \.icon) { action in
+                        Button(action: action.run) {
+                            NucleoIcon(action.icon, size: 15).foregroundStyle(.secondary).frame(width: 22, height: 22).contentShape(
+                                Rectangle())
+                        }
+                        .buttonStyle(Hovering(radius: 6)).tip(action.tip)
+                    }
                 }
-                .buttonStyle(Hovering(radius: 6)).tip(compose.tip).padding(.trailing, -5)
+                .padding(.trailing, -5)
             }
         }
         .padding(.horizontal, 10).frame(height: 30, alignment: .leading)
@@ -373,7 +381,7 @@ struct EmptyState: View {
             VStack(spacing: 6) {
                 Text(title).font(.system(size: 17, weight: .semibold))
                 if let detail {
-                    Text(detail).font(.system(size: 13)).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 360)
+                    Text(detail).font(.system(size: 13)).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 300)
                 }
             }
             if let action { DialogButton(title: action.title, action: action.run) }
@@ -390,6 +398,8 @@ struct PageTitle: View {
     /// The line under a page's title (where it's from, when it was edited): 13 secondary, 6 under the title.
     static let subtitle = Font.system(size: 13)
     static let gap: CGFloat = 6
+    /// From the page's top to its title (or its first heading), on every page: going from a pad to Settings moved it.
+    static let top: CGFloat = 36
 }
 
 extension View {
@@ -501,6 +511,50 @@ extension View {
         _ id: String, enabled: Bool = true, first: Bool, last: Bool, rows: @escaping () -> [SelectorSection]
     ) -> some View {
         modifier(RowMenu(id: id, enabled: enabled, first: first, last: last, rows: rows))
+    }
+}
+
+/// A row's ⋯: its secondary and destructive actions (Rename…, Edit…, Remove…) in Zero's menu, under the button's
+/// trailing end. The row's one main action stays a visible button beside it; Accounts, Devices and MCP servers share
+/// this. `rows` are groups of (id, title, icon, action), a line between groups: put Remove… and Leave… last.
+struct RowMoreMenu: View {
+    let id: String
+    let rows: () -> [[(id: String, title: String, icon: String, run: () -> Void)]]
+    @State private var frame = CGRect.zero
+
+    var body: some View {
+        Button {
+            let width = SelectorView.width(.menu)
+            WorkspaceSelector.shared.toggle(
+                id, kind: .menu, anchor: CGRect(x: frame.maxX - width, y: frame.minY, width: width, height: frame.height)
+            ) {
+                ComposerRows.menu(rows().map { group in group.map { ($0.id, $0.title, $0.icon, false, $0.run) } })
+            }
+        } label: {
+            NucleoIcon("dots", size: 14).foregroundStyle(.secondary).frame(width: 28, height: 28).contentShape(Rectangle())
+        }
+        .buttonStyle(Hovering(selected: WorkspaceSelector.shared.open == id, radius: 6, fill: Theme.hover)).tip("More")
+        .accessibilityLabel("More")
+        .onGeometryChange(for: CGRect.self) {
+            $0.frame(in: .global)
+        } action: {
+            frame = $0
+        }
+    }
+}
+
+/// A row's "are you sure", in place of its controls: Cancel, then the destructive action (Remove, Leave).
+struct RowConfirm: View {
+    let action: String
+    var tip = ""
+    let cancel: () -> Void
+    let confirm: () -> Void
+
+    var body: some View {
+        HStack(spacing: 6) {
+            DialogButton(title: "Cancel", size: .compact, action: cancel)
+            DialogButton(title: action, kind: .destructive, size: .compact, action: confirm).tip(tip)
+        }
     }
 }
 
@@ -655,8 +709,11 @@ struct SettingRow<Control: View>: View {
                 picture.resizable().aspectRatio(contentMode: .fit).frame(width: 20, height: 20).clipShape(RoundedRectangle(cornerRadius: 5))
             }
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.system(size: 13, weight: .medium)).lineLimit(1).truncationMode(.middle)
-                Text(detail).font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text(title).font(.system(size: 13, weight: .medium)).lineLimit(1)
+                // A title that says it all has no detail ("Archive done tasks").
+                if !detail.isEmpty {
+                    Text(detail).font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
                 if let more {
                     Button {
                         NSWorkspace.shared.open(more.url)
@@ -700,7 +757,7 @@ struct UpdateRow: View {
             SettingRow(setting: .updates, title: "Zero \(updater.current)", detail: "Checking for updates…") { EmptyView() }
         case .upToDate:
             SettingRow(setting: .updates, title: "Zero \(updater.current)", detail: "Up to date.") {
-                DialogButton(title: "Check now", size: .compact) { Task { await updater.check() } }
+                DialogButton(title: "Check for updates", size: .compact) { Task { await updater.check() } }
             }
         case .failed(let problem):
             SettingRow(setting: .updates, title: "Zero \(updater.current)", detail: problem) {
@@ -738,9 +795,6 @@ private struct GeneralPage: View {
                 Rows {
                     SettingRow(.launchAtLogin) {
                         Switch(isOn: Binding(get: { settings.launchAtLogin }, set: { settings.setLaunchAtLogin($0) }))
-                    }
-                    SettingRow(.inboxHotkey) {
-                        HotKeyRecorder(settings: settings, minWidth: nil)
                     }
                 }
             }
@@ -814,7 +868,7 @@ private struct SetupChecklist: View {
     private func step(_ title: String, _ detail: String, done: Bool, @ViewBuilder action: () -> some View) -> some View {
         let action = action()
         return SettingRow(title: title, detail: detail) {
-            if done { StatePill(text: "Done", color: Theme.doneInk) } else { action }
+            if done { StatePill(text: "Done", color: Theme.done) } else { action }
         }
     }
 }
@@ -968,8 +1022,12 @@ private struct InboxPage: View {
     }
 
     private var answers: some View {
-        SettingsSection(title: "Answers") {
+        // The inbox's own settings, its hotkey first; the bar's follow.
+        SettingsSection(title: "Inbox") {
             Rows {
+                SettingRow(.inboxHotkey) {
+                    HotKeyRecorder(settings: settings, minWidth: nil)
+                }
                 SettingRow(.undoAnswer) {
                     // A time set before these choices stays among them.
                     let seconds = Set([0, 1, 2, 3, 5, settings.takeBackSeconds]).sorted()
@@ -1007,7 +1065,7 @@ private struct InboxPage: View {
         } else {
             DraggableRows(ids: agents.map(\.0), move: { settings.agentOrder = $0 }) { name in
                 BarAgentRow(
-                    name: store.displayName(of: name), color: (agents.first { $0.0 == name }?.1 ?? .closed).color,
+                    name: store.displayName(of: name), state: agents.first { $0.0 == name }?.1 ?? .offline,
                     removeTip: store.canStop(name) ? "Remove and stop" : "Remove", rename: { renaming = Agent(id: name) },
                     remove: { store.closeAgent(name) })
             }
@@ -1025,7 +1083,7 @@ private struct InboxPage: View {
 /// An agent in the bar's list: its state's dot and name, rename and remove on hover (as a workspace's row).
 private struct BarAgentRow: View {
     let name: String
-    let color: Color
+    let state: BoardRow.State
     let removeTip: String
     let rename: () -> Void
     let remove: () -> Void
@@ -1033,7 +1091,7 @@ private struct BarAgentRow: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Circle().fill(color).frame(width: 8, height: 8)
+            TaskStateIcon(state: state)
             Text(name).font(.system(size: 13, weight: .medium)).lineLimit(1)
             Spacer(minLength: 8)
             HStack(spacing: 2) {
@@ -1224,7 +1282,7 @@ private struct StuckCommandsRows: View {
     private var thresholds: String {
         let never = settings.never.isEmpty ? "" : " Never stops: \(settings.never.joined(separator: ", "))."
         return
-            "Hung after \(Int(settings.hungMinutes)) min; past \(Int(settings.times))× its usual time, at least \(Int(settings.floorMinutes)) min.\(never)"
+            "\(Int(settings.hungMinutes)) min silent, or \(Int(settings.times))× its usual time.\(never)"
     }
 
     private func save() {
@@ -1359,7 +1417,7 @@ private struct BuildCacheRow: View {
             HStack(spacing: 8) {
                 // What this Mac lacks for it: Zero passes the tools, never installs them.
                 ForEach(tools.filter { !$0.found }, id: \.tool) { missing in
-                    StatePill(text: "needs \(missing.tool)", color: .orange)
+                    StatePill(text: "needs \(missing.tool)", color: Theme.trouble)
                         .tip("\(missing.use) needs it: brew install \(missing.tool)")
                 }
                 Switch(
@@ -1500,7 +1558,9 @@ private struct BrowserRows: View {
                                 case .panel: "Every link in the task's side panel."
                                 case .browser: "Every link in the default browser."
                                 }
-                            })
+                            }
+                        )
+                        .tip("Option-click opens a link in the other place.")
                     }
                     if openLinksIn == .development {
                         SettingRow(.panelHosts) { EmptyView() }
@@ -1530,7 +1590,7 @@ private struct BrowserRows: View {
                             .chrome,
                             detail: chromes.map {
                                 $0.isEmpty
-                                    ? "Not connected. Set it up so agents can use Chrome."
+                                    ? "Not connected."
                                     : "Connected. Each task works in tabs of its own."
                             }
                         ) {
@@ -1553,7 +1613,7 @@ private struct BrowserRows: View {
                             if trying {
                                 Spinner().frame(width: 12, height: 12)
                             } else {
-                                DialogButton(title: "Try it", size: .compact) { trySafari() }
+                                DialogButton(title: "Open", size: .compact) { trySafari() }
                             }
                         }
                     }
@@ -1685,7 +1745,7 @@ private struct PluginRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Rows {
-                SettingRow(.plugin, picture: Image(nsImage: appTile)) {
+                SettingRow(.plugin) {
                     if let plugin {
                         Switch(
                             isOn: Binding(
@@ -1712,25 +1772,6 @@ private struct PluginRow: View {
         }
     }
 }
-
-/// Zero's app icon without the margin macOS icons carry, so it fills a row's picture slot like the other logos,
-/// and with a faint edge, since its white tile would otherwise vanish on a white sheet.
-@MainActor private let appTile: NSImage = {
-    let size = NSSize(width: 64, height: 64)
-    return NSImage(size: size, flipped: false) { rect in
-        let tile = NSBezierPath(roundedRect: rect.insetBy(dx: 0.5, dy: 0.5), xRadius: 14, yRadius: 14)
-        NSGraphicsContext.saveGraphicsState()
-        tile.addClip()
-        // The tile is 824 of the icon's 1024 points, centred.
-        let scale = 1024.0 / 824.0
-        NSApp.applicationIconImage.draw(in: rect.insetBy(dx: -rect.width * (scale - 1) / 2, dy: -rect.height * (scale - 1) / 2))
-        NSGraphicsContext.restoreGraphicsState()
-        NSColor(white: 0, alpha: 0.12).setStroke()
-        tile.lineWidth = 1
-        tile.stroke()
-        return true
-    }
-}()
 
 /// The folders Zero's own agents start in. Each runs in a terminal of its own, so it keeps running whether or not
 /// Zero is open.
@@ -1759,7 +1800,7 @@ private struct FoldersPage: View {
             SettingsSection(
                 title: "Projects",
                 accessory: AnyView(
-                    GhostButton(title: "Add folder", icon: "plus", action: addFolders).disabled(host != nil).tip(addTip))
+                    GhostButton(title: "Add folder…", icon: "plus", action: addFolders).disabled(host != nil).tip(addTip))
             ) {
                 card(empty: folders.isEmpty) {
                     ForEach(Array(folders.enumerated()), id: \.element) { index, folder in

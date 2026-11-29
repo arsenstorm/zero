@@ -1048,9 +1048,13 @@ final class RichTextView: NSTextView {
         // As wide as its widest line of text: the used rect as a whole can come to the container's whole width once
         // the view has been laid out (its extra line, for an insertion point), which made a short message's bubble
         // stretch across the page.
+        // A right-aligned line (right-to-left text) ends at the container's edge whatever its length: its own width,
+        // not where it ends, or a right-to-left message's bubble filled the column.
         var widest: CGFloat = 0
-        layout.enumerateLineFragments(forGlyphRange: layout.glyphRange(for: container)) { _, line, _, _, _ in
-            widest = max(widest, line.maxX)
+        layout.enumerateLineFragments(forGlyphRange: layout.glyphRange(for: container)) { _, line, _, glyphs, _ in
+            let at = layout.characterIndexForGlyph(at: glyphs.location)
+            let paragraph = self.textStorage.flatMap { at < $0.length ? $0.attribute(.paragraphStyle, at: at, effectiveRange: nil) : nil }
+            widest = max(widest, (paragraph as? NSParagraphStyle)?.alignment == .right ? line.width : line.maxX)
         }
         // A code block last: its panel reaches 8 pt under the text (RichLayoutManager), so the view does too.
         let below: CGFloat =

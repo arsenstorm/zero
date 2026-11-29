@@ -6,6 +6,17 @@ import SwiftUI
 struct TerminalView: NSViewRepresentable {
     let command: String
     let output: String
+    /// Set, it's as tall as its text, up to this; otherwise as tall as it's given.
+    var hugs: CGFloat?
+
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: ContainedScrollView, context: Context) -> CGSize? {
+        guard let hugs, let width = proposal.width, width.isFinite, let text = nsView.documentView as? NSTextView,
+            let manager = text.layoutManager, let container = text.textContainer
+        else { return nil }
+        container.size = NSSize(width: width, height: .greatestFiniteMagnitude)
+        manager.ensureLayout(for: container)
+        return CGSize(width: width, height: min(hugs, ceil(manager.usedRect(for: container).height)))
+    }
 
     func makeNSView(context: Context) -> ContainedScrollView {
         let scroll = ContainedScrollView()

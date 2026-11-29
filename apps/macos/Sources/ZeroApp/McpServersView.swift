@@ -105,13 +105,19 @@ struct McpServersPage: View {
                     }
                 }
             }
-            // Under its own name, so the sign-in Claude Code keeps for it carries on.
+            // Under its own name, so the sign-in Claude Code keeps for it carries on. The row's one main action: Sign in
+            // while it needs one, with Manage in Zero in its ⋯; else Manage in Zero.
             if !workspace.mcpServers.contains(where: { $0.name == server.name }) {
-                DialogButton(title: "Manage in Zero", size: .compact) {
+                let manage = {
                     given = server.values
                     editing = server.zeros
                 }
-                .tip("Given to every task, every account and every CLI from then on")
+                if unsigned == nil {
+                    DialogButton(title: "Manage in Zero", size: .compact, action: manage)
+                        .tip("Given to every task, every account and every CLI from then on")
+                } else {
+                    RowMoreMenu(id: "claude-mcp-\(server.name)") { [[("manage", "Manage in Zero", "plug", manage)]] }
+                }
             }
         }
         .padding(.horizontal, 18).padding(.vertical, 12)
@@ -127,16 +133,17 @@ struct McpServersPage: View {
                 .foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
             }
             Spacer(minLength: 8)
-            // Where it applies, in one pill: every workspace, the one it's in, or how many, named in its tip.
+            // Where it applies, only when it's limited (every workspace is the default): the one it's in, or how many,
+            // named in its tip. A fixed slot, so every row's switch is in one column.
             let names = server.workspaces.map { id in workspace.workspaces.first { $0.id == id }?.name ?? id }
             Group {
                 switch names.count {
-                case 0: pill("Every workspace")
+                case 0: Color.clear.frame(height: 1)
                 case 1: pill(names[0])
                 default: pill("\(names.count) workspaces").tip(names.joined(separator: ", "))
                 }
             }
-            .frame(maxWidth: 160, alignment: .trailing).layoutPriority(1)
+            .frame(width: 160, alignment: .trailing)
             Switch(
                 isOn: Binding(
                     get: { server.enabled },
@@ -146,21 +153,33 @@ struct McpServersPage: View {
                         Task { _ = await workspace.saveMcpServer(changed, secrets: [:]) }
                     })
             ).tip(server.enabled ? "On: given to tasks as they start" : "Off")
-            if server.command != nil, server.enabled {
-                DialogButton(title: "Reload", size: .compact) {
-                    Task { await workspace.reloadMcpServer(server) }
+            // The switch is the row's own control; Edit… and Reload in its ⋯, as Accounts has them.
+            RowMoreMenu(id: "mcp-\(server.id)") {
+                var rows: [(id: String, title: String, icon: String, run: () -> Void)] = [
+                    (
+                        "edit", "Edit…", "pen",
+                        {
+                            given = [:]
+                            editing = server
+                        }
+                    )
+                ]
+                // Starts it again in the running tasks that have it.
+                if server.command != nil, server.enabled {
+                    rows.append(
+                        (
+                            "reload", "Reload in running tasks", "arrow-rotate-clockwise",
+                            { Task { await workspace.reloadMcpServer(server) } }
+                        ))
                 }
-                .tip("Starts it again in the running tasks that have it")
-            }
-            DialogButton(title: "Edit…", size: .compact) {
-                given = [:]; editing = server
+                return [rows]
             }
         }
         .padding(.horizontal, 18).padding(.vertical, 12)
     }
 
     private func pill(_ text: String) -> some View {
-        StatePill(text: text, color: .secondary)
+        StatePill(text: text, color: Theme.quiet)
     }
 }
 

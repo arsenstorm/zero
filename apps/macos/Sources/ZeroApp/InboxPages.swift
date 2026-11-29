@@ -113,7 +113,7 @@ struct AsksPage: View {
                 if !asks.isEmpty { table(asks, open: open) }
             }
             .centredColumn(1040)
-            .padding(.vertical, 36)
+            .padding(.vertical, PageTitle.top)
         }
         .thinScrollbar(remember: "inbox")
         .overlay { if asks.isEmpty { empty } }
@@ -141,7 +141,11 @@ struct AsksPage: View {
                         } label: {
                             line(
                                 head: false,
-                                ask: Text(ask.title).foregroundStyle(.primary).lineLimit(1).tip(ask.title),
+                                ask: HStack(spacing: 8) {
+                                    Text(ask.title).fontWeight(.medium).foregroundStyle(.primary).lineLimit(1).tip(ask.title)
+                                    // A state, as a pill, not words after the time.
+                                    if ask.state == .declined { StatePill(text: "Declined", color: Theme.quiet).fixedSize() }
+                                },
                                 agent: Text(controller.store.displayName(of: ask.agent.name)).foregroundStyle(.secondary).lineLimit(1),
                                 since: since(ask))
                         }
@@ -157,8 +161,8 @@ struct AsksPage: View {
         HStack(alignment: .firstTextBaseline, spacing: 16) {
             ask.frame(maxWidth: .infinity, alignment: .leading)
             agent.frame(width: 180, alignment: .leading)
-            // "Nov 26 at 9:12 AM · declined" on one line.
-            since.frame(width: 180, alignment: .leading)
+            // "Nov 26 at 9:12 AM" on one line.
+            since.frame(width: 130, alignment: .leading)
         }
         .font(head ? .system(size: 12, weight: .medium) : .system(size: 13))
         .tracking(head ? -0.2 : 0)
@@ -171,7 +175,9 @@ struct AsksPage: View {
     /// When it was asked or answered, as every time in Zero is: secondary.
     private func since(_ ask: Ask) -> some View {
         let date = ask.state.isFinal ? (ask.answeredAt ?? ask.createdAt) : ask.createdAt
-        return WhenText(date: date) { $0 + (ask.state == .declined ? " · declined" : "") }.foregroundStyle(.secondary).lineLimit(1)
+        // A time at a row's end, as everywhere: 12 secondary, its digits even.
+        return WhenText(date: date).font(.system(size: 12)).monospacedDigit()
+            .foregroundStyle(.secondary).lineLimit(1)
     }
 
     /// Nothing to show: said plainly, with what would show here.
@@ -205,7 +211,7 @@ struct AgentPage: View {
                 AgentTimeline(controller: controller, focus: $focus)
             }
             .centredColumn(620)
-            .padding(.vertical, 36)
+            .padding(.vertical, PageTitle.top)
         }
         .thinScrollbar()
         .scrollIndicators(.never)

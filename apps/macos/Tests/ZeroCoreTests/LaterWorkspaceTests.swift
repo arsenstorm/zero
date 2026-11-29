@@ -29,4 +29,7 @@ private func item(_ workspace: String?) throws -> ZerodLink.LaterItem {
     #expect(laterBody("# Search\n\n- Index headings", note: "Ideas for the docs' search") == "# Search\n\n- Index headings")
     #expect(laterBody("## Moving invoices to the new ledger\nText", note: note) == "## Moving invoices to the new ledger\nText")
     #expect(laterBody("Text only", note: note) == "Text only")
+    // A note cut from a long heading (zerod keeps under 100 characters): the heading starts with it.
+    let name = "Refactor_the_PaymentProcessorAdapterFactoryProviderSingletonToUseDependencyInjectionEverywhereWithoutBreaking"
+    #expect(laterBody("# " + name + "\n\nText", note: String(name.prefix(99))) == "Text")
 }

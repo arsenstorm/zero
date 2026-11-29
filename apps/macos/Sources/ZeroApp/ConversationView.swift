@@ -96,6 +96,22 @@ struct ConversationView: View {
     /// edges line up at every window width.
     static let column: CGFloat = 760
 
+    /// The catalogue row a task's model runs on. Claude's task carries the version Claude Code resolved
+    /// ("claude-opus-5-5"): checked on the row it runs on, the alias it was started on ("Opus 5.5") or the version
+    /// picked. None chosen, the provider's first: the row shown, checked, and whose level and advisor are the task's.
+    static func modelRow(_ provider: Provider, chosen: String?) -> String? {
+        let catalogue = ComposerRows.catalogue(provider)
+        return (provider == .claude ? chosen.map { ClaudeModels.row(for: $0, in: catalogue) } : chosen) ?? catalogue.first?.id
+    }
+
+    /// A task's model as the composer's chip and the details pane both name it ("Opus 5.5"): no model picked, the
+    /// provider's first; a provider with no catalogue (OpenCode) by its name.
+    static func modelName(_ provider: Provider, chosen: String?) -> String {
+        let catalogue = ComposerRows.catalogue(provider)
+        let row = modelRow(provider, chosen: chosen)
+        return catalogue.first { $0.id == row }?.name ?? chosen.map(ModelNames.readable) ?? catalogue.first?.name ?? provider.title
+    }
+
     /// The last agent message the page shows: one that's only Zero's ending ("[zero: asked …]") draws nothing.
     static func lastSaid(_ items: [ConversationItem]) -> String? {
         items.last { item in
@@ -597,6 +613,8 @@ struct ConversationView: View {
         .frame(minHeight: room, alignment: .top)
         .padding(.top, 20 + boardRoom)
         .centredColumn(Self.column)
+        // The scroll's content as a space: where your messages start in it (ScrollTracker.starts), steady as it scrolls.
+        .coordinateSpace(.named(ScrollTracker.column))
         .environment(\.askInbox, inbox)
         .environment(\.playback, playback)
         .environment(\.askSession, conversation.id)
@@ -761,6 +779,14 @@ struct ConversationView: View {
         tracker.geometry = now
         tracker.scrollerAgrees = tracker.scroller.map { abs($0.contentView.bounds.origin.y - now.contentOffset.y) < 0.5 } ?? false
         let grew = now.contentSize.height - before.contentSize.height
+        // Narrower or wider (the details pane opened, the window resized) while at the end: still at it. The words
+        // rewrap taller as the docked card does, and left where it was the page sat short of its end, the last time
+        // under the card.
+        if abs(now.containerSize.width - before.containerSize.width) > 0.5, !lifted, !userScrolling, live.later == 0,
+            Self.end(of: before) - before.contentOffset.y < 2, !following
+        {
+            following = true; foot.gap = 0
+        }
         // The room a question card's rise added: the page keeps to the end through it, moving with the card.
         let pinned = min(max(grew, 0), foot.pinned)
         foot.pinned -= pinned
@@ -1340,13 +1366,8 @@ struct ConversationView: View {
                 : effort ?? (provider == nil && model == nil ? conversation.effort : nil)
             // The model is the subject, its provider the icon: "Opus 5.5 · High". No model picked, the provider's first;
             // a provider with no catalogue (OpenCode) by its name.
-            let catalogue = ComposerRows.catalogue(current)
-            // Claude's task carries the version Claude Code resolved ("claude-opus-5-5"): checked on the row it runs on,
-            // the alias it was started on ("Opus 5.5") or the version picked.
-            // None chosen, the provider's first: the row shown, checked, and whose level and advisor are the task's.
-            let row = (current == .claude ? chosen.map { ClaudeModels.row(for: $0, in: catalogue) } : chosen) ?? catalogue.first?.id
-            let name =
-                catalogue.first { $0.id == row }?.name ?? chosen.map(ModelNames.readable) ?? catalogue.first?.name ?? current.title
+            let row = Self.modelRow(current, chosen: chosen)
+            let name = Self.modelName(current, chosen: chosen)
             // Its advisor (Claude's alone), the one kept for the next turn while one runs; "" kept is none.
             let advisor = (busy ? next?.advisor : nil).map { $0.isEmpty ? nil : $0 } ?? conversation.advisor
             // One the model can't have is kept but not shown: Claude Code goes on without it, and it's back on a model that can.
@@ -1612,8 +1633,31 @@ private struct RowSlot: View, Equatable {
                 guard let turn else { return }
                 if shown { tracker.seen[id] = turn } else { tracker.seen[id] = nil }
             }
-            .onDisappear { [tracker, id = block.id] in tracker.seen[id] = nil }
+            .onDisappear { [tracker, id = block.id] in
+                tracker.seen[id] = nil; tracker.starts[id] = nil
+            }
+            .modifier(TurnStart(tracker: tracker, id: block.id, on: turn == block.id))
             .transition(entering ? ConversationView.enter : .identity)
+    }
+}
+
+/// A turn's start (a message of yours): where it lies in the column, for the rail's ticks. Told only when it moves in
+/// the column, not as the page scrolls; the other rows aren't watched.
+private struct TurnStart: ViewModifier {
+    let tracker: ScrollTracker
+    let id: String
+    let on: Bool
+    func body(content: Content) -> some View {
+        if on {
+            content.onGeometryChange(for: CGFloat.self) {
+                $0.frame(in: .named(ScrollTracker.column)).minY
+            } action: {
+                [tracker, id] y in
+                if tracker.starts[id] != y { tracker.starts[id] = y }
+            }
+        } else {
+            content
+        }
     }
 }
 

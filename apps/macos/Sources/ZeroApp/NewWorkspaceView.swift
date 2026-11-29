@@ -35,7 +35,7 @@ struct NewWorkspacePage: View {
                 }
             }
             .frame(width: 400)
-            .padding(.vertical, 56)
+            .padding(.vertical, PageTitle.top)
             .frame(maxWidth: .infinity)
         }
         .thinScrollbar()
@@ -160,10 +160,10 @@ struct WorkspaceServersPicker: View {
     var body: some View {
         // As DialogPart lays out Icon and Colour: the label, 6 pt, the tray.
         VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline) {
+            HStack {
                 Text("MCP servers").font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary)
                 Spacer()
-                ConfigureLink(action: configure)
+                GhostButton(title: "Configure", icon: "sliders", action: configure)
             }
             // By where each stood as zerod last said: those every workspace has aren't choices here, only named.
             let chosen = servers.filter { !$0.isShared(among: all) }, everywhere = servers.filter { $0.isShared(among: all) }
@@ -235,19 +235,6 @@ private struct ServerChoice: View {
         )
         .contentShape(Rectangle())
         .onTapGesture { on.toggle() }
-        .onHover { hovered = $0 }
-    }
-}
-
-/// The MCP heading's way to Settings › MCP servers: words the label's size, secondary, primary under the pointer.
-private struct ConfigureLink: View {
-    let action: () -> Void
-    @State private var hovered = false
-    var body: some View {
-        Button(action: action) {
-            Text("Configure").font(.system(size: 12)).foregroundStyle(hovered ? .primary : .secondary)
-        }
-        .buttonStyle(.plain).pointerStyle(.link)
         .onHover { hovered = $0 }
     }
 }

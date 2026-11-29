@@ -16,7 +16,7 @@ func usage(help: Bool = false) -> Never {
                        --about "#bench-plan": the heading of yours it's about (GitHub's anchor; also approve, run);
                        left out, the card shows your words just before the ask
                        an option ending with "…" asks the user for text; the answer is then "label: text"
-          zero approve "what you want to do" [--body "details"] [--code 'command or snippet']   (Yes / No / Suggest something else…)
+          zero approve "what you want to do" [--body "details"] [--code 'command or snippet']   (Yes / Reject / Something else…)
           zero run     'command' --why "what you need the output for" [--cwd DIR] [--title T] [--allow PREFIX]
                        runs on the user's Mac after they press Run; a script file's contents are shown to them
                        --allow: the command is PREFIX and one file path (a read-only query run with a different file each

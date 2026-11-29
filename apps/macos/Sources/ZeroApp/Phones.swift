@@ -449,7 +449,8 @@ struct DevicesPage: View {
     @State private var joining = false
     @State private var joined = Joined.macs
     @State private var agents = Joined.agents
-    /// The device whose Remove was clicked, asking again in its row (as Accounts does).
+    /// The device (its key) or joined Mac ("mac:" and its id) whose Remove… or Leave… was picked, asking again in its
+    /// row (as Accounts does).
     @State private var removing: String?
 
     var body: some View {
@@ -484,20 +485,23 @@ struct DevicesPage: View {
                             picture: Nucleo.image(device.kind == .mac ? "monitor" : "mobile", size: 18).map(Image.init(nsImage:)),
                             title: device.name, detail: "Paired " + When.stamp(added)
                         ) {
-                            HStack(spacing: 6) {
-                                LevelChoice(
-                                    id: "device.level.\(device.key)",
-                                    level: Binding(get: { device.level }, set: { phones.setLevel($0, of: device) })
-                                )
-                                if removing == device.key {
-                                    DialogButton(title: "Cancel", size: .compact) { removing = nil }
-                                    DialogButton(title: "Remove", kind: .destructive, size: .compact) {
+                            // Its level, the row's own control; Remove… in its ⋯, as Accounts has it, asking again in place.
+                            if removing == device.key {
+                                RowConfirm(
+                                    action: "Remove", tip: "It has to be paired again to come back", cancel: { removing = nil },
+                                    confirm: {
                                         removing = nil
                                         phones.remove(device)
+                                    })
+                            } else {
+                                HStack(spacing: 6) {
+                                    LevelChoice(
+                                        id: "device.level.\(device.key)",
+                                        level: Binding(get: { device.level }, set: { phones.setLevel($0, of: device) })
+                                    )
+                                    RowMoreMenu(id: "device-\(device.key)") {
+                                        [[("remove", "Remove…", "trash", { removing = device.key })]]
                                     }
-                                    .tip("It has to be paired again to come back")
-                                } else {
-                                    DialogButton(title: "Remove…", kind: .destructive, size: .compact) { removing = device.key }
                                 }
                             }
                         }
@@ -521,19 +525,32 @@ struct DevicesPage: View {
             title: "Other Macs", accessory: AnyView(GhostButton(title: "Enter a code", icon: "plus", open: joining) { joining = true })
         ) {
             Rows {
-                SettingRow(title: "Agents", detail: "Whose tasks this window shows, and where new ones run.") {
-                    SettingChoice(
-                        id: "agents", choices: [[("This Mac", "")] + joined.map { ($0.name, $0.mac) }],
-                        selection: Binding(get: { agents ?? "" }, set: { use($0.isEmpty ? nil : $0) }))
+                // A choice only once there's another Mac to choose.
+                if joined.isEmpty {
+                    Text("None yet").font(.system(size: 13)).foregroundStyle(.tertiary)
+                        .frame(maxWidth: .infinity, alignment: .leading).frame(height: 44)
+                } else {
+                    SettingRow(title: "Agents", detail: "Whose tasks this window shows, and where new ones run.") {
+                        SettingChoice(
+                            id: "agents", choices: [[("This Mac", "")] + joined.map { ($0.name, $0.mac) }],
+                            selection: Binding(get: { agents ?? "" }, set: { use($0.isEmpty ? nil : $0) }))
+                    }
                 }
                 ForEach(joined) { mac in
                     SettingRow(
                         picture: Nucleo.image("monitor", size: 18).map(Image.init(nsImage:)), title: mac.name, detail: state(of: mac)
                     ) {
-                        DialogButton(title: "Leave", kind: .destructive, size: .compact) {
-                            if agents == mac.mac { use(nil) }
-                            Joined.leave(mac.mac)
-                            joined = Joined.macs
+                        if removing == "mac:" + mac.mac {
+                            RowConfirm(
+                                action: "Leave", tip: "Joining it again takes a new code", cancel: { removing = nil },
+                                confirm: {
+                                    removing = nil
+                                    if agents == mac.mac { use(nil) }
+                                    Joined.leave(mac.mac)
+                                    joined = Joined.macs
+                                })
+                        } else {
+                            RowMoreMenu(id: "mac-\(mac.mac)") { [[("leave", "Leave…", "circle-xmark", { removing = "mac:" + mac.mac })]] }
                         }
                     }
                 }
@@ -542,7 +559,7 @@ struct DevicesPage: View {
     }
 
     private func state(of mac: JoinedMac) -> String {
-        guard agents == mac.mac else { return "Joined. Choose it under Agents to use its tasks." }
+        guard agents == mac.mac else { return "Joined" }
         return (NSApp.delegate as? AppDelegate)?.workspace?.connected == true
             ? "Connected: you're using its agents" : "Connecting… Zero has to be open on it."
     }
@@ -562,7 +579,7 @@ struct DevicesPage: View {
 
     private var statusDetail: String {
         switch phones.status {
-        case .off: phones.relay.isEmpty ? "Off: no relay set" : "Off"
+        case .off: phones.relay.isEmpty ? "Not connected: no relay set" : "Not connected"
         case .connecting: "Connecting…"
         case .connected: "Connected: your devices can reach this Mac, with Zero open or not"
         case .failed(let why): "Can't reach it: \(why)"

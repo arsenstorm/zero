@@ -39,11 +39,14 @@ struct TaskRow: View {
         Button(action: action) {
             HStack(spacing: 6) {
                 if let branch {
-                    Branched(last: branch == .last).frame(width: 34)
+                    // A slot further in than its lead's title: the branch from the chevron's centre across to it.
+                    Branched(last: branch == .last).frame(width: Self.inset + Self.slot - 6)
                 } else {
                     // The chevron's slot, centred on the branch's line (the chevron is drawn in the overlay below, so
                     // its click is its own).
-                    Color.clear.frame(width: Self.slot, height: 1)
+                    // 3 pt more than the row's spacing: the title at the nav rows' label edge (SidebarItem: 10, an
+                    // 18 pt icon, 9).
+                    Color.clear.frame(width: Self.slot, height: 1).padding(.trailing, 3)
                 }
                 Marquee(text: title, moving: hovering).font(.system(size: 13))
                 if let detail { Text(detail).font(.system(size: 11).monospacedDigit()).foregroundStyle(.secondary).fixedSize() }
@@ -51,8 +54,9 @@ struct TaskRow: View {
                 if let state { TaskStateIcon(state: state).font(.system(size: 12)).fixedSize().layoutPriority(1).tip(why) }
             }
             .foregroundStyle(.primary)
-            // A lead's slot from 4 in, its centre on the branch's line; a worker's title sits on its branch.
-            .padding(.leading, branch != nil ? 0 : Branched.x - Self.slot / 2).padding(.trailing, 10).frame(height: 30)
+            // A lead's slot where the nav rows' icons are, its centre on the branch's line; a worker's title sits on
+            // its branch.
+            .padding(.leading, branch != nil ? 0 : 10).padding(.trailing, 10).frame(height: 30)
         }
         .buttonStyle(Hovering(selected: selected))
         .onHover { hovering = $0 }
@@ -89,8 +93,11 @@ struct TaskRow: View {
         }
     }
 
-    /// A lead's room for its chevron, before its title.
-    static let slot: CGFloat = 16
+    /// A lead's room for its chevron, before its title: as wide as a nav row's icon, so the titles share its labels'
+    /// edge (37 pt in).
+    static let slot: CGFloat = 18
+    /// A lead's title, from the row's edge: 10, the slot, 9.
+    static let inset: CGFloat = 10 + slot + 9
 
     /// A worker's state in the sidebar's terms: how it ended its last turn, if it said, else what it's doing.
     static func state(of worker: Conversation) -> BoardRow.State {
@@ -120,7 +127,7 @@ struct TaskRow: View {
     /// The dotted line from the lead down to this worker, and across to it; it runs on past a worker that isn't last.
     private struct Branched: View {
         /// Where the line runs: under the centre of the lead's chevron, at its leading edge.
-        static let x: CGFloat = 12
+        static let x: CGFloat = 10 + TaskRow.slot / 2
         static var line: some View { Rectangle().fill(.secondary.opacity(0.35)) }
         let last: Bool
         var body: some View {
@@ -145,9 +152,11 @@ struct TaskStateIcon: View {
         Group {
             // At work it spins, as everywhere else in Zero something under way does.
             if state == .working {
-                Spinner(color: Color(nsColor: .secondaryLabelColor)).frame(width: 12, height: 12).frame(width: 14, height: 14)
+                Spinner().frame(width: 12, height: 12).frame(width: 14, height: 14)
             } else {
-                NucleoIcon(Self.look(state).symbol, fill: "glyph", size: 14).foregroundStyle(Self.look(state).color)
+                // Paused's outline: its solid disc read louder than the other grey glyphs, though it asks nothing.
+                NucleoIcon(Self.look(state).symbol, fill: state == .paused ? "outline" : "glyph", size: 14)
+                    .foregroundStyle(Self.look(state).color.mark)
             }
         }
         // A view of its own for each state: a spinner's AppKit view kept from Working could otherwise stand where the
@@ -155,28 +164,32 @@ struct TaskStateIcon: View {
         .id(state)
     }
 
-    static func look(_ state: BoardRow.State) -> (symbol: String, color: Color, name: String) {
+    /// Its glyph and name; its colours are the palette's (`Theme.state`).
+    static func look(_ state: BoardRow.State) -> (symbol: String, color: StateColor, name: String) {
+        let (symbol, name) = glyph(state)
+        return (symbol, Theme.state(state), name)
+    }
+
+    private static func glyph(_ state: BoardRow.State) -> (String, String) {
         switch state {
-        case .needsYou: ("hand-3", .blue, "Needs you")
-        case .trouble: ("triangle-warning", .orange, "In trouble")
-        // Can't go on at all, as its agent confirmed (zero blocked): red, kept for what's big.
-        case .blocked: ("circle-minus", .red, "Blocked")
-        // Grey: the spinning says it works, and blue is left to Needs you, the one state that wants the user.
-        case .working: ("arrow-rotate-clockwise", .secondary, "Working")
+        case .needsYou: ("hand-3", "Needs you")
+        case .trouble: ("triangle-warning", "In trouble")
+        // Can't go on at all, as its agent confirmed (zero blocked).
+        case .blocked: ("circle-minus", "Blocked")
+        // The spinning says it works; the glyph is for where a spinner can't go (a menu).
+        case .working: ("arrow-rotate-clockwise", "Working")
         // Done, with a step for the user: a calm to-do, not a decision.
-        case .handed: ("hand-holding-box", .teal, "Over to you")
-        // The next move is someone else's: grey, as it asks nothing of the user.
-        case .waiting: ("hourglass", .secondary, "Waiting")
-        case .answered: ("message-check", .indigo, "Replied")
-        // Nothing left it can do: purple, Zero's Done colour (Theme.doneInk), as GitHub shows a PR merged.
-        case .done: ("badge-check", .purple, "Done")
-        case .paused: ("circle-pause", .secondary, "Paused")
+        case .handed: ("hand-holding-box", "Over to you")
+        // The next move is someone else's.
+        case .waiting: ("hourglass", "Waiting")
+        // Unread: the text's own colour; read, the same glyph greyed.
+        case .answered, .read: ("message-check", "Replied")
+        case .done: ("badge-check", "Done")
+        case .paused: ("circle-pause", "Paused")
         // The user has it in their own terminal: theirs, under way.
-        case .inTerminal: ("terminal", .secondary, "In \(TerminalApp.shared.name)")
-        // Replied, and read: greyed, so what still needs reading stands out.
-        case .read: ("message-check", .secondary, "Replied")
-        case .idle: ("moon", .secondary, "Idle")
-        case .offline: ("power-off", .secondary, "Offline")
+        case .inTerminal: ("terminal", "In \(TerminalApp.shared.name)")
+        case .idle: ("moon", "Idle")
+        case .offline: ("power-off", "Offline")
         }
     }
 }

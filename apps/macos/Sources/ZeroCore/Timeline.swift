@@ -291,6 +291,17 @@ extension BoardRow {
         }
     }
 
+    /// The rows with the task open held at `index`, the place it had when it was opened: its state changing as it's
+    /// read (Replied to Read) re-sorts it, and the row just clicked moved away under the pointer. It takes its own
+    /// place once another task opens.
+    public static func kept(_ rows: [BoardRow], open: String?, at index: Int?) -> [BoardRow] {
+        guard let open, let index, let from = rows.firstIndex(where: { $0.session == open }) else { return rows }
+        var out = rows
+        let row = out.remove(at: from)
+        out.insert(row, at: min(index, out.count))
+        return out
+    }
+
     /// The kept order after a drag: `ids` (one workspace's rows, as now arranged) in place of theirs, every other
     /// workspace's kept as it was, so arranging one doesn't undo the others.
     public static func arranged(_ ids: [String], in order: String) -> String {

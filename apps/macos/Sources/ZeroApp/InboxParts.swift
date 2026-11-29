@@ -70,27 +70,3 @@ struct MentionList: View {
         return dir.isEmpty ? nil : dir
     }
 }
-
-/// Copies a command in one click; a tick and "Copied" for a moment say it did.
-struct CopyCommand: View {
-    let text: String
-    @State private var copied = false
-
-    var body: some View {
-        Button {
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(text, forType: .string)
-            copied = true
-            Task {
-                try? await Task.sleep(for: .seconds(1.5)); copied = false
-            }
-        } label: {
-            NucleoLabel(copied ? "Copied" : "Copy", icon: copied ? "check" : "copy", size: 13)
-                .font(.system(size: 11.5, weight: .medium)).foregroundStyle(.secondary)
-                .padding(.horizontal, 8).padding(.vertical, 4)
-                .background(Theme.card.opacity(0.9), in: RoundedRectangle(cornerRadius: 6))
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain).tip("Copy the command")
-    }
-}

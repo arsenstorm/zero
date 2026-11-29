@@ -1,3 +1,5 @@
+import Foundation
+
 /// A loop's name, as zerod keeps it (loops.rs `file`): lowercase ASCII words and digits joined by single hyphens.
 public enum LoopName {
     public static let most = 60
@@ -18,5 +20,10 @@ public enum LoopName {
 
     public static func valid(_ name: String) -> Bool {
         !name.isEmpty && name.count <= most && slug(name) == name
+    }
+
+    /// Loops by name, numbers in them read as numbers (loop-2 before loop-10), as the pads list sorts its titles.
+    public static func sorted(_ loops: [ZerodLink.Loop]) -> [ZerodLink.Loop] {
+        loops.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 }

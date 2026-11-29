@@ -1,5 +1,6 @@
 #if ZERO_DEV
     import AppKit
+    import Vision
     import os
     import SwiftUI
     import ZeroCore
@@ -37,7 +38,11 @@
                     check("Gallery: \(name) shows its page", false, "\(navigation.place), not \(wanted)", how: "call")
                 }
                 // A task shown is seen, as the app marks it once its end is in view (with Zero active, never under --e2e).
-                if case .task(let id) = wanted { workspace.markSeen(id); await pause(0.3) }
+                if case .task(let id) = wanted {
+                    workspace.markSeen(id)
+                    if let worker = navigation.worker { workspace.markSeen(worker) }
+                    await pause(0.3)
+                }
                 shots += await captureWindow(window, name, what, end: end).map { Shot(file: $0.file, what: $0.what, stress: stress) }
             }
 
@@ -103,6 +108,36 @@
                 navigation.place = .task(seeded.lead)
                 navigation.worker = seeded.worker
             }
+            navigation.worker = nil
+            // Finished tasks archived off the board, as zerod does after a while: the sidebar's Earlier.
+            let finished = workspace.board.filter { $0.workspace == "acme-web" && [.done, .paused, .waiting].contains($0.state) }.map(
+                \.session)
+            workspace.devOffBoard = Set(finished)
+            await shoot("tasks-earlier", "The sidebar with finished tasks under Earlier", in: "acme-web") { navigation.place = .home }
+            // The sidebar's own rule for Earlier: a lead off the board whose session isn't live.
+            let underEarlier = workspace.conversations.filter { finished.contains($0.id) && $0.parent == nil && $0.status == .offline }
+                .count
+            check(
+                "Gallery: tasks under Earlier", underEarlier > 0, "\(underEarlier) of \(finished.count) off the board are offline leads",
+                how: "call")
+            workspace.devOffBoard = []
+            // Two messages queued while its asks wait: the docked card beside the queue's strip.
+            workspace.devQueued = [
+                seeded.asking: [
+                    Queued(id: "q1", text: "Also rename the toggle's label to Appearance", images: nil),
+                    Queued(
+                        id: "q2", text: "Then run the visual specs on Safari and check the dark header against the new switch", images: nil),
+                ]
+            ]
+            await shoot(
+                "task-needs-you-queued", "A task that needs you, two messages queued: the docked card beside the queue's strip",
+                in: "acme-web"
+            ) {
+                navigation.place = .task(seeded.asking)
+            }
+            let strip = workspace.board.first { $0.session == seeded.asking }?.queued?.count ?? 0
+            check("Gallery: two messages queued beside the docked ask", strip == 2, "\(strip) queued on the row", how: "call")
+            workspace.devQueued = [:]
             UserDefaults.standard.removeObject(forKey: "openLeads")
             await shoot(
                 "inbox-asks",
@@ -118,6 +153,9 @@
             await shoot("later-items", "Later with items", in: "acme-web") { navigation.place = .later }
             if let item = seeded.later {
                 await shoot("later-item", "A Later item open: its note, artifact and links", in: "acme-web") {
+                    navigation.place = .laterItem(item)
+                }
+                await shoot("later-item-table", "The same item scrolled to its table", in: "acme-web", end: true) {
                     navigation.place = .laterItem(item)
                 }
             }
@@ -249,10 +287,46 @@
                 navigation.worker = stress.tree.first
             }
             UserDefaults.standard.removeObject(forKey: "openLeads")
+            await revealsWorker(workspace, window, stress.tree.last, lead: seeded.lead, space: "acme-web")
             await shoot(
                 "inbox-stress", "The inbox under stress",
                 stress: "ten options with long text, an unbroken URL, RTL and CJK questions, a three-line title", in: stress.space
             ) { navigation.place = .inbox }
+            // Each stress ask's card, as the inbox page opens it.
+            let stressAsks = app.store.asks.filter { $0.session == stress.pages.first?.0 && $0.state == .waiting }
+            let cases: [(String, (Ask) -> Bool)] = [
+                ("ten-options", { $0.options.count >= 10 }), ("unbroken-url", { $0.kind == .approve }),
+                ("rtl", { $0.title.hasPrefix("هل") }), ("cjk", { $0.title.hasPrefix("要") }), ("three-lines", { $0.title.contains("\n") }),
+            ]
+            let stressCards = cases.compactMap { name, test in
+                stressAsks.first(where: test).map {
+                    ("inbox-stress-card-\(name)", "A stress ask's card: \(name.replacingOccurrences(of: "-", with: " "))", $0)
+                }
+            }
+            check(
+                "Gallery: every stress ask's card", stressCards.count == cases.count, "\(stressCards.map(\.0)) of \(stressAsks.count) asks",
+                how: "call")
+            shots += (await drawCards(stressCards)).map {
+                Shot(file: $0.file, what: $0.what, stress: "long options, an unbroken URL, RTL, CJK, three lines")
+            }
+            // The filters: one agent's asks (its oldest card open), and what's been answered (the agent took three back).
+            if let agent = stressAsks.first?.agent.name {
+                UserDefaults.standard.set("agent:" + agent, forKey: "inboxFilter")
+                await shoot("inbox-agent", "The inbox filtered to one agent: its asks, the oldest open", in: stress.space) {
+                    navigation.place = .inbox
+                }
+            }
+            if let link = try? ZerodLink() {
+                for ask in stressAsks.filter({ $0.options.count < 10 && $0.kind != .approve }) {
+                    try? await link.withdraw(ask.id, reason: "Found the answer in the logs")
+                }
+                link.close()
+            }
+            UserDefaults.standard.set("answered", forKey: "inboxFilter")
+            await shoot("inbox-answered", "The inbox's Answered: asks taken back, newest first", in: stress.space) {
+                navigation.place = .inbox
+            }
+            UserDefaults.standard.set("waiting", forKey: "inboxFilter")
             await shoot("later-stress", "Later under stress", stress: "titles long, unbroken, RTL, CJK; 12 items", in: stress.space) {
                 navigation.place = .later
             }
@@ -264,15 +338,57 @@
                     navigation.place = .laterItem(item)
                 }
             }
-            await shoot("pads-stress", "Scratchpads under stress", stress: "40 pads in 12 folders; names long, unbroken, RTL, CJK") {
+            UserDefaults.standard.set(
+                ["Long folder name that runs on past the column", Self.unbroken, "مجلد", "フォルダ"].joined(separator: "\n"), forKey: "padsOpen"
+            )
+            await shoot(
+                "pads-stress", "Scratchpads under stress", stress: "40 pads in 12 folders, four open; names long, unbroken, RTL, CJK"
+            ) {
                 navigation.place = .pads
             }
             if let pad = stress.pad {
                 await shoot("pads-open-stress", "A scratchpad under stress", stress: "unbroken URL, a wide table, RTL and CJK paragraphs") {
                     navigation.place = .pad(pad)
                 }
+                await shoot("pads-open-writing", "A scratchpad being written in: its formatting bar shown") {
+                    navigation.place = .pad(pad)
+                    await pause(1)
+                    let field = views(NSTextView.self, in: window.contentView).filter { $0.isEditable && !$0.isHiddenOrHasHiddenAncestor }
+                        .max { $0.frame.height < $1.frame.height }
+                    let took = field.map { window.makeFirstResponder($0) } ?? false
+                    check("Gallery: the caret in the pad", took, took ? "its text took the caret" : "no editor", how: "event")
+                    await pause(0.5)
+                }
+                await shoot("pads-table-caret", "A pad's table with the caret in a cell: Add row and Add column") {
+                    navigation.place = .pad(pad)
+                    await pause(1)
+                    let cell = views(NSView.self, in: window.contentView).first { view in
+                        ((view as? NSTextField)?.stringValue ?? (view as? NSTextView)?.string) == "Column 1" && view.acceptsFirstResponder
+                    }
+                    let took = cell.map { window.makeFirstResponder($0) } ?? false
+                    check(
+                        "Gallery: the caret in a table cell", took, took ? "the cell took the caret" : "no cell \"Column 1\"", how: "event")
+                    await pause(0.5)
+                }
             }
             await shoot("loops-stress", "Loops under stress", stress: "16 loops; long names and descriptions") { navigation.place = .loops }
+            await shoot("loops-new", "The New loop sheet") {
+                navigation.place = .loops
+                await pause(0.8)
+                let opened = await clickAt(window, CGPoint(x: 272, y: 61))
+                await pause(0.8)
+                let typing = window.firstResponder is NSTextView
+                check(
+                    "Gallery: New loop opened", opened && typing, "clicked: \(opened); its name field has the caret: \(typing)",
+                    how: "event")
+            }
+            await shoot("loops-new-long-name", "The New loop sheet with a name past zerod's 60 characters", stress: "a 75-character name") {
+                (window.firstResponder as? NSTextView)?.insertText(
+                    "loop-with-a-name-far-longer-than-the-sixty-characters-zerod-takes-for-one",
+                    replacementRange: NSRange(location: 0, length: 0))
+                await pause(0.5)
+            }
+            await key(53, "\u{1b}")
             await shoot("board-stress", "All tasks under stress", stress: "45 tasks with every kind of title", in: stress.space) {
                 navigation.place = .board
             }
@@ -359,7 +475,11 @@
         func captureWindow(_ window: NSWindow, _ name: String, _ what: String, end: Bool = false) async -> [Shot] {
             var shots: [Shot] = []
             // Narrow is the least the window may be: 980, or more with the details pane open (WorkspaceView's `least`).
-            let least = max(980, window.contentMinSize.width)
+            var least = max(980, window.contentMinSize.width)
+            if app.navigation.pane, case .task = app.navigation.place {
+                least = max(least, PanelWidth.windowLeast(sidebar: UserDefaults.standard.object(forKey: "sidebarWidth") as? Double ?? 250))
+                check("Gallery: \(name) narrow at the window's least width", true, "\(Int(least)) pt with the pane open", how: "call")
+            }
             for (look, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
                 // A long page redraws for a while after its appearance changes: shot sooner, it showed the last look.
                 if NSApp.appearance?.name != appearance {
@@ -368,9 +488,11 @@
                 }
                 for (size, content) in [("", NSSize(width: max(1100, least), height: 720)), ("-narrow", NSSize(width: least, height: 720))]
                 {
+                    let resized = window.contentLayoutRect.size.width != content.width
                     window.setContentSize(content)
                     window.contentView?.layoutSubtreeIfNeeded()
-                    await pause(0.3)
+                    await pause(resized ? 0.8 : 0.3)
+                    window.displayIfNeeded()
                     if end {
                         guard scrollToEnd(window) else { continue }
                         await pause(0.4)
@@ -386,6 +508,58 @@
 
         /// The page's own scroll view (the widest that has more than it shows) scrolled to its end: false when there's
         /// none, nothing below the fold.
+        /// The lines the Tasks sidebar shows now, read off its drawing (SwiftUI's rows are no views of their own, and
+        /// give no accessibility tree to a process with no assistive app). Its list: the leftmost scroll view wider than
+        /// the rail.
+        func sidebarLines(_ window: NSWindow) -> [String]? {
+            let lists = views(NSScrollView.self, in: window.contentView).filter { scroll in
+                !scroll.isHiddenOrHasHiddenAncestor && scroll.documentView != nil && scroll.contentView.bounds.width > 150
+            }
+            guard let clip = lists.min(by: { $0.convert($0.bounds, to: nil).minX < $1.convert($1.bounds, to: nil).minX })?.contentView,
+                let rep = clip.bitmapImageRepForCachingDisplay(in: clip.bounds)
+            else { return nil }
+            clip.cacheDisplay(in: clip.bounds, to: rep)
+            guard let image = rep.cgImage else { return nil }
+            let request = VNRecognizeTextRequest()
+            request.recognitionLevel = .accurate
+            request.usesLanguageCorrection = false
+            try? VNImageRequestHandler(cgImage: image).perform([request])
+            return (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }
+        }
+
+        /// Round 2 tasks #2: a worker opened, the sidebar scrolls until its row is in view. From the list's top, the
+        /// deepest worker of a long chain, as the user opens it from a report or a link.
+        func revealsWorker(_ workspace: Workspace, _ window: NSWindow, _ worker: String?, lead: String, space: String) async {
+            let name = "Opening a worker scrolls the sidebar until its row is in view"
+            guard let worker, let title = workspace.conversations.first(where: { $0.id == worker }).map(Workspace.label(of:)) else {
+                return check(name, false, "no chain worker seeded", how: "render")
+            }
+            if workspace.current != space { workspace.current = space; await pause(0.5) }
+            app.navigation.place = .home
+            app.navigation.worker = nil
+            await pause(0.8)
+            // The list at its top first, so the row starts out of view.
+            for scroll in views(NSScrollView.self, in: window.contentView) {
+                guard let page = scroll.documentView else { continue }
+                let clip = scroll.contentView
+                clip.scroll(to: NSPoint(x: clip.bounds.minX, y: page.isFlipped ? 0 : page.frame.height - clip.bounds.height))
+                scroll.reflectScrolledClipView(clip)
+            }
+            await pause(0.4)
+            let before = sidebarLines(window)?.contains { $0.contains(title) } == true
+            app.navigation.place = .task(lead)
+            app.navigation.worker = worker
+            // The sidebar reveals for 1.5 s after a change (TasksSidebar's revealUntil), each scroll animated.
+            await pause(2.5)
+            guard let after = sidebarLines(window) else { return check(name, false, "no Tasks sidebar list found", how: "render") }
+            let shown = after.contains { $0.contains(title) }
+            check(
+                name, shown,
+                "\"\(title)\" \(shown ? "shown" : "not shown") after opening it (\(before ? "shown" : "out of view") before); the sidebar reads: \(after.joined(separator: " | "))",
+                how: "render")
+            app.navigation.worker = nil
+        }
+
         func scrollToEnd(_ window: NSWindow) -> Bool {
             let scrolls = views(NSScrollView.self, in: window.contentView).filter { scroll in
                 guard !scroll.isHiddenOrHasHiddenAncestor, let page = scroll.documentView else { return false }
@@ -395,6 +569,16 @@
             let clip = scroll.contentView
             clip.scroll(to: NSPoint(x: clip.bounds.minX, y: page.isFlipped ? page.frame.height - clip.bounds.height : 0))
             scroll.reflectScrolledClipView(clip)
+            return true
+        }
+
+        /// A click at a point of the window (from its top left), given to the view there, as the hand gives it.
+        func clickAt(_ window: NSWindow, _ p: CGPoint) async -> Bool {
+            guard let frame = window.contentView?.superview else { return false }
+            let point = NSPoint(x: p.x, y: frame.isFlipped ? p.y : frame.bounds.height - p.y)
+            guard let target = frame.hitTest(point) else { return false }
+            let local = target.convert(point, from: frame)
+            await click(target, CGPoint(x: local.x, y: target.isFlipped ? local.y : target.bounds.height - local.y))
             return true
         }
 
@@ -438,14 +622,7 @@
             check(
                 "Gallery: an ask of every kind to draw", found.allSatisfy { $0.1 != nil },
                 "missing: \(found.filter { $0.1 == nil }.map(\.0.0)); open: \(open.map { "\($0.kind.rawValue) \($0.title)" })", how: "call")
-            struct Host: View {
-                let ask: Ask, inbox: InboxController
-                @FocusState var focus: String?
-                var body: some View {
-                    CardView(ask: ask, controller: inbox, focus: $focus, flat: true).frame(width: 720).background(Theme.composer)
-                }
-            }
-            var shots: [Shot] = []
+            var drawn: [(file: String, what: String, ask: Ask)] = []
             for ((slug, what, _), ask) in found {
                 guard let ask else { continue }
                 let runs = ask.kind == .run || (ask.kind == .approve && slug != "mcp-server")
@@ -464,9 +641,75 @@
                     default: break
                     }
                     let name = state == .waiting ? "open" : state.rawValue
-                    shots += await captureView(Host(ask: shown, inbox: app.inbox), "card-\(slug)-\(name)", "\(what), \(name)")
+                    drawn.append(("card-\(slug)-\(name)", "\(what), \(name)", shown))
                 }
             }
+            // The rest of a card's states and parts (round 1's #20-22, round 2's S8).
+            func variant(_ ask: Ask?, _ name: String, _ change: (inout Ask) -> Void) -> (String, String, Ask)? {
+                guard var shown = ask else { return nil }
+                shown.id = "\(shown.id)-\(name)"
+                change(&shown)
+                return ("card-\(name)", name.replacingOccurrences(of: "-", with: " "), shown)
+            }
+            let (choice, approval, command) = (found[0].1, found[2].1, found[3].1)
+            let reply = try? JSONDecoder().decode(
+                Ask.Reply.self,
+                from: Data(
+                    #"{"item":"r1","text":"Both work. Settings' switch is the one the docs describe, so the header's can go.","question":"Which do people use more?","at":\#(Int64(Date().timeIntervalSince1970 * 1000) - 60000)}"#
+                        .utf8))
+            let script = (1...40).map { "echo \"step \($0): \(["build", "sign", "upload", "notarize"][$0 % 4]) the release\"" }.joined(
+                separator: "\n")
+            drawn += [
+                variant(choice, "choice-sending") {
+                    ($0.state, $0.choice, $0.answer, $0.answeredAt, $0.waits, $0.delivery) = (
+                        .answered, 0, $0.options[0], .now, false, .sending
+                    )
+                },
+                variant(choice, "choice-failed") {
+                    ($0.state, $0.choice, $0.answer, $0.answeredAt, $0.waits, $0.delivery) = (
+                        .answered, 0, $0.options[0], .now, false, .failed
+                    )
+                },
+                variant(choice, "choice-context") {
+                    $0.detail = "The header's toggle predates Settings. Removing it saves a click for nobody: both are one click away."
+                    $0.context =
+                        "## What changed\n\nSettings › General has the **Appearance** switch since 4.1.\n\n- The header's toggle flips the same value.\n- Analytics: 62% of switches come from the header.\n"
+                },
+                variant(choice, "choice-reply") { $0.replies = reply.map { [$0] } },
+                variant(approval, "approval-call") {
+                    $0.folded = true
+                    $0.preview = "Adds the **appearance** column to `users`, defaulting to `system`."
+                },
+                variant(command, "command-long") {
+                    $0.command = (1...14).map {
+                        "bin/rails runner 'Invoice.where(batch: \($0)).find_each(&:move_to_ledger!)' --environment staging"
+                    }.joined(separator: " && \\\n  ")
+                    $0.cwd = Paths.dir.appendingPathComponent("gallery/acme-web/services/billing/ledger-migration").path
+                },
+                variant(command, "command-script") {
+                    $0.command = "sh scripts/release.sh"
+                    $0.script = script
+                    $0.cwd = Paths.dir.appendingPathComponent("gallery/acme-web").path
+                },
+            ].compactMap { $0 }
+            return await drawCards(drawn)
+        }
+
+        /// Cards drawn as the inbox page opens one (flat, on the table's body), from a store that holds them as zerod's
+        /// inbox fills the app's: a card reads a run's output from its store, by id.
+        func drawCards(_ drawn: [(file: String, what: String, ask: Ask)]) async -> [Shot] {
+            struct Host: View {
+                let ask: Ask, inbox: InboxController
+                @FocusState var focus: String?
+                var body: some View {
+                    CardView(ask: ask, controller: inbox, focus: $focus, flat: true).frame(width: 720).background(Theme.composer)
+                }
+            }
+            let store = Store(asks: drawn.map(\.ask))
+            store.zeroTask = app.store.zeroTask
+            let inbox = InboxController(store: store)
+            var shots: [Shot] = []
+            for (file, what, ask) in drawn { shots += await captureView(Host(ask: ask, inbox: inbox), file, what) }
             return shots
         }
 
@@ -760,6 +1003,14 @@
             try? await link.setStatus(session: done, state: "done")
             try? await link.setStatus(session: blocked, state: "blocked")
             workspace.devStates = [seeded.rich: .working, auditing: .working, trouble: .trouble, offline: .offline]
+            let usesJSON =
+                #"{"cli":{"memory":412000000,"cpu":38.5},"mcp":{"memory":96000000,"cpu":1.2},"commands":{"memory":220000000,"cpu":84}}"#
+            do {
+                workspace.devUses = [seeded.rich: try JSONDecoder().decode(TaskUses.self, from: Data(usesJSON.utf8))]
+                check("Gallery: the working task uses processes", workspace.uses[seeded.rich] != nil, "uses not set", how: "call")
+            } catch {
+                check("Gallery: the working task uses processes", false, "\(error)", how: "call")
+            }
             // The rich conversation over its row, as zerod would send it with an agent on it.
             workspace.devShow(richConversation(seeded.rich), id: seeded.rich)
 
@@ -942,13 +1193,28 @@
             check("Gallery: thirteen stress loops saved", loops == 13, "\(loops) of 13", how: "call")
 
             // Settings' lists.
+            // Each with a URL or a command (zerod refuses a server with neither), a refusal said.
+            var refused: [String] = []
             for n in 1...10 {
-                _ = try? await link.saveMcpServer(
-                    ZerodLink.McpServer(
-                        name: n == 1 ? Self.unbroken : n == 2 ? "خادم البيانات" : n == 3 ? "データサーバー" : "Server \(n)",
-                        url: n % 2 == 0 ? "http://127.0.0.1:9/" + String(repeating: "path/", count: 20) : nil,
-                        workspaces: n % 3 == 0 ? Array(spaces.prefix(4)) : [], enabled: n % 4 != 0))
+                let name = n == 1 ? Self.unbroken : n == 2 ? "خادم البيانات" : n == 3 ? "データサーバー" : "Server \(n)"
+                let remote = n % 2 == 0
+                do {
+                    _ = try await link.saveMcpServer(
+                        ZerodLink.McpServer(
+                            name: name, command: remote ? nil : "npx",
+                            args: remote
+                                ? []
+                                : [
+                                    "-y", "@example/mcp-server-\(n)", "--root",
+                                    Paths.dir.appendingPathComponent("gallery/" + Self.unbroken).path,
+                                ],
+                            url: remote ? "http://127.0.0.1:9/" + String(repeating: "path/", count: 20) : nil,
+                            workspaces: n % 3 == 0 ? Array(spaces.prefix(4)) : [], enabled: n % 4 != 0))
+                } catch { refused.append("\(name.prefix(30)): \(error)") }
             }
+            check(
+                "Gallery: ten stress MCP servers saved", refused.isEmpty, refused.isEmpty ? "10 of 10" : refused.joined(separator: "; "),
+                how: "call")
             // Seven devices: five more, as zerod keeps them.
             for (n, (name, kind, level)) in [
                 ("A work phone with a name long enough to run past every column it is given", DeviceKind.phone, DeviceLevel.watch),

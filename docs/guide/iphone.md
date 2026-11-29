@@ -244,4 +244,4 @@ On the phone, open the menu, choose **Settings**, tap **Unpair this phone**, the
 
 After that, the phone can't reach your Mac until you pair it again. Unpairing on the phone leaves it in the Mac's list.
 
-To cut a phone off from the Mac's side, for example after you lose it, go to **Settings › Devices › Paired** on the Mac, click **Remove…** next to the phone, then **Remove**.
+To cut a phone off from the Mac's side, for example after you lose it, go to **Settings › Devices › Paired** on the Mac, click the phone's **⋯**, choose **Remove…**, then click **Remove**.

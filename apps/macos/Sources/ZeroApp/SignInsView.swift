@@ -166,7 +166,6 @@ private struct SignInRow: View {
     @State private var open = false
     /// A Claude account switched to the other way of signing in: a token to its own folder, a folder to a token.
     let switchSignIn: () -> Void
-    @State private var menuFrame = CGRect.zero
     @State private var hovered = false
     /// Its name being asked for, in Zero's dialog.
     @State private var naming = false
@@ -198,13 +197,11 @@ private struct SignInRow: View {
                 }
                 Spacer(minLength: 8)
                 if removing {
-                    Button("Cancel") { removing = false }.buttonStyle(.plain).font(.system(size: 12, weight: .medium)).foregroundStyle(
-                        .secondary)
-                    Button("Remove") { Task { await workspace.removeSignIn(signin) } }
-                        .buttonStyle(.plain).font(.system(size: 12, weight: .medium)).foregroundStyle(.red)
-                        .tip("Its tasks can't restart as it, and it has to be signed in again to come back")
+                    RowConfirm(
+                        action: "Remove", tip: "Its tasks can't restart as it, and it has to be signed in again to come back",
+                        cancel: { removing = false }, confirm: { Task { await workspace.removeSignIn(signin) } })
                 } else if let usage = workspace.signinUsage[signin.id], UsageShown.limited(usage, now: Int(Date().timeIntervalSince1970)) {
-                    Text("At its limit").font(.system(size: 11.5, weight: .medium)).foregroundStyle(.red)
+                    Text("At its limit").font(.system(size: 12, weight: .medium)).foregroundStyle(.red)
                 }
                 if !removing && signin.pending != true {
                     NucleoIcon("chevron-down", size: 10).foregroundStyle(.secondary).rotationEffect(.degrees(open ? 180 : 0))
@@ -236,32 +233,14 @@ private struct SignInRow: View {
     }
 
     private var menuButton: some View {
-        Button {
-            let width = SelectorView.width(.menu)
-            WorkspaceSelector.shared.toggle(
-                "signin-\(signin.id)", kind: .menu,
-                anchor: CGRect(x: menuFrame.maxX - width, y: menuFrame.minY, width: width, height: menuFrame.height)
-            ) {
-                var rows: [(id: String, title: String, glyph: String, selected: Bool, pick: () -> Void)] = [
-                    (
-                        "rename", "Rename…", "pen", false, { naming = true }
-                    )
-                ]
-                switch signin.kind {
-                case .claudeHome: rows.append(("token", "Switch to a token", "key", false, switchSignIn))
-                case .token: rows.append(("browser", "Switch to a browser sign-in", "circle-user", false, switchSignIn))
-                default: break
-                }
-                return ComposerRows.menu([rows, [("remove", "Remove…", "trash", false, { removing = true })]])
+        RowMoreMenu(id: "signin-\(signin.id)") {
+            var rows: [(id: String, title: String, icon: String, run: () -> Void)] = [("rename", "Rename…", "pen", { naming = true })]
+            switch signin.kind {
+            case .claudeHome: rows.append(("token", "Switch to a token", "key", switchSignIn))
+            case .token: rows.append(("browser", "Switch to a browser sign-in", "circle-user", switchSignIn))
+            default: break
             }
-        } label: {
-            NucleoIcon("dots", size: 14).foregroundStyle(.secondary).frame(width: 28, height: 28).contentShape(Rectangle())
-        }
-        .buttonStyle(Hovering(radius: 6)).tip("More")
-        .onGeometryChange(for: CGRect.self) {
-            $0.frame(in: .global)
-        } action: {
-            menuFrame = $0
+            return [rows, [("remove", "Remove…", "trash", { removing = true })]]
         }
     }
 }
@@ -928,6 +907,7 @@ struct ActivityGraph: View {
         let days = activity.totals
         let busiest = max(1, days.values.max() ?? 1)
         let total = days.filter { $0.key >= start }.values.reduce(0, +)
+        let since = start.formatted(.dateTime.month(.abbreviated).day())
         let columns = (0..<weeks).map { calendar.date(byAdding: .day, value: $0 * 7, to: start) ?? start }
         VStack(alignment: .leading, spacing: 8) {
             VStack(alignment: .leading, spacing: 4) {
@@ -979,7 +959,7 @@ struct ActivityGraph: View {
             // narrows instead of holding it open. Not clipped: this month's name runs into the card's padding.
             .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
             HStack(spacing: 4) {
-                Text(total == 0 ? "Counted from today" : "\(total) turn\(total == 1 ? "" : "s") in \(weeks) weeks").monospacedDigit()
+                Text(total == 0 ? "Counted from today" : "\(total) turn\(total == 1 ? "" : "s") since \(since)").monospacedDigit()
                 Spacer()
                 Text("Less")
                 ForEach([0, 1, 2, 3, 4], id: \.self) { level in

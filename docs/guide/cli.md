@@ -37,8 +37,8 @@ Each of these puts a card in your inbox. By default, the command waits until you
 | Command | Flags | What you see in Zero |
 |---|---|---|
 | `zero ask "question?"` | `--option`, `--body`, `--title`, `--code`, `--block`, `--about` | A question, or a choice when there are options. Each `--option` adds one option. The first option is the one that the agent recommends. An option that ends in "…" opens a box for your own words. `--body` adds a few sentences of detail under the question. `--code` shows a command or snippet in the card for you to run yourself. |
-| `zero approve "what"` | `--body`, `--code`, `--about` | A request for your go-ahead, with **Yes**, **No** and **Suggest something else…**. |
-| `zero run 'command'` | `--why`, `--cwd`, `--title`, `--allow`, `--about` | **Allow this command?**, with **Run**, **Reject** and **Suggest something else…**. When you click **Run**, Zero runs the command on your Mac and gives its output back to the agent. `--why` is required: it says what the agent needs the output for. |
+| `zero approve "what"` | `--body`, `--code`, `--about` | A request for your go-ahead, with **Yes**, **Reject** and **Something else…**. |
+| `zero run 'command'` | `--why`, `--cwd`, `--title`, `--allow`, `--about` | **Allow this command?**, with **Run**, **Reject** and **Something else…**. When you click **Run**, Zero runs the command on your Mac and gives its output back to the agent. `--why` is required: it says what the agent needs the output for. |
 | `zero withdraw <id>` | `--reason` | The ask leaves your inbox, because the agent no longer needs it. |
 
 Zero refuses an ask whose question is longer than 140 characters or whose detail is longer than 280, and tells the agent to shorten it. Zero also refuses a question with choices such as "(a) … (b) …" in its text, and tells the agent to use `--option`.
@@ -51,7 +51,7 @@ Zero refuses an ask whose question is longer than 140 characters or whose detail
 
 | Setting | Where | What it does |
 |---|---|---|
-| Unanswered asks expire after | Settings › Inbox and control bar › Answers | How long an ask waits for you before it expires, unless the agent sets its own with `--ttl`. The default is 1 hour. |
+| Unanswered asks expire after | Settings › Inbox and control bar › Inbox | How long an ask waits for you before it expires, unless the agent sets its own with `--ttl`. The default is 1 hour. |
 
 Open Settings with <kbd>⌘</kbd> <kbd>,</kbd> or the gear at the foot of the window's left rail.
 

@@ -417,7 +417,7 @@ import ZeroCore
         store.create(
             Ask(
                 kind: .approve, title: "Onboarding", body: "Zero is set up. Finish onboarding?",
-                options: ["Yes", "No", "Suggest something else…"], agent: zero, ttl: 600))
+                options: ["Yes", "Reject", "Something else…"], agent: zero, ttl: 600))
         pin(agent: nil)
     }
 
