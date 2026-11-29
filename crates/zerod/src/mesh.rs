@@ -1,0 +1,125 @@
+//! The mesh's machine identities (docs/mesh.md): each machine keeps its X25519 key (noise.rs, the key phones pin) and
+//! an Ed25519 signing key beside it. The signing key signs the machine's record (both public keys). The X25519 key
+//! signs nothing: a member proves it holds it by a Noise handshake, and only an admitter that has just finished one
+//! on that key may admit the record (`admitting`). Standalone: nothing in zerod calls it yet, and it changes nothing
+//! the tunnel or pairing send.
+//!
+//! Every signature is over `context, mesh id, body`: the exact bytes that travel, checked before they're read.
+
+use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
+
+use crate::noise;
+
+/// Which mesh a signature belongs to: one made for another mesh never checks here.
+pub type MeshId = [u8; 32];
+
+/// What a signature is for, so one made for one thing is never taken for another.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Context {
+    /// A machine's identity record, signed by its own signing key.
+    Identity,
+    /// An op of the membership log, signed by the member that made it.
+    Op,
+}
+
+impl Context {
+    fn name(self) -> &'static [u8] {
+        match self {
+            Context::Identity => b"zero mesh identity",
+            Context::Op => b"zero mesh op",
+        }
+    }
+}
+
+/// What is signed: the context's length and name, the mesh id, the body. The length keeps one context from being
+/// another's prefix.
+fn message(context: Context, mesh: &MeshId, body: &[u8]) -> Vec<u8> {
+    let name = context.name();
+    [&[name.len() as u8][..], name, mesh, body].concat()
+}
+
+pub fn sign(key: &SigningKey, context: Context, mesh: &MeshId, body: &[u8]) -> [u8; 64] {
+    key.sign(&message(context, mesh, body)).to_bytes()
+}
+
+/// Ed25519's strict check: a weak (small order) key or a non-canonical signature fails too.
+pub fn verify(key: &[u8; 32], context: Context, mesh: &MeshId, body: &[u8], signature: &[u8; 64]) -> bool {
+    let Ok(key) = VerifyingKey::from_bytes(key) else { return false };
+    key.verify_strict(&message(context, mesh, body), &Signature::from_bytes(signature)).is_ok()
+}
+
+/// A machine's own keys: never sent, never replicated.
+pub struct Machine {
+    pub signing: SigningKey,
+    pub noise: noise::Key,
+}
+
+/// The identity record's version, its first byte.
+const VERSION: u8 = 1;
+/// version, signing key, X25519 key: what the signature is over.
+const BODY: usize = 1 + 32 + 32;
+/// The body, then the signing key's signature.
+pub const RECORD: usize = BODY + 64;
+
+impl Machine {
+    pub fn random() -> Machine {
+        Machine::from_bytes(noise::random(), noise::random())
+    }
+
+    pub fn from_bytes(signing: [u8; 32], noise: [u8; 32]) -> Machine {
+        Machine { signing: SigningKey::from_bytes(&signing), noise: noise::Key::from_bytes(noise) }
+    }
+
+    pub fn public(&self) -> Identity {
+        Identity { signing: self.signing.verifying_key().to_bytes(), noise: self.noise.public() }
+    }
+
+    /// The machine's public identity record in `mesh`, as it travels.
+    pub fn identity(&self, mesh: &MeshId) -> Vec<u8> {
+        let body = self.public().body();
+        [&body[..], &sign(&self.signing, Context::Identity, mesh, &body)].concat()
+    }
+}
+
+/// A machine as the others know it: its two public keys.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Identity {
+    pub signing: [u8; 32],
+    pub noise: [u8; 32],
+}
+
+impl Identity {
+    pub fn body(&self) -> [u8; BODY] {
+        let mut body = [0u8; BODY];
+        body[0] = VERSION;
+        body[1..33].copy_from_slice(&self.signing);
+        body[33..].copy_from_slice(&self.noise);
+        body
+    }
+
+    /// A record in `mesh`, its keys taken only once its signing key has signed it. That proves the signing key only:
+    /// anyone can sign a record naming another machine's X25519 key, so a record alone admits no one (`admitting`).
+    pub fn open(mesh: &MeshId, record: &[u8]) -> Result<Identity, String> {
+        let record: &[u8; RECORD] = record.try_into().map_err(|_| "Not an identity record")?;
+        let (body, signature) = record.split_at(BODY);
+        let signing: [u8; 32] = body[1..33].try_into().expect("32 bytes");
+        if body[0] != VERSION || !verify(&signing, Context::Identity, mesh, body, signature.try_into().expect("64 bytes")) {
+            return Err("An identity record that doesn't check".into());
+        }
+        Ok(Identity { signing, noise: body[33..].try_into().expect("32 bytes") })
+    }
+}
+
+/// What an admitter may admit: a record whose X25519 key is the remote static key of a Noise handshake it has just
+/// finished, so the machine admitted holds it. Gives the identity and the handshake's hash, which the admission op
+/// carries under the admitter's signature.
+pub fn admitting(mesh: &MeshId, record: &[u8], handshake: &noise::Handshake) -> Result<(Identity, [u8; 32]), String> {
+    let identity = Identity::open(mesh, record)?;
+    if !handshake.done() {
+        return Err("The handshake isn't finished".into());
+    }
+    if handshake.remote() != Some(identity.noise) {
+        return Err("The record's X25519 key isn't the one the handshake proved".into());
+    }
+    Ok((identity, handshake.hash()))
+}

@@ -37,6 +37,7 @@ pub mod mcp;
 pub mod mcp_auth;
 pub mod mcp_lazy;
 pub mod mcp_servers;
+pub mod mesh;
 pub mod model;
 pub mod naming;
 pub mod noise;

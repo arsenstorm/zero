@@ -48,6 +48,7 @@ mod mcp;
 mod mcp_auth;
 mod mcp_lazy;
 mod mcp_servers;
+mod mesh_identity;
 mod mirror;
 mod naming;
 mod new_folder;
