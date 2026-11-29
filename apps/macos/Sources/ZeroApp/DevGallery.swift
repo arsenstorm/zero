@@ -580,14 +580,19 @@
                 editor.insertText("CVE lookup", replacementRange: NSRange(location: 0, length: (editor.string as NSString).length))
                 await pause(0.4)
                 guard
-                    let save = recognized(frame).filter({ $0.topCandidates(1).first?.string == "Save" })
+                    // A new server's button reads Add (round 20, Consistency S2); an edit's reads Save.
+                    let save = recognized(frame, sharp: true).filter({ $0.topCandidates(1).first?.string == "Add" })
                         .max(by: { $0.boundingBox.minX < $1.boundingBox.minX })
-                else { return check(name, false, "no Save drawn", how: "render") }
+                else { return check(name, false, "no Add drawn", how: "render") }
                 let at = CGPoint(x: save.boundingBox.midX * frame.bounds.width, y: (1 - save.boundingBox.midY) * frame.bounds.height)
                 // A click through the window where the first press did nothing (round 17: `{ true }` kept it from Save).
-                _ = await clickAt(window, at) { self.textAt(frame, "runs a command or") != nil || Dialogs.shared.content == nil }
+                let refusal = { () -> CGPoint? in
+                    self.recognized(frame, sharp: true).first { $0.topCandidates(1).first?.string.contains("runs a command or") == true }
+                        .map { CGPoint(x: $0.boundingBox.midX * frame.bounds.width, y: (1 - $0.boundingBox.midY) * frame.bounds.height) }
+                }
+                _ = await clickAt(window, at) { refusal() != nil || Dialogs.shared.content == nil }
                 await pause(1.2)
-                let error = textsAt(frame, "runs a command or").first
+                let error = refusal()
                 check(
                     name, error.map { abs($0.y - at.y) < 8 } == true,
                     "error \(error.map { "at y \(Int($0.y))" } ?? "not drawn"); Save at y \(Int(at.y))", how: "render")
@@ -616,13 +621,26 @@
                 let every = CGPoint(x: box.maxX * frame.bounds.width + 40, y: (1 - box.midY) * frame.bounds.height)
                 let flipped = NSPoint(x: every.x, y: frame.isFlipped ? every.y : frame.bounds.height - every.y)
                 let hit = frame.hitTest(flipped).map { "\(type(of: $0))" } ?? "nothing"
-                let rows = { self.textsAt(frame, "Acme Web").filter { $0.y > every.y }.count }
-                _ = await clickAt(window, every) { rows() > 0 }
-                await pause(0.6)
-                if rows() == 0 { trayDriven = false }
+                // The dialog is DialogHost's overlay in the window's own hosting view, not a sheet: the hit is that view.
+                // Rows read at 2×, under where Every workspace is drawn now: the card grows with the rows and moves up
+                // (Dialog.top centres it), so its first row can sit above where Every workspace was before the click.
+                // Every workspace's y and the Acme Web rows under it: moved with no rows is a read fault, not moved a click's.
+                let rows = { () -> (y: Int, count: Int) in
+                    let lines = self.recognized(frame, sharp: true).map {
+                        ($0.topCandidates(1).first?.string ?? "", (1 - $0.boundingBox.midY) * frame.bounds.height)
+                    }
+                    guard let top = lines.first(where: { $0.0.contains("Every workspace") })?.1 else { return (-1, 0) }
+                    return (Int(top), lines.filter { $0.0.contains("Acme Web") && $0.1 > top }.count)
+                }
+                let before = rows()
+                _ = await clickAt(window, every) { rows().count > before.count }
+                await pause(0.8)
+                let after = rows()
+                if after.count <= before.count { trayDriven = false }
                 check(
-                    name, rows() > 0,
-                    "clicked at \(Int(every.x)), \(Int(every.y)) on \(hit); Acme Web rows under it: \(rows())", how: "event")
+                    name, after.count > before.count,
+                    "clicked at \(Int(every.x)), \(Int(every.y)) on \(hit); Every workspace at y \(before.y), then \(after.y); "
+                        + "Acme Web rows under it: \(before.count), then \(after.count)", how: "event")
             }
             Dialogs.shared.close()
             if !trayDriven { await drop("settings-mcp-form-workspaces") }
@@ -1052,6 +1070,142 @@
                     await pause(0.3)
                     await unfold("Gallery: the turn with a failed command opened", titles: ["Worked for"])
                 }
+            }
+            // The Reply chip on the conversation's page (round 20, RichText's ReplyChipHost). A line selected as the hand
+            // selects it (a click in the words, then the drag's end), in two places: an answer under its turn's fold row
+            // (no room above it: the chip goes beside or under it, near the time), and a paragraph mid-answer (room above).
+            if let notes = await adoptFixture(
+                label: "Draft the 4.2 release notes", ticket: "ACME-190", project: "acme-web",
+                [
+                    .user("Draft the release notes for 4.2."),
+                    .run("git log --oneline v4.1..HEAD | wc -l", "38"),
+                    .say("The notes for 4.2 are in docs/releases/4.2.md: dark mode, the new checkout and faster search."),
+                    .user("Add what waits on review."),
+                    .run("gh pr list --label release-4.2", "212  Upgrade the Stripe SDK to v17\n218  Fix the memory leak on launch"),
+                    .say(
+                        "Done. The notes list what shipped first, then what waits.\n\nTwo pull requests wait on review: the Stripe SDK upgrade and the memory leak fix on launch. They stay out of the notes until they merge.\n\nSend the notes to the release channel when you're ready."
+                    ),
+                ])
+            {
+                let answer = ("The notes for 4.2", "The notes for 4.2"), middle = ("Done. The notes list", "Two pull requests")
+                // A view's frame on the window's frame view, from its top left (as the read words are placed).
+                func onFrame(_ view: NSView, _ frame: NSView) -> CGRect {
+                    let r = view.convert(view.bounds, to: frame)
+                    return CGRect(x: r.minX, y: frame.isFlipped ? r.minY : frame.bounds.height - r.maxY, width: r.width, height: r.height)
+                }
+                // The message starting `message`, its line starting `line` selected; the chip placed for it.
+                func selectLine(_ message: String, _ line: String) async -> (text: RichTextView, chip: NSView, words: String)? {
+                    guard
+                        let text = views(RichTextView.self, in: window.contentView).first(where: {
+                            !$0.isHiddenOrHasHiddenAncestor && $0.string.hasPrefix(message)
+                        }), let layout = text.layoutManager, let container = text.textContainer
+                    else { return nil }
+                    let from = (text.string as NSString).range(of: line).location
+                    guard from != NSNotFound else { return nil }
+                    let glyph = layout.glyphIndexForCharacter(at: from)
+                    var glyphs = NSRange()
+                    layout.lineFragmentRect(forGlyphAt: glyph, effectiveRange: &glyphs)
+                    let range = layout.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)
+                    let at = layout.boundingRect(forGlyphRange: NSRange(location: glyph, length: 1), in: container)
+                        .offsetBy(dx: text.textContainerOrigin.x, dy: text.textContainerOrigin.y)
+                    // The press makes it the message being selected (RichTextView.selecting); the range set is the drag's end.
+                    await press(text, CGPoint(x: at.midX, y: at.midY))
+                    text.setSelectedRange(range)
+                    await pause(0.3)
+                    let words = (text.string as NSString).substring(with: range).trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard
+                        let chip = text.enclosingScrollView?.documentView?.subviews.last(where: {
+                            "\(type(of: $0))".contains("ReplyChip")
+                        })
+                    else { return nil }
+                    return (text, chip, words)
+                }
+                // Drawn whole: its word read inside it, inside the page (round 20's fault: the time drawn over it). Then,
+                // a check of its own, over no other row's words (the time under the message, the step above it): on the
+                // page it is over every row, so where it lands on one, that row is covered.
+                func chipClear(_ name: String, _ message: String, _ line: String) async {
+                    scrollToTop(window)
+                    await pause(0.3)
+                    guard let frame = window.contentView?.superview, let picked = await selectLine(message, line) else {
+                        return check(name, false, "no line selected, or no chip placed", how: "event")
+                    }
+                    let box = onFrame(picked.chip, frame), own = onFrame(picked.text, frame)
+                    let inside = picked.text.enclosingScrollView.map { onFrame($0, frame).contains(box) } ?? false
+                    let (w, h) = (frame.bounds.width, frame.bounds.height)
+                    let word = recognized(frame, sharp: true).contains { seen in
+                        let b = seen.boundingBox
+                        return seen.topCandidates(1).first?.string.contains("Reply") == true
+                            && box.insetBy(dx: -2, dy: -2).contains(CGPoint(x: b.midX * w, y: (1 - b.midY) * h))
+                    }
+                    let at =
+                        "at \(Int(w)) pt: chip at \(Int(box.minX)), \(Int(box.minY)) (\(Int(box.width))×\(Int(box.height))), "
+                        + "message \(Int(own.minY))–\(Int(own.maxY))"
+                    check(
+                        name + " drawn whole", word && inside,
+                        "\(at); Reply \(word ? "read in it" : "not read in it"), \(inside ? "inside" : "outside") the page", how: "render")
+                    // Read with the chip hidden: what it covers would go unread.
+                    picked.chip.isHidden = true
+                    let others = recognized(frame, sharp: true).compactMap { seen -> (String, CGRect)? in
+                        let b = seen.boundingBox
+                        let r = CGRect(x: b.minX * w, y: (1 - b.maxY) * h, width: b.width * w, height: b.height * h)
+                        return own.contains(CGPoint(x: r.midX, y: r.midY)) ? nil : (seen.topCandidates(1).first?.string ?? "", r)
+                    }
+                    picked.chip.isHidden = false
+                    let over = others.filter { $0.1.intersects(box) }.map { $0.0 }
+                    check(name + " clear of the rows round it", over.isEmpty, "\(at); over \(over)", how: "render")
+                }
+                // Clicked through the app as the hand's click comes (its click watch sees the press first): the selection
+                // kept on the press, then the line quoted into the composer.
+                func chipReplies(_ name: String, _ message: String, _ line: String) async {
+                    scrollToTop(window)
+                    await pause(0.3)
+                    guard let picked = await selectLine(message, line) else {
+                        return check(name, false, "no line selected, or no chip placed", how: "event")
+                    }
+                    let center = picked.chip.convert(NSPoint(x: picked.chip.bounds.midX, y: picked.chip.bounds.midY), to: nil)
+                    let events = [NSEvent.EventType.leftMouseDown, .leftMouseUp].compactMap {
+                        NSEvent.mouseEvent(
+                            with: $0, location: center, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                            windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
+                    }
+                    guard events.count == 2 else { return check(name, false, "no click made", how: "event") }
+                    let hit = window.contentView?.hitTest(center).map { "\(type(of: $0))" } ?? "nothing"
+                    let selected = picked.text.selectedRange().length
+                    // The up queued first, as `press` does, for the hosting view's tracking; the down through the app.
+                    NSApp.postEvent(events[1], atStart: false)
+                    NSApp.sendEvent(events[0])
+                    let kept = picked.text.selectedRange().length
+                    await pause(0.6)
+                    let drafts = views(NSTextView.self, in: window.contentView).filter {
+                        $0.isEditable && !($0 is RichTextView) && !$0.isHiddenOrHasHiddenAncestor
+                    }.map(\.string)
+                    let quoted = drafts.contains { $0.contains("> " + picked.words) }
+                    check(
+                        name, selected > 0 && kept > 0 && quoted,
+                        "\"\(picked.words.prefix(30))…\": \(selected) letters selected, \(kept) after the press on \(hit); "
+                            + "composer: \(drafts.map { String($0.prefix(60)) })",
+                        how: "event")
+                }
+                await shoot(
+                    "task-reply-chip-step", "An answer's first line selected under its turn's fold row: the Reply chip beside or under it",
+                    in: "acme-web",
+                    before: { await chipClear("Gallery: the Reply chip under a fold row", answer.0, answer.1) }
+                ) {
+                    navigation.place = .task(notes)
+                    await pause(0.8)
+                }
+                await shoot(
+                    "task-reply-chip-mid", "A line mid-answer selected, the answer's first paragraph above it: the Reply chip above it",
+                    in: "acme-web",
+                    before: { await chipClear("Gallery: the Reply chip mid-answer", middle.0, middle.1) }
+                ) {
+                    navigation.place = .task(notes)
+                    await pause(0.8)
+                }
+                navigation.place = .task(notes)
+                await pause(0.8)
+                await chipReplies("Gallery: the Reply chip under a fold row quotes the line", answer.0, answer.1)
+                await chipReplies("Gallery: the Reply chip mid-answer quotes the line", middle.0, middle.1)
             }
             // A message of Zero's joined from several notices (round 12): held while the lead is paused (zerod keeps what
             // comes for its Resume), then given as one. Two workers taken on, two runs ended. A worker's "stopped" report

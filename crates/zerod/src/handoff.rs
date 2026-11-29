@@ -118,6 +118,12 @@ pub fn context(conversation: &Conversation) -> String {
     )
 }
 
+/// Words of a turn rather than Claude Code's own records (a command's echo, a caveat), which start with '<': words Zero
+/// gave start with '<' too (`<!-- from: `), and are turns.
+fn typed(text: &str) -> bool {
+    !text.starts_with('<') || text.starts_with(crate::model::FROM)
+}
+
 /// What a stretch of Claude Code's session file says, as the task's items: what was typed, said and run. Its own
 /// bookkeeping (meta messages, slash-command echoes, system records) and its thinking stay out; each turn's last words
 /// are its answer.
@@ -131,13 +137,13 @@ pub fn from_claude_session(records: &[Value]) -> Vec<Item> {
         let before = items.len();
         let content = &record["message"]["content"];
         match (record["type"].as_str(), content) {
-            (Some("user"), Value::String(text)) if !text.starts_with('<') => {
+            (Some("user"), Value::String(text)) if typed(text) => {
                 items.push(item(uuid, 0, ItemKind::User { text: text.clone(), images: vec![], sent: None, delivery: None }))
             }
             (Some("user"), Value::Array(blocks)) => {
                 for (n, block) in blocks.iter().enumerate() {
                     match block["type"].as_str() {
-                        Some("text") if !block["text"].as_str().unwrap_or("").starts_with('<') => items.push(item(
+                        Some("text") if typed(block["text"].as_str().unwrap_or("")) => items.push(item(
                             uuid,
                             n,
                             ItemKind::User {

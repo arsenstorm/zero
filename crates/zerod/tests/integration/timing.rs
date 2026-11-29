@@ -48,3 +48,23 @@ fn a_claude_code_session_files_own_times_come_with_its_items() {
     let items = zerod::handoff::from_claude_session(&records);
     assert_eq!(items.iter().map(|i| i.at).collect::<Vec<_>>(), [Some(1_793_103_832_151), Some(1_793_103_902_000)]);
 }
+
+#[test]
+fn words_given_by_zero_in_a_claude_code_session_file_are_kept() {
+    // Claude Code's own records start with '<' (a command's echo, a caveat) and stay out; words Zero gave (a worker's
+    // report, a notice) start with '<!-- from: ' and are the task's turns, as the live stream has them.
+    let report = zerod::model::from_line("w1", "Done. Nothing needed.");
+    let records = [
+        json!({"type": "user", "uuid": "u1", "message": {"role": "user", "content": report}}),
+        json!({"type": "user", "uuid": "u2", "message": {"role": "user", "content": [{"type": "text", "text": report}]}}),
+        json!({"type": "user", "uuid": "u3", "message": {"role": "user", "content": "<command-name>/clear</command-name>"}}),
+    ];
+    let texts: Vec<String> = zerod::handoff::from_claude_session(&records)
+        .into_iter()
+        .filter_map(|i| match i.kind {
+            zerod::model::ItemKind::User { text, .. } => Some(text),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(texts, [report.clone(), report]);
+}
