@@ -112,6 +112,43 @@ fn a_deleted_pad_goes_to_the_trash_folder_not_away() {
 }
 
 #[test]
+fn a_trashed_pad_is_listed_and_comes_back_under_its_id_or_goes_for_good() {
+    let root = temp_dir("pads-trash-back");
+    let pads = Pads::open(&root);
+    pads.make_folder("Work").unwrap();
+    let pad = pads.place(&pads.create("Old", "Work", "keep me").unwrap().id, "acme").unwrap();
+    pads.delete(&pad.link).unwrap();
+    assert!(pads.read(&pad.link, None).is_err());
+    // Listed with what it was, kept across a start.
+    let again = Pads::open(&root);
+    let listed = |pads: &Pads| pads.trashed().into_iter().map(|p| (p.id, p.title, p.folder, p.workspace)).collect::<Vec<_>>();
+    assert_eq!(listed(&again), [(pad.id.clone(), "Old".to_string(), "Work".to_string(), "acme".to_string())]);
+    // Back where it was, under its id, so its links still reach it; a pad of its name made since keeps its own.
+    again.create("Old", "Work", "new").unwrap();
+    let back = again.restore(&pad.id).unwrap();
+    assert_eq!(
+        (back.id.as_str(), back.title.as_str(), back.folder.as_str(), back.workspace.as_str()),
+        (pad.id.as_str(), "Old 2", "Work", "acme")
+    );
+    assert_eq!(again.read(&pad.link, None).unwrap().content, "keep me");
+    assert!(again.trashed().is_empty());
+    // Deleted for good: gone from the trash and the disk.
+    let gone = again.create("Gone", "", "bye").unwrap();
+    again.delete(&gone.id).unwrap();
+    again.purge(&gone.id).unwrap();
+    assert!(again.trashed().is_empty());
+    assert!(!root.join(".trash/Gone.md").exists());
+    // Through the tools, as the app calls them.
+    let zero = |w: &str| w.to_string();
+    let other = again.create("Other", "", "x").unwrap();
+    again.delete(&other.id).unwrap();
+    assert_eq!(call(&again, "trash", &serde_json::json!({}), &zero).unwrap()["pads"][0]["id"], other.id.as_str());
+    assert_eq!(call(&again, "restore", &serde_json::json!({"pad": other.id}), &zero).unwrap()["id"], other.id.as_str());
+    // Deleting for good isn't an agent's tool: the app's own op (padPurge, APP_ONLY) alone.
+    assert!(call(&again, "purge", &serde_json::json!({"pad": other.id}), &zero).is_err());
+}
+
+#[test]
 fn a_tasks_pads_keep_to_its_own_folder_out_of_the_way() {
     let pads = Pads::open(&temp_dir("pads-tasks"));
     pads.create("Notes", "", "the word").unwrap();

@@ -9,7 +9,7 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::Mutex;
 use std::time::UNIX_EPOCH;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::workspaces::DEFAULT;
 
@@ -19,6 +19,18 @@ pub struct Pads {
     index: Mutex<BTreeMap<String, String>>,
     /// Each pad's id to its workspace, kept in .workspaces.json beside the files so they stay plain; none, Zero's.
     workspaces: Mutex<BTreeMap<String, String>>,
+    /// The pads in the trash by id, kept in .trash.json: where each lies and where it came from, so it goes back under
+    /// its id and its links still reach it.
+    trash: Mutex<BTreeMap<String, Trashed>>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+struct Trashed {
+    /// In the trash folder, relative to the root.
+    file: String,
+    title: String,
+    folder: String,
+    workspace: String,
 }
 
 #[derive(Serialize, Clone, Debug, PartialEq)]
@@ -85,7 +97,8 @@ impl Pads {
         let index = std::fs::read(root.join(".index.json")).ok().and_then(|data| serde_json::from_slice(&data).ok()).unwrap_or_default();
         let workspaces =
             std::fs::read(root.join(".workspaces.json")).ok().and_then(|data| serde_json::from_slice(&data).ok()).unwrap_or_default();
-        let pads = Pads { root: root.into(), index: Mutex::new(index), workspaces: Mutex::new(workspaces) };
+        let trash = std::fs::read(root.join(".trash.json")).ok().and_then(|data| serde_json::from_slice(&data).ok()).unwrap_or_default();
+        let pads = Pads { root: root.into(), index: Mutex::new(index), workspaces: Mutex::new(workspaces), trash: Mutex::new(trash) };
         pads.sync();
         pads
     }
@@ -256,11 +269,71 @@ impl Pads {
             .map(|n| self.root.join(TRASH).join(if n == 1 { format!("{title}.md") } else { format!("{title} {n}.md") }))
             .find(|p| !p.exists())
             .unwrap();
-        std::fs::rename(self.root.join(&file), to).map_err(|e| e.to_string())?;
+        std::fs::rename(self.root.join(&file), &to).map_err(|e| e.to_string())?;
         self.index.lock().unwrap().remove(&id);
         self.save_index();
+        let record = Trashed { file: relative(&to, &self.root), title, folder: folder_of(&file), workspace: self.workspace_of(&id) };
+        self.trash.lock().unwrap().insert(id.clone(), record);
+        self.save_trash();
         self.set_workspace(&id, DEFAULT);
         Ok(())
+    }
+
+    /// The pads in the trash, as they were (their title, folder and workspace), the latest trashed first. Tasks' aside.
+    pub fn trashed(&self) -> Vec<Summary> {
+        let mut pads: Vec<Summary> = self
+            .trash
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|(_, t)| !in_folder(&t.folder, TASKS) && self.root.join(&t.file).exists())
+            .map(|(id, t)| Summary {
+                id: id.clone(),
+                title: t.title.clone(),
+                folder: t.folder.clone(),
+                link: link(id),
+                updated: modified(&self.root.join(&t.file)),
+                workspace: t.workspace.clone(),
+            })
+            .collect();
+        pads.sort_by(|a, b| b.updated.cmp(&a.updated).then(a.title.cmp(&b.title)));
+        pads
+    }
+
+    /// A trashed pad back in its folder (made again if it's gone) under its id; a title taken there since gets a number.
+    pub fn restore(&self, pad: &str) -> Result<Pad, String> {
+        let (id, _) = parse_link(pad);
+        let record = self.trash.lock().unwrap().get(&id).cloned().ok_or_else(|| format!("No scratchpad {id} in the trash"))?;
+        std::fs::create_dir_all(self.root.join(&record.folder)).map_err(|e| e.to_string())?;
+        let file = (1..)
+            .map(|n| join(&record.folder, &if n == 1 { record.title.clone() } else { format!("{} {n}", record.title) }))
+            .find(|file| !self.root.join(file).exists())
+            .unwrap();
+        std::fs::rename(self.root.join(&record.file), self.root.join(&file)).map_err(|e| e.to_string())?;
+        self.index.lock().unwrap().insert(id.clone(), file.clone());
+        self.save_index();
+        self.trash.lock().unwrap().remove(&id);
+        self.save_trash();
+        self.set_workspace(&id, &record.workspace);
+        let (_, text) = self.load(&id)?;
+        Ok(self.pad(&id, &file, &text))
+    }
+
+    /// A trashed pad deleted for good.
+    pub fn purge(&self, pad: &str) -> Result<(), String> {
+        let (id, _) = parse_link(pad);
+        let record = self.trash.lock().unwrap().remove(&id).ok_or_else(|| format!("No scratchpad {id} in the trash"))?;
+        self.save_trash();
+        match std::fs::remove_file(self.root.join(&record.file)) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.to_string()),
+            _ => Ok(()),
+        }
+    }
+
+    fn save_trash(&self) {
+        if let Ok(data) = serde_json::to_vec_pretty(&*self.trash.lock().unwrap()) {
+            let _ = std::fs::write(self.root.join(".trash.json"), data);
+        }
     }
 
     pub fn make_folder(&self, folder: &str) -> Result<(), String> {
@@ -426,7 +499,8 @@ impl Pads {
                 let _ = std::io::Read::read_exact(&mut source, &mut bytes);
             }
             let id: String = bytes.iter().map(|b| b"abcdefghijkmnpqrstuvwxyz23456789"[(*b % 32) as usize] as char).collect();
-            if !index.contains_key(&id) {
+            // Nor a trashed pad's: it comes back under its own.
+            if !index.contains_key(&id) && !self.trash.lock().unwrap().contains_key(&id) {
                 return id;
             }
         }
@@ -604,6 +678,13 @@ pub fn call(pads: &Pads, tool: &str, args: &serde_json::Value, of: &dyn Fn(&str)
             pad(workspace.map_or(Ok(moved.clone()), |w| pads.place(&moved.id, w)))
         }
         "delete" => pads.delete(need("pad")?).map(|_| json!({"deleted": true})),
+        "trash" => {
+            let mut listed = pads.trashed();
+            listed.iter_mut().for_each(|p| p.workspace = of(&p.workspace));
+            listed.retain(|p| text("workspace").is_none_or(|w| p.workspace == w));
+            Ok(json!({"pads": listed}))
+        }
+        "restore" => pad(pads.restore(need("pad")?)),
         "folder" => pads.make_folder(need("folder")?).map(|_| json!({"folders": pads.folders()})),
         other => Err(format!("No scratchpad tool {other}")),
     }

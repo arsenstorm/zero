@@ -7,6 +7,13 @@ use super::{Request, Zerod, unknown};
 pub(super) fn handle(zerod: &Zerod, request: Request) -> Result<Value, String> {
     match request.op.as_str() {
         "pad" => pad(zerod, &request),
+        // A trashed pad deleted for good: the user's alone (APP_ONLY), so an agent's tools go no further than the trash.
+        "padPurge" => {
+            let args = request.args.clone().unwrap_or(json!({}));
+            zerod.pads.purge(args["pad"].as_str().ok_or("Which scratchpad?")?)?;
+            let _ = zerod.notices.send("pads");
+            Ok(json!({"purged": true}))
+        }
         "later" => later(zerod, &request),
         // Loops: named instructions, by name; listed for a workspace, or all.
         "loops" => {

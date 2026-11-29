@@ -351,6 +351,7 @@ pub const LEVELS: &[(&str, Level)] = &[
     ("follow", Work),
     ("unfollow", Work),
     ("pad", Work),
+    ("padPurge", Work),
     ("later", Work),
     ("saveLoop", Work),
     ("deleteLoop", Work),

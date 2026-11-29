@@ -316,6 +316,7 @@ pub type Peers = Arc<dyn Fn(Option<[u32; 8]>) -> bool + Send + Sync>;
 /// them, change settings, permissions, sign-ins and connections. Agents' own commands never send these; from any
 /// other process they're refused, so an agent can't approve itself or let itself write.
 pub(crate) const APP_ONLY: &[&str] = &[
+    "padPurge",
     "choose",
     "setParent",
     "setCwd",
@@ -666,7 +667,7 @@ async fn handle(zerod: &Zerod, request: Request) -> Result<Value, String> {
     match request.op.as_str() {
         "integrations" | "linearTeams" | "connectLinear" | "disconnectLinear" | "connectSlack" | "disconnectSlack" | "refreshSlack"
         | "slack" | "linear" => integrations::handle(zerod, request).await,
-        "pad" | "later" | "loops" | "loop" | "saveLoop" | "deleteLoop" => notes::handle(zerod, request),
+        "pad" | "padPurge" | "later" | "loops" | "loop" | "saveLoop" | "deleteLoop" => notes::handle(zerod, request),
         "watch" | "watchFile" | "watches" | "unwatch" | "remind" | "schedule" | "schedules" | "unschedule" | "follow" | "unfollow"
         | "following" => watches::handle(zerod, request).await,
         "start" | "spawn" | "adopt" | "detach" | "setParent" | "setCwd" | "migrate" | "archive" | "unarchive" | "archived"
