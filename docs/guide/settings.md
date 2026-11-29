@@ -79,9 +79,9 @@ See [The control bar](/docs/control-bar) for the bar, and [The inbox and asks](/
 | Setting | Where | What it does |
 |---|---|---|
 | Relay server | Settings › Devices › Relay | The relay that passes messages between your devices and this Mac. The messages are encrypted end to end, and the relay can't read them. Default: **Zero's relay**. To use your own, choose **Your own relay…**, type its `wss://` address and click **Use it**. **Change address…** changes it later. Phones paired before must pair again. The row shows the status under its name: **Not connected** (or **Not connected: no relay set**), **Connecting…**, **Connected: your devices can reach this Mac, with Zero open or not**, **Can't reach it:** and the reason, or **It has closed:** and the relay's message. When the day's 2 GB through the relay are used, it says so. |
-| Add device | Settings › Devices › Paired | Opens the steps to pair a phone and shows a QR code to scan with Zero on your phone. The code lasts five minutes. **New code** makes another. **Copy link** copies the same code as a link. |
+| Add device… | Settings › Devices › Paired | Opens the steps to pair a phone and shows a QR code to scan with Zero on your phone. The code lasts five minutes. **New code** makes another. **Copy link** copies the same code as a link. |
 | Each paired device | Settings › Devices › Paired | The device's name, when it was paired, and what it can do on this Mac. Its **⋯** menu has **Remove…**, which asks again in its row: **Remove** unpairs it, **Cancel** keeps it. **None yet** until you pair one. |
-| Other Macs | Settings › Devices › Other Macs | **Enter a code** joins another Mac. **None yet** until you join one. **Tasks from** picks whose tasks this window shows: **This Mac** or a joined Mac. A joined Mac's **⋯** menu has **Leave…**, which asks again in its row: **Leave** leaves it, **Cancel** keeps it. |
+| Other Macs | Settings › Devices › Other Macs | **Enter a code…** joins another Mac. **None yet** until you join one. **Tasks from** picks whose tasks this window shows: **This Mac** or a joined Mac. A joined Mac's **⋯** menu has **Leave…**, which asks again in its row: **Leave** leaves it, **Cancel** keeps it. |
 
 The iPhone app, coming soon, calls this Mac **Your Mac** and unpairs with **Unpair this phone**. See [The iPhone app](/docs/iphone).
 
@@ -104,7 +104,7 @@ The iPhone app, coming soon, calls this Mac **Your Mac** and unpairs with **Unpa
 |---|---|---|
 | Let agents use their own subagents | Settings › Agents › Advanced | Off, the default: agents hand work to Zero workers, which you can see, steer and stop in Zero. On: Claude Code and Codex can also use their own subagents, which you can't see. The change takes effect the next time each task starts. |
 | Summarise conversations at | Settings › Agents › Advanced | The size at which agents summarise their conversation: **CLI's default** (each CLI's own size), **200k**, **400k**, **600k**, **800k**, or **Other** for a number of tokens you type, such as `350k`. Each turn sends the whole conversation again, so on a model with a 1M-token context, summarising earlier makes long tasks use much less. The cost is that some detail is lost at each summary. Applies to Claude Code and Codex. OpenCode keeps its own size. The change takes effect the next time each task starts. |
-| Shared build cache | Settings › Agents › Advanced | Agents' copies of a project reuse each other's compiled dependencies. Zero passes the tools to agents but never installs them. When this Mac lacks one, a pill such as **needs sccache** shows beside the switch. Point at the pill for the `brew install` command. Off by default. |
+| Shared build cache | Settings › Agents › Advanced | Agents' copies of a project reuse each other's compiled dependencies. Zero passes the tools to agents but never installs them. When this Mac lacks one, a pill such as **Needs sccache** shows beside the switch. Point at the pill for the `brew install` command. Off by default. |
 | Task places command | Settings › Agents › Advanced | A command that tells Zero which folder each ticket's task runs in. Empty by default. See below. |
 
 The task places command must print JSON: a list of tickets and their places, such as `[{"ticket": "…", "place": "…"}]`. Zero runs it in your login shell every five minutes. A task filed under one of those tickets shows that place as its **Where**, instead of its folder. Zero saves the command when you press <kbd>Return</kbd> or leave the field.
@@ -122,7 +122,7 @@ The **Git** section of the Agents page. Its settings change who agents commit as
 | Signing key | Settings › Agents › Git | The private key agents sign with. It must have no passphrase. **Choose…** picks the file. **Replace…** picks another. A pill shows **On** and the login when the key is one of the account's signing keys on GitHub, so commits show as Verified. It shows **Not on** and the login when you still need to add it there. |
 | Credit you as co-author | Settings › Agents › Git | Off, the default: you stay the author, and the agents' account is the committer. On: the agents' account is both author and committer, and Zero adds a `Co-authored-by` trailer for you to new commits. The repository's own hooks run first. An amend doesn't add a second trailer. |
 | Your name and email | Settings › Agents › Git | Shown while **Credit you as co-author** is on. The name and email in the trailer. **Set…** changes them. Left blank, Zero uses each repository's `user.name` and `user.email`. If neither has them, the commit stops and asks you to set them. |
-| Only in these folders | Settings › Agents › Only in these folders | Keeps the agents' account, and their GitHub token, to these folders and the folders inside them. With no folders added, it reads **Every folder**, the default. **Add folder…** adds one. **Remove** takes it off. Shown while the agents' own account or their GitHub token is on. |
+| Only in these folders | Settings › Agents › Only in these folders | Keeps the agents' account, and their GitHub token, to these folders and the folders inside them. With no folders added, it reads **Every folder**, the default. **Add folder…** adds one. Its **⋯** menu has **Remove…**, which asks again in its row. Shown while the agents' own account or their GitHub token is on. |
 
 The agents' GitHub token and how they push are on the GitHub page, under **Agents**.
 
@@ -131,7 +131,7 @@ The agents' GitHub token and how they push are on the GitHub page, under **Agent
 The page has a section for each agent, **Claude Code**, **Codex** and **OpenCode**, with the accounts it runs as and two buttons:
 
 - **Add account**: sign in with Claude or ChatGPT in your browser, or add an API key. For OpenCode, pick the provider of the key: OpenCode Go, Anthropic, OpenAI or OpenRouter.
-- **Add model**: add a model that the agent doesn't list yet, by its id and the name to show in the model picker. The model picker's **Add model…** opens the same step. Added models are listed under the accounts, each with **Remove…** in its **⋯** menu.
+- **Add model…**: add a model that the agent doesn't list yet, by its id and the name to show in the model picker. The model picker's **Add model…** opens the same step. Added models are listed under the accounts, each with **Remove…** in its **⋯** menu.
 
 Click an account to open it in place: how much it has used of each usage window, when each resets, and its activity by day. Its **⋯** menu has **Rename** and **Remove…**. Claude accounts also have **Switch to a browser sign-in** or **Switch to a token**. [Accounts and models](/docs/accounts-and-models) covers all of this in detail.
 
@@ -139,11 +139,11 @@ Click an account to open it in place: how much it has used of each usage window,
 
 Each row has a workspace's icon and name, and a **⋯** menu with **Edit…** and **Delete…**. **Delete…** asks again in its row: **Delete** deletes it, and its tasks are Zero's again. **Cancel** keeps it. Drag a row up or down to change the order, here and on the window's rail. The **Zero** workspace is always there: it can't be deleted or renamed.
 
-**Add workspace**, beside the page's title, opens **New workspace**: a **Name**, an **Icon** and a **Colour**. Editing a workspace also lists the **MCP servers** its tasks get. The **+** on the window's rail opens a fuller **New workspace** page, with the MCP servers too.
+**Add workspace…**, beside the page's title, opens **New workspace**: a **Name**, an **Icon** and a **Colour**. Editing a workspace also lists the **MCP servers** its tasks get. The **+** on the window's rail opens a fuller **New workspace** page, with the MCP servers too.
 
 | Setting | Where | What it does |
 |---|---|---|
-| Projects | Settings › Workspaces › Projects | The folders that **New task** offers. **Add folder** adds one or more. Click a folder for **Rename…**, **Show in Finder** and **Remove**. **Rename…** changes the name Zero shows for it. Empty by default. |
+| Projects | Settings › Workspaces › Projects | The folders that **New task** offers. **Add folder** adds one or more. A folder's **⋯** menu has **Rename…**, **Show in Finder** and **Remove…**, which asks again in its row. **Rename…** changes the name Zero shows for it. Empty by default. |
 
 See [Workspaces and folders](/docs/workspaces-and-folders).
 
@@ -154,7 +154,7 @@ See [Workspaces and folders](/docs/workspaces-and-folders).
 | Connection | Settings › GitHub › Connection | Zero uses the GitHub CLI and the account it's signed in to. Until then, the page opens on **Connect GitHub**, with `gh auth login` to run in a terminal, and **Check again**. |
 | Link pull requests and commits | Settings › GitHub › Links | `repo#123`, `#123` and commit hashes in messages open on GitHub. On by default. |
 | Give agents their own GitHub token | Settings › GitHub › Agents | Limits what agents' `gh` commands and pushes can reach. Turning it on without a saved token opens **Agents' GitHub token**. The dialog lists the permissions to give: Contents and Pull requests read and write, Checks and Actions read, and no Administration. **Create a token on GitHub** opens GitHub's page for a fine-grained token. Choose only the repositories agents need. Zero keeps the token in your Keychain. The token applies only in the folders of **Settings › Agents › Only in these folders**. Off by default. |
-| Token | Settings › GitHub › Agents | Shown once a token is saved: its GitHub owner, and its expiry when GitHub reports one. **Remove** deletes it and turns the token off. **Replace…** saves another. |
+| Token | Settings › GitHub › Agents | Shown once a token is saved: its GitHub owner, and its expiry when GitHub reports one. **Replace…** saves another. Its **⋯** menu has **Remove…**, which asks again in its row: **Remove** deletes the token and turns it off. |
 | Push with the GitHub CLI's sign-in | Settings › GitHub › Agents | Agents push to GitHub over HTTPS with the GitHub CLI's sign-in, instead of SSH, which may wait on your own key. Works only while **Agents commit as their own account** is on in Git. While the agents' token is on, it stays on and reads **The token pushes over HTTPS.** Off by default. |
 | Following | Settings › GitHub › Following | The pull requests agents follow. Shown once GitHub is connected. |
 
@@ -180,7 +180,7 @@ To stop a follow, point at its row under **Following** and click **×**, **Unfol
 
 ## MCP servers
 
-Set up an MCP server here once, and Zero gives it to your tasks as they start, in every agent. **Add server**, beside the **Servers** heading, opens the form. Each server's row shows the workspaces it's limited to (one name, or how many, named on hover; nothing for every workspace), a switch, and a **⋯** menu with **Edit…** and, for a running command, **Reload in running tasks**. In the form, **Start when first used** keeps a command's server stopped until a task first calls it. Until then, Zero answers from what the server said last time.
+Set up an MCP server here once, and Zero gives it to your tasks as they start, in every agent. **Add server…**, beside the **Servers** heading, opens the form. Each server's row shows the workspaces it's limited to (one name, or how many, named on hover; nothing for every workspace), a switch, and a **⋯** menu with **Edit…** and, for a running command, **Reload in running tasks**. In the form, **Start when first used** keeps a command's server stopped until a task first calls it. Until then, Zero answers from what the server said last time.
 
 **Claude Code's servers** lists the servers in Claude Code's own settings, one row each, with its projects or **Every project** under its name. Point at the name for its command or address. One that needs you to sign in shows **Needs sign-in** and **Sign in**, which opens its sign-in page in your browser. One that isn't in Zero yet shows **Add to Zero** (in its **⋯** menu while it needs a sign-in), which opens the form with the server's settings filled in. Save it, and Zero gives it to every task in every agent and account. [Browsers and MCP servers](/docs/browsers-and-mcp) explains every field.
 
@@ -192,7 +192,7 @@ Set up an MCP server here once, and Zero gives it to your tasks as they start, i
 | Chrome | Settings › Browsers › Agents' browsers | Lets agents use Chrome, each task in tabs of its own. **Set up** installs the extension's files, shows them in Finder and opens Chrome's Extensions page. The row shows whether it's connected. |
 | Firefox Developer Edition | Settings › Browsers › Agents' browsers | Zero opens it under remote control when an agent asks for Firefox. **Open** opens it now. Shows **Connected** while it's under Zero's control. |
 | Safari | Settings › Browsers › Agents' browsers | A signed-out Safari window, for comparing how a page looks in each browser. **Open** checks that it works. |
-| Blocked sites | Settings › Browsers › Blocked sites | Sites that no task can use. Type one in **Add a site, such as bank.com** and press <kbd>Return</kbd>. To take a site off, click its bin, then **Remove** in its row. Empty by default. |
+| Blocked sites | Settings › Browsers › Blocked sites | Sites that no task can use. Type one in **Add a site, such as bank.com** and press <kbd>Return</kbd>. To take a site off, choose **Remove…** in its **⋯** menu, then **Remove** in its row. Empty by default. |
 
 [Browsers and MCP servers](/docs/browsers-and-mcp) explains each browser and how agents use it.
 

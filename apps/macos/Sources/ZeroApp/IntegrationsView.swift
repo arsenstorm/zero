@@ -459,7 +459,8 @@ struct SlackConnect: View {
                 }
             }
             DialogPart(title: "2. Paste its User OAuth Token") {
-                SecureField("", text: $token, prompt: Text("xoxp-…")).textFieldStyle(.dialog).onSubmit(connect).firstField()
+                PromptField(prompt: "xoxp-…", text: $token, label: "User OAuth Token", secure: true, dialog: true).onSubmit(connect)
+                    .firstField()
             }
             if let problem {
                 Text(problem).font(.system(size: 12)).foregroundStyle(Theme.errorText).fixedSize(horizontal: false, vertical: true)

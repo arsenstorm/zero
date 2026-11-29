@@ -139,7 +139,7 @@ On the Mac, open **Settings › Devices**. The **Relay server** row shows which 
 
 To use your own relay, click the relay's name on the **Relay server** row and choose **Your own relay…**. Type its address, which starts with `wss://`, and click **Use it**. Phones paired before then must pair again with a new code.
 
-To pair a phone, click **Add device** beside **Paired**. On the **Scan the code** step, the code expires after five minutes. Click **New code** to get another. For a phone without a camera, **Copy link** copies the same code as a link.
+To pair a phone, click **Add device…** beside **Paired**. On the **Scan the code** step, the code expires after five minutes. Click **New code** to get another. For a phone without a camera, **Copy link** copies the same code as a link.
 
 On the iPhone, **Can't reach** and your Mac's name means that the phone can't get through. Zero must be open on your Mac, and the Mac must be online. Tap **Try again**. The iPhone's own Settings page shows the same status under **Your Mac › Connection**, with **Reconnect**.
 

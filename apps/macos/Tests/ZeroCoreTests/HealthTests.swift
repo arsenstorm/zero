@@ -70,6 +70,11 @@ final class HealthTests: XCTestCase {
         XCTAssertEqual(judge(selfCheck(open: 9900))[.descriptors]?.state, .failing)
     }
 
+    func testDescriptorsAreCountedWithGrouping() {
+        // "10,240", not "10240": a limit runs to seven digits (1,048,576).
+        XCTAssertEqual(judge(selfCheck())[.descriptors]?.detail, "40 of \(10_240.formatted()) in use")
+    }
+
     func testAnOlderBuildOrAnotherAppsZerod() {
         XCTAssertEqual(judge(selfCheck(replaced: true))[.build]?.state, .warning)
         let other = judge(selfCheck(exe: "/Users/me/zero/target/debug/zerod"))[.build]!

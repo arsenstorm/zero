@@ -17,6 +17,10 @@ struct TasksSidebar: View {
     @State private var tops = Tops()
     final class Tops {
         var y: [String: CGFloat] = [:];
+        /// The list's own top in the same space, and where it's scrolled: a row's place in the list, for the reveal.
+        /// Kept here, not in state: read only by the reveal, a scroll mustn't redraw the sidebar.
+        var list: CGFloat = 0
+        var scroll: ScrollGeometry?
         subscript(_ id: String) -> CGFloat? {
             get { y[id] }
             set { y[id] = newValue }
@@ -136,7 +140,13 @@ struct TasksSidebar: View {
             // the other workspace's in (the list's .animation took a switch for tasks coming and going: 250 ms).
             ScrollView {
                 taskList(all: all, workersOf: workersOf, earlier: earlier).id(workspace.current)
+                    .onGeometryChange(for: CGFloat.self) {
+                        $0.frame(in: .named("tasks")).minY
+                    } action: { [tops] in
+                        tops.list = $0
+                    }
             }
+            .onScrollGeometryChange(for: ScrollGeometry.self, of: { $0 }) { [tops] _, now in tops.scroll = now }
             // The task open, however it was opened (a link, a card, a report): its row scrolled into view. Again
             // once the window has gone to its workspace (just after, WorkspaceView), whose list holds the row.
             .onChange(of: [place.key, navigation.worker ?? "", workspace.current], initial: true) {
@@ -151,7 +161,7 @@ struct TasksSidebar: View {
             .scrollIndicators(.never)
             .background { taskShortcuts }
             // Soft edges, as the conversation has: more above, more below.
-            .softEdges(top: 20, bottom: 28)
+            .softEdges(top: Self.fadeTop, bottom: Self.fadeBottom)
             // The list has the sidebar's whole height: what's said about the daemon lies over its foot, on a fade, and
             // the last task scrolls clear of it.
             .safeAreaInset(edge: .bottom, spacing: 0) { footer }
@@ -164,7 +174,7 @@ struct TasksSidebar: View {
         VStack(alignment: .leading, spacing: 1) {
             tasksHeader
             if workspace.board.isEmpty {
-                Text("No tasks").font(.system(size: 13)).foregroundStyle(.secondary).padding(.leading, TaskRow.inset).frame(height: 30)
+                Text("No tasks yet").font(.system(size: 13)).foregroundStyle(.secondary).padding(.leading, TaskRow.inset).frame(height: 30)
             }
             leads(all: all, workersOf: workersOf)
             if !earlier.isEmpty {
@@ -348,7 +358,26 @@ struct TasksSidebar: View {
         // No anchor: only as far as brings it into view, nothing when it's there. Again once a lead's workers have
         // unfolded (their rows' place known only then).
         DispatchQueue.main.async { position.scrollTo(id: row) }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { position.scrollTo(id: row) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+            position.scrollTo(id: row)
+            DispatchQueue.main.async { clearOfFades(row) }
+        }
+    }
+
+    private static let fadeTop: CGFloat = 20
+    private static let fadeBottom: CGFloat = 28
+
+    /// The open row brought out from under the list's soft edges (or the footer), once scrolled to: brought only to an
+    /// edge, it sat dimmed, as a row that runs on below does. One clear of them already stays where it is.
+    private func clearOfFades(_ row: String) {
+        guard let g = tops.scroll, let top = tops[row].map({ $0 - tops.list }) else { return }
+        let height = TaskRow.height
+        let high = g.visibleRect.minY + max(g.contentInsets.top, Self.fadeTop)
+        let low = g.visibleRect.maxY - max(g.contentInsets.bottom, Self.fadeBottom)
+        let by: CGFloat = top + height > low ? top + height - low : top < high ? top - high : 0
+        guard abs(by) > 0.5 else { return }
+        // ScrollPosition's point is from the content's top; the offset has the top inset in it.
+        position.scrollTo(y: max(0, g.contentOffset.y + g.contentInsets.top + by))
     }
 
     /// The row that holds the task open: its own, or for a worker's worker (no row of its own) the direct worker it's

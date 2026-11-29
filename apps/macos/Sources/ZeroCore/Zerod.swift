@@ -552,6 +552,11 @@ public struct Usage: Codable, Equatable, Sendable {
 /// The accounts' usage as the rail shows it: every account with usage known, the most used first (its mark is the
 /// first's, its card all of them).
 public enum UsageShown {
+    /// How full a window is, for its colour: one scale for every usage meter (the rail's rings, Accounts' bars).
+    public enum Level: Sendable { case normal, high, critical }
+    /// Grey below 70 %, orange from 70 %, red from 90 %.
+    public static func level(_ used: Double) -> Level { used >= 0.9 ? .critical : used >= 0.7 ? .high : .normal }
+
     /// A window's share while it hasn't reset (at most all of it), none once it has.
     public static func used(_ window: UsageWindow, now: Int) -> Double {
         (window.resetsAt ?? Int.max) > now ? min(1, window.used) : 0

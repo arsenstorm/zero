@@ -16,7 +16,7 @@ To open the window, choose **Show Zero** from the menu bar icon. While that menu
    - **The project**: the folder the task starts in. Click it to pick another from **Projects**. Zero lists the folders you added in **Settings › Workspaces › Projects**. Until you add a folder, **Add a project in Settings › Workspaces** shows in place of the chips. See [Workspaces and folders](/docs/workspaces-and-folders).
    - **The workspace**: shown only when you have more than one workspace. The task and every worker it starts go into the workspace you pick here. It starts as the workspace you're looking at.
    - **The agent**: the model and effort, such as "Opus 5.5 · High", with the provider's mark as its icon. Click it to pick a provider from the tabs at the top, a model from the list, and an effort with the **Effort** slider. It starts on the model and effort you last picked here for that provider. With none picked yet, the task starts on the provider's first model. OpenCode starts on the model set in its own config.
-   - **Permissions**: an icon with no label. Point at it to see **Permissions: Auto** or **Permissions: Unrestricted**.
+   - **Permissions**: **Auto** or **Unrestricted**, as on the task page.
 4. Click the paper plane, or press <kbd>↩</kbd>. The task starts and opens.
 
 The two permission modes:

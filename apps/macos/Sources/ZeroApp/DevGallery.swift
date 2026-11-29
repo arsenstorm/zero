@@ -110,13 +110,16 @@
             await shoot("task-lead-took-on", "The lead's page with Zero's updates unfolded: Took on and the worker", in: "acme-web") {
                 navigation.place = .task(seeded.lead)
                 await pause(0.8)
-                guard let frame = window.contentView?.superview, let fold = textAt(frame, "nothing needed") else {
+                // The fold's own words: "nothing needed" also ends a report's line.
+                guard let frame = window.contentView?.superview, let fold = textAt(frame, "updates from") else {
                     return check(
-                        "Gallery: the lead's updates unfolded", false, "no \"nothing needed\" fold on the lead's page", how: "event")
+                        "Gallery: the lead's updates unfolded", false, "no \"updates from\" fold on the lead's page", how: "event")
                 }
                 _ = await clickAt(window, fold)
                 await pause(0.6)
-                let shown = textAt(frame, "Took on") != nil
+                // Opened in place, it may reach below the page's bottom.
+                var shown = textAt(frame, "Took on") != nil
+                if !shown { shown = await scrollUntil(window, "Took on") }
                 check(
                     "Gallery: the lead's updates unfolded", shown, shown ? "Took on shows" : "no Took on after a click on the fold",
                     how: "event")
@@ -178,6 +181,11 @@
             }
             if let item = seeded.later {
                 await shoot("later-item", "A Later item open: its note, artifact, links and table", in: "acme-web") {
+                    navigation.place = .laterItem(item)
+                }
+            }
+            if let item = seeded.savedTask {
+                await shoot("later-item-saved-task", "A whole task saved for later, open in Later: Resume and Delete", in: "acme-web") {
                     navigation.place = .laterItem(item)
                 }
             }
@@ -390,13 +398,6 @@
             shots += (await drawCards(stressCards)).map {
                 Shot(file: $0.file, what: $0.what, stress: "long options, an unbroken URL, RTL, CJK, three lines")
             }
-            // The filters: one agent's asks (its oldest card open), and what's been answered (the agent took three back).
-            if let agent = stressAsks.first?.agent.name {
-                UserDefaults.standard.set("agent:" + agent, forKey: "inboxFilter")
-                await shoot("inbox-agent", "The inbox filtered to one agent: its asks, the oldest open", in: stress.space) {
-                    navigation.place = .inbox
-                }
-            }
             if let link = try? ZerodLink() {
                 var said: [String] = []
                 let chosen = stressAsks.filter { $0.kind == .choice && $0.options.count >= 2 && $0.options.count < 10 }.prefix(2)
@@ -418,6 +419,19 @@
             await shoot("inbox-answered", "The inbox's Answered: two asks answered, one approval declined, newest first", in: stress.space)
             {
                 navigation.place = .inbox
+            }
+            // One agent's asks, after some were answered: its card folded (its ×), so the Answered heading and pills show.
+            if let agent = stressAsks.first?.agent.name {
+                UserDefaults.standard.set("agent:" + agent, forKey: "inboxFilter")
+                await shoot(
+                    "inbox-agent", "The inbox filtered to one agent: its waiting asks, then Answered with its pills, the card folded",
+                    in: stress.space
+                ) {
+                    navigation.place = .inbox
+                    await pause(0.8)
+                    let folded = await foldInboxCard(window, agent: agent)
+                    check("Gallery: the agent's card folded", folded.0, folded.1, how: "event")
+                }
             }
             UserDefaults.standard.set("waiting", forKey: "inboxFilter")
             await shoot("later-stress", "Later under stress", stress: "titles long, unbroken, RTL, CJK; 12 items", in: stress.space) {
@@ -800,7 +814,10 @@
             for ((slug, what, _), ask) in found {
                 guard let ask else { continue }
                 let runs = ask.kind == .run || (ask.kind == .approve && slug != "mcp-server")
-                for state in [AskState.waiting, .running, .answered, .declined, .expired] where state != .running || runs {
+                // zerod declines only a permission, a run and an approval (`declines`, inbox.rs): no declined question.
+                let declines = !["choice", "pictures", "run-it-yourself"].contains(slug)
+                for state in [AskState.waiting, .running, .answered, .declined, .expired]
+                where (state != .running || runs) && (state != .declined || declines) {
                     var shown = ask
                     shown.id = "\(ask.id)-\(state.rawValue)"
                     shown.state = state
@@ -949,7 +966,7 @@
             request.recognitionLevel = .accurate
             request.usesLanguageCorrection = false
             try? VNImageRequestHandler(cgImage: image).perform([request])
-            let words = (request.results ?? []).filter { $0.topCandidates(1).first?.string.trimmingCharacters(in: .whitespaces) == "Send" }
+            let words = (request.results ?? []).filter { $0.topCandidates(1).first?.string.hasPrefix("Send") == true }
             guard !words.isEmpty else { return (false, "no Send pill found") }
             let (w, h) = (rep.pixelsWide, rep.pixelsHigh)
             let scale = CGFloat(w) / frame.bounds.width
@@ -985,6 +1002,27 @@
                 )
             }
             return (ok, said.joined(separator: "; "))
+        }
+
+        /// The inbox page's open card folded by its × (an icon, no words to find): the card the page opens (the agent's
+        /// first waiting ask, InboxPages' `open`) found by its title, then clicks along its headline's line from the
+        /// page's right, until its first option is gone.
+        func foldInboxCard(_ window: NSWindow, agent: String) async -> (Bool, String) {
+            guard let frame = window.contentView?.superview,
+                let ask = app.store.asks.first(where: { $0.isForYou && $0.agent.name == agent && !$0.state.isFinal })
+            else { return (false, "no waiting ask of \(agent)") }
+            let title = String(ask.title.prefix(24)), option = ask.options.first.map { String($0.prefix(12)) }
+            guard let line = textAt(frame, title) else { return (false, "its card's title \"\(title)\" not drawn") }
+            guard let option, textAt(frame, option) != nil else { return (false, "its first option \"\(option ?? "none")\" not drawn") }
+            // From the window's right edge in, 6 pt at a time, along the headline: the × sits at its right end.
+            var x = frame.bounds.width - 24
+            while x > line.x {
+                await windowClick(frame, CGPoint(x: x, y: line.y))
+                await pause(0.25)
+                if textAt(frame, option) == nil { return (true, "folded by a click at x \(Int(x)) on its headline's line") }
+                x -= 6
+            }
+            return (false, "no click along \"\(title)\"'s line folded it")
         }
 
         /// Where words are drawn in a view (from its top left), read off its drawing as the eye reads it.
@@ -1031,14 +1069,23 @@
             for (look, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
                 let host = NSHostingView(rootView: view)
                 host.frame = NSRect(origin: .zero, size: host.fittingSize)
-                let holder = NSWindow(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: false)
+                // To be clicked, a window ordered in: no click reaches a SwiftUI Button in one never ordered in (a probe).
+                // Then a DevWindow, held off every display and watched there, as Zero Dev's own window is.
+                let holder =
+                    prepare == nil
+                    ? NSWindow(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: false)
+                    : DevWindow(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: false)
                 holder.appearance = NSAppearance(named: appearance)
                 holder.contentView = host
                 holder.setFrameOrigin(DevWindow.away)
                 host.layoutSubtreeIfNeeded()
                 await pause(0.4)
                 if let prepare {
+                    holder.orderBack(nil)
+                    holder.setFrameOrigin(DevWindow.away)
+                    await pause(0.2)
                     await prepare(host)
+                    holder.orderOut(nil)
                     host.frame = NSRect(origin: .zero, size: host.fittingSize)
                     holder.setContentSize(host.frame.size)
                     holder.setFrameOrigin(DevWindow.away)
@@ -1161,7 +1208,7 @@
 
         struct Seeded {
             var rich = "", asking = "", replied = "", lead = "", worker = ""
-            var later: String?, suggested: String?, docs: String?, pad: String?
+            var later: String?, suggested: String?, docs: String?, savedTask: String?, pad: String?
         }
 
         /// Pictures the fixtures send (a screenshot, an ask's before and after), apart from the gallery's own.
@@ -1328,7 +1375,23 @@
                 ["later", "save", "Ideas for the docs' search", "--asked", "--file", "-"], as: seeded.lead,
                 input: "# Search\n\n- Index headings\n- Rank by page views")
             _ = await zero(["later", "save", "Retry the refunds that failed in October"], as: waiting)
+            // A whole task saved for later (round 5 inbox S5): out of the sidebar, in Later, until put back.
+            let shelved = await task(
+                "Try the new query planner on the reports", nil, in: "Acme Web", project: "acme-web",
+                [.user("Try the new query planner on the monthly reports."), .say("It halves the slow report. The rest are the same.")])
+            var shelvedSaved = false
+            if !shelved.isEmpty {
+                do { try await link.saveForLater(session: shelved); shelvedSaved = true } catch {
+                    check("Gallery: a whole task saved for later", false, "\(error)", how: "call")
+                }
+            }
             let items = (try? await link.laterItems()) ?? []
+            seeded.savedTask = items.first { $0.resume == shelved && !$0.done }?.id
+            if shelvedSaved {
+                check(
+                    "Gallery: a whole task saved for later", seeded.savedTask != nil,
+                    seeded.savedTask.map { "item \($0)" } ?? "saved, but no Later item resumes it", how: "call")
+            }
             seeded.later = items.first { $0.note == "How to move invoices to the new ledger" }?.id
             seeded.suggested = items.first { $0.suggested == true && !$0.done }?.id
             // The list's own shot opens another item: the page opens the first, which is later-item's.

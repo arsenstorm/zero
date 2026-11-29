@@ -97,10 +97,11 @@ struct QueueStrip: View {
                                         }
                                         .foregroundStyle(lit ? AnyShapeStyle(Theme.onKnob) : AnyShapeStyle(.primary))
                                         .padding(.leading, 10).padding(.trailing, 8).frame(height: 24)
-                                        // Fill and border from one capsule, the border inside the fill: an overlay of a
-                                        // second capsule left a line at each end (the only bordered press-scaled button).
+                                        // A circular capsule: a continuous one's border draws a straight 12 pt line at
+                                        // each end where AppKit draws its layers (cacheDisplay; probed off-screen).
                                         .background(
-                                            Capsule().fill(lit ? Theme.knob : Theme.chip).strokeBorder(lit ? Color.clear : Theme.stroke))
+                                            Capsule(style: .circular).fill(lit ? Theme.knob : Theme.chip)
+                                                .strokeBorder(lit ? Color.clear : Theme.stroke))
                                     }
                                     .buttonStyle(PressableStyle()).tip(working ? "Send it now, mid-turn" : "Send it now").padding(
                                         .leading, 4
@@ -210,7 +211,7 @@ struct AddMenu: View {
                             Rectangle())
                     }
                     .buttonStyle(.plain).tip("Back")
-                    TextField("Find a scratchpad", text: $query).textFieldStyle(.plain).font(.system(size: 13)).focused($searching)
+                    PromptField(prompt: "Find a scratchpad", text: $query).focused($searching)
                         .onSubmit { if let first = found.first { pad(first) } }
                 }
                 .padding(.horizontal, 6).padding(.vertical, 4)
@@ -356,8 +357,6 @@ struct ComposerChip: View {
     var tint: Color? = nil
     /// Picked while a turn runs: kept for the next turn, a clock after its words says so.
     var pending = false
-    /// Its icon alone, `label` on hover (the new task page's permissions).
-    var iconOnly = false
     let rows: () -> [SelectorSection]
     var level: (String) -> String? = { _ in nil }
     var setLevel: (String, String) -> Void = { _, _ in }
@@ -386,22 +385,16 @@ struct ComposerChip: View {
                     NucleoIcon(symbol, size: roomy ? 15 : 13).foregroundStyle(
                         tint.map(AnyShapeStyle.init) ?? (roomy ? AnyShapeStyle(.primary.opacity(0.7)) : AnyShapeStyle(.secondary)))
                 }
-                if !iconOnly {
-                    Text(label).font(.system(size: roomy ? 14.5 : 13)).lineLimit(1)
-                        .foregroundStyle(
-                            tint.map(AnyShapeStyle.init)
-                                ?? (prominent || roomy ? AnyShapeStyle(.primary.opacity(roomy ? 0.8 : 1)) : AnyShapeStyle(.secondary)))
-                }
+                Text(label).font(.system(size: roomy ? 14.5 : 13)).lineLimit(1)
+                    .foregroundStyle(
+                        tint.map(AnyShapeStyle.init)
+                            ?? (prominent || roomy ? AnyShapeStyle(.primary.opacity(roomy ? 0.8 : 1)) : AnyShapeStyle(.secondary)))
                 if pending { NucleoIcon("clock", size: 11).foregroundStyle(.secondary) }
-                // Roomy, as Devin's: plain words, no chevron.
-                if !roomy && !iconOnly {
-                    NucleoIcon("chevron-down", size: 10).foregroundStyle(.secondary).rotationEffect(.degrees(open ? 180 : 0))
-                }
+                // The same chip on New task as on the task page: roomier there, but the same words and chevron.
+                NucleoIcon("chevron-down", size: 10).foregroundStyle(.secondary).rotationEffect(.degrees(open ? 180 : 0))
             }
-            // As tall as the + and Send beside it, so the row's pills are one size; an icon alone, as wide as tall.
-            .padding(.horizontal, iconOnly ? 0 : roomy ? 6 : 8).frame(minWidth: iconOnly ? (roomy ? 32 : 28) : nil).frame(
-                height: roomy ? 32 : 28
-            )
+            // As tall as the + and Send beside it, so the row's pills are one size.
+            .padding(.horizontal, roomy ? 6 : 8).frame(height: roomy ? 32 : 28)
             // Plain words, as Codex's controls are; a soft fill under the pointer, and while its selector is open.
             // On frost, a see-through darkening, which takes the tint under it: an opaque grey read pale blue beside the
             // glow showing through.
@@ -410,7 +403,6 @@ struct ComposerChip: View {
         }
         .buttonStyle(.plain).fixedSize()
         .opensOnPress(toggle)
-        .tip(iconOnly ? label : "")
         .onHover { hovered = $0 }
         .onGeometryChange(for: CGRect.self) {
             $0.frame(in: .global)
@@ -469,7 +461,7 @@ extension EnvironmentValues {
                     pick(provider, catalogue(provider).first { $0.id == model.id } ?? SpawnChoice(id: model.id, name: model.name))
                 }
                 Dialogs.shared.show(AnyView(step), owner: "add-model", closed: {})
-            })
+            }, action: true)
     }
 
     /// A task's choices: its own provider's models, then each provider that can take it over (ConversationView.takeOver).

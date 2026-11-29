@@ -18,7 +18,7 @@ struct WorkspacesPage: View {
             // Add on the section's heading, as Devices and MCP servers have theirs.
             SettingsSection(
                 title: "In the rail",
-                accessory: AnyView(GhostButton(title: "Add workspace", icon: "plus", open: adding) { adding = true })
+                accessory: AnyView(GhostButton(title: "Add workspace…", icon: "plus", open: adding) { adding = true })
             ) {
                 DraggableRows(ids: workspace.workspaces.map(\.id), move: { workspace.reorderWorkspaces($0) }) { id in
                     if let w = workspace.workspaces.first(where: { $0.id == id }) {
@@ -170,7 +170,7 @@ struct WorkspaceForm: View {
                 HStack(spacing: 8) {
                     WorkspaceMark(workspace: workspace, selected: true, size: 17).frame(width: 30, height: 30).background(
                         workspace.color.isEmpty ? Theme.row : .clear, in: RoundedRectangle(cornerRadius: 8))
-                    TextField("Name", text: $workspace.name).textFieldStyle(.dialog).firstField()
+                    PromptField(prompt: "Name", text: $workspace.name, dialog: true).firstField()
                 }
             }
             field("Icon") {

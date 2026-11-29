@@ -32,6 +32,8 @@ struct SelectorRow: Identifiable {
     var shortcut: String? = nil
     /// For a Claude model: the advisors it can consult (`--advisor`), chosen in the details pane under its effort.
     var advisors: [SpawnChoice] = []
+    /// An action at the list's end, not one more choice (Add model…): its words secondary, a line above it.
+    var action = false
 }
 
 /// A provider (Anthropic, OpenAI): one tab of the selector.
@@ -321,8 +323,15 @@ struct SelectorView: View {
 
     private var list: some View {
         ScrollView(.vertical, showsIndicators: false) {
-            VStack(spacing: 1) { ForEach(rows) { rowView($0) } }
-                .padding(.horizontal, 6).padding(.vertical, 4)
+            VStack(spacing: 1) {
+                ForEach(rows) { row in
+                    if row.action && row.id != rows.first?.id {
+                        Hairline(color: Theme.menuLine).padding(.horizontal, 4).padding(.vertical, 3)
+                    }
+                    rowView(row)
+                }
+            }
+            .padding(.horizontal, 6).padding(.vertical, 4)
         }
         .scrollEdgeFades()
         // Outside the fades' mask: drawn inside, it faded out at the ends.
@@ -424,8 +433,9 @@ struct SelectorView: View {
                             width: linear ? 16 : 18)
                 }
                 VStack(alignment: .leading, spacing: 2) {
+                    let plain = row.action ? Color.secondary : Color.primary
                     Text(row.title).font(state.kind == .menu ? Self.menuFont : .system(size: 13, weight: .medium)).lineLimit(1)
-                        .foregroundStyle(linear ? (current ? Theme.menuHot : Theme.menuText) : Color.primary)
+                        .foregroundStyle(linear ? (current ? Theme.menuHot : Theme.menuText) : plain)
                     if !described.isEmpty {
                         Text(described).font(.system(size: 11.5)).foregroundStyle(.secondary).lineLimit(2).fixedSize(
                             horizontal: false, vertical: true)

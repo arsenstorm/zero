@@ -156,9 +156,6 @@ struct TaskDetails: View {
                         navigation.worker = member.session
                     } label: {
                         HStack(alignment: .top, spacing: 8) {
-                            // The sidebar's icon for the same worker, so it reads the same in both.
-                            TaskStateIcon(state: member.state.shown(online: online))
-                                .frame(width: 14, height: 16).tip(TaskStateIcon.look(member.state.shown(online: online)).name)
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(workspace.conversation(member.session).map(Workspace.label(of:)) ?? member.place).fontWeight(.medium)
                                     .lineLimit(1)
@@ -167,6 +164,10 @@ struct TaskDetails: View {
                                         .frame(maxWidth: Self.measure, alignment: .leading)
                                 }
                             }
+                            Spacer(minLength: 8)
+                            // The sidebar's icon for the same worker, after its name as there, so it reads the same in both.
+                            TaskStateIcon(state: member.state.shown(online: online))
+                                .frame(width: 14, height: 16).tip(TaskStateIcon.look(member.state.shown(online: online)).name)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
                     }
@@ -518,8 +519,8 @@ struct TaskDetails: View {
     ) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                // A heading, not a label: primary and heavier than the rows' secondary labels.
-                Text(title).font(.system(size: 12, weight: .semibold))
+                // A heading, not a label: primary and heavier than the rows' secondary labels. The loop page's too.
+                GroupLabel(text: title)
                 Spacer()
                 if let trailing { Button(trailing, action: action).buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(.secondary) }
             }

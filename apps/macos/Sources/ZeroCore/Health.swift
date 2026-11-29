@@ -93,7 +93,8 @@ public enum Health {
             let (open, limit) = (zerod.descriptors.open, zerod.descriptors.limit)
             let used = limit > 0 ? Double(open) / Double(limit) : 0
             let state: HealthCheck.State = used >= 0.95 ? .failing : used >= 0.8 ? .warning : .ok
-            checks.append(check(.descriptors, state, "\(open) of \(limit) in use", state == .ok ? nil : .restartZerod))
+            checks.append(
+                check(.descriptors, state, "\(open.formatted()) of \(limit.formatted()) in use", state == .ok ? nil : .restartZerod))
             if zerod.replaced {
                 checks.append(check(.build, .warning, "An older build than the one installed.", .restartZerod))
             } else if let exe = zerod.exe, exe != appZerod {

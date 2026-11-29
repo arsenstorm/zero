@@ -107,3 +107,10 @@ private func decode(_ json: String) throws -> Usage { try JSONDecoder().decode(U
     let shown = try [account("c1", .codex), account("a1"), account("c2", .codex), account("a2")].map { ($0, try usage(week: 0.1)) }
     #expect(UsageShown.byCLI(shown).map { $0.map(\.0.id) } == [["c1", "c2"], ["a1", "a2"]])
 }
+
+/// Every usage meter (the rail's rings, Accounts' bars) by one scale: grey below 70 %, orange from 70 %, red from 90 %.
+@Test func usageWarnsFromSeventyAndIsRedFromNinety() {
+    #expect(UsageShown.level(0) == .normal && UsageShown.level(0.69) == .normal)
+    #expect(UsageShown.level(0.7) == .high && UsageShown.level(0.89) == .high)
+    #expect(UsageShown.level(0.9) == .critical && UsageShown.level(1) == .critical)
+}

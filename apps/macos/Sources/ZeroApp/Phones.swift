@@ -475,7 +475,7 @@ struct DevicesPage: View {
             SettingsSection(
                 title: "Paired",
                 accessory: AnyView(
-                    GhostButton(title: "Add device", icon: "plus", open: pairing) { pairing = true }
+                    GhostButton(title: "Add device…", icon: "plus", open: pairing) { pairing = true }
                         .disabled(phones.relay.isEmpty).tip(phones.relay.isEmpty ? "Set a relay first" : ""))
             ) {
                 Rows {
@@ -502,6 +502,7 @@ struct DevicesPage: View {
                                     RowMoreMenu(id: "device-\(device.key)") {
                                         [[("remove", "Remove…", "trash", { removing = device.key })]]
                                     }
+                                    .padding(.trailing, -8)
                                 }
                             }
                         }
@@ -523,7 +524,7 @@ struct DevicesPage: View {
     /// Other Macs this one joined, to show and steer their tasks; whose agents the app uses.
     private var otherMacs: some View {
         SettingsSection(
-            title: "Other Macs", accessory: AnyView(GhostButton(title: "Enter a code", icon: "plus", open: joining) { joining = true })
+            title: "Other Macs", accessory: AnyView(GhostButton(title: "Enter a code…", icon: "plus", open: joining) { joining = true })
         ) {
             Rows {
                 // A choice only once there's another Mac to choose.
@@ -552,6 +553,7 @@ struct DevicesPage: View {
                                 })
                         } else {
                             RowMoreMenu(id: "mac-\(mac.mac)") { [[("leave", "Leave…", "circle-xmark", { removing = "mac:" + mac.mac })]] }
+                                .padding(.trailing, -8)
                         }
                     }
                 }
@@ -719,7 +721,7 @@ private struct RelaySheet: View {
                 text: "Your own relay",
                 detail: "Where your relay runs, deployed from apps/relay. Phones paired before pair again with a new code."
             )
-            TextField("", text: $address, prompt: Text("wss://zero-relay.you.workers.dev")).textFieldStyle(.dialog).onSubmit(save)
+            PromptField(prompt: "wss://zero-relay.you.workers.dev", text: $address, label: "Relay address", dialog: true).onSubmit(save)
                 .firstField()
             HStack {
                 Spacer()
@@ -762,9 +764,10 @@ private struct JoinMac: View {
             } else {
                 DialogTitle(
                     text: "Enter another Mac's code",
-                    detail: "On the other Mac, open Settings › Devices, choose Add device, then Copy its link and paste it here."
+                    detail: "On the other Mac, open Settings › Devices, choose Add device…, then Copy its link and paste it here."
                 )
-                TextField("", text: $link, prompt: Text("zero://pair?relay=…")).textFieldStyle(.dialog).onSubmit(start).firstField()
+                PromptField(prompt: "zero://pair?relay=…", text: $link, label: "The other Mac's link", dialog: true).onSubmit(start)
+                    .firstField()
                 DialogPart(title: "What it can do on this Mac") { LevelChoice(id: "join.level", level: $level) }
             }
             // Its line kept, so nothing moves when it says what went wrong.

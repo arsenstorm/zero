@@ -82,7 +82,17 @@ struct ReplyBox: View {
             told = on; dockFocus?.setTyping(on)
         }
         // A moment after appearing: in the same update, the field can't take focus yet and it's dropped.
-        .task { if autofocus { try? await Task.sleep(for: .milliseconds(50)); focus.wrappedValue = key } }
+        .task {
+            guard autofocus else { return }
+            try? await Task.sleep(for: .milliseconds(50))
+            focus.wrappedValue = key
+            // A kept draft with the caret at its end, not all selected (as a field takes focus on macOS), where one
+            // key typed wiped it. Once the field editor has the focus; its own words' end (the draft's text also holds
+            // pasted images' paths, which the field doesn't show).
+            try? await Task.sleep(for: .milliseconds(30))
+            guard let editor = NSApp.keyWindow?.firstResponder as? NSTextView else { return }
+            editor.setSelectedRange(NSRange(location: (editor.string as NSString).length, length: 0))
+        }
     }
 }
 

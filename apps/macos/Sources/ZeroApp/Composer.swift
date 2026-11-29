@@ -27,6 +27,7 @@ struct Composer<Controls: View>: View {
     @Binding var images: [URL]
     /// On the page shown; a composer on a page kept behind it gives the keyboard up.
     var active = true
+    @Environment(\.colorScheme) private var scheme
     /// While the agent works: the send button stops it instead.
     var stop: (() -> Void)?
     /// Stop's tip: what Stop does to a message of the user's waiting in the CLI (DeliveryLine.stopTip).
@@ -38,7 +39,7 @@ struct Composer<Controls: View>: View {
     var pick: ((Int) -> Bool)?
     let send: () -> Void
     /// See-through, over the new task page's backdrop, which frosts what's under it (and a little way out, fading):
-    /// the card itself draws nothing, no edge and no shadow.
+    /// the card itself draws no fill and no shadow, and its hairline in light only (`edge`).
     var translucent = false
     @ViewBuilder var controls: Controls
     @State private var focused = false
@@ -78,6 +79,10 @@ struct Composer<Controls: View>: View {
 
     // In two: the card, then what it watches and handles. As one chain, the compiler gave up type-checking it on a
     // slower Mac (CI's).
+    /// The card's hairline. Translucent in light, too: the frost is white where the backdrop has no dots, and the field
+    /// had no edge there. In dark the dense dots outline it already.
+    private var edge: Color { translucent && scheme == .dark ? .clear : Theme.fieldEdge }
+
     var body: some View {
         card
             .onChange(of: adding == nil) { _, closed in closed ? stopWatchingAdd() : watchAdd() }
@@ -278,7 +283,7 @@ struct Composer<Controls: View>: View {
         .background(translucent ? .clear : Theme.field, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 26, style: .continuous)
-                .strokeBorder(dropping ? Self.dropTint : translucent ? .clear : Theme.fieldEdge, lineWidth: dropping ? 1.5 : 1)
+                .strokeBorder(dropping ? Self.dropTint : edge, lineWidth: dropping ? 1.5 : 1)
         )
         // Files over it: what's in it fades behind a quiet line saying what a drop does; gone as the drag leaves.
         .overlay {

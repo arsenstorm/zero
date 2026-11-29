@@ -38,7 +38,7 @@ Servers that every workspace gets aren't listed: the page says **Some MCP server
 
 From Settings:
 
-1. Go to **Settings › Workspaces** and click **Add workspace**.
+1. Go to **Settings › Workspaces** and click **Add workspace…**.
 2. Type a **Name**, and pick an **Icon** and a **Colour**.
 3. Click **Save**.
 
@@ -82,13 +82,13 @@ Tasks start in a project: a folder on your Mac that you added to Zero. Every wor
 
 Your projects then show in the project chip on the **New task** page. Until you add one, that page says **Add a project in Settings › Workspaces** in place of its chips.
 
-Each project shows with its folder's name. Point at a row to see the folder's full path. Click a row for its menu:
+Each project shows with its folder's name. Point at a name to see the folder's full path. A row's **⋯** menu has:
 
 | Item | What it does |
 |---|---|
 | **Rename…** | Gives the project a name of its own in Zero, used in the project chip and a task's **Where**. Zero doesn't rename the folder. Clear the name to go back to the folder's own. |
 | **Show in Finder** | Shows the folder in Finder. |
-| **Remove** | Takes the folder off the list. The folder and its files stay on your Mac, and tasks that already run there continue. |
+| **Remove…** | Asks again in the row, then takes the folder off the list. The folder and its files stay on your Mac, and tasks that already run there continue. |
 
 ## Set how agents commit
 
@@ -102,7 +102,7 @@ So nothing waits on your own signing key: agents commit and push while your key 
 | Account | Settings › Agents › Git | The GitHub account that commits and signs. Click **Choose…** or **Change…**, type the account's login and click **Use**. Its name and GitHub's noreply email become the committer. |
 | Signing key | Settings › Agents › Git | The private key the agents sign with. It must have no passphrase. Click **Choose…** or **Replace…** and pick the key file. A pill shows **On** and the login when the key is one of the account's signing keys on GitHub, so commits show as Verified. **Not on** means you still need to add it to the account as a signing key. |
 | Credit you as co-author | Settings › Agents › Git | On: the agents' account is the author too, and Zero adds a `Co-authored-by` trailer for you. **Your name and email**, with **Set…**, sets the name and email in it. Left blank, Zero uses each repository's `user.name` and `user.email`. Off by default: you stay the author. |
-| Only in these folders | Settings › Agents › Only in these folders | Keeps the agents' identity, and their GitHub token, to these folders and the folders inside them. Click **Add folder** to add one, and **Remove** to take one off. With no folders added, it reads **Every folder**, and agents in all folders commit this way. |
+| Only in these folders | Settings › Agents › Only in these folders | Keeps the agents' identity, and their GitHub token, to these folders and the folders inside them. Click **Add folder…** to add one. A folder's **⋯** menu has **Remove…** to take it off. With no folders added, it reads **Every folder**, and agents in all folders commit this way. |
 
 The identity applies only when it's on and both an account and a signing key are set.
 

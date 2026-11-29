@@ -467,60 +467,25 @@ struct Switch: View {
     }
 }
 
-/// A card's row that is its own menu: a soft fill under the pointer (or while it's open), and a click opens Zero's
-/// menu under the row's trailing end. Nothing kept beside the row's own content for its actions.
-private struct RowMenu: ViewModifier {
-    let id: String
-    let enabled: Bool
-    let first: Bool
-    let last: Bool
-    let rows: () -> [SelectorSection]
-    @State private var frame = CGRect.zero
-    @State private var hovered = false
-
-    func body(content: Content) -> some View {
-        // Square, but for the card's own corners at its ends. Not left to the card's clip: a row's tip puts an NSView
-        // in it while hovered, and the clip then rounds that row's fill on its own, a pill mid-card.
-        let top: CGFloat = first ? 14 : 0, bottom: CGFloat = last ? 14 : 0
-        content
-            .background(
-                enabled && (hovered || WorkspaceSelector.shared.open == id) ? Theme.row : .clear,
-                in: UnevenRoundedRectangle(
-                    topLeadingRadius: top, bottomLeadingRadius: bottom, bottomTrailingRadius: bottom, topTrailingRadius: top)
-            )
-            .contentShape(Rectangle())
-            .onTapGesture {
-                guard enabled else { return }
-                let width = SelectorView.width(.menu)
-                WorkspaceSelector.shared.toggle(
-                    id, kind: .menu, anchor: CGRect(x: frame.maxX - width - 8, y: frame.minY, width: width, height: frame.height),
-                    rows: rows)
-            }
-            .onHover { hovered = $0 }
-            .onGeometryChange(for: CGRect.self) {
-                $0.frame(in: .global)
-            } action: {
-                frame = $0
-            }
-    }
-}
-
-extension View {
-    /// `first` and `last`: where the row sits in its card, so its fill takes the card's corners there.
-    func rowMenu(
-        _ id: String, enabled: Bool = true, first: Bool, last: Bool, rows: @escaping () -> [SelectorSection]
-    ) -> some View {
-        modifier(RowMenu(id: id, enabled: enabled, first: first, last: last, rows: rows))
-    }
-}
-
 /// A row's ⋯: its secondary and destructive actions (Rename…, Edit…, Remove…) in Zero's menu, under the button's
 /// trailing end. The row's one main action stays a visible button beside it; Accounts, Devices and MCP servers share
 /// this. `rows` are groups of (id, title, icon, action), a line between groups: put Remove… and Leave… last.
 struct RowMoreMenu: View {
     let id: String
-    let rows: () -> [[(id: String, title: String, icon: String, run: () -> Void)]]
+    let content: () -> [SelectorSection]
     @State private var frame = CGRect.zero
+
+    init(id: String, rows: @escaping () -> [[(id: String, title: String, icon: String, run: () -> Void)]]) {
+        self.id = id
+        content = { ComposerRows.menu(rows().map { group in group.map { ($0.id, $0.title, $0.icon, false, $0.run) } }) }
+    }
+
+    /// Zero's menu items, for a menu with a submenu (Later's Send to a task). Its own label, so a call with rows is never
+    /// read both ways.
+    init(menu id: String, items: @escaping () -> [[MenuItem]]) {
+        self.id = id
+        content = { ZeroContextMenu.sections(items()) }
+    }
 
     var body: some View {
         Button {
@@ -528,7 +493,7 @@ struct RowMoreMenu: View {
             WorkspaceSelector.shared.toggle(
                 id, kind: .menu, anchor: CGRect(x: frame.maxX - width, y: frame.minY, width: width, height: frame.height)
             ) {
-                ComposerRows.menu(rows().map { group in group.map { ($0.id, $0.title, $0.icon, false, $0.run) } })
+                content()
             }
         } label: {
             NucleoIcon("dots", size: 14).foregroundStyle(.secondary).frame(width: 28, height: 28).contentShape(Rectangle())
@@ -1084,16 +1049,26 @@ private struct InboxPage: View {
     /// the state its dot shows. Dragged, a task moves in the sidebar's order, as on the bar; an agent in the agents'.
     /// A removed agent comes back when it next asks something.
     @ViewBuilder private var list: some View {
-        let entries = shownEntries
-        if entries.isEmpty {
+        let shown = shownGroups
+        if shown.isEmpty {
             Rows {
                 Text("None yet").font(.system(size: 13)).foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading).frame(height: 44)
             }
         } else {
-            DraggableRows(ids: entries.map(\.name), move: move) { name in
-                if let entry = entries.first(where: { $0.name == name }) { row(entry).barOnly(settings.showBar) }
+            // One card, a group of rows per workspace as the bar groups its dots; another workspace's under its name.
+            // A row is dragged within its group: its workspace, not the drag, decides where it shows.
+            VStack(spacing: 0) {
+                ForEach(Array(shown.enumerated()), id: \.element.id) { index, group in
+                    if index > 0 { Hairline() }
+                    if shown.count > 1 && !group.window { heading(group.id) }
+                    DraggableRows(ids: group.entries.map(\.name), carded: false, move: { moveIn(group.id, $0) }) { name in
+                        if let entry = group.entries.first(where: { $0.name == name }) { row(entry).barOnly(settings.showBar) }
+                    }
+                }
             }
+            .clipShape(RoundedRectangle(cornerRadius: 14))
+            .bleedingCard()
             .zeroDialog(item: $renaming) { agent in
                 NameSheet(
                     title: "Rename", name: store.names[agent.id] ?? store.displayName(of: agent.id), action: "Rename",
@@ -1104,9 +1079,12 @@ private struct InboxPage: View {
         }
     }
 
+    /// A workspace's group in the list: its id, whether it's the window's, its rows.
+    private struct ShownGroup { let id: String; let window: Bool; let entries: [BarEntry] }
+
     /// The bar's dots as it draws them: grouped by workspace in the rail's order, only the window's own when the bar
-    /// shows only those (PillView's `groups`), then read off in that order.
-    private var shownEntries: [BarEntry] {
+    /// shows only those (PillView's `groups`). The window's group first, unheaded; the others under their names.
+    private var shownGroups: [ShownGroup] {
         let all = BarList.entries(
             rows: workspace?.board ?? [], sort: taskSort, order: taskOrder,
             agents: inbox.barAgents(settings: settings, workspace: workspace), mode: settings.barAgents,
@@ -1118,7 +1096,26 @@ private struct InboxPage: View {
             dots, workspaces: workspace?.workspaces.map(\.id) ?? [], window: workspace?.current ?? "zero",
             from: settings.barAgentsFrom)
         let byName = Dictionary(all.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
-        return groups.flatMap(\.dots).compactMap { byName[$0] }
+        let made = groups.map { ShownGroup(id: $0.workspace, window: $0.window, entries: $0.dots.compactMap { byName[$0] }) }
+        return made.filter { $0.window && !$0.entries.isEmpty } + made.filter { !$0.window && !$0.entries.isEmpty }
+    }
+
+    /// Another workspace's subheading: its mark and name, as the bar's folded group shows its mark.
+    private func heading(_ id: String) -> some View {
+        let found = workspace?.workspaces.first { $0.id == id }
+        return HStack(spacing: 6) {
+            if let found { WorkspaceMark(workspace: found, size: 12) }
+            Text(found?.name ?? "Zero").font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary).lineLimit(1)
+            Spacer(minLength: 0)
+        }
+        .padding(.leading, 18).frame(height: 28)
+    }
+
+    /// A group's new order (`move`): its own tasks alone, so the sidebar's sort turns manual only when one of them
+    /// moved (the groups' order isn't the sidebar's); every agent, so none drops out of their order.
+    private func moveIn(_ id: String, _ names: [String]) {
+        let others = shownGroups.filter { $0.id != id }.flatMap { $0.entries.map(\.name) }
+        move(names + others.filter { !$0.hasPrefix("zerod-") })
     }
 
     /// A row with the bar's dot menu: a task's pin; an agent's rename, pin and remove.
@@ -1165,7 +1162,6 @@ private struct BarAgentRow: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            TaskStateIcon(state: state)
             HStack(spacing: 6) {
                 // The name gives way first: a long one truncates before the pin.
                 Text(name).font(.system(size: 13, weight: .medium)).lineLimit(1).truncationMode(.tail)
@@ -1174,6 +1170,8 @@ private struct BarAgentRow: View {
                 }
             }
             Spacer(minLength: 8)
+            // After the name, before the ⋯, as the tasks sidebar draws a task's state.
+            TaskStateIcon(state: state).font(.system(size: 12)).fixedSize()
             if removing, let remove {
                 RowConfirm(
                     action: stops ? "Remove and stop" : "Remove", tip: "It comes back when it next asks something",
@@ -1204,6 +1202,8 @@ private struct BarAgentRow: View {
 struct DraggableRows<ID: Hashable, Row: View>: View {
     let ids: [ID]
     var height: CGFloat = 44
+    /// Its own card; off for rows in a card of several lists (Agents in the bar's workspaces).
+    var carded = true
     let move: ([ID]) -> Void
     @ViewBuilder let row: (ID) -> Row
     @State private var drag: (id: ID, y: CGFloat)?
@@ -1232,8 +1232,14 @@ struct DraggableRows<ID: Hashable, Row: View>: View {
                             .onEnded { _ in land() })
             }
         }
-        .clipShape(RoundedRectangle(cornerRadius: 14))
-        .bleedingCard()
+        .modifier(Carded(on: carded))
+    }
+
+    private struct Carded: ViewModifier {
+        let on: Bool
+        @ViewBuilder func body(content: Content) -> some View {
+            if on { content.clipShape(RoundedRectangle(cornerRadius: 14)).bleedingCard() } else { content }
+        }
     }
 
     /// Where the dragged row would land now: past each row whose middle it has crossed.
@@ -1410,8 +1416,7 @@ private struct StuckThresholdsSheet: View {
                 }
             }
             DialogPart(title: "Never stop commands containing") {
-                TextField("", text: $never, prompt: Text("migrate, deploy")).textFieldStyle(.dialog).font(.system(size: 12).monospaced())
-                    .firstField()
+                PromptField(prompt: "migrate, deploy", text: $never, dialog: true).firstField()
             }
             HStack {
                 Spacer()
@@ -1511,7 +1516,7 @@ private struct BuildCacheRow: View {
             HStack(spacing: 8) {
                 // What this Mac lacks for it: Zero passes the tools, never installs them.
                 ForEach(tools.filter { !$0.found }, id: \.tool) { missing in
-                    StatePill(text: "needs \(missing.tool)", color: Theme.trouble)
+                    StatePill(text: "Needs \(missing.tool)", color: Theme.trouble)
                         .tip("\(missing.use) needs it: brew install \(missing.tool)")
                 }
                 Switch(
@@ -1544,8 +1549,7 @@ private struct CompactWindowPicker: View {
     var body: some View {
         HStack(spacing: 6) {
             if choice == -1 {
-                TextField("", text: $text, prompt: Text("350k"))
-                    .textFieldStyle(.dialog).font(.system(size: 12)).frame(width: 80)
+                PromptField(prompt: "350k", text: $text, label: "Context size", dialog: true).frame(width: 80)
                     .focused($focused)
                     .onSubmit(save)
                     .onChange(of: focused) { if !focused { save() } }
@@ -1592,8 +1596,7 @@ private struct PlacesCommandField: View {
     @FocusState private var focused: Bool
 
     var body: some View {
-        TextField("", text: $command, prompt: Text("Command"))
-            .textFieldStyle(.dialog).font(.system(size: 12).monospaced()).frame(width: 260)
+        PromptField(prompt: "Command", text: $command, label: "Task places command", dialog: true).frame(width: 260)
             .focused($focused)
             .onSubmit(save)
             .onChange(of: focused) { if !focused { save() } }
@@ -1821,12 +1824,8 @@ private struct BlockedSiteRow: View {
                     remove()
                 }
             } else {
-                Button {
-                    removing = true
-                } label: {
-                    NucleoIcon("trash", size: 14).foregroundStyle(.secondary).frame(width: 28, height: 28).contentShape(Rectangle())
-                }
-                .buttonStyle(Hovering(radius: 7)).tip("Remove…").accessibilityLabel("Remove \(site)")
+                // A ⋯ as every list in Settings has, even with one item.
+                RowMoreMenu(id: "site-\(inRows ? "host" : "blocked")-\(site)") { [[("remove", "Remove…", "trash", { removing = true })]] }
             }
         }
         .padding(.leading, inRows ? 0 : 18).padding(.trailing, inRows ? -8 : 10).frame(height: 44)
@@ -1834,8 +1833,7 @@ private struct BlockedSiteRow: View {
     }
 }
 
-/// A list's last row that adds to it: a plus and a field. The prompt is drawn under the field, in tertiary (a
-/// TextField's own prompt ignored its style and read near the primary colour, as a button's label); the plus focuses it.
+/// A list's last row that adds to it: a plus and a field (`PromptField`); the plus focuses it.
 private struct AddRowField: View {
     let label: String
     let prompt: String
@@ -1851,16 +1849,44 @@ private struct AddRowField: View {
                 NucleoIcon("plus", size: 13).foregroundStyle(.secondary).frame(width: 16, height: 28).contentShape(Rectangle())
             }
             .buttonStyle(.plain).accessibilityHidden(true)
-            TextField("", text: $text).textFieldStyle(.plain).font(.system(size: 13))
-                .focused($focused)
-                .accessibilityLabel(label)
-                .onSubmit(submit)
-                .overlay(alignment: .leading) {
-                    if text.isEmpty {
-                        Text(prompt).font(.system(size: 13)).foregroundStyle(.tertiary).lineLimit(1).allowsHitTesting(false)
-                    }
-                }
+            PromptField(prompt: prompt, text: $text, label: label).focused($focused).onSubmit(submit)
         }
+    }
+}
+
+/// Every text field's prompt, in `.tertiary` under the field while it's empty: a field's own prompt draws near the
+/// primary colour (probed: grey 81 on white, styled tertiary or not), so an empty field read as filled in. Plain, or
+/// in the dialog style (`dialog`), whose text starts 10 in. Its accessibility label is `label`, else the prompt.
+struct PromptField: View {
+    let prompt: String
+    @Binding var text: String
+    var label: String? = nil
+    var secure = false
+    var dialog = false
+    var font = Font.system(size: 13)
+
+    var body: some View {
+        styled
+            .accessibilityLabel(label ?? prompt)
+            .overlay(alignment: .leading) {
+                if text.isEmpty {
+                    Text(prompt).font(font).foregroundStyle(.tertiary).lineLimit(1)
+                        .padding(.leading, dialog ? 10 : 0)
+                        .allowsHitTesting(false).accessibilityHidden(true)
+                }
+            }
+    }
+
+    @ViewBuilder private var styled: some View {
+        if dialog {
+            field.textFieldStyle(.dialog)
+        } else {
+            field.textFieldStyle(.plain).font(font)
+        }
+    }
+
+    @ViewBuilder private var field: some View {
+        if secure { SecureField("", text: $text) } else { TextField("", text: $text) }
     }
 }
 
@@ -1903,6 +1929,47 @@ private struct PluginRow: View {
 /// The folders Zero's own agents start in. Each runs in a terminal of its own, so it keeps running whether or not
 /// Zero is open.
 /// Projects: where agents start. Each folder a row with a name of the user's choosing (its own until then); what's done to one, in its menu.
+/// A project in Settings › Workspaces, as a workspace's row is: its ⋯ has Rename…, Show in Finder and Remove…, which
+/// asks in the row first. A joined Mac's projects are its own: their ⋯ stays off.
+private struct ProjectRow: View {
+    let folder: String
+    let tip: String
+    let enabled: Bool
+    let rename: () -> Void
+    let remove: () -> Void
+    @State private var removing = false
+
+    var body: some View {
+        HStack(spacing: 10) {
+            NucleoIcon("folder", size: 15).foregroundStyle(.secondary).frame(width: 18)
+            Text(Projects.name(of: folder)).font(.system(size: 13, weight: .medium)).lineLimit(1).tip(tip)
+            Spacer(minLength: 8)
+            if removing {
+                RowConfirm(action: "Remove", tip: "Its folder stays where it is; new tasks can't start in it", cancel: { removing = false })
+                {
+                    removing = false
+                    remove()
+                }
+            } else {
+                RowMoreMenu(id: "folder-\(folder)") {
+                    [
+                        [
+                            ("rename", "Rename…", "pen", rename),
+                            (
+                                "finder", "Show in Finder", "folder",
+                                { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: folder)]) }
+                            ),
+                        ],
+                        [("remove", "Remove…", "trash", { removing = true })],
+                    ]
+                }
+                .disabled(!enabled)
+            }
+        }
+        .padding(.leading, 18).padding(.trailing, 10).frame(height: 44)
+    }
+}
+
 private struct FoldersPage: View {
     let inbox: InboxController
     @State private var folders = Projects.folders
@@ -1932,25 +1999,9 @@ private struct FoldersPage: View {
                 card(empty: folders.isEmpty) {
                     ForEach(Array(folders.enumerated()), id: \.element) { index, folder in
                         if index > 0 { Hairline() } // edge to edge, as the row's hover fill is
-                        HStack(spacing: 10) {
-                            NucleoIcon("folder", size: 15).foregroundStyle(.secondary).frame(width: 18)
-                            Text(Projects.name(of: folder)).font(.system(size: 13, weight: .medium)).lineLimit(1)
-                            Spacer()
-                        }
-                        .padding(.horizontal, 18).frame(height: 44)
-                        .tip(rowTip(folder))
-                        .rowMenu("folder-\(folder)", enabled: host == nil, first: index == 0, last: index == folders.count - 1) {
-                            ComposerRows.menu([
-                                [
-                                    ("rename", "Rename…", "pen", false, { renaming = Folder(path: folder) }),
-                                    (
-                                        "finder", "Show in Finder", "folder", false,
-                                        { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: folder)]) }
-                                    ),
-                                ],
-                                [("remove", "Remove", "trash", false, { save(folders.filter { $0 != folder }) })],
-                            ])
-                        }
+                        ProjectRow(
+                            folder: folder, tip: rowTip(folder), enabled: host == nil, rename: { renaming = Folder(path: folder) },
+                            remove: { save(folders.filter { $0 != folder }) })
                     }
                 }
                 .id(named)

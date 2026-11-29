@@ -60,7 +60,7 @@ Open **Settings › Browsers › Blocked sites**. Type a site in **Add a site, s
 
 Agents can't open a blocked site or act on a tab that shows one, in Chrome or in Firefox. When an agent compares a page across browsers, Safari's automation window refuses a blocked site too. In Safari, Zero checks the address that each step opens.
 
-To unblock a site, click its bin, then **Remove** in its row.
+To unblock a site, choose **Remove…** in its **⋯** menu, then **Remove** in its row.
 
 When a task in **Auto** permissions first opens a site, Zero has the task's own agent check that the site fits the task. If the agent advises against the site, it can ask you to allow it. The ask, such as "Open example.com in Chrome", comes to your inbox like any other ask. See [The inbox and asks](/docs/inbox-and-asks).
 
@@ -130,7 +130,7 @@ Or choose from the workspace: open **Settings › Workspaces**, point at a works
 In **Settings › MCP servers**:
 
 - The switch on a server's row turns the server on or off. When it's on, Zero gives the server to tasks as they start.
-- **Edit** opens the server's form. Change the form and click **Save**. To remove the server, click **Delete**.
+- **Edit** opens the server's form. Change the form and click **Save**. To remove the server, click **Delete…**, then **Delete** in the same row.
 
 A running task gets a change the next time it starts.
 

@@ -92,9 +92,8 @@ struct NewTaskView: View {
                         advisor: { id in id == "\(chosen.rawValue)/\(shownModel)" ? advisor : nil },
                         setAdvisor: { _, picked in advisor = picked })
                     ComposerChip(
-                        id: "new.permissions", label: permissions == .auto ? "Permissions: Auto" : "Permissions: Unrestricted",
-                        symbol: permissions == .auto ? "wand-sparkle" : "bolt-lightning:glyph", tint: permissions == .auto ? nil : .orange,
-                        iconOnly: true
+                        id: "new.permissions", label: permissions == .auto ? "Auto" : "Unrestricted",
+                        symbol: permissions == .auto ? "wand-sparkle" : "bolt-lightning:glyph", tint: permissions == .auto ? nil : .orange
                     ) {
                         ComposerRows.list(
                             "Permissions",

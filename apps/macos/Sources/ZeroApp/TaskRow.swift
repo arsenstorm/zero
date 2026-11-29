@@ -56,7 +56,7 @@ struct TaskRow: View {
             .foregroundStyle(.primary)
             // A lead's slot where the nav rows' icons are, its centre on the branch's line; a worker's title sits on
             // its branch.
-            .padding(.leading, branch != nil ? 0 : 10).padding(.trailing, 10).frame(height: 30)
+            .padding(.leading, branch != nil ? 0 : 10).padding(.trailing, 10).frame(height: Self.height)
         }
         .buttonStyle(Hovering(selected: selected))
         .onHover { hovering = $0 }
@@ -96,6 +96,8 @@ struct TaskRow: View {
     /// A lead's room for its chevron, before its title: as wide as a nav row's icon, so the titles share its labels'
     /// edge (37 pt in).
     static let slot: CGFloat = 18
+    /// A row's height, lead or worker.
+    static let height: CGFloat = 30
     /// A lead's title, from the row's edge: 10, the slot, 9.
     static let inset: CGFloat = 10 + slot + 9
 

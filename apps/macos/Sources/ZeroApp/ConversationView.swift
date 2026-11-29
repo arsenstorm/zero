@@ -189,6 +189,21 @@ struct ConversationView: View {
         func setTyping(_ on: Bool) { if typing != on { typing = on } }
         /// As far as it sinks: all but its strip.
         var deepest: CGFloat { max(0, card - AskDock.tuck - 24) }
+
+        // TEMP (round 5 M2): why the docked card rests sunk, in a dev build only. Take out once read.
+        func trace(_ step: String, _ page: String = "") {
+            guard DevBuild.on else { return }
+            let dock = "below=\(below) deepest=\(deepest) sunk=\(sunk) card=\(card) foot=\(height) shownCard=\(shownCard != nil)"
+            let moving = "arriving=\(arriving) rise=\(rise) riseRoom=\(riseRoom) pinned=\(pinned) gap=\(gap) ticking=\(ticking)"
+            let pointer = "overCard=\(overCard) overComposer=\(overComposer) overQueue=\(overQueue) typing=\(typing)"
+            let line = "\(Date().timeIntervalSince1970) \(step) \(dock) \(moving) \(pointer) \(page)\n"
+            let url = URL(fileURLWithPath: "/tmp/zero-dock-sink.log")
+            if let file = try? FileHandle(forWritingTo: url) {
+                file.seekToEndOfFile(); file.write(Data(line.utf8)); try? file.close()
+            } else {
+                try? Data(line.utf8).write(to: url)
+            }
+        }
         /// Where the composer, the queue's strip and the question card are on the page (ConversationView.pane), the card
         /// in its place before it sinks or rises: the page fades out around them (SoftFoot). Zero when not there.
         var composerFrame: CGRect = .zero
@@ -822,7 +837,10 @@ struct ConversationView: View {
         // Only your own scrolling sinks it: following the end as words stream in, the page slides to each new end, and
         // read mid-slide that distance sank the card and raised it again, many times a second.
         let below = (lifted && !liftScrolled) || (following && !userScrolling) ? 0 : max(0, Self.end(of: now) - now.contentOffset.y)
-        if abs(foot.below - below) > 0.5 { foot.below = below }
+        if abs(foot.below - below) > 0.5 {
+            foot.below = below
+            foot.trace("below", sinkPage(now))
+        }
         // The room an answered card left goes back as you scroll up, no faster: kept down to the window's foot, so the
         // page never moves on its own. Taken back all at once, at a scroll's start, the conversation's end jumped up to
         // the window's foot, the page thrown down by the card's height. (The column starts 20 down.)
@@ -867,6 +885,13 @@ struct ConversationView: View {
         else if end > 0, !userScrolling, now.contentOffset.y > end + 2 {
             scroll(to: end, in: now)
         }
+    }
+
+    // TEMP (round 5 M2): the page's side of the sink log.
+    private func sinkPage(_ g: ScrollGeometry) -> String {
+        let short = Self.end(of: g) - g.contentOffset.y
+        let flags = "following=\(following) lifted=\(lifted) placed=\(liftPlaced) hand=\(userScrolling) later=\(live.later)"
+        return "\(conversation.id) \(flags) shortOfEnd=\(short) content=\(g.contentSize.height) container=\(g.containerSize.height)"
     }
 
     /// Following, the page where it's meant to be: at the end, short by the way it still has to glide.
@@ -1054,6 +1079,9 @@ struct ConversationView: View {
         }
         .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { [foot] height in
             guard foot.height != height else { return }
+            foot.trace("foot to \(height)", tracker.geometry.map(sinkPage) ?? "")
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { foot.trace("0.5 s on", tracker.geometry.map(sinkPage) ?? "") }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { foot.trace("1.5 s on", tracker.geometry.map(sinkPage) ?? "") }
             // A question card come: its room at the conversation's end comes in as it rises (Foot.rise), on one curve,
             // the page kept to the end moving with it; never at once, the page jumping, the card rising after.
             let grown = height - foot.height
@@ -1988,7 +2016,9 @@ private struct Sinker<Card: View>: View {
             .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .named(ConversationView.pane)) }) { [foot] in
                 if foot.cardFrame != $0 { foot.cardFrame = $0 }
             }
-            .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { [foot] in if foot.card != $0 { foot.card = $0 } }
+            .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { [foot] in
+                if foot.card != $0 { foot.card = $0; foot.trace("card to \($0)") }
+            }
             .onAppear { [foot] in foot.shownCard = id }
             .onDisappear { [foot] in
                 guard foot.shownCard == id else { return }

@@ -105,12 +105,8 @@ struct GitPage: View {
                             }
                         }
                         ForEach(git.folders, id: \.self) { folder in
-                            SettingRow(
-                                title: (folder as NSString).lastPathComponent, detail: (folder as NSString).abbreviatingWithTildeInPath
-                            ) {
-                                DialogButton(title: "Remove", kind: .destructive, size: .compact) {
-                                    model.git.folders.removeAll { $0 == folder }; model.save()
-                                }
+                            LimitFolderRow(folder: folder) {
+                                model.git.folders.removeAll { $0 == folder }; model.save()
                             }
                         }
                     }
@@ -184,6 +180,8 @@ struct AgentsGitHubAccess: View {
     @State private var model = AgentGitSettings()
     @State private var editingToken = false
     @State private var enableAfterToken = false
+    /// Remove… picked: confirmed in the row before the token leaves the Keychain (it comes back only pasted again).
+    @State private var removingToken = false
     private var git: AgentGit { model.git }
     private var tokenSaved: Bool { model.tokenStatus?.configured == true }
 
@@ -205,13 +203,22 @@ struct AgentsGitHubAccess: View {
                 }
                 if tokenSaved {
                     SettingRow(title: "Token", detail: tokenDetail) {
-                        HStack(spacing: 8) {
-                            DialogButton(title: "Remove", kind: .destructive, size: .compact) {
+                        if removingToken {
+                            RowConfirm(
+                                action: "Remove", tip: "It comes back only when it's pasted again",
+                                cancel: { removingToken = false }
+                            ) {
+                                removingToken = false
                                 Keychain.saveString(nil, service: "Zero GitHub token", account: "agents")
                                 model.git.scopedToken = false; model.save()
                                 Task { await model.refreshToken() }
                             }
-                            DialogButton(title: "Replace…", size: .compact) { editingToken = true }
+                        } else {
+                            HStack(spacing: 8) {
+                                DialogButton(title: "Replace…", size: .compact) { editingToken = true }
+                                RowMoreMenu(id: "github-token") { [[("remove", "Remove…", "trash", { removingToken = true })]] }
+                                    .padding(.trailing, -8)
+                            }
                         }
                     }
                 }
@@ -254,6 +261,27 @@ struct AgentsGitHubAccess: View {
     }
 }
 
+/// A folder in Only in these folders: its ⋯ has Remove…, which asks in the row first.
+private struct LimitFolderRow: View {
+    let folder: String
+    let remove: () -> Void
+    @State private var removing = false
+
+    var body: some View {
+        SettingRow(title: (folder as NSString).lastPathComponent, detail: (folder as NSString).abbreviatingWithTildeInPath) {
+            if removing {
+                RowConfirm(action: "Remove", tip: "Agents there go back to the usual way", cancel: { removing = false }) {
+                    removing = false
+                    remove()
+                }
+            } else {
+                RowMoreMenu(id: "git-folder-\(folder)") { [[("remove", "Remove…", "trash", { removing = true })]] }
+                    .padding(.trailing, -8)
+            }
+        }
+    }
+}
+
 private struct CoauthorSheet: View {
     @Environment(\.closeDialog) private var dismiss
     @State var name: String
@@ -266,8 +294,8 @@ private struct CoauthorSheet: View {
                 text: "Your name and email",
                 detail: "Leave both blank to use each repository's user.name and user.email."
             )
-            DialogPart(title: "Name") { TextField("Name", text: $name).textFieldStyle(.dialog).firstField() }
-            DialogPart(title: "Email") { TextField("Email", text: $email).textFieldStyle(.dialog) }
+            DialogPart(title: "Name") { PromptField(prompt: "Name", text: $name, dialog: true).firstField() }
+            DialogPart(title: "Email") { PromptField(prompt: "Email", text: $email, dialog: true) }
             HStack {
                 Spacer()
                 DialogButton(title: "Cancel") { dismiss() }
@@ -303,7 +331,7 @@ private struct GitTokenSheet: View {
                 TaskDetails.linked("Create a token on GitHub").font(.system(size: 12.5))
             }
             .buttonStyle(.plain)
-            SecureField("Token", text: $token).textFieldStyle(.dialog).firstField()
+            PromptField(prompt: "Token", text: $token, secure: true, dialog: true).firstField()
             HStack {
                 Spacer()
                 DialogButton(title: "Cancel") { dismiss() }

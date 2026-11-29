@@ -193,17 +193,18 @@ struct WorkspaceTasks: View {
                     controller.onPickTask?("zerod-" + row.session)
                 } label: {
                     HStack(spacing: 9) {
-                        TaskStateIcon(state: row.shownState).frame(width: 18)
                         Text(row.task).font(.system(size: 13)).lineLimit(1)
                         Spacer(minLength: 8)
                         Text(TaskStateIcon.look(row.shownState).name).font(.system(size: 12)).foregroundStyle(.secondary)
+                        // At the row's end, as the tasks sidebar draws a task's state.
+                        TaskStateIcon(state: row.shownState).font(.system(size: 12)).fixedSize()
                     }
                     .padding(.horizontal, 14).frame(height: 30).contentShape(Rectangle())
                 }
                 .buttonStyle(Hovering(radius: 0, fill: .clear, hover: Theme.rowHover))
             }
             if rows.isEmpty {
-                Text("No tasks").font(.system(size: 13)).foregroundStyle(.secondary).padding(.horizontal, 14).frame(height: 30)
+                Text("No tasks yet").font(.system(size: 13)).foregroundStyle(.secondary).padding(.horizontal, 14).frame(height: 30)
             }
         }
         .padding(.bottom, 8)

@@ -23,7 +23,7 @@ struct McpServersPage: View {
                 SettingsSection(
                     title: "Servers",
                     accessory: AnyView(
-                        GhostButton(title: "Add server", icon: "plus") {
+                        GhostButton(title: "Add server…", icon: "plus") {
                             given = [:]; editing = ZerodLink.McpServer()
                         })
                 ) {
@@ -117,6 +117,7 @@ struct McpServersPage: View {
                         .tip("Given to every task, every account and every CLI from then on")
                 } else {
                     RowMoreMenu(id: "claude-mcp-\(server.name)") { [[("manage", "Add to Zero", "plug", manage)]] }
+                        .padding(.trailing, -8)
                 }
             }
         }
@@ -175,6 +176,8 @@ struct McpServersPage: View {
                 }
                 return [rows]
             }
+            // The ⋯'s dots on the card's ⋯ column (24 in), as in rows with a 10 inset: its 28 frame has room of its own.
+            .padding(.trailing, -8)
         }
         .padding(.horizontal, 18).padding(.vertical, 12)
     }
@@ -196,21 +199,24 @@ private struct McpServerForm: View {
     /// Keychain values typed here, by name: saved to the Keychain, never to zerod.
     @State private var secrets: [String: String] = [:]
     @State private var problem: String?
+    /// Delete… picked: the buttons' row asks before it goes.
+    @State private var deleting = false
     @State private var everywhere = true
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             DialogTitle(text: server.id.isEmpty ? "Add an MCP server" : "Edit \(server.name)")
-            TextField("Name (CVE lookup)", text: $server.name).textFieldStyle(.dialog).firstField()
+            PromptField(prompt: "Name (CVE lookup)", text: $server.name, dialog: true).firstField()
             DialogChoice(options: [("Runs a command", false), ("At a URL", true)], selection: $remote)
             if remote {
-                TextField("https://…/mcp", text: Binding(get: { server.url ?? "" }, set: { server.url = $0 })).textFieldStyle(.dialog)
+                PromptField(prompt: "https://…/mcp", text: Binding(get: { server.url ?? "" }, set: { server.url = $0 }), dialog: true)
                 Text("One that signs in with OAuth needs no headers: Zero asks you to sign in when a task first needs it.")
                     .font(.system(size: 11.5)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             } else {
-                TextField("Command (npx, uvx, a path)", text: Binding(get: { server.command ?? "" }, set: { server.command = $0 }))
-                    .textFieldStyle(.dialog)
-                TextField("Arguments, separated by spaces", text: $arguments).textFieldStyle(.dialog)
+                PromptField(
+                    prompt: "Command (npx, uvx, a path)", text: Binding(get: { server.command ?? "" }, set: { server.command = $0 }),
+                    dialog: true)
+                PromptField(prompt: "Arguments, separated by spaces", text: $arguments, dialog: true)
                 SettingRow(title: "Start when first used", detail: "Answers from what it said last time; starts on the first call.") {
                     Switch(isOn: $server.lazy)
                 }
@@ -236,16 +242,26 @@ private struct McpServerForm: View {
             }
             if let problem { Text(problem).font(.system(size: 12)).foregroundStyle(Theme.errorText) }
             HStack {
-                if !server.id.isEmpty {
+                // Delete asks first, in the buttons' own row: the same height, so nothing moves.
+                if deleting {
+                    Text("Delete \(server.name)?").font(.system(size: 13, weight: .medium)).lineLimit(1)
+                    Spacer()
+                    DialogButton(title: "Cancel") { deleting = false }
                     DialogButton(title: "Delete", kind: .destructive) {
                         Task {
                             await workspace.deleteMcpServer(server); dismiss()
                         }
                     }
+                } else {
+                    if !server.id.isEmpty {
+                        DialogButton(title: "Delete…", kind: .destructive) { deleting = true }
+                    }
+                    Spacer()
+                    DialogButton(title: "Cancel") { dismiss() }
+                    DialogButton(title: "Save", kind: .primary, enabled: !server.name.trimmingCharacters(in: .whitespaces).isEmpty) {
+                        save()
+                    }
                 }
-                Spacer()
-                DialogButton(title: "Cancel") { dismiss() }
-                DialogButton(title: "Save", kind: .primary, enabled: !server.name.trimmingCharacters(in: .whitespaces).isEmpty) { save() }
             }
         }
         .frame(width: 520)
@@ -263,24 +279,24 @@ private struct McpServerForm: View {
         DialogPart(title: title) {
             ForEach(list.wrappedValue.indices, id: \.self) { i in
                 HStack(spacing: 6) {
-                    TextField("NAME", text: list[i].name).textFieldStyle(.dialog).frame(width: 150)
+                    PromptField(prompt: "NAME", text: list[i].name, dialog: true).frame(width: 150)
                     SettingChoice(
                         id: "mcp-value-\(i)",
                         choices: [[("Keychain", ZerodLink.McpServer.Source.keychain), ("Zero's file", .file), ("Its command", .command)]],
                         selection: list[i].from)
                     switch list.wrappedValue[i].from {
                     case .keychain:
-                        SecureField(
-                            server.id.isEmpty ? "Value" : "Kept (type to change)",
+                        PromptField(
+                            prompt: server.id.isEmpty ? "Value" : "Kept (type to change)",
                             text: Binding(
                                 get: { secrets[list.wrappedValue[i].name] ?? "" },
-                                set: { secrets[list.wrappedValue[i].name] = $0 })
-                        )
-                        .textFieldStyle(.dialog)
+                                set: { secrets[list.wrappedValue[i].name] = $0 }),
+                            secure: true, dialog: true)
                     case .file:
-                        TextField(
-                            "Value", text: Binding(get: { list.wrappedValue[i].value ?? "" }, set: { list.wrappedValue[i].value = $0 })
-                        ).textFieldStyle(.dialog)
+                        PromptField(
+                            prompt: "Value",
+                            text: Binding(get: { list.wrappedValue[i].value ?? "" }, set: { list.wrappedValue[i].value = $0 }),
+                            dialog: true)
                     case .command:
                         Text("Fetched by the server itself").font(.system(size: 12)).foregroundStyle(.tertiary).frame(
                             maxWidth: .infinity, alignment: .leading)

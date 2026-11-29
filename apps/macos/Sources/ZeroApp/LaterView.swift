@@ -11,6 +11,8 @@ struct LaterPage: View {
     @State private var writing = false
     /// A note asked about before it goes: Later has no trash.
     @State private var deleting: ZerodLink.LaterItem?
+    @State private var search = ""
+    @FocusState private var searchFocus: Bool
     /// The suggestions agents saved unasked, folded away until opened.
     @AppStorage("later.suggestionsOpen") private var suggestionsOpen = false
 
@@ -29,6 +31,12 @@ struct LaterPage: View {
         else { return mine }
         return [other] + mine
     }
+    /// What the search finds, by its note or the task it came from, as Pads' and Loops' searches find theirs.
+    private var found: [ZerodLink.LaterItem] {
+        let query = search.trimmingCharacters(in: .whitespaces).lowercased()
+        guard !query.isEmpty else { return listed }
+        return listed.filter { $0.note.lowercased().contains(query) || ($0.task ?? "").lowercased().contains(query) }
+    }
     /// What's open: the one picked, else the first in the list, as the inbox opens its oldest ask.
     private var open: String? {
         shown ?? listed.first { $0.suggested != true || $0.done }?.id ?? listed.first?.id
@@ -40,10 +48,13 @@ struct LaterPage: View {
                 title: "Later", back: { navigation.place = navigation.homePlace },
                 actions: [SidebarAction(tip: "New note", run: { writing = true })]
             ) {
+                ListSearch(text: $search, focused: $searchFocus, enabled: !listed.isEmpty).padding(.bottom, 6)
                 ScrollView {
                     VStack(alignment: .leading, spacing: 1) {
-                        let suggested = listed.filter { $0.suggested == true && !$0.done }
-                        ForEach(listed.filter { $0.suggested != true || $0.done }) { item in row(item) }
+                        let matches = found
+                        if matches.isEmpty && !search.trimmingCharacters(in: .whitespaces).isEmpty { NoMatches() }
+                        let suggested = matches.filter { $0.suggested == true && !$0.done }
+                        ForEach(matches.filter { $0.suggested != true || $0.done }) { item in row(item) }
                         if !suggested.isEmpty {
                             // Unfolded while what's open is among them, so it always has its row.
                             let unfolded = suggestionsOpen || suggested.contains { $0.id == open }
@@ -77,7 +88,7 @@ struct LaterPage: View {
                     LaterDetail(workspace: workspace, navigation: navigation, id: open).id(open)
                 } else {
                     EmptyState(
-                        title: "Nothing saved for later",
+                        title: "No notes yet",
                         detail: "Tasks you save for later wait here, paused, with the notes agents save for you.",
                         icon: "bookmark", action: ("New note…", { writing = true }))
                 }
@@ -134,7 +145,7 @@ struct LaterPage: View {
             }
         }
         if item.suggested == true { return MenuItem("Dismiss", "xmark") { remove() } }
-        if item.resume != nil && !item.done { return MenuItem("Delete", "trash") { remove() } }
+        if item.resume != nil && !item.done { return MenuItem("Put back", "undo") { remove() } }
         return MenuItem("Delete…", "trash") { deleting = item }
     }
 }
@@ -170,26 +181,33 @@ private struct LaterDetail: View {
         ScrollView {
             if let item {
                 VStack(alignment: .leading, spacing: 18) {
-                    VStack(alignment: .leading, spacing: PageTitle.gap) {
-                        // The page title's font, its lines unlimited: a note can be long.
-                        Text(item.note).font(PageTitle.font).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
-                        HStack(spacing: 6) {
-                            if let task = item.task, let from = item.from {
-                                Button {
-                                    navigation.place = .task(from)
-                                } label: {
-                                    TaskDetails.linked(task)
+                    HStack(alignment: .top, spacing: 12) {
+                        VStack(alignment: .leading, spacing: PageTitle.gap) {
+                            // The page title's font, its lines unlimited: a note can be long.
+                            Text(item.note).font(PageTitle.font).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                            HStack(spacing: 6) {
+                                if let task = item.task, let from = item.from {
+                                    Button {
+                                        navigation.place = .task(from)
+                                    } label: {
+                                        TaskDetails.linked(task)
+                                    }
+                                    // Primary, as every property link: the line around it is secondary.
+                                    .buttonStyle(.plain).foregroundStyle(.primary).tip("Open the task it came from")
+                                    Text("·")
                                 }
-                                // Primary, as every property link: the line around it is secondary.
-                                .buttonStyle(.plain).foregroundStyle(.primary).tip("Open the task it came from")
-                                Text("·")
+                                WhenText(date: item.createdAt) { "Saved " + $0 }
+                                if item.done { StatePill(text: "Done", color: Theme.done) }
+                                if item.suggested == true && !item.done { StatePill(text: "Suggested", color: Theme.quiet) }
+                                if item.resume != nil && !item.done { StatePill(text: "Task", color: Theme.quiet) }
                             }
-                            WhenText(date: item.createdAt)
-                            if item.done { StatePill(text: "Done", color: Theme.done) }
-                            if item.suggested == true && !item.done { StatePill(text: "Suggested", color: Theme.quiet) }
-                            if item.resume != nil && !item.done { StatePill(text: "Task", color: Theme.quiet) }
+                            .font(PageTitle.subtitle).foregroundStyle(.secondary)
+                            // A pill's height with or without one: the actions under it stay put between items.
+                            .frame(height: 22)
                         }
-                        .font(PageTitle.subtitle).foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        // The rest of its actions at the title's end, as a pad's and a loop's are.
+                        RowMoreMenu(menu: "later-more") { more(item) }
                     }
                     actions(item)
                     if !item.links.isEmpty || !item.files.isEmpty {
@@ -259,59 +277,36 @@ private struct LaterDetail: View {
         missing = item == nil
     }
 
+    /// Its one main action under the title, with a suggestion's Keep and the versions; Send, Copy, Done and Delete are
+    /// in the ⋯ at the title's end (`more`).
     @ViewBuilder private func actions(_ item: ZerodLink.LaterItem) -> some View {
-        let copyAll = { copy(item.note + (item.artifact.map { "\n\n" + $0 } ?? "")) }
         // A task saved whole: picked up where it was, its conversation and all, not started over from a note.
         if item.resume != nil && !item.done {
-            HStack(spacing: 8) {
-                DialogButton(title: "Resume task", kind: .primary, size: .compact) {
-                    Task { if let session = await workspace.resumeLater(item.id) { navigation.place = .task(session) } }
-                }
-                GhostButton(title: "Copy", icon: "copy", action: copyAll)
-                Spacer()
-                GhostButton(title: "Delete", icon: "trash") {
-                    Task {
-                        await workspace.deleteLater(item.id); navigation.place = .later
-                    }
-                }
-                .tip("Back to the sidebar, on hold, and out of Later")
+            DialogButton(title: "Resume task", kind: .primary, size: .compact) {
+                Task { if let session = await workspace.resumeLater(item.id) { navigation.place = .task(session) } }
             }
         } else {
-            // One row while it fits; narrower (a suggestion's Keep at 980 pt), the versions and Delete on a line of
-            // their own, so the row never pushes the window wider.
+            // One row while it fits; narrower, the versions and Dismiss on a line of their own, so the row never pushes
+            // the window wider.
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 8) {
-                    leadingActions(item, copyAll: copyAll)
+                    leadingActions(item)
                     Spacer()
                     trailingActions(item)
                 }
                 VStack(alignment: .leading, spacing: 8) {
-                    HStack(spacing: 8) { leadingActions(item, copyAll: copyAll) }
+                    HStack(spacing: 8) { leadingActions(item) }
                     HStack(spacing: 8) { trailingActions(item) }
                 }
             }
         }
     }
 
-    @ViewBuilder private func leadingActions(_ item: ZerodLink.LaterItem, copyAll: @escaping () -> Void) -> some View {
-        let tasks = workspace.board.filter { $0.workspace == workspace.current }
+    @ViewBuilder private func leadingActions(_ item: ZerodLink.LaterItem) -> some View {
         DialogButton(title: "Start a task from this", kind: .primary, size: .compact) {
             workspace.pendingDrafts["new"] = laterPickUp(item)
             navigation.place = .home
         }
-        menuButton("later-send", "Send to a task", icon: "arrow-up-right") {
-            [
-                tasks.map { row in
-                    MenuItem(row.task) {
-                        Task {
-                            await workspace.send(row.session, text: laterPickUp(item)); navigation.place = .task(row.session)
-                        }
-                    }
-                }
-            ]
-        }
-        .disabled(tasks.isEmpty).tip(tasks.isEmpty ? "No task to send it to" : "")
-        GhostButton(title: "Copy", icon: "copy", action: copyAll)
         if item.suggested == true {
             GhostButton(title: "Keep", icon: "bookmark") {
                 Task {
@@ -320,14 +315,43 @@ private struct LaterDetail: View {
             }
             .tip("Keep it in Later; otherwise it goes a week after it was saved")
         }
-        // A suggestion is decided by Keep or Dismiss; Done comes once it is kept (the menu keeps it), so the row fits at 980.
-        if item.suggested != true || item.done {
-            GhostButton(title: item.done ? "Not done" : "Done", icon: item.done ? "undo" : "check") {
-                Task {
-                    await workspace.editLater(item.id, ["done": !item.done]); await load()
+    }
+
+    /// The ⋯ menu: Send to a task, Copy, Done, then its removal last (Put back for a saved task, Delete… for a note; a
+    /// suggestion's Dismiss is on the page).
+    private func more(_ item: ZerodLink.LaterItem) -> [[MenuItem]] {
+        let saved = item.resume != nil && !item.done
+        let tasks = workspace.board.filter { $0.workspace == workspace.current }
+        var first: [MenuItem] = []
+        if !saved && !tasks.isEmpty {
+            let targets = tasks.map { row in
+                MenuItem(row.task) {
+                    Task {
+                        await workspace.send(row.session, text: laterPickUp(item)); navigation.place = .task(row.session)
+                    }
                 }
             }
+            first.append(MenuItem("Send to a task", "arrow-up-right", children: targets))
         }
+        first.append(MenuItem("Copy", "copy") { copy(item.note + (item.artifact.map { "\n\n" + $0 } ?? "")) })
+        // A suggestion is decided by Keep or Dismiss; Done comes once it is kept.
+        if !saved && (item.suggested != true || item.done) {
+            first.append(
+                MenuItem(item.done ? "Not done" : "Done", item.done ? "undo" : "check") {
+                    Task {
+                        await workspace.editLater(item.id, ["done": !item.done]); await load()
+                    }
+                })
+        }
+        if saved {
+            let back = MenuItem("Put back", "undo") {
+                Task {
+                    await workspace.deleteLater(item.id); navigation.place = .later
+                }
+            }
+            return [first, [back]]
+        }
+        return item.suggested == true ? [first] : [first, [MenuItem("Delete…", "trash") { deleting = true }]]
     }
 
     @ViewBuilder private func trailingActions(_ item: ZerodLink.LaterItem) -> some View {
@@ -352,23 +376,7 @@ private struct LaterDetail: View {
                     await workspace.deleteLater(item.id); navigation.place = .later
                 }
             }
-        } else {
-            GhostButton(title: "Delete…", icon: "trash") { deleting = true }
         }
-    }
-
-    @State private var anchor = CGRect.zero
-
-    /// A quiet button that opens Zero's menu under it, on the press as every menu of Zero's.
-    private func menuButton(_ id: String, _ title: String, icon: String, items: @escaping () -> [[MenuItem]]) -> some View {
-        let toggle = { WorkspaceSelector.shared.toggle(id, kind: .menu, anchor: anchor) { ZeroContextMenu.sections(items()) } }
-        return GhostButton(title: title, icon: icon, open: WorkspaceSelector.shared.open == id, action: unlessClicked(toggle))
-            .opensOnPress(toggle)
-            .onGeometryChange(for: CGRect.self) {
-                $0.frame(in: .global)
-            } action: {
-                anchor = $0
-            }
     }
 }
 

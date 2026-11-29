@@ -288,7 +288,7 @@ struct ListSearch: View {
     var body: some View {
         HStack(spacing: 7) {
             NucleoIcon("magnifier", size: 13).foregroundStyle(.secondary)
-            TextField(prompt, text: $text).textFieldStyle(.plain).font(.system(size: 13))
+            PromptField(prompt: prompt, text: $text)
                 .focused(focused)
                 .onSubmit { submit?() }
                 .onKeyPress(.upArrow) { step(-1) }

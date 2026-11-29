@@ -977,8 +977,10 @@ async fn an_agent_proposes_an_mcp_server_and_once_the_user_approves_its_task_has
     // Its address as a command is shown, on its own, as every card shows what's approved; the words say the rest.
     assert_eq!(asked["command"], "https://docs.example/mcp");
     let body = asked["body"].as_str().unwrap();
-    // Where it goes, said as a place: "In the Default workspace." (a bare "For Default" read as a stray line).
-    assert!(body.starts_with("the API docs\n\nIn the ") && body.contains(" workspace") && body.ends_with('.'), "{body}");
+    // One sentence, the why then where it goes: "the API docs, in the Default workspace." (two paragraphs read as two
+    // unrelated notes).
+    assert!(body.starts_with("the API docs, in the ") && body.contains(" workspace") && body.ends_with('.'), "{body}");
+    assert!(!body.contains("\n\n"), "{body}");
     assert!(!body.contains("docs.example"), "{body}");
     client.call(json!({"op": "choose", "ask": docs, "option": 0})).await;
     let rejected = client.call(agent(json!({"tool": "mcp", "name": "Nope", "command": "nope", "why": "no"}))).await;
@@ -1710,7 +1712,7 @@ async fn an_agent_says_which_workspaces_a_server_is_for_and_an_edit_keeps_them_u
 
     let (body, kept) =
         approve(&mut client, json!({"tool": "mcp", "name": "Docs", "command": "docs", "why": "docs", "workspaces": "all"})).await;
-    assert!(body.ends_with("\n\nIn every workspace."), "{body}");
+    assert!(body.ends_with("docs, in every workspace.") && !body.contains("\n\n"), "{body}");
     assert_eq!(kept, json!([]));
 
     let (body, kept) = approve(&mut client, json!({"tool": "mcp", "name": "docs", "command": "docs2", "why": "a fix"})).await;

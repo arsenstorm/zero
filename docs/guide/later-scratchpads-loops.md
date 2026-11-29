@@ -36,18 +36,29 @@ Items come to Later in four ways.
 
 Click an item in the Later list to open it. The item shows its note, the task it came from, when it was saved, the links and files that came with it, and its artifact. Click the task's name to open that task.
 
+To find an item, type in **Search** at the top of the list, or press <kbd>⌘F</kbd>. Search finds items by their note or by the task they came from. The ×, **Clear**, empties the search.
+
+The buttons under the note:
+
 | Button | What it does |
 |---|---|
 | **Resume task** | For a task you moved to Later. Puts the task back in the sidebar, takes it and its workers off hold, and marks the item done. |
 | **Start a task from this** | Opens **New task** with the item in its box, ready to send. |
+| **Keep** | For suggestions. Keeps the item in Later. Without it, Zero deletes the item a week after it was saved. |
+| **Version N** | Shows when an agent changed the item. Pick an earlier version to read it. |
+| **Dismiss** | For suggestions. Deletes the suggestion. |
+
+Click **⋯** at the end of the note for the rest:
+
+| Item | What it does |
+|---|---|
 | **Send to a task** | Pick a task in this workspace. Zero sends the item to that task and opens the task. |
 | **Copy** | Copies the note and the artifact. |
-| **Keep** | For suggestions. Keeps the item in Later. Without it, Zero deletes the item a week after it was saved. |
-| **Done** / **Not done** | Marks the item done, or open again. Done items stay in the list, struck through and faded. |
-| **Version N** | Shows when an agent changed the item. Pick an earlier version to read it. |
-| **Delete** / **Dismiss** | Deletes the item. Suggestions say **Dismiss**. When you delete a task that you moved to Later, the task goes back in the sidebar and stays paused. |
+| **Done** / **Not done** | Marks the item done, or open again. Done items stay in the list, struck through and faded. A suggestion has **Done** once you keep it. |
+| **Delete…** | Asks first, then deletes the item. Later has no trash. |
+| **Put back** | For a task you moved to Later. Puts the task back in the sidebar, paused, and takes it out of Later. |
 
-Right-click an item in the list for **Copy link**, **Done** or **Not done**, and **Delete** or **Dismiss**. For a task you moved there, the menu also has **Resume task**. For a suggestion, it also has **Keep**.
+Right-click an item in the list for **Copy link**, **Done** or **Not done**, and **Delete…**. For a task you moved there, the menu has **Resume task**, and **Put back** in place of **Delete…**. For a suggestion, it has **Keep**, and **Dismiss** in place of **Delete…**.
 
 An item's link looks like `zero://later/<id>`. To point an agent at the item, paste the link in a message.
 

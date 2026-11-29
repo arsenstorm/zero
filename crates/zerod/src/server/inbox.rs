@@ -213,14 +213,14 @@ fn mcp_ask(
     ask.body = match &was {
         Some(old) => format!("{why}\n\nNow: {}\nWas: {}", scoped(&server), scoped(old)),
         // Its address is the command, shown as every card shows what's approved; the words say the rest.
-        // Where it goes, as a place: "In the Acme Web workspace, started when first used."
+        // One sentence, the why then where it goes: "To read the crash reports, in the Acme Web workspace."
         None => {
             let place = match server.workspaces.len() {
                 0 => "every workspace".to_string(),
                 1 => format!("the {} workspace", scope(&server)),
                 _ => format!("the {} workspaces", scope(&server)),
             };
-            format!("{why}\n\nIn {place}{}.", server.terms())
+            format!("{}, in {place}{}.", why.trim_end_matches('.'), server.terms())
         }
     };
     ask.options = [yes, "Reject", "Something else…"].map(String::from).to_vec();

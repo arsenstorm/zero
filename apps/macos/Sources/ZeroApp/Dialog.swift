@@ -178,7 +178,8 @@ extension View { func firstField() -> some View { modifier(FirstField()) } }
 /// Text fields on the row grey, as Zero's composer and forms have them.
 struct DialogFieldStyle: TextFieldStyle {
     func _body(configuration: TextField<Self._Label>) -> some View {
-        configuration.textFieldStyle(.plain).font(.system(size: 13))
+        // Clipped before its padding: a long name scrolls inside the text's room, not into the padding.
+        configuration.textFieldStyle(.plain).font(.system(size: 13)).clipped()
             .padding(.horizontal, 10).frame(minHeight: 30)
             .background(Theme.row, in: RoundedRectangle(cornerRadius: 8))
     }

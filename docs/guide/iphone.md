@@ -35,7 +35,7 @@ Open Settings with <kbd>⌘</kbd> <kbd>,</kbd> or the gear at the foot of the wi
 You pair once. After that, the phone finds your Mac by itself.
 
 1. On your iPhone, open Zero. It shows the **Pair with your Mac** screen.
-2. On your Mac, go to **Settings › Devices** and click **Add device**, beside the **Paired** heading.
+2. On your Mac, go to **Settings › Devices** and click **Add device…**, beside the **Paired** heading.
 3. Click **Next**. The Mac shows a QR code.
 4. On the phone, tap **Scan the code** and point the camera at the QR code.
 

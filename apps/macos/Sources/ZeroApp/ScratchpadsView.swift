@@ -163,7 +163,7 @@ struct ScratchpadsPage: View {
             HStack(spacing: 7) {
                 NucleoIcon("chevron-down", size: 10).foregroundStyle(.secondary).rotationEffect(.degrees(isOpen ? 0 : -90)).frame(width: 10)
                 NucleoIcon("folder", size: 15).foregroundStyle(.secondary)
-                Text(name(of: folder)).font(.system(size: 13)).lineLimit(1)
+                CutText(text: name(of: folder)).font(.system(size: 13))
                 Spacer(minLength: 0)
                 Text("\(workspace.padsHere.filter { $0.folder == folder || $0.folder.hasPrefix(folder + "/") }.count)")
                     .font(.system(size: 12)).foregroundStyle(.secondary).monospacedDigit()
@@ -188,8 +188,8 @@ struct ScratchpadsPage: View {
         } label: {
             HStack(spacing: 7) {
                 NucleoIcon("file-content", size: 15).foregroundStyle(.secondary)
-                Text(pad.title).font(.system(size: 13)).lineLimit(1)
-                if showFolder && !pad.folder.isEmpty { Text(pad.folder).font(.system(size: 12)).foregroundStyle(.tertiary).lineLimit(1) }
+                CutText(text: pad.title).font(.system(size: 13))
+                if showFolder && !pad.folder.isEmpty { CutText(text: pad.folder).font(.system(size: 12)).foregroundStyle(.secondary) }
                 Spacer(minLength: 0)
             }
             // The folders' chevron gutter kept with no folder too, so rows don't move when the first is made.
@@ -708,6 +708,11 @@ enum MarkdownStyle {
             if NSMaxRange(line) < nsText.length, nsText.character(at: NSMaxRange(line)) == 10 {
                 storage.addAttribute(.paragraphStyle, value: gapParagraph, range: NSRange(location: NSMaxRange(line), length: 1))
             }
+            // An empty line over it too: its own 16 pt is the room above, and the line on top of it doubled that.
+            let above = line.location - 1
+            if above >= 0, nsText.character(at: above) == 10, above == 0 || nsText.character(at: above - 1) == 10 {
+                storage.addAttribute(.paragraphStyle, value: gapParagraph, range: NSRange(location: above, length: 1))
+            }
         }
         if let folded { storage.addAttributes([.zeroMark: -1, .zeroCollapse: CGFloat(0)], range: folded) }
         for match in bold.matches(in: text, range: whole) where outside(match.range) {
@@ -863,4 +868,36 @@ enum MarkdownStyle {
         guard let font = storage.attribute(.font, at: range.location, effectiveRange: nil) as? NSFont, font == body else { return }
         storage.addAttribute(.font, value: NSFont.systemFont(ofSize: body.pointSize, weight: .medium), range: range)
     }
+}
+
+/// One line of text, the whole of it in a tip only when it's cut: a tip on every row of a long list showed at once from
+/// row to row, cut or not.
+struct CutText: View {
+    let text: String
+    @State private var full: CGFloat = 0
+    @State private var shown: CGFloat = 0
+
+    var body: some View {
+        Text(text).lineLimit(1)
+            .onGeometryChange(for: CGFloat.self) {
+                $0.size.width
+            } action: {
+                shown = $0
+            }
+            .background(alignment: .leading) {
+                Text(text).lineLimit(1).fixedSize().hidden()
+                    .onGeometryChange(for: CGFloat.self) {
+                        $0.size.width
+                    } action: {
+                        full = $0
+                    }
+            }
+            .tip(full > shown + 0.5 ? text : "")
+    }
+}
+
+/// A small heading over a group of properties: the details pane's section heading, primary and semibold.
+struct GroupLabel: View {
+    let text: String
+    var body: some View { Text(text).font(.system(size: 12, weight: .semibold)) }
 }

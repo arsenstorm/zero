@@ -31,13 +31,15 @@ struct InboxSidebar: View {
                         SidebarHeading(text: "Agents")
                         ForEach(agents, id: \.self) { name in
                             let open = waiting.filter { $0.agent.name == name }.count
-                            row(InboxFilter.agent(name), controller.store.displayName(of: name), count: open > 0 ? open : nil) {
-                                // Its task's state, as the workspace's sidebar shows it; an asker with no task, a quiet dot.
-                                if let owner = taskRow(of: name, asks: asks) {
-                                    TaskStateIcon(state: owner.shownState)
-                                } else {
-                                    Circle().fill(Theme.stroke).frame(width: 7, height: 7)
-                                }
+                            // Its task's state after its name, as the tasks sidebar shows a lead, its icon slot left empty;
+                            // an asker with no task, a quiet dot.
+                            let owner = taskRow(of: name, asks: asks)
+                            let mark =
+                                owner.map { AnyView(TaskStateIcon(state: $0.shownState)) }
+                                ?? AnyView(Circle().fill(Theme.stroke).frame(width: 7, height: 7))
+                            row(InboxFilter.agent(name), controller.store.displayName(of: name), count: open > 0 ? open : nil, state: mark)
+                            {
+                                Color.clear
                             }
                         }
                     }
@@ -56,7 +58,9 @@ struct InboxSidebar: View {
         return board.first { "zerod-" + $0.session == name } ?? board.first { $0.asks.contains { ids.contains($0.id) } }
     }
 
-    private func row(_ id: String, _ title: String, count: Int?, @ViewBuilder icon: () -> some View) -> some View {
+    private func row(
+        _ id: String, _ title: String, count: Int?, state: AnyView? = nil, @ViewBuilder icon: () -> some View
+    ) -> some View {
         Button {
             filter = id
         } label: {
@@ -64,6 +68,7 @@ struct InboxSidebar: View {
                 icon().foregroundStyle(.secondary).frame(width: 18)
                 Text(title).font(.system(size: 13)).lineLimit(1)
                 Spacer(minLength: 0)
+                if let state { state.font(.system(size: 12)).fixedSize() }
                 if let count, count > 0 { Text("\(count)").font(.system(size: 12)).monospacedDigit().foregroundStyle(.secondary) }
             }
             .foregroundStyle(.primary)

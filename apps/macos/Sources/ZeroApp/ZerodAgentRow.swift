@@ -21,8 +21,7 @@ struct ZerodAgentRow: View {
     private var detail: String {
         switch state {
         case .on: "It runs your agents from login, with or without the app open, and starts again if it stops."
-        case .off:
-            "Off in Login Items: the daemon starts when Zero opens, not at login, and not without the app. Switch Zero back on there."
+        case .off: "Off in Login Items, so the daemon starts only when Zero opens"
         case .unavailable: ZerodAgent.whyNot()
         }
     }

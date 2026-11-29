@@ -37,7 +37,7 @@ struct CardView: View {
     /// A command it can't run here, for you to run yourself and say how it went: a two-step card.
     /// A command for you to run yourself (an agent's question with `--code`: another machine's shell, sudo), laid out as
     /// steps. An approval's command is the agent's own, to allow or not, so it's never this.
-    private var manual: Bool { (ask.kind == .question || ask.kind == .choice) && ask.command != nil && ask.state == .waiting }
+    private var manual: Bool { (ask.kind == .question || ask.kind == .choice) && ask.command != nil }
 
     /// A step's number in plain secondary words, never an option's key cap: pressing 1 picks the first option, not a step.
     private func step(_ number: Int, _ title: String) -> some View {
@@ -97,17 +97,11 @@ struct CardView: View {
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
-    /// The headline is the question itself; for a run ask it is always the same question.
+    /// The headline is the question itself, in every state, as every kind keeps its own; a run's state is its pill
+    /// (`runState`).
     private var headline: String {
         switch ask.kind {
-        case .run:
-            switch ask.state {
-            case .running: return "Running command…"
-            case .answered where ask.lost: return "Lost track of the command"
-            case .answered: return (ask.exitCode ?? 0) == 0 ? "Ran command" : "Command failed (exit \(ask.exitCode ?? 0))"
-            case .declined: return "Command declined"
-            default: return "Allow this command?"
-            }
+        case .run: return "Allow this command?"
         case .permission: return ask.title.hasSuffix("?") ? ask.title : ask.title + "?"
         case .approve: return ask.title.hasSuffix("?") ? ask.title : ask.title + "?"
         case .note, .message: return ask.body
@@ -185,6 +179,7 @@ struct CardView: View {
             discussion
             if showsTerminal {
                 terminal
+                if ask.state == .answered { ranRows }
             } else if let command = ask.command, ask.folded == true {
                 // What it writes, as it will read there.
                 if let preview = ask.preview, !preview.isEmpty {
@@ -206,14 +201,15 @@ struct CardView: View {
         .padding(.horizontal, flat ? 16 : 14).padding(.vertical, ask.kind == .note ? 12 : 14)
     }
 
-    /// A run that has started (or finished) shows its terminal in place of the command and the options.
+    /// A run that has started (or finished) shows its terminal in place of the command and the options; finished, the
+    /// row that allowed it follows, ticked (`ranRows`).
     private var showsTerminal: Bool { ask.kind == .run && (ask.state == .running || ask.state == .answered) }
 
     /// Options carry the state: the chosen row is grey with a spinner while it can still be taken back, then green with
     /// a tick once delivered; grey with a tick for a refusal; red when it can't reach the agent. The rest dim. A typed
     /// answer shows as a row of its own.
     /// Not for a reply: an empty options stack still cost the column's 12 pt below the text.
-    private var showsOptions: Bool { ask.kind != .note && ask.state != .expired && !showsTerminal }
+    private var showsOptions: Bool { ask.kind != .note && !showsTerminal }
 
     private var decided: Bool { ask.state != .waiting }
 
@@ -232,6 +228,7 @@ struct CardView: View {
             }
             Spacer(minLength: 8)
             // No time and no dismiss: a finished card folds into Earlier, or leaves the inbox when it next opens.
+            if let runState { StatePill(text: runState, color: Theme.quiet).fixedSize() }
             // A run's: an approved MCP server is also running for a moment, while Zero gives it out.
             if ask.state == .running && ask.kind == .run {
                 // Its output followed in the user's terminal app, as it comes.
@@ -251,6 +248,25 @@ struct CardView: View {
                 .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 5 }
             }
         }
+    }
+
+    /// A run's state, as a pill by its question (which stays the headline). A lost run says so under it instead.
+    private var runState: String? {
+        guard ask.kind == .run else { return nil }
+        switch ask.state {
+        case .running: return "Running"
+        case .answered where !ask.lost: return "Ran"
+        case .declined: return "Declined"
+        default: return nil
+        }
+    }
+
+    /// Ran: how it ended, under its output, then the row that allowed it, ticked, as an approval keeps its answer.
+    @ViewBuilder private var ranRows: some View {
+        if !ask.lost, let code = ask.exitCode, code != 0 {
+            Text("Exited \(code)").font(.system(size: 12)).foregroundStyle(Theme.errorText)
+        }
+        if let choice = ask.choice, ask.options.indices.contains(choice) { optionButton(choice, ask.options[choice]) }
     }
 
     /// An agent's words and nothing else; the time is in Earlier once the card folds away.
@@ -425,6 +441,8 @@ struct CardView: View {
             .padding(.horizontal, 8).padding(.vertical, 4).contentShape(Rectangle())
         }
         .buttonStyle(Hovering(radius: 6)).tip("Put what you copied into the reply, to send")
+        // Decided, its place kept: the steps stay as they were, so the row picked doesn't move under the pointer.
+        .opacity(decided ? 0 : 1).allowsHitTesting(!decided)
     }
 
     private var options: some View {
@@ -433,7 +451,7 @@ struct CardView: View {
                 if !decided, controller.textOption[ask.id] == index {
                     // Focused once it's there, chosen by a click or its number: focus asked for before it was there
                     // was dropped.
-                    replyBox(placeholder: option, autofocus: true)
+                    replyBox(placeholder: option, autofocus: true, key: index < 9 ? "\(index + 1)" : "")
                 } else {
                     optionButton(index, option)
                 }
@@ -458,9 +476,9 @@ struct CardView: View {
         // Not `.disabled`: that greys the whole label, chosen row included. Decided rows just ignore clicks.
         // A decided row takes a click only to retry an answer that didn't reach the agent.
         let retry = decided && ask.choice == index && ask.delivery == .failed
-        // A text option answered: its words as they were in the box, laid out as the box was (no key, the box's room
-        // at the end), so sending changes nothing in its place. With "Something else: " before them and a key cap
-        // beside, they wrapped otherwise and the card grew.
+        // A text option answered: its words as they were in the box, laid out as the box was (its key, the box's room at
+        // the end), so sending changes nothing in its place. With "Something else: " before them, they wrapped
+        // otherwise and the card grew.
         let chosen = decided && ask.choice == index
         let label = option.replacingOccurrences(of: "…", with: "").replacingOccurrences(of: "...", with: "")
         let answer = ask.answer ?? option
@@ -473,17 +491,31 @@ struct CardView: View {
             if retry { controller.store.deliverAnswer(ask.id) } else if !decided { controller.choose(index, on: ask.id) }
         } label: {
             optionRow(
-                shown, key: typed ? nil : index < 9 ? "\(index + 1)" : "", chosen: chosen, decided: decided, boxLike: typed,
+                shown, key: index < 9 ? "\(index + 1)" : "", chosen: chosen, decided: decided, boxLike: typed,
                 notes: typed ? [] : notes(index))
         }.buttonStyle(.plain).allowsHitTesting(!decided || retry)
     }
 
-    private func replyBox(placeholder: String, autofocus: Bool = false) -> some View {
-        ReplyBox(
-            placeholder: placeholder,
-            text: Binding(get: { controller.drafts[ask.id, default: ""] }, set: { controller.drafts[ask.id] = $0 }),
-            key: ask.id, focus: focus, onSend: { controller.send(ask.id) }, autofocus: autofocus
-        )
+    /// With `key`, an option opened into the box: its key stays where the row had it, so its words start where the
+    /// label was (the row's 10 pt inset, the 18 pt key, the box's own 10 pt).
+    private func replyBox(placeholder: String, autofocus: Bool = false, key: String? = nil) -> some View {
+        HStack(alignment: .top, spacing: 0) {
+            if let key {
+                Group {
+                    if key.isEmpty {
+                        Color.clear.frame(width: 18, height: 18)
+                    } else {
+                        OptionKey(number: key, fill: done ? Theme.doneCap : Theme.choiceCap)
+                    }
+                }
+                .padding(.leading, 10).padding(.top, 8)
+            }
+            ReplyBox(
+                placeholder: placeholder,
+                text: Binding(get: { controller.drafts[ask.id, default: ""] }, set: { controller.drafts[ask.id] = $0 }),
+                key: ask.id, focus: focus, onSend: { controller.send(ask.id) }, autofocus: autofocus
+            )
+        }
         .background(done ? Theme.doneRow : Theme.choice).clipShape(RoundedRectangle(cornerRadius: 10))
     }
 
@@ -515,8 +547,12 @@ struct CardView: View {
         let streamed = controller.store.output(of: ask.id)
         let room = commandHeight + 12 + optionsHeight
         let answered = ask.state == .answered
+        // Answered, the ticked row (34 and its 12 pt gap) and a failed run's "Exited" line fit in the same room.
+        let failed = !ask.lost && (ask.exitCode ?? 0) != 0
+        let below: CGFloat = 46 + (failed ? 28 : 0)
         return TerminalView(
-            command: ask.command ?? "", output: streamed.isEmpty ? ask.output : streamed, hugs: answered ? room - 20 : nil
+            command: ask.command ?? "", output: streamed.isEmpty ? ask.output : streamed,
+            hugs: answered ? max(40, room - 20 - below) : nil
         )
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -543,7 +579,7 @@ struct CardView: View {
         let failed = ask.delivery == .failed
         let settled = ask.state.isFinal && ask.delivery != .sending && !failed
         let sending = chosen && !failed && !settled
-        // A refusal delivered isn't a success: green with a tick read as approved under "Command declined".
+        // A refusal delivered isn't a success: green with a tick read as approved beside a Declined pill.
         let refused = chosen && settled && ask.state == .declined
         let green = settled && !refused
         let surface: Color =
@@ -597,7 +633,7 @@ struct CardView: View {
             if chosen {
                 ZStack {
                     if failed {
-                        NucleoIcon("xmark", size: 13).foregroundStyle(.red)
+                        NucleoIcon("xmark", size: 13).foregroundStyle(Theme.errorText)
                             .transition(.opacity)
                     } else if settled {
                         NucleoIcon("check", size: 13).foregroundStyle(refused ? AnyShapeStyle(.secondary) : AnyShapeStyle(Theme.success))

@@ -36,7 +36,7 @@ struct SignInsPage: View {
                         },
                         accessory: AnyView(
                             HStack(spacing: 4) {
-                                GhostButton(title: "Add model", icon: "plus", open: addingModel == cli) {
+                                GhostButton(title: "Add model…", icon: "plus", open: addingModel == cli) {
                                     addingModel = addingModel == cli ? nil : cli
                                 }
                                 AddAccountButton(cli: cli) { way in adding = Adding(cli: cli, way: way) }
@@ -193,39 +193,26 @@ private struct SignInRow: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(signin.label).font(.system(size: 13, weight: .medium)).lineLimit(1)
-                    if signin.pending == true {
-                        HStack(spacing: 6) {
-                            Spinner().frame(width: 10, height: 10); Text("Signing in… finish in your browser")
-                        }
-                        .font(.system(size: 12)).foregroundStyle(.secondary)
-                    } else {
-                        Text(detail).font(.system(size: 12)).foregroundStyle(.secondary)
-                    }
+                // A button, so Space and VoiceOver open it too. Its ⋯ and the confirm stay outside it, with their own
+                // clicks. It opens in place, taller: its usage and when it resets.
+                Button {
+                    if !removing && signin.pending != true { open.toggle() }
+                } label: {
+                    summary.padding(.leading, 18).padding(.vertical, 12).contentShape(Rectangle())
                 }
-                Spacer(minLength: 8)
+                .buttonStyle(.plain)
+                .accessibilityValue(open ? "Open" : "Closed")
                 if removing {
                     RowConfirm(
                         action: "Remove", tip: "Its tasks can't restart as it, and it has to be signed in again to come back",
                         cancel: { removing = false }, confirm: { Task { await workspace.removeSignIn(signin) } })
-                } else if let usage = workspace.signinUsage[signin.id], UsageShown.limited(usage, now: Int(Date().timeIntervalSince1970)) {
-                    StatePill(text: "At its limit", color: Theme.blocked)
-                }
-                if !removing && signin.pending != true {
-                    // A disclosure (it opens in place), not a menu's ⌄.
-                    NucleoIcon("chevron-right", size: 10).foregroundStyle(.secondary).rotationEffect(.degrees(open ? 90 : 0))
+                } else if signin.pending != true {
                     menuButton
                 }
             }
-            .padding(.leading, 18).padding(.trailing, 10).padding(.vertical, 12)
+            .padding(.trailing, 10)
             .background(hovered && !open && !removing ? Theme.row : .clear, in: Rectangle())
-            .contentShape(Rectangle())
             .onHover { hovered = $0 }
-            // A click opens it in place, taller: its usage and when it resets. Its ⋯ has rename, switch and remove.
-            .onTapGesture {
-                if !removing && signin.pending != true { open.toggle() }
-            }
             if open {
                 AccountDetails(signin: signin, workspace: workspace)
                     .padding(.horizontal, 18).padding(.bottom, 16).padding(.top, 2)
@@ -238,6 +225,31 @@ private struct SignInRow: View {
                 title: unnamed ? "Whose account is this?" : "Rename", name: unnamed ? "" : signin.label, action: unnamed ? "Save" : "Rename"
             ) {
                 name in Task { await workspace.renameSignIn(signin, to: name) }
+            }
+        }
+    }
+
+    /// The account, its plan, its limit pill and the disclosure: what the row's button holds.
+    private var summary: some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(signin.label).font(.system(size: 13, weight: .medium)).lineLimit(1)
+                if signin.pending == true {
+                    HStack(spacing: 6) {
+                        Spinner().frame(width: 10, height: 10); Text("Signing in… finish in your browser")
+                    }
+                    .font(.system(size: 12)).foregroundStyle(.secondary)
+                } else {
+                    Text(detail).font(.system(size: 12)).foregroundStyle(.secondary)
+                }
+            }
+            Spacer(minLength: 8)
+            if !removing, let usage = workspace.signinUsage[signin.id], UsageShown.limited(usage, now: Int(Date().timeIntervalSince1970)) {
+                StatePill(text: "At its limit", color: Theme.blocked)
+            }
+            if !removing && signin.pending != true {
+                // A disclosure (it opens in place), not a menu's ⌄.
+                NucleoIcon("chevron-right", size: 10).foregroundStyle(.secondary).rotationEffect(.degrees(open ? 90 : 0))
             }
         }
     }
@@ -306,7 +318,15 @@ struct UsageMeter: View {
             .overlay(alignment: .leading) { Capsule().fill(Self.color(used)).frame(width: width * used, height: 4) }
     }
 
-    static func color(_ used: Double) -> Color { used >= 1 ? .red : used >= 0.9 ? .orange : Color.primary.opacity(0.5) }
+    /// Every usage meter's colour (the rail's rings too), by `UsageShown.level`: grey, then In trouble's orange, then
+    /// Blocked's red.
+    static func color(_ used: Double) -> Color {
+        switch UsageShown.level(used) {
+        case .normal: Color.primary.opacity(0.5)
+        case .high: Theme.trouble.mark
+        case .critical: Theme.blocked.mark
+        }
+    }
     static func percent(_ used: Double) -> String { "\(Int((used * 100).rounded()))%" }
 
     /// When a window resets, as it's read at a glance: how long until, within a day ("in 4h 44m"); its day and time
@@ -418,7 +438,7 @@ struct UsageAccount: View {
     }
 }
 
-/// An account's use as rings, each coloured by its own use (green, yellow, orange, red) on a track of the same colour,
+/// An account's use as rings, each coloured by its own use (`UsageMeter.color`) on a track of the same colour,
 /// faint, so an unused window reads as available rather than empty: the inner its week, the outer its 5 hours (drawn
 /// only on a plan that has them), the inner the same size either way; its CLI's mark inside.
 struct UsageRing: View {
@@ -440,7 +460,7 @@ struct UsageRing: View {
     }
 
     private func ring(_ used: Double, diameter: CGFloat) -> some View {
-        let color = Self.color(used)
+        let color = UsageMeter.color(used)
         return ZStack {
             // Fainter tints wash out on white: the light track is stronger.
             Circle().stroke(color.opacity(scheme == .dark ? 0.25 : 0.4), lineWidth: 2.25)
@@ -453,15 +473,6 @@ struct UsageRing: View {
         }
         .frame(width: diameter, height: diameter)
     }
-
-    /// A ring's colour by its use: green, yellow from 40%, orange from 70%, red from 90%. The system's tones, the
-    /// yellow a readable amber on light.
-    static let levels: [(from: Double, color: Color)] = [
-        (0.9, .red), (0.7, .orange),
-        (0.4, Color(nsColor: Theme.dynamicColor(dark: .systemYellow, light: NSColor(red: 0.82, green: 0.55, blue: 0, alpha: 1)))),
-        (0, .green),
-    ]
-    static func color(_ used: Double) -> Color { levels.first { used >= $0.from }?.color ?? .green }
 }
 
 /// A CLI's mark alone, sized to fill a circle as the others do (Provider.glyph).
@@ -488,7 +499,7 @@ struct RailUsage: View {
             let now = Int(context.date.timeIntervalSince1970)
             let shown = workspace.usageShown(now: context.date)
             if let (signin, usage) = shown.first {
-                RailPeek(action: openAccounts) {
+                RailPeek(action: openAccounts, title: "Accounts and models") {
                     UsageRing(cli: signin.cli, usage: usage, now: now)
                 } card: {
                     // By CLI, each under its name: the group with the most recently used account first.
@@ -541,6 +552,8 @@ struct RailTasks: View {
 /// place, no motion.
 struct RailPeek<Mark: View, Card: View>: View {
     var action: (() -> Void)? = nil
+    /// What VoiceOver calls the mark's button, when it has an action.
+    var title = ""
     @ViewBuilder let mark: () -> Mark
     @ViewBuilder let card: () -> Card
     @State private var overMark = false
@@ -554,35 +567,48 @@ struct RailPeek<Mark: View, Card: View>: View {
     var body: some View {
         // Not while a menu is open (Floating.menuOpen): back as it closes, the pointer still on it.
         let open = (overMark || overCard) && !Floating.shared.menuOpen
-        mark()
-            .frame(width: 32, height: 32)
-            .background(open ? Theme.railHover : .clear, in: RoundedRectangle(cornerRadius: 8))
-            .contentShape(RoundedRectangle(cornerRadius: 8))
-            .onHover { overMark = $0 }
-            .onTapGesture {
-                guard let action else { return }
+        pressable(
+            mark()
+                .frame(width: 32, height: 32)
+                .background(open ? Theme.railHover : .clear, in: RoundedRectangle(cornerRadius: 8))
+                .contentShape(RoundedRectangle(cornerRadius: 8))
+        )
+        .onHover { overMark = $0 }
+        .overlay(alignment: .bottomLeading) {
+            if open {
+                HStack(spacing: 0) {
+                    Color.clear.frame(width: Self.gap)
+                    card()
+                        .padding(12)
+                        .frame(width: sidebarWidth - 16, alignment: .leading)
+                        .modifier(MenuCard(radius: 12, linear: true))
+                }
+                .contentShape(Rectangle())
+                .fixedSize()
+                .onHover { overCard = $0 }
+                .offset(x: 32)
+            }
+        }
+        // Away with the page it was over (a task opened from it, say), until the pointer comes onto the mark again.
+        .closesWithFloating {
+            overMark = false; overCard = false
+        }
+    }
+
+    /// With an action, a button, so Space and VoiceOver press it too; without one, the mark alone.
+    @ViewBuilder private func pressable(_ face: some View) -> some View {
+        if let action {
+            Button {
                 overMark = false; overCard = false
                 action()
+            } label: {
+                face
             }
-            .overlay(alignment: .bottomLeading) {
-                if open {
-                    HStack(spacing: 0) {
-                        Color.clear.frame(width: Self.gap)
-                        card()
-                            .padding(12)
-                            .frame(width: sidebarWidth - 16, alignment: .leading)
-                            .modifier(MenuCard(radius: 12, linear: true))
-                    }
-                    .contentShape(Rectangle())
-                    .fixedSize()
-                    .onHover { overCard = $0 }
-                    .offset(x: 32)
-                }
-            }
-            // Away with the page it was over (a task opened from it, say), until the pointer comes onto the mark again.
-            .closesWithFloating {
-                overMark = false; overCard = false
-            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(title)
+        } else {
+            face
+        }
     }
 }
 
@@ -698,10 +724,7 @@ private struct AddAccount: View {
     private func done() { dismiss() }
 
     private func field(_ prompt: String, text: Binding<String>, secret: Bool = false) -> some View {
-        Group {
-            if secret { SecureField("", text: text, prompt: Text(prompt)) } else { TextField("", text: text, prompt: Text(prompt)) }
-        }
-        .textFieldStyle(.dialog)
+        PromptField(prompt: prompt, text: text, secure: secret, dialog: true)
     }
 
     @ViewBuilder private var claudeSteps: some View {
@@ -1032,10 +1055,10 @@ struct AddModel: View {
                     "For a model \(cli.title) doesn't list yet. It's offered on every \(cli.title) account; an account that turns out not to have it is left out."
             )
             VStack(spacing: 8) {
-                TextField("", text: $id, prompt: Text("Its id, as \(cli.title) takes it (\(example))")).textFieldStyle(.dialog).firstField()
+                PromptField(prompt: "Its id, as \(cli.title) takes it (\(example))", text: $id, dialog: true).firstField()
                     .onSubmit(
                         save)
-                TextField("", text: $name, prompt: Text("Its name in the picker (Mythos 5.2)")).textFieldStyle(.dialog).onSubmit(save)
+                PromptField(prompt: "Its name in the picker (Mythos 5.2)", text: $name, dialog: true).onSubmit(save)
             }
             HStack {
                 Spacer()

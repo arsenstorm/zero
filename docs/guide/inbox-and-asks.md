@@ -94,9 +94,9 @@ The agent wants to run a command on your Mac and see its output. The card reads 
 | **Reject** | The command doesn't run. |
 | **Something else…** | Opens a box to tell the agent what to do instead. The command doesn't run. |
 
-While the command runs, the card reads **Running command…** and its output scrolls in the box. **Stop**, in red, stops it. **Terminal** follows its output in your terminal app.
+The card keeps its question, **Allow this command?**, in every state. A pill beside it shows the state. While the command runs, the pill reads **Running** and the output scrolls in the box. **Stop**, in red, stops it. **Terminal** follows its output in your terminal app.
 
-Then the card reads **Ran command**, **Command failed (exit** and its exit code **)**, or **Command rejected**. When Zero lost track of the command while it ran, the card reads **Lost track of the command**, with **Lost: check what it did before running it again** under it.
+Then the pill reads **Ran** or **Declined**. The option you picked stays under the output, with its tick. If the command failed, **Exited** and its exit code show in red under the output. If Zero lost track of the command while it ran, the card shows **Lost: check what it did before running it again**.
 
 When several agents ask for the same command in the same folder, they share one card. Its byline reads, for example, "and 2 other agents". One answer goes to all of them.
 

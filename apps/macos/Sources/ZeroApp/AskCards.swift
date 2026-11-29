@@ -184,14 +184,13 @@ private struct PlainQuestionCard: View {
                         }
                     }
                     if field.secret {
-                        SecureField("Secret", text: Binding(get: { typed[field.id, default: ""] }, set: { typed[field.id] = $0 }))
-                            .textFieldStyle(.dialog)
+                        PromptField(
+                            prompt: "Secret", text: Binding(get: { typed[field.id, default: ""] }, set: { typed[field.id] = $0 }),
+                            secure: true, dialog: true)
                     } else if field.other || field.options.isEmpty {
-                        TextField(
-                            field.options.isEmpty ? "Your answer" : "Or say something else",
-                            text: Binding(get: { typed[field.id, default: ""] }, set: { typed[field.id] = $0 })
-                        )
-                        .textFieldStyle(.dialog)
+                        PromptField(
+                            prompt: field.options.isEmpty ? "Your answer" : "Or say something else",
+                            text: Binding(get: { typed[field.id, default: ""] }, set: { typed[field.id] = $0 }), dialog: true)
                     }
                 }
             }
@@ -212,8 +211,9 @@ private struct PlainQuestionCard: View {
             configuration.label.font(.system(size: 12.5, weight: .medium))
                 .foregroundStyle(on ? AnyShapeStyle(Theme.onKnob) : AnyShapeStyle(.primary))
                 .padding(.horizontal, 12).frame(height: 28)
-                .background(on ? AnyShapeStyle(Theme.knob) : AnyShapeStyle(Theme.card), in: Capsule())
-                .overlay(Capsule().strokeBorder(on ? Color.clear : Theme.stroke))
+                // Circular: a continuous capsule's border draws a straight line at each end (see the queue's Send).
+                .background(on ? AnyShapeStyle(Theme.knob) : AnyShapeStyle(Theme.card), in: Capsule(style: .circular))
+                .overlay(Capsule(style: .circular).strokeBorder(on ? Color.clear : Theme.stroke))
                 .opacity(configuration.isPressed ? 0.8 : 1)
         }
     }

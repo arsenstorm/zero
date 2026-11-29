@@ -133,7 +133,7 @@ These lists open from the chips in the composer, such as the model chip.
 | <kbd>Return</kbd> | Picks the highlighted row. |
 | <kbd>Esc</kbd> | Closes the list. A second click on its chip also closes it. |
 
-At the end of each agent's model list, **Add model…** opens the **Add model** step for a model the agent doesn't list yet.
+At the end of each agent's model list, **Add model…** opens a step to add a model the agent doesn't list yet.
 
 ## In a menu
 

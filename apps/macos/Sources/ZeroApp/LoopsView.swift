@@ -40,10 +40,10 @@ struct LoopsPage: View {
                                 navigation.place = .loop(loop.name)
                             } label: {
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text("@" + loop.name).font(.system(size: 13)).lineLimit(1)
+                                    CutText(text: "@" + loop.name).font(.system(size: 13))
                                     // No description keeps its line's room, so the name stays on the first line.
-                                    Text(loop.description.isEmpty ? " " : loop.description).font(.system(size: 12))
-                                        .foregroundStyle(.secondary).lineLimit(1)
+                                    CutText(text: loop.description.isEmpty ? " " : loop.description).font(.system(size: 12))
+                                        .foregroundStyle(.secondary)
                                 }
                                 // One height, a description or none: it saves as it's typed, and the row jumped.
                                 .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 10).frame(height: 42)
@@ -157,7 +157,7 @@ private struct NewLoopSheet: View {
                 .font(.system(size: 12)).foregroundStyle(
                     problem != nil || refusal != nil ? AnyShapeStyle(Theme.errorText) : AnyShapeStyle(.secondary)
                 )
-                .lineLimit(problem == nil ? 1 : 2).truncationMode(.middle).fixedSize(horizontal: false, vertical: true)
+                .lineLimit(1).truncationMode(problem == nil && refusal == nil ? .middle : .tail).tip(problem ?? refusal ?? "")
             HStack {
                 Spacer()
                 DialogButton(title: "Cancel") { dismiss() }
@@ -265,7 +265,7 @@ private struct LoopEditor: View {
         VStack(alignment: .leading, spacing: 16) {
             if !loop.children.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Names").font(.system(size: 12.5)).foregroundStyle(.secondary)
+                    GroupLabel(text: "Names")
                     // Wrapped onto more lines as they come; a name too long for the column cut in its middle.
                     TokenFlow(spacing: 6) {
                         ForEach(loop.children, id: \.self) { child in
@@ -285,7 +285,7 @@ private struct LoopEditor: View {
             }
             if !loop.uses.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Run by").font(.system(size: 12.5)).foregroundStyle(.secondary)
+                    GroupLabel(text: "Run by")
                     // The latest five, and how many there are past them: the footer sits under the editor, out of its
                     // scroll, and twelve runs left the editor a third of the window.
                     VStack(alignment: .leading, spacing: 8) {
@@ -307,16 +307,22 @@ private struct LoopEditor: View {
     /// A session that ran it: its title on one line (the whole of it on hover), its role, state and when.
     private func useRow(_ use: ZerodLink.Loop.Use) -> some View {
         let named = title(of: use.session)
+        // The title and its role take what's left, the title cut first; the pills in one column, as the board's.
         return HStack(spacing: 8) {
-            Button {
-                navigation.place = .task(use.session)
-            } label: {
-                Text(BoardView.firstLine(named)).font(.system(size: 13, weight: .medium)).lineLimit(1)
+            HStack(spacing: 8) {
+                Button {
+                    navigation.place = .task(use.session)
+                } label: {
+                    Text(BoardView.firstLine(named)).font(.system(size: 13, weight: .medium)).lineLimit(1)
+                }
+                .buttonStyle(.plain).tip(named)
+                Text(use.role).font(.system(size: 12)).foregroundStyle(.secondary).fixedSize()
             }
-            .buttonStyle(.plain).tip(named)
-            Text(use.role).font(.system(size: 12)).foregroundStyle(.secondary).fixedSize()
-            if let known = state(of: use.session) { StateLabel(state: known) }
-            Spacer(minLength: 0)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Group {
+                if let known = state(of: use.session) { StateLabel(state: known) }
+            }
+            .frame(width: 120, alignment: .leading)
             WhenText(date: Date(timeIntervalSince1970: TimeInterval(use.at) / 1000)).font(.system(size: 12))
                 .monospacedDigit().foregroundStyle(.secondary).fixedSize()
         }

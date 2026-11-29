@@ -31,7 +31,7 @@ struct BoardView: View {
                         }
                         // Its columns are the card above's: their headings once, on the first card shown.
                         if !offline.isEmpty {
-                            SettingsSection(title: "Offline") { table(offline, places: places, head: running.isEmpty) }
+                            SettingsSection(title: "Not running") { table(offline, places: places, head: running.isEmpty) }
                         }
                     }
                 }
@@ -43,7 +43,7 @@ struct BoardView: View {
         .overlay {
             if rows.isEmpty {
                 EmptyState(
-                    title: "No tasks yet", detail: "Each task shows here as a row, its workers folded in.", icon: "list-checkbox",
+                    title: "No tasks yet", detail: "Each task is an agent at work on one thing you asked.", icon: "list-checkbox",
                     action: ("New task", { navigation.place = .home }))
             }
         }
