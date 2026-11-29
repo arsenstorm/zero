@@ -276,12 +276,12 @@ impl Pads {
         let (id, _) = parse_link(pad);
         let (file, _) = self.load(&id)?;
         std::fs::create_dir_all(self.root.join(TRASH)).map_err(|e| e.to_string())?;
+        let files = self.files.lock().unwrap();
         let title = title_of(&file);
         let to = (1..)
             .map(|n| self.root.join(TRASH).join(if n == 1 { format!("{title}.md") } else { format!("{title} {n}.md") }))
             .find(|p| !p.exists())
             .unwrap();
-        let files = self.files.lock().unwrap();
         std::fs::rename(self.root.join(&file), &to).map_err(|e| e.to_string())?;
         self.index.lock().unwrap().remove(&id);
         drop(files);

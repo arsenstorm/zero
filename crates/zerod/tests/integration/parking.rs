@@ -201,3 +201,41 @@ async fn words_that_came_mid_turn_resume_the_task_when_its_process_ends() {
     let n = tokio::io::AsyncReadExt::read(&mut process, &mut said).await.unwrap();
     assert!(String::from_utf8_lossy(&said[..n]).contains("The deploy finished."), "and given them");
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_process_that_dies_at_once_isnt_resumed_again_and_again_for_its_words() {
+    // Its words still queued when it ends again: resumed for them once, not in a loop.
+    let home = temp_dir("parking-dies");
+    let user = home.join("user");
+    let starts = Arc::new(Mutex::new(0usize));
+    let first = Arc::new(Mutex::new(vec![]));
+    let runtime: Runtime = {
+        let (starts, first) = (starts.clone(), first.clone());
+        Arc::new(move |_, _, _| {
+            let (zero_side, runtime_side) = tokio::io::duplex(1 << 16);
+            let mut n = starts.lock().unwrap();
+            *n += 1;
+            // The first lives; every later one is gone before it says a word.
+            if *n == 1 {
+                first.lock().unwrap().push(runtime_side)
+            }
+            let (read, write) = tokio::io::split(zero_side);
+            Ok(zerod::session::Transport::new(read, write))
+        })
+    };
+    let daemon = Daemon::open(&home.join("zerod"), runtime).unwrap();
+    daemon.place(&user);
+    let cwd = home.to_str().unwrap();
+    let file = zerod::handoff::claude_folder(&user, cwd).join("t1.jsonl");
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(&file, json!({"type": "user", "uuid": "u1", "message": {"role": "user", "content": "hi"}}).to_string() + "\n").unwrap();
+    let id = daemon.adopt(Provider::Claude, "t1", cwd, Options::default()).unwrap();
+    daemon.resume(&id).await.unwrap();
+    daemon.session(&id).unwrap().change(Change::Status { status: Status::Working, turn: Some("turn1".into()), error: None });
+    daemon.notify(&id, "The deploy finished.").unwrap();
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    first.lock().unwrap().clear();
+    minutes(5).await;
+    let n = *starts.lock().unwrap();
+    assert_eq!(n, 2, "its first process and one resume for the words, not a loop");
+}
