@@ -479,10 +479,13 @@ fn a_run_zero_lost_track_of_says_so_never_success_or_expiry() {
     let mut run = ask(AskKind::Run, "Deploy", &["Run", "Reject"]);
     run.command = Some("bin/deploy production".into());
     run.state = AskState::Running;
+    run.output = "deploying\n".into();
     std::fs::write(&log, serde_json::to_string(&run).unwrap() + "\n").unwrap();
     let rt = tokio::runtime::Runtime::new().unwrap();
     let lost = rt.block_on(async { Inbox::open(Some(log.clone()), vec![]).ask(&run.id).unwrap() });
     assert_eq!((lost.state, lost.exit_code, lost.status.as_deref()), (AskState::Answered, None, Some("lost")));
+    // Its output is only what the command printed: the card's pill and line say it was lost, not the output.
+    assert_eq!(lost.output, "deploying\n");
     let told = Inbox::delivery_text(&lost);
     assert!(told.contains("lost track") && told.contains("before running it again"), "{told}");
     assert!(!told.contains("succeeded") && !told.contains("expired"), "{told}");

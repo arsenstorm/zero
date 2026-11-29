@@ -930,7 +930,6 @@ impl Inbox {
         if self.ask(id).is_some_and(|a| a.status.as_deref() == Some("withdrawn")) {
             return;
         }
-        self.append_output(id, "\n(Zero lost track of this command: it may or may not have finished.)\n");
         self.update(id, |a| {
             a.status = Some("lost".into());
             true
@@ -1387,7 +1386,6 @@ impl Inbox {
                     None => {
                         ask.state = AskState::Answered;
                         ask.status = Some("lost".into());
-                        ask.output.push_str("\n(Zero lost track of this command: it may or may not have finished.)\n");
                         ask.answered_at = Some(Time::now());
                         died.push(ask.clone());
                     }
