@@ -28,18 +28,19 @@ public enum TaskCopy {
             switch item.kind {
             case let .user(text, _):
                 flush()
-                if let given = ConversationItem.from(text) {
-                    blocks.append("### From \(given.from == "zero" ? "Zero" : given.from)\n\n\(given.text)")
-                } else {
-                    blocks.append("### You\n\n\(text)")
-                }
+                blocks.append(message(text))
             case let .agent(text, _):
                 flush()
                 let words = ZeroEnding.split(text).0
                 if !words.isEmpty { blocks.append("### Agent\n\n\(words)") }
             case let .notice(text, _):
                 flush()
-                blocks.append("> \(oneLine(text))")
+                // Held for a paused task: shown as the message it'll be (TimelineBlock.held), so copied as one.
+                if let words = TimelineBlock.held(item) {
+                    blocks.append(message(words))
+                } else {
+                    blocks.append("> \(oneLine(text))")
+                }
             case .reasoning: break
             case .plan: steps.append("- Planned")
             case let .command(command, _, _, _, _, description):
@@ -54,6 +55,14 @@ public enum TaskCopy {
         }
         flush()
         return blocks.joined(separator: "\n\n")
+    }
+
+    /// A message under its heading: yours, or from whoever gave it, each part of a joined one under its own (as its
+    /// rows show it), never a from-line.
+    private static func message(_ text: String) -> String {
+        guard let given = ConversationItem.from(text) else { return "### You\n\n\(text)" }
+        let parts = ConversationItem.parts(from: given.from, text: given.text)
+        return parts.map { "### From \($0.from == "zero" ? "Zero" : $0.from)\n\n\($0.text)" }.joined(separator: "\n\n")
     }
 
     /// What a prompt to carry the work on elsewhere is made of.

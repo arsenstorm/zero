@@ -162,7 +162,7 @@ struct WorkspaceView: View {
                 switch navigation.place {
                 case .settings: settings()
                 case .pads, .pad: ScratchpadsPage(workspace: workspace, navigation: navigation)
-                case .loops, .loop: LoopsPage(workspace: workspace, navigation: navigation)
+                case .loops, .loop: LoopsPage(workspace: workspace, navigation: navigation, store: inbox.store)
                 case .later, .laterItem: LaterPage(workspace: workspace, navigation: navigation)
                 case .newWorkspace:
                     NewWorkspacePage(
@@ -457,28 +457,14 @@ struct Rail: View {
                 .frame(maxWidth: .infinity).padding(.vertical, 4)
             }
             .scrollBounceBehavior(.basedOnSize)
-            .thinScrollbar(position: $position)
+            // 3 pt out: clear of the tiles, in the room left before the sidebar card.
+            .thinScrollbar(outset: 3, position: $position)
             .onScrollGeometryChange(for: ScrollGeometry.self, of: { $0 }) { [places] _, now in places.scroll = now }
             // The open workspace's tile in view, clear of the fades: its bar is the one place that says which is open.
             // The shared two-pass reveal (once laid out, again 0.3 s later): one scroll ran before the rail was laid out
             // again, and didn't take.
             .onChange(of: [workspace.current] + workspace.workspaces.map(\.id), initial: true) {
                 places.reveal(workspace.current, position: $position, top: ScrollFades.edge, bottom: ScrollFades.edge)
-                // Dev only, round 13 S1: where the open tile and the scroll are, now and as the reveal's passes run.
-                let current = workspace.current
-                for after in [0.0, 0.05, 0.2, 0.35, 0.5, 1.0] {
-                    DispatchQueue.main.asyncAfter(deadline: .now() + after) { [places] in
-                        let g = places.scroll
-                        let scroll =
-                            g.map { "offset=\($0.contentOffset.y) content=\($0.contentSize.height) visible=\($0.containerSize.height)" }
-                            ?? "none"
-                        let tile = places.frames[current].map { "\($0)" } ?? "none"
-                        DevTrace.write(
-                            "/tmp/zero-rail.log",
-                            "+\(after) current=\(current) tile=\(tile) tiles=\(places.frames.count) \(scroll) viewID=\(String(describing: position.viewID)) point=\(String(describing: position.point))"
-                        )
-                    }
-                }
             }
             .scrollFades()
             // No taller than its marks (a scroll view takes all the height offered): the + right under the last.

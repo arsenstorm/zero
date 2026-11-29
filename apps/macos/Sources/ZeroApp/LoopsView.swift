@@ -17,6 +17,8 @@ import ZeroCore
 struct LoopsPage: View {
     let workspace: Workspace
     @Bindable var navigation: Navigation
+    /// The inbox's names for agents: a run by a task put away shows its name, never its key.
+    let store: Store
     @State private var naming = false
     /// The loop the user asked to delete, until they confirm.
     @State private var deleting: ZerodLink.Loop?
@@ -89,7 +91,7 @@ struct LoopsPage: View {
             Rectangle().fill(Theme.stroke).frame(width: 1)
             Group {
                 if let shown {
-                    LoopEditor(workspace: workspace, navigation: navigation, name: shown).id(shown)
+                    LoopEditor(workspace: workspace, navigation: navigation, store: store, name: shown).id(shown)
                 } else if workspace.loopsLoaded {
                     // Nothing picked opens the first, so this is an empty list; before zerod's first answer, nothing.
                     EmptyState(
@@ -206,6 +208,7 @@ private struct NewLoopSheet: View {
 private struct LoopEditor: View {
     let workspace: Workspace
     @Bindable var navigation: Navigation
+    let store: Store
     let name: String
     @State private var loop: ZerodLink.Loop?
     @State private var description = ""
@@ -236,7 +239,7 @@ private struct LoopEditor: View {
                 }
                 if !loop.children.isEmpty || !loop.uses.isEmpty { footer(loop).centredColumn(760) }
             } else if missing {
-                EmptyState(title: "No such loop", detail: "It may have been deleted.").frame(maxWidth: .infinity, maxHeight: .infinity)
+                EmptyState(title: "No such loop").frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
         .task { await load() }
@@ -313,8 +316,10 @@ private struct LoopEditor: View {
                         ForEach(Array(loop.uses.reversed().prefix(5).enumerated()), id: \.offset) { _, use in
                             useRow(use)
                         }
-                        if loop.uses.count > 5 {
-                            Text("\(loop.uses.count) runs").font(.system(size: 12.5)).foregroundStyle(.secondary)
+                        // The runs past the five shown, as every list's overflow line counts what it hides.
+                        let hidden = loop.uses.count - 5
+                        if hidden > 0 {
+                            Text(hidden == 1 ? "1 more run" : "\(hidden) more runs").font(.system(size: 12)).foregroundStyle(.tertiary)
                         }
                     }
                 }
@@ -327,17 +332,22 @@ private struct LoopEditor: View {
 
     /// A session that ran it: its title on one line (the whole of it on hover), its role, state and when.
     private func useRow(_ use: ZerodLink.Loop.Use) -> some View {
-        let named = title(of: use.session)
         // The title and its role take what's left, the title cut first; the pills in one column, as the board's.
-        return HStack(spacing: 8) {
+        HStack(spacing: 8) {
             HStack(spacing: 8) {
-                Button {
-                    navigation.place = .task(use.session)
-                } label: {
-                    // Opens its task, so a link: medium on a dashed underline, as the details pane's.
-                    TaskDetails.linked(BoardView.firstLine(named)).cutTip(BoardView.firstLine(named), whole: named)
+                if let named = title(of: use.session) {
+                    Button {
+                        navigation.place = .task(use.session)
+                    } label: {
+                        // Opens its task, so a link: medium on a dashed underline, as the details pane's.
+                        TaskDetails.linked(BoardView.firstLine(named)).cutTip(BoardView.firstLine(named), whole: named)
+                    }
+                    .buttonStyle(.plain).font(.system(size: 13, weight: .medium))
+                } else {
+                    // Put away: nothing to open, so words, not a link; its name as the inbox says it, never its key.
+                    let gone = store.displayName(of: "zerod-" + use.session)
+                    CutText(text: gone).font(.system(size: 13)).foregroundStyle(.secondary)
                 }
-                .buttonStyle(.plain).font(.system(size: 13, weight: .medium))
                 Text(use.role).font(.system(size: 12)).foregroundStyle(.secondary).fixedSize()
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -350,10 +360,11 @@ private struct LoopEditor: View {
         }
     }
 
-    private func title(of session: String) -> String {
+    /// A task still in Zero's lists, to open; nil once it's put away.
+    private func title(of session: String) -> String? {
         if let row = workspace.board.first(where: { $0.session == session }) { return row.task }
         if let conversation = workspace.conversations.first(where: { $0.id == session }) { return Workspace.label(of: conversation) }
-        return session
+        return nil
     }
 
     /// As the board shows it: a session not running shows Offline, not the work it was last at.

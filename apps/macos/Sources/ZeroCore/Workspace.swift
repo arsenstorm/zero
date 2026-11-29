@@ -62,6 +62,9 @@ public final class Workspace {
     public private(set) var padFolders: [String] = []
     /// The current workspace's pads; `pads` keeps them all, for links to any. Folders are every workspace's.
     public var padsHere: [PadSummary] { pads.filter { $0.workspace == current } }
+    /// The pads moved to the trash (zerod keeps their ids, so a pad put back keeps its links); this workspace's.
+    public private(set) var padTrash: [PadSummary] = []
+    public var padTrashHere: [PadSummary] { padTrash.filter { $0.workspace == current } }
     /// Whether zerod has listed the pads, and the loops, once: until then an empty list isn't "none yet".
     public private(set) var padsLoaded = false
     public private(set) var loopsLoaded = false
@@ -835,6 +838,23 @@ public final class Workspace {
     public func loadPads() async {
         guard let list = try? await link?.pad("list", [:], as: PadList.self) else { return }
         listed(list)
+        if let trash = try? await link?.pad("trash", [:], as: [String: [PadSummary]].self) { trashed(trash["pads"] ?? []) }
+    }
+
+    func trashed(_ list: [PadSummary]) {
+        if list != padTrash { padTrash = list }
+    }
+
+    /// A trashed pad back where it was, under its id.
+    public func restorePad(_ id: String) async {
+        _ = await attempt { try await $0.pad("restore", ["pad": id], as: Pad.self) }
+        await loadPads()
+    }
+
+    /// A trashed pad deleted for good: the app's own op, not an agent's tool.
+    public func purgePad(_ id: String) async {
+        _ = await attempt { try await $0.call("padPurge", ["args": ["pad": id]]) }
+        await loadPads()
     }
 
     func listed(_ list: PadList) {

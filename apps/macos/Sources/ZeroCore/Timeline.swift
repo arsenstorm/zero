@@ -87,7 +87,7 @@ public enum TimelineBlock: Identifiable, Equatable, Sendable {
 
     /// An event zerod held for a paused task (send.rs `tell_as`): its words whole, as they'll be delivered, so it reads
     /// as a given message does. A held notice without a from-line stays a notice.
-    private static func held(_ item: ConversationItem) -> String? {
+    static func held(_ item: ConversationItem) -> String? {
         guard item.id.hasPrefix("held-"), case let .notice(text, error: false) = item.kind, ConversationItem.from(text) != nil else {
             return nil
         }

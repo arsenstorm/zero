@@ -420,6 +420,9 @@ struct SelectorView: View {
             }
         } label: {
             let described = state.kind == .project ? describe(row) : ""
+            // The model list's "Add model…": the one row there with an icon, its "+" in a 14 pt slot 8 in, so its ink
+            // starts on the titles' edge (10 in) instead of a column of its own.
+            let trailingAction = !linear && row.action
             HStack(alignment: described.isEmpty ? .center : .top, spacing: 8) {
                 if let image = row.image {
                     image.resizable().frame(width: 16, height: 16)
@@ -430,7 +433,7 @@ struct SelectorView: View {
                     // Linear's weight: 1.5 points at 16 (Nucleo's 1.5 on its 18 point grid drew 1.33).
                     WorkspaceGlyph(glyph: glyph, size: linear ? 16 : 14, stroke: linear ? Self.menuStroke : nil)
                         .foregroundStyle(row.tint ?? (linear ? (current ? Theme.menuHot : Theme.menuIcon) : Color.secondary)).frame(
-                            width: linear ? 16 : 18)
+                            width: linear ? 16 : trailingAction ? 14 : 18)
                 }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(row.title).font(state.kind == .menu ? Self.menuFont : .system(size: 13, weight: .medium)).lineLimit(1)
@@ -451,7 +454,9 @@ struct SelectorView: View {
                 if parent { NucleoIcon("chevron-right", size: 12).foregroundStyle(Theme.menuIcon) }
             }
             // Linear's: the icon 14 in from the card's edge, the words 18 from its far one.
-            .padding(.leading, linear ? 8 : 10).padding(.trailing, linear ? 12 : 10).padding(.vertical, described.isEmpty ? 0 : 7)
+            .padding(.leading, linear || trailingAction ? 8 : 10).padding(.trailing, linear ? 12 : 10).padding(
+                .vertical, described.isEmpty ? 0 : 7
+            )
             .frame(minHeight: rowHeight)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(current ? (linear ? Theme.menuHover : Theme.row) : .clear)

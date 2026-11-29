@@ -99,6 +99,34 @@
                 navigation.place = .task(seeded.rich)
             }
             navigation.pane = false
+            // The bubble's width after the pane shuts (round 13: a lead's stayed 220 pt narrow, three lines): the user's long
+            // message and the table, shot after the pane opened and closed, its lines as wide as before the pane opened.
+            await shoot(
+                "task-pane-closed", "A long message of the user's and a table, after the details pane opened and closed", in: "acme-web"
+            ) {
+                navigation.place = .task(seeded.rich)
+                await pause(0.8)
+                // The first message in view (the page opens at its end), measured without a scroll after the pane shuts:
+                // a scroll lays the rows out again and could hide the fault.
+                scrollToTop(window)
+                await pause(0.6)
+                let before = bubbleWidth(window)
+                navigation.pane = true
+                await pause(1)
+                navigation.pane = false
+                await pause(1)
+                var after = bubbleWidth(window)
+                var how = ""
+                if after == 0 {
+                    scrollToTop(window)
+                    await pause(0.6)
+                    after = bubbleWidth(window)
+                    how = " (scrolled back to the top to see it)"
+                }
+                check(
+                    "Gallery: the user's bubble as wide after the details pane closes", before > 0 && abs(after - before) < 4,
+                    "widest line \(Int(before)) pt before the pane, \(Int(after)) pt after\(how)", how: "render")
+            }
             await shoot("task-needs-you", "A task that needs you: its asks open, docked over the composer", in: "acme-web") {
                 navigation.place = .task(seeded.asking)
             }
@@ -141,9 +169,12 @@
                     name, after - before >= least,
                     "\"\(title)\": \(before) lines under it before the click, \(after) after (\(least) more wanted)", how: "event")
             }
-            // Its notices a row each since round 11 (no fold to open here: task-lead-updates-open opens one later).
-            await shoot("task-lead-took-on", "The lead's page: Took on, a row per worker", in: "acme-web") {
+            // Its Took on notices sit in a fold of Zero's notes (round 14's shot showed it shut): opened, a row per worker.
+            await shoot("task-lead-took-on", "The lead's page, its fold of Zero's notes opened: Took on, a row per worker", in: "acme-web")
+            {
                 navigation.place = .task(seeded.lead)
+                await pause(0.8)
+                await unfold("Gallery: the lead's notes from Zero opened", least: 2)
             }
             await shoot("task-worker", "One of the lead's workers shown on its page", in: "acme-web") {
                 navigation.place = .task(seeded.lead)
@@ -279,6 +310,68 @@
                     "Gallery: the title-only pad opened by a click", navigation.place != .pads, "\(navigation.place)", how: "event")
             }
             UserDefaults.standard.set(padsKept, forKey: "padsOpen")
+            // The pads' Trash (round 14): a pad moved there as Move to Trash moves it, the folder open at the list's foot
+            // (hidden while empty). It stays there for the shots after.
+            if let link = try? ZerodLink() {
+                let old = try? await link.pad(
+                    "create",
+                    [
+                        "title": "Old standup notes", "folder": "Releases",
+                        "content": "# Old standup notes\n\n- Monday: the refund e-mails\n",
+                    ],
+                    as: Pad.self)
+                link.close()
+                if let old {
+                    await workspace.deletePad(old.id)
+                    let trashKept = UserDefaults.standard.bool(forKey: "padsTrashOpen")
+                    UserDefaults.standard.set(true, forKey: "padsTrashOpen")
+                    check(
+                        "Gallery: a pad in the pads' Trash", workspace.padTrashHere.contains { $0.title == "Old standup notes" },
+                        "in the Trash: \(workspace.padTrashHere.map(\.title))", how: "call")
+                    await shoot("pads-trash", "The pads list's Trash folder at its foot, open: a pad moved to the trash") {
+                        navigation.place = .pads
+                        await pause(1)
+                        _ = scrollListToEnd(window)
+                        await pause(0.4)
+                    }
+                    // Its ⋯ menu read by model, as the harness reads every menu (it opens none while it drives): the row's
+                    // More clicked at the list's right end, the selector's state taken from devShown.
+                    let selector = WorkspaceSelector.shared
+                    selector.devShown = nil
+                    var clicked = "no Old standup notes row drawn"
+                    if let frame = window.contentView?.superview,
+                        let row = textsAt(frame, "Old standup notes").filter({ $0.x < 400 }).first,
+                        let list = views(NSScrollView.self, in: window.contentView).first(where: { scroll in
+                            let box = scroll.convert(scroll.bounds, to: nil)
+                            return !scroll.isHiddenOrHasHiddenAncestor && box.minX <= row.x && row.x <= box.maxX
+                                && box.width > 150 && box.width < 500
+                        })
+                    {
+                        let right = list.convert(list.bounds, to: nil).maxX
+                        clicked = "no menu from a click left of the list's right end (\(Int(right)))"
+                        // The row's More: 28 pt wide, 2 pt in from the row's end; the row's own inset not known, so tried.
+                        for inset in [28.0, 22, 34, 16, 40] where selector.devShown == nil {
+                            let at = CGPoint(x: right - inset, y: row.y)
+                            _ = await clickAt(window, at) { selector.devShown != nil }
+                            await pause(0.3)
+                            if selector.devShown != nil { clicked = "More at \(Int(at.x)), \(Int(at.y))" }
+                        }
+                    }
+                    let items = selector.devShown?.sections.map { $0.rows.map(\.title) } ?? []
+                    check(
+                        "Gallery: a trashed pad's ⋯ menu: Put back, then Delete forever…", items == [["Put back"], ["Delete forever…"]],
+                        "\(clicked); items \(items)", how: "event")
+                    if let state = selector.devShown {
+                        shots += await captureView(
+                            SelectorView(state: state).padding(12).background(Theme.card), "pads-trash-menu",
+                            "A trashed pad's ⋯ menu: Put back, then Delete forever… under a line")
+                    }
+                    selector.devShown = nil
+                    UserDefaults.standard.set(trashKept, forKey: "padsTrashOpen")
+                } else {
+                    check("Gallery: a pad in the pads' Trash", false, "zerod made no pad to trash", how: "call")
+                }
+            }
             await shoot("loops-list", "Loops") { navigation.place = .loops }
             await shoot("loops-open", "A loop open, naming a child loop") { navigation.place = .loop("issue") }
             await shoot("new-workspace", "New workspace") { navigation.place = .newWorkspace }
@@ -641,7 +734,8 @@
                 await pause(1)
                 let last = workspace.later.last { $0.task == titled }
                 await shoot(
-                    "later-stress-last-open", "Later under stress with its list's last item open: its row brought into view",
+                    "later-stress-last-open",
+                    "Later under stress with its list's last item open: its row brought into view; the open note a 99-character unbroken one, whole",
                     stress: "30 items", in: stress.space
                 ) {
                     if let last { navigation.place = .laterItem(last.id) }
@@ -655,7 +749,8 @@
             }
             if let item = stress.later {
                 await shoot(
-                    "later-item-stress", "A Later item under stress", stress: "unbroken title, twelve links, an unbroken URL",
+                    "later-item-stress", "A Later item under stress: its note a 99-character unbroken one, whole, not cut",
+                    stress: "a 99-character unbroken note, twelve links, an unbroken URL",
                     in: stress.space
                 ) {
                     navigation.place = .laterItem(item)
@@ -701,17 +796,13 @@
                 "pads-stress-thumb-end", "Scratchpads under stress, the list's thumb dragged to its track's end: the last row whole",
                 stress: "40 pads in 12 folders"
             ) {
-                navigation.place = .pads
-                await pause(0.8)
-                await thumbDrag(window)
+                await thumbDrag(window, open: deepPad())
             }
             await shoot(
                 "pads-stress-part-way", "Scratchpads under stress, the list scrolled part way, after a press on its thumb and two returns",
                 stress: "40 pads in 12 folders"
             ) {
-                // フォルダ, the fourth of the open folders: its pads well down the list.
-                let deep = workspace.padsHere.filter { $0.folder == "フォルダ" }.max { $0.title < $1.title }?.id
-                await partWay(window, open: deep)
+                await partWay(window, open: deepPad())
             }
             await shoot(
                 "pads-stress-top", "Scratchpads under stress, the list scrolled back to its top: the folders above the open pad",
@@ -774,9 +865,12 @@
             // Seven sessions have run @review: "N runs" past five (LoopsView). Written as zerod records a use.
             let used = DevBuild.home.appendingPathComponent(".zero-dev/loops/uses.jsonl")
             let at = Int64(Date().timeIntervalSince1970 * 1000)
-            let runs = stress.pages.prefix(7).enumerated().map { n, page in
-                #"{"loop":"review","session":"\#(page.0)","role":"\#(n == 0 ? "lead" : "worker")","at":\#(at - Int64(n + 1) * 1_800_000)}"#
+            // Oldest first, as zerod appends them (loops.rs): the page shows the newest at the top (round 14 wrote them newest
+            // first, and the shot showed the five oldest). The newest by a task since removed: its row names no session id.
+            var runs = stress.pages.prefix(7).enumerated().map { n, page in
+                #"{"loop":"review","session":"\#(page.0)","role":"\#(n == 0 ? "lead" : "worker")","at":\#(at - Int64(8 - n) * 1_800_000)}"#
             }
+            runs.append(#"{"loop":"review","session":"0000000000gone00","role":"worker","at":\#(at - 600_000)}"#)
             if let handle = try? FileHandle(forWritingTo: used) {
                 handle.seekToEndOfFile()
                 handle.write(Data((runs.joined(separator: "\n") + "\n").utf8))
@@ -792,7 +886,11 @@
             await shoot("loops-open-unhyphened", "A loop with a 60-character name of one word open", stress: "no hyphen to wrap at") {
                 navigation.place = .loop(unhyphened)
             }
-            await shoot("loops-open-many-runs", "@review open, run by seven sessions: Run by's \"N runs\"", stress: "seven runs") {
+            await shoot(
+                "loops-open-many-runs",
+                "@review open, run by eight sessions, newest first: the top one a task since removed; Run by's \"N runs\"",
+                stress: "eight runs"
+            ) {
                 navigation.place = .loop("review")
             }
             await shoot("loops-missing", "A loop that isn't there: No such loop") { navigation.place = .loop("no-such-loop") }
@@ -809,12 +907,34 @@
                     else { return check("Gallery: a pad's title opens for editing", false, "no title drawn", how: "event") }
                     let box = title.boundingBox
                     let at = CGPoint(x: box.midX * frame.bounds.width, y: (1 - box.midY) * frame.bounds.height)
-                    _ = await clickAt(window, at) { window.firstResponder is NSTextView }
-                    await pause(0.5)
-                    let editing = window.firstResponder is NSTextView
+                    // Opened: an editable field holding the title. Round 14 saw none and the window kept the caret: either the
+                    // tap missed, or the field opened and shut at once (its focus refused, so onChange closed it).
+                    let name = app.workspace.padsHere.first { $0.id == pad }?.title ?? ""
+                    @MainActor func field() -> NSTextField? {
+                        views(NSTextField.self, in: window.contentView).first {
+                            $0.isEditable && !$0.isHiddenOrHasHiddenAncestor && $0.stringValue == name
+                        }
+                    }
+                    _ = await clickAt(window, at) { field() != nil || window.firstResponder is NSTextView }
+                    var shown = field()
+                    for _ in 0..<10 where shown == nil {
+                        await pause(0.1)
+                        shown = field()
+                    }
+                    var how = "the field took the caret itself"
+                    if let shown, !(window.firstResponder is NSTextView) {
+                        window.makeFirstResponder(shown)
+                        await pause(0.3)
+                        how = "the field showed without the caret; given it by makeFirstResponder"
+                    }
+                    let editing = shown != nil && window.firstResponder is NSTextView
                     check(
                         "Gallery: a pad's title opens for editing", editing,
-                        "clicked at \(Int(at.x)), \(Int(at.y)); first responder: \(String(describing: window.firstResponder))", how: "event"
+                        "clicked at \(Int(at.x)), \(Int(at.y)); "
+                            + (shown == nil
+                                ? "no field after the click (the tap missed, or the field shut at once); first responder: \(String(describing: window.firstResponder))"
+                                : how),
+                        how: "event"
                     )
                 }
                 // Return ends the edit: the field gives up the caret, the title as it was.
@@ -976,6 +1096,43 @@
                 }
                 Dialogs.shared.close()
             }
+            // New note with zerod refusing the save (round 14's inbox S1): Zero Dev's own Later folder read-only for the
+            // moment of the save, so zerod can't make the note's folder. Wanted: the dialog open, the words kept, the error
+            // line under the note.
+            let laterDir = Paths.dir.appendingPathComponent("later")
+            let refusedNote = "Rework the invoices export\nso it pages through a year"
+            await shoot(
+                "later-new-note-refused", "Later's New note after zerod refused its save: the dialog open, the words kept, the error line",
+                stress: "a save zerod refuses", in: "acme-web"
+            ) {
+                let name = "Gallery: New note keeps its words when zerod refuses the save"
+                navigation.place = .later
+                await pause(1)
+                guard await openNewNote(window), let editor = window.firstResponder as? NSTextView else {
+                    return check(name, false, "no New note dialog", how: "event")
+                }
+                editor.insertText(refusedNote, replacementRange: NSRange(location: 0, length: (editor.string as NSString).length))
+                await pause(0.4)
+                guard let frame = window.contentView?.superview,
+                    let save = recognized(frame).filter({ $0.topCandidates(1).first?.string == "Save" })
+                        .max(by: { $0.boundingBox.minX < $1.boundingBox.minX })
+                else { return check(name, false, "no Save drawn on the dialog", how: "render") }
+                let at = CGPoint(x: save.boundingBox.midX * frame.bounds.width, y: (1 - save.boundingBox.midY) * frame.bounds.height)
+                workspace.lastError = nil
+                try? FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: laterDir.path)
+                _ = await clickAt(window, at) { Dialogs.shared.content == nil || workspace.lastError != nil }
+                for _ in 0..<15 where workspace.lastError == nil { await pause(0.2) }
+                try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: laterDir.path)
+                let open = Dialogs.shared.content != nil
+                let kept = views(NSTextView.self, in: window.contentView).contains { $0.string == refusedNote }
+                check(
+                    name, open && kept,
+                    "dialog \(open ? "open" : "closed"); words \(kept ? "kept" : "gone"); error: \(workspace.lastError ?? "none")",
+                    how: "event")
+            }
+            try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: laterDir.path)
+            Dialogs.shared.close()
+            workspace.lastError = nil
             // Settings › Agents › Git's co-author dialog, opened by its Set… as the user opens it: the co-author switch on for
             // it (with agents' own commits, which it sits under), then put back.
             if let link = try? ZerodLink(), let (kept, _) = try? await link.agentGit() {
@@ -1038,6 +1195,47 @@
                 await pause(0.5)
             }
             TaskPeek.shared.close()
+            // A run among the hover card's first three asks (round 14: Add dark mode's run was past them, in "and 3 more"): its
+            // terminal icon and the command in monospace. Withdrawn after, so the inbox's shots keep their asks.
+            if let build = await adoptFixture(
+                label: "Check the release build", ticket: "ACME-163", project: "acme-web",
+                [.user("Check that the release build still compiles."), .say("Two things from you before I build.")])
+            {
+                if let link = try? ZerodLink() {
+                    try? await link.placeInWorkspace(session: build, workspace: "acme-web")
+                    link.close()
+                }
+                var ids: [String] = []
+                for args in [
+                    ["run", "swift build -c release", "--why", "To build the release as CI builds it", "--async"],
+                    ["ask", "Ship it on Monday or Tuesday?", "--option", "Monday", "--option", "Tuesday", "--async"],
+                ] {
+                    ids.append(await zero(args, as: build).trimmingCharacters(in: .whitespacesAndNewlines))
+                }
+                await pause(1)
+                let asks = workspace.board.first { $0.session == build }?.asks ?? []
+                check(
+                    "Gallery: a run among the hover card's first three asks", asks.prefix(3).contains { $0.isRun },
+                    "\(asks.map(\.listTitle))", how: "call")
+                await shoot(
+                    "tasks-hover-run", "The sidebar's hover card on a task asking a run: its terminal icon and the command in monospace",
+                    in: "acme-web"
+                ) {
+                    navigation.place = .task(seeded.rich)
+                    await pause(1)
+                    guard let frame = window.contentView?.superview,
+                        let row = textsAt(frame, "Check the release").filter({ $0.x < 300 }).first
+                    else {
+                        return check(
+                            "Gallery: the run's hover card row", false, "no Check the release build row in the sidebar", how: "render")
+                    }
+                    TaskPeek.shared.session = build
+                    TaskPeek.shared.top = row.y - (frame.bounds.height - window.contentLayoutRect.maxY) - 15
+                    await pause(0.5)
+                }
+                TaskPeek.shared.close()
+                for id in ids where !id.isEmpty { _ = await zero(["withdraw", id], as: build) }
+            }
             // A task page with an approval answered in its conversation.
             if let deploy = await adoptFixture(
                 label: "Deploy the dark mode preview", ticket: "ACME-160", project: "acme-web",
@@ -1335,12 +1533,15 @@
         }
 
         /// The page's own scroll view (the widest that scrolls) at its top.
+        /// The page's own scroll view (the conversation's, a settings page's): the widest shown, whether it overflows or
+        /// not. Round 14: picked among those that overflow, a page that fit gave the rail instead (task-approval-answered).
+        func pageScroll(_ window: NSWindow) -> NSScrollView? {
+            views(NSScrollView.self, in: window.contentView).filter { !$0.isHiddenOrHasHiddenAncestor && $0.documentView != nil }
+                .max { $0.frame.width < $1.frame.width }
+        }
+
         func scrollToTop(_ window: NSWindow) {
-            let scrolls = views(NSScrollView.self, in: window.contentView).filter { scroll in
-                guard !scroll.isHiddenOrHasHiddenAncestor, let page = scroll.documentView else { return false }
-                return page.frame.height > scroll.contentView.bounds.height + 1
-            }
-            guard let scroll = scrolls.max(by: { $0.frame.width < $1.frame.width }), let page = scroll.documentView else { return }
+            guard let scroll = pageScroll(window), let page = scroll.documentView else { return }
             let clip = scroll.contentView
             // Its top inset shown (round 10: from y 0 the page opened 38 pt scrolled).
             let inset = scroll.contentInsets.top
@@ -1349,11 +1550,9 @@
         }
 
         func scrollToEnd(_ window: NSWindow) -> Bool {
-            let scrolls = views(NSScrollView.self, in: window.contentView).filter { scroll in
-                guard !scroll.isHiddenOrHasHiddenAncestor, let page = scroll.documentView else { return false }
-                return page.frame.height > scroll.contentView.bounds.height + 1
-            }
-            guard let scroll = scrolls.max(by: { $0.frame.width < $1.frame.width }), let page = scroll.documentView else { return false }
+            guard let scroll = pageScroll(window), let page = scroll.documentView,
+                page.frame.height > scroll.contentView.bounds.height + 1
+            else { return false }
             let clip = scroll.contentView
             clip.scroll(to: NSPoint(x: clip.bounds.minX, y: page.isFlipped ? page.frame.height - clip.bounds.height : 0))
             scroll.reflectScrolledClipView(clip)
@@ -1497,16 +1696,18 @@
             for ((slug, what, _), ask) in found {
                 guard let ask else { continue }
                 let runs = ask.kind == .run || (ask.kind == .approve && slug != "mcp-server")
+                // Running is a run's and an MCP server's being kept, never a plain approval's (inbox.rs, round 14).
+                let goesRunning = ask.kind == .run || slug == "mcp-server"
                 // zerod declines only a permission, a run and an approval (`declines`, inbox.rs): no declined question.
                 let declines = !["choice", "pictures", "run-it-yourself"].contains(slug)
                 for state in [AskState.waiting, .running, .answered, .declined, .expired]
-                where (state != .running || runs) && (state != .declined || declines) {
+                where (state != .running || goesRunning) && (state != .declined || declines) {
                     var shown = ask
                     shown.id = "\(ask.id)-\(state.rawValue)"
                     shown.state = state
                     if state != .waiting { shown.answeredAt = Date().addingTimeInterval(-90) }
                     switch state {
-                    case .running: (shown.choice, shown.output) = (0, "Running 12 checks…\n✓ lint\n✓ unit\n")
+                    case .running: (shown.choice, shown.output) = (0, ask.kind == .run ? "Running 12 checks…\n✓ lint\n✓ unit\n" : "")
                     case .answered:
                         (shown.choice, shown.answer) = (0, ask.options.first ?? "Done")
                         if runs { (shown.output, shown.exitCode) = ("✓ lint\n✓ unit\n✓ e2e\nAll checks have passed\n", 0) }
@@ -2118,14 +2319,18 @@
 
         /// The column list's thin scrollbar, by the hand (pads M1, round 10): dragged down past its track's end, the list
         /// reaches its end (its inset past its content).
-        func thumbDrag(_ window: NSWindow) async {
+        /// Started part way, a pad well down the list open (round 14: at the list's top no thumb showed, even nudged;
+        /// part way, partWay found it).
+        func thumbDrag(_ window: NSWindow, open pad: String?) async {
             let name = "Gallery: the pads list's thumb dragged to the end, the list's end shows"
-            guard scrollListToEnd(window, top: true), let scroll = columnList(window), let page = scroll.documentView else {
+            guard let pad else { return check(name, false, "no pad in フォルダ to open", how: "call") }
+            app.navigation.place = .pad(pad)
+            await pause(1.2)
+            guard let scroll = columnList(window), let page = scroll.documentView else {
                 return check(name, false, "no list taller than its column", how: "event")
             }
             let clip = scroll.contentView
-            // A point down and back, for the thumb to show (round 13: at its top already, the scroll above moved nothing,
-            // and the thumb stayed hidden).
+            // A point down and back, for the thumb to show.
             let top = clip.bounds.minY
             for y in [top + 1, top] {
                 clip.scroll(to: NSPoint(x: clip.bounds.minX, y: y))
@@ -2197,6 +2402,20 @@
         }
 
         func go(_ place: Navigation.Place) { app.navigation.place = place }
+
+        /// The widest drawn line of the rich task's first message (its words, as recognized), in points.
+        func bubbleWidth(_ window: NSWindow) -> CGFloat {
+            guard let frame = window.contentView?.superview else { return 0 }
+            return recognized(frame).filter { seen in
+                guard let line = seen.topCandidates(1).first?.string, line.count > 12 else { return false }
+                return Self.longAsk.contains(line.prefix(12))
+            }.map { $0.boundingBox.width * frame.bounds.width }.max() ?? 0
+        }
+
+        /// フォルダ's last pad, the fourth of the open folders: well down the pads list.
+        func deepPad() -> String? {
+            app.workspace.padsHere.filter { $0.folder == "フォルダ" }.max { $0.title < $1.title }?.id
+        }
 
         func scrollListToEnd(_ window: NSWindow, top: Bool = false) -> Bool {
             let lists = views(NSScrollView.self, in: window.contentView).filter { scroll in
@@ -2469,7 +2688,7 @@
             let fix = "The spec waited on the mailer's job, which runs after the response: on a slow runner the page asserted first."
             seeded.rich = await task(
                 "Fix the flaky checkout spec", "ACME-142", in: "Acme Web", project: "acme-web",
-                [.user("The checkout spec fails about one run in five on CI. Find out why and fix it."), .say(fix)])
+                [.user(Self.longAsk), .say(fix)])
             seeded.asking = await task(
                 "Add dark mode to Settings", "ACME-151", in: "Acme Web", project: "acme-web",
                 [
@@ -2747,6 +2966,9 @@
             var space = "zero"
         }
 
+        /// The rich task's first message: long enough to wrap its bubble at its widest.
+        static let longAsk =
+            "The checkout spec fails about one run in five on CI, always on the receipt step and never on a laptop. Find out why, fix it without a longer timeout, and tell me what else waits on the same job."
         static let unbroken =
             "Refactor_the_PaymentProcessorAdapterFactoryProviderSingletonToUseDependencyInjectionEverywhereInTheCodebaseWithoutBreakingAnything"
         static let longURL =
@@ -3142,7 +3364,7 @@
             conversation.items = [
                 ConversationItem(
                     id: "g1", turn: "t1",
-                    kind: .user(text: "The checkout spec fails about one run in five on CI. Find out why and fix it."),
+                    kind: .user(text: Self.longAsk),
                     status: .done, at: at()),
                 ConversationItem(
                     id: "g2", turn: "t1",

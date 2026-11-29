@@ -36,6 +36,10 @@ struct ScratchpadsPage: View {
     /// The folders shown open, one per line.
     @AppStorage("padsOpen") private var open = ""
     @State private var naming: Naming?
+    /// The Trash folder at the list's foot shown open.
+    @AppStorage("padsTrashOpen") private var trashOpen = false
+    /// The trashed pad the user asked to delete for good, until they confirm.
+    @State private var purging: PadSummary?
 
     /// What the name sheet is for.
     private enum Naming: Identifiable {
@@ -133,6 +137,10 @@ struct ScratchpadsPage: View {
                 try? await Task.sleep(for: .seconds(30))
             }
         }
+        // Deleting for good can't be undone: asked first.
+        .zeroDialog(item: $purging) { pad in
+            PurgePadSheet(title: pad.title) { Task { await workspace.purgePad(pad.id) } }
+        }
         .zeroDialog(item: $naming) { naming in
             switch naming {
             case .folder(let parent):
@@ -160,7 +168,48 @@ struct ScratchpadsPage: View {
             ForEach(found) { pad in padRow(pad, depth: 0, showFolder: true) }
         } else {
             tree(in: "", depth: 0)
+            // At the foot, only while it holds a pad: what was moved there, to put back or delete for good.
+            if !workspace.padTrashHere.isEmpty { trash }
         }
+    }
+
+    @ViewBuilder private var trash: some View {
+        Button {
+            trashOpen.toggle()
+        } label: {
+            HStack(spacing: 7) {
+                NucleoIcon("chevron-down", size: 10).foregroundStyle(.secondary).rotationEffect(.degrees(trashOpen ? 0 : -90)).frame(
+                    width: 10)
+                NucleoIcon("trash", size: 15).foregroundStyle(.secondary)
+                Text("Trash").font(.system(size: 13)).lineLimit(1)
+                Spacer(minLength: 0)
+                Text("\(workspace.padTrashHere.count)").font(.system(size: 12)).foregroundStyle(.secondary).monospacedDigit()
+            }
+            .padding(.horizontal, 10).frame(height: 30)
+        }
+        .buttonStyle(Hovering())
+        if trashOpen {
+            ForEach(workspace.padTrashHere) { pad in trashedRow(pad) }
+        }
+    }
+
+    /// A trashed pad: not opened (it isn't a pad until it's back), its ⋯ menu the way back or out.
+    private func trashedRow(_ pad: PadSummary) -> some View {
+        let items: () -> [[MenuItem]] = {
+            [
+                [MenuItem("Put back", "undo") { Task { await workspace.restorePad(pad.id) } }],
+                [MenuItem("Delete forever…", "trash") { purging = pad }],
+            ]
+        }
+        return HStack(spacing: 7) {
+            NucleoIcon("file-content", size: 15).foregroundStyle(.tertiary)
+            CutText(text: pad.title).font(.system(size: 13)).foregroundStyle(.secondary)
+            Spacer(minLength: 0)
+            RowMoreMenu(menu: "pad-trash-\(pad.id)", items: items)
+        }
+        .padding(.leading, 10 + 14 + 17).padding(.trailing, 2).frame(height: 30)
+        .contentShape(Rectangle())
+        .zeroContextMenu("pad-trashed-\(pad.id)", items)
     }
 
     private func tree(in folder: String, depth: Int) -> AnyView {
@@ -373,7 +422,7 @@ private struct PadEditor: View {
                 )
                 .onChange(of: text) { _, now in if now != saved { scheduleSave() } }
             } else if missing {
-                EmptyState(title: "No such scratchpad", detail: "It may have been moved to the trash.")
+                EmptyState(title: "No such scratchpad")
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
@@ -1032,4 +1081,26 @@ extension PageTitle {
         let font = NSFont.systemFont(ofSize: 26, weight: .semibold)
         return ceil(font.ascender - font.descender + font.leading)
     }()
+}
+
+/// "Delete “Title” forever?", in Zero's dialog.
+private struct PurgePadSheet: View {
+    let title: String
+    let confirm: () -> Void
+    @Environment(\.closeDialog) private var dismiss
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            DialogTitle(text: "Delete “\(title)” forever?")
+            Text("It can't be put back.").font(.system(size: 13)).foregroundStyle(.secondary)
+            HStack {
+                Spacer()
+                DialogButton(title: "Cancel") { dismiss() }
+                DialogButton(title: "Delete", kind: .destructive) {
+                    confirm(); dismiss()
+                }
+            }
+        }
+        .frame(width: 340)
+    }
 }

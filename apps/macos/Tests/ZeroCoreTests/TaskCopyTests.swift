@@ -61,6 +61,29 @@ private func item(_ id: String, _ kind: ConversationItem.Kind) -> ConversationIt
             """)
 }
 
+/// A message held for a paused task is copied as its rows show it, each part of a joined one under its own heading,
+/// never a from-line; a held notice without one stays quoted.
+@Test func aHeldMessageCopiesAsTheMessageItShows() {
+    let items = [
+        item("held-1", .notice(text: "<!-- from: zero -->\nA PR merged\n<!-- from: lead -->\nCarry on", error: false)),
+        item("held-2", .notice(text: "Paused", error: false)),
+    ]
+    #expect(
+        TaskCopy.markdown(title: "Menu", items: items) == """
+            # Menu
+
+            ### From Zero
+
+            A PR merged
+
+            ### From lead
+
+            Carry on
+
+            > Paused
+            """)
+}
+
 /// What's known goes in, what isn't leaves no empty heading.
 @Test func aPromptCarriesWhatIsKnownAndNothingEmpty() {
     var brief = TaskCopy.Brief(title: "Copy menu", folder: "/r/zero")

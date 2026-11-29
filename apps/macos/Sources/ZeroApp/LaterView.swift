@@ -117,7 +117,11 @@ struct LaterPage: View {
         }
         .zeroDialog(isPresented: $writing) {
             LaterWriter { note, artifact in
-                Task { if let id = await workspace.saveLater(note: note, artifact: artifact) { navigation.place = .laterItem(id) } }
+                guard let id = await workspace.saveLater(note: note, artifact: artifact) else {
+                    return workspace.lastError ?? "Couldn't save the note"
+                }
+                navigation.place = .laterItem(id)
+                return nil
             }
         }
         .zeroDialog(item: $deleting) { item in
@@ -278,8 +282,7 @@ private struct LaterDetail: View {
                 .padding(.vertical, PageTitle.top)
                 .centredColumn(760)
             } else if missing {
-                EmptyState(title: "Nothing saved as \(id)", detail: "It may have been deleted.").frame(maxWidth: .infinity).padding(
-                    .top, 40)
+                EmptyState(title: "No such note").frame(maxWidth: .infinity).padding(.top, 40)
             }
         }
         .thinScrollbar(remember: "later." + id)
@@ -407,18 +410,25 @@ private struct LaterDetail: View {
     }
 }
 
-/// Writing one yourself: the note, and anything behind it.
+/// Writing one yourself: the note, and anything behind it. Open until zerod has it: a refused save (or zerod
+/// restarting) keeps what was typed, with why under the note.
 private struct LaterWriter: View {
-    let save: (String, String) -> Void
+    /// Why it wasn't saved, or nil once it is.
+    let save: @MainActor (String, String) async -> String?
     @Environment(\.closeDialog) private var dismiss
     @State private var note = ""
     @State private var artifact = ""
+    @State private var saving = false
+    @State private var refused: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             DialogTitle(text: "New note")
             PromptField(prompt: "What's to be done, in a sentence", text: $note, dialog: true, axis: .vertical).lineLimit(1...3)
                 .firstField()
+            // Its room kept when empty, so the dialog never grows when a save is refused.
+            Text(refused ?? " ").font(.system(size: 12)).foregroundStyle(Theme.errorText).lineLimit(1).truncationMode(.tail)
+                .frame(height: 16).padding(.top, -8)
             // The pads' editor in a box: a fixed height, so the dialog doesn't grow as it's typed in.
             PadDocument(
                 text: $artifact, scrollToLine: .constant(nil), sectionLink: { _ in nil }, padLink: ("", ""), memory: "later.writer",
@@ -429,11 +439,21 @@ private struct LaterWriter: View {
             HStack {
                 Spacer()
                 DialogButton(title: "Cancel") { dismiss() }
-                DialogButton(title: "Save", kind: .primary, enabled: !note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) {
-                    save(note, artifact); dismiss()
+                DialogButton(
+                    title: "Save", kind: .primary, enabled: !saving && !note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                ) {
+                    saving = true
+                    Task {
+                        refused = await save(note, artifact)
+                        saving = false
+                        if refused == nil { dismiss() }
+                    }
                 }
             }
         }
+        // The next edit clears why the last save was refused.
+        .onChange(of: note) { refused = nil }
+        .onChange(of: artifact) { refused = nil }
         .frame(width: 480)
     }
 }

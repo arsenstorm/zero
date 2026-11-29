@@ -917,19 +917,13 @@ final class RichTextView: NSTextView {
 
     /// Set: a click anywhere but on a link is this.
     var onClick: (() -> Void)?
-    /// Dev only, round 13 M2: a text that hugs (a bubble), traced to /tmp/zero-bubble.log. Out once read.
-    var traced = false
-    func bubbleTrace(_ step: String) {
-        guard traced else { return }
-        let words = String((textStorage?.string ?? "").prefix(24)).replacingOccurrences(of: "\n", with: " ")
-        let container = textContainer?.size.width ?? -1
-        DevTrace.write(
-            "/tmp/zero-bubble.log", "\(step) [\(words)] \(ObjectIdentifier(self).hashValue) frame=\(frame.size) container=\(container)")
-    }
-
     /// The text it shows (the rendering's own object), and its height at the width last asked.
     var shown: NSAttributedString?
     private var measured: (width: CGFloat, height: CGFloat, used: CGFloat)?
+    /// While `size(at:)` lays it out: the container's new width makes AppKit set the view's frame again, at its old
+    /// width, and that frame put the container back before the layout (round 14's log: measured at 664 with the details
+    /// pane closed, laid out at 232, so a bubble kept the pane's narrow wrap for good).
+    private var measuring = false
 
     /// `fading`: the text's last stretch may be recoloured as it fades in (MarkdownText.faded); a reveal's never is
     /// (RevealText), so only what changed is set again, not that whole stretch, which redrew most of the answer shown.
@@ -1102,14 +1096,15 @@ final class RichTextView: NSTextView {
         // another width), and the cache then said "laid out" while the words were wrapped for the width before, drawn so
         // in the new frame (the details pane opening: a line 24 pt past its column, or 37 pt short of it).
         if let measured, measured.width == width, container.size.width == width {
-            bubbleTrace("size at=\(width) cached used=\(measured.used) height=\(measured.height)")
             return CGSize(width: measured.used, height: measured.height)
         }
+        measuring = true
+        defer { measuring = false }
         if container.size.width != width {
             container.size = NSSize(width: width, height: .greatestFiniteMagnitude)
-            // Laid out again at it, all of it: the container's new width alone didn't, measured off the view's frame
-            // (round 9's log: measured at 737 while 617 wide, the height came back 617's). An answer was set right by
-            // its frame at the new width; a bubble, as wide as that measure said, kept the narrow wrap for good.
+            // Laid out again at it, all of it. Round 9's log (measured at 737, laid out at 617, the frame's width) was
+            // the frame put back while measuring (`measuring`, round 14's log), not a stale layout: likely not needed
+            // now, kept until a gallery shows so.
             let all = NSRange(location: 0, length: textStorage?.length ?? 0)
             layout.invalidateLayout(forCharacterRange: all, actualCharacterRange: nil)
         }
@@ -1133,7 +1128,6 @@ final class RichTextView: NSTextView {
         // To its foot, not its height: a code block first starts its text 8 pt down (TokenBreaks), and the used rect
         // starts there too.
         measured = (width, ceil(used.maxY) + below, min(width, ceil(widest)))
-        bubbleTrace("size at=\(width) laid used=\(used) widest=\(widest)")
         return CGSize(width: min(width, ceil(widest)), height: ceil(used.maxY) + below)
     }
 
@@ -1143,7 +1137,6 @@ final class RichTextView: NSTextView {
 
     override func draw(_ dirtyRect: NSRect) {
         NSGraphicsContext.current?.cgContext.setShouldSmoothFonts(false)
-        bubbleTrace("draw bounds=\(bounds.size)")
         // Measured at another width since it was laid out at its own (SwiftUI asks a text its size at several, a
         // table's narrowest among them) with no change of frame after: laid out at its width again before it's drawn,
         // or it drew as laid out for the measure, a table's cells missing or misplaced until something redrew it.
@@ -1158,8 +1151,7 @@ final class RichTextView: NSTextView {
     /// too (a table's), and that measure left as the layout drew the words a letter a line, over the rows below.
     override func setFrameSize(_ size: NSSize) {
         super.setFrameSize(size)
-        bubbleTrace("setFrameSize \(size)")
-        if let container = textContainer, size.width > 0, container.size.width != size.width {
+        if !measuring, let container = textContainer, size.width > 0, container.size.width != size.width {
             remeasure(at: size.width, was: size.height)
             // Laid out anew at this width: drawn anew, all of it (a table's cells move, and what AppKit kept of
             // them showed until hovered).
@@ -1308,10 +1300,7 @@ private struct RichTextBox: NSViewRepresentable {
         let bleed = RichTextView.bleed * 2
         let width = proposal.width.map { min($0, 10_000) } ?? 560 + bleed
         view.show(text)
-        if hugs { view.traced = DevBuild.on }
         let text = view.size(at: max(1, width))
-        view.bubbleTrace(
-            "measure proposal=\(String(describing: proposal.width)) gives=\(hugs ? min(width, text.width) : width)x\(text.height)")
         // As wide as its text, when it hugs (a message of yours); else the width it's given.
         return CGSize(width: hugs ? min(width, text.width) : width, height: text.height)
     }
@@ -1350,19 +1339,5 @@ final class PictureCell: NSTextAttachmentCell {
 
     override func draw(withFrame cellFrame: NSRect, in controlView: NSView?) {
         image?.draw(in: cellFrame, from: .zero, operation: .sourceOver, fraction: alpha, respectFlipped: true, hints: nil)
-    }
-}
-
-/// Dev only, round 13: a line to a trace file (the bubble's, the rail's). Out once read.
-enum DevTrace {
-    static func write(_ path: String, _ step: String) {
-        guard DevBuild.on else { return }
-        let line = "\(Date().timeIntervalSince1970) \(step)\n"
-        let url = URL(fileURLWithPath: path)
-        if let file = try? FileHandle(forWritingTo: url) {
-            file.seekToEndOfFile(); file.write(Data(line.utf8)); try? file.close()
-        } else {
-            try? Data(line.utf8).write(to: url)
-        }
     }
 }
