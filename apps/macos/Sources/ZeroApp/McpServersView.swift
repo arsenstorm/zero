@@ -225,8 +225,8 @@ private struct McpServerForm: View {
                 DialogPart(title: "Arguments") {
                     PromptField(prompt: "Separated by spaces", text: $arguments, label: "Arguments", dialog: true)
                 }
-                SettingRow(title: "Start when first used", detail: "Answers from what it said last time; starts on the first call.") {
-                    Switch(isOn: $server.lazy)
+                DialogPart(title: "Start when first used") {
+                    SwitchTray(text: "Answers from what it said last time; starts on the first call", isOn: $server.lazy)
                 }
             }
             values(remote ? "Headers" : "Environment", list: remote ? $server.headers : $server.env)

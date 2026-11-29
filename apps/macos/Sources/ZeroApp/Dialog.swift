@@ -128,9 +128,13 @@ private struct DialogOpener: ViewModifier {
 struct DialogTitle: View {
     let text: String
     var detail: String?
+    /// A confirm that names its item (a pad, a loop, a note): at most 2 lines, cut at the end, the whole in its tip,
+    /// so a long name never grows the dialog.
+    var lines: Int? = nil
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(text).font(.system(size: 15, weight: .semibold)).fixedSize(horizontal: false, vertical: true)
+            Text(text).lineLimit(lines).truncationMode(.tail).cutTip(text).font(.system(size: 15, weight: .semibold))
+                .fixedSize(horizontal: false, vertical: true)
             if let detail {
                 Text(detail).font(.system(size: 12.5)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }

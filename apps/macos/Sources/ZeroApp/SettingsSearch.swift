@@ -261,6 +261,10 @@ enum Setting: String, CaseIterable {
     var unfolds: String? { section == "Advanced" ? AgentsAdvanced.key : nil }
 
     static let index = allCases.map(\.entry)
+    /// The index less what its page hides for good: General shows the daemon's login item only while it's off.
+    @MainActor static func shown(with settings: Settings) -> [SettingsEntry] {
+        settings.zerodAgent == .on ? index.filter { $0.id != Setting.zerodAtLogin.rawValue } : index
+    }
 }
 
 /// Whether Settings › Agents shows its Advanced rows.

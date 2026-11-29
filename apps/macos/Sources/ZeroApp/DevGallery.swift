@@ -68,6 +68,39 @@
                 }
                 shots += made
             }
+            // A shot taken out once its images are written: one whose state the harness couldn't drive shows another
+            // page's look under its caption (round 18: pads-title-editing, pads-stress-thumb-end).
+            func drop(_ name: String) async {
+                await Self.drawn()
+                for shot in shots where shot.file.hasPrefix(name + "-") {
+                    try? FileManager.default.removeItem(at: out.appendingPathComponent(shot.file))
+                }
+                shots.removeAll { $0.file.hasPrefix(name + "-") }
+            }
+
+            // Delete… picked from a Later note's ⋯ (at its title line's right end), by its model: the dialog asking first.
+            func laterDelete(_ item: String, _ name: String) async {
+                navigation.place = .laterItem(item)
+                await pause(1)
+                // The title's first line: of the title-sized lines, the top one (a long title wraps; its ⋯ is on line one).
+                let seen = window.contentView?.superview.map { recognized($0) } ?? []
+                let tallest = seen.map(\.boundingBox.height).max() ?? 0
+                guard let frame = window.contentView?.superview,
+                    let title = seen.filter({ $0.boundingBox.height >= tallest * 0.8 }).max(by: {
+                        $0.boundingBox.maxY < $1.boundingBox.maxY
+                    })
+                else { return check(name, false, "no title drawn", how: "render") }
+                let y = (1 - title.boundingBox.maxY) * frame.bounds.height + 14
+                let clicked = await menuFrom(window, [54.0, 48, 60, 42, 66].map { CGPoint(x: frame.bounds.width - $0, y: y) })
+                let delete = WorkspaceSelector.shared.devShown?.sections.flatMap(\.rows).first { $0.title == "Delete…" }
+                delete?.pick()
+                WorkspaceSelector.shared.devShown = nil
+                await pause(0.6)
+                check(
+                    name, delete != nil && Dialogs.shared.content != nil,
+                    "\(clicked); \(delete == nil ? "no Delete… row" : "picked"); dialog \(Dialogs.shared.content == nil ? "none" : "shown")",
+                    how: "event")
+            }
 
             // None of anything.
             await shoot("tasks-empty", "New task, the sidebar with no tasks, the rail with Zero's workspace only", stress: "zero tasks") {
@@ -167,8 +200,9 @@
             // `titles`: the fold's own words (QuietTurns' title: "A note from Zero", "3 updates from …", "10 updates · …",
             // "… reported back"; "nothing needed" alone also ends a report's line), or a turn's "Worked for".
             func unfold(_ name: String, least: Int = 1, titles: [String] = ["from Zero", "updates", "reported back"]) async {
+                // Read at 2×: at 1× light grey rows go unread (round 17's "Took on").
                 guard let frame = window.contentView?.superview,
-                    let line = recognized(frame).first(where: { seen in
+                    let line = recognized(frame, sharp: true).first(where: { seen in
                         titles.contains { seen.topCandidates(1).first?.string.contains($0) == true }
                     })
                 else {
@@ -194,12 +228,18 @@
                     name, after - before >= least,
                     "\"\(title)\": \(before) lines under it before the click, \(after) after (\(least) more wanted)", how: "event")
             }
-            // Its Took on notices sit in a fold of Zero's notes (round 14's shot showed it shut): opened, a row per worker.
-            await shoot("task-lead-took-on", "The lead's page, its fold of Zero's notes opened: Took on, a row per worker", in: "acme-web")
-            {
+            // Its Took on notices are its last turn, which never folds (ZeroCore's TimelineRow.of; round 18 had no fold to
+            // open): shown bare, a row per worker.
+            await shoot(
+                "task-lead-took-on", "The lead's page, its last turn Zero's notes shown bare: Took on, a row per worker", in: "acme-web"
+            ) {
                 navigation.place = .task(seeded.lead)
                 await pause(0.8)
-                await unfold("Gallery: the lead's notes from Zero opened", least: 2)
+                let rows = (window.contentView?.superview.map { recognized($0, sharp: true) } ?? []).compactMap {
+                    $0.topCandidates(1).first?.string
+                }
+                let tookOn = rows.filter { $0.contains("Took on") }
+                check("Gallery: the lead's Took on notes shown bare, a row each", tookOn.count >= 2, "\(tookOn)", how: "render")
             }
             await shoot("task-worker", "One of the lead's workers shown on its page", in: "acme-web") {
                 navigation.place = .task(seeded.lead)
@@ -210,7 +250,13 @@
             let finished = workspace.board.filter { $0.workspace == "acme-web" && [.done, .paused, .waiting].contains($0.state) }.map(
                 \.session)
             workspace.devOffBoard = Set(finished)
-            await shoot("tasks-earlier", "The sidebar with finished tasks under Earlier", in: "acme-web") { navigation.place = .home }
+            // The list at its end, so Earlier's rows clear its bottom fade (round 18: only its heading showed).
+            await shoot("tasks-earlier", "The sidebar scrolled to its end: finished tasks under Earlier", in: "acme-web") {
+                navigation.place = .home
+                await pause(0.8)
+                _ = scrollListToEnd(window)
+                await pause(0.4)
+            }
             // The sidebar's own rule for Earlier: a lead off the board whose session isn't live.
             let underEarlier = workspace.conversations.filter { finished.contains($0.id) && $0.parent == nil && $0.status == .offline }
                 .count
@@ -266,21 +312,7 @@
                 }
                 // Delete… picked from the note's ⋯ (at its title line's right end), by its model: the dialog asking first.
                 await shoot("later-delete-dialog", "A Later note's Delete… from its ⋯ menu: the dialog asking first", in: "acme-web") {
-                    navigation.place = .laterItem(item)
-                    await pause(1)
-                    guard let frame = window.contentView?.superview,
-                        let title = recognized(frame).max(by: { $0.boundingBox.height < $1.boundingBox.height })
-                    else { return check("Gallery: Later's Delete… asks first", false, "no title drawn", how: "render") }
-                    let y = (1 - title.boundingBox.maxY) * frame.bounds.height + 14
-                    let clicked = await menuFrom(window, [54.0, 48, 60, 42, 66].map { CGPoint(x: frame.bounds.width - $0, y: y) })
-                    let delete = WorkspaceSelector.shared.devShown?.sections.flatMap(\.rows).first { $0.title == "Delete…" }
-                    delete?.pick()
-                    WorkspaceSelector.shared.devShown = nil
-                    await pause(0.6)
-                    check(
-                        "Gallery: Later's Delete… asks first", delete != nil && Dialogs.shared.content != nil,
-                        "\(clicked); \(delete == nil ? "no Delete… row" : "picked"); dialog \(Dialogs.shared.content == nil ? "none" : "shown")",
-                        how: "event")
+                    await laterDelete(item, "Gallery: Later's Delete… asks first")
                 }
                 Dialogs.shared.close()
             }
@@ -470,6 +502,21 @@
             UserDefaults.standard.set(trashWas, forKey: "padsTrashOpen")
             await shoot("loops-list", "Loops") { navigation.place = .loops }
             await shoot("loops-open", "A loop open, naming a child loop") { navigation.place = .loop("issue") }
+            // Its delete dialog, from the open loop's ⋯ (always shown on it, round 18), Delete… picked by the menu's model.
+            await shoot("loops-delete-dialog", "Delete…'s dialog for the open loop, asking first: a loop has no trash") {
+                navigation.place = .loop("issue")
+                await pause(1)
+                let clicked = await rowMenu(window, "@issue", exact: true)
+                let delete = WorkspaceSelector.shared.devShown?.sections.flatMap(\.rows).first { $0.title == "Delete…" }
+                delete?.pick()
+                WorkspaceSelector.shared.devShown = nil
+                await pause(0.6)
+                check(
+                    "Gallery: a loop's ⋯ Delete… asks first", delete != nil && Dialogs.shared.content != nil,
+                    "\(clicked); \(delete == nil ? "no Delete… row" : "picked"); dialog \(Dialogs.shared.content == nil ? "none" : "shown")",
+                    how: "event")
+            }
+            Dialogs.shared.close()
             await shoot("new-workspace", "New workspace") { navigation.place = .newWorkspace }
             for page in SettingsView.Page.allCases {
                 await shoot("settings-\(slug(page.rawValue))", "Settings › \(page.rawValue)") {
@@ -516,6 +563,62 @@
                     "error \(error.map { "at y \(Int($0.y))" } ?? "not drawn"); Save at y \(Int(at.y))", how: "render")
             }
             Dialogs.shared.close()
+            // Edit workspace and Add model, each field's title above it (round 18, settings M1: shot, not code only).
+            await shoot(
+                "settings-workspaces-edit-dialog",
+                "Settings › Workspaces, Edit workspace's dialog for Acme Web: each field's title above it"
+            ) {
+                let name = "Gallery: Edit workspace opens from its row's ⋯"
+                navigation.openSettings(SettingsView.Page.workspaces.rawValue)
+                await pause(1)
+                guard let frame = window.contentView?.superview, let scroll = pageScroll(window),
+                    let row = textsAt(frame, "Acme Web").first(where: { $0.x > 300 })
+                else { return check(name, false, "no Acme Web row drawn", how: "render") }
+                // The row's ⋯ at its right end, its inset not known: tried from the right, stopping once a menu or the
+                // dialog shows (two clicks on the row itself are its Edit too).
+                let selector = WorkspaceSelector.shared
+                selector.devShown = nil
+                let right = scroll.convert(scroll.bounds, to: nil).maxX
+                var at: CGPoint?
+                for inset in stride(from: 20, through: 110, by: 10) where selector.devShown == nil && Dialogs.shared.content == nil {
+                    let point = CGPoint(x: right - CGFloat(inset), y: row.y)
+                    _ = await clickAt(window, point) { selector.devShown != nil || Dialogs.shared.content != nil }
+                    await pause(0.3)
+                    at = point
+                }
+                let edit = selector.devShown?.sections.flatMap(\.rows).first { $0.title == "Edit…" }
+                edit?.pick()
+                selector.devShown = nil
+                await pause(0.6)
+                check(
+                    name, Dialogs.shared.content != nil,
+                    "clicked at \(at.map { "\(Int($0.x)), \(Int($0.y))" } ?? "nothing"); "
+                        + (edit == nil ? "no Edit… row picked" : "Edit… picked")
+                        + "; dialog \(Dialogs.shared.content == nil ? "none" : "shown")",
+                    how: "event")
+            }
+            Dialogs.shared.close()
+            await shoot(
+                "settings-signins-add-model", "Settings › Accounts and models, Add model's dialog: Id and Name in the picker titled"
+            ) {
+                let name = "Gallery: Add model… opens its dialog"
+                navigation.openSettings(SettingsView.Page.signins.rawValue)
+                await pause(1)
+                guard let frame = window.contentView?.superview, let add = textAt(frame, "Add model") else {
+                    return check(name, false, "no Add model… drawn", how: "render")
+                }
+                _ = await clickAt(window, add) { Dialogs.shared.content != nil }
+                await pause(0.6)
+                check(name, Dialogs.shared.content != nil, "clicked at \(Int(add.x)), \(Int(add.y))", how: "event")
+            }
+            Dialogs.shared.close()
+            // Settings search with the daemon's row hidden (settings S1) needs zerodAgent on, which a dev build never is
+            // (Settings.zerodAgent is read from Login Items, private(set)).
+            check(
+                "Gallery: Settings search leaves out the hidden daemon row", true,
+                "Not driven (harness): zerodAgent is \(app.settings.zerodAgent) in a dev build and the gallery can't set it "
+                    + "(Settings.swift, private(set)); needs a dev-only setter",
+                how: "not driven")
             let barWas = app.settings.showBar
             app.settings.showBar = true
             let barPage = SettingsView.Page.allCases.first { $0.rawValue.localizedCaseInsensitiveContains("control bar") }
@@ -727,13 +830,6 @@
                 ) { navigation.place = .task(task.session) }
                 Dialogs.shared.close()
             }
-            // The loop delete dialog can't be reached: its Delete… is only in the row's right-click menu, and
-            // ZeroContextMenu.open finds its window under the mouse, where Zero Dev's never is.
-            check(
-                "Gallery: the loop delete dialog", true,
-                "Not driven (harness), check by hand: LoopsView's Delete… opens only from a right-click, and ZeroContextMenu.open "
-                    + "(Selector.swift) takes its window from the mouse's place, off screen none",
-                how: "not driven")
             // Shot before the stress data, so the run's time limit can't cut them (round 15 lost all three to it).
             // A task page with an approval answered in its conversation.
             if let deploy = await adoptFixture(
@@ -778,7 +874,32 @@
                     "task-approval-answered",
                     "A task page with its asks in its turn, each an \"Asked\" or \"Asked to run\" line: an approval answered, a run that ran, one that failed",
                     in: "acme-web", end: true
-                ) { navigation.place = .task(deploy) }
+                ) {
+                    navigation.place = .task(deploy)
+                    await pause(1)
+                    // Zero's three rows under the turn, read at 2× (round 18: two showed, the failed run's missing, and the
+                    // shot passed): the approval's "· Yes", the `ls` run's "· ran", the lockfile check's "· ran, exited 1".
+                    let read =
+                        (window.contentView?.superview.map { frame in
+                            recognized(frame, sharp: true).filter { $0.boundingBox.minX * frame.bounds.width > 320 }
+                        } ?? []).compactMap { $0.topCandidates(1).first?.string }
+                    let approval = read.contains { $0.contains("preview?") && $0.hasSuffix("Yes") }
+                    let ran = read.contains { $0.contains("ran") && !$0.contains("exited") && !$0.contains("Worked") }
+                    let failed = read.contains { $0.contains("exited 1") || $0.contains("exited1") }
+                    check(
+                        "Gallery: the answered approval's three rows (Yes, ran, ran, exited 1)", approval && ran && failed,
+                        "approval \(approval), ran \(ran), failed run \(failed); read: \(read.filter { $0.contains("Yes") || $0.contains("ran") })",
+                        how: "render")
+                }
+                // The `ls` run's own fold opened (round 18): its output under its row.
+                await shoot(
+                    "task-approval-run-open", "The same task page with the `ls` run's row opened: its output under it",
+                    in: "acme-web", end: true
+                ) {
+                    navigation.place = .task(deploy)
+                    await pause(0.8)
+                    await unfold("Gallery: the ls run's fold opened", titles: ["ran"])
+                }
                 // The same with its turn opened (round 17): the turn's steps over the "Asked" lines.
                 await shoot(
                     "task-approval-answered-unfolded",
@@ -1046,10 +1167,14 @@
             await shoot("later-stress", "Later under stress", stress: "titles long, unbroken, RTL, CJK; 12 items", in: stress.space) {
                 navigation.place = .later
             }
-            if let item = stress.later, let titled = workspace.later.first(where: { $0.id == item })?.task {
-                // Eighteen more, to thirty: the list's last row opened, so the list scrolls to it.
-                for n in 1...18 { _ = await zero(["later", "save", "Follow-up \(n) from the stress task", "--asked"], as: titled) }
+            if let saved = workspace.later.first(where: { $0.id == stress.later }), let session = saved.from, let titled = saved.task {
+                // Eighteen more, to thirty: the list's last row opened, so the list scrolls to it. As the task's session
+                // (`from`), not its name (round 18: saved as no known task, they went to Zero's Later).
+                for n in 1...18 { _ = await zero(["later", "save", "Follow-up \(n) from the stress task", "--asked"], as: session) }
                 await pause(1)
+                let known = Set(workspace.workspaces.map(\.id))
+                let here = workspace.later.filter { $0.workspace(among: known) == stress.space }.count
+                check("Gallery: the stress workspace's Later holds 30", here == 30, "\(here) items in \(stress.space)'s Later", how: "call")
                 // The Follow-up rows themselves, at the list's top: each with its task's name as its second line (round 17).
                 await shoot(
                     "later-stress-follow-ups",
@@ -1081,6 +1206,12 @@
                 ) {
                     navigation.place = .laterItem(item)
                 }
+                // Its delete dialog: the title cut at two lines, the whole in its tip (round 18).
+                await shoot(
+                    "later-stress-delete-dialog", "Later's Delete… dialog on the 99-character unbroken note: its title cut at two lines",
+                    stress: "a 99-character unbroken note", in: stress.space
+                ) { await laterDelete(item, "Gallery: Later's Delete… asks first on a 99-character unbroken note") }
+                Dialogs.shared.close()
             }
             UserDefaults.standard.set(
                 ["Long folder name that runs on past the column", Self.unbroken, "مجلد", "フォルダ"].joined(separator: "\n"), forKey: "padsOpen"
@@ -1118,12 +1249,14 @@
                     "Gallery: the pads' list scrolled to its end", scrolled, scrolled ? "scrolled" : "no list taller than its column",
                     how: "event")
             }
+            var thumbDriven = true
             await shoot(
                 "pads-stress-thumb-end", "Scratchpads under stress, the list's thumb dragged to its track's end: the last row whole",
                 stress: "40 pads in 12 folders"
             ) {
-                await thumbDrag(window, open: deepPad())
+                thumbDriven = await thumbDrag(window, open: deepPad())
             }
+            if !thumbDriven { await drop("pads-stress-thumb-end") }
             await shoot(
                 "pads-stress-part-way", "Scratchpads under stress, the list scrolled part way, after a press on its thumb and two returns",
                 stress: "40 pads in 12 folders"
@@ -1314,6 +1447,7 @@
                         how: "event"
                     )
                 }
+                if !titleDriven { await drop("pads-title-editing") }
                 // Return ends the edit: the field gives up the caret, the title as it was.
                 let field = window.firstResponder as? NSTextView
                 if titleDriven {
@@ -2631,13 +2765,15 @@
         /// reaches its end (its inset past its content).
         /// Started part way, a pad well down the list open (round 14: at the list's top no thumb showed, even nudged;
         /// part way, partWay found it).
-        func thumbDrag(_ window: NSWindow, open pad: String?) async {
+        /// False when no press reached the thumb (not driven).
+        @discardableResult func thumbDrag(_ window: NSWindow, open pad: String?) async -> Bool {
             let name = "Gallery: the pads list's thumb dragged to the end, the list's end shows"
-            guard let pad else { return check(name, false, "no pad in フォルダ to open", how: "call") }
+            guard let pad else { check(name, false, "no pad in フォルダ to open", how: "call"); return true }
             app.navigation.place = .pad(pad)
             await pause(1.2)
             guard let scroll = columnList(window), let page = scroll.documentView else {
-                return check(name, false, "no list taller than its column", how: "event")
+                check(name, false, "no list taller than its column", how: "event")
+                return true
             }
             let clip = scroll.contentView
             let end = page.frame.height - clip.bounds.height + scroll.contentInsets.bottom
@@ -2648,7 +2784,10 @@
                 scroll.reflectScrolledClipView(clip)
                 await pause(0.15)
             }
-            guard let at = thumbAt(window, scroll) else { return check(name, false, "no thumb drawn after a scroll", how: "render") }
+            guard let at = thumbAt(window, scroll) else {
+                check(name, false, "no thumb drawn after a scroll", how: "render")
+                return true
+            }
             let before = clip.bounds.minY
             // Whether a press reached the thumb at all: it draws 6 pt thick while dragged, 4 pt at rest (ThinScrollbar).
             let rest = thumbThickness(window, scroll, at)
@@ -2662,11 +2801,13 @@
             if abs(after - before) <= 1 && pressed <= rest {
                 // Round 17: three ways of sending the events (the view's own, the window's, the app's queue), and the thumb
                 // took none: SwiftUI's DragGesture can't be driven off screen. Not a result about the app.
-                return check(
+                check(
                     name, true, "Not driven (harness), check by hand: no press reached the thumb, which stayed \(rest) pt; " + said,
                     how: "not driven")
+                return false
             }
             check(name, end - before > 20 && abs(after - end) < 1, said, how: "event")
+            return true
         }
 
         /// The thumb's thickness, in points, on its row at `at` (window coordinates): the run of pixels unlike the list's

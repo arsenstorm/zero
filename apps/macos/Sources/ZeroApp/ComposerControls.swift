@@ -38,9 +38,8 @@ struct QueueStrip: View {
         // naming it, and the queue as rows on their own surface.
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 6) {
-                // Paused in the outline the sidebar and the board draw it in (TaskStateIcon): one icon for one state.
-                NucleoIcon(
-                    paused != nil ? "circle-pause" : held ? "media-stop" : "clock", fill: paused != nil ? "outline" : "glyph", size: 13)
+                // In outline, as the sidebar and the board draw Paused (TaskStateIcon): one weight for the strip's words.
+                NucleoIcon(paused != nil ? "circle-pause" : held ? "media-stop" : "clock", size: 13)
                 Text(title).font(.system(size: 12, weight: .medium)).tracking(-0.2)
                 Spacer()
                 if paused != nil {

@@ -1138,8 +1138,9 @@ private struct PurgePadSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            DialogTitle(text: "Delete “\(title)” forever?", detail: "It can't be put back.")
-            HStack {
+            // A confirm names its item on two lines at most, cut at the end: a long name never grows the dialog.
+            DialogTitle(text: "Delete “\(title)” forever?", detail: "It can't be put back.", lines: 2)
+            HStack(spacing: 8) {
                 Spacer()
                 DialogButton(title: "Cancel") { dismiss() }
                 DialogButton(title: "Delete", kind: .destructive) {

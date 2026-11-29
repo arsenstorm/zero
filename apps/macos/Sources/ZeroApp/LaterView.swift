@@ -436,15 +436,20 @@ private struct LaterWriter: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             DialogTitle(text: "New note")
-            PromptField(prompt: "What's to be done, in a sentence", text: $note, dialog: true, axis: .vertical).lineLimit(1...3)
-                .firstField()
-            // The pads' editor in a box: a fixed height, so the dialog doesn't grow as it's typed in.
-            PadDocument(
-                text: $artifact, scrollToLine: .constant(nil), sectionLink: { _ in nil }, padLink: ("", ""), memory: "later.writer",
-                boxed: true, placeholder: "Anything behind it, in Markdown (optional)"
-            )
-            .frame(height: 180)
-            .background(Theme.row, in: RoundedRectangle(cornerRadius: 8))
+            // Titled fields with examples for prompts, as every form of two or more fields.
+            DialogPart(title: "Note") {
+                PromptField(prompt: "Rework the invoices export", text: $note, label: "Note", dialog: true, axis: .vertical)
+                    .lineLimit(1...3).firstField()
+            }
+            DialogPart(title: "Details") {
+                // The pads' editor in a box: a fixed height, so the dialog doesn't grow as it's typed in.
+                PadDocument(
+                    text: $artifact, scrollToLine: .constant(nil), sectionLink: { _ in nil }, padLink: ("", ""), memory: "later.writer",
+                    boxed: true, placeholder: "In Markdown (optional)"
+                )
+                .frame(height: 158)
+                .background(Theme.row, in: RoundedRectangle(cornerRadius: 8))
+            }
             // Why a save was refused, at the row's left end on the buttons' baseline: it adds no height and moves no
             // field. The whole save failed, so it stands beside Save.
             HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -487,7 +492,9 @@ private struct DeleteNoteSheet: View {
     var body: some View {
         let name = note.split(whereSeparator: \.isNewline).first.map(String.init) ?? note
         VStack(alignment: .leading, spacing: 14) {
-            DialogTitle(text: name.isEmpty ? "Delete this note?" : "Delete “\(name)”?", detail: "It goes at once: Later has no trash.")
+            // At most 2 lines, cut at the end, as every confirm that names its item.
+            DialogTitle(
+                text: name.isEmpty ? "Delete this note?" : "Delete “\(name)”?", detail: "It goes at once: Later has no trash.", lines: 2)
             HStack(spacing: 8) {
                 Spacer()
                 DialogButton(title: "Cancel") { dismiss() }

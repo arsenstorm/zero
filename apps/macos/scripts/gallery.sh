@@ -13,7 +13,7 @@ OUT="${GALLERY_OUT:-$PWD/build-dev/gallery}" # GALLERY_OUT: another folder, as f
 restore() {
   "$S/dev-run.sh" stop
   # The run's own log (its dev-only traces) kept beside the images before its state is put away.
-  [ -d "$KEPT" ] && [ -f "$DEV/zero.log" ] && cp "$DEV/zero.log" "$OUT/zero.log"
+  [ -d "$KEPT" ] && for f in zero.log zerod.log; do [ -f "$DEV/$f" ] && cp "$DEV/$f" "$OUT/$f"; done
   if [ -d "$KEPT/zero-dev" ]; then rm -rf "$DEV" && mv "$KEPT/zero-dev" "$DEV"; fi
   if [ -f "$KEPT/defaults.plist" ]; then defaults delete $DOMAIN 2>/dev/null; defaults import $DOMAIN "$KEPT/defaults.plist" && rm "$KEPT/defaults.plist"; fi
   rmdir "$KEPT" 2>/dev/null

@@ -188,7 +188,9 @@ struct AsksPage: View {
         ListCard(headed: asks.contains { $0.id != open }) {
             line(head: true, ask: Text("Ask"), agent: agentShown == nil ? "Agent" : nil, since: Text("When"))
         } content: {
-            VStack(spacing: 0) {
+            // Lazy, never capped: every open ask stays reachable, and only the rows on screen are built (1,000 asks were
+            // 1,000 rows laid out on every change).
+            LazyVStack(spacing: 0) {
                 ForEach(Array(asks.enumerated()), id: \.element.id) { index, ask in
                     if index > 0 { Hairline() }
                     // An agent's page lists its answered asks after its waiting ones: under a heading of their own.

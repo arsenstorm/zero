@@ -24,6 +24,8 @@ struct LoopsPage: View {
     @State private var deleting: ZerodLink.Loop?
     @State private var search = ""
     @FocusState private var searchFocus: Bool
+    /// The row under the pointer: its ⋯ shows then, as while it's the open loop or its menu is open.
+    @State private var hovered: String?
 
     /// The loop picked, else the list's first, as Later opens its first: kept once made, while it's in the list, so a
     /// loop added above it doesn't swap the page.
@@ -39,6 +41,30 @@ struct LoopsPage: View {
     private var listedOpen: String? {
         guard let shown, workspace.loopsHere.contains(where: { $0.name == shown }) else { return nil }
         return shown
+    }
+
+    /// A row's menu, its ⋯ and its right-click the same.
+    private func menu(_ loop: ZerodLink.Loop) -> [[MenuItem]] {
+        [
+            [
+                MenuItem("Copy name", "copy") {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString("@" + loop.name, forType: .string)
+                }
+            ],
+            [MenuItem("Delete…", "trash") { deleting = loop }],
+        ]
+    }
+
+    /// A row's ⋯, as the pads Trash's rows have: shown under the pointer, on the open loop and while its menu is open;
+    /// hidden, it keeps its place (nothing jumps).
+    private func more(_ loop: ZerodLink.Loop) -> some View {
+        let id = "loop-more-\(loop.name)"
+        let shownNow = hovered == loop.name || shown == loop.name || WorkspaceSelector.shared.open == id
+        return RowMoreMenu(menu: id) { menu(loop) }
+            .padding(.trailing, 4)
+            .opacity(shownNow ? 1 : 0)
+            .allowsHitTesting(shownNow)
     }
 
     var body: some View {
@@ -62,23 +88,17 @@ struct LoopsPage: View {
                                         .foregroundStyle(.secondary)
                                 }
                                 // One height, a description or none: it saves as it's typed, and the row jumped.
-                                .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 10).frame(height: 42)
+                                // Room for the ⋯ kept shown or not, so the name doesn't change its cut on hover.
+                                .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 10).padding(.trailing, 32)
+                                .frame(height: 42)
                             }
                             .buttonStyle(Hovering(selected: shown == loop.name))
-                            .columnRow(loop.name, in: listed)
-                            .zeroContextMenu("loop-\(loop.name)") {
-                                [
-                                    [
-                                        MenuItem("Copy name", "copy") {
-                                            NSPasteboard.general.clearContents();
-                                            NSPasteboard.general.setString("@" + loop.name, forType: .string)
-                                        }
-                                    ],
-                                    [
-                                        MenuItem("Delete…", "trash") { deleting = loop }
-                                    ],
-                                ]
+                            .overlay(alignment: .trailing) { more(loop) }
+                            .onHover { inside in
+                                if inside { hovered = loop.name } else if hovered == loop.name { hovered = nil }
                             }
+                            .columnRow(loop.name, in: listed)
+                            .zeroContextMenu("loop-\(loop.name)") { menu(loop) }
                         }
                     }
                 }
@@ -136,8 +156,9 @@ private struct DeleteLoopSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            DialogTitle(text: "Delete @\(name)?", detail: "It goes at once: a loop has no trash.")
-            HStack {
+            // A confirm names its item on two lines at most, cut at the end: a long name never grows the dialog.
+            DialogTitle(text: "Delete @\(name)?", detail: "It goes at once: a loop has no trash.", lines: 2)
+            HStack(spacing: 8) {
                 Spacer()
                 DialogButton(title: "Cancel") { dismiss() }
                 DialogButton(title: "Delete", kind: .destructive) {

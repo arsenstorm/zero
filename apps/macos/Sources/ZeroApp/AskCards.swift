@@ -120,16 +120,17 @@ struct AgentAskCard: View {
         }
     }
 
-    /// What became of it, in a few words.
+    /// What became of it, in a few words after " · ", lower case as Earlier's (`stateWord`) and Zero's rows: an
+    /// option's own words keep their case.
     private var answered: String {
         switch ask.state {
-        case .waiting, .pending: "Waiting on you"
-        case .running: "Running"
-        case .declined: "Declined"
-        case .expired: "Expired"
-        // Ran, Ran, exited 1, Lost: the words Earlier and the Inbox give it (`Ask.runEnd`), never Ran for a lost run.
-        case .answered where ask.kind == .run: ask.runEndTitle ?? "Ran"
-        default: ask.choice.flatMap { ask.options.indices.contains($0) ? ask.options[$0] : nil } ?? ask.answer ?? "Answered"
+        case .waiting, .pending: "waiting on you"
+        case .running: "running"
+        case .declined: "declined"
+        case .expired: "expired"
+        // ran, ran, exited 1, lost: the words Earlier and the Inbox give it (`Ask.runEnd`), never ran for a lost run.
+        case .answered where ask.kind == .run: ask.runEnd ?? "ran"
+        default: ask.choice.flatMap { ask.options.indices.contains($0) ? ask.options[$0] : nil } ?? ask.answer ?? "answered"
         }
     }
 }
@@ -351,7 +352,12 @@ private struct PagedStrip: ViewModifier {
                             Rectangle())
                     }
                     .disabled(pager.index == 0)
-                    Text("\(pager.index + 1) of \(pager.count)").font(.system(size: 12, weight: .medium)).monospacedDigit()
+                    // As wide as the count at its widest ("1,000 of 1,000"), so the arrows never move as the index grows.
+                    ZStack(alignment: .trailing) {
+                        Text("\(pager.count) of \(pager.count)").hidden()
+                        Text("\(pager.index + 1) of \(pager.count)")
+                    }
+                    .font(.system(size: 12, weight: .medium)).monospacedDigit()
                     Button {
                         pager.move(1)
                     } label: {

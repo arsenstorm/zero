@@ -65,7 +65,7 @@ struct SettingsView: View {
     @State private var lit: Setting?
 
     private var searched: Bool { !query.trimmingCharacters(in: .whitespaces).isEmpty }
-    private var results: [(page: String, entries: [SettingsEntry])] { SettingsSearch.results(Setting.index, for: query) }
+    private var results: [(page: String, entries: [SettingsEntry])] { SettingsSearch.results(Setting.shown(with: settings), for: query) }
 
     var body: some View {
         HStack(spacing: 0) {
@@ -1870,6 +1870,25 @@ private struct AddRowField: View {
 /// A form's error at the left end of its button row, on the buttons' baseline: one line, cut at its end (the whole on
 /// hover). It adds no height and moves no field; with none, it holds nothing. The row: `HStack(alignment:
 /// .firstTextBaseline, spacing: 8) { FormError(text:); Spacer(minLength: 12); buttons }`.
+/// A switch in a dialog or form, under its `DialogPart` title: its line and the switch in a 32 pt row-grey tray.
+/// `unavailable`: why it can't be changed now; it shows off, dimmed, the reason on hover (the tray stays).
+struct SwitchTray: View {
+    let text: String
+    @Binding var isOn: Bool
+    var unavailable: String? = nil
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text(text).font(.system(size: 13)).lineLimit(1).cutTip(text)
+            Spacer(minLength: 8)
+            Switch(isOn: $isOn)
+        }
+        .disabled(unavailable != nil).opacity(unavailable == nil ? 1 : 0.5).tip(unavailable ?? "")
+        .padding(.horizontal, 9).frame(height: 32)
+        .padding(4).background(Theme.row, in: RoundedRectangle(cornerRadius: 10))
+    }
+}
+
 struct FormError: View {
     let text: String?
 

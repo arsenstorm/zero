@@ -232,14 +232,11 @@ struct WorkspacePlainAnswers: View {
 
     var body: some View {
         let off = global == false
-        HStack(spacing: 8) {
-            Text("Short sentences and plain words").font(.system(size: 13)).foregroundStyle(.primary).lineLimit(1)
-            Spacer(minLength: 8)
-            Switch(isOn: Binding(get: { !off && value != false }, set: { value = $0 ? nil : false }))
-        }
-        .disabled(off).opacity(off ? 0.5 : 1).tip(off ? "Plain answers are off in Settings › Agents" : "")
-        .padding(.horizontal, 9).frame(height: 32)
-        .padding(4).background(Theme.row, in: RoundedRectangle(cornerRadius: 10))
+        SwitchTray(
+            text: "Short sentences and plain words",
+            isOn: Binding(get: { !off && value != false }, set: { value = $0 ? nil : false }),
+            unavailable: off ? "Plain answers are off in Settings › Agents" : nil
+        )
         .task { if let kept = try? await link?.plainAnswers() { global = kept } }
     }
 }
