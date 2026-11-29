@@ -165,3 +165,39 @@ async fn two_resumes_at_once_start_one_agent() {
     b.unwrap().unwrap();
     assert_eq!(started.lock().unwrap().len(), 1, "the second waits for the first, and finds it running");
 }
+
+#[tokio::test(start_paused = true)]
+async fn words_that_came_mid_turn_resume_the_task_when_its_process_ends() {
+    // Queued while it worked (no lead to steer them in), they went at the turn's end; but a process that ended with the
+    // turn left nothing attached to give them to, so they waited for zerod's next start (round 20's missing failed run).
+    let home = temp_dir("parking-mid-turn");
+    let user = home.join("user");
+    let started = Arc::new(Mutex::new(vec![]));
+    let daemon = Daemon::open(&home.join("zerod"), silent(started.clone())).unwrap();
+    daemon.place(&user);
+    let cwd = home.to_str().unwrap();
+    let file = zerod::handoff::claude_folder(&user, cwd).join("t1.jsonl");
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(&file, json!({"type": "user", "uuid": "u1", "message": {"role": "user", "content": "hi"}}).to_string() + "\n").unwrap();
+    let id = daemon.adopt(Provider::Claude, "t1", cwd, Options::default()).unwrap();
+    daemon.resume(&id).await.unwrap();
+    let session = daemon.session(&id).unwrap();
+    session.change(Change::Status { status: Status::Working, turn: Some("turn1".into()), error: None });
+
+    daemon.notify(&id, "The deploy finished.").unwrap();
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert_eq!(started.lock().unwrap().len(), 1, "mid-turn: queued, not a second process");
+    // Its process ends.
+    started.lock().unwrap().clear();
+    for _ in 0..40 {
+        if !started.lock().unwrap().is_empty() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await
+    }
+    assert_eq!(started.lock().unwrap().len(), 1, "resumed for the words that waited");
+    let mut said = vec![0u8; 1 << 16];
+    let mut process = started.lock().unwrap().remove(0);
+    let n = tokio::io::AsyncReadExt::read(&mut process, &mut said).await.unwrap();
+    assert!(String::from_utf8_lossy(&said[..n]).contains("The deploy finished."), "and given them");
+}

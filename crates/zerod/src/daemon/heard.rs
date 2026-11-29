@@ -366,6 +366,13 @@ impl Daemon {
         if came_to_an_end && !restarting && !sent_back && !archiving && !self.is_paused(id) && (!switched || reported_answer) {
             self.wake_waiting_on(&conversation, now);
         }
+        // Its process ended (done, or crashed) with words that came mid-turn still queued: they resume it, as words for a
+        // parked task do; otherwise they waited for zerod's next start. Not when stopped for an account switch (that
+        // starts it again itself).
+        if now == Attention::Offline && before != Some(Attention::Offline) && !restarting && !archiving && !switched && !self.is_paused(id)
+        {
+            self.wake(id);
+        }
         if let Some(lead) = &conversation.parent
             && !quiet_wait
             && (!switched || reported_answer)
