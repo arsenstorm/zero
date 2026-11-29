@@ -717,8 +717,8 @@ final class RichTextView: NSTextView {
         guard clickWatch == nil else { return }
         clickWatch = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { event in
             var view = event.window?.contentView?.hitTest(event.locationInWindow)
-            // The Reply chip is a click on the selection, not away from it: it sits on the page, outside the text.
-            while let found = view, !(found is RichTextView), !(found is ReplyChipHost) { view = found.superview }
+            // The Reply chip is in its text, so a click on it is a click on the selection, not away from it.
+            while let found = view, !(found is RichTextView) { view = found.superview }
             if view == nil {
                 MainActor.assumeIsolated {
                     selecting?.deselect()
@@ -892,7 +892,7 @@ final class RichTextView: NSTextView {
         layout.lineFragmentRect(forGlyphAt: start, effectiveRange: &firstLine)
         let onFirst = NSIntersectionRange(firstLine, layout.glyphRange(forCharacterRange: range, actualCharacterRange: nil))
         let rect = layout.boundingRect(forGlyphRange: onFirst, in: container).offsetBy(dx: textContainerOrigin.x, dy: textContainerOrigin.y)
-        let chip = ReplyChipHost(
+        let chip = NSHostingView(
             rootView: ReplyChip { [weak self] in
                 onReply(words); self?.hideReply()
             })
@@ -909,20 +909,16 @@ final class RichTextView: NSTextView {
             let onLast = NSIntersectionRange(lastLine, layout.glyphRange(forCharacterRange: range, actualCharacterRange: nil))
             let end = layout.boundingRect(forGlyphRange: onLast, in: container).offsetBy(
                 dx: textContainerOrigin.x, dy: textContainerOrigin.y)
+            // Inside this text either way: outside it, the next row (a message's time) drew over the chip and a click
+            // never reached it (round 20). Nor on SwiftUI's page: its views don't pass a click to one added in them
+            // (round 21). With no room beside the selection's end, it sits over that line's right end.
             chip.frame.origin =
                 end.maxX + 8 + size.width <= bounds.width
                 ? NSPoint(x: end.maxX + 8, y: end.midY - size.height / 2)
-                : NSPoint(x: min(max(0, end.minX), max(0, bounds.width - size.width)), y: end.maxY + 4)
+                : NSPoint(
+                    x: max(0, bounds.width - size.width), y: min(max(0, end.midY - size.height / 2), max(0, bounds.height - size.height)))
         }
-        // On the conversation's page, not in this text: placed under the last line it lies outside this view, where the
-        // next row (a message's time) drew over it and a click on it never reached it (round 20's gallery). On the page,
-        // added last, it is over every row and takes its click.
-        if let page = enclosingScrollView?.documentView {
-            chip.frame = page.convert(chip.frame, from: self)
-            page.addSubview(chip)
-        } else {
-            addSubview(chip)
-        }
+        addSubview(chip)
         replyChip = chip
     }
 
@@ -1327,7 +1323,6 @@ private struct RichTextBox: NSViewRepresentable {
 
 /// Above a selection in a conversation: answer what's selected.
 /// The Reply chip's host, known by its class: the click watch lets a click on it through.
-private final class ReplyChipHost: NSHostingView<ReplyChip> {}
 
 private struct ReplyChip: View {
     let reply: () -> Void
