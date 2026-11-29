@@ -228,8 +228,8 @@
                     name, after - before >= least,
                     "\"\(title)\": \(before) lines under it before the click, \(after) after (\(least) more wanted)", how: "event")
             }
-            // Its Took on notices are its last turn, which never folds (ZeroCore's TimelineRow.of; round 18 had no fold to
-            // open): shown bare, a row per worker.
+            // Its Took on notices never fold, whatever comes after them (ZeroCore's TimelineRow.quiet; round 20 folded them
+            // under the workers' later reports): shown bare, a row per worker.
             await shoot(
                 "task-lead-took-on", "The lead's page, its last turn Zero's notes shown bare: Took on, a row per worker", in: "acme-web"
             ) {

@@ -103,12 +103,36 @@ private func item(_ id: String, _ kind: ConversationItem.Kind) -> ConversationIt
     #expect(rows.map(\.from) == ["zero", "w1", "zero", "w2", "zero"])
 }
 
+/// A lead's "Took on" notes never fold, whatever comes after them (round 20's gallery: the workers' "stopped" reports
+/// landed after them, and the three folded into "3 notes from Zero"): a worker taken on is a row of its own, bare.
+@Test func tookOnNotesStayBareWhateverComesAfter() {
+    let took = { (name: String, id: String) in
+        "<!-- from: zero -->\nThe user gave you a worker: \(name) (\(id)). Its reports come to you from now on."
+    }
+    let stopped = { (name: String, id: String) in "<!-- from: \(id) -->\nWorker \(name) stopped: its process ended" }
+    let items = [
+        item("u", .user(text: "Redesign the docs site.")),
+        item("a0", .agent(text: "Three workers are on it.\n\n[zero: working]", finalAnswer: true)),
+        item("t1", .user(text: took("Rewrite the navigation", "s1"))),
+        item("t2", .user(text: took("Port the code blocks", "s2"))),
+        item("t3", .user(text: took("Audit broken links", "s3"))),
+        item("r1", .user(text: stopped("Audit broken links", "s3"))),
+        item("r2", .user(text: stopped("Rewrite the navigation", "s1"))),
+        item("r3", .user(text: stopped("Port the code blocks", "s2"))),
+    ]
+    let rows = TimelineRow.of(TimelineBlock.of(items, working: false))
+    // Each Took on its own bare row, in order; the reports after them fold as before (the last stays out).
+    #expect(Array(rows.map(\.id).prefix(5)) == ["u", "a0", "t1", "t2", "t3"], "\(rows.map(\.id))")
+    let folded = rows.flatMap { row -> [String] in if case let .quiet(_, blocks, _) = row { blocks.map(\.id) } else { [] } }
+    #expect(!folded.contains { ["t1", "t2", "t3"].contains($0) }, "\(folded)")
+}
+
 /// A message zerod joined counts as the rows it shows (its parts, Zero's split into its notices): three joined fold as
 /// three updates, never shown bare as one notice; a part that is the user's answer to an ask keeps the turn out.
 @Test func aJoinedMessageCountsAsItsRows() {
-    let took = "<!-- from: zero -->\nLead (s0) gave you a worker: Port the code blocks (s2). It reports to you."
+    let took = "<!-- from: s2 -->\nWorker Port the code blocks is waiting: CI still running."
     let stopped = "<!-- from: s1 -->\nWorker Rewrite the navigation stopped: its process ended"
-    let audit = "<!-- from: zero -->\nLead (s0) gave you a worker: Audit broken links (s3). It reports to you."
+    let audit = "<!-- from: s3 -->\nWorker Audit broken links finished: 3 links fixed."
     let items = [
         item("u", .user(text: "drive it")),
         item("a0", .agent(text: "On it.\n\n[zero: working]", finalAnswer: true)),

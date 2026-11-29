@@ -199,6 +199,9 @@ public enum TimelineRow: Identifiable, Equatable, Sendable {
         // part of a joined message, not only its first.
         let rows = ConversationItem.givenRows(from: given.from, text: given.text)
         if rows.contains(where: { $0.from == "zero" && NoticeText.headline($0.text) != nil }) { return false }
+        // A worker taken on: a row of its own, bare, whatever comes after it (round 20: folded under the workers' later
+        // reports, the lead's Took on rows were gone from sight).
+        if rows.contains(where: { $0.from == "zero" && NoticeText.adopted($0.text) != nil }) { return false }
         let items = turn.dropFirst().flatMap { block -> [ConversationItem] in
             switch block {
             case let .work(_, items, _, _, live): live ? [] : items
