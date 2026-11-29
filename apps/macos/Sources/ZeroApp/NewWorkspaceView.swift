@@ -236,12 +236,24 @@ struct CheckRow: View {
 
     var body: some View {
         let top: CGFloat = first ? 6 : 0, bottom: CGFloat = last ? 6 : 0
+        // A button, not a tap: it takes keyboard focus and VoiceOver reads it.
+        Button {
+            on.toggle()
+        } label: {
+            row(top: top, bottom: bottom)
+        }
+        .buttonStyle(.plain)
+        .accessibilityValue(on ? "On" : "Off")
+        .onHover { hovered = $0 }
+    }
+
+    private func row(top: CGFloat, bottom: CGFloat) -> some View {
         HStack(spacing: 8) {
             let shown = name.replacing("\n", with: " ")
             Text(shown).font(.system(size: 13)).lineLimit(1).cutTip(shown)
             Spacer(minLength: 8)
             // Its state shown either way: without a control, a server switched off only greyed, and read as disabled.
-            // The row is the one target (its tap below): the box only shows the state.
+            // The row is the one target (the button): the box only shows the state.
             Toggle(isOn: $on) { EmptyView() }.toggleStyle(.dialogCheckbox).allowsHitTesting(false)
         }
         .padding(.horizontal, inset).frame(height: 32)
@@ -251,7 +263,5 @@ struct CheckRow: View {
                 topLeadingRadius: top, bottomLeadingRadius: bottom, bottomTrailingRadius: bottom, topTrailingRadius: top)
         )
         .contentShape(Rectangle())
-        .onTapGesture { on.toggle() }
-        .onHover { hovered = $0 }
     }
 }
