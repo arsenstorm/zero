@@ -1,0 +1,459 @@
+//! The membership log (docs/mesh.md, Membership): ops that each name the hashes of the ops they follow, each signed
+//! by the member that made it. A network starts with a genesis; a member admits a machine over a finished handshake
+//! on its key; two networks become one by a join both pairing machines sign; any member removes any member.
+//!
+//! Members are folded in two passes, the second never feeding the first:
+//! 1. When an op is added: its signer must be a member as its own ancestors have it. A removal that passes this
+//!    always takes effect, and a removed key stays removed (one key is never in a network twice).
+//! 2. When members are read: an admission or join counts only if its signer is a member through ops that count, and
+//!    the op comes before every removal of its signer. One concurrent with its signer's removal, or backdated past
+//!    it, counts for nothing, so a removed machine admits and joins no one. Members are those of the network that
+//!    holds this log's own genesis: another network's ops are bytes kept until a join that counts connects them.
+//!
+//! What it can't tell apart: with no clock, a removal backdated by a removed machine looks like one made at the same
+//! time as its own removal. Two machines removing each other at once are both removed, so a removed machine can
+//! still remove others by backdating (it can't admit, join or read anything new).
+//!
+//! Each op is signed under its network's id, a function of its parents: a genesis's own id, a join's hash for the
+//! ops after it, and one id made of several when an op follows heads of more than one (a member that hasn't seen a
+//! join yet, two joins at once). A join is signed under one id made of both sides'.
+
+use std::collections::{BTreeSet, HashMap, HashSet};
+
+use sha2::{Digest, Sha256};
+
+use super::{Context, Identity, Machine, MeshId, RECORD, admitting, sign, verify};
+use crate::noise::Handshake;
+
+pub type Hash = [u8; 32];
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Refused {
+    /// An op it follows isn't here yet: not refused for good, it can be added once they are.
+    ParentsMissing,
+    Invalid(&'static str),
+}
+
+use Refused::Invalid;
+
+pub const NOT_AN_OP: &str = "not an op";
+pub const BAD_SIGNATURE: &str = "a signature that doesn't check";
+pub const BAD_RECORD: &str = "an identity record that doesn't check";
+pub const NOT_A_MEMBER: &str = "not a member";
+pub const KEY_TWICE: &str = "a key already in the network";
+pub const ONE_NETWORK: &str = "both sides of the join are one network";
+pub const NOT_PROVED: &str = "no finished handshake proved that key";
+
+const VERSION: u8 = 1;
+const GENESIS: u8 = 0;
+const ADMIT: u8 = 1;
+const JOIN: u8 = 2;
+const REMOVE: u8 = 3;
+
+fn sha256(parts: &[&[u8]]) -> Hash {
+    parts.iter().fold(Sha256::new(), |hash, part| hash.chain_update(part)).finalize().into()
+}
+
+fn genesis_id(signing: &[u8; 32], nonce: &[u8; 32]) -> MeshId {
+    sha256(&[b"zero mesh genesis", signing, nonce])
+}
+
+fn join_id(taker: &MeshId, giver: &MeshId) -> MeshId {
+    sha256(&[b"zero mesh join", taker, giver])
+}
+
+/// An op's body as read: its fixed layout only, to find the keys that sign it. Nothing in it is acted on before its
+/// signatures check.
+enum Parsed<'a> {
+    Genesis { nonce: [u8; 32], record: &'a [u8] },
+    Admit { parents: Vec<Hash>, author: [u8; 32], record: &'a [u8] },
+    Remove { parents: Vec<Hash>, author: [u8; 32], target: [u8; 32] },
+    Join { taker_parents: Vec<Hash>, giver_parents: Vec<Hash>, taker: [u8; 32], giver: [u8; 32], handshake: Hash },
+}
+
+struct Reader<'a> {
+    bytes: &'a [u8],
+    at: usize,
+}
+
+impl<'a> Reader<'a> {
+    fn take(&mut self, count: usize) -> Result<&'a [u8], Refused> {
+        let piece = self.bytes.get(self.at..self.at + count).ok_or(Invalid(NOT_AN_OP))?;
+        self.at += count;
+        Ok(piece)
+    }
+
+    fn key(&mut self) -> Result<[u8; 32], Refused> {
+        Ok(self.take(32)?.try_into().expect("32 bytes"))
+    }
+
+    /// At least one, in ascending order with none twice: one way to write a set, so one op has one hash.
+    fn parents(&mut self) -> Result<Vec<Hash>, Refused> {
+        let count = self.take(1)?[0] as usize;
+        let parents = (0..count).map(|_| self.key()).collect::<Result<Vec<_>, _>>()?;
+        if count == 0 || parents.windows(2).any(|pair| pair[0] >= pair[1]) {
+            return Err(Invalid(NOT_AN_OP));
+        }
+        Ok(parents)
+    }
+}
+
+/// The body read, its length, and how many signatures follow it.
+fn read(bytes: &[u8]) -> Result<(Parsed<'_>, usize, usize), Refused> {
+    let mut r = Reader { bytes, at: 0 };
+    if r.take(1)?[0] != VERSION {
+        return Err(Invalid(NOT_AN_OP));
+    }
+    let (parsed, signers) = match r.take(1)?[0] {
+        GENESIS => (Parsed::Genesis { nonce: r.key()?, record: r.take(RECORD)? }, 1),
+        ADMIT => {
+            let (parents, author, record) = (r.parents()?, r.key()?, r.take(RECORD)?);
+            // The handshake's hash: the admitter's word that it proved the key, under its signature.
+            r.key()?;
+            (Parsed::Admit { parents, author, record }, 1)
+        }
+        REMOVE => (Parsed::Remove { parents: r.parents()?, author: r.key()?, target: r.key()? }, 1),
+        JOIN => {
+            let (taker_parents, giver_parents) = (r.parents()?, r.parents()?);
+            (Parsed::Join { taker_parents, giver_parents, taker: r.key()?, giver: r.key()?, handshake: r.key()? }, 2)
+        }
+        _ => return Err(Invalid(NOT_AN_OP)),
+    };
+    Ok((parsed, r.at, signers))
+}
+
+fn parents_bytes(parents: &[Hash]) -> Vec<u8> {
+    let mut parents = parents.to_vec();
+    parents.sort();
+    parents.dedup();
+    [vec![parents.len() as u8], parents.concat()].concat()
+}
+
+/// What a network's members are, as some ops have it: every identity admitted, and every key removed.
+#[derive(Clone, Default, Debug, PartialEq)]
+struct View {
+    ids: BTreeSet<Identity>,
+    removed: BTreeSet<[u8; 32]>,
+}
+
+impl View {
+    fn union(&mut self, other: &View) {
+        self.ids.extend(other.ids.iter().copied());
+        self.removed.extend(other.removed.iter().copied());
+    }
+
+    fn shares_key(&self, identity: &Identity) -> bool {
+        self.ids.iter().any(|i| i.signing == identity.signing || i.noise == identity.noise)
+    }
+
+    /// A member: the one identity with either of its keys (two admitted at once with one key are neither), not removed.
+    fn member(&self, key: &[u8; 32]) -> Option<Identity> {
+        let mut with = self.ids.iter().filter(|i| i.signing == *key);
+        let identity = *with.next()?;
+        if with.next().is_some() || self.removed.contains(key) {
+            return None;
+        }
+        (self.ids.iter().filter(|i| i.noise == identity.noise).count() == 1).then_some(identity)
+    }
+
+    fn members(&self) -> BTreeSet<Identity> {
+        self.ids.iter().filter(|i| self.member(&i.signing).is_some()).copied().collect()
+    }
+}
+
+/// One network as the second pass has it: the genesis ops it holds, and its view.
+#[derive(Clone, Debug)]
+struct Group {
+    roots: BTreeSet<Hash>,
+    view: View,
+}
+
+/// Groups that share a genesis are one network: one group.
+fn merge(groups: impl IntoIterator<Item = Group>) -> Vec<Group> {
+    let mut out: Vec<Group> = vec![];
+    for mut group in groups {
+        let (same, rest): (Vec<Group>, Vec<Group>) = out.into_iter().partition(|g| !g.roots.is_disjoint(&group.roots));
+        for g in same {
+            group.roots.extend(g.roots);
+            group.view.union(&g.view);
+        }
+        out = rest;
+        out.push(group);
+    }
+    out
+}
+
+enum Effect {
+    Genesis(Identity),
+    Admit { author: [u8; 32], identity: Identity },
+    Remove { target: [u8; 32] },
+    Join { taker: [u8; 32], giver: [u8; 32], taker_parents: Vec<Hash>, giver_parents: Vec<Hash> },
+}
+
+struct Op {
+    hash: Hash,
+    bytes: Vec<u8>,
+    effect: Effect,
+    parents: Vec<Hash>,
+    /// Every op it follows, and itself.
+    ancestors: HashSet<Hash>,
+    /// The latest genesis and join ops it follows (or is), none of them before another.
+    frontier: BTreeSet<Hash>,
+    /// A genesis's id, a join's hash: the id of the ops after it.
+    id: MeshId,
+    /// The first pass's view once it's taken.
+    view: View,
+}
+
+/// One machine's copy of the log. ponytail: every op keeps its ancestors and a view, and members() folds the whole
+/// log again: quadratic, fine for the tens of machines and hundreds of ops a user has; an index when it isn't.
+pub struct Log {
+    ops: Vec<Op>,
+    index: HashMap<Hash, usize>,
+    root: Hash,
+}
+
+impl Log {
+    /// A new network of one: its genesis op.
+    pub fn genesis(machine: &Machine) -> Vec<u8> {
+        let nonce: [u8; 32] = crate::noise::random();
+        let id = genesis_id(&machine.public().signing, &nonce);
+        let body = [&[VERSION, GENESIS][..], &nonce, &machine.identity(&id)].concat();
+        [body.clone(), sign(&machine.signing, Context::Op, &id, &body).to_vec()].concat()
+    }
+
+    /// A machine's log, from its own network's genesis: whose members it reads.
+    pub fn new(genesis: &[u8]) -> Result<Log, Refused> {
+        let mut log = Log { ops: vec![], index: HashMap::new(), root: [0; 32] };
+        log.root = log.add(genesis)?;
+        Ok(log)
+    }
+
+    fn op(&self, hash: &Hash) -> Result<&Op, Refused> {
+        self.index.get(hash).map(|at| &self.ops[*at]).ok_or(Refused::ParentsMissing)
+    }
+
+    fn view_of(&self, parents: &[Hash]) -> Result<View, Refused> {
+        let mut view = View::default();
+        for parent in parents {
+            view.union(&self.op(parent)?.view)
+        }
+        Ok(view)
+    }
+
+    fn ancestors_of(&self, parents: &[Hash]) -> Result<HashSet<Hash>, Refused> {
+        let mut ancestors = HashSet::new();
+        for parent in parents {
+            ancestors.extend(self.op(parent)?.ancestors.iter().copied())
+        }
+        Ok(ancestors)
+    }
+
+    fn frontier(&self, parents: &[Hash]) -> Result<BTreeSet<Hash>, Refused> {
+        let mut all = BTreeSet::new();
+        for parent in parents {
+            all.extend(self.op(parent)?.frontier.iter().copied())
+        }
+        let before = |d: &Hash, e: &Hash| d != e && self.ops[self.index[e]].ancestors.contains(d);
+        Ok(all.iter().filter(|d| !all.iter().any(|e| before(d, e))).copied().collect())
+    }
+
+    /// The id an op after `parents` is signed under.
+    pub fn id(&self, parents: &[Hash]) -> Result<MeshId, Refused> {
+        let mut ids: Vec<MeshId> = self.frontier(parents)?.iter().map(|d| self.ops[self.index[d]].id).collect();
+        ids.sort();
+        Ok(match ids.as_slice() {
+            [one] => *one,
+            many => sha256(&[&b"zero mesh ids"[..], &many.concat()]),
+        })
+    }
+
+    /// The latest ops of this log's own network: what a new op follows.
+    pub fn heads(&self) -> Vec<Hash> {
+        let followed: HashSet<&Hash> = self.ops.iter().flat_map(|op| &op.parents).collect();
+        let mut heads: Vec<Hash> =
+            self.ops.iter().filter(|op| !followed.contains(&op.hash) && op.ancestors.contains(&self.root)).map(|op| op.hash).collect();
+        heads.sort();
+        heads
+    }
+
+    /// Every op, as it travels, each after the ops it follows.
+    pub fn ops(&self) -> impl Iterator<Item = &[u8]> {
+        self.ops.iter().map(|op| op.bytes.as_slice())
+    }
+
+    /// An op, kept once its signatures and the first pass check. One already here is taken again as it is.
+    pub fn add(&mut self, bytes: &[u8]) -> Result<Hash, Refused> {
+        let (parsed, length, signers) = read(bytes)?;
+        let (body, signatures) = bytes.split_at(length);
+        if signatures.len() != 64 * signers {
+            return Err(Invalid(NOT_AN_OP));
+        }
+        let signature = |at: usize| -> [u8; 64] { signatures[64 * at..64 * (at + 1)].try_into().expect("64 bytes") };
+        let checks = |key: &[u8; 32], id: &MeshId, at: usize| verify(key, Context::Op, id, body, &signature(at));
+        let hash = sha256(&[body]);
+        if self.index.contains_key(&hash) {
+            return Ok(hash);
+        }
+        let (effect, parents, view, frontier, id) = match parsed {
+            Parsed::Genesis { nonce, record } => {
+                let id = genesis_id(record[1..33].try_into().expect("32 bytes"), &nonce);
+                let identity = Identity::open(&id, record).map_err(|_| Invalid(BAD_RECORD))?;
+                if !checks(&identity.signing, &id, 0) {
+                    return Err(Invalid(BAD_SIGNATURE));
+                }
+                let view = View { ids: [identity].into(), removed: BTreeSet::new() };
+                (Effect::Genesis(identity), vec![], view, BTreeSet::from([hash]), id)
+            }
+            Parsed::Admit { parents, author, record } => {
+                let (mut view, id) = (self.view_of(&parents)?, self.id(&parents)?);
+                if !checks(&author, &id, 0) {
+                    return Err(Invalid(BAD_SIGNATURE));
+                }
+                let identity = Identity::open(&id, record).map_err(|_| Invalid(BAD_RECORD))?;
+                if view.member(&author).is_none() {
+                    return Err(Invalid(NOT_A_MEMBER));
+                }
+                if view.shares_key(&identity) {
+                    return Err(Invalid(KEY_TWICE));
+                }
+                view.ids.insert(identity);
+                let frontier = self.frontier(&parents)?;
+                (Effect::Admit { author, identity }, parents, view, frontier, [0; 32])
+            }
+            Parsed::Remove { parents, author, target } => {
+                let (mut view, id) = (self.view_of(&parents)?, self.id(&parents)?);
+                if !checks(&author, &id, 0) {
+                    return Err(Invalid(BAD_SIGNATURE));
+                }
+                if view.member(&author).is_none() || view.member(&target).is_none() {
+                    return Err(Invalid(NOT_A_MEMBER));
+                }
+                view.removed.insert(target);
+                let frontier = self.frontier(&parents)?;
+                (Effect::Remove { target }, parents, view, frontier, [0; 32])
+            }
+            Parsed::Join { taker_parents, giver_parents, taker, giver, .. } => {
+                let (taking, giving) = (self.view_of(&taker_parents)?, self.view_of(&giver_parents)?);
+                let id = join_id(&self.id(&taker_parents)?, &self.id(&giver_parents)?);
+                if !checks(&taker, &id, 0) || !checks(&giver, &id, 1) {
+                    return Err(Invalid(BAD_SIGNATURE));
+                }
+                if !self.ancestors_of(&taker_parents)?.is_disjoint(&self.ancestors_of(&giver_parents)?) {
+                    return Err(Invalid(ONE_NETWORK));
+                }
+                if taking.member(&taker).is_none() || giving.member(&giver).is_none() {
+                    return Err(Invalid(NOT_A_MEMBER));
+                }
+                if taking.ids.iter().any(|i| giving.shares_key(i)) {
+                    return Err(Invalid(KEY_TWICE));
+                }
+                let mut view = taking;
+                view.union(&giving);
+                let parents: Vec<Hash> = taker_parents.iter().chain(&giver_parents).copied().collect::<BTreeSet<_>>().into_iter().collect();
+                (Effect::Join { taker, giver, taker_parents, giver_parents }, parents, view, BTreeSet::from([hash]), hash)
+            }
+        };
+        let mut ancestors = self.ancestors_of(&parents)?;
+        ancestors.insert(hash);
+        self.index.insert(hash, self.ops.len());
+        self.ops.push(Op { hash, bytes: bytes.to_vec(), effect, parents, ancestors, frontier, id, view });
+        Ok(hash)
+    }
+
+    /// The members of this log's own network: the second pass.
+    pub fn members(&self) -> BTreeSet<Identity> {
+        // Whether an op by `signer` comes before every removal of it.
+        let before_removals = |signer: &[u8; 32], op: &Hash| {
+            self.ops.iter().all(|r| !matches!(r.effect, Effect::Remove { target } if target == *signer) || r.ancestors.contains(op))
+        };
+        let mut groups: Vec<Vec<Group>> = Vec::with_capacity(self.ops.len());
+        for op in &self.ops {
+            let after = |parents: &[Hash]| merge(parents.iter().flat_map(|p| groups[self.index[p]].iter().cloned()));
+            let mut next = after(&op.parents);
+            match &op.effect {
+                Effect::Genesis(identity) => {
+                    next.push(Group { roots: [op.hash].into(), view: View { ids: [*identity].into(), removed: BTreeSet::new() } })
+                }
+                Effect::Admit { author, identity } => {
+                    if before_removals(author, &op.hash) {
+                        next.iter_mut().filter(|g| g.view.member(author).is_some()).for_each(|g| {
+                            g.view.ids.insert(*identity);
+                        })
+                    }
+                }
+                Effect::Remove { target } => next.iter_mut().for_each(|g| {
+                    g.view.removed.insert(*target);
+                }),
+                Effect::Join { taker, giver, taker_parents, giver_parents } => {
+                    if before_removals(taker, &op.hash) && before_removals(giver, &op.hash) {
+                        let taking: Vec<Group> = after(taker_parents).into_iter().filter(|g| g.view.member(taker).is_some()).collect();
+                        let giving: Vec<Group> = after(giver_parents).into_iter().filter(|g| g.view.member(giver).is_some()).collect();
+                        if !taking.is_empty() && !giving.is_empty() {
+                            // One group holding both sides' genesis ops: merged in, the two networks are one.
+                            let mut joined = Group { roots: BTreeSet::new(), view: View::default() };
+                            for g in taking.into_iter().chain(giving) {
+                                joined.roots.extend(g.roots);
+                                joined.view.union(&g.view);
+                            }
+                            next = merge(next.into_iter().chain([joined]));
+                        }
+                    }
+                }
+            }
+            groups.push(next);
+        }
+        let all = merge(groups.into_iter().flatten());
+        all.into_iter().find(|g| g.roots.contains(&self.root)).map(|g| g.view.members()).unwrap_or_default()
+    }
+
+    /// An admission of `record` by `me`, over the finished handshake that proved its key.
+    pub fn admit(&self, me: &Machine, parents: &[Hash], record: &[u8], handshake: &Handshake) -> Result<Vec<u8>, Refused> {
+        let id = self.id(parents)?;
+        let (_, shaken) = admitting(&id, record, handshake).map_err(|_| Invalid(NOT_PROVED))?;
+        let body = [&[VERSION, ADMIT][..], &parents_bytes(parents), &me.public().signing, record, &shaken].concat();
+        Ok([body.clone(), sign(&me.signing, Context::Op, &id, &body).to_vec()].concat())
+    }
+
+    pub fn remove(&self, me: &Machine, parents: &[Hash], target: &[u8; 32]) -> Result<Vec<u8>, Refused> {
+        let id = self.id(parents)?;
+        let body = [&[VERSION, REMOVE][..], &parents_bytes(parents), &me.public().signing, target].concat();
+        Ok([body.clone(), sign(&me.signing, Context::Op, &id, &body).to_vec()].concat())
+    }
+
+    /// What both pairing machines sign to join their networks: the taker's (the machine that took the code) heads,
+    /// the giver's, their signing keys, and their handshake's hash. Made the same on both sides.
+    pub fn join_body(taker_parents: &[Hash], giver_parents: &[Hash], taker: &[u8; 32], giver: &[u8; 32], handshake: &Handshake) -> Vec<u8> {
+        let (taking, giving) = (parents_bytes(taker_parents), parents_bytes(giver_parents));
+        [&[VERSION, JOIN][..], &taking, &giving, taker, giver, &handshake.hash()].concat()
+    }
+
+    /// `me`'s signature on a join, once this log holds both networks: only over the finished handshake named in it,
+    /// whose remote key is the other signer's X25519 key in the other network.
+    pub fn sign_join(&self, me: &Machine, body: &[u8], handshake: &Handshake) -> Result<[u8; 64], Refused> {
+        let (Parsed::Join { taker_parents, giver_parents, taker, giver, handshake: named }, length, _) = read(body)? else {
+            return Err(Invalid(NOT_AN_OP));
+        };
+        if length != body.len() || !handshake.done() || named != handshake.hash() {
+            return Err(Invalid(NOT_PROVED));
+        }
+        let mine = me.public().signing;
+        let (other, side) = if mine == taker {
+            (giver, &giver_parents)
+        } else if mine == giver {
+            (taker, &taker_parents)
+        } else {
+            return Err(Invalid(NOT_A_MEMBER));
+        };
+        let other = self.view_of(side)?.member(&other).ok_or(Invalid(NOT_A_MEMBER))?;
+        if handshake.remote() != Some(other.noise) {
+            return Err(Invalid(NOT_PROVED));
+        }
+        let id = join_id(&self.id(&taker_parents)?, &self.id(&giver_parents)?);
+        Ok(sign(&me.signing, Context::Op, &id, body))
+    }
+
+    pub fn join(body: &[u8], taker: &[u8; 64], giver: &[u8; 64]) -> Vec<u8> {
+        [body, taker, giver].concat()
+    }
+}

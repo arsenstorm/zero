@@ -1,0 +1,329 @@
+//! The membership log (mesh/log.rs): who is a member, the same on every machine, whatever order ops arrive in. Each
+//! refusal is one change to an op that is otherwise taken, and what it's refused for.
+
+use std::collections::BTreeSet;
+
+use zerod::mesh::log::{BAD_SIGNATURE, Hash, KEY_TWICE, Log, NOT_A_MEMBER, NOT_AN_OP, NOT_PROVED, Refused};
+use zerod::mesh::{Context, Machine, sign};
+use zerod::noise::Handshake;
+
+/// A finished Noise XX handshake: the initiator's side and the responder's.
+fn shake(initiator: &Machine, responder: &Machine) -> (Handshake, Handshake) {
+    let (mut i, mut r) = (Handshake::new(true, initiator.noise.clone()), Handshake::new(false, responder.noise.clone()));
+    r.read(&i.write(&[]).unwrap()).unwrap();
+    i.read(&r.write(&[]).unwrap()).unwrap();
+    r.read(&i.write(&[]).unwrap()).unwrap();
+    (i, r)
+}
+
+/// `joining` admitted by `by` after `parents`, its record signed under their id, over their handshake.
+fn admission(log: &Log, by: &Machine, parents: &[Hash], joining: &Machine) -> Vec<u8> {
+    let record = joining.identity(&log.id(parents).unwrap());
+    let (_, admitter) = shake(joining, by);
+    log.admit(by, parents, &record, &admitter).unwrap()
+}
+
+fn admit(log: &mut Log, by: &Machine, joining: &Machine) -> Vec<u8> {
+    let op = admission(log, by, &log.heads(), joining);
+    log.add(&op).unwrap();
+    op
+}
+
+/// A network: the first machine's genesis, the rest admitted by it.
+fn network(machines: &[&Machine]) -> Log {
+    let mut log = Log::new(&Log::genesis(machines[0])).unwrap();
+    for machine in &machines[1..] {
+        admit(&mut log, machines[0], machine);
+    }
+    log
+}
+
+fn sync(to: &mut Log, from: &Log) {
+    for op in from.ops() {
+        to.add(op).unwrap();
+    }
+}
+
+fn copy(log: &Log) -> Log {
+    let mut ops = log.ops();
+    let mut copy = Log::new(ops.next().unwrap()).unwrap();
+    for op in ops {
+        copy.add(op).unwrap();
+    }
+    copy
+}
+
+fn keys(log: &Log) -> BTreeSet<[u8; 32]> {
+    log.members().iter().map(|m| m.signing).collect()
+}
+
+fn of(machines: &[&Machine]) -> BTreeSet<[u8; 32]> {
+    machines.iter().map(|m| m.public().signing).collect()
+}
+
+fn orders(count: usize) -> Vec<Vec<usize>> {
+    if count == 0 {
+        return vec![vec![]];
+    }
+    orders(count - 1).into_iter().flat_map(|order| (0..count).map(move |at| [&order[..at], &[count - 1], &order[at..]].concat())).collect()
+}
+
+/// `ops` added to a copy of `base` in every order, each one retried until its parents are in: the members each time.
+fn members_in_every_order(base: &Log, ops: &[Vec<u8>]) -> BTreeSet<BTreeSet<[u8; 32]>> {
+    orders(ops.len())
+        .into_iter()
+        .map(|order| {
+            let mut log = copy(base);
+            let mut waiting: Vec<&Vec<u8>> = order.iter().map(|at| &ops[*at]).collect();
+            while !waiting.is_empty() {
+                let before = waiting.len();
+                waiting.retain(|op| log.add(op) == Err(Refused::ParentsMissing));
+                assert!(waiting.len() < before, "an op whose parents never arrive");
+            }
+            keys(&log)
+        })
+        .collect()
+}
+
+#[test]
+fn b_takes_c_on_as_admission_without_pairing_with_c() {
+    let (a, b, c) = (Machine::random(), Machine::random(), Machine::random());
+    let mut at_a = network(&[&a, &b]);
+    let mut at_b = copy(&at_a);
+    admit(&mut at_a, &a, &c);
+    sync(&mut at_b, &at_a);
+    assert_eq!(keys(&at_b), of(&[&a, &b, &c]));
+}
+
+#[test]
+fn b_refuses_c_without_that_admission() {
+    let (a, b, c, stranger) = (Machine::random(), Machine::random(), Machine::random(), Machine::random());
+    let mut log = network(&[&a, &b]);
+    assert!(!keys(&log).contains(&c.public().signing));
+    // Admitted by a machine that isn't a member: refused, though its handshake with C is real.
+    let op = admission(&log, &stranger, &log.heads(), &c);
+    assert_eq!(log.add(&op), Err(Refused::Invalid(NOT_A_MEMBER)));
+    assert_eq!(keys(&log), of(&[&a, &b]));
+}
+
+#[test]
+fn an_admission_needs_a_finished_handshake_on_the_records_key() {
+    let (a, c, other) = (Machine::random(), Machine::random(), Machine::random());
+    let log = network(&[&a]);
+    let record = c.identity(&log.id(&log.heads()).unwrap());
+    let (_, with_other) = shake(&other, &a);
+    assert_eq!(log.admit(&a, &log.heads(), &record, &with_other), Err(Refused::Invalid(NOT_PROVED)));
+}
+
+/// Two networks of two, joined by a1 taking b1's code: each side's machines sign nothing but their own network's.
+fn two_networks() -> ([Machine; 4], Log, Log, Vec<u8>, Vec<u8>) {
+    let machines = [Machine::random(), Machine::random(), Machine::random(), Machine::random()];
+    let [a1, a2, b1, b2] = &machines;
+    let (mut at_a1, mut at_b1) = (network(&[a1, a2]), network(&[b1, b2]));
+    let (taker, giver) = shake(a1, b1);
+    let (a_heads, b_heads) = (at_a1.heads(), at_b1.heads());
+    let (a_ops, b_ops) = (copy(&at_a1), copy(&at_b1));
+    sync(&mut at_a1, &b_ops);
+    sync(&mut at_b1, &a_ops);
+    let body = Log::join_body(&a_heads, &b_heads, &a1.public().signing, &b1.public().signing, &taker);
+    let join = Log::join(&body, &at_a1.sign_join(a1, &body, &taker).unwrap(), &at_b1.sign_join(b1, &body, &giver).unwrap());
+    (machines, at_a1, at_b1, body, join)
+}
+
+#[test]
+fn after_two_networks_join_every_machine_of_each_takes_every_machine_of_the_other() {
+    let ([a1, a2, b1, b2], mut at_a1, mut at_b1, _, join) = two_networks();
+    at_a1.add(&join).unwrap();
+    at_b1.add(&join).unwrap();
+    for log in [&at_a1, &at_b1] {
+        assert_eq!(keys(log), of(&[&a1, &a2, &b1, &b2]));
+    }
+    // A member of either admits, and the other network takes it.
+    let c = Machine::random();
+    let op = admit(&mut at_b1, &b2, &c);
+    at_a1.add(&op).unwrap();
+    assert_eq!(keys(&at_a1), of(&[&a1, &a2, &b1, &b2, &c]));
+}
+
+#[test]
+fn a_join_signed_by_one_side_only_fails() {
+    let (_, mut at_a1, _, body, join) = two_networks();
+    let taker: [u8; 64] = join[body.len()..body.len() + 64].try_into().unwrap();
+    assert_eq!(at_a1.add(&Log::join(&body, &taker, &taker)), Err(Refused::Invalid(BAD_SIGNATURE)));
+    assert_eq!(at_a1.add(&[&body[..], &taker].concat()), Err(Refused::Invalid(NOT_AN_OP)));
+}
+
+#[test]
+fn a_join_signed_under_one_sides_id_fails() {
+    let ([a1, _, b1, _], mut at_a1, _, body, join) = two_networks();
+    let a_heads = at_a1.heads();
+    let one_side = at_a1.id(&a_heads).unwrap();
+    let forged = Log::join(&body, &sign(&a1.signing, Context::Op, &one_side, &body), &sign(&b1.signing, Context::Op, &one_side, &body));
+    assert_eq!(at_a1.add(&forged), Err(Refused::Invalid(BAD_SIGNATURE)));
+    assert!(at_a1.add(&join).is_ok());
+}
+
+#[test]
+fn a_join_is_signed_only_over_a_handshake_with_the_other_signer() {
+    let ([a1, _, b1, _], at_a1, _, body, _) = two_networks();
+    let (with_stranger, _) = shake(&a1, &Machine::random());
+    assert_eq!(at_a1.sign_join(&a1, &body, &with_stranger), Err(Refused::Invalid(NOT_PROVED)));
+    // The right handshake, but not finished.
+    let mut unfinished = Handshake::new(true, a1.noise.clone());
+    let mut other = Handshake::new(false, b1.noise.clone());
+    other.read(&unfinished.write(&[]).unwrap()).unwrap();
+    unfinished.read(&other.write(&[]).unwrap()).unwrap();
+    assert_eq!(at_a1.sign_join(&a1, &body, &unfinished), Err(Refused::Invalid(NOT_PROVED)));
+}
+
+#[test]
+fn a_removed_machines_later_op_fails() {
+    let (a, b, c, d) = (Machine::random(), Machine::random(), Machine::random(), Machine::random());
+    let mut log = network(&[&a, &b, &c]);
+    let removal = log.remove(&a, &log.heads(), &b.public().signing).unwrap();
+    log.add(&removal).unwrap();
+    assert_eq!(keys(&log), of(&[&a, &c]));
+    let after = log.heads();
+    assert_eq!(log.add(&admission(&log, &b, &after, &d)), Err(Refused::Invalid(NOT_A_MEMBER)));
+    assert_eq!(log.add(&log.remove(&b, &after, &c.public().signing).unwrap()), Err(Refused::Invalid(NOT_A_MEMBER)));
+}
+
+#[test]
+fn a_removed_machines_backdated_admission_counts_for_nothing_in_any_order() {
+    let (a, b, c, d) = (Machine::random(), Machine::random(), Machine::random(), Machine::random());
+    let base = network(&[&a, &b, &c]);
+    let before = base.heads();
+    let removal = base.remove(&a, &before, &b.public().signing).unwrap();
+    // Made after its removal, naming the ops before it: it looks concurrent, and counts for nothing.
+    let backdated = admission(&base, &b, &before, &d);
+    assert_eq!(members_in_every_order(&base, &[removal, backdated]), [of(&[&a, &c])].into());
+}
+
+#[test]
+fn a_removed_machines_replayed_op_changes_nothing() {
+    let (a, b, c) = (Machine::random(), Machine::random(), Machine::random());
+    let mut log = network(&[&a, &b]);
+    let admitted_c = admit(&mut log, &b, &c);
+    log.add(&log.remove(&a, &log.heads(), &b.public().signing).unwrap()).unwrap();
+    let count = log.ops().count();
+    assert!(log.add(&admitted_c).is_ok());
+    assert_eq!(log.ops().count(), count);
+    assert_eq!(keys(&log), of(&[&a, &c]));
+    // Nor is the removed machine admitted again: its key stays removed.
+    let readmission = admission(&log, &a, &log.heads(), &b);
+    assert_eq!(log.add(&readmission), Err(Refused::Invalid(KEY_TWICE)));
+}
+
+#[test]
+fn two_machines_removing_each_other_at_once_are_both_removed_in_any_order() {
+    let (a, b, c) = (Machine::random(), Machine::random(), Machine::random());
+    let base = network(&[&a, &b, &c]);
+    let heads = base.heads();
+    let a_removes_b = base.remove(&a, &heads, &b.public().signing).unwrap();
+    let b_removes_a = base.remove(&b, &heads, &a.public().signing).unwrap();
+    assert_eq!(members_in_every_order(&base, &[a_removes_b, b_removes_a]), [of(&[&c])].into());
+}
+
+#[test]
+fn a_removal_and_the_removed_machines_concurrent_admission_resolve_the_same_in_any_order() {
+    let (a, b, c, d, e) = (Machine::random(), Machine::random(), Machine::random(), Machine::random(), Machine::random());
+    let base = network(&[&a, &b, &c]);
+    let heads = base.heads();
+    let removal = base.remove(&a, &heads, &b.public().signing).unwrap();
+    let by_b = admission(&base, &b, &heads, &d);
+    // A member's own admission at the same time counts.
+    let by_c = admission(&base, &c, &heads, &e);
+    assert_eq!(members_in_every_order(&base, &[removal, by_b, by_c]), [of(&[&a, &c, &e])].into());
+}
+
+/// The trade-off the module names: with no clock, a removed machine's backdated removal is one made at the same time
+/// as its own, and it takes effect.
+#[test]
+fn a_removed_machines_backdated_removal_still_removes() {
+    let (a, b, c) = (Machine::random(), Machine::random(), Machine::random());
+    let base = network(&[&a, &b, &c]);
+    let before = base.heads();
+    let removal = base.remove(&a, &before, &b.public().signing).unwrap();
+    let backdated = base.remove(&b, &before, &c.public().signing).unwrap();
+    assert_eq!(members_in_every_order(&base, &[removal, backdated]), [of(&[&a])].into());
+}
+
+#[test]
+fn a_removed_machines_backdated_join_with_its_own_network_brings_in_no_one() {
+    let (a, b, c, x1, x2) = (Machine::random(), Machine::random(), Machine::random(), Machine::random(), Machine::random());
+    let base = network(&[&a, &b, &c]);
+    let before = base.heads();
+    let removal = base.remove(&a, &before, &b.public().signing).unwrap();
+    // b, removed, joins its old view of the network with one it controls.
+    let (mut at_b, at_x) = (copy(&base), network(&[&x1, &x2]));
+    sync(&mut at_b, &at_x);
+    let (taker, giver) = shake(&b, &x1);
+    let body = Log::join_body(&before, &at_x.heads(), &b.public().signing, &x1.public().signing, &taker);
+    let mut at_x1 = copy(&at_x);
+    sync(&mut at_x1, &base);
+    let join = Log::join(&body, &at_b.sign_join(&b, &body, &taker).unwrap(), &at_x1.sign_join(&x1, &body, &giver).unwrap());
+    let ops: Vec<Vec<u8>> = at_x.ops().map(<[u8]>::to_vec).chain([removal, join]).collect();
+    assert_eq!(members_in_every_order(&base, &ops), [of(&[&a, &c])].into());
+}
+
+#[test]
+fn one_key_twice_is_refused() {
+    let (a, b) = (Machine::random(), Machine::random());
+    let mut log = network(&[&a, &b]);
+    // B's X25519 key with a new signing key, and B's signing key with a new X25519 key: each proved by a handshake.
+    let same_noise = Machine { signing: Machine::random().signing, noise: b.noise.clone() };
+    let same_signing = Machine { signing: b.signing.clone(), noise: Machine::random().noise };
+    for twin in [&same_noise, &same_signing] {
+        let op = admission(&log, &a, &log.heads(), twin);
+        assert_eq!(log.add(&op), Err(Refused::Invalid(KEY_TWICE)));
+    }
+    // A network that holds B's signing key too can't join this one.
+    let twin = Machine { signing: b.signing.clone(), noise: Machine::random().noise };
+    let mut theirs = network(&[&twin]);
+    let (taker, giver) = shake(&a, &twin);
+    let body = Log::join_body(&log.heads(), &theirs.heads(), &a.public().signing, &twin.public().signing, &taker);
+    let (ours_copy, theirs_copy) = (copy(&log), copy(&theirs));
+    sync(&mut log, &theirs_copy);
+    sync(&mut theirs, &ours_copy);
+    let join = Log::join(&body, &log.sign_join(&a, &body, &taker).unwrap(), &theirs.sign_join(&twin, &body, &giver).unwrap());
+    assert_eq!(log.add(&join), Err(Refused::Invalid(KEY_TWICE)));
+}
+
+#[test]
+fn a_tampered_op_fails() {
+    let (a, b) = (Machine::random(), Machine::random());
+    let base = network(&[&a]);
+    let op = admission(&base, &a, &base.heads(), &b);
+    for at in 0..op.len() {
+        let (mut log, mut bad) = (copy(&base), op.clone());
+        bad[at] ^= 1;
+        assert!(log.add(&bad).is_err(), "byte {at} changed and it was taken");
+        assert_eq!(keys(&log), of(&[&a]));
+    }
+    let mut bad = op.clone();
+    *bad.last_mut().unwrap() ^= 1;
+    assert_eq!(copy(&base).add(&bad), Err(Refused::Invalid(BAD_SIGNATURE)));
+}
+
+#[test]
+fn an_op_from_an_unrelated_network_fails() {
+    let (a, x1, x2) = (Machine::random(), Machine::random(), Machine::random());
+    let (mut log, x) = (network(&[&a]), network(&[&x1, &x2]));
+    let x_ops: Vec<&[u8]> = x.ops().collect();
+    assert_eq!(log.add(x_ops[1]), Err(Refused::ParentsMissing));
+    // Its genesis is kept as bytes, and changes nothing until a join.
+    assert!(log.add(x_ops[0]).is_ok());
+    assert!(log.add(x_ops[1]).is_ok());
+    assert_eq!(keys(&log), of(&[&a]));
+    assert_eq!(log.heads().len(), 1);
+}
+
+#[test]
+fn a_duplicate_is_taken_as_it_is() {
+    let (a, b) = (Machine::random(), Machine::random());
+    let mut log = network(&[&a]);
+    let op = admit(&mut log, &a, &b);
+    let count = log.ops().count();
+    assert_eq!(log.add(&op), log.add(&op));
+    assert_eq!(log.ops().count(), count);
+}
