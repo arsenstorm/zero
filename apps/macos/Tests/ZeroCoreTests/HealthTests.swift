@@ -98,6 +98,20 @@ final class HealthTests: XCTestCase {
         XCTAssertEqual(judge(selfCheck(), hang: hang, seen: Date(timeIntervalSince1970: 400))[.app]?.state, .ok)
     }
 
+    /// Its time as Devices' "Paired 13:42" has it (`When.stamp`): the time alone today, the date before it otherwise.
+    func testAFrozenWindowSaysWhenAsEverywhere() {
+        let at = Calendar.current.startOfDay(for: Date(timeIntervalSince1970: 1_800_000_000)).addingTimeInterval(13 * 3600)
+        let hang = AppHang(at: at, seconds: 7)
+        let today = at.addingTimeInterval(600)
+        XCTAssertEqual(
+            judge(selfCheck(), hang: hang, now: today)[.app]?.detail,
+            "Stopped responding for 7 s at \(When.stamp(at, now: today))")
+        let later = at.addingTimeInterval(2 * 24 * 3600)
+        XCTAssertEqual(
+            judge(selfCheck(), hang: hang, now: later)[.app]?.detail,
+            "Stopped responding for 7 s on \(When.stamp(at, now: later))")
+    }
+
     func testPastEventsOlderThanADayAreInformation() {
         let day: Double = 24 * 3600
         let report = CrashReport(url: URL(fileURLWithPath: "/r/Zero-2026-11-11-100000.ips"), date: Date(timeIntervalSince1970: 300))

@@ -50,7 +50,7 @@ cat > "$DEV/home/.claude.json" <<'JSON'
 JSON
 
 start=$(date +%s)
-E2E_BUILT=1 E2E_WAIT=1500 E2E_OUT="$OUT" E2E_ARGS=--gallery "$S/e2e.sh" >/dev/null
+E2E_BUILT=1 E2E_WAIT=2400 E2E_OUT="$OUT" E2E_ARGS=--gallery "$S/e2e.sh" >/dev/null
 ok=$?
 restore
 trap - EXIT INT TERM

@@ -365,10 +365,10 @@ struct SettingsResults: View {
                 VStack(alignment: .leading, spacing: 0) {
                     PageTitle(text: "Search").padding(.bottom, 24)
                     if results.isEmpty {
-                        Text("No settings match “\(query.trimmingCharacters(in: .whitespaces))”.")
-                            .font(.system(size: 13)).foregroundStyle(.secondary)
-                            // One line, cut in the middle: a long query keeps its start and its closing quote.
-                            .lineLimit(1).truncationMode(.middle).frame(height: 26)
+                        let none = "No settings match “\(query.trimmingCharacters(in: .whitespaces))”."
+                        // One line, cut in the middle: a long query keeps its start and its closing quote.
+                        Text(none).lineLimit(1).truncationMode(.middle).cutTip(none)
+                            .font(.system(size: 13)).foregroundStyle(.secondary).frame(height: 26)
                     } else {
                         Sections {
                             ForEach(Array(results.enumerated()), id: \.element.page) { index, found in

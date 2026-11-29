@@ -119,8 +119,10 @@ public enum Health {
             checks.append(check(.crashes, .ok, "None since you last looked"))
         }
         if let hang, hang.at > seen {
-            let when = hang.at.formatted(date: .abbreviated, time: .shortened)
-            checks.append(check(.app, past(hang.at), "Stopped responding for \(Int(hang.seconds)) s on \(when)", .dismiss))
+            // One way to say when, as Devices does: the time alone today, its date before it otherwise.
+            let on = Calendar.current.isDate(hang.at, inSameDayAs: now) ? "at" : "on"
+            let when = When.stamp(hang.at, now: now)
+            checks.append(check(.app, past(hang.at), "Stopped responding for \(Int(hang.seconds)) s \(on) \(when)", .dismiss))
         } else {
             checks.append(check(.app, .ok, "Responsive"))
         }
@@ -197,6 +199,12 @@ public enum Health {
         }.value
         checks = Health.judge(
             zerod, cliAnswers: cli, app: Bundle.main.bundlePath, appZerod: ZerodLink.executable, reports: reports, hang: hang, seen: seen)
+        // ponytail: dev-only trace in ~/.zero-dev/zero.log, so the gallery can show what lit the gear's dot; take it
+        // out once the dot's cause is known.
+        if DevBuild.on {
+            let states = checks.map { "\($0.id.rawValue)=\($0.state) \"\($0.detail)\"" }.joined(separator: "; ")
+            Log.write("health: dot \(trouble ? "on" : "off"); \(states)")
+        }
     }
 
     /// Reports and hangs so far looked at: no longer trouble.

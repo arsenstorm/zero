@@ -898,8 +898,8 @@ private struct PairDevice: View {
             }
             // The same code as a link, for a device that pastes it rather than scanning (a Mac, a simulator).
             HStack(spacing: 6) {
-                Text(phones.invite?.link ?? " ").font(.system(size: 11.5, design: .monospaced)).foregroundStyle(.secondary)
-                    .lineLimit(1).truncationMode(.middle).textSelection(.enabled)
+                Text(phones.invite?.link ?? " ").lineLimit(1).truncationMode(.middle).cutTip(phones.invite?.link ?? " ")
+                    .font(.system(size: 11.5, design: .monospaced)).foregroundStyle(.secondary).textSelection(.enabled)
                 Spacer(minLength: 0)
                 GhostButton(title: "Copy", icon: "copy") {
                     guard let link = phones.invite?.link else { return }

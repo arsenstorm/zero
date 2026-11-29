@@ -186,10 +186,12 @@ private struct EarlierDetail: View {
         case .running where ask.kind == .run:
             StatePill(text: "Running", color: Theme.quiet)
         case .answered where ask.kind == .run && ask.lost:
-            // The card's line under its pill, as the card has it under the output.
-            VStack(alignment: .leading, spacing: 6) {
+            // Beside its pill, as a failed run's "Exited 1" is: one place for a run's line in this list.
+            HStack(spacing: 8) {
                 StatePill(text: "Lost", color: Theme.trouble)
-                Text(CardView.lostLine).font(.system(size: 12)).foregroundStyle(Theme.trouble.text)
+                // One line, its tail cut: the row keeps its height in a narrow panel.
+                Text(CardView.lostLine).lineLimit(1).truncationMode(.tail).cutTip(CardView.lostLine)
+                    .font(.system(size: 12)).foregroundStyle(Theme.trouble.text)
             }
         case .answered where ask.kind == .run:
             HStack(spacing: 8) {

@@ -205,6 +205,29 @@ private struct LaterDetail: View {
     private static let fewLinks = 3
 
     var body: some View {
+        Group {
+            // Outside the scroll view, so it sits in the pane's centre, as "No such scratchpad" and "No such loop" do.
+            if missing && item == nil {
+                EmptyState(title: "No such note").frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                page
+            }
+        }
+        .task(id: version) { await load() }
+        .zeroDialog(isPresented: $deleting) {
+            DeleteNoteSheet {
+                Task {
+                    await workspace.deleteLater(id); navigation.place = .later
+                }
+            }
+        }
+        // Changed elsewhere (an agent editing it): read again, at the latest version.
+        .onChange(of: workspace.later.first { $0.id == id }?.updated) {
+            version = nil; Task { await load() }
+        }
+    }
+
+    private var page: some View {
         ScrollView {
             if let item {
                 VStack(alignment: .leading, spacing: 18) {
@@ -281,24 +304,10 @@ private struct LaterDetail: View {
                 }
                 .padding(.vertical, PageTitle.top)
                 .centredColumn(760)
-            } else if missing {
-                EmptyState(title: "No such note").frame(maxWidth: .infinity).padding(.top, 40)
             }
         }
         .thinScrollbar(remember: "later." + id)
         .scrollIndicators(.never)
-        .task(id: version) { await load() }
-        .zeroDialog(isPresented: $deleting) {
-            DeleteNoteSheet {
-                Task {
-                    await workspace.deleteLater(id); navigation.place = .later
-                }
-            }
-        }
-        // Changed elsewhere (an agent editing it): read again, at the latest version.
-        .onChange(of: workspace.later.first { $0.id == id }?.updated) {
-            version = nil; Task { await load() }
-        }
     }
 
     private func load() async {
@@ -411,7 +420,7 @@ private struct LaterDetail: View {
 }
 
 /// Writing one yourself: the note, and anything behind it. Open until zerod has it: a refused save (or zerod
-/// restarting) keeps what was typed, with why under the note.
+/// restarting) keeps what was typed, with why beside the buttons.
 private struct LaterWriter: View {
     /// Why it wasn't saved, or nil once it is.
     let save: @MainActor (String, String) async -> String?
@@ -426,9 +435,6 @@ private struct LaterWriter: View {
             DialogTitle(text: "New note")
             PromptField(prompt: "What's to be done, in a sentence", text: $note, dialog: true, axis: .vertical).lineLimit(1...3)
                 .firstField()
-            // Its room kept when empty, so the dialog never grows when a save is refused.
-            Text(refused ?? " ").font(.system(size: 12)).foregroundStyle(Theme.errorText).lineLimit(1).truncationMode(.tail)
-                .frame(height: 16).padding(.top, -8)
             // The pads' editor in a box: a fixed height, so the dialog doesn't grow as it's typed in.
             PadDocument(
                 text: $artifact, scrollToLine: .constant(nil), sectionLink: { _ in nil }, padLink: ("", ""), memory: "later.writer",
@@ -436,8 +442,12 @@ private struct LaterWriter: View {
             )
             .frame(height: 180)
             .background(Theme.row, in: RoundedRectangle(cornerRadius: 8))
-            HStack {
-                Spacer()
+            // Why a save was refused, at the row's left end on the buttons' baseline: it adds no height and moves no
+            // field. The whole save failed, so it stands beside Save.
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(refused ?? "").lineLimit(1).truncationMode(.tail).cutTip(refused ?? "")
+                    .font(.system(size: 12)).foregroundStyle(Theme.errorText)
+                Spacer(minLength: 12)
                 DialogButton(title: "Cancel") { dismiss() }
                 DialogButton(
                     title: "Save", kind: .primary, enabled: !saving && !note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty

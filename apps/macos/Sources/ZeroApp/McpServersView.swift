@@ -88,8 +88,8 @@ struct McpServersPage: View {
         let unsigned = entries.first { $0.needsSignIn }
         return HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(server.name).font(.system(size: 13, weight: .medium)).lineLimit(1)
-                Text(scope).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail)
+                Text(server.name).lineLimit(1).cutTip(server.name).font(.system(size: 13, weight: .medium))
+                Text(scope).lineLimit(1).truncationMode(.tail).cutTip(scope).font(.system(size: 12)).foregroundStyle(.secondary)
             }
             .tip(server.detail)
             Spacer(minLength: 8)
@@ -127,11 +127,10 @@ struct McpServersPage: View {
     private func row(_ server: ZerodLink.McpServer, in workspace: Workspace) -> some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(server.name).font(.system(size: 13, weight: .medium)).lineLimit(1)
-                Text(server.url ?? ([server.command ?? ""] + server.args).joined(separator: " ")).font(
-                    .system(size: 12, design: .monospaced)
-                )
-                .foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                Text(server.name).lineLimit(1).cutTip(server.name).font(.system(size: 13, weight: .medium))
+                let invoked = server.url ?? ([server.command ?? ""] + server.args).joined(separator: " ")
+                Text(invoked).lineLimit(1).truncationMode(.middle).cutTip(invoked)
+                    .font(.system(size: 12, design: .monospaced)).foregroundStyle(.secondary)
             }
             Spacer(minLength: 8)
             // Where it applies, only when it's limited (every workspace is the default): the one it's in, or how many,
@@ -244,7 +243,7 @@ private struct McpServerForm: View {
             HStack {
                 // Delete asks first, in the buttons' own row: the same height, so nothing moves.
                 if deleting {
-                    Text("Delete \(server.name)?").font(.system(size: 13, weight: .medium)).lineLimit(1)
+                    Text("Delete \(server.name)?").lineLimit(1).cutTip("Delete \(server.name)?").font(.system(size: 13, weight: .medium))
                     Spacer()
                     DialogButton(title: "Cancel") { deleting = false }
                     DialogButton(title: "Delete", kind: .destructive) {

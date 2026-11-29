@@ -698,7 +698,7 @@ struct SettingRow<Control: View>: View {
                 picture.resizable().aspectRatio(contentMode: .fit).frame(width: 20, height: 20).clipShape(RoundedRectangle(cornerRadius: 5))
             }
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.system(size: 13, weight: .medium)).lineLimit(1)
+                Text(title).lineLimit(1).cutTip(title).font(.system(size: 13, weight: .medium))
                 // A title that says it all has no detail ("Archive done tasks").
                 if !detail.isEmpty {
                     Text(detail).font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
@@ -1113,7 +1113,8 @@ private struct InboxPage: View {
         let found = workspace?.workspaces.first { $0.id == id }
         return HStack(spacing: 6) {
             if let found { BarMark(workspace: found, active: false) }
-            Text(found?.name ?? "Zero").font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary).lineLimit(1)
+            Text(found?.name ?? "Zero").lineLimit(1).cutTip(found?.name ?? "Zero").font(.system(size: 12, weight: .medium))
+                .foregroundStyle(.secondary)
             Spacer(minLength: 0)
         }
         .padding(.leading, 18).frame(height: 28, alignment: .bottom).padding(.bottom, 4)
@@ -1172,7 +1173,7 @@ private struct BarAgentRow: View {
         HStack(spacing: 10) {
             HStack(spacing: 6) {
                 // The name gives way first: a long one truncates before the pin.
-                Text(name).font(.system(size: 13, weight: .medium)).lineLimit(1).truncationMode(.tail)
+                Text(name).lineLimit(1).truncationMode(.tail).cutTip(name).font(.system(size: 13, weight: .medium))
                 if pinned {
                     NucleoIcon("pin-tack", size: 12).foregroundStyle(.secondary).accessibilityLabel("Pinned").layoutPriority(1)
                 }
@@ -1828,7 +1829,7 @@ private struct BlockedSiteRow: View {
     @State private var removing = false
     var body: some View {
         HStack {
-            Text(site).font(.system(size: 13, weight: .medium)).lineLimit(1).truncationMode(.middle)
+            Text(site).lineLimit(1).truncationMode(.middle).cutTip(site).font(.system(size: 13, weight: .medium))
             Spacer()
             if removing {
                 RowConfirm(action: "Remove", tip: removeTip, cancel: { removing = false }) {

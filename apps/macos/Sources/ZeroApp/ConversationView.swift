@@ -1172,7 +1172,9 @@ struct ConversationView: View {
             }
             // Redrawn when its marks change, not with every word the conversation streams.
             .equatable()
-            .padding(.vertical, 40)
+            // Beside the conversation, not the composer: the composer's own height (not the foot's, which a docked
+            // card grows, and the ticks would move with it).
+            .padding(.top, 40).padding(.bottom, 40 + foot.composer)
         }
     }
 

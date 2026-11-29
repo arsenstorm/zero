@@ -119,6 +119,9 @@ struct ScratchpadsPage: View {
             Group {
                 if let shown {
                     PadEditor(workspace: workspace, navigation: navigation, id: shown).id(shown)
+                } else if workspace.padsLoaded && !workspace.padTrashHere.isEmpty {
+                    // Every pad in the Trash, shown open in the list: not a first run, so no "yet" and no first-run line.
+                    EmptyState(title: "No scratchpads", icon: "note-3", action: ("New scratchpad", { create(in: "") }))
                 } else if workspace.padsLoaded {
                     // Nothing picked opens the first, so this is an empty list; before zerod's first answer, nothing.
                     EmptyState(
@@ -178,8 +181,8 @@ struct ScratchpadsPage: View {
             trashOpen.toggle()
         } label: {
             HStack(spacing: 7) {
-                NucleoIcon("chevron-down", size: 10).foregroundStyle(.secondary).rotationEffect(.degrees(trashOpen ? 0 : -90)).frame(
-                    width: 10)
+                NucleoIcon("chevron-down", size: 10).foregroundStyle(.secondary)
+                    .rotationEffect(.degrees(trashOpen || workspace.padsHere.isEmpty ? 0 : -90)).frame(width: 10)
                 NucleoIcon("trash", size: 15).foregroundStyle(.secondary)
                 Text("Trash").font(.system(size: 13)).lineLimit(1)
                 Spacer(minLength: 0)
@@ -188,7 +191,8 @@ struct ScratchpadsPage: View {
             .padding(.horizontal, 10).frame(height: 30)
         }
         .buttonStyle(Hovering())
-        if trashOpen {
+        // Open whenever there's nothing else: every pad in it, it's the page's one list.
+        if trashOpen || workspace.padsHere.isEmpty {
             ForEach(workspace.padTrashHere) { pad in trashedRow(pad) }
         }
     }
@@ -197,7 +201,16 @@ struct ScratchpadsPage: View {
     private func trashedRow(_ pad: PadSummary) -> some View {
         let items: () -> [[MenuItem]] = {
             [
-                [MenuItem("Put back", "undo") { Task { await workspace.restorePad(pad.id) } }],
+                // Opened where it went back to (its folders open, its row scrolled to), and only once it's there: a failed
+                // restore opened "No such scratchpad".
+                [
+                    MenuItem("Put back", "undo") {
+                        Task {
+                            await workspace.restorePad(pad.id)
+                            if workspace.padsHere.contains(where: { $0.id == pad.id }) { navigation.place = .pad(pad.id) }
+                        }
+                    }
+                ],
                 [MenuItem("Delete forever…", "trash") { purging = pad }],
             ]
         }
@@ -1013,21 +1026,23 @@ final class ColumnRows {
     var frames: [String: CGRect] = [:]
     var scroll: ScrollGeometry?
 
-    /// `id`'s row scrolled to through the list's one position (ThinScrollbars binds it; a ScrollViewReader's scroll
-    /// beside it moved nothing). No anchor: only as far as brings it into view, nothing when it's there. Again once
-    /// what opens around it (folders, a lead's workers) has its place, then out from under the fades at the ends.
+    /// `id`'s row scrolled into view through the list's one position (ThinScrollbars binds it; a ScrollViewReader's
+    /// scroll beside it moved nothing), clear of the fades at the ends, by as little as that takes: nothing when it's
+    /// there. Not at once: ThinScrollbars puts a list's remembered place back on the next turn, and a scroll to the row
+    /// made before that replaced it, so every return to a page moved a list whose open row was in view. Again once
+    /// what opens around it (folders, a lead's workers) has its place.
     func reveal(_ id: String, position: Binding<ScrollPosition>, top: CGFloat, bottom: CGFloat) {
-        DispatchQueue.main.async { position.wrappedValue.scrollTo(id: id) }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-            position.wrappedValue.scrollTo(id: id)
-            DispatchQueue.main.async { self.clearOfFades(id, position: position, top: top, bottom: bottom) }
-        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { self.bring(id, position: position, top: top, bottom: bottom) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { self.bring(id, position: position, top: top, bottom: bottom) }
     }
 
     /// Brought only to an edge, the row sat under a fade (or the list's inset, a footer over it), dimmed as a row that
-    /// runs on past it. One clear of them already stays where it is.
-    private func clearOfFades(_ id: String, position: Binding<ScrollPosition>, top: CGFloat, bottom: CGFloat) {
-        guard let g = scroll, let row = frames[id] else { return }
+    /// runs on past it; one clear of them stays where it is. A row with no place yet is scrolled to by its id.
+    private func bring(_ id: String, position: Binding<ScrollPosition>, top: CGFloat, bottom: CGFloat) {
+        guard let g = scroll, let row = frames[id] else {
+            position.wrappedValue.scrollTo(id: id)
+            return
+        }
         let high = max(g.contentInsets.top, top)
         let low = g.containerSize.height - max(g.contentInsets.bottom, bottom)
         let by: CGFloat = row.maxY > low ? row.maxY - low : row.minY < high ? row.minY - high : 0
@@ -1045,6 +1060,8 @@ extension View {
         } action: { [rows] in
             rows.frames[id] = $0
         }
+        // A row gone (its folder closed, its lead folded) has no place: a stale one moved the list for a row not shown.
+        .onDisappear { [rows] in rows.frames[id] = nil }
     }
 
     /// On a column list's scroll view, after its `thinScrollbar(position:)`: as the tasks sidebar, its rows fade out at

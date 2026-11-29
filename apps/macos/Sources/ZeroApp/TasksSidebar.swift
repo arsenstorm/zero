@@ -229,11 +229,11 @@ struct TasksSidebar: View {
         ]
         var pausing: [(id: String, title: String, glyph: String, selected: Bool, pick: () -> Void)] = []
         if !running.isEmpty {
-            pausing.append(("pause", "Pause all tasks", "circle-pause:glyph", false, { Task { await workspace.pause(running) } }))
+            pausing.append(("pause", "Pause all tasks", "circle-pause", false, { Task { await workspace.pause(running) } }))
         }
         if !paused.isEmpty {
             pausing.append(
-                ("resume", "Resume paused tasks", "arrow-rotate-clockwise:glyph", false, { Task { await workspace.unpause(paused) } }))
+                ("resume", "Resume paused tasks", "media-play", false, { Task { await workspace.unpause(paused) } }))
         }
         return ComposerRows.menu(
             [

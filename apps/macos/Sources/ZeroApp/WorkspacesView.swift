@@ -52,8 +52,8 @@ private struct WorkspaceRow: View {
         HStack(spacing: 12) {
             WorkspaceMark(workspace: workspace, size: 15).frame(width: 28)
             // One line, whatever the name holds: a row keeps its height.
-            Text(workspace.name.replacingOccurrences(of: "\n", with: " ")).font(.system(size: 13, weight: .medium))
-                .lineLimit(1).truncationMode(.tail)
+            let name = workspace.name.replacingOccurrences(of: "\n", with: " ")
+            Text(name).lineLimit(1).truncationMode(.tail).cutTip(name).font(.system(size: 13, weight: .medium))
             Spacer(minLength: 8)
             if deleting, let delete {
                 RowConfirm(action: "Delete", tip: "Its tasks are Zero's again", cancel: { deleting = false }) {

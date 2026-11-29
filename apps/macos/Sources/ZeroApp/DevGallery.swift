@@ -14,7 +14,7 @@
     /// capture a check in results.md (a blank one fails).
     extension DevE2E {
         /// An image, what it shows, and the stress case it puts the page under (nil: realistic data).
-        struct Shot { let file: String; let what: String; var stress: String? = nil }
+        struct Shot { let file: String; let what: String; var stress: String? = nil; var health: String? = nil }
 
         func gallery(_ workspace: Workspace, _ window: NSWindow) async {
             try? FileManager.default.removeItem(at: out.appendingPathComponent("index.md"))
@@ -23,7 +23,7 @@
             var shots: [Shot] = []
             func shoot(
                 _ name: String, _ what: String, stress: String? = nil, in space: String = "zero", end: Bool = false,
-                at heading: String? = nil, _ setup: () async -> Void
+                at heading: String? = nil, before: (() async -> Void)? = nil, _ setup: () async -> Void
             ) async {
                 // Arriving in a workspace opens its last task: settled before the page is set.
                 if workspace.current != space {
@@ -44,8 +44,15 @@
                     if let worker = navigation.worker { workspace.markSeen(worker) }
                     await pause(0.3)
                 }
-                shots += await captureWindow(window, name, what, end: end, at: heading).map {
-                    Shot(file: $0.file, what: $0.what, stress: stress)
+                // The health checks as the gear's dot reads them, at each shot (settings S3, round 15): why the dot comes
+                // and goes, in index.md. The last check's own line in zero.log (its time and every check), else the model.
+                let monitor = HealthMonitor.shared
+                let notOk = monitor.checks.filter { $0.state != .ok }.map { "\($0.title) \($0.state)" }
+                let health =
+                    lastHealthLine()
+                    ?? (monitor.trouble ? "dot on" : "dot off") + (notOk.isEmpty ? "" : " (\(notOk.joined(separator: ", ")))")
+                shots += await captureWindow(window, name, what, end: end, at: heading, before: before).map {
+                    Shot(file: $0.file, what: $0.what, stress: stress, health: health)
                 }
             }
 
@@ -102,12 +109,15 @@
             // The bubble's width after the pane shuts (round 13: a lead's stayed 220 pt narrow, three lines): the user's long
             // message and the table, shot after the pane opened and closed, its lines as wide as before the pane opened.
             await shoot(
-                "task-pane-closed", "A long message of the user's and a table, after the details pane opened and closed", in: "acme-web"
+                "task-pane-closed", "A task with a table, at its top: the user's long message after the details pane opened and closed",
+                in: "acme-web"
             ) {
                 navigation.place = .task(seeded.rich)
                 await pause(0.8)
-                // The first message in view (the page opens at its end), measured without a scroll after the pane shuts:
-                // a scroll lays the rows out again and could hide the fault.
+                // The first message in view: the task works, so its page follows its end, and a scroll of the clip alone was
+                // undone (round 15). A hand's scroll first, as the user's lets go of the end; then the top. Measured without
+                // a scroll after the pane shuts: a scroll lays the rows out again and could hide the fault.
+                let letGo = await letGoOfEnd(window)
                 scrollToTop(window)
                 await pause(0.6)
                 let before = bubbleWidth(window)
@@ -125,7 +135,7 @@
                 }
                 check(
                     "Gallery: the user's bubble as wide after the details pane closes", before > 0 && abs(after - before) < 4,
-                    "widest line \(Int(before)) pt before the pane, \(Int(after)) pt after\(how)", how: "render")
+                    "widest line \(Int(before)) pt before the pane, \(Int(after)) pt after\(how); \(letGo)", how: "render")
             }
             await shoot("task-needs-you", "A task that needs you: its asks open, docked over the composer", in: "acme-web") {
                 navigation.place = .task(seeded.asking)
@@ -334,29 +344,8 @@
                         _ = scrollListToEnd(window)
                         await pause(0.4)
                     }
-                    // Its ⋯ menu read by model, as the harness reads every menu (it opens none while it drives): the row's
-                    // More clicked at the list's right end, the selector's state taken from devShown.
                     let selector = WorkspaceSelector.shared
-                    selector.devShown = nil
-                    var clicked = "no Old standup notes row drawn"
-                    if let frame = window.contentView?.superview,
-                        let row = textsAt(frame, "Old standup notes").filter({ $0.x < 400 }).first,
-                        let list = views(NSScrollView.self, in: window.contentView).first(where: { scroll in
-                            let box = scroll.convert(scroll.bounds, to: nil)
-                            return !scroll.isHiddenOrHasHiddenAncestor && box.minX <= row.x && row.x <= box.maxX
-                                && box.width > 150 && box.width < 500
-                        })
-                    {
-                        let right = list.convert(list.bounds, to: nil).maxX
-                        clicked = "no menu from a click left of the list's right end (\(Int(right)))"
-                        // The row's More: 28 pt wide, 2 pt in from the row's end; the row's own inset not known, so tried.
-                        for inset in [28.0, 22, 34, 16, 40] where selector.devShown == nil {
-                            let at = CGPoint(x: right - inset, y: row.y)
-                            _ = await clickAt(window, at) { selector.devShown != nil }
-                            await pause(0.3)
-                            if selector.devShown != nil { clicked = "More at \(Int(at.x)), \(Int(at.y))" }
-                        }
-                    }
+                    let clicked = await trashedMore(window, "Old standup notes")
                     let items = selector.devShown?.sections.map { $0.rows.map(\.title) } ?? []
                     check(
                         "Gallery: a trashed pad's ⋯ menu: Put back, then Delete forever…", items == [["Put back"], ["Delete forever…"]],
@@ -372,6 +361,57 @@
                     check("Gallery: a pad in the pads' Trash", false, "zerod made no pad to trash", how: "call")
                 }
             }
+            // Every pad of a workspace in the Trash (round 15, pads S2): Acme Web's three, with a long, a right-to-left and a
+            // CJK title, its list nothing but the Trash, open. Then Delete forever… picked from the long one's ⋯ menu, by
+            // its model: the dialog asking first, drawn in the window.
+            var acmePads: [String] = []
+            if let link = try? ZerodLink() {
+                for title in [
+                    "Notes from the call about moving every invoice to the new ledger before the quarter ends",
+                    "ملاحظات الاجتماع الأسبوعي", "週次ミーティングのメモ",
+                ] {
+                    if let made = try? await link.pad("create", ["title": title, "content": "# \(title)\n"], as: Pad.self) {
+                        acmePads.append(made.id)
+                    }
+                }
+                link.close()
+            }
+            for id in acmePads {
+                await workspace.placePad(id, in: "acme-web")
+                await workspace.deletePad(id)
+            }
+            let trashWas = UserDefaults.standard.bool(forKey: "padsTrashOpen")
+            UserDefaults.standard.set(true, forKey: "padsTrashOpen")
+            await shoot(
+                "pads-trash-all", "Scratchpads with every pad in the Trash: the list the Trash alone, open, three pads in it",
+                stress: "a long, a right-to-left and a CJK title", in: "acme-web"
+            ) {
+                navigation.place = .pads
+                await pause(1)
+                check(
+                    "Gallery: every Acme Web pad in the Trash",
+                    workspace.padsHere.isEmpty && workspace.padTrashHere.count == acmePads.count,
+                    "pads \(workspace.padsHere.count), in the Trash \(workspace.padTrashHere.map(\.title))", how: "call")
+            }
+            await shoot(
+                "pads-purge-dialog", "Delete forever…'s dialog for a pad with a long title, asking first", stress: "a 90-character title",
+                in: "acme-web"
+            ) {
+                navigation.place = .pads
+                await pause(1)
+                let selector = WorkspaceSelector.shared
+                let clicked = await trashedMore(window, "Notes from the call")
+                let purge = selector.devShown?.sections.flatMap(\.rows).first { $0.title == "Delete forever…" }
+                purge?.pick()
+                selector.devShown = nil
+                await pause(0.6)
+                check(
+                    "Gallery: Delete forever… asks first", purge != nil && Dialogs.shared.content != nil,
+                    "\(clicked); \(purge == nil ? "no Delete forever… row" : "picked"); dialog \(Dialogs.shared.content == nil ? "none" : "shown")",
+                    how: "event")
+            }
+            Dialogs.shared.close()
+            UserDefaults.standard.set(trashWas, forKey: "padsTrashOpen")
             await shoot("loops-list", "Loops") { navigation.place = .loops }
             await shoot("loops-open", "A loop open, naming a child loop") { navigation.place = .loop("issue") }
             await shoot("new-workspace", "New workspace") { navigation.place = .newWorkspace }
@@ -557,6 +597,110 @@
             selector.devShown = nil
             UserDefaults.standard.set(projectsKept, forKey: Projects.key)
 
+            // Shot before the stress data, so the run's time limit can't cut them (round 15 lost all three to it).
+            // A task page with an approval answered in its conversation.
+            if let deploy = await adoptFixture(
+                label: "Deploy the dark mode preview", ticket: "ACME-160", project: "acme-web",
+                // The agent's own `zero` calls in its turn: each becomes the conversation's "Asked …" step for the ask it
+                // made (ConversationItem.ask(in:), by the command's words and its time). Made with --async outside a turn,
+                // round 10 showed Zero's notice instead.
+                [
+                    .user("Deploy a preview of the dark mode PR."), .say("The preview needs the appearance column first."),
+                    .run("zero approve \"Run the migration on the preview\" --code \"bin/rails db:migrate\"", ""),
+                    .run("zero run \"ls\" --why \"To see what the preview builds from\"", ""),
+                    .run("zero run \"test -f Gemfile.lock\" --why \"To check the lockfile is there\"", ""),
+                    .say("Migrated and deployed. The lockfile is missing, so the preview runs on the last one built."),
+                ]),
+                let link = try? ZerodLink()
+            {
+                try? await link.placeInWorkspace(session: deploy, workspace: "acme-web")
+                // The approval answered Run; the runs run here (zerod runs them in the task's folder): `ls` ends 0, the test 1.
+                var ids: [String] = []
+                for args in [
+                    ["approve", "Run the migration on the preview", "--code", "bin/rails db:migrate", "--async"],
+                    ["run", "ls", "--why", "To see what the preview builds from", "--async"],
+                    ["run", "test -f Gemfile.lock", "--why", "To check the lockfile is there", "--async"],
+                ] {
+                    ids.append(await zero(args, as: deploy).trimmingCharacters(in: .whitespacesAndNewlines))
+                }
+                await pause(1)
+                var said: [String] = []
+                for id in ids {
+                    do { try await link.choose(id, option: 0); said.append("chose") } catch { said.append("\(error)") }
+                }
+                link.close()
+                // Past the undo window (takeBackSeconds), when the answer is sent, and the runs' time to end.
+                await pause(6)
+                let ended = ids.map { id in app.store.asks.first { $0.id == id } }
+                check(
+                    "Gallery: an approval answered and two runs ended on a task",
+                    ended.allSatisfy { $0?.state == .answered } && ended.dropFirst().map { $0?.exitCode } == [0, 1],
+                    "\(said); \(ended.map { "\($0?.id ?? "?"): \($0?.state.rawValue ?? "none"), exit \($0?.exitCode.map { "\($0)" } ?? "-")" })",
+                    how: "call")
+                await shoot(
+                    "task-approval-answered",
+                    "A task page with its asks in its turn: an approval answered, a run that ran, one that failed",
+                    in: "acme-web", end: true
+                ) { navigation.place = .task(deploy) }
+            }
+            // A message of Zero's joined from several notices (round 12): held while the lead is paused (zerod keeps what
+            // comes for its Resume), then given as one. Two workers taken on, two runs ended. A worker's "stopped" report
+            // needs a running worker's process to end, which the fixtures (offline, never resumed) can't do.
+            if let onboarding = await adoptFixture(
+                label: "Rework the onboarding", ticket: "ACME-180", project: "acme-onboarding",
+                [.user("Rework the onboarding: the tour and the empty states."), .say("Two workers are on it.\n\n[zero: working]")]),
+                let link = try? ZerodLink()
+            {
+                try? await link.placeInWorkspace(session: onboarding, workspace: "acme-web")
+                await workspace.pause([onboarding])
+                await pause(0.5)
+                var names: [String] = []
+                for (label, said) in [("Rewrite the tour", "The tour is rewritten."), ("Redraw the empty states", "Three are redrawn.")] {
+                    guard
+                        let worker = await adoptFixture(
+                            label: label, ticket: nil, project: "acme-onboarding", [.user(label + "."), .say(said)])
+                    else { continue }
+                    try? await link.placeInWorkspace(session: worker, workspace: "acme-web")
+                    try? await link.setParent(session: worker, parent: onboarding)
+                    names.append(label)
+                }
+                for args in [
+                    ["run", "ls", "--why", "To see what the tour builds from", "--async"],
+                    ["run", "test -f package-lock.json", "--why", "To check the lockfile is there", "--async"],
+                ] {
+                    let id = await zero(args, as: onboarding).trimmingCharacters(in: .whitespacesAndNewlines)
+                    try? await link.choose(id, option: 0)
+                }
+                await pause(6)
+                await shoot(
+                    "task-lead-paused", "A paused lead holding four notices for its Resume: two workers taken on, two runs ended",
+                    in: "acme-web", end: true
+                ) { navigation.place = .task(onboarding) }
+                // Unpaused (round 13: `resume` is for a parked task, and left it paused): what it held goes as one message,
+                // once it's between turns.
+                _ = try? await link.unpause(sessions: [onboarding])
+                link.close()
+                for _ in 0..<20 where workspace.board.first(where: { $0.session == onboarding })?.state == .paused { await pause(0.5) }
+                await pause(4)
+                await shoot(
+                    "task-lead-joined", "A lead's page after one message of Zero's joined from four notices: Took on, Took on, two runs",
+                    in: "acme-web", end: true
+                ) {
+                    navigation.place = .task(onboarding)
+                    await pause(1)
+                    // Its rows, as the message's parts draw them: a "Took on" row per worker, and none of the held words.
+                    let drawn = window.contentView?.superview.map { lines($0) } ?? []
+                    let tookOn = names.filter { name in drawn.contains { $0.contains("Took on") && $0.contains(name) } }
+                    let heldWords = ["Held while paused", "gave you a worker", "since you paused"]
+                    let held = drawn.filter { line in heldWords.contains { line.contains($0) } }
+                    let state = workspace.board.first { $0.session == onboarding }?.state
+                    check(
+                        "Gallery: a joined message shows each worker taken on",
+                        names.count == 2 && tookOn.count == 2 && held.isEmpty && state != .paused,
+                        "Took on rows: \(tookOn) of \(names); held words: \(held.prefix(2)); state \(state.map { "\($0)" } ?? "none")",
+                        how: "render")
+                }
+            }
             // Data made to break things.
             let stress = await seedStress(workspace, lead: seeded.lead)
             await shoot(
@@ -565,6 +709,17 @@
                     "45 tasks in one workspace; titles long, unbroken, RTL, CJK, emoji, three lines, empty; 17 workspaces, names long, unbroken, RTL, CJK",
                 in: stress.space
             ) { navigation.place = .home }
+            // The rail scrolled part way (round 15, tasks S1): its workspaces past its height, the thumb shown at each image
+            // (it shows for a moment after a scroll, so the scroll is made again just before each).
+            await shoot(
+                "rail-part-way", "The rail scrolled part way, its scrollbar's thumb showing", stress: "17 workspaces", in: stress.space,
+                before: { _ = await self.railPartWay(window) }
+            ) {
+                navigation.place = .home
+                await pause(0.5)
+                let said = await railPartWay(window)
+                check("Gallery: the rail scrolled part way", said.hasPrefix("y "), said, how: "event")
+            }
             // After the window goes to its least width and back, the lowest answer's last line ends above its time (round 8
             // M1): a line apart (about 27 pt, centre to centre), not drawn over it, nor a blank line lower (about 50 pt).
             func answerAboveTime(_ name: String) async {
@@ -735,7 +890,7 @@
                 let last = workspace.later.last { $0.task == titled }
                 await shoot(
                     "later-stress-last-open",
-                    "Later under stress with its list's last item open: its row brought into view; the open note a 99-character unbroken one, whole",
+                    "Later under stress, 30 items, its last (the oldest, a 99-character unbroken note, whole) open: the list scrolled to its end to bring the row into view, the 18 Follow-up rows above it out of view",
                     stress: "30 items", in: stress.space
                 ) {
                     if let last { navigation.place = .laterItem(last.id) }
@@ -888,13 +1043,14 @@
             }
             await shoot(
                 "loops-open-many-runs",
-                "@review open, run by eight sessions, newest first: the top one a task since removed; Run by's \"N runs\"",
+                "@review open, run by eight sessions, newest first: the top one a task since removed; five rows, then \"3 more runs\"",
                 stress: "eight runs"
             ) {
                 navigation.place = .loop("review")
             }
             await shoot("loops-missing", "A loop that isn't there: No such loop") { navigation.place = .loop("no-such-loop") }
             await shoot("pads-missing", "A pad that isn't there: No such scratchpad") { navigation.place = .pad("nosuchpad") }
+            await shoot("later-missing", "A Later note that isn't there: No such note") { navigation.place = .laterItem("nosuchnote") }
             if let pad = stress.pad {
                 await shoot(
                     "pads-title-editing", "A pad's long title in its edit field: two lines", stress: "a 130-character unbroken title"
@@ -910,9 +1066,12 @@
                     // Opened: an editable field holding the title. Round 14 saw none and the window kept the caret: either the
                     // tap missed, or the field opened and shut at once (its focus refused, so onChange closed it).
                     let name = app.workspace.padsHere.first { $0.id == pad }?.title ?? ""
+                    // The field under the click: the pad's table holds cells with the same words (round 15 took one for it).
+                    let clickedAt = NSPoint(x: at.x, y: frame.bounds.height - at.y)
                     @MainActor func field() -> NSTextField? {
                         views(NSTextField.self, in: window.contentView).first {
                             $0.isEditable && !$0.isHiddenOrHasHiddenAncestor && $0.stringValue == name
+                                && $0.convert($0.bounds, to: nil).insetBy(dx: -8, dy: -8).contains(clickedAt)
                         }
                     }
                     _ = await clickAt(window, at) { field() != nil || window.firstResponder is NSTextView }
@@ -1099,7 +1258,8 @@
             // New note with zerod refusing the save (round 14's inbox S1): Zero Dev's own Later folder read-only for the
             // moment of the save, so zerod can't make the note's folder. Wanted: the dialog open, the words kept, the error
             // line under the note.
-            let laterDir = Paths.dir.appendingPathComponent("later")
+            // Where Zero Dev's zerod keeps Later, beside its loops (round 15 made Paths.dir/later read-only: no folder of its).
+            let laterDir = DevBuild.home.appendingPathComponent(".zero-dev/later")
             let refusedNote = "Rework the invoices export\nso it pages through a year"
             await shoot(
                 "later-new-note-refused", "Later's New note after zerod refused its save: the dialog open, the words kept, the error line",
@@ -1236,109 +1396,6 @@
                 TaskPeek.shared.close()
                 for id in ids where !id.isEmpty { _ = await zero(["withdraw", id], as: build) }
             }
-            // A task page with an approval answered in its conversation.
-            if let deploy = await adoptFixture(
-                label: "Deploy the dark mode preview", ticket: "ACME-160", project: "acme-web",
-                // The agent's own `zero` calls in its turn: each becomes the conversation's "Asked …" step for the ask it
-                // made (ConversationItem.ask(in:), by the command's words and its time). Made with --async outside a turn,
-                // round 10 showed Zero's notice instead.
-                [
-                    .user("Deploy a preview of the dark mode PR."), .say("The preview needs the appearance column first."),
-                    .run("zero approve \"Run the migration on the preview\" --code \"bin/rails db:migrate\"", ""),
-                    .run("zero run \"ls\" --why \"To see what the preview builds from\"", ""),
-                    .run("zero run \"test -f Gemfile.lock\" --why \"To check the lockfile is there\"", ""),
-                    .say("Migrated and deployed. The lockfile is missing, so the preview runs on the last one built."),
-                ]),
-                let link = try? ZerodLink()
-            {
-                try? await link.placeInWorkspace(session: deploy, workspace: "acme-web")
-                // The approval answered Run; the runs run here (zerod runs them in the task's folder): `ls` ends 0, the test 1.
-                var ids: [String] = []
-                for args in [
-                    ["approve", "Run the migration on the preview", "--code", "bin/rails db:migrate", "--async"],
-                    ["run", "ls", "--why", "To see what the preview builds from", "--async"],
-                    ["run", "test -f Gemfile.lock", "--why", "To check the lockfile is there", "--async"],
-                ] {
-                    ids.append(await zero(args, as: deploy).trimmingCharacters(in: .whitespacesAndNewlines))
-                }
-                await pause(1)
-                var said: [String] = []
-                for id in ids {
-                    do { try await link.choose(id, option: 0); said.append("chose") } catch { said.append("\(error)") }
-                }
-                link.close()
-                // Past the undo window (takeBackSeconds), when the answer is sent, and the runs' time to end.
-                await pause(6)
-                let ended = ids.map { id in app.store.asks.first { $0.id == id } }
-                check(
-                    "Gallery: an approval answered and two runs ended on a task",
-                    ended.allSatisfy { $0?.state == .answered } && ended.dropFirst().map { $0?.exitCode } == [0, 1],
-                    "\(said); \(ended.map { "\($0?.id ?? "?"): \($0?.state.rawValue ?? "none"), exit \($0?.exitCode.map { "\($0)" } ?? "-")" })",
-                    how: "call")
-                await shoot(
-                    "task-approval-answered",
-                    "A task page with its asks in its turn: an approval answered, a run that ran, one that failed",
-                    in: "acme-web", end: true
-                ) { navigation.place = .task(deploy) }
-            }
-            // A message of Zero's joined from several notices (round 12): held while the lead is paused (zerod keeps what
-            // comes for its Resume), then given as one. Two workers taken on, two runs ended. A worker's "stopped" report
-            // needs a running worker's process to end, which the fixtures (offline, never resumed) can't do.
-            if let onboarding = await adoptFixture(
-                label: "Rework the onboarding", ticket: "ACME-180", project: "acme-onboarding",
-                [.user("Rework the onboarding: the tour and the empty states."), .say("Two workers are on it.\n\n[zero: working]")]),
-                let link = try? ZerodLink()
-            {
-                try? await link.placeInWorkspace(session: onboarding, workspace: "acme-web")
-                await workspace.pause([onboarding])
-                await pause(0.5)
-                var names: [String] = []
-                for (label, said) in [("Rewrite the tour", "The tour is rewritten."), ("Redraw the empty states", "Three are redrawn.")] {
-                    guard
-                        let worker = await adoptFixture(
-                            label: label, ticket: nil, project: "acme-onboarding", [.user(label + "."), .say(said)])
-                    else { continue }
-                    try? await link.placeInWorkspace(session: worker, workspace: "acme-web")
-                    try? await link.setParent(session: worker, parent: onboarding)
-                    names.append(label)
-                }
-                for args in [
-                    ["run", "ls", "--why", "To see what the tour builds from", "--async"],
-                    ["run", "test -f package-lock.json", "--why", "To check the lockfile is there", "--async"],
-                ] {
-                    let id = await zero(args, as: onboarding).trimmingCharacters(in: .whitespacesAndNewlines)
-                    try? await link.choose(id, option: 0)
-                }
-                await pause(6)
-                await shoot(
-                    "task-lead-paused", "A paused lead holding four notices for its Resume: two workers taken on, two runs ended",
-                    in: "acme-web", end: true
-                ) { navigation.place = .task(onboarding) }
-                // Unpaused (round 13: `resume` is for a parked task, and left it paused): what it held goes as one message,
-                // once it's between turns.
-                _ = try? await link.unpause(sessions: [onboarding])
-                link.close()
-                for _ in 0..<20 where workspace.board.first(where: { $0.session == onboarding })?.state == .paused { await pause(0.5) }
-                await pause(4)
-                await shoot(
-                    "task-lead-joined", "A lead's page after one message of Zero's joined from four notices: Took on, Took on, two runs",
-                    in: "acme-web", end: true
-                ) {
-                    navigation.place = .task(onboarding)
-                    await pause(1)
-                    // Its rows, as the message's parts draw them: a "Took on" row per worker, and none of the held words.
-                    let drawn = window.contentView?.superview.map { lines($0) } ?? []
-                    let tookOn = names.filter { name in drawn.contains { $0.contains("Took on") && $0.contains(name) } }
-                    let heldWords = ["Held while paused", "gave you a worker", "since you paused"]
-                    let held = drawn.filter { line in heldWords.contains { line.contains($0) } }
-                    let state = workspace.board.first { $0.session == onboarding }?.state
-                    check(
-                        "Gallery: a joined message shows each worker taken on",
-                        names.count == 2 && tookOn.count == 2 && held.isEmpty && state != .paused,
-                        "Took on rows: \(tookOn) of \(names); held words: \(held.prefix(2)); state \(state.map { "\($0)" } ?? "none")",
-                        how: "render")
-                }
-            }
             // Written now: a thousand asks may leave Zero Dev too busy to finish.
             await writeIndex(shots)
             let made = await seedThousand(stress.thousand)
@@ -1379,7 +1436,9 @@
             for area in areas {
                 index += "\n## \(area)\n\n"
                 for shot in byArea[area] ?? [] {
-                    index += "- `\(shot.file)`: \(shot.what)" + (shot.stress.map { ". **Stress:** \($0)" } ?? "") + "\n"
+                    index +=
+                        "- `\(shot.file)`: \(shot.what)" + (shot.stress.map { ". **Stress:** \($0)" } ?? "")
+                        + (shot.health.map { ". Health: \($0)" } ?? "") + "\n"
                 }
             }
             try? index.write(to: out.appendingPathComponent("index.md"), atomically: true, encoding: .utf8)
@@ -1396,8 +1455,11 @@
         /// The window as it's drawn (its title bar and toolbar too), light and dark, at its default size and narrowest.
         /// The window, light and dark, at the default size and the least. `end`: the page scrolled to its end, and
         /// left out at a size where the page has nothing below the fold.
-        func captureWindow(_ window: NSWindow, _ name: String, _ what: String, end: Bool = false, at heading: String? = nil) async -> [Shot]
-        {
+        /// `before`: run just before each image, for what shows only for a moment (a scrollbar's thumb).
+        func captureWindow(
+            _ window: NSWindow, _ name: String, _ what: String, end: Bool = false, at heading: String? = nil,
+            before: (() async -> Void)? = nil
+        ) async -> [Shot] {
             var shots: [Shot] = []
             // Narrow is the least the window may be: 980, or more with the details pane open (WorkspaceView's `least`).
             var least = max(980, window.contentMinSize.width)
@@ -1429,6 +1491,7 @@
                             found ? "at the page's top" : "not found on the page", how: "render")
                         await pause(0.4)
                     }
+                    if let before { await before() }
                     let file = "\(name)\(size)-\(look).png"
                     guard let view = window.contentView?.superview ?? window.contentView else { continue }
                     let restore = await showBackdrops(window)
@@ -2330,20 +2393,20 @@
                 return check(name, false, "no list taller than its column", how: "event")
             }
             let clip = scroll.contentView
-            // A point down and back, for the thumb to show.
-            let top = clip.bounds.minY
-            for y in [top + 1, top] {
+            let end = page.frame.height - clip.bounds.height + scroll.contentInsets.bottom
+            // Half way down, for a drag that has somewhere to go (round 15: the open pad put the list at its end, and a
+            // drag that moved nothing passed), the scroll showing the thumb.
+            for y in [end / 2 + 1, end / 2] {
                 clip.scroll(to: NSPoint(x: clip.bounds.minX, y: y))
                 scroll.reflectScrolledClipView(clip)
                 await pause(0.15)
             }
-            let end = page.frame.height - clip.bounds.height + scroll.contentInsets.bottom
             guard let at = thumbAt(window, scroll) else { return check(name, false, "no thumb drawn after a scroll", how: "render") }
             let before = clip.bounds.minY
             let way = await dragThumb(window, at: at, by: scroll.frame.height) { abs(clip.bounds.minY - before) > 1 }
             let after = clip.bounds.minY
             check(
-                name, abs(after - end) < 1,
+                name, end - before > 20 && abs(after - end) < 1,
                 "thumb at \(Int(at.x)), \(Int(at.y)); y \(Int(before)) → \(Int(after)), the list's end at \(Int(end)); \(way)",
                 how: "event")
         }
@@ -2402,6 +2465,97 @@
         }
 
         func go(_ place: Navigation.Place) { app.navigation.place = place }
+
+        /// The last line HealthMonitor.check() wrote to Zero Dev's zero.log ("<ISO time> health: dot on|off; zerod=ok …"),
+        /// read from the log's last 256 KB.
+        func lastHealthLine() -> String? {
+            guard let file = try? FileHandle(forReadingFrom: Paths.dir.appendingPathComponent("zero.log")) else { return nil }
+            defer { try? file.close() }
+            let size = (try? file.seekToEnd()) ?? 0
+            try? file.seek(toOffset: size > 262_144 ? size - 262_144 : 0)
+            let tail = String(decoding: file.readDataToEndOfFile(), as: UTF8.self)
+            return tail.split(separator: "\n").last { $0.contains("health: ") }.map(String.init)
+        }
+
+        /// The rail (the leftmost list narrower than 100 pt that has more than it shows) scrolled half way, a point past
+        /// and back, so its thumb shows.
+        func railPartWay(_ window: NSWindow) async -> String {
+            guard
+                let rail = views(NSScrollView.self, in: window.contentView).first(where: { scroll in
+                    guard !scroll.isHiddenOrHasHiddenAncestor, let page = scroll.documentView else { return false }
+                    return scroll.convert(scroll.bounds, to: nil).minX >= 0 && scroll.visibleRect.width < 100
+                        && page.frame.height > scroll.contentView.bounds.height + 1
+                }), let page = rail.documentView
+            else { return "no rail taller than the window" }
+            let clip = rail.contentView
+            let mid = ((page.frame.height - clip.bounds.height) / 2).rounded()
+            for y in [mid + 1, mid] {
+                clip.scroll(to: NSPoint(x: clip.bounds.minX, y: y))
+                rail.reflectScrolledClipView(clip)
+                await pause(0.15)
+            }
+            return "y \(Int(clip.bounds.minY)) of \(Int(page.frame.height - clip.bounds.height))"
+        }
+
+        /// A trashed pad's ⋯ menu, by its model, as the harness reads every menu (it opens none while it drives): the
+        /// row's More clicked at the list's right end, the selector's state left in WorkspaceSelector's devShown. Says
+        /// where it clicked.
+        func trashedMore(_ window: NSWindow, _ words: String) async -> String {
+            let selector = WorkspaceSelector.shared
+            selector.devShown = nil
+            guard let frame = window.contentView?.superview,
+                let row = textsAt(frame, words).filter({ $0.x < 400 }).first,
+                let list = views(NSScrollView.self, in: window.contentView).first(where: { scroll in
+                    let box = scroll.convert(scroll.bounds, to: nil)
+                    return !scroll.isHiddenOrHasHiddenAncestor && box.minX <= row.x && row.x <= box.maxX && box.width > 150
+                        && box.width < 500
+                })
+            else { return "no \(words) row drawn" }
+            let right = list.convert(list.bounds, to: nil).maxX
+            // The row's More: 28 pt wide, 2 pt in from the row's end; the row's own inset not known, so tried.
+            for inset in [28.0, 22, 34, 16, 40] where selector.devShown == nil {
+                let at = CGPoint(x: right - inset, y: row.y)
+                _ = await clickAt(window, at) { selector.devShown != nil }
+                await pause(0.3)
+                if selector.devShown != nil { return "More at \(Int(at.x)), \(Int(at.y))" }
+            }
+            return "no menu from a click left of the list's right end (\(Int(right)))"
+        }
+
+        /// A trackpad's scroll up the page's own list, posted as `swipe` posts one (its phases, so SwiftUI reads it as the
+        /// user's): the page stops following its end. Tried both ways, as the delta's sign depends on natural scrolling;
+        /// says which way left the end.
+        func letGoOfEnd(_ window: NSWindow) async -> String {
+            guard let scroll = pageScroll(window), let page = scroll.documentView else { return "no page to scroll" }
+            let clip = scroll.contentView
+            func atEnd() -> Bool {
+                abs(clip.bounds.maxY - page.frame.height - scroll.contentInsets.bottom) < 2 || clip.bounds.maxY >= page.frame.height
+            }
+            let box = scroll.convert(scroll.bounds, to: nil)
+            let at = NSPoint(x: box.midX, y: box.midY)
+            for fingers in [240.0, -240] {
+                let phases: [(CGScrollPhase, Double)] = [(.began, 0)] + Array(repeating: (.changed, fingers / 4), count: 4) + [(.ended, 0)]
+                var events: [NSEvent] = []
+                for (phase, step) in phases {
+                    guard
+                        let made = NSEvent.mouseEvent(
+                            with: .mouseMoved, location: at, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                            windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 0, pressure: 0),
+                        let cg = made.cgEvent
+                    else { return "no event" }
+                    cg.type = .scrollWheel
+                    cg.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
+                    cg.setIntegerValueField(.scrollWheelEventScrollPhase, value: Int64(phase.rawValue))
+                    cg.setIntegerValueField(.scrollWheelEventPointDeltaAxis1, value: Int64(step))
+                    cg.setDoubleValueField(.scrollWheelEventFixedPtDeltaAxis1, value: step)
+                    if let e = NSEvent(cgEvent: cg), e.type == .scrollWheel { events.append(e) }
+                }
+                for e in events { NSApp.postEvent(e, atStart: false) }
+                await pause(0.8)
+                if !atEnd() { return "let go of the end by a hand's scroll (\(Int(fingers)))" }
+            }
+            return "a hand's scroll left the page at its end"
+        }
 
         /// The widest drawn line of the rich task's first message (its words, as recognized), in points.
         func bubbleWidth(_ window: NSWindow) -> CGFloat {

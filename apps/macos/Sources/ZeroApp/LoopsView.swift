@@ -171,15 +171,16 @@ private struct NewLoopSheet: View {
         VStack(alignment: .leading, spacing: 14) {
             DialogTitle(text: "New loop")
             PromptField(prompt: "Name", text: $name, dialog: true).onSubmit(submit).firstField()
-            // The name it will have, or why it can't: one line, kept, so the sheet doesn't jump.
-            Text(problem ?? refusal ?? (slug.isEmpty ? " " : "@" + slug))
-                .foregroundStyle(
-                    problem != nil || refusal != nil ? AnyShapeStyle(Theme.errorText) : AnyShapeStyle(.secondary)
-                )
-                .lineLimit(1).truncationMode(problem == nil && refusal == nil ? .middle : .tail)
-                .cutTip(problem ?? refusal ?? "").font(.system(size: 12))
-            HStack {
-                Spacer()
+            // The name it will have, or why it can't: at the button row's left end, on the buttons' baseline, as every
+            // form's error line, so it never adds height or moves the field.
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(problem ?? refusal ?? (slug.isEmpty ? " " : "@" + slug))
+                    .foregroundStyle(
+                        problem != nil || refusal != nil ? AnyShapeStyle(Theme.errorText) : AnyShapeStyle(.secondary)
+                    )
+                    .lineLimit(1).truncationMode(problem == nil && refusal == nil ? .middle : .tail)
+                    .cutTip(problem ?? refusal ?? "").font(.system(size: 12))
+                Spacer(minLength: 12)
                 DialogButton(title: "Cancel") { dismiss() }
                 DialogButton(title: "Create", kind: .primary, enabled: !slug.isEmpty && refusal == nil && !making, action: submit)
             }
@@ -332,7 +333,9 @@ private struct LoopEditor: View {
 
     /// A session that ran it: its title on one line (the whole of it on hover), its role, state and when.
     private func useRow(_ use: ZerodLink.Loop.Use) -> some View {
-        // The title and its role take what's left, the title cut first; the pills in one column, as the board's.
+        // The title and its role take what's left, the title cut first; the pills in one column, as the board's. One
+        // height, the pill's, with a pill or none (an ended task's): the footer sits on the window's foot, and a row
+        // that shrank as its task was put away moved the editor.
         HStack(spacing: 8) {
             HStack(spacing: 8) {
                 if let named = title(of: use.session) {
@@ -358,6 +361,7 @@ private struct LoopEditor: View {
             WhenText(date: Date(timeIntervalSince1970: TimeInterval(use.at) / 1000)).font(.system(size: 12))
                 .monospacedDigit().foregroundStyle(.secondary).fixedSize()
         }
+        .frame(height: 20)
     }
 
     /// A task still in Zero's lists, to open; nil once it's put away.

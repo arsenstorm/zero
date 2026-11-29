@@ -83,7 +83,7 @@ struct AgentAskCard: View {
 
     private var line: some View {
         HStack(alignment: .top, spacing: 8) {
-            NucleoIcon(ask.kind == .run ? "terminal" : "circle-question", fill: ask.kind == .run ? "outline" : "glyph", size: 14)
+            NucleoIcon(ask.kind == .run ? "terminal" : "circle-question", size: 14)
                 .foregroundStyle(.secondary).frame(width: 14, height: 16)
             Text(ask.kind == .run ? "Asked to run" : "Asked").fontWeight(.medium)
             // Its whole title on hover, by the words cut short (on the full-width row, it showed at the row's middle).

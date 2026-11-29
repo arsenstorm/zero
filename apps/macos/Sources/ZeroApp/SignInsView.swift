@@ -233,7 +233,7 @@ private struct SignInRow: View {
     private var summary: some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(signin.label).font(.system(size: 13, weight: .medium)).lineLimit(1)
+                Text(signin.label).lineLimit(1).cutTip(signin.label).font(.system(size: 13, weight: .medium))
                 if signin.pending == true {
                     HStack(spacing: 6) {
                         Spinner().frame(width: 10, height: 10); Text("Signing in… finish in your browser")
@@ -373,7 +373,7 @@ struct TasksUseCard: View {
                     open(id)
                 } label: {
                     HStack(spacing: 6) {
-                        Text(name).lineLimit(1).truncationMode(.middle)
+                        Text(name).lineLimit(1).truncationMode(.middle).cutTip(name)
                         Spacer(minLength: 4)
                         Text(memory).monospacedDigit().fixedSize()
                     }
@@ -408,7 +408,7 @@ struct UsageAccount: View {
     var body: some View {
         HStack(spacing: 8) {
             UsageRing(cli: signin.cli, usage: usage, now: now).frame(width: 32, height: 32)
-            Text(signin.label).font(.system(size: 12, weight: .medium)).lineLimit(1).truncationMode(.middle)
+            Text(signin.label).lineLimit(1).truncationMode(.middle).cutTip(signin.label).font(.system(size: 12, weight: .medium))
             Spacer(minLength: 0)
         }
         .frame(height: 32)
@@ -842,9 +842,9 @@ private struct AddedModelRow: View {
     var body: some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(model.name).font(.system(size: 13, weight: .medium)).lineLimit(1).truncationMode(.tail)
-                Text(model.id).font(.system(size: 12, design: .monospaced)).foregroundStyle(.secondary)
-                    .lineLimit(1).truncationMode(.middle)
+                Text(model.name).lineLimit(1).truncationMode(.tail).cutTip(model.name).font(.system(size: 13, weight: .medium))
+                Text(model.id).lineLimit(1).truncationMode(.middle).cutTip(model.id)
+                    .font(.system(size: 12, design: .monospaced)).foregroundStyle(.secondary)
                 if let note { Text(note).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1) }
             }
             Spacer(minLength: 8)
