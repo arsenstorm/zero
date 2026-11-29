@@ -58,6 +58,11 @@ struct InboxSidebar: View {
         return board.first { "zerod-" + $0.session == name } ?? board.first { $0.asks.contains { ids.contains($0.id) } }
     }
 
+    /// Four digits shown, then "9,999+": the slot is as wide as that, and the whole count is in the tip.
+    private static let cap = 9999
+    private static let most = cap.formatted() + "+"
+    private static func shown(_ count: Int) -> String { count > cap ? most : count.formatted() }
+
     private func row(
         _ id: String, _ title: String, count: Int?, state: AnyView? = nil, @ViewBuilder icon: () -> some View
     ) -> some View {
@@ -69,12 +74,17 @@ struct InboxSidebar: View {
                 // The rest of the row, without a Spacer: one 9 pt gap before the state, not two.
                 Text(title).font(.system(size: 13)).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
                 if let state { state.font(.system(size: 12)).fixedSize() }
-                // An agent's count in one 26 pt slot, there or not: up to three digits keep every state icon in one column.
+                // An agent's count in one slot, there or not, as wide as the most it shows: every state icon in one column.
                 if state != nil {
-                    Text((count ?? 0) > 0 ? String(count ?? 0) : "").font(.system(size: 12)).monospacedDigit()
-                        .foregroundStyle(.secondary).lineLimit(1).frame(width: 26, alignment: .trailing)
+                    ZStack(alignment: .trailing) {
+                        Text(Self.most).hidden()
+                        Text((count ?? 0) > 0 ? Self.shown(count ?? 0) : "")
+                    }
+                    .font(.system(size: 12)).monospacedDigit().foregroundStyle(.secondary).lineLimit(1)
+                    .tip((count ?? 0) > Self.cap ? (count ?? 0).formatted() : "")
                 } else if let count, count > 0 {
-                    Text("\(count)").font(.system(size: 12)).monospacedDigit().foregroundStyle(.secondary)
+                    Text(Self.shown(count)).font(.system(size: 12)).monospacedDigit().foregroundStyle(.secondary)
+                        .tip(count > Self.cap ? count.formatted() : "")
                 }
             }
             .foregroundStyle(.primary)

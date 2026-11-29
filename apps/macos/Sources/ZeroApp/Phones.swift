@@ -770,10 +770,9 @@ private struct JoinMac: View {
                     .firstField()
                 DialogPart(title: "What it can do on this Mac") { LevelChoice(id: "join.level", level: $level) }
             }
-            // Its line kept, so nothing moves when it says what went wrong.
-            Text(problem ?? " ").font(.system(size: 12)).foregroundStyle(Theme.errorText).lineLimit(2).frame(height: 32, alignment: .top)
-            HStack {
-                Spacer()
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                FormError(text: problem)
+                Spacer(minLength: 12)
                 DialogButton(title: "Cancel") { cancel() }
                 if pairing != nil {
                     DialogButton(title: busy ? "Waiting for the other Mac…" : "Pair", kind: .primary, enabled: !busy, action: confirm)
@@ -941,8 +940,9 @@ private struct PairDevice: View {
         VStack(alignment: .leading, spacing: 12) {
             DialogTitle(text: "Pair with \(mac.name)", detail: "Check that \(mac.name) shows the same code, then choose Pair on both Macs.")
             Text(JoinMac.spaced(mac.check)).font(.system(size: 28, weight: .medium, design: .monospaced)).frame(height: 40)
-            Text(problem ?? " ").font(.system(size: 12)).foregroundStyle(Theme.errorText).lineLimit(2).frame(height: 32, alignment: .top)
-            HStack {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                FormError(text: problem)
+                Spacer(minLength: 12)
                 DialogButton(title: "Cancel") { decide(mac, false) }
                 DialogButton(title: confirming ? "Waiting for \(mac.name)…" : "Pair", kind: .primary, enabled: !confirming) {
                     decide(mac, true)

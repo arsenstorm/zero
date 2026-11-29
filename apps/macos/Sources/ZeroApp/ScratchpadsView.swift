@@ -191,6 +191,8 @@ struct ScratchpadsPage: View {
             .padding(.horizontal, 10).frame(height: 30)
         }
         .buttonStyle(Hovering())
+        // With every pad in it, it's held open: a click that closed it would leave the list empty.
+        .disabled(workspace.padsHere.isEmpty)
         // Open whenever there's nothing else: every pad in it, it's the page's one list.
         if trashOpen || workspace.padsHere.isEmpty {
             ForEach(workspace.padTrashHere) { pad in trashedRow(pad) }
@@ -1122,8 +1124,7 @@ private struct PurgePadSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            DialogTitle(text: "Delete “\(title)” forever?")
-            Text("It can't be put back.").font(.system(size: 13)).foregroundStyle(.secondary)
+            DialogTitle(text: "Delete “\(title)” forever?", detail: "It can't be put back.")
             HStack {
                 Spacer()
                 DialogButton(title: "Cancel") { dismiss() }

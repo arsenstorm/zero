@@ -33,3 +33,14 @@ private func item(_ workspace: String?) throws -> ZerodLink.LaterItem {
     let name = "Refactor_the_PaymentProcessorAdapterFactoryProviderSingletonToUseDependencyInjectionEverywhereWithoutBreaking"
     #expect(laterBody("# " + name + "\n\nText", note: String(name.prefix(99))) == "Text")
 }
+
+/// A refused note is said once, by the form that wrote it: its error comes back, as a loop's does, and the window's
+/// toast (`lastError`) stays empty.
+@MainActor @Test func aRefusedNoteReturnsItsErrorAndLeavesTheToastEmpty() async {
+    let w = Workspace()
+    w.linkWait = 0
+    let saved = await w.saveLater(note: "Rework the invoices export", artifact: "")
+    #expect(saved.id == nil)
+    #expect(saved.refused == "Zero's daemon isn't running")
+    #expect(w.lastError == nil)
+}

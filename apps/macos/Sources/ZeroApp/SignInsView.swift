@@ -682,11 +682,9 @@ private struct AddAccount: View {
                 detail: explanation
             )
             if keyed { keyForm } else if way == .token { claudeSteps } else { browserStep }
-            if let problem {
-                Text(problem).font(.system(size: 12)).foregroundStyle(Theme.errorText).fixedSize(horizontal: false, vertical: true)
-            }
-            HStack {
-                Spacer()
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                FormError(text: problem)
+                Spacer(minLength: 12)
                 DialogButton(title: "Cancel", action: cancel)
                 if keyed {
                     DialogButton(title: "Save", kind: .primary, enabled: !key.trimmed.isEmpty && !working, action: save)

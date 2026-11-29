@@ -117,8 +117,11 @@ struct LaterPage: View {
         }
         .zeroDialog(isPresented: $writing) {
             LaterWriter { note, artifact in
-                guard let id = await workspace.saveLater(note: note, artifact: artifact) else {
-                    return workspace.lastError ?? "Couldn't save the note"
+                let saved = await workspace.saveLater(note: note, artifact: artifact)
+                guard let id = saved.id else {
+                    // What failed first, then why, without the system's "(os error 13)".
+                    let why = (saved.refused ?? "").replacing(#/ \(os error \d+\)$/#, with: "")
+                    return why.isEmpty ? "Couldn't save the note" : "Couldn't save: " + why
                 }
                 navigation.place = .laterItem(id)
                 return nil
@@ -450,7 +453,8 @@ private struct LaterWriter: View {
                 Spacer(minLength: 12)
                 DialogButton(title: "Cancel") { dismiss() }
                 DialogButton(
-                    title: "Save", kind: .primary, enabled: !saving && !note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                    // Create, as New loop and New folder: "Save" is for a form that edits a thing that exists.
+                    title: "Create", kind: .primary, enabled: !saving && !note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                 ) {
                     saving = true
                     Task {
@@ -480,9 +484,8 @@ private struct DeleteNoteSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            DialogTitle(text: "Delete this note?")
-            Text("It goes at once: Later has no trash.").font(.system(size: 13)).foregroundStyle(.secondary)
-            HStack {
+            DialogTitle(text: "Delete this note?", detail: "It goes at once: Later has no trash.")
+            HStack(spacing: 8) {
                 Spacer()
                 DialogButton(title: "Cancel") { dismiss() }
                 DialogButton(title: "Delete", kind: .destructive) {

@@ -288,7 +288,9 @@ struct ListSearch: View {
     var body: some View {
         HStack(spacing: 7) {
             NucleoIcon("magnifier", size: 13).foregroundStyle(.secondary)
-            PromptField(prompt: prompt, text: $text)
+            // Clipped 2 pt outside the text, as the dialog style clips: a long query stays out of the magnifier's gap, and
+            // the caret and the first glyph's stem, at the text's own edge, still show. The text keeps its place.
+            PromptField(prompt: prompt, text: $text).padding(.horizontal, 2).clipped().padding(.horizontal, -2)
                 .focused(focused)
                 .onSubmit { submit?() }
                 .onKeyPress(.upArrow) { step(-1) }
@@ -422,7 +424,7 @@ struct SettingsResults: View {
                         }
                         Spacer(minLength: 16)
                         if entry.section != entry.title {
-                            Text(entry.section).font(.system(size: 12)).foregroundStyle(.tertiary).lineLimit(1)
+                            Text(entry.section).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1)
                         }
                     }
                     .padding(.vertical, 12).padding(.horizontal, 18)

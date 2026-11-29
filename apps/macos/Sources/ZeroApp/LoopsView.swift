@@ -136,8 +136,7 @@ private struct DeleteLoopSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            DialogTitle(text: "Delete @\(name)?")
-            Text("It goes at once: a loop has no trash.").font(.system(size: 13)).foregroundStyle(.secondary)
+            DialogTitle(text: "Delete @\(name)?", detail: "It goes at once: a loop has no trash.")
             HStack {
                 Spacer()
                 DialogButton(title: "Cancel") { dismiss() }

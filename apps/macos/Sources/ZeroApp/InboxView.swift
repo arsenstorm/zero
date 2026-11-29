@@ -181,6 +181,10 @@ struct WorkspaceTasks: View {
     @AppStorage("taskSort") private var taskSort = BoardRow.Sort.state
     @AppStorage("taskOrder") private var taskOrder = ""
 
+    /// The label colour itself, not vibrant `.primary`: on the bar's material, a title with emoji in it lost its words
+    /// to near-white in light.
+    private static let ink = Color(nsColor: .labelColor)
+
     var body: some View {
         let board = controller.workspace?.board ?? []
         let rows = BoardRow.sorted(board, by: taskSort, order: taskOrder).filter { $0.workspace == id }
@@ -188,15 +192,14 @@ struct WorkspaceTasks: View {
         VStack(alignment: .leading, spacing: 0) {
             // One line in its fixed row, a line break as a space (as Settings shows it): the whole name is in the sidebar.
             Text(name.replacingOccurrences(of: "\n", with: " "))
-                .font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                .font(.system(size: 13, weight: .semibold)).foregroundStyle(Self.ink).lineLimit(1)
                 .padding(.horizontal, 14).frame(height: 36)
             ForEach(rows) { row in
                 Button {
                     controller.onPickTask?("zerod-" + row.session)
                 } label: {
                     HStack(spacing: 9) {
-                        // Its own colour, as the tasks sidebar's rows: with emoji in it, the words came out near-white in light.
-                        Text(row.task).font(.system(size: 13)).foregroundStyle(.primary).lineLimit(1)
+                        Text(row.task).font(.system(size: 13)).foregroundStyle(Self.ink).lineLimit(1)
                         Spacer(minLength: 8)
                         // At the row's end, alone, as the tasks sidebar draws a task's state: its word is its tip.
                         TaskStateIcon(state: row.shownState).font(.system(size: 12)).fixedSize()

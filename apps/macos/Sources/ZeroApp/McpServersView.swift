@@ -88,10 +88,11 @@ struct McpServersPage: View {
         let unsigned = entries.first { $0.needsSignIn }
         return HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(server.name).lineLimit(1).cutTip(server.name).font(.system(size: 13, weight: .medium))
-                Text(scope).lineLimit(1).truncationMode(.tail).cutTip(scope).font(.system(size: 12)).foregroundStyle(.secondary)
+                Text(server.name).lineLimit(1).font(.system(size: 13, weight: .medium))
+                Text(scope).lineLimit(1).truncationMode(.tail).font(.system(size: 12)).foregroundStyle(.secondary)
             }
-            .tip(server.detail)
+            // One tip for the row (one tip shows at a time): its whole name, then its command.
+            .tip("\(server.name)\n\(server.detail)")
             Spacer(minLength: 8)
             if entries.contains(where: { signingIn.contains($0.id) }) {
                 pill("Waiting for sign-in…")
@@ -239,9 +240,9 @@ private struct McpServerForm: View {
                     }
                 }
             }
-            if let problem { Text(problem).font(.system(size: 12)).foregroundStyle(Theme.errorText) }
-            HStack {
-                // Delete asks first, in the buttons' own row: the same height, so nothing moves.
+            // Delete asks first, in the buttons' own row: the same height, so nothing moves. A refused save says why at the
+            // row's left end (FormError), after Delete….
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
                 if deleting {
                     Text("Delete \(server.name)?").lineLimit(1).cutTip("Delete \(server.name)?").font(.system(size: 13, weight: .medium))
                     Spacer()
@@ -255,7 +256,8 @@ private struct McpServerForm: View {
                     if !server.id.isEmpty {
                         DialogButton(title: "Delete…", kind: .destructive) { deleting = true }
                     }
-                    Spacer()
+                    FormError(text: problem)
+                    Spacer(minLength: 12)
                     DialogButton(title: "Cancel") { dismiss() }
                     DialogButton(title: "Save", kind: .primary, enabled: !server.name.trimmingCharacters(in: .whitespaces).isEmpty) {
                         save()

@@ -279,6 +279,8 @@ public final class Workspace {
     }
 
     @ObservationIgnored private var link: ZerodLink?
+    /// How long a request waits for zerod to connect; a test sets 0.
+    @ObservationIgnored var linkWait: Double = 15
     /// Asks for fresh snapshots, unless a test says otherwise.
     @ObservationIgnored var onBehind: () -> Void = {}
 
@@ -615,11 +617,17 @@ public final class Workspace {
     }
 
     /// One the user writes: their note, and anything behind it. Its id.
-    public func saveLater(note: String, artifact: String) async -> String? {
-        let saved =
-            await attempt { try await $0.later("save", ["note": note, "artifact": artifact, "workspace": current]) } as? [String: Any]
-        await loadLater()
-        return saved?["id"] as? String
+    /// The new note's id, or why it wasn't saved: said by the form that wrote it, as `saveLoop` does, not as a toast.
+    public func saveLater(note: String, artifact: String) async -> (id: String?, refused: String?) {
+        guard let link = await linked() else { return (nil, unlinked) }
+        do {
+            let saved = try await link.later("save", ["note": note, "artifact": artifact, "workspace": current]) as? [String: Any]
+            await loadLater()
+            return (saved?["id"] as? String, nil)
+        } catch {
+            Log.write("zerod refused: " + error.localizedDescription)
+            return (nil, error.localizedDescription)
+        }
     }
 
     public func deleteLater(_ id: String) async {
@@ -1177,8 +1185,8 @@ public final class Workspace {
 
     /// The connection, waited for a moment when there's none: zerod restarting for an update is gone for a few
     /// seconds, and what's sent then goes once it's back rather than failing.
-    private func linked(within seconds: Double = 15) async -> ZerodLink? {
-        let deadline = Date().addingTimeInterval(seconds)
+    private func linked(within seconds: Double? = nil) async -> ZerodLink? {
+        let deadline = Date().addingTimeInterval(seconds ?? linkWait)
         while link == nil, Date() < deadline { try? await Task.sleep(for: .milliseconds(100)) }
         return link
     }
@@ -1211,9 +1219,14 @@ public final class Workspace {
         }
     }
 
+    /// Why a request found no zerod: restarting for an update, or not running.
+    private var unlinked: String {
+        updating != nil ? "Zero is restarting for an update: try again in a moment" : "Zero's daemon isn't running"
+    }
+
     private func attempt<T>(_ request: (ZerodLink) async throws -> T) async -> T? {
         guard let link = await linked() else {
-            lastError = updating != nil ? "Zero is restarting for an update: try again in a moment" : "Zero's daemon isn't running";
+            lastError = unlinked;
             Log.write("request with zerod not running"); return nil
         }
         do {

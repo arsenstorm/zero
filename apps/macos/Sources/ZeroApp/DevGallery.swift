@@ -14,7 +14,7 @@
     /// capture a check in results.md (a blank one fails).
     extension DevE2E {
         /// An image, what it shows, and the stress case it puts the page under (nil: realistic data).
-        struct Shot { let file: String; let what: String; var stress: String? = nil; var health: String? = nil }
+        struct Shot { let file: String; let what: String; var stress: String? = nil }
 
         func gallery(_ workspace: Workspace, _ window: NSWindow) async {
             try? FileManager.default.removeItem(at: out.appendingPathComponent("index.md"))
@@ -39,21 +39,22 @@
                     check("Gallery: \(name) shows its page", false, "\(navigation.place), not \(wanted)", how: "call")
                 }
                 // A task shown is seen, as the app marks it once its end is in view (with Zero active, never under --e2e).
+                if case .task(let id) = wanted, (workspace.outlines[id]?.count ?? 0) > 1 {
+                    let (left, said) = railTicks(window)
+                    check("Gallery: \(name)'s rail at the page's left", left > 1, said, how: "render")
+                }
                 if case .task(let id) = wanted {
                     workspace.markSeen(id)
                     if let worker = navigation.worker { workspace.markSeen(worker) }
                     await pause(0.3)
                 }
-                // The health checks as the gear's dot reads them, at each shot (settings S3, round 15): why the dot comes
-                // and goes, in index.md. The last check's own line in zero.log (its time and every check), else the model.
-                let monitor = HealthMonitor.shared
-                let notOk = monitor.checks.filter { $0.state != .ok }.map { "\($0.title) \($0.state)" }
-                let health =
-                    lastHealthLine()
-                    ?? (monitor.trouble ? "dot on" : "dot off") + (notOk.isEmpty ? "" : " (\(notOk.joined(separator: ", ")))")
-                shots += await captureWindow(window, name, what, end: end, at: heading, before: before).map {
-                    Shot(file: $0.file, what: $0.what, stress: stress, health: health)
+                let made = await captureWindow(window, name, what, end: end, at: heading, before: before).map {
+                    Shot(file: $0.file, what: $0.what, stress: stress)
                 }
+                if made.isEmpty && !name.hasSuffix("-end") {
+                    check("Gallery: \(name) made its images", false, "none made: \(navigation.place)", how: "render")
+                }
+                shots += made
             }
 
             // None of anything.
@@ -252,6 +253,25 @@
                 await shoot("later-item", "A Later item open: its note, artifact, links and table", in: "acme-web") {
                     navigation.place = .laterItem(item)
                 }
+                // Delete… picked from the note's ⋯ (at its title line's right end), by its model: the dialog asking first.
+                await shoot("later-delete-dialog", "A Later note's Delete… from its ⋯ menu: the dialog asking first", in: "acme-web") {
+                    navigation.place = .laterItem(item)
+                    await pause(1)
+                    guard let frame = window.contentView?.superview,
+                        let title = recognized(frame).max(by: { $0.boundingBox.height < $1.boundingBox.height })
+                    else { return check("Gallery: Later's Delete… asks first", false, "no title drawn", how: "render") }
+                    let y = (1 - title.boundingBox.maxY) * frame.bounds.height + 14
+                    let clicked = await menuFrom(window, [54.0, 48, 60, 42, 66].map { CGPoint(x: frame.bounds.width - $0, y: y) })
+                    let delete = WorkspaceSelector.shared.devShown?.sections.flatMap(\.rows).first { $0.title == "Delete…" }
+                    delete?.pick()
+                    WorkspaceSelector.shared.devShown = nil
+                    await pause(0.6)
+                    check(
+                        "Gallery: Later's Delete… asks first", delete != nil && Dialogs.shared.content != nil,
+                        "\(clicked); \(delete == nil ? "no Delete… row" : "picked"); dialog \(Dialogs.shared.content == nil ? "none" : "shown")",
+                        how: "event")
+                }
+                Dialogs.shared.close()
             }
             if let item = seeded.savedTask {
                 await shoot(
@@ -348,7 +368,7 @@
                         await pause(0.4)
                     }
                     let selector = WorkspaceSelector.shared
-                    let clicked = await trashedMore(window, "Old standup notes")
+                    let clicked = await rowMenu(window, "Old standup notes")
                     let items = selector.devShown?.sections.map { $0.rows.map(\.title) } ?? []
                     check(
                         "Gallery: a trashed pad's ⋯ menu: Put back, then Delete forever…", items == [["Put back"], ["Delete forever…"]],
@@ -404,7 +424,7 @@
                 await pause(1)
                 let selector = WorkspaceSelector.shared
                 // Its row cuts the title ("Notes from the cal…", round 16): words from before the cut.
-                let clicked = await trashedMore(window, "Notes from the")
+                let clicked = await rowMenu(window, "Notes from the")
                 let purge = selector.devShown?.sections.flatMap(\.rows).first { $0.title == "Delete forever…" }
                 purge?.pick()
                 selector.devShown = nil
@@ -427,6 +447,42 @@
                     navigation.openSettings(page.rawValue)
                 }
             }
+            // Settings › MCP servers' Add server form, saved with a name and nothing to run: zerod refuses it ("A server runs
+            // a command or is at a URL"). Round 16 M2: the error on the button row, level with Save, not a line above it.
+            await shoot(
+                "settings-mcp-form-refused",
+                "Settings › MCP servers' Add server form, its save refused: the error at the button row's left",
+                stress: "a save zerod refuses"
+            ) {
+                let name = "Gallery: the MCP form's refusal on its button row"
+                guard let page = SettingsView.Page.allCases.first(where: { $0.rawValue.localizedCaseInsensitiveContains("MCP") }) else {
+                    return check(name, false, "no MCP servers page", how: "call")
+                }
+                navigation.openSettings(page.rawValue)
+                await pause(1)
+                guard let frame = window.contentView?.superview, let add = textAt(frame, "Add server") else {
+                    return check(name, false, "no Add server… drawn", how: "render")
+                }
+                _ = await clickAt(window, add) { Dialogs.shared.content != nil }
+                await pause(0.8)
+                guard Dialogs.shared.content != nil, let editor = window.firstResponder as? NSTextView else {
+                    return check(name, false, "no form, or its name field without the caret", how: "event")
+                }
+                editor.insertText("CVE lookup", replacementRange: NSRange(location: 0, length: (editor.string as NSString).length))
+                await pause(0.4)
+                guard
+                    let save = recognized(frame).filter({ $0.topCandidates(1).first?.string == "Save" })
+                        .max(by: { $0.boundingBox.minX < $1.boundingBox.minX })
+                else { return check(name, false, "no Save drawn", how: "render") }
+                let at = CGPoint(x: save.boundingBox.midX * frame.bounds.width, y: (1 - save.boundingBox.midY) * frame.bounds.height)
+                _ = await clickAt(window, at) { true }
+                await pause(1.2)
+                let error = textsAt(frame, "runs a command or").first
+                check(
+                    name, error.map { abs($0.y - at.y) < 8 } == true,
+                    "error \(error.map { "at y \(Int($0.y))" } ?? "not drawn"); Save at y \(Int(at.y))", how: "render")
+            }
+            Dialogs.shared.close()
             let barWas = app.settings.showBar
             app.settings.showBar = true
             let barPage = SettingsView.Page.allCases.first { $0.rawValue.localizedCaseInsensitiveContains("control bar") }
@@ -601,6 +657,22 @@
             selector.devShown = nil
             UserDefaults.standard.set(projectsKept, forKey: Projects.key)
 
+            // The sidebar's Tasks menu (the sliders at the Tasks heading's right end, 5 pt in, 24 pt wide), by its model: its
+            // items and icons (consistency M2: Pause all tasks, Resume paused tasks).
+            workspace.current = "acme-web"
+            navigation.place = .home
+            await pause(1)
+            let tasksClicked = await rowMenu(window, "Tasks", exact: true, insets: [17, 12, 22, 28])
+            let taskRows = menuRows(WorkspaceSelector.shared.devShown)
+            check(
+                "Gallery: the sidebar's Tasks menu", taskRows.contains { $0.hasPrefix("Archived tasks") }, "\(tasksClicked); \(taskRows)",
+                how: "event")
+            if let state = WorkspaceSelector.shared.devShown {
+                shots += await captureView(
+                    SelectorView(state: state).padding(12).background(Theme.card), "tasks-menu",
+                    "The sidebar's Tasks menu: the sorts, Pause all tasks and Resume paused tasks, Archived tasks…")
+            }
+            WorkspaceSelector.shared.devShown = nil
             // Shot before the stress data, so the run's time limit can't cut them (round 15 lost all three to it).
             // A task page with an approval answered in its conversation.
             if let deploy = await adoptFixture(
@@ -643,7 +715,7 @@
                     how: "call")
                 await shoot(
                     "task-approval-answered",
-                    "A task page with its asks in its turn: an approval answered, a run that ran, one that failed",
+                    "A task page with its asks in its turn, each an \"Asked\" or \"Asked to run\" line: an approval answered, a run that ran, one that failed",
                     in: "acme-web", end: true
                 ) { navigation.place = .task(deploy) }
             }
@@ -1287,7 +1359,7 @@
             }
             // New note with zerod refusing the save (round 14's inbox S1): Zero Dev's own Later folder read-only for the
             // moment of the save, so zerod can't make the note's folder. Wanted: the dialog open, the words kept, the error
-            // line under the note.
+            // on the button row.
             // Where Zero Dev's zerod keeps Later, beside its loops (round 15 made Paths.dir/later read-only: no folder of its).
             let laterDir = DevBuild.home.appendingPathComponent(".zero-dev/later")
             let refusedNote = "Rework the invoices export\nso it pages through a year"
@@ -1303,21 +1375,31 @@
                 }
                 editor.insertText(refusedNote, replacementRange: NSRange(location: 0, length: (editor.string as NSString).length))
                 await pause(0.4)
+                // Its button says Create; a refusal shows on the button row ("Couldn't save: …", the OS's "(os error N)" cut),
+                // and no toast (round 16, consistency M1/S1).
                 guard let frame = window.contentView?.superview,
-                    let save = recognized(frame).filter({ $0.topCandidates(1).first?.string == "Save" })
+                    let create = recognized(frame).filter({ $0.topCandidates(1).first?.string == "Create" })
                         .max(by: { $0.boundingBox.minX < $1.boundingBox.minX })
-                else { return check(name, false, "no Save drawn on the dialog", how: "render") }
-                let at = CGPoint(x: save.boundingBox.midX * frame.bounds.width, y: (1 - save.boundingBox.midY) * frame.bounds.height)
+                else { return check(name, false, "no Create drawn on the dialog", how: "render") }
+                let at = CGPoint(x: create.boundingBox.midX * frame.bounds.width, y: (1 - create.boundingBox.midY) * frame.bounds.height)
                 workspace.lastError = nil
                 try? FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: laterDir.path)
-                _ = await clickAt(window, at) { Dialogs.shared.content == nil || workspace.lastError != nil }
-                for _ in 0..<15 where workspace.lastError == nil { await pause(0.2) }
+                _ = await clickAt(window, at) { true }
+                var line: CGPoint?
+                for _ in 0..<15 where line == nil && Dialogs.shared.content != nil {
+                    await pause(0.2)
+                    line = textsAt(frame, "Couldn't save").first
+                }
                 try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: laterDir.path)
                 let open = Dialogs.shared.content != nil
                 let kept = views(NSTextView.self, in: window.contentView).contains { $0.string == refusedNote }
+                let level = line.map { abs($0.y - at.y) < 8 } == true
+                let osError = textAt(frame, "os error") != nil
                 check(
-                    name, open && kept,
-                    "dialog \(open ? "open" : "closed"); words \(kept ? "kept" : "gone"); error: \(workspace.lastError ?? "none")",
+                    name, open && kept && level && !osError && workspace.lastError == nil,
+                    "dialog \(open ? "open" : "closed"); words \(kept ? "kept" : "gone"); "
+                        + "Couldn't save \(line.map { "at y \(Int($0.y))" } ?? "not drawn"), Create at y \(Int(at.y)); "
+                        + "\(osError ? "os error shown" : "no os error"); toast: \(workspace.lastError ?? "none")",
                     how: "event")
             }
             try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: laterDir.path)
@@ -1468,7 +1550,7 @@
                 for shot in byArea[area] ?? [] {
                     index +=
                         "- `\(shot.file)`: \(shot.what)" + (shot.stress.map { ". **Stress:** \($0)" } ?? "")
-                        + (shot.health.map { ". Health: \($0)" } ?? "") + "\n"
+                        + "\n"
                 }
             }
             try? index.write(to: out.appendingPathComponent("index.md"), atomically: true, encoding: .utf8)
@@ -1510,9 +1592,10 @@
                     window.contentView?.layoutSubtreeIfNeeded()
                     await pause(resized ? 0.8 : 0.3)
                     window.displayIfNeeded()
+                    // A "-end" shot of a page that fits is the same image as its top: none. Any other shot scrolls when it can
+                    // (round 16: the paused-lead shots fit, and went without an image three rounds running).
                     if end {
-                        guard scrollToEnd(window) else { continue }
-                        await pause(0.4)
+                        if scrollToEnd(window) { await pause(0.4) } else if name.hasSuffix("-end") { continue }
                     }
                     if let heading {
                         let found = await scrollUntil(window, heading)
@@ -2499,17 +2582,6 @@
 
         func go(_ place: Navigation.Place) { app.navigation.place = place }
 
-        /// The last line HealthMonitor.check() wrote to Zero Dev's zero.log ("<ISO time> health: dot on|off; zerod=ok …"),
-        /// read from the log's last 256 KB.
-        func lastHealthLine() -> String? {
-            guard let file = try? FileHandle(forReadingFrom: Paths.dir.appendingPathComponent("zero.log")) else { return nil }
-            defer { try? file.close() }
-            let size = (try? file.seekToEnd()) ?? 0
-            try? file.seek(toOffset: size > 262_144 ? size - 262_144 : 0)
-            let tail = String(decoding: file.readDataToEndOfFile(), as: UTF8.self)
-            return tail.split(separator: "\n").last { $0.contains("health: ") }.map(String.init)
-        }
-
         /// The rail (the leftmost list narrower than 100 pt that has more than it shows) scrolled half way, a point past
         /// and back, so its thumb shows.
         func railPartWay(_ window: NSWindow) async -> String {
@@ -2530,14 +2602,18 @@
             return "y \(Int(clip.bounds.minY)) of \(Int(page.frame.height - clip.bounds.height))"
         }
 
-        /// A trashed pad's ⋯ menu, by its model, as the harness reads every menu (it opens none while it drives): the
-        /// row's More clicked at the list's right end, the selector's state left in WorkspaceSelector's devShown. Says
-        /// where it clicked.
-        func trashedMore(_ window: NSWindow, _ words: String) async -> String {
-            let selector = WorkspaceSelector.shared
-            selector.devShown = nil
+        /// A row's menu in a column list (a trashed pad's ⋯, the Tasks heading's sliders), by its model, as the harness
+        /// reads every menu (it opens none while it drives): clicked `insets` left of the list's right end, on the row's
+        /// line, the selector's state left in WorkspaceSelector's devShown. Says where it clicked.
+        func rowMenu(
+            _ window: NSWindow, _ words: String, exact: Bool = false, insets: [CGFloat] = [28, 22, 34, 16, 40]
+        ) async -> String {
             guard let frame = window.contentView?.superview,
-                let row = textsAt(frame, words).filter({ $0.x < 400 }).first,
+                let row = recognized(frame).filter({ seen in
+                    let line = seen.topCandidates(1).first?.string ?? ""
+                    return exact ? line == words : line.contains(words)
+                }).map({ CGPoint(x: $0.boundingBox.midX * frame.bounds.width, y: (1 - $0.boundingBox.midY) * frame.bounds.height) })
+                    .filter({ $0.x < 400 }).first,
                 let list = views(NSScrollView.self, in: window.contentView).first(where: { scroll in
                     let box = scroll.convert(scroll.bounds, to: nil)
                     return !scroll.isHiddenOrHasHiddenAncestor && box.minX <= row.x && row.x <= box.maxX && box.width > 150
@@ -2545,14 +2621,52 @@
                 })
             else { return "no \(words) row drawn" }
             let right = list.convert(list.bounds, to: nil).maxX
-            // The row's More: 28 pt wide, 2 pt in from the row's end; the row's own inset not known, so tried.
-            for inset in [28.0, 22, 34, 16, 40] where selector.devShown == nil {
-                let at = CGPoint(x: right - inset, y: row.y)
+            // A trashed row's More: 28 pt wide, 2 pt in from the row's end; the row's own inset not known, so tried.
+            return await menuFrom(window, insets.map { CGPoint(x: right - $0, y: row.y) })
+        }
+
+        /// A menu opened by a click on the first of these points (window, top left) that opens one: its state left in
+        /// WorkspaceSelector's devShown (the harness opens no menu). Says where.
+        func menuFrom(_ window: NSWindow, _ points: [CGPoint]) async -> String {
+            let selector = WorkspaceSelector.shared
+            selector.devShown = nil
+            for at in points where selector.devShown == nil {
                 _ = await clickAt(window, at) { selector.devShown != nil }
                 await pause(0.3)
-                if selector.devShown != nil { return "More at \(Int(at.x)), \(Int(at.y))" }
+                if selector.devShown != nil { return "opened at \(Int(at.x)), \(Int(at.y))" }
             }
-            return "no menu from a click left of the list's right end (\(Int(right)))"
+            return "no menu from clicks at \(points.map { "\(Int($0.x)), \(Int($0.y))" })"
+        }
+
+        /// A menu's rows as the reviews read them: title, then glyph and fill.
+        func menuRows(_ state: SelectorState?) -> [String] {
+            (state?.sections ?? []).flatMap(\.rows).map { "\($0.title) (\($0.glyph ?? "no glyph") \($0.fill))" }
+        }
+
+        /// The conversation rail's ticks (1.5 pt marks, 18 pt in from the rail's left) counted in the page's left 58 pt:
+        /// none there when the rail is drawn elsewhere (round 15 centred it). A tick: a short run of rows unlike the
+        /// background at the strip's own left, with background above and below.
+        func railTicks(_ window: NSWindow) -> (Int, String) {
+            guard let root = window.contentView?.superview, let scroll = pageScroll(window), let rep = rendered(root) else {
+                return (0, "no page drawn")
+            }
+            let box = scroll.convert(scroll.bounds, to: nil)
+            let height = root.bounds.height, scale = CGFloat(rep.pixelsWide) / max(root.bounds.width, 1)
+            func dark(_ x: CGFloat, _ top: CGFloat) -> Bool {
+                guard let c = rep.colorAt(x: Int(x * scale), y: Int(top * scale))?.usingColorSpace(.deviceRGB),
+                    let bg = rep.colorAt(x: Int((box.minX + 4) * scale), y: Int(top * scale))?.usingColorSpace(.deviceRGB)
+                else { return false }
+                return abs(c.redComponent - bg.redComponent) + abs(c.greenComponent - bg.greenComponent)
+                    + abs(c.blueComponent - bg.blueComponent) > 0.15
+            }
+            var ticks = 0, inTick = false
+            for top in stride(from: height - box.maxY + 20, through: height - box.minY - 20, by: 0.5) {
+                // Left of the text (36 pt in): the ticks start 18 pt in.
+                let marked = stride(from: box.minX + 12, through: box.minX + 33, by: 1).filter { dark($0, top) }.count >= 4
+                if marked && !inTick { ticks += 1 }
+                inTick = marked
+            }
+            return (ticks, "\(ticks) ticks left of the text (x \(Int(box.minX + 12))–\(Int(box.minX + 33)))")
         }
 
         /// The widest drawn line of the rich task's first message (its words, as recognized), in points.

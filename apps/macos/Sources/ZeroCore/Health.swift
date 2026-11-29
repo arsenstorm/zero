@@ -199,12 +199,6 @@ public enum Health {
         }.value
         checks = Health.judge(
             zerod, cliAnswers: cli, app: Bundle.main.bundlePath, appZerod: ZerodLink.executable, reports: reports, hang: hang, seen: seen)
-        // ponytail: dev-only trace in ~/.zero-dev/zero.log, so the gallery can show what lit the gear's dot; take it
-        // out once the dot's cause is known.
-        if DevBuild.on {
-            let states = checks.map { "\($0.id.rawValue)=\($0.state) \"\($0.detail)\"" }.joined(separator: "; ")
-            Log.write("health: dot \(trouble ? "on" : "off"); \(states)")
-        }
     }
 
     /// Reports and hangs so far looked at: no longer trouble.

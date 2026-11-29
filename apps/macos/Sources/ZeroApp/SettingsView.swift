@@ -1867,6 +1867,18 @@ private struct AddRowField: View {
     }
 }
 
+/// A form's error at the left end of its button row, on the buttons' baseline: one line, cut at its end (the whole on
+/// hover). It adds no height and moves no field; with none, it holds nothing. The row: `HStack(alignment:
+/// .firstTextBaseline, spacing: 8) { FormError(text:); Spacer(minLength: 12); buttons }`.
+struct FormError: View {
+    let text: String?
+
+    var body: some View {
+        Text(text ?? "").lineLimit(1).truncationMode(.tail).cutTip(text ?? "")
+            .font(.system(size: 12)).foregroundStyle(Theme.errorText)
+    }
+}
+
 /// Every text field's prompt, in `.tertiary` under the field while it's empty: a field's own prompt draws near the
 /// primary colour (probed: grey 81 on white, styled tertiary or not), so an empty field read as filled in. Plain, or
 /// in the dialog style (`dialog`), whose text starts 10 in. Its accessibility label is `label`, else the prompt.

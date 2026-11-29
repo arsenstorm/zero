@@ -462,11 +462,9 @@ struct SlackConnect: View {
                 PromptField(prompt: "xoxp-…", text: $token, label: "User OAuth Token", secure: true, dialog: true).onSubmit(connect)
                     .firstField()
             }
-            if let problem {
-                Text(problem).font(.system(size: 12)).foregroundStyle(Theme.errorText).fixedSize(horizontal: false, vertical: true)
-            }
-            HStack {
-                Spacer()
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                FormError(text: problem)
+                Spacer(minLength: 12)
                 DialogButton(title: "Cancel") { dismiss() }
                 DialogButton(
                     title: waiting ? "Connecting…" : "Connect", kind: .primary,

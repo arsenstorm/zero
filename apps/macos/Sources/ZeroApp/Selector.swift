@@ -430,9 +430,12 @@ struct SelectorView: View {
                     // A filled mark in its own colour (a task's state, as the sidebar draws it).
                     NucleoIcon(glyph, fill: row.fill, size: 16).foregroundStyle(row.tint ?? Theme.menuIcon).frame(width: 16)
                 } else if let glyph = row.glyph {
+                    // The model list's "+" takes the menu's ink, as Add folder…'s does; its highlight stays the list's own.
+                    let quiet = trailingAction ? Theme.menuIcon : Color.secondary
+                    let ink = linear ? (current ? Theme.menuHot : Theme.menuIcon) : quiet
                     // Linear's weight: 1.5 points at 16 (Nucleo's 1.5 on its 18 point grid drew 1.33).
                     WorkspaceGlyph(glyph: glyph, size: linear ? 16 : 14, stroke: linear ? Self.menuStroke : nil)
-                        .foregroundStyle(row.tint ?? (linear ? (current ? Theme.menuHot : Theme.menuIcon) : Color.secondary)).frame(
+                        .foregroundStyle(row.tint ?? ink).frame(
                             width: linear ? 16 : trailingAction ? 14 : 18)
                 }
                 VStack(alignment: .leading, spacing: 2) {
