@@ -145,7 +145,20 @@ fn an_open_ask_of_a_worker_needs_the_user() {
     let row = &board(&[lead, worker], &[answered, ask.clone()])[0];
     assert_eq!(
         (row.state, row.asks.clone()),
-        (State::NeedsYou, vec![Waiting { id: ask.id, title: "Merge it?".into(), kind: AskKind::Approve }])
+        (State::NeedsYou, vec![Waiting { id: ask.id, title: "Merge it?".into(), kind: AskKind::Approve, command: None }])
+    );
+}
+
+#[test]
+fn a_waiting_run_on_the_board_carries_its_commands_first_line() {
+    let lead = session("lead", "/work/app", Status::Working);
+    let mut run = Ask::new(AskKind::Run, "Run a command", agent("lead"), 600);
+    run.command = Some("gh pr checks 151\necho done".into());
+    let row = &board(&[lead], &[run.clone()])[0];
+    assert_eq!(
+        row.asks,
+        vec![Waiting { id: run.id, title: "Run a command".into(), kind: AskKind::Run, command: Some("gh pr checks 151".into()) }],
+        "so the app names it by its command, as the Inbox does"
     );
 }
 

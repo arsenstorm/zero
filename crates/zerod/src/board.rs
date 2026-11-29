@@ -145,6 +145,9 @@ pub struct Waiting {
     pub title: String,
     /// So the app words it as the ask's card does (an approval asks, with its "?").
     pub kind: AskKind,
+    /// A run's first command line, so the app names it by its command, as the Inbox does. None for any other kind.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub command: Option<String>,
 }
 
 /// The notes zerod posts itself to follow a session's attention (bridge.rs), told from the agent's own.
@@ -382,7 +385,12 @@ fn standing(session: &Conversation, conversations: &[Conversation], asks: &[Ask]
     let open: Vec<Waiting> = asks
         .iter()
         .filter(|a| a.state == AskState::Waiting && !matches!(a.kind, AskKind::Note | AskKind::Message) && team.iter().any(|c| is(a, c)))
-        .map(|a| Waiting { id: a.id.clone(), title: a.title.clone(), kind: a.kind })
+        .map(|a| Waiting {
+            id: a.id.clone(),
+            title: a.title.clone(),
+            kind: a.kind,
+            command: a.command.as_deref().filter(|_| a.kind == AskKind::Run).and_then(|c| c.lines().next()).map(str::to_string),
+        })
         .collect();
     let online = team.iter().any(|c| c.attention() != Attention::Offline);
     // Its own standing, raised by a worker's only when that needs attention: a worker finished says nothing about
