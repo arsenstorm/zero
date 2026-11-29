@@ -547,8 +547,9 @@ impl Daemon {
 
     /// `tell`, `urgent` words passing a blocking ask's hold.
     fn tell_as(&self, id: &str, words: String, urgent: bool) {
+        let queued = new_id();
         self.pending.lock().unwrap().entry(id.into()).or_default().push(Queued {
-            id: new_id(),
+            id: queued.clone(),
             text: words.clone(),
             images: vec![],
             report: true,
@@ -556,15 +557,15 @@ impl Daemon {
         });
         self.keep_pending(id);
         let Ok(session) = self.session(id) else { return };
-        // Paused by the user: kept for their Resume, and shown in the conversation meanwhile, so they see what came.
+        // Paused by the user: kept for their Resume, and shown in the conversation meanwhile, so they see what came. The
+        // words whole, from-line too, under the queue entry's id: the app draws them as it draws them delivered, and
+        // drops them once the message they went in is there (TimelineBlock.of), so each shows once.
         if self.is_paused(id) {
-            let said = crate::model::from(&words).map_or(words.as_str(), |_| words.split_once('\n').map_or("", |(_, rest)| rest));
-            let first = said.lines().find(|l| !l.trim().is_empty()).unwrap_or_default();
             let item = crate::model::Item {
                 at: Some(crate::now_ms()),
-                id: format!("held-{}", new_id()),
+                id: format!("held-{queued}"),
                 turn: None,
-                kind: ItemKind::Notice { text: format!("Held while paused: {first}"), error: false },
+                kind: ItemKind::Notice { text: words, error: false },
                 status: crate::model::ItemStatus::Done,
             };
             session.change(Change::Item { item });

@@ -133,18 +133,25 @@ async fn events_held_while_paused_show_in_the_conversation_counted_and_go_first_
     daemon.notify(&id, "CI finished").unwrap();
     daemon.notify(&id, "Review came in").unwrap();
     assert_eq!(daemon.held_while_paused(&id), 2, "the events, not the user's words");
-    let notices: Vec<String> = daemon
+    let notices: Vec<(String, String)> = daemon
         .session(&id)
         .unwrap()
         .snapshot()
         .items
         .iter()
         .filter_map(|i| match &i.kind {
-            ItemKind::Notice { text, error: false } => Some(text.clone()),
+            ItemKind::Notice { text, error: false } if i.id.starts_with("held-") => Some((i.id.clone(), text.clone())),
             _ => None,
         })
         .collect();
-    assert!(notices.iter().any(|n| n.contains("CI finished")) && notices.iter().any(|n| n.contains("Review came in")), "{notices:?}");
+    // Each held event whole, as it will be delivered (its from-line too), so the app reads it as it reads the delivered
+    // message, and finds it in that message once it's gone: the queue entry's words, under its id.
+    let pending = std::fs::read_to_string(home.join("zerod/sessions").join(&id).join("pending.json")).unwrap();
+    let pending: Vec<Queued> = serde_json::from_str(&pending).unwrap();
+    let queued: Vec<(String, String)> = pending.iter().filter(|q| q.report).map(|q| (format!("held-{}", q.id), q.text.clone())).collect();
+    assert_eq!(notices, queued, "{notices:?}");
+    assert!(notices.iter().all(|(_, n)| n.starts_with("<!-- from: ") && !n.contains("Held while paused")), "{notices:?}");
+    assert!(notices.iter().any(|(_, n)| n.contains("CI finished")) && notices.iter().any(|(_, n)| n.contains("Review came in")));
 
     daemon.unpause(std::slice::from_ref(&id)).await;
     assert_eq!(daemon.held_while_paused(&id), 0, "cleared on resume");
