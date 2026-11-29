@@ -34,7 +34,7 @@ struct AboutSections: View {
                         DialogButton(title: "Show", size: .compact) { NSWorkspace.shared.open(Log.file) }
                     }
                     SettingRow(.showWelcome) {
-                        DialogButton(title: "Open", size: .compact, action: showOnboarding)
+                        DialogButton(title: "Show", size: .compact, action: showOnboarding)
                     }
                 }
             }

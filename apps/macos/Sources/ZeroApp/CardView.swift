@@ -83,7 +83,8 @@ struct CardView: View {
 
     /// Under the question: the agent's name when cards from several agents share the inbox, and the context.
     private var byline: String? {
-        let who = controller.agentFilter == nil && namesAgent ? controller.store.displayName(of: ask.agent.name) : nil
+        let who =
+            controller.agentFilter == nil && namesAgent ? controller.store.displayName(of: ask.agent.name, label: ask.agent.label) : nil
         // Other agents asking for this same run wait on this card.
         let twins = controller.store.twins[ask.id] ?? 0
         let also = twins > 0 ? "and \(twins) other agent\(twins == 1 ? "" : "s")" : nil
@@ -216,7 +217,8 @@ struct CardView: View {
             ZStack(alignment: .trailing) {
                 ForEach(pillWords, id: \.self) { StatePill(text: $0, color: Theme.quiet).fixedSize().hidden() }
                 if let statePill {
-                    StatePill(text: statePill, color: ask.lost || ask.delivery == .failed ? Theme.trouble : Theme.quiet).fixedSize()
+                    StatePill(text: statePill, color: ask.delivery == .failed ? Theme.blocked : ask.lost ? Theme.trouble : Theme.quiet)
+                        .fixedSize()
                 }
             }
             // A run's: an approved MCP server is also running for a moment, while Zero gives it out.
@@ -527,7 +529,9 @@ struct CardView: View {
         switch ask.state {
         case .waiting:
             // Only a free-text question has its own reply box; option cards answer through their options.
-            if ask.options.isEmpty { replyBox(placeholder: "Reply to \(controller.store.displayName(of: ask.agent.name))…") }
+            if ask.options.isEmpty {
+                replyBox(placeholder: "Reply to \(controller.store.displayName(of: ask.agent.name, label: ask.agent.label))…")
+            }
         case .pending:
             EmptyView()
         case .running, .answered:
@@ -634,7 +638,7 @@ struct CardView: View {
                         Spinner().frame(width: 12, height: 12).transition(.opacity)
                     }
                 }
-                // One width in every state (spinner, tick, ×), so the label never rewraps as the state changes.
+                // One width in every state (spinner, tick, warning), so the label never rewraps as the state changes.
                 .frame(width: boxLike ? 15 : 18, height: boxLike ? 15 : nil)
                 .alignmentGuide(.firstTextBaseline, computeValue: firstLine)
             }
@@ -645,7 +649,7 @@ struct CardView: View {
         .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.selectedStroke.opacity(sending ? 1 : 0)))
         .opacity(decided && !chosen ? 0.4 : 1)
         // Why it's red, and how to send it again (a click on the row), in the whole row's tip: a line would move the
-        // card, and a reason beside the × would take the label's width. Empty, as it is otherwise, it shows nothing.
+        // card, and a reason beside the warning would take the label's width. Empty, as it is otherwise, it shows nothing.
         .tip(chosen && failed ? "Couldn't reach the agent. Click to try again." : "")
         // Colour only: surface, key cap and icon ease between states; the row itself never moves.
         .animation(.easeOut(duration: 0.2), value: ask.state)

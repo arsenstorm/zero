@@ -210,7 +210,7 @@ struct AsksPage: View {
                                         StatePill(text: state, color: ask.lost ? Theme.trouble : Theme.quiet).fixedSize()
                                     }
                                 },
-                                agent: agentShown == nil ? controller.store.displayName(of: ask.agent.name) : nil,
+                                agent: agentShown == nil ? controller.store.displayName(of: ask.agent.name, label: ask.agent.label) : nil,
                                 since: since(ask))
                         }
                         .buttonStyle(Hovering(radius: 0, fill: .clear, hover: Theme.row))

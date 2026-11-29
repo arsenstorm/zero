@@ -71,3 +71,15 @@ import Testing
             }))
     #expect(store.open.isEmpty && store.asks(of: "one").first?.state == .answered)
 }
+
+/// A task of Zero's is never named by its key ("zerod-<id>"): by the task while it's on the board, else by the name its
+/// ask was asked under, else as a task that ended.
+@MainActor @Test func aZeroTaskIsNeverNamedByItsKey() {
+    let store = Store(adapters: [])
+    let key = "zerod-01deadbeef000000"
+    #expect(store.displayName(of: key) == "Ended task")
+    #expect(store.displayName(of: key, label: "Make the sidebar's rows hold") == "Make the sidebar's rows hold")
+    store.zeroTask = { $0 == key ? (name: "Rewrite the tour", runs: "Opus 5.5") : nil }
+    #expect(store.displayName(of: key, label: "Make the sidebar's rows hold") == "Rewrite the tour")
+    #expect(store.displayName(of: "codex-7") == "codex-7", "another runtime's key is all it has")
+}

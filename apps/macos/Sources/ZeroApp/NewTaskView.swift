@@ -97,18 +97,7 @@ struct NewTaskView: View {
                         id: "new.permissions", label: permissions == .auto ? "Auto" : "Unrestricted",
                         symbol: permissions == .auto ? "wand-sparkle" : "bolt-lightning:glyph", tint: permissions == .auto ? nil : .orange
                     ) {
-                        ComposerRows.list(
-                            "Permissions",
-                            [
-                                (
-                                    "auto", "Auto", "\(chosen.title) decides what's safe, and asks you the rest", permissions == .auto,
-                                    { pick(.auto) }
-                                ),
-                                (
-                                    "unrestricted", "Unrestricted", "Anything, without asking", permissions == .unrestricted,
-                                    { pick(.unrestricted) }
-                                ),
-                            ])
+                        ComposerRows.permissions(chosen, chosen: permissions, pick: pick)
                     }
                 }
                 // Starting a task is the user's: an agent starts one with zero spawn, never through the desktop tools.

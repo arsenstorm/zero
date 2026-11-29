@@ -464,6 +464,21 @@ struct Rail: View {
             // again, and didn't take.
             .onChange(of: [workspace.current] + workspace.workspaces.map(\.id), initial: true) {
                 places.reveal(workspace.current, position: $position, top: ScrollFades.edge, bottom: ScrollFades.edge)
+                // Dev only, round 13 S1: where the open tile and the scroll are, now and as the reveal's passes run.
+                let current = workspace.current
+                for after in [0.0, 0.05, 0.2, 0.35, 0.5, 1.0] {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + after) { [places] in
+                        let g = places.scroll
+                        let scroll =
+                            g.map { "offset=\($0.contentOffset.y) content=\($0.contentSize.height) visible=\($0.containerSize.height)" }
+                            ?? "none"
+                        let tile = places.frames[current].map { "\($0)" } ?? "none"
+                        DevTrace.write(
+                            "/tmp/zero-rail.log",
+                            "+\(after) current=\(current) tile=\(tile) tiles=\(places.frames.count) \(scroll) viewID=\(String(describing: position.viewID)) point=\(String(describing: position.point))"
+                        )
+                    }
+                }
             }
             .scrollFades()
             // No taller than its marks (a scroll view takes all the height offered): the + right under the last.

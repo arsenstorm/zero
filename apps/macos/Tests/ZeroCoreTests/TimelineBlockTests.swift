@@ -264,3 +264,36 @@ private func item(_ id: String, _ kind: ConversationItem.Kind) -> ConversationIt
     ])
     #expect(plain.map(\.id) == ["s", "a"])
 }
+
+/// A paused task's held events (zerod's `held-` notices, the words whole) read as they will once delivered: a given
+/// message, its sender and all. Once the message they went in is there, the held ones give way to it: each shows once.
+@Test func heldEventsReadAsDeliveredAndGiveWayToTheMessageTheyWentIn() {
+    let tookOn = "<!-- from: zero -->\nThe user gave you a worker: Rewrite the tour (01a2). Its reports come to you from now on."
+    let stopped = "<!-- from: 01a2 -->\nI stopped: its process ended"
+    let held = [
+        item("u", .user(text: "lead it")),
+        item("a", .agent(text: "On it.\n\n[zero: working]", finalAnswer: true)),
+        item("held-q1", .notice(text: tookOn, error: false)),
+        item("held-q2", .notice(text: stopped, error: false)),
+        item("n", .notice(text: "Following ENG-1", error: false)),
+    ]
+    // Held in a row, they are one message, as deliver joins them: one turn, so none folds into a quiet row.
+    let blocks = TimelineBlock.of(held, working: false)
+    #expect(blocks.map(\.id) == ["u", "a", "held-q1", "n"], "\(blocks.map(\.id))")
+    if case let .user(given) = blocks[2] {
+        #expect(given.kind == .user(text: tookOn + "\n\n" + stopped, images: []))
+    } else {
+        Issue.record("\(blocks[2])")
+    }
+    if case .step = blocks[3] {} else { Issue.record("zerod's own notice stays a step: \(blocks[3])") }
+    #expect(TimelineRow.of(blocks).map(\.id) == ["u", "a", "held-q1", "n"])
+
+    let delivered = held + [item("d", .user(text: tookOn + "\n\n" + stopped))]
+    #expect(TimelineBlock.of(delivered, working: false).map(\.id) == ["u", "a", "n", "d"])
+    // Only a later message takes a held event's place: the same words given earlier don't hide it.
+    let again = [item("d0", .user(text: tookOn))] + held
+    #expect(TimelineBlock.of(again, working: false).map(\.id) == ["d0", "u", "a", "held-q1", "n"])
+    // A held notice that isn't a given message (no from-line) stays a notice.
+    let bare = [item("held-q3", .notice(text: "carry on", error: false))]
+    if case .step = TimelineBlock.of(bare, working: false).first {} else { Issue.record("a bare held notice stays a step") }
+}

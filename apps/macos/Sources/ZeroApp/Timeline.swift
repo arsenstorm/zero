@@ -998,13 +998,19 @@ struct WayDown: View {
     var label: String? = nil
     let go: () -> Void
 
+    /// Its height, the arrow's and the pill's.
+    static let height: CGFloat = 32
+
+    /// Whether it shows: away from the latest, or well above the end (not while held there). The page's fade reads it
+    /// too, reaching up to the arrow while it shows (Feathered).
+    static func shows(_ tracker: ScrollTracker, away: Bool) -> Bool {
+        if away { return true }
+        guard !tracker.held, let g = tracker.geometry else { return false }
+        return g.contentSize.height + g.contentInsets.bottom - (g.contentOffset.y + g.containerSize.height) > 200
+    }
+
     var body: some View {
-        if away
-            || !tracker.held
-                && tracker.geometry.map({
-                    $0.contentSize.height + $0.contentInsets.bottom - ($0.contentOffset.y + $0.containerSize.height) > 200
-                }) == true
-        {
+        if Self.shows(tracker, away: away) {
             Button(action: go) {
                 if let label {
                     HStack(spacing: 6) {
@@ -1012,11 +1018,13 @@ struct WayDown: View {
                         Text(label).font(.system(size: 12, weight: .medium))
                     }
                     .foregroundStyle(.primary)
-                    .padding(.leading, 10).padding(.trailing, 12).frame(height: 32).background(Theme.card, in: Capsule(style: .circular))
+                    .padding(.leading, 10).padding(.trailing, 12).frame(height: Self.height).background(
+                        Theme.card, in: Capsule(style: .circular)
+                    )
                     .overlay(Capsule(style: .circular).strokeBorder(Theme.stroke))
                 } else {
                     NucleoIcon("arrow-up", size: 14).rotationEffect(.degrees(180)).foregroundStyle(.primary)
-                        .frame(width: 32, height: 32).background(Theme.card, in: Circle())
+                        .frame(width: Self.height, height: Self.height).background(Theme.card, in: Circle())
                         .overlay(Circle().strokeBorder(Theme.stroke))
                 }
             }

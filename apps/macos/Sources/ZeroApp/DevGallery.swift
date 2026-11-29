@@ -769,6 +769,64 @@
             ) {
                 navigation.place = .loop(longest)
             }
+            // Sixty characters with no hyphen: its title fills the line up to Copy name (zerod takes a-z, 0-9 and '-').
+            let unhyphened = String(String(repeating: "longloopnamewithouthyphens", count: 3).prefix(60))
+            // Seven sessions have run @review: "N runs" past five (LoopsView). Written as zerod records a use.
+            let used = DevBuild.home.appendingPathComponent(".zero-dev/loops/uses.jsonl")
+            let at = Int64(Date().timeIntervalSince1970 * 1000)
+            let runs = stress.pages.prefix(7).enumerated().map { n, page in
+                #"{"loop":"review","session":"\#(page.0)","role":"\#(n == 0 ? "lead" : "worker")","at":\#(at - Int64(n + 1) * 1_800_000)}"#
+            }
+            if let handle = try? FileHandle(forWritingTo: used) {
+                handle.seekToEndOfFile()
+                handle.write(Data((runs.joined(separator: "\n") + "\n").utf8))
+                try? handle.close()
+            }
+            if let link = try? ZerodLink() {
+                _ = try? await link.saveLoop(
+                    unhyphened, description: "A name of one word", body: "# One word\n\nA name with no hyphen to break it at.\n")
+                let review = (try? await link.loop("review"))?.uses.count ?? 0
+                check("Gallery: a loop run more than five times", review > 5, "@review: \(review) uses", how: "call")
+                link.close()
+            }
+            await shoot("loops-open-unhyphened", "A loop with a 60-character name of one word open", stress: "no hyphen to wrap at") {
+                navigation.place = .loop(unhyphened)
+            }
+            await shoot("loops-open-many-runs", "@review open, run by seven sessions: Run by's \"N runs\"", stress: "seven runs") {
+                navigation.place = .loop("review")
+            }
+            await shoot("loops-missing", "A loop that isn't there: No such loop") { navigation.place = .loop("no-such-loop") }
+            await shoot("pads-missing", "A pad that isn't there: No such scratchpad") { navigation.place = .pad("nosuchpad") }
+            if let pad = stress.pad {
+                await shoot(
+                    "pads-title-editing", "A pad's long title in its edit field: two lines", stress: "a 130-character unbroken title"
+                ) {
+                    navigation.place = .pad(pad)
+                    await pause(1)
+                    // The title: the page's tallest words, clicked as the hand clicks it.
+                    guard let frame = window.contentView?.superview,
+                        let title = recognized(frame).max(by: { $0.boundingBox.height < $1.boundingBox.height })
+                    else { return check("Gallery: a pad's title opens for editing", false, "no title drawn", how: "event") }
+                    let box = title.boundingBox
+                    let at = CGPoint(x: box.midX * frame.bounds.width, y: (1 - box.midY) * frame.bounds.height)
+                    _ = await clickAt(window, at) { window.firstResponder is NSTextView }
+                    await pause(0.5)
+                    let editing = window.firstResponder is NSTextView
+                    check(
+                        "Gallery: a pad's title opens for editing", editing,
+                        "clicked at \(Int(at.x)), \(Int(at.y)); first responder: \(String(describing: window.firstResponder))", how: "event"
+                    )
+                }
+                // Return ends the edit: the field gives up the caret, the title as it was.
+                let field = window.firstResponder as? NSTextView
+                await key(36, "\r")
+                await pause(0.6)
+                let ended = window.firstResponder !== field
+                check(
+                    "Gallery: Return ends a pad title's edit", field != nil && ended,
+                    field == nil ? "no field to end" : "first responder after Return: \(String(describing: window.firstResponder))",
+                    how: "event")
+            }
             await shoot("loops-new", "The New loop sheet") {
                 navigation.place = .loops
                 await pause(0.8)
@@ -965,7 +1023,8 @@
                 "Gallery: the hovered task waits on an approval", waiting.contains { $0.contains("migration") }, "\(waiting)",
                 how: "call")
             await shoot(
-                "tasks-hover-approval", "The sidebar's hover card on Add dark mode, which waits on an approval among its asks",
+                "tasks-hover-approval",
+                "The sidebar's hover card on Add dark mode: its first three asks, an approval the third, the rest as 'and 3 more asks'",
                 in: "acme-web"
             ) {
                 navigation.place = .task(seeded.rich)
@@ -1045,13 +1104,23 @@
                     try? await link.setParent(session: worker, parent: onboarding)
                     names.append(label)
                 }
-                for args in [["run", "ls", "--async"], ["run", "test -f package-lock.json", "--async"]] {
+                for args in [
+                    ["run", "ls", "--why", "To see what the tour builds from", "--async"],
+                    ["run", "test -f package-lock.json", "--why", "To check the lockfile is there", "--async"],
+                ] {
                     let id = await zero(args, as: onboarding).trimmingCharacters(in: .whitespacesAndNewlines)
                     try? await link.choose(id, option: 0)
                 }
                 await pause(6)
-                try? await link.resume(session: onboarding)
+                await shoot(
+                    "task-lead-paused", "A paused lead holding four notices for its Resume: two workers taken on, two runs ended",
+                    in: "acme-web", end: true
+                ) { navigation.place = .task(onboarding) }
+                // Unpaused (round 13: `resume` is for a parked task, and left it paused): what it held goes as one message,
+                // once it's between turns.
+                _ = try? await link.unpause(sessions: [onboarding])
                 link.close()
+                for _ in 0..<20 where workspace.board.first(where: { $0.session == onboarding })?.state == .paused { await pause(0.5) }
                 await pause(4)
                 await shoot(
                     "task-lead-joined", "A lead's page after one message of Zero's joined from four notices: Took on, Took on, two runs",
@@ -1059,10 +1128,17 @@
                 ) {
                     navigation.place = .task(onboarding)
                     await pause(1)
-                    let drawn = names.map { name in window.contentView?.superview.map { textsAt($0, name).filter { $0.x > 300 } } ?? [] }
+                    // Its rows, as the message's parts draw them: a "Took on" row per worker, and none of the held words.
+                    let drawn = window.contentView?.superview.map { lines($0) } ?? []
+                    let tookOn = names.filter { name in drawn.contains { $0.contains("Took on") && $0.contains(name) } }
+                    let heldWords = ["Held while paused", "gave you a worker", "since you paused"]
+                    let held = drawn.filter { line in heldWords.contains { line.contains($0) } }
+                    let state = workspace.board.first { $0.session == onboarding }?.state
                     check(
-                        "Gallery: a joined message shows each worker taken on", names.count == 2 && drawn.allSatisfy { !$0.isEmpty },
-                        "\(zip(names, drawn).map { "\($0): \($1.count) on the page" })", how: "render")
+                        "Gallery: a joined message shows each worker taken on",
+                        names.count == 2 && tookOn.count == 2 && held.isEmpty && state != .paused,
+                        "Took on rows: \(tookOn) of \(names); held words: \(held.prefix(2)); state \(state.map { "\($0)" } ?? "none")",
+                        how: "render")
                 }
             }
             // Written now: a thousand asks may leave Zero Dev too busy to finish.
@@ -1552,6 +1628,7 @@
                         how: "event")
                     // Put back for the shot and the next appearance's box, through the draft both read (a ⌫ in the field reached
                     // the field alone, round 8).
+                    editor.insertText("", replacementRange: NSRange(location: (after as NSString).length - 1, length: 1))
                     inbox.drafts[typed.id] = draft
                     await pause(0.5)
                 }
@@ -1696,7 +1773,7 @@
                     agentPanel(history + [ask]), "panel-agent-open", "The panel: an agent's timeline with its newest ask open")
                 (ask.state, ask.choice, ask.answer, ask.answeredAt) = (.answered, 0, ask.options.first, Date().addingTimeInterval(-30))
                 shots += await captureView(
-                    agentPanel(history + [ask]), "panel-agent-answered", "The panel: the same ask answered, its card in place")
+                    agentPanel(history + [ask]), "panel-agent-answered", "The panel: the same ask answered, gone into Earlier")
             } else {
                 check("Gallery: the panel's ask card", false, "no open choice to show", how: "call")
             }
@@ -1706,6 +1783,7 @@
                 UserDefaults.standard.set(InboxFilter.answered, forKey: InboxFilter.key)
                 let answered = InboxController(store: Store(asks: app.store.asks.filter(\.state.isFinal) + [lost]))
                 answered.workspace = workspace
+                answered.store.zeroTask = app.store.zeroTask
                 shots += await captureView(
                     AsksPage(controller: answered).frame(width: 900, height: 720).background(Theme.card), "inbox-answered-lost",
                     "The inbox's Answered with a lost run, newest, among them")
@@ -2045,8 +2123,15 @@
             guard scrollListToEnd(window, top: true), let scroll = columnList(window), let page = scroll.documentView else {
                 return check(name, false, "no list taller than its column", how: "event")
             }
-            await pause(0.3)
             let clip = scroll.contentView
+            // A point down and back, for the thumb to show (round 13: at its top already, the scroll above moved nothing,
+            // and the thumb stayed hidden).
+            let top = clip.bounds.minY
+            for y in [top + 1, top] {
+                clip.scroll(to: NSPoint(x: clip.bounds.minX, y: y))
+                scroll.reflectScrolledClipView(clip)
+                await pause(0.15)
+            }
             let end = page.frame.height - clip.bounds.height + scroll.contentInsets.bottom
             guard let at = thumbAt(window, scroll) else { return check(name, false, "no thumb drawn after a scroll", how: "render") }
             let before = clip.bounds.minY

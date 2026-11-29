@@ -466,7 +466,7 @@ struct ConversationView: View {
                 scrollingTimeline
                     // Soft edges round the composer and what's docked on it: the text fades out as it nears them, and runs
                     // on in the margins beside and below them.
-                    .mask { SoftFoot(foot: foot) }
+                    .mask { SoftFoot(foot: foot, tracker: tracker, away: live.later > 0) }
                     // Scrolled up: a way back down, just above the composer (and its question card's strip), under the card.
                     .overlay(alignment: .bottom) { wayDown(proxy) }
                     // The composer lies over the conversation's foot; the conversation runs the full height under it.
@@ -645,10 +645,19 @@ struct ConversationView: View {
         }
     }
 
-    /// Zero's word or a worker's report, shown bare (GivenMessage): a run of them is a list, as in an opened fold.
+    /// Zero's word or a worker's report, shown bare (GivenMessage), or a note zerod wrote (a held message, "Following
+    /// …"; not an error): a run of them is a list, as in an opened fold.
     private static func isNotice(_ line: TimelineRow) -> Bool {
-        guard case let .block(.user(item)) = line, case let .user(text, _) = item.kind else { return false }
-        return ConversationItem.from(text) != nil
+        guard case let .block(block) = line else { return false }
+        switch block {
+        case let .user(item):
+            guard case let .user(text, _) = item.kind else { return false }
+            return ConversationItem.from(text) != nil
+        case let .step(item):
+            guard case let .notice(_, error) = item.kind else { return false }
+            return !error
+        default: return false
+        }
     }
 
     @ViewBuilder private func timelineRow(_ line: TimelineRow, turns: [String: String], newest: String?, gone: Set<String>) -> some View {
@@ -1439,19 +1448,9 @@ struct ConversationView: View {
                 symbol: permissions == .auto ? "wand-sparkle" : "bolt-lightning:glyph", tint: permissions == .auto ? nil : .orange,
                 pending: busy && next?.permissions != nil
             ) {
-                ComposerRows.list(
-                    "Permissions",
-                    [
-                        (
-                            "auto", "Auto", "\(conversation.provider.title) decides what's safe, and asks you the rest",
-                            permissions == .auto,
-                            { Task { await workspace.setPermissions(conversation.id, .auto) } }
-                        ),
-                        (
-                            "unrestricted", "Unrestricted", "Anything, without asking", permissions == .unrestricted,
-                            { Task { await workspace.setPermissions(conversation.id, .unrestricted) } }
-                        ),
-                    ])
+                ComposerRows.permissions(conversation.provider, chosen: permissions) { picked in
+                    Task { await workspace.setPermissions(conversation.id, picked) }
+                }
             }
             .tip(
                 busy && next?.permissions != nil
@@ -1857,6 +1856,9 @@ private struct FootClock: View {
 /// changing redraws the mask, not the conversation (a modifier reading it counted as the conversation reading it).
 private struct SoftFoot: View {
     let foot: ConversationView.Foot
+    /// The way down's own reading of the scroll (WayDown.shows): here, so a scroll redraws the mask, not the page.
+    let tracker: ScrollTracker
+    let away: Bool
 
     var body: some View {
         VStack(spacing: 0) {
@@ -1866,7 +1868,7 @@ private struct SoftFoot: View {
             // moves both one point for one.
             Feathered(
                 sunk: foot.sunk, docked: foot.docked, rise: foot.rise, composer: foot.composerFrame, strip: foot.stripFrame,
-                card: foot.cardFrame
+                card: foot.cardFrame, down: WayDown.shows(tracker, away: away)
             )
             .animation(Motion.animation(ConversationView.slide), value: foot.hovering)
         }
@@ -1885,6 +1887,8 @@ private struct Feathered: View, Animatable {
     let composer: CGRect
     let strip: CGRect
     let card: CGRect
+    /// The way down shows: the page fades from its top, not under it at full strength.
+    let down: Bool
 
     var animatableData: AnimatablePair<CGFloat, CGFloat> {
         get { AnimatablePair(sunk, docked) }
@@ -1904,10 +1908,21 @@ private struct Feathered: View, Animatable {
             FadeMask.Surface(frame: composer, inset: 14),
             FadeMask.Surface(frame: strip.insetBy(dx: strip.width > 26 ? 13 : 0, dy: 0), inset: 16, fade: beside),
             FadeMask.Surface(frame: shown, inset: 16, fade: beside, strength: docked),
+            wayDown(above: shown),
         ].map {
             FadeMask.Surface(frame: $0.frame.offsetBy(dx: 0, dy: -Self.top), inset: $0.inset, fade: $0.fade, strength: $0.strength)
         }
         return Canvas { context, size in FadeMask.draw(&context, size: size, surfaces: surfaces) }
+    }
+
+    /// While the way down shows: a band from its top (12 pt over what's docked highest, DownRoom) down to that, the page
+    /// readable at its top and gone at its foot, so no row is under the arrow at full strength. None otherwise.
+    private func wayDown(above card: CGRect) -> FadeMask.Surface {
+        let tops = [composer, strip, card].filter { $0.height > 0 }.map(\.minY)
+        guard down, let highest = tops.min() else { return FadeMask.Surface(frame: .zero, inset: 14) }
+        let band = 12 + WayDown.height
+        let frame = CGRect(x: composer.minX, y: highest - band, width: composer.width, height: band)
+        return FadeMask.Surface(frame: frame, inset: 14, fade: 0...band)
     }
 }
 

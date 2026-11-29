@@ -246,7 +246,7 @@ Zero archives a finished worker an hour after its task has its report, so finish
 | **Resume** | The same menus, or **Resume** above the composer | Takes the task and its workers off hold. What came for it meanwhile goes to the agent first, in one message, then the messages you wrote. |
 | **Restart agent** | The same menus | Stops the agent's process and starts a fresh one on the same conversation right away. Use it for an agent that's stuck, or to pick up a new MCP server, account or plugin. If the agent is mid-turn, Zero asks first, as the turn stops. |
 
-While a task is paused, its title bar and sidebar row say **Paused**. Events for it (pull requests it follows, workers' reports, watches, wake-ups, messages from other tasks, answers to its asks) still arrive: each shows in the conversation as **Held while paused**. Above the composer, under the **Paused** heading, a line counts them, for example **3 events since you paused**.
+While a task is paused, its title bar and sidebar row say **Paused**. Events for it (pull requests it follows, workers' reports, watches, wake-ups, messages from other tasks, answers to its asks) still arrive: each shows in the conversation as it will when the task gets it, and shows once after you resume. Above the composer, under the **Paused** heading, a line counts them, for example **3 events since you paused**.
 
 When you send a message to a paused task, Zero asks **Resume this task?**:
 

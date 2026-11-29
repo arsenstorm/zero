@@ -232,12 +232,14 @@ public final class Store {
     private static let processName = try! NSRegularExpression(pattern: #"^(claude|shell)-\d+$"#)
 
     /// The name to show for an agent: the user's own name for it, else the task's name (Zero's own), else the
-    /// runtime's label, else the key.
-    public func displayName(of agent: String) -> String {
+    /// runtime's label, else `label` (the one an ask was asked under), else the key. A task of Zero's is never its key:
+    /// one gone from the board with no label is an ended task.
+    public func displayName(of agent: String, label asked: String? = nil) -> String {
         if let name = names[agent] { return name }
         if let task = zeroTask?(agent) { return task.name }
         let identity = identity(of: agent)
-        if let label = identity?.label { return label }
+        if let label = identity?.label ?? asked { return label }
+        if agent.hasPrefix("zerod-") { return "Ended task" }
         // A process number means nothing to the user; until the session's title is known, say where it works.
         if Self.processName.firstMatch(in: agent, range: NSRange(location: 0, length: (agent as NSString).length)) != nil,
             let folder = identity?.cwd.map({ ($0 as NSString).lastPathComponent }), !folder.isEmpty

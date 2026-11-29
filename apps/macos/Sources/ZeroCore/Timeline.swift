@@ -28,7 +28,25 @@ public enum TimelineBlock: Identifiable, Equatable, Sendable {
             blocks.append(.work(id: "work-" + first.id, items: work, start: start ?? first.date, end: end ?? work.last?.date, live: live))
             work = []
         }
-        for item in Advice.folded(items) {
+        let all = Advice.folded(items)
+        // The messages given to the agent: a held event (a paused task's) gives way to the later one it went in.
+        let given = all.enumerated().compactMap { at, item -> (at: Int, text: String)? in
+            guard case let .user(text, _) = item.kind, ConversationItem.from(text) != nil else { return nil }
+            return (at, text)
+        }
+        for (at, original) in all.enumerated() {
+            var item = original
+            if let words = held(item) {
+                if given.contains(where: { $0.at > at && $0.text.contains(words) }) { continue }
+                // Held events in a row are one message, as deliver joins them: one turn, a row per part.
+                if work.isEmpty, case let .user(last)? = blocks.last, last.id.hasPrefix("held-"), case let .user(text, _) = last.kind {
+                    var joined = last
+                    joined.kind = .user(text: text + "\n\n" + words, images: [])
+                    blocks[blocks.count - 1] = .user(joined)
+                    continue
+                }
+                item.kind = .user(text: words, images: [])
+            }
             switch item.kind {
             case .user:
                 flush(end: nil, live: false)
@@ -65,6 +83,15 @@ public enum TimelineBlock: Identifiable, Equatable, Sendable {
         }
         flush(end: nil, live: working)
         return blocks
+    }
+
+    /// An event zerod held for a paused task (send.rs `tell_as`): its words whole, as they'll be delivered, so it reads
+    /// as a given message does. A held notice without a from-line stays a notice.
+    private static func held(_ item: ConversationItem) -> String? {
+        guard item.id.hasPrefix("held-"), case let .notice(text, error: false) = item.kind, ConversationItem.from(text) != nil else {
+            return nil
+        }
+        return text
     }
 
     /// The message of yours each block answers to, for the rail.

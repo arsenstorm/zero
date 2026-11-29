@@ -32,7 +32,7 @@ struct SelectorRow: Identifiable {
     var shortcut: String? = nil
     /// For a Claude model: the advisors it can consult (`--advisor`), chosen in the details pane under its effort.
     var advisors: [SpawnChoice] = []
-    /// An action at the list's end, not one more choice (Add model…): its words secondary, a line above it.
+    /// An action at the list's end, not one more choice (Add model…): a line above it marks it; its words are a row's.
     var action = false
 }
 
@@ -433,9 +433,8 @@ struct SelectorView: View {
                             width: linear ? 16 : 18)
                 }
                 VStack(alignment: .leading, spacing: 2) {
-                    let plain = row.action ? Color.secondary : Color.primary
                     Text(row.title).font(state.kind == .menu ? Self.menuFont : .system(size: 13, weight: .medium)).lineLimit(1)
-                        .foregroundStyle(linear ? (current ? Theme.menuHot : Theme.menuText) : plain)
+                        .foregroundStyle(linear ? (current ? Theme.menuHot : Theme.menuText) : Color.primary)
                     if !described.isEmpty {
                         Text(described).font(.system(size: 11.5)).foregroundStyle(.secondary).lineLimit(2).fixedSize(
                             horizontal: false, vertical: true)

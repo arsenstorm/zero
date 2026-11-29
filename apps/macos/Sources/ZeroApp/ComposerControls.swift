@@ -10,7 +10,7 @@ struct QueueStrip: View {
     /// Sent on by zerod already, waiting only for playback to reach them: shown, not changed.
     var sent: Set<String> = []
     let held: Bool
-    /// Paused by you, with how many events wait for your Resume: the strip says so, with Resume and a row counting them.
+    /// Paused by you (with how many events wait for your Resume): the strip says so, with Resume.
     var paused: Int?
     /// The agent at it, as the page shows it (ConversationView.shownWorking): a row steers it mid-turn; not, a row
     /// is sent now.
@@ -53,16 +53,9 @@ struct QueueStrip: View {
             // As a docked card's heading sits (its shell's 2 and 14), so "Queued" and "Question" line up, sunk or not.
             .padding(.horizontal, 16).frame(height: Self.heading)
             // With no rows under it, the room the composer's card covers, so the heading shows whole.
-            .padding(.bottom, queued.isEmpty && (paused ?? 0) == 0 ? 12 : 0)
+            // No count of what came meanwhile: it shows as rows on the page just above.
+            .padding(.bottom, queued.isEmpty ? 12 : 0)
             VStack(spacing: 0) {
-                // Paused: how much came in meanwhile (it goes to the agent first on Resume), a quiet row over the queue.
-                if let count = paused, count > 0 {
-                    Text(count == 1 ? "1 event since you paused" : "\(count) events since you paused")
-                        .font(.system(size: 13)).foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.leading, 14).frame(height: 32)
-                        .padding(.bottom, queued.isEmpty ? 12 : 0)
-                }
                 // By place, not id: a message just queued shows at once as Zero's own copy, then as zerod's (a new id),
                 // in the same place; by id, the row went and another came in its stead.
                 ForEach(Array(queued.enumerated()), id: \.offset) { index, item in
@@ -528,18 +521,19 @@ extension EnvironmentValues {
         }
     }
 
-    static func list(
-        _ title: String, icon: Image? = nil, _ rows: [(id: String, title: String, detail: String?, selected: Bool, pick: () -> Void)]
-    ) -> [SelectorSection] {
-        [
-            SelectorSection(
-                id: title, title: title, icon: icon,
-                rows: rows.map { row in
-                    SelectorRow(
-                        id: row.id, title: row.title, provider: nil, providerIcon: nil, detail: row.detail, context: nil, levels: [],
-                        defaultLevel: nil, modelID: nil, selected: row.selected, pick: row.pick)
-                })
-        ]
+    /// The permissions selector, New task's and a task page's: Auto and Unrestricted with the chip's own icons (the
+    /// wand; the orange bolt), so the setting has one look wherever it shows.
+    static func permissions(_ provider: Provider, chosen: Permissions, pick: @escaping (Permissions) -> Void) -> [SelectorSection] {
+        let auto = SelectorRow(
+            id: "auto", title: "Auto", provider: nil, providerIcon: nil,
+            detail: "\(provider.title) decides what's safe, and asks you the rest",
+            context: nil, levels: [], defaultLevel: nil, modelID: nil, selected: chosen == .auto, pick: { pick(.auto) },
+            glyph: "wand-sparkle")
+        let unrestricted = SelectorRow(
+            id: "unrestricted", title: "Unrestricted", provider: nil, providerIcon: nil, detail: "Anything, without asking", context: nil,
+            levels: [], defaultLevel: nil, modelID: nil, selected: chosen == .unrestricted, pick: { pick(.unrestricted) },
+            glyph: "bolt-lightning", fill: "glyph", tint: .orange)
+        return [SelectorSection(id: "Permissions", title: "Permissions", icon: nil, rows: [auto, unrestricted])]
     }
 }
 
@@ -584,9 +578,10 @@ enum PausedSend: String, CaseIterable {
     /// The composer's placeholder on a paused task: what sending will do.
     var placeholder: String {
         switch self {
-        case .ask: "Paused · send to resume it or queue your message"
-        case .resume: "Paused · sending resumes it"
-        case .queue: "Paused · your message waits until you resume"
+        // The strip above names the state ("Paused"); the prompt only says what sending does.
+        case .ask: "Send to resume it, or queue your message"
+        case .resume: "Sending resumes it"
+        case .queue: "Your message waits until you resume"
         }
     }
 }
