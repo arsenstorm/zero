@@ -74,6 +74,19 @@ import Testing
     #expect(NoticeText.adopted("Ask declined") == nil)
 }
 
+/// A failed run that printed nothing, given alone (round 19's trace, zerod's words whole): one row, "ran, exited 1".
+@Test func aFailedRunThatPrintedNothingIsOneRow() {
+    let text =
+        "<!-- from: zero -->\nThe user ran your command 3ugrys (`test -f Gemfile.lock`). It FAILED with exit 1. It printed nothing."
+    guard let given = ConversationItem.from(text) else {
+        Issue.record("no from-line")
+        return
+    }
+    let rows = ConversationItem.givenRows(from: given.from, text: given.text)
+    #expect(rows.count == 1, "\(rows)")
+    #expect(rows.first.flatMap { NoticeText.headline($0.text) } == "test -f Gemfile.lock · ran, exited 1")
+}
+
 /// Two of Zero's words delivered as one message (an agent busy when both arrived): each its own row, each read on its
 /// own, so a run that passed never reads as the other's failure.
 @Test func twoNoticesInOneMessageAreTwoRows() {

@@ -234,12 +234,19 @@
                 "task-lead-took-on", "The lead's page, its last turn Zero's notes shown bare: Took on, a row per worker", in: "acme-web"
             ) {
                 navigation.place = .task(seeded.lead)
-                await pause(0.8)
-                let rows = (window.contentView?.superview.map { recognized($0, sharp: true) } ?? []).compactMap {
-                    $0.topCandidates(1).first?.string
+                // Up to 4 s, the page set again if arriving moved it (round 19 read none, a second in; the image drew 3).
+                var rows: [String] = [], tookOn: [String] = []
+                for _ in 0..<8 where tookOn.count < 2 {
+                    await pause(0.5)
+                    if navigation.place != .task(seeded.lead) { navigation.place = .task(seeded.lead) }
+                    rows = (window.contentView?.superview.map { recognized($0, sharp: true) } ?? []).compactMap {
+                        $0.topCandidates(1).first?.string
+                    }
+                    tookOn = rows.filter { $0.contains("Took on") }
                 }
-                let tookOn = rows.filter { $0.contains("Took on") }
-                check("Gallery: the lead's Took on notes shown bare, a row each", tookOn.count >= 2, "\(tookOn)", how: "render")
+                check(
+                    "Gallery: the lead's Took on notes shown bare, a row each", tookOn.count >= 2,
+                    "\(tookOn)" + (tookOn.isEmpty ? "; read: \(rows.prefix(10)), \(navigation.place)" : ""), how: "render")
             }
             await shoot("task-worker", "One of the lead's workers shown on its page", in: "acme-web") {
                 navigation.place = .task(seeded.lead)
@@ -506,7 +513,8 @@
             await shoot("loops-delete-dialog", "Delete…'s dialog for the open loop, asking first: a loop has no trash") {
                 navigation.place = .loop("issue")
                 await pause(1)
-                let clicked = await rowMenu(window, "@issue", exact: true)
+                // Contained, not exact: the open row's ⋯ can join its line ("@issue …", round 19 found none exact).
+                let clicked = await rowMenu(window, "@issue")
                 let delete = WorkspaceSelector.shared.devShown?.sections.flatMap(\.rows).first { $0.title == "Delete…" }
                 delete?.pick()
                 WorkspaceSelector.shared.devShown = nil
@@ -604,12 +612,28 @@
                 let name = "Gallery: Add model… opens its dialog"
                 navigation.openSettings(SettingsView.Page.signins.rawValue)
                 await pause(1)
-                guard let frame = window.contentView?.superview, let add = textAt(frame, "Add model") else {
-                    return check(name, false, "no Add model… drawn", how: "render")
+                // Read at 2×, and clicked on the words, then nearer their end: round 19 clicked at x 827, left of the
+                // button (drawn from about 843), and nothing opened.
+                guard let frame = window.contentView?.superview,
+                    let box = recognized(frame, sharp: true).first(where: {
+                        $0.topCandidates(1).first?.string.contains("Add model") == true
+                    })?
+                    .boundingBox
+                else { return check(name, false, "no Add model… drawn", how: "render") }
+                let y = (1 - box.midY) * frame.bounds.height
+                var tried: [String] = []
+                for x in [box.midX, box.maxX - 0.01, box.minX + 0.03] where Dialogs.shared.content == nil {
+                    let at = CGPoint(x: x * frame.bounds.width, y: y)
+                    let flipped = NSPoint(x: at.x, y: frame.isFlipped ? at.y : frame.bounds.height - at.y)
+                    let hit = frame.hitTest(flipped).map { "\(type(of: $0))" } ?? "nothing"
+                    _ = await clickAt(window, at) { Dialogs.shared.content != nil }
+                    await pause(0.6)
+                    tried.append("\(Int(at.x)), \(Int(at.y)) on \(hit)")
                 }
-                _ = await clickAt(window, add) { Dialogs.shared.content != nil }
-                await pause(0.6)
-                check(name, Dialogs.shared.content != nil, "clicked at \(Int(add.x)), \(Int(add.y))", how: "event")
+                check(
+                    name, Dialogs.shared.content != nil,
+                    "words at x \(Int(box.minX * frame.bounds.width))–\(Int(box.maxX * frame.bounds.width)); clicked at \(tried)",
+                    how: "event")
             }
             Dialogs.shared.close()
             // Settings search with the daemon's row hidden (settings S1) needs zerodAgent on, which a dev build never is
@@ -891,15 +915,6 @@
                         "approval \(approval), ran \(ran), failed run \(failed); read: \(read.filter { $0.contains("Yes") || $0.contains("ran") })",
                         how: "render")
                 }
-                // The `ls` run's own fold opened (round 18): its output under its row.
-                await shoot(
-                    "task-approval-run-open", "The same task page with the `ls` run's row opened: its output under it",
-                    in: "acme-web", end: true
-                ) {
-                    navigation.place = .task(deploy)
-                    await pause(0.8)
-                    await unfold("Gallery: the ls run's fold opened", titles: ["ran"])
-                }
                 // The same with its turn opened (round 17): the turn's steps over the "Asked" lines.
                 await shoot(
                     "task-approval-answered-unfolded",
@@ -908,7 +923,19 @@
                 ) {
                     navigation.place = .task(deploy)
                     await pause(0.8)
+                    // Before the `ls` run's fold opens: open, it ran the page past "Worked for" (round 19).
+                    scrollToTop(window)
+                    await pause(0.3)
                     await unfold("Gallery: the answered approval's turn opened", titles: ["Worked for"])
+                }
+                // The `ls` run's own fold opened (round 18): its output under its row.
+                await shoot(
+                    "task-approval-run-open", "The same task page with the `ls` run's row opened: its output under it",
+                    in: "acme-web", end: true
+                ) {
+                    navigation.place = .task(deploy)
+                    await pause(0.8)
+                    await unfold("Gallery: the ls run's fold opened", titles: ["ran"])
                 }
             }
             // A message of Zero's joined from several notices (round 12): held while the lead is paused (zerod keeps what
@@ -1170,24 +1197,29 @@
             if let saved = workspace.later.first(where: { $0.id == stress.later }), let session = saved.from, let titled = saved.task {
                 // Eighteen more, to thirty: the list's last row opened, so the list scrolls to it. As the task's session
                 // (`from`), not its name (round 18: saved as no known task, they went to Zero's Later).
+                let known = Set(workspace.workspaces.map(\.id))
+                func here() -> Int { workspace.later.filter { $0.workspace(among: known) == stress.space }.count }
+                // 13 seeded (the unbroken note, 3 long, RTL or CJK, Item 1 to 9): 31 with these (round 19 wanted 30).
+                let before = here()
                 for n in 1...18 { _ = await zero(["later", "save", "Follow-up \(n) from the stress task", "--asked"], as: session) }
                 await pause(1)
-                let known = Set(workspace.workspaces.map(\.id))
-                let here = workspace.later.filter { $0.workspace(among: known) == stress.space }.count
-                check("Gallery: the stress workspace's Later holds 30", here == 30, "\(here) items in \(stress.space)'s Later", how: "call")
+                let count = here()
+                check(
+                    "Gallery: the stress workspace's Later takes the 18 Follow-ups", count == before + 18,
+                    "\(before) → \(count) items in \(stress.space)'s Later", how: "call")
                 // The Follow-up rows themselves, at the list's top: each with its task's name as its second line (round 17).
                 await shoot(
                     "later-stress-follow-ups",
-                    "Later under stress, 30 items, at its top: the Follow-up rows, each with its task's name under it",
-                    stress: "30 items, the task's name 250 characters", in: stress.space
+                    "Later under stress, \(count) items, at its top: the Follow-up rows, each with its task's name under it",
+                    stress: "\(count) items, the task's name 250 characters", in: stress.space
                 ) {
                     navigation.place = .later
                 }
                 let last = workspace.later.last { $0.task == titled }
                 await shoot(
                     "later-stress-last-open",
-                    "Later under stress, 30 items, its last (the oldest, a 99-character unbroken note, whole) open: the list scrolled to its end to bring the row into view, the 18 Follow-up rows above it out of view",
-                    stress: "30 items", in: stress.space
+                    "Later under stress, \(count) items, its last (the oldest, a 99-character unbroken note, whole) open: the list scrolled to its end to bring the row into view, the 18 Follow-up rows above it out of view",
+                    stress: "\(count) items", in: stress.space
                 ) {
                     if let last { navigation.place = .laterItem(last.id) }
                     await pause(1)

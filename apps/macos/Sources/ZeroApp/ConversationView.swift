@@ -571,8 +571,6 @@ struct ConversationView: View {
         // What's on screen is what playback has reached: opened (or shown again, or a window jumped to) it's all there.
         let items = shape.merge(conversation.items, sending: workspace.sending[conversation.id] ?? [])
         playback.update(items, conversation: conversation.id, live: active && live.later == 0, now: Date())
-        // TRACE(lost-notice): dev only, out once round 18's missing run row is found.
-        if DevBuild.on { shape.traceName = conversation.label ?? conversation.title ?? conversation.id }
         shape.update(
             items: items, shown: playback.count,
             working: playback.working(conversation.status == .working || conversation.status == .waiting), complete: live.later == 0)
@@ -1570,47 +1568,6 @@ final class TimelineShape {
     private(set) var lastMessage: String?
     private var folded: (blocks: [TimelineBlock], rows: [TimelineRow])?
     private let folds = TimelineRow.Folds()
-    /// TRACE(lost-notice): dev only. The task's title, the notices already logged, and the rows last logged.
-    var traceName = ""
-    private var tracedItems: Set<String> = []
-    private var tracedRows = ""
-
-    /// TRACE(lost-notice): each notice or given message the page receives, once, and the rows it makes of them when
-    /// those change: its given rows (a message's parts) and what each quiet fold holds.
-    private func trace(_ items: [ConversationItem], _ rows: [TimelineRow]) {
-        guard DevBuild.on else { return }
-        let flat = { (text: String) in text.replacingOccurrences(of: "\n", with: "⏎") }
-        for item in items where !tracedItems.contains(item.id) {
-            switch item.kind {
-            case let .notice(text, error):
-                tracedItems.insert(item.id)
-                Log.write("TRACE(lost-notice) [\(traceName)] item \(item.id) notice error=\(error): \(flat(text))")
-            case let .user(text, _) where ConversationItem.from(text) != nil:
-                tracedItems.insert(item.id)
-                Log.write("TRACE(lost-notice) [\(traceName)] item \(item.id) given: \(flat(text))")
-            default: break
-            }
-        }
-        func given(_ block: TimelineBlock) -> String? {
-            let parts = ConversationItem.givenRows(block)
-            guard !parts.isEmpty else { return nil }
-            let lines = parts.map { "\($0.from): " + ($0.text.split(separator: "\n").first.map(String.init) ?? "") }
-            return "\(block.id) given[\(lines.joined(separator: " | "))]"
-        }
-        var said: [String] = []
-        for row in rows {
-            switch row {
-            case let .block(block): if let line = given(block) { said.append(line) }
-            case let .quiet(id, inner, count):
-                let inside = inner.map { given($0) ?? $0.id }
-                said.append("quiet \(id) turns=\(count) {\(inside.joined(separator: "; "))}")
-            }
-        }
-        let summary = said.joined(separator: " ~ ")
-        guard summary != tracedRows else { return }
-        tracedRows = summary
-        Log.write("TRACE(lost-notice) [\(traceName)] rows: \(summary)")
-    }
 
     /// The conversation's items and what's just been sent, which shows at once, before its agent has it (Sending).
     func merge(_ items: [ConversationItem], sending: [Sending]) -> [ConversationItem] {
@@ -1670,7 +1627,6 @@ final class TimelineShape {
         if let folded, folded.blocks == blocks { return folded.rows }
         let rows = TimelineRow.of(blocks, folds: folds)
         folded = (blocks, rows)
-        if DevBuild.on, let made { trace(made.items, rows) }
         return rows
     }
 }
