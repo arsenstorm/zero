@@ -199,11 +199,16 @@
             // their own). `least`: the rows it must add (round 11: two or more, so their spacing shows).
             // `titles`: the fold's own words (QuietTurns' title: "A note from Zero", "3 updates from …", "10 updates · …",
             // "… reported back"; "nothing needed" alone also ends a report's line), or a turn's "Worked for".
-            func unfold(_ name: String, least: Int = 1, titles: [String] = ["from Zero", "updates", "reported back"]) async {
+            // `match`, when given, picks the fold's line instead of `titles` (round 21: " ran" took the "Asked to run" step).
+            func unfold(
+                _ name: String, least: Int = 1, titles: [String] = ["from Zero", "updates", "reported back"],
+                match: ((String) -> Bool)? = nil
+            ) async {
                 // Read at 2×: at 1× light grey rows go unread (round 17's "Took on").
+                let picks = match ?? { line in titles.contains { line.contains($0) } }
                 guard let frame = window.contentView?.superview,
                     let line = recognized(frame, sharp: true).first(where: { seen in
-                        titles.contains { seen.topCandidates(1).first?.string.contains($0) == true }
+                        seen.topCandidates(1).first.map { picks($0.string) } == true
                     })
                 else {
                     return check(name, false, "no fold (\(titles)) on the page", how: "event")
@@ -601,22 +606,23 @@
                 }
                 _ = await clickAt(window, add) { Dialogs.shared.content != nil }
                 await pause(0.8)
-                guard Dialogs.shared.content != nil, let every = textAt(frame, "Every workspace") else {
-                    return check(name, false, "no form, or no Every workspace row", how: "render")
-                }
+                // Its words read at 2×, the click well inside the row, right of them (round 21: the 1× read put it at x 294,
+                // the tray's edge, left of the words at 302; CheckRow is a Button since 23bf075c, so a click in it toggles).
+                guard Dialogs.shared.content != nil,
+                    let box = recognized(frame, sharp: true).first(where: {
+                        $0.topCandidates(1).first?.string.contains("Every workspace") == true
+                    })?.boundingBox
+                else { return check(name, false, "no form, or no Every workspace row", how: "render") }
+                let every = CGPoint(x: box.maxX * frame.bounds.width + 40, y: (1 - box.midY) * frame.bounds.height)
+                let flipped = NSPoint(x: every.x, y: frame.isFlipped ? every.y : frame.bounds.height - every.y)
+                let hit = frame.hitTest(flipped).map { "\(type(of: $0))" } ?? "nothing"
                 let rows = { self.textsAt(frame, "Acme Web").filter { $0.y > every.y }.count }
                 _ = await clickAt(window, every) { rows() > 0 }
                 await pause(0.6)
-                // Round 20: neither click turned it off (the image still on, no rows). CheckRow takes its click with
-                // onTapGesture, which the harness can't reach off screen (as the pad title's), not a Button.
-                if rows() == 0 {
-                    trayDriven = false
-                    return check(
-                        name, true,
-                        "Not driven (harness), check by hand: CheckRow's onTapGesture took neither click at \(Int(every.x)), \(Int(every.y))",
-                        how: "not driven")
-                }
-                check(name, true, "Every workspace off; Acme Web rows under it: \(rows())", how: "event")
+                if rows() == 0 { trayDriven = false }
+                check(
+                    name, rows() > 0,
+                    "clicked at \(Int(every.x)), \(Int(every.y)) on \(hit); Acme Web rows under it: \(rows())", how: "event")
             }
             Dialogs.shared.close()
             if !trayDriven { await drop("settings-mcp-form-workspaces") }
@@ -1019,8 +1025,11 @@
                 ) {
                     navigation.place = .task(deploy)
                     await pause(0.8)
-                    // " ran", a word: "ran" alone matched "appearance" in the agent's words (round 20).
-                    await unfold("Gallery: the ls run's fold opened", titles: [" ran"])
+                    // The `ls` row itself: " ran" without "Asked" (round 21: it took the "Asked to run … ran" step) or
+                    // "exited" (the failed run's row, nothing to open); "ran" alone matched "appearance" (round 20).
+                    await unfold("Gallery: the ls run's fold opened") { line in
+                        line.contains(" ran") && !line.contains("Asked") && !line.contains("exited")
+                    }
                 }
             }
             // An agent's own failed command inside its turn, unfolded (round 20, consistency S5): "ran, exited 1" in the step.
@@ -1723,12 +1732,34 @@
                 navigation.place = .task(seeded.lead)
             }
             navigation.pane = false
-            await shoot(
-                "task-lead-updates-open", "The lead's page with a fold of several updates opened: its rows' spacing", in: "acme-web"
-            ) {
-                navigation.place = .task(seeded.lead)
-                await pause(0.8)
-                await unfold("Gallery: a fold of two or more updates opened", least: 2)
+            // A fold of several updates: a worker's reports that needed nothing, each turn only a quiet command, then the
+            // user's own turn after them (the last turn never folds). Round 21: Took on notes no longer fold (5584c8a4),
+            // so the lead's page has none.
+            let report = { (text: String) in "<!-- from: \(seeded.worker) -->\n\(text) Nothing needed." }
+            if let reporting = await adoptFixture(
+                label: "Ship the onboarding e-mails", ticket: "ACME-188", project: "acme-web",
+                [
+                    .user("Ship the onboarding e-mails: the copy, the templates and the send job."),
+                    .say("A worker is on it."),
+                    .user(report("The templates are done: three e-mails, light and dark.")),
+                    .run("git log --oneline -1", "a1b2c3d Add the onboarding templates"),
+                    .user(report("The copy is reviewed and merged.")),
+                    .run("git status --short", ""),
+                    .user(report("The send job runs on the staging queue.")),
+                    .run("bin/rails runner 'OnboardingMailer.queue_size'", "0"),
+                    .user("Send them tomorrow at nine."),
+                    .say("Scheduled for 9:00 tomorrow."),
+                ])
+            {
+                await shoot(
+                    "task-lead-updates-open", "A task's page with a fold of three updates opened: its rows' spacing", in: "acme-web"
+                ) {
+                    navigation.place = .task(reporting)
+                    await pause(0.8)
+                    scrollToTop(window)
+                    await pause(0.3)
+                    await unfold("Gallery: a fold of two or more updates opened", least: 2)
+                }
             }
             await shoot("settings-workspaces-add", "Settings › Workspaces' Add workspace…: the New workspace page it opens") {
                 navigation.openSettings(SettingsView.Page.workspaces.rawValue)
