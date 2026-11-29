@@ -157,12 +157,15 @@ private struct LaterRow: View {
         VStack(alignment: .leading, spacing: 2) {
             Text(item.note).font(.system(size: 13)).lineLimit(1).strikethrough(item.done, color: .secondary)
             // The task it came from; when, on its page.
-            if let task = item.task { Text(task).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1) }
+            if let source { Text(source).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1) }
         }
         .opacity(item.done ? 0.55 : 1)
         // Fixed, as Loops' two-line rows: the note in full is on its page.
-        .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 10).frame(height: item.task == nil ? 30 : 42)
+        .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 10).frame(height: source == nil ? 30 : 42)
     }
+
+    /// A saved task's note is that task's name: once is enough.
+    private var source: String? { item.resume == nil ? item.task : nil }
 }
 
 /// One item: the note large, what to do with it, then the artifact in full; links, files and earlier versions.
@@ -186,7 +189,8 @@ private struct LaterDetail: View {
                             // The page title's font, its lines unlimited: a note can be long.
                             Text(item.note).font(PageTitle.font).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                             HStack(spacing: 6) {
-                                if let task = item.task, let from = item.from {
+                                // A saved task's title is already its name: Resume task is the way back to it.
+                                if item.resume == nil, let task = item.task, let from = item.from {
                                     Button {
                                         navigation.place = .task(from)
                                     } label: {
@@ -196,9 +200,10 @@ private struct LaterDetail: View {
                                     .buttonStyle(.plain).foregroundStyle(.primary).tip("Open the task it came from")
                                     Text("·")
                                 }
-                                WhenText(date: item.createdAt) { "Saved " + $0 }
+                                // An agent's suggestion wasn't saved by the user: the word says whose it is, once.
+                                let verb = item.suggested == true && !item.done ? "Suggested " : "Saved "
+                                WhenText(date: item.createdAt) { verb + $0 }
                                 if item.done { StatePill(text: "Done", color: Theme.done) }
-                                if item.suggested == true && !item.done { StatePill(text: "Suggested", color: Theme.quiet) }
                                 if item.resume != nil && !item.done { StatePill(text: "Task", color: Theme.quiet) }
                             }
                             .font(PageTitle.subtitle).foregroundStyle(.secondary)
@@ -286,8 +291,8 @@ private struct LaterDetail: View {
                 Task { if let session = await workspace.resumeLater(item.id) { navigation.place = .task(session) } }
             }
         } else {
-            // One row while it fits; narrower, the versions and Dismiss on a line of their own, so the row never pushes
-            // the window wider.
+            // One row while it fits; narrower, the versions on a line of their own, so the row never pushes the window
+            // wider.
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 8) {
                     leadingActions(item)
@@ -317,8 +322,8 @@ private struct LaterDetail: View {
         }
     }
 
-    /// The ⋯ menu: Send to a task, Copy, Done, then its removal last (Put back for a saved task, Delete… for a note; a
-    /// suggestion's Dismiss is on the page).
+    /// The ⋯ menu: Send to a task, Copy, Done, then its removal as the last group: Put back for a saved task, Dismiss
+    /// for a suggestion, Delete… for a note.
     private func more(_ item: ZerodLink.LaterItem) -> [[MenuItem]] {
         let saved = item.resume != nil && !item.done
         let tasks = workspace.board.filter { $0.workspace == workspace.current }
@@ -351,7 +356,15 @@ private struct LaterDetail: View {
             }
             return [first, [back]]
         }
-        return item.suggested == true ? [first] : [first, [MenuItem("Delete…", "trash") { deleting = true }]]
+        if item.suggested == true {
+            let dismiss = MenuItem("Dismiss", "xmark") {
+                Task {
+                    await workspace.deleteLater(item.id); navigation.place = .later
+                }
+            }
+            return [first, [dismiss]]
+        }
+        return [first, [MenuItem("Delete…", "trash") { deleting = true }]]
     }
 
     @ViewBuilder private func trailingActions(_ item: ZerodLink.LaterItem) -> some View {
@@ -370,13 +383,6 @@ private struct LaterDetail: View {
                     get: { version ?? item.version }, set: { version = $0 == item.versions.last?.version ? nil : $0 })
             )
         }
-        if item.suggested == true {
-            GhostButton(title: "Dismiss", icon: "xmark") {
-                Task {
-                    await workspace.deleteLater(item.id); navigation.place = .later
-                }
-            }
-        }
     }
 }
 
@@ -390,7 +396,7 @@ private struct LaterWriter: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             DialogTitle(text: "New note")
-            TextField("What's to be done, in a sentence", text: $note, axis: .vertical).textFieldStyle(.dialog).lineLimit(1...3)
+            PromptField(prompt: "What's to be done, in a sentence", text: $note, dialog: true, axis: .vertical).lineLimit(1...3)
                 .firstField()
             // The pads' editor in a box: a fixed height, so the dialog doesn't grow as it's typed in.
             PadDocument(

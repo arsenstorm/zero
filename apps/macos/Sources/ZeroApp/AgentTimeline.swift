@@ -152,6 +152,8 @@ private struct EarlierDetail: View {
                         .font(.system(size: 12, weight: .medium)).foregroundStyle(
                             declined ? AnyShapeStyle(.secondary) : AnyShapeStyle(Theme.success))
                 }
+                // Expired, no answer came: said, so it doesn't read as still open (the inbox page's pill).
+                if ask.state == .expired { StatePill(text: "Expired", color: Theme.quiet) }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

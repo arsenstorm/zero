@@ -7,8 +7,9 @@ import ZeroCore
 
 struct WorkspacesPage: View {
     let workspace: Workspace?
-    /// Add workspace, from the list's heading: its dialog open.
-    @Binding var adding: Bool
+    /// Add workspace…, from the list's heading: the New workspace page, the one form that makes a workspace (as the
+    /// rail's + opens it). nil where there's no window to open it in (Settings' window of its own).
+    let add: (() -> Void)?
     /// Settings › MCP servers, from a workspace's form.
     var openServers: () -> Void = {}
     @State private var editing: ZerodLink.Workspace?
@@ -18,7 +19,7 @@ struct WorkspacesPage: View {
             // Add on the section's heading, as Devices and MCP servers have theirs.
             SettingsSection(
                 title: "In the rail",
-                accessory: AnyView(GhostButton(title: "Add workspace…", icon: "plus", open: adding) { adding = true })
+                accessory: AnyView(GhostButton(title: "Add workspace…", icon: "plus") { add?() }.disabled(add == nil))
             ) {
                 DraggableRows(ids: workspace.workspaces.map(\.id), move: { workspace.reorderWorkspaces($0) }) { id in
                     if let w = workspace.workspaces.first(where: { $0.id == id }) {
@@ -36,11 +37,6 @@ struct WorkspacesPage: View {
                 WorkspaceForm(
                     workspace: w, model: workspace, save: { edited in Task { await workspace.saveWorkspace(edited) } },
                     openServers: openServers)
-            }
-            .zeroDialog(isPresented: $adding) {
-                WorkspaceForm(workspace: ZerodLink.Workspace(name: ""), model: workspace) { made in
-                    Task { await workspace.saveWorkspace(made) }
-                }
             }
         }
     }
@@ -150,7 +146,8 @@ enum WorkspaceColors {
     static func color(_ name: String) -> Color? { all.first { $0.name == name }?.color }
 }
 
-/// Name, icon, colour and the MCP servers its tasks get; Save, or Cancel.
+/// A workspace's edit: name, icon, colour, plain answers and the MCP servers its tasks get; Save, or Cancel. A new one
+/// is made on the New workspace page.
 struct WorkspaceForm: View {
     @State var workspace: ZerodLink.Workspace
     let model: Workspace
@@ -165,7 +162,7 @@ struct WorkspaceForm: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            DialogTitle(text: workspace.id.isEmpty ? "New workspace" : "Edit \(workspace.name)")
+            DialogTitle(text: "Edit \(workspace.name)")
             if workspace.id != "zero" {
                 HStack(spacing: 8) {
                     WorkspaceMark(workspace: workspace, selected: true, size: 17).frame(width: 30, height: 30).background(
@@ -178,21 +175,10 @@ struct WorkspaceForm: View {
             }
             field("Colour") { WorkspaceColourPicker(color: $workspace.color) }
             // On, as Settings › Plain answers says; off, never for this workspace's tasks.
-            field("Answers") {
-                HStack(spacing: 8) {
-                    Text("Plain answers").font(.system(size: 13))
-                    Spacer(minLength: 8)
-                    Switch(isOn: Binding(get: { workspace.plainAnswers ?? true }, set: { workspace.plainAnswers = $0 ? nil : false }))
-                }
-                .padding(.horizontal, 9).frame(height: 32)
-                .padding(4).background(Theme.row, in: RoundedRectangle(cornerRadius: 10))
-            }
-            // Before it's made, a workspace has no id for a server to be given to: the New workspace page gives them.
-            if !workspace.id.isEmpty {
-                WorkspaceServersPicker(servers: model.mcpServers, on: $servers, workspace: workspace.id, all: model.workspaces.map(\.id)) {
-                    dismiss()
-                    openServers()
-                }
+            field("Answers") { WorkspacePlainAnswers(value: $workspace.plainAnswers) }
+            WorkspaceServersPicker(servers: model.mcpServers, on: $servers, workspace: workspace.id, all: model.workspaces.map(\.id)) {
+                dismiss()
+                openServers()
             }
             HStack {
                 Spacer()
@@ -229,5 +215,21 @@ struct WorkspaceForm: View {
 
     private func field(_ label: String, @ViewBuilder content: @escaping () -> some View) -> some View {
         DialogPart(title: label, content: content)
+    }
+}
+
+/// A workspace's Plain answers, in its edit and on the New workspace page: on, as Settings › Plain answers says
+/// (kept as nil); off, never for its tasks.
+struct WorkspacePlainAnswers: View {
+    @Binding var value: Bool?
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text("Plain answers").font(.system(size: 13))
+            Spacer(minLength: 8)
+            Switch(isOn: Binding(get: { value ?? true }, set: { value = $0 ? nil : false }))
+        }
+        .padding(.horizontal, 9).frame(height: 32)
+        .padding(4).background(Theme.row, in: RoundedRectangle(cornerRadius: 10))
     }
 }

@@ -484,13 +484,15 @@ final class InboxController {
         guard let agentFilter else { return ask.isForYou && (!ask.state.isFinal || (ask.answeredAt ?? .distantPast) >= inboxOpenedAt) }
         // Messages that never arrived (from before delivery confirmed first) are not part of the conversation.
         // Nor zerod's own marks of a task's state ("Working", "Offline"): the agent said none of them, and they were
-        // most of what a task's pane showed.
-        return ask.agent.name == agentFilter && ask.state != .expired && ask.request != "attention"
+        // most of what a task's pane showed. An expired ask stays, with its Expired pill: it was asked. Not a twin's,
+        // which repeats another ask's run.
+        let twin = ask.state == .expired && ask.sameAs != nil
+        return ask.agent.name == agentFilter && ask.request != "attention" && !twin
             && !((ask.status ?? "").hasPrefix("failed") && ask.kind == .message)
     }
 
     /// Chat order, oldest at the top. Inbox: open asks, plus what was answered since the inbox opened.
-    /// Agent view: that agent's timeline. Expired asks never show.
+    /// Agent view: that agent's timeline, expired asks too.
     var cards: [Ask] { store.asks.filter(shows) }
 
     /// One line on where an agent is, from its latest ask or note.

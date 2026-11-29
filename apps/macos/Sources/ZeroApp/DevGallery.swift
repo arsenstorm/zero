@@ -107,21 +107,23 @@
             await shoot("task-lead-workers", "A lead with its workers unfolded in the sidebar, the lead's page", in: "acme-web") {
                 navigation.place = .task(seeded.lead)
             }
-            await shoot("task-lead-took-on", "The lead's page with Zero's updates unfolded: Took on and the worker", in: "acme-web") {
+            await shoot("task-lead-took-on", "The lead's page with Zero's note unfolded, beside Took on and the worker", in: "acme-web") {
                 navigation.place = .task(seeded.lead)
                 await pause(0.8)
-                // The fold's own words: "nothing needed" also ends a report's line.
-                guard let frame = window.contentView?.superview, let fold = textAt(frame, "updates from") else {
-                    return check(
-                        "Gallery: the lead's updates unfolded", false, "no \"updates from\" fold on the lead's page", how: "event")
+                // The fold's own words (QuietTurns' title: "A note from Zero", "3 updates from …", "… reported back"):
+                // "nothing needed" alone also ends a report's line.
+                let titles = ["from Zero", "updates from", "reported back"]
+                guard let frame = window.contentView?.superview, let fold = titles.lazy.compactMap({ [self] in textAt(frame, $0) }).first
+                else {
+                    return check("Gallery: the lead's updates unfolded", false, "no fold (\(titles)) on the lead's page", how: "event")
                 }
+                let before = lines(frame).count
                 _ = await clickAt(window, fold)
                 await pause(0.6)
-                // Opened in place, it may reach below the page's bottom.
-                var shown = textAt(frame, "Took on") != nil
-                if !shown { shown = await scrollUntil(window, "Took on") }
+                // Opened in place, its turns are lines more on the page (the lead's page is short: they show).
+                let after = lines(frame).count
                 check(
-                    "Gallery: the lead's updates unfolded", shown, shown ? "Took on shows" : "no Took on after a click on the fold",
+                    "Gallery: the lead's updates unfolded", after > before, "\(before) lines before the click on the fold, \(after) after",
                     how: "event")
             }
             await shoot("task-worker", "One of the lead's workers shown on its page", in: "acme-web") {
@@ -160,8 +162,12 @@
             for (look, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
                 NSApp.appearance = NSAppearance(named: appearance)
                 await pause(0.8)
-                let (ok, said) = sendPillEnds(window)
-                check("The queue's Send pill has no line at its ends, \(look)", ok, said, how: "render")
+                // Drawn as the shots are, the Metal backdrop copied in: without it the strip's corner sits on nothing.
+                let restore = await showBackdrops(window)
+                let (ends, outline) = sendPillEnds(window)
+                restore()
+                check("The queue's Send pill has no line at its ends, \(look)", ends.0, ends.1, how: "render")
+                check("The queue's Send pill has its outline all round, \(look)", outline.0, outline.1, how: "render")
             }
             workspace.devQueued = [:]
             UserDefaults.standard.removeObject(forKey: "openLeads")
@@ -185,12 +191,17 @@
                 }
             }
             if let item = seeded.savedTask {
-                await shoot("later-item-saved-task", "A whole task saved for later, open in Later: Resume and Delete", in: "acme-web") {
+                await shoot(
+                    "later-item-saved-task", "A whole task saved for later, open in Later: its name once, Resume task and the ⋯ menu",
+                    in: "acme-web"
+                ) {
                     navigation.place = .laterItem(item)
                 }
             }
             if let item = seeded.suggested {
-                await shoot("later-item-suggested", "A suggested Later item open: Keep, its versions, Dismiss", in: "acme-web") {
+                await shoot(
+                    "later-item-suggested", "A suggested Later item open: Keep, its versions, the ⋯ menu (Dismiss in it)", in: "acme-web"
+                ) {
                     navigation.place = .laterItem(item)
                 }
             }
@@ -266,14 +277,15 @@
             await shoot("pads-search", "Scratchpads searched: the pads found") {
                 navigation.place = .pads
                 await pause(0.8)
-                let found = search(window, "release")
+                let found = await search(window, "release")
                 check("Gallery: pads searched", found, found ? "typed in the search field" : "no search field", how: "event")
             }
             await shoot("pads-search-none", "Scratchpads searched: nothing found", stress: "a search that finds nothing") {
                 navigation.place = .pads
                 await pause(0.8)
-                _ = search(window, "zzzz")
+                _ = await search(window, "zzzz")
             }
+            await listSearchKeys(window)
             // A loop naming its own parent: zerod refuses the save, and the page says why.
             await shoot("loops-open-error", "A loop whose save zerod refused: its banner", stress: "an edit zerod refuses") {
                 navigation.place = .loop("review")
@@ -528,8 +540,11 @@
                 }
                 _ = await clickAt(window, row)
                 await pause(0.6)
-                let open = textAt(frame, "Week") != nil
-                check("Gallery: an account opened", open, open ? "its usage shows (Week)" : "no usage under it after a click", how: "event")
+                // Its usage's own words ("Last 5 hours", "This week", "Resets …"): only an opened account draws them.
+                let open = textAt(frame, "Resets") != nil
+                check(
+                    "Gallery: an account opened", open, open ? "its usage shows (Resets …)" : "no usage under it after a click",
+                    how: "event")
             }
             for page in [SettingsView.Page.mcp, .signins, .workspaces] {
                 await shoot(
@@ -540,6 +555,73 @@
                     "settings-\(slug(page.rawValue))-stress-end", "Settings › \(page.rawValue) under stress, scrolled to its end",
                     stress: "the last of many entries", end: true
                 ) { navigation.openSettings(page.rawValue) }
+            }
+            // Round 6's gaps: the control bar's panel, the details pane's workers, Add workspace, New workspace unfocused,
+            // the co-author dialog, a refused save on a loop with a footer.
+            shots += await panel(stress)
+            await shoot("task-lead-details", "A lead's details pane open: its workers", in: "acme-web") {
+                navigation.pane = true
+                navigation.place = .task(seeded.lead)
+            }
+            navigation.pane = false
+            await shoot("settings-workspaces-add", "Settings › Workspaces' Add workspace…: the New workspace page it opens") {
+                navigation.openSettings(SettingsView.Page.workspaces.rawValue)
+                await pause(0.8)
+                guard let frame = window.contentView?.superview, let add = textAt(frame, "Add workspace") else {
+                    return check("Gallery: Add workspace opens New workspace", false, "no Add workspace… on the page", how: "event")
+                }
+                _ = await clickAt(window, add)
+                await pause(0.8)
+                let opened = navigation.place == .newWorkspace
+                check(
+                    "Gallery: Add workspace opens New workspace", opened, opened ? "New workspace opened" : "place: \(navigation.place)",
+                    how: "event")
+            }
+            await shoot("new-workspace-unfocused", "New workspace with its name field unfocused: the prompt whole, no caret") {
+                navigation.place = .newWorkspace
+                await pause(0.8)
+                _ = window.makeFirstResponder(nil)
+            }
+            await newWorkspacePrompt(window)
+            // Settings › Agents › Git's co-author dialog, opened by its Set… as the user opens it: the co-author switch on for
+            // it (with agents' own commits, which it sits under), then put back.
+            if let link = try? ZerodLink(), let (kept, _) = try? await link.agentGit() {
+                var on = kept
+                (on.enabled, on.agentsAuthor) = (true, true)
+                let saved = (try? await link.setAgentGit(on)) != nil
+                check("Gallery: co-author lines on", saved, saved ? "saved" : "zerod refused", how: "call")
+                await shoot("settings-agents-coauthor", "Settings › Agents › Git's co-author dialog: Your name and email") {
+                    navigation.openSettings(Setting.coauthorName.page.rawValue)
+                    await pause(1)
+                    guard await scrollUntil(window, "Your name and email"), let frame = window.contentView?.superview,
+                        let row = textAt(frame, "Your name and email")
+                    else { return check("Gallery: the co-author dialog opens", false, "no Your name and email row", how: "event") }
+                    // Its Set…, on the row's line (other rows have one too).
+                    guard let set = textsAt(frame, "Set").min(by: { abs($0.y - row.y) < abs($1.y - row.y) }), abs(set.y - row.y) < 20
+                    else { return check("Gallery: the co-author dialog opens", false, "no Set… on its row", how: "event") }
+                    _ = await clickAt(window, set)
+                    await pause(0.8)
+                    let shown = textAt(frame, "Leave both blank") != nil
+                    check(
+                        "Gallery: the co-author dialog opens", shown, shown ? "its dialog shows" : "no dialog after a click on Set…",
+                        how: "event")
+                }
+                Dialogs.shared.close()
+                try? await link.setAgentGit(kept)
+                link.close()
+            } else {
+                check("Gallery: the co-author dialog", false, "no Git settings from zerod", how: "call")
+            }
+            await shoot(
+                "loops-open-error-footer", "A loop with a footer whose save zerod refused: its banner over the editor, the footer clear",
+                stress: "an edit zerod refuses"
+            ) {
+                navigation.place = .loop("issue")
+                await pause(1)
+                // A loop naming itself: zerod refuses it (loops.rs, save_in).
+                let typed = typeInEditor(window, "\n\nThen run @issue again.\n")
+                check("Gallery: typed in the loop with a footer", typed, typed ? "typed in its editor" : "no editor", how: "event")
+                await pause(1.5)
             }
             // Written now: a thousand asks may leave Zero Dev too busy to finish.
             await writeIndex(shots)
@@ -782,16 +864,85 @@
             return true
         }
 
-        /// Words typed in a search field (its placeholder says Search), as the user types them.
-        func search(_ window: NSWindow, _ words: String) -> Bool {
-            guard
-                let field = views(NSTextField.self, in: window.contentView).first(where: {
-                    $0.isEditable && !$0.isHiddenOrHasHiddenAncestor
-                        && ($0.placeholderString ?? "").localizedCaseInsensitiveContains("search")
-                }), window.makeFirstResponder(field), let editor = field.currentEditor() as? NSTextView
-            else { return false }
+        /// The page's list search, focused by ⌘F as the user focuses it: its field editor, nil if ⌘F focused none.
+        func focusSearch(_ window: NSWindow) async -> NSTextView? {
+            await key(3, "f", .command)
+            await pause(0.3)
+            guard let editor = window.firstResponder as? NSTextView, editor.isFieldEditor else { return nil }
+            return editor
+        }
+
+        /// Words typed in the page's list search (ListSearch draws its prompt itself, so no placeholder finds it: ⌘F does).
+        func search(_ window: NSWindow, _ words: String) async -> Bool {
+            guard let editor = await focusSearch(window) else { return false }
             editor.insertText(words, replacementRange: NSRange(location: 0, length: (editor.string as NSString).length))
             return true
+        }
+
+        /// ListSearch's keys, where the user presses them: ⌘F focuses, ↓↑ move through Settings' results, ↩ opens the
+        /// one chosen, Esc clears. The pads' search has no results to move through: there ↩ and the arrows leave it be.
+        func listSearchKeys(_ window: NSWindow) async {
+            let navigation = app.navigation
+            let (down, up) = ((125 as UInt16, "\u{F701}"), (126 as UInt16, "\u{F700}"))
+            // Settings: a query whose first two results are on different pages, so where ↩ lands shows where ↓↑ left it.
+            navigation.openSettings("General")
+            await pause(0.8)
+            let query = ["account", "browser", "agent", "model", "notification", "theme", "phone"].first { word in
+                let all = SettingsSearch.results(Setting.index, for: word).flatMap(\.entries)
+                return all.count > 1 && all[0].page != all[1].page
+            }
+            let all = query.map { SettingsSearch.results(Setting.index, for: $0).flatMap(\.entries) } ?? []
+            var editor = await focusSearch(window)
+            check(
+                "Gallery: ⌘F focuses Search settings", editor != nil, "first responder: \(String(describing: window.firstResponder))",
+                how: "event")
+            if let editor, let query, all.count > 1 {
+                editor.insertText(query, replacementRange: NSRange(location: 0, length: (editor.string as NSString).length))
+                await pause(0.5)
+                await key(down.0, down.1)
+                await key(down.0, down.1)
+                await key(up.0, up.1)
+                await key(36, "\r")
+                await pause(0.8)
+                let landed = navigation.settingsPage
+                check(
+                    "Gallery: ↓↓↑ then ↩ in Search settings opens the second result", landed == all[1].page,
+                    "\"\(query)\": landed on \(landed ?? "nil"); second result \(all[1].title) on \(all[1].page), first on \(all[0].page)",
+                    how: "event")
+            } else {
+                check("Gallery: ↓↑ and ↩ in Search settings", false, "no query with two results on two pages, or no field", how: "event")
+            }
+            editor = await focusSearch(window)
+            if let editor {
+                editor.insertText("browser", replacementRange: NSRange(location: 0, length: (editor.string as NSString).length))
+                await pause(0.4)
+                await key(53, "\u{1b}")
+                await pause(0.4)
+            }
+            let settingsLeft = (window.firstResponder as? NSTextView)?.string ?? editor?.string
+            check("Gallery: Esc clears Search settings", settingsLeft?.isEmpty == true, "left: \(settingsLeft ?? "no field")", how: "event")
+
+            // The pads' search.
+            navigation.place = .pads
+            await pause(0.8)
+            editor = await focusSearch(window)
+            check(
+                "Gallery: ⌘F focuses the pads' search", editor != nil, "first responder: \(String(describing: window.firstResponder))",
+                how: "event")
+            if let editor {
+                editor.insertText("release", replacementRange: NSRange(location: 0, length: (editor.string as NSString).length))
+                await pause(0.4)
+                await key(down.0, down.1)
+                await key(up.0, up.1)
+                await key(36, "\r")
+                await pause(0.4)
+                check(
+                    "Gallery: ↓↑ and ↩ in the pads' search leave it be", navigation.place == .pads && editor.string == "release",
+                    "place \(navigation.place), text \"\(editor.string)\"", how: "event")
+                await key(53, "\u{1b}")
+                await pause(0.4)
+                check("Gallery: Esc clears the pads' search", editor.string.isEmpty, "left: \"\(editor.string)\"", how: "event")
+            }
         }
 
         /// Every kind of ask card in every state it can be in, as the inbox page opens one (flat, on the table's body):
@@ -896,10 +1047,30 @@
                 }
                 var typed = ask
                 typed.id = ask.id.replacingOccurrences(of: "-choice-replying", with: "-choice-typed")
-                shots += await drawOpened(typed, "card-choice-typed", "choice typed: an answer written in its box") {
+                let draft = "Keep both for one release, then drop the header's once the docs point at Settings."
+                // Round 5's S4: a kept draft opens with the caret at its end, so a key typed adds to it instead of wiping it.
+                let keeps: (NSView) async -> Void = { [self] host in
+                    await pause(0.5)
+                    guard let editor = host.window?.firstResponder as? NSTextView else {
+                        return check(
+                            "Gallery: a kept draft takes a letter at its end", false,
+                            "no caret in its box (first responder: \(String(describing: host.window?.firstResponder)))", how: "event")
+                    }
+                    let selected = editor.selectedRange()
+                    editor.insertText("!", replacementRange: selected)
+                    let after = editor.string
+                    check(
+                        "Gallery: a kept draft takes a letter at its end", after == draft + "!",
+                        "selection \(selected.location)+\(selected.length) of \((draft as NSString).length); after one key: \"\(after.suffix(40))\"",
+                        how: "event")
+                    // Put back for the shot: the draft, the caret at its end.
+                    editor.insertText(draft, replacementRange: NSRange(location: 0, length: (after as NSString).length))
+                    await pause(0.3)
+                }
+                shots += await drawOpened(typed, "card-choice-typed", "choice typed: an answer written in its box", then: keeps) {
                     $0.textOption[typed.id] = index
                     $0.focusedReply = typed.id
-                    $0.drafts[typed.id] = "Keep both for one release, then drop the header's once the docs point at Settings."
+                    $0.drafts[typed.id] = draft
                 }
             }
             check(
@@ -918,11 +1089,93 @@
             return shots
         }
 
+        /// The control bar's panel, drawn as it stacks its cards (Zero Dev has no bar): a workspace's tasks from its mark,
+        /// an agent's timeline with Earlier (an answered, a declined and an expired ask, each opened), the empty inbox.
+        func panel(_ stress: Stress) async -> [Shot] {
+            struct Panel: View {
+                let content: (FocusState<String?>.Binding) -> AnyView
+                @FocusState var focus: String?
+                var body: some View {
+                    VStack(spacing: 10) { content($focus) }
+                        .padding(10)
+                        .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 28))
+                        .frame(width: 380)
+                        .padding(20)
+                        .background(Theme.card)
+                }
+            }
+            var shots: [Shot] = []
+            guard let workspace = app.workspace else { return shots }
+            let inbox = InboxController(store: app.store)
+            inbox.workspace = workspace
+            let named = { (prefix: String) in workspace.workspaces.first { $0.name.hasPrefix(prefix) }?.id }
+            for (id, slug, what) in [
+                ("acme-web", "panel-workspace", "The control bar's panel: Acme Web's tasks, from its mark"),
+                (stress.space, "panel-workspace-stress-long", "The panel: a workspace with a long name and 45 tasks"),
+                (
+                    named("PlatformInfrastructure") ?? "", "panel-workspace-stress-unbroken",
+                    "The panel: an unbroken workspace name, no tasks"
+                ),
+                (named("Two\n") ?? "", "panel-workspace-stress-two-lines", "The panel: a workspace name on two lines"),
+            ] where !id.isEmpty {
+                inbox.workspaceFilter = id
+                shots += await captureView(Panel { _ in AnyView(WorkspaceTasks(controller: inbox, id: id)) }, slug, what)
+            }
+            inbox.workspaceFilter = nil
+
+            // One agent's finished asks: zerod answers a choice, declines an approval, expires a question.
+            let open = app.store.asks.filter(\.isForYou)
+            let picks: [(AskState, (Ask) -> Bool)] = [
+                (.answered, { $0.kind == .choice && $0.command == nil }), (.declined, { $0.kind == .approve && $0.command != nil }),
+                (.expired, { ($0.kind == .question || $0.kind == .choice) && $0.command == nil }),
+            ]
+            guard let agent = open.first?.agent else {
+                check("Gallery: the panel's agent timeline", false, "no ask to make an agent's history from", how: "call")
+                return shots
+            }
+            var history: [Ask] = []
+            for (index, (state, pick)) in picks.enumerated() {
+                guard var ask = open.first(where: pick) else { continue }
+                ask.id = "panel-\(state.rawValue)"
+                ask.agent = agent
+                ask.state = state
+                ask.createdAt = Date().addingTimeInterval(Double(index - 4) * 600)
+                ask.answeredAt = ask.createdAt.addingTimeInterval(120)
+                if state == .answered { (ask.choice, ask.answer) = (0, ask.options.first) }
+                history.append(ask)
+            }
+            check(
+                "Gallery: the panel's agent history", history.count == picks.count,
+                "\(history.map(\.state.rawValue)) of answered, declined, expired",
+                how: "call")
+            let timeline = InboxController(store: Store(asks: history))
+            timeline.store.zeroTask = app.store.zeroTask
+            timeline.workspace = workspace
+            timeline.agentFilter = agent.name
+            let earlier = Set(timeline.cards.map(\.id))
+            check(
+                "Gallery: the panel's Earlier holds answered, declined and expired", earlier.count == history.count,
+                "Earlier: \(history.filter { earlier.contains($0.id) }.map(\.state.rawValue))", how: "call")
+            let draw = Panel { AnyView(AgentTimeline(controller: timeline, focus: $0)) }
+            shots += await captureView(draw, "panel-agent-earlier", "The panel: an agent's timeline, its Earlier list")
+            for ask in history {
+                timeline.expandedEarlier = ask.id
+                shots += await captureView(
+                    draw, "panel-agent-earlier-\(ask.state.rawValue)", "The panel: an agent's Earlier, its \(ask.state.rawValue) ask opened"
+                )
+            }
+            timeline.expandedEarlier = nil
+            shots += await captureView(
+                Panel { _ in AnyView(QuietCard(controller: InboxController(store: Store()))) }, "panel-empty", "The panel's empty inbox")
+            return shots
+        }
+
         /// One card in a state the user puts it in: the inbox's own state set (`setup`: a reply box open, its words), or
         /// a fold clicked as the hand clicks it (`click`: its title, then the title it takes once open), read back off
         /// the drawing.
         func drawOpened(
-            _ ask: Ask, _ name: String, _ what: String, click: (String, String)? = nil, setup: (InboxController) -> Void = { _ in }
+            _ ask: Ask, _ name: String, _ what: String, click: (String, String)? = nil,
+            then: ((NSView) async -> Void)? = nil, setup: (InboxController) -> Void = { _ in }
         ) async -> [Shot] {
             struct Host: View {
                 let ask: Ask, inbox: InboxController
@@ -936,6 +1189,7 @@
             let inbox = InboxController(store: store)
             setup(inbox)
             let shots = await captureView(Host(ask: ask, inbox: inbox), name, what) { [self] host in
+                if let then { await then(host) }
                 guard let (fold, opened) = click else { return }
                 guard let point = textAt(host, fold) else {
                     return check("Gallery: \(name) unfolds", false, "no \"\(fold)\" on the card", how: "event")
@@ -956,18 +1210,18 @@
 
         /// Round 4 tasks #1: a 1 px line, about 12 pt tall, just outside each end of the queue's Send pill. Each pill
         /// found by its word; its ends where the row's own colour comes back along its middle; at each end, the rows of
-        /// that outermost column that aren't the row's colour. A capsule's curve touches it for a few px; the line, for
-        /// its whole 12 pt.
-        func sendPillEnds(_ window: NSWindow) -> (Bool, String) {
+        /// that outermost column that aren't the row's colour, in one run through the middle. A capsule's curve touches it
+        /// for a few px; the line, for its whole 12 pt.
+        func sendPillEnds(_ window: NSWindow) -> (ends: (Bool, String), outline: (Bool, String)) {
             guard let frame = window.contentView?.superview, let rep = rendered(frame), let image = rep.cgImage else {
-                return (false, "the window didn't draw")
+                return ((false, "the window didn't draw"), (false, "the window didn't draw"))
             }
             let request = VNRecognizeTextRequest()
             request.recognitionLevel = .accurate
             request.usesLanguageCorrection = false
             try? VNImageRequestHandler(cgImage: image).perform([request])
             let words = (request.results ?? []).filter { $0.topCandidates(1).first?.string.hasPrefix("Send") == true }
-            guard !words.isEmpty else { return (false, "no Send pill found") }
+            guard !words.isEmpty else { return ((false, "no Send pill found"), (false, "no Send pill found")) }
             let (w, h) = (rep.pixelsWide, rep.pixelsHigh)
             let scale = CGFloat(w) / frame.bounds.width
             func color(_ x: Int, _ y: Int) -> [CGFloat]? {
@@ -975,8 +1229,9 @@
                 return [c.redComponent, c.greenComponent, c.blueComponent]
             }
             func differs(_ a: [CGFloat]?, _ b: [CGFloat]) -> Bool { a.map { zip($0, b).map { abs($0 - $1) }.max() ?? 0 > 0.05 } ?? false }
-            var said: [String] = []
-            var ok = true
+            var said: [String] = [], drawn: [String] = []
+            var ok = true, whole = true
+            func apart(_ a: [CGFloat], _ b: [CGFloat]) -> CGFloat { zip(a, b).map { abs($0 - $1) }.max() ?? 0 }
             for word in words {
                 let box = word.boundingBox
                 let (left, right) = (Int(box.minX * CGFloat(w)), Int(box.maxX * CGFloat(w)))
@@ -992,16 +1247,45 @@
                     }
                     return last
                 }
+                // The unbroken run through the pill's middle: a line at its end is one run; the strip's rounded corner
+                // and the reply box's shadow, below the last row, are apart from it.
                 let reach = Int(14 * scale)
-                let tall = [end(-1), end(1)].map { x in (middle - reach...middle + reach).filter { differs(color(x, $0), row) }.count }
+                let tall = [end(-1), end(1)].map { x in
+                    let up = (1...reach).first { !differs(color(x, middle - $0), row) } ?? reach
+                    let down = (1...reach).first { !differs(color(x, middle + $0), row) } ?? reach
+                    return up + down - 1
+                }
                 // Its curve touches the outermost column for about 3 pt; the line runs 12 pt.
                 let limit = Int(8 * scale)
                 ok = ok && tall.allSatisfy { $0 <= limit }
                 said.append(
                     "pill at y \(Int(CGFloat(middle) / scale)): left end \(tall[0]) px tall, right end \(tall[1]) px (a line is over \(limit))"
                 )
+                // Its outline: from inside its fill out to the row, the last px before the row's colour is the 1 pt border,
+                // unlike both (light: fill 241, border 233, row 250; dark: 72, 78, 54, in round 6's shots).
+                let inset = Int(2 * scale)
+                guard let fill = color(left - inset, middle) else { continue }
+                func edge(_ x: Int, _ y: Int, _ dx: Int, _ dy: Int) -> [CGFloat]? {
+                    var (x, y) = (x, y)
+                    for _ in 0..<Int(20 * scale) {
+                        guard let next = color(x + dx, y + dy) else { return nil }
+                        if apart(next, row) < 0.02 { return color(x, y) }
+                        (x, y) = (x + dx, y + dy)
+                    }
+                    return nil
+                }
+                let (top, bottom) = (Int((1 - box.maxY) * CGFloat(h)), Int((1 - box.minY) * CGFloat(h)))
+                let sides = [
+                    ("top", edge((left + right) / 2, top - inset, 0, -1)), ("bottom", edge((left + right) / 2, bottom + inset, 0, 1)),
+                    ("left", edge(left - inset, middle, -1, 0)), ("right", edge(right + inset, middle, 1, 0)),
+                ]
+                let missing = sides.filter { side in side.1.map { apart($0, fill) < 0.012 || apart($0, row) < 0.012 } ?? true }.map(\.0)
+                whole = whole && missing.isEmpty
+                drawn.append(
+                    "pill at y \(Int(CGFloat(middle) / scale)): "
+                        + (missing.isEmpty ? "border on all four sides" : "no border at \(missing)"))
             }
-            return (ok, said.joined(separator: "; "))
+            return ((ok, said.joined(separator: "; ")), (whole && !drawn.isEmpty, drawn.joined(separator: "; ")))
         }
 
         /// The inbox page's open card folded by its × (an icon, no words to find): the card the page opens (the agent's
@@ -1025,17 +1309,114 @@
             return (false, "no click along \"\(title)\"'s line folded it")
         }
 
-        /// Where words are drawn in a view (from its top left), read off its drawing as the eye reads it.
-        func textAt(_ view: NSView, _ words: String) -> CGPoint? {
+        /// The lines of text a view draws, as Vision reads them.
+        func recognized(_ view: NSView) -> [VNRecognizedTextObservation] {
             view.layoutSubtreeIfNeeded()
-            guard let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return nil }
+            guard let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return [] }
             view.cacheDisplay(in: view.bounds, to: rep)
-            guard let image = rep.cgImage else { return nil }
+            guard let image = rep.cgImage else { return [] }
             let request = VNRecognizeTextRequest()
             request.recognitionLevel = .accurate
             request.usesLanguageCorrection = false
             try? VNImageRequestHandler(cgImage: image).perform([request])
-            guard let line = (request.results ?? []).first(where: { $0.topCandidates(1).first?.string.contains(words) == true }) else {
+            return request.results ?? []
+        }
+
+        func lines(_ view: NSView) -> [String] { recognized(view).compactMap { $0.topCandidates(1).first?.string } }
+
+        /// Round 6 tasks M2: New workspace's Name field, focused as the page opens, draws its prompt's first letter whole (the
+        /// dialog style clipped it at the text's edge). The prompt's left 8 pt, inked focused against unfocused, the caret's
+        /// own columns left out of both; then the caret itself: its indicator view in the field, and ink where it stands.
+        func newWorkspacePrompt(_ window: NSWindow) async {
+            let navigation = app.navigation
+            navigation.place = .newWorkspace
+            await pause(1)
+            guard let frame = window.contentView?.superview, let focused = rendered(frame) else {
+                return check("Gallery: New workspace's prompt whole when focused", false, "the window didn't draw", how: "render")
+            }
+            // The caret blinks: three renders, a third of a second apart, for it.
+            var blinks = [focused]
+            for _ in 0..<2 {
+                await pause(0.35)
+                if let more = rendered(frame) { blinks.append(more) }
+            }
+            let editing = window.firstResponder as? NSTextView
+            let caret = views(NSView.self, in: frame).first {
+                String(describing: type(of: $0)).contains("InsertionIndicator") && !$0.isHiddenOrHasHiddenAncestor && $0.window != nil
+            }
+            let caretRect = caret.map { frame.convert($0.bounds, from: $0) }.map {
+                frame.isFlipped ? $0 : CGRect(x: $0.minX, y: frame.bounds.height - $0.maxY, width: $0.width, height: $0.height)
+            }
+            _ = window.makeFirstResponder(nil)
+            await pause(0.4)
+            guard let plain = rendered(frame), let image = plain.cgImage else { return }
+            let request = VNRecognizeTextRequest()
+            request.recognitionLevel = .accurate
+            request.usesLanguageCorrection = false
+            try? VNImageRequestHandler(cgImage: image).perform([request])
+            guard let prompt = (request.results ?? []).first(where: { $0.topCandidates(1).first?.string.hasPrefix("Personal") == true })
+            else {
+                return check("Gallery: New workspace's prompt whole when focused", false, "no \"Personal, …\" prompt drawn", how: "render")
+            }
+            let (w, h) = (plain.pixelsWide, plain.pixelsHigh)
+            let scale = CGFloat(w) / frame.bounds.width
+            let box = prompt.boundingBox
+            let (x0, y0, y1) = (Int(box.minX * CGFloat(w)), Int((1 - box.maxY) * CGFloat(h)), Int((1 - box.minY) * CGFloat(h)))
+            // The caret's columns (2 px around it), left out of both counts.
+            let skip = caretRect.map { Int(($0.minX - 1) * scale)...Int(($0.maxX + 1) * scale) }
+            func ink(_ rep: NSBitmapImageRep) -> Int {
+                guard let field = rep.colorAt(x: x0 - Int(4 * scale), y: (y0 + y1) / 2)?.usingColorSpace(.sRGB) else { return 0 }
+                var count = 0
+                for x in (x0 - Int(2 * scale))..<(x0 + Int(8 * scale)) where !(skip?.contains(x) ?? false) {
+                    for y in y0...y1 {
+                        guard let c = rep.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { continue }
+                        let d = max(
+                            abs(c.redComponent - field.redComponent), abs(c.greenComponent - field.greenComponent),
+                            abs(c.blueComponent - field.blueComponent))
+                        if d > 0.08 { count += 1 }
+                    }
+                }
+                return count
+            }
+            let (on, off) = (ink(focused), ink(plain))
+            check(
+                "Gallery: New workspace's prompt whole when focused", off > 0 && Double(on) >= Double(off) * 0.9,
+                "the prompt's first 8 pt: \(on) inked px focused, \(off) unfocused (the caret's columns left out)", how: "render")
+            // The caret: the field editor's indicator, standing in the field at the text's start, drawn in the render.
+            var caretInk = 0
+            if let r = caretRect {
+                for render in blinks {
+                    var count = 0
+                    for x in Int(r.minX * scale)...Int(r.maxX * scale) {
+                        for y in Int(r.minY * scale)..<Int(r.maxY * scale) {
+                            guard let c = render.colorAt(x: x, y: y)?.usingColorSpace(.sRGB),
+                                let p = plain.colorAt(x: x, y: y)?.usingColorSpace(.sRGB)
+                            else { continue }
+                            if abs(c.greenComponent - p.greenComponent) > 0.15 { count += 1 }
+                        }
+                    }
+                    caretInk = max(caretInk, count)
+                }
+            }
+            check(
+                "Gallery: New workspace's Name field shows its caret", editing != nil && caretRect != nil && caretInk > 0,
+                editing == nil
+                    ? "the field didn't take the focus"
+                    : caretRect.map { "caret at x \(Int($0.minX)) (prompt at \(Int(CGFloat(x0) / scale))), \(caretInk) px drawn" }
+                        ?? "no insertion indicator in the field (an off-screen window may draw none)",
+                how: "render")
+        }
+
+        /// Every place words are drawn in a view (from its top left).
+        func textsAt(_ view: NSView, _ words: String) -> [CGPoint] {
+            recognized(view).filter { $0.topCandidates(1).first?.string.contains(words) == true }.map {
+                CGPoint(x: $0.boundingBox.midX * view.bounds.width, y: (1 - $0.boundingBox.midY) * view.bounds.height)
+            }
+        }
+
+        /// Where words are drawn in a view (from its top left), read off its drawing as the eye reads it.
+        func textAt(_ view: NSView, _ words: String) -> CGPoint? {
+            guard let line = recognized(view).first(where: { $0.topCandidates(1).first?.string.contains(words) == true }) else {
                 return nil
             }
             // Vision's box: 0 to 1, from the bottom left.

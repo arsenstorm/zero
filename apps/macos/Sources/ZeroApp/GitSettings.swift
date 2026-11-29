@@ -294,8 +294,8 @@ private struct CoauthorSheet: View {
                 text: "Your name and email",
                 detail: "Leave both blank to use each repository's user.name and user.email."
             )
-            DialogPart(title: "Name") { PromptField(prompt: "Name", text: $name, dialog: true).firstField() }
-            DialogPart(title: "Email") { PromptField(prompt: "Email", text: $email, dialog: true) }
+            DialogPart(title: "Name") { PromptField(prompt: "Ada Lovelace", text: $name, label: "Name", dialog: true).firstField() }
+            DialogPart(title: "Email") { PromptField(prompt: "ada@example.com", text: $email, label: "Email", dialog: true) }
             HStack {
                 Spacer()
                 DialogButton(title: "Cancel") { dismiss() }

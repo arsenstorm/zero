@@ -1,7 +1,8 @@
 import SwiftUI
 import ZeroCore
 
-/// A new workspace, as a page of its own: its name, icon, colour and the MCP servers its tasks get. The rail shows its
+/// A new workspace, as a page of its own (the one form that makes one: the rail's + and Settings' Add workspace…): its
+/// name, icon, colour, plain answers and the MCP servers its tasks get. The rail shows its
 /// mark as it's made, where the + is. Create workspace makes it, shows it and opens its New task page; Cancel or Esc
 /// goes back to where the window was.
 struct NewWorkspacePage: View {
@@ -47,7 +48,7 @@ struct NewWorkspacePage: View {
     private var form: some View {
         VStack(alignment: .leading, spacing: 20) {
             DialogPart(title: "Name") {
-                TextField("Personal, a client, a side project", text: $draft.name).textFieldStyle(.dialog).firstField()
+                PromptField(prompt: "Personal, a client, a side project", text: $draft.name, label: "Name", dialog: true).firstField()
                     .onSubmit { if !name.isEmpty { create() } }
             }
             DialogPart(title: "Icon") {
@@ -55,6 +56,9 @@ struct NewWorkspacePage: View {
             }
             DialogPart(title: "Colour") {
                 WorkspaceColourPicker(color: $draft.color)
+            }
+            DialogPart(title: "Answers") {
+                WorkspacePlainAnswers(value: $draft.plainAnswers)
             }
             WorkspaceServersPicker(
                 servers: workspace.mcpServers, on: $servers, workspace: "", all: workspace.workspaces.map(\.id), configure: openServers)

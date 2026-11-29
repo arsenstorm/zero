@@ -256,8 +256,8 @@ struct RewoundNotice: View {
         }
         .font(.system(size: 12.5))
         .padding(.horizontal, 12).frame(height: 28)
-        .background(Theme.card, in: Capsule())
-        .overlay(Capsule().strokeBorder(Theme.stroke))
+        .background(Theme.card, in: Capsule(style: .circular))
+        .overlay(Capsule(style: .circular).strokeBorder(Theme.stroke))
         .compositingGroup()
         .shadow(color: .black.opacity(0.08), radius: 8, y: 2)
     }

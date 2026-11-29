@@ -139,7 +139,7 @@ Click an account to open it in place: how much it has used of each usage window,
 
 Each row has a workspace's icon and name, and a **⋯** menu with **Edit…** and **Delete…**. **Delete…** asks again in its row: **Delete** deletes it, and its tasks are Zero's again. **Cancel** keeps it. Drag a row up or down to change the order, here and on the window's rail. The **Zero** workspace is always there: it can't be deleted or renamed.
 
-**Add workspace…**, beside the page's title, opens **New workspace**: a **Name**, an **Icon** and a **Colour**. Editing a workspace also lists the **MCP servers** its tasks get. The **+** on the window's rail opens a fuller **New workspace** page, with the MCP servers too.
+**Add workspace…**, beside the page's title, opens the **New workspace** page, as the **+** on the window's rail does. Editing a workspace has its **Name**, **Icon**, **Colour**, **Plain answers** and the **MCP servers** its tasks get.
 
 | Setting | Where | What it does |
 |---|---|---|

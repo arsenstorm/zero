@@ -631,7 +631,7 @@ private struct BarSlot: ViewModifier {
 /// A workspace's mark at the bar's size, an 18 pt tile. The window's (`active`): its glyph in white on a tile of its
 /// colour, as the rail's, or without a colour the glyph in the text's colour on a stronger neutral tile. Any other:
 /// monochrome, the glyph in grey on a faint tile (bare, it read as one more dot). A switch crossfades the two.
-private struct BarMark: View {
+struct BarMark: View {
     let workspace: ZerodLink.Workspace
     let active: Bool
 

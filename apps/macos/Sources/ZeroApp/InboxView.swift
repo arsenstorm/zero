@@ -186,7 +186,8 @@ struct WorkspaceTasks: View {
         let rows = BoardRow.sorted(board, by: taskSort, order: taskOrder).filter { $0.workspace == id }
         VStack(alignment: .leading, spacing: 0) {
             Text(controller.workspace?.workspaces.first { $0.id == id }?.name ?? id)
-                .font(.system(size: 13, weight: .semibold))
+                // One line in its fixed row: the whole name is in the sidebar.
+                .font(.system(size: 13, weight: .semibold)).lineLimit(1)
                 .padding(.horizontal, 14).frame(height: 36)
             ForEach(rows) { row in
                 Button {
@@ -195,9 +196,9 @@ struct WorkspaceTasks: View {
                     HStack(spacing: 9) {
                         Text(row.task).font(.system(size: 13)).lineLimit(1)
                         Spacer(minLength: 8)
-                        Text(TaskStateIcon.look(row.shownState).name).font(.system(size: 12)).foregroundStyle(.secondary)
-                        // At the row's end, as the tasks sidebar draws a task's state.
+                        // At the row's end, alone, as the tasks sidebar draws a task's state: its word is its tip.
                         TaskStateIcon(state: row.shownState).font(.system(size: 12)).fixedSize()
+                            .tip(TaskStateIcon.look(row.shownState).name)
                     }
                     .padding(.horizontal, 14).frame(height: 30).contentShape(Rectangle())
                 }

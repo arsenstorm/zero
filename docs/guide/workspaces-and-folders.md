@@ -31,16 +31,12 @@ A workspace can also have MCP servers for its own tasks only. See [Browsers and 
 From the window:
 
 1. Click **+**, **New workspace**, under the workspaces' buttons on the rail.
-2. Type a **Name**, and pick an **Icon**, a **Colour** and the **MCP servers** its tasks get. The preview shows how the workspace will look on the rail.
+2. Type a **Name**, and pick an **Icon** and a **Colour**. Turn off **Plain answers** if its tasks shouldn't use them. Pick the **MCP servers** its tasks get. The preview shows how the workspace will look on the rail.
 3. Click **Create workspace**, or press <kbd>Return</kbd>. Zero shows the new workspace and opens its **New task** page. **Cancel**, or <kbd>Esc</kbd>, goes back to where you were.
 
 Servers that every workspace gets aren't listed: the page says **Some MCP servers are already available in every workspace.** **Configure**, beside **MCP servers**, opens **Settings › MCP servers**. While you have fewer than nine workspaces, the page also says which <kbd>⌥</kbd> key will show the new one.
 
-From Settings:
-
-1. Go to **Settings › Workspaces** and click **Add workspace…**.
-2. Type a **Name**, and pick an **Icon** and a **Colour**.
-3. Click **Save**.
+From Settings, go to **Settings › Workspaces** and click **Add workspace…**. It opens the same **New workspace** page.
 
 A new workspace gets the first icon in the grid until you pick another.
 

@@ -134,15 +134,20 @@ struct QueueStrip: View {
         // Codex's tab: flat grey, no edge, a little in from the card's sides; the card's shadow gives it depth. The
         // card sits 4 down inside its own column (the composer's top padding), so 16 here puts 12 of the tab under it:
         // the last row's 12 exactly, leaving the same 4 under its pill as over the first row's.
-        .background(Theme.fieldTab, in: UnevenRoundedRectangle(topLeadingRadius: 18, topTrailingRadius: 18, style: .continuous))
+        // Under a docked card, square: the card covers its top edge, and its corners curved away inside the line below.
+        .background(
+            Theme.fieldTab,
+            in: UnevenRoundedRectangle(topLeadingRadius: edged ? 0 : 18, topTrailingRadius: edged ? 0 : 18, style: .continuous)
+        )
         // Under a docked card, the card's hairline carries on down the tab's sides to the composer: one outline for
         // card and tab, or the card reads as torn off where the tab covers its border. Alone, the tab keeps no edge.
+        // Half a point out, on the card's own border's x: in line with the tab's edge, the line stepped in by a pixel.
         .overlay {
             if edged {
                 HStack(spacing: 0) {
-                    Theme.stroke.frame(width: 1)
+                    Theme.stroke.frame(width: 1).offset(x: -0.5)
                     Spacer(minLength: 0)
-                    Theme.stroke.frame(width: 1)
+                    Theme.stroke.frame(width: 1).offset(x: 0.5)
                 }
                 .allowsHitTesting(false)
             }

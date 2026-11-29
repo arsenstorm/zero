@@ -51,7 +51,7 @@ struct BoardView: View {
 
     private func table(_ rows: [BoardRow], places: Bool, head: Bool) -> some View {
         ListCard(headed: head) {
-            Self.line(head: true, task: Text("Task"), state: Text("State"), now: Text("Now"), actions: Text(""))
+            Self.line(head: true, task: Text("Task"), state: Text("State"), now: Text("Latest"), actions: Text(""))
         } content: {
             VStack(spacing: 0) {
                 ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
@@ -81,11 +81,11 @@ struct BoardView: View {
 
     /// What a task does now, its Markdown read as plain words: no link (the row is the button and opens the task), no
     /// bold, italic or code, which stood out of a quiet line.
-    static func now(_ markdown: String) -> AttributedString {
+    static func now(_ markdown: String) -> String {
         let read =
             (try? AttributedString(markdown: markdown, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)))
             ?? AttributedString(markdown)
-        return AttributedString(String(read.characters))
+        return String(read.characters)
     }
 
     static func firstLine(_ text: String) -> String { String(text.split(whereSeparator: \.isNewline).first ?? "") }
@@ -111,7 +111,9 @@ private struct BoardRowView: View {
                 // there is one, and gives way before the title when there isn't.
                 task: VStack(alignment: .leading, spacing: 1) {
                     HStack(spacing: 6) {
-                        Text(BoardView.firstLine(row.task)).font(.system(size: 13, weight: .medium)).lineLimit(1).tip(row.task)
+                        // Its whole on hover only when cut or longer than its first line: a tip on every row of 45
+                        // showed at once from row to row.
+                        CutText(text: BoardView.firstLine(row.task), whole: row.task).font(.system(size: 13, weight: .medium))
                             .layoutPriority(1)
                         if row.workers > 0 && !places { Text(workers).foregroundStyle(.secondary).lineLimit(1) }
                     }
@@ -120,7 +122,7 @@ private struct BoardRowView: View {
                 },
                 // What it waits on the user for, in the pill's tip: a line under it changed the row's height.
                 state: StateLabel(state: row.state.shown(online: row.online)).tip(needs ?? ""),
-                now: Text(BoardView.now(row.now ?? "")).foregroundStyle(.secondary).lineLimit(1).tip(row.now ?? ""),
+                now: CutText(text: BoardView.now(row.now ?? "")).foregroundStyle(.secondary),
                 actions: Text(""))
         }
         .buttonStyle(Hovering(radius: 0, hover: Theme.row))

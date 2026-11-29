@@ -21,7 +21,7 @@ When **Bar in the window** puts the control bar in Zero's window, clicking the b
 
 ## Read the inbox panel
 
-The panel lists the asks waiting on you as cards, oldest at the top. Answers you've given since you opened the panel stay in the list until you open it again. When nothing waits, the panel shows **Inbox empty**.
+The panel lists the asks waiting on you as cards, oldest at the top. Answers you've given since you opened the panel stay in the list until you open it again. When nothing waits, the panel shows **You're all caught up**.
 
 Each card has:
 
@@ -96,7 +96,7 @@ The agent wants to run a command on your Mac and see its output. The card reads 
 
 The card keeps its question, **Allow this command?**, in every state. A pill beside it shows the state. While the command runs, the pill reads **Running** and the output scrolls in the box. **Stop**, in red, stops it. **Terminal** follows its output in your terminal app.
 
-Then the pill reads **Ran** or **Declined**. The option you picked stays under the output, with its tick. If the command failed, **Exited** and its exit code show in red under the output. If Zero lost track of the command while it ran, the card shows **Lost: check what it did before running it again**.
+Then the pill reads **Ran** or **Declined**. Every option stays under the output: the one you picked has its tick, the others are faded. The output box keeps its height, so the card doesn't move when the command ends. If the command failed, **Exited** and its exit code show in red under the output. If Zero lost track of the command while it ran, the card shows **Lost: check what it did before running it again**.
 
 When several agents ask for the same command in the same folder, they share one card. Its byline reads, for example, "and 2 other agents". One answer goes to all of them.
 

@@ -960,8 +960,8 @@ struct WayDown: View {
                         Text(label).font(.system(size: 12, weight: .medium))
                     }
                     .foregroundStyle(.primary)
-                    .padding(.leading, 10).padding(.trailing, 12).frame(height: 32).background(Theme.card, in: Capsule())
-                    .overlay(Capsule().strokeBorder(Theme.stroke))
+                    .padding(.leading, 10).padding(.trailing, 12).frame(height: 32).background(Theme.card, in: Capsule(style: .circular))
+                    .overlay(Capsule(style: .circular).strokeBorder(Theme.stroke))
                 } else {
                     NucleoIcon("arrow-up", size: 14).rotationEffect(.degrees(180)).foregroundStyle(.primary)
                         .frame(width: 32, height: 32).background(Theme.card, in: Circle())

@@ -477,7 +477,7 @@ private struct PageQuestionCard: View {
                 if !question.detail.isEmpty { Text(question.detail).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(2) }
             }
             if question.text != nil {
-                TextField("", text: $text).textFieldStyle(.plain).font(.system(size: 13))
+                PromptField(prompt: "", text: $text)
                     .padding(.horizontal, 10).padding(.vertical, 8)
                     .background(Theme.choice).clipShape(RoundedRectangle(cornerRadius: 10))
                     .focused($fieldFocused).onSubmit { choose(0) }

@@ -11,7 +11,8 @@ struct QuietCard: View {
         VStack(spacing: 6) {
             NucleoIcon("inbox", size: 26).foregroundStyle(.secondary)
                 .padding(.bottom, 4)
-            Text("Inbox empty").font(.system(size: 15, weight: .semibold))
+            // The inbox page's words for the same state; no room here for its second line.
+            Text("You're all caught up").font(.system(size: 15, weight: .semibold))
         }
         .multilineTextAlignment(.center)
         .padding(.horizontal, 14)
@@ -39,6 +40,9 @@ struct ReplyBox: View {
     /// What this box last told the card: taken back as it goes. Its focus is already gone by then (removed focused, as
     /// a card answered from it is), so going by the focus left the card held up, typed in by no one.
     @State private var told = false
+    /// A view of its own in the box: its window is the field's, key or not (the bar's panel, an off-screen window).
+    @State private var anchor = NSView()
+    private var fieldWindow: NSWindow? { anchor.window }
 
     var body: some View {
         // Pasted images' paths stay in the text, for the agent; the field shows the words, the images as tiles.
@@ -46,19 +50,23 @@ struct ReplyBox: View {
         ZStack(alignment: .bottomTrailing) {
             VStack(alignment: .leading, spacing: 8) {
                 if !images.isEmpty { PastedTiles(images: images) { gone in text = PastedImages.join(words, images.filter { $0 != gone }) } }
-                TextField(placeholder, text: Binding(get: { words }, set: { text = PastedImages.join($0, images) }), axis: .vertical)
-                    .textFieldStyle(.plain).font(.system(size: 13)).lineLimit(1...8)
-                    .focused(focus, equals: key)
-                    .onSubmit(onSend)
-                    .padding(.trailing, 31)
-                    // Same inner height as an option row's key cap, so a row turning into an input doesn't change size.
-                    .frame(minHeight: 18, alignment: .leading)
+                // The shared field, for its tertiary prompt; plain, at 13, as the composer's.
+                PromptField(
+                    prompt: placeholder, text: Binding(get: { words }, set: { text = PastedImages.join($0, images) }), axis: .vertical
+                )
+                .lineLimit(1...8)
+                .focused(focus, equals: key)
+                .onSubmit(onSend)
+                .padding(.trailing, 31)
+                // Same inner height as an option row's key cap, so a row turning into an input doesn't change size.
+                .frame(minHeight: 18, alignment: .leading)
             }
             Button(action: onSend) {
                 NucleoIcon("paper-plane", size: 15).foregroundStyle(.secondary)
             }.buttonStyle(.plain)
         }
         .padding(.horizontal, 10).padding(.vertical, 8)
+        .background(WindowAnchor(view: anchor))
         // The whole box is the field: a click on its padding focuses it too.
         .contentShape(Rectangle()).onTapGesture { focus.wrappedValue = key }
         // An image pasted (⌘V) while it's focused: kept as the composer's are, its path after the words, for the agent
@@ -90,10 +98,17 @@ struct ReplyBox: View {
             // key typed wiped it. Once the field editor has the focus; its own words' end (the draft's text also holds
             // pasted images' paths, which the field doesn't show).
             try? await Task.sleep(for: .milliseconds(30))
-            guard let editor = NSApp.keyWindow?.firstResponder as? NSTextView else { return }
+            guard let editor = fieldWindow?.firstResponder as? NSTextView else { return }
             editor.setSelectedRange(NSRange(location: (editor.string as NSString).length, length: 0))
         }
     }
+}
+
+/// Puts a given view in the hierarchy, so its `window` says which window the SwiftUI view around it is in.
+private struct WindowAnchor: NSViewRepresentable {
+    let view: NSView
+    func makeNSView(context: Context) -> NSView { view }
+    func updateNSView(_ nsView: NSView, context: Context) {}
 }
 
 /// Images pasted into a reply box, or sent with an answer, as the composer's strip shows them: a click opens one;
@@ -344,8 +359,8 @@ struct ComposerCard: View {
                     .rotationEffect(.degrees(open ? 180 : 0))
             }
             .padding(.horizontal, 8).padding(.vertical, 4)
-            .background(Theme.chip).clipShape(Capsule())
-            .overlay(Capsule().strokeBorder(open ? Theme.selectedStroke : .clear, lineWidth: 1))
+            .background(Theme.chip).clipShape(Capsule(style: .circular))
+            .overlay(Capsule(style: .circular).strokeBorder(open ? Theme.selectedStroke : .clear, lineWidth: 1))
         }
         .buttonStyle(.plain)
     }

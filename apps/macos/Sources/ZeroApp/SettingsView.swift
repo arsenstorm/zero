@@ -63,8 +63,6 @@ struct SettingsView: View {
     @State private var opening: Setting?
     /// The row lit where a result landed.
     @State private var lit: Setting?
-    /// Add workspace, by Workspaces' title: its dialog open.
-    @State private var addingWorkspace = false
 
     private var searched: Bool { !query.trimmingCharacters(in: .whitespaces).isEmpty }
     private var results: [(page: String, entries: [SettingsEntry])] { SettingsSearch.results(Setting.index, for: query) }
@@ -192,7 +190,9 @@ struct SettingsView: View {
         case .mcp: McpServersPage(workspace: workspace)
         case .workspaces:
             Sections {
-                WorkspacesPage(workspace: workspace, adding: $addingWorkspace) { page = .mcp }
+                WorkspacesPage(workspace: workspace, add: navigation.map { nav in { nav.place = .newWorkspace } }) {
+                    page = .mcp
+                }
                 FoldersPage(inbox: inbox)
             }
         case .github, .linear, .slack: IntegrationPage(integration: page.integration!, workspace: workspace)
@@ -553,7 +553,8 @@ struct GhostButton: View {
         if turns {
             HStack(spacing: 6) {
                 NucleoIcon(icon, size: 10).rotationEffect(.degrees(open ? 90 : 0))
-                ZStack(alignment: .leading) {
+                // Trailing: the words end on the column every header action ends on, whichever is shown.
+                ZStack(alignment: .trailing) {
                     if let sizedFor { Text(sizedFor).hidden() }
                     Text(title)
                 }
@@ -1061,7 +1062,7 @@ private struct InboxPage: View {
             VStack(spacing: 0) {
                 ForEach(Array(shown.enumerated()), id: \.element.id) { index, group in
                     if index > 0 { Hairline() }
-                    if shown.count > 1 && !group.window { heading(group.id) }
+                    if shown.count > 1 && !group.window { heading(group.id).barOnly(settings.showBar) }
                     DraggableRows(ids: group.entries.map(\.name), carded: false, move: { moveIn(group.id, $0) }) { name in
                         if let entry = group.entries.first(where: { $0.name == name }) { row(entry).barOnly(settings.showBar) }
                     }
@@ -1101,14 +1102,16 @@ private struct InboxPage: View {
     }
 
     /// Another workspace's subheading: its mark and name, as the bar's folded group shows its mark.
+    /// The bar's own grey mark for a folded group (`BarMark`), and at its foot, 4 above its first row: the name goes
+    /// with its rows, not with the line above it.
     private func heading(_ id: String) -> some View {
         let found = workspace?.workspaces.first { $0.id == id }
         return HStack(spacing: 6) {
-            if let found { WorkspaceMark(workspace: found, size: 12) }
+            if let found { BarMark(workspace: found, active: false) }
             Text(found?.name ?? "Zero").font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary).lineLimit(1)
             Spacer(minLength: 0)
         }
-        .padding(.leading, 18).frame(height: 28)
+        .padding(.leading, 18).frame(height: 28, alignment: .bottom).padding(.bottom, 4)
     }
 
     /// A group's new order (`move`): its own tasks alone, so the sidebar's sort turns manual only when one of them
@@ -1864,6 +1867,8 @@ struct PromptField: View {
     var secure = false
     var dialog = false
     var font = Font.system(size: 13)
+    /// Vertical: the field grows with its lines. Its prompt shows only while empty, when it is one line tall.
+    var axis = Axis.horizontal
 
     var body: some View {
         styled
@@ -1886,7 +1891,13 @@ struct PromptField: View {
     }
 
     @ViewBuilder private var field: some View {
-        if secure { SecureField("", text: $text) } else { TextField("", text: $text) }
+        if secure {
+            SecureField("", text: $text)
+        } else if axis == .vertical {
+            TextField("", text: $text, axis: .vertical)
+        } else {
+            TextField("", text: $text)
+        }
     }
 }
 

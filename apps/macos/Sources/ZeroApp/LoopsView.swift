@@ -23,7 +23,8 @@ struct LoopsPage: View {
     @State private var search = ""
     @FocusState private var searchFocus: Bool
 
-    private var shown: String? { if case .loop(let name) = navigation.place { name } else { nil } }
+    /// The loop picked, else the list's first, as Later opens its first.
+    private var shown: String? { if case .loop(let name) = navigation.place { name } else { workspace.loopsHere.first?.name } }
 
     var body: some View {
         HStack(spacing: 0) {
@@ -74,14 +75,11 @@ struct LoopsPage: View {
                 if let shown {
                     LoopEditor(workspace: workspace, navigation: navigation, name: shown).id(shown)
                 } else {
-                    if workspace.loopsHere.isEmpty {
-                        EmptyState(
-                            title: "No loops yet",
-                            detail: "A loop is an instruction an agent follows when a message names it as @name.",
-                            icon: "repeat", action: ("New loop…", { naming = true }))
-                    } else {
-                        EmptyState(title: "No loop open", icon: "repeat")
-                    }
+                    // Nothing picked opens the first, so this is an empty list.
+                    EmptyState(
+                        title: "No loops yet",
+                        detail: "A loop is an instruction an agent follows when a message names it as @name.",
+                        icon: "repeat", action: ("New loop…", { naming = true }))
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity).background(Theme.card)
@@ -151,7 +149,7 @@ private struct NewLoopSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             DialogTitle(text: "New loop")
-            TextField("Name", text: $name).textFieldStyle(.dialog).onSubmit(submit).firstField()
+            PromptField(prompt: "Name", text: $name, dialog: true).onSubmit(submit).firstField()
             // The name it will have, or why it can't: one line, kept, so the sheet doesn't jump.
             Text(problem ?? refusal ?? (slug.isEmpty ? " " : "@" + slug))
                 .font(.system(size: 12)).foregroundStyle(
@@ -211,14 +209,15 @@ private struct LoopEditor: View {
                 )
                 .onChange(of: text) { _, now in if now != saved.text { scheduleSave() } }
                 .onChange(of: description) { _, now in if now != saved.description { scheduleSave() } }
+                // Over the foot of the text, as a pad's conflict, clear of the footer: it takes no room, so the text
+                // doesn't move under the caret.
+                .overlay(alignment: .bottom) {
+                    if let problem { FloatingBanner { Banner(message: problem) } }
+                }
                 if !loop.children.isEmpty || !loop.uses.isEmpty { footer(loop).centredColumn(760) }
             } else if missing {
                 EmptyState(title: "No such loop", detail: "It may have been deleted.").frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-        }
-        // Over the foot of the pane, as a pad's conflict: it takes no room, so the text doesn't move under the caret.
-        .overlay(alignment: .bottom) {
-            if let problem { FloatingBanner { Banner(message: problem) } }
         }
         .task { await load() }
         .task(id: workspace.loopsVersion) { await refresh() }
@@ -245,14 +244,15 @@ private struct LoopEditor: View {
     /// drew its words in the primary colour on the page, whatever its style said).
     @ViewBuilder private func description(_ loop: ZerodLink.Loop) -> some View {
         if describing {
-            TextField("What this loop is for, in a line", text: $description).textFieldStyle(.plain).font(PageTitle.subtitle)
+            PromptField(prompt: "What this loop is for, in a line", text: $description, font: PageTitle.subtitle)
                 .foregroundStyle(.secondary)
                 .focused($describeFocus)
                 .onAppear { describeFocus = true }
                 .onSubmit { describeFocus = false }
                 .onChange(of: describeFocus) { if !describeFocus { describing = false } }
         } else {
-            Text(description.isEmpty ? "What this loop is for, in a line" : description).font(PageTitle.subtitle).lineLimit(1)
+            Text(description.isEmpty ? "What this loop is for, in a line" : description).lineLimit(1).cutTip(description)
+                .font(PageTitle.subtitle)
                 .foregroundStyle(description.isEmpty ? .tertiary : .secondary)
                 .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
                 .pointerStyle(.horizontalText)
@@ -313,9 +313,10 @@ private struct LoopEditor: View {
                 Button {
                     navigation.place = .task(use.session)
                 } label: {
-                    Text(BoardView.firstLine(named)).font(.system(size: 13, weight: .medium)).lineLimit(1)
+                    // Opens its task, so a link: medium on a dashed underline, as the details pane's.
+                    TaskDetails.linked(BoardView.firstLine(named)).cutTip(BoardView.firstLine(named), whole: named)
                 }
-                .buttonStyle(.plain).tip(named)
+                .buttonStyle(.plain).font(.system(size: 13, weight: .medium))
                 Text(use.role).font(.system(size: 12)).foregroundStyle(.secondary).fixedSize()
             }
             .frame(maxWidth: .infinity, alignment: .leading)

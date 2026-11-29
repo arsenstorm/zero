@@ -15,7 +15,7 @@ struct ArchiveSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             DialogTitle(text: "Archived tasks")
-            TextField("Search", text: $search).textFieldStyle(.dialog).firstField()
+            PromptField(prompt: "Search", text: $search, dialog: true).firstField()
             ScrollView {
                 VStack(spacing: 1) {
                     if let archived {

@@ -48,7 +48,16 @@ struct ScratchpadsPage: View {
         }
     }
 
-    private var shown: String? { if case .pad(let id) = navigation.place { id } else { nil } }
+    /// The pad picked, else the list's first (the top level's, else any), as Later opens its first.
+    private var shown: String? {
+        if case .pad(let id) = navigation.place { return id }
+        let top = workspace.padsHere.filter { $0.folder.isEmpty }
+        let first = (top.isEmpty ? workspace.padsHere : top).min { a, b in
+            let folders = a.folder.localizedStandardCompare(b.folder)
+            return folders == .orderedSame ? a.title.localizedStandardCompare(b.title) == .orderedAscending : folders == .orderedAscending
+        }
+        return first?.id
+    }
     /// The open pad and its folder, once the list has it.
     private var shownPlace: PadPlace? {
         shown.flatMap { id in workspace.padsHere.first { $0.id == id }.map { PadPlace(id: id, folder: $0.folder) } }
@@ -88,14 +97,11 @@ struct ScratchpadsPage: View {
                 if let shown {
                     PadEditor(workspace: workspace, navigation: navigation, id: shown).id(shown)
                 } else {
-                    if workspace.padsHere.isEmpty {
-                        EmptyState(
-                            title: "No scratchpads yet",
-                            detail: "Notes you and your agents share: copy a pad's link to hand it to one.",
-                            icon: "note-3", action: ("New scratchpad", { create(in: "") }))
-                    } else {
-                        EmptyState(title: "No scratchpad open", icon: "note-3")
-                    }
+                    // Nothing picked opens the first, so this is an empty list.
+                    EmptyState(
+                        title: "No scratchpads yet",
+                        detail: "Notes you and your agents share: copy a pad's link to hand it to one.",
+                        icon: "note-3", action: ("New scratchpad", { create(in: "") }))
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity).background(Theme.card)
@@ -274,7 +280,7 @@ struct NameSheet: View {
         VStack(alignment: .leading, spacing: 14) {
             DialogTitle(text: title)
             // Opens with the current name selected, so typing replaces it and an arrow key keeps it.
-            TextField("Name", text: $name).textFieldStyle(.dialog).onSubmit(submit).firstField()
+            PromptField(prompt: "Name", text: $name, dialog: true).onSubmit(submit).firstField()
             HStack {
                 Spacer()
                 if let reset {
@@ -433,8 +439,7 @@ private struct PadEditor: View {
     /// The title cut short to fit; a click makes it a field to rename the pad in.
     @ViewBuilder private var titleField: some View {
         if editingTitle {
-            TextField("Untitled", text: $title)
-                .textFieldStyle(.plain).font(PageTitle.font)
+            PromptField(prompt: "Untitled", text: $title, font: PageTitle.font)
                 .focused($titleFocused)
                 .onAppear { titleFocused = true }
                 .onSubmit { titleFocused = false }
@@ -443,8 +448,8 @@ private struct PadEditor: View {
                 }
         } else {
             Text(title.isEmpty ? "Untitled" : title)
-                .font(PageTitle.font).foregroundStyle(title.isEmpty ? .tertiary : .primary)
-                .lineLimit(1).truncationMode(.tail)
+                .foregroundStyle(title.isEmpty ? .tertiary : .primary)
+                .lineLimit(1).truncationMode(.tail).cutTip(title).font(PageTitle.font)
                 .contentShape(Rectangle())
                 .onTapGesture { editingTitle = true }
                 .pointerStyle(.horizontalText)
@@ -874,11 +879,26 @@ enum MarkdownStyle {
 /// row to row, cut or not.
 struct CutText: View {
     let text: String
+    /// More than the line says (a title's other lines): in the tip whether or not the line is cut.
+    var whole: String? = nil
+
+    var body: some View { Text(text).lineLimit(1).cutTip(text, whole: whole) }
+}
+
+extension View {
+    /// A tip on one line of `text`: the whole of it, or `whole`, only when the line is cut or `whole` says more. Its font
+    /// set after this, so the measure and the line are set alike.
+    func cutTip(_ text: String, whole: String? = nil) -> some View { modifier(CutTip(text: text, whole: whole ?? text)) }
+}
+
+private struct CutTip: ViewModifier {
+    let text: String
+    let whole: String
     @State private var full: CGFloat = 0
     @State private var shown: CGFloat = 0
 
-    var body: some View {
-        Text(text).lineLimit(1)
+    func body(content: Content) -> some View {
+        content
             .onGeometryChange(for: CGFloat.self) {
                 $0.size.width
             } action: {
@@ -892,7 +912,7 @@ struct CutText: View {
                         full = $0
                     }
             }
-            .tip(full > shown + 0.5 ? text : "")
+            .tip(full > shown + 0.5 || whole != text ? whole : "")
     }
 }
 

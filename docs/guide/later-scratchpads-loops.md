@@ -34,7 +34,7 @@ Items come to Later in four ways.
 
 ## Use a Later item
 
-Click an item in the Later list to open it. The item shows its note, the task it came from, when it was saved, the links and files that came with it, and its artifact. Click the task's name to open that task.
+Click an item in the Later list to open it. The item shows its note, the task it came from, when it was saved, the links and files that came with it, and its artifact. Click the task's name to open that task. A task you moved to Later shows its name once, as the note: **Resume task** opens it. An agent's suggestion says **Suggested** and the time, in place of **Saved**.
 
 To find an item, type in **Search** at the top of the list, or press <kbd>⌘F</kbd>. Search finds items by their note or by the task they came from. The ×, **Clear**, empties the search.
 
@@ -46,7 +46,6 @@ The buttons under the note:
 | **Start a task from this** | Opens **New task** with the item in its box, ready to send. |
 | **Keep** | For suggestions. Keeps the item in Later. Without it, Zero deletes the item a week after it was saved. |
 | **Version N** | Shows when an agent changed the item. Pick an earlier version to read it. |
-| **Dismiss** | For suggestions. Deletes the suggestion. |
 
 Click **⋯** at the end of the note for the rest:
 
@@ -57,6 +56,7 @@ Click **⋯** at the end of the note for the rest:
 | **Done** / **Not done** | Marks the item done, or open again. Done items stay in the list, struck through and faded. A suggestion has **Done** once you keep it. |
 | **Delete…** | Asks first, then deletes the item. Later has no trash. |
 | **Put back** | For a task you moved to Later. Puts the task back in the sidebar, paused, and takes it out of Later. |
+| **Dismiss** | For suggestions, last in the menu. Deletes the suggestion. |
 
 Right-click an item in the list for **Copy link**, **Done** or **Not done**, and **Delete…**. For a task you moved there, the menu has **Resume task**, and **Put back** in place of **Delete…**. For a suggestion, it has **Keep**, and **Dismiss** in place of **Delete…**.
 

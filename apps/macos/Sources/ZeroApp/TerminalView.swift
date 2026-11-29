@@ -6,17 +6,6 @@ import SwiftUI
 struct TerminalView: NSViewRepresentable {
     let command: String
     let output: String
-    /// Set, it's as tall as its text, up to this; otherwise as tall as it's given.
-    var hugs: CGFloat?
-
-    func sizeThatFits(_ proposal: ProposedViewSize, nsView: ContainedScrollView, context: Context) -> CGSize? {
-        guard let hugs, let width = proposal.width, width.isFinite, let text = nsView.documentView as? NSTextView,
-            let manager = text.layoutManager, let container = text.textContainer
-        else { return nil }
-        container.size = NSSize(width: width, height: .greatestFiniteMagnitude)
-        manager.ensureLayout(for: container)
-        return CGSize(width: width, height: min(hugs, ceil(manager.usedRect(for: container).height)))
-    }
 
     func makeNSView(context: Context) -> ContainedScrollView {
         let scroll = ContainedScrollView()
@@ -48,7 +37,7 @@ struct TerminalView: NSViewRepresentable {
         guard let text = scroll.documentView as? NSTextView else { return }
         // Only when what it says changed: compared as styled text, AppKit's own attributes made it differ every time,
         // so every update set the text again and scrolled.
-        // Without its last newlines: an answered terminal hugs its text, and they left a blank line under it.
+        // Without its last newlines: they left a blank line under the output.
         let printed = String(output.reversed().drop { $0 == "\n" }.reversed())
         let said = command + "\n" + printed
         if text.string == "$ " + said { return }

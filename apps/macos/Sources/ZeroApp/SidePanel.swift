@@ -364,9 +364,9 @@ private struct BrowserBar: View {
         let url = page?.url ?? tab.url
         return HStack(spacing: 6) {
             if !tab.isNew, url.hasPrefix("https://"), !focused { NucleoIcon("lock", size: 11).foregroundStyle(.tertiary) }
-            TextField("Search or enter an address", text: $typed)
-                .textFieldStyle(.plain).font(.system(size: 12.5)).focused($focused)
-                .foregroundStyle(focused ? .primary : .secondary)
+            PromptField(prompt: "Search or enter an address", text: $typed, font: .system(size: 12.5)).focused($focused)
+                // Primary while empty too, so its prompt is the same tertiary as every other field's.
+                .foregroundStyle(focused || typed.isEmpty ? .primary : .secondary)
                 .onSubmit {
                     guard let url = PanelAddress.url(from: typed) else { return }
                     focused = false

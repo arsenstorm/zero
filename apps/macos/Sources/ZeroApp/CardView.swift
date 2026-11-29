@@ -97,8 +97,8 @@ struct CardView: View {
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
-    /// The headline is the question itself, in every state, as every kind keeps its own; a run's state is its pill
-    /// (`runState`).
+    /// The headline is the question itself, in every state, as every kind keeps its own; its state is a pill
+    /// beside it (`statePill`).
     private var headline: String {
         switch ask.kind {
         case .run: return "Allow this command?"
@@ -201,15 +201,14 @@ struct CardView: View {
         .padding(.horizontal, flat ? 16 : 14).padding(.vertical, ask.kind == .note ? 12 : 14)
     }
 
-    /// A run that has started (or finished) shows its terminal in place of the command and the options; finished, the
-    /// row that allowed it follows, ticked (`ranRows`).
+    /// A run that has started (or finished) shows its terminal in place of the command; its options stay under it.
     private var showsTerminal: Bool { ask.kind == .run && (ask.state == .running || ask.state == .answered) }
 
     /// Options carry the state: the chosen row is grey with a spinner while it can still be taken back, then green with
     /// a tick once delivered; grey with a tick for a refusal; red when it can't reach the agent. The rest dim. A typed
     /// answer shows as a row of its own.
     /// Not for a reply: an empty options stack still cost the column's 12 pt below the text.
-    private var showsOptions: Bool { ask.kind != .note && !showsTerminal }
+    private var showsOptions: Bool { ask.kind != .note }
 
     private var decided: Bool { ask.state != .waiting }
 
@@ -228,7 +227,12 @@ struct CardView: View {
             }
             Spacer(minLength: 8)
             // No time and no dismiss: a finished card folds into Earlier, or leaves the inbox when it next opens.
-            if let runState { StatePill(text: runState, color: Theme.quiet).fixedSize() }
+            // The pill's room kept from the start, as wide as the widest it can show: the headline never rewraps when the
+            // card is declined or expires.
+            ZStack(alignment: .trailing) {
+                ForEach(pillWords, id: \.self) { StatePill(text: $0, color: Theme.quiet).fixedSize().hidden() }
+                if let statePill { StatePill(text: statePill, color: Theme.quiet).fixedSize() }
+            }
             // A run's: an approved MCP server is also running for a moment, while Zero gives it out.
             if ask.state == .running && ask.kind == .run {
                 // Its output followed in the user's terminal app, as it comes.
@@ -250,23 +254,27 @@ struct CardView: View {
         }
     }
 
-    /// A run's state, as a pill by its question (which stays the headline). A lost run says so under it instead.
-    private var runState: String? {
-        guard ask.kind == .run else { return nil }
+    /// Every word `statePill` can say for this kind.
+    private var pillWords: [String] { ask.kind == .run ? ["Running", "Ran", "Declined", "Expired"] : ["Declined", "Expired"] }
+
+    /// A card's state, as one pill by its question (which stays the headline), for every kind: a run's Running and Ran,
+    /// anyone's Declined and Expired. A lost run says so under it instead; an answer shows in its ticked row.
+    private var statePill: String? {
         switch ask.state {
-        case .running: return "Running"
-        case .answered where !ask.lost: return "Ran"
+        case .running where ask.kind == .run: return "Running"
+        case .answered where ask.kind == .run && !ask.lost: return "Ran"
         case .declined: return "Declined"
+        case .expired: return "Expired"
         default: return nil
         }
     }
 
-    /// Ran: how it ended, under its output, then the row that allowed it, ticked, as an approval keeps its answer.
+    /// Ran and failed: how it ended, under its output (its options follow, as every card keeps them).
     @ViewBuilder private var ranRows: some View {
         if !ask.lost, let code = ask.exitCode, code != 0 {
-            Text("Exited \(code)").font(.system(size: 12)).foregroundStyle(Theme.errorText)
+            // Its room is taken from the terminal (`terminal`), so the card keeps its height as the run ends.
+            Text("Exited \(code)").font(.system(size: 12)).foregroundStyle(Theme.errorText).frame(height: 16, alignment: .leading)
         }
-        if let choice = ask.choice, ask.options.indices.contains(choice) { optionButton(choice, ask.options[choice]) }
     }
 
     /// An agent's words and nothing else; the time is in Earlier once the card folds away.
@@ -533,31 +541,25 @@ struct CardView: View {
         case .declined:
             EmptyView() // the chosen row already shows the refusal, and any text that came with it
         case .expired:
-            // A state, as a pill at the card's edge, in the reply box's height so nothing moves.
-            StatePill(text: "Expired", color: Theme.quiet).frame(maxWidth: .infinity, minHeight: 34, maxHeight: 34, alignment: .leading)
+            // Its pill is in the header: a reply card keeps its box's room, so an expiring card changes only colours.
+            if ask.options.isEmpty { Color.clear.frame(height: 34) }
         }
     }
 
-    /// Once a run starts, the command box takes exactly the space it and the options had, fixed, like a small
-    /// terminal: the command on the first line, the output scrolling beneath it and following the newest line.
-    /// Answered, it's as tall as what it printed, up to that space: nothing moves under the pointer while it runs, and
-    /// a short run doesn't hold an empty box after.
+    /// Once a run starts, the command box becomes a small terminal of one fixed height, running and ran: the command on
+    /// the first line, the output scrolling beneath it and following the newest line. The card grows once, at the click
+    /// that starts it, and nothing moves when the run ends.
     private var terminal: some View {
         // The store's, as it streams; the ask's own when the store has none yet (drawn before its history came).
         let streamed = controller.store.output(of: ask.id)
-        let room = commandHeight + 12 + optionsHeight
-        let answered = ask.state == .answered
-        // Answered, the ticked row (34 and its 12 pt gap) and a failed run's "Exited" line fit in the same room.
-        let failed = !ask.lost && (ask.exitCode ?? 0) != 0
-        let below: CGFloat = 46 + (failed ? 28 : 0)
-        return TerminalView(
-            command: ask.command ?? "", output: streamed.isEmpty ? ask.output : streamed,
-            hugs: answered ? max(40, room - 20 - below) : nil
-        )
-        .padding(10)
-        .frame(maxWidth: .infinity, alignment: .topLeading)
-        .frame(height: answered ? nil : room)
-        .background(Theme.code).clipShape(RoundedRectangle(cornerRadius: 10))
+        // A failed run's "Exited N" line (16 and the column's gap) comes out of the terminal, not on top of the card.
+        let failed = ask.state == .answered && !ask.lost && (ask.exitCode ?? 0) != 0
+        let exited: CGFloat = failed ? 16 + (docked ? 10 : 12) : 0
+        return TerminalView(command: ask.command ?? "", output: streamed.isEmpty ? ask.output : streamed)
+            .padding(10)
+            .frame(maxWidth: .infinity, alignment: .topLeading)
+            .frame(height: max(160, commandHeight) - exited)
+            .background(Theme.code).clipShape(RoundedRectangle(cornerRadius: 10))
     }
 
     /// Whether the task is done: its rows, key caps and box in the done question's shades, not the grey a question's
