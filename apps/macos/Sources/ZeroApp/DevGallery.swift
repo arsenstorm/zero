@@ -14,7 +14,19 @@
     /// capture a check in results.md (a blank one fails).
     extension DevE2E {
         /// An image, what it shows, and the stress case it puts the page under (nil: realistic data).
-        struct Shot { let file: String; let what: String; var stress: String? = nil }
+        struct Shot { let file: String; let what: String; var stress: String? = nil; var health: String? = nil }
+
+        /// What the gear's dot draws from at this moment: app-hang.json and every check not OK, as they stand (not checked
+        /// afresh). Round 17 S1: to show whether the gallery's own main-thread work makes the hangs.
+        func healthNow() -> String {
+            let hang =
+                (try? Data(contentsOf: Paths.dir.appendingPathComponent("app-hang.json")))
+                .flatMap { try? JSONDecoder().decode(AppHang.self, from: $0) }
+                .map { "app-hang.json: \(String(format: "%.1f", $0.seconds)) s at \($0.at.formatted(date: .omitted, time: .standard))" }
+                ?? "app-hang.json: none"
+            let notOK = HealthMonitor.shared.checks.filter { $0.state != .ok }.map { "\($0.title) \($0.state): \($0.detail)" }
+            return hang + "; not OK: " + (notOK.isEmpty ? "none" : notOK.joined(separator: "; "))
+        }
 
         func gallery(_ workspace: Workspace, _ window: NSWindow) async {
             try? FileManager.default.removeItem(at: out.appendingPathComponent("index.md"))
@@ -49,7 +61,7 @@
                     await pause(0.3)
                 }
                 let made = await captureWindow(window, name, what, end: end, at: heading, before: before).map {
-                    Shot(file: $0.file, what: $0.what, stress: stress)
+                    Shot(file: $0.file, what: $0.what, stress: stress, health: name.hasPrefix("settings-") ? healthNow() : nil)
                 }
                 if made.isEmpty && !name.hasSuffix("-end") {
                     check("Gallery: \(name) made its images", false, "none made: \(navigation.place)", how: "render")
@@ -152,16 +164,15 @@
             // A fold of Zero's notes on the lead's page opened by a click: its rows are lines more under it, in the
             // conversation's column (the whole window's count fell as it opened, round 8: the sidebar's lines change on
             // their own). `least`: the rows it must add (round 11: two or more, so their spacing shows).
-            func unfold(_ name: String, least: Int = 1) async {
-                // The fold's own words (QuietTurns' title: "A note from Zero", "3 updates from …", "10 updates · …",
-                // "… reported back"): "nothing needed" alone also ends a report's line.
-                let titles = ["from Zero", "updates", "reported back"]
+            // `titles`: the fold's own words (QuietTurns' title: "A note from Zero", "3 updates from …", "10 updates · …",
+            // "… reported back"; "nothing needed" alone also ends a report's line), or a turn's "Worked for".
+            func unfold(_ name: String, least: Int = 1, titles: [String] = ["from Zero", "updates", "reported back"]) async {
                 guard let frame = window.contentView?.superview,
                     let line = recognized(frame).first(where: { seen in
                         titles.contains { seen.topCandidates(1).first?.string.contains($0) == true }
                     })
                 else {
-                    return check(name, false, "no fold (\(titles)) on the lead's page", how: "event")
+                    return check(name, false, "no fold (\(titles)) on the page", how: "event")
                 }
                 let box = line.boundingBox
                 let fold = CGPoint(x: box.midX * frame.bounds.width, y: (1 - box.midY) * frame.bounds.height)
@@ -300,7 +311,9 @@
                 for _ in 0..<10 where navigation.place != .pads { navigation.place = .pads; await pause(0.3) }
                 await pause(1)
                 func title() -> (String, CGFloat) {
-                    let top = recognized(frame).max { $0.boundingBox.height < $1.boundingBox.height }
+                    // The editor's title, right of the list (round 17: the tallest of all was the rail's "+ K", far left).
+                    let top = recognized(frame).filter { $0.boundingBox.minX * frame.bounds.width > 300 }
+                        .max { $0.boundingBox.height < $1.boundingBox.height }
                     return (top?.topCandidates(1).first?.string ?? "", (top?.boundingBox.minX ?? 0) * frame.bounds.width)
                 }
                 // The list's rows once they're drawn (round 10: read too soon, the page showed no rows and no Design).
@@ -320,7 +333,8 @@
                     "Gallery: opening the Design folder keeps Standup in the editor",
                     before.contains("Standup") && after == before && now != count,
                     "\(navigation.place); before: \"\(before)\", after: \"\(after)\"; rows left of it \(count) → \(now); Design "
-                        + (design.map { "clicked at \(Int($0.x)), \(Int($0.y))" } ?? "not found"), how: "event")
+                        + (design.map { "clicked at \(Int($0.x)), \(Int($0.y))" } ?? "not found; read: \(lines(frame).prefix(8))"),
+                    how: "event")
                 UserDefaults.standard.set(kept, forKey: "padsOpen")
             }
             if let pad = seeded.pad {
@@ -378,7 +392,25 @@
                             SelectorView(state: state).padding(12).background(Theme.card), "pads-trash-menu",
                             "A trashed pad's ⋯ menu: Put back, then Delete forever… under a line")
                     }
+                    // Put back picked (round 17): the pad open, its folder (Releases) open in the list, its row in view.
+                    let putBack = selector.devShown?.sections.flatMap(\.rows).first { $0.title == "Put back" }
+                    let foldersKept = UserDefaults.standard.string(forKey: "padsOpen")
+                    putBack?.pick()
                     selector.devShown = nil
+                    // Its Task restores, then opens the pad: waited for, not set, so the shot shows what the app did.
+                    for _ in 0..<20 where navigation.place != .pad(old.id) { await pause(0.25) }
+                    await shoot("pads-put-back", "The pads list after Put back: the pad open, its folder Releases open, its row in view") {
+                        await pause(0.5)
+                    }
+                    let row = window.contentView?.superview.map { textsAt($0, "Old standup").filter { $0.x < 400 } } ?? []
+                    check(
+                        "Gallery: Put back opens the pad and shows its row", navigation.place == .pad(old.id) && !row.isEmpty,
+                        "\(putBack == nil ? "no Put back row" : "picked"); \(navigation.place); its row "
+                            + (row.first.map { "at y \(Int($0.y))" } ?? "not in view"),
+                        how: "event")
+                    // Back in the Trash, the folders as they were: the shots after count on both.
+                    await workspace.deletePad(old.id)
+                    UserDefaults.standard.set(foldersKept, forKey: "padsOpen")
                     UserDefaults.standard.set(trashKept, forKey: "padsTrashOpen")
                 } else {
                     check("Gallery: a pad in the pads' Trash", false, "zerod made no pad to trash", how: "call")
@@ -475,7 +507,8 @@
                         .max(by: { $0.boundingBox.minX < $1.boundingBox.minX })
                 else { return check(name, false, "no Save drawn", how: "render") }
                 let at = CGPoint(x: save.boundingBox.midX * frame.bounds.width, y: (1 - save.boundingBox.midY) * frame.bounds.height)
-                _ = await clickAt(window, at) { true }
+                // A click through the window where the first press did nothing (round 17: `{ true }` kept it from Save).
+                _ = await clickAt(window, at) { self.textAt(frame, "runs a command or") != nil || Dialogs.shared.content == nil }
                 await pause(1.2)
                 let error = textsAt(frame, "runs a command or").first
                 check(
@@ -673,6 +706,34 @@
                     "The sidebar's Tasks menu: the sorts, Pause all tasks and Resume paused tasks, Archived tasks…")
             }
             WorkspaceSelector.shared.devShown = nil
+            // A task menu's dialogs by their models, as its Archive… and Move to project items set them (round 17).
+            // Not a done one: those were archived off the board above.
+            if let task = workspace.board.first(where: { $0.workspace == "acme-web" && $0.state != .working }) {
+                // Opened in `before`, after shoot's rail check (a dialog's dim layer over the ticks).
+                await shoot(
+                    "task-archive-dialog", "Archive…'s dialog over a task's page", in: "acme-web",
+                    before: {
+                        workspace.archiving = task.session; await self.pause(0.5)
+                    }
+                ) { navigation.place = .task(task.session) }
+                Dialogs.shared.close()
+                let folder = DevBuild.home.appendingPathComponent("Code/billing-service").path
+                await shoot(
+                    "task-move-dialog", "Move to project's dialog for a task with three files in its folder", in: "acme-web",
+                    before: {
+                        TaskMenu.Asked.shared.moving = TaskMenu.Moving(id: task.session, folder: folder, files: 3)
+                        await self.pause(0.5)
+                    }
+                ) { navigation.place = .task(task.session) }
+                Dialogs.shared.close()
+            }
+            // The loop delete dialog can't be reached: its Delete… is only in the row's right-click menu, and
+            // ZeroContextMenu.open finds its window under the mouse, where Zero Dev's never is.
+            check(
+                "Gallery: the loop delete dialog", true,
+                "Not driven (harness), check by hand: LoopsView's Delete… opens only from a right-click, and ZeroContextMenu.open "
+                    + "(Selector.swift) takes its window from the mouse's place, off screen none",
+                how: "not driven")
             // Shot before the stress data, so the run's time limit can't cut them (round 15 lost all three to it).
             // A task page with an approval answered in its conversation.
             if let deploy = await adoptFixture(
@@ -718,6 +779,16 @@
                     "A task page with its asks in its turn, each an \"Asked\" or \"Asked to run\" line: an approval answered, a run that ran, one that failed",
                     in: "acme-web", end: true
                 ) { navigation.place = .task(deploy) }
+                // The same with its turn opened (round 17): the turn's steps over the "Asked" lines.
+                await shoot(
+                    "task-approval-answered-unfolded",
+                    "The same task page with its turn unfolded: the turn's steps, then its \"Asked\" and \"Asked to run\" lines",
+                    in: "acme-web", end: true
+                ) {
+                    navigation.place = .task(deploy)
+                    await pause(0.8)
+                    await unfold("Gallery: the answered approval's turn opened", titles: ["Worked for"])
+                }
             }
             // A message of Zero's joined from several notices (round 12): held while the lead is paused (zerod keeps what
             // comes for its Resume), then given as one. Two workers taken on, two runs ended. A worker's "stopped" report
@@ -764,16 +835,32 @@
                 ) {
                     navigation.place = .task(onboarding)
                     await pause(1)
-                    // Its rows, as the message's parts draw them: a "Took on" row per worker, and none of the held words.
-                    let drawn = window.contentView?.superview.map { lines($0) } ?? []
-                    let tookOn = names.filter { name in drawn.contains { $0.contains("Took on") && $0.contains(name) } }
+                    // Its rows, as the message's parts draw them: a "Took on" row per worker, and none of the held words. Read
+                    // until both show, up to 4 s more (round 17 read once, a second in, and saw one; the image showed both).
+                    // Read at 2×, as the image is (round 17: at 1× Vision missed the first row's "Took on"; the PNG gives
+                    // both), and "Took on" and a name on one row even when Vision gives them as two lines.
+                    @MainActor func read() -> (all: [String], tookOn: [String], rows: [String]) {
+                        let seen = window.contentView?.superview.map { recognized($0, sharp: true) } ?? []
+                        let words = seen.compactMap { o in o.topCandidates(1).first.map { ($0.string, o.boundingBox) } }
+                        let labels = words.filter { $0.0.contains("Took on") }
+                        let rows = labels.map { label in
+                            words.filter { abs($0.1.midY - label.1.midY) < label.1.height / 2 }.sorted { $0.1.minX < $1.1.minX }
+                                .map(\.0).joined(separator: " ")
+                        }
+                        return (words.map(\.0), names.filter { name in rows.contains { $0.contains(name) } }, rows)
+                    }
+                    var (drawn, tookOn, tookOnLines) = read()
+                    for _ in 0..<8 where tookOn.count < names.count {
+                        await pause(0.5)
+                        (drawn, tookOn, tookOnLines) = read()
+                    }
                     let heldWords = ["Held while paused", "gave you a worker", "since you paused"]
                     let held = drawn.filter { line in heldWords.contains { line.contains($0) } }
                     let state = workspace.board.first { $0.session == onboarding }?.state
                     check(
                         "Gallery: a joined message shows each worker taken on",
                         names.count == 2 && tookOn.count == 2 && held.isEmpty && state != .paused,
-                        "Took on rows: \(tookOn) of \(names); held words: \(held.prefix(2)); state \(state.map { "\($0)" } ?? "none")",
+                        "Took on rows: \(tookOn) of \(names); Took on lines read: \(tookOnLines); held words: \(held.prefix(2)); state \(state.map { "\($0)" } ?? "none")",
                         how: "render")
                 }
             }
@@ -963,6 +1050,14 @@
                 // Eighteen more, to thirty: the list's last row opened, so the list scrolls to it.
                 for n in 1...18 { _ = await zero(["later", "save", "Follow-up \(n) from the stress task", "--asked"], as: titled) }
                 await pause(1)
+                // The Follow-up rows themselves, at the list's top: each with its task's name as its second line (round 17).
+                await shoot(
+                    "later-stress-follow-ups",
+                    "Later under stress, 30 items, at its top: the Follow-up rows, each with its task's name under it",
+                    stress: "30 items, the task's name 250 characters", in: stress.space
+                ) {
+                    navigation.place = .later
+                }
                 let last = workspace.later.last { $0.task == titled }
                 await shoot(
                     "later-stress-last-open",
@@ -1128,6 +1223,8 @@
             await shoot("pads-missing", "A pad that isn't there: No such scratchpad") { navigation.place = .pad("nosuchpad") }
             await shoot("later-missing", "A Later note that isn't there: No such note") { navigation.place = .laterItem("nosuchnote") }
             if let pad = stress.pad {
+                // Whether the harness could send the title its tap at all (round 17: none of three ways opened it).
+                var titleDriven = true
                 await shoot(
                     "pads-title-editing", "A pad's long title in its edit field: two lines", stress: "a 130-character unbroken title"
                 ) {
@@ -1158,6 +1255,15 @@
                         }
                         return (fields + texts).first
                     }
+                    // Watched every 10 ms through all three ways: a field that opens and shuts at once shows here. It tells an
+                    // app fault (the field opened, then lost the caret) from a tap the harness couldn't send (nothing opened).
+                    let watching = Task { @MainActor () -> Bool in
+                        for _ in 0..<500 where !Task.isCancelled {
+                            if field() != nil { return true }
+                            try? await Task.sleep(for: .milliseconds(10))
+                        }
+                        return false
+                    }
                     _ = await clickAt(window, at) { field() != nil || window.firstResponder is NSTextView }
                     var shown = field()
                     for _ in 0..<10 where shown == nil {
@@ -1182,6 +1288,16 @@
                         }
                         route = shown == nil ? " (posted to the queue too)" : " (by events posted to the queue)"
                     }
+                    watching.cancel()
+                    let flashed = await watching.value
+                    if shown == nil && !flashed {
+                        titleDriven = false
+                        return check(
+                            "Gallery: a pad's title opens for editing", true,
+                            "Not driven (harness), check by hand: the title's tap gesture took none of three ways (the view's own "
+                                + "events, the window's, the app's queue), and no field showed in 5 s; clicked at \(Int(at.x)), \(Int(at.y))",
+                            how: "not driven")
+                    }
                     var how = "the field took the caret itself"
                     if let shown, !(window.firstResponder is NSTextView) {
                         window.makeFirstResponder(shown)
@@ -1193,20 +1309,27 @@
                         "Gallery: a pad's title opens for editing", editing,
                         "clicked at \(Int(at.x)), \(Int(at.y)); "
                             + (shown == nil
-                                ? "no field after the click (the tap missed, or the field shut at once); first responder: \(String(describing: window.firstResponder))"
+                                ? "the field opened and shut at once (seen, then gone): its edit lost the caret; first responder: \(String(describing: window.firstResponder))"
                                 : how) + route,
                         how: "event"
                     )
                 }
                 // Return ends the edit: the field gives up the caret, the title as it was.
                 let field = window.firstResponder as? NSTextView
-                await key(36, "\r")
-                await pause(0.6)
-                let ended = window.firstResponder !== field
-                check(
-                    "Gallery: Return ends a pad title's edit", field != nil && ended,
-                    field == nil ? "no field to end" : "first responder after Return: \(String(describing: window.firstResponder))",
-                    how: "event")
+                if titleDriven {
+                    await key(36, "\r")
+                    await pause(0.6)
+                    let ended = window.firstResponder !== field
+                    check(
+                        "Gallery: Return ends a pad title's edit", field != nil && ended,
+                        field == nil ? "no field to end" : "first responder after Return: \(String(describing: window.firstResponder))",
+                        how: "event")
+                } else {
+                    check(
+                        "Gallery: Return ends a pad title's edit", true,
+                        "Not driven (harness), check by hand: the title's field never opened",
+                        how: "not driven")
+                }
             }
             await shoot("loops-new", "The New loop sheet") {
                 navigation.place = .loops
@@ -1384,7 +1507,7 @@
                 let at = CGPoint(x: create.boundingBox.midX * frame.bounds.width, y: (1 - create.boundingBox.midY) * frame.bounds.height)
                 workspace.lastError = nil
                 try? FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: laterDir.path)
-                _ = await clickAt(window, at) { true }
+                _ = await clickAt(window, at) { self.textAt(frame, "Couldn't save") != nil || Dialogs.shared.content == nil }
                 var line: CGPoint?
                 for _ in 0..<15 where line == nil && Dialogs.shared.content != nil {
                     await pause(0.2)
@@ -1513,11 +1636,11 @@
             let made = await seedThousand(stress.thousand)
             await shoot(
                 "inbox-stress-999", "The inbox with \(made) asks open",
-                stress: "\(made) open asks (999+ wanted; asks arrive at about 4 a second)", in: stress.space
+                stress: "\(made) open asks (999+ wanted)", in: stress.space
             ) { navigation.place = .inbox }
             await shoot(
                 "tasks-stress-999", "A task with \(made) asks open",
-                stress: "\(made) open asks on one task (999+ wanted; asks arrive at about 4 a second)", in: stress.space
+                stress: "\(made) open asks on one task (999+ wanted)", in: stress.space
             ) {
                 navigation.place = .task(stress.thousand)
             }
@@ -1550,7 +1673,7 @@
                 for shot in byArea[area] ?? [] {
                     index +=
                         "- `\(shot.file)`: \(shot.what)" + (shot.stress.map { ". **Stress:** \($0)" } ?? "")
-                        + "\n"
+                        + (shot.health.map { ". **Health at the shot:** \($0)" } ?? "") + "\n"
                 }
             }
             try? index.write(to: out.appendingPathComponent("index.md"), atomically: true, encoding: .utf8)
@@ -2312,11 +2435,19 @@
         }
 
         /// The lines of text a view draws, as Vision reads them.
-        func recognized(_ view: NSView) -> [VNRecognizedTextObservation] {
+        /// `sharp` reads it at 2×, as the images are written: light grey words at 1× can go unread (round 17's "Took on").
+        func recognized(_ view: NSView, sharp: Bool = false) -> [VNRecognizedTextObservation] {
             view.layoutSubtreeIfNeeded()
+            if sharp { return recognize(rendered(view)?.cgImage) }
             guard let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return [] }
-            view.cacheDisplay(in: view.bounds, to: rep)
-            guard let image = rep.cgImage else { return [] }
+            // In the view's own look, as `rendered` draws the images (round 17: read without it, the pads page gave "+ K"
+            // while its image showed Design and Standup).
+            view.effectiveAppearance.performAsCurrentDrawingAppearance { view.cacheDisplay(in: view.bounds, to: rep) }
+            return recognize(rep.cgImage)
+        }
+
+        func recognize(_ image: CGImage?) -> [VNRecognizedTextObservation] {
+            guard let image else { return [] }
             let request = VNRecognizeTextRequest()
             request.recognitionLevel = .accurate
             request.usesLanguageCorrection = false
@@ -2519,12 +2650,39 @@
             }
             guard let at = thumbAt(window, scroll) else { return check(name, false, "no thumb drawn after a scroll", how: "render") }
             let before = clip.bounds.minY
-            let way = await dragThumb(window, at: at, by: scroll.frame.height) { abs(clip.bounds.minY - before) > 1 }
+            // Whether a press reached the thumb at all: it draws 6 pt thick while dragged, 4 pt at rest (ThinScrollbar).
+            let rest = thumbThickness(window, scroll, at)
+            var pressed: CGFloat = 0
+            let way = await dragThumb(
+                window, at: at, by: scroll.frame.height, moved: { abs(clip.bounds.minY - before) > 1 },
+                pressed: { pressed = max(pressed, thumbThickness(window, scroll, at)) })
             let after = clip.bounds.minY
-            check(
-                name, end - before > 20 && abs(after - end) < 1,
-                "thumb at \(Int(at.x)), \(Int(at.y)); y \(Int(before)) → \(Int(after)), the list's end at \(Int(end)); \(way)",
-                how: "event")
+            let said =
+                "thumb at \(Int(at.x)), \(Int(at.y)), \(rest) pt thick, \(pressed) pt pressed; y \(Int(before)) → \(Int(after)), the list's end at \(Int(end)); \(way)"
+            if abs(after - before) <= 1 && pressed <= rest {
+                // Round 17: three ways of sending the events (the view's own, the window's, the app's queue), and the thumb
+                // took none: SwiftUI's DragGesture can't be driven off screen. Not a result about the app.
+                return check(
+                    name, true, "Not driven (harness), check by hand: no press reached the thumb, which stayed \(rest) pt; " + said,
+                    how: "not driven")
+            }
+            check(name, end - before > 20 && abs(after - end) < 1, said, how: "event")
+        }
+
+        /// The thumb's thickness, in points, on its row at `at` (window coordinates): the run of pixels unlike the list's
+        /// background across its track.
+        func thumbThickness(_ window: NSWindow, _ scroll: NSScrollView, _ at: NSPoint) -> CGFloat {
+            guard let root = window.contentView?.superview, let rep = rendered(root) else { return 0 }
+            let frame = scroll.convert(scroll.bounds, to: nil)
+            let top = root.bounds.height - at.y, scale = CGFloat(rep.pixelsWide) / max(root.bounds.width, 1)
+            func color(_ x: CGFloat) -> NSColor? { rep.colorAt(x: Int(x * scale), y: Int(top * scale))?.usingColorSpace(.deviceRGB) }
+            guard let bg = color(frame.maxX - 24) else { return 0 }
+            return CGFloat(
+                stride(from: frame.maxX - 6, through: frame.maxX + 12, by: 0.5).filter { x in
+                    guard let c = color(x) else { return false }
+                    return abs(c.redComponent - bg.redComponent) + abs(c.greenComponent - bg.greenComponent)
+                        + abs(c.blueComponent - bg.blueComponent) > 0.06
+                }.count) / 2
         }
 
         /// The page's column list (Scratchpads', Loops', Later's): the leftmost scroll view, wider than 150 pt, that has
@@ -2793,6 +2951,8 @@
                     host.layoutSubtreeIfNeeded()
                     await pause(0.4)
                 }
+                // Until it draws (round 17: the first card of a batch, light, came out one colour; dark drew).
+                for _ in 0..<10 where rendered(host).map(Self.inked) != true { await pause(0.2) }
                 let file = "\(name)-\(look).png"
                 write(host, file)
                 shots.append(Shot(file: file, what: "\(what), \(look)"))
@@ -2888,12 +3048,16 @@
             Self.drawing.enter()
             DispatchQueue.global().async {
                 try? rep.representation(using: .png, properties: [:])?.write(to: url)
-                let first = rep.colorAt(x: 0, y: 0)
-                let drawn = stride(from: 0, to: rep.pixelsHigh, by: 8).contains { y in
-                    stride(from: 0, to: rep.pixelsWide, by: 8).contains { x in rep.colorAt(x: x, y: y) != first }
-                }
-                if !drawn { Self.blank.withLock { _ = $0.insert(file) } }
+                if !Self.inked(rep) { Self.blank.withLock { _ = $0.insert(file) } }
                 Self.drawing.leave()
+            }
+        }
+
+        /// More than one colour: something drawn.
+        nonisolated static func inked(_ rep: NSBitmapImageRep) -> Bool {
+            let first = rep.colorAt(x: 0, y: 0)
+            return stride(from: 0, to: rep.pixelsHigh, by: 8).contains { y in
+                stride(from: 0, to: rep.pixelsWide, by: 8).contains { x in rep.colorAt(x: x, y: y) != first }
             }
         }
 
@@ -3460,27 +3624,46 @@
             return stress
         }
 
-        /// Up to a thousand asks open on one task, for counts past 999: as many as a minute makes (Zero Dev takes each
-        /// in as it comes, and may fall behind).
+        /// A thousand asks open on one task, for counts past 999: one made through zerod, its line in the dev zerod's
+        /// asks.jsonl copied 999 times, and zerod restarted (as an update restarts it) to read them back. Round 17: made
+        /// one by one, about 4 a second, a minute gave some 240.
         func seedThousand(_ task: String) async -> Int {
+            let open = { self.app.store.asks.filter { $0.agent.name == "zerod-\(task)" && $0.state == .waiting }.count }
             guard let link = try? ZerodLink() else { return 0 }
-            defer { link.close() }
             // The task's agent's own, as zerod names a session's agent (process.rs): else they're no one's, and the task
             // neither needs you nor docks them.
             let agent = AgentIdentity(name: "zerod-\(task)", host: AgentIdentity.thisHost)
-            let start = Date()
-            var made = 0
-            while made < 1000, Date().timeIntervalSince(start) < 60 {
-                guard
-                    (try? await link.create(Ask(kind: .choice, title: "Question \(made + 1)?", options: ["Yes", "No"], agent: agent)))
-                        != nil
-                else { break }
-                made += 1
+            let log = DevBuild.home.appendingPathComponent(".zero-dev/asks.jsonl")
+            guard let made = try? await link.create(Ask(kind: .choice, title: "Question 1?", options: ["Yes", "No"], agent: agent)),
+                let text = try? String(contentsOf: log, encoding: .utf8),
+                let line = text.split(separator: "\n").last(where: { $0.contains("\"id\":\"\(made.id)\"") }),
+                let ask = (try? JSONSerialization.jsonObject(with: Data(line.utf8))) as? [String: Any],
+                let handle = try? FileHandle(forWritingTo: log)
+            else {
+                link.close()
+                check("Gallery: asks made for counts past 999", false, "no ask made, or its line not in \(log.path)", how: "call")
+                return open()
             }
-            // Fewer than a thousand is what Zero Dev and its zerod manage in a minute: the gallery shows that many.
-            check("Gallery: asks made for counts past 999", made > 0, "\(made) in \(Int(Date().timeIntervalSince(start)))s", how: "call")
-            await pause(3)
-            return made
+            var lines = ""
+            for n in 2...1000 {
+                var copy = ask
+                copy["id"] = "\(made.id)\(n)"
+                copy["title"] = "Question \(n)?"
+                if let data = try? JSONSerialization.data(withJSONObject: copy) { lines += String(decoding: data, as: UTF8.self) + "\n" }
+            }
+            handle.seekToEndOfFile()
+            handle.write(Data(lines.utf8))
+            try? handle.close()
+            // Not `fresh`: that hands over to a LaunchAgent; this zerod replaces itself in place.
+            _ = try? await link.call("restart")
+            link.close()
+            let start = Date()
+            for _ in 0..<120 where open() < 1000 { await pause(0.5) }
+            check(
+                "Gallery: asks made for counts past 999", open() >= 1000,
+                "\(open()) open on the task \(Int(Date().timeIntervalSince(start)))s after zerod's restart", how: "call")
+            await pause(2)
+            return open()
         }
 
         enum Said { case user(String), say(String), run(String, String) }

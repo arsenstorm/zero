@@ -96,7 +96,7 @@ struct LaterPage: View {
                 .thinScrollbar(outset: 10, remember: "sidebar.later", position: $position)
                 .scrollIndicators(.never)
                 // The open item's row scrolled into view clear of the list's soft edges, as Pads and Loops do.
-                .columnList(open: listedOpen, rows: rowFrames, position: $position)
+                .columnList(open: listedOpen, rows: rowFrames, position: $position, remember: "sidebar.later")
             }
             Rectangle().fill(Theme.stroke).frame(width: 1)
             Group {
@@ -128,7 +128,7 @@ struct LaterPage: View {
             }
         }
         .zeroDialog(item: $deleting) { item in
-            DeleteNoteSheet {
+            DeleteNoteSheet(note: item.note) {
                 Task {
                     await workspace.deleteLater(item.id); if open == item.id { navigation.place = .later }
                 }
@@ -218,7 +218,7 @@ private struct LaterDetail: View {
         }
         .task(id: version) { await load() }
         .zeroDialog(isPresented: $deleting) {
-            DeleteNoteSheet {
+            DeleteNoteSheet(note: item?.note ?? "") {
                 Task {
                     await workspace.deleteLater(id); navigation.place = .later
                 }
@@ -477,14 +477,17 @@ private func copy(_ text: String) {
     NSPasteboard.general.setString(text, forType: .string)
 }
 
-/// "Delete this note?", in Zero's dialog, as a loop's Delete asks: a note goes with its document, links and files.
+/// "Delete “<the note>”?", in Zero's dialog, as a loop's Delete asks: a note goes with its document, links and files.
+/// Named by its first line, as its row reads it and as the pad's dialog names its pad.
 private struct DeleteNoteSheet: View {
+    let note: String
     let confirm: () -> Void
     @Environment(\.closeDialog) private var dismiss
 
     var body: some View {
+        let name = note.split(whereSeparator: \.isNewline).first.map(String.init) ?? note
         VStack(alignment: .leading, spacing: 14) {
-            DialogTitle(text: "Delete this note?", detail: "It goes at once: Later has no trash.")
+            DialogTitle(text: name.isEmpty ? "Delete this note?" : "Delete “\(name)”?", detail: "It goes at once: Later has no trash.")
             HStack(spacing: 8) {
                 Spacer()
                 DialogButton(title: "Cancel") { dismiss() }

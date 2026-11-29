@@ -1128,15 +1128,7 @@ struct ThinScrollbars: ViewModifier {
         content
             .scrollIndicators(.never)
             .scrollPosition(bound)
-            .onScrollGeometryChange(for: ScrollGeometry.self, of: { $0 }) { before, now in
-                tracker.geometry = now
-                // TRACE(pads-return): dev only, out once the list's move on return is found.
-                if DevBuild.on, let remember, abs(before.contentOffset.y - now.contentOffset.y) > 0.5 {
-                    Log.write(
-                        "TRACE scroll \(remember) offset \(before.contentOffset.y) -> \(now.contentOffset.y) inset \(now.contentInsets.top) visible \(now.containerSize.height) content \(now.contentSize.height)"
-                    )
-                }
-            }
+            .onScrollGeometryChange(for: ScrollGeometry.self, of: { $0 }) { _, now in tracker.geometry = now }
             .overlay(alignment: axis == .vertical ? .trailing : .bottom) {
                 if axis == .vertical {
                     ThinScrollbar(tracker: tracker) { bound.wrappedValue.scrollTo(y: $0) }.padding(.trailing, 2).offset(x: outset)
@@ -1147,15 +1139,9 @@ struct ThinScrollbars: ViewModifier {
             .onScrollPhaseChange { _, phase in if phase == .idle { keep() } }
             .onDisappear(perform: keep)
             .onAppear {
-                if DevBuild.on, let remember { Log.write("TRACE appear \(remember) remembered \(ScrollMemory.offsets[remember] ?? -1)") }
                 guard let remember, let y = ScrollMemory.offsets[remember], y > 0 else { return }
                 // Once laid out: before, there's nothing to scroll.
-                DispatchQueue.main.async {
-                    if DevBuild.on {
-                        Log.write("TRACE restore \(remember) scrollTo(y: \(y)) now at \(tracker.geometry?.contentOffset.y ?? -1)")
-                    }
-                    bound.wrappedValue.scrollTo(y: y)
-                }
+                DispatchQueue.main.async { bound.wrappedValue.scrollTo(y: y) }
             }
     }
 
@@ -1163,11 +1149,6 @@ struct ThinScrollbars: ViewModifier {
     /// back that much higher.
     private func keep() {
         guard axis == .vertical, let remember, let g = tracker.geometry else { return }
-        if DevBuild.on {
-            Log.write(
-                "TRACE keep \(remember) \(max(0, g.contentOffset.y + g.contentInsets.top)) (offset \(g.contentOffset.y) inset \(g.contentInsets.top))"
-            )
-        }
         ScrollMemory.offsets[remember] = max(0, g.contentOffset.y + g.contentInsets.top)
     }
 }

@@ -353,7 +353,9 @@ struct CardView: View {
                         link?.fragment = reply.item
                         if let url = link?.url { NSApp.sendAction(#selector(AppDelegate.openZeroURL(_:)), to: nil, from: url) }
                     } label: {
-                        Text("Read the answer").font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary)
+                        // A link, as About's title on this card: it opens the conversation at the answer.
+                        TaskDetails.linked("Read the answer").font(.system(size: 12)).foregroundStyle(.primary)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain).pointerStyle(.link)
                 }

@@ -206,17 +206,25 @@ private struct McpServerForm: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             DialogTitle(text: server.id.isEmpty ? "Add an MCP server" : "Edit \(server.name)")
-            PromptField(prompt: "Name (CVE lookup)", text: $server.name, dialog: true).firstField()
+            DialogPart(title: "Name") { PromptField(prompt: "CVE lookup", text: $server.name, label: "Name", dialog: true).firstField() }
             DialogChoice(options: [("Runs a command", false), ("At a URL", true)], selection: $remote)
             if remote {
-                PromptField(prompt: "https://…/mcp", text: Binding(get: { server.url ?? "" }, set: { server.url = $0 }), dialog: true)
+                DialogPart(title: "URL") {
+                    PromptField(
+                        prompt: "https://…/mcp", text: Binding(get: { server.url ?? "" }, set: { server.url = $0 }), label: "URL",
+                        dialog: true)
+                }
                 Text("One that signs in with OAuth needs no headers: Zero asks you to sign in when a task first needs it.")
                     .font(.system(size: 11.5)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             } else {
-                PromptField(
-                    prompt: "Command (npx, uvx, a path)", text: Binding(get: { server.command ?? "" }, set: { server.command = $0 }),
-                    dialog: true)
-                PromptField(prompt: "Arguments, separated by spaces", text: $arguments, dialog: true)
+                DialogPart(title: "Command") {
+                    PromptField(
+                        prompt: "npx, uvx or a path", text: Binding(get: { server.command ?? "" }, set: { server.command = $0 }),
+                        label: "Command", dialog: true)
+                }
+                DialogPart(title: "Arguments") {
+                    PromptField(prompt: "Separated by spaces", text: $arguments, label: "Arguments", dialog: true)
+                }
                 SettingRow(title: "Start when first used", detail: "Answers from what it said last time; starts on the first call.") {
                     Switch(isOn: $server.lazy)
                 }

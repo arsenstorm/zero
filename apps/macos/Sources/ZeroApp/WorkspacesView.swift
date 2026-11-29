@@ -164,10 +164,13 @@ struct WorkspaceForm: View {
         VStack(alignment: .leading, spacing: 14) {
             DialogTitle(text: "Edit \(workspace.name)")
             if workspace.id != "zero" {
-                HStack(spacing: 8) {
-                    WorkspaceMark(workspace: workspace, selected: true, size: 17).frame(width: 30, height: 30).background(
-                        workspace.color.isEmpty ? Theme.row : .clear, in: RoundedRectangle(cornerRadius: 8))
-                    PromptField(prompt: "Name", text: $workspace.name, dialog: true).firstField()
+                field("Name") {
+                    HStack(spacing: 8) {
+                        WorkspaceMark(workspace: workspace, selected: true, size: 17).frame(width: 30, height: 30).background(
+                            workspace.color.isEmpty ? Theme.row : .clear, in: RoundedRectangle(cornerRadius: 8))
+                        PromptField(prompt: "Personal, a client, a side project", text: $workspace.name, label: "Name", dialog: true)
+                            .firstField()
+                    }
                 }
             }
             field("Icon") {

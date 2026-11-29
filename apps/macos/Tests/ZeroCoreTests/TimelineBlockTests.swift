@@ -82,6 +82,27 @@ private func item(_ id: String, _ kind: ConversationItem.Kind) -> ConversationIt
     if case let .quiet(_, _, turns) = rows[2] { #expect(turns == 2) } else { Issue.record("not folded") }
 }
 
+/// The gallery's lead after Resume (task-lead-joined): one message joined from two workers taken on, each with its
+/// report after it, then two runs. Every worker taken on is a row of its own, the first included.
+@Test func aJoinedMessageGivesARowPerWorkerTakenOn() {
+    let took = { (name: String, id: String) in
+        "<!-- from: zero -->\nThe user gave you a worker: \(name) (\(id)). Its reports come to you from now on. Where it stands, its last answer: it hasn't answered yet"
+    }
+    let text = [
+        took("Rewrite the tour", "w1"), "<!-- from: w1 -->\nRewrite the tour stopped: its process ended",
+        took("Redraw the empty states", "w2"), "<!-- from: w2 -->\nRedraw the empty states stopped: its process ended",
+        "<!-- from: zero -->\nThe user ran your command (`ls`): exit 0",
+    ].joined(separator: "\n\n")
+    guard let given = ConversationItem.from(text) else {
+        Issue.record("no from-line")
+        return
+    }
+    let rows = ConversationItem.givenRows(from: given.from, text: given.text)
+    let tookOn = rows.compactMap { $0.from == "zero" ? NoticeText.adopted($0.text)?.name : nil }
+    #expect(tookOn == ["Rewrite the tour", "Redraw the empty states"], "\(rows)")
+    #expect(rows.map(\.from) == ["zero", "w1", "zero", "w2", "zero"])
+}
+
 /// A message zerod joined counts as the rows it shows (its parts, Zero's split into its notices): three joined fold as
 /// three updates, never shown bare as one notice; a part that is the user's answer to an ask keeps the turn out.
 @Test func aJoinedMessageCountsAsItsRows() {

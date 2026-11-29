@@ -88,12 +88,15 @@ struct AgentAskCard: View {
             Text(ask.kind == .run ? "Asked to run" : "Asked").fontWeight(.medium)
             // Its whole title on hover, by the words cut short (on the full-width row, it showed at the row's middle).
             // A command monospaced, as every command in Zero is.
-            Text(ask.kind == .run ? (ask.command ?? ask.title) : ask.asked)
-                .font(ask.kind == .run && ask.command != nil ? .system(size: 12, design: .monospaced) : .system(size: 12))
-                .foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail)
-                .tip(ask.kind == .run ? (ask.command ?? ask.title) : ask.asked)
-            Spacer(minLength: 8)
-            Text(answered).foregroundStyle(.secondary).lineLimit(1)
+            // Its outcome right after it, as every row of a run or an ask reads ("`ls` · ran"); the words cut, not it.
+            HStack(spacing: 0) {
+                Text(ask.kind == .run ? (ask.command ?? ask.title) : ask.asked)
+                    .font(ask.kind == .run && ask.command != nil ? .system(size: 12, design: .monospaced) : .system(size: 12))
+                    .foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail)
+                    .tip(ask.kind == .run ? (ask.command ?? ask.title) : ask.asked)
+                Text(" · " + answered).foregroundStyle(.secondary).lineLimit(1).fixedSize()
+            }
+            Spacer(minLength: 0)
         }
         .font(.system(size: 12))
     }

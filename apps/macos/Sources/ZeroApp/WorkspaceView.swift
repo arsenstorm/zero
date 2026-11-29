@@ -43,6 +43,13 @@ struct WorkspaceView: View {
             // Remembered first, so arriving there keeps this task open.
             if owner != workspace.current { workspace.current = owner }
         }
+        // The open task moved to another workspace (its ⋯ › Workspace, or the board catching up with a task opened
+        // before it was placed): the window follows it there, as above.
+        .onChange(of: openHome) { _, owner in
+            guard let owner, owner != workspace.current, case .task(let id) = navigation.place else { return }
+            navigation.remember(id, worker: navigation.worker, in: owner)
+            workspace.current = owner
+        }
         .onChange(of: workspace.current) { _, now in
             navigation.arrive(in: now) { id in workspace.conversation(id).map { home(of: $0) == now } ?? false }
         }
@@ -121,6 +128,12 @@ struct WorkspaceView: View {
         var top = conversation
         while let parent = top.parent, let up = workspace.conversation(parent) { top = up }
         return top
+    }
+
+    /// The workspace the open task's page belongs in; none off a task's page.
+    private var openHome: String? {
+        guard case .task(let id) = navigation.place, let lead = workspace.conversation(id) else { return nil }
+        return home(of: lead)
     }
 
     /// The workspace a task's page belongs in: as the board places its lead (zerod's word, which the sidebar lists it
@@ -297,9 +310,8 @@ private struct RestartDialog: View {
                     restart()
                 }
             }
-            .padding(.top, 12)
         }
-        .frame(width: 320, alignment: .leading)
+        .frame(width: 340, alignment: .leading)
     }
 }
 
@@ -325,9 +337,8 @@ private struct MoveDialog: View {
                     move()
                 }
             }
-            .padding(.top, 12)
         }
-        .frame(width: 320, alignment: .leading)
+        .frame(width: 340, alignment: .leading)
     }
 }
 
@@ -364,9 +375,8 @@ private struct ArchiveDialog: View {
                     }
                 }
             }
-            .padding(.top, 12)
         }
-        .frame(width: 380, alignment: .leading)
+        .frame(width: 340, alignment: .leading)
     }
 
     /// What it left running (zerod's left.rs), and whether to stop it too.

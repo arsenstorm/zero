@@ -86,7 +86,7 @@ struct LoopsPage: View {
                 // of the soft edges, once the list has it (a loop opened from a Names token or an @name below the fold).
                 .thinScrollbar(outset: 10, remember: "sidebar.loops", position: $position)
                 .scrollIndicators(.never)
-                .columnList(open: listedOpen, rows: listed, position: $position)
+                .columnList(open: listedOpen, rows: listed, position: $position, remember: "sidebar.loops")
             }
             Rectangle().fill(Theme.stroke).frame(width: 1)
             Group {

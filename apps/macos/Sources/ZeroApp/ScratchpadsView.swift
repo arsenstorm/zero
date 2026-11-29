@@ -100,7 +100,7 @@ struct ScratchpadsPage: View {
                 .thinScrollbar(outset: 10, remember: "sidebar.pads", position: $position)
                 .scrollIndicators(.never)
                 // The open pad's row scrolled into view clear of the list's soft edges, once the list has it.
-                .columnList(open: shownPlace?.id, rows: listed, position: $position)
+                .columnList(open: shownPlace?.id, rows: listed, position: $position, remember: "sidebar.pads")
                 // The first pick made once the list has pads, and again only when it's gone from it.
                 .onChange(of: workspace.padsHere.map(\.id), initial: true) { _, ids in
                     if first.map({ !ids.contains($0) }) ?? true { first = topPad }
@@ -1027,6 +1027,9 @@ struct GroupLabel: View {
 final class ColumnRows {
     var frames: [String: CGRect] = [:]
     var scroll: ScrollGeometry?
+    /// The row last brought into view (or found in view): the open one. Not `open` as the page leaves: navigating
+    /// away drops the pad's place, so the page's last look opens its first pad.
+    var settled: String?
 
     /// `id`'s row scrolled into view through the list's one position (ThinScrollbars binds it; a ScrollViewReader's
     /// scroll beside it moved nothing), clear of the fades at the ends, by as little as that takes: nothing when it's
@@ -1034,9 +1037,6 @@ final class ColumnRows {
     /// made before that replaced it, so every return to a page moved a list whose open row was in view. Again once
     /// what opens around it (folders, a lead's workers) has its place.
     func reveal(_ id: String, position: Binding<ScrollPosition>, top: CGFloat, bottom: CGFloat) {
-        if DevBuild.on {
-            Log.write("TRACE reveal \(id) offset \(scroll?.contentOffset.y ?? -1) frame \(frames[id].map { "\($0)" } ?? "nil")")
-        }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { self.bring(id, position: position, top: top, bottom: bottom) }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { self.bring(id, position: position, top: top, bottom: bottom) }
     }
@@ -1045,26 +1045,26 @@ final class ColumnRows {
     /// runs on past it; one clear of them stays where it is. A row with no place yet is scrolled to by its id.
     private func bring(_ id: String, position: Binding<ScrollPosition>, top: CGFloat, bottom: CGFloat) {
         guard let g = scroll, let row = frames[id] else {
-            // TRACE(pads-return): dev only, out once the list's move on return is found.
-            if DevBuild.on {
-                Log.write(
-                    "TRACE bring \(id) no place (scroll \(scroll == nil ? "nil" : "known"), frame \(frames[id].map { "\($0)" } ?? "nil")): scrollTo(id:)"
-                )
-            }
             position.wrappedValue.scrollTo(id: id)
             return
         }
+        settled = id
+        // The scroll view's space starts under its top inset (a list's margin): a list's first row at rest is at 0
+        // there, 12 pt down on screen. On screen, so the fades' edges are where they're drawn.
+        let minY = row.minY + g.contentInsets.top
+        let maxY = row.maxY + g.contentInsets.top
         let high = max(g.contentInsets.top, top)
         let low = g.containerSize.height - max(g.contentInsets.bottom, bottom)
-        let by: CGFloat = row.maxY > low ? row.maxY - low : row.minY < high ? row.minY - high : 0
-        if DevBuild.on {
-            Log.write(
-                "TRACE bring \(id) row \(row.minY)...\(row.maxY) clear \(high)...\(low) offset \(g.contentOffset.y) inset \(g.contentInsets.top): by \(by)"
-            )
-        }
+        let by: CGFloat = maxY > low ? maxY - low : minY < high ? minY - high : 0
         guard abs(by) > 0.5 else { return }
         // ScrollPosition's point is from the content's top; the offset has the top inset in it.
-        position.wrappedValue.scrollTo(y: max(0, g.contentOffset.y + g.contentInsets.top + by))
+        let to = g.contentOffset.y + g.contentInsets.top + by
+        // Up to a row that's clear at the list's top: the top, not a stop just short of it with the heading scrolled
+        // away (the sidebar sat 52 pt down after a re-sort put the open task second).
+        let atTop: CGFloat = minY + g.contentOffset.y + g.contentInsets.top
+        let clearAtTop = atTop >= high && atTop + row.height <= low
+        let y: CGFloat = by < 0 && clearAtTop ? 0 : max(0, to)
+        position.wrappedValue.scrollTo(y: y)
     }
 }
 
@@ -1082,8 +1082,10 @@ extension View {
 
     /// On a column list's scroll view, after its `thinScrollbar(position:)`: as the tasks sidebar, its rows fade out at
     /// its top and foot, it keeps room for the fades at its ends, and the open row is brought into view clear of them.
-    func columnList(open: String?, rows: ColumnRows, position: Binding<ScrollPosition>) -> some View {
-        modifier(ColumnList(open: open, rows: rows, position: position))
+    /// `remember`: the list's `thinScrollbar` name. Coming back to the page with the same row open keeps the place the
+    /// list was left at, the row in view or not.
+    func columnList(open: String?, rows: ColumnRows, position: Binding<ScrollPosition>, remember: String? = nil) -> some View {
+        modifier(ColumnList(open: open, rows: rows, position: position, remember: remember))
     }
 }
 
@@ -1091,18 +1093,30 @@ private struct ColumnList: ViewModifier {
     let open: String?
     let rows: ColumnRows
     @Binding var position: ScrollPosition
+    let remember: String?
     static let fade: CGFloat = 12
+    /// The row open when each list was last left (its `settled`), by the list's name. Back on the page with that row
+    /// still open, the list stays where it was left (ThinScrollbars puts it back): a reveal on return moved a list the
+    /// user had scrolled away from its open row (153 to 194, the row brought up from below).
+    @MainActor static var left: [String: String] = [:]
+    @State private var revealed = false
 
     func body(content: Content) -> some View {
         content
             .contentMargins(.vertical, Self.fade, for: .scrollContent)
             .onScrollGeometryChange(for: ScrollGeometry.self, of: { $0 }) { [rows] _, now in rows.scroll = now }
             .onChange(of: open, initial: true) { reveal() }
+            .onDisappear { [rows] in if let remember { Self.left[remember] = rows.settled } }
             .softEdges(top: Self.fade, bottom: Self.fade)
     }
 
     private func reveal() {
         guard let open else { return }
+        defer { revealed = true }
+        if !revealed, let remember, Self.left[remember] == open {
+            rows.settled = open
+            return
+        }
         rows.reveal(open, position: $position, top: Self.fade, bottom: Self.fade)
     }
 }

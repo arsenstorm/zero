@@ -1052,11 +1052,11 @@ struct AddModel: View {
                 detail:
                     "For a model \(cli.title) doesn't list yet. It's offered on every \(cli.title) account; an account that turns out not to have it is left out."
             )
-            VStack(spacing: 8) {
-                PromptField(prompt: "Its id, as \(cli.title) takes it (\(example))", text: $id, dialog: true).firstField()
-                    .onSubmit(
-                        save)
-                PromptField(prompt: "Its name in the picker (Mythos 5.2)", text: $name, dialog: true).onSubmit(save)
+            DialogPart(title: "Id") {
+                PromptField(prompt: example, text: $id, label: "Id", dialog: true).firstField().onSubmit(save)
+            }
+            DialogPart(title: "Name in the picker") {
+                PromptField(prompt: "Mythos 5.2", text: $name, label: "Name in the picker", dialog: true).onSubmit(save)
             }
             HStack {
                 Spacer()

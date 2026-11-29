@@ -58,9 +58,10 @@ struct InboxSidebar: View {
         return board.first { "zerod-" + $0.session == name } ?? board.first { $0.asks.contains { ids.contains($0.id) } }
     }
 
-    /// Four digits shown, then "9,999+": the slot is as wide as that, and the whole count is in the tip.
-    private static let cap = 9999
-    private static let most = cap.formatted() + "+"
+    /// Three digits shown, then "999+": one fixed slot that wide on every row, so nothing moves; the whole count is in
+    /// the tip.
+    private static let cap = 999
+    private static let most = "999+"
     private static func shown(_ count: Int) -> String { count > cap ? most : count.formatted() }
 
     private func row(
