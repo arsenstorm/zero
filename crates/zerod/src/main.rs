@@ -102,6 +102,21 @@ async fn main() {
     tokio::spawn(zerod::server::archive_completed(zerod.clone()));
     tokio::spawn(zerod::uses::follow(daemon.clone()));
     tokio::spawn(zerod::left::follow(daemon.clone()));
+    // The tunnel's direct path, for the user's own zerod only (a test's or Zero Dev's would take its port). Devices
+    // on the LAN or the tailnet reach it without the relay; macOS's firewall may ask once.
+    if own && !cfg!(feature = "dev") {
+        let listening = zerod.clone();
+        tokio::spawn(async move {
+            // Tried again until it binds: in a graceful restart the zerod before may hold the port a moment longer.
+            let mut said = false;
+            while let Err(error) = zerod::tunnel::listen(listening.clone(), &format!("[::]:{}", zerod::tunnel::PORT)).await {
+                if !std::mem::replace(&mut said, true) {
+                    eprintln!("zerod: the devices' direct path can't listen yet: {error}")
+                }
+                tokio::time::sleep(std::time::Duration::from_secs(5)).await
+            }
+        });
+    }
     let (named, notices) = (daemon.clone(), zerod.notices.clone());
     // The turns from before Zero counted them, from the transcripts: once, in the background (they're gigabytes).
     let counting = daemon.clone();

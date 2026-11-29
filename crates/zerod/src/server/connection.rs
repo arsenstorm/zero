@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use serde_json::{Value, json};
-use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader};
 use tokio::net::{UnixListener, UnixStream};
 use tokio::sync::{broadcast, mpsc};
 
@@ -24,6 +24,10 @@ pub async fn serve(zerod: Zerod, socket: PathBuf) -> std::io::Result<()> {
     }));
     let starting = zerod.clone();
     zerod.browsers.set_zero_browser_starter(Arc::new(move || super::browser::start_zero_browser(&starting)));
+    // The devices' tunnel (tunnel.rs), once the app hands it over. Zero Dev's zerod has no devices of its own.
+    if !cfg!(feature = "dev") {
+        tokio::spawn(crate::tunnel::run(zerod.clone()));
+    }
     let _ = std::fs::remove_file(&socket);
     let listener = UnixListener::bind(&socket)?;
     std::fs::set_permissions(&socket, std::fs::Permissions::from_mode(0o600))?;
@@ -55,13 +59,27 @@ pub(super) fn serve_one(zerod: Zerod, stream: UnixStream) {
 
 async fn connection(zerod: Zerod, stream: UnixStream) {
     let token = crate::peer::audit_token(std::os::fd::AsRawFd::as_raw_fd(&stream));
+    lines(zerod, stream, token, None).await
+}
+
+/// A device's link through the tunnel (tunnel.rs), its key known from the handshake: bound to it before its first
+/// line, as asDevice binds one of the app's.
+pub(crate) async fn serve_device<S: AsyncRead + AsyncWrite + Send + 'static>(zerod: Zerod, stream: S, key: String) {
+    lines(zerod, stream, None, Some(key)).await
+}
+
+async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(zerod: Zerod, stream: S, token: Option<[u32; 8]>, device: Option<String>) {
     // Whether the peer may make the app's own ops: asked once, the first time it makes one.
     let mut app: Option<bool> = None;
-    // The device Zero.app said this connection is for (asDevice), by its key: set once, before anything else.
+    // The device this connection is for, by its key: the tunnel's, or the one Zero.app says (asDevice) before anything
+    // else. Set once.
     let bound: Arc<std::sync::OnceLock<String>> = Arc::default();
-    let mut first = true;
+    let mut first = device.is_none();
+    if let Some(key) = device {
+        let _ = bound.set(key);
+    }
     let mut devices = zerod.integrations.devices.subscribe();
-    let (read, mut write) = stream.into_split();
+    let (read, mut write) = tokio::io::split(stream);
     let (out, mut lines_out) = mpsc::unbounded_channel::<Value>();
     let (scrubbing, devices_now) = (bound.clone(), zerod.integrations.clone());
     let writer = tokio::spawn(async move {
@@ -81,6 +99,7 @@ async fn connection(zerod: Zerod, stream: UnixStream) {
     let (mut subscription, mut inbox, mut feed) = (None, None, None);
     let mut browser: Option<String> = None;
     let mut desktop: Option<u64> = None;
+    let mut serving: Option<u64> = None;
     let mut calls = vec![];
     let mut lines = BufReader::new(read).lines();
     loop {
@@ -191,6 +210,16 @@ async fn connection(zerod: Zerod, stream: UnixStream) {
             zerod.desktop.answer(request.args.as_ref().unwrap_or(&Value::Null));
             continue;
         }
+        // Zero.app answering the device ops only it can (tunnel.rs): asked down this connection, answered up it.
+        if request.op == "serveDevices" {
+            serving = Some(zerod.integrations.tunnel.attach_app(out.clone()));
+            let _ = out.send(json!({"id": request.id, "ok": true, "result": null}));
+            continue;
+        }
+        if request.op == "deviceAnswer" {
+            zerod.integrations.tunnel.app_answered(request.args.as_ref().unwrap_or(&Value::Null));
+            continue;
+        }
         if request.op == "inbox" {
             if inbox.is_none() {
                 inbox = Some(tokio::spawn(follow_inbox(zerod.inbox.clone(), out.clone())))
@@ -229,6 +258,9 @@ async fn connection(zerod: Zerod, stream: UnixStream) {
     }
     if let Some(desktop) = desktop {
         zerod.desktop.detach(desktop)
+    }
+    if let Some(serving) = serving {
+        zerod.integrations.tunnel.detach_app(serving)
     }
     drop(out);
     // Aborted (its device removed), it has closed the socket already.

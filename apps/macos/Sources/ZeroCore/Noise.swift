@@ -50,7 +50,7 @@ public enum Noise {
     public struct Handshake {
         let initiator: Bool
         let key: Curve25519.KeyAgreement.PrivateKey
-        let ephemeral = Curve25519.KeyAgreement.PrivateKey()
+        let ephemeral: Curve25519.KeyAgreement.PrivateKey
         var remoteEphemeral: Curve25519.KeyAgreement.PublicKey?
         /// The other side's static key, once it has been sent.
         public private(set) var remote: Data?
@@ -60,9 +60,14 @@ public enum Noise {
         /// Messages written or read so far: XX has three, the initiator writing the first and third.
         var step = 0
 
-        public init(initiator: Bool, key: Curve25519.KeyAgreement.PrivateKey, prologue: Data = Data()) {
+        /// `ephemeral`: a fresh one, but in a test (zerod's port is checked against a handshake made here).
+        public init(
+            initiator: Bool, key: Curve25519.KeyAgreement.PrivateKey, prologue: Data = Data(),
+            ephemeral: Curve25519.KeyAgreement.PrivateKey = .init()
+        ) {
             self.initiator = initiator
             self.key = key
+            self.ephemeral = ephemeral
             // The protocol's name is exactly 32 bytes: it is the hash's starting value as it is.
             h = Data("Noise_XX_25519_ChaChaPoly_SHA256".utf8)
             ck = h

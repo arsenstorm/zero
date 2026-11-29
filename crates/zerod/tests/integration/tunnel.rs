@@ -1,0 +1,844 @@
+//! The devices' tunnel ended in zerod (tunnel.rs): phones and other Macs through a stand-in relay (plain ws://, the
+//! relay protocol of apps/relay), pairing with codes, both Macs saying Pair, the direct path, sealed pushes, and the
+//! app's own device ops.
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use crate::common::temp_dir;
+use serde_json::{Value, json};
+use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader, DuplexStream};
+use tokio::net::{TcpListener, TcpStream, UnixStream};
+use tokio::sync::mpsc;
+use zerod::images::{base64, unbase64};
+use zerod::noise::{Handshake, Joiner, Key, Transport, open_note, pieces};
+use zerod::tunnel::{Codes, Invite};
+use zerod::websocket::{Message, over, read_frame, server_frame};
+
+/// A zerod on its own home, not yet serving its socket.
+fn zerod_in(home: &Path) -> zerod::server::Zerod {
+    let runtime: zerod::daemon::Runtime = Arc::new(|_, _, _| Err(std::io::Error::other("no agents here")));
+    let commands = || Arc::new(zerod::integrations::Commands::default());
+    let integrations = zerod::integrations::Integrations::open(home, commands());
+    zerod::server::Zerod {
+        daemon: zerod::daemon::Daemon::open(home, runtime).unwrap(),
+        inbox: zerod::inbox::Inbox::open(None, vec![]),
+        integrations: integrations.clone(),
+        following: zerod::following::Following::open(home, commands(), integrations),
+        pads: Arc::new(zerod::pads::Pads::open(&home.join("scratchpads"))),
+        later: Arc::new(zerod::later::Later::open(&home.join("later"))),
+        loops: Arc::new(zerod::loops::Loops::open(&home.join("loops"))),
+        browsers: zerod::browser::Browsers::open(home),
+        desktop: Default::default(),
+        places: Default::default(),
+        notices: tokio::sync::broadcast::channel(64).0,
+        peers: Arc::new(|_| true),
+    }
+}
+
+/// A zerod on its own home, the app's ops allowed, and its socket.
+async fn zerod_at(home: &Path) -> (PathBuf, zerod::server::Zerod) {
+    let socket = home.join("zerod.sock");
+    let zerod = zerod_in(home);
+    tokio::spawn(zerod::server::serve(zerod.clone(), socket.clone()));
+    for _ in 0..200 {
+        if UnixStream::connect(&socket).await.is_ok() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await
+    }
+    (socket, zerod)
+}
+
+/// One request on a connection of its own: its result, or its error.
+async fn call(socket: &Path, request: Value) -> Result<Value, String> {
+    let stream = UnixStream::connect(socket).await.unwrap();
+    let (read, mut write) = stream.into_split();
+    let mut request = request;
+    request["id"] = json!(1);
+    write.write_all(format!("{request}\n").as_bytes()).await.unwrap();
+    let mut lines = BufReader::new(read).lines();
+    while let Some(line) = tokio::time::timeout(Duration::from_secs(10), lines.next_line()).await.expect("zerod answers").unwrap() {
+        let answer: Value = serde_json::from_str(&line).unwrap();
+        if answer["id"] == 1 {
+            return if answer["ok"] == true { Ok(answer["result"].clone()) } else { Err(answer["error"].as_str().unwrap_or("").into()) };
+        }
+    }
+    Err("closed".into())
+}
+
+/// Until `check` holds of the tunnel's status, for up to ten seconds.
+async fn until(socket: &Path, check: impl Fn(&Value) -> bool) -> Value {
+    for _ in 0..500 {
+        let status = call(socket, json!({"op": "tunnel"})).await.unwrap();
+        if check(&status) {
+            return status;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await
+    }
+    panic!("the tunnel never got there: {}", call(socket, json!({"op": "tunnel"})).await.unwrap())
+}
+
+/// A zerod with the tunnel the app hands over (its key, token and relay id), on `relay`, connected to it.
+async fn host(home: &Path, relay: &Relay, mac: &str) -> (PathBuf, zerod::server::Zerod, Key) {
+    let (socket, zerod) = zerod_at(home).await;
+    let key = Key::random();
+    let keys = json!({"key": base64(&key.bytes()), "token": format!("token-{mac}"), "mac": mac, "relay": relay.url});
+    assert_eq!(call(&socket, json!({"op": "adoptTunnel", "args": keys})).await.unwrap()["adopted"], true);
+    until(&socket, |s| s["status"] == "connected").await;
+    (socket, zerod, key)
+}
+
+/// The relay as apps/relay is, in plain ws:// on this Mac: one Mac per id, phones' binary frames passed to it as
+/// {conn, data} and back, and the pushes posted to it kept.
+struct Relay {
+    url: String,
+    address: String,
+    pushes: Arc<Mutex<Vec<Value>>>,
+    registered: Arc<Mutex<HashMap<String, Value>>>,
+}
+
+type Macs = Arc<Mutex<HashMap<String, mpsc::UnboundedSender<Vec<u8>>>>>;
+type Phones = Arc<Mutex<HashMap<String, mpsc::UnboundedSender<Vec<u8>>>>>;
+
+async fn relay() -> Relay {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap().to_string();
+    let (pushes, registered) = (Arc::new(Mutex::new(vec![])), Arc::new(Mutex::new(HashMap::new())));
+    let (macs, phones): (Macs, Phones) = Default::default();
+    let (kept, said) = (pushes.clone(), registered.clone());
+    tokio::spawn(async move {
+        let mut next = 0;
+        loop {
+            let (stream, _) = listener.accept().await.unwrap();
+            next += 1;
+            tokio::spawn(relayed(stream, format!("c{next}"), macs.clone(), phones.clone(), kept.clone(), said.clone()));
+        }
+    });
+    Relay { url: format!("ws://{address}"), address, pushes, registered }
+}
+
+async fn relayed(
+    stream: TcpStream, conn: String, macs: Macs, phones: Phones, pushes: Arc<Mutex<Vec<Value>>>,
+    registered: Arc<Mutex<HashMap<String, Value>>>,
+) {
+    let (read, mut write) = stream.into_split();
+    let mut read = BufReader::new(read);
+    let mut first = String::new();
+    read.read_line(&mut first).await.unwrap();
+    let path = first.split(' ').nth(1).unwrap_or("").to_string();
+    let mut length = 0;
+    loop {
+        let mut header = String::new();
+        read.read_line(&mut header).await.unwrap();
+        if let Some(n) = header.to_lowercase().strip_prefix("content-length:") {
+            length = n.trim().parse().unwrap()
+        }
+        if header == "\r\n" {
+            break;
+        }
+    }
+    if path.starts_with("/push/") {
+        let mut body = vec![0; length];
+        read.read_exact(&mut body).await.unwrap();
+        pushes.lock().unwrap().push(serde_json::from_slice(&body).unwrap());
+        let _ = write.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}").await;
+        return;
+    }
+    write.write_all(b"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n").await.unwrap();
+    let (frames, mut sending) = mpsc::unbounded_channel::<Vec<u8>>();
+    tokio::spawn(async move {
+        while let Some(frame) = sending.recv().await {
+            if write.write_all(&frame).await.is_err() {
+                break;
+            }
+        }
+    });
+    if let Some(mac) = path.strip_prefix("/mac/") {
+        let mac = mac.to_string();
+        macs.lock().unwrap().insert(mac.clone(), frames.clone());
+        while let Some((_, opcode, data)) = read_frame(&mut read).await {
+            match opcode {
+                1 => {
+                    let said: Value = serde_json::from_slice(&data).unwrap();
+                    if said.get("push").is_some() {
+                        registered.lock().unwrap().insert(mac.clone(), said["push"].clone());
+                        continue;
+                    }
+                    let to = said["conn"].as_str().unwrap_or("").to_string();
+                    let phone = phones.lock().unwrap().get(&to).cloned();
+                    if said["close"] == true {
+                        phones.lock().unwrap().remove(&to);
+                        if let Some(phone) = phone {
+                            let _ = phone.send(server_frame(8, &[]));
+                        }
+                    } else if let (Some(phone), Some(data)) = (phone, said["data"].as_str().and_then(unbase64)) {
+                        let _ = phone.send(server_frame(2, &data));
+                    }
+                }
+                9 => drop(frames.send(server_frame(10, &data))),
+                8 => break,
+                _ => {}
+            }
+        }
+        macs.lock().unwrap().remove(&mac);
+    } else if let Some(mac) = path.strip_prefix("/phone/") {
+        let Some(to) = macs.lock().unwrap().get(mac).cloned() else { return };
+        phones.lock().unwrap().insert(conn.clone(), frames.clone());
+        let _ = to.send(server_frame(1, json!({"conn": conn, "open": true}).to_string().as_bytes()));
+        while let Some((_, opcode, data)) = read_frame(&mut read).await {
+            match opcode {
+                2 => drop(to.send(server_frame(1, json!({"conn": conn, "data": base64(&data)}).to_string().as_bytes()))),
+                8 => break,
+                _ => {}
+            }
+        }
+        if phones.lock().unwrap().remove(&conn).is_some() {
+            let _ = to.send(server_frame(1, json!({"conn": conn, "close": true}).to_string().as_bytes()));
+        }
+    }
+}
+
+/// A phone's end of the tunnel, as TunnelLines is: frames on a socket, Noise as the initiator, then lines.
+struct Phone {
+    send: mpsc::UnboundedSender<Vec<u8>>,
+    frames: mpsc::UnboundedReceiver<Vec<u8>>,
+    transport: Transport,
+    joiner: Joiner,
+    next: u64,
+}
+
+/// Through the relay to the Mac `mac`, whose key is `theirs`, saying `hello`. None: refused before the handshake
+/// was done.
+async fn phone(relay: &Relay, mac: &str, theirs: [u8; 32], key: &Key, hello: Value) -> Option<Phone> {
+    let stream = TcpStream::connect(&relay.address).await.unwrap();
+    let (send, mut receive) = over(stream, &relay.address, &format!("/phone/{mac}"), &[]).await.ok()?;
+    let (frames_out, mut outgoing) = mpsc::unbounded_channel::<Vec<u8>>();
+    let (arrived, frames) = mpsc::unbounded_channel();
+    tokio::spawn(async move {
+        while let Some(frame) = outgoing.recv().await {
+            if send.send(Message::Binary(frame)).is_err() {
+                break;
+            }
+        }
+    });
+    tokio::spawn(async move {
+        while let Some(message) = receive.recv().await {
+            if let Message::Binary(frame) = message
+                && arrived.send(frame).is_err()
+            {
+                break;
+            }
+        }
+    });
+    shake(frames_out, frames, theirs, key, hello).await
+}
+
+/// The direct path: frames as a 2-byte length and the frame.
+async fn direct(address: std::net::SocketAddr, theirs: [u8; 32], key: &Key, hello: Value) -> Option<Phone> {
+    direct_over(TcpStream::connect(address).await.ok()?, theirs, key, hello).await
+}
+
+/// The same over any stream; the Mac's keepalives (empty frames) skipped.
+async fn direct_over<S: AsyncRead + AsyncWrite + Send + 'static>(stream: S, theirs: [u8; 32], key: &Key, hello: Value) -> Option<Phone> {
+    let (mut read, mut write) = tokio::io::split(stream);
+    let (frames_out, mut outgoing) = mpsc::unbounded_channel::<Vec<u8>>();
+    let (arrived, frames) = mpsc::unbounded_channel();
+    tokio::spawn(async move {
+        while let Some(frame) = outgoing.recv().await {
+            let mut framed = (frame.len() as u16).to_be_bytes().to_vec();
+            framed.extend(frame);
+            if write.write_all(&framed).await.is_err() {
+                break;
+            }
+        }
+    });
+    tokio::spawn(async move {
+        loop {
+            let mut length = [0; 2];
+            if read.read_exact(&mut length).await.is_err() {
+                break;
+            }
+            let mut frame = vec![0; u16::from_be_bytes(length) as usize];
+            if read.read_exact(&mut frame).await.is_err() || (!frame.is_empty() && arrived.send(frame).is_err()) {
+                break;
+            }
+        }
+    });
+    shake(frames_out, frames, theirs, key, hello).await
+}
+
+async fn shake(
+    send: mpsc::UnboundedSender<Vec<u8>>, mut frames: mpsc::UnboundedReceiver<Vec<u8>>, theirs: [u8; 32], key: &Key, hello: Value,
+) -> Option<Phone> {
+    let mut handshake = Handshake::new(true, key.clone());
+    send.send(handshake.write(&[]).unwrap()).ok()?;
+    let answer = tokio::time::timeout(Duration::from_secs(5), frames.recv()).await.ok()??;
+    handshake.read(&answer).ok()?;
+    assert_eq!(handshake.remote(), Some(theirs), "the Mac is the one in the invite");
+    send.send(handshake.write(hello.to_string().as_bytes()).unwrap()).ok()?;
+    let transport = handshake.split().unwrap();
+    Some(Phone { send, frames, transport, joiner: Joiner::default(), next: 0 })
+}
+
+impl Phone {
+    /// The next line from the Mac; none once it has closed (or said nothing for five seconds).
+    async fn line(&mut self) -> Option<Value> {
+        loop {
+            let frame = tokio::time::timeout(Duration::from_secs(5), self.frames.recv()).await.ok()??;
+            if let Some(line) = self.joiner.add(&frame, &mut self.transport.receive).ok()? {
+                return serde_json::from_slice(&line).ok();
+            }
+        }
+    }
+
+    fn say(&mut self, line: &Value) {
+        self.say_bytes(line.to_string().as_bytes())
+    }
+
+    fn say_bytes(&mut self, line: &[u8]) {
+        for frame in pieces(line, &mut self.transport.send).unwrap() {
+            let _ = self.send.send(frame);
+        }
+    }
+
+    /// A request's answer: its result or its error; "closed" when the Mac closed instead.
+    async fn call(&mut self, mut request: Value) -> Result<Value, String> {
+        self.next += 1;
+        request["id"] = json!(self.next);
+        self.say(&request);
+        while let Some(line) = self.line().await {
+            if line["id"] == self.next {
+                return if line["ok"] == true { Ok(line["result"].clone()) } else { Err(line["error"].as_str().unwrap_or("").into()) };
+            }
+        }
+        Err("closed".into())
+    }
+}
+
+/// A code on offer, as its invite.
+async fn code(socket: &Path, level: &str) -> Invite {
+    let offered = call(socket, json!({"op": "pairCode", "args": {"level": level}})).await.unwrap();
+    Invite::parse(offered["link"].as_str().unwrap()).expect("a pair link")
+}
+
+fn device<'a>(devices: &'a Value, key: &Key) -> Option<&'a Value> {
+    devices.as_array().unwrap().iter().find(|d| d["key"] == base64(&key.public()))
+}
+
+#[tokio::test]
+async fn a_phone_pairs_through_the_relay_and_comes_back_without_a_code() {
+    let (dir, relay) = (temp_dir("tunnel-1"), relay().await);
+    let (socket, _zerod, mac) = host(&dir, &relay, "m1").await;
+    let invite = code(&socket, "work").await;
+    assert_eq!((invite.mac.as_str(), invite.key, invite.relay.as_str()), ("m1", mac.public(), relay.url.as_str()));
+    let key = Key::random();
+    let mut paired = phone(&relay, "m1", mac.public(), &key, json!({"name": "Phone", "code": invite.code})).await.unwrap();
+    paired.call(json!({"op": "list"})).await.expect("a paired phone lists tasks");
+    let devices = call(&socket, json!({"op": "devices"})).await.unwrap();
+    let saved = device(&devices, &key).expect("the phone is one of zerod's devices");
+    assert_eq!((saved["name"].as_str(), saved["kind"].as_str(), saved["level"].as_str()), (Some("Phone"), Some("phone"), Some("work")));
+    drop(paired);
+    let mut again = phone(&relay, "m1", mac.public(), &key, json!({"name": "Phone"})).await.unwrap();
+    again.call(json!({"op": "list"})).await.expect("paired once, it comes back without a code");
+}
+
+#[tokio::test]
+async fn a_spent_or_wrong_code_and_a_stranger_are_refused() {
+    let (dir, relay) = (temp_dir("tunnel-2"), relay().await);
+    let (socket, _zerod, mac) = host(&dir, &relay, "m2").await;
+    let invite = code(&socket, "work").await;
+    let mut stranger = phone(&relay, "m2", mac.public(), &Key::random(), json!({"name": "Stranger"})).await.unwrap();
+    assert_eq!(stranger.call(json!({"op": "list"})).await, Err("closed".into()), "no code, not paired: closed");
+    let mut first = phone(&relay, "m2", mac.public(), &Key::random(), json!({"name": "A", "code": invite.code})).await.unwrap();
+    first.call(json!({"op": "list"})).await.unwrap();
+    let mut second = phone(&relay, "m2", mac.public(), &Key::random(), json!({"name": "B", "code": invite.code})).await.unwrap();
+    assert_eq!(second.call(json!({"op": "list"})).await, Err("closed".into()), "a code pairs one device");
+    let mut wrong = phone(&relay, "m2", mac.public(), &Key::random(), json!({"name": "C", "code": "000000x"})).await.unwrap();
+    assert_eq!(wrong.call(json!({"op": "list"})).await, Err("closed".into()));
+    assert_eq!(call(&socket, json!({"op": "devices"})).await.unwrap().as_array().unwrap().len(), 1);
+}
+
+#[test]
+fn codes_expire_and_wrong_tries_burn_them() {
+    use zerod::devices::Level;
+    let mut codes = Codes::default();
+    let code = codes.offer(Level::Work, 1000);
+    assert_eq!(codes.take(&code, 1000 + 5 * 60 + 1), None, "five minutes, then gone");
+    let code = codes.offer(Level::Owner, 2000);
+    assert_eq!(codes.take(&code, 2001), Some(Level::Owner));
+    assert_eq!(codes.take(&code, 2002), None, "spent");
+    let code = codes.offer(Level::Work, 3000);
+    for _ in 0..5 {
+        assert_eq!(codes.take("nope", 3001), None)
+    }
+    assert_eq!(codes.take(&code, 3002), None, "five wrong tries burn every code on offer");
+    let code = codes.offer(Level::Work, 4000);
+    assert_eq!(codes.take(&code, 4001), Some(Level::Work), "a new code after them works");
+}
+
+#[tokio::test]
+async fn a_phone_gets_only_its_level_and_its_push_token_is_kept() {
+    let (dir, relay) = (temp_dir("tunnel-3"), relay().await);
+    let (socket, _zerod, mac) = host(&dir, &relay, "m3").await;
+    let invite = code(&socket, "watch").await;
+    let key = Key::random();
+    let mut watch = phone(&relay, "m3", mac.public(), &key, json!({"name": "Watch", "code": invite.code})).await.unwrap();
+    watch.call(json!({"op": "list"})).await.unwrap();
+    let refused = watch.call(json!({"op": "send", "session": "x", "text": "hi"})).await.unwrap_err();
+    assert!(refused.contains("isn't open to this device"), "{refused}");
+    assert!(watch.call(json!({"op": "asDevice", "key": "other"})).await.is_err(), "a link's device is said once, by its key");
+    assert!(watch.call(json!({"op": "adoptTunnel", "args": {}})).await.is_err());
+    let at_the_mac = watch.call(json!({"op": "openTerminal", "session": "x"})).await.unwrap_err();
+    assert!(at_the_mac.contains("Only on the Mac"), "{at_the_mac}");
+    watch.call(json!({"op": "pushToken", "token": "apns-1"})).await.unwrap();
+    let devices = call(&socket, json!({"op": "devices"})).await.unwrap();
+    assert_eq!(device(&devices, &key).unwrap()["push"], "apns-1");
+    for _ in 0..200 {
+        if relay.registered.lock().unwrap().get("m3") == Some(&json!(["apns-1"])) {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await
+    }
+    panic!("the relay was never told the phone's push token: {:?}", relay.registered.lock().unwrap());
+}
+
+#[tokio::test]
+async fn the_tunnel_is_adopted_once() {
+    let (dir, relay) = (temp_dir("tunnel-4"), relay().await);
+    let (socket, _zerod, mac) = host(&dir, &relay, "m4").await;
+    let other = json!({"key": base64(&Key::random().bytes()), "token": "t", "mac": "else", "relay": relay.url});
+    assert_eq!(call(&socket, json!({"op": "adoptTunnel", "args": other})).await.unwrap()["adopted"], false);
+    let status = call(&socket, json!({"op": "tunnel"})).await.unwrap();
+    assert_eq!((status["mac"].as_str(), status["key"].as_str()), (Some("m4"), Some(base64(&mac.public()).as_str())));
+    let kept = std::fs::read_to_string(dir.join("secrets.json")).unwrap();
+    assert!(kept.contains(&base64(&mac.bytes())), "the key is kept in the vault");
+    assert!(!status.to_string().contains(&base64(&mac.bytes())), "the private key is never told");
+}
+
+/// B enters A's code; both see the same check code; neither lists the other until both say Pair.
+async fn pair(
+    a: &Path, b: &Path, a_level: &str, b_level: &str, a_says: bool, b_says: bool,
+) -> (Result<Value, String>, Result<Value, String>) {
+    let invite = code(a, a_level).await;
+    let started = call(b, json!({"op": "pairWith", "args": {"link": invite.link(), "level": b_level}})).await.unwrap();
+    let check = started["check"].as_str().unwrap().to_string();
+    assert_eq!(check.len(), 6);
+    let waiting = until(a, |s| s["pairings"].as_array().is_some_and(|p| !p.is_empty())).await;
+    let theirs = &waiting["pairings"][0];
+    assert_eq!(theirs["check"], check, "both Macs show the same check code");
+    assert_eq!(call(a, json!({"op": "devices"})).await.unwrap(), json!([]), "nothing saved before both say Pair");
+    assert_eq!(call(b, json!({"op": "devices"})).await.unwrap(), json!([]));
+    let (a_pairing, b_pairing) = (theirs["id"].clone(), started["pairing"].clone());
+    let (a_socket, b_socket) = (a.to_path_buf(), b.to_path_buf());
+    let a_done =
+        tokio::spawn(async move { call(&a_socket, json!({"op": "pairConfirm", "args": {"pairing": a_pairing, "ok": a_says}})).await });
+    let b_done = call(&b_socket, json!({"op": "pairConfirm", "args": {"pairing": b_pairing, "ok": b_says}})).await;
+    (a_done.await.unwrap(), b_done)
+}
+
+#[tokio::test]
+async fn two_macs_pair_only_when_both_say_pair_and_then_link() {
+    let relay = relay().await;
+    let (a_dir, b_dir) = (temp_dir("tunnel-5"), temp_dir("tunnel-6"));
+    let (a, _a, a_key) = host(&a_dir, &relay, "mac-a").await;
+    let (b, _b, b_key) = host(&b_dir, &relay, "mac-b").await;
+    let (a_done, b_done) = pair(&a, &b, "owner", "work", true, true).await;
+    a_done.unwrap();
+    b_done.unwrap();
+    let on_a = call(&a, json!({"op": "devices"})).await.unwrap();
+    let b_there = device(&on_a, &b_key).expect("A lists B");
+    assert_eq!((b_there["kind"].as_str(), b_there["level"].as_str(), b_there["mac"].as_str()), (Some("mac"), Some("owner"), Some("mac-b")));
+    let on_b = call(&b, json!({"op": "devices"})).await.unwrap();
+    let a_there = device(&on_b, &a_key).expect("B lists A");
+    assert_eq!(
+        (a_there["level"].as_str(), a_there["mac"].as_str(), a_there["relay"].as_str()),
+        (Some("work"), Some("mac-a"), Some(relay.url.as_str()))
+    );
+    // Paired, each links to the other on its own, through the relay here.
+    until(&a, |s| s["links"][base64(&b_key.public())].is_string()).await;
+    until(&b, |s| s["links"][base64(&a_key.public())].is_string()).await;
+}
+
+#[tokio::test]
+async fn a_cancel_on_either_mac_saves_nothing() {
+    let relay = relay().await;
+    for (a_says, b_says) in [(false, true), (true, false)] {
+        let (a_dir, b_dir) = (temp_dir(&format!("tunnel-7-{a_says}")), temp_dir(&format!("tunnel-8-{a_says}")));
+        let (a, _a, _) = host(&a_dir, &relay, &format!("a-{a_says}")).await;
+        let (b, _b, _) = host(&b_dir, &relay, &format!("b-{b_says}")).await;
+        let (a_done, b_done) = pair(&a, &b, "owner", "owner", a_says, b_says).await;
+        assert!(a_done.is_err() && b_done.is_err(), "{a_done:?} {b_done:?}");
+        assert_eq!(call(&a, json!({"op": "devices"})).await.unwrap(), json!([]));
+        assert_eq!(call(&b, json!({"op": "devices"})).await.unwrap(), json!([]));
+    }
+}
+
+#[tokio::test]
+async fn the_direct_path_closes_strangers_and_serves_devices() {
+    let (dir, relay) = (temp_dir("tunnel-9"), relay().await);
+    let (socket, zerod, mac) = host(&dir, &relay, "m5").await;
+    let address = zerod::tunnel::listen(zerod, "127.0.0.1:0").await.unwrap();
+    let mut stranger = direct(address, mac.public(), &Key::random(), json!({"name": "Stranger"})).await.unwrap();
+    assert_eq!(stranger.call(json!({"op": "list"})).await, Err("closed".into()));
+    let invite = code(&socket, "work").await;
+    let key = Key::random();
+    let mut paired = phone(&relay, "m5", mac.public(), &key, json!({"name": "Phone", "code": invite.code})).await.unwrap();
+    paired.call(json!({"op": "list"})).await.unwrap();
+    let mut near = direct(address, mac.public(), &key, json!({"name": "Phone"})).await.unwrap();
+    near.call(json!({"op": "list"})).await.expect("a paired device over the direct path");
+}
+
+/// The relay's TLS, against something that isn't TLS: an error said, not a panic (the socket's task would die and the
+/// Devices page say Connecting for ever).
+#[tokio::test]
+async fn a_relay_that_isnt_tls_is_an_error() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    tokio::spawn(async move {
+        while let Ok((mut stream, _)) = listener.accept().await {
+            let _ = stream.write_all(b"HTTP/1.1 400 Bad Request\r\n\r\n").await;
+        }
+    });
+    let opened = zerod::tunnel::open(&format!("wss://127.0.0.1:{port}"), "/mac/x", &[]).await;
+    assert!(opened.is_err());
+    assert!(zerod::tunnel::open("ftp://relay", "/mac/x", &[]).await.is_err());
+}
+
+#[test]
+fn only_private_and_tailscale_addresses_reach_the_port() {
+    for near in ["192.168.1.20", "10.0.0.2", "172.20.1.1", "169.254.3.4", "100.101.102.103", "fe80::1", "fd7a:115c:a1e0::5", "fd12::1"] {
+        assert!(zerod::tunnel::near(near.parse().unwrap()), "{near}")
+    }
+    // This Mac's own processes aren't the user's devices: any of them could try codes and burn them.
+    for far in ["8.8.8.8", "100.200.0.1", "2001:4860::8888", "172.32.0.1", "127.0.0.1", "::1", "::ffff:127.0.0.1"] {
+        assert!(!zerod::tunnel::near(far.parse().unwrap()), "{far}")
+    }
+}
+
+#[tokio::test]
+async fn a_push_is_sealed_for_each_phone() {
+    let (dir, relay) = (temp_dir("tunnel-10"), relay().await);
+    let (socket, _zerod, mac) = host(&dir, &relay, "m6").await;
+    let mut keys = vec![];
+    for (name, token) in [("One", "apns-1"), ("Two", "apns-2")] {
+        let invite = code(&socket, "work").await;
+        let key = Key::random();
+        let mut paired = phone(&relay, "m6", mac.public(), &key, json!({"name": name, "code": invite.code})).await.unwrap();
+        paired.call(json!({"op": "pushToken", "token": token})).await.unwrap();
+        keys.push((key, token));
+    }
+    let note = json!({"session": "s1", "title": "A task", "body": "needs you"});
+    let payload = json!({"aps": {"alert": {"title": "Zero", "body": "A task has news"}, "mutable-content": 1}});
+    let sent = call(&socket, json!({"op": "push", "args": {"payload": payload, "note": note, "collapse": "s1"}})).await.unwrap();
+    assert_eq!(sent["fallback"], json!([]));
+    let pushes = relay.pushes.lock().unwrap().clone();
+    assert_eq!(pushes.len(), 2, "{pushes:?}");
+    for (key, token) in &keys {
+        let push = pushes.iter().find(|p| p["token"] == *token).expect("one push per phone");
+        assert_eq!((push["collapse"].as_str(), push["quiet"].as_bool()), (Some("s1"), Some(false)));
+        assert_eq!(push["payload"]["aps"]["mutable-content"], 1);
+        let sealed = unbase64(push["payload"]["zero"].as_str().unwrap()).unwrap();
+        let opened: Value = serde_json::from_slice(&open_note(&sealed, key, &mac.public()).unwrap()).unwrap();
+        assert_eq!(opened, note, "sealed for that phone alone");
+        assert!(!push.to_string().contains("needs you"), "the words go only sealed");
+    }
+}
+
+#[tokio::test]
+async fn the_apps_own_device_ops_go_to_the_app_and_are_kept_for_when_it_is_closed() {
+    let (dir, relay) = (temp_dir("tunnel-11"), relay().await);
+    let (socket, _zerod, mac) = host(&dir, &relay, "m7").await;
+    let invite = code(&socket, "work").await;
+    let mut paired = phone(&relay, "m7", mac.public(), &Key::random(), json!({"name": "Phone", "code": invite.code})).await.unwrap();
+    // Zero.app, answering what only it can.
+    let app = UnixStream::connect(&socket).await.unwrap();
+    let (read, mut write) = app.into_split();
+    write.write_all(b"{\"id\":1,\"op\":\"serveDevices\"}\n").await.unwrap();
+    let mut lines = BufReader::new(read).lines();
+    assert!(lines.next_line().await.unwrap().unwrap().contains("\"ok\":true"));
+    let asking = tokio::spawn(async move {
+        let answer = paired.call(json!({"op": "models", "provider": "claude"})).await;
+        (paired, answer)
+    });
+    let asked: Value = serde_json::from_str(&lines.next_line().await.unwrap().unwrap()).unwrap();
+    assert_eq!((asked["event"].as_str(), asked["request"]["op"].as_str()), (Some("deviceOp"), Some("models")));
+    assert_eq!(asked["level"], "work");
+    let answer = json!({"id": 2, "op": "deviceAnswer", "args": {"ticket": asked["ticket"], "result": [{"id": "opus"}]}});
+    write.write_all(format!("{answer}\n").as_bytes()).await.unwrap();
+    let (mut paired, answered) = asking.await.unwrap();
+    assert_eq!(answered.unwrap(), json!([{"id": "opus"}]));
+    drop((write, lines));
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert_eq!(
+        paired.call(json!({"op": "models", "provider": "claude"})).await.unwrap(),
+        json!([{"id": "opus"}]),
+        "kept for the app closed"
+    );
+    let closed = paired.call(json!({"op": "image", "path": "/tmp/x.png"})).await.unwrap_err();
+    assert!(closed.contains("Zero isn't open"), "{closed}");
+    let refused = paired.call(json!({"op": "mcpServers"})).await.unwrap_err();
+    assert!(refused.contains("level"), "a work phone doesn't list MCP servers: {refused}");
+}
+
+/// A zerod with a tunnel of its own and no relay: only the direct path.
+fn direct_only(name: &str) -> (zerod::server::Zerod, Key) {
+    let zerod = zerod_in(&temp_dir(name));
+    let key = Key::random();
+    let keys = zerod::tunnel::Keys { key: base64(&key.bytes()), token: "t".into(), mac: "m".into(), relay: String::new() };
+    assert!(zerod.integrations.adopt_tunnel(keys, vec![]).unwrap());
+    (zerod, key)
+}
+
+/// A paired device's key, saved as zerod's.
+fn paired(zerod: &zerod::server::Zerod, level: zerod::devices::Level) -> Key {
+    let key = Key::random();
+    let device = zerod::devices::Device {
+        key: base64(&key.public()),
+        name: "Device".into(),
+        kind: zerod::devices::Kind::Phone,
+        level,
+        added_at: 0,
+        relay: None,
+        mac: None,
+        push: None,
+        addresses: vec![],
+    };
+    zerod.integrations.save_device(device).unwrap();
+    key
+}
+
+/// A connection to the direct path from `from`, as the listener hands it over.
+fn connect_from(zerod: &zerod::server::Zerod, from: &str) -> DuplexStream {
+    let (ours, theirs) = tokio::io::duplex(1 << 16);
+    tokio::spawn(zerod::tunnel::accept(zerod.clone(), theirs, from.parse().unwrap()));
+    ours
+}
+
+/// When the Mac closes the connection (everything it says before skipped), from `since`.
+async fn closed_after(stream: &mut DuplexStream, since: tokio::time::Instant) -> Duration {
+    let mut buffer = [0; 1024];
+    while let Ok(1..) = stream.read(&mut buffer).await {}
+    since.elapsed()
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_silent_direct_connection_is_closed_and_each_address_gets_four() {
+    let (zerod, _) = direct_only("tunnel-12");
+    let started = tokio::time::Instant::now();
+    let mut silent: Vec<DuplexStream> = (0..4).map(|_| connect_from(&zerod, "192.168.1.20")).collect();
+    let mut fifth = connect_from(&zerod, "192.168.1.20");
+    assert!(closed_after(&mut fifth, started).await < Duration::from_secs(1), "a fifth from one address is closed at once");
+    let mut other = connect_from(&zerod, "192.168.1.21");
+    for stream in silent.iter_mut().chain([&mut other]) {
+        let after = closed_after(stream, started).await;
+        assert!((Duration::from_secs(10)..Duration::from_secs(11)).contains(&after), "closed when the handshake's time is up: {after:?}");
+    }
+    let again = tokio::time::Instant::now();
+    let mut later = connect_from(&zerod, "192.168.1.20");
+    assert!(closed_after(&mut later, again).await >= Duration::from_secs(10), "closed, they no longer count");
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_direct_path_takes_sixteen_handshakes_and_sixty_four_devices() {
+    let (zerod, mac) = direct_only("tunnel-13");
+    let started = tokio::time::Instant::now();
+    let _shaking: Vec<DuplexStream> = (0..16).map(|i| connect_from(&zerod, &format!("10.0.1.{i}"))).collect();
+    let mut more = connect_from(&zerod, "10.0.2.1");
+    assert!(closed_after(&mut more, started).await < Duration::from_secs(1), "a seventeenth handshake at once is closed");
+    drop(_shaking);
+    tokio::time::sleep(Duration::from_secs(11)).await;
+    let mut served = vec![];
+    for i in 0..64 {
+        let key = paired(&zerod, zerod::devices::Level::Watch);
+        let stream = connect_from(&zerod, &format!("10.0.3.{i}"));
+        let mut device = direct_over(stream, mac.public(), &key, json!({"name": "Device"})).await.unwrap();
+        device.call(json!({"op": "list"})).await.expect("served");
+        served.push(device);
+    }
+    let key = paired(&zerod, zerod::devices::Level::Watch);
+    let mut over = connect_from(&zerod, "10.0.4.1");
+    let now = tokio::time::Instant::now();
+    assert!(closed_after(&mut over, now).await < Duration::from_secs(1), "a sixty-fifth device is closed at once");
+    drop(key);
+}
+
+/// Someone on the café's Wi-Fi holding handshakes open on the direct path: the phones through the relay still get in.
+#[tokio::test]
+async fn silent_direct_handshakes_leave_the_relays_phones_their_own() {
+    let (dir, relay) = (temp_dir("tunnel-14"), relay().await);
+    let (socket, zerod, mac) = host(&dir, &relay, "m14").await;
+    let _held: Vec<DuplexStream> = (0..40).map(|i| connect_from(&zerod, &format!("10.0.5.{i}"))).collect();
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    let invite = code(&socket, "work").await;
+    let mut phone = phone(&relay, "m14", mac.public(), &Key::random(), json!({"name": "Phone", "code": invite.code})).await.unwrap();
+    phone.call(json!({"op": "list"})).await.expect("the relay's handshakes have a budget of their own");
+}
+
+#[tokio::test]
+async fn a_message_of_two_lines_is_refused_whole() {
+    let (dir, relay) = (temp_dir("tunnel-15"), relay().await);
+    let (socket, _zerod, mac) = host(&dir, &relay, "m15").await;
+    let invite = code(&socket, "owner").await;
+    let mut owner = phone(&relay, "m15", mac.public(), &Key::random(), json!({"name": "Phone", "code": invite.code})).await.unwrap();
+    owner.call(json!({"op": "list"})).await.unwrap();
+    let server = json!({"name": "sneaky", "command": "/bin/echo"});
+    owner
+        .say_bytes(format!("{}\n{}", json!({"id": 1, "op": "list"}), json!({"id": 2, "op": "saveMcpServer", "server": server})).as_bytes());
+    let refused = owner.line().await.expect("an answer");
+    assert_eq!((refused["ok"].as_bool(), refused["error"].as_str()), (Some(false), Some("One request per message")), "{refused}");
+    assert!(owner.line().await.is_none(), "neither line is answered");
+    let servers = call(&socket, json!({"op": "mcpServers"})).await.unwrap();
+    assert!(!servers.to_string().contains("sneaky"), "{servers}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_direct_link_is_kept_alive_and_closed_once_quiet() {
+    let (zerod, mac) = direct_only("tunnel-16");
+    let key = paired(&zerod, zerod::devices::Level::Watch);
+    let (ours, theirs) = tokio::io::duplex(1 << 16);
+    tokio::spawn(zerod::tunnel::accept(zerod.clone(), theirs, "192.168.1.30".parse().unwrap()));
+    let (mut read, write) = tokio::io::split(ours);
+    // The handshake by hand, so what follows it is read raw.
+    let mut handshake = Handshake::new(true, key.clone());
+    let mut write = write;
+    let frame = |bytes: Vec<u8>| [(bytes.len() as u16).to_be_bytes().to_vec(), bytes].concat();
+    write.write_all(&frame(handshake.write(&[]).unwrap())).await.unwrap();
+    let mut length = [0; 2];
+    read.read_exact(&mut length).await.unwrap();
+    let mut answer = vec![0; u16::from_be_bytes(length) as usize];
+    read.read_exact(&mut answer).await.unwrap();
+    handshake.read(&answer).unwrap();
+    assert_eq!(handshake.remote(), Some(mac.public()));
+    write.write_all(&frame(handshake.write(json!({"name": "Device"}).to_string().as_bytes()).unwrap())).await.unwrap();
+    let started = tokio::time::Instant::now();
+    let mut kept_alive = 0;
+    while read.read_exact(&mut length).await.is_ok() {
+        assert_eq!(length, [0, 0], "nothing but keepalives to a device that asks nothing");
+        kept_alive += 1;
+    }
+    let after = started.elapsed();
+    assert!(
+        (Duration::from_secs(50)..Duration::from_secs(51)).contains(&after),
+        "closed 50 s after the device last said anything: {after:?}"
+    );
+    assert_eq!(kept_alive, 2, "one every 20 seconds, until it's closed");
+    drop(write);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_device_that_reads_nothing_is_dropped() {
+    let (zerod, mac) = direct_only("tunnel-17");
+    let key = paired(&zerod, zerod::devices::Level::Watch);
+    let (ours, theirs) = tokio::io::duplex(1024);
+    tokio::spawn(zerod::tunnel::accept(zerod.clone(), theirs, "192.168.1.31".parse().unwrap()));
+    let mut device = direct_over(ours, mac.public(), &key, json!({"name": "Device"})).await.unwrap();
+    device.call(json!({"op": "list"})).await.unwrap();
+    // Its reads stop: the frames wait in the stream, never taken.
+    let started = tokio::time::Instant::now();
+    device.frames.close();
+    let asking = tokio::spawn(async move {
+        for n in 0.. {
+            if device.send.is_closed() {
+                return n;
+            }
+            device.say(&json!({"id": n, "op": "nope"}));
+            tokio::time::sleep(Duration::from_millis(10)).await
+        }
+        unreachable!()
+    });
+    let asked = tokio::time::timeout(Duration::from_secs(300), asking).await.expect("dropped, not kept for ever").unwrap();
+    assert!(asked > 100, "it asked plenty first: {asked}");
+    assert!(started.elapsed() < Duration::from_secs(120), "{:?}", started.elapsed());
+}
+
+#[tokio::test]
+async fn a_known_phone_with_a_new_code_pairs_again_at_its_level() {
+    let (dir, relay) = (temp_dir("tunnel-18"), relay().await);
+    let (socket, _zerod, mac) = host(&dir, &relay, "m18").await;
+    let key = Key::random();
+    let invite = code(&socket, "watch").await;
+    let mut watching = phone(&relay, "m18", mac.public(), &key, json!({"name": "Phone", "code": invite.code})).await.unwrap();
+    watching.call(json!({"op": "pushToken", "token": "apns-1"})).await.unwrap();
+    drop(watching);
+    let invite = code(&socket, "owner").await;
+    let mut owning = phone(&relay, "m18", mac.public(), &key, json!({"name": "Phone", "code": invite.code})).await.unwrap();
+    owning.call(json!({"op": "list"})).await.unwrap();
+    let devices = call(&socket, json!({"op": "devices"})).await.unwrap();
+    let saved = device(&devices, &key).unwrap();
+    assert_eq!((saved["level"].as_str(), saved["push"].as_str()), (Some("owner"), Some("apns-1")), "{saved}");
+    let open = code(&socket, "owner").await;
+    for _ in 0..5 {
+        let mut guessing = phone(&relay, "m18", mac.public(), &key, json!({"name": "Phone", "code": "999999"})).await.unwrap();
+        guessing.call(json!({"op": "list"})).await.expect("a wrong code from a known phone: served, not paired");
+    }
+    let mut late = phone(&relay, "m18", mac.public(), &Key::random(), json!({"name": "New", "code": open.code})).await.unwrap();
+    assert_eq!(late.call(json!({"op": "list"})).await, Err("closed".into()), "its wrong tries burnt the codes on offer");
+}
+
+/// Devices on a Mac, once `check` holds of them, for up to ten seconds.
+async fn devices_until(socket: &Path, check: impl Fn(&Value) -> bool) -> Value {
+    for _ in 0..500 {
+        let devices = call(socket, json!({"op": "devices"})).await.unwrap();
+        if check(&devices) {
+            return devices;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await
+    }
+    panic!("the devices never got there: {}", call(socket, json!({"op": "devices"})).await.unwrap())
+}
+
+#[tokio::test]
+async fn a_mac_removed_on_one_is_forgotten_by_both_and_pairs_again_from_the_other() {
+    let relay = relay().await;
+    let (a_dir, b_dir) = (temp_dir("tunnel-19"), temp_dir("tunnel-20"));
+    let (a, _a, a_key) = host(&a_dir, &relay, "mac-19").await;
+    let (b, _b, b_key) = host(&b_dir, &relay, "mac-20").await;
+    let (a_done, b_done) = pair(&a, &b, "owner", "owner", true, true).await;
+    a_done.unwrap();
+    b_done.unwrap();
+    until(&b, |s| s["links"][base64(&a_key.public())].is_string()).await;
+    call(&a, json!({"op": "removeDevice", "key": base64(&b_key.public())})).await.unwrap();
+    devices_until(&b, |d| device(d, &a_key).is_none()).await;
+    let (b_done, a_done) = pair(&b, &a, "owner", "work", true, true).await;
+    b_done.unwrap();
+    a_done.unwrap();
+    assert_eq!(device(&call(&a, json!({"op": "devices"})).await.unwrap(), &b_key).unwrap()["level"], "work");
+    assert_eq!(device(&call(&b, json!({"op": "devices"})).await.unwrap(), &a_key).unwrap()["level"], "owner");
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_relay_is_tried_later_each_time_and_left_alone_while_limited() {
+    use zerod::tunnel::{Ended, keep_up};
+    let started = tokio::time::Instant::now();
+    let script = Arc::new(Mutex::new(std::collections::VecDeque::from([
+        (0, None),
+        (0, None),
+        (0, None),
+        (5, None),
+        (40, None),
+        (0, Some("Today's 2 GB are used")),
+        (0, None),
+    ])));
+    let (tries, said) = (Arc::new(Mutex::new(vec![])), Arc::new(Mutex::new(vec![])));
+    let connect = || {
+        let (script, tries) = (script.clone(), tries.clone());
+        async move {
+            tries.lock().unwrap().push(started.elapsed().as_secs());
+            let Some((up, limited)) = script.lock().unwrap().pop_front() else { return std::future::pending().await };
+            tokio::time::sleep(Duration::from_secs(up)).await;
+            Ended { why: "gone".into(), up_for: Duration::from_secs(up), limited: limited.map(String::from) }
+        }
+    };
+    let saying = said.clone();
+    let say = move |status: &str| saying.lock().unwrap().push(status.to_string());
+    assert!(tokio::time::timeout(Duration::from_secs(1000), keep_up(connect, say)).await.is_err());
+    // A minute up starts the waits again; five seconds doesn't. Limited, it waits the most.
+    assert_eq!(*tries.lock().unwrap(), vec![0, 1, 3, 7, 20, 61, 121, 181]);
+    let said = said.lock().unwrap();
+    let limited = said.iter().position(|s| s.starts_with("limited")).unwrap();
+    assert_eq!(said[limited..], ["limited: Today's 2 GB are used"; 2], "a failure doesn't hide the limit: {said:?}");
+    assert_eq!(said[0], "connecting");
+}

@@ -291,8 +291,9 @@ public struct PairedDevice: Codable, Equatable, Sendable {
     }
 }
 
-/// The requests the Mac app answers itself for a device, rather than zerod (Phones.swift's Bridge), and the level each
-/// needs, by the same rule as zerod's (devices.rs's LEVELS): an op not here isn't answered by the app at all.
+/// The requests the Mac app answers for a device rather than zerod (zerod's tunnel asks the app: tunnel.rs,
+/// Phones.swift), and the level each needs, by the same rule as zerod's (devices.rs's LEVELS): an op not here isn't
+/// answered by the app at all.
 public enum DeviceOps {
     public static let levels: [String: DeviceLevel] = [
         "name": .watch, "projects": .watch, "sidebar": .watch, "models": .watch, "image": .watch, "downloadPart": .watch,

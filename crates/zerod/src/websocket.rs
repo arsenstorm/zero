@@ -1,7 +1,7 @@
-//! A WebSocket client for one peer on this Mac (Firefox's remote control on 127.0.0.1): text messages each way, pings
-//! answered. No TLS, no extensions; a frame's size is whatever the peer sends.
+//! A WebSocket client: Firefox's remote control on 127.0.0.1 (text messages), and the devices' relay (relay.rs, over
+//! TLS, binary and text). Pings answered; no extensions; a frame's size is whatever the peer sends.
 
-use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWriteExt, BufReader};
+use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader};
 use tokio::net::TcpStream;
 use tokio::sync::mpsc;
 
@@ -9,13 +9,55 @@ use tokio::sync::mpsc;
 /// the receiver, which ends when the connection does.
 pub async fn connect(address: &str, path: &str) -> Result<(mpsc::UnboundedSender<String>, mpsc::UnboundedReceiver<String>), String> {
     let stream = TcpStream::connect(address).await.map_err(|e| format!("Can't reach {address}: {e}"))?;
-    let (read, mut write) = stream.into_split();
+    let (send, mut receive) = over(stream, address, path, &[]).await?;
+    let (texts, mut outgoing) = mpsc::unbounded_channel::<String>();
+    let (arrived, received) = mpsc::unbounded_channel();
+    tokio::spawn(async move {
+        while let Some(text) = outgoing.recv().await {
+            if send.send(Message::Text(text)).is_err() {
+                break;
+            }
+        }
+    });
+    tokio::spawn(async move {
+        while let Some(message) = receive.recv().await {
+            let text = match message {
+                Message::Text(text) => text,
+                Message::Binary(data) => String::from_utf8_lossy(&data).into_owned(),
+                _ => continue,
+            };
+            if arrived.send(text).is_err() {
+                break;
+            }
+        }
+    });
+    Ok((texts, received))
+}
+
+/// A message either way. `Ping` sent asks the peer for a `Pong`, which arrives as one: a socket that says nothing for
+/// long is one gone dead (the relay's, after the Mac slept).
+#[derive(Debug, Clone, PartialEq)]
+pub enum Message {
+    Text(String),
+    Binary(Vec<u8>),
+    Ping,
+    Pong,
+}
+
+/// The client's side of a WebSocket over `stream` (TCP, or TLS over it), to `path` on `host`, with `headers` (each a
+/// full line, `Authorization: Bearer …`). Messages sent go out in order; those that come arrive on the receiver, which
+/// ends when the connection does. Dropping the sender closes it.
+pub async fn over<S: AsyncRead + AsyncWrite + Send + 'static>(
+    stream: S, host: &str, path: &str, headers: &[String],
+) -> Result<(mpsc::UnboundedSender<Message>, mpsc::UnboundedReceiver<Message>), String> {
+    let (read, mut write) = tokio::io::split(stream);
     let mut read = BufReader::new(read);
+    let extra: String = headers.iter().map(|h| format!("{h}\r\n")).collect();
     write
         .write_all(
             format!(
-                "GET {path} HTTP/1.1\r\nHost: {address}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\
-                             Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n"
+                "GET {path} HTTP/1.1\r\nHost: {host}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\
+                             Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n{extra}\r\n"
             )
             .as_bytes(),
         )
@@ -24,7 +66,7 @@ pub async fn connect(address: &str, path: &str) -> Result<(mpsc::UnboundedSender
     let mut status = String::new();
     read.read_line(&mut status).await.map_err(|e| e.to_string())?;
     if !status.contains(" 101 ") {
-        return Err(format!("{address} refused the connection: {}", status.trim()));
+        return Err(format!("{host} refused the connection: {}", status.trim()));
     }
     loop {
         let mut header = String::new();
@@ -35,13 +77,19 @@ pub async fn connect(address: &str, path: &str) -> Result<(mpsc::UnboundedSender
             break;
         }
     }
-    let (send, mut outgoing) = mpsc::unbounded_channel::<String>();
+    let (send, mut outgoing) = mpsc::unbounded_channel::<Message>();
     let (arrived, receive) = mpsc::unbounded_channel();
     let (pong, mut pongs) = mpsc::unbounded_channel::<Vec<u8>>();
     tokio::spawn(async move {
         loop {
             let (opcode, data) = tokio::select! {
-                text = outgoing.recv() => match text { Some(text) => (1, text.into_bytes()), None => (8, vec![]) },
+                message = outgoing.recv() => match message {
+                    Some(Message::Text(text)) => (1, text.into_bytes()),
+                    Some(Message::Binary(data)) => (2, data),
+                    Some(Message::Ping) => (9, vec![]),
+                    Some(Message::Pong) => (10, vec![]),
+                    None => (8, vec![]),
+                },
                 ping = pongs.recv() => match ping { Some(data) => (10, data), None => break },
             };
             if write.write_all(&frame(opcode, &data)).await.is_err() || opcode == 8 {
@@ -51,21 +99,28 @@ pub async fn connect(address: &str, path: &str) -> Result<(mpsc::UnboundedSender
     });
     tokio::spawn(async move {
         let mut message = Vec::new();
+        let mut binary = false;
         while let Some((last, opcode, data)) = read_frame(&mut read).await {
             match opcode {
                 0..=2 => {
+                    if opcode != 0 {
+                        binary = opcode == 2
+                    }
                     message.extend(data);
                     if last {
-                        if arrived.send(String::from_utf8_lossy(&message).into_owned()).is_err() {
+                        let whole = std::mem::take(&mut message);
+                        let said =
+                            if binary { Message::Binary(whole) } else { Message::Text(String::from_utf8_lossy(&whole).into_owned()) };
+                        if arrived.send(said).is_err() {
                             break;
                         }
-                        message.clear();
                     }
                 }
                 8 => break,
                 9 => {
                     let _ = pong.send(data);
                 }
+                10 if arrived.send(Message::Pong).is_err() => break,
                 _ => {}
             }
         }
@@ -87,8 +142,8 @@ pub fn frame(opcode: u8, data: &[u8]) -> Vec<u8> {
             out.extend((n as u64).to_be_bytes())
         }
     }
-    // The mask hides nothing here (the peer is on this Mac); the protocol asks for one.
-    let mask = [0x5a, 0x45, 0x52, 0x4f];
+    // A fresh mask each frame, as the protocol asks of a client (what's inside is Noise's already, or on this Mac).
+    let mask: [u8; 4] = crate::noise::random();
     out.extend(mask);
     out.extend(data.iter().enumerate().map(|(i, b)| b ^ mask[i % 4]));
     out

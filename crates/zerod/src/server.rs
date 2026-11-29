@@ -25,8 +25,8 @@ use crate::daemon::Daemon;
 use crate::inbox::Inbox;
 use crate::model::{Permissions, Provider};
 
-pub(crate) use connection::next_connection;
 pub use connection::serve;
+pub(crate) use connection::{next_connection, serve_device};
 pub use signins::{follow_usage, name_accounts};
 
 pub const VERSION: u64 = 1;
@@ -352,6 +352,16 @@ pub(crate) const APP_ONLY: &[&str] = &[
     "saveDevice",
     "removeDevice",
     "adoptDevices",
+    "adoptTunnel",
+    "tunnel",
+    "setRelay",
+    "pairCode",
+    "pairWith",
+    "pairConfirm",
+    "push",
+    "tellDevices",
+    "serveDevices",
+    "deviceAnswer",
 ];
 
 impl Zerod {
@@ -677,6 +687,9 @@ async fn handle(zerod: &Zerod, request: Request) -> Result<Value, String> {
         "agentAsk" | "create" | "asks" | "choose" | "answerAsk" | "reply" | "takeBack" | "withdraw" | "dismiss" | "cancelRun"
         | "deliver" | "message" | "close" | "switchModel" => inbox::handle(zerod, request).await,
         "gitAccount" | "gitCheck" | "gitTokenStatus" => git(zerod, request).await,
+        "adoptTunnel" | "tunnel" | "setRelay" | "pairCode" | "pairWith" | "pairConfirm" | "push" | "tellDevices" => {
+            crate::tunnel::op(zerod, &request.op, request.args.unwrap_or_default()).await
+        }
         "mcpSignIn" => mcp_sign_in(zerod, request).await,
         "mcpServers" | "saveMcpServer" | "deleteMcpServer" | "reloadMcpServer" | "workspaces" | "saveWorkspace" | "deleteWorkspace"
         | "reorderWorkspaces" | "settings" | "configure" | "gitKey" | "devices" | "saveDevice" | "removeDevice" | "adoptDevices" => {
@@ -791,8 +804,14 @@ fn setup(zerod: &Zerod, request: Request) -> Result<Value, String> {
             Ok(json!({"adopted": adopted}))
         }
         "removeDevice" => {
-            zerod.integrations.remove_device(request.key.as_deref().ok_or("Which device?")?)?;
+            let key = request.key.as_deref().ok_or("Which device?")?;
+            let gone = zerod.integrations.devices.list().into_iter().find(|d| d.key == key);
+            zerod.integrations.remove_device(key)?;
             let _ = zerod.notices.send("devices");
+            // A paired Mac is told, so it forgets this one too: either can then pair again from either side.
+            if let Some(mac) = gone.filter(|d| d.kind == crate::devices::Kind::Mac && d.mac.is_some()) {
+                tokio::spawn(crate::tunnel::tell_unpaired(zerod.clone(), mac));
+            }
             Ok(Value::Null)
         }
         "settings" => {

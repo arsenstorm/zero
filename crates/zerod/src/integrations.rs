@@ -138,6 +138,9 @@ struct Secrets {
     /// The app's paired phones were taken in as devices (adopt_devices): done once, decided here.
     #[serde(default, rename = "devicesAdopted")]
     devices_adopted: bool,
+    /// The devices' tunnel's keys (tunnel.rs), handed over by the app once.
+    #[serde(default)]
+    tunnel: Option<crate::tunnel::Keys>,
 }
 
 pub struct Integrations {
@@ -164,6 +167,8 @@ pub struct Integrations {
     /// Kept in the vault with the tokens: changed through save_device and remove_device.
     pub devices: crate::devices::Devices,
     devices_adopted: std::sync::atomic::AtomicBool,
+    /// Its keys kept in the vault with the rest: changed through adopt_tunnel and set_relay.
+    pub tunnel: crate::tunnel::Tunnel,
 }
 
 impl Integrations {
@@ -215,6 +220,7 @@ impl Integrations {
             // A vault with devices already is past the app's phones being taken in.
             devices_adopted: (secrets.devices_adopted || !secrets.devices.is_empty()).into(),
             devices: crate::devices::Devices::new(secrets.devices),
+            tunnel: crate::tunnel::Tunnel::new(secrets.tunnel),
         });
         if left_in_files && let Err(error) = integrations.save() {
             eprintln!("zerod: couldn't move the integrations' tokens out of their files: {error}")
@@ -262,6 +268,42 @@ impl Integrations {
         Ok(true)
     }
 
+    /// The app's tunnel, once: its keys, and its phones' push tokens (by device key) onto zerod's devices. Whether it
+    /// was taken (false: zerod has its own already, kept).
+    pub fn adopt_tunnel(&self, keys: crate::tunnel::Keys, pushes: Vec<(String, String)>) -> Result<bool, String> {
+        let _saving = self.saving.lock().unwrap();
+        if self.tunnel.keys().is_some() {
+            return Ok(false);
+        }
+        let mut devices = self.devices.list();
+        for device in devices.iter_mut() {
+            if let Some((_, push)) = pushes.iter().find(|(key, _)| *key == device.key) {
+                device.push = Some(push.clone())
+            }
+        }
+        self.tunnel.set_keys(Some(keys));
+        if let Err(error) = self.devices.save_all(devices, |devices| self.save_with(devices)) {
+            self.tunnel.set_keys(None);
+            return Err(error);
+        }
+        Ok(true)
+    }
+
+    /// The relay the tunnel uses (empty: none, devices reach this Mac only straight).
+    pub fn set_relay(&self, relay: &str) -> Result<(), String> {
+        let _saving = self.saving.lock().unwrap();
+        let mut keys = self.tunnel.keys().ok_or("Zero's tunnel isn't set up on this Mac yet")?;
+        let before = keys.clone();
+        keys.relay = relay.into();
+        self.tunnel.set_keys(Some(keys));
+        self.save().inspect_err(|_| self.tunnel.set_keys(Some(before)))
+    }
+
+    /// A command run as the integrations run theirs (curl, with its config on stdin).
+    pub async fn fetch(&self, argv: Vec<String>, stdin: Option<String>) -> Result<String, String> {
+        self.fetcher.run(argv, stdin).await
+    }
+
     pub fn remove_device(&self, key: &str) -> Result<(), String> {
         let _saving = self.saving.lock().unwrap();
         self.devices.remove(key, |devices| self.save_with(devices))
@@ -284,6 +326,7 @@ impl Integrations {
             writes: self.writes(),
             devices: devices.to_vec(),
             devices_adopted: self.devices_adopted.load(std::sync::atomic::Ordering::SeqCst),
+            tunnel: self.tunnel.keys(),
         };
         self.vault.write(&serde_json::to_vec(&secrets).map_err(|e| e.to_string())?)?;
         let (slack_file, linear_file) = (self.home.join("slack.json"), self.home.join("linear.json"));

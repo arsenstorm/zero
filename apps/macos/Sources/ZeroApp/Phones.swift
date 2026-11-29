@@ -7,48 +7,45 @@ import UniformTypeIdentifiers
 import UserNotifications
 import ZeroCore
 
-/// Zero's phones: the Mac's end of the tunnel (ZeroCore's Tunnel). It keeps a WebSocket to the user's relay and, for
-/// each phone that connects through it, runs the handshake and then passes lines between the phone and a socket of
-/// its own to zerod, bound to that device (`asDevice`) so zerod gives it only its level. The Mac's key and its relay
-/// token live in the Keychain (through the `security` tool, so no build of Zero has to ask for the password); the paired
-/// phones (names and public keys) in the app's defaults, their levels in zerod's vault (devices.rs).
+/// Zero's devices, as the app sees them: zerod ends the tunnel (tunnel.rs) and keeps the devices, their levels and the
+/// phones' push tokens; the app hands it the tunnel once (adoptTunnel: the Mac's key and relay token from the Keychain,
+/// its relay id and phones' push tokens from its defaults, all kept there too), shows its state, decides the phones'
+/// notifications (zerod seals and sends them), and answers the device ops only it can (DeviceOps) down a connection
+/// of their own (serveDevices).
 @MainActor @Observable final class Phones {
     static let shared = Phones()
 
-    /// `closed`: the relay said it's closed for good (its CLOSED message): not tried again until its address changes.
     /// `limited`: connected, but the relay passes nothing for now (its day's bytes for this Mac are used): its words.
     enum Status: Equatable { case off, connecting, connected, failed(String), closed(String), limited(String) }
     private(set) var status = Status.off
-    private(set) var devices: [Tunnel.Device] = []
-    /// zerod's devices, by key: their kinds and levels, the only levels there are. One zerod lacks has none, and is
-    /// refused.
-    private(set) var known: [String: PairedDevice] = [:] {
-        didSet { let levels = known.mapValues(\.level); wire.queue.async { [wire] in wire.levels = levels } }
+    /// Zero Dev's gallery: the relay's states shown without a relay. Set, zerod's status is left aside.
+    @ObservationIgnored var devStatus: Status? {
+        didSet { if DevBuild.on, let devStatus { status = devStatus } }
     }
-    /// The QR code's invite while Add a phone is showing.
+    /// zerod's devices: phones and Macs, their kinds and levels.
+    private(set) var devices: [PairedDevice] = []
+    /// When each was paired, by key.
+    private(set) var added: [String: Date] = [:]
+    /// The QR code's invite while Add a device is showing.
     var invite: Tunnel.Invite?
+    /// Macs pairing with this one through its code, waiting for its user to say Pair.
+    private(set) var pairings: [Pairing] = []
+    struct Pairing: Equatable, Identifiable { let id: String, name: String, check: String }
 
-    /// Zero's own relay, used until the user sets theirs. It can close (relay.js's CLOSED): then Zero says so and stops.
+    /// Zero's own relay, used until the user sets theirs.
     static let hosted = "wss://relay.withzero.dev"
 
-    /// The relay in use: the user's, else Zero's hosted one. Emptied, phones are off.
+    /// The relay in use: the user's, else Zero's hosted one. Emptied, devices reach this Mac only straight.
     var relay: String {
         get { UserDefaults.standard.string(forKey: "relay") ?? Self.hosted }
-        set { UserDefaults.standard.set(newValue, forKey: "relay"); reconnect() }
+        set { UserDefaults.standard.set(newValue, forKey: "relay"); tellRelay() }
     }
 
-    func useHostedRelay() { UserDefaults.standard.removeObject(forKey: "relay"); reconnect() }
+    func useHostedRelay() { UserDefaults.standard.removeObject(forKey: "relay"); tellRelay() }
 
-    @ObservationIgnored private let wire: Wire
+    @ObservationIgnored private let key: Curve25519.KeyAgreement.PrivateKey
     @ObservationIgnored private let mac: String
     @ObservationIgnored private let token: String
-    @ObservationIgnored private var socket: URLSessionWebSocketTask? {
-        didSet { let task = socket; wire.queue.async { [wire] in wire.socket = task } }
-    }
-    @ObservationIgnored private var retry = 1.0
-    /// When the relay last answered: a socket gone dead (the Mac slept, its network changed) says nothing, and the relay
-    /// keeps handing it phones it never hears.
-    @ObservationIgnored private var heardAt = Date()
     /// The notifications on the phones, by task (or ask): kept across launches, so one sent before Zero restarted is
     /// still taken off when it's seen or moves on.
     @ObservationIgnored private var pushed = Set(UserDefaults.standard.stringArray(forKey: "phonesPushed") ?? []) {
@@ -57,7 +54,8 @@ import ZeroCore
 
     private init() {
         // Through macOS's `security` tool (ZeroCore's Keychain), so a rebuilt Zero reads them without the password.
-        let key =
+        // Kept after zerod has them: what it lost, the next adoptTunnel gives back.
+        key =
             Keychain.loadString(service: "Zero tunnel", account: "key").flatMap { Data(base64Encoded: $0) }
             .flatMap { try? Curve25519.KeyAgreement.PrivateKey(rawRepresentation: $0) }
             ?? {
@@ -82,17 +80,6 @@ import ZeroCore
                 UserDefaults.standard.set(fresh, forKey: "tunnel.mac")
                 return fresh
             }()
-        let paired =
-            UserDefaults.standard.data(forKey: "tunnel.devices").flatMap { try? JSONDecoder().decode([Tunnel.Device].self, from: $0) } ?? []
-        wire = Wire(host: Tunnel.Host(key: key, devices: paired))
-        devices = paired
-        wire.host.onChange = { [weak self] devices in
-            UserDefaults.standard.set(try? JSONEncoder().encode(devices), forKey: "tunnel.devices")
-            Task { @MainActor in
-                self?.devices = devices
-                self?.register()
-            }
-        }
     }
 
     /// Letters and digits, URL-safe: the Mac's id and its relay token.
@@ -101,14 +88,26 @@ import ZeroCore
             .replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
     }
 
-    /// Started once zerod's devices are known (`sync`): a phone reaching the Mac before then would be refused.
+    /// The phones the app paired before zerod ended the tunnel (names, keys, push tokens), as its defaults kept them.
+    private var pairedBefore: [Tunnel.Device] {
+        UserDefaults.standard.data(forKey: "tunnel.devices").flatMap { try? JSONDecoder().decode([Tunnel.Device].self, from: $0) } ?? []
+    }
+
+    /// Once zerod's devices are known (`sync`): its tunnel's state followed, and the app's device ops answered.
     func start() {
         wanted = true
-        guard synced else { return }
-        if !relay.isEmpty { connect() }
-        watchWake()
+        guard synced, !started else { return }
+        started = true
+        serveDevices()
+        Task { [weak self] in
+            while let self {
+                await self.refresh()
+                try? await Task.sleep(for: .seconds(3))
+            }
+        }
     }
     @ObservationIgnored private var wanted = false
+    @ObservationIgnored private var started = false
     @ObservationIgnored private var synced = false
     @ObservationIgnored private var link: ZerodLink?
 
@@ -119,17 +118,30 @@ import ZeroCore
     }
 
     /// zerod's devices read again. The first time since launch, the phones paired before devices had levels are
-    /// offered to zerod as owner (what they could do until now): zerod takes them once ever (adoptDevices) and never
-    /// again, so a level lowered later stays, and a device missing there isn't added back. Only a code saves one after.
+    /// offered to zerod as owner (adoptDevices: taken once ever), and the tunnel is handed over (adoptTunnel: once
+    /// ever too, zerod's own kept after).
     func sync() async {
         guard let link else { return }
         do {
             if !synced {
-                let paired = devices.map { PairedDevice(key: $0.keyText, name: $0.name, kind: .phone, level: .owner) }
+                let before = pairedBefore
+                let paired = before.map { PairedDevice(key: $0.keyText, name: $0.name, kind: .phone, level: .owner) }
                 if try await link.adoptDevices(paired) { Log.write("phones: zerod took the \(paired.count) paired phones as owner") }
+                let pushes = before.compactMap { device in device.push.map { ["key": device.keyText, "push": $0] } }
+                let keys: [String: Any] = [
+                    "key": key.rawRepresentation.base64EncodedString(), "token": token, "mac": mac, "relay": relay, "devices": pushes,
+                ]
+                // Zero Dev's zerod keeps its secrets in a file and has no tunnel: the Mac's key never goes there.
+                if !DevBuild.on {
+                    let adopted = try await link.call("adoptTunnel", ["args": keys]) as? [String: Any]
+                    if adopted?["adopted"] as? Bool == true { Log.write("phones: zerod took the tunnel") }
+                }
             }
-            let list = try await link.devices()
-            known = Dictionary(list.map { ($0.key, $0) }, uniquingKeysWith: { a, _ in a })
+            let list = try await link.call("devices") as? [[String: Any]] ?? []
+            devices = try JSONDecoder().decode([PairedDevice].self, from: JSONSerialization.data(withJSONObject: list))
+            added = Dictionary(
+                list.compactMap { d in (d["key"] as? String).map { ($0, Date(timeIntervalSince1970: d["addedAt"] as? Double ?? 0)) } },
+                uniquingKeysWith: { a, _ in a })
         } catch {
             Log.write("phones: couldn't read zerod's devices, \(error)")
             return
@@ -140,378 +152,190 @@ import ZeroCore
         }
     }
 
-    /// A device's level, set on zerod.
-    func setLevel(_ level: DeviceLevel, of device: Tunnel.Device) {
-        guard var paired = known[device.keyText], paired.level != level else { return }
-        paired.level = level
+    /// zerod's tunnel as it is now: the relay's state, Macs waiting to pair, when a phone last said something.
+    private func refresh() async {
+        guard let link, let said = try? await link.call("tunnel") as? [String: Any] else { return }
+        let text = said["status"] as? String ?? "off"
+        let words = { (prefix: String) in String(text.dropFirst(prefix.count)) }
+        if !DevBuild.on || devStatus == nil {
+            status =
+                text == "connected"
+                ? .connected
+                : text == "connecting"
+                    ? .connecting
+                    : text.hasPrefix("failed: ")
+                        ? .failed(words("failed: ")) : text.hasPrefix("limited: ") ? .limited(words("limited: ")) : .off
+        }
+        pairings = (said["pairings"] as? [[String: Any]] ?? []).compactMap { p in
+            guard let id = p["id"] as? String, let name = p["name"] as? String, let check = p["check"] as? String else { return nil }
+            return Pairing(id: id, name: name, check: check)
+        }
+        if let heard = said["phoneHeard"] as? Double, heard > 0 { PhoneUse.heard(Date(timeIntervalSince1970: heard / 1000)) }
+    }
+
+    private func tellRelay() {
+        let relay = relay
         Task {
-            do { try await link?.saveDevice(paired) } catch { Log.write("phones: couldn't set \(device.name)'s level, \(error)") }
+            do { _ = try await link?.call("setRelay", ["args": ["relay": relay]]) } catch {
+                Log.write("phones: zerod didn't take the relay, \(error)")
+            }
+            await refresh()
+        }
+    }
+
+    /// A device's level, set on zerod.
+    func setLevel(_ level: DeviceLevel, of device: PairedDevice) {
+        guard device.level != level else { return }
+        var changed = device
+        changed.level = level
+        Task {
+            do { try await link?.saveDevice(changed) } catch { Log.write("phones: couldn't set \(device.name)'s level, \(error)") }
             await sync()
-        }
-    }
-
-    /// Back from sleep: the relay's socket checked at once. Asleep, it may have died without saying so, and the ping
-    /// every 20 s took up to a minute to notice, the phones told the Mac isn't connected meanwhile.
-    @ObservationIgnored private var wakeWatch: Any?
-    private func watchWake() {
-        guard wakeWatch == nil else { return }
-        wakeWatch = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) {
-            [weak self] _ in
-            MainActor.assumeIsolated { self?.check() }
-        }
-    }
-
-    /// A ping now: no answer in 5 s and the socket is dropped, which connects again (at once: the wait starts over).
-    private func check() {
-        guard !relay.isEmpty else { return }
-        retry = 1
-        // Off the relay already (waiting to try again): now. The wait's own try sees a newer socket and stands down.
-        let off: Bool = { if case .failed = status { true } else { false } }()
-        guard let task = socket, !off else { connect(); return }
-        let asked = Date.now
-        task.sendPing { [weak self] error in Task { @MainActor in if error == nil, task === self?.socket { self?.heardAt = .now } } }
-        Task { [weak self] in
-            try? await Task.sleep(for: .seconds(5))
-            guard let self, task === self.socket, self.heardAt < asked else { return }
-            Log.write("phones: the relay didn't answer after sleep")
-            task.cancel(with: .goingAway, reason: nil)
         }
     }
 
     /// A code for a device to pair with, the device getting `level`.
     func addDevice(level: DeviceLevel) {
-        let (relay, mac) = (relay, mac)
-        wire.queue.async { [wire] in
-            let invite = wire.host.invite(relay: relay, mac: mac, level: level)
-            DispatchQueue.main.async { MainActor.assumeIsolated { Phones.shared.invite = invite } }
+        Task {
+            do {
+                let offered = try await link?.call("pairCode", ["args": ["level": level.rawValue]]) as? [String: Any]
+                invite = (offered?["link"] as? String).flatMap(Tunnel.Invite.init(link:))
+            } catch { Log.write("phones: zerod made no code, \(error)") }
+        }
+    }
+
+    /// This Mac enters another's link: the pairing it starts, and the check code both Macs show.
+    func pair(with link: String, level: DeviceLevel) async throws -> (id: String, check: String, name: String) {
+        guard let zerod = self.link else { throw ZerodError(message: "Not connected to zerod") }
+        let said = try await zerod.call("pairWith", ["args": ["link": link, "level": level.rawValue]]) as? [String: Any]
+        guard let pairing = said?["pairing"] as? String, let check = said?["check"] as? String else {
+            throw ZerodError(message: "zerod didn't start the pairing")
+        }
+        return (pairing, check, said?["name"] as? String ?? "The other Mac")
+    }
+
+    /// Pair or Cancel on this Mac: nil once both Macs keep each other, else why not.
+    func confirm(_ pairing: String, _ ok: Bool) async -> String? {
+        defer {
+            Task {
+                await sync(); await refresh()
+            }
+        }
+        do {
+            _ = try await link?.call("pairConfirm", ["args": ["pairing": pairing, "ok": ok]])
+            return nil
+        } catch {
+            return (error as? ZerodError)?.message ?? error.localizedDescription
         }
     }
 
     /// The MCP servers, for a phone to list: each one's name, how it runs and where, never its values.
     var mcpServers: (() async -> [[String: Any]])?
 
-    /// Where pushes go: the relay in use, which sends them to Apple for its Macs' phones (none set: the Mac's own key).
-    private var pushVia: APNs.Via? {
-        relay.isEmpty ? nil : URL(string: Self.https(relay) + "/push/" + mac).map { APNs.Via(url: $0, token: token) }
-    }
-
-    /// The phones' push tokens, told the relay: the only ones it sends this Mac's pushes to.
-    private func register() {
-        guard let text = try? String(data: JSONEncoder().encode(["push": devices.compactMap(\.push)]), encoding: .utf8) else { return }
-        socket?.send(.string(text)) { _ in }
-    }
-
-    /// A task's notification on every phone that takes them: its words sealed for each, so Apple carries only a
-    /// generic line. One per task (its collapse id), replaced by the next.
+    /// A task's notification on every phone that takes them: its words sealed for each by zerod, so Apple carries only
+    /// a generic line. One per task (its collapse id), replaced by the next.
     /// `ask`: the ask it's about, while it waits on the user: its options become the notification's buttons.
     func push(_ alert: TaskAlert, sound: String, ask: Ask? = nil) {
-        for device in devices {
-            guard let token = device.push, let note = try? JSONEncoder().encode(TaskAlerts.note(alert, ask: ask)),
-                // Off the wire's queue: sealing reads only the Mac's key, which never changes.
-                let sealed = try? wire.host.seal(note, for: device)
-            else { continue }
-            // content-available: the phone's app woken a moment too, to tell the watch (its complications).
-            var aps: [String: Any] = ["alert": ["title": "Zero", "body": "A task has news"], "mutable-content": 1, "content-available": 1]
-            if !sound.isEmpty { aps["sound"] = sound + ".aiff" }
-            APNs.send(["aps": aps, "zero": sealed.base64EncodedString()], to: token, collapse: alert.session, via: pushVia)
-            pushed.insert(alert.session)
-        }
+        guard devices.contains(where: { $0.kind == .phone }), let data = try? JSONEncoder().encode(TaskAlerts.note(alert, ask: ask)),
+            let note = try? JSONSerialization.jsonObject(with: data)
+        else { return }
+        // content-available: the phone's app woken a moment too, to tell the watch (its complications).
+        var aps: [String: Any] = ["alert": ["title": "Zero", "body": "A task has news"], "mutable-content": 1, "content-available": 1]
+        if !sound.isEmpty { aps["sound"] = sound + ".aiff" }
+        send(["payload": ["aps": aps], "note": note, "collapse": alert.session])
+        pushed.insert(alert.session)
     }
 
     /// Takes tasks' notifications off the phones (seen, or moved on): told now to a phone that's connected, and a quiet
     /// push for the rest, which iOS delivers when it chooses (it rations them, and drops them for an app closed).
     func clear(_ ids: [String]) {
-        wire.queue.async { [wire] in wire.event("clear", ["ids": ids]) }
+        Task { _ = try? await link?.call("tellDevices", ["args": ["event": "clear", "ids": ids]]) }
         unpush(ids)
     }
 
-    /// The quiet push half of `clear`: the bridges already told, on the wire's queue.
+    /// The quiet push half of `clear`.
     fileprivate func unpush(_ ids: [String]) {
         let ids = ids.filter { pushed.contains($0) }
         guard !ids.isEmpty else { return }
         pushed.subtract(ids)
-        for token in devices.compactMap(\.push) {
-            APNs.send(["aps": ["content-available": 1], "clear": ids], to: token, collapse: nil, quiet: true, via: pushVia)
+        send(["payload": ["aps": ["content-available": 1], "clear": ids], "quiet": true])
+    }
+
+    /// Through zerod, which seals and sends to each phone; what its relay can't send goes with the Mac's own key.
+    private func send(_ push: [String: Any]) {
+        let quiet = push["quiet"] as? Bool ?? false, collapse = push["collapse"] as? String
+        Task {
+            do {
+                let sent = try await link?.call("push", ["args": push]) as? [String: Any]
+                for left in sent?["fallback"] as? [[String: Any]] ?? [] {
+                    guard let token = left["token"] as? String, let payload = left["payload"] as? [String: Any] else { continue }
+                    APNs.send(payload, to: token, collapse: collapse, quiet: quiet)
+                }
+            } catch { Log.write("phones: zerod didn't push, \(error)") }
         }
     }
 
-    /// Gone from both lists: the tunnel's (it can't connect) and zerod's (its connections close).
-    func remove(_ device: Tunnel.Device) {
-        let id = device.id
-        wire.queue.async { [wire] in
-            wire.host.remove(id)
-            // Its connections end with it.
-            for (conn, bridge) in wire.bridges where bridge.device?.id == id { wire.close(conn) }
-        }
+    /// Gone from zerod's devices: its links close, and it can't connect again.
+    func remove(_ device: PairedDevice) {
         Task {
-            do { try await link?.removeDevice(key: device.keyText) } catch {
-                Log.write("phones: zerod didn't remove \(device.name), \(error)")
-            }
+            do { try await link?.removeDevice(key: device.key) } catch { Log.write("phones: zerod didn't remove \(device.name), \(error)") }
             await sync()
         }
     }
 
-    /// The relay's word, heard on the wire's queue: what Settings shows.
-    fileprivate func relaySaid(_ status: Status) { self.status = status }
-
-    private func reconnect() {
-        socket?.cancel(with: .goingAway, reason: nil)
-        socket = nil
-        wire.queue.async { [wire] in wire.endAll() }
-        status = .off
-        start()
-    }
-
-    /// The relay's word that it has closed, from its /status: its message, or nil while it's open (or can't be asked:
-    /// then connecting says what's wrong).
-    private static func closedMessage(_ relay: String) async -> String? {
-        guard let url = URL(string: https(relay) + "/status") else { return nil }
-        var request = URLRequest(url: url, timeoutInterval: 8)
-        request.cachePolicy = .reloadIgnoringLocalCacheData
-        guard let (data, _) = try? await URLSession.shared.data(for: request),
-            let said = try? JSONSerialization.jsonObject(with: data) as? [String: Any], said["open"] as? Bool == false
-        else { return nil }
-        return said["message"] as? String ?? "This relay has closed."
-    }
-
-    /// The relay's address over HTTPS, for its /status and /push.
-    private static func https(_ relay: String) -> String {
-        relay.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "wss://", with: "https://")
-            .replacingOccurrences(of: "ws://", with: "http://").trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-    }
-
-    private func connect() {
-        let relay = relay
-        Task { [weak self] in
-            // Closed for good: said, and not tried again (a closed relay refuses every connection with 410).
-            if let message = await Self.closedMessage(relay) {
-                guard let self, self.relay == relay else { return }
-                Log.write("phones: the relay has closed")
-                self.socket = nil
-                self.status = .closed(message)
-                return
-            }
-            self?.open()
-        }
-    }
-
-    private func open() {
-        guard
-            let url = URL(
-                string: relay.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "https://", with: "wss://")
-                    .trimmingCharacters(in: CharacterSet(charactersIn: "/")) + "/mac/" + mac)
-        else {
-            status = .failed("That isn't a relay's address")
-            return
-        }
-        var request = URLRequest(url: url)
-        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        let task = URLSession.shared.webSocketTask(with: request)
-        Log.write("phones: connecting to the relay")
-        socket = task
-        status = .connecting
-        task.resume()
-        register()
-        receive(on: task)
-        heardAt = .now
-        Task { [weak self] in
+    /// zerod's requests for what only the app answers (DeviceOps), on a connection of their own, read on a thread of
+    /// its own as a socket is: connected again whenever zerod restarts.
+    private func serveDevices() {
+        Thread.detachNewThread {
             while true {
-                try? await Task.sleep(for: .seconds(20))
-                guard let self, task === self.socket else { return }
-                if Date.now.timeIntervalSince(self.heardAt) > 50 {
-                    // Failing its receive, which connects again.
-                    Log.write("phones: the relay went quiet")
-                    task.cancel(with: .goingAway, reason: nil)
-                    return
+                if let socket = try? UnixSocket.connect(path: ZerodLink.socket) {
+                    let writes = NSLock()
+                    let answer: @Sendable (Data) -> Void = { line in
+                        writes.lock()
+                        try? socket.write(line: String(decoding: line, as: UTF8.self))
+                        writes.unlock()
+                    }
+                    try? socket.write(line: #"{"id":"serveDevices","op":"serveDevices"}"#)
+                    while let line = socket.readLine() {
+                        guard let event = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any],
+                            event["event"] as? String == "deviceOp", let request = event["request"] as? [String: Any]
+                        else { continue }
+                        DeviceAnswers.queue.async { DeviceAnswers.answer(request, ticket: event["ticket"] ?? NSNull(), reply: answer) }
+                    }
+                    socket.close()
                 }
-                task.sendPing { [weak self] error in Task { @MainActor in if error == nil, task === self?.socket { self?.heardAt = .now } }
-                }
-            }
-        }
-    }
-
-    private func receive(on task: URLSessionWebSocketTask) {
-        task.receive { [weak self, wire] result in
-            // The main thread first, then the wire: what the frame tells Settings comes after the connection's own news.
-            // The next frame is asked for on the main thread, so the wire gets them in order.
-            DispatchQueue.main.async { MainActor.assumeIsolated { self?.received(result, on: task) } }
-            if case .success(.string(let text)) = result { wire.queue.async { wire.heard(text, from: task) } }
-        }
-        // The relay says nothing until a phone connects: a ping says the socket is up. Up, the wait before the next
-        // try starts over: it grew with each drop and was only reset by a phone's frame, so after a few (sleep, a
-        // network change) the Mac stayed off the relay a minute each time.
-        task.sendPing { [weak self] error in
-            Task { @MainActor in
-                guard error == nil, let self, task === self.socket else { return }
-                self.heardAt = .now
-                self.retry = 1
-                if self.status == .connecting { self.status = .connected }
-            }
-        }
-    }
-
-    /// A frame from the relay, as the main thread sees it: the socket's health and the next frame asked for. The frame's
-    /// own contents are the wire's (`Wire.heard`).
-    private func received(_ result: Result<URLSessionWebSocketTask.Message, any Error>, on task: URLSessionWebSocketTask) {
-        guard task === socket else { return }
-        switch result {
-        case .success(.string):
-            heardAt = .now
-            // Not over the relay's limit: only a phone getting through again says that's past (heard).
-            if status == .connecting { status = .connected; retry = 1 }
-            receive(on: task)
-        case .success: receive(on: task)
-        case .failure(let error):
-            Log.write("phones: relay connection failed, \(error.localizedDescription)")
-            status = .failed(error.localizedDescription)
-            wire.queue.async { [wire] in wire.endAll() }
-            // Again, a little later each time, up to a minute (connect asks first whether it has closed).
-            let wait = retry
-            retry = min(retry * 2, 60)
-            Task {
-                try? await Task.sleep(for: .seconds(wait))
-                if task === self.socket { self.connect() }
+                Thread.sleep(forTimeInterval: 2)
             }
         }
     }
 }
 
-/// The phones' traffic, off the main thread: the relay's frames read, each phone's handshake, Noise and base64, on one
-/// serial queue, so in order. The host, the bridges and `socket` (the main thread's, copied in as it changes) are the
-/// queue's alone; the main thread hears only what Settings shows (`Phones.relaySaid`). Never waited on from the main
-/// thread: a phone's request for the main thread's models waits on it (`DispatchQueue.main.sync`).
-private final class Wire: @unchecked Sendable {
-    let queue = DispatchQueue(label: "zero.phones")
-    let host: Tunnel.Host
-    var socket: URLSessionWebSocketTask?
-    var bridges: [String: Bridge] = [:]
-    /// zerod's levels, by device key: the main thread's `known`, copied in as it changes.
-    var levels: [String: DeviceLevel] = [:]
+/// The device ops the app answers for zerod (DeviceOps; zerod has checked the device's level already), one at a time
+/// off the main thread: a request for the main thread's models waits on it (`DispatchQueue.main.sync`).
+private enum DeviceAnswers {
+    static let queue = DispatchQueue(label: "zero.devices")
 
-    init(host: Tunnel.Host) { self.host = host }
-
-    /// A device paired just now, told zerod with its level before it binds a connection: on a socket of its own, as
-    /// `asDevice` has to be the first line of the device's. False if zerod didn't keep it.
-    func save(_ device: Tunnel.Device, kind: DeviceKind, level: DeviceLevel) -> Bool {
-        let paired = PairedDevice(key: device.keyText, name: device.name, kind: kind, level: level)
-        guard let socket = try? UnixSocket.connect(path: ZerodLink.socket) else { return false }
-        defer { socket.close() }
-        guard let fields = try? JSONSerialization.jsonObject(with: JSONEncoder().encode(paired)),
-            let line = try? JSONSerialization.data(withJSONObject: ["id": 1, "op": "saveDevice", "device": fields]),
-            (try? socket.write(line: String(decoding: line, as: UTF8.self))) != nil,
-            Self.ok(socket.readLine())
-        else { return false }
-        levels[paired.key] = level
-        Task { @MainActor in await Phones.shared.sync() }
-        return true
-    }
-
-    /// Whether zerod's answer says it did it, its error logged if not.
-    static func ok(_ answer: String?) -> Bool {
-        let said = answer.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
-        if said?["ok"] as? Bool == true { return true }
-        Log.write("phones: zerod said \(said?["error"] as? String ?? "nothing")")
-        return false
-    }
-
-    private struct Frame: Codable { var conn: String; var open: Bool?; var data: String?; var close: Bool? }
-    /// The relay's {"limit": why}: said until a phone reaches this Mac again.
-    private struct Limit: Decodable { var limit: String }
-
-    func heard(_ text: String, from task: URLSessionWebSocketTask) {
-        guard task === socket else { return }
-        if let said = try? JSONDecoder().decode(Limit.self, from: Data(text.utf8)) {
-            Log.write("phones: the relay's limit, \(said.limit)")
-            Self.say(.limited(said.limit))
+    static func answer(_ request: [String: Any], ticket: Any, reply: @escaping @Sendable (Data) -> Void) {
+        let op = request["op"] as? String ?? ""
+        let say = { (fields: [String: Any]) in
+            if let line = try? JSONSerialization.data(withJSONObject: [
+                "op": "deviceAnswer", "args": fields.merging(["ticket": ticket]) { a, _ in a },
+            ]) {
+                reply(line)
+            }
+        }
+        if op == "mcpServers" {
+            // The MCP servers once the Mac has looked: zerod's own list has their values.
+            Task { @MainActor in say(["result": await Phones.shared.mcpServers?() ?? []]) }
             return
         }
-        guard let frame = try? JSONDecoder().decode(Frame.self, from: Data(text.utf8)) else {
-            Log.write("phones: unreadable frame"); return
-        }
-        if frame.open == true {
-            Log.write("phones: a phone opened \(frame.conn.prefix(8))")
-            Self.say(.connected)
-            bridges[frame.conn] = Bridge(link: host.link(), conn: frame.conn, wire: self)
-        } else if frame.close == true {
-            bridges.removeValue(forKey: frame.conn)?.end()
-        } else if let data = frame.data.flatMap({ Data(base64Encoded: $0) }) {
-            bridges[frame.conn]?.receive(data)
-        }
+        if let result = answered(request, op) { say(["result": result]) } else { say(["error": "The Mac couldn't answer \(op)"]) }
     }
 
-    private static func say(_ status: Phones.Status) {
-        DispatchQueue.main.async { MainActor.assumeIsolated { Phones.shared.relaySaid(status) } }
-    }
-
-    func send(_ data: Data, to conn: String) {
-        guard let text = try? String(data: JSONEncoder().encode(Frame(conn: conn, data: data.base64EncodedString())), encoding: .utf8)
-        else { return }
-        socket?.send(.string(text)) { error in if let error { Log.write("phones: couldn't send, \(error)") } }
-    }
-
-    func close(_ conn: String) {
-        bridges.removeValue(forKey: conn)?.end()
-        if let text = try? String(data: JSONEncoder().encode(Frame(conn: conn, close: true)), encoding: .utf8) {
-            socket?.send(.string(text)) { _ in }
-        }
-    }
-
-    func event(_ name: String, _ fields: [String: Any]) { for bridge in bridges.values { bridge.event(name, fields) } }
-
-    func endAll() {
-        for bridge in bridges.values { bridge.end() }
-        bridges = [:]
-    }
-}
-
-/// One phone's connection: its handshake, then its lines to zerod on a socket of their own, and zerod's back. Lives on
-/// its wire's queue.
-private final class Bridge {
-    private var link: Tunnel.Link
-    private let conn: String
-    private let wire: Wire
-    private var zerod: UnixSocket?
-    var device: Tunnel.Device? { link.device }
-    /// Its level as zerod has it now: none until zerod knows it.
-    private var level: DeviceLevel? { device.flatMap { wire.levels[$0.keyText] } }
-
-    init(link: Tunnel.Link, conn: String, wire: Wire) {
-        self.link = link
-        self.conn = conn
-        self.wire = wire
-    }
-
-    private func send(_ frame: Data) { wire.send(frame, to: conn) }
-    private func close() { wire.close(conn) }
-
-    /// The phone's request, if it's one the app answers (DeviceOps): answered, or refused for its device's level, as
-    /// zerod refuses the rest. False to pass it on to zerod.
-    private func handled(_ line: Data) -> Bool {
-        guard let request = try? JSONSerialization.jsonObject(with: line) as? [String: Any], let op = request["op"] as? String,
-            DeviceOps.levels[op] != nil,
-            // A Mac reads zerod's own list (its values hidden there), as its app does here; a phone the short one.
-            !(op == "mcpServers" && link.kind == .mac)
-        else { return false }
-        guard DeviceOps.allows(level, op) else {
-            if let reply = DeviceOps.refusal(id: request["id"], op: op) { toPhone(reply) }
-            return true
-        }
-        if op == "mcpServers" { answerLater(request); return true }
-        guard let reply = answered(request, op) else { return false }
-        toPhone(reply)
-        return true
-    }
-
-    /// The phone's own requests, answered here rather than by zerod: where its pushes go, an image it sends (kept
-    /// where zerod can read it, its path given back), and the projects a new task can start in. Each is in
-    /// DeviceOps's table: one that isn't never gets here.
-    private func answered(_ request: [String: Any], _ op: String) -> Data? {
-        let result: Any
+    /// The device's own requests: an image it sends (kept where zerod can read it, its path given back), the projects a
+    /// new task can start in, and the rest of DeviceOps's table but pushToken (zerod's own).
+    private static func answered(_ request: [String: Any], _ op: String) -> Any? {
         switch op {
-        case "pushToken":
-            guard let token = request["token"] as? String, let device = device?.id else { return nil }
-            wire.host.setPush(token, for: device)
-            result = NSNull()
         case "upload":
             guard let data = (request["data"] as? String).flatMap({ Data(base64Encoded: $0) }) else { return nil }
             let name = URL(fileURLWithPath: request["name"] as? String ?? "image.jpg").lastPathComponent
@@ -519,53 +343,50 @@ private final class Bridge {
             let file = folder.appendingPathComponent(UUID().uuidString.prefix(8) + "-" + name)
             try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             guard (try? data.write(to: file)) != nil else { return nil }
-            result = file.path
+            return file.path
         case "uploadPart", "uploadDone":
             // A video in parts (ZerodLink.Upload): kept where zerod reads it, as an image is.
-            guard let answer = ZerodLink.Upload.answer(request, in: Paths.dir.appendingPathComponent("uploads")) else { return nil }
-            result = answer
+            return ZerodLink.Upload.answer(request, in: Paths.dir.appendingPathComponent("uploads"))
         case "downloadPart":
             // A message's video, in parts, for the phone to play (ZerodLink.Download): videos only, under readableRoots.
-            guard let answer = ZerodLink.Download.answer(request, under: Self.readableRoots()) else { return nil }
-            result = answer
+            return ZerodLink.Download.answer(request, under: readableRoots())
         case "name":
             // The Mac's own name (System Settings › General › Sharing), for the phone to say which it's paired with.
-            result = Host.current().localizedName ?? "your Mac"
+            return Host.current().localizedName ?? "your Mac"
         case "projects":
-            result = Projects.folders
+            return Projects.folders
         case "home":
             // Where this Mac keeps what Zero makes: a joined Mac tells its tasks' own folders (in ~/Zero) by it.
-            result = Joined.Home(home: NSHomeDirectory(), zero: Paths.dir.path).answer
+            return Joined.Home(home: NSHomeDirectory(), zero: Paths.dir.path).answer
         case "image":
             // An image in a message (an upload, a screenshot), or a video's first frame (one the phone sent with no
             // stills): a JPEG of it no bigger than asked, for the phone to show. Only images and videos are read.
-            guard let path = request["path"] as? String, ZerodLink.Download.readable(path, under: Self.readableRoots()) else { return nil }
+            guard let path = request["path"] as? String, ZerodLink.Download.readable(path, under: readableRoots()) else { return nil }
             let side = min(request["side"] as? Int ?? 600, 2400)
-            guard let image = Self.videoFrame(path, side: side) ?? Self.picture(path, side: side),
+            guard let image = videoFrame(path, side: side) ?? picture(path, side: side),
                 let jpeg = NSBitmapImageRep(cgImage: image).representation(using: .jpeg, properties: [.compressionFactor: 0.8])
             else { return nil }
-            result = jpeg.base64EncodedString()
+            return jpeg.base64EncodedString()
         case "looked":
             // A task opened on the phone: its notification goes from the Mac (and the other phones) too.
             guard let session = request["session"] as? String else { return nil }
             UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [session])
-            wire.event("clear", ["ids": [session]])
-            DispatchQueue.main.async { MainActor.assumeIsolated { Phones.shared.unpush([session]) } }
-            result = NSNull()
+            DispatchQueue.main.async { MainActor.assumeIsolated { Phones.shared.clear([session]) } }
+            return NSNull()
         case "sidebar":
             // How the Mac's sidebar orders tasks, for the phone to order them the same way. Which workspace each shows
             // is its own: one task watched on the phone, another worked on at the Mac.
             let defaults = UserDefaults.standard
-            result = [
+            return [
                 "sort": defaults.string(forKey: "taskSort") ?? BoardRow.Sort.state.rawValue,
                 "order": defaults.string(forKey: "taskOrder") ?? "",
             ]
         case "models":
             // A provider's models as the Mac's selector offers them, from its CLI's own cache.
             guard let provider = (request["provider"] as? String).flatMap(Provider.init(rawValue:)) else { return nil }
-            // The selector's lists are the main thread's; waited for here, so the answer keeps its place in line.
+            // The selector's lists are the main thread's; waited for here.
             let catalogue = DispatchQueue.main.sync { MainActor.assumeIsolated { ComposerRows.catalogue(provider) } }
-            result = catalogue.map { model in
+            return catalogue.map { model in
                 [
                     "id": model.id, "name": model.name, "defaultLevel": model.defaultLevel ?? "",
                     "detail": model.detail ?? "", "context": model.context ?? "", "provider": model.provider ?? "",
@@ -576,12 +397,11 @@ private final class Bridge {
         default:
             return nil
         }
-        return try? JSONSerialization.data(withJSONObject: ["id": request["id"] ?? NSNull(), "ok": true, "result": result])
     }
 
     /// What a phone may read files under, whatever its level: Zero's own folder (uploads, runs' output) and the folder of
     /// each task zerod has. Asked of the main thread's copy, as `models` is.
-    private static func readableRoots() -> [String] {
+    static func readableRoots() -> [String] {
         let tasks = DispatchQueue.main.sync {
             MainActor.assumeIsolated { (NSApp.delegate as? AppDelegate)?.workspace?.conversations.map(\.cwd) ?? [] }
         }
@@ -616,82 +436,6 @@ private final class Bridge {
         _ = done.wait(timeout: .now() + 5)
         return frame
     }
-
-    /// The phone's requests answered once the Mac has looked: the MCP servers (zerod's own list has their values).
-    private func answerLater(_ request: [String: Any]) {
-        let id = request["id"] ?? NSNull()
-        Task { @MainActor [weak self, wire] in
-            let servers = await Phones.shared.mcpServers?() ?? []
-            if let reply = try? JSONSerialization.data(withJSONObject: ["id": id, "ok": true, "result": servers]) {
-                wire.queue.async { self?.toPhone(reply) }
-            }
-        }
-    }
-
-    func receive(_ frame: Data) {
-        do {
-            switch try link.receive(frame) {
-            case .send(let reply): send(reply)
-            case .ready(let device):
-                Log.write("phone: \(device.name) connected")
-                // Paired just now: zerod keeps it with the level picked, or it isn't paired at all.
-                if let level = link.paired, !wire.save(device, kind: link.kind, level: level) {
-                    Log.write("phone: zerod didn't keep \(device.name), so it isn't paired")
-                    wire.host.remove(device.id)
-                    close()
-                    return
-                }
-                open(device)
-            case .refused(let why):
-                Log.write("phone: refused, \(why)")
-                close()
-            case .lines(let lines):
-                PhoneUse.touched()
-                for line in lines {
-                    if handled(line) { continue }
-                    let (pass, reply) = Tunnel.screen(line)
-                    if let reply { toPhone(reply) }
-                    if let pass, let text = String(data: pass, encoding: .utf8) { try? zerod?.write(line: text) }
-                }
-            }
-        } catch {
-            Log.write("phone: dropped, \(error)")
-            close()
-        }
-    }
-
-    private func open(_ device: Tunnel.Device) {
-        guard let socket = try? UnixSocket.connect(path: ZerodLink.socket) else { close(); return }
-        // Bound to the device first, so zerod answers it only what its level allows; its answer is the app's, not the
-        // phone's. zerod refusing (it doesn't know the device), the phone goes.
-        let bind = try? JSONSerialization.data(withJSONObject: ["id": "asDevice", "op": "asDevice", "key": device.keyText])
-        guard let bind, (try? socket.write(line: String(decoding: bind, as: UTF8.self))) != nil, Wire.ok(socket.readLine()) else {
-            Log.write("phone: zerod refused \(device.name)'s connection")
-            socket.close()
-            close()
-            return
-        }
-        zerod = socket
-        // zerod's lines, read on a thread of their own, sealed and sent on the wire's queue.
-        Thread.detachNewThread { [weak self, wire] in
-            while let line = socket.readLine() {
-                wire.queue.async { self?.toPhone(Data(line.utf8)) }
-            }
-            wire.queue.async { self?.close() }
-        }
-    }
-
-    /// Something changed that isn't zerod's to say (the Mac's workspace): told as its event.
-    func event(_ name: String, _ fields: [String: Any] = [:]) {
-        if let line = try? JSONSerialization.data(withJSONObject: fields.merging(["event": name]) { a, _ in a }) { toPhone(line) }
-    }
-
-    private func toPhone(_ line: Data) {
-        guard let frames = try? link.send(line) else { return }
-        frames.forEach(send)
-    }
-
-    func end() { zerod?.shutdown(); zerod = nil }
 }
 
 /// Settings › Devices: the relay, the devices paired and what each can do, and Add a device's code.
@@ -734,20 +478,17 @@ struct DevicesPage: View {
                         .disabled(phones.relay.isEmpty).tip(phones.relay.isEmpty ? "Set a relay first" : ""))
             ) {
                 Rows {
-                    ForEach(phones.devices) { device in
-                        let paired = phones.known[device.keyText]
+                    ForEach(phones.devices, id: \.key) { device in
+                        let added = phones.added[device.key] ?? .now
                         SettingRow(
-                            picture: Nucleo.image(paired?.kind == .mac ? "monitor" : "mobile", size: 18).map(Image.init(nsImage:)),
-                            title: device.name, detail: "Paired \(device.added.formatted(date: .abbreviated, time: .omitted))"
+                            picture: Nucleo.image(device.kind == .mac ? "monitor" : "mobile", size: 18).map(Image.init(nsImage:)),
+                            title: device.name, detail: "Paired \(added.formatted(date: .abbreviated, time: .omitted))"
                         ) {
                             HStack(spacing: 6) {
-                                // Its level is zerod's: until zerod has said, there's none to change.
                                 LevelChoice(
-                                    id: "device.level.\(device.id)",
-                                    level: Binding(get: { paired?.level ?? .work }, set: { phones.setLevel($0, of: device) })
+                                    id: "device.level.\(device.key)",
+                                    level: Binding(get: { device.level }, set: { phones.setLevel($0, of: device) })
                                 )
-                                .disabled(paired == nil).opacity(paired == nil ? 0.4 : 1)
-                                .tip(paired == nil ? "Zero hasn't reached zerod yet" : "")
                                 RowButton(title: "Remove") { phones.remove(device) }
                             }
                         }
@@ -764,13 +505,13 @@ struct DevicesPage: View {
         }
         .zeroDialog(isPresented: $editing) { RelaySheet(address: phones.relay == Phones.hosted ? "" : phones.relay) { phones.relay = $0 } }
         .zeroDialog(isPresented: $pairing) { PairDevice() }
-        .zeroDialog(isPresented: $joining) { JoinMac { joined = Joined.macs } }
+        .zeroDialog(isPresented: $joining) { JoinMac() }
     }
 
     /// Other Macs this one joined, to show and steer their tasks; whose agents the app uses.
     private var otherMacs: some View {
         SettingsSection(
-            title: "Other Macs", accessory: AnyView(GhostButton(title: "Join a Mac", icon: "plus", open: joining) { joining = true })
+            title: "Other Macs", accessory: AnyView(GhostButton(title: "Enter a code", icon: "plus", open: joining) { joining = true })
         ) {
             Rows {
                 SettingRow(title: "Agents", detail: "Whose tasks this window shows, and where new ones run.") {
@@ -816,7 +557,7 @@ struct DevicesPage: View {
         switch phones.status {
         case .off: phones.relay.isEmpty ? "Off: no relay set" : "Off"
         case .connecting: "Connecting…"
-        case .connected: "Connected: your phones can reach this Mac"
+        case .connected: "Connected: your devices can reach this Mac, with Zero open or not"
         case .failed(let why): "Can't reach it: \(why)"
         case .closed(let message): "It has closed: " + message
         case .limited(let why): why
@@ -871,9 +612,6 @@ enum QRCode {
 /// Keychain beside the tunnel's: token auth, a JWT signed with it, good for up to an hour, so made again after fifty
 /// minutes.
 enum APNs {
-    /// The relay's /push for this Mac, and the Mac's token for it.
-    struct Via: Sendable { let url: URL; let token: String }
-
     /// Where pushes are signed and sent with the Mac's own key, one at a time: off the main thread (the key's first
     /// read, the Keychain's `security`, cost 100 ms there, as a question's card slid in), and `made` and `sandboxed`
     /// only ever touched here.
@@ -902,30 +640,10 @@ enum APNs {
         return jwt
     }
 
-    static func send(_ payload: [String: Any], to token: String, collapse: String?, quiet: Bool = false, via relay: Via?) {
+    /// With the Mac's own key: what zerod's relay couldn't send (it has no push key, or there's no relay).
+    static func send(_ payload: [String: Any], to token: String, collapse: String?, quiet: Bool) {
         guard let body = try? JSONSerialization.data(withJSONObject: payload) else { return }
-        guard let relay,
-            let ask = try? JSONSerialization.data(withJSONObject: [
-                "token": token, "payload": payload, "collapse": collapse ?? NSNull(), "quiet": quiet,
-            ])
-        else {
-            queue.async { post(body, to: token, collapse: collapse, quiet: quiet) }
-            return
-        }
-        var request = URLRequest(url: relay.url)
-        request.httpMethod = "POST"
-        request.httpBody = ask
-        request.setValue("Bearer " + relay.token, forHTTPHeaderField: "Authorization")
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        URLSession.shared.dataTask(with: request) { data, response, error in
-            switch (response as? HTTPURLResponse)?.statusCode ?? 0 {
-            case 200: break
-            // A relay that doesn't send pushes (501), or from before it could (404): the Mac's own key, if it has one.
-            case 404, 501: queue.async { post(body, to: token, collapse: collapse, quiet: quiet) }
-            case let status:
-                Log.write("push: the relay said \(status) \(error.map { "\($0)" } ?? String(decoding: data ?? Data(), as: UTF8.self))")
-            }
-        }.resume()
+        queue.async { post(body, to: token, collapse: collapse, quiet: quiet) }
     }
 
     private static func post(_ body: Data, to token: String, collapse: String?, quiet: Bool, again: Bool = false) {
@@ -955,11 +673,12 @@ enum APNs {
     }
 }
 
-/// When a phone last asked something of the Mac (its app open and in use: it asks nothing in the background).
+/// When a phone last asked something of the Mac (its app open and in use: it asks nothing in the background), as
+/// zerod's tunnel heard it.
 enum PhoneUse {
     private static let lock = NSLock()
     nonisolated(unsafe) private static var at = Date.distantPast
-    static func touched() { lock.lock(); at = Date(); lock.unlock() }
+    static func heard(_ when: Date) { lock.lock(); at = max(at, when); lock.unlock() }
     static var last: Date { lock.lock(); defer { lock.unlock() }; return at }
 }
 
@@ -996,51 +715,84 @@ private struct RelaySheet: View {
     }
 }
 
-/// Joining another Mac: its pair link pasted (Settings › Devices › Add device there, then Copy), and this Mac paired
-/// with it as a Mac. Its agents are then a choice under Agents.
+/// Pairing with another Mac from this side: its pair link pasted (Settings › Devices › Add device there, then Copy),
+/// the check code both Macs show, then Pair on both. Neither keeps the other until both have said Pair.
 private struct JoinMac: View {
-    let joined: () -> Void
     @Environment(\.closeDialog) private var dismiss
     @State private var link = ""
-    @State private var joining = false
+    /// What the other Mac can do on this one.
+    @State private var level = DeviceLevel.owner
+    @State private var pairing: (id: String, check: String, name: String)?
+    @State private var busy = false
     @State private var problem: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            DialogTitle(
-                text: "Join another Mac",
-                detail: "On the other Mac, open Settings › Devices, choose Add device, then Copy its link and paste it here."
-            )
-            TextField("", text: $link, prompt: Text("zero://pair?relay=…")).textFieldStyle(.dialog).onSubmit(join).firstField()
+            if let pairing {
+                DialogTitle(
+                    text: "Pair with \(pairing.name)",
+                    detail: "Check that \(pairing.name) shows the same code, then choose Pair on both Macs."
+                )
+                Text(Self.spaced(pairing.check)).font(.system(size: 28, weight: .medium, design: .monospaced)).frame(height: 40)
+            } else {
+                DialogTitle(
+                    text: "Enter another Mac's code",
+                    detail: "On the other Mac, open Settings › Devices, choose Add device, then Copy its link and paste it here."
+                )
+                TextField("", text: $link, prompt: Text("zero://pair?relay=…")).textFieldStyle(.dialog).onSubmit(start).firstField()
+                DialogPart(title: "What it can do on this Mac") { LevelChoice(id: "join.level", level: $level) }
+            }
             // Its line kept, so nothing moves when it says what went wrong.
             Text(problem ?? " ").font(.system(size: 12)).foregroundStyle(.red).lineLimit(2).frame(height: 32, alignment: .top)
             HStack {
                 Spacer()
-                DialogButton(title: "Cancel") { dismiss() }
-                DialogButton(
-                    title: joining ? "Joining…" : "Join", kind: .primary, enabled: !joining && Tunnel.Invite(link: trimmed) != nil,
-                    action: join)
+                DialogButton(title: "Cancel") { cancel() }
+                if pairing != nil {
+                    DialogButton(title: busy ? "Waiting for the other Mac…" : "Pair", kind: .primary, enabled: !busy, action: confirm)
+                } else {
+                    DialogButton(
+                        title: busy ? "Connecting…" : "Next", kind: .primary, enabled: !busy && Tunnel.Invite(link: trimmed) != nil,
+                        action: start)
+                }
             }
         }
         .frame(width: 420)
     }
 
+    /// 482913 as 482 913, as both Macs show it.
+    static func spaced(_ check: String) -> String { String(check.prefix(3)) + " " + String(check.dropFirst(3)) }
+
     private var trimmed: String { link.trimmingCharacters(in: .whitespacesAndNewlines) }
 
-    private func join() {
-        guard !joining, Tunnel.Invite(link: trimmed) != nil else { return }
-        joining = true
+    private func start() {
+        guard !busy, Tunnel.Invite(link: trimmed) != nil else { return }
+        busy = true
         problem = nil
         Task {
-            do {
-                _ = try await Joined.join(trimmed)
-                joined()
-                dismiss()
-            } catch {
+            do { pairing = try await Phones.shared.pair(with: trimmed, level: level) } catch {
                 problem = (error as? ZerodError)?.message ?? error.localizedDescription
             }
-            joining = false
+            busy = false
         }
+    }
+
+    private func confirm() {
+        guard let pairing, !busy else { return }
+        busy = true
+        Task {
+            if let why = await Phones.shared.confirm(pairing.id, true) {
+                problem = why
+                self.pairing = nil
+            } else {
+                dismiss()
+            }
+            busy = false
+        }
+    }
+
+    private func cancel() {
+        if let pairing { Task { _ = await Phones.shared.confirm(pairing.id, false) } }
+        dismiss()
     }
 }
 
@@ -1053,8 +805,11 @@ private struct PairDevice: View {
     /// The level the code gives the device pairing with it: Next makes a new code with it.
     @State private var level = DeviceLevel.work
     @State private var codeAt = Date.now
-    /// The phones paired when the code was made: one more is the one that just paired.
+    /// The devices paired when the code was made: one more is the one that just paired.
     @State private var before: Set<String> = []
+    /// Pair said for a Mac pairing with the code, waiting for it to say Pair too; and why it didn't pair.
+    @State private var confirming = false
+    @State private var problem: String?
 
     private static let steps = ["Get Zero", "Scan the code", "Paired"]
 
@@ -1092,7 +847,7 @@ private struct PairDevice: View {
         }
         .frame(width: 440)
         // The phone paired: on to the last step.
-        .onChange(of: phones.devices.map(\.id)) { _, ids in if step == 1, !Set(ids).subtracting(before).isEmpty { step = 2 } }
+        .onChange(of: phones.devices.map(\.key)) { _, keys in if step == 1, !Set(keys).subtracting(before).isEmpty { step = 2 } }
     }
 
     private var getZero: some View {
@@ -1110,7 +865,9 @@ private struct PairDevice: View {
 
     private var scan: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .top, spacing: 18) { scanCode }
+            HStack(alignment: .top, spacing: 18) {
+                if let mac = phones.pairings.first { macPairing(mac) } else { scanCode }
+            }
             // The same code as a link, for a device that pastes it rather than scanning (a Mac, a simulator).
             HStack(spacing: 6) {
                 Text(phones.invite?.link ?? " ").font(.system(size: 11.5, design: .monospaced)).foregroundStyle(.secondary)
@@ -1151,16 +908,42 @@ private struct PairDevice: View {
         .frame(height: 188, alignment: .top)
     }
 
+    /// A Mac entered this code: its check code, and Pair or Cancel here (it says Pair there too).
+    private func macPairing(_ mac: Phones.Pairing) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            DialogTitle(text: "Pair with \(mac.name)", detail: "Check that \(mac.name) shows the same code, then choose Pair on both Macs.")
+            Text(JoinMac.spaced(mac.check)).font(.system(size: 28, weight: .medium, design: .monospaced)).frame(height: 40)
+            Text(problem ?? " ").font(.system(size: 12)).foregroundStyle(.red).lineLimit(2).frame(height: 32, alignment: .top)
+            HStack {
+                DialogButton(title: "Cancel") { decide(mac, false) }
+                DialogButton(title: confirming ? "Waiting for \(mac.name)…" : "Pair", kind: .primary, enabled: !confirming) {
+                    decide(mac, true)
+                }
+            }
+        }
+        .frame(height: 188, alignment: .top)
+    }
+
+    private func decide(_ mac: Phones.Pairing, _ ok: Bool) {
+        confirming = ok
+        problem = nil
+        Task {
+            let why = await phones.confirm(mac.id, ok)
+            if ok { problem = why }
+            confirming = false
+        }
+    }
+
     private var paired: some View {
-        let phone = phones.devices.first { !before.contains($0.id) }
+        let phone = phones.devices.first { !before.contains($0.key) }
         return DialogTitle(
             text: "\(phone?.name ?? "Your device") is paired",
             detail:
-                "It reaches this Mac through the relay whenever Zero is open here, at \(level.title). Change its level or remove it on this page any time."
+                "It reaches this Mac through the relay, or straight on the same network, at \(level.title). Change its level or remove it on this page any time."
         )
     }
 
-    private func newCode() { before = Set(phones.devices.map(\.id)); phones.addDevice(level: level); codeAt = .now }
+    private func newCode() { before = Set(phones.devices.map(\.key)); phones.addDevice(level: level); codeAt = .now }
 
     private func close() { phones.invite = nil; dismiss() }
 }

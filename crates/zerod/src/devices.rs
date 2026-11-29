@@ -1,6 +1,6 @@
 //! Devices: other Zero installs (a Mac, an iPhone) the user paired with this one, each known by its public key and
-//! given a level here. Zero.app opens a connection to zerod for each and says which device it's for (`asDevice`);
-//! from then on every op on it is checked against LEVELS. Agents' own connections are never bound, so this leaves
+//! given a level here. A device's link through the tunnel (tunnel.rs) is a connection bound to it by the key its
+//! handshake proved (an older app binds one with `asDevice`); from then on every op on it is checked against LEVELS. Agents' own connections are never bound, so this leaves
 //! them as they were. Kept in zerod's vault (vault.rs) with the integrations' tokens, never in a file any of the
 //! user's processes can edit: an agent can't give a device of its own a level.
 
@@ -40,6 +40,17 @@ pub struct Device {
     /// When it was added, in seconds since 1970.
     #[serde(default)]
     pub added_at: i64,
+    /// A Mac's zerod: where it's reached, its relay and its id there (tunnel.rs), from its hello when it paired.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub relay: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mac: Option<String>,
+    /// A phone: where Apple's push reaches it, once it has said.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub push: Option<String>,
+    /// A Mac: its addresses on the user's own networks, for the direct path.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub addresses: Vec<String>,
 }
 
 /// The devices, as the vault holds them; changed only once the vault has kept the change (Integrations).
@@ -85,7 +96,14 @@ impl Devices {
             }
             match changed.iter_mut().find(|d| d.key == device.key) {
                 Some(kept) => {
+                    // The app sets a name and a level: where the device is reached stays as the tunnel learnt it.
                     device.added_at = kept.added_at;
+                    device.relay = device.relay.or(kept.relay.take());
+                    device.mac = device.mac.or(kept.mac.take());
+                    device.push = device.push.or(kept.push.take());
+                    if device.addresses.is_empty() {
+                        device.addresses = std::mem::take(&mut kept.addresses)
+                    }
                     *kept = device.clone()
                 }
                 None => {
@@ -336,6 +354,16 @@ pub const LEVELS: &[(&str, Level)] = &[
     ("saveDevice", Never),
     ("removeDevice", Never),
     ("adoptDevices", Never),
+    ("adoptTunnel", Never),
+    ("tunnel", Never),
+    ("setRelay", Never),
+    ("pairCode", Never),
+    ("pairWith", Never),
+    ("pairConfirm", Never),
+    ("push", Never),
+    ("tellDevices", Never),
+    ("serveDevices", Never),
+    ("deviceAnswer", Never),
     ("agentAsk", Never),
     ("create", Never),
     ("slack", Never),
