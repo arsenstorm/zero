@@ -1043,10 +1043,12 @@
                 ) {
                     navigation.place = .task(deploy)
                     await pause(0.8)
-                    // The `ls` row itself: " ran" without "Asked" (round 21: it took the "Asked to run … ran" step) or
-                    // "exited" (the failed run's row, nothing to open); "ran" alone matched "appearance" (round 20).
+                    // The `ls` row itself: "ls", then "ran" with only marks between (read "ls · ran", "Is ran", "1s•ran":
+                    // round 22 missed it on " ran"), without "Asked" (the turn's "Asked to run ls · ran" step) or "exited"
+                    // (the failed run's row, nothing to open). "ran" alone matched "appearance" (round 20).
                     await unfold("Gallery: the ls run's fold opened") { line in
-                        line.contains(" ran") && !line.contains("Asked") && !line.contains("exited")
+                        line.range(of: #"(^|[^A-Za-z])[lI1|]s[^A-Za-z]*ran([^A-Za-z]|$)"#, options: .regularExpression) != nil
+                            && !line.contains("Asked") && !line.contains("exited")
                     }
                 }
             }
@@ -1071,9 +1073,10 @@
                     await unfold("Gallery: the turn with a failed command opened", titles: ["Worked for"])
                 }
             }
-            // The Reply chip on the conversation's page (round 20, RichText's ReplyChipHost). A line selected as the hand
-            // selects it (a click in the words, then the drag's end), in two places: an answer under its turn's fold row
-            // (no room above it: the chip goes beside or under it, near the time), and a paragraph mid-answer (room above).
+            // The Reply chip, a view in its message's text (6cc42871: on SwiftUI's page it took no click). A line selected
+            // as the hand selects it (a click in the words, then the drag's end), in two places: an answer under its turn's
+            // fold row (no room above it: the chip goes beside the line's end, or over its right end), and a paragraph
+            // mid-answer (room above).
             if let notes = await adoptFixture(
                 label: "Draft the 4.2 release notes", ticket: "ACME-190", project: "acme-web",
                 [
@@ -1114,7 +1117,7 @@
                     await pause(0.3)
                     let words = (text.string as NSString).substring(with: range).trimmingCharacters(in: .whitespacesAndNewlines)
                     guard
-                        let chip = text.enclosingScrollView?.documentView?.subviews.last(where: {
+                        let chip = text.subviews.last(where: {
                             "\(type(of: $0))".contains("ReplyChip")
                         })
                     else { return nil }
