@@ -324,10 +324,12 @@ private struct MoveDialog: View {
     var body: some View {
         let name = Projects.name(of: moving.folder)
         VStack(alignment: .leading, spacing: 14) {
+            // The folder named once, in the title, cut at 2 lines (round 18's rule): never a dialog grown by a long name.
             DialogTitle(
                 text: "Move to \(name)?",
                 detail:
-                    "Its \(moving.files == 1 ? "file goes" : moving.files == 0 ? "files go" : "\(moving.files) files go") into \(name) with it. If \(name) has a file with the same name, nothing moves."
+                    "Its \(moving.files == 1 ? "file goes" : moving.files == 0 ? "files go" : "\(moving.files) files go") with it. If a file there has the same name, nothing moves.",
+                lines: 2
             )
             HStack(spacing: 8) {
                 Spacer()
@@ -355,9 +357,13 @@ private struct ArchiveDialog: View {
         let left = ([id] + workspace.team(of: id).map(\.id)).compactMap { session in workspace.left[session].map { (session, $0) } }
         let name = workspace.conversation(id).map { "\u{201C}\(Workspace.label(of: $0))\u{201D}" } ?? "this task"
         VStack(alignment: .leading, spacing: 14) {
+            // The name cut at 2 lines (round 18's rule); what goes with it in the detail, so the cut never takes it.
             DialogTitle(
-                text: workers == 0 ? "Archive \(name)?" : "Archive \(name) and its \(workers == 1 ? "worker" : "\(workers) workers")?",
-                detail: "Bring \(workers == 0 ? "it" : "them") back from Archived tasks."
+                text: "Archive \(name)?",
+                detail: workers == 0
+                    ? "Bring it back from Archived tasks."
+                    : "\(workers == 1 ? "Its worker goes" : "Its \(workers) workers go") with it. Bring them back from Archived tasks.",
+                lines: 2
             )
             if !left.isEmpty {
                 leftRunning(left)

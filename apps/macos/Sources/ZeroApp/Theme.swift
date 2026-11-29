@@ -103,8 +103,11 @@ enum Theme {
     /// 0.54 on 0.94 in light). The field's fill alone is the tray's in dark.
     static let checkEdge = dynamic(dark: NSColor(white: 0.46, alpha: 1), light: NSColor(white: 0.54, alpha: 1))
     /// Code on a card, in a command's box or an answer's block alike: a step darker than the card in both appearances.
-    static let codeColor = dynamicColor(dark: NSColor(white: 0, alpha: 0.35), light: NSColor(white: 0, alpha: 0.05))
+    /// In light 3%, under an answer's 5% row, so a box never reads as one.
+    static let codeColor = dynamicColor(dark: NSColor(white: 0, alpha: 0.35), light: NSColor(white: 0, alpha: 0.03))
     static let code = Color(nsColor: codeColor)
+    /// A card's box's edge (`cardWell`): `fieldEdge` in light; none in dark, where the well is dark enough.
+    static let codeEdge = dynamic(dark: .clear, light: NSColor(white: 0, alpha: 0.07))
     /// Inline code's chip and a quote's bar, inside an answer's prose.
     static let inlineCode = dynamicColor(dark: NSColor(white: 1, alpha: 0.09), light: NSColor(white: 0, alpha: 0.055))
     static let quoteBar = dynamicColor(dark: NSColor(white: 1, alpha: 0.2), light: NSColor(white: 0, alpha: 0.15))

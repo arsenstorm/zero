@@ -731,7 +731,7 @@ private struct RelaySheet: View {
                 )
             }
         }
-        .frame(width: 400)
+        .frame(width: FormDialog.width)
     }
 
     private func save() {
@@ -783,7 +783,7 @@ private struct JoinMac: View {
                 }
             }
         }
-        .frame(width: 420)
+        .frame(width: FormDialog.width)
     }
 
     /// 482913 as 482 913, as both Macs show it.
@@ -872,7 +872,7 @@ private struct PairDevice: View {
                 }
             }
         }
-        .frame(width: 440)
+        .frame(width: FormDialog.width)
         // The phone paired: on to the last step.
         .onChange(of: phones.devices.map(\.key)) { _, keys in if step == 1, !Set(keys).subtracting(before).isEmpty { step = 2 } }
     }

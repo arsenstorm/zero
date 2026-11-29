@@ -368,7 +368,7 @@ private struct CommandCard: View {
                     }
                 }
             } trailing: {
-                if let exitCode, exitCode != 0 { Text("exit \(exitCode)").font(.system(size: 11)).foregroundStyle(Theme.errorText) }
+                if let exitCode, exitCode != 0 { Text("ran, exited \(exitCode)").font(.system(size: 11)).foregroundStyle(Theme.errorText) }
                 if status == .running, let started {
                     TimelineView(.periodic(from: .zeroBeat, by: 1)) { context in
                         Text(Took.length(context.date.timeIntervalSince(started))).font(.system(size: 11).monospacedDigit())

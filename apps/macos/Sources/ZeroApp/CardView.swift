@@ -156,8 +156,8 @@ struct CardView: View {
                 if contextShown {
                     // Headings at the text's size: an agent's # never outranks the question it supports.
                     MarkdownText(more, cwd: ask.agent.cwd ?? ask.cwd, size: 13, compact: true).environment(\.linkTask, task)
-                        .padding(12).frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Theme.code, in: RoundedRectangle(cornerRadius: 10))
+                        .padding(.horizontal, 10).padding(.vertical, 12).frame(maxWidth: .infinity, alignment: .leading)
+                        .cardWell()
                 }
             }
             discussion
@@ -168,8 +168,8 @@ struct CardView: View {
                 // What it writes, as it will read there.
                 if let preview = ask.preview, !preview.isEmpty {
                     MarkdownText(preview, cwd: ask.agent.cwd ?? ask.cwd, size: 13).environment(\.linkTask, task)
-                        .padding(12).frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Theme.code, in: RoundedRectangle(cornerRadius: 10))
+                        .padding(.horizontal, 10).padding(.vertical, 12).frame(maxWidth: .infinity, alignment: .leading)
+                        .cardWell()
                 }
                 foldButton(callShown ? "Hide the call" : "Show the call", $callShown)
                 if callShown { commandBox(command) }
@@ -360,8 +360,8 @@ struct CardView: View {
                     .buttonStyle(.plain).pointerStyle(.link)
                 }
             }
-            .padding(12).frame(maxWidth: .infinity, alignment: .leading)
-            .background(Theme.code, in: RoundedRectangle(cornerRadius: 10))
+            .padding(.horizontal, 10).padding(.vertical, 12).frame(maxWidth: .infinity, alignment: .leading)
+            .cardWell()
         }
     }
 
@@ -383,7 +383,7 @@ struct CardView: View {
             if folder != nil || (commandIsLong && !flat) || scriptIsLong { commandFooter }
         }
         .padding(10).frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.code).clipShape(RoundedRectangle(cornerRadius: 10))
+        .cardWell()
         // Copied in one click, the script with it: what you run is what you read.
         .overlay(alignment: .topTrailing) { CopyButton(text: [command, ask.script].compactMap { $0 }.joined(separator: "\n")).padding(6) }
         .onGeometryChange(for: CGFloat.self) {
@@ -559,7 +559,7 @@ struct CardView: View {
             .padding(10)
             .frame(maxWidth: .infinity, alignment: .topLeading)
             .frame(height: max(160, commandHeight) - exited)
-            .background(Theme.code).clipShape(RoundedRectangle(cornerRadius: 10))
+            .cardWell()
     }
 
     /// Whether the task is done: its rows, key caps and box in the done question's shades, not the grey a question's
@@ -743,5 +743,14 @@ private struct CommandText: NSViewRepresentable {
             styled.append(NSAttributedString(string: said, attributes: attributes))
         }
         return styled
+    }
+}
+
+extension View {
+    /// A card's read-only box (details, a preview, a reply, a command, a run's output): a well under the card, its
+    /// hairline edge in light so it never reads as an answer's row, whose fill is a step darker.
+    func cardWell() -> some View {
+        background(Theme.code, in: RoundedRectangle(cornerRadius: 10)).clipShape(RoundedRectangle(cornerRadius: 10))
+            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.codeEdge))
     }
 }

@@ -205,7 +205,7 @@ private struct McpServerForm: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            DialogTitle(text: server.id.isEmpty ? "Add an MCP server" : "Edit \(server.name)")
+            DialogTitle(text: server.id.isEmpty ? "Add an MCP server" : "Edit \(server.name.replacing("\n", with: " "))", lines: 2)
             DialogPart(title: "Name") { PromptField(prompt: "CVE lookup", text: $server.name, label: "Name", dialog: true).firstField() }
             DialogChoice(options: [("Runs a command", false), ("At a URL", true)], selection: $remote)
             if remote {
@@ -215,7 +215,7 @@ private struct McpServerForm: View {
                         dialog: true)
                 }
                 Text("One that signs in with OAuth needs no headers: Zero asks you to sign in when a task first needs it.")
-                    .font(.system(size: 11.5)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    .font(.system(size: 12.5)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             } else {
                 DialogPart(title: "Command") {
                     PromptField(
@@ -231,22 +231,22 @@ private struct McpServerForm: View {
             }
             values(remote ? "Headers" : "Environment", list: remote ? $server.headers : $server.env)
             DialogPart(title: "Workspaces") {
-                Toggle("Every workspace", isOn: $everywhere).toggleStyle(.dialogCheckbox)
-                if !everywhere {
-                    ForEach(workspace.workspaces) { w in
-                        Toggle(
-                            w.name,
-                            isOn: Binding(
+                // As a workspace picks its servers: rows in a tray, each box at its row's end.
+                let shown = everywhere ? [] : workspace.workspaces
+                VStack(spacing: 0) {
+                    CheckRow(name: "Every workspace", first: true, last: shown.isEmpty, on: $everywhere)
+                    ForEach(Array(shown.enumerated()), id: \.element.id) { index, w in
+                        CheckRow(
+                            name: w.name, first: false, last: index == shown.count - 1,
+                            on: Binding(
                                 get: { server.workspaces.contains(w.id) },
                                 set: { on in
                                     server.workspaces.removeAll { $0 == w.id }
                                     if on { server.workspaces.append(w.id) }
-                                })
-                        )
-                        .toggleStyle(.dialogCheckbox)
-                        .padding(.leading, 24)
+                                }))
                     }
                 }
+                .padding(4).background(Theme.row, in: RoundedRectangle(cornerRadius: 10))
             }
             // Delete asks first, in the buttons' own row: the same height, so nothing moves. A refused save says why at the
             // row's left end (FormError), after Delete….

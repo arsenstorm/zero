@@ -162,7 +162,7 @@ struct WorkspaceForm: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            DialogTitle(text: "Edit \(workspace.name)")
+            DialogTitle(text: "Edit \(workspace.name.replacing("\n", with: " "))", lines: 2)
             if workspace.id != "zero" {
                 field("Name") {
                     HStack(spacing: 8) {
@@ -191,7 +191,7 @@ struct WorkspaceForm: View {
                 }
             }
         }
-        .frame(width: 400)
+        .frame(width: FormDialog.width)
         // A new one (or one with Zero's mark, or an icon since taken out) starts on the first of Nucleo's; an emoji stays.
         .onAppear {
             if workspace.id != "zero" && !Self.icons.contains(workspace.glyph) && !WorkspaceGlyph.isEmoji(workspace.glyph) {

@@ -377,7 +377,21 @@
                 UserDefaults.standard.set(kept, forKey: "padsOpen")
             }
             if let pad = seeded.pad {
-                await shoot("pads-open", "A scratchpad open: headings, a checklist, code") { navigation.place = .pad(pad) }
+                await shoot("pads-open", "A scratchpad open: headings, a checklist, code; its row's ⋯ shown, as the open row's is") {
+                    navigation.place = .pad(pad)
+                }
+                // The live row's ⋯ menu (round 19, the loop rows' rule: pad-more-<id>), read by its model.
+                let clicked = await rowMenu(window, "Settings redesign")
+                let rows = menuRows(WorkspaceSelector.shared.devShown)
+                check(
+                    "Gallery: a live pad row's ⋯ menu", !rows.isEmpty,
+                    "\(clicked); \(rows)", how: "event")
+                if let state = WorkspaceSelector.shared.devShown {
+                    shots += await captureView(
+                        SelectorView(state: state).padding(12).background(Theme.card), "pads-row-menu",
+                        "A live pad row's ⋯ menu: \(state.sections.flatMap(\.rows).map(\.title).joined(separator: ", "))")
+                }
+                WorkspaceSelector.shared.devShown = nil
             }
             let padsKept = UserDefaults.standard.string(forKey: "padsOpen")
             await shoot("pads-title-only", "A pad with only its title line, opened by a click on its row: the prompt under its header") {
@@ -458,17 +472,19 @@
             // Every pad of a workspace in the Trash (round 15, pads S2): Acme Web's three, with a long, a right-to-left and a
             // CJK title, its list nothing but the Trash, open. Then Delete forever… picked from the long one's ⋯ menu, by
             // its model: the dialog asking first, drawn in the window.
-            var acmePads: [String] = []
-            if let link = try? ZerodLink() {
-                for title in [
-                    "Notes from the call about moving every invoice to the new ledger before the quarter ends",
-                    "ملاحظات الاجتماع الأسبوعي", "週次ミーティングのメモ",
-                ] {
-                    if let made = try? await link.pad("create", ["title": title, "content": "# \(title)\n"], as: Pad.self) {
-                        acmePads.append(made.id)
-                    }
+            var acmePads: [String] = [], padErrors: [String] = []
+            // Each on a link of its own, its refusal kept (round 19: two of three were made, try? hid why).
+            for title in [
+                "Notes from the call about moving every invoice to the new ledger before the quarter ends",
+                "ملاحظات الاجتماع الأسبوعي", "週次ミーティングのメモ",
+            ] {
+                do {
+                    let link = try ZerodLink()
+                    defer { link.close() }
+                    acmePads.append(try await link.pad("create", ["title": title, "content": "# \(title)\n"], as: Pad.self).id)
+                } catch {
+                    padErrors.append("\(title): \(error)")
                 }
-                link.close()
             }
             for id in acmePads {
                 await workspace.placePad(id, in: "acme-web")
@@ -484,8 +500,9 @@
                 await pause(1)
                 check(
                     "Gallery: every Acme Web pad in the Trash",
-                    workspace.padsHere.isEmpty && workspace.padTrashHere.count == acmePads.count,
-                    "pads \(workspace.padsHere.count), in the Trash \(workspace.padTrashHere.map(\.title))", how: "call")
+                    workspace.padsHere.isEmpty && acmePads.count == 3 && workspace.padTrashHere.count == 3,
+                    "pads \(workspace.padsHere.count), in the Trash \(workspace.padTrashHere.map(\.title)); made \(acmePads.count) of 3"
+                        + (padErrors.isEmpty ? "" : "; refused: \(padErrors)"), how: "call")
             }
             await shoot(
                 "pads-purge-dialog", "Delete forever…'s dialog for a pad with a long title, asking first", stress: "a 90-character title",
@@ -569,6 +586,29 @@
                 check(
                     name, error.map { abs($0.y - at.y) < 8 } == true,
                     "error \(error.map { "at y \(Int($0.y))" } ?? "not drawn"); Save at y \(Int(at.y))", how: "render")
+            }
+            Dialogs.shared.close()
+            // The form's Workspaces tray with Every workspace off: a row per workspace (round 19, settings S1).
+            await shoot(
+                "settings-mcp-form-workspaces", "Settings › MCP servers, Add server's form with Every workspace off: a row per workspace"
+            ) {
+                let name = "Gallery: the MCP form lists the workspaces with Every workspace off"
+                navigation.openSettings(SettingsView.Page.mcp.rawValue)
+                await pause(1)
+                guard let frame = window.contentView?.superview, let add = textAt(frame, "Add server") else {
+                    return check(name, false, "no Add server… drawn", how: "render")
+                }
+                _ = await clickAt(window, add) { Dialogs.shared.content != nil }
+                await pause(0.8)
+                guard Dialogs.shared.content != nil, let every = textAt(frame, "Every workspace") else {
+                    return check(name, false, "no form, or no Every workspace row", how: "render")
+                }
+                let rows = { self.textsAt(frame, "Acme Web").filter { $0.y > every.y }.count }
+                _ = await clickAt(window, every) { rows() > 0 }
+                await pause(0.6)
+                check(
+                    name, rows() > 0, "Every workspace at \(Int(every.x)), \(Int(every.y)); Acme Web rows under it: \(rows())", how: "event"
+                )
             }
             Dialogs.shared.close()
             // Edit workspace and Add model, each field's title above it (round 18, settings M1: shot, not code only).
@@ -734,13 +774,11 @@
                 }
                 UserDefaults.standard.removeObject(forKey: LinksOpenIn.hostsKey)
             }
-            // The daemon's login row as a user's build shows it (Zero Dev has no LaunchAgent: its own row says so).
-            for (state, name) in [(ZerodAgent.State.on, "on"), (.off, "off")] {
-                shots += await captureView(
-                    ZerodAgentRow(state: state).padding(.horizontal, 18).frame(width: 640).background(Theme.card),
-                    "settings-daemon-row-\(name)",
-                    "Settings › General's daemon row, \(name) (drawn on its own)")
-            }
+            // The daemon's login row Off, as a user's build shows it (Zero Dev has no LaunchAgent: its own row says so). On,
+            // the row isn't shown (round 19).
+            shots += await captureView(
+                ZerodAgentRow(state: .off).padding(.horizontal, 18).frame(width: 640).background(Theme.card),
+                "settings-daemon-row-off", "Settings › General's daemon row, off (drawn on its own)")
             await shoot("pads-search", "Scratchpads searched: the pads found") {
                 navigation.place = .pads
                 await pause(0.8)
@@ -1095,6 +1133,28 @@
                 let shown = window.toolbar?.visibleItems?.contains { $0.itemIdentifier.rawValue == "title" } == true
                 let width = item?.view?.frame.width ?? 0
                 return (shown && width > 200, "in the bar: \(shown), width \(Int(width)) pt, window \(Int(window.frame.width)) pt")
+            }
+            // A task's confirms on long names (round 19, tasks M1): Archive… on the 250-character task, Move to project into
+            // the 171-character unbroken folder (the stress task's own, as the fixture made it).
+            if let long = stress.pages.first(where: { $0.1 == "long title" })?.0 {
+                await shoot(
+                    "task-archive-dialog-long", "Archive…'s dialog on the 250-character task: its name cut at two lines",
+                    stress: "a 250-character title", in: stress.space,
+                    before: {
+                        workspace.archiving = long; await self.pause(0.5)
+                    }
+                ) { navigation.place = .task(long) }
+                Dialogs.shared.close()
+                let deep = Paths.dir.appendingPathComponent("gallery/" + Self.unbroken + "_" + String(repeating: "x", count: 40)).path
+                await shoot(
+                    "task-move-dialog-long", "Move to project's dialog into a 171-character unbroken folder, three files going with it",
+                    stress: "a 171-character unbroken folder name", in: stress.space,
+                    before: {
+                        TaskMenu.Asked.shared.moving = TaskMenu.Moving(id: long, folder: deep, files: 3)
+                        await self.pause(0.5)
+                    }
+                ) { navigation.place = .task(long) }
+                Dialogs.shared.close()
             }
             if let long = stress.pages.first(where: { $0.1 == "unbroken title" })?.0 {
                 for (place, what) in [(long, "an unbroken title"), (seeded.rich, "a short title after it")] {

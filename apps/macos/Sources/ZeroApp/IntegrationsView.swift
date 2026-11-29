@@ -471,7 +471,7 @@ struct SlackConnect: View {
                     enabled: !waiting && !token.trimmingCharacters(in: .whitespaces).isEmpty, action: connect)
             }
         }
-        .frame(width: 440)
+        .frame(width: FormDialog.width)
         .task {
             if let settings = try? await link?.call("settings") as? [String: Any] { posts = settings["slackPosts"] as? Bool ?? false }
         }

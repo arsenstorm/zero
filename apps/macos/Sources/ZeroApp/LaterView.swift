@@ -439,7 +439,8 @@ private struct LaterWriter: View {
             // Titled fields with examples for prompts, as every form of two or more fields.
             DialogPart(title: "Note") {
                 PromptField(prompt: "Rework the invoices export", text: $note, label: "Note", dialog: true, axis: .vertical)
-                    .lineLimit(1...3).firstField()
+                    // Two lines held from the start: typing never grows the dialog or moves its buttons.
+                    .lineLimit(2, reservesSpace: true).firstField()
             }
             DialogPart(title: "Details") {
                 // The pads' editor in a box: a fixed height, so the dialog doesn't grow as it's typed in.
@@ -447,14 +448,14 @@ private struct LaterWriter: View {
                     text: $artifact, scrollToLine: .constant(nil), sectionLink: { _ in nil }, padLink: ("", ""), memory: "later.writer",
                     boxed: true, placeholder: "In Markdown (optional)"
                 )
-                .frame(height: 158)
+                // 16 pt less for the Note field's second line, so the dialog keeps its height.
+                .frame(height: 142)
                 .background(Theme.row, in: RoundedRectangle(cornerRadius: 8))
             }
             // Why a save was refused, at the row's left end on the buttons' baseline: it adds no height and moves no
-            // field. The whole save failed, so it stands beside Save.
+            // field. The whole save failed, so it stands beside Create.
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(refused ?? "").lineLimit(1).truncationMode(.tail).cutTip(refused ?? "")
-                    .font(.system(size: 12)).foregroundStyle(Theme.errorText)
+                FormError(text: refused)
                 Spacer(minLength: 12)
                 DialogButton(title: "Cancel") { dismiss() }
                 DialogButton(
@@ -473,7 +474,7 @@ private struct LaterWriter: View {
         // The next edit clears why the last save was refused.
         .onChange(of: note) { refused = nil }
         .onChange(of: artifact) { refused = nil }
-        .frame(width: 480)
+        .frame(width: FormDialog.width)
     }
 }
 

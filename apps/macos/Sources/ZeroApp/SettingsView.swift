@@ -921,7 +921,7 @@ private struct StateSoundsSheet: View {
                 DialogButton(title: "Done", kind: .primary) { dismiss() }
             }
         }
-        .frame(width: 360)
+        .frame(width: FormDialog.width)
     }
 }
 
@@ -1437,7 +1437,7 @@ private struct StuckThresholdsSheet: View {
                 }
             }
         }
-        .frame(width: 460)
+        .frame(width: FormDialog.width)
         .onAppear { never = settings.never.joined(separator: ", ") }
     }
 
@@ -1889,6 +1889,10 @@ struct SwitchTray: View {
     }
 }
 
+/// A form dialog's one width (a confirm's is 340). The one wide form is the MCP server's, at 520: its environment and
+/// header rows hold a name, where it's kept and its value side by side.
+enum FormDialog { static let width: CGFloat = 440 }
+
 struct FormError: View {
     let text: String?
 
@@ -1908,16 +1912,17 @@ struct PromptField: View {
     var secure = false
     var dialog = false
     var font = Font.system(size: 13)
-    /// Vertical: the field grows with its lines. Its prompt shows only while empty, when it is one line tall.
+    /// Vertical: the field grows with its lines, or holds them (`reservesSpace`). Its prompt shows only while empty, on
+    /// the first line: at the top, the dialog field's 7 pt in.
     var axis = Axis.horizontal
 
     var body: some View {
         styled
             .accessibilityLabel(label ?? prompt)
-            .overlay(alignment: .leading) {
+            .overlay(alignment: axis == .vertical ? .topLeading : .leading) {
                 if text.isEmpty {
                     Text(prompt).font(font).foregroundStyle(.tertiary).lineLimit(1)
-                        .padding(.leading, dialog ? 10 : 0)
+                        .padding(.leading, dialog ? 10 : 0).padding(.top, axis == .vertical && dialog ? 7 : 0)
                         .allowsHitTesting(false).accessibilityHidden(true)
                 }
             }

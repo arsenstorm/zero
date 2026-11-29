@@ -10,18 +10,16 @@ struct ZerodAgentRow: View {
     var body: some View {
         SettingRow(.zerodAtLogin, detail: detail) {
             switch state {
-            case .on: StatePill(text: "On", color: StateColor(Theme.success))
+            // On, General doesn't show the row; unavailable, its detail says why.
+            case .on, .unavailable: EmptyView()
             case .off: DialogButton(title: "Login Items", size: .compact) { ZerodAgent.openLoginItems() }
-            // Its detail says why, true for each cause; a pill saying it again was a second line of the same.
-            case .unavailable: EmptyView()
             }
         }
     }
 
     private var detail: String {
         switch state {
-        case .on: "It runs your agents from login, with or without the app open, and starts again if it stops."
-        case .off: "Off in Login Items, so the daemon starts only when Zero opens"
+        case .on, .off: "Off in Login Items, so the daemon starts only when Zero opens"
         case .unavailable: ZerodAgent.whyNot()
         }
     }

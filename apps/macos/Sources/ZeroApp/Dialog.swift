@@ -133,12 +133,24 @@ struct DialogTitle: View {
     var lines: Int? = nil
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(text).lineLimit(lines).truncationMode(.tail).cutTip(text).font(.system(size: 15, weight: .semibold))
+            Text(lines == nil ? text : Self.breakable(text)).lineLimit(lines).truncationMode(.tail).cutTip(text)
+                .font(.system(size: 15, weight: .semibold))
                 .fixedSize(horizontal: false, vertical: true)
             if let detail {
                 Text(detail).font(.system(size: 12.5)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
         }
+    }
+
+    /// A zero-width space after each `_`, `/`, `.` and `-`: an unbroken name breaks inside itself and fills both lines,
+    /// rather than leaving the verb alone on the first ("Delete" over "“Refactor_the_Pay…").
+    static func breakable(_ text: String) -> String {
+        var shown = ""
+        for character in text {
+            shown.append(character)
+            if "_/.-".contains(character) { shown.append("\u{200B}") }
+        }
+        return shown
     }
 }
 

@@ -21,10 +21,16 @@ struct BoardView: View {
                 PageTitle(text: "All tasks").padding(.bottom, 24)
                 if !rows.isEmpty {
                     VStack(alignment: .leading, spacing: 32) {
-                        // Nothing running: the line alone under its heading, no card of headings over nothing.
+                        // Nothing running: its line in the section's card, as Settings' "None yet", a row's height; no
+                        // headings over nothing (they go on the first card with rows).
                         SettingsSection(title: "Running") {
                             if running.isEmpty {
-                                Text("Nothing is running").font(.system(size: 13)).foregroundStyle(.secondary).frame(height: 40)
+                                ListCard(headed: false) {
+                                    EmptyView()
+                                } content: {
+                                    Text("Nothing is running").font(.system(size: 13)).foregroundStyle(.secondary)
+                                        .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 18).frame(height: 40)
+                                }
                             } else {
                                 table(running, places: places, head: true)
                             }
@@ -125,7 +131,7 @@ private struct BoardRowView: View {
                     if places { Text(placeLine).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1) }
                 },
                 // What it waits on the user for, in the pill's tip: a line under it changed the row's height.
-                state: StateLabel(state: row.state.shown(online: row.online)).tip(needs ?? ""),
+                state: StateLabel(state: row.shownState).tip(needs ?? ""),
                 now: CutText(text: BoardView.now(row.now ?? "")).foregroundStyle(.secondary),
                 actions: Text(""))
         }
@@ -185,7 +191,6 @@ private struct RowActions: View {
     }
 }
 
-/// A task's Pause, or its Resume when it's paused: it and its workers, on hold and off it.
 /// One line of text, cut short with an ellipsis when it doesn't fit. While `moving`, a line that doesn't fit glides
 /// left to its end after a moment and stops there; it slides back when `moving` ends.
 struct Marquee: View {

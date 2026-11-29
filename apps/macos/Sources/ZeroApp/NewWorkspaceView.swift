@@ -28,9 +28,9 @@ struct NewWorkspacePage: View {
             VStack(alignment: .leading, spacing: 28) {
                 PageTitle(text: "New workspace")
                 form
-                HStack(spacing: 8) {
-                    if let problem { Text(problem).font(.system(size: 12)).foregroundStyle(Theme.errorText) }
-                    Spacer()
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    FormError(text: problem)
+                    Spacer(minLength: 12)
                     DialogButton(title: "Cancel", action: cancel).keyboardShortcut(.cancelAction)
                     DialogButton(title: "Create workspace", kind: .primary, enabled: !name.isEmpty && !creating, action: create)
                 }
@@ -160,6 +160,8 @@ struct WorkspaceServersPicker: View {
     /// workspace's.
     let all: [String]
     let configure: () -> Void
+    /// Its width: the page's 400 or a form dialog's, so the names line up with the icon grid above in either.
+    @State private var width: CGFloat = 400
 
     var body: some View {
         // As DialogPart lays out Icon and Colour: the label, 6 pt, the tray.
@@ -175,15 +177,16 @@ struct WorkspaceServersPicker: View {
             let chosen = servers.filter { !$0.isShared(among: all) }, everywhere = servers.filter { $0.isShared(among: all) }
             if servers.isEmpty {
                 Text("No MCP servers connected").font(.system(size: 13)).foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, ServerChoice.inset).frame(height: 32)
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, CheckRow.gridInset(width)).frame(height: 32)
                     .padding(4).background(Theme.row, in: RoundedRectangle(cornerRadius: 10))
             } else if !chosen.isEmpty {
                 VStack(spacing: 0) {
                     ForEach(Array(chosen.enumerated()), id: \.element.id) { index, server in
-                        ServerChoice(
+                        CheckRow(
                             name: server.name, first: index == 0, last: index == chosen.count - 1,
                             on: Binding(
-                                get: { on[server.id] ?? server.standing(in: workspace, among: all) }, set: { on[server.id] = $0 }))
+                                get: { on[server.id] ?? server.standing(in: workspace, among: all) }, set: { on[server.id] = $0 }),
+                            inset: CheckRow.gridInset(width))
                     }
                 }
                 .padding(4).background(Theme.row, in: RoundedRectangle(cornerRadius: 10))
@@ -192,9 +195,14 @@ struct WorkspaceServersPicker: View {
                 // Nothing to choose: said in the tray, so the heading isn't left over nothing. Which they are is
                 // Settings' (Configure).
                 Text("Every server is in every workspace").font(.system(size: 13)).foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, ServerChoice.inset).frame(height: 32)
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, CheckRow.gridInset(width)).frame(height: 32)
                     .padding(4).background(Theme.row, in: RoundedRectangle(cornerRadius: 10))
             }
+        }
+        .onGeometryChange(for: CGFloat.self) {
+            $0.size.width
+        } action: {
+            width = $0
         }
     }
 
@@ -210,30 +218,33 @@ struct WorkspaceServersPicker: View {
     }
 }
 
-/// A server to switch on for the workspace: its name and a checkbox at the row's end. Flat either way: a raised tile
-/// says "the one picked", and any number can be on. The whole row switches it.
-private struct ServerChoice: View {
+/// One of a tray's choices (a server for a workspace, a workspace for a server): its name and a checkbox at the row's
+/// end. Flat either way: a raised tile says "the one picked", and any number can be on. The whole row switches it.
+struct CheckRow: View {
     let name: String
     /// It starts or ends the tray: its fill takes the tray's corners there (10 less the tray's 4 of padding).
     let first: Bool
     let last: Bool
     @Binding var on: Bool
+    /// In from the row's edge to its name: under the icon grid, `gridInset(_:)`.
+    var inset: CGFloat = 9
     @State private var hovered = false
 
-    /// In from the row's edge so the name starts where the trays above start their first icon: the tray's 4 pt then
-    /// half of what an 11-column cell leaves round a 16 pt icon, (392 − 20) / 11 − 16, halved: 8.9.
-    static let inset: CGFloat = 9
+    /// Under the workspace's icon and colour grids, `width` wide: the name starts where the first icon does. The tray's
+    /// 4 pt, then half of what an 11-column cell (2 pt between) leaves round a 16 pt icon: 8.9 at the page's 400.
+    static func gridInset(_ width: CGFloat) -> CGFloat { ((width - 8 - 20) / 11 - 16) / 2 }
 
     var body: some View {
         let top: CGFloat = first ? 6 : 0, bottom: CGFloat = last ? 6 : 0
         HStack(spacing: 8) {
-            Text(name).font(.system(size: 13)).lineLimit(1)
+            let shown = name.replacing("\n", with: " ")
+            Text(shown).font(.system(size: 13)).lineLimit(1).cutTip(shown)
             Spacer(minLength: 8)
             // Its state shown either way: without a control, a server switched off only greyed, and read as disabled.
             // The row is the one target (its tap below): the box only shows the state.
             Toggle(isOn: $on) { EmptyView() }.toggleStyle(.dialogCheckbox).allowsHitTesting(false)
         }
-        .padding(.horizontal, Self.inset).frame(height: 32)
+        .padding(.horizontal, inset).frame(height: 32)
         .background(
             hovered ? Theme.hover : .clear,
             in: UnevenRoundedRectangle(

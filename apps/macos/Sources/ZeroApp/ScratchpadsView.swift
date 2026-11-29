@@ -60,6 +60,8 @@ struct ScratchpadsPage: View {
         if let first, workspace.padsHere.contains(where: { $0.id == first }) { return first }
         return topPad
     }
+    /// The pad row under the pointer: its ⋯ shows then.
+    @State private var hovered: String?
     /// The first pick, kept (navigation.place stays .pads: it has no way to replace a place without a Back step).
     @State private var first: String?
     private var topPad: String? {
@@ -283,52 +285,75 @@ struct ScratchpadsPage: View {
                 Spacer(minLength: 0)
             }
             // The folders' chevron gutter kept with no folder too, so rows don't move when the first is made.
-            .padding(.leading, 10 + CGFloat(depth) * 14 + 17).padding(.trailing, 10)
+            // Room for the ⋯ kept shown or not (as a loop's row), so no title changes its cut on hover.
+            .padding(.leading, 10 + CGFloat(depth) * 14 + 17).padding(.trailing, 32)
             .frame(height: 30)
         }
         .buttonStyle(Hovering(selected: shown == pad.id))
+        .overlay(alignment: .trailing) { more(pad) }
         .id(pad.id)
         .columnRow(pad.id, in: listed)
-        .onHover { if $0 { workspace.prefetchPad(pad.id) } }
-        .draggable(pad.link)
-        .zeroContextMenu("pad-\(pad.id)") {
-            [
-                [
-                    MenuItem("Copy link", "link") { PadLinks.copy(pad.link, title: pad.title) },
-                    MenuItem("Copy Markdown link", "copy") { PadLinks.copy(pad.link, title: pad.title, markdown: true) },
-                ],
-                [
-                    MenuItem("Rename…", "pen") { naming = .rename(pad) },
-                    MenuItem("Show in Finder", "folder") {
-                        let file = Self.root.appendingPathComponent(pad.folder).appendingPathComponent(pad.title + ".md")
-                        NSWorkspace.shared.activateFileViewerSelecting([file])
-                    },
-                ],
-                (pad.folder.isEmpty
-                    ? [] : [MenuItem("Move to Scratchpads (top)", "folder-download") { Task { await workspace.movePad(pad.id, to: "") } }])
-                    + workspace.padFolders.filter { $0 != pad.folder }.map { folder in
-                        MenuItem("Move to \(folder)", "folder-download") { Task { await workspace.movePad(pad.id, to: folder) } }
-                    }
-                    // Moved, it leaves this workspace's list; the user stays where they were. Folders are every
-                    // workspace's, so only pads move.
-                    + (workspace.workspaces.count > 1
-                        ? [
-                            MenuItem(
-                                "Move to workspace", "layers",
-                                children: workspace.workspaces.filter { $0.id != pad.workspace }.map { w in
-                                    MenuItem(w.name, w.glyph) { Task { await workspace.placePad(pad.id, in: w.id) } }
-                                })
-                        ] : []),
-                [
-                    MenuItem("Move to Trash", "trash") {
-                        Task {
-                            await workspace.deletePad(pad.id)
-                            if shown == pad.id { navigation.place = .pads }
-                        }
-                    }
-                ],
-            ]
+        .onHover { inside in
+            if inside {
+                hovered = pad.id
+                workspace.prefetchPad(pad.id)
+            } else if hovered == pad.id {
+                hovered = nil
+            }
         }
+        .draggable(pad.link)
+        .zeroContextMenu("pad-\(pad.id)") { menu(pad) }
+    }
+
+    /// A live pad's ⋯, by the loop rows' rule: shown under the pointer, on the open pad's row and while its menu is
+    /// open; hidden, it keeps its room and takes no clicks. (A trashed row's is always shown: it's its only way in.)
+    private func more(_ pad: PadSummary) -> some View {
+        let id = "pad-more-\(pad.id)"
+        let shownNow = hovered == pad.id || shown == pad.id || WorkspaceSelector.shared.open == id
+        return RowMoreMenu(menu: id) { menu(pad) }
+            .padding(.trailing, 4)
+            .opacity(shownNow ? 1 : 0)
+            .allowsHitTesting(shownNow)
+    }
+
+    /// A live pad's menu, its ⋯ and its right-click the same.
+    private func menu(_ pad: PadSummary) -> [[MenuItem]] {
+        [
+            [
+                MenuItem("Copy link", "link") { PadLinks.copy(pad.link, title: pad.title) },
+                MenuItem("Copy Markdown link", "copy") { PadLinks.copy(pad.link, title: pad.title, markdown: true) },
+            ],
+            [
+                MenuItem("Rename…", "pen") { naming = .rename(pad) },
+                MenuItem("Show in Finder", "folder") {
+                    let file = Self.root.appendingPathComponent(pad.folder).appendingPathComponent(pad.title + ".md")
+                    NSWorkspace.shared.activateFileViewerSelecting([file])
+                },
+            ],
+            (pad.folder.isEmpty
+                ? [] : [MenuItem("Move to Scratchpads (top)", "folder-download") { Task { await workspace.movePad(pad.id, to: "") } }])
+                + workspace.padFolders.filter { $0 != pad.folder }.map { folder in
+                    MenuItem("Move to \(folder)", "folder-download") { Task { await workspace.movePad(pad.id, to: folder) } }
+                }
+                // Moved, it leaves this workspace's list; the user stays where they were. Folders are every
+                // workspace's, so only pads move.
+                + (workspace.workspaces.count > 1
+                    ? [
+                        MenuItem(
+                            "Move to workspace", "layers",
+                            children: workspace.workspaces.filter { $0.id != pad.workspace }.map { w in
+                                MenuItem(w.name, w.glyph) { Task { await workspace.placePad(pad.id, in: w.id) } }
+                            })
+                    ] : []),
+            [
+                MenuItem("Move to Trash", "trash") {
+                    Task {
+                        await workspace.deletePad(pad.id)
+                        if shown == pad.id { navigation.place = .pads }
+                    }
+                }
+            ],
+        ]
     }
 
     static let root = Paths.dir.appendingPathComponent("scratchpads")
@@ -366,7 +391,7 @@ struct NameSheet: View {
             DialogTitle(text: title)
             // Opens with the current name selected, so typing replaces it and an arrow key keeps it.
             PromptField(prompt: "Name", text: $name, dialog: true).onSubmit(submit).firstField()
-            HStack {
+            HStack(spacing: 8) {
                 Spacer()
                 if let reset {
                     DialogButton(title: "Use the default name") {

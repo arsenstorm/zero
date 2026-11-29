@@ -697,7 +697,7 @@ private struct AddAccount: View {
                 }
             }
         }
-        .frame(width: 440)
+        .frame(width: FormDialog.width)
         // Opened from the menu: the sign-in starts at once.
         .onAppear {
             if case .key(let option?) = way { provider = option }
@@ -1065,7 +1065,7 @@ struct AddModel: View {
             }
         }
         // The dialog's own width, as Add account's: unset, it took the window's.
-        .frame(width: 440)
+        .frame(width: FormDialog.width)
     }
 
     private func save() {

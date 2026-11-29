@@ -391,9 +391,9 @@ private struct LoopEditor: View {
         return nil
     }
 
-    /// As the board shows it: a session not running shows Offline, not the work it was last at.
+    /// As the board shows it: the lead's own state (a worker's ask is its own row's), Offline when it isn't running.
     private func state(of session: String) -> BoardRow.State? {
-        if let row = workspace.board.first(where: { $0.session == session }) { return row.state.shown(online: row.online) }
+        if let row = workspace.board.first(where: { $0.session == session }) { return row.shownState }
         return workspace.board.lazy.compactMap { $0.member(session) }.first.map(\.shownState)
     }
 

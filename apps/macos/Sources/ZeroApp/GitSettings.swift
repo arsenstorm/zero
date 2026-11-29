@@ -310,7 +310,7 @@ private struct CoauthorSheet: View {
                 }
             }
         }
-        .frame(width: 440)
+        .frame(width: FormDialog.width)
     }
 }
 
@@ -345,6 +345,6 @@ private struct GitTokenSheet: View {
                 }
             }
         }
-        .frame(width: 440)
+        .frame(width: FormDialog.width)
     }
 }
