@@ -564,20 +564,38 @@ struct GhostButton: View {
     let title: String
     let icon: String
     var open = false
+    /// A disclosure (it opens in place): its `chevron-right` turns 90° while open, and it keeps no fill then.
+    var turns = false
+    /// Another title it takes (Show / Hide), so the button keeps one width as it changes.
+    var sizedFor: String?
     let action: () -> Void
     @State private var hovered = false
     @Environment(\.isEnabled) private var enabled
 
     var body: some View {
         Button(action: action) {
-            NucleoLabel(title, icon: icon, size: 12).font(.system(size: 12.5, weight: .medium)).foregroundStyle(.secondary)
+            label.font(.system(size: 12.5, weight: .medium)).foregroundStyle(.secondary)
                 .padding(.horizontal, 9).frame(height: 26)
-                .background(enabled && (open || hovered) ? Theme.hover : .clear, in: Capsule())
+                .background(enabled && ((open && !turns) || hovered) ? Theme.hover : .clear, in: Capsule())
                 .contentShape(Capsule())
                 .opacity(enabled ? 1 : 0.4)
         }
         .buttonStyle(.plain).fixedSize()
         .onHover { hovered = $0 }
+    }
+
+    @ViewBuilder private var label: some View {
+        if turns {
+            HStack(spacing: 6) {
+                NucleoIcon(icon, size: 10).rotationEffect(.degrees(open ? 90 : 0))
+                ZStack(alignment: .leading) {
+                    if let sizedFor { Text(sizedFor).hidden() }
+                    Text(title)
+                }
+            }
+        } else {
+            NucleoLabel(title, icon: icon, size: 12)
+        }
     }
 }
 
@@ -728,6 +746,8 @@ struct SettingRow<Control: View>: View {
             control().frame(minWidth: 128, alignment: .trailing)
         }
         .padding(.vertical, 12)
+        // A title-only row keeps the height of one with a detail line.
+        .frame(minHeight: 58)
     }
 }
 
@@ -796,6 +816,8 @@ private struct GeneralPage: View {
                     SettingRow(.launchAtLogin) {
                         Switch(isOn: Binding(get: { settings.launchAtLogin }, set: { settings.setLaunchAtLogin($0) }))
                     }
+                    // Beside the app's own login item; shown only while it's off.
+                    if settings.zerodAgent != .on { ZerodAgentRow(state: settings.zerodAgent) }
                 }
             }
             SettingsSection(title: "Notifications") {
@@ -961,6 +983,10 @@ private struct InboxPage: View {
     @State private var renaming: Agent?
     private struct Agent: Identifiable { let id: String }
     @AppStorage("barFoot") private var barFoot = false
+    // The sidebar's order and the bar's pins, as the bar reads them (PillView).
+    @AppStorage("taskSort") private var taskSort = BoardRow.Sort.state
+    @AppStorage("taskOrder") private var taskOrder = ""
+    @AppStorage("barPinned") private var barPinned = ""
     /// "Never", as minutes: ten years.
     static let never = 10 * 365 * 1440
 
@@ -1017,7 +1043,8 @@ private struct InboxPage: View {
                 }
                 .barOnly(settings.showBar)
             }
-            SettingsSection(title: "Agents in the bar") { list.barOnly(settings.showBar) }
+            // The rows dim with the bar off (in `list`); "None yet" is a state, not a setting, and dimmed it vanished.
+            SettingsSection(title: "Agents in the bar") { list }
         }
     }
 
@@ -1053,21 +1080,19 @@ private struct InboxPage: View {
         return "\(minutes) min"
     }
 
-    /// The bar's own list, dragged into its order: workers folded into their leads, as the dots are. A removed agent
-    /// comes back when it next asks something.
+    /// What the bar draws (`BarList`, as its dots): the sidebar's tasks in its order, then agents outside Zero, each in
+    /// the state its dot shows. Dragged, a task moves in the sidebar's order, as on the bar; an agent in the agents'.
+    /// A removed agent comes back when it next asks something.
     @ViewBuilder private var list: some View {
-        let agents = inbox.barAgents(settings: settings, workspace: workspace)
-        if agents.isEmpty {
+        let entries = shownEntries
+        if entries.isEmpty {
             Rows {
-                Text("None yet").font(.system(size: 13)).foregroundStyle(.tertiary)
+                Text("None yet").font(.system(size: 13)).foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading).frame(height: 44)
             }
         } else {
-            DraggableRows(ids: agents.map(\.0), move: { settings.agentOrder = $0 }) { name in
-                BarAgentRow(
-                    name: store.displayName(of: name), state: agents.first { $0.0 == name }?.1 ?? .offline,
-                    removeTip: store.canStop(name) ? "Remove and stop" : "Remove", rename: { renaming = Agent(id: name) },
-                    remove: { store.closeAgent(name) })
+            DraggableRows(ids: entries.map(\.name), move: move) { name in
+                if let entry = entries.first(where: { $0.name == name }) { row(entry).barOnly(settings.showBar) }
             }
             .zeroDialog(item: $renaming) { agent in
                 NameSheet(
@@ -1078,33 +1103,99 @@ private struct InboxPage: View {
             }
         }
     }
+
+    /// The bar's dots as it draws them: grouped by workspace in the rail's order, only the window's own when the bar
+    /// shows only those (PillView's `groups`), then read off in that order.
+    private var shownEntries: [BarEntry] {
+        let all = BarList.entries(
+            rows: workspace?.board ?? [], sort: taskSort, order: taskOrder,
+            agents: inbox.barAgents(settings: settings, workspace: workspace), mode: settings.barAgents,
+            pinned: BarPins.set(barPinned))
+        let dots = all.map { entry in
+            BarGroups.Dot(name: entry.name, workspace: entry.row?.workspace, running: entry.state == .working, waiting: entry.waiting)
+        }
+        let groups = BarGroups.make(
+            dots, workspaces: workspace?.workspaces.map(\.id) ?? [], window: workspace?.current ?? "zero",
+            from: settings.barAgentsFrom)
+        let byName = Dictionary(all.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
+        return groups.flatMap(\.dots).compactMap { byName[$0] }
+    }
+
+    /// A row with the bar's dot menu: a task's pin; an agent's rename, pin and remove.
+    private func row(_ entry: BarEntry) -> BarAgentRow {
+        let name = entry.name
+        let pinned = BarPins.set(barPinned).contains(name)
+        let pin = (title: pinned ? "Unpin from bar" : "Pin to bar", run: { barPinned = BarPins.toggle(name, in: barPinned) })
+        let task = entry.row
+        return BarAgentRow(
+            id: name, name: task?.task ?? store.displayName(of: name), state: entry.state, stops: store.canStop(name),
+            pinned: pinned, pin: pin,
+            rename: task == nil ? { renaming = Agent(id: name) } : nil,
+            remove: task == nil ? { store.closeAgent(name) } : nil)
+    }
+
+    /// The dragged list's new order: the tasks' into the sidebar's (manual from now on, as the bar's drag), the agents'.
+    private func move(_ names: [String]) {
+        let tasks = names.filter { $0.hasPrefix("zerod-") }.map { String($0.dropFirst("zerod-".count)) }
+        let agents = names.filter { !$0.hasPrefix("zerod-") }
+        // Only a task that moved makes the sidebar's sort manual.
+        let shown = BoardRow.sorted(workspace?.board ?? [], by: taskSort, order: taskOrder).map(\.session).filter(tasks.contains)
+        if tasks != shown {
+            taskOrder = BoardRow.arranged(tasks, in: taskOrder)
+            taskSort = .manual
+        }
+        settings.agentOrder = agents
+    }
 }
 
-/// An agent in the bar's list: its state's dot and name, rename and remove on hover (as a workspace's row).
+/// An agent in the bar's list: its state's dot and name, then its ⋯ (as the bar's dot menu), as a workspace's row.
 private struct BarAgentRow: View {
+    let id: String
     let name: String
     let state: BoardRow.State
-    let removeTip: String
-    let rename: () -> Void
-    let remove: () -> Void
-    @State private var hovered = false
+    /// Removing it stops it too.
+    let stops: Bool
+    /// Pinned to the bar: a pin after its name, so it shows without opening the menu.
+    let pinned: Bool
+    let pin: (title: String, run: () -> Void)
+    /// An agent outside Zero's: a task is renamed and archived from its own page.
+    let rename: (() -> Void)?
+    let remove: (() -> Void)?
+    @State private var removing = false
 
     var body: some View {
         HStack(spacing: 10) {
             TaskStateIcon(state: state)
-            Text(name).font(.system(size: 13, weight: .medium)).lineLimit(1)
-            Spacer(minLength: 8)
-            HStack(spacing: 2) {
-                Button(action: rename) { NucleoIcon("pen", size: 14).foregroundStyle(.secondary).frame(width: 28, height: 28) }
-                    .buttonStyle(Hovering(radius: 7)).tip("Rename")
-                Button(action: remove) { NucleoIcon("trash", size: 14).foregroundStyle(.secondary).frame(width: 28, height: 28) }
-                    .buttonStyle(Hovering(radius: 7)).tip(removeTip)
+            HStack(spacing: 6) {
+                // The name gives way first: a long one truncates before the pin.
+                Text(name).font(.system(size: 13, weight: .medium)).lineLimit(1).truncationMode(.tail)
+                if pinned {
+                    NucleoIcon("pin-tack", size: 12).foregroundStyle(.secondary).accessibilityLabel("Pinned").layoutPriority(1)
+                }
             }
-            .opacity(hovered ? 1 : 0)
+            Spacer(minLength: 8)
+            if removing, let remove {
+                RowConfirm(
+                    action: stops ? "Remove and stop" : "Remove", tip: "It comes back when it next asks something",
+                    cancel: { removing = false }
+                ) {
+                    removing = false
+                    remove()
+                }
+            } else {
+                RowMoreMenu(id: "bar-agent-\(id)") { menu }
+            }
         }
         .padding(.leading, 18).padding(.trailing, 10)
         .contentShape(Rectangle())
-        .onHover { hovered = $0 }
+    }
+
+    private var menu: [[(id: String, title: String, icon: String, run: () -> Void)]] {
+        var rows: [[(id: String, title: String, icon: String, run: () -> Void)]] = []
+        if let rename { rows.append([("rename", "Rename…", "pen", rename)]) }
+        rows.append([("pin", pin.title, "pin-tack", pin.run)])
+        if remove != nil { rows.append([("remove", "Remove…", "trash", { removing = true })]) }
+        return rows
     }
 }
 
@@ -1219,7 +1310,10 @@ private struct AgentsPage: View {
             SettingsSection(
                 title: "Advanced",
                 accessory: AnyView(
-                    GhostButton(title: advanced ? "Hide" : "Show", icon: "chevron-down", open: advanced) { advanced.toggle() })
+                    GhostButton(
+                        title: advanced ? "Hide" : "Show", icon: "chevron-right", open: advanced, turns: true,
+                        sizedFor: advanced ? "Show" : "Hide"
+                    ) { advanced.toggle() })
             ) {
                 if advanced {
                     Rows {
@@ -1547,7 +1641,7 @@ private struct BrowserRows: View {
                             id: "openLinksIn",
                             choices: [
                                 [
-                                    ("Browser, local in Zero", LinksOpenIn.development), ("Side panel", .panel),
+                                    ("Local in the side panel", LinksOpenIn.development), ("Side panel", .panel),
                                     ("Default browser", .browser),
                                 ]
                             ],
@@ -1569,14 +1663,10 @@ private struct BrowserRows: View {
                                 savePanelHosts(panelHosts.filter { $0 != host })
                             }
                         }
-                        HStack(spacing: 10) {
-                            NucleoIcon("plus", size: 13).foregroundStyle(.secondary)
-                            TextField("Add a host (staging.acme.com)", text: $addingHost).textFieldStyle(.plain).font(.system(size: 13))
-                                .onSubmit {
-                                    let host = addingHost.trimmingCharacters(in: .whitespaces).lowercased()
-                                    addingHost = ""
-                                    if !host.isEmpty, !panelHosts.contains(host) { savePanelHosts(panelHosts + [host]) }
-                                }
+                        AddRowField(label: "Add a host", prompt: "Add a host, such as staging.acme.com", text: $addingHost) {
+                            let host = addingHost.trimmingCharacters(in: .whitespaces).lowercased()
+                            addingHost = ""
+                            if !host.isEmpty, !panelHosts.contains(host) { savePanelHosts(panelHosts + [host]) }
                         }
                         .frame(height: 44)
                     }
@@ -1590,7 +1680,7 @@ private struct BrowserRows: View {
                             .chrome,
                             detail: chromes.map {
                                 $0.isEmpty
-                                    ? "Not connected."
+                                    ? "Not connected"
                                     : "Connected. Each task works in tabs of its own."
                             }
                         ) {
@@ -1669,15 +1759,11 @@ private struct BrowserRows: View {
                     BlockedSiteRow(site: site) { saveSites(blocked.filter { $0 != site }) }
                     Hairline()
                 }
-                HStack(spacing: 10) {
-                    NucleoIcon("plus", size: 13).foregroundStyle(.secondary)
-                    TextField("Add a site (bank.com)", text: $adding).textFieldStyle(.plain).font(.system(size: 13))
-                        .onSubmit {
-                            let site = adding.trimmingCharacters(in: .whitespaces).lowercased()
-                            guard !site.isEmpty, !blocked.contains(site) else { adding = ""; return }
-                            saveSites(blocked + [site])
-                            adding = ""
-                        }
+                AddRowField(label: "Add a site", prompt: "Add a site, such as bank.com", text: $adding) {
+                    let site = adding.trimmingCharacters(in: .whitespaces).lowercased()
+                    guard !site.isEmpty, !blocked.contains(site) else { adding = ""; return }
+                    saveSites(blocked + [site])
+                    adding = ""
                 }
                 .padding(.horizontal, 18).frame(height: 44)
             }
@@ -1717,23 +1803,64 @@ private struct BrowserRows: View {
     }
 }
 
-/// A blocked site's row: its name, and a trash icon on hover that removes it.
+/// A blocked site's (or a side panel host's) row: its name and its one action, a trash that asks again in the row.
 private struct BlockedSiteRow: View {
     let site: String
     var removeTip = "Unblock it"
     /// In a card's Rows, which already inset it.
     var inRows = false
     let remove: () -> Void
-    @State private var hovered = false
+    @State private var removing = false
     var body: some View {
         HStack {
-            Text(site).font(.system(size: 13, weight: .medium))
+            Text(site).font(.system(size: 13, weight: .medium)).lineLimit(1).truncationMode(.middle)
             Spacer()
-            Button(action: remove) { NucleoIcon("trash", size: 14).foregroundStyle(.secondary).frame(width: 28, height: 28) }
-                .buttonStyle(Hovering(radius: 7)).tip(removeTip).opacity(hovered ? 1 : 0)
+            if removing {
+                RowConfirm(action: "Remove", tip: removeTip, cancel: { removing = false }) {
+                    removing = false
+                    remove()
+                }
+            } else {
+                Button {
+                    removing = true
+                } label: {
+                    NucleoIcon("trash", size: 14).foregroundStyle(.secondary).frame(width: 28, height: 28).contentShape(Rectangle())
+                }
+                .buttonStyle(Hovering(radius: 7)).tip("Remove…").accessibilityLabel("Remove \(site)")
+            }
         }
         .padding(.leading, inRows ? 0 : 18).padding(.trailing, inRows ? -8 : 10).frame(height: 44)
-        .contentShape(Rectangle()).onHover { hovered = $0 }
+        .contentShape(Rectangle())
+    }
+}
+
+/// A list's last row that adds to it: a plus and a field. The prompt is drawn under the field, in tertiary (a
+/// TextField's own prompt ignored its style and read near the primary colour, as a button's label); the plus focuses it.
+private struct AddRowField: View {
+    let label: String
+    let prompt: String
+    @Binding var text: String
+    let submit: () -> Void
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Button {
+                focused = true
+            } label: {
+                NucleoIcon("plus", size: 13).foregroundStyle(.secondary).frame(width: 16, height: 28).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain).accessibilityHidden(true)
+            TextField("", text: $text).textFieldStyle(.plain).font(.system(size: 13))
+                .focused($focused)
+                .accessibilityLabel(label)
+                .onSubmit(submit)
+                .overlay(alignment: .leading) {
+                    if text.isEmpty {
+                        Text(prompt).font(.system(size: 13)).foregroundStyle(.tertiary).lineLimit(1).allowsHitTesting(false)
+                    }
+                }
+        }
     }
 }
 
@@ -1841,7 +1968,7 @@ private struct FoldersPage: View {
     private func card<Content: View>(empty: Bool, @ViewBuilder rows: () -> Content) -> some View {
         VStack(spacing: 0) {
             if empty {
-                Text("None yet").font(.system(size: 13)).foregroundStyle(.tertiary).frame(maxWidth: .infinity, alignment: .leading)
+                Text("None yet").font(.system(size: 13)).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 18).frame(height: 44)
             }
             rows()

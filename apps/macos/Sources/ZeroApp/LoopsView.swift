@@ -41,9 +41,9 @@ struct LoopsPage: View {
                             } label: {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text("@" + loop.name).font(.system(size: 13)).lineLimit(1)
-                                    if !loop.description.isEmpty {
-                                        Text(loop.description).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1)
-                                    }
+                                    // No description keeps its line's room, so the name stays on the first line.
+                                    Text(loop.description.isEmpty ? " " : loop.description).font(.system(size: 12))
+                                        .foregroundStyle(.secondary).lineLimit(1)
                                 }
                                 // One height, a description or none: it saves as it's typed, and the row jumped.
                                 .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 10).frame(height: 42)
@@ -78,9 +78,9 @@ struct LoopsPage: View {
                         EmptyState(
                             title: "No loops yet",
                             detail: "A loop is an instruction an agent follows when a message names it as @name.",
-                            icon: "animation-repeat", action: ("New loop…", { naming = true }))
+                            icon: "repeat", action: ("New loop…", { naming = true }))
                     } else {
-                        EmptyState(title: "No loop open", icon: "animation-repeat")
+                        EmptyState(title: "No loop open", icon: "repeat")
                     }
                 }
             }
@@ -154,7 +154,9 @@ private struct NewLoopSheet: View {
             TextField("Name", text: $name).textFieldStyle(.dialog).onSubmit(submit).firstField()
             // The name it will have, or why it can't: one line, kept, so the sheet doesn't jump.
             Text(problem ?? refusal ?? (slug.isEmpty ? " " : "@" + slug))
-                .font(.system(size: 12)).foregroundStyle(problem != nil || refusal != nil ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
+                .font(.system(size: 12)).foregroundStyle(
+                    problem != nil || refusal != nil ? AnyShapeStyle(Theme.errorText) : AnyShapeStyle(.secondary)
+                )
                 .lineLimit(problem == nil ? 1 : 2).truncationMode(.middle).fixedSize(horizontal: false, vertical: true)
             HStack {
                 Spacer()
@@ -264,12 +266,19 @@ private struct LoopEditor: View {
             if !loop.children.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Names").font(.system(size: 12.5)).foregroundStyle(.secondary)
-                    HStack(spacing: 6) {
+                    // Wrapped onto more lines as they come; a name too long for the column cut in its middle.
+                    TokenFlow(spacing: 6) {
                         ForEach(loop.children, id: \.self) { child in
-                            Button("@" + child) { navigation.place = .loop(child) }
-                                .buttonStyle(.plain).font(.system(size: 12.5, weight: .medium)).foregroundStyle(Theme.tokenText.asColor)
-                                .padding(.horizontal, 6).padding(.vertical, 2).background(
-                                    Theme.tokenFill.asColor, in: RoundedRectangle(cornerRadius: 5))
+                            Button {
+                                navigation.place = .loop(child)
+                            } label: {
+                                Text("@" + child).lineLimit(1).truncationMode(.middle)
+                            }
+                            .buttonStyle(.plain).font(.system(size: 12.5, weight: .medium)).foregroundStyle(Theme.tokenText.asColor)
+                            .padding(.horizontal, 6).padding(.vertical, 2).background(
+                                Theme.tokenFill.asColor, in: RoundedRectangle(cornerRadius: 5)
+                            )
+                            .tip("@" + child)
                         }
                     }
                 }
@@ -277,9 +286,14 @@ private struct LoopEditor: View {
             if !loop.uses.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Run by").font(.system(size: 12.5)).foregroundStyle(.secondary)
+                    // The latest five, and how many there are past them: the footer sits under the editor, out of its
+                    // scroll, and twelve runs left the editor a third of the window.
                     VStack(alignment: .leading, spacing: 8) {
-                        ForEach(Array(loop.uses.reversed().prefix(12).enumerated()), id: \.offset) { _, use in
+                        ForEach(Array(loop.uses.reversed().prefix(5).enumerated()), id: \.offset) { _, use in
                             useRow(use)
+                        }
+                        if loop.uses.count > 5 {
+                            Text("\(loop.uses.count) runs").font(.system(size: 12.5)).foregroundStyle(.secondary)
                         }
                     }
                 }
@@ -316,8 +330,8 @@ private struct LoopEditor: View {
 
     /// As the board shows it: a session not running shows Offline, not the work it was last at.
     private func state(of session: String) -> BoardRow.State? {
-        if let row = workspace.board.first(where: { $0.session == session }) { return BoardView.shown(row.state, online: row.online) }
-        return workspace.board.lazy.compactMap { $0.member(session) }.first.map { BoardView.shown($0.state, online: $0.online) }
+        if let row = workspace.board.first(where: { $0.session == session }) { return row.state.shown(online: row.online) }
+        return workspace.board.lazy.compactMap { $0.member(session) }.first.map(\.shownState)
     }
 
     private func load() async {
@@ -363,6 +377,45 @@ private struct LoopEditor: View {
         problem = nil
         saved = (description, text)
         if let fresh = await workspace.readLoop(name) { loop = fresh }
+    }
+}
+
+/// Tokens in rows, a new row when the next doesn't fit, 6 pt between them both ways. Each is offered at most the row's
+/// width, so a long one is cut to fit rather than run out of the column.
+private struct TokenFlow: Layout {
+    var spacing: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width ?? .infinity
+        let placed = arrange(subviews, width: width)
+        let used = placed.map { $0.frame.maxX }.max() ?? 0
+        return CGSize(width: proposal.width ?? used, height: placed.map { $0.frame.maxY }.max() ?? 0)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for item in arrange(subviews, width: bounds.width) {
+            subviews[item.index].place(
+                at: CGPoint(x: bounds.minX + item.frame.minX, y: bounds.minY + item.frame.minY),
+                proposal: ProposedViewSize(item.frame.size))
+        }
+    }
+
+    private func arrange(_ subviews: Subviews, width: CGFloat) -> [(index: Int, frame: CGRect)] {
+        var out: [(index: Int, frame: CGRect)] = []
+        var x: CGFloat = 0, y: CGFloat = 0, line: CGFloat = 0
+        for index in subviews.indices {
+            let ideal = subviews[index].sizeThatFits(.unspecified)
+            let size = ideal.width > width ? subviews[index].sizeThatFits(ProposedViewSize(width: width, height: nil)) : ideal
+            if x > 0 && x + size.width > width {
+                x = 0
+                y += line + spacing
+                line = 0
+            }
+            out.append((index, CGRect(x: x, y: y, width: min(size.width, width), height: size.height)))
+            x += size.width + spacing
+            line = max(line, size.height)
+        }
+        return out
     }
 }
 

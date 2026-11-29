@@ -13,18 +13,21 @@ struct CardView: View {
     var flat = false
     /// Who asked, under the question: left out where that's already plain (a task's own status).
     var showsByline = true
+    /// The agent's name in the byline: left out where the page is already that agent's (an agent's filter).
+    var namesAgent = true
     /// Folds the card back to its row (the inbox page): an × at the header's end.
     var onFold: (() -> Void)?
 
     init(
         ask: Ask, controller: InboxController, focus: FocusState<String?>.Binding, flat: Bool = false, showsByline: Bool = true,
-        onFold: (() -> Void)? = nil
+        namesAgent: Bool = true, onFold: (() -> Void)? = nil
     ) {
         self.ask = ask
         self.controller = controller
         self.focus = focus
         self.flat = flat
         self.showsByline = showsByline
+        self.namesAgent = namesAgent
         self.onFold = onFold
         // A card already seen is shown as it is from its first frame, even in a view built afresh.
         _entered = State(initialValue: controller.seen.contains(ask.id))
@@ -36,11 +39,13 @@ struct CardView: View {
     /// steps. An approval's command is the agent's own, to allow or not, so it's never this.
     private var manual: Bool { (ask.kind == .question || ask.kind == .choice) && ask.command != nil && ask.state == .waiting }
 
+    /// A step's number in plain secondary words, never an option's key cap: pressing 1 picks the first option, not a step.
     private func step(_ number: Int, _ title: String) -> some View {
-        HStack(spacing: 8) {
-            OptionKey(number: "\(number)")
-            Text(title).font(.system(size: 13, weight: .semibold))
+        HStack(spacing: 6) {
+            Text("\(number).").foregroundStyle(.secondary).monospacedDigit()
+            Text(title)
         }
+        .font(.system(size: 13, weight: .semibold))
     }
     /// With several questions open, the waiting ones your keys won't answer step back; finished cards never dim.
     /// Flat (on the inbox page, in a task's status), it's the one being looked at: never dimmed.
@@ -84,7 +89,7 @@ struct CardView: View {
 
     /// Under the question: the agent's name when cards from several agents share the inbox, and the context.
     private var byline: String? {
-        let who = controller.agentFilter == nil ? controller.store.displayName(of: ask.agent.name) : nil
+        let who = controller.agentFilter == nil && namesAgent ? controller.store.displayName(of: ask.agent.name) : nil
         // Other agents asking for this same run wait on this card.
         let twins = controller.store.twins[ask.id] ?? 0
         let also = twins > 0 ? "and \(twins) other agent\(twins == 1 ? "" : "s")" : nil
@@ -100,7 +105,7 @@ struct CardView: View {
             case .running: return "Running command…"
             case .answered where ask.lost: return "Lost track of the command"
             case .answered: return (ask.exitCode ?? 0) == 0 ? "Ran command" : "Command failed (exit \(ask.exitCode ?? 0))"
-            case .declined: return "Command rejected"
+            case .declined: return "Command declined"
             default: return "Allow this command?"
             }
         case .permission: return ask.title.hasSuffix("?") ? ask.title : ask.title + "?"
@@ -168,13 +173,14 @@ struct CardView: View {
             // Why the agent wants it, or what it found, in its own words: six lines, the rest a click away.
             if let supporting, !supporting.isEmpty { supportingText(supporting) }
             if let pictures = ask.images, !pictures.isEmpty { picturesRow(pictures) }
+            // The fold first, what it opens under it: the button stays under the pointer for the second click.
             if let more = ask.context, !more.isEmpty {
+                foldButton(contextShown ? "Hide details" : "Show details", $contextShown)
                 if contextShown {
                     MarkdownText(more, cwd: ask.agent.cwd ?? ask.cwd, size: 13).environment(\.linkTask, task)
                         .padding(12).frame(maxWidth: .infinity, alignment: .leading)
                         .background(Theme.code, in: RoundedRectangle(cornerRadius: 10))
                 }
-                foldButton(contextShown ? "Hide details" : "Show details", $contextShown)
             }
             discussion
             if showsTerminal {
@@ -186,8 +192,8 @@ struct CardView: View {
                         .padding(12).frame(maxWidth: .infinity, alignment: .leading)
                         .background(Theme.code, in: RoundedRectangle(cornerRadius: 10))
                 }
-                if callShown { commandBox(command) }
                 foldButton(callShown ? "Hide the call" : "Show the call", $callShown)
+                if callShown { commandBox(command) }
             } else if let command = ask.command {
                 commandBlock(command)
             }
@@ -203,8 +209,9 @@ struct CardView: View {
     /// A run that has started (or finished) shows its terminal in place of the command and the options.
     private var showsTerminal: Bool { ask.kind == .run && (ask.state == .running || ask.state == .answered) }
 
-    /// Options carry the state: the chosen row goes orange with a spinner while it can still be taken back,
-    /// then green with a tick once delivered. The rest dim. A typed answer shows as a row of its own.
+    /// Options carry the state: the chosen row is grey with a spinner while it can still be taken back, then green with
+    /// a tick once delivered; grey with a tick for a refusal; red when it can't reach the agent. The rest dim. A typed
+    /// answer shows as a row of its own.
     /// Not for a reply: an empty options stack still cost the column's 12 pt below the text.
     private var showsOptions: Bool { ask.kind != .note && ask.state != .expired && !showsTerminal }
 
@@ -233,7 +240,7 @@ struct CardView: View {
                         .buttonStyle(.plain).font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary)
                 }
                 Button("Stop") { controller.store.cancelRun(ask.id) }
-                    .buttonStyle(.plain).font(.system(size: 12, weight: .medium)).foregroundStyle(.red)
+                    .buttonStyle(.plain).font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.errorText)
             }
             if let onFold {
                 Button(action: onFold) {
@@ -249,7 +256,7 @@ struct CardView: View {
     /// An agent's words and nothing else; the time is in Earlier once the card folds away.
     @ViewBuilder private var noteText: some View {
         MarkdownText(ask.body, cwd: ask.agent.cwd ?? ask.cwd).environment(\.linkTask, task)
-        if ask.status == "blocked" { Text("Blocked").font(.system(size: 12, weight: .medium)).foregroundStyle(.red) }
+        if ask.status == "blocked" { StatePill(text: "Blocked", color: Theme.blocked) }
     }
 
     /// Its words with what they name made links, as a message's are: a Linear ticket, a pull request (repo#123, #123 in
@@ -264,8 +271,8 @@ struct CardView: View {
     /// The zerod task that asked: what its About and "#anchor" links point into.
     private var task: String? { ask.agent.runtime == "zerod" ? ask.agent.ref : nil }
 
-    /// What it's about, quietly under the question: the agent's words just before it, or the heading it named. One grey;
-    /// its title is a link as the pane draws them, going to those words in the conversation.
+    /// What it's about, quietly under the question: the agent's words just before it, or the heading it named. "About"
+    /// grey; its title primary, as every property link, going to those words in the conversation.
     @ViewBuilder private var aboutLine: some View {
         // Docked under the very words it's about, it would repeat them: there only when they're further up (its one
         // link back to them), and always in the inbox.
@@ -278,7 +285,7 @@ struct CardView: View {
                     link?.fragment = about.item
                     if let url = link?.url { NSApp.sendAction(#selector(AppDelegate.openZeroURL(_:)), to: nil, from: url) }
                 } label: {
-                    TaskDetails.linked(about.title).truncationMode(.tail).contentShape(Rectangle())
+                    TaskDetails.linked(about.title).foregroundStyle(.primary).truncationMode(.tail).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain).pointerStyle(.link)
             }
@@ -352,7 +359,7 @@ struct CardView: View {
                 .padding(.trailing, 64)
             // The script the command runs, so what the user approves is what they can read.
             if let script = ask.script { scriptText(script) }
-            if folder != nil || commandIsLong { commandFooter }
+            if folder != nil || (commandIsLong && !flat) || scriptIsLong { commandFooter }
         }
         .padding(10).frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.code).clipShape(RoundedRectangle(cornerRadius: 10))
@@ -369,14 +376,16 @@ struct CardView: View {
         Rectangle().fill(Theme.stroke).frame(height: 1)
         Text(script.trimmingCharacters(in: .whitespacesAndNewlines)).font(.system(size: 11.5, design: .monospaced))
             .foregroundStyle(.secondary).textSelection(.enabled)
-            .lineLimit(scriptExpanded ? nil : 12).fixedSize(horizontal: false, vertical: true)
-        if script.split(separator: "\n").count > 12 {
-            foldButton(scriptExpanded ? "Hide the script" : "Show the script", $scriptExpanded)
-        }
+            // Flat (the one card looked at), in full, as its command is.
+            .lineLimit(scriptExpanded || flat ? nil : 12).fixedSize(horizontal: false, vertical: true)
     }
 
+    /// Long enough to fold, docked: its fold is in the command's footer.
+    private var scriptIsLong: Bool { !flat && (ask.script?.split(separator: "\n").count ?? 0) > 12 }
+
+    /// One row under the command: the folder leading, the folds trailing.
     private var commandFooter: some View {
-        HStack {
+        HStack(spacing: 12) {
             if let folder {
                 Text(folder.replacingOccurrences(of: NSHomeDirectory(), with: "~")).font(.system(size: 12)).foregroundStyle(.secondary)
                     .lineLimit(1).truncationMode(.middle)
@@ -385,6 +394,7 @@ struct CardView: View {
             if commandIsLong && !flat {
                 foldButton(commandExpanded ? "Hide the command" : "Show the command", $commandExpanded)
             }
+            if scriptIsLong { foldButton(scriptExpanded ? "Hide the script" : "Show the script", $scriptExpanded) }
         }
     }
 
@@ -397,7 +407,7 @@ struct CardView: View {
 
     private var tellStep: some View {
         HStack {
-            step(2, "Then tell \(controller.store.displayName(of: ask.agent.name))")
+            step(2, "Then say how it went")
             Spacer()
             // What it printed, from the clipboard into the reply, ready to send.
             if let typed = ask.options.firstIndex(where: Ask.expectsText) { pasteOutputButton(typed) }
@@ -463,7 +473,7 @@ struct CardView: View {
             if retry { controller.store.deliverAnswer(ask.id) } else if !decided { controller.choose(index, on: ask.id) }
         } label: {
             optionRow(
-                shown, key: typed ? nil : "\(index + 1)", chosen: chosen, decided: decided, boxLike: typed,
+                shown, key: typed ? nil : index < 9 ? "\(index + 1)" : "", chosen: chosen, decided: decided, boxLike: typed,
                 notes: typed ? [] : notes(index))
         }.buttonStyle(.plain).allowsHitTesting(!decided || retry)
     }
@@ -485,11 +495,11 @@ struct CardView: View {
         case .pending:
             EmptyView()
         case .answered where ask.lost:
-            statusRow("Lost: check what it did before running it again", color: .orange)
+            statusRow("Lost: check what it did before running it again", color: Theme.trouble.text)
         case .running, .answered:
             EmptyView()
         case .declined:
-            EmptyView() // the chosen row already shows the rejection, and any text that came with it
+            EmptyView() // the chosen row already shows the refusal, and any text that came with it
         case .expired:
             // A state, as a pill at the card's edge, in the reply box's height so nothing moves.
             StatePill(text: "Expired", color: Theme.quiet).frame(maxWidth: .infinity, minHeight: 34, maxHeight: 34, alignment: .leading)
@@ -533,7 +543,7 @@ struct CardView: View {
         let failed = ask.delivery == .failed
         let settled = ask.state.isFinal && ask.delivery != .sending && !failed
         let sending = chosen && !failed && !settled
-        // A refusal delivered isn't a success: green with a tick read as approved under "Command rejected".
+        // A refusal delivered isn't a success: green with a tick read as approved under "Command declined".
         let refused = chosen && settled && ask.state == .declined
         let green = settled && !refused
         let surface: Color =
@@ -549,8 +559,11 @@ struct CardView: View {
         let firstLine = { (d: ViewDimensions) in d[VerticalAlignment.center] + NSFont.systemFont(ofSize: 13).capHeight / 2 }
         return HStack(alignment: boxLike ? .bottom : .firstTextBaseline, spacing: 10) {
             if let key {
-                OptionKey(number: key, fill: cap, ink: keyInk)
-                    .alignmentGuide(.firstTextBaseline, computeValue: firstLine)
+                // Past 9, no key works, so none shows: its slot stays, so the labels line up.
+                Group {
+                    if key.isEmpty { Color.clear.frame(width: 18, height: 18) } else { OptionKey(number: key, fill: cap, ink: keyInk) }
+                }
+                .alignmentGuide(.firstTextBaseline, computeValue: firstLine)
             }
             // An answer with images pasted into the box: their tiles over its words, as the box had them.
             let (words, images) = Attachments.pasted(text)
@@ -570,6 +583,14 @@ struct CardView: View {
                     )
                     .tint(.primary).fixedSize(horizontal: false, vertical: true)
                     .padding(.top, -4) // under its label, closer than the images above it
+                }
+                // Why it's red, said in its row, and how to send it again (a click on the row): never a tooltip alone.
+                if chosen && failed {
+                    HStack(spacing: 8) {
+                        Text("Couldn't reach the agent.").foregroundStyle(.secondary)
+                        Text("Retry").fontWeight(.medium).foregroundStyle(.primary)
+                    }
+                    .font(.system(size: 12)).padding(.top, -4)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -593,7 +614,6 @@ struct CardView: View {
         .background(surface)
         .clipShape(RoundedRectangle(cornerRadius: 10))
         .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.selectedStroke.opacity(sending ? 1 : 0)))
-        .tip(chosen && failed ? "Couldn't reach the agent; click to try again" : "")
         .opacity(decided && !chosen ? 0.4 : 1)
         // Colour only: surface, key cap and icon ease between states; the row itself never moves.
         .animation(.easeOut(duration: 0.2), value: ask.state)

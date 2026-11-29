@@ -28,7 +28,7 @@ struct NewWorkspacePage: View {
                 PageTitle(text: "New workspace")
                 form
                 HStack(spacing: 8) {
-                    if let problem { Text(problem).font(.system(size: 12)).foregroundStyle(.red) }
+                    if let problem { Text(problem).font(.system(size: 12)).foregroundStyle(Theme.errorText) }
                     Spacer()
                     DialogButton(title: "Cancel", action: cancel).keyboardShortcut(.cancelAction)
                     DialogButton(title: "Create workspace", kind: .primary, enabled: !name.isEmpty && !creating, action: create)

@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import ZeroCore
 
@@ -137,4 +138,73 @@ private func dot(_ name: String, in workspace: String?, running: Bool = false, w
     // The groups' own fields from the state asked for: the window as it was, then as it is.
     #expect(both.map(\.window) == [true, false, false])
     #expect(BarGroups.union(was, now, workspaces: order, fieldsFrom: now).map(\.window) == [false, true, false])
+}
+
+/// A lead's row as zerod's board sends it: its team's state and its own.
+private func lead(_ state: String, own: String? = nil) -> BoardRow {
+    let json = """
+        {"session":"s","task":"Task","workspace":"zero","place":"p","online":true,"state":"\(state)","own":"\(own ?? state)",
+         "now":null,"needs":null,"trouble":null,"asks":[],"workers":0,"team":[],"quiet":false,"issues":[]}
+        """
+    return try! JSONDecoder().decode(BoardRow.self, from: Data(json.utf8))
+}
+
+@Test func theBlueDotIsForNeedsYouAlone() {
+    #expect(lead("needsYou").needsYouDot)
+    // A worker's ask raises the team's state, so the lead's workspace lights.
+    #expect(lead("needsYou", own: "working").needsYouDot)
+    // The lead's own ask, with the team's state raised past it by a worker.
+    #expect(lead("blocked", own: "needsYou").needsYouDot)
+    // Over to you and In trouble have colours of their own: no blue dot.
+    #expect(!lead("handed").needsYouDot && !lead("trouble").needsYouDot && !lead("working").needsYouDot)
+    // An agent outside Zero, by its state alone.
+    #expect(BoardRow.State.needsYou.needsYouDot && !BoardRow.State.blocked.needsYouDot)
+}
+
+/// Settings › Agents in the bar lists what the bar draws: the sidebar's tasks in its order, then agents outside Zero.
+@Test func theBarsListIsTheSidebarsTasksThenOtherAgents() throws {
+    func row(_ session: String, state: BoardRow.State, own: BoardRow.State) throws -> BoardRow {
+        var made = try #require(BoardRow.starting(session: session, task: session, workspace: "zero"))
+        made.state = state
+        made.own = own
+        return made
+    }
+    let rows = [
+        try row("a", state: .working, own: .working), try row("b", state: .needsYou, own: .needsYou),
+        // A lead whose worker is in trouble: its team's state, its own icon.
+        try row("c", state: .trouble, own: .working),
+    ]
+    // A task's own name among the agents is the task's row, not a second entry.
+    let agents: [(String, BoardRow.State)] = [("zerod-a", .working), ("claude-1", .needsYou), ("codex-2", .working)]
+    let list = { (mode: BarAgents, pinned: Set<String>) in
+        BarList.entries(rows: rows, sort: .manual, order: "c\nb\na", agents: agents, mode: mode, pinned: pinned)
+    }
+    let all = list(.all, [])
+    #expect(all.map(\.name) == ["zerod-c", "zerod-b", "zerod-a", "claude-1", "codex-2"])
+    #expect(all[0].state == .working && all[0].waiting && all[0].row?.session == "c")
+    #expect(all[3].row == nil && all[3].waiting && !all[4].waiting)
+    #expect(list(.needsYou, []).map(\.name) == ["zerod-c", "zerod-b", "claude-1"])
+    #expect(list(.pinned, ["zerod-a", "codex-2"]).map(\.name) == ["zerod-a", "codex-2"])
+    #expect(list(.none, ["zerod-a"]).isEmpty)
+}
+
+/// A task not running shows Offline where it would show work or waiting, everywhere: zerod sends its last state.
+@Test func anOfflineTaskShowsOfflineButKeepsWhatStaysTrue() {
+    var row = lead("waiting")
+    row.online = false
+    #expect(row.shownState == .offline)
+    let entry = BarList.entries(rows: [row], sort: .manual, order: "", agents: [], mode: .all, pinned: [])
+    #expect(entry.map(\.state) == [.offline])
+    // Needs you, Blocked, Over to you, Replied and Done stay true while it is away.
+    for kept in ["needsYou", "blocked", "handed", "answered", "done"] {
+        var away = lead(kept)
+        away.online = false
+        #expect(away.shownState.rawValue == kept)
+    }
+    // The lead's own state, its workers left out, as the sidebar's icon.
+    var team = lead("trouble", own: "working")
+    #expect(team.shownState == .working)
+    team.online = false
+    #expect(team.shownState == .offline)
+    #expect(lead("working").shownState == .working)
 }

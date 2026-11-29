@@ -39,7 +39,7 @@ struct MentionList: View {
                     pick(index)
                 } label: {
                     HStack(spacing: 8) {
-                        NucleoIcon(item.kind == .file ? "file" : item.kind == .loop ? "animation-repeat" : "command", size: 13)
+                        NucleoIcon(item.kind == .file ? "file" : item.kind == .loop ? "repeat" : "command", size: 13)
                             .foregroundStyle(.secondary).frame(width: 14)
                         Text(title(item)).font(SelectorView.menuFont).lineLimit(1)
                         if let detail = detail(item) {

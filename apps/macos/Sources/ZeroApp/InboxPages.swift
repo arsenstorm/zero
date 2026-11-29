@@ -34,7 +34,7 @@ struct InboxSidebar: View {
                             row(InboxFilter.agent(name), controller.store.displayName(of: name), count: open > 0 ? open : nil) {
                                 // Its task's state, as the workspace's sidebar shows it; an asker with no task, a quiet dot.
                                 if let owner = taskRow(of: name, asks: asks) {
-                                    TaskStateIcon(state: owner.ownState)
+                                    TaskStateIcon(state: owner.shownState)
                                 } else {
                                     Circle().fill(Theme.stroke).frame(width: 7, height: 7)
                                 }
@@ -109,7 +109,9 @@ struct AsksPage: View {
         let open: String? =
             picked == "" ? nil : picked.flatMap { id in asks.first { $0.id == id }?.id } ?? asks.first { !$0.state.isFinal }?.id
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: 0) {
+                // The page's name, as the Board's and Settings' pages have theirs: the filter, or the agent's name.
+                PageTitle(text: title).padding(.bottom, 24)
                 if !asks.isEmpty { table(asks, open: open) }
             }
             .centredColumn(1040)
@@ -118,23 +120,71 @@ struct AsksPage: View {
         .thinScrollbar(remember: "inbox")
         .overlay { if asks.isEmpty { empty } }
         .onChange(of: filter) { picked = nil }
+        .onChange(of: open, initial: true) { keyed = open }
+        .onAppear(perform: watchKeys)
+        .onDisappear {
+            if let keys { NSEvent.removeMonitor(keys) }
+            keys = nil
+        }
+    }
+
+    private var title: String {
+        switch filter {
+        case InboxFilter.waiting: "Waiting on you"
+        case InboxFilter.answered: "Answered"
+        default: controller.store.displayName(of: agentShown ?? "")
+        }
+    }
+
+    /// The agent filtered to, if any: its name then goes unsaid on every row and card.
+    private var agentShown: String? { filter.hasPrefix("agent:") ? String(filter.dropFirst("agent:".count)) : nil }
+
+    /// The open card, for the number keys.
+    @State private var keyed: String?
+    @State private var keys: Any?
+
+    /// 1–9 pick the open card's options 1–9, as in the control bar's panel and on the docked card: in this window, while
+    /// no text field has the keys. The panels (the bar's, a selector) have their own.
+    private func watchKeys() {
+        guard keys == nil else { return }
+        let (keyed, controller) = ($keyed, controller)
+        keys = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            guard !(event.window is NSPanel), !(event.window?.firstResponder is NSTextView),
+                event.modifierFlags.intersection([.command, .control, .option]).isEmpty,
+                let digit = event.charactersIgnoringModifiers.flatMap(Int.init), (1...9).contains(digit),
+                let id = keyed.wrappedValue, let ask = controller.store.ask(id), ask.state == .waiting,
+                digit <= ask.options.count
+            else { return event }
+            controller.choose(digit - 1, on: id)
+            return nil
+        }
     }
 
     private func table(_ asks: [Ask], open: String?) -> some View {
         // Headings only over rows: a lone open card has no columns.
         ListCard(headed: asks.contains { $0.id != open }) {
-            line(head: true, ask: Text("Ask"), agent: Text("Agent"), since: Text("When"))
+            line(head: true, ask: Text("Ask"), agent: agentShown == nil ? "Agent" : nil, since: Text("When"))
         } content: {
             VStack(spacing: 0) {
                 ForEach(Array(asks.enumerated()), id: \.element.id) { index, ask in
                     if index > 0 { Hairline() }
+                    // An agent's page lists its answered asks after its waiting ones: under a heading of their own.
+                    if agentShown != nil, index > 0, ask.state.isFinal, !asks[index - 1].state.isFinal {
+                        line(head: true, ask: Text("Answered"), agent: nil, since: EmptyView())
+                        Hairline()
+                    }
                     // Open, the row becomes the control bar's card (flat, to answer it here): the card says what the
                     // row did, so it isn't said twice. Its × (in its header) folds it back to a row.
                     if open == ask.id {
-                        CardView(ask: ask, controller: controller, focus: $focus, flat: true, onFold: { picked = "" })
-                            // On the list's own card, never a card raised in it; whether the task is done on the done
-                            // card's own purple, as everywhere else it's asked.
-                            .background(ask.doneCheck == true ? Theme.doneSurface : .clear)
+                        CardView(
+                            ask: ask, controller: controller, focus: $focus, flat: true, namesAgent: agentShown == nil,
+                            onFold: { picked = "" }
+                        )
+                        // At the rows' 18 pt edge (a flat card keeps 16 elsewhere: the details pane counts on it).
+                        .padding(.horizontal, 2)
+                        // On the list's own card, never a card raised in it; whether the task is done on the done
+                        // card's own purple, as everywhere else it's asked.
+                        .background(ask.doneCheck == true ? Theme.doneSurface : .clear)
                     } else {
                         Button {
                             picked = ask.id
@@ -142,11 +192,11 @@ struct AsksPage: View {
                             line(
                                 head: false,
                                 ask: HStack(spacing: 8) {
-                                    Text(ask.title).fontWeight(.medium).foregroundStyle(.primary).lineLimit(1).tip(ask.title)
+                                    rowTitle(ask)
                                     // A state, as a pill, not words after the time.
-                                    if ask.state == .declined { StatePill(text: "Declined", color: Theme.quiet).fixedSize() }
+                                    if let state = answerPill(ask) { StatePill(text: state, color: Theme.quiet).fixedSize() }
                                 },
-                                agent: Text(controller.store.displayName(of: ask.agent.name)).foregroundStyle(.secondary).lineLimit(1),
+                                agent: agentShown == nil ? controller.store.displayName(of: ask.agent.name) : nil,
                                 since: since(ask))
                         }
                         .buttonStyle(Hovering(radius: 0, fill: .clear, hover: Theme.row))
@@ -156,11 +206,36 @@ struct AsksPage: View {
         }
     }
 
-    /// No Kind column: the ask's title says what it is ("Run the migration…", "Add the MCP server Sentry?").
-    private func line(head: Bool, ask: some View, agent: some View, since: some View) -> some View {
+    /// An answered ask's state, as a pill: Declined on the Answered page; every answer's on an agent's, among its waiting asks.
+    private func answerPill(_ ask: Ask) -> String? {
+        switch ask.state {
+        case .declined: "Declined"
+        case .answered where agentShown != nil: "Answered"
+        case .expired where agentShown != nil: "Expired"
+        default: nil
+        }
+    }
+
+    /// What a row says: its title; a run under the default title, its command's first line, as the card shows it.
+    @ViewBuilder private func rowTitle(_ ask: Ask) -> some View {
+        if ask.kind == .run, ask.title == "Run a command", let command = ask.command {
+            let first = command.split(separator: "\n").first.map(String.init) ?? command
+            Text(first).font(.system(size: 12, design: .monospaced)).foregroundStyle(.primary).lineLimit(1).truncationMode(.tail)
+                .tip(command)
+        } else {
+            // An approval asks, as its card's headline does.
+            let approval = (ask.kind == .approve || ask.kind == .permission) && !ask.title.hasSuffix("?")
+            let title = approval ? ask.title + "?" : ask.title
+            Text(title).fontWeight(.medium).foregroundStyle(.primary).lineLimit(1).tip(title)
+        }
+    }
+
+    /// No Kind column: the ask's title says what it is ("Run the migration…", "Add the MCP server Sentry?"). No Agent
+    /// column either while one agent is filtered to.
+    private func line(head: Bool, ask: some View, agent: String?, since: some View) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 16) {
             ask.frame(maxWidth: .infinity, alignment: .leading)
-            agent.frame(width: 180, alignment: .leading)
+            if let agent { Text(agent).foregroundStyle(.secondary).lineLimit(1).frame(width: 180, alignment: .leading) }
             // "Nov 26 at 9:12 AM" on one line.
             since.frame(width: 130, alignment: .leading)
         }
@@ -185,10 +260,7 @@ struct AsksPage: View {
         let (title, detail): (String, String?) =
             switch filter {
             case InboxFilter.waiting:
-                (
-                    "You're all caught up",
-                    "When an agent asks you something or needs a go, it lands here."
-                )
+                ("You're all caught up", "Agents' questions and approvals land here.")
             // Beside a sidebar that already lists asks: the title alone.
             case InboxFilter.answered: ("Nothing answered yet", nil)
             default: ("Nothing from this agent yet", nil)

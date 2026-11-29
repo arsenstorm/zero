@@ -80,12 +80,12 @@ These are in **Settings › Inbox and control bar**. Open Settings with <kbd>⌘
 | Setting | Where | What it does |
 |---|---|---|
 | Show the control bar | Settings › Inbox and control bar › Control bar | Off: asks reach you in Zero's window, in notifications and on the Dock instead. While it's off, the bar's other settings are greyed out. On by default. |
-| Inbox | Settings › Inbox and control bar › Control bar | Turns the bar's inbox, at its top, on or off. On by default. |
-| Agents | Settings › Inbox and control bar › Control bar | Which tasks the bar shows as dots: **All tasks**, **Only those that need you**, **Pinned tasks only** or **None**. |
+| Inbox button | Settings › Inbox and control bar › Control bar | Turns the bar's inbox, at its top, on or off. On by default. |
+| Dots | Settings › Inbox and control bar › Control bar | Which tasks the bar shows as dots: **All tasks**, **Only those that need you**, **Pinned tasks only** or **None**. |
 | Show agents from | Settings › Inbox and control bar › Control bar | **All workspaces** or **The window's workspace**. Other workspaces' agents show under their mark, folded while nothing there needs you. |
 | Settings button | Settings › Inbox and control bar › Control bar | Puts the settings button at the foot of the bar. It comes out when the pointer is on the bar. |
 | Follow the active screen | Settings › Inbox and control bar › Placement | On: the bar moves to the screen you're using. Off: it stays on the screen where it first appeared. |
 | Show the bar in Zero's window | Settings › Inbox and control bar › Placement | Puts the bar in Zero's window, not on the screen's edge: **When it fills the screen**, **Always** or **Never**. **When it fills the screen** is the default. |
-| Agents in the bar | Settings › Inbox and control bar › Agents in the bar | The agents outside Zero that the bar shows. Rename or remove one, or drag them into a new order. A removed agent comes back when it next asks you something. |
+| Agents in the bar | Settings › Inbox and control bar › Agents in the bar | What the bar shows, in its order and states: your tasks as the sidebar lists them, then agents outside Zero. Each row's **⋯** pins it to the bar, and an agent outside Zero's also renames or removes it. Drag rows into a new order: a task moves in the sidebar too. A removed agent comes back when it next asks you something. |
 
 The **Inbox hotkey** opens the inbox from any app. It's <kbd>⌥</kbd> <kbd>Space</kbd> unless you change it in **Settings › Inbox and control bar › Inbox › Inbox hotkey**.

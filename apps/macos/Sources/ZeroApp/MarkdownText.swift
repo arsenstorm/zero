@@ -18,6 +18,8 @@ struct MarkdownText: View {
     @Environment(\.linkTask) private var task
     /// The body text's size; headings, code and markers scale with it. The inbox's cards are smaller than a task's page.
     var size: CGFloat
+    /// A document shown as a page (Later's): its headings in a pad's scale, 22 / 18 / 16 / 15.
+    var page = false
     /// Quieter, for a preview: headings at the text's size, code without pills, tighter spacing.
     var compact: Bool
     /// As wide as its text, not the width it's given: a message of yours, in a bubble that hugs it.
@@ -34,8 +36,9 @@ struct MarkdownText: View {
 
     init(
         _ text: String, cwd: String? = nil, size: CGFloat = 13, compact: Bool = false, hugs: Bool = false, yours: Bool = false,
-        onClick: (() -> Void)? = nil
+        page: Bool = false, onClick: (() -> Void)? = nil
     ) {
+        self.page = page
         self.text = text
         self.cwd = cwd
         self.size = size
@@ -75,8 +78,8 @@ struct MarkdownText: View {
             guard let fade else { return made }
             return Self.faded(made, sourceLength: fadeLength, alpha: fade)
         }
-        if let kept = RichMarkdown.kept(text, size: size, compact: compact, links: keyOfLinks) { return kept }
-        if text.count < Self.long { return Self.render(text, size: size, compact: compact, links: links) }
+        if let kept = RichMarkdown.kept(text, size: size, compact: compact, page: page, links: keyOfLinks) { return kept }
+        if text.count < Self.long { return Self.render(text, size: size, compact: compact, page: page, links: links) }
         if let last, text.hasPrefix(last.text) { return last.rich }
         return nil
     }
@@ -136,14 +139,14 @@ struct MarkdownText: View {
     private func styleLong() {
         styler.latest = text
         guard !streaming, text.count >= Self.long, !styler.busy else { return }
-        if let kept = RichMarkdown.kept(text, size: size, compact: compact, links: keyOfLinks) { last = (text, kept); return }
+        if let kept = RichMarkdown.kept(text, size: size, compact: compact, page: page, links: keyOfLinks) { last = (text, kept); return }
         styler.busy = true
-        let (size, compact, links, styler) = (size, compact, links, styler)
+        let (size, compact, page, links, styler) = (size, compact, page, links, styler)
         Task { @MainActor in
             while true {
                 let target = styler.latest
                 let made = await Task.detached(priority: .userInitiated) {
-                    Rendered(Self.render(target, size: size, compact: compact, links: links))
+                    Rendered(Self.render(target, size: size, compact: compact, page: page, links: links))
                 }.value
                 last = (target, made.text)
                 rendered.toggle()
@@ -253,11 +256,11 @@ struct MarkdownText: View {
     }
 
     /// Parsed, styled and kept. Zero's own ending ("[zero: done]") is for its hook, not for reading.
-    nonisolated static func render(_ text: String, size: CGFloat, compact: Bool, links: Links) -> NSAttributedString {
-        RichMarkdown.cached(text, size: size, compact: compact, links: links.key) {
+    nonisolated static func render(_ text: String, size: CGFloat, compact: Bool, page: Bool = false, links: Links) -> NSAttributedString {
+        RichMarkdown.cached(text, size: size, compact: compact, page: page, links: links.key) {
             let made = RichMarkdown.render(
                 MarkdownBlock.parse(ZeroEnding.split(text).0), size: size, inline: { inline($0, links: links, row: $1) },
-                key: "\(links.key)|\(compact)")
+                key: "\(links.key)|\(compact)", page: page)
             // Yours, in a bubble: its code without a panel of its own (never a card in a card).
             let flat = links.skills ? RichMarkdown.flat(made) : made
             return compact ? RichMarkdown.compact(flat, size: size) : flat

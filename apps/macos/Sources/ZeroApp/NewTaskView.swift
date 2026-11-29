@@ -39,7 +39,7 @@ struct NewTaskView: View {
                 ) {
                     // Where it starts: a project picked here, else a new folder of its own in ~/Zero (zerod makes it).
                     ComposerChip(
-                        id: "new.project", label: folders.contains(project) ? Projects.name(of: project) : "New folder",
+                        id: "new.project", label: folders.contains(project) ? Projects.name(of: project) : "~/Zero",
                         symbol: "folder", kind: .menu
                     ) {
                         ZeroContextMenu.sections(

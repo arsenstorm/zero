@@ -31,7 +31,7 @@ struct AgentTimeline: View {
             ComposerCard(controller: controller, focus: focus, mode: .agent(agent))
         }
         if open.isEmpty && exchange.recent.isEmpty && exchange.earlier.isEmpty {
-            Text("Nothing from this agent yet").font(.system(size: 13)).foregroundStyle(.tertiary)
+            Text("Nothing from this agent yet").font(.system(size: 13)).foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity).padding(18)
                 .card()
         }
@@ -146,8 +146,11 @@ private struct EarlierDetail: View {
                         .background(Theme.code).clipShape(RoundedRectangle(cornerRadius: 8))
                 }
                 if ask.kind != .run, let answer = ask.answer {
-                    NucleoLabel(answer, icon: ask.state == .declined ? "circle-xmark" : "circle-check", fill: "glyph", size: 13)
-                        .font(.system(size: 12, weight: .medium)).foregroundStyle(ask.state == .declined ? .red : Theme.success)
+                    // Declined is the user's choice, not an error: quiet, with the card's tick.
+                    let declined = ask.state == .declined
+                    NucleoLabel(answer, icon: declined ? "check" : "circle-check", fill: declined ? "outline" : "glyph", size: 13)
+                        .font(.system(size: 12, weight: .medium)).foregroundStyle(
+                            declined ? AnyShapeStyle(.secondary) : AnyShapeStyle(Theme.success))
                 }
             }
         }
@@ -210,8 +213,8 @@ private struct EarlierRow: View {
         case .note where ask.status == "closed": return "Closed"
         case .note: return speaker(ask.agent.name) + ": " + (ask.body.split(whereSeparator: \.isNewline).first.map(String.init) ?? ask.body)
         case .message: return "You: " + ask.body
-        case .run: return "\(ask.title) · " + (ask.state == .declined ? "rejected" : "ran, exit \(ask.exitCode ?? 0)")
-        default: return "\(ask.title) · " + (ask.state == .declined ? "rejected" : (ask.answer ?? "answered"))
+        case .run: return "\(ask.title) · " + (ask.state == .declined ? "declined" : "ran, exit \(ask.exitCode ?? 0)")
+        default: return "\(ask.title) · " + (ask.state == .declined ? "declined" : (ask.answer ?? "answered"))
         }
     }
 }

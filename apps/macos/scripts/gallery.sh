@@ -8,7 +8,7 @@ S=apps/macos/scripts
 DEV="$HOME/.zero-dev"
 KEPT="$HOME/.zero-dev-kept"
 DOMAIN=com.arsen.zero.dev
-OUT="$PWD/build-dev/gallery"
+OUT="${GALLERY_OUT:-$PWD/build-dev/gallery}" # GALLERY_OUT: another folder, as for a probe run beside a gallery under review
 
 restore() {
   "$S/dev-run.sh" stop

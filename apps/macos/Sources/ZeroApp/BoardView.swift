@@ -14,24 +14,17 @@ struct BoardView: View {
         // One place says nothing: a task's folder shows under its title only when there are several.
         let places = Set(rows.map(\.place).filter { !$0.isEmpty }).count > 1
         let (running, offline) = (rows.filter(\.online), rows.filter { !$0.online })
-        // No tasks at all: the page's one empty state, not the Running table's too, in the page's whole frame (an
-        // overlay on an empty scroll view got no width).
-        if rows.isEmpty {
-            EmptyState(
-                title: "No tasks", detail: "Each task shows here as a row, its workers folded in.", icon: "list-checkbox",
-                action: ("New task", { navigation.place = .home })
-            )
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    // The page's name, as Settings' and the Inbox's pages have theirs.
-                    PageTitle(text: "All tasks").padding(.bottom, 24)
+        // The page's name always, as the Inbox's and Settings' pages keep theirs empty. No tasks at all: the page's one
+        // empty state, centred in the whole page (over the scroll view, which fills it), not the Running table's too.
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                PageTitle(text: "All tasks").padding(.bottom, 24)
+                if !rows.isEmpty {
                     VStack(alignment: .leading, spacing: 32) {
                         // Nothing running: the line alone under its heading, no card of headings over nothing.
                         SettingsSection(title: "Running") {
                             if running.isEmpty {
-                                Text("Nothing is running").font(.system(size: 13)).foregroundStyle(.tertiary).frame(height: 40)
+                                Text("Nothing is running").font(.system(size: 13)).foregroundStyle(.secondary).frame(height: 40)
                             } else {
                                 table(running, places: places, head: true)
                             }
@@ -42,10 +35,17 @@ struct BoardView: View {
                         }
                     }
                 }
-                .centredColumn(1040)
-                .padding(.vertical, PageTitle.top)
             }
-            .thinScrollbar(remember: "board")
+            .centredColumn(1040)
+            .padding(.vertical, PageTitle.top)
+        }
+        .thinScrollbar(remember: "board")
+        .overlay {
+            if rows.isEmpty {
+                EmptyState(
+                    title: "No tasks yet", detail: "Each task shows here as a row, its workers folded in.", icon: "list-checkbox",
+                    action: ("New task", { navigation.place = .home }))
+            }
         }
     }
 
@@ -79,16 +79,6 @@ struct BoardView: View {
         .contentShape(Rectangle())
     }
 
-    /// The state a row shows: one not running isn't at work or waiting now, so it says Offline; what stays true while
-    /// it's away (Needs you, Blocked, Over to you, Replied, Done) shows as it is.
-    static func shown(_ state: BoardRow.State, online: Bool) -> BoardRow.State {
-        guard !online else { return state }
-        switch state {
-        case .working, .waiting, .inTerminal: return .offline
-        default: return state
-        }
-    }
-
     /// What a task does now, its Markdown read as plain words: no link (the row is the button and opens the task), no
     /// bold, italic or code, which stood out of a quiet line.
     static func now(_ markdown: String) -> AttributedString {
@@ -117,20 +107,19 @@ private struct BoardRowView: View {
                 head: false,
                 // One line each, the whole of it on hover: a title's first line, as the sidebar shows it. Its folder
                 // under it on every row when there are several, so the rows keep one height.
+                // The title is what tells rows apart, so it's cut last: the worker count goes on the place line when
+                // there is one, and gives way before the title when there isn't.
                 task: VStack(alignment: .leading, spacing: 1) {
                     HStack(spacing: 6) {
                         Text(BoardView.firstLine(row.task)).font(.system(size: 13, weight: .medium)).lineLimit(1).tip(row.task)
-                        if row.workers > 0 {
-                            Text(row.workers == 1 ? "1 worker" : "\(row.workers) workers").foregroundStyle(.secondary).fixedSize()
-                        }
+                            .layoutPriority(1)
+                        if row.workers > 0 && !places { Text(workers).foregroundStyle(.secondary).lineLimit(1) }
                     }
                     // A row with no place keeps the line's room.
-                    if places {
-                        Text(row.place.isEmpty ? " " : row.place).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1)
-                    }
+                    if places { Text(placeLine).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1) }
                 },
                 // What it waits on the user for, in the pill's tip: a line under it changed the row's height.
-                state: StateLabel(state: BoardView.shown(row.state, online: row.online)).tip(needs ?? ""),
+                state: StateLabel(state: row.state.shown(online: row.online)).tip(needs ?? ""),
                 now: Text(BoardView.now(row.now ?? "")).foregroundStyle(.secondary).lineLimit(1).tip(row.now ?? ""),
                 actions: Text(""))
         }
@@ -140,6 +129,14 @@ private struct BoardRowView: View {
             RowActions(workspace: workspace, navigation: navigation, id: row.session, quiet: !hovered).padding(.trailing, 12)
         }
         .onHover { hovered = $0 }
+    }
+
+    private var workers: String { row.workers == 1 ? "1 worker" : "\(row.workers) workers" }
+
+    /// Its folder, and its workers after it: "acme-docs · 3 workers".
+    private var placeLine: String {
+        let parts = [row.place, row.workers > 0 ? workers : ""].filter { !$0.isEmpty }
+        return parts.isEmpty ? " " : parts.joined(separator: " · ")
     }
 
     /// What a blocked task waits on the user for: an open ask first, then what the agent handed over.

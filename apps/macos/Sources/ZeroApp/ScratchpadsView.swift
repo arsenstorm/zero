@@ -413,9 +413,13 @@ private struct PadEditor: View {
                 linkButtons(pad).fixedSize()
             }
             // One line: the folder gives way in its middle, the time always shows.
+            // A pad at the top shows the time alone: "Scratchpads" is the column's title beside it.
             HStack(spacing: 0) {
-                Text(pad.folder.isEmpty ? "Scratchpads" : pad.folder).lineLimit(1).truncationMode(.middle)
-                WhenText(date: Date(timeIntervalSince1970: TimeInterval(pad.updated))) { " · Edited " + $0 }.lineLimit(1).fixedSize()
+                if !pad.folder.isEmpty { Text(pad.folder).lineLimit(1).truncationMode(.middle) }
+                WhenText(date: Date(timeIntervalSince1970: TimeInterval(pad.updated))) {
+                    (pad.folder.isEmpty ? "Edited " : " · Edited ") + $0
+                }
+                .lineLimit(1).fixedSize()
             }
             .font(PageTitle.subtitle).foregroundStyle(.secondary)
         }
@@ -646,13 +650,15 @@ enum MarkdownStyle {
     private static let link = regex("\\[([^\\]\\n]+)\\]\\(([^)\\s]+)\\)")
     private static let bare = regex("(?<![(<\\[])\\b(zero|https?)://[^\\s)>\\]]+")
     private static let marker = regex("^[ \\t]*([-*+]|\\d+[.)])[ \\t]+(\\[[ xX]\\][ \\t]+)?")
+    private static let mention = regex("(?<![\\w@/.])@([a-z0-9](?:[a-z0-9-]*[a-z0-9])?)")
     private static let quote = regex("^>[^\\n]*")
     private static let rule = regex("^(-{3,}|\\*{3,})[ \\t]*$")
 
     /// `title`: the page's header shows it, so a first line "# <title>" (and the empty lines after it) folds away
     /// while the caret isn't on it.
     /// `atStart`: the text is the document's first, so a heading on its first shown line has no room above it.
-    static func apply(to storage: NSTextStorage, title: String? = nil, atStart: Bool = true) {
+    /// `loops`: the loops' names, an @name of one shown as a token is in a message.
+    static func apply(to storage: NSTextStorage, title: String? = nil, atStart: Bool = true, loops: Set<String> = []) {
         let text = storage.string
         let nsText = text as NSString
         let whole = NSRange(location: 0, length: nsText.length)
@@ -685,11 +691,12 @@ enum MarkdownStyle {
         let outside = { (range: NSRange) in !fenced.contains { NSIntersectionRange($0, range).length > 0 } }
         for match in heading.matches(in: text, range: whole) where outside(match.range) {
             let level = match.range(at: 1).length
-            let size: CGFloat = [24, 20, 17, 15, 14, 14][level - 1]
+            // Under the page's 26 pt semibold title: lighter than it, so a document's H1 never reads as a second title.
+            let size: CGFloat = [22, 18, 16, 15, 14, 14][level - 1]
             let line = nsText.lineRange(for: match.range)
             storage.addAttributes(
                 [
-                    .font: NSFont.systemFont(ofSize: size, weight: level <= 2 ? .bold : .semibold),
+                    .font: NSFont.systemFont(ofSize: size, weight: .semibold),
                     .paragraphStyle: line.location == firstShown ? firstHeadingParagraph : headingParagraph,
                 ],
                 range: line)
@@ -752,8 +759,20 @@ enum MarkdownStyle {
                         .foregroundColor, value: NSColor.tertiaryLabelColor,
                         range: NSRange(location: NSMaxRange(match.range), length: max(0, NSMaxRange(line) - NSMaxRange(match.range))))
                 }
-            } else if isBullet {
-                storage.addAttribute(.zeroGlyph, value: "bullet", range: bullet)
+            } else {
+                if isBullet { storage.addAttribute(.zeroGlyph, value: "bullet", range: bullet) }
+                evenMarker(storage, NSRange(location: bullet.location, length: NSMaxRange(match.range) - bullet.location))
+            }
+        }
+        for match in mention.matches(in: text, range: whole) where outside(match.range) {
+            guard loops.contains(nsText.substring(with: match.range(at: 1))),
+                storage.attribute(.zeroCode, at: match.range.location, effectiveRange: nil) == nil,
+                storage.attribute(.zeroMark, at: match.range.location, effectiveRange: nil) == nil
+            else { continue }
+            // The token's ink, no fill: the line's height and the caret stay as they are.
+            storage.addAttribute(.foregroundColor, value: Theme.tokenText, range: match.range)
+            if let font = storage.attribute(.font, at: match.range.location, effectiveRange: nil) as? NSFont, font == body {
+                storage.addAttribute(.font, value: NSFont.systemFont(ofSize: body.pointSize, weight: .medium), range: match.range)
             }
         }
         for match in quote.matches(in: text, range: whole) where outside(match.range) {
@@ -796,6 +815,18 @@ enum MarkdownStyle {
         var end = NSMaxRange(first)
         while end < text.length, text.character(at: end) == 10 { end += 1 }
         return NSRange(location: 0, length: end)
+    }
+
+    /// A bullet's or a number's marker and its space as wide as a checklist's box and its space, so the words of every
+    /// kind of list start at one x; a number's digits at one width (2 isn't narrower than 1).
+    private static func evenMarker(_ storage: NSTextStorage, _ range: NSRange) {
+        guard range.length > 0 else { return }
+        let digits = NSFont.monospacedDigitSystemFont(ofSize: body.pointSize, weight: .regular)
+        storage.addAttribute(.font, value: digits, range: range)
+        let width = { (words: String, font: NSFont) in NSAttributedString(string: words, attributes: [.font: font]).size().width }
+        let box = max(width("[ ]", body), width("[x]", body), width("[X]", body)) + width(" ", body)
+        let own = width((storage.string as NSString).substring(with: range), digits)
+        storage.addAttribute(.kern, value: max(0, box - own), range: NSRange(location: NSMaxRange(range) - 1, length: 1))
     }
 
     /// Every box ("[ ]", "[x]") as wide as the widest, its middle letter kerned: drawn over, a ticked item's words

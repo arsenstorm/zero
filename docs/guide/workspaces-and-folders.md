@@ -53,8 +53,8 @@ Each workspace reopens the task you last had open in it, or its **New task** pag
 
 ## Change a workspace's name, icon, colour or servers
 
-1. Go to **Settings › Workspaces**. The workspace you're looking at has a **Shown** pill.
-2. Point at a workspace and click the pen, **Edit**, or double-click its row. In the window, you can also right-click the workspace's button on the rail and choose **Edit** and its name. The same menu has **New workspace** and **Workspace settings**.
+1. Go to **Settings › Workspaces**.
+2. Click the workspace's **⋯** and choose **Edit…**, or double-click its row. In the window, you can also right-click the workspace's button on the rail and choose **Edit** and its name. The same menu has **New workspace** and **Workspace settings**.
 3. Change its **Name**, pick an **Icon** from the grid, pick a **Colour**, or tick the **MCP servers** its tasks get. Servers that every workspace gets aren't listed: the form says **Some MCP servers are already available in every workspace.** Add and change servers in **Settings › MCP servers**, or click **Configure** beside **MCP servers**. The **Zero** workspace has no **Name** field, as it can't be renamed.
 4. Click **Save**.
 
@@ -66,7 +66,7 @@ Drag a workspace's button up or down the rail, or drag its row in **Settings ›
 
 ## Delete a workspace
 
-In **Settings › Workspaces**, point at the workspace and click the bin, **Delete: its tasks are Zero's again**. Zero doesn't delete its tasks: they move to the Zero workspace.
+In **Settings › Workspaces**, click the workspace's **⋯** and choose **Delete…**. Then click **Delete** in its row, or **Cancel**. Zero doesn't delete its tasks: they move to the Zero workspace.
 
 ## Move a task to another workspace
 
@@ -106,4 +106,4 @@ So nothing waits on your own signing key: agents commit and push while your key 
 
 The identity applies only when it's on and both an account and a signing key are set.
 
-How agents push, and a GitHub token of their own, are in **Settings › GitHub › Agents' access**. See [Settings](/docs/settings#github).
+How agents push, and a GitHub token of their own, are in **Settings › GitHub › Agents**. See [Settings](/docs/settings#github).

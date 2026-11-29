@@ -70,12 +70,8 @@ extension AppDelegate {
         let panel = selectorWindow(root)
         // Over a window, the keys stay with it, so it keeps its active look (its toggles, selections, focus rings): the
         // menu's keys come through the monitor below. Over the control bar's panels it takes them, as no window holds
-        // them; and for a row taking words (SelectorState.enter).
+        // them.
         panel.keyable = window is NSPanel
-        selector.takeKeys = { [weak panel] in
-            panel?.keyable = true
-            panel?.makeKey()
-        }
         panel.setFrame(NSRect(x: x, y: y, width: size.width, height: size.height), display: false)
         // Drawn and handed to the window server while still out of sight: ordered in, it shows this menu at once, never
         // the last one's picture at the new place.
@@ -98,7 +94,7 @@ extension AppDelegate {
         if let keys = NSEvent.addLocalMonitorForEvents(
             matching: .keyDown,
             handler: { [weak selector] event in
-                guard let selector, selector.entering == nil, !event.modifierFlags.contains(.command) else { return event }
+                guard let selector, !event.modifierFlags.contains(.command) else { return event }
                 selector.key(event.keyCode)
                 return nil
             })

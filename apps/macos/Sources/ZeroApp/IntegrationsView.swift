@@ -461,7 +461,9 @@ struct SlackConnect: View {
             DialogPart(title: "2. Paste its User OAuth Token") {
                 SecureField("", text: $token, prompt: Text("xoxp-…")).textFieldStyle(.dialog).onSubmit(connect).firstField()
             }
-            if let problem { Text(problem).font(.system(size: 12)).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true) }
+            if let problem {
+                Text(problem).font(.system(size: 12)).foregroundStyle(Theme.errorText).fixedSize(horizontal: false, vertical: true)
+            }
             HStack {
                 Spacer()
                 DialogButton(title: "Cancel") { dismiss() }

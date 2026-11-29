@@ -48,7 +48,9 @@ struct TerminalView: NSViewRepresentable {
         guard let text = scroll.documentView as? NSTextView else { return }
         // Only when what it says changed: compared as styled text, AppKit's own attributes made it differ every time,
         // so every update set the text again and scrolled.
-        let said = command + "\n" + output
+        // Without its last newlines: an answered terminal hugs its text, and they left a blank line under it.
+        let printed = String(output.reversed().drop { $0 == "\n" }.reversed())
+        let said = command + "\n" + printed
         if text.string == "$ " + said { return }
         let mono = NSFont.monospacedSystemFont(ofSize: 12, weight: .regular)
         let bold = NSFont.monospacedSystemFont(ofSize: 12, weight: .semibold)
@@ -56,7 +58,7 @@ struct TerminalView: NSViewRepresentable {
         // follows in regular weight.
         let transcript = NSMutableAttributedString(string: "$ ", attributes: [.font: bold, .foregroundColor: NSColor.tertiaryLabelColor])
         transcript.append(NSAttributedString(string: command + "\n", attributes: [.font: bold, .foregroundColor: NSColor.labelColor]))
-        transcript.append(NSAttributedString(string: output, attributes: [.font: mono, .foregroundColor: NSColor.labelColor]))
+        transcript.append(NSAttributedString(string: printed, attributes: [.font: mono, .foregroundColor: NSColor.labelColor]))
         text.textStorage?.setAttributedString(transcript)
         text.scrollToEndOfDocument(nil) // follow the newest line as it streams
     }

@@ -204,7 +204,7 @@ private struct TableCard: View {
             } content: {
                 VStack(spacing: 0) {
                     if rows.isEmpty {
-                        Text("Nothing in it").font(.system(size: 13)).foregroundStyle(.tertiary).frame(maxWidth: .infinity).padding(
+                        Text("Nothing in it").font(.system(size: 13)).foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(
                             .vertical, 16)
                     }
                     ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
@@ -368,7 +368,7 @@ private struct CommandCard: View {
                     }
                 }
             } trailing: {
-                if let exitCode, exitCode != 0 { Text("exit \(exitCode)").font(.system(size: 11)).foregroundStyle(.red) }
+                if let exitCode, exitCode != 0 { Text("exit \(exitCode)").font(.system(size: 11)).foregroundStyle(Theme.errorText) }
                 if status == .running, let started {
                     TimelineView(.periodic(from: .zeroBeat, by: 1)) { context in
                         Text(Took.length(context.date.timeIntervalSince(started))).font(.system(size: 11).monospacedDigit())

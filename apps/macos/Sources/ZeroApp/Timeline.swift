@@ -470,18 +470,20 @@ struct GivenMessage: View {
         return AgentIcons.worker(text)
     }
 
-    /// Zero's word that this task was moved under a lead: the user reads "Moved under" and the lead's name; the rest
-    /// (its id, "you report to it") is the agent's.
-    private var moved: (name: String, id: String)? {
+    /// Zero's word that this task was moved under a lead ("Moved under" and the lead's name), or that the lead took a
+    /// worker on ("Took on" and the worker's name); the rest (the id, what to do now) is the agent's.
+    private var moved: (says: String, name: String, id: String)? {
         guard from == "zero", link != nil else { return nil }
-        return NoticeText.moved(text)
+        if let lead = NoticeText.moved(text) { return ("Moved under", lead.name, lead.id) }
+        if let worker = NoticeText.adopted(text) { return ("Took on", worker.name, worker.id) }
+        return nil
     }
 
-    /// The name at the line's start, opening its task: the sender's, the worker's, or the lead's it was moved under.
+    /// The name at the line's start, opening its task: the sender's, the worker's, or the one a move names.
     private var named: (name: String, id: String)? {
         if let sender { return (sender, from) }
         if let worker { return (worker.name, from) }
-        return moved
+        return moved.map { ($0.name, $0.id) }
     }
 
     var body: some View {
@@ -500,7 +502,7 @@ struct GivenMessage: View {
                 // Another task's: its name, then what it says, on one line whatever their lengths, each cut short as
                 // needed (the name at its full width squeezed the words beside it into a column of lines). Opened, the
                 // whole report is below, first line and all, and the line holds just the name: no height changes.
-                if moved != nil { Text("Moved under").foregroundStyle(.secondary).lineLimit(1).fixedSize() }
+                if let moved { Text(moved.says).foregroundStyle(.secondary).lineLimit(1).fixedSize() }
                 if let named, let link {
                     Button(named.name) { link.open(named.id) }.buttonStyle(.plain).fontWeight(.medium).lineLimit(1)
                         .truncationMode(.tail)
@@ -538,15 +540,16 @@ struct GivenMessage: View {
             ConversationView.folded = Date()
             open.toggle()
         } label: {
-            HStack(alignment: .top, spacing: 8) {
+            // The chevron 6 pt after the words, as every fold's; the row still the whole width to click.
+            HStack(alignment: .top, spacing: 6) {
                 if !(open && sender != nil) {
                     Text(first).foregroundStyle(.secondary).lineLimit(open ? nil : 1).truncationMode(.tail)
                 }
-                Spacer(minLength: 0)
                 if !rest.isEmpty || sender != nil {
                     NucleoIcon("chevron-down", size: 10).rotationEffect(.degrees(open ? 0 : -90)).foregroundStyle(.secondary)
                 }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -706,16 +709,17 @@ struct MessageBlock<Content: View>: View {
                 if atEnd { actions }
                 let timeShown = stamped && (last || hovered || WorkspaceSelector.shared.open == menuID)
                 if let date {
-                    Text(When.stamp(date)).font(.system(size: 11.5)).foregroundStyle(.tertiary)
+                    // Secondary, as times in lists are: tertiary read 1.7:1 on white, decoration not information.
+                    Text(When.stamp(date)).font(.system(size: 11.5)).foregroundStyle(.secondary)
                         .padding(atEnd ? .leading : .trailing, Self.inset)
                         .opacity(timeShown ? 1 : 0)
                 }
                 if let delivery {
                     HStack(spacing: 0) {
-                        Text(date == nil ? "" : " · ").foregroundStyle(.tertiary).opacity(timeShown ? 1 : 0)
+                        Text(date == nil ? "" : " · ").foregroundStyle(.secondary).opacity(timeShown ? 1 : 0)
                         delivery
                     }
-                    .font(.system(size: 11.5)).foregroundStyle(.tertiary).lineLimit(1)
+                    .font(.system(size: 11.5)).foregroundStyle(.secondary).lineLimit(1)
                 }
                 if !atEnd { actions }
             }
@@ -790,7 +794,8 @@ struct MessageRail: View, Equatable {
                 ForEach(Array(shown.enumerated()), id: \.element.id) { index, mark in
                     let distance = hovered.map { abs($0 - index) }
                     let length = distance.flatMap { $0 < Self.lengths.count ? Self.lengths[$0] : nil } ?? Self.rest
-                    let bright = hovered.map { $0 == index } ?? visible.contains(mark.id)
+                    // Bright when any message of its run is on screen, not only its first.
+                    let bright = hovered.map { $0 == index } ?? groups[index].contains { visible.contains(marks[$0].id) }
                     Capsule().fill(Color.primary.opacity(bright ? 0.85 : 0.25))
                         .frame(width: length, height: 1.5)
                         .offset(x: inset, y: top + pitch * (CGFloat(index) + 0.5) - 0.75)
@@ -1045,19 +1050,23 @@ struct ThinScrollbars: ViewModifier {
     var remember: String? = nil
     /// A scroll view that scrolls sideways (a pad's wide table): the bar along its bottom edge. Not remembered.
     var axis: Axis = .vertical
+    /// The view's own position, when it scrolls itself as well (a sidebar revealing a row): one way to scroll it, not
+    /// a ScrollViewReader beside this binding.
+    var external: Binding<ScrollPosition>? = nil
     @State private var tracker = ScrollTracker()
     @State private var position = ScrollPosition()
+    private var bound: Binding<ScrollPosition> { external ?? $position }
 
     func body(content: Content) -> some View {
         content
             .scrollIndicators(.never)
-            .scrollPosition($position)
+            .scrollPosition(bound)
             .onScrollGeometryChange(for: ScrollGeometry.self, of: { $0 }) { _, now in tracker.geometry = now }
             .overlay(alignment: axis == .vertical ? .trailing : .bottom) {
                 if axis == .vertical {
-                    ThinScrollbar(tracker: tracker) { position.scrollTo(y: $0) }.padding(.trailing, 2).offset(x: outset)
+                    ThinScrollbar(tracker: tracker) { bound.wrappedValue.scrollTo(y: $0) }.padding(.trailing, 2).offset(x: outset)
                 } else {
-                    ThinScrollbar(tracker: tracker, axis: .horizontal) { position.scrollTo(x: $0) }.padding(.bottom, 2)
+                    ThinScrollbar(tracker: tracker, axis: .horizontal) { bound.wrappedValue.scrollTo(x: $0) }.padding(.bottom, 2)
                 }
             }
             .onScrollPhaseChange { _, phase in if phase == .idle { keep() } }
@@ -1065,7 +1074,7 @@ struct ThinScrollbars: ViewModifier {
             .onAppear {
                 guard let remember, let y = ScrollMemory.offsets[remember], y > 0 else { return }
                 // Once laid out: before, there's nothing to scroll.
-                DispatchQueue.main.async { position.scrollTo(y: y) }
+                DispatchQueue.main.async { bound.wrappedValue.scrollTo(y: y) }
             }
     }
 
@@ -1077,8 +1086,8 @@ struct ThinScrollbars: ViewModifier {
 
 extension View {
     /// The one scrollbar Zero has, the chat's, on this scroll view.
-    func thinScrollbar(outset: CGFloat = 0, remember: String? = nil) -> some View {
-        modifier(ThinScrollbars(outset: outset, remember: remember))
+    func thinScrollbar(outset: CGFloat = 0, remember: String? = nil, position: Binding<ScrollPosition>? = nil) -> some View {
+        modifier(ThinScrollbars(outset: outset, remember: remember, external: position))
     }
 
     /// The same bar on a scroll view that scrolls sideways, along its bottom edge.

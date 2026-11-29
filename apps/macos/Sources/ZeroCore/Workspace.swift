@@ -805,6 +805,8 @@ public final class Workspace {
         public var devQueued: [String: [Queued]] = [:] { didSet { resettle() } }
         /// The gallery's: what a task's processes use, as zerod's feed gives it for a running one; kept over the feed's.
         public var devUses: [String: TaskUses] = [:] { didSet { uses.merge(devUses) { $1 } } }
+        /// The gallery's: accounts' usage as a CLI reports it (one at its limit); Zero Dev runs no CLI for zerod to read.
+        public var devUsage: [String: Usage] = [:] { didSet { signinUsage.merge(devUsage) { $1 } } }
 
         public func devShow(_ conversation: Conversation?, id: String) {
             mirror.receive(conversation.map { .session($0) } ?? .change(ZerodEvent(session: id, seq: 0, change: .archived)))
@@ -1209,7 +1211,12 @@ public final class Workspace {
     /// False when zerod couldn't be asked (not connected yet).
     @discardableResult
     public func loadSignIns() async -> Bool {
-        guard let (list, defaults, usage, refused, lastTurn) = try? await link?.signIns() else { return false }
+        guard let (list, defaults, read, refused, lastTurn) = try? await link?.signIns() else { return false }
+        #if ZERO_DEV
+            let usage = read.merging(devUsage) { $1 }
+        #else
+            let usage = read
+        #endif
         let changed = lastTurn != signinLastTurn || list != signins || usage != signinUsage
         if lastTurn != signinLastTurn { signinLastTurn = lastTurn }
         if refused != signinRefused { signinRefused = refused }

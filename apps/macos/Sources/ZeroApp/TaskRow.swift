@@ -3,7 +3,7 @@ import SwiftUI
 import ZeroCore
 
 /// What a task's state looks like, in colours that say it at a glance: blue it needs you, orange or red it's in trouble,
-/// indigo it's replied, purple it's done, grey the rest (at work, it spins).
+/// the text colour it's replied, purple it's done, grey the rest (at work, it spins).
 /// A task in the sidebar: a lead with a chevron at its leading edge that folds its workers away, as an outline view's,
 /// each worker under it on a dotted branch hung from that chevron. Every lead keeps the chevron's slot, so their titles
 /// share one edge. The state sits at the right, as on every task row.
@@ -306,7 +306,7 @@ struct TaskPeekCard: View {
                     if let calling = Self.calling(row) { Text(calling).font(.system(size: 11.5)).foregroundStyle(.secondary) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                StateLabel(state: row.ownState)
+                StateLabel(state: row.shownState)
             }
             // Over to you: what's yours to do is the whole story, in the description's place (the pill says whose).
             if row.ownState == .handed, let needs = row.needs {

@@ -12,7 +12,8 @@ struct ZerodAgentRow: View {
             switch state {
             case .on: StatePill(text: "On", color: StateColor(Theme.success))
             case .off: DialogButton(title: "Login Items", size: .compact) { ZerodAgent.openLoginItems() }
-            case .unavailable: StatePill(text: "Not in this build", color: Theme.quiet)
+            // Its detail says why, true for each cause; a pill saying it again was a second line of the same.
+            case .unavailable: EmptyView()
             }
         }
     }
@@ -22,7 +23,7 @@ struct ZerodAgentRow: View {
         case .on: "It runs your agents from login, with or without the app open, and starts again if it stops."
         case .off:
             "Off in Login Items: the daemon starts when Zero opens, not at login, and not without the app. Switch Zero back on there."
-        case .unavailable: "This build can't add it to Login Items: the daemon starts when Zero opens."
+        case .unavailable: ZerodAgent.whyNot()
         }
     }
 }

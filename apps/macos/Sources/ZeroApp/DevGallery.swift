@@ -1,5 +1,6 @@
 #if ZERO_DEV
     import AppKit
+    import MetalKit
     import Vision
     import os
     import SwiftUI
@@ -22,7 +23,7 @@
             var shots: [Shot] = []
             func shoot(
                 _ name: String, _ what: String, stress: String? = nil, in space: String = "zero", end: Bool = false,
-                _ setup: () async -> Void
+                at heading: String? = nil, _ setup: () async -> Void
             ) async {
                 // Arriving in a workspace opens its last task: settled before the page is set.
                 if workspace.current != space {
@@ -43,7 +44,9 @@
                     if let worker = navigation.worker { workspace.markSeen(worker) }
                     await pause(0.3)
                 }
-                shots += await captureWindow(window, name, what, end: end).map { Shot(file: $0.file, what: $0.what, stress: stress) }
+                shots += await captureWindow(window, name, what, end: end, at: heading).map {
+                    Shot(file: $0.file, what: $0.what, stress: stress)
+                }
             }
 
             // None of anything.
@@ -104,6 +107,20 @@
             await shoot("task-lead-workers", "A lead with its workers unfolded in the sidebar, the lead's page", in: "acme-web") {
                 navigation.place = .task(seeded.lead)
             }
+            await shoot("task-lead-took-on", "The lead's page with Zero's updates unfolded: Took on and the worker", in: "acme-web") {
+                navigation.place = .task(seeded.lead)
+                await pause(0.8)
+                guard let frame = window.contentView?.superview, let fold = textAt(frame, "nothing needed") else {
+                    return check(
+                        "Gallery: the lead's updates unfolded", false, "no \"nothing needed\" fold on the lead's page", how: "event")
+                }
+                _ = await clickAt(window, fold)
+                await pause(0.6)
+                let shown = textAt(frame, "Took on") != nil
+                check(
+                    "Gallery: the lead's updates unfolded", shown, shown ? "Took on shows" : "no Took on after a click on the fold",
+                    how: "event")
+            }
             await shoot("task-worker", "One of the lead's workers shown on its page", in: "acme-web") {
                 navigation.place = .task(seeded.lead)
                 navigation.worker = seeded.worker
@@ -137,6 +154,12 @@
             }
             let strip = workspace.board.first { $0.session == seeded.asking }?.queued?.count ?? 0
             check("Gallery: two messages queued beside the docked ask", strip == 2, "\(strip) queued on the row", how: "call")
+            for (look, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
+                NSApp.appearance = NSAppearance(named: appearance)
+                await pause(0.8)
+                let (ok, said) = sendPillEnds(window)
+                check("The queue's Send pill has no line at its ends, \(look)", ok, said, how: "render")
+            }
             workspace.devQueued = [:]
             UserDefaults.standard.removeObject(forKey: "openLeads")
             await shoot(
@@ -150,12 +173,16 @@
                     navigation.place = .pad(standup)
                 }
             }
-            await shoot("later-items", "Later with items", in: "acme-web") { navigation.place = .later }
+            await shoot("later-items", "Later with items: the docs' search item open", in: "acme-web") {
+                if let docs = seeded.docs { navigation.place = .laterItem(docs) } else { navigation.place = .later }
+            }
             if let item = seeded.later {
-                await shoot("later-item", "A Later item open: its note, artifact and links", in: "acme-web") {
+                await shoot("later-item", "A Later item open: its note, artifact, links and table", in: "acme-web") {
                     navigation.place = .laterItem(item)
                 }
-                await shoot("later-item-table", "The same item scrolled to its table", in: "acme-web", end: true) {
+            }
+            if let item = seeded.suggested {
+                await shoot("later-item-suggested", "A suggested Later item open: Keep, its versions, Dismiss", in: "acme-web") {
                     navigation.place = .laterItem(item)
                 }
             }
@@ -173,6 +200,60 @@
                 await shoot("settings-\(slug(page.rawValue))-end", "Settings › \(page.rawValue), scrolled to its end", end: true) {
                     navigation.openSettings(page.rawValue)
                 }
+            }
+            let barWas = app.settings.showBar
+            app.settings.showBar = true
+            let barPage = SettingsView.Page.allCases.first { $0.rawValue.localizedCaseInsensitiveContains("control bar") }
+            if let barPage {
+                await shoot("settings-\(slug(barPage.rawValue))-bar-on", "Settings › \(barPage.rawValue) with the bar switched on") {
+                    navigation.openSettings(barPage.rawValue)
+                }
+                await shoot(
+                    "settings-\(slug(barPage.rawValue))-bar-on-end",
+                    "Settings › \(barPage.rawValue), the bar on, scrolled to Agents in the bar",
+                    end: true
+                ) { navigation.openSettings(barPage.rawValue) }
+            }
+            check(
+                "Gallery: the control bar's page found", barPage != nil, barPage?.rawValue ?? "no page names the control bar", how: "call")
+            if let barPage {
+                await shoot(
+                    "settings-\(slug(barPage.rawValue))-bar-on-agents",
+                    "Settings › \(barPage.rawValue), the bar on, from Agents in the bar's heading",
+                    at: "Agents in the bar"
+                ) { navigation.openSettings(barPage.rawValue) }
+            }
+            app.settings.showBar = barWas
+            UserDefaults.standard.set(true, forKey: AgentsAdvanced.key)
+            await shoot("settings-agents-advanced", "Settings › Agents with Advanced open") {
+                navigation.openSettings(SettingsView.Page.agents.rawValue)
+            }
+            await shoot("settings-agents-advanced-end", "Settings › Agents with Advanced open, scrolled to its end", end: true) {
+                navigation.openSettings(SettingsView.Page.agents.rawValue)
+            }
+            UserDefaults.standard.removeObject(forKey: AgentsAdvanced.key)
+            if let browsers = SettingsView.Page.allCases.first(where: { $0.rawValue.localizedCaseInsensitiveContains("browser") }) {
+                UserDefaults.standard.set(["staging.acme.com", "preview-4821-acme-web.vercel.app"], forKey: LinksOpenIn.hostsKey)
+                var saved = false
+                if let link = try? ZerodLink() {
+                    saved = (try? await link.saveBrowserSettings(blocked: ["bank.com", "payroll.acme-internal.example.com"])) != nil
+                    link.close()
+                }
+                check(
+                    "Gallery: blocked sites saved", saved, saved ? "bank.com, payroll.acme-internal.example.com" : "zerod refused them",
+                    how: "call")
+                await shoot("settings-browsers-lists", "Settings › Browsers with side panel hosts and blocked sites, at its end", end: true)
+                {
+                    navigation.openSettings(browsers.rawValue)
+                }
+                UserDefaults.standard.removeObject(forKey: LinksOpenIn.hostsKey)
+            }
+            // The daemon's login row as a user's build shows it (Zero Dev has no LaunchAgent: its own row says so).
+            for (state, name) in [(ZerodAgent.State.on, "on"), (.off, "off")] {
+                shots += await captureView(
+                    ZerodAgentRow(state: state).padding(.horizontal, 18).frame(width: 640).background(Theme.card),
+                    "settings-daemon-row-\(name)",
+                    "Settings › General's daemon row, \(name) (drawn on its own)")
             }
             await shoot("pads-search", "Scratchpads searched: the pads found") {
                 navigation.place = .pads
@@ -287,7 +368,7 @@
                 navigation.worker = stress.tree.first
             }
             UserDefaults.standard.removeObject(forKey: "openLeads")
-            await revealsWorker(workspace, window, stress.tree.last, lead: seeded.lead, space: "acme-web")
+            await revealsWorker(workspace, window, stress.tree.first, lead: seeded.lead, space: "acme-web")
             await shoot(
                 "inbox-stress", "The inbox under stress",
                 stress: "ten options with long text, an unbroken URL, RTL and CJK questions, a three-line title", in: stress.space
@@ -317,13 +398,25 @@
                 }
             }
             if let link = try? ZerodLink() {
-                for ask in stressAsks.filter({ $0.options.count < 10 && $0.kind != .approve }) {
-                    try? await link.withdraw(ask.id, reason: "Found the answer in the logs")
+                var said: [String] = []
+                let chosen = stressAsks.filter { $0.kind == .choice && $0.options.count >= 2 && $0.options.count < 10 }.prefix(2)
+                for ask in chosen {
+                    do { try await link.choose(ask.id, option: 0); said.append("chose") } catch { said.append("\(error)") }
+                }
+                // An approval's second option declines it (zerod's `declines`): the Declined pill.
+                if let approval = stressAsks.first(where: { $0.kind == .approve && $0.options.count >= 2 }) {
+                    do { try await link.choose(approval.id, option: 1); said.append("declined") } catch { said.append("\(error)") }
                 }
                 link.close()
+                // Past the undo window (takeBackSeconds), when an answer is sent.
+                await pause(4)
+                check(
+                    "Gallery: two asks answered, one declined", said == ["chose", "chose", "declined"], said.joined(separator: ", "),
+                    how: "call")
             }
             UserDefaults.standard.set("answered", forKey: "inboxFilter")
-            await shoot("inbox-answered", "The inbox's Answered: asks taken back, newest first", in: stress.space) {
+            await shoot("inbox-answered", "The inbox's Answered: two asks answered, one approval declined, newest first", in: stress.space)
+            {
                 navigation.place = .inbox
             }
             UserDefaults.standard.set("waiting", forKey: "inboxFilter")
@@ -398,13 +491,32 @@
                 in: stress.space, end: true
             ) { navigation.place = .board }
             await shoot(
+                "settings-devices-stress", "Settings › Devices under stress",
+                stress: "seven devices, phones and Macs at every level; names long, unbroken, RTL, CJK, emoji"
+            ) {
+                navigation.openSettings(SettingsView.Page.devices.rawValue)
+                await pause(0.8)
+                scrollToTop(window)
+            }
+            await shoot(
                 "settings-devices-stress-end", "Settings › Devices under stress, scrolled to its end", stress: "the last of seven devices",
                 end: true
             ) { navigation.openSettings(SettingsView.Page.devices.rawValue) }
             await shoot(
-                "settings-devices-stress", "Settings › Devices under stress",
-                stress: "seven devices, phones and Macs at every level; names long, unbroken, RTL, CJK, emoji"
-            ) { navigation.openSettings(SettingsView.Page.devices.rawValue) }
+                "settings-accounts-and-models-stress-open", "Settings › Accounts and models, the account at its limit opened: its usage",
+                stress: "an unbroken account name at its limit"
+            ) {
+                navigation.openSettings(SettingsView.Page.signins.rawValue)
+                await pause(0.8)
+                let found = await scrollUntil(window, "AnAccountName")
+                guard found, let frame = window.contentView?.superview, let row = textAt(frame, "AnAccountName") else {
+                    return check("Gallery: an account opened", false, "no AnAccountName… row found", how: "event")
+                }
+                _ = await clickAt(window, row)
+                await pause(0.6)
+                let open = textAt(frame, "Week") != nil
+                check("Gallery: an account opened", open, open ? "its usage shows (Week)" : "no usage under it after a click", how: "event")
+            }
             for page in [SettingsView.Page.mcp, .signins, .workspaces] {
                 await shoot(
                     "settings-\(slug(page.rawValue))-stress", "Settings › \(page.rawValue) under stress",
@@ -472,7 +584,8 @@
         /// The window as it's drawn (its title bar and toolbar too), light and dark, at its default size and narrowest.
         /// The window, light and dark, at the default size and the least. `end`: the page scrolled to its end, and
         /// left out at a size where the page has nothing below the fold.
-        func captureWindow(_ window: NSWindow, _ name: String, _ what: String, end: Bool = false) async -> [Shot] {
+        func captureWindow(_ window: NSWindow, _ name: String, _ what: String, end: Bool = false, at heading: String? = nil) async -> [Shot]
+        {
             var shots: [Shot] = []
             // Narrow is the least the window may be: 980, or more with the details pane open (WorkspaceView's `least`).
             var least = max(980, window.contentMinSize.width)
@@ -497,9 +610,18 @@
                         guard scrollToEnd(window) else { continue }
                         await pause(0.4)
                     }
+                    if let heading {
+                        let found = await scrollUntil(window, heading)
+                        check(
+                            "Gallery: \(name)\(size)-\(look) scrolled to \(heading)", found,
+                            found ? "at the page's top" : "not found on the page", how: "render")
+                        await pause(0.4)
+                    }
                     let file = "\(name)\(size)-\(look).png"
                     guard let view = window.contentView?.superview ?? window.contentView else { continue }
+                    let restore = await showBackdrops(window)
                     write(view, file)
+                    restore()
                     shots.append(Shot(file: file, what: what + (size.isEmpty ? "" : ", narrow") + ", \(look)"))
                 }
             }
@@ -528,7 +650,8 @@
         }
 
         /// Round 2 tasks #2: a worker opened, the sidebar scrolls until its row is in view. From the list's top, the
-        /// deepest worker of a long chain, as the user opens it from a report or a link.
+        /// chain's first worker (a row of its own under the lead: the deeper ones aren't), as the user opens it from a
+        /// report or a link.
         func revealsWorker(_ workspace: Workspace, _ window: NSWindow, _ worker: String?, lead: String, space: String) async {
             let name = "Opening a worker scrolls the sidebar until its row is in view"
             guard let worker, let title = workspace.conversations.first(where: { $0.id == worker }).map(Workspace.label(of:)) else {
@@ -560,6 +683,51 @@
             app.navigation.worker = nil
         }
 
+        /// The page scrolled until `words` (a section's heading) sit near its top: a screen at a time until they're drawn,
+        /// read off the drawing, then the rest of the way.
+        func scrollUntil(_ window: NSWindow, _ words: String) async -> Bool {
+            guard let frame = window.contentView?.superview else { return false }
+            let scrolls = views(NSScrollView.self, in: window.contentView).filter { scroll in
+                guard !scroll.isHiddenOrHasHiddenAncestor, let page = scroll.documentView else { return false }
+                return page.frame.height > scroll.contentView.bounds.height + 1
+            }
+            guard let scroll = scrolls.max(by: { $0.frame.width < $1.frame.width }), let page = scroll.documentView else { return false }
+            let clip = scroll.contentView
+            func move(by points: CGFloat) {
+                let most = max(0, page.frame.height - clip.bounds.height)
+                let now = page.isFlipped ? clip.bounds.minY : most - clip.bounds.minY
+                let to = min(most, max(0, now + points))
+                clip.scroll(to: NSPoint(x: clip.bounds.minX, y: page.isFlipped ? to : most - to))
+                scroll.reflectScrolledClipView(clip)
+            }
+            scrollToTop(window)
+            for _ in 0..<12 {
+                await pause(0.3)
+                if let found = textAt(frame, words) {
+                    let shown = clip.convert(clip.bounds, to: frame)
+                    let top = frame.isFlipped ? shown.minY : frame.bounds.height - shown.maxY
+                    move(by: found.y - top - 40)
+                    return true
+                }
+                let before = clip.bounds.minY
+                move(by: clip.bounds.height * 0.7)
+                if clip.bounds.minY == before { return false }
+            }
+            return false
+        }
+
+        /// The page's own scroll view (the widest that scrolls) at its top.
+        func scrollToTop(_ window: NSWindow) {
+            let scrolls = views(NSScrollView.self, in: window.contentView).filter { scroll in
+                guard !scroll.isHiddenOrHasHiddenAncestor, let page = scroll.documentView else { return false }
+                return page.frame.height > scroll.contentView.bounds.height + 1
+            }
+            guard let scroll = scrolls.max(by: { $0.frame.width < $1.frame.width }), let page = scroll.documentView else { return }
+            let clip = scroll.contentView
+            clip.scroll(to: NSPoint(x: clip.bounds.minX, y: page.isFlipped ? 0 : page.frame.height - clip.bounds.height))
+            scroll.reflectScrolledClipView(clip)
+        }
+
         func scrollToEnd(_ window: NSWindow) -> Bool {
             let scrolls = views(NSScrollView.self, in: window.contentView).filter { scroll in
                 guard !scroll.isHiddenOrHasHiddenAncestor, let page = scroll.documentView else { return false }
@@ -578,7 +746,13 @@
             let point = NSPoint(x: p.x, y: frame.isFlipped ? p.y : frame.bounds.height - p.y)
             guard let target = frame.hitTest(point) else { return false }
             let local = target.convert(point, from: frame)
-            await click(target, CGPoint(x: local.x, y: target.isFlipped ? local.y : target.bounds.height - local.y))
+            let p = CGPoint(x: local.x, y: target.isFlipped ? local.y : target.bounds.height - local.y)
+            // As the other checks click a SwiftUI control: its mouseUp queued for the hosting view's tracking.
+            let before = window.firstResponder
+            await press(target, p)
+            // Time for a sheet's field to take the caret, before a second click that could land outside it.
+            await pause(0.6)
+            if window.firstResponder === before { await windowClick(target, p) }
             return true
         }
 
@@ -692,7 +866,143 @@
                     $0.cwd = Paths.dir.appendingPathComponent("gallery/acme-web").path
                 },
             ].compactMap { $0 }
-            return await drawCards(drawn)
+            var shots = await drawCards(drawn)
+
+            // States the user opens: the reply box, words typed in it, the details and the call unfolded.
+            let typing = variant(choice, "choice-replying") { ask in
+                if !ask.options.contains(where: Ask.expectsText) { ask.options.append("Something else…") }
+            }
+            if let ask = typing?.2, let index = ask.options.firstIndex(where: Ask.expectsText) {
+                shots += await drawOpened(ask, "card-choice-replying", "choice replying: Something else… picked, its box open") {
+                    $0.textOption[ask.id] = index
+                    $0.focusedReply = ask.id
+                }
+                var typed = ask
+                typed.id = ask.id.replacingOccurrences(of: "-choice-replying", with: "-choice-typed")
+                shots += await drawOpened(typed, "card-choice-typed", "choice typed: an answer written in its box") {
+                    $0.textOption[typed.id] = index
+                    $0.focusedReply = typed.id
+                    $0.drafts[typed.id] = "Keep both for one release, then drop the header's once the docs point at Settings."
+                }
+            }
+            check(
+                "Gallery: a choice with a reply box to open", typing != nil, typing == nil ? "no choice ask" : "Something else…",
+                how: "call")
+            for (base, name, fold, opened) in [
+                (drawn.first { $0.file == "card-choice-context" }, "card-choice-context-open", "Show details", "Hide details"),
+                (drawn.first { $0.file == "card-approval-call" }, "card-approval-call-open", "Show the call", "Hide the call"),
+            ] {
+                guard let base else {
+                    check("Gallery: \(name)", false, "no card to unfold", how: "render")
+                    continue
+                }
+                shots += await drawOpened(base.ask, name, base.what + ", unfolded", click: (fold, opened))
+            }
+            return shots
+        }
+
+        /// One card in a state the user puts it in: the inbox's own state set (`setup`: a reply box open, its words), or
+        /// a fold clicked as the hand clicks it (`click`: its title, then the title it takes once open), read back off
+        /// the drawing.
+        func drawOpened(
+            _ ask: Ask, _ name: String, _ what: String, click: (String, String)? = nil, setup: (InboxController) -> Void = { _ in }
+        ) async -> [Shot] {
+            struct Host: View {
+                let ask: Ask, inbox: InboxController
+                @FocusState var focus: String?
+                var body: some View {
+                    CardView(ask: ask, controller: inbox, focus: $focus, flat: true).frame(width: 720).background(Theme.composer)
+                }
+            }
+            let store = Store(asks: [ask])
+            store.zeroTask = app.store.zeroTask
+            let inbox = InboxController(store: store)
+            setup(inbox)
+            let shots = await captureView(Host(ask: ask, inbox: inbox), name, what) { [self] host in
+                guard let (fold, opened) = click else { return }
+                guard let point = textAt(host, fold) else {
+                    return check("Gallery: \(name) unfolds", false, "no \"\(fold)\" on the card", how: "event")
+                }
+                await press(host, point)
+                await pause(0.5)
+                if textAt(host, opened) == nil, let again = textAt(host, fold) { await windowClick(host, again) }
+                await pause(0.5)
+                let done = textAt(host, opened) != nil
+                check("Gallery: \(name) unfolds", done, done ? "\"\(opened)\" shows" : "still \"\(fold)\" after a click", how: "event")
+            }
+            // Its box's state, set for the shot alone: the inbox's own are kept in Zero Dev's defaults.
+            inbox.textOption[ask.id] = nil
+            inbox.drafts[ask.id] = nil
+            inbox.focusedReply = nil
+            return shots
+        }
+
+        /// Round 4 tasks #1: a 1 px line, about 12 pt tall, just outside each end of the queue's Send pill. Each pill
+        /// found by its word; its ends where the row's own colour comes back along its middle; at each end, the rows of
+        /// that outermost column that aren't the row's colour. A capsule's curve touches it for a few px; the line, for
+        /// its whole 12 pt.
+        func sendPillEnds(_ window: NSWindow) -> (Bool, String) {
+            guard let frame = window.contentView?.superview, let rep = rendered(frame), let image = rep.cgImage else {
+                return (false, "the window didn't draw")
+            }
+            let request = VNRecognizeTextRequest()
+            request.recognitionLevel = .accurate
+            request.usesLanguageCorrection = false
+            try? VNImageRequestHandler(cgImage: image).perform([request])
+            let words = (request.results ?? []).filter { $0.topCandidates(1).first?.string.trimmingCharacters(in: .whitespaces) == "Send" }
+            guard !words.isEmpty else { return (false, "no Send pill found") }
+            let (w, h) = (rep.pixelsWide, rep.pixelsHigh)
+            let scale = CGFloat(w) / frame.bounds.width
+            func color(_ x: Int, _ y: Int) -> [CGFloat]? {
+                guard x >= 0, y >= 0, x < w, y < h, let c = rep.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { return nil }
+                return [c.redComponent, c.greenComponent, c.blueComponent]
+            }
+            func differs(_ a: [CGFloat]?, _ b: [CGFloat]) -> Bool { a.map { zip($0, b).map { abs($0 - $1) }.max() ?? 0 > 0.05 } ?? false }
+            var said: [String] = []
+            var ok = true
+            for word in words {
+                let box = word.boundingBox
+                let (left, right) = (Int(box.minX * CGFloat(w)), Int(box.maxX * CGFloat(w)))
+                let middle = Int((1 - box.midY) * CGFloat(h))
+                // The row's colour: above the 24 pt pill, in the row's padding.
+                guard let row = color((left + right) / 2, middle - Int(14 * scale)) else { continue }
+                // An end: the last px unlike the row before three like it, going out from the word.
+                func end(_ step: Int) -> Int {
+                    var x = step > 0 ? right : left, last = x, quiet = 0
+                    while quiet < 3, abs(x - (step > 0 ? right : left)) < Int(40 * scale) {
+                        x += step
+                        if differs(color(x, middle), row) { last = x; quiet = 0 } else { quiet += 1 }
+                    }
+                    return last
+                }
+                let reach = Int(14 * scale)
+                let tall = [end(-1), end(1)].map { x in (middle - reach...middle + reach).filter { differs(color(x, $0), row) }.count }
+                // Its curve touches the outermost column for about 3 pt; the line runs 12 pt.
+                let limit = Int(8 * scale)
+                ok = ok && tall.allSatisfy { $0 <= limit }
+                said.append(
+                    "pill at y \(Int(CGFloat(middle) / scale)): left end \(tall[0]) px tall, right end \(tall[1]) px (a line is over \(limit))"
+                )
+            }
+            return (ok, said.joined(separator: "; "))
+        }
+
+        /// Where words are drawn in a view (from its top left), read off its drawing as the eye reads it.
+        func textAt(_ view: NSView, _ words: String) -> CGPoint? {
+            view.layoutSubtreeIfNeeded()
+            guard let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return nil }
+            view.cacheDisplay(in: view.bounds, to: rep)
+            guard let image = rep.cgImage else { return nil }
+            let request = VNRecognizeTextRequest()
+            request.recognitionLevel = .accurate
+            request.usesLanguageCorrection = false
+            try? VNImageRequestHandler(cgImage: image).perform([request])
+            guard let line = (request.results ?? []).first(where: { $0.topCandidates(1).first?.string.contains(words) == true }) else {
+                return nil
+            }
+            // Vision's box: 0 to 1, from the bottom left.
+            let box = line.boundingBox
+            return CGPoint(x: box.midX * view.bounds.width, y: (1 - box.midY) * view.bounds.height)
         }
 
         /// Cards drawn as the inbox page opens one (flat, on the table's body), from a store that holds them as zerod's
@@ -714,7 +1024,9 @@
         }
 
         /// A view on its own (a selector, a menu), in a window of its own off every display, light and dark.
-        func captureView(_ view: some View, _ name: String, _ what: String) async -> [Shot] {
+        func captureView(
+            _ view: some View, _ name: String, _ what: String, prepare: ((NSView) async -> Void)? = nil
+        ) async -> [Shot] {
             var shots: [Shot] = []
             for (look, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
                 let host = NSHostingView(rootView: view)
@@ -725,6 +1037,14 @@
                 holder.setFrameOrigin(DevWindow.away)
                 host.layoutSubtreeIfNeeded()
                 await pause(0.4)
+                if let prepare {
+                    await prepare(host)
+                    host.frame = NSRect(origin: .zero, size: host.fittingSize)
+                    holder.setContentSize(host.frame.size)
+                    holder.setFrameOrigin(DevWindow.away)
+                    host.layoutSubtreeIfNeeded()
+                    await pause(0.4)
+                }
                 let file = "\(name)-\(look).png"
                 write(host, file)
                 shots.append(Shot(file: file, what: "\(what), \(look)"))
@@ -736,16 +1056,84 @@
 
         /// The view drawn at 2× (a window off every display draws at 1× otherwise); written, and checked for being
         /// one colour (nothing drawn), off the main thread.
-        func write(_ view: NSView, _ file: String) {
+        /// A view drawn at 2× (a window off every display draws at 1× otherwise).
+        func rendered(_ view: NSView) -> NSBitmapImageRep? {
             view.layoutSubtreeIfNeeded()
             let size = view.bounds.size
             guard size.width > 0,
                 let rep = NSBitmapImageRep(
                     bitmapDataPlanes: nil, pixelsWide: Int(size.width * 2), pixelsHigh: Int(size.height * 2), bitsPerSample: 8,
                     samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)
-            else { return Self.blank.withLock { _ = $0.insert(file) } }
+            else { return nil }
             rep.size = size
             view.cacheDisplay(in: view.bounds, to: rep)
+            return rep
+        }
+
+        /// The New task page's backdrop (DitherBackground, a Metal view), which `cacheDisplay` can't draw: its renderer
+        /// draws one frame more, that frame copied out, and shown in the view as an image AppKit draws in its place,
+        /// under the composer. The window server isn't asked: that would need Screen Recording, whose prompt shows on the
+        /// user's screen. What it returns takes the images out again.
+        func showBackdrops(_ window: NSWindow) async -> () -> Void {
+            final class Copier: NSObject, MTKViewDelegate {
+                let inner: MTKViewDelegate
+                var drawable: CAMetalDrawable?
+                init(_ inner: MTKViewDelegate) { self.inner = inner }
+                func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) { inner.mtkView(view, drawableSizeWillChange: size) }
+                func draw(in view: MTKView) {
+                    drawable = view.currentDrawable
+                    inner.draw(in: view)
+                }
+            }
+            var shown: [NSView] = []
+            for backdrop in views(DitherBackground.Backdrop.self, in: window.contentView) where !backdrop.isHiddenOrHasHiddenAncestor {
+                guard let inner = backdrop.delegate, let device = backdrop.device else { continue }
+                let copier = Copier(inner)
+                backdrop.framebufferOnly = false
+                backdrop.delegate = copier
+                backdrop.draw()
+                await pause(0.2)
+                backdrop.delegate = inner
+                backdrop.framebufferOnly = true
+                guard let image = copier.drawable.flatMap({ Self.image(of: $0.texture, device: device) }) else {
+                    check("Gallery: the New task backdrop drawn", false, "no frame copied from its Metal view", how: "render")
+                    continue
+                }
+                let picture = NSImageView(frame: backdrop.bounds)
+                picture.image = NSImage(cgImage: image, size: backdrop.bounds.size)
+                picture.imageScaling = .scaleAxesIndependently
+                picture.autoresizingMask = [.width, .height]
+                backdrop.addSubview(picture)
+                shown.append(picture)
+            }
+            return { shown.forEach { $0.removeFromSuperview() } }
+        }
+
+        /// A Metal texture's pixels (BGRA, as an MTKView draws) as an image: copied to memory the CPU reads first.
+        static func image(of texture: MTLTexture, device: MTLDevice) -> CGImage? {
+            let (w, h) = (texture.width, texture.height)
+            let described = MTLTextureDescriptor.texture2DDescriptor(
+                pixelFormat: texture.pixelFormat, width: w, height: h, mipmapped: false)
+            described.storageMode = .shared
+            guard w > 0, h > 0, let copy = device.makeTexture(descriptor: described), let queue = device.makeCommandQueue(),
+                let commands = queue.makeCommandBuffer(), let blit = commands.makeBlitCommandEncoder()
+            else { return nil }
+            blit.copy(from: texture, to: copy)
+            blit.endEncoding()
+            commands.commit()
+            commands.waitUntilCompleted()
+            var bytes = [UInt8](repeating: 0, count: w * h * 4)
+            copy.getBytes(&bytes, bytesPerRow: w * 4, from: MTLRegionMake2D(0, 0, w, h), mipmapLevel: 0)
+            let info = CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
+            guard let provider = CGDataProvider(data: Data(bytes) as CFData) else { return nil }
+            return CGImage(
+                width: w, height: h, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: w * 4,
+                space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: info, provider: provider, decode: nil,
+                shouldInterpolate: false, intent: .defaultIntent)
+        }
+
+        func write(_ view: NSView, _ file: String) {
+            guard let rep = rendered(view) else { return Self.blank.withLock { _ = $0.insert(file) } }
             let url = out.appendingPathComponent(file)
             Self.drawing.enter()
             DispatchQueue.global().async {
@@ -773,7 +1161,7 @@
 
         struct Seeded {
             var rich = "", asking = "", replied = "", lead = "", worker = ""
-            var later: String?, pad: String?
+            var later: String?, suggested: String?, docs: String?, pad: String?
         }
 
         /// Pictures the fixtures send (a screenshot, an ask's before and after), apart from the gallery's own.
@@ -914,11 +1302,15 @@
             let artifact = """
                 # Moving invoices to the new ledger
 
+                ## Plan
+
                 The ledger keeps every invoice line as an entry. **Three steps**, each behind its own flag:
 
                 1. Write both: the old table and the ledger.
                 2. Read from the ledger, compare with the old table for a week.
                 3. Stop writing the old table.
+
+                ### Risks
 
                 | Step | Risk | Rollback |
                 |---|---|---|
@@ -936,7 +1328,14 @@
                 ["later", "save", "Ideas for the docs' search", "--asked", "--file", "-"], as: seeded.lead,
                 input: "# Search\n\n- Index headings\n- Rank by page views")
             _ = await zero(["later", "save", "Retry the refunds that failed in October"], as: waiting)
-            seeded.later = (try? await link.laterItems())?.first?.id
+            let items = (try? await link.laterItems()) ?? []
+            seeded.later = items.first { $0.note == "How to move invoices to the new ledger" }?.id
+            seeded.suggested = items.first { $0.suggested == true && !$0.done }?.id
+            // The list's own shot opens another item: the page opens the first, which is later-item's.
+            seeded.docs = items.first { $0.note == "Ideas for the docs' search" }?.id
+            check(
+                "Gallery: a Later item with a table, and a suggested one", seeded.later != nil && seeded.suggested != nil,
+                "table item \(seeded.later ?? "none"), suggested \(seeded.suggested ?? "none") of \(items.count)", how: "call")
 
             // Scratchpads, in folders.
             for folder in ["Design", "Releases"] { _ = try? await link.call("pad", ["tool": "folder", "args": ["folder": folder]]) }
@@ -1007,7 +1406,8 @@
                 #"{"cli":{"memory":412000000,"cpu":38.5},"mcp":{"memory":96000000,"cpu":1.2},"commands":{"memory":220000000,"cpu":84}}"#
             do {
                 workspace.devUses = [seeded.rich: try JSONDecoder().decode(TaskUses.self, from: Data(usesJSON.utf8))]
-                check("Gallery: the working task uses processes", workspace.uses[seeded.rich] != nil, "uses not set", how: "call")
+                let set = workspace.uses[seeded.rich] != nil
+                check("Gallery: the working task uses processes", set, set ? "CLI, MCP and commands set" : "uses not set", how: "call")
             } catch {
                 check("Gallery: the working task uses processes", false, "\(error)", how: "call")
             }
@@ -1172,7 +1572,7 @@
             for folder in folders { _ = try? await link.call("pad", ["tool": "folder", "args": ["folder": folder]]) }
             let wide =
                 "| " + (1...12).map { "Column \($0)" }.joined(separator: " | ") + " |\n|" + String(repeating: "---|", count: 12) + "\n| "
-                + (1...12).map { _ in Self.unbroken.prefix(30) }.joined(separator: " | ") + " |\n"
+                + (1...12).map { $0 == 1 ? Self.unbroken : String(Self.unbroken.prefix(30)) }.joined(separator: " | ") + " |\n"
             let content =
                 "# \(Self.unbroken)\n\n\(Self.longURL)\n\n\(wide)\nمرحبا بالعالم. هذه فقرة من اليمين إلى اليسار.\n\n这是一个中文段落，用来测试排版。\n"
             stress.pad =
@@ -1224,11 +1624,44 @@
                 let key = Data(repeating: UInt8(0x33 + n * 0x11), count: 32).base64EncodedString()
                 try? await link.saveDevice(PairedDevice(key: key, name: name, kind: kind, level: level))
             }
+            var accounts: [String: String] = [:]
             for label in [
                 "a.very.long.email.address.that.keeps.going@subdomain.example-company.com", "مستخدم@example.com", "用户@example.com",
+                "AnAccountNameWithNoBreakAnywhereThatRunsPastEveryColumnOfTheAccountsPage",
             ] {
-                _ = try? await link.saveSignIn(ZerodLink.SignIn(cli: .claude, kind: .token, label: label))
+                if let saved = try? await link.saveSignIn(ZerodLink.SignIn(cli: .claude, kind: .token, label: label)) {
+                    accounts[label] = saved.id
+                }
             }
+            // Usage as the CLIs report it: one account at its limit, one nearly there, one fresh.
+            let at = Int(Date().timeIntervalSince1970)
+            func usage(_ limited: Bool, _ hours: Double, _ week: Double) -> Usage? {
+                let json =
+                    #"{"limited":\#(limited),"resetsAt":\#(at + 7_200),"windows":[{"name":"5 hours","used":\#(hours),"resetsAt":\#(at + 7_200),"readAt":\#(at)},{"name":"7 days","used":\#(week),"resetsAt":\#(at + 302_400),"readAt":\#(at)}]}"#
+                return try? JSONDecoder().decode(Usage.self, from: Data(json.utf8))
+            }
+            let usages = [
+                accounts["AnAccountNameWithNoBreakAnywhereThatRunsPastEveryColumnOfTheAccountsPage"].flatMap { id in
+                    usage(true, 1, 0.94).map { (id, $0) }
+                },
+                accounts["用户@example.com"].flatMap { id in usage(false, 0.87, 0.61).map { (id, $0) } },
+                accounts["مستخدم@example.com"].flatMap { id in usage(false, 0.04, 0.12).map { (id, $0) } },
+            ].compactMap { $0 }
+            workspace.devUsage = Dictionary(usages, uniquingKeysWith: { $1 })
+            check(
+                "Gallery: stress accounts with usage, one at its limit", usages.count == 3, "\(usages.count) of 3 accounts given usage",
+                how: "call")
+            // Models the user added, as Settings adds them (zerod keeps them): a long id, an unbroken name, a Codex one.
+            for model in [
+                CustomModels.Model(
+                    cli: .claude, id: "claude-opus-5-5-20261120-preview-with-a-long-model-id", name: "Opus 5.5 preview with a long name"),
+                CustomModels.Model(cli: .claude, id: "claude-experimental", name: "AModelNameWithNoBreakAnywhereThatRunsPastItsColumn"),
+                CustomModels.Model(cli: .codex, id: "gpt-6.1-terra-mini", name: "GPT-6.1 Terra mini"),
+            ] { await CustomModels.shared.add(model) }
+            await CustomModels.shared.load()
+            check(
+                "Gallery: three custom models added", CustomModels.shared.models.count >= 3,
+                "\(CustomModels.shared.models.count) kept by zerod", how: "call")
 
             // Many: thirty more, answered or done.
             let tasks = [

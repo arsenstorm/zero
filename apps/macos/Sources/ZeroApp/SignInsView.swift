@@ -62,15 +62,10 @@ struct SignInsPage: View {
         }
     }
 
+    /// One card a CLI: its accounts, then the models added for it; "None yet" only when it has neither.
     private func section(_ cli: Provider, in workspace: Workspace) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            accounts(cli, in: workspace)
-            AddedModels(cli: cli, workspace: workspace)
-        }
-    }
-
-    private func accounts(_ cli: Provider, in workspace: Workspace) -> some View {
         let mine = workspace.signins.filter { $0.cli == cli }
+        let models = CustomModels.shared.models.filter { $0.cli == cli }
         return VStack(spacing: 0) {
             // A line between them, edge to edge as each row's hover fill is, square (the card's corners round the
             // first and last).
@@ -81,13 +76,27 @@ struct SignInsPage: View {
                     adding = Adding(cli: cli, way: signin.kind == .token ? .signIn : .token, replacing: signin)
                 }
             }
-            if mine.isEmpty {
-                Text("None yet").font(.system(size: 13)).foregroundStyle(.tertiary)
-                    .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 18).frame(height: 44)
+            ForEach(Array(models.enumerated()), id: \.element.id) { index, model in
+                if index > 0 || !mine.isEmpty { Hairline() }
+                AddedModelRow(model: model, note: availability(model, cli: cli, in: workspace))
+            }
+            if mine.isEmpty && models.isEmpty {
+                // A row's height, so the first account or model to arrive moves nothing.
+                Text("None yet").font(.system(size: 13)).foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 18).frame(height: 58)
             }
         }
         .clipShape(RoundedRectangle(cornerRadius: 14))
         .bleedingCard()
+    }
+
+    /// Which of this CLI's accounts can't use it, as their provider said when a task tried: tasks on it go to the others.
+    private func availability(_ model: CustomModels.Model, cli: Provider, in workspace: Workspace) -> String? {
+        let accounts = workspace.signins.filter { $0.cli == cli }
+        let refused = accounts.filter { workspace.signinRefused[$0.id]?.contains(model.id) == true }
+        guard !refused.isEmpty else { return nil }
+        if refused.count == accounts.count { return "None of your accounts can use it" }
+        return "Not on " + refused.map(\.label).joined(separator: ", ") + ": tasks on it run as your other accounts"
     }
 }
 
@@ -201,10 +210,11 @@ private struct SignInRow: View {
                         action: "Remove", tip: "Its tasks can't restart as it, and it has to be signed in again to come back",
                         cancel: { removing = false }, confirm: { Task { await workspace.removeSignIn(signin) } })
                 } else if let usage = workspace.signinUsage[signin.id], UsageShown.limited(usage, now: Int(Date().timeIntervalSince1970)) {
-                    Text("At its limit").font(.system(size: 12, weight: .medium)).foregroundStyle(.red)
+                    StatePill(text: "At its limit", color: Theme.blocked)
                 }
                 if !removing && signin.pending != true {
-                    NucleoIcon("chevron-down", size: 10).foregroundStyle(.secondary).rotationEffect(.degrees(open ? 180 : 0))
+                    // A disclosure (it opens in place), not a menu's ⌄.
+                    NucleoIcon("chevron-right", size: 10).foregroundStyle(.secondary).rotationEffect(.degrees(open ? 90 : 0))
                     menuButton
                 }
             }
@@ -646,7 +656,9 @@ private struct AddAccount: View {
                 detail: explanation
             )
             if keyed { keyForm } else if way == .token { claudeSteps } else { browserStep }
-            if let problem { Text(problem).font(.system(size: 12)).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true) }
+            if let problem {
+                Text(problem).font(.system(size: 12)).foregroundStyle(Theme.errorText).fixedSize(horizontal: false, vertical: true)
+            }
             HStack {
                 Spacer()
                 DialogButton(title: "Cancel", action: cancel)
@@ -716,7 +728,7 @@ private struct AddAccount: View {
                 Color.clear.frame(height: 0).onAppear(perform: done)
             }
         case .failed(let why):
-            Text(why).font(.system(size: 12)).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
+            Text(why).font(.system(size: 12)).foregroundStyle(Theme.errorText).fixedSize(horizontal: false, vertical: true)
         case nil:
             EmptyView()
         }
@@ -796,46 +808,33 @@ private extension String {
     var trimmed: String { trimmingCharacters(in: .whitespacesAndNewlines) }
 }
 
-/// The models added to Zero for a CLI, under its accounts (added from the heading's Add model): one its own list
-/// doesn't have yet (a new release), by the id the CLI is started with and a name for the picker. Zero-wide: every
-/// account of this CLI offers it, but those its provider refused it.
-private struct AddedModels: View {
-    let cli: Provider
-    let workspace: Workspace
-
-    private var mine: [CustomModels.Model] { CustomModels.shared.models.filter { $0.cli == cli } }
+/// A model added to Zero for a CLI, under its accounts (from the heading's Add model): one its own list doesn't have yet
+/// (a new release), by the id the CLI is started with and a name for the picker. Zero-wide: every account of this CLI
+/// offers it, but those its provider refused it. Its ⋯ holds Remove…, which asks again in the row, as an account's.
+private struct AddedModelRow: View {
+    let model: CustomModels.Model
+    let note: String?
+    @State private var removing = false
 
     var body: some View {
-        if !mine.isEmpty {
-            VStack(spacing: 0) {
-                ForEach(Array(mine.enumerated()), id: \.element.id) { index, model in
-                    if index > 0 { Hairline() }
-                    HStack(spacing: 12) {
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(model.name).font(.system(size: 13, weight: .medium))
-                            Text(model.id).font(.system(size: 11.5).monospaced()).foregroundStyle(.secondary)
-                            if let note = availability(model) { Text(note).font(.system(size: 11.5)).foregroundStyle(.secondary) }
-                        }
-                        Spacer()
-                        DialogButton(title: "Remove", kind: .destructive, size: .compact) {
-                            Task { await CustomModels.shared.remove(model) }
-                        }
-                    }
-                    .padding(.horizontal, 18).padding(.vertical, 12)
-                }
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(model.name).font(.system(size: 13, weight: .medium)).lineLimit(1).truncationMode(.tail)
+                Text(model.id).font(.system(size: 12, design: .monospaced)).foregroundStyle(.secondary)
+                    .lineLimit(1).truncationMode(.middle)
+                if let note { Text(note).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1) }
             }
-            .clipShape(RoundedRectangle(cornerRadius: 14))
-            .bleedingCard()
+            Spacer(minLength: 8)
+            if removing {
+                RowConfirm(action: "Remove", tip: "Tasks can't start on it until it's added again", cancel: { removing = false }) {
+                    removing = false
+                    Task { await CustomModels.shared.remove(model) }
+                }
+            } else {
+                RowMoreMenu(id: "model-\(model.cli.rawValue)-\(model.id)") { [[("remove", "Remove…", "trash", { removing = true })]] }
+            }
         }
-    }
-
-    /// Which of this CLI's accounts can't use it, as their provider said when a task tried: tasks on it go to the others.
-    private func availability(_ model: CustomModels.Model) -> String? {
-        let accounts = workspace.signins.filter { $0.cli == cli }
-        let refused = accounts.filter { workspace.signinRefused[$0.id]?.contains(model.id) == true }
-        guard !refused.isEmpty else { return nil }
-        if refused.count == accounts.count { return "None of your accounts can use it" }
-        return "Not on " + refused.map(\.label).joined(separator: ", ") + ": tasks on it run as your other accounts"
+        .padding(.leading, 18).padding(.trailing, 10).padding(.vertical, 12)
     }
 }
 
@@ -873,7 +872,7 @@ private struct AccountDetails: View {
         return VStack(alignment: .leading, spacing: 8) {
             Text(window.name == "7 days" ? "This week" : "Last 5 hours").font(.system(size: 11.5)).foregroundStyle(.secondary)
             Text(UsageMeter.percent(used)).font(.system(size: 20, weight: .semibold)).monospacedDigit()
-                .foregroundStyle(used >= 1 ? .red : .primary)
+                .foregroundStyle(used >= 1 ? Theme.errorText : .primary)
             Capsule().fill(Theme.row).frame(height: 4)
                 .overlay(alignment: .leading) {
                     GeometryReader { space in Capsule().fill(UsageMeter.color(used)).frame(width: space.size.width * used) }
@@ -917,7 +916,9 @@ struct ActivityGraph: View {
                     Color.clear.frame(width: Self.labels - Self.gap, height: 1)
                     ForEach(Array(columns.enumerated()), id: \.offset) { index, sunday in
                         let month = { (i: Int) in calendar.component(.month, from: columns[i]) }
-                        let starts = index == 0 ? columns.count < 2 || month(0) == month(1) : month(index) != month(index - 1)
+                        // The first column's month only with 3 weeks of it shown: closer, it crowds the next month's.
+                        let lead = columns.prefix(3).allSatisfy { calendar.component(.month, from: $0) == month(0) }
+                        let starts = index == 0 ? lead : month(index) != month(index - 1)
                         Text(starts ? sunday.formatted(.dateTime.month(.abbreviated)) : "")
                             .font(.system(size: 10)).foregroundStyle(.secondary).fixedSize()
                             .frame(width: Self.cell, alignment: .leading)
@@ -1005,9 +1006,12 @@ struct ActivityGraph: View {
     }
 }
 
-/// A model added to Zero for a CLI, in a dialog as an account is: its id as the CLI takes it, and its name.
-private struct AddModel: View {
+/// A model added to Zero for a CLI, in a dialog as an account is: its id as the CLI takes it, and its name. From
+/// Settings' Add model and the model selector's Add model…, one step for both.
+struct AddModel: View {
     let cli: Provider
+    /// Told once it's added (the selector picks it).
+    var added: (CustomModels.Model) -> Void = { _ in }
     @Environment(\.closeDialog) private var dismiss
     @State private var id = ""
     @State private var name = ""
@@ -1046,7 +1050,11 @@ private struct AddModel: View {
     private func save() {
         let id = id.trimmed, name = name.trimmed
         guard !id.isEmpty else { return }
-        Task { await CustomModels.shared.add(CustomModels.Model(cli: cli, id: id, name: name.isEmpty ? id : name)) }
+        let model = CustomModels.Model(cli: cli, id: id, name: name.isEmpty ? id : name)
+        Task {
+            await CustomModels.shared.add(model)
+            added(model)
+        }
         dismiss()
     }
 }

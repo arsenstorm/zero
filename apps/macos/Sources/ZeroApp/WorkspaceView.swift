@@ -507,8 +507,8 @@ struct Rail: View {
     /// A workspace: a click shows it (its tasks, from the inbox or Settings), and on the one shown, back to its tasks.
     private func spaceItem(_ space: ZerodLink.Workspace, index: Int) -> some View {
         let shown = marked == "workspace:" + space.id
-        // Something in it is waiting on the user.
-        let needs = workspace.board.contains { $0.workspace == space.id && $0.state == .needsYou }
+        // A task in it needs the user: the bar's folded group lights by the same rule.
+        let needs = workspace.board.contains { $0.workspace == space.id && $0.needsYouDot }
         let moving = drag?.id == space.id
         return Button {
             if !dragged { show(space.id) }

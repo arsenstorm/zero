@@ -14,7 +14,6 @@ struct AboutSections: View {
             SettingsSection(title: "About") {
                 Rows {
                     UpdateRow()
-                    if settings.zerodAgent != .on { ZerodAgentRow(state: settings.zerodAgent) }
                     // The one difference between an official build and one from source, shown so no one wonders.
                     SettingRow(
                         setting: .icons, title: Nucleo.set == "Nucleo" ? "Icons: Nucleo" : "Icons: Lucide (open-source build)",

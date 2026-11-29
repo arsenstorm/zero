@@ -179,6 +179,9 @@ struct ConversationView: View {
         @ObservationIgnored var stripHeight: CGFloat = 0
         /// Following the end: how far short of it the page still is, closed frame by frame (ConversationView.glide).
         @ObservationIgnored var gap: CGFloat = 0
+        /// When the column last changed width (the details pane, the window): the words re-wrap over the next layouts,
+        /// and that growth is kept to at once, not glided to.
+        @ObservationIgnored var resized = Date.distantPast
         /// Something here eases (or the page glides): the frame clock (FootClock) runs.
         var ticking = false
         @ObservationIgnored var lastTick: Date?
@@ -779,13 +782,14 @@ struct ConversationView: View {
         tracker.geometry = now
         tracker.scrollerAgrees = tracker.scroller.map { abs($0.contentView.bounds.origin.y - now.contentOffset.y) < 0.5 } ?? false
         let grew = now.contentSize.height - before.contentSize.height
-        // Narrower or wider (the details pane opened, the window resized) while at the end: still at it. The words
-        // rewrap taller as the docked card does, and left where it was the page sat short of its end, the last time
-        // under the card.
-        if abs(now.containerSize.width - before.containerSize.width) > 0.5, !lifted, !userScrolling, live.later == 0,
-            Self.end(of: before) - before.contentOffset.y < 2, !following
-        {
-            following = true; foot.gap = 0
+        // Narrower or wider (the details pane opened, the window resized) while at the end: still at it, at once.
+        // The words re-wrap taller over the next layouts; glided to, the page sat that far short of its end for the
+        // glide (for good in a window that gets no frames), the last message's time under the docked card.
+        if abs(now.containerSize.width - before.containerSize.width) > 0.5 {
+            foot.resized = Date()
+            if !lifted, !userScrolling, live.later == 0, following || Self.end(of: before) - before.contentOffset.y < 2 {
+                following = true; foot.gap = 0
+            }
         }
         // The room a question card's rise added: the page keeps to the end through it, moving with the card.
         let pinned = min(max(grew, 0), foot.pinned)
@@ -796,7 +800,8 @@ struct ConversationView: View {
         // rows measuring themselves as it opens, or just after a click (something opened, a step, a notice).
         // Under Reduce Motion it's simply kept to the end (keepToEnd).
         if following, !lifted, !loadingAbove, !userScrolling, !Motion.reduced, grew - pinned > 0.5, grew < now.containerSize.height,
-            Date().timeIntervalSince(foot.opened) > 0.5, Date().timeIntervalSince(Self.clicked) > 0.6
+            Date().timeIntervalSince(foot.opened) > 0.5, Date().timeIntervalSince(Self.clicked) > 0.6,
+            Date().timeIntervalSince(foot.resized) > 0.5
         {
             // With the GPU reveal (RevealText.on): to the new end at once, slid there by the render server (slide).
             if RevealText.on, tracker.scrollerAgrees, tracker.scroller?.contentView.layer != nil {
@@ -977,7 +982,7 @@ struct ConversationView: View {
                 left: { [tracker] in room = max(room, tracker.columnHeight) })
             if !queued.isEmpty || held || paused != nil {
                 QueueStrip(
-                    queued: queued, sent: sentOn, held: held, paused: paused, working: shownWorking,
+                    queued: queued, sent: sentOn, held: held, paused: paused, working: shownWorking, edged: foot.cardFrame != .zero,
                     hover: { [foot] inside in if foot.overQueue != inside { foot.overQueue = inside } },
                     steer: { item in Task { await workspace.steer(conversation.id, item: item) } },
                     edit: { item in

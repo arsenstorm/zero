@@ -501,7 +501,7 @@ final class InboxController {
         case .waiting, .pending: return "Needs you · \(latest.title)"
         case .running: return "Running your command"
         case .answered: return latest.kind == .note ? "\(latest.body) · \(when)" : "Answered \(when)"
-        case .declined: return "Rejected \(when)"
+        case .declined: return "Declined \(when)"
         case .expired: return "Ask expired \(when)"
         }
     }
@@ -698,7 +698,7 @@ final class InboxController {
         return nil
     }
 
-    /// Returns true when the key was consumed. Outside the reply field: 1–3 pick, arrows move, Enter focuses the
+    /// Returns true when the key was consumed. Outside the reply field: 1–9 pick, arrows move, Enter focuses the
     /// reply, Delete dismisses a finished card, and any other character starts the reply.
     func handle(_ event: NSEvent) -> Bool {
         ensureSelection()
@@ -714,16 +714,14 @@ final class InboxController {
         case 51: if let selected, store.ask(selected)?.state.isFinal == true { dismiss(selected) }; return true
         default: break
         }
-        switch key {
-        case "1", "2", "3": choose(Int(key)! - 1); return true
-        default:
-            guard let target = typingTarget, let scalar = key.unicodeScalars.first,
-                !CharacterSet.controlCharacters.contains(scalar)
-            else { return false }
-            drafts[target, default: ""] += key
-            focusedReply = target
-            return true
-        }
+        // 1–9 pick options 1–9, as on the inbox page and the docked card (OptionKey draws no key past 9).
+        if let digit = Int(key), (1...9).contains(digit) { choose(digit - 1); return true }
+        guard let target = typingTarget, let scalar = key.unicodeScalars.first,
+            !CharacterSet.controlCharacters.contains(scalar)
+        else { return false }
+        drafts[target, default: ""] += key
+        focusedReply = target
+        return true
     }
 
     /// Escape steps back one thing at a time: a mention, the selector, an agent's screen, a text option,

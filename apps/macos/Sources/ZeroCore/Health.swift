@@ -71,7 +71,7 @@ public enum Health {
         if let zerod {
             let parent = zerod.parent.path.map(name) ?? "pid \(zerod.parent.pid)"
             if zerod.parent.pid == 1 || zerod.parent.path?.hasPrefix(app + "/") == true {
-                checks.append(check(.zerod, .ok, "Running (pid \(zerod.pid)), started by \(zerod.parent.pid == 1 ? "macOS" : "Zero")."))
+                checks.append(check(.zerod, .ok, "Running (pid \(zerod.pid)), started by \(zerod.parent.pid == 1 ? "macOS" : "Zero")"))
             } else if zerod.parent.path?.contains(".app/") == true {
                 checks.append(
                     check(
@@ -83,7 +83,7 @@ public enum Health {
             }
             checks.append(
                 cliAnswers
-                    ? check(.cli, .ok, "Answers on zero.sock.")
+                    ? check(.cli, .ok, "Answers on zero.sock")
                     : check(.cli, .failing, "zero.sock doesn't answer: agents can't reach you.", .restartZerod))
             checks.append(
                 zerod.quarantined
@@ -93,13 +93,13 @@ public enum Health {
             let (open, limit) = (zerod.descriptors.open, zerod.descriptors.limit)
             let used = limit > 0 ? Double(open) / Double(limit) : 0
             let state: HealthCheck.State = used >= 0.95 ? .failing : used >= 0.8 ? .warning : .ok
-            checks.append(check(.descriptors, state, "\(open) of \(limit) in use.", state == .ok ? nil : .restartZerod))
+            checks.append(check(.descriptors, state, "\(open) of \(limit) in use", state == .ok ? nil : .restartZerod))
             if zerod.replaced {
                 checks.append(check(.build, .warning, "An older build than the one installed.", .restartZerod))
             } else if let exe = zerod.exe, exe != appZerod {
                 checks.append(check(.build, .warning, "Runs \(exe), not this app's.", .restartZerod))
             } else {
-                checks.append(check(.build, .ok, "The same as this app's."))
+                checks.append(check(.build, .ok, "The same as this app's"))
             }
         } else {
             checks.append(check(.zerod, .failing, "Not answering on zerod.sock.", .startZerod))
@@ -115,13 +115,13 @@ public enum Health {
                     .crashes, past(latest.date), "\(count) since you last looked; latest \(latest.url.lastPathComponent).",
                     .openReport(latest.url)))
         } else {
-            checks.append(check(.crashes, .ok, "None since you last looked."))
+            checks.append(check(.crashes, .ok, "None since you last looked"))
         }
         if let hang, hang.at > seen {
             let when = hang.at.formatted(date: .abbreviated, time: .shortened)
             checks.append(check(.app, past(hang.at), "Stopped responding for \(Int(hang.seconds)) s on \(when).", .dismiss))
         } else {
-            checks.append(check(.app, .ok, "Responsive."))
+            checks.append(check(.app, .ok, "Responsive"))
         }
         return checks
     }

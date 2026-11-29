@@ -15,6 +15,8 @@ struct QueueStrip: View {
     /// The agent at it, as the page shows it (ConversationView.shownWorking): a row steers it mid-turn; not, a row
     /// is sent now.
     var working = true
+    /// A card is docked above it: its sides carry the card's hairline.
+    var edged = false
     /// The pointer on it: the question card behind it comes up, as for the composer.
     var hover: (Bool) -> Void = { _ in }
     let steer: (Queued) -> Void
@@ -95,8 +97,10 @@ struct QueueStrip: View {
                                         }
                                         .foregroundStyle(lit ? AnyShapeStyle(Theme.onKnob) : AnyShapeStyle(.primary))
                                         .padding(.leading, 10).padding(.trailing, 8).frame(height: 24)
-                                        .background(lit ? Theme.knob : Theme.chip, in: Capsule())
-                                        .overlay(Capsule().strokeBorder(lit ? Color.clear : Theme.stroke))
+                                        // Fill and border from one capsule, the border inside the fill: an overlay of a
+                                        // second capsule left a line at each end (the only bordered press-scaled button).
+                                        .background(
+                                            Capsule().fill(lit ? Theme.knob : Theme.chip).strokeBorder(lit ? Color.clear : Theme.stroke))
                                     }
                                     .buttonStyle(PressableStyle()).tip(working ? "Send it now, mid-turn" : "Send it now").padding(
                                         .leading, 4
@@ -130,6 +134,18 @@ struct QueueStrip: View {
         // card sits 4 down inside its own column (the composer's top padding), so 16 here puts 12 of the tab under it:
         // the last row's 12 exactly, leaving the same 4 under its pill as over the first row's.
         .background(Theme.fieldTab, in: UnevenRoundedRectangle(topLeadingRadius: 18, topTrailingRadius: 18, style: .continuous))
+        // Under a docked card, the card's hairline carries on down the tab's sides to the composer: one outline for
+        // card and tab, or the card reads as torn off where the tab covers its border. Alone, the tab keeps no edge.
+        .overlay {
+            if edged {
+                HStack(spacing: 0) {
+                    Theme.stroke.frame(width: 1)
+                    Spacer(minLength: 0)
+                    Theme.stroke.frame(width: 1)
+                }
+                .allowsHitTesting(false)
+            }
+        }
         .onHover(perform: hover)
         // -24: the 16 plus the 8 the composer's stack puts between them (ConversationView.composerOverlay).
         .padding(.horizontal, 13).padding(.bottom, -24)
@@ -435,22 +451,24 @@ extension EnvironmentValues {
                         pick: { pick(provider, model) },
                         advisors: provider == .claude ? ClaudeModels.advisors(for: model.id) : []
                     )
-                } + (provider == .claude ? [otherClaudeModel(pick: pick)] : [])
+                } + (Joined.current == nil ? [addModel(provider, pick: pick)] : [])
             return SelectorSection(id: provider.rawValue, title: provider.title, icon: provider.mark, rows: rows)
         }
     }
 
-    /// Any Claude model by its full name ("claude-opus-5"), typed in place, given to Claude Code as `--model` and
-    /// remembered: it's a row of its own from then on.
-    private static func otherClaudeModel(pick: @escaping (Provider, SpawnChoice) -> Void) -> SelectorRow {
+    /// A model the CLI doesn't list yet: Settings' Add model step (every CLI adds one the same way), and once added,
+    /// it's picked here and listed from then on, as Settings › Accounts and models lists it.
+    private static func addModel(_ provider: Provider, pick: @escaping (Provider, SpawnChoice) -> Void) -> SelectorRow {
         SelectorRow(
-            id: "claude/other", title: "Other model…", provider: "Anthropic", providerIcon: Provider.claude.mark,
-            detail: "Any Claude model by its full name, such as claude-opus-5. It's listed here from then on.", context: nil,
-            levels: [], defaultLevel: nil, modelID: nil, selected: false, pick: {},
-            entry: { name in
-                ClaudeModels.remember(name, typed: true)
-                kept[.claude] = nil
-                pick(.claude, catalogue(.claude).first { $0.id == name } ?? SpawnChoice(id: name, name: ModelNames.readable(name)))
+            id: provider.rawValue + "/add", title: "Add model…", provider: nil, providerIcon: provider.mark,
+            detail: "One \(provider.title) doesn't list yet, by its id. It's listed here from then on.", context: nil,
+            levels: [], defaultLevel: nil, modelID: nil, selected: false,
+            pick: {
+                let step = AddModel(cli: provider) { model in
+                    kept[provider] = nil
+                    pick(provider, catalogue(provider).first { $0.id == model.id } ?? SpawnChoice(id: model.id, name: model.name))
+                }
+                Dialogs.shared.show(AnyView(step), owner: "add-model", closed: {})
             })
     }
 

@@ -9,6 +9,8 @@ struct LaterPage: View {
     let workspace: Workspace
     @Bindable var navigation: Navigation
     @State private var writing = false
+    /// A note asked about before it goes: Later has no trash.
+    @State private var deleting: ZerodLink.LaterItem?
     /// The suggestions agents saved unasked, folded away until opened.
     @AppStorage("later.suggestionsOpen") private var suggestionsOpen = false
 
@@ -88,6 +90,13 @@ struct LaterPage: View {
                 Task { if let id = await workspace.saveLater(note: note, artifact: artifact) { navigation.place = .laterItem(id) } }
             }
         }
+        .zeroDialog(item: $deleting) { item in
+            DeleteNoteSheet {
+                Task {
+                    await workspace.deleteLater(item.id); if open == item.id { navigation.place = .later }
+                }
+            }
+        }
     }
 
     private func resume(_ item: ZerodLink.LaterItem) {
@@ -112,15 +121,21 @@ struct LaterPage: View {
                             Task { await workspace.editLater(item.id, ["done": !item.done]) }
                         }
                     ],
-                [
-                    MenuItem(item.suggested == true ? "Dismiss" : "Delete", item.suggested == true ? "xmark" : "trash") {
-                        Task {
-                            await workspace.deleteLater(item.id); if open == item.id { navigation.place = .later }
-                        }
-                    }
-                ],
+                [removal(item)],
             ]
         }
+    }
+
+    /// A suggestion dismissed and a saved task put back on hold at once, as on its page; a note asks first (no trash).
+    private func removal(_ item: ZerodLink.LaterItem) -> MenuItem {
+        let remove: () -> Void = {
+            Task {
+                await workspace.deleteLater(item.id); if open == item.id { navigation.place = .later }
+            }
+        }
+        if item.suggested == true { return MenuItem("Dismiss", "xmark") { remove() } }
+        if item.resume != nil && !item.done { return MenuItem("Delete", "trash") { remove() } }
+        return MenuItem("Delete…", "trash") { deleting = item }
     }
 }
 
@@ -148,6 +163,7 @@ private struct LaterDetail: View {
     @State private var version: Int?
     @State private var missing = false
     @State private var linksShown = false
+    @State private var deleting = false
     private static let fewLinks = 3
 
     var body: some View {
@@ -201,7 +217,7 @@ private struct LaterDetail: View {
                                 .buttonStyle(.plain)
                             }
                             if many {
-                                Button(linksShown ? "Hide links" : "Show \(item.links.count + item.files.count) links") {
+                                Button(linksShown ? "Hide links" : "Show all \(item.links.count + item.files.count) links") {
                                     linksShown.toggle()
                                 }
                                 .buttonStyle(.plain).font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary)
@@ -212,7 +228,7 @@ private struct LaterDetail: View {
                     // Nothing under the actions when there's nothing behind the note.
                     if let artifact = item.artifact, !artifact.isEmpty {
                         Rectangle().fill(Theme.stroke).frame(height: 1)
-                        MarkdownText(laterBody(artifact, note: item.note), size: 13.5)
+                        MarkdownText(laterBody(artifact, note: item.note), size: 14, page: true)
                     }
                 }
                 .padding(.vertical, PageTitle.top)
@@ -225,6 +241,13 @@ private struct LaterDetail: View {
         .thinScrollbar(remember: "later." + id)
         .scrollIndicators(.never)
         .task(id: version) { await load() }
+        .zeroDialog(isPresented: $deleting) {
+            DeleteNoteSheet {
+                Task {
+                    await workspace.deleteLater(id); navigation.place = .later
+                }
+            }
+        }
         // Changed elsewhere (an agent editing it): read again, at the latest version.
         .onChange(of: workspace.later.first { $0.id == id }?.updated) {
             version = nil; Task { await load() }
@@ -297,9 +320,12 @@ private struct LaterDetail: View {
             }
             .tip("Keep it in Later; otherwise it goes a week after it was saved")
         }
-        GhostButton(title: item.done ? "Not done" : "Done", icon: item.done ? "undo" : "check") {
-            Task {
-                await workspace.editLater(item.id, ["done": !item.done]); await load()
+        // A suggestion is decided by Keep or Dismiss; Done comes once it is kept (the menu keeps it), so the row fits at 980.
+        if item.suggested != true || item.done {
+            GhostButton(title: item.done ? "Not done" : "Done", icon: item.done ? "undo" : "check") {
+                Task {
+                    await workspace.editLater(item.id, ["done": !item.done]); await load()
+                }
             }
         }
     }
@@ -320,10 +346,14 @@ private struct LaterDetail: View {
                     get: { version ?? item.version }, set: { version = $0 == item.versions.last?.version ? nil : $0 })
             )
         }
-        GhostButton(title: item.suggested == true ? "Dismiss" : "Delete", icon: item.suggested == true ? "xmark" : "trash") {
-            Task {
-                await workspace.deleteLater(item.id); navigation.place = .later
+        if item.suggested == true {
+            GhostButton(title: "Dismiss", icon: "xmark") {
+                Task {
+                    await workspace.deleteLater(item.id); navigation.place = .later
+                }
             }
+        } else {
+            GhostButton(title: "Delete…", icon: "trash") { deleting = true }
         }
     }
 
@@ -376,4 +406,25 @@ private struct LaterWriter: View {
 private func copy(_ text: String) {
     NSPasteboard.general.clearContents()
     NSPasteboard.general.setString(text, forType: .string)
+}
+
+/// "Delete this note?", in Zero's dialog, as a loop's Delete asks: a note goes with its document, links and files.
+private struct DeleteNoteSheet: View {
+    let confirm: () -> Void
+    @Environment(\.closeDialog) private var dismiss
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            DialogTitle(text: "Delete this note?")
+            Text("It goes at once: Later has no trash.").font(.system(size: 13)).foregroundStyle(.secondary)
+            HStack {
+                Spacer()
+                DialogButton(title: "Cancel") { dismiss() }
+                DialogButton(title: "Delete", kind: .destructive) {
+                    confirm(); dismiss()
+                }
+            }
+        }
+        .frame(width: 340)
+    }
 }

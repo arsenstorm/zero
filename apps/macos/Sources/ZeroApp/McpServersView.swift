@@ -4,7 +4,7 @@ import ZeroCore
 // Settings › MCP servers: servers set up once in Zero and given to every task's CLI (Claude Code, Codex, OpenCode) as
 // it starts, on top of the CLI's own; each for every workspace or only those it's put in. A value (an API key, a
 // header) is kept in the Keychain unless said otherwise. Below them, Claude Code's own (read from its config), with a
-// Sign in for one that needs it (Claude Code's own sign-in, run by zerod) and, for one not in Zero yet, Manage in Zero:
+// Sign in for one that needs it (Claude Code's own sign-in, run by zerod) and, for one not in Zero yet, Add to Zero:
 // every CLI and account gets it from then on, Claude accounts' folders copied from the user's config only once.
 
 struct McpServersPage: View {
@@ -33,8 +33,8 @@ struct McpServersPage: View {
                             row(server, in: workspace)
                         }
                         if workspace.mcpServers.isEmpty {
-                            Text("None yet").font(.system(size: 13)).foregroundStyle(.tertiary)
-                                .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 18).frame(height: 44)
+                            Text("None yet").font(.system(size: 13)).foregroundStyle(.secondary)
+                                .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 18).frame(height: 58)
                         }
                     }
                     .bleedingCard()
@@ -106,17 +106,17 @@ struct McpServersPage: View {
                 }
             }
             // Under its own name, so the sign-in Claude Code keeps for it carries on. The row's one main action: Sign in
-            // while it needs one, with Manage in Zero in its ⋯; else Manage in Zero.
+            // while it needs one, with Add to Zero in its ⋯; else Add to Zero.
             if !workspace.mcpServers.contains(where: { $0.name == server.name }) {
                 let manage = {
                     given = server.values
                     editing = server.zeros
                 }
                 if unsigned == nil {
-                    DialogButton(title: "Manage in Zero", size: .compact, action: manage)
+                    DialogButton(title: "Add to Zero", size: .compact, action: manage)
                         .tip("Given to every task, every account and every CLI from then on")
                 } else {
-                    RowMoreMenu(id: "claude-mcp-\(server.name)") { [[("manage", "Manage in Zero", "plug", manage)]] }
+                    RowMoreMenu(id: "claude-mcp-\(server.name)") { [[("manage", "Add to Zero", "plug", manage)]] }
                 }
             }
         }
@@ -134,16 +134,17 @@ struct McpServersPage: View {
             }
             Spacer(minLength: 8)
             // Where it applies, only when it's limited (every workspace is the default): the one it's in, or how many,
-            // named in its tip. A fixed slot, so every row's switch is in one column.
+            // named in its tip. Its own width: the row's Spacer keeps the switches in one column, and a name is cut only
+            // where a pill really starts.
             let names = server.workspaces.map { id in workspace.workspaces.first { $0.id == id }?.name ?? id }
             Group {
                 switch names.count {
-                case 0: Color.clear.frame(height: 1)
+                case 0: EmptyView()
                 case 1: pill(names[0])
                 default: pill("\(names.count) workspaces").tip(names.joined(separator: ", "))
                 }
             }
-            .frame(width: 160, alignment: .trailing)
+            .fixedSize()
             Switch(
                 isOn: Binding(
                     get: { server.enabled },
@@ -233,7 +234,7 @@ private struct McpServerForm: View {
                     }
                 }
             }
-            if let problem { Text(problem).font(.system(size: 12)).foregroundStyle(.red) }
+            if let problem { Text(problem).font(.system(size: 12)).foregroundStyle(Theme.errorText) }
             HStack {
                 if !server.id.isEmpty {
                     DialogButton(title: "Delete", kind: .destructive) {

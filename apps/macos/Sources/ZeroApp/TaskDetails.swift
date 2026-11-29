@@ -69,7 +69,7 @@ struct TaskDetails: View {
             let asks = row.asks.compactMap { waiting in inbox.store.asks.first { $0.id == waiting.id && $0.session != conversation.id } }
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
-                    StateLabel(state: row.ownState)
+                    StateLabel(state: row.shownState)
                     if let wakes = row.wakes {
                         Text("Wakes at \(Date(timeIntervalSince1970: TimeInterval(wakes)).formatted(date: .omitted, time: .shortened))")
                             .foregroundStyle(.secondary)
@@ -142,6 +142,8 @@ struct TaskDetails: View {
     /// Each line is its worker's (an agent's): the pixel family, by its state, and its latest words.
     @ViewBuilder private var workers: some View {
         let members = (row?.team ?? []).filter { $0.session != conversation.id }.sorted { $0.state.urgency < $1.state.urgency }
+        // A worker is Offline with its lead, as the sidebar shows it (`BoardRow.member(_:)` takes the lead's `online`).
+        let online = row?.online ?? true
         if !members.isEmpty {
             let urgent = members.filter { $0.state.urgency <= 2 }
             let shown = allWorkers ? members : Array((urgent.isEmpty ? members : urgent).prefix(8))
@@ -155,8 +157,8 @@ struct TaskDetails: View {
                     } label: {
                         HStack(alignment: .top, spacing: 8) {
                             // The sidebar's icon for the same worker, so it reads the same in both.
-                            TaskStateIcon(state: member.state)
-                                .frame(width: 14, height: 16).tip(TaskStateIcon.look(member.state).name)
+                            TaskStateIcon(state: member.state.shown(online: online))
+                                .frame(width: 14, height: 16).tip(TaskStateIcon.look(member.state.shown(online: online)).name)
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(workspace.conversation(member.session).map(Workspace.label(of:)) ?? member.place).fontWeight(.medium)
                                     .lineLimit(1)
@@ -192,13 +194,25 @@ struct TaskDetails: View {
     /// their count; then what's about no issue and its channels; everything done or closed behind one count at the end.
     /// Its own links that it doesn't follow (attributes, its ticket) first.
     @ViewBuilder private var links: some View {
-        let own = TaskLinksList.of(conversation, row: row, in: workspace).filter { $0.followed == nil }
+        let mine = TaskLinksList.of(conversation, row: row, in: workspace).filter { $0.followed == nil }
+        // "Links" holds what opens; what doesn't is a fact, in a row of its own as the pane's others are.
+        let facts = mine.compactMap(\.fact)
+        let own = mine.filter { $0.fact == nil }
         let groups = LinkGroups.of(followed, issues: linkTickets)
         let live = groups.issues.filter { !$0.folded }
         let folded = groups.issues.filter(\.folded)
         let other = groups.other.filter { !($0.closed ?? false) }
         let closed = groups.other.filter { $0.closed ?? false }
         let hidden = folded.reduce(0) { $0 + ($1.issue == nil ? 0 : 1) + $1.changes.reduce(0) { $0 + $1.follows.count } } + closed.count
+        if !facts.isEmpty {
+            section("Properties") {
+                Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 12, verticalSpacing: 9) {
+                    ForEach(facts, id: \.label) { fact in
+                        property(fact.label) { Text(fact.value).lineLimit(1).truncationMode(.middle).tip(fact.value) }
+                    }
+                }
+            }
+        }
         if !own.isEmpty || !followed.isEmpty {
             section("Links") {
                 VStack(alignment: .leading, spacing: 12) {
@@ -437,7 +451,7 @@ struct TaskDetails: View {
             Text("\(Self.bytes(uses.memory)) · \(Int(uses.cpu.rounded()))% CPU").monospacedDigit().lineLimit(1)
                 .tip(parts.joined(separator: " · "))
         } else {
-            Text("Nothing running").foregroundStyle(.tertiary).tip("Its agent is parked until there's work")
+            Text("Nothing running").foregroundStyle(.secondary).tip("Its agent is parked until there's work")
         }
     }
 
@@ -479,13 +493,18 @@ struct TaskDetails: View {
                 // The task in the user's own terminal app, on its CLI's own resume; back once that CLI exits.
                 property("Terminal") {
                     let open = conversation.terminal != nil
-                    Button {
-                        Task { open ? await workspace.closeTerminal(conversation.id) : await workspace.openTerminal(conversation.id) }
-                    } label: {
-                        Self.linked(open ? "Back to Zero" : "Open in \(TerminalApp.shared.name)")
+                    if !open && conversation.thread == nil {
+                        // Nothing to resume yet: plain words, not a link that fails.
+                        Text("Open in \(TerminalApp.shared.name)").foregroundStyle(.tertiary)
+                            .tip("Its CLI hasn't started a session to resume yet")
+                    } else {
+                        Button {
+                            Task { open ? await workspace.closeTerminal(conversation.id) : await workspace.openTerminal(conversation.id) }
+                        } label: {
+                            Self.linked(open ? "Back to Zero" : "Open in \(TerminalApp.shared.name)")
+                        }
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain).disabled(!open && conversation.thread == nil)
-                    .tip(!open && conversation.thread == nil ? "Its CLI hasn't started a session to resume yet" : "")
                 }
             }
         }
@@ -594,6 +613,10 @@ struct TaskLinksList: Identifiable, Equatable {
     /// Its latest line from following it ("Retry failed payments · open"), or nil.
     var detail: String?
     var followed: ZerodLink.Followed?
+    /// With nothing to open (an attribute that isn't an address, a ticket of a team Zero has no link for): a fact, its
+    /// label and value, shown as the details pane's other facts are, not as a link.
+    var fact: Fact? = nil
+    struct Fact: Equatable { let label: String; let value: String }
 
     @MainActor static func of(_ conversation: Conversation, row: BoardRow?, in workspace: Workspace) -> [TaskLinksList] {
         let follows = workspace.followed.filter { $0.session == conversation.id }
@@ -606,15 +629,20 @@ struct TaskLinksList: Identifiable, Equatable {
             let follow = follows.first { $0.url?.absoluteString == value }
             let icon = value.contains("github.com") ? "github:glyph" : TaskDetails.url(value) == nil ? "text" : "link"
             let title = TaskDetails.url(value) == nil ? "\(name): \(value)" : TaskDetails.shown(value)
+            let opens = TaskDetails.url(value) != nil
             links.append(
                 TaskLinksList(
-                    icon: icon, title: title, url: TaskDetails.url(value) == nil ? "" : value, detail: follow?.title, followed: follow))
+                    icon: icon, title: title, url: opens ? value : "", detail: follow?.title, followed: follow,
+                    fact: opens ? nil : Fact(label: name, value: value)))
         }
         if let ticket = conversation.ticket {
             let team = String(ticket.split(separator: "-").first ?? "")
             let url = LinearTeams.known[team].map { "https://linear.app/\($0)/issue/\(ticket)" } ?? ""
             let follow = follows.first { $0.topic.hasSuffix(ticket) }
-            links.append(TaskLinksList(icon: "ticket", title: ticket, url: url, detail: follow?.title, followed: follow))
+            links.append(
+                TaskLinksList(
+                    icon: "ticket", title: ticket, url: url, detail: follow?.title, followed: follow,
+                    fact: url.isEmpty ? Fact(label: "Ticket", value: ticket) : nil))
         }
         for follow in follows where !links.contains(where: { $0.followed == follow }) {
             let icon = ["github": "github:glyph", "linear": "ticket", "slack": "slack:glyph"][follow.source] ?? "link"

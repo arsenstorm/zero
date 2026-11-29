@@ -109,43 +109,31 @@ struct PillView: View {
         let mark: Mark
         let workspace: String?
         let running: Bool
+        /// It lights its folded group's blue dot, by the rail's rule (`needsYouDot`).
         let waiting: Bool
         /// For VoiceOver: the task (or agent) and its state.
         let label: String
     }
 
-    /// The bar's dots: every workspace's tasks as the sidebar lists them (its order, its icons), then the agents
-    /// outside Zero that have asks; those the user's choice of agents (Settings › Inbox and control bar) keeps. Built
-    /// from the agents with asks alone, it showed other things than the sidebar, in other shapes.
+    /// The bar's dots: `BarList`'s entries, the list Settings › Agents in the bar shows too.
     private func dots(_ agents: [(String, BoardRow.State)]) -> [(String, Dot)] {
-        let mode = settings.barAgents
-        guard mode != .none else { return [] }
-        let pinned = BarPins.set(barPinned)
-        let rows = workspace.map { BoardRow.sorted($0.board, by: taskSort, order: taskOrder) } ?? []
-        // A lead needs you when its team does (a worker's ask), though its dot draws the lead's own state.
-        let tasks = rows.filter { mode.shows("zerod-" + $0.session, needsYou: $0.state.needsYou || $0.ownState.needsYou, pinned: pinned) }
-        let others = agents.filter {
-            !$0.0.hasPrefix("zerod-") && mode.shows($0.0, needsYou: [.needsYou, .handed, .trouble].contains($0.1), pinned: pinned)
-        }
-        // The lead's own state, as the sidebar's icon: the team's (a worker's trouble) drew another icon than the sidebar.
-        return tasks.map { row in
-            (
-                "zerod-" + row.session,
-                Dot(
-                    mark: .task(row.ownState, why: row.why), workspace: row.workspace, running: row.ownState == .working,
-                    waiting: row.state.needsYou || row.ownState.needsYou,
-                    label: "\(row.task), \(TaskStateIcon.look(row.ownState).name)")
-            )
-        }
-            + others.map { name, status in
-                let waiting = [.needsYou, .handed, .trouble].contains(status)
-                return (
-                    name,
-                    Dot(
-                        mark: .agent(status), workspace: nil, running: status == .working, waiting: waiting,
-                        label: controller.store.displayName(of: name) + (waiting ? ", needs you" : ""))
-                )
+        let entries = BarList.entries(
+            rows: workspace?.board ?? [], sort: taskSort, order: taskOrder, agents: agents, mode: settings.barAgents,
+            pinned: BarPins.set(barPinned))
+        return entries.map { entry in
+            // The blue dot's rule, not the entry's `waiting` (which also keeps Over to you and In trouble in the bar).
+            let lit = entry.row?.needsYouDot ?? entry.state.needsYouDot
+            guard let row = entry.row else {
+                let label = controller.store.displayName(of: entry.name) + (lit ? ", needs you" : "")
+                let dot = Dot(mark: .agent(entry.state), workspace: nil, running: entry.state == .working, waiting: lit, label: label)
+                return (entry.name, dot)
             }
+            // The lead's own state, as the sidebar's icon: the team's (a worker's trouble) drew another icon than the sidebar.
+            let dot = Dot(
+                mark: .task(entry.state, why: row.why), workspace: row.workspace, running: entry.state == .working,
+                waiting: lit, label: "\(row.task), \(TaskStateIcon.look(entry.state).name)")
+            return (entry.name, dot)
+        }
     }
 
     /// The dots by workspace (`BarGroups`), in the rail's order.
@@ -275,11 +263,8 @@ struct PillView: View {
         return VStack(spacing: 0) {
             BarMark(workspace: space, active: group.window)
                 .overlay(alignment: .topTrailing) {
-                    // Something there waits on the user: the rail's dot, in the needs-you colour, cut out of the bar.
-                    Circle().fill(Theme.needsYou.mark).frame(width: 7, height: 7)
-                        // Cut out in the rail's grey, the colour the bar's surface comes to.
-                        .padding(1.5).background(Theme.rail, in: Circle())
-                        .offset(x: 4, y: -4)
+                    // Something there waits on the user: the rail's dot, cut out of the bar in the rail's grey.
+                    RailDot(size: 7, cut: 1.5).offset(x: 3, y: -3)
                         .opacity(!open && group.waiting ? 1 : 0)
                 }
                 .frame(width: 32, height: slot)

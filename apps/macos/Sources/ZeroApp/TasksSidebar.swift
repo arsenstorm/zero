@@ -46,6 +46,8 @@ struct TasksSidebar: View {
     /// Until when a change to the rows shown (a lead unfolding, a re-sort) brings the open row into view again: just
     /// after it was opened, never while the user scrolls the list later.
     @State private var revealUntil = Date.distantPast
+    /// Where the list is scrolled: ThinScrollbars' binding and the reveal's.
+    @State private var position = ScrollPosition()
 
     /// The lead being dragged, as the control bar's dots are: how far the pointer has moved it.
     @State private var drag: (lead: String, y: CGFloat)?
@@ -124,29 +126,28 @@ struct TasksSidebar: View {
             // This workspace's notes and loops: their pages take the sidebar's place, with a way back to here.
             SidebarItem("Later", icon: "bookmark") { place = .later }
             SidebarItem("Scratchpads", icon: "note-3") { place = .pads }
-            SidebarItem("Loops", icon: "animation-repeat") { place = .loops }
+            SidebarItem("Loops", icon: "repeat") { place = .loops }
             // Each lead's workers looked up once per update, not by searching every task for every row.
             let all = workspace.conversations
             let workersOf = Dictionary(grouping: all.filter { $0.parent != nil }, by: { $0.parent ?? "" })
             // Not before the first board: until then every lead looks like it isn't on it.
             let earlier = workspace.board.isEmpty ? [] : earlier(all).filter { workspace.workspace(of: $0) == workspace.current }
-            ScrollViewReader { proxy in
-                // A list of its own per workspace: a switch swaps it at once, rather than animating every row out and
-                // the other workspace's in (the list's .animation took a switch for tasks coming and going: 250 ms).
-                ScrollView {
-                    taskList(all: all, workersOf: workersOf, earlier: earlier).id(workspace.current)
-                }
-                // The task open, however it was opened (a link, a card, a report): its row scrolled into view. Again
-                // once the window has gone to its workspace (just after, WorkspaceView), whose list holds the row.
-                .onChange(of: [place.key, navigation.worker ?? "", workspace.current], initial: true) {
-                    hold()
-                    revealUntil = Date().addingTimeInterval(1.5)
-                    reveal(in: proxy)
-                }
-                // Its row where it's drawn: after its lead unfolds, or the list settles.
-                .onChange(of: shownLeads.map(\.session) + [opened]) { if Date() < revealUntil { reveal(in: proxy) } }
+            // A list of its own per workspace: a switch swaps it at once, rather than animating every row out and
+            // the other workspace's in (the list's .animation took a switch for tasks coming and going: 250 ms).
+            ScrollView {
+                taskList(all: all, workersOf: workersOf, earlier: earlier).id(workspace.current)
             }
-            .thinScrollbar(outset: 10, remember: "sidebar.tasks") // in the sidebar's padding: at its edge, clear of the rows
+            // The task open, however it was opened (a link, a card, a report): its row scrolled into view. Again
+            // once the window has gone to its workspace (just after, WorkspaceView), whose list holds the row.
+            .onChange(of: [place.key, navigation.worker ?? "", workspace.current], initial: true) {
+                hold()
+                revealUntil = Date().addingTimeInterval(1.5)
+                reveal()
+            }
+            // Its row where it's drawn: after its lead unfolds, or the list settles.
+            .onChange(of: shownLeads.map(\.session) + [opened]) { if Date() < revealUntil { reveal() } }
+            // In the sidebar's padding: at its edge, clear of the rows. Its position is the reveal's too.
+            .thinScrollbar(outset: 10, remember: "sidebar.tasks", position: $position)
             .scrollIndicators(.never)
             .background { taskShortcuts }
             // Soft edges, as the conversation has: more above, more below.
@@ -163,7 +164,7 @@ struct TasksSidebar: View {
         VStack(alignment: .leading, spacing: 1) {
             tasksHeader
             if workspace.board.isEmpty {
-                Text("No tasks").font(.system(size: 13)).foregroundStyle(.tertiary).padding(.horizontal, 10).frame(height: 30)
+                Text("No tasks").font(.system(size: 13)).foregroundStyle(.secondary).padding(.leading, TaskRow.inset).frame(height: 30)
             }
             leads(all: all, workersOf: workersOf)
             if !earlier.isEmpty {
@@ -246,21 +247,24 @@ struct TasksSidebar: View {
         // A worker open shows its lead's workers while it is, without opening the lead for good.
         let shown: String? = if case let .task(lead) = place, navigation.worker != nil { lead } else { nil }
         let rows = sorted(workspace.board.filter { $0.workspace == workspace.current } + starting(all))
+        let holding = openRow
         return VStack(alignment: .leading, spacing: 1) {
             ForEach(rows) { row in
-                leadGroup(row, workers: workersOf[row.session] ?? [], open: opened.contains(row.session) || row.session == shown, in: rows)
+                leadGroup(
+                    row, workers: workersOf[row.session] ?? [], open: opened.contains(row.session) || row.session == shown,
+                    holding: holding, in: rows)
             }
         }
         .mask(alignment: .top) { Rectangle().padding(.bottom, -800) }
     }
 
     /// A lead and its workers move as one, with no gap between them: the branch runs unbroken.
-    private func leadGroup(_ row: BoardRow, workers: [Conversation], open: Bool, in rows: [BoardRow]) -> some View {
+    private func leadGroup(_ row: BoardRow, workers: [Conversation], open: Bool, holding: String?, in rows: [BoardRow]) -> some View {
         let ids = rows.map(\.session)
         return VStack(alignment: .leading, spacing: 0) {
             TaskRow(
                 // As the board shows it: one not running says Offline, not the work it was last at.
-                title: row.task, state: BoardView.shown(row.ownState, online: row.online),
+                title: row.task, state: row.shownState,
                 selected: place == .task(row.session) && navigation.worker == nil,
                 fold: workers.isEmpty ? nil : open, why: row.why,
                 action: {
@@ -282,7 +286,7 @@ struct TasksSidebar: View {
             // they're in its details pane.
             if open {
                 ForEach(Array(workers.enumerated()), id: \.element.id) { index, worker in
-                    workerRow(worker, of: row, branch: index == workers.count - 1 ? .last : .middle)
+                    workerRow(worker, of: row, branch: index == workers.count - 1 ? .last : .middle, selected: holding == worker.id)
                 }
             }
         }
@@ -298,11 +302,11 @@ struct TasksSidebar: View {
         .transition(.asymmetric(insertion: Motion.transition(.move(edge: .top).combined(with: .opacity)), removal: .opacity))
     }
 
-    private func workerRow(_ worker: Conversation, of row: BoardRow, branch: TaskRow.Branch) -> some View {
+    private func workerRow(_ worker: Conversation, of row: BoardRow, branch: TaskRow.Branch, selected: Bool) -> some View {
         TaskRow(
             title: Workspace.label(of: worker),
-            state: row.member(worker.id).map { BoardView.shown($0.state, online: $0.online) } ?? TaskRow.state(of: worker),
-            selected: navigation.worker == worker.id,
+            state: row.member(worker.id).map(\.shownState) ?? TaskRow.state(of: worker),
+            selected: selected,
             // Its own why: the issue rows a member's row carries are its lead's.
             branch: branch,
             why: row.member(worker.id).map {
@@ -336,15 +340,25 @@ struct TasksSidebar: View {
     }
 
     /// The open task's row scrolled to, no further than needed (a worker's lead shows its workers meanwhile, `leads`).
-    private func reveal(in proxy: ScrollViewProxy) {
-        guard case let .task(lead) = place else { return }
-        let row = navigation.worker ?? lead
+    /// Through the scroll view's one position (ThinScrollbars binds it): a ScrollViewReader's scroll beside that
+    /// binding moved nothing (round 4's log: the row drawn below the fold, unmoved after both). Not animated, as
+    /// the pads' list reveals.
+    private func reveal() {
+        guard let row = openRow else { return }
         // No anchor: only as far as brings it into view, nothing when it's there. Again once a lead's workers have
         // unfolded (their rows' place known only then).
-        DispatchQueue.main.async { withAnimation(Motion.animation(.easeOut(duration: 0.2))) { proxy.scrollTo(row) } }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-            withAnimation(Motion.animation(.easeOut(duration: 0.2))) { proxy.scrollTo(row) }
-        }
+        DispatchQueue.main.async { position.scrollTo(id: row) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { position.scrollTo(id: row) }
+    }
+
+    /// The row that holds the task open: its own, or for a worker's worker (no row of its own) the direct worker it's
+    /// under; its lead's when it isn't under it.
+    private var openRow: String? {
+        guard case let .task(lead) = place else { return nil }
+        guard let worker = navigation.worker else { return lead }
+        let parents = Dictionary(
+            workspace.conversations.compactMap { task in task.parent.map { (task.id, $0) } }, uniquingKeysWith: { first, _ in first })
+        return BoardRow.sidebarRow(of: worker, under: lead, parents: parents) ?? lead
     }
 
     /// A task opened: its row held at the place it has now, as the user saw it; the one held before takes its own.

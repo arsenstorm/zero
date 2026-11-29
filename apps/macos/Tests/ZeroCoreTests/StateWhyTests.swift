@@ -24,4 +24,8 @@ private func row(
     #expect(row("needsYou", workerAsks: ["Which DB?"], issues: [("U-4", "you", "which fix?")]).why == "U-4: which fix?")
     #expect(row("needsYou", workerAsks: ["Which DB?"]).why == "A worker's ask: Which DB?")
     #expect(row("working").why == "Working")
+    // Not running: the tip names the state its icon shows, Offline, not the last one zerod sent.
+    var away = row("waiting")
+    away.online = false
+    #expect(away.why == "Offline")
 }

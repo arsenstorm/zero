@@ -71,7 +71,7 @@ See [The control bar](/docs/control-bar).
 
 Agents reach you with the `zero` command. Do these checks in order.
 
-**Zero is running.** An agent's `zero` command can say "Zero.app is not running" or "Zero's daemon isn't running". In that case, open Zero. Turn on **Settings › General › Zero › Launch Zero at login**, so agents can always reach you. Zero's daemon, the background service that runs your tasks, starts at login by itself. When it's off in your Mac's Login Items, **Settings › General › About** shows **Start Zero's daemon at login**. Click **Login Items** and switch Zero back on there.
+**Zero is running.** An agent's `zero` command can say "Zero.app is not running" or "Zero's daemon isn't running". In that case, open Zero. Turn on **Settings › General › Zero › Launch Zero at login**, so agents can always reach you. Zero's daemon, the background service that runs your tasks, starts at login by itself. When it's off in your Mac's Login Items, **Settings › General › Zero** shows **Start Zero's daemon at login**. Click **Login Items** and switch Zero back on there.
 
 **The agent can find the `zero` command.** Agents use `~/.local/bin/zero`, which points at the copy inside Zero.app. Zero puts it there when it updates. To check it, run this in Terminal:
 

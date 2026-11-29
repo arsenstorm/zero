@@ -12,7 +12,7 @@ Accounts in Zero are optional. When Zero has no account for an agent, the agent'
 
 Open **Settings › Accounts and models**. To open Settings, press <kbd>⌘</kbd> <kbd>,</kbd> or click the gear at the foot of the window's left rail.
 
-The page has a section for each agent: **Claude Code**, **Codex** and **OpenCode**. Each section lists its accounts. A section with no accounts shows **None yet**. **Add model** and **Add account** are beside the agent's name.
+The page has a section for each agent: **Claude Code**, **Codex** and **OpenCode**. Each section lists its accounts, then the models you added for it. A section with neither shows **None yet**. **Add model** and **Add account** are beside the agent's name.
 
 ## Add an account
 
@@ -115,12 +115,12 @@ Sometimes a new model is available before an agent lists it. To add it to Zero:
 
 The model shows under the agent's accounts and in every model list for that agent. All of the agent's accounts offer it.
 
-When an account turns out not to have the model, its tasks on that model run on your other accounts. The model's row then says **Not on** and that account. When none of your accounts can use the model, the row says **None of your accounts can use it**. To take a model out, click **Remove**.
+When an account turns out not to have the model, its tasks on that model run on your other accounts. The model's row then says **Not on** and that account. When none of your accounts can use the model, the row says **None of your accounts can use it**. To take a model out, click its **⋯** and choose **Remove…**, then click **Remove** in its row.
 
 ## Where the lists come from
 
 - **Claude Code**: the models Claude Code's own model picker offers. Zero asks Claude Code for them, as the account new Claude Code tasks start with, and never calls Anthropic. First come **Fable**, **Opus**, **Sonnet** and **Haiku**, by the names Claude Code gives them. Each follows the latest model of its family, and the one Claude Code uses by default says **Claude Code's default.** Then come the 1M-context versions and the models you added. Until Claude Code has answered, the rows are named by the newest version a task has run, such as "Opus 5.5".
 - Under them, every version Claude Code offers, ran or you typed, newest first. Such a row stays on that version, even when a newer one comes out.
-- **Other model…**, at the end of Claude Code's list, takes any Claude model by its full id. Click it, type the id, such as `claude-opus-5`, and press <kbd>Return</kbd>. The model stays in the list from then on.
+- **Add model…**, at the end of each agent's list, opens the same **Add model** step as Settings. Type the model's id, such as `claude-opus-5`, and a name, then click **Add**. The task takes the model, and the model stays in the list from then on.
 - **Codex**: the models that Codex offers your account, as Codex lists them, plus the models you added.
 - **OpenCode**: its own list, which Zero reads when you open the chip. The rows fill in after Zero reads the list.

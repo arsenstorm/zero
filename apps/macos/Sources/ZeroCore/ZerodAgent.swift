@@ -34,6 +34,14 @@
 
         public static func openLoginItems() { SMAppService.openSystemSettingsLoginItems() }
 
+        /// Why it isn't a login item (`unavailable`), in one line true for the cause: a dev build never registers, a
+        /// copy outside /Applications can't (`register()`), and else the registration failed.
+        public static func whyNot(dev: Bool = DevBuild.on, bundle: String = Bundle.main.bundlePath) -> String {
+            if dev { return "Not in a dev build" }
+            if !bundle.hasPrefix("/Applications/") { return "Move Zero to Applications to start it at login" }
+            return "Zero can't add it to Login Items, so the daemon starts when Zero opens"
+        }
+
         /// Has launchd start the agent's zerod if it isn't running; false when there's no agent to start.
         static func kickstart() -> Bool {
             let process = Process()

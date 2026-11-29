@@ -133,7 +133,7 @@ These lists open from the chips in the composer, such as the model chip.
 | <kbd>Return</kbd> | Picks the highlighted row. |
 | <kbd>Esc</kbd> | Closes the list. A second click on its chip also closes it. |
 
-In Claude Code's model list, **Other model…** takes any Claude model by its full name, such as `claude-opus-5`. Pick the row, type the name and press <kbd>Return</kbd>. <kbd>Esc</kbd> turns the box back into the row.
+At the end of each agent's model list, **Add model…** opens the **Add model** step for a model the agent doesn't list yet.
 
 ## In a menu
 

@@ -23,7 +23,7 @@ struct WorkspacesPage: View {
                 DraggableRows(ids: workspace.workspaces.map(\.id), move: { workspace.reorderWorkspaces($0) }) { id in
                     if let w = workspace.workspaces.first(where: { $0.id == id }) {
                         WorkspaceRow(
-                            workspace: w, current: w.id == workspace.current, edit: { editing = w },
+                            workspace: w, edit: { editing = w },
                             delete: w.id == "zero" ? nil : { Task { await workspace.deleteWorkspace(w.id) } })
                     }
                 }
@@ -48,37 +48,32 @@ struct WorkspacesPage: View {
 
 private struct WorkspaceRow: View {
     let workspace: ZerodLink.Workspace
-    let current: Bool
     let edit: () -> Void
     let delete: (() -> Void)?
-    @State private var hovered = false
+    @State private var deleting = false
 
     var body: some View {
         HStack(spacing: 12) {
             WorkspaceMark(workspace: workspace, size: 15).frame(width: 28)
-            HStack(spacing: 8) {
-                // One line, whatever the name holds: a row keeps its height.
-                Text(workspace.name.replacingOccurrences(of: "\n", with: " ")).font(.system(size: 13, weight: .medium))
-                    .lineLimit(1).truncationMode(.tail)
-                if current {
-                    StatePill(text: "Shown", color: Theme.quiet)
-                }
-            }
+            // One line, whatever the name holds: a row keeps its height.
+            Text(workspace.name.replacingOccurrences(of: "\n", with: " ")).font(.system(size: 13, weight: .medium))
+                .lineLimit(1).truncationMode(.tail)
             Spacer(minLength: 8)
-            HStack(spacing: 2) {
-                Button(action: edit) { NucleoIcon("pen", size: 14).foregroundStyle(.secondary).frame(width: 28, height: 28) }.buttonStyle(
-                    Hovering(radius: 7)
-                ).tip("Edit")
-                if let delete {
-                    Button(action: delete) { NucleoIcon("trash", size: 14).foregroundStyle(.secondary).frame(width: 28, height: 28) }
-                        .buttonStyle(Hovering(radius: 7)).tip("Delete: its tasks are Zero's again")
+            if deleting, let delete {
+                RowConfirm(action: "Delete", tip: "Its tasks are Zero's again", cancel: { deleting = false }) {
+                    deleting = false
+                    delete()
+                }
+            } else {
+                RowMoreMenu(id: "workspace-\(workspace.id)") {
+                    var rows = [[(id: "edit", title: "Edit…", icon: "pen", run: edit)]]
+                    if delete != nil { rows.append([("delete", "Delete…", "trash", { deleting = true })]) }
+                    return rows
                 }
             }
-            .opacity(hovered ? 1 : 0)
         }
         .padding(.leading, 18).padding(.trailing, 10)
         .contentShape(Rectangle())
-        .onHover { hovered = $0 }
         .onTapGesture(count: 2, perform: edit)
     }
 }

@@ -74,7 +74,7 @@ public enum ClaudeModels {
                 let use = said.filter { $0 != version }.joined(separator: " · ")
                 var parts: [String] = model.value == marked ? ["Claude Code's default."] : []
                 if !use.isEmpty { parts.append(use.hasSuffix(".") ? use : use + ".") }
-                return listedRow(model, name: name, detail: parts.joined(separator: " "), context: version == name ? nil : version)
+                return listedRow(model, name: name, detail: parts.joined(separator: " "), version: version == name ? nil : version)
             }
             for model in listed where model.value.hasPrefix("claude-") { offered[model.value] = model }
         } else {
@@ -116,10 +116,13 @@ public enum ClaudeModels {
     }
 
     /// A model Claude Code listed, with the effort levels it says it takes (none for one without effort, Haiku 4.5's).
-    private static func listedRow(_ model: Listed, name: String, detail: String, context: String? = nil) -> SpawnChoice {
+    /// Its context line: the version, then the window, each when known, in the order Codex's rows give theirs.
+    private static func listedRow(_ model: Listed, name: String, detail: String, version: String? = nil) -> SpawnChoice {
         let efforts = model.supportedEffortLevels ?? []
+        let window = (model.resolvedModel ?? model.value).hasSuffix("[1m]") ? "1M tokens" : nil
+        let line = [version, window].compactMap { $0 }.joined(separator: " · ")
         return SpawnChoice(
-            id: model.value, name: name, detail: detail, icon: "claude", provider: "Anthropic", context: context,
+            id: model.value, name: name, detail: detail, icon: "claude", provider: "Anthropic", context: line.isEmpty ? nil : line,
             levels: efforts.map { SpawnChoice(id: $0, name: $0) }, defaultLevel: efforts.contains("high") ? "high" : nil)
     }
 

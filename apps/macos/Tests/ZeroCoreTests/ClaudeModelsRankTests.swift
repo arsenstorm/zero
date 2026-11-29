@@ -114,3 +114,16 @@ import Testing
     #expect(choices[1].detail == "Fast.")
     #expect(choices[1].context == nil, "its name says the version")
 }
+
+/// The quiet line under a model's description reads one way on every tab: the version, then the window, each when known
+/// (an alias that runs the 1M variant says so, as Codex's rows say their window).
+@Test func aModelsContextLineIsItsVersionThenItsWindow() {
+    typealias L = ClaudeModels.Listed
+    let listed = [
+        L(value: "opus", resolvedModel: "claude-opus-5-5[1m]", displayName: "Opus", description: "Opus 5.5 · Best for complex tasks"),
+        L(value: "sonnet", resolvedModel: "claude-sonnet-5-5", displayName: "Sonnet", description: "Sonnet 5.5 · Fast"),
+        L(value: "haiku", resolvedModel: "claude-haiku-5-5[1m]", displayName: "Haiku 5.5", description: "Haiku 5.5 · Quick"),
+    ]
+    let choices = ClaudeModels.choices(used: [], extras: [], listed: listed)
+    #expect(choices.map(\.context) == ["Opus 5.5 · 1M tokens", "Sonnet 5.5", "1M tokens"])
+}

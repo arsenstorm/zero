@@ -56,11 +56,11 @@ Zero tells the task that it can use the tab. To take the tab back, open the popu
 
 ## Keep agents off some sites
 
-Open **Settings › Browsers › Blocked sites**. Type a site in **Add a site (bank.com)** and press <kbd>Return</kbd>. Zero also blocks the site's subdomains.
+Open **Settings › Browsers › Blocked sites**. Type a site in **Add a site, such as bank.com** and press <kbd>Return</kbd>. Zero also blocks the site's subdomains.
 
 Agents can't open a blocked site or act on a tab that shows one, in Chrome or in Firefox. When an agent compares a page across browsers, Safari's automation window refuses a blocked site too. In Safari, Zero checks the address that each step opens.
 
-To unblock a site, point at it and click the bin, **Unblock it**.
+To unblock a site, click its bin, then **Remove** in its row.
 
 When a task in **Auto** permissions first opens a site, Zero has the task's own agent check that the site fits the task. If the agent advises against the site, it can ask you to allow it. The ask, such as "Open example.com in Chrome", comes to your inbox like any other ask. See [The inbox and asks](/docs/inbox-and-asks).
 

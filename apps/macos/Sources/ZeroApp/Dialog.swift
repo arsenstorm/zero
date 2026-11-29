@@ -48,8 +48,9 @@ struct DialogHost: View {
                 Button("") { Dialogs.shared.close() }.keyboardShortcut(.cancelAction).hidden()
                 content
                     .padding(22)
-                    .background(Theme.card, in: RoundedRectangle(cornerRadius: 18))
-                    .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(Theme.stroke))
+                    // Raised as Zero's menus are: the page's own card fill, under the scrim, read as a hole in dark.
+                    .background(Theme.menu, in: RoundedRectangle(cornerRadius: 18))
+                    .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(Theme.menuStroke))
                     .compositingGroup()
                     .shadow(color: .black.opacity(0.16), radius: 28, y: 10)
                     .onGeometryChange(for: CGRect.self) {
@@ -146,7 +147,7 @@ struct DialogButton: View {
     var body: some View {
         let compact = size == .compact
         let ink: AnyShapeStyle =
-            kind == .primary ? AnyShapeStyle(Theme.onKnob) : kind == .destructive ? AnyShapeStyle(Color.red) : AnyShapeStyle(.primary)
+            kind == .primary ? AnyShapeStyle(Theme.onKnob) : kind == .destructive ? AnyShapeStyle(Theme.errorText) : AnyShapeStyle(.primary)
         let button = Button(action: action) {
             Text(title).font(.system(size: compact ? 12.5 : 13, weight: .medium))
                 .fixedSize(horizontal: compact, vertical: false)
@@ -185,7 +186,7 @@ struct DialogFieldStyle: TextFieldStyle {
 
 extension TextFieldStyle where Self == DialogFieldStyle { static var dialog: DialogFieldStyle { DialogFieldStyle() } }
 
-/// One of a few, on a track: the chosen one raised on the card's colour. `unavailable`: why an option can't be picked
+/// One of a few, on a track: the chosen one raised on the dialog's colour. `unavailable`: why an option can't be picked
 /// (faded, said on hover), nil when it can.
 struct DialogChoice<Value: Hashable>: View {
     let options: [(title: String, value: Value)]
@@ -200,7 +201,7 @@ struct DialogChoice<Value: Hashable>: View {
                 } label: {
                     Text(option.title).font(.system(size: 12.5, weight: .medium)).foregroundStyle(on ? .primary : .secondary)
                         .padding(.horizontal, 12).frame(height: 26)
-                        .background(on ? Theme.card : .clear, in: RoundedRectangle(cornerRadius: 6))
+                        .background(on ? Theme.menu : .clear, in: RoundedRectangle(cornerRadius: 6))
                         .shadow(color: .black.opacity(on ? 0.08 : 0), radius: 1, y: 0.5)
                         .contentShape(Rectangle())
                 }

@@ -302,6 +302,19 @@ extension BoardRow {
         return out
     }
 
+    /// The sidebar row that holds `task` under `lead`: the lead's own, or the direct worker `task` is under (a worker's
+    /// workers have no rows). None when it isn't under this lead.
+    public static func sidebarRow(of task: String, under lead: String, parents: [String: String]) -> String? {
+        var id = task
+        for _ in 0...parents.count {
+            if id == lead { return lead }
+            guard let parent = parents[id] else { return nil }
+            if parent == lead { return id }
+            id = parent
+        }
+        return nil
+    }
+
     /// The kept order after a drag: `ids` (one workspace's rows, as now arranged) in place of theirs, every other
     /// workspace's kept as it was, so arranging one doesn't undo the others.
     public static func arranged(_ ids: [String], in order: String) -> String {
@@ -413,7 +426,7 @@ public enum NoticeText {
         if text.hasPrefix("The user declined your ask ") { return "Ask declined" }
         if text.hasPrefix("Your ask "), text.contains(" expired without an answer") { return "Ask expired" }
         if text.hasPrefix("The user ran your command ") { return "Command ran" }
-        if text.hasPrefix("The user rejected your command ") { return "Command rejected" }
+        if text.hasPrefix("The user rejected your command ") { return "Command declined" }
         return nil
     }
 
@@ -430,9 +443,22 @@ public enum NoticeText {
         } else {
             return nil
         }
-        // The id is the last parenthesis: the name may hold its own.
-        guard let open = lead.range(of: " (", options: .backwards) else { return nil }
-        return (String(lead[..<open.lowerBound]), String(lead[open.upperBound...]))
+        return named(lead)
+    }
+
+    /// Zero's word to a lead given a worker (adopt.rs): the worker's name and session, for "Took on …" with the name
+    /// opening it. The words themselves are for the agent. Nil for anything else.
+    public static func adopted(_ text: String) -> (name: String, id: String)? {
+        guard let start = text.range(of: " gave you a worker: "),
+            let end = text.range(of: "). Its reports come to you from now on", range: start.upperBound..<text.endIndex)
+        else { return nil }
+        return named(text[start.upperBound..<end.lowerBound])
+    }
+
+    /// "Name (id": the id is the last parenthesis, as the name may hold its own.
+    private static func named(_ task: Substring) -> (name: String, id: String)? {
+        guard let open = task.range(of: " (", options: .backwards) else { return nil }
+        return (String(task[..<open.lowerBound]), String(task[open.upperBound...]))
     }
 }
 

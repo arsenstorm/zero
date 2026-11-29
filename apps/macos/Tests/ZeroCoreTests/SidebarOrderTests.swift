@@ -57,3 +57,14 @@ private func row(_ id: String, _ task: String) -> BoardRow {
     #expect(BoardRow.kept(resorted, open: "gone", at: 0).map(\.session) == ["a", "b", "c", "open"])
     #expect(BoardRow.kept(resorted, open: nil, at: nil).map(\.session) == ["a", "b", "c", "open"])
 }
+
+@Test func aDeepWorkerShowsInItsDirectWorkersRow() {
+    // lead ← w1 ← w2 ← w3: only w1 has a row under the lead.
+    let parents = ["w1": "lead", "w2": "w1", "w3": "w2", "other": "elsewhere", "a": "b", "b": "a"]
+    #expect(BoardRow.sidebarRow(of: "w1", under: "lead", parents: parents) == "w1")
+    #expect(BoardRow.sidebarRow(of: "w3", under: "lead", parents: parents) == "w1")
+    #expect(BoardRow.sidebarRow(of: "lead", under: "lead", parents: parents) == "lead")
+    // Not under this lead, or a loop: none.
+    #expect(BoardRow.sidebarRow(of: "other", under: "lead", parents: parents) == nil)
+    #expect(BoardRow.sidebarRow(of: "a", under: "lead", parents: parents) == nil)
+}

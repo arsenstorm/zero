@@ -93,6 +93,7 @@ power-off                power                     glyph
 puzzle-piece             puzzle                    outline glyph
 quote                    text-quote
 record                   circle-dot                glyph
+repeat                   repeat                    outline
 robot                    bot                       outline glyph
 rocket                   rocket                    outline glyph
 server                   server                    outline glyph

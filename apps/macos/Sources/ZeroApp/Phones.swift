@@ -507,8 +507,9 @@ struct DevicesPage: View {
                         }
                     }
                     if phones.devices.isEmpty {
-                        Text("None yet").font(.system(size: 13)).foregroundStyle(.tertiary)
-                            .frame(maxWidth: .infinity, alignment: .leading).frame(height: 44)
+                        // A row's height: the first device to arrive moves nothing.
+                        Text("None yet").font(.system(size: 13)).foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, alignment: .leading).frame(height: 58)
                     }
                 }
             }
@@ -527,10 +528,10 @@ struct DevicesPage: View {
             Rows {
                 // A choice only once there's another Mac to choose.
                 if joined.isEmpty {
-                    Text("None yet").font(.system(size: 13)).foregroundStyle(.tertiary)
-                        .frame(maxWidth: .infinity, alignment: .leading).frame(height: 44)
+                    Text("None yet").font(.system(size: 13)).foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading).frame(height: 58)
                 } else {
-                    SettingRow(title: "Agents", detail: "Whose tasks this window shows, and where new ones run.") {
+                    SettingRow(title: "Tasks from", detail: "Whose tasks this window shows, and where new ones run.") {
                         SettingChoice(
                             id: "agents", choices: [[("This Mac", "")] + joined.map { ($0.name, $0.mac) }],
                             selection: Binding(get: { agents ?? "" }, set: { use($0.isEmpty ? nil : $0) }))
@@ -767,7 +768,7 @@ private struct JoinMac: View {
                 DialogPart(title: "What it can do on this Mac") { LevelChoice(id: "join.level", level: $level) }
             }
             // Its line kept, so nothing moves when it says what went wrong.
-            Text(problem ?? " ").font(.system(size: 12)).foregroundStyle(.red).lineLimit(2).frame(height: 32, alignment: .top)
+            Text(problem ?? " ").font(.system(size: 12)).foregroundStyle(Theme.errorText).lineLimit(2).frame(height: 32, alignment: .top)
             HStack {
                 Spacer()
                 DialogButton(title: "Cancel") { cancel() }
@@ -921,7 +922,7 @@ private struct PairDevice: View {
                     TimelineView(.periodic(from: .zeroBeat, by: 1)) { context in
                         let left = max(0, 300 - Int(context.date.timeIntervalSince(codeAt)))
                         Text(left == 0 ? "This code has expired" : String(format: "Expires in %d:%02d", left / 60, left % 60))
-                            .font(.system(size: 12)).monospacedDigit().foregroundStyle(left == 0 ? .red : .secondary)
+                            .font(.system(size: 12)).monospacedDigit().foregroundStyle(left == 0 ? Theme.errorText : .secondary)
                     }
                     Spacer(minLength: 0)
                     GhostButton(title: "New code", icon: "arrow-rotate-clockwise:glyph") { newCode() }
@@ -937,7 +938,7 @@ private struct PairDevice: View {
         VStack(alignment: .leading, spacing: 12) {
             DialogTitle(text: "Pair with \(mac.name)", detail: "Check that \(mac.name) shows the same code, then choose Pair on both Macs.")
             Text(JoinMac.spaced(mac.check)).font(.system(size: 28, weight: .medium, design: .monospaced)).frame(height: 40)
-            Text(problem ?? " ").font(.system(size: 12)).foregroundStyle(.red).lineLimit(2).frame(height: 32, alignment: .top)
+            Text(problem ?? " ").font(.system(size: 12)).foregroundStyle(Theme.errorText).lineLimit(2).frame(height: 32, alignment: .top)
             HStack {
                 DialogButton(title: "Cancel") { decide(mac, false) }
                 DialogButton(title: confirming ? "Waiting for \(mac.name)…" : "Pair", kind: .primary, enabled: !confirming) {

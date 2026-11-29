@@ -687,7 +687,7 @@ struct DesktopPage: View {
 
     @ViewBuilder private func grant(_ granted: Bool, _ ask: @escaping () -> Void) -> some View {
         if granted {
-            Text("Granted").font(.system(size: 12)).foregroundStyle(.secondary)
+            StatePill(text: "Granted", color: StateColor(Theme.success))
         } else {
             DialogButton(title: "Grant", size: .compact, enabled: !DevBuild.on) { if !DevBuild.on { ask() } }
                 .tip(DevBuild.on ? "Zero Dev never asks for permissions" : "macOS asks you, then lists Zero in System Settings")

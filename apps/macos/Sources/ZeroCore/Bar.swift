@@ -114,6 +114,26 @@ public enum BarAgents: String, CaseIterable, Sendable {
 extension BoardRow.State {
     /// A step that is the user's: an ask, a hand-over, or trouble to look at.
     public var needsYou: Bool { self == .needsYou || self == .handed || self == .trouble }
+    /// The blue dot, on the rail's workspace and the bar's folded group: Needs you alone, as blue is Needs you's
+    /// colour. Over to you and In trouble draw their own colours.
+    public var needsYouDot: Bool { self == .needsYou }
+    /// The state a row shows: one not running isn't at work or waiting now, so it says Offline. What stays true while
+    /// it's away (Needs you, Blocked, Over to you, Replied, Done) shows as it is. zerod sends its last state.
+    public func shown(online: Bool) -> BoardRow.State {
+        guard !online else { return self }
+        switch self {
+        case .working, .waiting, .inTerminal: return .offline
+        default: return self
+        }
+    }
+}
+
+extension BoardRow {
+    /// The blue dot's rule for a lead: its own ask, or a worker's that raised the team's state.
+    public var needsYouDot: Bool { state.needsYouDot || ownState.needsYouDot }
+    /// What a task's icon and pill show everywhere: the lead's own state, Offline when it isn't running. A worker's
+    /// row (`member(_:)`) has its own state there, and the lead's `online`.
+    public var shownState: State { ownState.shown(online: online) }
 }
 
 /// The dots the user pinned to the bar ("Pinned tasks only"), kept a name a line as the sidebar's order is.

@@ -28,8 +28,6 @@ struct SelectorRow: Identifiable {
     var image: Image? = nil
     /// A menu row's own menu, opened beside it as the pointer comes onto it.
     var children: [SelectorRow] = []
-    /// A row that takes words: picked, it becomes a field in its place ("Other model…"), and Return gives them here.
-    var entry: ((String) -> Void)? = nil
     /// Its keys, shown at the row's end ("⌘⇧,"): what does the same without the menu.
     var shortcut: String? = nil
     /// For a Claude model: the advisors it can consult (`--advisor`), chosen in the details pane under its effort.
@@ -64,8 +62,6 @@ final class SelectorState {
     @ObservationIgnored var submenuLeading = false
     /// The lowest a row's own menu may reach in the menu's window (SwiftUI's space, top down): past it, it's cut off.
     @ObservationIgnored var floor: CGFloat = .infinity
-    /// The row taking words (SelectorRow.entry), shown as a field.
-    var entering: String?
     /// What the selector asks of whoever opened it (the inbox, or a workspace composer): to close it, a model's
     /// effort level and a new one for it, and its rows again after a level changes.
     @ObservationIgnored var close: () -> Void = {}
@@ -105,9 +101,6 @@ final class SelectorState {
     var rows: [SelectorRow] {
         kind == .menu ? sections.flatMap(\.rows) : (sections.first { $0.id == tab } ?? sections.first)?.rows ?? []
     }
-    /// The window it's in takes the keys, for a row taking words (EntryRow): it otherwise leaves them with the window it
-    /// opened over, which keeps its active look (presentSelector).
-    @ObservationIgnored var takeKeys: () -> Void = {}
 
     /// A key while it's open (presentSelector's monitor): ↑↓ move, ←→ switch tab, Return picks, Esc closes.
     func key(_ code: UInt16) {
@@ -127,12 +120,6 @@ final class SelectorState {
         highlighted = rows.first { $0.selected }?.id ?? rows.first?.id
     }
 
-    /// A row that takes words becomes a field in its place, and the window takes the keys for it.
-    func enter(_ id: String) {
-        entering = id
-        takeKeys()
-    }
-
     private func move(_ delta: Int) {
         let ids = rows.map(\.id)
         guard let current = highlighted, let index = ids.firstIndex(of: current) else { highlighted = ids.first; return }
@@ -147,7 +134,6 @@ final class SelectorState {
 
     private func pickHighlighted() {
         guard let row = rows.first(where: { $0.id == highlighted }) else { return }
-        if row.entry != nil { enter(row.id); return }
         row.pick()
         close()
     }
@@ -410,29 +396,14 @@ struct SelectorView: View {
         return max(state.cardFrame.minY, min(level, state.floor - height))
     }
 
-    /// A row; `siblings` given, one of a row's own menu. One taking words, picked, is a field in its place.
-    @ViewBuilder private func rowView(_ row: SelectorRow, in siblings: [SelectorRow]? = nil) -> some View {
-        if let entry = row.entry, state.entering == row.id {
-            EntryRow(title: row.title, height: rowHeight, radius: highlightRadius) { words in
-                entry(words)
-                state.close()
-            } cancel: {
-                state.entering = nil
-            }
-        } else {
-            buttonRow(row, in: siblings)
-        }
-    }
-
-    private func buttonRow(_ row: SelectorRow, in siblings: [SelectorRow]? = nil) -> some View {
+    /// A row; `siblings` given, one of a row's own menu.
+    private func rowView(_ row: SelectorRow, in siblings: [SelectorRow]? = nil) -> some View {
         // The row whose menu is open stays lit while the pointer is in that menu.
         let current = state.highlighted == row.id || state.submenu == row.id
         let parent = !row.children.isEmpty
         return Button {
-            // A row with its own menu opens it; one taking words becomes a field; the rest act and close.
-            if row.entry != nil {
-                state.enter(row.id)
-            } else if parent {
+            // A row with its own menu opens it; the rest act and close.
+            if parent {
                 state.submenu = row.id
             } else {
                 row.pick()
@@ -512,7 +483,8 @@ struct SelectorView: View {
                     .multilineTextAlignment(.center).lineLimit(2)
                     .frame(height: 28, alignment: .top)
                     .padding(.top, 4)
-                Text(row.context ?? " ").font(.system(size: 11)).foregroundStyle(.tertiary).frame(height: 14).padding(.top, 4)
+                // Secondary: tertiary was under 3:1, and the line is the model's facts, not a hint.
+                Text(row.context ?? " ").font(.system(size: 11)).foregroundStyle(.secondary).frame(height: 14).padding(.top, 4)
                 if !row.levels.isEmpty {
                     HStack {
                         Text("Effort").font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary)
@@ -559,33 +531,6 @@ struct SelectorView: View {
         let text = (row.detail ?? row.provider ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         guard let last = text.last else { return text }
         return ".!?…".contains(last) ? text : text + "."
-    }
-}
-
-/// A row's place as a field for words (SelectorRow.entry), the row's height and highlight: Return gives the words,
-/// Esc goes back to the row.
-private struct EntryRow: View {
-    let title: String
-    let height: CGFloat
-    let radius: CGFloat
-    let submit: (String) -> Void
-    let cancel: () -> Void
-    @State private var words = ""
-    @FocusState private var focused: Bool
-
-    var body: some View {
-        TextField(title, text: $words)
-            .textFieldStyle(.plain).font(.system(size: 13, weight: .medium))
-            .focused($focused)
-            .onSubmit {
-                let typed = words.trimmingCharacters(in: .whitespacesAndNewlines)
-                if !typed.isEmpty { submit(typed) }
-            }
-            .onExitCommand(perform: cancel)
-            .padding(.horizontal, 10)
-            .frame(height: height)
-            .background(Theme.row, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
-            .onAppear { focused = true }
     }
 }
 

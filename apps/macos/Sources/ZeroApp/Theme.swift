@@ -164,9 +164,12 @@ enum Theme {
         light: NSColor(srgbRed: 91 / 255, green: 92 / 255, blue: 94 / 255, alpha: 1))
     static let menuHot = dynamic(dark: .white, light: NSColor(srgbRed: 27 / 255, green: 27 / 255, blue: 27 / 255, alpha: 1))
     static let selectedStroke = dynamic(dark: NSColor(white: 0.45, alpha: 1), light: NSColor(white: 0.70, alpha: 1))
-    /// Key cap fills for a chosen option: deeper in dark mode so the white digit keeps its contrast.
-    static let greenCap = dynamic(dark: NSColor(red: 0.16, green: 0.55, blue: 0.27, alpha: 1), light: NSColor.systemGreen)
-    static let redCap = dynamic(dark: NSColor(red: 0.75, green: 0.22, blue: 0.20, alpha: 1), light: NSColor.systemRed)
+    /// Key cap fills for a chosen option, dark enough in both modes for the white digit (the answer's tick's green, and
+    /// Blocked's red words).
+    static let greenCap = dynamic(
+        dark: NSColor(red: 0.16, green: 0.55, blue: 0.27, alpha: 1), light: NSColor(red: 0.09, green: 0.50, blue: 0.22, alpha: 1))
+    static let redCap = dynamic(
+        dark: NSColor(red: 0.75, green: 0.22, blue: 0.20, alpha: 1), light: NSColor(red: 0.76, green: 0.00, blue: 0.11, alpha: 1))
     /// Pastel surfaces for a chosen option, delivered (mint) and not delivered (rose); the apricot is a banner's
     /// (`Banner`). An answer on its way is grey, as anything under way is.
     static let greenRow = dynamic(
@@ -210,6 +213,8 @@ extension Theme {
     static let needsYou = StateColor(mark: .blue, text: dynamic(dark: rgb(0.28, 0.64, 1.00), light: rgb(0.01, 0.38, 0.73)))
     static let trouble = StateColor(mark: .orange, text: dynamic(dark: .systemOrange, light: rgb(0.61, 0.31, 0.00)))
     static let blocked = StateColor(mark: .red, text: dynamic(dark: rgb(1.00, 0.44, 0.41), light: rgb(0.76, 0.00, 0.11)))
+    /// Words of an error (a refused save, a failed check): Blocked's word colour, which passes 4.5:1 on every surface.
+    static let errorText = blocked.text
     static let handed = StateColor(mark: .teal, text: dynamic(dark: .systemTeal, light: rgb(0.02, 0.44, 0.47)))
     /// Done: purple, as GitHub shows a merged pull request (`doneInk`, the done question's hue too).
     static let done = StateColor(mark: doneInk, text: dynamic(dark: rgb(0.92, 0.37, 1.00), light: rgb(0.65, 0.01, 0.73)))
@@ -280,9 +285,12 @@ extension Banner where Actions == EmptyView {
 /// 2 pt ring, centred on whole points): at 1x a half point blurs it off its place.
 struct RailDot: View {
     var color = Theme.needsYou.mark
+    /// The rail's 8 pt; the bar's narrower marks take 7 with a thinner cut-out.
+    var size: CGFloat = 8
+    var cut: CGFloat = 2
     var body: some View {
-        Circle().fill(color).frame(width: 8, height: 8)
-            .padding(2).background(Theme.rail, in: Circle())
+        Circle().fill(color).frame(width: size, height: size)
+            .padding(cut).background(Theme.rail, in: Circle())
             .offset(x: 1, y: -1).allowsHitTesting(false)
     }
 }
@@ -313,7 +321,8 @@ enum AgentStatus {
         if asks.contains(where: { $0.state == .waiting || $0.state == .pending }) { return .needsYou }
         guard let last = asks.last(where: { $0.kind != .message }) else { return .working }
         switch last.status {
-        case "blocked", "waiting": return .waiting
+        case "blocked": return .blocked
+        case "waiting": return .waiting
         case "done", "merged", "completed": return .done
         case "closed": return .closed
         default: return .working

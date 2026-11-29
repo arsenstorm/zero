@@ -20,7 +20,7 @@ import Testing
         NoticeText.headline("Your ask k3x9qa (\"Ship it?\") expired without an answer from the user. Decide without it or ask again.")
             == "Ask expired")
     #expect(NoticeText.headline("The user ran your command k3x9qa (`ls`). It succeeded (exit 0).") == "Command ran")
-    #expect(NoticeText.headline("The user rejected your command k3x9qa (`rm -rf x`): no") == "Command rejected")
+    #expect(NoticeText.headline("The user rejected your command k3x9qa (`rm -rf x`): no") == "Command declined")
     #expect(NoticeText.headline("1 new event on what you follow:") == nil)
 }
 
@@ -36,4 +36,15 @@ import Testing
     #expect(took == nil)
     #expect(NoticeText.moved("Docs lead (01a2) took this task on: you're its worker now, and you report to it.")?.id == "01a2")
     #expect(NoticeText.moved("Ask declined") == nil)
+}
+
+/// The lead's side of the same move: the worker's name and session, for "Took on …" with the name opening it.
+@Test func aWorkerGivenToALeadReadsAsTookOn() {
+    let given = NoticeText.adopted(
+        "The user gave you a worker: Audit broken links (v2) (01a2251141c20011). Its reports come to you from now on. Where it stands, its last answer: Done."
+    )
+    #expect(given?.name == "Audit broken links (v2)")
+    #expect(given?.id == "01a2251141c20011")
+    #expect(NoticeText.adopted("Docs lead gave you a worker: Port (01a3). Its reports come to you from now on.")?.id == "01a3")
+    #expect(NoticeText.adopted("Ask declined") == nil)
 }

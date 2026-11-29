@@ -49,7 +49,7 @@ enum Setting: String, CaseIterable {
             (.general, "About", "Updates", "Zero's version, and an update when there is one.", ["version", "upgrade", "release"])
         case .zerodAtLogin:
             (
-                .general, "About", "Start Zero's daemon at login", "It runs your agents from login, with or without the app open.",
+                .general, "Zero", "Start Zero's daemon at login", "It runs your agents from login, with or without the app open.",
                 ["zerod", "login items", "background"]
             )
         case .icons: (.general, "About", "Icons", "Which icons this build draws.", ["nucleo", "lucide"])
@@ -66,8 +66,8 @@ enum Setting: String, CaseIterable {
                 .bar, "Control bar", "Show the control bar", "Asks and agents at the screen's edge.",
                 ["pill", "hide"]
             )
-        case .barInbox: (.bar, "Control bar", "Inbox", "Open asks, blue while one waits.", ["count"])
-        case .barAgents: (.bar, "Control bar", "Agents", "A dot for each task, as the sidebar lists them.", ["dots", "tasks", "pinned"])
+        case .barInbox: (.bar, "Control bar", "Inbox button", "Open asks, blue while one waits.", ["count"])
+        case .barAgents: (.bar, "Control bar", "Dots", "A dot for each task, as the sidebar lists them.", ["agents", "tasks", "pinned"])
         case .barAgentsFrom:
             (
                 .bar, "Control bar", "Show agents from", "Other workspaces' agents, under their mark.",
@@ -336,7 +336,8 @@ struct ListSearch: View {
 /// A search that found nothing in a sidebar's list: said in one line, as an empty list is.
 struct NoMatches: View {
     var body: some View {
-        Text("No matches").font(.system(size: 13)).foregroundStyle(.tertiary).padding(.horizontal, 10).frame(height: 30)
+        // Secondary: it says something (tertiary was under 2.5:1).
+        Text("No matches").font(.system(size: 13)).foregroundStyle(.secondary).padding(.horizontal, 10).frame(height: 30)
     }
 }
 

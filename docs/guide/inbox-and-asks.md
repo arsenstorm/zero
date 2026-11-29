@@ -105,7 +105,7 @@ When several agents ask for the same command in the same folder, they share one 
 Sometimes the agent can't run a command itself, for example because it has to run on another machine. The card then shows two steps:
 
 1. **Run this**, with the command. Click **Copy**, run it where it needs to run, and copy what it printed.
-2. **Then tell** and the agent's name. Click **Paste output** to put what you copied into the reply, then press <kbd>Return</kbd> to send.
+2. **Then say how it went**. Click **Paste output** to put what you copied into the reply, then press <kbd>Return</kbd> to send.
 
 ### A note
 

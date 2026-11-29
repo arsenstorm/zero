@@ -11,6 +11,8 @@ extension NSAttributedString.Key {
     static let zeroCodeBlock = NSAttributedString.Key("zeroCodeBlock")
     static let zeroQuote = NSAttributedString.Key("zeroQuote")
     static let zeroRule = NSAttributedString.Key("zeroRule")
+    /// A table row with a hairline under it (the header, every row but the last): its index, so rows stay apart.
+    static let zeroTableRule = NSAttributedString.Key("zeroTableRule")
     /// A token of the composer's in the words (@loop, /skill): its yellow pill, in the token's own colour.
     static let zeroToken = NSAttributedString.Key("zeroToken")
     /// What a token opens when clicked (a loop); not a link, which the view would colour as one.
@@ -29,9 +31,11 @@ enum RichMarkdown {
     /// The text as rendered before, or rendered now and kept: a message that hasn't changed isn't parsed and styled
     /// again each time its view is drawn. The same rendering is the same object, which the view checks for.
     /// `links`: what its links depend on (MarkdownText.Links.key).
-    static func cached(_ text: String, size: CGFloat, compact: Bool, links: String, render: () -> NSAttributedString) -> NSAttributedString
-    {
-        let key = "\(size)|\(compact)|\(links)|\(text)" as NSString
+    /// `page`: a document shown as a page (Later's), in a pad's type scale.
+    static func cached(
+        _ text: String, size: CGFloat, compact: Bool, page: Bool = false, links: String, render: () -> NSAttributedString
+    ) -> NSAttributedString {
+        let key = "\(size)|\(compact)|\(page)|\(links)|\(text)" as NSString
         if let kept = rendered.object(forKey: key) { return kept }
         let made = render()
         rendered.setObject(made, forKey: key)
@@ -59,8 +63,8 @@ enum RichMarkdown {
         return out
     }
 
-    static func kept(_ text: String, size: CGFloat, compact: Bool, links: String) -> NSAttributedString? {
-        rendered.object(forKey: "\(size)|\(compact)|\(links)|\(text)" as NSString)
+    static func kept(_ text: String, size: CGFloat, compact: Bool, page: Bool = false, links: String) -> NSAttributedString? {
+        rendered.object(forKey: "\(size)|\(compact)|\(page)|\(links)|\(text)" as NSString)
     }
 
     private static let renderedBlocks: NSCache<NSString, NSAttributedString> = {
@@ -76,26 +80,27 @@ enum RichMarkdown {
     static func render(
         _ blocks: [MarkdownBlock], size: CGFloat, inline: (_ text: String, _ row: String?) -> AttributedString, key: String? = nil,
         growing: Bool = false,
-        trimmed: Bool = true
+        trimmed: Bool = true,
+        page: Bool = false
     ) -> NSAttributedString {
         let out = NSMutableAttributedString()
         if let key {
             for (index, block) in blocks.enumerated() {
                 if growing && index == blocks.count - 1 {
                     let piece = NSMutableAttributedString()
-                    append([block], depth: 0, into: piece, size: size, inline: inline)
+                    append([block], depth: 0, into: piece, size: size, page: page, inline: inline)
                     out.append(piece)
                     continue
                 }
-                let name = "\(key)|\(size)|\(String(describing: block))" as NSString
+                let name = "\(key)|\(size)|\(page)|\(String(describing: block))" as NSString
                 if let kept = renderedBlocks.object(forKey: name) { out.append(kept); continue }
                 let piece = NSMutableAttributedString()
-                append([block], depth: 0, into: piece, size: size, inline: inline)
+                append([block], depth: 0, into: piece, size: size, page: page, inline: inline)
                 renderedBlocks.setObject(piece, forKey: name)
                 out.append(piece)
             }
         } else {
-            append(blocks, depth: 0, into: out, size: size, inline: inline)
+            append(blocks, depth: 0, into: out, size: size, page: page, inline: inline)
         }
         // No space after the last paragraph: the view ends where the text does.
         if trimmed, out.length > 0, out.string.hasSuffix("\n") { out.deleteCharacters(in: NSRange(location: out.length - 1, length: 1)) }
@@ -164,7 +169,7 @@ enum RichMarkdown {
     }
 
     private static func append(
-        _ blocks: [MarkdownBlock], depth: Int, into out: NSMutableAttributedString, size: CGFloat,
+        _ blocks: [MarkdownBlock], depth: Int, into out: NSMutableAttributedString, size: CGFloat, page: Bool = false,
         inline: (_ text: String, _ row: String?) -> AttributedString,
         tight: Bool = false
     ) {
@@ -173,7 +178,10 @@ enum RichMarkdown {
         for block in blocks {
             switch block {
             case let .heading(level, text):
-                let font = NSFont.systemFont(ofSize: size + [5, 3, 1.5, 0.5, 0, 0][min(level, 6) - 1], weight: .semibold)
+                let step = min(level, 6) - 1
+                // A page's headings are a pad's (MarkdownStyle): 22 / 18 / 16 / 15, semibold.
+                let sizes: [CGFloat] = page ? [22, 18, 16, 15, size, size] : [size + 5, size + 3, size + 1.5, size + 0.5, size, size]
+                let font = NSFont.systemFont(ofSize: sizes[step], weight: .semibold)
                 out.append(
                     line(
                         inline(text, nil), font: font,
@@ -204,7 +212,9 @@ enum RichMarkdown {
                     text.append(NSAttributedString(string: "\n"))
                     out.append(text)
                     if !item.children.isEmpty {
-                        append(item.children, depth: depth + 1, into: out, size: size, inline: inline, tight: index < items.count - 1)
+                        append(
+                            item.children, depth: depth + 1, into: out, size: size, page: page, inline: inline,
+                            tight: index < items.count - 1)
                     }
                 }
             case let .code(code):
@@ -335,6 +345,13 @@ enum RichMarkdown {
             }
             out.append(added)
         }
+        // Punctuation after code sits at its pill (kern 4, not 6): "`users`," with no gap before the comma.
+        let string = out.string as NSString
+        out.enumerateAttribute(.zeroCode, in: NSRange(location: 0, length: out.length)) { value, range, _ in
+            let next = NSMaxRange(range)
+            guard value != nil, next < string.length, ",.;:)!?".utf16.contains(string.character(at: next)) else { return }
+            out.addAttribute(.kern, value: 4, range: NSRange(location: next - 1, length: 1))
+        }
         return out
     }
 
@@ -403,6 +420,8 @@ enum RichMarkdown {
                 let cell = NSMutableAttributedString(attributedString: cells[r][c])
                 cell.append(NSAttributedString(string: "\n"))
                 cell.addAttributes([.paragraphStyle: paragraph], range: NSRange(location: 0, length: cell.length))
+                // The row's rule, drawn by RichLayoutManager: the block's own border never showed.
+                if r < rows.count - 1 { cell.addAttribute(.zeroTableRule, value: r, range: NSRange(location: 0, length: cell.length)) }
                 out.append(cell)
             }
         }
@@ -528,13 +547,35 @@ final class RichLayoutManager: NSLayoutManager {
                     let bounds = boundingRect(forGlyphRange: segment, in: container)
                     let baseline = fragment.minY + location(forGlyphAt: segment.location).y
                     let top = baseline - font.ascender - 2, bottom = baseline - font.descender + 2
-                    // Its last letter's kerning (6) is in the bounds: 4 of it inside the pill, 2 clear of what follows.
-                    let pill = NSRect(x: origin.x + bounds.minX - 4, y: origin.y + top, width: bounds.width + 2, height: bottom - top)
+                    // The run's last letter's kerning is in the bounds: of 6, 4 inside the pill and 2 clear of what follows;
+                    // of 4 (before punctuation), all inside, so the pill ends at the comma.
+                    let ends = NSMaxRange(segment) == NSMaxRange(glyphs)
+                    let last = ends ? storage.attribute(.kern, at: NSMaxRange(range) - 1, effectiveRange: nil) as? NSNumber : nil
+                    let kern = CGFloat(last?.doubleValue ?? 6)
+                    let pill = NSRect(
+                        x: origin.x + bounds.minX - 4, y: origin.y + top, width: bounds.width + 8 - kern, height: bottom - top)
                     fill.setFill()
                     NSBezierPath(roundedRect: pill, xRadius: 5, yRadius: 5).fill()
                     glyph = NSMaxRange(segment)
                 }
             }
+        }
+        // A table's rules, at the foot of each row's cells, in the 1 pt their blocks keep for a border.
+        let whole = NSRange(location: 0, length: storage.length)
+        storage.enumerateAttribute(.zeroTableRule, in: characters) { value, range, _ in
+            guard value != nil else { return }
+            var rowRange = NSRange()
+            _ = storage.attribute(.zeroTableRule, at: range.location, longestEffectiveRange: &rowRange, in: whole)
+            var row = NSRect.null
+            storage.enumerateAttribute(.paragraphStyle, in: rowRange) { style, cell, _ in
+                guard let block = (style as? NSParagraphStyle)?.textBlocks.first else { return }
+                // A cell not laid out yet has no rect; unioned, it would reach the container's origin.
+                let bounds = boundsRect(for: block, glyphRange: glyphRange(forCharacterRange: cell, actualCharacterRange: nil))
+                if !bounds.isEmpty { row = row.union(bounds) }
+            }
+            guard !row.isNull else { return }
+            Theme.strokeColor.setFill()
+            NSRect(x: origin.x + row.minX, y: origin.y + row.maxY - 1, width: row.width, height: 1).fill()
         }
         storage.enumerateAttribute(.zeroQuote, in: characters) { value, range, _ in
             guard value != nil else { return }

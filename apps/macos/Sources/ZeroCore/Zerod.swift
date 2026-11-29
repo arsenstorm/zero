@@ -397,7 +397,7 @@ public struct BoardRow: Decodable, Equatable, Sendable, Identifiable {
             if let trouble { return trouble }
         default: break
         }
-        return ownState.title
+        return shownState.title
     }
 
     /// A task just started, before zerod's board has its row: Working, under its name, so it takes its place among the

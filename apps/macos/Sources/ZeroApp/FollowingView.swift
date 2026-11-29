@@ -72,7 +72,9 @@ private struct FollowRow: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(title).font(.system(size: 13, weight: .semibold)).lineLimit(1).truncationMode(.middle)
                 Text(detail).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
-                if let error = row.error { Text("Can't read it: \(error)").font(.system(size: 12)).foregroundStyle(.red).lineLimit(1) }
+                if let error = row.error {
+                    Text("Can't read it: \(error)").font(.system(size: 12)).foregroundStyle(Theme.errorText).lineLimit(1)
+                }
             }
             Spacer(minLength: 8)
             Button {

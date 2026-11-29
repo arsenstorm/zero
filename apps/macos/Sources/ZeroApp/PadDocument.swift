@@ -48,14 +48,12 @@ struct PadDocument: View {
         VStack(alignment: .leading, spacing: 0) {
             // Laid out always, so nothing moves as it comes and goes.
             if !boxed {
-                VStack(alignment: .leading, spacing: 0) {
-                    PadToolbar()
-                    Rectangle().fill(Theme.stroke).frame(height: 1)
-                }
-                .opacity(writing ? 1 : 0)
-                .allowsHitTesting(writing)
-                .animation(Motion.animation(.easeOut(duration: 0.15)), value: writing)
-                .centredColumn(760)
+                // No line under it: its icons and its fade set it apart, and a line sat on the text's first line.
+                PadToolbar()
+                    .opacity(writing ? 1 : 0)
+                    .allowsHitTesting(writing)
+                    .animation(Motion.animation(.easeOut(duration: 0.15)), value: writing)
+                    .centredColumn(760)
             }
             pages
         }
@@ -218,6 +216,7 @@ private struct PadTextField: NSViewRepresentable {
         view.textContainer?.lineFragmentPadding = 0
         view.textContainer?.widthTracksTextView = true
         view.isVerticallyResizable = false
+        context.coordinator.loops = Set(LoopNames.known)
         view.string = text
         view.placeholder = placeholder
         view.structured = { [weak coordinator = context.coordinator] in coordinator?.parent.done() }
@@ -251,7 +250,11 @@ private struct PadTextField: NSViewRepresentable {
             view.setSelectedRange(NSRange(location: min(selection.location, (text as NSString).length), length: 0))
         }
         // Renamed: the first line hides, or shows, by the new title.
-        if context.coordinator.styledTitle != title { context.coordinator.restyle(view) }
+        let known = Set(LoopNames.known)
+        if context.coordinator.styledTitle != title || context.coordinator.loops != known {
+            context.coordinator.loops = known
+            context.coordinator.restyle(view)
+        }
         if let line = showLine, context.coordinator.shown != line {
             context.coordinator.shown = line
             DispatchQueue.main.async { view.show(line: line) }
@@ -556,12 +559,15 @@ private struct PadTextField: NSViewRepresentable {
             styledTitle = parent.title
         }
 
-        /// Styled again with nothing typed (the title changed), the marks hidden as they were.
+        /// The loops' names, an @name of one styled as a token (set from LoopNames, on the main actor, by the view).
+        var loops: Set<String> = []
+
+        /// Styled again with nothing typed (the title, or the loops known, changed), the marks hidden as they were.
         func restyle(_ view: NSTextView) {
             styledTitle = parent.title
             guard let storage = view.textStorage, let manager = view.layoutManager else { return }
             storage.beginEditing()
-            MarkdownStyle.apply(to: storage, title: parent.title, atStart: parent.firstLine == 1)
+            MarkdownStyle.apply(to: storage, title: parent.title, atStart: parent.firstLine == 1, loops: loops)
             let text = storage.string as NSString
             hide(
                 in: storage,
@@ -593,7 +599,7 @@ private struct PadTextField: NSViewRepresentable {
         {
             guard edited.contains(.editedCharacters) else { return }
             styledTitle = parent.title
-            MarkdownStyle.apply(to: storage, title: parent.title, atStart: parent.firstLine == 1)
+            MarkdownStyle.apply(to: storage, title: parent.title, atStart: parent.firstLine == 1, loops: loops)
             // The marks hidden again but on the line being written (the selection's change redraws them).
             hide(
                 in: storage,
@@ -782,6 +788,8 @@ private struct PadToolbar: View {
             button("minus", "Divider", nil, #selector(Field.zeroDivider(_:)))
             Spacer()
         }
+        // The first glyph on the text's edge: each sits in the middle of its 28 pt box, 9 pt in with its own margin.
+        .padding(.leading, -9)
         .padding(.vertical, 6)
     }
 
