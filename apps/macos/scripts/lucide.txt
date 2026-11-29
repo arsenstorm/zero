@@ -53,7 +53,7 @@ gear                     settings                  glyph outline
 github                   git-pull-request
 globe                    globe                     outline glyph
 graduation-cap           graduation-cap            outline glyph
-hand-3                   hand                      glyph
+hand-3                   hand                      glyph outline
 hand-holding-box         hand-platter              glyph
 hashtag                  hash
 heading-1                heading-1
