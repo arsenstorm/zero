@@ -387,9 +387,9 @@ public struct BoardRow: Decodable, Equatable, Sendable, Identifiable {
         }
         switch ownState {
         case .needsYou:
-            if let ask = asks.first(where: { !workers.contains($0.id) }) { return "Ask: \(ask.title)" }
+            if let ask = asks.first(where: { !workers.contains($0.id) }) { return "Ask: \(ask.asked)" }
             if let row = rows("you", "on you") { return row }
-            if let ask = asks.first { return "A worker's ask: \(ask.title)" }
+            if let ask = asks.first { return "A worker's ask: \(ask.asked)" }
         case .handed:
             if let row = rows("over", "over to you") ?? needs { return row }
         // What failed or looks stuck, and what Zero does next.
@@ -488,7 +488,14 @@ public struct BoardRow: Decodable, Equatable, Sendable, Identifiable {
             return minutes < 60 ? "\(minutes)m" : minutes < 48 * 60 ? "\(minutes / 60)h" : "\(minutes / 1440)d"
         }
     }
-    public struct Waiting: Decodable, Equatable, Sendable { public var id: String; public var title: String }
+    public struct Waiting: Decodable, Equatable, Sendable {
+        public var id: String
+        public var title: String
+        /// Nil from an older zerod.
+        public var kind: AskKind?
+        /// Its title as its card asks it: an approval's with its "?".
+        public var asked: String { kind == .approve || kind == .permission ? Ask.asking(title) : title }
+    }
 
     public struct Member: Decodable, Equatable, Sendable {
         public var session: String

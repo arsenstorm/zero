@@ -87,8 +87,8 @@ struct AgentAskCard: View {
                 .foregroundStyle(.secondary).frame(width: 14, height: 16)
             Text(ask.kind == .run ? "Asked to run" : "Asked").fontWeight(.medium)
             // Its whole title on hover, by the words cut short (on the full-width row, it showed at the row's middle).
-            Text(ask.kind == .run ? (ask.command ?? ask.title) : ask.title).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail)
-                .tip(ask.title)
+            Text(ask.kind == .run ? (ask.command ?? ask.title) : ask.asked).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail)
+                .tip(ask.asked)
             Spacer(minLength: 8)
             Text(answered).foregroundStyle(.secondary).lineLimit(1)
         }
@@ -121,7 +121,8 @@ struct AgentAskCard: View {
         case .running: "Running"
         case .declined: "Declined"
         case .expired: "Expired"
-        case .answered where ask.kind == .run: (ask.exitCode ?? 0) == 0 ? "Ran" : "Failed (exit \(ask.exitCode ?? 0))"
+        // Ran, Ran, exited 1, Lost: the words Earlier and the Inbox give it (`Ask.runEnd`), never Ran for a lost run.
+        case .answered where ask.kind == .run: ask.runEndTitle ?? "Ran"
         default: ask.choice.flatMap { ask.options.indices.contains($0) ? ask.options[$0] : nil } ?? ask.answer ?? "Answered"
         }
     }
@@ -497,10 +498,12 @@ struct ArticlePanel<Strip: View, Content: View>: View {
     @ViewBuilder let content: () -> Content
 
     var body: some View {
-        let shape =
-            docked
-            ? AnyShape(UnevenRoundedRectangle(topLeadingRadius: 18, topTrailingRadius: 18, style: .continuous))
-            : AnyShape(RoundedRectangle(cornerRadius: 12))
+        // One shape for both, so its border can be drawn inside its frame (`strokeBorder`): a stroke inset half a point
+        // rounded to a whole one at 1×, half outside the card, beside the queue's tab under it.
+        let top: CGFloat = docked ? 18 : 12
+        let shape = UnevenRoundedRectangle(
+            topLeadingRadius: top, bottomLeadingRadius: docked ? 0 : 12, bottomTrailingRadius: docked ? 0 : 12,
+            topTrailingRadius: top, style: docked ? .continuous : .circular)
         VStack(alignment: .leading, spacing: 0) {
             if showsStrip {
                 strip()
@@ -521,7 +524,7 @@ struct ArticlePanel<Strip: View, Content: View>: View {
         }
         .modifier(DockFit(most: docked ? dockMax : nil, held: dockHeight, own: dockOwn))
         .background(doneCard ? Theme.doneSurface : Theme.composer, in: shape)
-        .overlay(shape.stroke(Theme.stroke).padding(0.5))
+        .overlay(shape.strokeBorder(Theme.stroke))
         // Bled out by a cell's 16, so its text lines up with the page's. Docked above the composer, as wide as the
         // composer instead.
         .padding(.horizontal, docked ? 0 : -16)

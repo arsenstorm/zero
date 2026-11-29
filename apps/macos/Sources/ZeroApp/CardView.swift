@@ -64,16 +64,8 @@ struct CardView: View {
     private var optionsHeight: CGFloat { controller.measured[ask.id]?.options ?? 126 }
     private static let collapsedLines = 8
 
-    /// The header carries who and why: agent, the agent's own title as context, and the live state.
-    private var context: String? {
-        switch ask.kind {
-        case .note, .message: return nil
-        case .run: return ask.title == "Run a command" ? nil : ask.title
-        // An approval's title is the request itself, the headline; its body is the detail beneath.
-        case .permission, .approve: return nil
-        default: return ask.body.isEmpty ? nil : ask.title
-        }
-    }
+    /// The header carries who and why: agent, the agent's own title as context (`Ask.titleLine`), and the live state.
+    private var context: String? { ask.titleLine }
 
     /// Where the command runs, when that isn't simply the agent's own folder.
     private var folder: String? { ask.cwd == ask.agent.cwd ? nil : ask.cwd }
@@ -95,17 +87,6 @@ struct CardView: View {
         let also = twins > 0 ? "and \(twins) other agent\(twins == 1 ? "" : "s")" : nil
         let parts = [[who, also].compactMap { $0 }.joined(separator: " "), context].compactMap { $0?.isEmpty == false ? $0 : nil }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
-    }
-
-    /// The headline is the question itself, in every state, as every kind keeps its own; its state is a pill
-    /// beside it (`statePill`).
-    private var headline: String {
-        switch ask.kind {
-        case .run: return "Allow this command?"
-        case .permission, .approve: return ask.asked
-        case .note, .message: return ask.body
-        default: return ask.body.isEmpty ? ask.title : ask.body
-        }
     }
 
     private var commandIsLong: Bool {
@@ -219,7 +200,8 @@ struct CardView: View {
             VStack(alignment: .leading, spacing: 3) {
                 // Not selectable: as a selectable text (an AppKit view of its own) it went blank, docked, as the user typed
                 // in the composer, and showed again only once selected.
-                Text(linked(headline, size: 15, weight: .semibold)).font(.system(size: 15, weight: .semibold)).tint(.primary)
+                // The question itself, in every state (`Ask.headline`); its state is a pill beside it (`statePill`).
+                Text(linked(ask.headline, size: 15, weight: .semibold)).font(.system(size: 15, weight: .semibold)).tint(.primary)
                     .fixedSize(horizontal: false, vertical: true)
                 if showsByline, let byline {
                     Text(byline).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1)

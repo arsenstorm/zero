@@ -148,7 +148,7 @@ A permission request folds a long command after eight lines. To read the rest, c
 
 Some questions ask for a secret, such as a password. The agent asks these only in the task's conversation, never in the inbox, as a form with a **Secret** box and an **Answer** button. The form also shows for a question before it reaches the inbox, with the answers as buttons and a box that reads **Your answer** or **Or say something else**.
 
-In the conversation itself, each ask the agent sent through Zero is a step that reads **Asked**, or **Asked to run** for a command, then what it asked. At its right is what became of it: **Waiting on you**, **Running**, **Ran**, **Failed (exit** and the code **)**, **Declined**, **Expired**, or the answer you picked.
+In the conversation itself, each ask the agent sent through Zero is a step that reads **Asked**, or **Asked to run** for a command, then what it asked. At its right is what became of it: **Waiting on you**, **Running**, **Ran**, **Ran, exited** and the code, **Lost**, **Declined**, **Expired**, or the answer you picked.
 
 ## Find answered asks on the Inbox page
 
@@ -157,7 +157,7 @@ The Inbox page in Zero's window lists every ask in a table. To open it, click th
 Its sidebar has:
 
 - **Waiting on you**, with how many: the asks waiting, oldest first.
-- **Answered**: up to 50 asks you've answered in the last day, newest first.
+- **Answered**: up to 50 asks from the last day that are no longer waiting, newest first: answered, declined, run, or expired. Each has its state: **Declined**, **Expired**, or how a command ended (**Ran**, **Ran, exited** and the code, **Lost**).
 - **Agents**: one row for each agent that has asked you something. A blue dot and a count mean that agent has asks waiting, and a grey dot means none. Click an agent to see its waiting asks, then its answered ones.
 
 The table's columns are:
@@ -175,7 +175,7 @@ Click a row to open its card under it, and answer it there as in the panel. The 
 
 Point at an agent's mark on the control bar, or click it, to see just that agent in the panel. From the top:
 
-- **Earlier**: a short list of what came before, newest at the bottom. It shows six rows at a time and scrolls. Each row has the time it was answered or sent, an icon for its kind, and one line. The line is **You:** and your message, the agent's name and its note, or an ask with what became of it: **· declined**, **· expired**, **· running**, **· lost**, **· ran, exit 0**, or the answer. **Closed** marks where the agent was removed or went offline.
+- **Earlier**: a short list of what came before, newest at the bottom. It shows six rows at a time and scrolls. Each row has the time it was answered or sent, an icon for its kind, and one line. The line is **You:** and your message, the agent's name and its note, or an ask with what became of it: **· declined**, **· expired**, **· running**, **· lost**, **· ran**, **· ran, exited 1**, or the answer. **Closed** marks where the agent was removed or went offline.
 - **The latest exchange**: your last message, and what the agent has said since. While it works on your message, a row reads the agent's name and **is working…**.
 - **The latest answer**, for a task in Zero, when it's newer than the task's last ask or note. The card shows the task's name, how long ago it answered, and the first part of the answer. **Open task** opens it in Zero's window.
 - **The asks still waiting** from this agent.
@@ -187,7 +187,7 @@ When nothing has come from the agent yet, the panel reads **Nothing from this ag
 
 ## When an ask expires
 
-An ask you don't answer in time expires and leaves the inbox and the Inbox page. In a task's conversation, its step reads **Expired**.
+An ask you don't answer in time expires and leaves the inbox and the Inbox page's waiting list. It stays under **Answered**, with an **Expired** pill. In a task's conversation, its step reads **Expired**.
 
 | Ask | Expires after |
 |---|---|

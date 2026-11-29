@@ -254,7 +254,7 @@ struct IssueStrip: View {
     /// What the issue waits on the user for: the lead's words (`--needs`), else the open ask about it.
     private func needs(_ issue: BoardRow.Issue) -> String? {
         if let needs = issue.needs, !needs.isEmpty { return needs }
-        if let ask = ask(issue) { return Self.firstLine(ask.body.isEmpty ? ask.title : ask.body) }
+        if let ask = ask(issue) { return Self.firstLine(ask.body.isEmpty ? ask.asked : ask.body) }
         return nil
     }
 

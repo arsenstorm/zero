@@ -40,28 +40,48 @@ import SwiftUI
 /// Where dialogs are drawn: over the whole window, the workspace view's root. Shown and gone at once, as Zero's
 /// popovers and cards are.
 struct DialogHost: View {
+    /// The card's height, for where its top goes.
+    @State private var height: CGFloat = 0
+
     var body: some View {
-        ZStack {
-            if let content = Dialogs.shared.content {
-                Color.black.opacity(0.18).contentShape(Rectangle()).onTapGesture { Dialogs.shared.close() }
-                // Escape closes it, whatever its buttons are called.
-                Button("") { Dialogs.shared.close() }.keyboardShortcut(.cancelAction).hidden()
-                content
-                    .padding(22)
-                    // Raised as Zero's menus are: the page's own card fill, under the scrim, read as a hole in dark.
-                    .background(Theme.menu, in: RoundedRectangle(cornerRadius: 18))
-                    .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(Theme.menuStroke))
-                    .compositingGroup()
-                    .shadow(color: .black.opacity(0.16), radius: 28, y: 10)
-                    .onGeometryChange(for: CGRect.self) {
-                        $0.frame(in: .global)
-                    } action: {
-                        Dialogs.shared.card = $0
-                    }
-                    .environment(\.closeDialog, CloseDialog { Dialogs.shared.close() })
+        GeometryReader { window in
+            ZStack(alignment: .top) {
+                if let content = Dialogs.shared.content {
+                    Color.black.opacity(0.18).contentShape(Rectangle()).onTapGesture { Dialogs.shared.close() }
+                    // Escape closes it, whatever its buttons are called.
+                    Button("") { Dialogs.shared.close() }.keyboardShortcut(.cancelAction).hidden()
+                    content
+                        .padding(22)
+                        // Raised as Zero's menus are: the page's own card fill, under the scrim, read as a hole in dark.
+                        .background(Theme.menu, in: RoundedRectangle(cornerRadius: 18))
+                        .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(Theme.menuStroke))
+                        .compositingGroup()
+                        .shadow(color: .black.opacity(0.16), radius: 28, y: 10)
+                        .onGeometryChange(for: CGRect.self) {
+                            $0.frame(in: .global)
+                        } action: {
+                            Dialogs.shared.card = $0
+                            height = $0.height
+                        }
+                        .environment(\.closeDialog, CloseDialog { Dialogs.shared.close() })
+                        .padding(.top, Self.top(window: window.size.height, card: height))
+                }
             }
+            .frame(width: window.size.width, height: window.size.height)
         }
+        // A closed dialog's height goes with it: a short one opened after a tall one would open at its top, then drop.
+        .onChange(of: Dialogs.shared.content == nil) { _, closed in
+            if closed { height = 0 }
+        }
+        // The reader fills the window: with no dialog, clicks go through to it.
+        .allowsHitTesting(Dialogs.shared.content != nil)
         .ignoresSafeArea()
+    }
+
+    /// Anchored at its top, a fifth down the window, so a dialog opens at one place and grows down only (a note that
+    /// wraps moved it up). One too tall for that is centred, so it still fits.
+    static func top(window: CGFloat, card: CGFloat) -> CGFloat {
+        max(24, min(window * 0.2, (window - card) / 2))
     }
 }
 

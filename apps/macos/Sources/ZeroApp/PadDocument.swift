@@ -520,9 +520,11 @@ private struct PadTextField: NSViewRepresentable {
                 let middle = baseline - font.capHeight / 2
                 switch kind {
                 case "bullet":
+                    // The heavy weight's, as Later's page lists draw it: the regular "•" is a speck beside the words.
+                    let heavy = NSFont.systemFont(ofSize: font.pointSize, weight: .heavy)
                     ("•" as NSString).draw(
-                        at: NSPoint(x: x, y: baseline - font.ascender),
-                        withAttributes: [.font: font, .foregroundColor: NSColor.secondaryLabelColor])
+                        at: NSPoint(x: x, y: baseline - heavy.ascender),
+                        withAttributes: [.font: heavy, .foregroundColor: NSColor.secondaryLabelColor])
                 case "ticked":
                     if tick == nil {
                         tick = Nucleo.image("checkbox-checked", size: 14).map { Self.tinted($0, NSColor.secondaryLabelColor) }

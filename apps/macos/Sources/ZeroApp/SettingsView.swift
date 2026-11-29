@@ -398,6 +398,8 @@ struct PageTitle: View {
     /// The line under a page's title (where it's from, when it was edited): 13 secondary, 6 under the title.
     static let subtitle = Font.system(size: 13)
     static let gap: CGFloat = 6
+    /// That line's height, a state pill's, with or without one: on Later, Pads and Loops it sits at one place.
+    static let subtitleHeight: CGFloat = 22
     /// From the page's top to its title (or its first heading), on every page: going from a pad to Settings moved it.
     static let top: CGFloat = 36
 }

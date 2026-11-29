@@ -72,6 +72,7 @@ struct ScratchpadsPage: View {
     }
     /// The list's one scroll position (ThinScrollbars binds it): a ScrollViewReader's scroll beside it moved nothing.
     @State private var position = ScrollPosition()
+    @State private var listed = ColumnRows()
     /// The open pad and its folder, once the list has it.
     private var shownPlace: PadPlace? {
         shown.flatMap { id in workspace.padsHere.first { $0.id == id }.map { PadPlace(id: id, folder: $0.folder) } }
@@ -87,19 +88,20 @@ struct ScratchpadsPage: View {
                     SidebarAction(tip: "New scratchpad", run: { create(in: "") }),
                 ]
             ) {
-                ListSearch(text: $search, focused: $searchFocus, enabled: !workspace.padsHere.isEmpty).padding(.bottom, 6)
+                ListSearch(text: $search, focused: $searchFocus, enabled: !workspace.padsHere.isEmpty)
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 1) { rows }.padding(.bottom, 8)
+                    VStack(alignment: .leading, spacing: 1) { rows }
                 }
                 // In the sidebar's padding: at its edge, clear of the rows. Its position is the reveal's too.
                 .thinScrollbar(outset: 10, remember: "sidebar.pads", position: $position)
                 .scrollIndicators(.never)
-                // The open pad shows in the list: its folders opened, its row scrolled to once they're laid out (no
-                // anchor: only as far as brings it into view).
+                // The open pad's row scrolled into view clear of the list's soft edges, once the list has it.
+                .columnList(open: shownPlace?.id, rows: listed, position: $position)
                 // The first pick made once the list has pads, and again only when it's gone from it.
                 .onChange(of: workspace.padsHere.map(\.id), initial: true) { _, ids in
                     if first.map({ !ids.contains($0) }) ?? true { first = topPad }
                 }
+                // The open pad shows in the list: its folders opened.
                 .onChange(of: shownPlace, initial: true) { _, place in
                     guard let place else { return }
                     var path = ""
@@ -107,8 +109,6 @@ struct ScratchpadsPage: View {
                         path = path.isEmpty ? String(part) : path + "/" + part
                         toggle(path, to: true)
                     }
-                    DispatchQueue.main.async { position.scrollTo(id: place.id) }
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { position.scrollTo(id: place.id) }
                 }
             }
             Rectangle().fill(Theme.stroke).frame(width: 1)
@@ -224,6 +224,7 @@ struct ScratchpadsPage: View {
         }
         .buttonStyle(Hovering(selected: shown == pad.id))
         .id(pad.id)
+        .columnRow(pad.id, in: listed)
         .onHover { if $0 { workspace.prefetchPad(pad.id) } }
         .draggable(pad.link)
         .zeroContextMenu("pad-\(pad.id)") {
@@ -447,7 +448,7 @@ private struct PadEditor: View {
                 }
                 .lineLimit(1).fixedSize()
             }
-            .font(PageTitle.subtitle).foregroundStyle(.secondary)
+            .font(PageTitle.subtitle).foregroundStyle(.secondary).frame(height: PageTitle.subtitleHeight)
         }
         // Straight on to the formatting bar's row: its own padding is the gap.
         .padding(.top, PageTitle.top)
@@ -945,4 +946,65 @@ private struct CutTip: ViewModifier {
 struct GroupLabel: View {
     let text: String
     var body: some View { Text(text).font(.system(size: 12, weight: .semibold)) }
+}
+
+/// Where a column list's rows sit (Scratchpads', Loops'), and where it's scrolled: read only by its reveal, so a scroll
+/// doesn't redraw the list (the tasks sidebar's `Tops`).
+final class ColumnRows {
+    var frames: [String: CGRect] = [:]
+    var scroll: ScrollGeometry?
+}
+
+extension View {
+    /// On a column list's row: where it sits in the list's visible rect.
+    func columnRow(_ id: String, in rows: ColumnRows) -> some View {
+        onGeometryChange(for: CGRect.self) {
+            $0.frame(in: .scrollView)
+        } action: { [rows] in
+            rows.frames[id] = $0
+        }
+    }
+
+    /// On a column list's scroll view, after its `thinScrollbar(position:)`: as the tasks sidebar, its rows fade out at
+    /// its top and foot, it keeps room for the fades at its ends, and the open row is brought into view clear of them.
+    func columnList(open: String?, rows: ColumnRows, position: Binding<ScrollPosition>) -> some View {
+        modifier(ColumnList(open: open, rows: rows, position: position))
+    }
+}
+
+private struct ColumnList: ViewModifier {
+    let open: String?
+    let rows: ColumnRows
+    @Binding var position: ScrollPosition
+    static let fade: CGFloat = 12
+
+    func body(content: Content) -> some View {
+        content
+            .contentMargins(.vertical, Self.fade, for: .scrollContent)
+            .onScrollGeometryChange(for: ScrollGeometry.self, of: { $0 }) { [rows] _, now in rows.scroll = now }
+            .onChange(of: open, initial: true) { reveal() }
+            .softEdges(top: Self.fade, bottom: Self.fade)
+    }
+
+    /// No anchor: only as far as brings it into view, nothing when it's there. Again once its folders have opened
+    /// (its place known only then), then out from under the fades.
+    private func reveal() {
+        guard let open else { return }
+        DispatchQueue.main.async { position.scrollTo(id: open) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+            position.scrollTo(id: open)
+            DispatchQueue.main.async { clearOfFades(open) }
+        }
+    }
+
+    /// Brought only to an edge, the row sat under a fade, dimmed as a row that runs on past it.
+    private func clearOfFades(_ id: String) {
+        guard let g = rows.scroll, let row = rows.frames[id] else { return }
+        let high = Self.fade
+        let low = g.containerSize.height - Self.fade
+        let by: CGFloat = row.maxY > low ? row.maxY - low : row.minY < high ? row.minY - high : 0
+        guard abs(by) > 0.5 else { return }
+        // ScrollPosition's point is from the content's top; the offset has the top inset in it.
+        position.scrollTo(y: max(0, g.contentOffset.y + g.contentInsets.top + by))
+    }
 }

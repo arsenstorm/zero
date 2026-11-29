@@ -169,6 +169,38 @@ public struct Ask: Codable, Identifiable, Equatable, Sendable {
     /// What a list calls it.
     public var listTitle: String { commandLine ?? asked }
 
+    /// A card's headline: the question itself, in every state, as each kind keeps its own (the card, Earlier).
+    public var headline: String {
+        switch kind {
+        case .run: return "Allow this command?"
+        case .permission, .approve: return asked
+        case .note, .message: return body
+        default: return body.isEmpty ? title : body
+        }
+    }
+
+    /// The agent's own title, under the headline when the headline doesn't already say it (a run's own title, a
+    /// question's over its body). An approval's title is its headline.
+    public var titleLine: String? {
+        switch kind {
+        case .note, .message, .permission, .approve: return nil
+        case .run: return title == "Run a command" ? nil : title
+        default: return body.isEmpty ? nil : title
+        }
+    }
+
+    /// How a finished run ended, in one set of words (Earlier, the conversation, the Inbox): "ran", "ran, exited N",
+    /// or "lost", never "ran" for a run Zero lost track of. Nil while it waits or runs.
+    public var runEnd: String? {
+        guard kind == .run, state == .answered else { return nil }
+        if lost { return "lost" }
+        guard let exitCode, exitCode != 0 else { return "ran" }
+        return "ran, exited \(exitCode)"
+    }
+
+    /// `runEnd` to start a line or a pill: "Ran", "Ran, exited N", "Lost".
+    public var runEndTitle: String? { runEnd.map { $0.prefix(1).uppercased() + $0.dropFirst() } }
+
     /// An option ending with "…" asks for text: picking it opens an input, and the answer is "label: text".
     public static func expectsText(_ option: String) -> Bool { option.hasSuffix("…") || option.hasSuffix("...") }
 

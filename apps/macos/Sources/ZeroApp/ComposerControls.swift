@@ -15,10 +15,8 @@ struct QueueStrip: View {
     /// The agent at it, as the page shows it (ConversationView.shownWorking): a row steers it mid-turn; not, a row
     /// is sent now.
     var working = true
-    /// The card docked above it, in the conversation's pane (Foot.cardFrame); zero, none. Its sides carry the card's
-    /// hairline on down.
-    var card: CGRect = .zero
-    private var edged: Bool { card != .zero }
+    /// A card is docked above it: its sides carry the card's hairline.
+    var edged = false
     /// The pointer on it: the question card behind it comes up, as for the composer.
     var hover: (Bool) -> Void = { _ in }
     let steer: (Queued) -> Void
@@ -143,44 +141,21 @@ struct QueueStrip: View {
         )
         // Under a docked card, the card's hairline carries on down the tab's sides to the composer: one outline for
         // card and tab, or the card reads as torn off where the tab covers its border. Alone, the tab keeps no edge.
-        // At the card's own x (its border is its frame's outer point, ArticlePanel), not the tab's: an offset tuned by
-        // eye landed a pixel out as soon as either moved.
+        // On the tab's own edges: the card and the tab share their x (both 13 in from one column), and the card's
+        // border lies inside its frame (ArticlePanel), so the lines continue it at any display scale.
         .overlay {
             if edged {
-                GeometryReader { proxy in
-                    let left = card.minX - proxy.frame(in: .named(ConversationView.pane)).minX
-                    Theme.stroke.frame(width: 1).offset(x: left)
-                    Theme.stroke.frame(width: 1).offset(x: left + card.width - 1)
+                HStack(spacing: 0) {
+                    Theme.stroke.frame(width: 1)
+                    Spacer(minLength: 0)
+                    Theme.stroke.frame(width: 1)
                 }
                 .allowsHitTesting(false)
-                .onGeometryChange(
-                    for: [CGRect].self,
-                    of: { proxy in
-                        let pane = CoordinateSpace.named(ConversationView.pane)
-                        return [proxy.frame(in: pane), proxy.frame(in: .global), proxy.bounds(of: .named(ConversationView.pane)) ?? .zero]
-                    }
-                ) { frames in
-                    Self.edgeTrace("strip pane=\(frames[0]) global=\(frames[1]) paneBounds=\(frames[2]) card=\(card) scale=\(scale)")
-                }
             }
         }
         .onHover(perform: hover)
         // -24: the 16 plus the 8 the composer's stack puts between them (ConversationView.composerOverlay).
         .padding(.horizontal, 13).padding(.bottom, -24)
-    }
-
-    @Environment(\.displayScale) private var scale
-
-    /// Dev only, round 8 N5: where the strip's lines and the card are, to /tmp/zero-strip-edge.log. Out once read.
-    static func edgeTrace(_ step: String) {
-        guard DevBuild.on else { return }
-        let line = "\(Date().timeIntervalSince1970) \(step)\n"
-        let url = URL(fileURLWithPath: "/tmp/zero-strip-edge.log")
-        if let file = try? FileHandle(forWritingTo: url) {
-            file.seekToEndOfFile(); file.write(Data(line.utf8)); try? file.close()
-        } else {
-            try? Data(line.utf8).write(to: url)
-        }
     }
 
     private var title: String {

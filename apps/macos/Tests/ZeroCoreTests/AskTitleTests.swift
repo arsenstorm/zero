@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import ZeroCore
 
@@ -13,4 +14,40 @@ import Testing
     #expect(named.commandLine == nil)
     #expect(named.listTitle == "Deploy")
     #expect(Ask.asking("Allow it") == "Allow it?")
+}
+
+@Test func aCardsHeadlineIsOneRule() {
+    let agent = AgentIdentity(name: "a", host: "mac")
+    #expect(Ask(kind: .run, title: "Deploy", command: "make deploy", agent: agent).headline == "Allow this command?")
+    #expect(Ask(kind: .approve, title: "Merge it", agent: agent).headline == "Merge it?")
+    #expect(Ask(kind: .question, title: "Pick", body: "Which colour?", agent: agent).headline == "Which colour?")
+    #expect(Ask(kind: .question, title: "Pick", agent: agent).headline == "Pick")
+    #expect(Ask(kind: .note, title: "n", body: "Done.", agent: agent).headline == "Done.")
+    #expect(Ask(kind: .run, title: "Deploy", command: "make deploy", agent: agent).titleLine == "Deploy", "its own title under it")
+    #expect(Ask(kind: .run, title: "Run a command", command: "make", agent: agent).titleLine == nil)
+    #expect(Ask(kind: .question, title: "Pick", body: "Which colour?", agent: agent).titleLine == "Pick")
+    #expect(Ask(kind: .approve, title: "Merge it", agent: agent).titleLine == nil, "its title is the headline")
+}
+
+@Test func aFinishedRunReadsOneWay() {
+    var run = Ask(kind: .run, title: "Run a command", command: "make", agent: AgentIdentity(name: "a", host: "mac"))
+    #expect(run.runEnd == nil, "still waiting")
+    run.state = .running
+    #expect(run.runEnd == nil, "still running")
+    run.state = .answered; run.exitCode = 0
+    #expect(run.runEnd == "ran")
+    run.exitCode = 1
+    #expect(run.runEnd == "ran, exited 1")
+    run.exitCode = nil; run.status = "lost"
+    #expect(run.runEnd == "lost", "a lost run never says ran")
+    #expect(run.runEndTitle == "Lost")
+    run.status = nil; run.exitCode = 2
+    #expect(run.runEndTitle == "Ran, exited 2")
+}
+
+@Test func aWaitingAskOnTheBoardAsksAsItsCardDoes() throws {
+    let decode = { (json: String) in try JSONDecoder().decode(BoardRow.Waiting.self, from: Data(json.utf8)) }
+    #expect(try decode(#"{"id":"1","title":"Merge it","kind":"approve"}"#).asked == "Merge it?")
+    #expect(try decode(#"{"id":"1","title":"Which one","kind":"question"}"#).asked == "Which one")
+    #expect(try decode(#"{"id":"1","title":"Merge it"}"#).asked == "Merge it", "an older zerod sends no kind")
 }

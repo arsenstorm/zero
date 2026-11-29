@@ -321,7 +321,7 @@ struct TaskPeekCard: View {
                 }
                 if let needs = row.needs { line("hand-holding-box:glyph", "For you: " + needs) }
             }
-            ForEach(row.asks.prefix(3), id: \.id) { ask in line("circle-question", ask.title) }
+            ForEach(row.asks.prefix(3), id: \.id) { ask in line("circle-question", ask.asked) }
             if row.asks.count > 3 { Text("and \(row.asks.count - 3) more asks").font(.system(size: 11.5)).foregroundStyle(.tertiary) }
             if let queued = row.queued, !queued.isEmpty { line("clock", "\(queued.count) queued" + (row.held == true ? ", held" : "")) }
             if let wakes = row.wakes {

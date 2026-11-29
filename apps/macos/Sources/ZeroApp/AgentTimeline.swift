@@ -129,9 +129,13 @@ private struct EarlierDetail: View {
             if ask.kind == .note || ask.kind == .message {
                 MarkdownText(ask.body, cwd: ask.agent.cwd ?? ask.cwd)
             } else {
-                Text(ask.asked).font(.system(size: 13, weight: .semibold)).textSelection(.enabled).fixedSize(
+                // The card's headline and, under it, the card's byline title (a run's own, a question's).
+                Text(ask.headline).font(.system(size: 13, weight: .semibold)).textSelection(.enabled).fixedSize(
                     horizontal: false, vertical: true)
-                if !ask.body.isEmpty, ask.body != ask.title {
+                if let line = ask.titleLine {
+                    Text(line).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1)
+                }
+                if !ask.body.isEmpty, ask.body != ask.headline, ask.body != ask.title {
                     Text(ask.body).font(.system(size: 12)).foregroundStyle(.secondary).textSelection(.enabled).fixedSize(
                         horizontal: false, vertical: true)
                 }
@@ -140,8 +144,8 @@ private struct EarlierDetail: View {
                         horizontal: false, vertical: true)
                 }
                 if let command = ask.command, !command.isEmpty {
-                    Text(ask.kind == .run && !ask.output.isEmpty ? "$ \(command)\n\(ask.output.suffix(2000))" : command)
-                        .font(.system(size: 11.5, design: .monospaced)).textSelection(.enabled).lineLimit(14)
+                    transcript(command)
+                        .font(.system(size: 12, design: .monospaced)).textSelection(.enabled).lineLimit(14)
                         .padding(8).frame(maxWidth: .infinity, alignment: .leading)
                         .background(Theme.code).clipShape(RoundedRectangle(cornerRadius: 8))
                 }
@@ -149,6 +153,21 @@ private struct EarlierDetail: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// A run's output as the card's terminal draws it (`TerminalView`): a quiet "$", the command semibold, then the
+    /// output without its last newlines. Anything else: the command alone.
+    private func transcript(_ command: String) -> Text {
+        guard ask.kind == .run, !ask.output.isEmpty else { return Text(command) }
+        let bold = Font.system(size: 12, weight: .semibold, design: .monospaced)
+        var prompt = AttributedString("$ ")
+        prompt.font = bold
+        prompt.foregroundColor = Color(nsColor: .tertiaryLabelColor)
+        var said = AttributedString(command + "\n")
+        said.font = bold
+        let tail = ask.output.suffix(2000)
+        let printed = String(tail.reversed().drop { $0 == "\n" }.reversed())
+        return Text(prompt + said + AttributedString(printed))
     }
 
     /// Its state, always, in the card header's words (so it never reads as still open): an answer with its tick; a
@@ -246,8 +265,7 @@ private struct EarlierRow: View {
         case .declined: "declined"
         case .expired: "expired"
         case .running where ask.kind == .run: "running"
-        case .answered where ask.lost: "lost"
-        default: nil
+        default: ask.runEnd
         }
     }
 
@@ -257,7 +275,7 @@ private struct EarlierRow: View {
         case .note where ask.status == "closed": return "Closed"
         case .note: return speaker(ask.agent.name) + ": " + (ask.body.split(whereSeparator: \.isNewline).first.map(String.init) ?? ask.body)
         case .message: return "You: " + ask.body
-        case .run: return "\(ask.listTitle) · " + (stateWord ?? "ran, exit \(ask.exitCode ?? 0)")
+        case .run: return "\(ask.listTitle) · " + (stateWord ?? "ran")
         default: return "\(ask.listTitle) · " + (stateWord ?? ask.answer ?? "answered")
         }
     }

@@ -31,6 +31,13 @@ struct LoopsPage: View {
         return workspace.loopsHere.first?.name
     }
     @State private var first: String?
+    @State private var position = ScrollPosition()
+    @State private var listed = ColumnRows()
+    /// The open loop once the list has its row, for the reveal.
+    private var listedOpen: String? {
+        guard let shown, workspace.loopsHere.contains(where: { $0.name == shown }) else { return nil }
+        return shown
+    }
 
     var body: some View {
         HStack(spacing: 0) {
@@ -38,7 +45,7 @@ struct LoopsPage: View {
                 title: "Loops", back: { navigation.place = navigation.homePlace },
                 actions: [SidebarAction(tip: "New loop", run: { naming = true })]
             ) {
-                ListSearch(text: $search, focused: $searchFocus, enabled: !workspace.loopsHere.isEmpty).padding(.bottom, 6)
+                ListSearch(text: $search, focused: $searchFocus, enabled: !workspace.loopsHere.isEmpty)
                 ScrollView {
                     VStack(alignment: .leading, spacing: 1) {
                         if found.isEmpty && !search.trimmingCharacters(in: .whitespaces).isEmpty { NoMatches() }
@@ -56,6 +63,7 @@ struct LoopsPage: View {
                                 .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 10).frame(height: 42)
                             }
                             .buttonStyle(Hovering(selected: shown == loop.name))
+                            .columnRow(loop.name, in: listed)
                             .zeroContextMenu("loop-\(loop.name)") {
                                 [
                                     [
@@ -71,10 +79,12 @@ struct LoopsPage: View {
                             }
                         }
                     }
-                    .padding(.bottom, 8)
                 }
-                .thinScrollbar(outset: 10, remember: "sidebar.loops")
+                // In the sidebar's padding, its position the reveal's too: the open loop's row scrolled into view, clear
+                // of the soft edges, once the list has it (a loop opened from a Names token or an @name below the fold).
+                .thinScrollbar(outset: 10, remember: "sidebar.loops", position: $position)
                 .scrollIndicators(.never)
+                .columnList(open: listedOpen, rows: listed, position: $position)
             }
             Rectangle().fill(Theme.stroke).frame(width: 1)
             Group {
@@ -255,7 +265,7 @@ private struct LoopEditor: View {
     @ViewBuilder private func description(_ loop: ZerodLink.Loop) -> some View {
         if describing {
             PromptField(prompt: "What this loop is for, in a line", text: $description, font: PageTitle.subtitle)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.secondary).frame(height: PageTitle.subtitleHeight)
                 .focused($describeFocus)
                 .onAppear { describeFocus = true }
                 .onSubmit { describeFocus = false }
@@ -264,7 +274,7 @@ private struct LoopEditor: View {
             Text(description.isEmpty ? "What this loop is for, in a line" : description).lineLimit(1).cutTip(description)
                 .font(PageTitle.subtitle)
                 .foregroundStyle(description.isEmpty ? .tertiary : .secondary)
-                .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+                .frame(maxWidth: .infinity, alignment: .leading).frame(height: PageTitle.subtitleHeight).contentShape(Rectangle())
                 .pointerStyle(.horizontalText)
                 .onTapGesture { describing = true }
         }

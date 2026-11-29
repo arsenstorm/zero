@@ -55,7 +55,9 @@ struct NewTaskView: View {
                                         item.selected = !folders.contains(project)
                                         return item
                                     }()
-                                ] + adding,
+                                ],
+                                // An action, not one more folder: its own group, under a line, as "Add model…" is.
+                                adding,
                             ].filter { !$0.isEmpty })
                     }
                     // What runs it on the right, beside Send, as Devin's mode; where it runs on the left.

@@ -45,6 +45,15 @@ struct LaterPage: View {
         return listFirst
     }
     @State private var first: String?
+    @State private var position = ScrollPosition()
+    /// The rows' frames, for the reveal (`columnList`).
+    @State private var rowFrames = ColumnRows()
+    /// The open item once the list has its row, for the reveal: one opened by a link before the list loads is
+    /// revealed when it arrives.
+    private var listedOpen: String? {
+        guard let open, listed.contains(where: { $0.id == open }) else { return nil }
+        return open
+    }
     /// The list's first: its first note or task, else its first suggestion.
     private var listFirst: String? { listed.first { $0.suggested != true || $0.done }?.id ?? listed.first?.id }
 
@@ -54,7 +63,7 @@ struct LaterPage: View {
                 title: "Later", back: { navigation.place = navigation.homePlace },
                 actions: [SidebarAction(tip: "New note", run: { writing = true })]
             ) {
-                ListSearch(text: $search, focused: $searchFocus, enabled: !listed.isEmpty).padding(.bottom, 6)
+                ListSearch(text: $search, focused: $searchFocus, enabled: !listed.isEmpty)
                 ScrollView {
                     VStack(alignment: .leading, spacing: 1) {
                         let matches = found
@@ -83,10 +92,11 @@ struct LaterPage: View {
                             if unfolded { ForEach(suggested) { item in row(item) } }
                         }
                     }
-                    .padding(.bottom, 8)
                 }
-                .thinScrollbar(outset: 10, remember: "sidebar.later")
+                .thinScrollbar(outset: 10, remember: "sidebar.later", position: $position)
                 .scrollIndicators(.never)
+                // The open item's row scrolled into view clear of the list's soft edges, as Pads and Loops do.
+                .columnList(open: listedOpen, rows: rowFrames, position: $position)
             }
             Rectangle().fill(Theme.stroke).frame(width: 1)
             Group {
@@ -130,6 +140,7 @@ struct LaterPage: View {
             LaterRow(item: item)
         }
         .buttonStyle(Hovering(selected: open == item.id))
+        .columnRow(item.id, in: rowFrames)
         .zeroContextMenu("later-\(item.id)") {
             [
                 [MenuItem("Copy link", "link") { copy(item.link) }]
@@ -197,7 +208,7 @@ private struct LaterDetail: View {
                         VStack(alignment: .leading, spacing: PageTitle.gap) {
                             // The page title's font, its lines unlimited: a note can be long.
                             Text(item.note).font(PageTitle.font).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
-                            HStack(spacing: 6) {
+                            HStack(spacing: 4) {
                                 // A saved task's title is already its name: Resume task is the way back to it.
                                 if item.resume == nil, let task = item.task, let from = item.from {
                                     Button {
@@ -216,8 +227,9 @@ private struct LaterDetail: View {
                                 if item.resume != nil && !item.done { StatePill(text: "Task", color: Theme.quiet) }
                             }
                             .font(PageTitle.subtitle).foregroundStyle(.secondary)
-                            // A pill's height with or without one: the actions under it stay put between items.
-                            .frame(height: 22)
+                            // A pill's height with or without one, as Pads' and Loops' lines: the actions under it
+                            // stay put, and the line sits at one place on all three pages. "·" has a space's gaps (4).
+                            .frame(height: PageTitle.subtitleHeight)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         // The rest of its actions at the title's end, as a pad's and a loop's are.

@@ -428,7 +428,7 @@ struct QuietTurns<Content: View>: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: ConversationView.gap) {
+        VStack(alignment: .leading, spacing: 0) {
             // A turn's heading, as WorkBlock's: what happened, and a chevron to open it.
             Button {
                 ConversationView.folded = Date()
@@ -450,7 +450,11 @@ struct QuietTurns<Content: View>: View {
             }
             .buttonStyle(.plain)
             .frame(maxWidth: .infinity, alignment: .leading)
-            if open { content() }
+            // Opened, its turns sit under the heading as a "Worked for" block's steps do, apart from the next row.
+            if open {
+                VStack(alignment: .leading, spacing: ConversationView.gap) { content() }
+                    .padding(.top, WorkBlock.spacing + WorkBlock.first)
+            }
         }
     }
 }

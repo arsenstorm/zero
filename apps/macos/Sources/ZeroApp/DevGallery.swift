@@ -218,9 +218,11 @@
             if let frame = window.contentView?.superview {
                 let kept = UserDefaults.standard.string(forKey: "padsOpen")
                 UserDefaults.standard.set("", forKey: "padsOpen")
-                navigation.place = .home
+                // Away and back, so the page picks afresh; set again until it holds, as `shoot` does (round 9: the page
+                // read was still Home's).
+                navigation.place = .loops
                 await pause(0.5)
-                navigation.place = .pads
+                for _ in 0..<10 where navigation.place != .pads { navigation.place = .pads; await pause(0.3) }
                 await pause(1)
                 func title() -> (String, CGFloat) {
                     let top = recognized(frame).max { $0.boundingBox.height < $1.boundingBox.height }
@@ -238,13 +240,30 @@
                 check(
                     "Gallery: opening the Design folder keeps Standup in the editor",
                     before.contains("Standup") && after == before && now != count,
-                    "before: \"\(before)\", after: \"\(after)\"; rows left of it \(count) → \(now); Design "
+                    "\(navigation.place); before: \"\(before)\", after: \"\(after)\"; rows left of it \(count) → \(now); Design "
                         + (design.map { "clicked at \(Int($0.x)), \(Int($0.y))" } ?? "not found"), how: "event")
                 UserDefaults.standard.set(kept, forKey: "padsOpen")
             }
             if let pad = seeded.pad {
                 await shoot("pads-open", "A scratchpad open: headings, a checklist, code") { navigation.place = .pad(pad) }
             }
+            let padsKept = UserDefaults.standard.string(forKey: "padsOpen")
+            await shoot("pads-title-only", "A pad with only its title line, opened by a click on its row: the prompt under its header") {
+                UserDefaults.standard.set("Releases", forKey: "padsOpen")
+                navigation.place = .pads
+                await pause(1)
+                guard let frame = window.contentView?.superview, let row = textsAt(frame, "Retro").min(by: { $0.x < $1.x }) else {
+                    return check("Gallery: the title-only pad opened by a click", false, "no Retro row in the list", how: "event")
+                }
+                _ = await clickAt(window, row) {
+                    if case .pad = navigation.place { return true }
+                    return false
+                }
+                await pause(0.8)
+                check(
+                    "Gallery: the title-only pad opened by a click", navigation.place != .pads, "\(navigation.place)", how: "event")
+            }
+            UserDefaults.standard.set(padsKept, forKey: "padsOpen")
             await shoot("loops-list", "Loops") { navigation.place = .loops }
             await shoot("loops-open", "A loop open, naming a child loop") { navigation.place = .loop("issue") }
             await shoot("new-workspace", "New workspace") { navigation.place = .newWorkspace }
@@ -369,6 +388,22 @@
                 )
             }
             selector.devShown = nil
+            // New task's folder menu with folders to pick (it reads them as it opens): the folders, New folder in ~/Zero,
+            // then Add folder… under a line.
+            let projectsKept = UserDefaults.standard.stringArray(forKey: Projects.key)
+            UserDefaults.standard.set(
+                ["acme-web", "zero-site", "billing-service"].map { DevBuild.home.appendingPathComponent("Code/\($0)").path },
+                forKey: Projects.key)
+            selector.devChips["new.project"]?()
+            if let state = selector.devShown {
+                shots += await captureView(
+                    SelectorView(state: state).padding(12).background(Theme.card), "selector-new-project-folders",
+                    "New task's folder menu: three folders, New folder in ~/Zero, then Add folder… under a line")
+            } else {
+                check("Gallery: New task's folder menu with folders", false, "no new.project chip", how: "call")
+            }
+            selector.devShown = nil
+            UserDefaults.standard.set(projectsKept, forKey: Projects.key)
 
             // Data made to break things.
             let stress = await seedStress(workspace, lead: seeded.lead)
@@ -585,6 +620,17 @@
                     "Gallery: the pads' list scrolled to its end", scrolled, scrolled ? "scrolled" : "no list taller than its column",
                     how: "event")
             }
+            await shoot(
+                "pads-stress-top", "Scratchpads under stress, the list scrolled back to its top: the folders above the open pad",
+                stress: "the first of 40 pads in 12 folders"
+            ) {
+                navigation.place = .pads
+                await pause(0.8)
+                let scrolled = scrollListToEnd(window, top: true)
+                check(
+                    "Gallery: the pads' list scrolled to its top", scrolled, scrolled ? "scrolled" : "no list taller than its column",
+                    how: "event")
+            }
             if let pad = stress.pad {
                 await shoot("pads-open-stress", "A scratchpad under stress", stress: "unbroken URL, a wide table, RTL and CJK paragraphs") {
                     navigation.place = .pad(pad)
@@ -611,6 +657,18 @@
                 }
             }
             await shoot("loops-stress", "Loops under stress", stress: "16 loops; long names and descriptions") { navigation.place = .loops }
+            // @review sorts after the thirteen long names: below the list's fold at 720 pt (round 9, pads 1).
+            await shoot(
+                "loops-stress-open-below", "Loops under stress with @review open, a row below the list's fold: brought into view",
+                stress: "16 loops; the open one past the list's fold"
+            ) {
+                navigation.place = .loop("review")
+                await pause(1)
+                let drawn = window.contentView?.superview.map { textsAt($0, "@review") } ?? []
+                check(
+                    "Gallery: the open loop's row is in the list's view", drawn.contains { $0.x < 300 },
+                    "@review drawn at \(drawn.map { "\(Int($0.x)), \(Int($0.y))" })", how: "render")
+            }
             await shoot("loops-new", "The New loop sheet") {
                 navigation.place = .loops
                 await pause(0.8)
@@ -792,6 +850,51 @@
                 let typed = typeInEditor(window, "\n\nThen run @issue again.\n")
                 check("Gallery: typed in the loop with a footer", typed, typed ? "typed in its editor" : "no editor", how: "event")
                 await pause(1.5)
+            }
+            // The sidebar's hover card (TaskPeek, drawn in the window) on a task waiting on an approval: set as a rest on
+            // its row sets it.
+            let waiting = workspace.board.first { $0.session == seeded.asking }?.asks.map(\.title) ?? []
+            check(
+                "Gallery: the hovered task waits on an approval", waiting.contains { $0.contains("migration") }, "\(waiting)",
+                how: "call")
+            await shoot(
+                "tasks-hover-approval", "The sidebar's hover card on Add dark mode, which waits on an approval among its asks",
+                in: "acme-web"
+            ) {
+                navigation.place = .task(seeded.rich)
+                await pause(1)
+                guard let frame = window.contentView?.superview,
+                    let row = textsAt(frame, "Add dark mode").filter({ $0.x < 300 }).first
+                else { return check("Gallery: the hover card's row", false, "no Add dark mode row in the sidebar", how: "render") }
+                // From the top of the sidebar's space ("tasks", under the bar) to the row's top (rows about 30 pt tall).
+                TaskPeek.shared.session = seeded.asking
+                TaskPeek.shared.top = row.y - (frame.bounds.height - window.contentLayoutRect.maxY) - 15
+                await pause(0.5)
+            }
+            TaskPeek.shared.close()
+            // A task page with an approval answered in its conversation.
+            if let deploy = await adoptFixture(
+                label: "Deploy the dark mode preview", ticket: "ACME-160", project: "acme-web",
+                [.user("Deploy a preview of the dark mode PR."), .say("The preview needs the appearance column first.")]),
+                let link = try? ZerodLink()
+            {
+                try? await link.placeInWorkspace(session: deploy, workspace: "acme-web")
+                let asked = await zero(
+                    ["approve", "Run the migration on the preview", "--code", "bin/rails db:migrate", "--async"], as: deploy)
+                let id = asked.trimmingCharacters(in: .whitespacesAndNewlines)
+                await pause(1)
+                var said = "chose"
+                do { try await link.choose(id, option: 0) } catch { said = "\(error)" }
+                link.close()
+                // Past the undo window (takeBackSeconds), when the answer is sent.
+                await pause(4)
+                let state = app.store.asks.first { $0.id == id }?.state
+                check(
+                    "Gallery: an approval answered on a task", state == .answered, "\(said); ask \(id): \(String(describing: state))",
+                    how: "call")
+                await shoot(
+                    "task-approval-answered", "A task page with an approval answered in its conversation", in: "acme-web", end: true
+                ) { navigation.place = .task(deploy) }
             }
             // Written now: a thousand asks may leave Zero Dev too busy to finish.
             await writeIndex(shots)
@@ -1640,7 +1743,7 @@
         }
 
         /// The sidebar's list (the leftmost scroll view wider than 150 pt, as `sidebarLines` reads) scrolled to its end.
-        func scrollListToEnd(_ window: NSWindow) -> Bool {
+        func scrollListToEnd(_ window: NSWindow, top: Bool = false) -> Bool {
             let lists = views(NSScrollView.self, in: window.contentView).filter { scroll in
                 guard !scroll.isHiddenOrHasHiddenAncestor, let page = scroll.documentView else { return false }
                 return scroll.visibleRect.width > 150 && scroll.convert(scroll.bounds, to: nil).minX >= 0
@@ -1650,7 +1753,8 @@
                 let page = scroll.documentView
             else { return false }
             let clip = scroll.contentView
-            clip.scroll(to: NSPoint(x: clip.bounds.minX, y: page.isFlipped ? page.frame.height - clip.bounds.height : 0))
+            let end = page.isFlipped ? page.frame.height - clip.bounds.height : 0
+            clip.scroll(to: NSPoint(x: clip.bounds.minX, y: top ? page.frame.height - clip.bounds.height - end : end))
             scroll.reflectScrolledClipView(clip)
             return true
         }
@@ -1765,7 +1869,9 @@
                     samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)
             else { return nil }
             rep.size = size
-            view.cacheDisplay(in: view.bounds, to: rep)
+            // In the view's own look: what reads the current drawing appearance (round 9: the panel's emoji row) drew
+            // its words in the app's other look.
+            view.effectiveAppearance.performAsCurrentDrawingAppearance { view.cacheDisplay(in: view.bounds, to: rep) }
             return rep
         }
 
@@ -2067,6 +2173,8 @@
                 ),
                 ("Colours", "Design", "# Colours\n\nTeal for workspaces, amber for what waits on you.\n"),
                 ("4.2 release notes", "Releases", "# 4.2\n\n- Dark mode\n- Faster launch\n- Refund e-mails\n"),
+                // Its title line only, as an agent's new pad often is: the editor's prompt under the header.
+                ("Retro", "Releases", "# Retro\n"),
             ]
             for (title, folder, content) in pads {
                 let made = try? await link.pad("create", ["title": title, "folder": folder, "content": content], as: Pad.self)

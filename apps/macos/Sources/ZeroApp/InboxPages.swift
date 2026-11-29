@@ -66,8 +66,8 @@ struct InboxSidebar: View {
         } label: {
             HStack(spacing: 9) {
                 icon().foregroundStyle(.secondary).frame(width: 18)
-                Text(title).font(.system(size: 13)).lineLimit(1)
-                Spacer(minLength: 0)
+                // The rest of the row, without a Spacer: one 9 pt gap before the state, not two.
+                Text(title).font(.system(size: 13)).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
                 if let state { state.font(.system(size: 12)).fixedSize() }
                 // An agent's count in one 26 pt slot, there or not: up to three digits keep every state icon in one column.
                 if state != nil {
@@ -93,9 +93,10 @@ struct AsksPage: View {
     /// The row whose card is open; the oldest waiting one until another is picked.
     @State private var picked: String?
 
-    /// Asks for you (not notes or messages), one card for runs several agents asked for alike.
+    /// Asks for you (not notes or messages), one card for runs several agents asked for alike. Expired ones too, for
+    /// the answered lists and the agents with them (`isForYou` leaves them out); `waiting` drops every finished one.
     static func asks(_ controller: InboxController) -> [Ask] {
-        controller.store.asks.filter(\.isForYou)
+        controller.store.asks.filter { $0.kind != .note && $0.kind != .message && $0.sameAs == nil }
     }
 
     static func waiting(_ controller: InboxController) -> [Ask] { asks(controller).filter { !$0.state.isFinal } }
@@ -217,11 +218,13 @@ struct AsksPage: View {
         }
     }
 
-    /// A finished ask's state, as a pill: Declined and Expired everywhere (neither was answered); Answered too on an
-    /// agent's page, among its waiting asks.
+    /// A finished ask's state, as a pill: Declined and Expired everywhere (neither was answered), a run's end
+    /// everywhere; Answered too on an agent's page, among its waiting asks.
     private func answerPill(_ ask: Ask) -> String? {
         switch ask.state {
         case .declined: "Declined"
+        // A run's end in the words Earlier and the conversation give it (`Ask.runEnd`): Ran, Ran, exited 1, Lost.
+        case .answered where ask.kind == .run: ask.runEndTitle
         case .answered where agentShown != nil: "Answered"
         case .expired: "Expired"
         default: nil
