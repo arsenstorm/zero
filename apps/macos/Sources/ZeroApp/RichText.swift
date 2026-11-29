@@ -1165,9 +1165,17 @@ final class RichTextView: NSTextView {
     /// Laid out again at `width` outside SwiftUI's measure (a frame or a draw at a width it wasn't measured at): a
     /// height other than the frame's is SwiftUI's to give it, so it's told to measure again (`sizeThatFits`). Kept at
     /// the old height, a line more drew over the time under it, and a line less left a blank line.
+    /// The frame the text was last found another height in, so SwiftUI is told once for it.
+    private var toldAt = CGSize.zero
+
+    /// Its new height told SwiftUI after this pass, once per frame: told within a draw or a frame change, SwiftUI
+    /// measured it at another width, it was laid out again, and the window's layout looped until AppKit threw
+    /// ("more Update Constraints in Window passes than there are views", round 16's gallery, twice).
     private func remeasure(at width: CGFloat, was height: CGFloat) {
         let now = size(at: width).height
-        if abs(now - height) > 0.5 { invalidateIntrinsicContentSize() }
+        guard abs(now - height) > 0.5, toldAt != CGSize(width: width, height: height) else { return }
+        toldAt = CGSize(width: width, height: height)
+        DispatchQueue.main.async { [weak self] in self?.invalidateIntrinsicContentSize() }
     }
 
     /// On whole pixels: text drawn at a fractional position is resampled, and blurs.

@@ -1167,14 +1167,15 @@ struct ConversationView: View {
     @ViewBuilder private func rail(_ proxy: ScrollViewProxy) -> some View {
         let marks = workspace.outlines[conversation.id] ?? []
         if marks.count > 1 {
-            MessageRail(marks: marks, tracker: tracker, inset: 18) { id in
-                Task { await jump(to: id, proxy) }
+            VStack(spacing: 0) {
+                MessageRail(marks: marks, tracker: tracker, inset: 18) { id in
+                    Task { await jump(to: id, proxy) }
+                }
+                // Redrawn when its marks change, not with every word the conversation streams.
+                .equatable()
+                RailFoot(foot: foot)
             }
-            // Redrawn when its marks change, not with every word the conversation streams.
-            .equatable()
-            // Beside the conversation, not the composer: the composer's own height (not the foot's, which a docked
-            // card grows, and the ticks would move with it).
-            .padding(.top, 40).padding(.bottom, 40 + foot.composer)
+            .padding(.top, 40)
         }
     }
 
@@ -1932,6 +1933,14 @@ private struct Feathered: View, Animatable {
 /// question card as far as it has sunk (a tall card isn't down to its strip yet when the arrow comes, 200 pt from the
 /// end). Not as the pointer brings the card up: it covers the arrow then. From where they are, not added up from the
 /// dock's heights (its spacing and padding left it 18 pt above a bare composer, 10 above a card).
+/// The rail's room under it: beside the conversation, not the composer (the composer's own height, not the foot's,
+/// which a docked card grows). A view of its own, so the composer's height changing redraws this, not the page: the
+/// page reading it looped layout until AppKit threw (round 16's gallery).
+private struct RailFoot: View {
+    let foot: ConversationView.Foot
+    var body: some View { Color.clear.frame(height: 40 + foot.composer).allowsHitTesting(false) }
+}
+
 private struct DownRoom: View {
     let foot: ConversationView.Foot
     var body: some View {
