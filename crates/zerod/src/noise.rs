@@ -258,7 +258,7 @@ impl Handshake {
 
 /// A Noise message is at most 65535 bytes: a longer one goes in pieces, each sealed on its own, its first plain byte
 /// saying whether more follow (0) or it's the last (1).
-const PIECE: usize = 65535 - 16 - 1;
+pub(crate) const PIECE: usize = 65535 - 16 - 1;
 
 pub fn pieces(message: &[u8], cipher: &mut Cipher) -> Result<Vec<Vec<u8>>, String> {
     let mut out = vec![];

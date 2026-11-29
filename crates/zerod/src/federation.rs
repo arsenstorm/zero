@@ -106,18 +106,22 @@ pub fn daily_budget(zerod: &Zerod, bytes: u64) {
 /// Bytes from the Mac `key` on its link `via` the relay (a direct one costs the relay nothing): past the day's budget
 /// it stops streaming here until 00:00 UTC, its tasks and its state saying so (`limitedUntil`), and its list is asked
 /// for when one's wanted (`refresh`).
-pub(crate) fn counted(zerod: &Zerod, key: &str, bytes: usize, via: &str) {
+pub(crate) fn counted(zerod: &Zerod, key: &str, bytes: usize, via: &str, said: Option<&Value>) {
     if via != "relay" {
         return;
     }
+    let asked = said.and_then(|said| said["id"].as_u64());
     let (budget, day) = (zerod.integrations.tunnel.federation.budget.load(std::sync::atomic::Ordering::SeqCst), crate::now() / 86_400);
     let device = short(key);
     let over = with(zerod, |macs| {
         let mirror = macs.get_mut(&device)?;
+        if asked.and_then(|id| mirror.waiting.get(&id)).is_some_and(|w| w.download) {
+            return None;
+        }
         if mirror.spent.0 != day {
             mirror.spent = (day, 0);
         }
-        mirror.spent.1 += bytes as u64;
+        mirror.spent.1 += charged(bytes);
         (mirror.spent.1 > budget && mirror.following).then(|| mirror.sessions.keys().cloned().collect::<Vec<_>>())
     });
     if let Some(ids) = over {
@@ -126,6 +130,12 @@ pub(crate) fn counted(zerod: &Zerod, key: &str, bytes: usize, via: &str) {
             tell(zerod, Mirrored::Session { device: device.clone(), id, change: None })
         }
     }
+}
+
+/// A line as the relay charges it: each Noise piece it takes as a frame of at least 1 KB, sealed.
+fn charged(bytes: usize) -> u64 {
+    let pieces = bytes.div_ceil(crate::noise::PIECE).max(1);
+    (bytes + 17 * pieces).max(1024 * pieces) as u64
 }
 
 /// When a Mac over its day's budget streams here again: the next 00:00 UTC, in seconds.
@@ -221,6 +231,14 @@ pub async fn refresh(zerod: &Zerod) {
 /// Where a request's answer goes.
 type Answer = oneshot::Sender<Result<Value, String>>;
 
+/// A request out: where its answer goes, the session a `recent` was for (stored as it's heard), and whether it's a
+/// download a client asked for (the relay's to limit, never the mirror's budget).
+struct Waiting {
+    answer: Answer,
+    recent: Option<String>,
+    download: bool,
+}
+
 #[derive(Serialize, Deserialize, Default)]
 struct Mirror {
     key: String,
@@ -235,7 +253,7 @@ struct Mirror {
     link: Option<mpsc::Sender<Vec<u8>>>,
     #[serde(skip)]
     /// Requests out, by id: each one's answer, and the session a `recent` was for (stored as it's heard).
-    waiting: HashMap<u64, (Answer, Option<String>)>,
+    waiting: HashMap<u64, Waiting>,
     #[serde(skip)]
     next: u64,
     /// Sessions a client here opened: their items are kept, and fetched again when they fall behind.
@@ -401,7 +419,10 @@ pub(crate) fn heard(zerod: &Zerod, key: &str, said: Value) {
     let device = short(key);
     if let Some(id) = said["id"].as_u64() {
         let answer = if said["ok"] == true { Ok(said["result"].clone()) } else { Err(said["error"].as_str().unwrap_or("").to_string()) };
-        let Some((waiting, recent)) = with(zerod, |macs| macs.get_mut(&device).and_then(|m| m.waiting.remove(&id))) else { return };
+        let Some(Waiting { answer: waiting, recent, .. }) = with(zerod, |macs| macs.get_mut(&device).and_then(|m| m.waiting.remove(&id)))
+        else {
+            return;
+        };
         // Stored here, in the link's order: a change read after it applies to it, never to an older summary.
         if let (Some(_), Ok(recent)) = (recent, &answer)
             && let Ok(conversation) = serde_json::from_value(recent["conversation"].clone())
@@ -591,7 +612,8 @@ async fn ask(zerod: &Zerod, device: &str, mut request: Value) -> Result<Value, S
         mirror.next += 1;
         request["id"] = json!(mirror.next);
         let recent = (request["op"] == "recent").then(|| request["session"].as_str().unwrap_or("").to_string());
-        mirror.waiting.insert(mirror.next, (answer, recent));
+        let download = matches!(request["op"].as_str(), Some("downloadPart" | "image"));
+        mirror.waiting.insert(mirror.next, Waiting { answer, recent, download });
         Some((mirror.next, mirror.link.clone()?))
     });
     let (id, link) = asked.ok_or_else(|| offline_now(zerod, device))?;

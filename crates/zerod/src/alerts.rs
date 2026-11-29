@@ -359,7 +359,15 @@ impl Decider {
 
     /// A push the relay didn't take at `now`.
     pub fn refused(&mut self, push: Value, now: i64) {
+        // A newer one for the same task and phone replaces the older: never tried after it.
+        let same = |r: &Retry| !push["collapse"].is_null() && r.push["collapse"] == push["collapse"] && r.push["token"] == push["token"];
+        self.retrying.retain(|r| !same(r));
         self.retrying.push(Retry { push, first: now, wait: RETRY_AFTER, next: now + RETRY_AFTER })
+    }
+
+    /// A push for the task `collapse` going out to every phone: its older ones aren't tried again.
+    pub fn pushing(&mut self, collapse: &str) {
+        self.retrying.retain(|r| r.push["collapse"] != collapse)
     }
 
     /// The pushes due again at `now`, taken out to be tried (`again` if refused once more). A task's that was cleared
@@ -528,6 +536,10 @@ async fn tell(zerod: &Zerod, board: &[Row], state: &Value, out: Out) {
         if !sound.is_empty() {
             aps["sound"] = json!(format!("{sound}.aiff"))
         }
+        with(zerod, |decider, _| {
+            decider.pushing(&alert.session);
+            Out::default()
+        });
         // The task's id: the phone takes a notification's id for its task (to open it, reply to it, clear it).
         send(zerod, json!({"payload": {"aps": aps}, "note": note(alert, ask.as_ref()), "collapse": alert.session})).await;
     }

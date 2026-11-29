@@ -730,3 +730,42 @@ async fn a_direct_link_has_no_budget() {
     let devices = call(&a.socket, json!({"op": "devices"})).await.unwrap();
     assert!(devices[0].get("limitedUntil").is_none(), "{devices}");
 }
+
+#[tokio::test]
+async fn the_relay_budget_counts_each_line_as_the_relay_charges_it_at_least_a_kilobyte() {
+    let (a, b) = (mac("federation-40").await, mac("federation-41").await);
+    pair(&a, &b);
+    zerod::federation::daily_budget(&a.zerod, 60_000);
+    let (_plug, from_b) = counted_via(&a, &b, "relay");
+    let id = b.task().await;
+    let theirs = format!("{id}@{}", b.short());
+    listed(&a.socket, |l| find(l, &theirs).is_some()).await;
+    let mut watching = Client::connect(&a.socket).await;
+    watching.call(json!({"op": "subscribe", "macs": true})).await.unwrap();
+    watching.call(json!({"op": "recent", "session": theirs})).await.unwrap();
+    for n in 0..80 {
+        b.title(&id, &format!("T{n}"));
+    }
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let devices = call(&a.socket, json!({"op": "devices"})).await.unwrap();
+    assert!(devices[0]["limitedUntil"].is_i64(), "80 changes are 80 KB to the relay: {devices}");
+    assert!(from_b.load(std::sync::atomic::Ordering::SeqCst) < 60_000, "though fewer bytes than the budget came");
+}
+
+#[tokio::test]
+async fn a_download_from_the_other_mac_never_limits_its_tasks() {
+    let (a, b) = (mac("federation-42").await, mac("federation-43").await);
+    pair(&a, &b);
+    zerod::federation::daily_budget(&a.zerod, 30_000);
+    let (_plug, from_b) = counted_via(&a, &b, "relay");
+    let id = b.task().await;
+    let theirs = format!("{id}@{}", b.short());
+    listed(&a.socket, |l| find(l, &theirs).is_some()).await;
+    let file = b.home.join("shot.bmp");
+    std::fs::write(&file, crate::device_ops::bmp(300, 200)).unwrap();
+    let part = call(&a.socket, json!({"op": "downloadPart", "device": b.short(), "path": file, "at": 0})).await.unwrap();
+    assert!(part["data"].as_str().unwrap().len() > 30_000);
+    assert!(from_b.load(std::sync::atomic::Ordering::SeqCst) > 30_000, "the download came through the relay");
+    let devices = call(&a.socket, json!({"op": "devices"})).await.unwrap();
+    assert!(devices[0].get("limitedUntil").is_none(), "a download isn't the mirror's: {devices}");
+}

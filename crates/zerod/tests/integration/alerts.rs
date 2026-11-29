@@ -463,6 +463,23 @@ fn a_refused_push_is_tried_again_a_minute_on_then_each_wait_twice_the_last_until
     assert_eq!(decider.retries(560_000).len(), 1);
 }
 
+#[test]
+fn a_newer_push_for_a_task_replaces_its_older_retry() {
+    let mut decider = Decider::default();
+    decider.board(rows(&[r("1", "working")]), 0, true, &all);
+    decider.board(rows(&[r("1", "needsYou")]), 1_000, true, &all);
+    decider.refused(json!({"collapse": "1", "token": "a", "note": "Needs you"}), 1_000);
+    decider.refused(json!({"collapse": "1", "token": "b", "note": "Needs you"}), 1_000);
+    // Refused again for one phone, newer: it replaces that phone's older one only.
+    decider.refused(json!({"collapse": "1", "token": "a", "note": "Done"}), 2_000);
+    let due = decider.retries(62_000);
+    assert_eq!(due.len(), 2);
+    // A newer push for the task going out: no older one for it is tried after.
+    decider.refused(json!({"collapse": "1", "token": "a", "note": "Needs you"}), 70_000);
+    decider.pushing("1");
+    assert!(decider.retries(1_000_000).is_empty());
+}
+
 #[tokio::test]
 async fn a_push_the_relay_refuses_goes_again_later() {
     let (_socket, zerod, _mac, relay, _phones, id) = mac_with_phones("alerts-5").await;

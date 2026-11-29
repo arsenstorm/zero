@@ -1250,8 +1250,9 @@ async fn run_link(zerod: &Zerod, key: &str, via: &'static str, mut reader: Reade
                 let Some(line) = line else { break };
                 quiet.as_mut().reset(tokio::time::Instant::now() + Duration::from_secs(60));
                 crate::device_state::heard(zerod, key);
-                crate::federation::counted(zerod, key, line.len(), via);
-                let Ok(said) = serde_json::from_slice::<Value>(&line) else { continue };
+                let said = serde_json::from_slice::<Value>(&line).ok();
+                crate::federation::counted(zerod, key, line.len(), via, said.as_ref());
+                let Some(said) = said else { continue };
                 if said["id"] == "link" {
                     if live.is_none() {
                         tunnel.links.lock().unwrap().insert(key.to_string(), via);
