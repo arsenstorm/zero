@@ -107,23 +107,22 @@
             await shoot("task-lead-workers", "A lead with its workers unfolded in the sidebar, the lead's page", in: "acme-web") {
                 navigation.place = .task(seeded.lead)
             }
-            await shoot("task-lead-took-on", "The lead's page with Zero's note unfolded, beside Took on and the worker", in: "acme-web") {
-                navigation.place = .task(seeded.lead)
-                await pause(0.8)
-                // The fold's own words (QuietTurns' title: "A note from Zero", "3 updates from …", "… reported back"):
-                // "nothing needed" alone also ends a report's line.
-                let titles = ["from Zero", "updates from", "reported back"]
+            // A fold of Zero's notes on the lead's page opened by a click: its rows are lines more under it, in the
+            // conversation's column (the whole window's count fell as it opened, round 8: the sidebar's lines change on
+            // their own). `least`: the rows it must add (round 11: two or more, so their spacing shows).
+            func unfold(_ name: String, least: Int = 1) async {
+                // The fold's own words (QuietTurns' title: "A note from Zero", "3 updates from …", "10 updates · …",
+                // "… reported back"): "nothing needed" alone also ends a report's line.
+                let titles = ["from Zero", "updates", "reported back"]
                 guard let frame = window.contentView?.superview,
                     let line = recognized(frame).first(where: { seen in
                         titles.contains { seen.topCandidates(1).first?.string.contains($0) == true }
                     })
                 else {
-                    return check("Gallery: the lead's updates unfolded", false, "no fold (\(titles)) on the lead's page", how: "event")
+                    return check(name, false, "no fold (\(titles)) on the lead's page", how: "event")
                 }
                 let box = line.boundingBox
                 let fold = CGPoint(x: box.midX * frame.bounds.width, y: (1 - box.midY) * frame.bounds.height)
-                // Opened in place, its turns are lines more under it, in the conversation's column (the lead's page is short:
-                // they show). The whole window's count fell as it opened, round 8: the sidebar's lines change on their own.
                 // From the fold's left edge, not its middle: a long title (round 10: "… and Rewrite the navigation") put its
                 // middle right of the turns' lines, none counted, and the second click folded it again.
                 let left = box.minX * frame.bounds.width - 40
@@ -137,10 +136,15 @@
                 _ = await clickAt(window, fold) { under() > before }
                 await pause(0.6)
                 let after = under()
+                let title = line.topCandidates(1).first?.string ?? ""
                 check(
-                    "Gallery: the lead's updates unfolded", after > before,
-                    "\(before) lines under the fold before the click, \(after) after",
-                    how: "event")
+                    name, after - before >= least,
+                    "\"\(title)\": \(before) lines under it before the click, \(after) after (\(least) more wanted)", how: "event")
+            }
+            await shoot("task-lead-took-on", "The lead's page with Zero's note unfolded, beside Took on and the worker", in: "acme-web") {
+                navigation.place = .task(seeded.lead)
+                await pause(0.8)
+                await unfold("Gallery: the lead's updates unfolded")
             }
             await shoot("task-worker", "One of the lead's workers shown on its page", in: "acme-web") {
                 navigation.place = .task(seeded.lead)
@@ -693,6 +697,14 @@
                 await thumbDrag(window)
             }
             await shoot(
+                "pads-stress-part-way", "Scratchpads under stress, the list scrolled part way, after a press on its thumb and two returns",
+                stress: "40 pads in 12 folders"
+            ) {
+                navigation.place = .pads
+                await pause(0.8)
+                await partWay(window)
+            }
+            await shoot(
                 "pads-stress-top", "Scratchpads under stress, the list scrolled back to its top: the folders above the open pad",
                 stress: "the first of 40 pads in 12 folders"
             ) {
@@ -814,6 +826,13 @@
                 navigation.place = .task(seeded.lead)
             }
             navigation.pane = false
+            await shoot(
+                "task-lead-updates-open", "The lead's page with a fold of several updates opened: its rows' spacing", in: "acme-web"
+            ) {
+                navigation.place = .task(seeded.lead)
+                await pause(0.8)
+                await unfold("Gallery: a fold of two or more updates opened", least: 2)
+            }
             await shoot("settings-workspaces-add", "Settings › Workspaces' Add workspace…: the New workspace page it opens") {
                 navigation.openSettings(SettingsView.Page.workspaces.rawValue)
                 await pause(0.8)
@@ -1414,7 +1433,8 @@
                 },
                 variant(command, "command-lost") {
                     ($0.state, $0.choice, $0.answer, $0.answeredAt) = (.answered, 0, $0.options.first, .now)
-                    ($0.output, $0.status) = ("\n(Zero lost track of this command: it may or may not have finished.)\n", "lost")
+                    // What it printed before Zero lost it, as zerod keeps it (no note of its own added since round 11).
+                    ($0.output, $0.status) = ("✓ lint\n", "lost")
                 },
                 variant(choice, "choice-context") {
                     $0.detail = "The header's toggle predates Settings. Removing it saves a click for nobody: both are one click away."
@@ -1900,27 +1920,101 @@
                     windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
             }
             let start = NSPoint(x: frame.maxX + 2, y: frame.maxY - 16)
+            // Given to the view under the thumb itself, as `press` gives a click: round 11's through the window moved
+            // nothing, not even with the drag.
+            guard let root = window.contentView?.superview,
+                let target = root.hitTest(root.convert(start, from: nil)),
+                let down = event(.leftMouseDown, start)
+            else { return check(name, false, "nothing under the thumb at \(Int(start.x)), \(Int(start.y))", how: "event") }
             let before = clip.bounds.minY
-            guard let down = event(.leftMouseDown, start) else { return check(name, false, "no event", how: "event") }
-            window.sendEvent(down)
+            target.mouseDown(with: down)
             await pause(0.4)
             let pressed = clip.bounds.minY
             for step in 1...12 {
                 if let drag = event(.leftMouseDragged, NSPoint(x: start.x, y: start.y - frame.height * CGFloat(step) / 10)) {
-                    window.sendEvent(drag)
+                    target.mouseDragged(with: drag)
                 }
                 await pause(0.05)
             }
-            if let up = event(.leftMouseUp, NSPoint(x: start.x, y: start.y - frame.height * 1.2)) { window.sendEvent(up) }
+            if let up = event(.leftMouseUp, NSPoint(x: start.x, y: start.y - frame.height * 1.2)) { target.mouseUp(with: up) }
             await pause(0.6)
             let after = clip.bounds.minY
+            // A press that moved nothing proves nothing unless the drag moved the list: then the events reached the thumb.
+            let moved = abs(after - before) > 1
             check(
-                "\(name): a press moves nothing", abs(pressed - before) < 1, "y \(Int(before)) before the press, \(Int(pressed)) pressed",
-                how: "event")
+                "\(name): a press moves nothing", moved && abs(pressed - before) < 1,
+                "y \(Int(before)) before the press, \(Int(pressed)) pressed" + (moved ? "" : "; the drag moved nothing either")
+                    + "; under the thumb: \(type(of: target))", how: "event")
             check(
                 "\(name): dragged to the end, the list's end shows", abs(after - end) < 1,
-                "y \(Int(after)) after the drag; the list's end at \(Int(end))", how: "event")
+                "y \(Int(after)) after the drag; the list's end at \(Int(end)); under the thumb: \(type(of: target))", how: "event")
         }
+
+        /// The page's column list (Scratchpads', Loops', Later's): the leftmost scroll view, wider than 150 pt, that has
+        /// more than it shows.
+        func columnList(_ window: NSWindow) -> NSScrollView? {
+            views(NSScrollView.self, in: window.contentView).filter { scroll in
+                guard !scroll.isHiddenOrHasHiddenAncestor, let page = scroll.documentView else { return false }
+                return scroll.visibleRect.width > 150 && scroll.convert(scroll.bounds, to: nil).minX >= 0
+                    && page.frame.height > scroll.contentView.bounds.height + 1
+            }.min { $0.convert($0.bounds, to: nil).minX < $1.convert($1.bounds, to: nil).minX }
+        }
+
+        /// Pads M1 where it shows (round 11): a list scrolled part way, its thumb pressed without moving, then left for the
+        /// Board and come back to twice: the list stays where it was each time. At its top, a press proves nothing.
+        func partWay(_ window: NSWindow) async {
+            let name = "Gallery: the pads list scrolled part way"
+            guard let scroll = columnList(window), let page = scroll.documentView, page.isFlipped else {
+                return check(name, false, "no list taller than its column", how: "event")
+            }
+            let clip = scroll.contentView
+            let insets = scroll.contentInsets
+            let end = page.frame.height - clip.bounds.height + insets.bottom
+            let middle = ((end - insets.top) / 2).rounded()
+            clip.scroll(to: NSPoint(x: clip.bounds.minX, y: middle))
+            scroll.reflectScrolledClipView(clip)
+            await pause(0.8)
+            func now() -> CGFloat? { columnList(window)?.contentView.bounds.minY }
+            let start = now() ?? .nan
+            // The thumb where ThinScrollbar draws it: its track the list's height less 8, from 4 pt down, at least 32 long.
+            let frame = scroll.convert(scroll.bounds, to: nil)
+            let total = page.frame.height + insets.top + insets.bottom
+            let track = frame.height - 8
+            let length = max(32, track * clip.bounds.height / total)
+            let along = 4 + (track - length) * (start + insets.top) / max(end + insets.top, 1)
+            let at = NSPoint(x: frame.maxX + 2, y: frame.maxY - along - length / 2)
+            var pressed: CGFloat?
+            if let root = window.contentView?.superview, let target = root.hitTest(root.convert(at, from: nil)),
+                let down = NSEvent.mouseEvent(
+                    with: .leftMouseDown, location: at, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                    windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1),
+                let up = NSEvent.mouseEvent(
+                    with: .leftMouseUp, location: at, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                    windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
+            {
+                target.mouseDown(with: down)
+                await pause(0.4)
+                pressed = now()
+                target.mouseUp(with: up)
+                await pause(0.4)
+            }
+            var returns: [CGFloat?] = []
+            for _ in 0..<2 {
+                go(.board)
+                await pause(0.8)
+                go(.pads)
+                await pause(1)
+                returns.append(now())
+            }
+            let ys = [pressed] + returns
+            let kept = ys.allSatisfy { $0.map { abs($0 - start) < 1 } ?? false }
+            check(
+                name + ": a press and two returns keep its place", start > insets.top + 8 && kept,
+                "y \(Int(start)) part way (end \(Int(end))); pressed: \(pressed.map { "\(Int($0))" } ?? "no press"); "
+                    + "back from the Board: \(returns.map { $0.map { "\(Int($0))" } ?? "no list" })", how: "event")
+        }
+
+        func go(_ place: Navigation.Place) { app.navigation.place = place }
 
         func scrollListToEnd(_ window: NSWindow, top: Bool = false) -> Bool {
             let lists = views(NSScrollView.self, in: window.contentView).filter { scroll in

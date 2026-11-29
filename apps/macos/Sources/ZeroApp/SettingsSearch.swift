@@ -101,7 +101,7 @@ enum Setting: String, CaseIterable {
             )
         case .terminalApp:
             (
-                .agents, "Tasks", "Terminal app", "Where Open in Terminal takes a task, and a running command's output.",
+                .agents, "Tasks", "Terminal app", "Where a task and a running command's output open.",
                 ["iterm", "ghostty", "warp"]
             )
         case .suggestFiles:
@@ -379,7 +379,8 @@ struct SettingsResults: View {
                         }
                     }
                 }
-                .centredColumn(680).padding(.vertical, 28)
+                // The pages' own column (SettingsView), so nothing moves as the first letter is typed.
+                .centredColumn(760).padding(.vertical, PageTitle.top)
             }
             .thinScrollbar()
             .onChange(of: selected) { _, index in

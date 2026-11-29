@@ -422,7 +422,11 @@ struct TaskDetails: View {
                         }
                         .tip("Anything, without asking")
                     } else {
-                        Text("Auto").tip("\(conversation.provider.title) decides what's safe, and asks you the rest")
+                        HStack(spacing: 5) {
+                            NucleoIcon("wand-sparkle", size: 12).foregroundStyle(.secondary)
+                            Text("Auto")
+                        }
+                        .tip("\(conversation.provider.title) decides what's safe, and asks you the rest")
                     }
                 }
                 if let signin = workspace.signins.first(where: { $0.id == conversation.signin }) {

@@ -504,7 +504,21 @@ struct GivenMessage: View {
         return moved.map { ($0.name, $0.id) }
     }
 
+    /// Zero's words about several asks delivered as one message: a row each, each read on its own.
+    private var notices: [String] { from == "zero" ? NoticeText.notices(text) : [text] }
+
     var body: some View {
+        let each = notices
+        if each.count > 1 {
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(each.indices, id: \.self) { GivenMessage(from: from, text: each[$0], cwd: cwd) }
+            }
+        } else {
+            row
+        }
+    }
+
+    private var row: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .top, spacing: 8) {
                 Group {
@@ -561,7 +575,16 @@ struct GivenMessage: View {
             // The chevron 6 pt after the words, as every fold's; the row still the whole width to click.
             HStack(alignment: .top, spacing: 6) {
                 if !(open && sender != nil) {
-                    Text(first).foregroundStyle(.secondary).lineLimit(open ? nil : 1).truncationMode(.tail)
+                    if let parts, parts.command {
+                        // A command monospaced, cut at its end; what came of it whole, as Earlier's row reads.
+                        HStack(spacing: 0) {
+                            Text(parts.name).font(.system(size: 12, design: .monospaced)).lineLimit(1).truncationMode(.tail)
+                            Text(" · " + parts.outcome).lineLimit(1).fixedSize()
+                        }
+                        .foregroundStyle(.secondary)
+                    } else {
+                        Text(first).foregroundStyle(.secondary).lineLimit(open ? nil : 1).truncationMode(.tail)
+                    }
                 }
                 if !rest.isEmpty || sender != nil {
                     NucleoIcon("chevron-down", size: 10).rotationEffect(.degrees(open ? 0 : -90)).foregroundStyle(.secondary)
@@ -571,6 +594,11 @@ struct GivenMessage: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+    }
+
+    /// Zero's word about an ask, in its parts (`NoticeText.parts`): its name, a command or not, and what came of it.
+    private var parts: (name: String, command: Bool, outcome: String)? {
+        from == "zero" ? NoticeText.parts(text, ask: { inbox?.store.ask($0) }) : nil
     }
 
     /// Its first line, as words: the heading of the folded row. Without a closing colon: folded, it read as if the

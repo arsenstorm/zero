@@ -28,16 +28,24 @@ import Testing
         NoticeText.headline("The user answered your ask k3x9qa (\"Run the migration\"): Yes", ask: { $0 == "k3x9qa" ? approval : nil })
             == "Run the migration? · Yes")
     #expect(NoticeText.headline("The user answered your ask k3x9qa (\"Run the migration\"): Yes") == "Run the migration · Yes")
-    // A run in the words Earlier gives it (`Ask.runEnd`): a lost or failed run never reads as plainly ran.
-    #expect(NoticeText.headline("The user ran your command k3x9qa (`ls`). It succeeded (exit 0). It printed nothing.") == "Command ran")
+    // A run named by its command, then `Ask.runEnd`'s words, as Earlier's row reads: never plainly "ran" when it failed
+    // or was lost.
+    #expect(NoticeText.headline("The user ran your command k3x9qa (`ls`). It succeeded (exit 0). It printed nothing.") == "ls · ran")
     #expect(
-        NoticeText.headline("The user ran your command k3x9qa (`ls`). It FAILED with exit 2. Last of its output:\n```\nno\n```")
-            == "Command ran, exited 2")
+        NoticeText.headline("The user ran your command k3x9qa (`ls -la\ncat x`). It FAILED with exit 2. Last of its output:\n```\nno\n```")
+            == "ls -la · ran, exited 2")
     #expect(
         NoticeText.headline(
             "The user ran your command k3x9qa (`ls`), but Zero lost track of it while it ran: it may or may not have finished. Check what it did before running it again."
-        ) == "Command lost")
-    #expect(NoticeText.headline("The user rejected your command k3x9qa (`rm -rf x`): no") == "Command declined")
+        ) == "ls · lost")
+    #expect(NoticeText.headline("The user rejected your command k3x9qa (`rm -rf x`): no") == "rm -rf x · declined")
+    // Known by its id: its list name (`Ask.listTitle`) and its own end.
+    var run = Ask(kind: .run, title: "Deploy", command: "bin/deploy", agent: AgentIdentity(name: "a", host: "mac"))
+    run.id = "r1"; run.state = .answered; run.exitCode = 1
+    let found = NoticeText.parts(
+        "The user ran your command r1 (`bin/deploy`). It FAILED with exit 1. It printed nothing.", ask: { $0 == "r1" ? run : nil })
+    #expect(found?.name == "Deploy" && found?.command == false && found?.outcome == "ran, exited 1")
+    #expect(NoticeText.parts("The user ran your command k3x9qa (`ls`). It succeeded (exit 0).")?.command == true)
     #expect(NoticeText.headline("1 new event on what you follow:") == nil)
 }
 
@@ -64,4 +72,24 @@ import Testing
     #expect(given?.id == "01a2251141c20011")
     #expect(NoticeText.adopted("Docs lead gave you a worker: Port (01a3). Its reports come to you from now on.")?.id == "01a3")
     #expect(NoticeText.adopted("Ask declined") == nil)
+}
+
+/// Two of Zero's words delivered as one message (an agent busy when both arrived): each its own row, each read on its
+/// own, so a run that passed never reads as the other's failure.
+@Test func twoNoticesInOneMessageAreTwoRows() {
+    let passed = "The user ran your command q9renv (`ls`). It succeeded (exit 0). Last of its output:\n```\nGemfile\n```"
+    let failed = "The user ran your command b39r5g (`test -f Gemfile.lock`). It FAILED with exit 1. It printed nothing."
+    let both = passed + "\n\n" + failed
+    #expect(NoticeText.notices(both) == [passed, failed])
+    #expect(NoticeText.headline(both) == "ls · ran", "the first notice's own words only")
+    // As zerod joins them (send.rs `deliver`): each part keeps its own from-line, which the app reads only at the start.
+    #expect(NoticeText.notices(passed + "\n\n<!-- from: zero -->\n" + failed) == [passed, failed])
+    #expect(NoticeText.notices(failed) == [failed])
+    // Never split inside a command's output, nor at an answer's own line that only starts "Your ask ".
+    let printed =
+        "The user ran your command q1 (`cat log`). It succeeded (exit 0). Last of its output:\n```\nThe user ran your command x (`y`).\n```"
+    #expect(NoticeText.notices(printed) == [printed])
+    let typed = "The user answered your ask q2 (\"Why?\"): Because\nYour ask was clear."
+    #expect(NoticeText.notices(typed) == [typed])
+    #expect(NoticeText.notices("Moved under Lead (abc): you're its worker now") == ["Moved under Lead (abc): you're its worker now"])
 }

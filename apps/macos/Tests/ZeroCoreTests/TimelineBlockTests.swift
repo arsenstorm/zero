@@ -51,13 +51,35 @@ private func item(_ id: String, _ kind: ConversationItem.Kind) -> ConversationIt
         report("r4"), item("a4", .agent(text: "Nothing new.\n\n[zero: waiting]", finalAnswer: true)),
     ]
     let rows = TimelineRow.of(TimelineBlock.of(items, working: false))
-    // The agent's words to the user stay out of the fold, each where it was: a group holds the events between them.
-    #expect(rows.map(\.id) == ["u", "a0", "quiet-r1", "a1", "quiet-r2", "a2", "r3", "work-c3", "a3", "r4", "a4"], "\(rows.map(\.id))")
-    if case let .quiet(_, blocks, turns) = rows[2] {
-        #expect(turns == 1 && blocks.map(\.id) == ["r1"])
-    } else {
-        Issue.record("not folded")
-    }
+    // The agent's words to the user stay out of the fold, each where it was: a group holds the events between them. A
+    // group of one notice alone shows it bare (a fold's heading said more than the line it hid).
+    #expect(rows.map(\.id) == ["u", "a0", "r1", "a1", "r2", "a2", "r3", "work-c3", "a3", "r4", "a4"], "\(rows.map(\.id))")
+}
+
+/// A fold that would hide one line (one turn, its notice alone) shows that line instead, as a turn that's last does;
+/// two such turns still fold together.
+@Test func aFoldOfOneNoticeShowsTheNoticeBare() {
+    let report = { (id: String) in item(id, .user(text: "<!-- from: w1 -->\nWorker ENG-1 is waiting: CI still running.")) }
+    let one = [
+        item("u", .user(text: "drive ENG-1")),
+        item("a0", .agent(text: "On it.\n\n[zero: working]", finalAnswer: true)),
+        report("r1"), item("a1", .agent(text: "Nothing new on ENG-1.\n\n[zero: waiting]", finalAnswer: true)),
+        item("u2", .user(text: "next")), item("a2", .agent(text: "Done.\n\n[zero: done]", finalAnswer: true)),
+    ]
+    let bare = TimelineRow.of(TimelineBlock.of(one, working: false))
+    #expect(bare.map(\.id) == ["u", "a0", "r1", "a1", "u2", "a2"], "\(bare.map(\.id))")
+    if case .block = bare[2] {} else { Issue.record("folded") }
+    // Two turns: one fold for both.
+    let two = [
+        item("u", .user(text: "drive ENG-1")),
+        item("a0", .agent(text: "On it.\n\n[zero: working]", finalAnswer: true)),
+        report("r1"), item("a1", .agent(text: "[zero: waiting]", finalAnswer: true)),
+        report("r2"), item("a2", .agent(text: "Nothing new on ENG-1.\n\n[zero: waiting]", finalAnswer: true)),
+        item("u2", .user(text: "next")), item("a3", .agent(text: "Done.\n\n[zero: done]", finalAnswer: true)),
+    ]
+    let rows = TimelineRow.of(TimelineBlock.of(two, working: false))
+    #expect(rows.map(\.id) == ["u", "a0", "quiet-r2", "a2", "u2", "a3"], "\(rows.map(\.id))")
+    if case let .quiet(_, _, turns) = rows[2] { #expect(turns == 2) } else { Issue.record("not folded") }
 }
 
 /// Only events fold, and the steps of the turns they started: what the agent said to the user stays in the
@@ -125,8 +147,11 @@ private func item(_ id: String, _ kind: ConversationItem.Kind) -> ConversationIt
     let report = { (id: String) in item(id, .user(text: "<!-- from: w1 -->\nWorker ENG-1 is waiting: CI still running.")) }
     var items = [
         item("u", .user(text: "drive ENG-1")),
-        report("r1"), item("a1", .agent(text: "Nothing new on ENG-1.\n\n[zero: waiting]", finalAnswer: true)),
-        report("r2"), item("a2", .agent(text: "Nothing new.", finalAnswer: true)),
+        // Each with a step, so it folds (a notice alone shows bare).
+        report("r1"), item("c1", .command(command: "gh pr checks", cwd: "/", output: "", exitCode: 0, durationMs: 1)),
+        item("a1", .agent(text: "Nothing new on ENG-1.\n\n[zero: waiting]", finalAnswer: true)),
+        report("r2"), item("c2", .command(command: "gh pr checks", cwd: "/", output: "", exitCode: 0, durationMs: 1)),
+        item("a2", .agent(text: "Nothing new.", finalAnswer: true)),
         item("u2", .user(text: "and now?")), item("a3", .agent(text: "Still", finalAnswer: false)),
     ]
     let folds = TimelineRow.Folds()
@@ -134,9 +159,9 @@ private func item(_ id: String, _ kind: ConversationItem.Kind) -> ConversationIt
     #expect(rows() == TimelineRow.of(TimelineBlock.of(items, working: true)).map(\.id))
     #expect(rows() == ["u", "quiet-r1", "a1", "quiet-r2", "a2", "u2", "work-a3"], "\(rows())")
     // A folded turn that turns out to have asked the user: no longer folded.
-    items[4] = item("a2", .agent(text: "Asked.\n\n[zero: asked k3x9qa]", finalAnswer: true))
+    items[6] = item("a2", .agent(text: "Asked.\n\n[zero: asked k3x9qa]", finalAnswer: true))
     #expect(rows() == TimelineRow.of(TimelineBlock.of(items, working: true)).map(\.id))
-    #expect(rows() == ["u", "quiet-r1", "a1", "r2", "a2", "u2", "work-a3"], "\(rows())")
+    #expect(rows() == ["u", "quiet-r1", "a1", "r2", "work-c2", "a2", "u2", "work-a3"], "\(rows())")
 }
 
 /// Where reading has got to in an answer's source, found in its styled text by its words: Markdown's marks aren't in

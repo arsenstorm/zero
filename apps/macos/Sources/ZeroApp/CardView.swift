@@ -254,10 +254,13 @@ struct CardView: View {
         }
     }
 
-    /// Ran and failed: how it ended, under its output (its options follow, as every card keeps them).
+    /// Ran and failed, or lost: how it ended, in one slot under its output (its options follow, as every card keeps
+    /// them). Its room is taken from the terminal (`terminal`), so the card keeps one height for ran, failed and lost.
     @ViewBuilder private var ranRows: some View {
-        if !ask.lost, let code = ask.exitCode, code != 0 {
-            // Its room is taken from the terminal (`terminal`), so the card keeps its height as the run ends.
+        if ask.lost {
+            Text("Lost: check what it did before running it again").font(.system(size: 12)).foregroundStyle(Theme.trouble.text)
+                .lineLimit(1).frame(height: 16, alignment: .leading)
+        } else if let code = ask.exitCode, code != 0 {
             Text("Exited \(code)").font(.system(size: 12)).foregroundStyle(Theme.errorText).frame(height: 16, alignment: .leading)
         }
     }
@@ -520,8 +523,6 @@ struct CardView: View {
             if ask.options.isEmpty { replyBox(placeholder: "Reply to \(controller.store.displayName(of: ask.agent.name))…") }
         case .pending:
             EmptyView()
-        case .answered where ask.lost:
-            statusRow("Lost: check what it did before running it again", color: Theme.trouble.text)
         case .running, .answered:
             EmptyView()
         case .declined:
@@ -538,9 +539,9 @@ struct CardView: View {
     private var terminal: some View {
         // The store's, as it streams; the ask's own when the store has none yet (drawn before its history came).
         let streamed = controller.store.output(of: ask.id)
-        // A failed run's "Exited N" line (16 and the column's gap) comes out of the terminal, not on top of the card.
-        let failed = ask.state == .answered && !ask.lost && (ask.exitCode ?? 0) != 0
-        let exited: CGFloat = failed ? 16 + (docked ? 10 : 12) : 0
+        // A failed or lost run's line (16 and the column's gap) comes out of the terminal, not on top of the card.
+        let endedBadly = ask.state == .answered && (ask.lost || (ask.exitCode ?? 0) != 0)
+        let exited: CGFloat = endedBadly ? 16 + (docked ? 10 : 12) : 0
         return TerminalView(command: ask.command ?? "", output: streamed.isEmpty ? ask.output : streamed)
             .padding(10)
             .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -613,15 +614,6 @@ struct CardView: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            // Why it's red, said in its row, and how to send it again (a click on the row): never a tooltip alone. On the
-            // label's first line, before the ×, so the row keeps its height.
-            if chosen && failed {
-                HStack(spacing: 8) {
-                    Text("Couldn't reach the agent.").foregroundStyle(.secondary)
-                    Text("Retry").fontWeight(.medium).foregroundStyle(.primary)
-                }
-                .font(.system(size: 12)).lineLimit(1).fixedSize()
-            }
             if chosen && !runs {
                 ZStack {
                     if failed {
@@ -634,7 +626,8 @@ struct CardView: View {
                         Spinner().frame(width: 12, height: 12).transition(.opacity)
                     }
                 }
-                .frame(width: boxLike ? 15 : nil, height: boxLike ? 15 : nil)
+                // One width in every state (spinner, tick, ×), so the label never rewraps as the state changes.
+                .frame(width: boxLike ? 15 : 18, height: boxLike ? 15 : nil)
                 .alignmentGuide(.firstTextBaseline, computeValue: firstLine)
             }
         }
@@ -643,6 +636,9 @@ struct CardView: View {
         .clipShape(RoundedRectangle(cornerRadius: 10))
         .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.selectedStroke.opacity(sending ? 1 : 0)))
         .opacity(decided && !chosen ? 0.4 : 1)
+        // Why it's red, and how to send it again (a click on the row), in the whole row's tip: a line would move the
+        // card, and a reason beside the × would take the label's width. Empty, as it is otherwise, it shows nothing.
+        .tip(chosen && failed ? "Couldn't reach the agent. Click to try again." : "")
         // Colour only: surface, key cap and icon ease between states; the row itself never moves.
         .animation(.easeOut(duration: 0.2), value: ask.state)
         .animation(.easeOut(duration: 0.2), value: ask.choice)

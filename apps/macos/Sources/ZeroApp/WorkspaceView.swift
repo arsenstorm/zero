@@ -414,6 +414,8 @@ struct Rail: View {
     /// From one workspace's mark to the next.
     private static let step: CGFloat = 32 + 6
     @State private var monitor: Any?
+    /// Where the workspaces are scrolled: the bar's binding, and how the open one's tile is brought into view.
+    @State private var position = ScrollPosition()
 
     private var place: Navigation.Place { navigation.place }
 
@@ -447,13 +449,19 @@ struct Rail: View {
             ScrollView(.vertical) {
                 VStack(spacing: 6) {
                     ForEach(Array(workspace.workspaces.enumerated()), id: \.element.id) { index, space in
-                        spaceItem(space, index: index)
+                        spaceItem(space, index: index).id(space.id)
                     }
                 }
                 .frame(maxWidth: .infinity).padding(.vertical, 4)
             }
             .scrollBounceBehavior(.basedOnSize)
-            .thinScrollbar()
+            .thinScrollbar(position: $position)
+            // The open workspace's tile in view, its bar the one place that says which is open: no anchor, so only as
+            // far as needed and nothing when it's there. Not animated, as the sidebar's reveal; once laid out.
+            .onChange(of: workspace.current, initial: true) {
+                let current = workspace.current
+                DispatchQueue.main.async { position.scrollTo(id: current) }
+            }
             .scrollFades()
             // No taller than its marks (a scroll view takes all the height offered): the + right under the last.
             .frame(maxHeight: CGFloat(workspace.workspaces.count) * Self.step + 2)

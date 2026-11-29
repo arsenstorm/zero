@@ -434,10 +434,11 @@ private struct PadEditor: View {
 
     private func header(_ pad: Pad) -> some View {
         VStack(alignment: .leading, spacing: PageTitle.gap) {
-            HStack(alignment: .center, spacing: 8) {
+            // The action centred on the title's first line, however many it takes, as a loop's and a Later note's.
+            HStack(alignment: .top, spacing: 8) {
                 titleField.layoutPriority(1)
                 Spacer(minLength: 0)
-                linkButtons(pad).fixedSize()
+                linkButtons(pad).fixedSize().frame(height: PageTitle.lineHeight)
             }
             // One line: the folder gives way in its middle, the time always shows.
             // A pad at the top shows the time alone: "Scratchpads" is the column's title beside it.
@@ -1022,4 +1023,13 @@ private struct ColumnList: ViewModifier {
         guard let open else { return }
         rows.reveal(open, position: $position, top: Self.fade, bottom: Self.fade)
     }
+}
+
+extension PageTitle {
+    /// One line of the title's font (26 pt semibold), from the font itself: a page's action is centred on the title's
+    /// first line in this much room, on a pad, a loop and a Later note.
+    static let lineHeight: CGFloat = {
+        let font = NSFont.systemFont(ofSize: 26, weight: .semibold)
+        return ceil(font.ascender - font.descender + font.leading)
+    }()
 }

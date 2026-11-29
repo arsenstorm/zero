@@ -120,8 +120,11 @@ public enum TimelineRow: Identifiable, Equatable, Sendable {
         var rows: [TimelineRow] = []
         var folded: [[TimelineBlock]] = []
         func fold() {
-            // Named by its last turn: older pages coming in above add turns at its start, and it stays the same row.
-            if let last = folded.last?.first {
+            // One turn, its notice alone: shown bare, as the last turn's is. Folded, a heading longer than the line hid it.
+            if folded.count == 1, folded[0].count == 1 {
+                rows.append(.block(folded[0][0]))
+                // Named by its last turn: older pages coming in above add turns at its start, and it stays the same row.
+            } else if let last = folded.last?.first {
                 rows.append(.quiet(id: "quiet-" + last.id, blocks: folded.flatMap { $0 }, turns: folded.count))
             }
             folded = []
@@ -444,40 +447,89 @@ public enum NoticeText {
         return linked
     }
 
-    /// Zero's word to an agent about one of its asks, as its folded row reads to the user: which ask and what came of
-    /// it, as Earlier's row says it ("Ship it? · Yes", "Ship it? · declined"), not "The user answered your ask…",
-    /// which is written for the agent. A run in `Ask.runEnd`'s words. `ask` finds the ask by its id, so an approval's
-    /// title asks (`Ask.asked`); without it, the title as written. Nil for anything else.
-    public static func headline(_ text: String, ask: (String) -> Ask? = { _ in nil }) -> String? {
-        if text.hasPrefix("The user ran your command ") {
-            if text.contains("Zero lost track of it") { return "Command lost" }
-            if let failed = text.range(of: "It FAILED with exit ") {
-                let code = text[failed.upperBound...].prefix { $0.isNumber || $0 == "-" }
-                return "Command ran, exited \(code)"
+    /// Where each of Zero's words about an ask starts: two delivered as one message (the agent busy when both came)
+    /// are split at these, so each is read on its own.
+    private static let openings = [
+        "The user ran your command ", "The user rejected your command ", "The user answered your ask ",
+        "The user declined your ask ", "The user approved your ask ", "Your ask ",
+    ]
+
+    /// Whether a line starts one of Zero's words about an ask ("Your ask " only when it expired).
+    private static func starts(_ line: Substring) -> Bool {
+        openings.contains { line.hasPrefix($0) } && (!line.hasPrefix("Your ask ") || line.contains(" expired without an answer"))
+    }
+
+    /// A message's notices, one each. zerod joins what waited with "\n\n", each part with its own `<!-- from: zero -->`
+    /// line (send.rs `deliver`), so that line, or a line starting one of Zero's words about an ask, starts the next;
+    /// never inside a fence (a command's output). Anything else is one notice, as it was written.
+    public static func notices(_ text: String) -> [String] {
+        guard starts(Substring(text)) else { return [text] }
+        var groups: [[Substring]] = []
+        var fenced = false
+        for line in text.split(separator: "\n", omittingEmptySubsequences: false) {
+            if line.hasPrefix("```") { fenced.toggle() }
+            if !fenced, line.hasPrefix("<!-- from: zero -->") {
+                groups.append([])
+            } else if groups.isEmpty || (!fenced && starts(line) && groups[groups.count - 1].contains(where: { !$0.isEmpty })) {
+                groups.append([line])
+            } else {
+                groups[groups.count - 1].append(line)
             }
-            return "Command ran"
         }
-        if text.hasPrefix("The user rejected your command ") { return "Command declined" }
+        let joined = groups.map { $0.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines) }
+        return joined.filter { !$0.isEmpty }
+    }
+
+    /// Zero's word to an agent about one of its asks, as its folded row reads to the user: which ask and what came of
+    /// it, as Earlier's row says it ("Ship it? · Yes", "gh pr checks 151 · ran, exited 1"), not "The user answered
+    /// your ask…", which is written for the agent. Its first notice only. Nil for anything else.
+    public static func headline(_ text: String, ask: (String) -> Ask? = { _ in nil }) -> String? {
+        parts(text, ask: ask).map { "\($0.name) · \($0.outcome)" }
+    }
+
+    /// The headline's parts: the ask's name (`command`: it is a command, drawn monospaced) and what came of it. `ask`
+    /// finds the ask by its id: an approval's title then asks (`Ask.asked`), a run takes its list name
+    /// (`Ask.listTitle`) and its end (`Ask.runEnd`). Without it, the name and the words as zerod wrote them.
+    public static func parts(_ text: String, ask: (String) -> Ask? = { _ in nil }) -> (name: String, command: Bool, outcome: String)? {
+        let notice = notices(text).first ?? text
+        let ran = notice.hasPrefix("The user ran your command ")
+        if ran || notice.hasPrefix("The user rejected your command ") {
+            let (id, command) = quoted(notice, open: " (`", close: "`)")
+            let found = ask(id)
+            let line = command.split(separator: "\n").first.map(String.init) ?? command
+            let name = found?.listTitle ?? line
+            let outcome = ran ? (found?.runEnd ?? ended(notice)) : "declined"
+            return (name, found.map { $0.commandLine != nil } ?? true, outcome)
+        }
         let outcome: String
-        if text.hasPrefix("The user answered your ask "), let colon = text.range(of: "\"): ") {
-            let rest = text[colon.upperBound...]
+        if notice.hasPrefix("The user answered your ask "), let colon = notice.range(of: "\"): ") {
+            let rest = notice[colon.upperBound...]
             outcome = rest.split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: false).first.map(String.init) ?? ""
-        } else if text.hasPrefix("The user declined your ask ") {
+        } else if notice.hasPrefix("The user declined your ask ") {
             outcome = "declined"
-        } else if text.hasPrefix("Your ask "), text.contains(" expired without an answer") {
+        } else if notice.hasPrefix("Your ask "), notice.contains(" expired without an answer") {
             outcome = "expired"
         } else {
             return nil
         }
-        return "\(asked(text, ask: ask)) · \(outcome)"
+        let (id, title) = quoted(notice, open: " (\"", close: "\")")
+        return (ask(id)?.asked ?? (title.isEmpty ? "Ask" : title), false, outcome)
     }
 
-    /// The ask's name in Zero's word: its `asked` when it's known, else its title as written ("your ask ID (\"…\")").
-    private static func asked(_ text: String, ask: (String) -> Ask?) -> String {
-        guard let open = text.range(of: " (\""), let close = text.range(of: "\")", range: open.upperBound..<text.endIndex)
-        else { return "Ask" }
-        let id = text[..<open.lowerBound].split(separator: " ").last.map(String.init) ?? ""
-        return ask(id)?.asked ?? String(text[open.upperBound..<close.lowerBound])
+    /// A run's end in `Ask.runEnd`'s words, read from zerod's text.
+    private static func ended(_ notice: String) -> String {
+        if notice.contains("Zero lost track of it") { return "lost" }
+        guard let failed = notice.range(of: "It FAILED with exit ") else { return "ran" }
+        let code = notice[failed.upperBound...].prefix { $0.isNumber || $0 == "-" }
+        return "ran, exited \(code)"
+    }
+
+    /// The id before what zerod quotes ("your ask ID (\"…\")", "your command ID (`…`)"), and the quoted words.
+    private static func quoted(_ notice: String, open: String, close: String) -> (id: String, words: String) {
+        guard let start = notice.range(of: open), let end = notice.range(of: close, range: start.upperBound..<notice.endIndex)
+        else { return ("", "") }
+        let id = notice[..<start.lowerBound].split(separator: " ").last.map(String.init) ?? ""
+        return (id, String(notice[start.upperBound..<end.lowerBound]))
     }
 
     /// Zero's word to a task moved under a lead (adopt.rs): the lead's name and session, for "Moved under …" with the

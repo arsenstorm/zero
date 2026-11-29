@@ -206,7 +206,9 @@ struct AsksPage: View {
                                 ask: HStack(spacing: 8) {
                                     rowTitle(ask)
                                     // A state, as a pill, not words after the time.
-                                    if let state = answerPill(ask) { StatePill(text: state, color: Theme.quiet).fixedSize() }
+                                    if let state = answerPill(ask) {
+                                        StatePill(text: state, color: ask.lost ? Theme.trouble : Theme.quiet).fixedSize()
+                                    }
                                 },
                                 agent: agentShown == nil ? controller.store.displayName(of: ask.agent.name) : nil,
                                 since: since(ask))

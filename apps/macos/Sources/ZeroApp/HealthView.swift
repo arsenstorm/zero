@@ -55,12 +55,13 @@ private struct HealthPage: View {
             Rows {
                 ForEach(monitor.checks) { check in
                     SettingRow(title: check.title, detail: check.detail) {
+                        // The pill before the fix, as every Settings row has it: the trailing edge is the control's.
                         HStack(spacing: 10) {
-                            if let fix = check.fix { button(fix) }
                             // An OK check reads its detail alone: a column of OKs says nothing.
                             if check.state != .ok {
                                 StatePill(text: Self.label(check.state), color: Self.color(check.state))
                             }
+                            if let fix = check.fix { button(fix) }
                         }
                     }
                 }
@@ -96,7 +97,7 @@ private struct HealthPage: View {
         switch state {
         case .ok: "OK"
         case .info: "Past"
-        case .warning: "Look"
+        case .warning: "Warning"
         case .failing: "Failing"
         case .unknown: "Unknown"
         }

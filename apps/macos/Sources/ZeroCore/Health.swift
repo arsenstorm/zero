@@ -120,7 +120,7 @@ public enum Health {
         }
         if let hang, hang.at > seen {
             let when = hang.at.formatted(date: .abbreviated, time: .shortened)
-            checks.append(check(.app, past(hang.at), "Stopped responding for \(Int(hang.seconds)) s on \(when).", .dismiss))
+            checks.append(check(.app, past(hang.at), "Stopped responding for \(Int(hang.seconds)) s on \(when)", .dismiss))
         } else {
             checks.append(check(.app, .ok, "Responsive"))
         }

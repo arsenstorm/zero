@@ -383,20 +383,19 @@ struct ComposerChip: View {
         #if ZERO_DEV
             let _ = WorkspaceSelector.shared.devChips[id] = toggle
         #endif
+        // Its icon in its words' colour, on New task as on a task page.
+        let plain = prominent ? AnyShapeStyle(.primary.opacity(roomy ? 0.8 : 1)) : AnyShapeStyle(.secondary)
+        let style = tint.map(AnyShapeStyle.init) ?? plain
         Button(action: unlessClicked(toggle)) {
             HStack(spacing: 5) {
                 if let icon {
-                    // No plate: a template mark (OpenAI's, OpenCode's) in the secondary colour, as a symbol is.
+                    // No plate: a template mark (OpenAI's, OpenCode's), coloured as a symbol is.
                     icon.resizable().aspectRatio(contentMode: .fit).frame(width: roomy ? 16 : 14, height: roomy ? 16 : 14)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(style)
                 } else if let symbol {
-                    NucleoIcon(symbol, size: roomy ? 15 : 13).foregroundStyle(
-                        tint.map(AnyShapeStyle.init) ?? (roomy ? AnyShapeStyle(.primary.opacity(0.7)) : AnyShapeStyle(.secondary)))
+                    NucleoIcon(symbol, size: roomy ? 15 : 13).foregroundStyle(style)
                 }
-                Text(label).font(.system(size: roomy ? 14.5 : 13)).lineLimit(1)
-                    .foregroundStyle(
-                        tint.map(AnyShapeStyle.init)
-                            ?? (prominent ? AnyShapeStyle(.primary.opacity(roomy ? 0.8 : 1)) : AnyShapeStyle(.secondary)))
+                Text(label).font(.system(size: roomy ? 14.5 : 13)).lineLimit(1).foregroundStyle(style)
                 if pending { NucleoIcon("clock", size: 11).foregroundStyle(.secondary) }
                 // The same chip on New task as on the task page: roomier there, but the same words and chevron.
                 NucleoIcon("chevron-down", size: 10).foregroundStyle(.secondary).rotationEffect(.degrees(open ? 180 : 0))

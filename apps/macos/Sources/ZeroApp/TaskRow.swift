@@ -322,7 +322,9 @@ struct TaskPeekCard: View {
                 if let needs = row.needs { line("hand-holding-box:glyph", "For you: " + needs) }
             }
             // Named as the Inbox names it; a run by its terminal, as Earlier and the conversation's step show it.
-            ForEach(row.asks.prefix(3), id: \.id) { ask in line(ask.isRun ? "terminal" : "circle-question", ask.listTitle) }
+            ForEach(row.asks.prefix(3), id: \.id) { ask in
+                line(ask.isRun ? "terminal" : "circle-question", ask.listTitle, mono: ask.isRun && ask.listTitle != ask.asked)
+            }
             if row.asks.count > 3 { Text("and \(row.asks.count - 3) more asks").font(.system(size: 11.5)).foregroundStyle(.tertiary) }
             if let queued = row.queued, !queued.isEmpty { line("clock", "\(queued.count) queued" + (row.held == true ? ", held" : "")) }
             if let wakes = row.wakes {
@@ -335,10 +337,11 @@ struct TaskPeekCard: View {
         .modifier(MenuCard(radius: 12, linear: true))
     }
 
-    private func line(_ icon: String, _ text: String) -> some View {
+    /// `mono`: a command, monospaced as every command in Zero is.
+    private func line(_ icon: String, _ text: String, mono: Bool = false) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             NucleoIcon(icon, size: 12).foregroundStyle(.secondary).alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4 }
-            Text(text).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(2)
+            Text(text).font(.system(size: 12, design: mono ? .monospaced : .default)).foregroundStyle(.secondary).lineLimit(2)
         }
     }
 }

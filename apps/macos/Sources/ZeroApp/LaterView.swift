@@ -232,8 +232,8 @@ private struct LaterDetail: View {
                             .frame(height: PageTitle.subtitleHeight)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        // The rest of its actions at the title's end, as a pad's and a loop's are.
-                        RowMoreMenu(menu: "later-more") { more(item) }
+                        // The rest of its actions at the title's end, centred on its first line, as a pad's and a loop's are.
+                        RowMoreMenu(menu: "later-more") { more(item) }.frame(height: PageTitle.lineHeight)
                     }
                     actions(item)
                     if !item.links.isEmpty || !item.files.isEmpty {
