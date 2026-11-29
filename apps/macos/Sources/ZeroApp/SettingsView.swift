@@ -1876,6 +1876,8 @@ struct SwitchTray: View {
     let text: String
     @Binding var isOn: Bool
     var unavailable: String? = nil
+    /// In from the tray's row to its text: under a workspace's icon grid, `CheckRow.gridInset(_:)`.
+    var inset: CGFloat = 9
 
     var body: some View {
         HStack(spacing: 8) {
@@ -1884,7 +1886,7 @@ struct SwitchTray: View {
             Switch(isOn: $isOn)
         }
         .disabled(unavailable != nil).opacity(unavailable == nil ? 1 : 0.5).tip(unavailable ?? "")
-        .padding(.horizontal, 9).frame(height: 32)
+        .padding(.horizontal, inset).frame(height: 32)
         .padding(4).background(Theme.row, in: RoundedRectangle(cornerRadius: 10))
     }
 }

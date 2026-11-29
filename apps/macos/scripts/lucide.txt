@@ -103,6 +103,7 @@ shield                   shield                    outline glyph
 sidebar-right            panel-right
 slack                    hash
 sliders                  sliders-horizontal
+sort-alpha-ascending     arrow-down-a-z
 sparkle                  sparkles                  outline glyph
 square-code              square-code
 suitcase                 briefcase                 outline glyph

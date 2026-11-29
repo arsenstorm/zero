@@ -229,14 +229,22 @@ struct WorkspacePlainAnswers: View {
     /// Settings › Agents › Plain answers; nil until zerod says.
     @State private var global: Bool?
     @State private var link = try? ZerodLink.open()
+    /// Its width, so its text starts under the icon grid's first icon, as the server rows below do.
+    @State private var width: CGFloat = 400
 
     var body: some View {
         let off = global == false
         SwitchTray(
             text: "Short sentences and plain words",
             isOn: Binding(get: { !off && value != false }, set: { value = $0 ? nil : false }),
-            unavailable: off ? "Plain answers are off in Settings › Agents" : nil
+            unavailable: off ? "Plain answers are off in Settings › Agents" : nil,
+            inset: CheckRow.gridInset(width)
         )
+        .onGeometryChange(for: CGFloat.self) {
+            $0.size.width
+        } action: {
+            width = $0
+        }
         .task { if let kept = try? await link?.plainAnswers() { global = kept } }
     }
 }

@@ -231,7 +231,8 @@ private struct ReconnectNote: View {
                 DialogButton(title: "OK", kind: .primary) { dismiss() }
             }
         }
-        .frame(width: 400)
+        // No field: a confirm's width.
+        .frame(width: 340)
     }
 }
 

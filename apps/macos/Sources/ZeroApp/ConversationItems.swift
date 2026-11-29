@@ -305,7 +305,7 @@ private struct ReasoningRow: View {
                 Group {
                     if let date, until == nil {
                         TimelineView(.periodic(from: .zeroBeat, by: 1)) { context in
-                            Text(Took.text("Thought", context.date.timeIntervalSince(date)))
+                            Text(Took.text("Thought", context.date.timeIntervalSince(date), live: true))
                         }
                     } else {
                         Text(Took.text("Thought", until.flatMap { until in date.map { until.timeIntervalSince($0) } }))

@@ -60,7 +60,7 @@ struct ScratchpadsPage: View {
         if let first, workspace.padsHere.contains(where: { $0.id == first }) { return first }
         return topPad
     }
-    /// The pad row under the pointer: its ⋯ shows then.
+    /// The row under the pointer, a pad's id or "folder:" and a folder's path: its ⋯ shows then.
     @State private var hovered: String?
     /// The first pick, kept (navigation.place stays .pads: it has no way to replace a place without a Back step).
     @State private var first: String?
@@ -224,7 +224,8 @@ struct ScratchpadsPage: View {
             Spacer(minLength: 0)
             RowMoreMenu(menu: "pad-trash-\(pad.id)", items: items)
         }
-        .padding(.leading, 10 + 14 + 17).padding(.trailing, 2).frame(height: 30)
+        // The ⋯ 4 pt from the row's end, as a live row's.
+        .padding(.leading, 10 + 14 + 17).padding(.trailing, 4).frame(height: 30)
         .contentShape(Rectangle())
         .zeroContextMenu("pad-trashed-\(pad.id)", items)
     }
@@ -257,21 +258,47 @@ struct ScratchpadsPage: View {
                 NucleoIcon("folder", size: 15).foregroundStyle(.secondary)
                 CutText(text: name(of: folder)).font(.system(size: 13))
                 Spacer(minLength: 0)
+                // The ⋯ shows in the count's place: the count hidden keeps its room, and its least width keeps the
+                // name clear of the ⋯ (as a pad row's 32 pt), so no name changes its cut on hover.
                 Text("\(workspace.padsHere.filter { $0.folder == folder || $0.folder.hasPrefix(folder + "/") }.count)")
                     .font(.system(size: 12)).foregroundStyle(.secondary).monospacedDigit()
+                    .frame(minWidth: 15, alignment: .trailing)
+                    .opacity(folderMoreShown(folder) ? 0 : 1)
             }
             .padding(.leading, 10 + CGFloat(depth) * 14).padding(.trailing, 10).frame(height: 30)
         }
         .buttonStyle(Hovering())
-        .zeroContextMenu("pad-folder-\(folder)") {
-            [
-                [
-                    MenuItem("New scratchpad here", "compose") { create(in: folder) },
-                    MenuItem("New folder inside…", "folder-plus") { naming = .folder(in: folder) },
-                ],
-                [MenuItem("Show in Finder", "folder") { NSWorkspace.shared.open(Self.root.appendingPathComponent(folder)) }],
-            ]
+        .overlay(alignment: .trailing) { folderMore(folder) }
+        .onHover { inside in
+            let key = "folder:" + folder
+            if inside { hovered = key } else if hovered == key { hovered = nil }
         }
+        .zeroContextMenu("pad-folder-\(folder)") { folderMenu(folder) }
+    }
+
+    private func folderMoreID(_ folder: String) -> String { "pad-folder-more-\(folder)" }
+    /// A folder's ⋯ shows under the pointer and while its menu is open (a folder is never the open row).
+    private func folderMoreShown(_ folder: String) -> Bool {
+        hovered == "folder:" + folder || WorkspaceSelector.shared.open == folderMoreID(folder)
+    }
+
+    private func folderMore(_ folder: String) -> some View {
+        let visible = folderMoreShown(folder)
+        return RowMoreMenu(menu: folderMoreID(folder)) { folderMenu(folder) }
+            .padding(.trailing, 4)
+            .opacity(visible ? 1 : 0)
+            .allowsHitTesting(visible)
+    }
+
+    /// A folder's menu, its ⋯ and its right-click the same.
+    private func folderMenu(_ folder: String) -> [[MenuItem]] {
+        [
+            [
+                MenuItem("New scratchpad here", "compose") { create(in: folder) },
+                MenuItem("New folder inside…", "folder-plus") { naming = .folder(in: folder) },
+            ],
+            [MenuItem("Show in Finder", "folder") { NSWorkspace.shared.open(Self.root.appendingPathComponent(folder)) }],
+        ]
     }
 
     private func padRow(_ pad: PadSummary, depth: Int, showFolder: Bool) -> some View {
@@ -280,7 +307,8 @@ struct ScratchpadsPage: View {
         } label: {
             HStack(spacing: 7) {
                 NucleoIcon("file-content", size: 15).foregroundStyle(.secondary)
-                CutText(text: pad.title).font(.system(size: 13))
+                // The title is what was searched for: the folder name gives way first.
+                CutText(text: pad.title).font(.system(size: 13)).layoutPriority(1)
                 if showFolder && !pad.folder.isEmpty { CutText(text: pad.folder).font(.system(size: 12)).foregroundStyle(.secondary) }
                 Spacer(minLength: 0)
             }
@@ -316,6 +344,19 @@ struct ScratchpadsPage: View {
             .allowsHitTesting(shownNow)
     }
 
+    /// "Move to folder", one submenu as "Move to workspace": the top level ("Scratchpads"), then each folder, less the
+    /// pad's own. None when there's nowhere to go.
+    private func moveToFolder(_ pad: PadSummary) -> [MenuItem] {
+        let top: [(name: String, path: String)] = pad.folder.isEmpty ? [] : [("Scratchpads", "")]
+        let folders = workspace.padFolders.filter { $0 != pad.folder }.map { (name: $0, path: $0) }
+        let places = top + folders
+        guard !places.isEmpty else { return [] }
+        let children: [MenuItem] = places.map { place in
+            MenuItem(place.name, "folder") { Task { await workspace.movePad(pad.id, to: place.path) } }
+        }
+        return [MenuItem("Move to folder", "folder-download", children: children)]
+    }
+
     /// A live pad's menu, its ⋯ and its right-click the same.
     private func menu(_ pad: PadSummary) -> [[MenuItem]] {
         [
@@ -330,11 +371,7 @@ struct ScratchpadsPage: View {
                     NSWorkspace.shared.activateFileViewerSelecting([file])
                 },
             ],
-            (pad.folder.isEmpty
-                ? [] : [MenuItem("Move to Scratchpads (top)", "folder-download") { Task { await workspace.movePad(pad.id, to: "") } }])
-                + workspace.padFolders.filter { $0 != pad.folder }.map { folder in
-                    MenuItem("Move to \(folder)", "folder-download") { Task { await workspace.movePad(pad.id, to: folder) } }
-                }
+            moveToFolder(pad)
                 // Moved, it leaves this workspace's list; the user stays where they were. Folders are every
                 // workspace's, so only pads move.
                 + (workspace.workspaces.count > 1
@@ -402,7 +439,7 @@ struct NameSheet: View {
                 DialogButton(title: action, kind: .primary, enabled: !name.trimmingCharacters(in: .whitespaces).isEmpty, action: submit)
             }
         }
-        .frame(width: 340)
+        .frame(width: FormDialog.width)
     }
 
     private func submit() {

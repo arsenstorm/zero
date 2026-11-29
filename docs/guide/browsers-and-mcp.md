@@ -81,8 +81,8 @@ To make sure that Safari's automation windows work, open **Settings › Browsers
 An MCP server gives agents more tools, such as a lookup in a database that you use. When a task starts, Zero gives the servers you add to the task's agent: Claude Code, Codex or OpenCode. Servers already set up in the agent's own configuration keep working alongside them.
 
 1. Open **Settings › MCP servers**.
-2. Click **Add a server**. The **Add an MCP server** form opens.
-3. Fill in the form and click **Save**.
+2. Click **Add server…**. The **Add an MCP server** form opens.
+3. Fill in the form and click **Add**.
 
 | Field | What it's for |
 |---|---|
@@ -121,7 +121,7 @@ OpenCode signs in to a server only in a terminal, with `opencode mcp auth <serve
 
 ## Choose which workspaces get a server
 
-In the server's form, turn off **Every workspace**. Then tick the workspaces whose tasks get the server. The server's row in **Settings › MCP servers** then shows its workspace's name, or how many workspaces it has.
+In the server's form, turn off **Every workspace**. Then tick the workspaces whose tasks get the server. **Add** or **Save** stays off until you tick one. The server's row in **Settings › MCP servers** then shows its workspace's name, or how many workspaces it has.
 
 Or choose from the workspace: open **Settings › Workspaces**, point at a workspace and click the pen, **Edit**. Under **MCP servers**, tick the servers for its tasks. Servers for every workspace aren't listed there: the form says **Some MCP servers are already available in every workspace.** The **New workspace** page, from the **+** on the window's rail, has the same list. When you take a server out of its last workspace, Zero turns the server off rather than give it to every workspace. See [Workspaces and folders](/docs/workspaces-and-folders).
 

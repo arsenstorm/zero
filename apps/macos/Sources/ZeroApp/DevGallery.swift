@@ -620,19 +620,46 @@
             }
             Dialogs.shared.close()
             if !trayDriven { await drop("settings-mcp-form-workspaces") }
-            // Edit workspace and Add model, each field's title above it (round 18, settings M1: shot, not code only).
-            await shoot(
-                "settings-workspaces-edit-dialog",
-                "Settings › Workspaces, Edit workspace's dialog for Acme Web: each field's title above it"
-            ) {
-                let name = "Gallery: Edit workspace opens from its row's ⋯"
-                navigation.openSettings(SettingsView.Page.workspaces.rawValue)
+            // The form "At a URL": the URL field, Headers, and the OAuth note (round 19 settings S3).
+            await shoot("settings-mcp-form-url", "Settings › MCP servers, Add server's form at a URL: the URL, Headers and the OAuth note")
+            {
+                let name = "Gallery: the MCP form switches to At a URL"
+                navigation.openSettings(SettingsView.Page.mcp.rawValue)
                 await pause(1)
-                guard let frame = window.contentView?.superview, let scroll = pageScroll(window),
-                    let row = textsAt(frame, "Acme Web").first(where: { $0.x > 300 })
-                else { return check(name, false, "no Acme Web row drawn", how: "render") }
-                // The row's ⋯ at its right end, its inset not known: tried from the right, stopping once a menu or the
-                // dialog shows (two clicks on the row itself are its Edit too).
+                guard let frame = window.contentView?.superview, let add = textAt(frame, "Add server") else {
+                    return check(name, false, "no Add server… drawn", how: "render")
+                }
+                _ = await clickAt(window, add) { Dialogs.shared.content != nil }
+                await pause(0.8)
+                guard Dialogs.shared.content != nil, let url = textAt(frame, "At a URL") else {
+                    return check(name, false, "no form, or no At a URL choice", how: "render")
+                }
+                _ = await clickAt(window, url) { self.textAt(frame, "Headers") != nil }
+                await pause(0.6)
+                let headers = textAt(frame, "Headers") != nil
+                check(name, headers, "At a URL at \(Int(url.x)), \(Int(url.y)); Headers \(headers ? "shown" : "not shown")", how: "event")
+            }
+            Dialogs.shared.close()
+            // A settings row's Edit… from its ⋯, by the menu's model: the ⋯ at the row's right end, its inset not known, so
+            // tried from the right, stopping once a menu or the dialog shows (two clicks on a workspace row are its Edit too).
+            // The row found by its words right of the settings sidebar, the page scrolled to its end if they're below.
+            func editFromRow(_ page: SettingsView.Page, _ words: String, _ name: String) async {
+                navigation.openSettings(page.rawValue)
+                await pause(1)
+                guard let frame = window.contentView?.superview, let scroll = pageScroll(window) else {
+                    return check(name, false, "no page drawn", how: "render")
+                }
+                func find() -> CGPoint? {
+                    recognized(frame, sharp: true).filter { $0.topCandidates(1).first?.string.contains(words) == true }
+                        .map { CGPoint(x: $0.boundingBox.midX * frame.bounds.width, y: (1 - $0.boundingBox.midY) * frame.bounds.height) }
+                        .first { $0.x > 300 }
+                }
+                var row = find()
+                if row == nil, scrollToEnd(window) {
+                    await pause(0.5)
+                    row = find()
+                }
+                guard let row else { return check(name, false, "no \(words) row drawn", how: "render") }
                 let selector = WorkspaceSelector.shared
                 selector.devShown = nil
                 let right = scroll.convert(scroll.bounds, to: nil).maxX
@@ -654,21 +681,18 @@
                         + "; dialog \(Dialogs.shared.content == nil ? "none" : "shown")",
                     how: "event")
             }
-            Dialogs.shared.close()
-            await shoot(
-                "settings-signins-add-model", "Settings › Accounts and models, Add model's dialog: Id and Name in the picker titled"
-            ) {
-                let name = "Gallery: Add model… opens its dialog"
+            // Accounts and models' Add model… of the `index`th provider (0 Claude Code, 1 Codex, 2 OpenCode). Read at 2×,
+            // clicked on the words, then nearer their end, then their start (round 19 clicked left of the button).
+            func addModel(_ index: Int, _ name: String) async {
                 navigation.openSettings(SettingsView.Page.signins.rawValue)
                 await pause(1)
-                // Read at 2×, and clicked on the words, then nearer their end: round 19 clicked at x 827, left of the
-                // button (drawn from about 843), and nothing opened.
-                guard let frame = window.contentView?.superview,
-                    let box = recognized(frame, sharp: true).first(where: {
-                        $0.topCandidates(1).first?.string.contains("Add model") == true
-                    })?
-                    .boundingBox
-                else { return check(name, false, "no Add model… drawn", how: "render") }
+                guard let frame = window.contentView?.superview else { return check(name, false, "no page drawn", how: "render") }
+                let buttons = recognized(frame, sharp: true).filter { $0.topCandidates(1).first?.string.contains("Add model") == true }
+                    .map(\.boundingBox).sorted { $0.midY > $1.midY }
+                guard index < buttons.count else {
+                    return check(name, false, "\(buttons.count) Add model… drawn, the \(index + 1)th wanted", how: "render")
+                }
+                let box = buttons[index]
                 let y = (1 - box.midY) * frame.bounds.height
                 var tried: [String] = []
                 for x in [box.midX, box.maxX - 0.01, box.minX + 0.03] where Dialogs.shared.content == nil {
@@ -684,7 +708,20 @@
                     "words at x \(Int(box.minX * frame.bounds.width))–\(Int(box.maxX * frame.bounds.width)); clicked at \(tried)",
                     how: "event")
             }
+            // Edit workspace and Add model, each field's title above it (round 18, settings M1: shot, not code only).
+            await shoot(
+                "settings-workspaces-edit-dialog",
+                "Settings › Workspaces, Edit workspace's dialog for Acme Web: each field's title above it"
+            ) { await editFromRow(.workspaces, "Acme Web", "Gallery: Edit workspace opens from its row's ⋯") }
             Dialogs.shared.close()
+            for (index, provider) in ["Claude Code", "Codex", "OpenCode"].enumerated() {
+                let slug = index == 0 ? "" : "-" + provider.lowercased()
+                await shoot(
+                    "settings-signins-add-model\(slug)",
+                    "Settings › Accounts and models, \(provider)'s Add model dialog: Id and Name in the picker titled"
+                ) { await addModel(index, "Gallery: \(provider)'s Add model… opens its dialog") }
+                Dialogs.shared.close()
+            }
             // Settings search with the daemon's row hidden (settings S1) needs zerodAgent on, which a dev build never is
             // (Settings.zerodAgent is read from Login Items, private(set)).
             check(
@@ -986,6 +1023,27 @@
                     await unfold("Gallery: the ls run's fold opened", titles: [" ran"])
                 }
             }
+            // An agent's own failed command inside its turn, unfolded (round 20, consistency S5): "ran, exited 1" in the step.
+            if let checked = await adoptFixture(
+                label: "Check the billing specs", ticket: "ACME-175", project: "acme-web",
+                [
+                    .user("Run the billing specs before the release."),
+                    .run("bin/rails db:migrate:status", "up     20251102  Add appearance to users"),
+                    .fail("bin/rspec spec/services/billing", "52 examples, 1 failure\n\nFailed: Billing::Refund retries a declined card"),
+                    .say("One billing spec fails: the refund retry on a declined card. The rest pass."),
+                ])
+            {
+                await shoot(
+                    "task-turn-failed-command", "A turn unfolded with the agent's own failed command: its step reads \"ran, exited 1\"",
+                    in: "acme-web", end: true
+                ) {
+                    navigation.place = .task(checked)
+                    await pause(0.8)
+                    scrollToTop(window)
+                    await pause(0.3)
+                    await unfold("Gallery: the turn with a failed command opened", titles: ["Worked for"])
+                }
+            }
             // A message of Zero's joined from several notices (round 12): held while the lead is paused (zerod keeps what
             // comes for its Resume), then given as one. Two workers taken on, two runs ended. A worker's "stopped" report
             // needs a running worker's process to end, which the fixtures (offline, never resumed) can't do.
@@ -1214,6 +1272,20 @@
             shots += (await drawCards(stressCards)).map {
                 Shot(file: $0.file, what: $0.what, stress: "long options, an unbroken URL, RTL, CJK, three lines")
             }
+            // A provider's own approval with a command (round 20 inbox): its command's well over the numbered choices, drawn
+            // by its model as the task page's dock draws it.
+            let approval = Approval(
+                id: "gallery-approval", item: nil, kind: .command, title: "Run bin/rails db:migrate", command: "bin/rails db:migrate",
+                cwd: DevBuild.home.appendingPathComponent("Code/acme-web").path, reason: "Add the appearance column before the deploy",
+                changes: [],
+                choices: [
+                    Choice(id: "allow", label: "Yes", kind: .allow),
+                    Choice(id: "session", label: "Yes, and don't ask again this session", kind: .allowSession),
+                    Choice(id: "deny", label: "No, and tell the agent what to do instead", kind: .deny),
+                ])
+            shots += await captureView(
+                ApprovalCard(approval: approval, cwd: approval.cwd ?? "") { _ in }.frame(width: 720).background(Theme.composer),
+                "card-provider-approval-command", "A provider's approval card with a command: the command's well over numbered choices")
             if let link = try? ZerodLink() {
                 var said: [String] = []
                 let chosen = stressAsks.filter { $0.kind == .choice && $0.options.count >= 2 && $0.options.count < 10 }.prefix(2)
@@ -1632,6 +1704,17 @@
                     stress: "the last of many entries", end: true
                 ) { navigation.openSettings(page.rawValue) }
             }
+            // The two Edit dialogs on long names (round 19 settings S2): never a dialog grown by a long name.
+            await shoot(
+                "settings-workspaces-edit-dialog-long", "Edit workspace's dialog for a 64-character unbroken workspace name",
+                stress: "a 64-character unbroken name"
+            ) { await editFromRow(.workspaces, "PlatformInfra", "Gallery: Edit workspace opens on a long name") }
+            Dialogs.shared.close()
+            await shoot(
+                "settings-mcp-servers-edit-dialog-long", "Edit MCP server's dialog for a 130-character unbroken server name",
+                stress: "a 130-character unbroken name"
+            ) { await editFromRow(.mcp, "Refactor_the", "Gallery: Edit MCP server opens on a long name") }
+            Dialogs.shared.close()
             // Round 6's gaps: the control bar's panel, the details pane's workers, Add workspace, New workspace unfocused,
             // the co-author dialog, a refused save on a loop with a footer.
             shots += await panel(stress)
@@ -3912,7 +3995,8 @@
             return open()
         }
 
-        enum Said { case user(String), say(String), run(String, String) }
+        /// `fail`: a command that ran and failed (its result an error: exit 1 in the conversation).
+        enum Said { case user(String), say(String), run(String, String), fail(String, String) }
 
         /// A Claude Code session written as the CLI writes one, taken in as a task in its own project folder: offline,
         /// never resumed.
@@ -3937,7 +4021,9 @@
                         "type": "assistant", "uuid": uuid, "timestamp": at,
                         "message": ["role": "assistant", "content": [["type": "text", "text": text]]],
                     ])
-                case let .run(command, output):
+                case let .run(command, output), let .fail(command, output):
+                    var failed = false
+                    if case .fail = line { failed = true }
                     let call = "toolu_\(uuid.prefix(12))"
                     records.append([
                         "type": "assistant", "uuid": uuid, "timestamp": at,
@@ -3948,7 +4034,10 @@
                     ])
                     records.append([
                         "type": "user", "uuid": uuid + "r", "timestamp": at,
-                        "message": ["role": "user", "content": [["type": "tool_result", "tool_use_id": call, "content": output]]],
+                        "message": [
+                            "role": "user",
+                            "content": [["type": "tool_result", "tool_use_id": call, "content": output, "is_error": failed]],
+                        ],
                     ])
                 }
             }

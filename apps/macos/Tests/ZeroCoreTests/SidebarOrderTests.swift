@@ -31,6 +31,12 @@ private func row(_ id: String, _ task: String) -> BoardRow {
     #expect(Took.text("Thought", 8) == "Thought for 8s")
     #expect(Took.text("Worked", 157) == "Worked for 2m 37s")
     #expect(Took.text("Thought", nil) == "Thought")
+    // Finished, a zero tail is dropped ("8m 0s" read as something broken); live, both parts stay, so the counter's
+    // width holds as it ticks.
+    #expect(Took.text("Worked", 480) == "Worked for 8m")
+    #expect(Took.text("Worked", 7200) == "Worked for 2h")
+    #expect(Took.text("Worked", 3900) == "Worked for 1h 5m")
+    #expect(Took.text("Thought", 480, live: true) == "Thought for 8m 0s")
 }
 
 @Test func aZeroAskStepIsFoundByTheIdItPrinted() {

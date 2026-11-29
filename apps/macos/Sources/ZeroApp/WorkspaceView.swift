@@ -326,7 +326,7 @@ private struct MoveDialog: View {
         VStack(alignment: .leading, spacing: 14) {
             // The folder named once, in the title, cut at 2 lines (round 18's rule): never a dialog grown by a long name.
             DialogTitle(
-                text: "Move to \(name)?",
+                text: "Move to “\(name)”?",
                 detail:
                     "Its \(moving.files == 1 ? "file goes" : moving.files == 0 ? "files go" : "\(moving.files) files go") with it. If a file there has the same name, nothing moves.",
                 lines: 2

@@ -609,7 +609,8 @@ struct ResumeDialog: View {
                 DialogButton(title: "Resume and send", kind: .primary) { pick(.resume) }
             }
         }
-        .frame(width: 400)
+        // It holds a control (Don't ask again), and its three buttons don't fit a confirm's 340: a form's width.
+        .frame(width: FormDialog.width)
     }
 
     private func pick(_ choice: PausedSend) {

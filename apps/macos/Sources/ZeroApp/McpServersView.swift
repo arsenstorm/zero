@@ -252,7 +252,8 @@ private struct McpServerForm: View {
             // row's left end (FormError), after Delete….
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 if deleting {
-                    Text("Delete \(server.name)?").lineLimit(1).cutTip("Delete \(server.name)?").font(.system(size: 13, weight: .medium))
+                    let asked = "Delete “\(server.name)”?"
+                    Text(asked).lineLimit(1).cutTip(asked).font(.system(size: 13, weight: .medium))
                     Spacer()
                     DialogButton(title: "Cancel") { deleting = false }
                     DialogButton(title: "Delete", kind: .destructive) {
@@ -267,9 +268,11 @@ private struct McpServerForm: View {
                     FormError(text: problem)
                     Spacer(minLength: 12)
                     DialogButton(title: "Cancel") { dismiss() }
-                    DialogButton(title: "Save", kind: .primary, enabled: !server.name.trimmingCharacters(in: .whitespaces).isEmpty) {
-                        save()
-                    }
+                    // Every workspace off and none ticked would save as every workspace (an empty list): it waits for one.
+                    let placed = everywhere || !server.workspaces.isEmpty
+                    let named = !server.name.trimmingCharacters(in: .whitespaces).isEmpty
+                    DialogButton(title: server.id.isEmpty ? "Add" : "Save", kind: .primary, enabled: named && placed) { save() }
+                        .tip(named && !placed ? "Pick a workspace, or Every workspace" : "")
                 }
             }
         }

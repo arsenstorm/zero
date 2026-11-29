@@ -146,8 +146,9 @@ private struct EarlierDetail: View {
                 if let command = ask.command, !command.isEmpty {
                     transcript(command)
                         .font(.system(size: 12, design: .monospaced)).textSelection(.enabled).lineLimit(14)
-                        .padding(8).frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Theme.code).clipShape(RoundedRectangle(cornerRadius: 8))
+                        // The card's one command box: its inset, corners and edge.
+                        .padding(10).frame(maxWidth: .infinity, alignment: .leading)
+                        .cardWell()
                 }
                 stateLine
             }

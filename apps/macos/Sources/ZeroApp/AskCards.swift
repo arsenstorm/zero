@@ -279,7 +279,7 @@ struct ApprovalCard: View {
                         }
                     }
                     .padding(10).frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Theme.code, in: RoundedRectangle(cornerRadius: 10))
+                    .cardWell()
                     .overlay(alignment: .topTrailing) { CopyButton(text: command).padding(4) }
                 }
                 ForEach(approval.changes, id: \.path) { change in FileChangeCard(change: change, status: .running, cwd: cwd) }

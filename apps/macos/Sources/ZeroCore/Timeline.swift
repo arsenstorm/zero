@@ -406,9 +406,14 @@ public enum Took {
         return "\(s / 3600)h \(s % 3600 / 60)m"
     }
 
-    public static func text(_ verb: String, _ seconds: TimeInterval?) -> String {
+    /// "Worked for 2m 37s". Finished, a zero tail is dropped ("8m", "2h"): a "0s" reads as something broken. `live`
+    /// (a counter ticking each second) keeps both parts, so its width holds from "17m 0s" to "17m 1s".
+    public static func text(_ verb: String, _ seconds: TimeInterval?, live: Bool = false) -> String {
         guard let seconds else { return verb }
-        return seconds < 1 ? verb + " for a moment" : verb + " for " + length(seconds)
+        guard seconds >= 1 else { return verb + " for a moment" }
+        let said = length(seconds)
+        let finished = live ? said : said.replacingOccurrences(of: #" 0[sm]$"#, with: "", options: .regularExpression)
+        return verb + " for " + finished
     }
 }
 

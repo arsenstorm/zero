@@ -1045,18 +1045,25 @@ struct AddModel: View {
         }
     }
 
+    private var nameExample: String {
+        switch cli {
+        case .claude: "Mythos 5.2"
+        case .codex: "GPT-5.5 Codex"
+        case .opencode: "Model name"
+        }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             DialogTitle(
                 text: "Add a \(cli.title) model",
-                detail:
-                    "For a model \(cli.title) doesn't list yet. It's offered on every \(cli.title) account; an account that turns out not to have it is left out."
+                detail: "Offered on every \(cli.title) account that has it."
             )
-            DialogPart(title: "Id") {
-                PromptField(prompt: example, text: $id, label: "Id", dialog: true).firstField().onSubmit(save)
+            DialogPart(title: "ID") {
+                PromptField(prompt: example, text: $id, label: "ID", dialog: true).firstField().onSubmit(save)
             }
             DialogPart(title: "Name in the picker") {
-                PromptField(prompt: "Mythos 5.2", text: $name, label: "Name in the picker", dialog: true).onSubmit(save)
+                PromptField(prompt: nameExample, text: $name, label: "Name in the picker", dialog: true).onSubmit(save)
             }
             HStack {
                 Spacer()

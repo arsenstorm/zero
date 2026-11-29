@@ -224,7 +224,7 @@ struct TasksSidebar: View {
         let running = here.filter { $0.ownState != .paused }.map(\.session)
         let paused = here.filter { $0.ownState == .paused }.map(\.session)
         let sorts: [(BoardRow.Sort, String, String)] = [
-            (.state, "State", "circle-check"), (.name, "Name", "heading-1"),
+            (.state, "State", "circle-check"), (.name, "Name", "sort-alpha-ascending"),
             (.manual, "Manual (drag to arrange)", "ordered-list"),
         ]
         var pausing: [(id: String, title: String, glyph: String, selected: Bool, pick: () -> Void)] = []
@@ -443,7 +443,8 @@ struct PairSheet: View {
                 }
             }
         }
-        .frame(width: 380)
+        // A pick that makes a thing: a form, not a confirm.
+        .frame(width: FormDialog.width)
     }
 }
 

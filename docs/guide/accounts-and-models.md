@@ -109,8 +109,8 @@ Sometimes a new model is available before an agent lists it. To add it to Zero:
 
 1. Open **Settings › Accounts and models**.
 2. Click **Add model…** beside the agent's name.
-3. In **Add a Claude Code model**, or the Codex or OpenCode form, type the model's id in the form that the agent accepts. For example, `claude-mythos-5-2`, `gpt-5.5-codex`, or `provider/model` for OpenCode.
-4. Optionally, type a name for the list, such as "Mythos 5.2". Without one, the list shows the id.
+3. In **Add a Claude Code model**, or the Codex or OpenCode form, type the model's ID in the form that the agent accepts. For example, `claude-mythos-5-2`, `gpt-5.5-codex`, or `provider/model` for OpenCode.
+4. Optionally, type a name for the list, such as "Mythos 5.2". Without one, the list shows the ID.
 5. Click **Add**.
 
 The model shows under the agent's accounts and in every model list for that agent. All of the agent's accounts offer it.

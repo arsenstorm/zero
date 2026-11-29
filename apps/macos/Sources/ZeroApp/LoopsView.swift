@@ -205,7 +205,7 @@ private struct NewLoopSheet: View {
                 DialogButton(title: "Create", kind: .primary, enabled: !slug.isEmpty && refusal == nil && !making, action: submit)
             }
         }
-        .frame(width: 340)
+        .frame(width: FormDialog.width)
         .onChange(of: name) { problem = nil }
     }
 
