@@ -186,7 +186,11 @@ private struct EarlierDetail: View {
         case .running where ask.kind == .run:
             StatePill(text: "Running", color: Theme.quiet)
         case .answered where ask.kind == .run && ask.lost:
-            StatePill(text: "Lost", color: Theme.trouble)
+            // The card's line under its pill, as the card has it under the output.
+            VStack(alignment: .leading, spacing: 6) {
+                StatePill(text: "Lost", color: Theme.trouble)
+                Text(CardView.lostLine).font(.system(size: 12)).foregroundStyle(Theme.trouble.text)
+            }
         case .answered where ask.kind == .run:
             HStack(spacing: 8) {
                 StatePill(text: "Ran", color: Theme.quiet)

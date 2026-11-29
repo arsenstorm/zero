@@ -504,14 +504,16 @@ struct GivenMessage: View {
         return moved.map { ($0.name, $0.id) }
     }
 
-    /// Zero's words about several asks delivered as one message: a row each, each read on its own.
-    private var notices: [String] { from == "zero" ? NoticeText.notices(text) : [text] }
+    /// What zerod joined into one message, a row each: its parts, each with its own sender (`ConversationItem.parts`),
+    /// and Zero's words about several asks, each read on its own. Nothing after the first is ever hidden.
+    private var pieces: [ConversationItem.GivenPart] { ConversationItem.givenRows(from: from, text: text) }
 
     var body: some View {
-        let each = notices
+        let each = pieces
         if each.count > 1 {
-            VStack(alignment: .leading, spacing: 8) {
-                ForEach(each.indices, id: \.self) { GivenMessage(from: from, text: each[$0], cwd: cwd) }
+            // The gap a fold's rows have, so joined or not, two rows stand the same distance apart.
+            VStack(alignment: .leading, spacing: WorkBlock.stepSpacing) {
+                ForEach(each.indices, id: \.self) { GivenMessage(from: each[$0].from, text: each[$0].text, cwd: cwd) }
             }
         } else {
             row
@@ -527,7 +529,9 @@ struct GivenMessage: View {
                     if let icon = AgentIcons.given(from: from, text: text) {
                         PixelIcon(icon)
                     } else {
-                        NucleoIcon("circle-info", size: 14).frame(width: 14, height: 16)
+                        // An ask's or a run's outcome by its kind's icon, as Earlier and the hover card give it.
+                        NucleoIcon(parts.map { $0.command ? "terminal" : "circle-question" } ?? "circle-info", size: 14)
+                            .frame(width: 14, height: 16)
                     }
                 }
                 .foregroundStyle(.secondary)
@@ -587,7 +591,9 @@ struct GivenMessage: View {
                     }
                 }
                 if !rest.isEmpty || sender != nil {
+                    // The line's height (and the info icon's), so on the words' first line's middle, as every fold's.
                     NucleoIcon("chevron-down", size: 10).rotationEffect(.degrees(open ? 0 : -90)).foregroundStyle(.secondary)
+                        .frame(height: 16)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

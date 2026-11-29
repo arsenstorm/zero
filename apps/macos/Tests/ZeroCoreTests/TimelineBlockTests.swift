@@ -82,6 +82,28 @@ private func item(_ id: String, _ kind: ConversationItem.Kind) -> ConversationIt
     if case let .quiet(_, _, turns) = rows[2] { #expect(turns == 2) } else { Issue.record("not folded") }
 }
 
+/// A message zerod joined counts as the rows it shows (its parts, Zero's split into its notices): three joined fold as
+/// three updates, never shown bare as one notice; a part that is the user's answer to an ask keeps the turn out.
+@Test func aJoinedMessageCountsAsItsRows() {
+    let took = "<!-- from: zero -->\nLead (s0) gave you a worker: Port the code blocks (s2). It reports to you."
+    let stopped = "<!-- from: s1 -->\nWorker Rewrite the navigation stopped: its process ended"
+    let audit = "<!-- from: zero -->\nLead (s0) gave you a worker: Audit broken links (s3). It reports to you."
+    let items = [
+        item("u", .user(text: "drive it")),
+        item("a0", .agent(text: "On it.\n\n[zero: working]", finalAnswer: true)),
+        item("r1", .user(text: took + "\n\n" + stopped + "\n\n" + audit)),
+        item("a1", .agent(text: "Noted.\n\n[zero: waiting]", finalAnswer: true)),
+        item("u2", .user(text: "next")), item("a2", .agent(text: "Done.\n\n[zero: done]", finalAnswer: true)),
+    ]
+    let rows = TimelineRow.of(TimelineBlock.of(items, working: false))
+    #expect(rows.map(\.id) == ["u", "a0", "quiet-r1", "a1", "u2", "a2"], "\(rows.map(\.id))")
+    if case let .quiet(_, _, turns) = rows[2] { #expect(turns == 3) } else { Issue.record("shown bare") }
+    var answered = items
+    answered[2] = item("r1", .user(text: took + "\n\n<!-- from: zero -->\nThe user answered your ask k3x9qa (\"Ship it?\"): Yes"))
+    let theirs = TimelineRow.of(TimelineBlock.of(answered, working: false))
+    #expect(!theirs.contains { if case .quiet = $0 { true } else { false } }, "\(theirs.map(\.id))")
+}
+
 /// Only events fold, and the steps of the turns they started: what the agent said to the user stays in the
 /// conversation, in order, the group split around it. Turns that ended with nothing to read fold together.
 @Test func theAgentsWordsNeverFoldIntoAGroupOfEvents() {

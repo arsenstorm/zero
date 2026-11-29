@@ -63,6 +63,8 @@ struct CardView: View {
     private var commandHeight: CGFloat { controller.measured[ask.id]?.command ?? 36 }
     private var optionsHeight: CGFloat { controller.measured[ask.id]?.options ?? 126 }
     private static let collapsedLines = 8
+    /// What a lost run's card says under its output, and Earlier under its pill: one set of words for both.
+    static let lostLine = "Check what it did before running it again"
 
     /// The header carries who and why: agent, the agent's own title as context (`Ask.titleLine`), and the live state.
     private var context: String? { ask.titleLine }
@@ -214,7 +216,7 @@ struct CardView: View {
             ZStack(alignment: .trailing) {
                 ForEach(pillWords, id: \.self) { StatePill(text: $0, color: Theme.quiet).fixedSize().hidden() }
                 if let statePill {
-                    StatePill(text: statePill, color: ask.lost ? Theme.trouble : Theme.quiet).fixedSize()
+                    StatePill(text: statePill, color: ask.lost || ask.delivery == .failed ? Theme.trouble : Theme.quiet).fixedSize()
                 }
             }
             // A run's: an approved MCP server is also running for a moment, while Zero gives it out.
@@ -239,12 +241,16 @@ struct CardView: View {
     }
 
     /// Every word `statePill` can say for this kind.
-    private var pillWords: [String] { ask.kind == .run ? ["Running", "Ran", "Lost", "Declined", "Expired"] : ["Declined", "Expired"] }
+    private var pillWords: [String] {
+        ask.kind == .run ? ["Running", "Ran", "Lost", "Declined", "Expired", "Not sent"] : ["Declined", "Expired", "Not sent"]
+    }
 
     /// A card's state, as one pill by its question (which stays the headline), for every kind: a run's Running and Ran,
     /// anyone's Declined and Expired. A lost run's Lost, in trouble's colour, as Earlier has it, its line under it
-    /// saying what to do; an answer shows in its ticked row.
+    /// saying what to do; an answer Zero couldn't get to the agent, Not sent, in trouble's colour, before its state;
+    /// an answer shows in its ticked row.
     private var statePill: String? {
+        if ask.delivery == .failed { return "Not sent" }
         switch ask.state {
         case .running where ask.kind == .run: return "Running"
         case .answered where ask.kind == .run: return ask.lost ? "Lost" : "Ran"
@@ -258,7 +264,7 @@ struct CardView: View {
     /// them). Its room is taken from the terminal (`terminal`), so the card keeps one height for ran, failed and lost.
     @ViewBuilder private var ranRows: some View {
         if ask.lost {
-            Text("Lost: check what it did before running it again").font(.system(size: 12)).foregroundStyle(Theme.trouble.text)
+            Text(Self.lostLine).font(.system(size: 12)).foregroundStyle(Theme.trouble.text)
                 .lineLimit(1).frame(height: 16, alignment: .leading)
         } else if let code = ask.exitCode, code != 0 {
             Text("Exited \(code)").font(.system(size: 12)).foregroundStyle(Theme.errorText).frame(height: 16, alignment: .leading)
@@ -491,6 +497,7 @@ struct CardView: View {
                 shown, key: index < 9 ? "\(index + 1)" : "", chosen: chosen, decided: decided, boxLike: typed,
                 notes: typed ? [] : notes(index))
         }.buttonStyle(.plain).allowsHitTesting(!decided || retry)
+            .accessibilityLabel(retry ? "Send again" : shown)
     }
 
     /// With `key`, an option opened into the box: its key stays where the row had it, so its words start where the
@@ -617,7 +624,8 @@ struct CardView: View {
             if chosen && !runs {
                 ZStack {
                     if failed {
-                        NucleoIcon("xmark", size: 13).foregroundStyle(Theme.errorText)
+                        // Not the header's ×, which folds the card: the warning, the pill saying what it is.
+                        NucleoIcon("triangle-warning", fill: "glyph", size: 13).foregroundStyle(Theme.errorText)
                             .transition(.opacity)
                     } else if settled {
                         NucleoIcon("check", size: 13).foregroundStyle(refused ? AnyShapeStyle(.secondary) : AnyShapeStyle(Theme.success))

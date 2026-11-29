@@ -141,10 +141,9 @@
                     name, after - before >= least,
                     "\"\(title)\": \(before) lines under it before the click, \(after) after (\(least) more wanted)", how: "event")
             }
-            await shoot("task-lead-took-on", "The lead's page with Zero's note unfolded, beside Took on and the worker", in: "acme-web") {
+            // Its notices a row each since round 11 (no fold to open here: task-lead-updates-open opens one later).
+            await shoot("task-lead-took-on", "The lead's page: Took on, a row per worker", in: "acme-web") {
                 navigation.place = .task(seeded.lead)
-                await pause(0.8)
-                await unfold("Gallery: the lead's updates unfolded")
             }
             await shoot("task-worker", "One of the lead's workers shown on its page", in: "acme-web") {
                 navigation.place = .task(seeded.lead)
@@ -328,6 +327,16 @@
                 editor?.insertText("agent", replacementRange: NSRange(location: 0, length: (editor?.string as NSString?)?.length ?? 0))
                 await pause(0.8)
                 check("Gallery: Settings' search results", editor != nil, editor == nil ? "no search field" : "typed “agent”", how: "event")
+            }
+            await key(53, "\u{1b}")
+            await pause(0.5)
+            await shoot("settings-search-no-match", "Settings' search with a long, unbroken query that matches nothing") {
+                navigation.openSettings("General")
+                await pause(0.8)
+                let editor = await focusSearch(window)
+                editor?.insertText(
+                    Self.unbroken, replacementRange: NSRange(location: 0, length: (editor?.string as NSString?)?.length ?? 0))
+                await pause(0.8)
             }
             await key(53, "\u{1b}")
             await pause(0.5)
@@ -700,9 +709,9 @@
                 "pads-stress-part-way", "Scratchpads under stress, the list scrolled part way, after a press on its thumb and two returns",
                 stress: "40 pads in 12 folders"
             ) {
-                navigation.place = .pads
-                await pause(0.8)
-                await partWay(window)
+                // フォルダ, the fourth of the open folders: its pads well down the list.
+                let deep = workspace.padsHere.filter { $0.folder == "フォルダ" }.max { $0.title < $1.title }?.id
+                await partWay(window, open: deep)
             }
             await shoot(
                 "pads-stress-top", "Scratchpads under stress, the list scrolled back to its top: the folders above the open pad",
@@ -752,6 +761,13 @@
                 check(
                     "Gallery: the open loop's row is in the list's view", drawn.contains { $0.x < 300 },
                     "@review drawn at \(drawn.map { "\(Int($0.x)), \(Int($0.y))" })", how: "render")
+            }
+            // zerod's longest name (60 characters, loops.rs), as the stress seed makes it: its title wraps.
+            let longest = String(("loop-with-a-long-name-13-" + String(repeating: "x", count: 13 * 4)).prefix(60))
+            await shoot(
+                "loops-open-long-name", "A loop with a 60-character name open: its title on two lines", stress: "zerod's longest name"
+            ) {
+                navigation.place = .loop(longest)
             }
             await shoot("loops-new", "The New loop sheet") {
                 navigation.place = .loops
@@ -1007,6 +1023,47 @@
                     "A task page with its asks in its turn: an approval answered, a run that ran, one that failed",
                     in: "acme-web", end: true
                 ) { navigation.place = .task(deploy) }
+            }
+            // A message of Zero's joined from several notices (round 12): held while the lead is paused (zerod keeps what
+            // comes for its Resume), then given as one. Two workers taken on, two runs ended. A worker's "stopped" report
+            // needs a running worker's process to end, which the fixtures (offline, never resumed) can't do.
+            if let onboarding = await adoptFixture(
+                label: "Rework the onboarding", ticket: "ACME-180", project: "acme-onboarding",
+                [.user("Rework the onboarding: the tour and the empty states."), .say("Two workers are on it.\n\n[zero: working]")]),
+                let link = try? ZerodLink()
+            {
+                try? await link.placeInWorkspace(session: onboarding, workspace: "acme-web")
+                await workspace.pause([onboarding])
+                await pause(0.5)
+                var names: [String] = []
+                for (label, said) in [("Rewrite the tour", "The tour is rewritten."), ("Redraw the empty states", "Three are redrawn.")] {
+                    guard
+                        let worker = await adoptFixture(
+                            label: label, ticket: nil, project: "acme-onboarding", [.user(label + "."), .say(said)])
+                    else { continue }
+                    try? await link.placeInWorkspace(session: worker, workspace: "acme-web")
+                    try? await link.setParent(session: worker, parent: onboarding)
+                    names.append(label)
+                }
+                for args in [["run", "ls", "--async"], ["run", "test -f package-lock.json", "--async"]] {
+                    let id = await zero(args, as: onboarding).trimmingCharacters(in: .whitespacesAndNewlines)
+                    try? await link.choose(id, option: 0)
+                }
+                await pause(6)
+                try? await link.resume(session: onboarding)
+                link.close()
+                await pause(4)
+                await shoot(
+                    "task-lead-joined", "A lead's page after one message of Zero's joined from four notices: Took on, Took on, two runs",
+                    in: "acme-web", end: true
+                ) {
+                    navigation.place = .task(onboarding)
+                    await pause(1)
+                    let drawn = names.map { name in window.contentView?.superview.map { textsAt($0, name).filter { $0.x > 300 } } ?? [] }
+                    check(
+                        "Gallery: a joined message shows each worker taken on", names.count == 2 && drawn.allSatisfy { !$0.isEmpty },
+                        "\(zip(names, drawn).map { "\($0): \($1.count) on the page" })", how: "render")
+                }
             }
             // Written now: a thousand asks may leave Zero Dev too busy to finish.
             await writeIndex(shots)
@@ -1643,6 +1700,17 @@
             } else {
                 check("Gallery: the panel's ask card", false, "no open choice to show", how: "call")
             }
+            if var lost = runs.first(where: { $0.0 == "lost" })?.1 {
+                lost.answeredAt = Date()
+                let filterWas = UserDefaults.standard.string(forKey: InboxFilter.key)
+                UserDefaults.standard.set(InboxFilter.answered, forKey: InboxFilter.key)
+                let answered = InboxController(store: Store(asks: app.store.asks.filter(\.state.isFinal) + [lost]))
+                answered.workspace = workspace
+                shots += await captureView(
+                    AsksPage(controller: answered).frame(width: 900, height: 720).background(Theme.card), "inbox-answered-lost",
+                    "The inbox's Answered with a lost run, newest, among them")
+                UserDefaults.standard.set(filterWas, forKey: InboxFilter.key)
+            }
             shots += await captureView(
                 Panel { _ in AnyView(QuietCard(controller: InboxController(store: Store()))) }, "panel-empty", "The panel's empty inbox")
             return shots
@@ -1895,59 +1963,99 @@
         }
 
         /// The sidebar's list (the leftmost scroll view wider than 150 pt, as `sidebarLines` reads) scrolled to its end.
-        /// The column list's thin scrollbar, by the hand (pads M1, round 10): pressed without moving, the list stays where it
-        /// is; dragged down past its track's end, the list reaches its end (its inset past its content). Events through the
-        /// window, as a hand's are: a press, drags, a release on the thumb at the list's right edge (ThinScrollbar: 12 pt
-        /// wide, 2 pt in, 10 pt out; the thumb at least 32 pt long, 4 pt from the top).
-        func thumbDrag(_ window: NSWindow) async {
-            let name = "Gallery: the pads list's thumb"
-            guard scrollListToEnd(window, top: true) else { return check(name, false, "no list taller than its column", how: "event") }
-            await pause(0.5)
-            let lists = views(NSScrollView.self, in: window.contentView).filter { scroll in
-                guard !scroll.isHiddenOrHasHiddenAncestor, let page = scroll.documentView else { return false }
-                return scroll.visibleRect.width > 150 && scroll.convert(scroll.bounds, to: nil).minX >= 0
-                    && page.frame.height > scroll.contentView.bounds.height + 1
-            }
-            guard let scroll = lists.min(by: { $0.convert($0.bounds, to: nil).minX < $1.convert($1.bounds, to: nil).minX }),
-                let page = scroll.documentView
-            else { return check(name, false, "no list", how: "event") }
-            let clip = scroll.contentView
+        /// Where a list's thumb is drawn, in the window's coordinates, read off a drawing while it shows (a moment after a
+        /// scroll): the longest run of pixels near the list's right edge unlike the list's own background, 30 pt and more
+        /// but shorter than the list (the column's divider runs its whole height). Round 12's thumb, placed from
+        /// ThinScrollbar's numbers, took no press: placed off it, or the events never reached it.
+        func thumbAt(_ window: NSWindow, _ scroll: NSScrollView) -> NSPoint? {
+            guard let root = window.contentView?.superview, let rep = rendered(root) else { return nil }
             let frame = scroll.convert(scroll.bounds, to: nil)
-            let end = page.frame.height - clip.bounds.height + scroll.contentInsets.bottom
+            let height = root.bounds.height, scale = CGFloat(rep.pixelsWide) / max(root.bounds.width, 1)
+            func color(_ x: CGFloat, _ top: CGFloat) -> NSColor? {
+                rep.colorAt(x: Int(x * scale), y: Int(top * scale))?.usingColorSpace(.deviceRGB)
+            }
+            var best: (x: CGFloat, top: CGFloat, length: CGFloat)?
+            func keep(_ x: CGFloat, _ top: CGFloat, _ run: CGFloat) {
+                if run >= 30 && run < frame.height - 10 && run > (best?.length ?? 0) { best = (x, top, run) }
+            }
+            for x in stride(from: frame.maxX - 4, through: frame.maxX + 10, by: 0.5) {
+                var run: CGFloat = 0, start: CGFloat = 0
+                for top in stride(from: height - frame.maxY, through: height - frame.minY, by: 1) {
+                    guard let c = color(x, top), let bg = color(frame.maxX - 24, top) else { continue }
+                    let apart =
+                        abs(c.redComponent - bg.redComponent) + abs(c.greenComponent - bg.greenComponent)
+                        + abs(c.blueComponent - bg.blueComponent)
+                    if apart > 0.06 {
+                        if run == 0 { start = top }
+                        run += 1
+                    } else {
+                        keep(x, start, run)
+                        run = 0
+                    }
+                }
+                keep(x, start, run)
+            }
+            return best.map { NSPoint(x: $0.x, y: height - ($0.top + $0.length / 2)) }
+        }
+
+        /// A press on the thumb, drags `by` points down (none: a press alone), a release: given to the view under it, and
+        /// when that moves nothing, through the window as the hand's events come. Says which way reached it.
+        func dragThumb(_ window: NSWindow, at start: NSPoint, by: CGFloat, moved: () -> Bool, pressed: () -> Void = {}) async -> String {
+            guard let root = window.contentView?.superview, let target = root.hitTest(root.convert(start, from: nil)) else {
+                return "nothing under the thumb"
+            }
             func event(_ type: NSEvent.EventType, _ at: NSPoint) -> NSEvent? {
                 NSEvent.mouseEvent(
                     with: type, location: at, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
                     windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
             }
-            let start = NSPoint(x: frame.maxX + 2, y: frame.maxY - 16)
-            // Given to the view under the thumb itself, as `press` gives a click: round 11's through the window moved
-            // nothing, not even with the drag.
-            guard let root = window.contentView?.superview,
-                let target = root.hitTest(root.convert(start, from: nil)),
-                let down = event(.leftMouseDown, start)
-            else { return check(name, false, "nothing under the thumb at \(Int(start.x)), \(Int(start.y))", how: "event") }
-            let before = clip.bounds.minY
-            target.mouseDown(with: down)
-            await pause(0.4)
-            let pressed = clip.bounds.minY
-            for step in 1...12 {
-                if let drag = event(.leftMouseDragged, NSPoint(x: start.x, y: start.y - frame.height * CGFloat(step) / 10)) {
-                    target.mouseDragged(with: drag)
+            let ways: [(String, (NSEvent) -> Void)] = [
+                (
+                    "to \(type(of: target))",
+                    { (e: NSEvent) in
+                        switch e.type {
+                        case .leftMouseDown: target.mouseDown(with: e)
+                        case .leftMouseDragged: target.mouseDragged(with: e)
+                        default: target.mouseUp(with: e)
+                        }
+                    }
+                ),
+                ("through the window", { (e: NSEvent) in window.sendEvent(e) }),
+            ]
+            for (way, send) in ways {
+                guard let down = event(.leftMouseDown, start) else { return "no event" }
+                send(down)
+                await pause(0.4)
+                pressed()
+                for step in 1...12 where by != 0 {
+                    if let drag = event(.leftMouseDragged, NSPoint(x: start.x, y: start.y - by * CGFloat(step) / 10)) { send(drag) }
+                    await pause(0.05)
                 }
-                await pause(0.05)
+                if let up = event(.leftMouseUp, NSPoint(x: start.x, y: start.y - by * 1.2)) { send(up) }
+                await pause(0.6)
+                if by == 0 || moved() { return way }
             }
-            if let up = event(.leftMouseUp, NSPoint(x: start.x, y: start.y - frame.height * 1.2)) { target.mouseUp(with: up) }
-            await pause(0.6)
+            return "neither way moved it"
+        }
+
+        /// The column list's thin scrollbar, by the hand (pads M1, round 10): dragged down past its track's end, the list
+        /// reaches its end (its inset past its content).
+        func thumbDrag(_ window: NSWindow) async {
+            let name = "Gallery: the pads list's thumb dragged to the end, the list's end shows"
+            guard scrollListToEnd(window, top: true), let scroll = columnList(window), let page = scroll.documentView else {
+                return check(name, false, "no list taller than its column", how: "event")
+            }
+            await pause(0.3)
+            let clip = scroll.contentView
+            let end = page.frame.height - clip.bounds.height + scroll.contentInsets.bottom
+            guard let at = thumbAt(window, scroll) else { return check(name, false, "no thumb drawn after a scroll", how: "render") }
+            let before = clip.bounds.minY
+            let way = await dragThumb(window, at: at, by: scroll.frame.height) { abs(clip.bounds.minY - before) > 1 }
             let after = clip.bounds.minY
-            // A press that moved nothing proves nothing unless the drag moved the list: then the events reached the thumb.
-            let moved = abs(after - before) > 1
             check(
-                "\(name): a press moves nothing", moved && abs(pressed - before) < 1,
-                "y \(Int(before)) before the press, \(Int(pressed)) pressed" + (moved ? "" : "; the drag moved nothing either")
-                    + "; under the thumb: \(type(of: target))", how: "event")
-            check(
-                "\(name): dragged to the end, the list's end shows", abs(after - end) < 1,
-                "y \(Int(after)) after the drag; the list's end at \(Int(end)); under the thumb: \(type(of: target))", how: "event")
+                name, abs(after - end) < 1,
+                "thumb at \(Int(at.x)), \(Int(at.y)); y \(Int(before)) → \(Int(after)), the list's end at \(Int(end)); \(way)",
+                how: "event")
         }
 
         /// The page's column list (Scratchpads', Loops', Later's): the leftmost scroll view, wider than 150 pt, that has
@@ -1960,58 +2068,47 @@
             }.min { $0.convert($0.bounds, to: nil).minX < $1.convert($1.bounds, to: nil).minX }
         }
 
-        /// Pads M1 where it shows (round 11): a list scrolled part way, its thumb pressed without moving, then left for the
-        /// Board and come back to twice: the list stays where it was each time. At its top, a press proves nothing.
-        func partWay(_ window: NSWindow) async {
-            let name = "Gallery: the pads list scrolled part way"
-            guard let scroll = columnList(window), let page = scroll.documentView, page.isFlipped else {
-                return check(name, false, "no list taller than its column", how: "event")
-            }
+        /// Pads M1 where it shows (round 11): the list part way down, as a pad there open puts it (its row in view, so
+        /// coming back has nothing to reveal: round 12 scrolled it by hand with the top row open, and each return's reveal
+        /// took the list back to that row), its thumb pressed without moving, then the Board and back twice: the list stays
+        /// where it was each time.
+        func partWay(_ window: NSWindow, open pad: String?) async {
+            let name = "Gallery: the pads list part way"
+            guard let pad else { return check(name, false, "no pad in フォルダ to open", how: "call") }
+            app.navigation.place = .pad(pad)
+            await pause(1.2)
+            guard let scroll = columnList(window) else { return check(name, false, "no list taller than its column", how: "event") }
             let clip = scroll.contentView
-            let insets = scroll.contentInsets
-            let end = page.frame.height - clip.bounds.height + insets.bottom
-            let middle = ((end - insets.top) / 2).rounded()
-            clip.scroll(to: NSPoint(x: clip.bounds.minX, y: middle))
-            scroll.reflectScrolledClipView(clip)
-            await pause(0.8)
             func now() -> CGFloat? { columnList(window)?.contentView.bounds.minY }
-            let start = now() ?? .nan
-            // The thumb where ThinScrollbar draws it: its track the list's height less 8, from 4 pt down, at least 32 long.
-            let frame = scroll.convert(scroll.bounds, to: nil)
-            let total = page.frame.height + insets.top + insets.bottom
-            let track = frame.height - 8
-            let length = max(32, track * clip.bounds.height / total)
-            let along = 4 + (track - length) * (start + insets.top) / max(end + insets.top, 1)
-            let at = NSPoint(x: frame.maxX + 2, y: frame.maxY - along - length / 2)
+            let start = clip.bounds.minY
+            // A point down and back, for the thumb to show where it is.
+            for y in [start + 1, start] {
+                clip.scroll(to: NSPoint(x: clip.bounds.minX, y: y))
+                scroll.reflectScrolledClipView(clip)
+                await pause(0.15)
+            }
             var pressed: CGFloat?
-            if let root = window.contentView?.superview, let target = root.hitTest(root.convert(at, from: nil)),
-                let down = NSEvent.mouseEvent(
-                    with: .leftMouseDown, location: at, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-                    windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1),
-                let up = NSEvent.mouseEvent(
-                    with: .leftMouseUp, location: at, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-                    windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
-            {
-                target.mouseDown(with: down)
-                await pause(0.4)
-                pressed = now()
-                target.mouseUp(with: up)
-                await pause(0.4)
+            var way = "no thumb drawn"
+            if let at = thumbAt(window, scroll) {
+                way = await dragThumb(window, at: at, by: 0, moved: { false }) { pressed = now() }
+                way = "thumb at \(Int(at.x)), \(Int(at.y)), pressed \(way)"
             }
             var returns: [CGFloat?] = []
             for _ in 0..<2 {
                 go(.board)
                 await pause(0.8)
-                go(.pads)
-                await pause(1)
+                go(.pad(pad))
+                await pause(1.2)
                 returns.append(now())
             }
             let ys = [pressed] + returns
-            let kept = ys.allSatisfy { $0.map { abs($0 - start) < 1 } ?? false }
             check(
-                name + ": a press and two returns keep its place", start > insets.top + 8 && kept,
-                "y \(Int(start)) part way (end \(Int(end))); pressed: \(pressed.map { "\(Int($0))" } ?? "no press"); "
-                    + "back from the Board: \(returns.map { $0.map { "\(Int($0))" } ?? "no list" })", how: "event")
+                "\(name): a press on its thumb keeps its place", start > 8 && pressed.map { abs($0 - start) < 1 } == true,
+                "y \(Int(start)) part way; pressed: \(pressed.map { "\(Int($0))" } ?? "no press"); \(way)", how: "event")
+            check(
+                "\(name): two returns keep its place", start > 8 && returns.allSatisfy { $0.map { abs($0 - start) < 1 } ?? false },
+                "y \(Int(start)) part way; back from the Board: \(ys.dropFirst().map { $0.map { "\(Int($0))" } ?? "no list" })",
+                how: "event")
         }
 
         func go(_ place: Navigation.Place) { app.navigation.place = place }

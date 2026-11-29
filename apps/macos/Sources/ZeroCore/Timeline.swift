@@ -120,12 +120,14 @@ public enum TimelineRow: Identifiable, Equatable, Sendable {
         var rows: [TimelineRow] = []
         var folded: [[TimelineBlock]] = []
         func fold() {
-            // One turn, its notice alone: shown bare, as the last turn's is. Folded, a heading longer than the line hid it.
-            if folded.count == 1, folded[0].count == 1 {
+            // Counted by the rows it shows: a message zerod joined is a row per part and notice, not one turn.
+            let count = folded.reduce(0) { $0 + shown($1) }
+            // One turn, one notice alone: shown bare, as the last turn's is. Folded, a heading longer than the line hid it.
+            if count == 1, folded.count == 1, folded[0].count == 1 {
                 rows.append(.block(folded[0][0]))
                 // Named by its last turn: older pages coming in above add turns at its start, and it stays the same row.
             } else if let last = folded.last?.first {
-                rows.append(.quiet(id: "quiet-" + last.id, blocks: folded.flatMap { $0 }, turns: folded.count))
+                rows.append(.quiet(id: "quiet-" + last.id, blocks: folded.flatMap { $0 }, turns: count))
             }
             folded = []
         }
@@ -148,6 +150,12 @@ public enum TimelineRow: Identifiable, Equatable, Sendable {
         return rows
     }
 
+    /// The rows a folded turn shows: its message's (one, for a message that isn't given).
+    private static func shown(_ turn: [TimelineBlock]) -> Int {
+        guard let first = turn.first else { return 0 }
+        return max(1, ConversationItem.givenRows(first).count)
+    }
+
     /// An answer with words to read (not only Zero's ending, which shows nothing).
     private static func saysSomething(_ block: TimelineBlock) -> Bool {
         guard case let .answer(item) = block, case let .agent(text, _) = item.kind else { return false }
@@ -160,8 +168,10 @@ public enum TimelineRow: Identifiable, Equatable, Sendable {
         guard case let .user(first)? = turn.first, case let .user(text, _) = first.kind, let given = ConversationItem.from(text) else {
             return false
         }
-        // The user's own answer to an ask, passed on by Zero: theirs, not an update that needed nothing from them.
-        if NoticeText.headline(given.text) != nil { return false }
+        // The user's own answer to an ask, passed on by Zero: theirs, not an update that needed nothing from them. Any
+        // part of a joined message, not only its first.
+        let rows = ConversationItem.givenRows(from: given.from, text: given.text)
+        if rows.contains(where: { $0.from == "zero" && NoticeText.headline($0.text) != nil }) { return false }
         let items = turn.dropFirst().flatMap { block -> [ConversationItem] in
             switch block {
             case let .work(_, items, _, _, live): live ? [] : items
@@ -459,18 +469,16 @@ public enum NoticeText {
         openings.contains { line.hasPrefix($0) } && (!line.hasPrefix("Your ask ") || line.contains(" expired without an answer"))
     }
 
-    /// A message's notices, one each. zerod joins what waited with "\n\n", each part with its own `<!-- from: zero -->`
-    /// line (send.rs `deliver`), so that line, or a line starting one of Zero's words about an ask, starts the next;
-    /// never inside a fence (a command's output). Anything else is one notice, as it was written.
+    /// A part's notices, one each (a message is split at its from-lines first, `ConversationItem.parts`): a line
+    /// starting one of Zero's words about an ask starts the next, never inside a fence (a command's output). Anything
+    /// else is one notice, as it was written.
     public static func notices(_ text: String) -> [String] {
         guard starts(Substring(text)) else { return [text] }
         var groups: [[Substring]] = []
         var fenced = false
         for line in text.split(separator: "\n", omittingEmptySubsequences: false) {
             if line.hasPrefix("```") { fenced.toggle() }
-            if !fenced, line.hasPrefix("<!-- from: zero -->") {
-                groups.append([])
-            } else if groups.isEmpty || (!fenced && starts(line) && groups[groups.count - 1].contains(where: { !$0.isEmpty })) {
+            if groups.isEmpty || (!fenced && starts(line)) {
                 groups.append([line])
             } else {
                 groups[groups.count - 1].append(line)
@@ -965,5 +973,52 @@ public enum TableColumns {
         // Words wider than the table, together: all of them shrunk alike.
         let all = widths.reduce(0, +)
         return all > total ? widths.map { $0 / all * total } : widths
+    }
+}
+
+extension ConversationItem {
+    /// One part of a message Zero gave the session: who it is from (a session id, or "zero") and its words.
+    public struct GivenPart: Equatable, Sendable {
+        public let from: String
+        public let text: String
+        public init(from: String, text: String) { self.from = from; self.text = text }
+    }
+
+    /// A given message in its parts. zerod joins the reports that waited with "\n\n", each part with its own
+    /// `<!-- from: X -->` line (send.rs `deliver`); `from(_:)` reads only the first. Split at every such line outside a
+    /// fence (a command's output), each part keeping its own sender, so nothing after the first part is hidden.
+    public static func parts(from first: String, text: String) -> [GivenPart] {
+        var pieces: [(from: String, lines: [Substring])] = [(first, [])]
+        var fenced = false
+        for line in text.split(separator: "\n", omittingEmptySubsequences: false) {
+            if line.hasPrefix("```") { fenced.toggle() }
+            if !fenced, line.hasPrefix("<!-- from: "), let end = line.range(of: " -->") {
+                let sender = String(line[line.index(line.startIndex, offsetBy: 11)..<end.lowerBound])
+                pieces.append((sender, []))
+            } else {
+                pieces[pieces.count - 1].lines.append(line)
+            }
+        }
+        let made = pieces.map { piece -> GivenPart in
+            let words = piece.lines.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+            return GivenPart(from: piece.from, text: words)
+        }
+        let kept = made.filter { !$0.text.isEmpty }
+        return kept.isEmpty ? [GivenPart(from: first, text: text)] : kept
+    }
+
+    /// A given message as the conversation shows it, a row each: its parts, and Zero's own split into its notices
+    /// (`NoticeText.notices`). What a fold counts, and whose they are.
+    public static func givenRows(from first: String, text: String) -> [GivenPart] {
+        parts(from: first, text: text).flatMap { part -> [GivenPart] in
+            guard part.from == "zero" else { return [part] }
+            return NoticeText.notices(part.text).map { GivenPart(from: "zero", text: $0) }
+        }
+    }
+
+    /// A block's given rows: none when it isn't a message Zero gave the session.
+    public static func givenRows(_ block: TimelineBlock) -> [GivenPart] {
+        guard case let .user(item) = block, case let .user(text, _) = item.kind, let given = from(text) else { return [] }
+        return givenRows(from: given.from, text: given.text)
     }
 }

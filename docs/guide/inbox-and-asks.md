@@ -51,7 +51,7 @@ Once you pick an answer:
 
 1. The row turns orange with a spinner. For a moment, you can take it back. See [Take an answer back](#take-an-answer-back).
 2. The row turns green with a tick once the agent has it. The other rows fade.
-3. When Zero can't reach the agent, the row turns red with a cross. Point at the row to read **Couldn't reach the agent. Click to try again.** Click the row to send the answer again.
+3. When Zero can't reach the agent, the card's pill reads **Not sent**, and the row turns red with a warning sign. Point at the row to read **Couldn't reach the agent. Click to try again.** Click the row to send the answer again.
 
 Three seconds after your answer lands, the panel selects the next waiting ask.
 
@@ -96,7 +96,7 @@ The agent wants to run a command on your Mac and see its output. The card reads 
 
 The card keeps its question, **Allow this command?**, in every state. A pill beside it shows the state. While the command runs, the pill reads **Running** and the output scrolls in the box. **Stop**, in red, stops it. **Terminal** follows its output in your terminal app.
 
-Then the pill reads **Ran** or **Declined**. Every option stays under the output: the one you picked has its tick, the others are faded. The output box keeps its height, so the card doesn't move when the command ends. If the command failed, **Exited** and its exit code show in red under the output. If Zero lost track of the command while it ran, the pill reads **Lost**, and **Lost: check what it did before running it again** shows under the output.
+Then the pill reads **Ran** or **Declined**. Every option stays under the output: the one you picked has its tick, the others are faded. The output box keeps its height, so the card doesn't move when the command ends. If the command failed, **Exited** and its exit code show in red under the output. If Zero lost track of the command while it ran, the pill reads **Lost**, and **Check what it did before running it again** shows under the output.
 
 When several agents ask for the same command in the same folder, they share one card. Its byline reads, for example, "and 2 other agents". One answer goes to all of them.
 
@@ -150,7 +150,7 @@ Some questions ask for a secret, such as a password. The agent asks these only i
 
 In the conversation itself, each ask the agent sent through Zero is a step that reads **Asked**, or **Asked to run** for a command, then what it asked. At its right is what became of it: **Waiting on you**, **Running**, **Ran**, **Ran, exited** and the code, **Lost**, **Declined**, **Expired**, or the answer you picked.
 
-Zero's word to the agent about an ask also shows in the conversation, folded to one line: the ask and what became of it, for example **Run the migration on staging? · Yes** or **Ship it? · expired**. A command is named by its command, then **ran**, **ran, exited** and the code, **lost**, or **declined**, for example **gh pr checks 151 · ran, exited 1**. Two answers that reach the agent at once show as two lines.
+Zero's word to the agent about an ask also shows in the conversation, folded to one line: the ask and what became of it, for example **Run the migration on staging? · Yes** or **Ship it? · expired**. A command is named by its command, then **ran**, **ran, exited** and the code, **lost**, or **declined**, for example **gh pr checks 151 · ran, exited 1**. Several messages that reach the agent at once show as one line each, with who each is from.
 
 ## Find answered asks on the Inbox page
 

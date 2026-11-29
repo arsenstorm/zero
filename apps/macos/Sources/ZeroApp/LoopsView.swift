@@ -246,10 +246,10 @@ private struct LoopEditor: View {
 
     private func header(_ loop: ZerodLink.Loop) -> some View {
         VStack(alignment: .leading, spacing: PageTitle.gap) {
-            // The action centred on the title's first line, however many it takes, as a pad's.
-            HStack(alignment: .top, spacing: 8) {
-                PageTitle(text: "@" + loop.name)
-                Spacer()
+            // The action centred on the title's first line, however many it takes, 12 pt from it at the least, as a
+            // pad's and a Later note's.
+            HStack(alignment: .top, spacing: 12) {
+                PageTitle(text: "@" + loop.name).frame(maxWidth: .infinity, alignment: .leading)
                 GhostButton(title: "Copy name", icon: "copy") {
                     NSPasteboard.general.clearContents(); NSPasteboard.general.setString("@" + loop.name, forType: .string)
                 }

@@ -236,8 +236,10 @@ struct AsksPage: View {
     /// What a row says: its title; a run under the default title, its command's first line, as the card shows it.
     @ViewBuilder private func rowTitle(_ ask: Ask) -> some View {
         if let first = ask.commandLine, let command = ask.command {
-            Text(first).font(.system(size: 12, design: .monospaced)).foregroundStyle(.primary).lineLimit(1).truncationMode(.tail)
-                .tip(command)
+            Text(first).font(.system(size: 12, weight: .medium, design: .monospaced)).foregroundStyle(.primary).lineLimit(1).truncationMode(
+                .tail
+            )
+            .tip(command)
         } else {
             Text(ask.asked).fontWeight(.medium).foregroundStyle(.primary).lineLimit(1).tip(ask.asked)
         }

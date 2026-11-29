@@ -82,8 +82,9 @@ import Testing
     let both = passed + "\n\n" + failed
     #expect(NoticeText.notices(both) == [passed, failed])
     #expect(NoticeText.headline(both) == "ls · ran", "the first notice's own words only")
-    // As zerod joins them (send.rs `deliver`): each part keeps its own from-line, which the app reads only at the start.
-    #expect(NoticeText.notices(passed + "\n\n<!-- from: zero -->\n" + failed) == [passed, failed])
+    // As zerod joins them (send.rs `deliver`), with a from-line between: split into parts first, each part a notice.
+    let joined = ConversationItem.parts(from: "zero", text: passed + "\n\n<!-- from: zero -->\n" + failed)
+    #expect(joined.flatMap { NoticeText.notices($0.text) } == [passed, failed])
     #expect(NoticeText.notices(failed) == [failed])
     // Never split inside a command's output, nor at an answer's own line that only starts "Your ask ".
     let printed =
@@ -92,4 +93,20 @@ import Testing
     let typed = "The user answered your ask q2 (\"Why?\"): Because\nYour ask was clear."
     #expect(NoticeText.notices(typed) == [typed])
     #expect(NoticeText.notices("Moved under Lead (abc): you're its worker now") == ["Moved under Lead (abc): you're its worker now"])
+}
+
+/// zerod joins the reports that waited into one message, each part with its own from-line (send.rs `deliver`): each
+/// part is its own row with its own sender, so nothing after the first is ever hidden.
+@Test func aJoinedMessageIsARowPerPartEachWithItsSender() {
+    let took = "Lead (s0) gave you a worker: Port the code blocks (s2). It reports to you."
+    let stopped = "Worker Rewrite the navigation stopped: its process ended"
+    let audit = "Lead (s0) gave you a worker: Audit broken links (s3). It reports to you."
+    let text = took + "\n\n<!-- from: s1 -->\n" + stopped + "\n\n<!-- from: zero -->\n" + audit
+    let rows = ConversationItem.parts(from: "zero", text: text)
+    #expect(rows.map { $0.from } == ["zero", "s1", "zero"])
+    #expect(rows.map { $0.text } == [took, stopped, audit])
+    // A from-line in a command's output is the output's.
+    let fenced = "Last of its output:\n```\n<!-- from: s9 -->\nhi\n```"
+    #expect(ConversationItem.parts(from: "zero", text: fenced).map { $0.text } == [fenced])
+    #expect(ConversationItem.parts(from: "s1", text: stopped).map { $0.from } == ["s1"])
 }

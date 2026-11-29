@@ -434,10 +434,10 @@ private struct PadEditor: View {
 
     private func header(_ pad: Pad) -> some View {
         VStack(alignment: .leading, spacing: PageTitle.gap) {
-            // The action centred on the title's first line, however many it takes, as a loop's and a Later note's.
-            HStack(alignment: .top, spacing: 8) {
-                titleField.layoutPriority(1)
-                Spacer(minLength: 0)
+            // The action centred on the title's first line, however many it takes, 12 pt from it at the least, as a
+            // loop's and a Later note's.
+            HStack(alignment: .top, spacing: 12) {
+                titleField.frame(maxWidth: .infinity, alignment: .leading).layoutPriority(1)
                 linkButtons(pad).fixedSize().frame(height: PageTitle.lineHeight)
             }
             // One line: the folder gives way in its middle, the time always shows.

@@ -1095,7 +1095,14 @@ final class RichTextView: NSTextView {
         if let measured, measured.width == width, container.size.width == width {
             return CGSize(width: measured.used, height: measured.height)
         }
-        if container.size.width != width { container.size = NSSize(width: width, height: .greatestFiniteMagnitude) }
+        if container.size.width != width {
+            container.size = NSSize(width: width, height: .greatestFiniteMagnitude)
+            // Laid out again at it, all of it: the container's new width alone didn't, measured off the view's frame
+            // (round 9's log: measured at 737 while 617 wide, the height came back 617's). An answer was set right by
+            // its frame at the new width; a bubble, as wide as that measure said, kept the narrow wrap for good.
+            let all = NSRange(location: 0, length: textStorage?.length ?? 0)
+            layout.invalidateLayout(forCharacterRange: all, actualCharacterRange: nil)
+        }
         layout.ensureLayout(for: container)
         let used = layout.usedRect(for: container)
         // As wide as its widest line of text: the used rect as a whole can come to the container's whole width once

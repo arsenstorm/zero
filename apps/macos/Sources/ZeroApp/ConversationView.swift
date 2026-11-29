@@ -590,6 +590,7 @@ struct ConversationView: View {
                         key: LiftStack.Start.self, value: line.id == start
                     )
                     .layoutValue(key: LiftStack.Headed.self, value: shape.headed.contains(line.id))
+                    .layoutValue(key: LiftStack.Notice.self, value: Self.isNotice(line))
                 }
             }
             // Its provider still getting ready (signing in, say): say so, rather than an empty page.
@@ -644,16 +645,20 @@ struct ConversationView: View {
         }
     }
 
+    /// Zero's word or a worker's report, shown bare (GivenMessage): a run of them is a list, as in an opened fold.
+    private static func isNotice(_ line: TimelineRow) -> Bool {
+        guard case let .block(.user(item)) = line, case let .user(text, _) = item.kind else { return false }
+        return ConversationItem.from(text) != nil
+    }
+
     @ViewBuilder private func timelineRow(_ line: TimelineRow, turns: [String: String], newest: String?, gone: Set<String>) -> some View {
         switch line {
         case let .block(block): row(block, turns: turns, newest: newest, dimmed: gone.contains(block.id))
         case let .quiet(id, blocks, count):
             QuietTurns(
                 turns: count,
-                senders: blocks.compactMap { block in
-                    guard case let .user(item) = block, case let .user(text, _) = item.kind else { return nil }
-                    return ConversationItem.from(text)?.from
-                },
+                // Every row's, a joined message's parts each their own sender's.
+                senders: blocks.flatMap { ConversationItem.givenRows($0).map(\.from) },
                 open: Binding(get: { openQuiet.contains(id) }, set: { if $0 { openQuiet.insert(id) } else { openQuiet.remove(id) } })
             ) {
                 ForEach(blocks) { block in row(block, turns: turns, dimmed: gone.contains(block.id)) }
@@ -1767,6 +1772,9 @@ private struct LiftStack: Layout {
     /// An answer under its own turn: the turn's spacing above it (WorkBlock.spacing), where its words were read out
     /// inside the turn, not the gap between blocks.
     struct Headed: LayoutValueKey { static let defaultValue = false }
+    /// A notice: under another, the opened fold's spacing (WorkBlock.stepSpacing), not the gap between blocks, so a
+    /// run of them reads as one list, in a fold or out of it.
+    struct Notice: LayoutValueKey { static let defaultValue = false }
     let room: CGFloat
     /// Each row's place: what has no height (an answer that was only Zero's ending) takes no gap either, or it left a
     /// second gap under its turn.
@@ -1775,15 +1783,21 @@ private struct LiftStack: Layout {
         var end: CGFloat = 0
         var start: CGFloat?
         var any = false
+        var notice = false
         for subview in subviews {
             let height = subview.sizeThatFits(ProposedViewSize(width: width, height: nil)).height
-            if height > 0, any { end += subview[Headed.self] ? WorkBlock.spacing : ConversationView.gap }
-            if height > 0 { any = true }
+            if height > 0, any { end += gap(above: subview, after: notice) }
+            if height > 0 { any = true; notice = subview[Notice.self] }
             if start == nil, subview[Start.self] { start = end }
             y.append(end); heights.append(height)
             end += height
         }
         return (y, heights, end, start)
+    }
+
+    private func gap(above subview: LayoutSubview, after notice: Bool) -> CGFloat {
+        if subview[Headed.self] { return WorkBlock.spacing }
+        return notice && subview[Notice.self] ? WorkBlock.stepSpacing : ConversationView.gap
     }
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {

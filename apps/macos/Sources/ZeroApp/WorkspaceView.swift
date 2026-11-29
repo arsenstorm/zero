@@ -416,6 +416,8 @@ struct Rail: View {
     @State private var monitor: Any?
     /// Where the workspaces are scrolled: the bar's binding, and how the open one's tile is brought into view.
     @State private var position = ScrollPosition()
+    /// The tiles' places and the scroll, for that reveal (`ColumnRows`, the sidebar's and the pads').
+    @State private var places = ColumnRows()
 
     private var place: Navigation.Place { navigation.place }
 
@@ -449,18 +451,19 @@ struct Rail: View {
             ScrollView(.vertical) {
                 VStack(spacing: 6) {
                     ForEach(Array(workspace.workspaces.enumerated()), id: \.element.id) { index, space in
-                        spaceItem(space, index: index).id(space.id)
+                        spaceItem(space, index: index).id(space.id).columnRow(space.id, in: places)
                     }
                 }
                 .frame(maxWidth: .infinity).padding(.vertical, 4)
             }
             .scrollBounceBehavior(.basedOnSize)
             .thinScrollbar(position: $position)
-            // The open workspace's tile in view, its bar the one place that says which is open: no anchor, so only as
-            // far as needed and nothing when it's there. Not animated, as the sidebar's reveal; once laid out.
-            .onChange(of: workspace.current, initial: true) {
-                let current = workspace.current
-                DispatchQueue.main.async { position.scrollTo(id: current) }
+            .onScrollGeometryChange(for: ScrollGeometry.self, of: { $0 }) { [places] _, now in places.scroll = now }
+            // The open workspace's tile in view, clear of the fades: its bar is the one place that says which is open.
+            // The shared two-pass reveal (once laid out, again 0.3 s later): one scroll ran before the rail was laid out
+            // again, and didn't take.
+            .onChange(of: [workspace.current] + workspace.workspaces.map(\.id), initial: true) {
+                places.reveal(workspace.current, position: $position, top: ScrollFades.edge, bottom: ScrollFades.edge)
             }
             .scrollFades()
             // No taller than its marks (a scroll view takes all the height offered): the + right under the last.
@@ -746,6 +749,7 @@ private struct LoadingMark: View {
 /// A scroll view's ends faded while there's more beyond them, 16 pt, and sharp where it ends: the rail's workspaces, a
 /// docked card's long body. Without it, a line cut flat at the edge read as broken, not as more to scroll.
 private struct ScrollFades: ViewModifier {
+    static let edge: CGFloat = 16
     @State private var beyond = [false, false]
     func body(content: Content) -> some View {
         content
@@ -755,7 +759,7 @@ private struct ScrollFades: ViewModifier {
             } action: { _, now in
                 beyond = now
             }
-            .softEdges(top: beyond[0] ? 16 : 0, bottom: beyond[1] ? 16 : 0)
+            .softEdges(top: beyond[0] ? Self.edge : 0, bottom: beyond[1] ? Self.edge : 0)
             .animation(.easeOut(duration: 0.15), value: beyond)
     }
 }

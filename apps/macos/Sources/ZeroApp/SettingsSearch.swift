@@ -366,7 +366,9 @@ struct SettingsResults: View {
                     PageTitle(text: "Search").padding(.bottom, 24)
                     if results.isEmpty {
                         Text("No settings match “\(query.trimmingCharacters(in: .whitespaces))”.")
-                            .font(.system(size: 13)).foregroundStyle(.secondary).frame(height: 26)
+                            .font(.system(size: 13)).foregroundStyle(.secondary)
+                            // One line, cut in the middle: a long query keeps its start and its closing quote.
+                            .lineLimit(1).truncationMode(.middle).frame(height: 26)
                     } else {
                         Sections {
                             ForEach(Array(results.enumerated()), id: \.element.page) { index, found in
