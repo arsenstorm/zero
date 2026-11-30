@@ -578,6 +578,18 @@ impl Log {
         self.fold().members().into_iter().filter(|m| m.phone).collect()
     }
 
+    /// The removals that count, each as it travels with the id it's signed under (its parents'), and its target: what
+    /// a phone is shown (mesh/phone.rs), which checks each against the members' keys it holds, with no log.
+    pub fn removals(&self) -> Vec<([u8; 32], Vec<u8>, MeshId)> {
+        (self.ops.iter())
+            .filter(|op| self.counts(op) && op.ancestors.contains(&self.root))
+            .filter_map(|op| match op.effect {
+                Effect::Remove { target, .. } => Some((target, op.bytes.clone(), self.id(&op.parents).ok()?)),
+                _ => None,
+            })
+            .collect()
+    }
+
     /// Every Mac and phone that was a member here and is removed: what a phone is told, and whose old tunnel
     /// pairing goes (mesh/phone.rs).
     pub fn removed_members(&self) -> BTreeSet<Identity> {
