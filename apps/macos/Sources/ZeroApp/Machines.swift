@@ -33,6 +33,8 @@ import ZeroCore
 
     private(set) var machines: [Machine] = []
     private(set) var pairings: [Pairing] = []
+    /// Why a Remove failed, by machine: its row's second line until the next read.
+    private(set) var unremoved: [String: String] = [:]
     /// Add machine's dialog. Closed, the pairing it showed is declined (unless Add was said) and its link dropped.
     var adding = false {
         didSet { if oldValue, !adding { closed() } }
@@ -57,6 +59,7 @@ import ZeroCore
             return
         }
         guard let said = try? await link?.call("machines") as? [String: Any] else { return }
+        unremoved = [:]
         let members = (said["members"] as? [[String: Any]] ?? []).compactMap { m -> Machine? in
             guard let id = m["machine"] as? String else { return nil }
             return Machine(id: id, name: m["name"] as? String, me: m["me"] as? Bool ?? false, linked: m["linked"] as? Bool ?? false)
@@ -136,11 +139,10 @@ import ZeroCore
 
     func remove(_ machine: Machine) {
         Task {
-            do { _ = try await call("machineRemove", ["machine": machine.id]) } catch {
-                problem = Self.words(error)
-                Log.write("machines: not removed, \(problem ?? "")")
-            }
+            var why: String?
+            do { _ = try await call("machineRemove", ["machine": machine.id]) } catch { why = Self.words(error) }
             await read()
+            if let why { unremoved[machine.id] = why }
         }
     }
 
@@ -192,7 +194,7 @@ struct MachinesSection: View {
                     ForEach(machines.machines) { machine in
                         SettingRow(
                             picture: Nucleo.image("monitor", size: 18).map(Image.init(nsImage:)), title: machine.title,
-                            detail: machine.detail
+                            detail: machines.unremoved[machine.id] ?? machine.detail
                         ) {
                             if removing == machine.id {
                                 RowConfirm(
@@ -299,6 +301,7 @@ private struct AddMachine: View {
         VStack(alignment: .leading, spacing: 14) {
             DialogTitle(text: "Check the code", detail: "Check that the other Mac shows the same code, then choose Add on both Macs.")
             Text(Machines.spaced(pairing.check)).font(.system(size: 28, weight: .medium, design: .monospaced)).frame(height: 40)
+                .frame(maxHeight: .infinity)
         }
     }
 }
