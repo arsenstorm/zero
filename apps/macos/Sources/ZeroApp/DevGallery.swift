@@ -1912,6 +1912,48 @@
                 "settings-devices-stress-end", "Settings › Devices under stress, scrolled to its end", stress: "the last of seven devices",
                 end: true
             ) { navigation.openSettings(SettingsView.Page.devices.rawValue) }
+            // Machines, seeded (Zero Dev's zerod has a network of one and no relay): several, one name long, one unnamed.
+            let machines = Machines.shared
+            machines.devSeed = .init(
+                machines: [
+                    .init(id: "a1b2c3d4", name: "Mac Studio", me: true, linked: false),
+                    .init(id: "b2c3d4e5", name: "MacBook Pro", me: false, linked: true),
+                    .init(
+                        id: "c3d4e5f6", name: "The MacBook Pro in the upstairs office, the one by the window (16-inch, 2026)", me: false,
+                        linked: true),
+                    .init(id: "d4e5f6a7", name: nil, me: false, linked: false),
+                ],
+                invite: .init(
+                    link: "zero://pair?relay=wss%3A%2F%2Frelay.withzero.dev&mac=gallery0000&key=Z2FsbGVyeQ%3D%3D&code=000000&kind=machine",
+                    until: .now + 272))
+            await shoot(
+                "settings-devices-machines", "Settings › Devices: Machines with several",
+                stress: "four machines: this Mac, two linked (one name long), one not yet named"
+            ) {
+                navigation.openSettings(SettingsView.Page.devices.rawValue)
+                await pause(0.8)
+                scrollToTop(window)
+            }
+            await shoot("settings-devices-machines-add", "Add machine: this Mac's link, or the other Mac's") {
+                navigation.openSettings(SettingsView.Page.devices.rawValue)
+                machines.open()
+            }
+            machines.adding = false
+            machines.devSeed?.pairings = [.init(id: "gallery", check: "482913")]
+            await shoot("settings-devices-machines-check", "Add machine: the check code both Macs show") {
+                navigation.openSettings(SettingsView.Page.devices.rawValue)
+                machines.open()
+            }
+            machines.adding = false
+            await shoot(
+                "settings-devices-machines-waiting", "Machines with a pairing waiting, its dialog closed",
+                stress: "a pairing above four machines"
+            ) {
+                navigation.openSettings(SettingsView.Page.devices.rawValue)
+                await pause(0.8)
+                scrollToTop(window)
+            }
+            machines.devSeed = nil
             await shoot(
                 "settings-accounts-and-models-stress-open", "Settings › Accounts and models, the account at its limit opened: its usage",
                 stress: "an unbroken account name at its limit"
