@@ -587,7 +587,7 @@ async fn a_flood_of_unfinished_handshakes_doesnt_shut_a_member_out() {
     let (to_mac, from_relay) = mpsc::channel(64);
     let (to_relay, _from_mac) = mpsc::channel(64);
     let (opens, mut opened) = mpsc::channel(64);
-    tokio::spawn(relay(from_relay, to_relay, opens));
+    tokio::spawn(relay(from_relay, to_relay, opens, Default::default()));
     let mut flood = vec![];
     for conn in 0..MOST_SHAKING {
         to_mac.send(serde_json::json!({"conn": conn.to_string(), "open": true}).to_string()).await.unwrap();

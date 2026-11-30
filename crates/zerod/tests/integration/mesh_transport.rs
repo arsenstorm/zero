@@ -13,7 +13,7 @@ use tokio::sync::{mpsc, watch};
 use crate::mesh_log::network;
 use zerod::images::{base64, unbase64};
 use zerod::mesh::link::{Frames, Link, Members, answer, dial};
-use zerod::mesh::transport::{KEEPALIVE, MOST_CONNS, MOST_FRAME, MOST_SHAKING, QUIET, STUCK, relay, stream};
+use zerod::mesh::transport::{KEEPALIVE, Lost, MOST_CONNS, MOST_FRAME, MOST_SHAKING, QUIET, STUCK, hand, relay, stream};
 use zerod::mesh::{Identity, Machine};
 
 const SECRET: &[u8] = b"fake-secret-0123456789";
@@ -33,7 +33,7 @@ fn mac() -> Mac {
     let (to_mac, from_relay) = mpsc::channel(64);
     let (to_relay, from_mac) = mpsc::channel(64);
     let (opens, opened) = mpsc::channel(8);
-    tokio::spawn(relay(from_relay, to_relay, opens));
+    tokio::spawn(relay(from_relay, to_relay, opens, Lost::default()));
     Mac { to_mac, from_mac, opened }
 }
 
@@ -356,4 +356,40 @@ async fn the_relay_side_caps_open_conns() {
     })
     .await
     .expect("never ends");
+}
+
+/// The socket hands each conn's text on without waiting (the mux may be waiting on the socket). Past the queue, that
+/// conn is closed, at the relay and here: never one frame dropped and the conn kept, which breaks its Noise stream
+/// unseen. Its link gets the frames before the gap, in order, then its end.
+#[tokio::test(start_paused = true)]
+async fn a_full_queue_to_the_conns_closes_the_conn_and_drops_no_frame() {
+    tokio::time::timeout(Duration::from_secs(60), async {
+        let (to_conns, from_relay) = mpsc::channel(4);
+        let (to_relay, mut from_mac) = mpsc::channel(1);
+        let (opens, mut opened) = mpsc::channel(8);
+        let lost = Lost::default();
+        tokio::spawn(relay(from_relay, to_relay, opens, lost.clone()));
+        assert_eq!(hand(&to_conns, &lost, "a", json!({"conn": "a", "open": true}).to_string()), None);
+        let (link_says, mut link_hears) = opened.recv().await.unwrap();
+        // The mux waits on the socket: one frame it holds, one it can't send.
+        link_says.send(vec![1]).await.unwrap();
+        link_says.send(vec![2]).await.unwrap();
+        tokio::time::sleep(Duration::from_millis(10)).await;
+        let data = |i: u8| json!({"conn": "a", "data": base64(&[i])}).to_string();
+        let mut closes = vec![];
+        for i in 0..8 {
+            closes.extend(hand(&to_conns, &lost, "a", data(i)));
+        }
+        assert_eq!(closes.len(), 1, "closed once: {closes:?}");
+        assert_eq!((said(&closes[0])["conn"].clone(), said(&closes[0])["close"].clone()), (json!("a"), json!(true)));
+        // The socket goes on: what the mux sends is read again.
+        tokio::spawn(async move { while from_mac.recv().await.is_some() {} });
+        let mut heard = vec![];
+        while let Some(frame) = link_hears.recv().await {
+            heard.push(frame[0]);
+        }
+        assert!(heard.iter().copied().eq(0..heard.len() as u8), "a frame missing and the conn kept: {heard:?}");
+    })
+    .await
+    .expect("the conn was never closed");
 }

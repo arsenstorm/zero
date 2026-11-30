@@ -56,7 +56,7 @@ impl Relay {
         let (to_mac, from_relay) = mpsc::channel(64);
         let (to_relay, mut from_mac) = mpsc::channel::<String>(64);
         let (opens, mut opened) = mpsc::channel(8);
-        tasks.spawn(relay(from_relay, to_relay, opens));
+        tasks.spawn(relay(from_relay, to_relay, opens, Default::default()));
         let answering = node.clone();
         tasks.spawn(async move {
             let mut answers = JoinSet::new();

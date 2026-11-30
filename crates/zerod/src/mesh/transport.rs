@@ -6,7 +6,8 @@
 //! A dialer reaching a machine through the relay holds a socket whose binary frames are the frames themselves; only
 //! the side that answers, holding the relay's `/mac/<id>` socket, needs `relay` below.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use serde_json::{Value, json};
@@ -36,16 +37,34 @@ pub const KEEPALIVE: Duration = Duration::from_secs(20);
 pub const QUIET: Duration = Duration::from_secs(50);
 pub const STUCK: Duration = Duration::from_secs(30);
 
+/// Conns the socket closed as their text didn't fit in the mux's queue (`hand`): the mux lets their links go.
+pub type Lost = Arc<Mutex<HashSet<String>>>;
+
+/// A conn's text handed to the mux by the socket, never waiting (the mux may be waiting on the socket). Past the
+/// queue that conn is closed, never one frame dropped and the conn kept, which would break its Noise stream unseen:
+/// the close returned, for the socket to send, and the conn in `lost`, for the mux, which lets it go before it takes
+/// any text handed after.
+pub fn hand(to_conns: &mpsc::Sender<String>, lost: &Lost, conn: &str, text: String) -> Option<String> {
+    match to_conns.try_send(text) {
+        Ok(()) => None,
+        Err(_) => lost.lock().unwrap().insert(conn.to_string()).then(|| json!({"conn": conn, "close": true}).to_string()),
+    }
+}
+
 /// The answering side of the relay's socket, its text frames in and out: `{"conn", "open"}` gives a link's frames to
 /// `opens`, `{"conn", "data"}` (base64) is a frame for that link, `{"conn", "close"}` ends it. A link's frames go back
 /// as data, then a close once it lets go. A frame bigger than Noise's, or one more than its link has room for, closes
 /// its conn instead. Past MOST_CONNS or MOST_SHAKING, see there. Ends once the socket does.
-pub async fn relay(mut from_relay: mpsc::Receiver<String>, to_relay: mpsc::Sender<String>, opens: mpsc::Sender<Frames>) {
+pub async fn relay(mut from_relay: mpsc::Receiver<String>, to_relay: mpsc::Sender<String>, opens: mpsc::Sender<Frames>, lost: Lost) {
     let (out, mut outgoing) = mpsc::channel::<(String, Option<Vec<u8>>)>(CONN_QUEUE);
     // Each conn's frames in, how many its link has sent, and when it opened (a count).
     let mut conns: HashMap<String, (mpsc::Sender<Vec<u8>>, usize, u64)> = HashMap::new();
     let mut opened = 0u64;
     loop {
+        // Closed at the relay already: their links go, and what comes for them after is for no conn.
+        for conn in lost.lock().unwrap().drain() {
+            conns.remove(&conn);
+        }
         let said = tokio::select! {
             text = from_relay.recv() => {
                 let Some(text) = text else { return };

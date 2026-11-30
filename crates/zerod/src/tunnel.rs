@@ -466,7 +466,8 @@ async fn host(zerod: &Zerod, keys: &Keys) -> Ended {
     let (to_conns, from_relay) = mpsc::channel::<String>(QUEUE);
     let (to_relay, mut from_conns) = mpsc::channel::<String>(QUEUE);
     let (opens, mut opened) = mpsc::channel(QUEUE);
-    tokio::spawn(crate::mesh::transport::relay(from_relay, to_relay, opens));
+    let lost = crate::mesh::transport::Lost::default();
+    tokio::spawn(crate::mesh::transport::relay(from_relay, to_relay, opens, lost.clone()));
     let mut pace = Pace::new();
     let mut ping = tokio::time::interval(Duration::from_secs(20));
     // By the wall clock: tokio's stops while the Mac sleeps, and a socket dead after it would look heard from.
@@ -493,10 +494,10 @@ async fn host(zerod: &Zerod, keys: &Keys) -> Ended {
                     limited = Some(limit.to_string());
                     continue;
                 }
-                if said.get("conn").is_some() {
-                    // Never waited on: the conns' side may be waiting on this loop to take what it says. Past its
-                    // queue a frame is lost, and its conn fails as one sent faster than its link takes them.
-                    let _ = to_conns.try_send(text);
+                if let Some(conn) = said["conn"].as_str()
+                    && let Some(close) = crate::mesh::transport::hand(&to_conns, &lost, conn, text.to_string())
+                {
+                    let _ = send.send(Message::Text(close));
                 }
             }
             Some((sending, frames)) = opened.recv() => drop(tokio::spawn(answer(zerod.clone(), sending, frames, false))),
