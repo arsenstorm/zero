@@ -143,6 +143,7 @@ func usage(help: Bool = false) -> Never {
                        to yourself: a check due later, a deploy to look at. zero schedule list | zero schedule cancel ID)
           zero remind  <minutes> "text" [--session ID]   (the same, in minutes)
           zero usage   (each provider's limits as its CLI last reported them)
+          zero mesh    (this Mac in the mesh: its key, its network and its members, or why it isn't open)
           zero mcp     (Zero's MCP server on stdio, giving an agent the user's scratchpads: add it as an MCP server's command)
         common: --async (print the id and return) --agent NAME ($ZERO_AGENT) --ticket ID (the ticket the ask is about,
                 shown as its context) --ttl MINUTES (default from Zero's settings) --help
@@ -267,6 +268,7 @@ case "watch" where targetSession() != nil: await watchCommand()
 case "schedule": await scheduleCommand()
 case "remind": await remindCommand()
 case "usage": await usageCommand()
+case "mesh": await meshCommand()
 case "open-terminal": await openTerminalCommand()
 case "list": listCommand()
 case "video": await videoCommand()
