@@ -340,7 +340,6 @@ fn copy_files(from: &std::path::Path, to: &std::path::Path) {
 /// rotation (also 1) is refused the same way: b keeps c's value for good. A2-1's fix moved the pin from the generation
 /// to the removal count.
 #[test]
-#[ignore = "audit 3, A3-1"]
 fn a_removed_machines_late_removals_dont_outrank_the_rotation() {
     let (a, b, c) = (Machine::random(), Machine::random(), Machine::random());
     let mut at_a = network(&[&a, &b, &c]);
@@ -376,7 +375,6 @@ fn a_removed_machines_late_removals_dont_outrank_the_rotation() {
 /// the moment it's made, on every member, for good. Two honest machines removing at once (a removes c while c
 /// removes another) leave the same.
 #[test]
-#[ignore = "audit 3, A3-1"]
 fn a_removed_machines_late_removal_doesnt_leave_every_rotation_stale() {
     let (a, b, c) = (Machine::random(), Machine::random(), Machine::random());
     let mut at_a = network(&[&a, &b, &c]);
@@ -469,7 +467,6 @@ fn removed_c() -> (Machine, Machine, Machine, zerod::mesh::log::Log, zerod::mesh
 /// (MOST_WAITING) holds none of them: a keeps every one, in memory and in its folder, and `members`, `heads` and
 /// `ops_naming` (each round) are O(ops²) over them. `EXTRA` past the cap shows it; the flood has no end.
 #[test]
-#[ignore = "audit 3, A3-3"]
 fn a_removed_machines_chained_admissions_cost_at_most_the_cap() {
     const EXTRA: usize = 8;
     let (_, _, c, mut at_a, mut at_c, mut parents) = removed_c();
@@ -488,7 +485,6 @@ fn a_removed_machines_chained_admissions_cost_at_most_the_cap() {
 /// machine for them: each set of the ops before its removal is another parent list, another op. `EXTRA` ops before
 /// give 2^EXTRA of them.
 #[test]
-#[ignore = "audit 3, A3-3"]
 fn a_removed_machines_backdated_removals_cost_at_most_the_cap() {
     const EXTRA: usize = 11;
     let (a, b, c) = (Machine::random(), Machine::random(), Machine::random());
@@ -566,7 +562,6 @@ fn a_folder_saved_halfway_still_opens() {
 /// naming b as its sender, c's late admission as its parents and no valid signature is refused, yet the admission is
 /// in a's log by then. Such bytes reach a from b's outbox, which node.rs:114-120 reads from the folder unchecked.
 #[test]
-#[ignore = "audit 3, A3-6"]
 fn an_envelope_that_doesnt_check_brings_in_nothing() {
     let seeds = seeds();
     let (a, b, c) = (twin(&seeds), Machine::random(), Machine::random());

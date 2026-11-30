@@ -34,8 +34,6 @@ pub const LAST_GENERATION: &str = "no generation past the kept one";
 
 struct Entry {
     opened: Opened,
-    /// The removals its log ops follow (`Log::removals_before`).
-    removals: usize,
     rank: Hash,
     envelope: Vec<u8>,
 }
@@ -134,9 +132,11 @@ impl Store {
     /// Keeps `opened` if it wins over what's kept, giving back what it replaced: the one after more removals, then
     /// the newer generation, then the tie.
     fn keep(&mut self, log: &Log, opened: Opened, envelope: &[u8]) -> Result<Option<Entry>, Refused> {
-        let (rank, removals) = (rank(&opened), log.removals_before(&opened.parents)?);
+        let rank = rank(&opened);
         if let Some(kept) = self.kept.get(&opened.name) {
-            let newer = (removals, opened.generation).cmp(&(kept.removals, kept.opened.generation));
+            // As the log has them now: a removal its ops follow can count for nothing since (a removed machine's).
+            let (removals, kept_removals) = (log.removals_before(&opened.parents)?, log.removals_before(&kept.opened.parents)?);
+            let newer = (removals, opened.generation).cmp(&(kept_removals, kept.opened.generation));
             match (newer, rank.cmp(&kept.rank)) {
                 (Ordering::Less, _) => return Err(Invalid(OLDER)),
                 (Ordering::Equal, Ordering::Equal) => return Err(Invalid(REPLAYED)),
@@ -144,7 +144,7 @@ impl Store {
                 _ => {}
             }
         }
-        Ok(self.kept.insert(opened.name.clone(), Entry { opened, removals, rank, envelope: envelope.to_vec() }))
+        Ok(self.kept.insert(opened.name.clone(), Entry { opened, rank, envelope: envelope.to_vec() }))
     }
 
     /// The whole store written anew beside the file, then moved over it: a crash leaves the old one or the new.

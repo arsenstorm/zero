@@ -154,13 +154,12 @@ impl Node {
         self.save().map_err(|_| Refused::Invalid(super::store::NOT_SAVED))
     }
 
-    /// The log ops a member's config op or envelope names, in from waiting (log.rs): not for a removed machine's,
-    /// so it can't bring in its own.
-    fn bring_in(log: &mut Log, named: Option<([u8; 32], Vec<Hash>)>) {
-        if let Some((by, parents)) = named
-            && log.members().iter().any(|m| m.signing == by)
-        {
-            log.bring_in(&parents)
+    /// `take` with the log ops a member's config op or envelope names in from waiting (log.rs), put back if it's
+    /// refused: not for a removed machine's, so it can't bring in its own.
+    fn naming<T>(log: &mut Log, named: Option<([u8; 32], Vec<Hash>)>, take: impl FnOnce(&Log) -> Result<T, Refused>) -> Result<T, Refused> {
+        match named {
+            Some((by, parents)) if log.members().iter().any(|m| m.signing == by) => log.with_named(&parents, take),
+            _ => take(log),
         }
     }
 
@@ -170,8 +169,7 @@ impl Node {
         let (log, config) = (&mut self.log, &mut self.config);
         self.pending.add(op, |op| {
             if is_config(op) {
-                Self::bring_in(log, Config::named(op));
-                config.add(log, op).map(|_| ())
+                Self::naming(log, Config::named(op), |log| config.add(log, op).map(|_| ()))
             } else {
                 log.add(op).map(|_| ())
             }
@@ -182,8 +180,8 @@ impl Node {
     /// An envelope for this machine (store.rs).
     pub fn take_envelope(&mut self, envelope: &[u8]) -> Result<(), Refused> {
         let held = self.log.count();
-        Self::bring_in(&mut self.log, seal::named(envelope));
-        let taken = self.store.take(&self.machine, &self.log, envelope);
+        let (machine, store) = (&self.machine, &mut self.store);
+        let taken = Self::naming(&mut self.log, seal::named(envelope), |log| store.take(machine, log, envelope));
         if self.log.count() != held {
             self.changed()?;
         }

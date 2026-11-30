@@ -8,7 +8,8 @@
 //! crate's (on the same x25519-dalek and chacha20poly1305 as noise.rs); its tests check it against the RFC's own
 //! vector (A.2.1), one sealed by OpenSSL and one sealed by CryptoKit.
 //!
-//! An envelope names the log ops it was sealed after (the sender's heads): it's signed under their id, and only a
+//! An envelope names the log ops it was sealed after (the sender's heads, and the removals they don't follow:
+//! `Log::sealed_after`): it's signed under their id, and only a
 //! machine whose log holds them takes it. Checked in order before anything in it is used: the signature, the sender
 //! a member now, this machine the recipient; then it's opened, its HPKE info binding the header (mesh id, sender,
 //! recipient, the secret's name and generation) once more.
@@ -122,7 +123,7 @@ fn info(id: &MeshId, header: &[u8]) -> Vec<u8> {
 
 /// `value`, the secret `name` at `generation`, for the member `to`, after this log's heads.
 pub fn seal(me: &Machine, log: &Log, to: &Identity, name: &str, generation: u64, value: &[u8]) -> Option<Vec<u8>> {
-    let parents = log.heads();
+    let parents = log.sealed_after();
     let id = log.id(&parents).ok()?;
     let header = header(&parents, &me.public().signing, &to.noise, name, generation)?;
     let body = [header.clone(), hpke_seal(&to.noise, &info(&id, &header), &[], value, noise::random())?].concat();

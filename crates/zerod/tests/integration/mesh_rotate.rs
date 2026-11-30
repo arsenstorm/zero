@@ -141,3 +141,40 @@ fn a_rotation_past_the_last_generation_after_a_removal_goes() {
     assert_eq!(at_b.get(NAME).map(|v| v.value.clone()), Some(b"fake-from-b".to_vec()));
     assert!(at_b.stale(&log).is_empty());
 }
+
+/// a removes c while c removes a: both are removed ("both removed"), and each removal is late to the other. b holds
+/// both and a value c sealed it at the last generation: b can still make ops, and its rotation replaces c's value.
+#[test]
+fn after_two_machines_remove_each_other_a_rotation_still_replaces_the_value() {
+    let (a, b, c) = (Machine::random(), Machine::random(), Machine::random());
+    let mut at_b = network(&[&a, &b, &c]);
+    let before = at_b.heads();
+    let mut kept = Store::default();
+    kept.take(&b, &at_b, &seal(&c, &at_b, &b.public(), NAME, u64::MAX, b"fake-from-c").unwrap()).unwrap();
+    for (by, whom) in [(&a, &c), (&c, &a)] {
+        at_b.add(&at_b.remove(by, &before, &whom.public().signing).unwrap()).unwrap();
+    }
+    assert!(!at_b.heads().is_empty(), "b has no heads to make an op over");
+    assert_eq!(kept.stale(&at_b), vec![NAME.to_string()]);
+    let sent = kept.rotate(&b, &at_b, NAME, b"fake-2");
+    assert_eq!(sent.map(|s| s.len()), Ok(0), "b's rotation is refused");
+    assert_eq!(kept.get(NAME).map(|v| v.value.clone()), Some(b"fake-2".to_vec()));
+    assert!(kept.stale(&at_b).is_empty());
+}
+
+/// a removes c while c, not yet knowing, removes d: d is removed too, by a removal no member's op can follow (it's
+/// late: c's own removal doesn't follow it). A value from before stays stale; a's rotation, sealed to b alone, isn't.
+#[test]
+fn after_a_late_removal_of_a_member_a_rotation_isnt_stale() {
+    let (a, b, c, d) = (Machine::random(), Machine::random(), Machine::random(), Machine::random());
+    let mut at_a = network(&[&a, &b, &c, &d]);
+    let mut kept = stores(&a, &at_a, &[&a]).remove(0);
+    let before = at_a.heads();
+    for (by, whom) in [(&a, &c), (&c, &d)] {
+        at_a.add(&at_a.remove(by, &before, &whom.public().signing).unwrap()).unwrap();
+    }
+    assert_eq!(kept.stale(&at_a), vec![NAME.to_string()]);
+    let sent = kept.rotate(&a, &at_a, NAME, b"fake-2").unwrap();
+    assert_eq!(sent.iter().map(|(to, _)| *to).collect::<Vec<Identity>>(), vec![b.public()]);
+    assert!(kept.stale(&at_a).is_empty(), "a's rotation after both removals is stale");
+}
