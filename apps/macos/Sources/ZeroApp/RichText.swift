@@ -710,13 +710,16 @@ final class RichTextView: NSTextView {
             if !near { letGo = true; layer?.contents = nil } else { drawIfBlank() }
         }
     }
-    /// Let go and not drawn whole since: a far message's text changing draws only what changed, into nothing.
+    /// Let go, and not asked since to draw again whole: a draw far off the page draws nothing (draw), so the layer may
+    /// hold an empty drawing until it's let go after.
     private var letGo = false
 
-    /// Drawn again, whole, when it may show and holds no drawing or only part of one: from what it was given to draw,
-    /// not from a request made, which a view off the window or hidden doesn't act on.
+    /// Drawn again, whole, when it may show and was let go or holds no drawing: looked at again as it joins a window or
+    /// shows, as well as when it comes near, as a request made off a window or hidden may not be acted on.
     private func drawIfBlank() {
-        if near, letGo || layer?.contents == nil, !bounds.isEmpty { needsDisplay = true }
+        guard near, letGo || layer?.contents == nil, !bounds.isEmpty else { return }
+        letGo = false
+        needsDisplay = true
     }
     #if ZERO_DEV
         /// For DevE2E's evidence: why a view on the page holds no drawing.
@@ -1172,7 +1175,6 @@ final class RichTextView: NSTextView {
             if !dirtyRect.contains(bounds) { needsDisplay = true }
         }
         super.draw(dirtyRect)
-        if dirtyRect.contains(bounds) { letGo = false }
     }
 
     /// Laid out at the width it's given, whatever it was last measured at: SwiftUI measures a cell at its narrowest
