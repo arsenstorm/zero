@@ -1,5 +1,5 @@
 /// <reference types="vite/client" />
-import { createRootRoute, HeadContent, Outlet, Scripts } from "@tanstack/react-router";
+import { createRootRoute, HeadContent, Outlet, Scripts, useRouter } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useState } from "react";
 import { Pairing } from "../components/Pairing";
 import { Sidebar } from "../components/Sidebar";
@@ -38,10 +38,13 @@ function App() {
   const status = useZero((s) => s.status);
   // Drawn only once mounted: hydrating the shell prerendered at "/", the router's hooks kept that path on a deep link.
   const [mounted, setMounted] = useState(false);
+  const router = useRouter();
   useEffect(() => {
     setMounted(true);
     zero.connect();
-  }, []);
+    // New task's code ahead of the click, so its page is there at once (NewTask carries words typed before it is).
+    router.preloadRoute({ to: "/new" }).catch(() => {});
+  }, [router]);
   if (!mounted) return null;
   if (status === "pairing") return <Pairing />;
   // On a phone one pane at a time: the list at home (its page marks itself `data-home`), else the page open.

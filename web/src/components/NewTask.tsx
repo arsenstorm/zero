@@ -12,6 +12,11 @@ const providers: [Provider, string][] = [
   ["opencode", "OpenCode"],
 ];
 
+// The first message as typed so far, shared by home's box and /new's: going to /new replaces one box with the other,
+// and words typed meanwhile (into the box going) carry over.
+let first = "";
+const draft = { get: () => first, set: (text: string) => void (first = text) };
+
 // New task: a workspace, an agent and the first message; started, its page opens.
 export function NewTask({ home }: { home?: boolean }) {
   const workspaces = useZero((s) => s.workspaces);
@@ -33,6 +38,7 @@ export function NewTask({ home }: { home?: boolean }) {
             label="First message"
             placeholder="Do anything"
             autoFocus
+            draft={draft}
             onSend={async (text) => {
               const id = await zero.startTask(text, chosen?.id ?? null, provider);
               navigate({ to: "/t/$id", params: { id } });
