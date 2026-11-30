@@ -5,6 +5,7 @@
 //! longer it was up.
 
 use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
@@ -72,7 +73,9 @@ pub fn dev_relay(home: &std::path::Path, integrations: &crate::integrations::Int
 
 /// A link up this long was a good one: the next dial is at the next round.
 const STAYED_UP: Duration = Duration::from_secs(30);
-const LONGEST_WAIT: Duration = Duration::from_secs(60);
+pub const LONGEST_WAIT: Duration = Duration::from_secs(60);
+
+type Shared = Arc<Mutex<node::Node>>;
 
 /// A member dialed: its link up (and the wait after it, if it ends soon), or the wait before the next dial.
 enum Dialed {
@@ -82,12 +85,15 @@ enum Dialed {
 
 pub async fn keep(zerod: Zerod) {
     let Some(node) = zerod.mesh.linking() else { return };
-    let mut links: HashMap<[u8; 32], Dialed> = HashMap::new();
+    tokio::join!(say_where(&zerod, &node), dialing(node.clone(), dial));
+}
+
+/// Where this Mac is reached, said each round it changes; its addresses read every ADDRESSES rounds.
+async fn say_where(zerod: &Zerod, node: &Shared) {
     let mut tick = tokio::time::interval(ROUND);
     let (mut rounds, mut addresses) = (0u32, vec![]);
     loop {
         tick.tick().await;
-        let me = node.lock().unwrap().identity();
         if rounds.is_multiple_of(ADDRESSES) {
             let integrations = zerod.integrations.clone();
             addresses = tokio::task::spawn_blocking(move || crate::tunnel::addresses(&integrations.tunnel)).await.unwrap_or_default();
@@ -96,6 +102,21 @@ pub async fn keep(zerod: Zerod) {
         if let Some(keys) = zerod.integrations.tunnel.keys().filter(|k| !k.relay.is_empty()) {
             say_reach(&mut node.lock().unwrap(), &Reach::new(keys.relay, keys.mac, addresses.clone()), crate::now_ms() as u64);
         }
+    }
+}
+
+/// A link by `dial` to each member whose signing key is higher than this machine's, where it says it's reached: one
+/// that ends is dialed again, at the next round if it was up STAYED_UP, else after a wait doubled each time.
+pub async fn dialing<D, F>(node: Shared, dial: D)
+where
+    D: Fn(Shared, Reach) -> F,
+    F: Future<Output = ()> + Send + 'static,
+{
+    let mut links: HashMap<[u8; 32], Dialed> = HashMap::new();
+    let mut tick = tokio::time::interval(ROUND);
+    loop {
+        tick.tick().await;
+        let me = node.lock().unwrap().identity();
         let members: Vec<([u8; 32], Option<Reach>)> = {
             let node = node.lock().unwrap();
             let higher = node.log.members().into_iter().filter(|m| m.signing > me.signing);
@@ -123,10 +144,10 @@ pub async fn keep(zerod: Zerod) {
                 None => ROUND,
             };
             let Some(reach) = reach else { continue };
-            let node = node.clone();
+            let linked = dial(node.clone(), reach);
             let link = tokio::spawn(async move {
                 let started = Instant::now();
-                dial(node, reach).await;
+                linked.await;
                 started.elapsed()
             });
             links.insert(member, Dialed::Up(link, wait));
@@ -135,7 +156,7 @@ pub async fn keep(zerod: Zerod) {
 }
 
 /// One link to a member, its addresses first: until it ends, or none could be made.
-async fn dial(node: std::sync::Arc<std::sync::Mutex<node::Node>>, reach: Reach) {
+async fn dial(node: Shared, reach: Reach) {
     let addresses = reach.addresses.iter().filter_map(|a| a.parse::<std::net::SocketAddr>().ok());
     for address in addresses.filter(|a| crate::tunnel::near(a.ip())) {
         if let Ok(Ok(stream)) = tokio::time::timeout(Duration::from_secs(3), tokio::net::TcpStream::connect(address)).await

@@ -18,8 +18,8 @@ use zerod::mesh::Machine;
 use zerod::mesh::config::{Write, machine_key};
 use zerod::mesh::home::Mesh;
 use zerod::mesh::link::{HANDSHAKE, NotLinked};
-use zerod::mesh::links::{REACH, Reach, say_reach};
-use zerod::mesh::node::{self, Node};
+use zerod::mesh::links::{self, LONGEST_WAIT, REACH, Reach, say_reach};
+use zerod::mesh::node::{self, Node, ROUND};
 use zerod::noise::Key;
 
 const NOW: u64 = 1_800_000_000_000;
@@ -214,4 +214,72 @@ fn an_unchanged_reach_writes_nothing() {
     assert_eq!(a.config.ops().count(), ops);
     let moved = Reach::new("wss://relay".into(), "mac".into(), addresses(["10.0.0.3:47120", "192.168.1.2:47120"]));
     assert!(say_reach(&mut a, &moved, NOW + 2), "said again once it moved");
+}
+
+/// When each keeper's dial was made: by which machine (its index), to which (the mac in its reach), at what time.
+type Dials = Arc<Mutex<Vec<(usize, usize, tokio::time::Instant)>>>;
+
+/// `count` members in the order of their signing keys, each knowing where every other is reached (its index as its
+/// mac), each keeping its links with a dial that only records itself and holds its link up for `up(from, to, the
+/// dial's number)`.
+fn keepers(test: &str, count: usize, up: fn(usize, usize, usize) -> Duration) -> Dials {
+    let mut members = nodes(test, &seeds(count));
+    members.sort_by_key(|node| node.identity().signing);
+    let reaches: Vec<Vec<u8>> = members.iter_mut().enumerate().map(|(at, node)| reach_of_mac(node, &at.to_string())).collect();
+    for node in &mut members {
+        for reach in &reaches {
+            let _ = node.take_op(reach.clone());
+        }
+    }
+    let dials = Dials::default();
+    for (at, node) in members.into_iter().enumerate() {
+        let dials = dials.clone();
+        tokio::spawn(links::dialing(Arc::new(Mutex::new(node)), move |_, reach: Reach| {
+            let dials = dials.clone();
+            async move {
+                let to = reach.mac.parse().unwrap();
+                let made = {
+                    let mut dials = dials.lock().unwrap();
+                    dials.push((at, to, tokio::time::Instant::now()));
+                    dials.len() - 1
+                };
+                tokio::time::sleep(up(at, to, made)).await
+            }
+        }));
+    }
+    dials
+}
+
+fn reach_of_mac(node: &mut Node, mac: &str) -> Vec<u8> {
+    let reach = Reach::new("wss://relay.invalid".into(), mac.into(), vec![]);
+    assert!(say_reach(node, &reach, NOW));
+    node.config.ops().last().unwrap().to_vec()
+}
+
+/// Each pair of members gets one link, dialed by the lower signing key; the higher only answers. A link up is never
+/// dialed again, and never holds up the dials to the others.
+#[tokio::test(start_paused = true)]
+async fn each_pair_is_dialed_by_its_lower_key_alone() {
+    let dials = keepers("keep-pairs", 3, |from, to, _| if (from, to) == (0, 1) { Duration::from_secs(3600) } else { Duration::ZERO });
+    tokio::time::sleep(Duration::from_secs(240)).await;
+    let made: Vec<(usize, usize)> = dials.lock().unwrap().iter().map(|(from, to, _)| (*from, *to)).collect();
+    let count = |pair| made.iter().filter(|made| **made == pair).count();
+    assert!(made.iter().all(|(from, to)| from < to), "the higher key dialed: {made:?}");
+    assert_eq!(count((0, 1)), 1, "a link up was dialed again: {made:?}");
+    assert!(count((0, 2)) >= 3 && count((1, 2)) >= 3, "a link that ended wasn't dialed again: {made:?}");
+}
+
+/// A link that ends at once is dialed again later each time, up to LONGEST_WAIT apart; one that stayed up a while is
+/// dialed again at the next round.
+#[tokio::test(start_paused = true)]
+async fn a_link_that_ends_is_dialed_again_sooner_the_longer_it_was_up() {
+    let dials = keepers("keep-again", 2, |_, _, made| if made == 6 { Duration::from_secs(40) } else { Duration::ZERO });
+    tokio::time::sleep(Duration::from_secs(600)).await;
+    let at: Vec<tokio::time::Instant> = dials.lock().unwrap().iter().map(|(_, _, at)| *at).collect();
+    let gaps: Vec<Duration> = at.windows(2).map(|w| w[1] - w[0]).collect();
+    assert!(gaps.len() > 7, "{gaps:?}");
+    assert!(gaps[..6].is_sorted() && gaps[0] <= ROUND * 3 && gaps[5] >= LONGEST_WAIT, "backing off: {gaps:?}");
+    assert!(gaps[..6].iter().all(|gap| *gap <= LONGEST_WAIT + ROUND * 2), "at most LONGEST_WAIT apart: {gaps:?}");
+    assert!(gaps[6] <= Duration::from_secs(40) + ROUND * 2, "up 40 s, dialed again at once: {gaps:?}");
+    assert!(gaps[7] <= ROUND * 3, "and backing off from the start: {gaps:?}");
 }
