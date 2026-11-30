@@ -35,3 +35,19 @@ fn a_removal_that_counts_for_nothing_is_sent_when_named() {
     let hash = log.add(&late).unwrap();
     assert!(log.ops_naming(&[hash]).any(|op| op == late.as_slice()));
 }
+
+/// x, brought in by removed c's backdated admission, removes c: a removal that counts (every removal does) though
+/// x is no member and the removal no head. It is sent, so every machine holds it (agreement).
+#[test]
+fn a_never_members_removal_is_sent() {
+    let (a, c, x) = (Machine::random(), Machine::random(), Machine::random());
+    let mut at_a = network(&[&a, &c]);
+    let mut at_c = crate::mesh_log::copy(&at_a);
+    at_a.add(&at_a.remove(&a, &at_a.heads(), &c.public().signing).unwrap()).unwrap();
+    let brings_x = crate::mesh_log::admission(&at_c, &c, &at_c.heads(), &x);
+    let x_in = at_c.add(&brings_x).unwrap();
+    let removal = at_c.remove(&x, &[x_in], &c.public().signing).unwrap();
+    at_a.add(&brings_x).unwrap();
+    at_a.add(&removal).unwrap();
+    assert!(at_a.ops().any(|op| op == removal.as_slice()), "x's removal isn't sent");
+}
