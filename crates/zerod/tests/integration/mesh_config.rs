@@ -54,10 +54,10 @@ fn remove(log: &mut Log, config: &mut Config, by: &Machine, whom: &Machine, now:
     [vec![removal], config.adopt(by, log, &whom.public().signing, now).unwrap()].concat()
 }
 
-/// c is removed. Its op after the removal is refused; one backdated to before it, with a clock far ahead to win, is
-/// taken as checked but never counts: the remover never saw it, so never adopted it. What c set before is kept.
+/// c is removed. Its op after the removal, and one backdated to before it with a clock far ahead to win, are taken as
+/// checked but never count: the remover never saw them, so never adopted them. What c set before is kept.
 #[test]
-fn a_removed_machines_op_is_refused_and_its_backdated_op_never_wins() {
+fn a_removed_machines_later_and_backdated_ops_never_win() {
     let (a, b, c) = (Machine::random(), Machine::random(), Machine::random());
     let mut log = network(&[&a, &b, &c]);
     let before = copy(&log);
@@ -67,7 +67,7 @@ fn a_removed_machines_op_is_refused_and_its_backdated_op_never_wins() {
     at_a.add(&log, &earlier).unwrap();
     remove(&mut log, &mut at_a, &a, &c, NOW + 10);
     let after = Config::default().make(&c, &log, Write::Set, "theme", b"dark", NOW).unwrap();
-    assert_eq!(Config::default().add(&log, &after), Err(Refused::Invalid(NOT_A_MEMBER)));
+    at_a.add(&log, &after).unwrap();
     let backdated = Config::default().make(&c, &before, Write::Set, "theme", b"dark", NOW + 1_000_000_000).unwrap();
     at_a.add(&log, &backdated).unwrap();
     assert_eq!(at_a.get(&log, "theme"), Some(b"light".to_vec()));

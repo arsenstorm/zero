@@ -463,8 +463,8 @@ fn a_members_write_and_envelope_over_a_late_op_reopen_and_reach_the_others() {
     assert_eq!(mesh.at_a.store.get(SECRET).map(|v| v.value.clone()), Some(b"fake-secret-b".to_vec()));
 }
 
-/// b took more of c's backdated admissions than ever wait, before it heard, and admitted d over the first. After
-/// hearing and a restart, b's log is as it was: reopening never puts an op it held in a bounded wait.
+/// b took a thousand of c's backdated admissions before it heard, and admitted d over the first. After hearing and a
+/// restart, b's log is as it was: reopening keeps every op it held.
 #[test]
 fn a_node_reopens_with_every_log_op_it_held() {
     let (mut mesh, late, removal) = a_and_b("many-late");
@@ -473,7 +473,7 @@ fn a_node_reopens_with_every_log_op_it_held() {
     mesh.at_b.take_op(late.clone()).unwrap();
     let late_hash = mesh.at_b.log.heads();
     // Straight into b's log: through the node, each would save the folder again.
-    for _ in 0..zerod::mesh::log::MOST_WAITING {
+    for _ in 0..1024 {
         let op = crate::mesh_log::admission(&mesh.at_b.log, &c, &before, &Machine::random());
         mesh.at_b.log.add(&op).unwrap();
     }
@@ -601,10 +601,10 @@ fn a_late_op_a_members_write_names_is_sent_with_it() {
     assert_eq!(mesh.at_a.store.get(SECRET).map(|v| v.value.clone()), Some(b"fake-secret-b".to_vec()));
 }
 
-/// c, removed, signs a config op over its own backdated admission: a, which knows the removal, doesn't bring the
-/// admission in for it. It costs a no log op.
+/// c, removed, signs a config op over its own backdated admission: a, which knows the removal, holds the admission
+/// already (it counts for nothing), so the config op costs no log op and sets nothing.
 #[test]
-fn a_removed_machines_op_brings_in_nothing() {
+fn a_removed_machines_config_op_costs_no_log_op_and_sets_nothing() {
     let (mut mesh, late, removal) = a_and_b("removed-names");
     let c = keys_of(&mesh.seeds[2]);
     let mut at_c = crate::mesh_log::copy(&mesh.at_b.log);
@@ -614,5 +614,5 @@ fn a_removed_machines_op_brings_in_nothing() {
     mesh.at_a.take_op(late).unwrap();
     let held = mesh.at_a.log.count();
     mesh.at_a.take_op(named).unwrap();
-    assert_eq!((mesh.at_a.log.count(), mesh.at_a.log.waiting()), (held, 1));
+    assert_eq!((mesh.at_a.log.count(), mesh.at_a.config.get(&mesh.at_a.log, "theme")), (held, None));
 }

@@ -231,8 +231,8 @@ impl Config {
         Ok((Sha256::digest(bytes).into(), op))
     }
 
-    /// The signer an op says it's by, and the log ops it names, unchecked: what a node brings in from waiting for a
-    /// member's op (node.rs) before it checks it.
+    /// The signer an op says it's by, and the log ops it names, unchecked: what a node sends with the op
+    /// (`Log::ops_naming`, node.rs), so the receiver can check it.
     pub fn named(bytes: &[u8]) -> Option<([u8; 32], Vec<Hash>)> {
         parse(bytes).ok().map(|(op, _)| (op.signer, op.parents))
     }

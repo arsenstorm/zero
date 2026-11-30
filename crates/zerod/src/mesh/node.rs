@@ -139,7 +139,7 @@ impl Node {
             return Err("the folder holds another network's log".into());
         }
         for op in rest {
-            log.keep(op).map_err(|e| format!("an op in the log doesn't check: {e:?}"))?;
+            log.add(op).map_err(|e| format!("an op in the log doesn't check: {e:?}"))?;
         }
         let mut config = Config::default();
         for op in records(&config_bytes)? {
@@ -205,38 +205,18 @@ impl Node {
         self.save().map_err(|_| Refused::Invalid(super::store::NOT_SAVED))
     }
 
-    /// `take` with the log ops a member's config op or envelope names in from waiting (log.rs), put back if it's
-    /// refused: not for a removed machine's, so it can't bring in its own.
-    fn naming<T>(log: &mut Log, named: Option<([u8; 32], Vec<Hash>)>, take: impl FnOnce(&Log) -> Result<T, Refused>) -> Result<T, Refused> {
-        match named {
-            Some((by, parents)) if log.members().iter().any(|m| m.signing == by) => log.with_named(&parents, take),
-            _ => take(log),
-        }
-    }
-
     /// A log or config op, from a link or this machine: held until its log ops come (sync.rs).
     pub fn take_op(&mut self, op: Vec<u8>) -> Result<(), Refused> {
         let before = (self.log.count(), self.config.ops().count());
         let (log, config) = (&mut self.log, &mut self.config);
-        self.pending.add(op, |op| {
-            if is_config(op) {
-                Self::naming(log, Config::named(op), |log| config.add(log, op).map(|_| ()))
-            } else {
-                log.add(op).map(|_| ())
-            }
-        });
+        self.pending.add(op, |op| if is_config(op) { config.add(log, op).map(|_| ()) } else { log.add(op).map(|_| ()) });
         if (self.log.count(), self.config.ops().count()) != before { self.changed() } else { Ok(()) }
     }
 
     /// An envelope for this machine (store.rs).
     pub fn take_envelope(&mut self, envelope: &[u8]) -> Result<(), Refused> {
-        let held = self.log.count();
-        let (machine, store) = (&self.machine, &mut self.store);
-        let taken = Self::naming(&mut self.log, seal::named(envelope), |log| store.take(machine, log, envelope));
-        if taken.is_ok() || self.log.count() != held {
-            self.changed()?;
-        }
-        taken
+        self.store.take(&self.machine, &self.log, envelope)?;
+        self.changed()
     }
 
     /// A config write by this machine.

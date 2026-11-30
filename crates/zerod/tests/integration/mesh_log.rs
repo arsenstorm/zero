@@ -3,9 +3,7 @@
 
 use std::collections::BTreeSet;
 
-use zerod::mesh::log::{
-    BAD_SIGNATURE, Hash, KEY_TWICE, Log, MOST_WAITING, NOT_A_MEMBER, NOT_AN_OP, NOT_ONE_NETWORK, NOT_PROVED, ONE_NETWORK, Refused,
-};
+use zerod::mesh::log::{BAD_SIGNATURE, Hash, KEY_TWICE, Log, NOT_A_MEMBER, NOT_AN_OP, NOT_ONE_NETWORK, NOT_PROVED, ONE_NETWORK, Refused};
 use zerod::mesh::{Context, Machine, sign};
 use zerod::noise::Handshake;
 
@@ -118,7 +116,7 @@ fn an_admission_needs_a_finished_handshake_on_the_records_key() {
 }
 
 /// The join of the taker's network and the giver's, each side signing from a copy of its log that holds both.
-fn join(taker: &Machine, at_taker: &Log, giver: &Machine, at_giver: &Log) -> Vec<u8> {
+pub(crate) fn join(taker: &Machine, at_taker: &Log, giver: &Machine, at_giver: &Log) -> Vec<u8> {
     let (mut t, mut g) = (copy(at_taker), copy(at_giver));
     let body_heads = (t.heads(), g.heads());
     sync(&mut t, at_giver);
@@ -193,16 +191,18 @@ fn a_join_is_signed_only_over_a_handshake_with_the_other_signer() {
     assert_eq!(at_a1.sign_join(&a1, &body, &unfinished), Err(Refused::Invalid(NOT_PROVED)));
 }
 
+/// b's admission and removal after its own removal are kept (none waits on who is a member) and count for nothing.
 #[test]
-fn a_removed_machines_later_op_fails() {
+fn a_removed_machines_later_op_counts_for_nothing() {
     let (a, b, c, d) = (Machine::random(), Machine::random(), Machine::random(), Machine::random());
     let mut log = network(&[&a, &b, &c]);
     let removal = log.remove(&a, &log.heads(), &b.public().signing).unwrap();
     log.add(&removal).unwrap();
     assert_eq!(keys(&log), of(&[&a, &c]));
     let after = log.heads();
-    assert_eq!(log.add(&admission(&log, &b, &after, &d)), Err(Refused::Invalid(NOT_A_MEMBER)));
-    assert_eq!(log.add(&log.remove(&b, &after, &c.public().signing).unwrap()), Err(Refused::Invalid(NOT_A_MEMBER)));
+    log.add(&admission(&log, &b, &after, &d)).unwrap();
+    log.add(&log.remove(&b, &after, &c.public().signing).unwrap()).unwrap();
+    assert_eq!(keys(&log), of(&[&a, &c]));
 }
 
 #[test]
@@ -446,11 +446,12 @@ fn c_removed() -> (Machine, Machine, Machine, Log, Log, Vec<Hash>) {
     (a, b, c, at_a, before, heads)
 }
 
-/// c, removed, floods a with admissions backdated to before its removal: a's log doesn't grow, at most MOST_WAITING
-/// wait, and none is sent on. b's admission of d over one of them, made before b heard, still comes in: the oldest
-/// wait goes first, so b's sending it again, once the flood pushed it out, lets b's op in.
+/// c, removed, floods a with admissions backdated to before its removal: they change no member, none is sent on,
+/// and each costs one entry in a's log, no more (the ceiling until a checkpoint bounds them). b's admission of d
+/// over one of them, made before b heard, comes in at once.
 #[test]
-fn a_removed_machines_flood_costs_at_most_the_cap() {
+fn a_removed_machines_flood_never_changes_members_and_costs_an_entry_an_op() {
+    const FLOOD: usize = 1024;
     let (a, b, c, mut at_a, before, heads) = c_removed();
     let held = at_a.ops().count();
     let mut at_b = copy(&before);
@@ -459,13 +460,12 @@ fn a_removed_machines_flood_costs_at_most_the_cap() {
     let d = Machine::random();
     let honest = admission(&at_b, &b, &[late_hash], &d);
     at_b.add(&honest).unwrap();
+    let count = at_a.count();
     at_a.add(&late).unwrap();
-    for _ in 0..MOST_WAITING {
+    for _ in 0..FLOOD {
         at_a.add(&admission(&at_a, &c, &heads, &Machine::random())).unwrap();
     }
-    assert_eq!((at_a.ops().count(), at_a.waiting()), (held, MOST_WAITING));
-    assert_eq!(at_a.add(&honest), Err(Refused::ParentsMissing));
-    at_a.add(&late).unwrap();
+    assert_eq!((keys(&at_a), at_a.ops().count(), at_a.count() - count), (of(&[&a, &b]), held, FLOOD + 1));
     at_a.add(&honest).unwrap();
     assert_eq!(at_a.ops().count(), held + 2);
     assert_eq!(keys(&at_a), of(&[&a, &b, &d]));
@@ -546,15 +546,14 @@ fn a_member_x1_removed_without_counting_still_admits() {
     lagging.add(&admits_d).unwrap();
     heard.add(&admits_d).unwrap();
     assert_eq!((keys(&lagging), keys(&heard)), (of(&[&a, &c, &d]), of(&[&a, &c, &d])));
-    assert_eq!(lagging.waiting(), 0);
+    assert_eq!(lagging.count(), heard.count(), "the same ops at both");
 }
 
 /// b, before it heard of c's removal, took a chain of admissions by c, each over the one before, and admitted d over
-/// the last. At a, which heard first, every one of c's waits; b's op brings the whole chain in, in a loop: on a thread
-/// with a small stack, so a recursion as deep as the chain would overflow it (a chain of MOST_WAITING would on
-/// zerod's 2 MiB threads; this one is shorter, so the test stays fast).
+/// the last. At a, which heard first, c's chain is kept as it comes (it counts for nothing), and b's op over it comes
+/// in: d is a member.
 #[test]
-fn a_members_op_over_a_long_waiting_chain_brings_it_all_in() {
+fn a_members_op_over_a_long_chain_of_late_ones_comes_in() {
     const CHAIN: usize = 200;
     let (_, b, c, mut at_a, before, heads) = c_removed();
     let mut at_b = copy(&before);
@@ -568,25 +567,16 @@ fn a_members_op_over_a_long_waiting_chain_brings_it_all_in() {
     let d = Machine::random();
     let admitted = admission(&at_b, &b, &parents, &d);
     let held = at_a.count();
-    let at_a = std::thread::Builder::new()
-        .stack_size(64 << 10)
-        .spawn(move || {
-            for op in chain.iter().chain([&admitted]) {
-                at_a.add(op).unwrap();
-            }
-            at_a
-        })
-        .unwrap()
-        .join()
-        .unwrap();
-    assert_eq!((at_a.count() - held, at_a.waiting()), (CHAIN + 1, 0));
+    for op in chain.iter().chain([&admitted]) {
+        at_a.add(op).unwrap();
+    }
+    assert_eq!(at_a.count() - held, CHAIN + 1);
     assert!(keys(&at_a).contains(&d.public().signing));
 }
 
-/// b's admission over c's waiting late one, its signature changed: refused, and what it named goes back to waiting,
-/// so nothing comes in for an op that doesn't check.
+/// b's admission over c's late one, its signature changed: refused, and the log is as it was.
 #[test]
-fn a_members_op_that_doesnt_check_brings_in_nothing() {
+fn a_members_op_that_doesnt_check_changes_nothing() {
     let (_, b, c, mut at_a, before, heads) = c_removed();
     let mut at_b = copy(&before);
     let late = admission(&at_b, &c, &heads, &Machine::random());
@@ -594,16 +584,16 @@ fn a_members_op_that_doesnt_check_brings_in_nothing() {
     let mut forged = admission(&at_b, &b, &[late_hash], &Machine::random());
     *forged.last_mut().unwrap() ^= 1;
     at_a.add(&late).unwrap();
-    let held = (at_a.count(), at_a.waiting());
+    let held = (at_a.count(), keys(&at_a));
     assert!(at_a.add(&forged).is_err());
-    assert_eq!((at_a.count(), at_a.waiting()), held);
+    assert_eq!((at_a.count(), keys(&at_a)), held);
 }
 
 /// At the one that took x1's removal of a before it heard of b's removal, c admits e over it. Once b's removal comes,
 /// x1's removal counts for nothing and a is a member at both, but c's op follows the removal, so over the heads the
-/// first pass has a removed: a can't admit, and no one can remove a. Open: the fix changes a rule (the lead's call).
+/// first pass had a removed (84fe3142): a couldn't admit, and no one could remove a. The first pass checks only that
+/// a machine is known, so a admits, and c removes a.
 #[test]
-#[ignore = "open: a member op over a removal that stops counting locks its target out"]
 fn a_member_op_over_a_removal_that_stops_counting_leaves_its_target_a_full_member() {
     let (a, b, c, x1) = (Machine::random(), Machine::random(), Machine::random(), Machine::random());
     let (base, at_x) = (network(&[&a, &b, &c]), network(&[&x1]));
@@ -624,4 +614,84 @@ fn a_member_op_over_a_removal_that_stops_counting_leaves_its_target_a_full_membe
     let by_a = lagging.add(&admission(&lagging, &a, &lagging.heads(), &Machine::random()));
     let of_a = lagging.remove(&c, &lagging.heads(), &a.public().signing).and_then(|op| lagging.add(&op));
     assert!(by_a.is_ok() && of_a.is_ok(), "a admits: {by_a:?}; c removes a: {of_a:?}");
+}
+
+/// x, brought in by removed b's backdated join, removes c; c, concurrently, admits e. x never was a member, so e is
+/// one, and e's removals count, at a log that holds x's removal as at one where it waits.
+#[test]
+fn a_machine_admitted_beside_a_never_members_removal_of_its_admitter_counts() {
+    let (a, b, c, x, e) = (Machine::random(), Machine::random(), Machine::random(), Machine::random(), Machine::random());
+    let (base, at_x) = (network(&[&a, &b, &c]), network(&[&x]));
+    let joined = join(&b, &base, &x, &at_x);
+    let mut held = copy(&base);
+    sync(&mut held, &at_x);
+    let joined_hash = held.add(&joined).unwrap();
+    let removes_c = held.remove(&x, &[joined_hash], &c.public().signing).unwrap();
+    held.add(&removes_c).unwrap();
+    let admits_e = admission(&base, &c, &base.heads(), &e);
+    let removes_b = base.remove(&a, &base.heads(), &b.public().signing).unwrap();
+    for op in [&admits_e, &removes_b] {
+        held.add(op).unwrap();
+    }
+    let mut waiting = copy(&base);
+    for op in [&admits_e, &removes_b] {
+        waiting.add(op).unwrap();
+    }
+    sync(&mut waiting, &at_x);
+    for op in [&joined, &removes_c] {
+        waiting.add(op).unwrap();
+    }
+    assert_eq!((keys(&held), keys(&waiting)), (of(&[&a, &c, &e]), of(&[&a, &c, &e])));
+    for log in [&mut held, &mut waiting] {
+        log.add(&log.remove(&e, &log.heads(), &a.public().signing).unwrap()).unwrap();
+        assert_eq!(keys(log), of(&[&c, &e]), "e's removal of a counts");
+    }
+}
+
+/// Seed 129 of the enumerator (mesh_invariants.rs): L takes removed b's backdated join of x and x's removal of a
+/// before it hears of b's removal. R, meanwhile: a admits d, then removes b. When ops waited on who was a member, a's
+/// admission waited at L (x's removal counted there), and a's removal of b over it too, so the removal that stops
+/// x's counting never came in. Now both come in, and L and R agree.
+#[test]
+fn a_removal_that_undoes_an_attack_comes_in_behind_its_authors_late_op() {
+    let (a, b, c, d, x) = (Machine::random(), Machine::random(), Machine::random(), Machine::random(), Machine::random());
+    let (base, at_x) = (network(&[&a, &b, &c]), network(&[&x]));
+    let (mut at_l, mut at_r) = (copy(&base), copy(&base));
+    sync(&mut at_l, &at_x);
+    let joined = join(&b, &base, &x, &at_x);
+    let joined_hash = at_l.add(&joined).unwrap();
+    at_l.add(&at_l.remove(&x, &[joined_hash], &a.public().signing).unwrap()).unwrap();
+    at_r.add(&admission(&at_r, &a, &at_r.heads(), &d)).unwrap();
+    at_r.add(&at_r.remove(&a, &at_r.heads(), &b.public().signing).unwrap()).unwrap();
+    let mut logs = [at_l, at_r];
+    for _ in 0..2 {
+        let ops: Vec<Vec<Vec<u8>>> = logs.iter().map(|log| log.ops().map(<[u8]>::to_vec).collect()).collect();
+        for (to, from) in [(0, 1), (1, 0)] {
+            for op in &ops[from] {
+                logs[to].add(op).unwrap();
+            }
+        }
+    }
+    assert_eq!((keys(&logs[0]), keys(&logs[1])), (of(&[&a, &c, &d]), of(&[&a, &c, &d])));
+}
+
+/// Seed 69 of the enumerator: R0: a removes b, admits d, removes c. R1 holds a's removal of b, then b's backdated
+/// removal of a (concurrent: both removed). When ops waited, a's admission of d waited at R1, and a's removal of c
+/// over it too, while R0 counted it (a removed machine's concurrent removals count). Now both have c removed.
+#[test]
+fn a_removed_machines_concurrent_removal_over_its_late_op_counts_everywhere() {
+    let (a, b, c, d, e) = (Machine::random(), Machine::random(), Machine::random(), Machine::random(), Machine::random());
+    let base = network(&[&a, &b, &c, &e]);
+    let backdated = base.remove(&b, &base.heads(), &a.public().signing).unwrap();
+    let mut at_0 = copy(&base);
+    let removes_b = at_0.remove(&a, &at_0.heads(), &b.public().signing).unwrap();
+    at_0.add(&removes_b).unwrap();
+    at_0.add(&admission(&at_0, &a, &at_0.heads(), &d)).unwrap();
+    at_0.add(&at_0.remove(&a, &at_0.heads(), &c.public().signing).unwrap()).unwrap();
+    let mut at_1 = copy(&base);
+    at_1.add(&removes_b).unwrap();
+    at_1.add(&backdated).unwrap();
+    sync(&mut at_1, &at_0);
+    at_0.add(&backdated).unwrap();
+    assert_eq!((keys(&at_0), keys(&at_1)), (of(&[&e]), of(&[&e])));
 }

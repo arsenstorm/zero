@@ -16,7 +16,7 @@ use crate::mesh_log::{admission, copy, keys, network, of};
 use crate::mesh_node::kept;
 use zerod::mesh::config::{Config, Write};
 use zerod::mesh::link::{Frames, NotLinked, dial};
-use zerod::mesh::log::{MOST_OP, MOST_WAITING};
+use zerod::mesh::log::MOST_OP;
 use zerod::mesh::node::Node;
 use zerod::mesh::seal::{seal, seal_to_members};
 use zerod::mesh::store::Store;
@@ -459,31 +459,34 @@ fn removed_c() -> (Machine, Machine, Machine, zerod::mesh::log::Log, zerod::mesh
     (a, b, c, at_a, at_c, before)
 }
 
-/// Audit 3, A3-3. log.rs:412-414 brings in an op's parents from waiting before it checks the op, or whether its
-/// author is a member now (node.rs:159-165 checks that; `Log::put` doesn't). So c, removed, chains its late
-/// admissions, each over the one before: each brings the last in, and only the newest waits. Item 17's bound
-/// (MOST_WAITING) holds none of them: a keeps every one, in memory and in its folder, and `members`, `heads` and
-/// `ops_naming` (each round) are O(ops²) over them. `EXTRA` past the cap shows it; the flood has no end.
+/// Audit 3, A3-3. c, removed, chains its late admissions, each over the one before. Since option (c) (item 22) no op
+/// waits on who is a member, so a keeps every one, in memory and in its folder, and `members`, `heads` and
+/// `ops_naming` are O(ops²) over them: the flood has no end until a checkpoint bounds it (item 23). What holds: no
+/// member changes, none is sent on, and each costs one entry, no more than c sent.
 #[test]
-fn a_removed_machines_chained_admissions_cost_at_most_the_cap() {
-    const EXTRA: usize = 8;
+fn a_removed_machines_chained_admissions_change_no_member_and_cost_what_was_sent() {
+    const FLOOD: usize = 1032;
     let (_, _, c, mut at_a, mut at_c, mut parents) = removed_c();
-    let held = at_a.count();
-    for _ in 0..MOST_WAITING + EXTRA {
+    let (held, sent, members) = (at_a.count(), at_a.ops().count(), keys(&at_a));
+    let (bytes, mut sent_bytes) = (at_a.all().map(<[u8]>::len).sum::<usize>(), 0);
+    for _ in 0..FLOOD {
         let op = admission(&at_c, &c, &parents, &Machine::random());
         parents = vec![at_c.add(&op).unwrap()];
+        sent_bytes += op.len();
         at_a.add(&op).unwrap();
     }
-    let cost = at_a.count() + at_a.waiting() - held;
-    assert!(cost <= MOST_WAITING, "a holds {cost} of c's late ops ({} in its log)", at_a.count() - held);
+    // Every op that checks is kept (none waits on who is a member), until a checkpoint bounds them: the ceiling is
+    // one entry per op c sent, none sent on, and no member changed.
+    assert_eq!((at_a.count() - held, at_a.ops().count(), keys(&at_a)), (FLOOD, sent, members));
+    assert!(at_a.all().map(<[u8]>::len).sum::<usize>() - bytes <= sent_bytes, "a keeps more than c sent");
 }
 
-/// Audit 3, A3-3 too. log.rs:476 sends only a late admission or join to waiting (log.rs:314-320): a removed
-/// machine's late removals go straight into the log, are sent on (log.rs:349-358) and kept for good. c needs no new
-/// machine for them: each set of the ops before its removal is another parent list, another op. `EXTRA` ops before
-/// give 2^EXTRA of them.
+/// Audit 3, A3-3 too. c's removals backdated to before its own removal count (concurrent with it), so each is kept
+/// and sent on for good. c needs no new machine for them: each set of the ops before its removal is another parent
+/// list, another op. `EXTRA` ops before give 2^EXTRA of them. What holds until a checkpoint bounds them (item 23):
+/// none changes a member (c is removed already), and each costs one entry.
 #[test]
-fn a_removed_machines_backdated_removals_cost_at_most_the_cap() {
+fn a_removed_machines_backdated_removals_change_no_member_and_cost_an_entry_each() {
     const EXTRA: usize = 11;
     let (a, b, c) = (Machine::random(), Machine::random(), Machine::random());
     let mut at_a = network(&[&a, &b, &c]);
@@ -491,15 +494,16 @@ fn a_removed_machines_backdated_removals_cost_at_most_the_cap() {
     let extra: Vec<[u8; 32]> = (0..EXTRA).map(|_| at_a.add(&admission(&at_a, &a, &at_a.heads(), &Machine::random())).unwrap()).collect();
     let at_c = copy(&at_a);
     at_a.add(&at_a.remove(&a, &at_a.heads(), &c.public().signing).unwrap()).unwrap();
-    let held = at_a.count();
+    let (held, sent, members) = (at_a.count(), at_a.ops().count(), keys(&at_a));
     for set in 0..1usize << EXTRA {
         let mut parents: Vec<[u8; 32]> = (0..EXTRA).filter(|at| set & (1 << at) != 0).map(|at| extra[at]).collect();
         parents.push(c_admitted);
         parents.sort();
         at_a.add(&at_c.remove(&c, &parents, &c.public().signing).unwrap()).unwrap();
     }
-    let cost = at_a.count() + at_a.waiting() - held;
-    assert!(cost <= MOST_WAITING, "a holds and sends on {cost} of c's late removals");
+    // Each counts (concurrent with c's removal) and is kept and sent on: the ceiling is one entry per op c sent, and
+    // none changes a member, as c is removed already.
+    assert_eq!((at_a.count() - held, at_a.ops().count() - sent, keys(&at_a)), (1 << EXTRA, 1 << EXTRA, members));
 }
 
 /// Audit 3, A3-4. config.rs:191-193 bounds the ops waiting for an adoption by count (1,024), not by size, and a

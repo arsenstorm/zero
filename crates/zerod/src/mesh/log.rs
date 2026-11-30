@@ -3,23 +3,31 @@
 //! on its key; two networks become one by a join both pairing machines sign; any member removes any member.
 //!
 //! Members are folded in two passes, the second never feeding the first:
-//! 1. When an op is added: its parents must be one network, and its signer a member as its own ancestors have it. A removal that passes this
-//!    always takes effect, and a removed key stays removed (one key is never in a network twice).
-//! 2. When members are read: an admission or join counts only if its signer is a member through ops that count, and
-//!    the op comes before every removal of its signer. One concurrent with its signer's removal, or backdated past
-//!    it, counts for nothing, so a removed machine admits and joins no one. Members are those of the network that
-//!    holds this log's own genesis: another network's ops are bytes kept until a join that counts connects them.
+//! 1. When an op is added: its parents must be one network, its signatures check, and its signer (a removal's target
+//!    too) is known as its own ancestors have it: admitted, removed or not. Every op that passes is kept, whoever
+//!    made it and whatever this machine had heard when it came (none waits on who is a member), so two machines that
+//!    hold the same ops read the same members, whatever order they came in.
+//! 2. When members are read: a removal counts only if its author is or was a member, and no removal of its author
+//!    that counts comes before it. An admission or join counts only if its signer is a member through ops that
+//!    count, and the op comes before every removal of its signer that counts. One concurrent with its signer's
+//!    removal, or backdated past it, counts for nothing, so a removed machine admits and joins no one, and a machine
+//!    it brings in that way removes no one. Who is or was a member turns on which removals count, so it's read to a
+//!    fixed point (`ever`). Members are those of the network that holds this log's own genesis: another network's
+//!    ops are bytes kept until a join that counts connects them.
 //!
 //! What it can't tell apart: with no clock, a removal backdated by a removed machine looks like one made at the same
 //! time as its own removal. Two machines removing each other at once are both removed, so a removed machine can
-//! still remove others by backdating, and so can machines it brings in by an admission or join that doesn't count.
-//! It fails safe (docs/mesh.md): they can wreck the network, never admit, join or read anything new.
+//! still remove others by backdating. It fails safe (docs/mesh.md): it can wreck the network, never admit, join or
+//! read anything new.
+//!
+//! What it doesn't bound yet: every op that checks is kept, so a removed machine's ops sent through a member that
+//! hasn't heard of its removal are kept for good (a link refuses it once the member has). A checkpoint will.
 //!
 //! Each op is signed under its network's id, a function of its parents: a genesis's own id, a join's hash for the
 //! ops after it, and one id made of several when an op follows heads of more than one (a member that hasn't seen a
 //! join yet, two joins at once). A join is signed under one id made of both sides'.
 
-use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use sha2::{Digest, Sha256};
 
@@ -44,9 +52,6 @@ pub const TOO_MANY_PARENTS: &str = "more heads than an op can follow";
 pub const MOST_PARENTS: usize = u16::MAX as usize;
 /// The biggest op can be (a join's: two parent lists, three keys, two signatures): what a peer sends of a log is
 /// refused bigger than this.
-/// A removed machine's ops its removal doesn't follow, waiting for an op of a member's that names one: at most this
-/// many, the oldest dropped first (the member that sends its op sends that one again).
-pub const MOST_WAITING: usize = 1024;
 pub const MOST_OP: usize = 2 + 2 * (2 + 32 * MOST_PARENTS) + 3 * 32 + 2 * 64;
 pub const BAD_SIGNATURE: &str = "a signature that doesn't check";
 pub const BAD_RECORD: &str = "an identity record that doesn't check";
@@ -111,17 +116,6 @@ impl<'a> Reader<'a> {
 }
 
 /// The body read, its length, and how many signatures follow it.
-/// The ops an op names and the machines it says made it, unchecked.
-fn named_by(parsed: &Parsed) -> (Vec<Hash>, Vec<[u8; 32]>) {
-    match parsed {
-        Parsed::Genesis { .. } => (vec![], vec![]),
-        Parsed::Admit { parents, author, .. } | Parsed::Remove { parents, author, .. } => (parents.clone(), vec![*author]),
-        Parsed::Join { taker_parents, giver_parents, taker, giver, .. } => {
-            ([&taker_parents[..], giver_parents].concat(), vec![*taker, *giver])
-        }
-    }
-}
-
 fn read(bytes: &[u8]) -> Result<(Parsed<'_>, usize, usize), Refused> {
     let mut r = Reader { bytes, at: 0 };
     if r.take(1)?[0] != VERSION {
@@ -171,11 +165,16 @@ impl View {
         self.ids.iter().any(|i| i.signing == identity.signing || i.noise == identity.noise)
     }
 
-    /// A member: the one identity with either of its keys (two admitted at once with one key are neither), not removed.
+    /// A member: one known (`known`), not removed.
     fn member(&self, key: &[u8; 32]) -> Option<Identity> {
+        self.known(key).filter(|_| !self.removed.contains(key))
+    }
+
+    /// The one identity with either of its keys (two admitted at once with one key are neither), removed or not.
+    fn known(&self, key: &[u8; 32]) -> Option<Identity> {
         let mut with = self.ids.iter().filter(|i| i.signing == *key);
         let identity = *with.next()?;
-        if with.next().is_some() || self.removed.contains(key) {
+        if with.next().is_some() {
             return None;
         }
         (self.ids.iter().filter(|i| i.noise == identity.noise).count() == 1).then_some(identity)
@@ -238,10 +237,8 @@ pub struct Log {
     ops: Vec<Op>,
     index: HashMap<Hash, usize>,
     root: Hash,
-    /// Ops by machines removed here, checked, by hash: not in the log until a member's op names one (`add`).
-    waiting: VecDeque<(Hash, Vec<u8>)>,
-    /// Who was ever a member with every removal counting (`counts`), worked out once per change to the log.
-    ever: std::sync::OnceLock<BTreeSet<[u8; 32]>>,
+    /// The removals that count (`counts`), worked out once per change to the log.
+    counted: std::sync::OnceLock<HashSet<Hash>>,
 }
 
 impl Log {
@@ -255,7 +252,7 @@ impl Log {
 
     /// A machine's log, from its own network's genesis: whose members it reads.
     pub fn new(genesis: &[u8]) -> Result<Log, Refused> {
-        let mut log = Log { ops: vec![], index: HashMap::new(), root: [0; 32], waiting: VecDeque::new(), ever: Default::default() };
+        let mut log = Log { ops: vec![], index: HashMap::new(), root: [0; 32], counted: Default::default() };
         log.root = log.add(genesis)?;
         Ok(log)
     }
@@ -321,19 +318,53 @@ impl Log {
         })
     }
 
-    /// Whether a removal counts: its author is or was a member. One by a machine that never counted (one a removed
-    /// machine admitted late, or a join that doesn't count brought in) removes no one, as its admissions admit no one.
-    /// "Was a member" is read with every removal counting, so it can't turn on itself: two machines each removing the
-    /// other's admitter would otherwise each count only if the other didn't.
+    /// Whether a removal counts: its author is or was a member (`ever`), and no removal of its author that counts comes
+    /// before it (one made after its author's removal counts for nothing, as an admission then admits no one). Every
+    /// other op counts here; whether an admission or join does is the fold's.
     fn counts(&self, op: &Op) -> bool {
-        match op.effect {
-            Effect::Remove { author, .. } => self.ever().contains(&author),
-            _ => true,
-        }
+        !matches!(op.effect, Effect::Remove { .. }) || self.counted().contains(&op.hash)
     }
 
-    fn ever(&self) -> &BTreeSet<[u8; 32]> {
-        self.ever.get_or_init(|| self.fold_with(|_| true).ids.iter().map(|i| i.signing).collect())
+    fn counted(&self) -> &HashSet<Hash> {
+        self.counted.get_or_init(|| self.counting(Some(&self.ever())))
+    }
+
+    /// The removals that count when only those by `authors` (all, if none) may: each op after the ops it follows, so
+    /// whether an earlier removal of its author counts is known.
+    fn counting(&self, authors: Option<&BTreeSet<[u8; 32]>>) -> HashSet<Hash> {
+        let mut counted: Vec<(&Op, [u8; 32])> = vec![];
+        for op in &self.ops {
+            if let Effect::Remove { author, target } = op.effect
+                && authors.is_none_or(|authors| authors.contains(&author))
+                && !counted.iter().any(|(r, t)| *t == author && op.ancestors.contains(&r.hash))
+            {
+                counted.push((op, target));
+            }
+        }
+        counted.into_iter().map(|(op, _)| op.hash).collect()
+    }
+
+    /// Every machine that is or was a member. A removal counts by whether its author was one, and whether a machine
+    /// was one turns on which removals count (one concurrent with its admitter's removal never was), so it's read to a
+    /// fixed point: from every removal counting (the fewest machines), then only those by the machines found, and so
+    /// on, until two rounds apart agree; where they don't (two machines whose admitters each the other's removes), the
+    /// removals of either count, failing safe as two machines removing each other do. Unproven: with a removal after its
+    /// author's dropped, more authors can count fewer removals, so the rounds needn't alternate; the cap is the only
+    /// bound. ponytail: a fold a round, a few rounds; a closer bound when logs are big.
+    fn ever(&self) -> BTreeSet<[u8; 32]> {
+        let round = |authors: Option<&BTreeSet<[u8; 32]>>| -> BTreeSet<[u8; 32]> {
+            self.fold_with(&self.counting(authors)).ids.iter().map(|i| i.signing).collect()
+        };
+        let mut fewest = round(None);
+        for _ in 0..=self.ops.len() {
+            let most = round(Some(&fewest));
+            let next = round(Some(&most));
+            if next == fewest {
+                return most;
+            }
+            fewest = next;
+        }
+        round(Some(&fewest))
     }
 
     /// A removal of `target` that counts, if one is here.
@@ -434,82 +465,21 @@ impl Log {
         self.ops.iter().filter(move |op| sent.contains(&op.hash)).map(|op| op.bytes.as_slice())
     }
 
-    /// How many ops the log holds (none waiting).
+    /// How many ops the log holds.
     pub fn count(&self) -> usize {
         self.ops.len()
     }
 
-    /// How many ops wait (`MOST_WAITING`).
-    pub fn waiting(&self) -> usize {
-        self.waiting.len()
-    }
-
-    /// Each of `parents` that waits, and each waiting op those name, into the log, parents first: a member's op
-    /// names them (a log op, a config op, an envelope). A loop, not a recursion, however long the chain.
-    fn bring_in(&mut self, parents: &[Hash]) {
-        let (mut order, mut seen) = (vec![], HashSet::new());
-        let mut next: Vec<(Hash, bool)> = parents.iter().map(|parent| (*parent, false)).collect();
-        while let Some((hash, named_all)) = next.pop() {
-            if named_all {
-                order.push(hash);
-            } else if seen.insert(hash)
-                && let Some((_, bytes)) = self.waiting.iter().find(|(waiting, _)| *waiting == hash)
-            {
-                next.push((hash, true));
-                let (parents, _) = read(bytes).map(|(parsed, _, _)| named_by(&parsed)).unwrap_or_default();
-                next.extend(parents.into_iter().map(|parent| (parent, false)));
-            }
-        }
-        for hash in order {
-            if let Some(at) = self.waiting.iter().position(|(waiting, _)| *waiting == hash) {
-                let (_, bytes) = self.waiting.remove(at).expect("found");
-                let _ = self.put(&bytes, true);
-            }
-        }
-    }
-
-    /// `take` (a member's config op or envelope taken) with the waiting ops `parents` names in the log first, as its
-    /// check needs them: put back if it's refused, so nothing comes in for one that doesn't check.
-    pub fn with_named<T>(&mut self, parents: &[Hash], take: impl FnOnce(&Log) -> Result<T, Refused>) -> Result<T, Refused> {
-        let mark = self.ops.len();
-        self.bring_in(parents);
-        let taken = take(self);
-        if taken.is_err() {
-            self.put_back(mark)
-        }
-        taken
-    }
-
-    fn waits(&self, hash: &Hash) -> bool {
-        self.waiting.iter().any(|(waiting, _)| waiting == hash)
-    }
-
-    fn wait(&mut self, hash: Hash, bytes: &[u8]) {
-        if self.waiting.len() == MOST_WAITING {
-            self.waiting.pop_front();
-        }
-        self.waiting.push_back((hash, bytes.to_vec()));
-    }
-
-    /// The ops from `mark` on (brought in for an op that didn't go in) back to waiting.
-    fn put_back(&mut self, mark: usize) {
-        self.ever = Default::default();
-        for op in self.ops.drain(mark..).collect::<Vec<_>>() {
-            self.index.remove(&op.hash);
-            self.wait(op.hash, &op.bytes);
-        }
-    }
-
-    /// An op, kept once its signatures and the first pass check. One already here is taken again as it is. An
-    /// admission or join by a machine removed here, made after its removal, waits instead (`MOST_WAITING`), until an
-    /// op that names it comes.
+    /// An op, kept once its signatures and the first pass check, whoever made it and whenever: none waits on who is a
+    /// member, so whether an op is here never turns on what this machine had heard when it came. The second pass alone
+    /// decides what counts. One already here is taken again as it is.
     pub fn add(&mut self, bytes: &[u8]) -> Result<Hash, Refused> {
-        self.put(bytes, false)
-    }
-
-    /// An op this log held before (a node's folder, node.rs), checked as `add` does but never left waiting.
-    pub fn keep(&mut self, bytes: &[u8]) -> Result<Hash, Refused> {
-        self.put(bytes, true)
+        let (_, length, _) = read(bytes)?;
+        let hash = sha256(&[&bytes[..length]]);
+        if !self.index.contains_key(&hash) {
+            self.insert(bytes, hash)?;
+        }
+        Ok(hash)
     }
 
     /// Every op held, late ones too, each after the ops it follows: what a node keeps (`ops` is what it sends).
@@ -517,38 +487,7 @@ impl Log {
         self.ops.iter().map(|op| op.bytes.as_slice())
     }
 
-    /// An op in, its waiting parents brought in first when a member's op (`named`, or its author a member now) names
-    /// them; otherwise one over a waiting op waits too, unchecked (its signature needs its parents in the log). Those
-    /// brought in go back to waiting unless the op goes into the log.
-    fn put(&mut self, bytes: &[u8], named: bool) -> Result<Hash, Refused> {
-        let (parsed, length, _) = read(bytes)?;
-        let hash = sha256(&[&bytes[..length]]);
-        if self.index.contains_key(&hash) || self.waits(&hash) {
-            return Ok(hash);
-        }
-        let (parents, authors) = named_by(&parsed);
-        let mark = self.ops.len();
-        if parents.iter().any(|parent| self.waits(parent)) {
-            if named || {
-                let members = self.members();
-                authors.iter().all(|author| members.iter().any(|m| m.signing == *author))
-            } {
-                self.bring_in(&parents)
-            } else if parents.iter().all(|parent| self.index.contains_key(parent) || self.waits(parent)) {
-                self.wait(hash, bytes);
-                return Ok(hash);
-            }
-        }
-        let went = self.insert(bytes, hash, named);
-        if !matches!(went, Ok(true)) {
-            self.put_back(mark)
-        }
-        went.map(|_| hash)
-    }
-
-    /// An op checked and kept (true), or left waiting (false): an admission or join by a machine removed here, made
-    /// after its removal; a removal by one, of a machine removed here already (the same effect, so it costs nothing).
-    fn insert(&mut self, bytes: &[u8], hash: Hash, named: bool) -> Result<bool, Refused> {
+    fn insert(&mut self, bytes: &[u8], hash: Hash) -> Result<(), Refused> {
         let (parsed, length, signers) = read(bytes)?;
         let (body, signatures) = bytes.split_at(length);
         if signatures.len() != 64 * signers {
@@ -572,7 +511,7 @@ impl Log {
                     return Err(Invalid(BAD_SIGNATURE));
                 }
                 let identity = Identity::open(&id, record).map_err(|_| Invalid(BAD_RECORD))?;
-                if view.member(&author).is_none() {
+                if view.known(&author).is_none() {
                     return Err(Invalid(NOT_A_MEMBER));
                 }
                 if view.shares_key(&identity) {
@@ -583,14 +522,13 @@ impl Log {
                 (Effect::Admit { author, identity }, parents, view, frontier, [0; 32], roots)
             }
             Parsed::Remove { parents, author, target } => {
-                let (mut view, id, roots) = (self.view_of(&parents)?, self.id(&parents)?, self.network_of(&parents)?);
+                let (view, id, roots) = (self.view_of(&parents)?, self.id(&parents)?, self.network_of(&parents)?);
                 if !checks(&author, &id, 0) {
                     return Err(Invalid(BAD_SIGNATURE));
                 }
-                if view.member(&author).is_none() || view.member(&target).is_none() {
+                if view.known(&author).is_none() || view.known(&target).is_none() {
                     return Err(Invalid(NOT_A_MEMBER));
                 }
-                view.removed.insert(target);
                 let frontier = self.frontier(&parents)?;
                 (Effect::Remove { author, target }, parents, view, frontier, [0; 32], roots)
             }
@@ -604,7 +542,7 @@ impl Log {
                 if !taking_roots.is_disjoint(&giving_roots) {
                     return Err(Invalid(ONE_NETWORK));
                 }
-                if taking.member(&taker).is_none() || giving.member(&giver).is_none() {
+                if taking.known(&taker).is_none() || giving.known(&giver).is_none() {
                     return Err(Invalid(NOT_A_MEMBER));
                 }
                 if taking.ids.iter().any(|i| giving.shares_key(i)) {
@@ -617,20 +555,12 @@ impl Log {
                 (Effect::Join { taker, giver, taker_parents, giver_parents }, parents, view, BTreeSet::from([hash]), hash, roots)
             }
         };
-        let waits = match &effect {
-            Effect::Remove { author, target } => self.removed_after(author, None) && self.removal_of(target).is_some(),
-            effect => self.late(effect, None),
-        };
-        if !named && waits {
-            self.wait(hash, bytes);
-            return Ok(false);
-        }
         let mut ancestors = self.ancestors_of(&parents)?;
         ancestors.insert(hash);
         self.index.insert(hash, self.ops.len());
         self.ops.push(Op { hash, bytes: bytes.to_vec(), effect, parents, ancestors, frontier, id, roots, view });
-        self.ever = Default::default();
-        Ok(true)
+        self.counted = Default::default();
+        Ok(())
     }
 
     /// The members of this log's own network: the second pass.
@@ -640,11 +570,12 @@ impl Log {
 
     /// The second pass: this log's own network, every machine that was ever a member and the removals.
     fn fold(&self) -> View {
-        self.fold_with(|op| self.counts(op))
+        self.fold_with(self.counted())
     }
 
-    /// The second pass, with only the removals `counts` takes.
-    fn fold_with(&self, counts: impl Fn(&Op) -> bool) -> View {
+    /// The second pass, with only the removals `counted`.
+    fn fold_with(&self, counted: &HashSet<Hash>) -> View {
+        let counts = |op: &Op| counted.contains(&op.hash);
         // Whether an op by `signer` comes before every removal of it.
         let before_removals = |signer: &[u8; 32], op: &Hash| {
             self.ops
@@ -698,7 +629,7 @@ impl Log {
     /// The member with signing key `key` as the ops `parents` name have it (the first pass): what a signed thing
     /// outside the log (an envelope, a config op) is checked against, by the log ops it names.
     pub fn member_at(&self, parents: &[Hash], key: &[u8; 32]) -> Result<Option<Identity>, Refused> {
-        Ok(self.view_of(parents)?.member(key))
+        Ok(self.view_of(parents)?.known(key))
     }
 
     /// Whether this log holds the removal of a machine that was a member, and the ops `parents` follow no removal of
@@ -779,7 +710,7 @@ impl Log {
         } else {
             return Err(Invalid(NOT_A_MEMBER));
         };
-        let other = self.view_of(side)?.member(&other).ok_or(Invalid(NOT_A_MEMBER))?;
+        let other = self.view_of(side)?.known(&other).ok_or(Invalid(NOT_A_MEMBER))?;
         if handshake.remote() != Some(other.noise) {
             return Err(Invalid(NOT_PROVED));
         }
