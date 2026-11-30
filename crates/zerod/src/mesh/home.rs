@@ -63,6 +63,8 @@ impl Mesh {
     pub fn start(home: &Path, vault: Vault) -> Mesh {
         let settings = crate::server::Settings::load(home);
         let (on, links) = (settings.mesh_on("node"), settings.mesh_on("links"));
+        // Off unless set, as phones join the network only once the user's check passes (phase8.md).
+        let phones = settings.mesh.as_ref().and_then(|m| m.get("phones").copied()) == Some(true);
         if !on {
             return Mesh::default();
         }
@@ -86,7 +88,10 @@ impl Mesh {
         let machine = Machine::from_bytes(keys[..32].try_into().expect("32"), keys[32..].try_into().expect("32"));
         let identity = machine.public();
         match Node::start(&folder, machine, Box::new(Item { vault, keys, record })) {
-            Ok(node) => Mesh { on, links, identity: Some(identity), node: Some(Arc::new(Mutex::new(node))), ..Mesh::default() },
+            Ok(mut node) => {
+                node.set_phones(phones);
+                Mesh { on, links, identity: Some(identity), node: Some(Arc::new(Mutex::new(node))), ..Mesh::default() }
+            }
             Err(error) => Mesh::shut(Some(identity), error),
         }
     }
@@ -99,6 +104,14 @@ impl Mesh {
     /// With its links on or off.
     pub fn links(self, links: bool) -> Mesh {
         Mesh { links, ..self }
+    }
+
+    /// With `mesh.phones` on or off.
+    pub fn phones(self, on: bool) -> Mesh {
+        if let Some(node) = &self.node {
+            node.lock().unwrap().set_phones(on)
+        }
+        self
     }
 
     /// Its node, while its links are on.
@@ -131,6 +144,10 @@ impl Mesh {
             "identity": self.identity.map(|i| json!({"signing": hex(&i.signing), "noise": hex(&i.noise)})),
             "network": node.as_ref().map(|node| hex(&node.log.root())),
             "members": node.as_ref().map(|node| node.log.members().iter().map(|m| hex(&m.signing)).collect::<Vec<_>>()),
+            "phones": node.as_ref().map(|node| match node.phones_on() {
+                Ok(()) => json!({"on": true}),
+                Err(why) => json!({"on": false, "why": why}),
+            }),
             "error": self.error,
         })
     }
