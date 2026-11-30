@@ -247,7 +247,8 @@ fn a_removed_machines_backdated_clock_doesnt_stop_new_writes() {
 
 /// Audit 2, A2-3. config.rs:170 keeps every op taken, for good, and `ops` sends each on to every member: c's
 /// backdated ops never count (no one adopted them), yet a keeps and sends any number of them, and each read scans
-/// them all (config.rs:182, O(ops²)).
+/// them all (config.rs:182, O(ops²)). Zero is the strict form: a fix that keeps a bounded few unadopted ops in `ops`
+/// loosens the assertion on purpose.
 #[test]
 #[ignore = "audit 2 finding A2-3: a removed machine's backdated ops are kept and sent on without end"]
 fn a_removed_machines_backdated_ops_arent_kept_or_sent_on() {
