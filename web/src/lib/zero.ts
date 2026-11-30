@@ -72,7 +72,7 @@ export type Ask = {
   choice?: number | null;
   consequences?: (string | null)[] | null;
   why?: string | null;
-  agent: { name: string; session?: string | null };
+  agent: { name: string };
   createdAt?: unknown;
 };
 
@@ -355,7 +355,7 @@ function apply(c: Conversation, change: Record<string, any>): Conversation {
 }
 
 // The task an ask belongs to: the id after `zerod-` in its agent's name.
-export const askTask = (ask: Ask) => ask.agent.session ?? ask.agent.name.replace(/^zerod-/, "");
+export const askTask = (ask: Ask) => ask.agent.name.replace(/^zerod-/, "");
 
 export const zero = new Zero();
 
