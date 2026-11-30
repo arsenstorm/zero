@@ -9,6 +9,7 @@ mod answers;
 mod ask_links;
 mod attributes;
 mod auto_follow;
+mod beta;
 mod board;
 mod bridge;
 mod browser;

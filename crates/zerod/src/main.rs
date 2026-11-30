@@ -39,14 +39,16 @@ async fn main() {
     // From a shell it is already a group leader and this fails, harmlessly.
     setsid();
     more_descriptors();
-    // A dev zerod's Keychain calls fail rather than show the user a dialog (it keeps no items; this is for any missed).
-    if cfg!(feature = "dev") {
+    // An isolated zerod's Keychain calls fail rather than show the user a dialog (it keeps no items; this is for any
+    // missed).
+    if zerod::beta::isolated() {
         zerod::vault::no_prompts();
     }
-    // Zero Dev's zerod keeps to a folder of its own (as Zero Dev does), so nothing of the user's Zero is shared.
-    let zero =
-        PathBuf::from(std::env::var("HOME").unwrap_or_else(|_| ".".into())).join(if cfg!(feature = "dev") { ".zero-dev" } else { ".zero" });
+    // Zero Dev's zerod and zero-beta keep to a folder of their own, so nothing of the user's Zero is shared.
+    let zero = zerod::beta::zero_home();
     let mut args = std::env::args().skip(1).peekable();
+    // `zero-beta serve [--port N] [--web DIR] [--fake-agent]`: the web UI and its bridge too (web.rs).
+    let serve = zerod::beta::ON && args.next_if_eq("serve").is_some();
     // `zerod mcp`: the MCP server on stdio, for an agent, talking to the running zerod.
     let mcp = args.next_if_eq("mcp").is_some();
     // Started by Chrome as Zero for Chrome's native host (its origin first, then Chrome's own arguments), or by Firefox
@@ -63,7 +65,7 @@ async fn main() {
     }
     // Started by launchd as the LaunchAgent (launchd.rs): no one reads its output, so it goes to the log.
     let launchd = args.next_if_eq("--launchd").is_some();
-    let args = Args::parse(args, &zero);
+    let args = Args::parse(args, &zero, serve);
     // The user's own: on ~/.zero/zerod, with HOME the account's (a copy run under another HOME is a check's).
     let own = args.home == zero.join("zerod") && zero.parent().is_some_and(zerod::vault::accounts_home);
     if mcp {
@@ -83,7 +85,10 @@ async fn main() {
         return;
     };
     zerod::self_check::at_start(&args.home);
-    let daemon = open_daemon(&args.home);
+    if zerod::beta::isolated() {
+        zerod::beta::set_sockets(&args.cli_socket, &args.socket);
+    }
+    let daemon = open_daemon(&args);
     let inbox = open_inbox(&daemon, &args);
     keep_liveness(&inbox);
     let (cli, cli_socket) = (inbox.clone(), args.cli_socket.clone());
@@ -105,7 +110,7 @@ async fn main() {
     tokio::spawn(zerod::left::follow(daemon.clone()));
     // The tunnel's direct path, for the user's own zerod only (a test's or Zero Dev's would take its port). Devices
     // on the LAN or the tailnet reach it without the relay; macOS's firewall may ask once.
-    if own && !cfg!(feature = "dev") {
+    if own && !zerod::beta::isolated() {
         let listening = zerod.clone();
         tokio::spawn(async move {
             // Tried again until it binds: in a graceful restart the zerod before may hold the port a moment longer.
@@ -130,6 +135,9 @@ async fn main() {
     tokio::spawn(zerod::server::follow_usage(daemon.clone(), notices.clone()));
     tokio::spawn(async move { zerod::server::name_accounts(&named, &notices).await });
     let mesh = zerod.mesh.clone();
+    if let Some(web) = &args.web {
+        serve_web(zerod.clone(), web, &args).await;
+    }
     // Codex processes end with the daemon: their input closes when it exits.
     tokio::select! {
         served = zerod::server::serve(zerod, args.socket.clone()) => if let Err(error) = served { eprintln!("zerod: {error}"); std::process::exit(1) },
@@ -142,9 +150,16 @@ async fn main() {
 }
 
 /// The sessions in `home`, the processes a restart handed over taken over; zerod ends if they can't be read.
-fn open_daemon(home: &Path) -> Arc<zerod::daemon::Daemon> {
+fn open_daemon(args: &Args) -> Arc<zerod::daemon::Daemon> {
+    let home = &args.home;
     zerod::stuck::open(home);
-    let daemon = match zerod::daemon::Daemon::open(home, zerod::daemon::real_runtime()) {
+    // zero-beta's checks: every task's agent is the fake (fake_agent.rs), never a provider's CLI.
+    let fake = args.web.as_ref().is_some_and(|w| w.fake_agent);
+    let runtime = match fake {
+        true => zerod::fake_agent::runtime(args.cli_socket.clone(), Duration::from_millis(40)),
+        false => zerod::daemon::real_runtime(),
+    };
+    let daemon = match zerod::daemon::Daemon::open(home, runtime) {
         Ok(daemon) => daemon,
         Err(error) => {
             eprintln!("zerod: can't open {}: {error}", home.display());
@@ -155,6 +170,11 @@ fn open_daemon(home: &Path) -> Arc<zerod::daemon::Daemon> {
     // each process taken over records it (Daemon::compact_window_changed).
     zerod::adapter::set_compact_window(zerod::server::Settings::load(home).compact_window());
     daemon.take_over();
+    if fake {
+        // The fake's tasks get folders beside its home, and no name from a model.
+        daemon.place(&args.beside);
+        return daemon;
+    }
     // Every task's turns end on Zero's ending, whichever agent runs it: one that doesn't is sent back once.
     daemon.require_endings();
     daemon.name_tasks();
@@ -187,18 +207,24 @@ fn open_inbox(daemon: &Arc<zerod::daemon::Daemon>, args: &Args) -> Arc<zerod::in
 /// keep from anyone: its tokens are in a file there, and its client is whoever started it.
 fn zerod_for(args: &Args, daemon: &Arc<zerod::daemon::Daemon>, inbox: Arc<zerod::inbox::Inbox>, own: bool) -> zerod::server::Zerod {
     let (home, beside) = (&args.home, &args.beside);
-    let (vault, mesh) = if own && !cfg!(feature = "dev") {
+    let (vault, mesh) = if own && !zerod::beta::isolated() {
         (zerod::vault::Vault::Keychain(None, zerod::vault::TOKENS), zerod::vault::Vault::Keychain(None, zerod::vault::MESH))
     } else {
         (zerod::vault::Vault::File(home.join("secrets.json")), zerod::vault::Vault::File(home.join("mesh.json")))
     };
-    let mesh = Arc::new(zerod::mesh::home::Mesh::start(home, mesh));
+    // zero-beta joins no network tonight: no mesh node, no relay.
+    let mesh = Arc::new(if zerod::beta::ON { Default::default() } else { zerod::mesh::home::Mesh::start(home, mesh) });
     let integrations = zerod::integrations::Integrations::open_in(home, Arc::new(zerod::integrations::Commands::default()), vault);
     zerod::server::mcp_sign_ins(daemon, &integrations);
-    if cfg!(feature = "dev") {
+    if cfg!(feature = "dev") && !zerod::beta::ON {
         zerod::mesh::links::dev_relay(home, &integrations);
     }
-    let peers: zerod::server::Peers = if own { Arc::new(zerod::peer::is_zero_app) } else { Arc::new(|_| true) };
+    // zero-beta has no app: the user acts through the browser (a device, web.rs), and nothing on its socket is them.
+    let peers: zerod::server::Peers = match (zerod::beta::ON, own) {
+        (true, _) => Arc::new(|_| false),
+        (false, true) => Arc::new(zerod::peer::is_zero_app),
+        (false, false) => Arc::new(|_| true),
+    };
     let pads = Arc::new(zerod::pads::Pads::open(&beside.join("scratchpads")));
     let later = Arc::new(zerod::later::Later::open(&beside.join("later")));
     let loops = Arc::new(zerod::loops::Loops::open(&beside.join("loops")));
@@ -235,21 +261,43 @@ struct Args {
     asks_log: PathBuf,
     /// The folder the home is in: the `zero` CLI's socket, the inbox's log, scratchpads, later and loops by default.
     beside: PathBuf,
+    /// `zero-beta serve`: the web bridge's.
+    web: Option<WebArgs>,
+}
+
+struct WebArgs {
+    port: u16,
+    /// The UI's files from a folder; none, the ones built in.
+    folder: Option<PathBuf>,
+    fake_agent: bool,
+    /// Where the pairing code is also written (the checks read it there), owner-only.
+    code_file: Option<PathBuf>,
 }
 
 impl Args {
     /// Every flag takes a value; anything else is a usage error.
-    fn parse(mut args: impl Iterator<Item = String>, zero: &Path) -> Args {
+    fn parse(mut args: impl Iterator<Item = String>, zero: &Path, serve: bool) -> Args {
         let (mut home, mut socket) = (zero.join("zerod"), zero.join("zerod.sock"));
         let (mut cli_socket, mut asks_log): (Option<PathBuf>, Option<PathBuf>) = (None, None);
+        let mut web = serve.then_some(WebArgs { port: 47300, folder: None, fake_agent: false, code_file: None });
         while let Some(arg) = args.next() {
-            match (arg.as_str(), args.next()) {
-                ("--home", Some(value)) => home = value.into(),
-                ("--socket", Some(value)) => socket = value.into(),
-                ("--cli-socket", Some(value)) => cli_socket = Some(value.into()),
-                ("--asks", Some(value)) => asks_log = Some(value.into()),
+            if let Some(web) = web.as_mut().filter(|_| arg == "--fake-agent") {
+                web.fake_agent = true;
+                continue;
+            }
+            match (arg.as_str(), args.next(), web.as_mut()) {
+                ("--home", Some(value), _) => home = value.into(),
+                ("--socket", Some(value), _) => socket = value.into(),
+                ("--cli-socket", Some(value), _) => cli_socket = Some(value.into()),
+                ("--asks", Some(value), _) => asks_log = Some(value.into()),
+                ("--port", Some(value), Some(web)) if value.parse::<u16>().is_ok() => web.port = value.parse().unwrap(),
+                ("--web", Some(value), Some(web)) => web.folder = Some(value.into()),
+                ("--code-file", Some(value), Some(web)) => web.code_file = Some(value.into()),
                 _ => {
                     eprintln!("usage: zerod [mcp] [--home DIR] [--socket PATH] [--cli-socket PATH] [--asks FILE]");
+                    if zerod::beta::ON {
+                        eprintln!("       zero-beta serve [--port N] [--web DIR] [--fake-agent] [--code-file FILE] [the flags above]");
+                    }
                     std::process::exit(2);
                 }
             }
@@ -261,6 +309,7 @@ impl Args {
             home,
             socket,
             beside,
+            web,
         }
     }
 }
@@ -358,8 +407,8 @@ fn open_browsers(home: &Path) -> Arc<zerod::browser::Browsers> {
     if let Some(zero_browser) = zerod::zero_browser::ZeroBrowser::bundled(home.join("zero-browser.log")) {
         browsers.set_zero_browser(zero_browser)
     }
-    // Zero Dev's zerod has Zero Browser alone: it never opens or drives the user's Chrome, Firefox or Safari.
-    if cfg!(feature = "dev") {
+    // Zero Dev's zerod has Zero Browser alone, zero-beta none: neither opens or drives the user's Chrome, Firefox or Safari.
+    if zerod::beta::isolated() {
         return browsers;
     }
     browsers.set_launcher(zerod::browser::Browsers::chrome());
@@ -378,4 +427,34 @@ fn open_browsers(home: &Path) -> Arc<zerod::browser::Browsers> {
         Some(home.join("firefox-session")),
     ));
     browsers
+}
+
+/// The web UI and its bridge on 127.0.0.1 (web.rs), with a pairing code printed for the browser.
+async fn serve_web(zerod: zerod::server::Zerod, web: &WebArgs, args: &Args) {
+    let listener = match tokio::net::TcpListener::bind(("127.0.0.1", web.port)).await {
+        Ok(listener) => listener,
+        Err(error) => {
+            eprintln!("zero-beta: can't listen on 127.0.0.1:{}: {error}", web.port);
+            std::process::exit(1)
+        }
+    };
+    let port = listener.local_addr().map(|a| a.port()).unwrap_or(web.port);
+    let files = match &web.folder {
+        Some(folder) => zerod::web::Files::Folder(folder.clone()),
+        None => zerod::web::Files::Built(zerod::web::BUILT),
+    };
+    let code = zerod::web::new_code();
+    if let Some(file) = &web.code_file
+        && let Err(error) = zerod::integrations::write_private(file, code.as_bytes())
+    {
+        eprintln!("zero-beta: couldn't write the code to {}: {error}", file.display())
+    }
+    let admit = zerod::web::code(&code, zerod::web::CODE_LIFE);
+    println!("zero-beta: open http://127.0.0.1:{port} and pair with code {} {}", &code[..3], &code[3..]);
+    println!("zero-beta: the code works once, for 10 minutes. Home: {}", args.home.display());
+    tokio::spawn(async move {
+        if let Err(error) = zerod::web::serve(listener, Arc::new(zerod::web::Web { zerod, files, admit })).await {
+            eprintln!("zero-beta: the web bridge stopped: {error}")
+        }
+    });
 }

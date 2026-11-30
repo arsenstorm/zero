@@ -24,8 +24,8 @@ pub async fn serve(zerod: Zerod, socket: PathBuf) -> std::io::Result<()> {
     }));
     let starting = zerod.clone();
     zerod.browsers.set_zero_browser_starter(Arc::new(move || super::browser::start_zero_browser(&starting)));
-    // The devices' tunnel (tunnel.rs), once the app hands it over. Zero Dev's zerod has no devices of its own.
-    if !cfg!(feature = "dev") {
+    // The devices' tunnel (tunnel.rs), once the app hands it over. Zero Dev's and zero-beta's have no devices' tunnel.
+    if !crate::beta::isolated() {
         tokio::spawn(crate::tunnel::run(zerod.clone()));
         tokio::spawn(crate::alerts::run(zerod.clone()));
     }

@@ -109,6 +109,16 @@ e2e:
 gallery:
 	@mkdir -p build-dev && lockf -k build-dev/e2e.lock $(MACOS)/scripts/gallery.sh
 
+# zero-beta (build-dev/web/DIRECTION.md): zerod beside the user's Zero, on ~/.zero-beta, serving the web UI built into
+# it from web/dist. Built in build-beta/ only, never the shared folders. Run: build-beta/zero-beta serve [--fake-agent]
+BETA_CARGO = CARGO_TARGET_DIR=$(CURDIR)/build-beta/cargo cargo
+beta:
+	$(BETA_CARGO) build --release -p zerod --features beta
+	cp build-beta/cargo/release/zerod build-beta/zero-beta
+
+beta-test:
+	$(BETA_CARGO) test -p zerod --features beta --test integration beta::
+
 test:
 	cargo test --workspace
 	swift test --package-path $(MACOS)
@@ -133,4 +143,4 @@ lint:
 	swift format lint --strict --recursive --parallel $(SWIFT_SOURCES)
 	bun run format:check
 
-.PHONY: build zerod bundle dmg slim install release run dev dev-stop e2e gallery test setup format lint
+.PHONY: build zerod bundle dmg slim install release run dev dev-stop e2e gallery beta beta-test test setup format lint

@@ -280,8 +280,8 @@ pub async fn connect(socket: &Path) -> Result<tokio::net::UnixStream, String> {
     if let Ok(stream) = tokio::net::UnixStream::connect(socket).await {
         return Ok(stream);
     }
-    let home = std::path::PathBuf::from(std::env::var_os("HOME").unwrap_or_default());
-    if socket != home.join(".zero/zerod.sock") {
+    // An isolated build's socket is never the user's: nothing of theirs is started for it.
+    if crate::beta::isolated() || socket != crate::beta::zero_home().join("zerod.sock") {
         return Err("Zero isn't running".into());
     }
     if tokio::task::spawn_blocking(crate::launchd::kickstart).await.unwrap_or(false) {

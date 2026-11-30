@@ -9,6 +9,9 @@ description = "Zero's daemon: runs agent sessions and keeps them, whether or not
 # Zero Dev: a zerod for testing beside the user's own. Its own Keychain names, and only Zero Dev passes the
 # app-only check. Never in a release.
 dev = []
+# zero-beta: zerod beside the user's Zero on ~/.zero-beta, serving the web UI (beta.rs, web.rs). Built only into
+# build-beta/ (make beta). Never in a release.
+beta = []
 
 [dependencies]
 libc = "0.2"

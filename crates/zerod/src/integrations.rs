@@ -725,7 +725,7 @@ impl Integrations {
 }
 
 /// Writes `file` readable by the user alone.
-pub(crate) fn write_private(file: &Path, data: &[u8]) -> Result<(), String> {
+pub fn write_private(file: &Path, data: &[u8]) -> Result<(), String> {
     use std::os::unix::fs::OpenOptionsExt;
     let mut out = std::fs::OpenOptions::new().create(true).write(true).truncate(true).mode(0o600).open(file).map_err(|e| e.to_string())?;
     std::io::Write::write_all(&mut out, data).map_err(|e| e.to_string())

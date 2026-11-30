@@ -1,0 +1,45 @@
+//! zero-beta: zerod built with the `beta` feature, run beside the user's Zero (build-dev/web/DIRECTION.md). It keeps
+//! to ~/.zero-beta and its own sockets, keeps its secrets in files there, and never touches the Keychain, launchd, the
+//! devices' port or the relay. `zero-beta serve` adds the web UI and its WebSocket bridge (web.rs).
+
+use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
+
+/// This build is zero-beta.
+pub const ON: bool = cfg!(feature = "beta");
+
+/// A build beside the user's Zero (Zero Dev's or zero-beta): nothing of the user's own, no Keychain, no LaunchAgent,
+/// no devices' port.
+pub const fn isolated() -> bool {
+    cfg!(feature = "dev") || ON
+}
+
+/// Zero's folder in `home` for this build: ~/.zero, ~/.zero-dev or ~/.zero-beta.
+pub fn zero_dir(home: &Path) -> PathBuf {
+    home.join(if ON {
+        ".zero-beta"
+    } else if cfg!(feature = "dev") {
+        ".zero-dev"
+    } else {
+        ".zero"
+    })
+}
+
+/// Zero's folder in the account's HOME.
+pub fn zero_home() -> PathBuf {
+    zero_dir(Path::new(&std::env::var_os("HOME").unwrap_or_else(|| ".".into())))
+}
+
+static SOCKETS: OnceLock<[(String, String); 2]> = OnceLock::new();
+
+/// The sockets this zerod serves, for its agents' `zero` (ZERO_SOCKET, ZERO_DAEMON): an isolated build's agents
+/// would otherwise reach the user's own Zero. Set once, at start.
+pub fn set_sockets(cli: &Path, daemon: &Path) {
+    let _ = SOCKETS
+        .set([("ZERO_SOCKET".into(), cli.to_string_lossy().into_owned()), ("ZERO_DAEMON".into(), daemon.to_string_lossy().into_owned())]);
+}
+
+/// What `set_sockets` set, for a session's environment (process.rs).
+pub fn sockets() -> Vec<(String, String)> {
+    SOCKETS.get().map(|s| s.to_vec()).unwrap_or_default()
+}

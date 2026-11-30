@@ -43,6 +43,8 @@ pub fn environment(login: impl Iterator<Item = (String, String)>, id: &str) -> V
     // Settings › Shared build cache: builds through the compiler caches the user has.
     env.extend(crate::build_cache::environment());
     env.extend(SESSION_ENV.lock().unwrap().get(id).cloned().unwrap_or_default());
+    // An isolated zerod's own sockets, so its agents' `zero` reaches it, never the user's Zero.
+    env.extend(crate::beta::sockets());
     env
 }
 

@@ -274,7 +274,7 @@ pub fn keychain(service: &str, account: &str) -> Option<String> {
 pub fn keychain_write(service: &str, account: &str, value: Option<&str>) -> Result<(), String> {
     use std::io::Write;
     if !own_item(service) {
-        return Err(format!("a dev zerod keeps out of {service}"));
+        return Err(format!("an isolated zerod keeps out of {service}"));
     }
     let Some(value) = value else {
         let output = std::process::Command::new("/usr/bin/security")
@@ -310,7 +310,7 @@ const SECURITY_LINE: usize = 4032;
 /// Whether this zerod may touch a Keychain item: none in a dev build, which runs on a home of its own where the
 /// Keychain finds no keychain (a write there asks the user, offering to reset theirs), and mustn't read the user's.
 fn own_item(_service: &str) -> bool {
-    !cfg!(feature = "dev")
+    !crate::beta::isolated()
 }
 
 /// Whether `keychain_write` can give the Keychain this value: on one line of `security -i`, as it's quoted there.
