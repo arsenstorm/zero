@@ -188,11 +188,16 @@ impl Node {
         }
         let root = self.log.root();
         self.record.write(&[&root[..], &self.saved.concat(), &next.concat()].concat())?;
-        for (at, file) in files.iter().enumerate() {
-            if next[at] != self.saved[at] {
-                crate::mesh::write_file(&self.folder.join(FILES[at]), file)?;
-                self.saved[at] = next[at];
-            }
+        // Every changed file staged before any is put: one that can't be written leaves the folder as it was, and
+        // memory is undone to match (audit 4, A4-2). ponytail: a put that fails midway leaves some put; rename
+        // fails only on what an attacker can also do to the files themselves.
+        let changed: Vec<usize> = (0..FILES.len()).filter(|at| next[*at] != self.saved[*at]).collect();
+        for at in &changed {
+            crate::mesh::stage_file(&self.folder.join(FILES[*at]), &files[*at])?;
+        }
+        for at in changed {
+            crate::mesh::put_file(&self.folder.join(FILES[at]))?;
+            self.saved[at] = next[at];
         }
         self.record.write(&[&root[..], &next.concat()].concat())
     }

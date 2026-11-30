@@ -1,5 +1,5 @@
 //! Item 23, step 1 (build-dev/mesh/membership-spec.md): a removal that counts for nothing (made after its author's
-//! removal) isn't sent, unless an op sent or named follows it. `#[ignore]`d until the code lands, after audit 4.
+//! removal) isn't sent, unless an op sent or named follows it.
 
 use zerod::mesh::Machine;
 
@@ -8,7 +8,6 @@ use crate::mesh_log::{keys, network, of};
 /// b, removed by a, removes c after its removal: the removal counts for nothing anywhere, so a doesn't send it. b's
 /// removal of c made before it heard (concurrent with its removal) counts, and is sent.
 #[test]
-#[ignore = "item 23 step 1, after audit 4"]
 fn a_removal_that_counts_for_nothing_is_not_sent() {
     let (a, b, c) = (Machine::random(), Machine::random(), Machine::random());
     let mut log = network(&[&a, &b, &c]);
@@ -26,7 +25,6 @@ fn a_removal_that_counts_for_nothing_is_not_sent() {
 /// The same late removal, named by something sent with the ops (a config op or an envelope): sent, so the receiver
 /// can check what names it.
 #[test]
-#[ignore = "item 23 step 1, after audit 4"]
 fn a_removal_that_counts_for_nothing_is_sent_when_named() {
     let (a, b, c) = (Machine::random(), Machine::random(), Machine::random());
     let mut log = network(&[&a, &b, &c]);

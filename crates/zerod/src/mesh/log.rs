@@ -359,14 +359,16 @@ impl Log {
         })
     }
 
-    /// Whether an admission or a join counts for nothing by who signed it: one removed here whose removal doesn't
-    /// follow it, or one never a member (`never`). Neither counts again, whatever comes: more ops only remove more.
+    /// Whether an op counts for nothing, for good: an admission or a join by one removed here whose removal doesn't
+    /// follow it, or by one never a member (`never`), as more ops only remove more; a removal that doesn't count
+    /// (`counts`), which reads only its own ancestors. A removed machine's removals concurrent with its removal count.
     fn late(&self, op: &Op) -> bool {
         let off = |signer: &[u8; 32]| self.removed_after(signer, Some(&op.hash)) || self.never(signer);
         match &op.effect {
             Effect::Admit { author, .. } => off(author),
             Effect::Join { taker, giver, .. } => off(taker) || off(giver),
-            Effect::Genesis(_) | Effect::Remove { .. } => false,
+            Effect::Remove { .. } => !self.counts(op),
+            Effect::Genesis(_) => false,
         }
     }
 
@@ -433,7 +435,7 @@ impl Log {
             .collect())
     }
 
-    /// Every op, as it travels, each after the ops it follows. Not a late admission or join (`late`), unless an op
+    /// Every op, as it travels, each after the ops it follows. Not one that counts for nothing (`late`), unless an op
     /// sent follows it: one this machine took before it heard of the removal, which a member's op then named.
     pub fn ops(&self) -> impl Iterator<Item = &[u8]> {
         self.ops_naming(&[])
@@ -642,19 +644,22 @@ impl Log {
 
     /// What a machine removed from this network is told when it comes back (link.rs): the removals of it and every op
     /// before them, so it can check them. From those it may learn the public keys of members added since it left;
-    /// nothing after its removal. None for a member, or a key this network never removed.
+    /// nothing after its removal. None for a member, or a key this network never removed. The machine is found by the
+    /// signing key of a record the fold admitted with its X25519 key, never a record no counted admission holds (anyone
+    /// can sign one naming that key, audit 4).
     pub fn removal(&self, noise: &[u8; 32]) -> Option<Vec<Vec<u8>>> {
         if self.members().iter().any(|m| m.noise == *noise) {
             return None;
         }
-        let signing = self.ops.iter().find_map(|op| match &op.effect {
-            Effect::Genesis(i) | Effect::Admit { identity: i, .. } if i.noise == *noise => Some(i.signing),
-            _ => None,
-        })?;
+        let view = self.fold();
+        let signing: BTreeSet<[u8; 32]> =
+            view.ids.iter().filter(|i| i.noise == *noise && view.removed.contains(&i.signing)).map(|i| i.signing).collect();
         let removals: Vec<&Op> = self
             .ops
             .iter()
-            .filter(|op| op.ancestors.contains(&self.root) && matches!(op.effect, Effect::Remove { target, .. } if target == signing))
+            .filter(|op| {
+                op.ancestors.contains(&self.root) && matches!(op.effect, Effect::Remove { target, .. } if signing.contains(&target))
+            })
             .collect();
         if removals.is_empty() {
             return None;

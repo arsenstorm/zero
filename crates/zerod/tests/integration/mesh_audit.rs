@@ -783,6 +783,44 @@ fn a_taken_removal_that_isnt_saved_is_taken_again() {
     assert!(!keys(&reopened.log).contains(&c.public().signing), "the removal wasn't saved when it came again");
 }
 
+/// Audit 4, A4-2's residual: a save that fails at a later file (the outbox here) writes no file before it, so a
+/// restart opens what memory holds: c a member at both.
+#[test]
+fn a_removal_whose_outbox_isnt_saved_leaves_disk_as_memory() {
+    let seeds = seeds();
+    let (a, b, c) = (twin(&seeds), Machine::random(), Machine::random());
+    let folder = temp_dir("mesh-audit-unsaved-later").join("a");
+    let mut node = Node::create(&folder, twin(&seeds), network(&[&a, &b, &c]), kept(&seeds)).unwrap();
+    node.rotate(NAME, b"fake-value").unwrap();
+    std::fs::create_dir(folder.join("outbox.next")).unwrap();
+    assert!(node.remove(&c.public().signing, NOW).is_err());
+    let live = keys(&node.log).contains(&c.public().signing);
+    drop(node);
+    std::fs::remove_dir(folder.join("outbox.next")).unwrap();
+    let reopened = Node::open(&folder, twin(&seeds), kept(&seeds)).unwrap();
+    assert_eq!((live, keys(&reopened.log).contains(&c.public().signing)), (true, true), "memory and disk differ");
+}
+
+/// Audit 4's note on `Log::removal`: a forged record with m's X25519 key, taken before m's admission, is no machine
+/// m's removal is found by. m, removed, is told its removal (by its signing key).
+#[test]
+fn a_removed_machine_is_told_its_removal_past_a_forged_record_with_its_key() {
+    let (a, c, m) = (Machine::random(), Machine::random(), Machine::random());
+    let mut log = network(&[&a, &c]);
+    let mut at_c = copy(&log);
+    let x = Machine::random();
+    let brings_x = admission(&at_c, &c, &at_c.heads(), &x);
+    let x_in = at_c.add(&brings_x).unwrap();
+    let base = log.heads();
+    log.add(&brings_x).unwrap();
+    log.add(&forged_admission(&at_c, &x, &[x_in], &Machine::random(), m.public().noise)).unwrap();
+    log.add(&admission(&log, &a, &base, &m)).unwrap();
+    let removal = log.remove(&a, &log.heads(), &m.public().signing).unwrap();
+    log.add(&removal).unwrap();
+    let told = log.removal(&m.public().noise);
+    assert!(told.is_some_and(|ops| ops.contains(&removal)), "m isn't told its removal");
+}
+
 /// Audit 4, shapes mesh_invariants.rs never makes (sound): two removed machines, each backdating a removal of its
 /// own remover. Every order of the four removals gives one member set, and neither removed machine is in it.
 #[test]

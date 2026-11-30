@@ -154,6 +154,13 @@ pub fn admitting(mesh: &MeshId, record: &[u8], handshake: &noise::Handshake) -> 
 /// `bytes` written beside `file`, synced, moved over it, and the folder synced: a crash or a power loss leaves the old
 /// file or the new, never one moved before its bytes are down. Mode 0600.
 pub(crate) fn write_file(file: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
+    stage_file(file, bytes)?;
+    put_file(file)
+}
+
+/// `bytes` written beside `file` and synced, not yet moved over it (`put_file`): several files staged, then put, so
+/// one that can't be written leaves every one as it was.
+pub(crate) fn stage_file(file: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
     use std::io::Write as _;
     let next = file.with_extension("next");
     let mut options = std::fs::OpenOptions::new();
@@ -162,7 +169,11 @@ pub(crate) fn write_file(file: &std::path::Path, bytes: &[u8]) -> std::io::Resul
     std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
     let mut written = options.open(&next)?;
     written.write_all(bytes)?;
-    written.sync_all()?;
-    std::fs::rename(&next, file)?;
+    written.sync_all()
+}
+
+/// The file `stage_file` wrote moved over `file`, and the folder synced.
+pub(crate) fn put_file(file: &std::path::Path) -> std::io::Result<()> {
+    std::fs::rename(file.with_extension("next"), file)?;
     std::fs::File::open(file.parent().unwrap_or(std::path::Path::new(".")))?.sync_all()
 }
