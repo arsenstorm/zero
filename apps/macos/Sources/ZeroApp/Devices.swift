@@ -97,7 +97,7 @@ import ZeroCore
             guard let id = m["machine"] as? String else { return nil }
             return DeviceRows.Member(
                 machine: id, name: m["name"] as? String, me: m["me"] as? Bool ?? false, linked: m["linked"] as? Bool ?? false,
-                mac: m["mac"] as? String)
+                mac: m["mac"] as? String, kind: m["kind"] as? String == "phone" ? .phone : .mac, device: m["device"] as? String)
         }
         let shownBefore = shown
         pairings = (said["pairings"] as? [[String: Any]] ?? []).compactMap { p in

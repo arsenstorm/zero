@@ -99,3 +99,22 @@ private func rows(
     #expect(waiting.map(\.detail) == ["Waiting for you to check its code", "Waiting for you to check its code"])
     #expect(waiting.map { $0.waiting?.id } == ["w1", "w2"])
 }
+
+@Test func aPhoneInTheNetworkAndPairedTheOldWayIsOneRow() {
+    let list = rows(
+        members: [
+            Member(machine: "aa", name: "MacBook Pro", me: true, linked: false, mac: "m-me"),
+            Member(machine: "pp", name: "iPhone 17 Pro", me: false, linked: false, mac: nil, kind: .phone, device: "t1"),
+            Member(machine: "qq", name: nil, me: false, linked: true, mac: nil, kind: .phone, device: nil),
+        ],
+        devices: [
+            Device(key: "t1", name: "iPhone (old)", kind: .phone, mac: nil, online: true),
+            Device(key: "t2", name: "iPad", kind: .phone, mac: nil, online: false),
+        ])
+    #expect(list.map(\.name) == ["MacBook Pro", "A phone", "iPad", "iPhone 17 Pro"])
+    let phone = list[3]
+    #expect((phone.kind, phone.member, phone.device) == (.phone, "pp", "t1"))
+    #expect(phone.detail == "Connected", "linked through the network or its old pairing")
+    #expect((list[1].kind, list[1].member, list[1].detail) == (.phone, "qq", "Connected"))
+    #expect((list[2].member, list[2].detail) == (nil, "Not connected"))
+}
