@@ -261,6 +261,52 @@ async fn a_browser_starts_a_task_reads_the_reply_and_answers_its_ask() {
     socket.until(reply("You chose Yes.")).await;
 }
 
+#[tokio::test]
+async fn a_browser_allows_or_denies_what_the_agent_asks_to_run() {
+    let (port, _, _) = beta("web-approve").await;
+    let mut socket = paired(port).await;
+    socket.call("subscribe", json!({"lazy": true})).await;
+    let started = socket.call("start", json!({"provider": "claude", "prompt": "approve me", "workspace": "zero"})).await;
+    let session = started["result"]["session"].as_str().unwrap().to_string();
+    for (choice, reply) in [("allow", "You allowed it."), ("deny", "You denied it.")] {
+        let asked = socket
+            .until(|m| m.to_string().contains("rm -rf build") && (m["change"]["type"] == "approval" || m["event"] == "session"))
+            .await;
+        let approval = match asked["change"]["approval"].is_object() {
+            true => asked["change"]["approval"].clone(),
+            false => asked["conversation"]["approvals"][0].clone(),
+        };
+        let kinds: Vec<&str> = approval["choices"].as_array().unwrap().iter().map(|c| c["kind"].as_str().unwrap()).collect();
+        assert!(kinds.contains(&"allow") && kinds.contains(&"deny"), "{approval}");
+        let decided = socket.call("decide", json!({"session": session, "approval": approval["id"], "choice": choice})).await;
+        assert_eq!(decided["ok"], true, "{decided}");
+        socket.until(|m| m.to_string().contains(reply)).await;
+        socket.until(|m| m["change"]["type"] == "status" && m["change"]["status"] == "idle").await;
+        if choice == "allow" {
+            assert_eq!(socket.call("send", json!({"session": session, "text": "approve me again"})).await["ok"], true);
+        }
+    }
+}
+
+#[tokio::test]
+async fn an_interrupt_stops_a_slow_reply_mid_way() {
+    let (port, _, _) = beta("web-interrupt").await;
+    let mut socket = paired(port).await;
+    socket.call("subscribe", json!({"lazy": true})).await;
+    let started = socket.call("start", json!({"provider": "claude", "prompt": "be slow", "workspace": "zero"})).await;
+    let session = started["result"]["session"].as_str().unwrap().to_string();
+    socket.until(|m| m["change"]["type"] == "delta").await;
+    let at = std::time::Instant::now();
+    assert_eq!(socket.call("interrupt", json!({"session": session})).await["ok"], true);
+    socket.until(|m| m["change"]["type"] == "status" && m["change"]["status"] == "idle").await;
+    assert!(at.elapsed() < Duration::from_secs(2), "stopped mid-reply, not at its end: {:?}", at.elapsed());
+    let recent = socket.call("recent", json!({"session": session})).await;
+    let items = recent["result"]["conversation"]["items"].as_array().unwrap().clone();
+    let reply = items.iter().find(|i| i["kind"]["type"] == "agent").unwrap_or_else(|| panic!("its reply so far: {items:?}"));
+    assert!(!reply["kind"]["text"].as_str().unwrap().contains("the end."), "{reply}");
+    assert!(items.iter().any(|i| i["kind"]["text"] == "Interrupted"), "{items:?}");
+}
+
 /// The isolation, as a beta build has it.
 #[cfg(feature = "beta")]
 mod isolated {
