@@ -75,6 +75,8 @@ public enum Noise {
         }
 
         public var done: Bool { step == 3 }
+        /// The handshake hash so far: what binds a record to this handshake (zerod's mesh admission, MeshPhone).
+        public var hash: Data { h }
 
         mutating func mixHash(_ data: Data) { h = Data(SHA256.hash(data: h + data)) }
 

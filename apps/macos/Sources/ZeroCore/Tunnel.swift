@@ -14,8 +14,12 @@ public enum Tunnel {
         public var mac: String
         public var key: Data
         public var code: String
+        /// A phone's QR while the Mac's network takes phones (build-dev/mesh/phase8.md): the Mac's mesh key, pinned in
+        /// the admission, and a phone code for it. An app from before reads the four items above only.
+        public var meshKey: Data?
+        public var meshCode: String?
 
-        /// As a link: zero://pair?relay=…&mac=…&key=…&code=…
+        /// As a link: zero://pair?relay=…&mac=…&key=…&code=…, then mk=…&mc=… when it has them.
         public var link: String {
             var parts = URLComponents()
             parts.scheme = "zero"; parts.host = "pair"
@@ -23,11 +27,15 @@ public enum Tunnel {
                 .init(name: "relay", value: relay), .init(name: "mac", value: mac),
                 .init(name: "key", value: key.base64EncodedString()), .init(name: "code", value: code),
             ]
+            if let meshKey, let meshCode {
+                parts.queryItems! += [.init(name: "mk", value: meshKey.base64EncodedString()), .init(name: "mc", value: meshCode)]
+            }
             return parts.string ?? ""
         }
 
-        public init(relay: String, mac: String, key: Data, code: String) {
+        public init(relay: String, mac: String, key: Data, code: String, meshKey: Data? = nil, meshCode: String? = nil) {
             self.relay = relay; self.mac = mac; self.key = key; self.code = code
+            self.meshKey = meshKey; self.meshCode = meshCode
         }
 
         public init?(link: String) {
@@ -36,7 +44,12 @@ public enum Tunnel {
             guard let relay = value("relay"), let mac = value("mac"), let key = value("key").flatMap({ Data(base64Encoded: $0) }),
                 let code = value("code")
             else { return nil }
-            self.init(relay: relay, mac: mac, key: key, code: code)
+            // Both or neither: a mesh key with no code (or a key that isn't one) is the old link.
+            if let meshKey = value("mk").flatMap({ Data(base64Encoded: $0) }), meshKey.count == 32, let meshCode = value("mc") {
+                self.init(relay: relay, mac: mac, key: key, code: code, meshKey: meshKey, meshCode: meshCode)
+            } else {
+                self.init(relay: relay, mac: mac, key: key, code: code)
+            }
         }
     }
 
