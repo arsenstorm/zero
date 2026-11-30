@@ -151,6 +151,14 @@ pub fn open_kept(me: &Machine, log: &Log, envelope: &[u8]) -> Result<Opened, Ref
     opened(me, log, envelope, |sender, parents| log.member_at(parents, sender).ok().flatten())
 }
 
+/// The sender an envelope says it's from, and the log ops it names, unchecked: what a node brings in from waiting
+/// for a member's envelope (node.rs) before it checks it.
+pub fn named(envelope: &[u8]) -> Option<([u8; 32], Vec<Hash>)> {
+    let count = u16::from_be_bytes(envelope.get(1..3)?.try_into().ok()?) as usize;
+    let parents = envelope.get(3..3 + 32 * count)?.chunks(32).map(|p| p.try_into().expect("32 bytes")).collect();
+    Some((envelope.get(3 + 32 * count..35 + 32 * count)?.try_into().ok()?, parents))
+}
+
 fn opened(
     me: &Machine, log: &Log, envelope: &[u8], member: impl FnOnce(&[u8; 32], &[Hash]) -> Option<Identity>,
 ) -> Result<Opened, Refused> {

@@ -345,3 +345,166 @@ fn a_tampered_folder_doesnt_open() {
     std::fs::write(&log, bytes).unwrap();
     assert!(Node::open(&folder, keys_of(&seeds)).is_err());
 }
+
+/// a's node and b's, each in a folder, with a, b and c members; and the log heads before a removes c, with c's
+/// backdated admission over them.
+fn a_and_b(test: &str) -> (Mesh2, Vec<u8>, Vec<u8>) {
+    let seeds: Vec<([u8; 32], [u8; 32])> = (0..3).map(|_| (zerod::noise::random(), zerod::noise::random())).collect();
+    let (a, b, c) = (keys_of(&seeds[0]), keys_of(&seeds[1]), keys_of(&seeds[2]));
+    let log = network(&[&a, &b, &c]);
+    let root = temp_dir(&format!("mesh-node-{test}"));
+    let at_a = Node::create(&root.join("a"), keys_of(&seeds[0]), crate::mesh_log::copy(&log)).unwrap();
+    let at_b = Node::create(&root.join("b"), keys_of(&seeds[1]), crate::mesh_log::copy(&log)).unwrap();
+    let late = crate::mesh_log::admission(&log, &c, &log.heads(), &Machine::random());
+    let removing = crate::mesh_log::copy(&log);
+    let removal = removing.remove(&a, &log.heads(), &c.public().signing).unwrap();
+    (Mesh2 { seeds, root, at_a, at_b }, late, removal)
+}
+
+struct Mesh2 {
+    seeds: Vec<([u8; 32], [u8; 32])>,
+    root: PathBuf,
+    at_a: Node,
+    at_b: Node,
+}
+
+impl Mesh2 {
+    fn reopen_b(&mut self) -> Result<(), String> {
+        self.at_b = Node::open(&self.root.join("b"), keys_of(&self.seeds[1]))?;
+        Ok(())
+    }
+}
+
+/// b, before it hears of c's removal, takes c's backdated admission, then writes a setting and rotates a secret
+/// over it (its heads name it). b then hears: it reopens after a restart with both. a, which heard first, takes b's
+/// write and b's envelope: a member's op names c's, so a brings it in.
+#[test]
+fn a_members_write_and_envelope_over_a_late_op_reopen_and_reach_the_others() {
+    let (mut mesh, late, removal) = a_and_b("late-parent");
+    mesh.at_a.take_op(removal.clone()).unwrap();
+    mesh.at_b.take_op(late.clone()).unwrap();
+    mesh.at_b.write(Write::Set, "theme", b"from-b", NOW).unwrap();
+    mesh.at_b.rotate(SECRET, b"fake-secret-b").unwrap();
+    mesh.at_b.take_op(removal).unwrap();
+    let a = mesh.at_a.identity();
+    let (write, envelope) = (mesh.at_b.config.ops().last().unwrap().to_vec(), mesh.at_b.outbox_for(&a, SECRET).unwrap());
+    mesh.reopen_b().unwrap();
+    assert_eq!(mesh.at_b.config.get(&mesh.at_b.log, "theme"), Some(b"from-b".to_vec()));
+    assert_eq!(mesh.at_b.store.get(SECRET).map(|v| v.value.clone()), Some(b"fake-secret-b".to_vec()));
+    // The envelope first: it brings c's admission in by itself.
+    mesh.at_a.take_op(late).unwrap();
+    mesh.at_a.take_envelope(&envelope).unwrap();
+    mesh.at_a.take_op(write).unwrap();
+    assert_eq!(mesh.at_a.config.get(&mesh.at_a.log, "theme"), Some(b"from-b".to_vec()));
+    assert_eq!(mesh.at_a.store.get(SECRET).map(|v| v.value.clone()), Some(b"fake-secret-b".to_vec()));
+}
+
+/// b took more of c's backdated admissions than ever wait, before it heard, and admitted d over the first. After
+/// hearing and a restart, b's log is as it was: reopening never puts an op it held in a bounded wait.
+#[test]
+fn a_node_reopens_with_every_log_op_it_held() {
+    let (mut mesh, late, removal) = a_and_b("many-late");
+    let c = keys_of(&mesh.seeds[2]);
+    let before = mesh.at_b.log.heads();
+    mesh.at_b.take_op(late.clone()).unwrap();
+    let late_hash = mesh.at_b.log.heads();
+    // Straight into b's log: through the node, each would save the folder again.
+    for _ in 0..zerod::mesh::log::MOST_WAITING {
+        let op = crate::mesh_log::admission(&mesh.at_b.log, &c, &before, &Machine::random());
+        mesh.at_b.log.add(&op).unwrap();
+    }
+    let d = Machine::random();
+    let honest = crate::mesh_log::admission(&mesh.at_b.log, &keys_of(&mesh.seeds[1]), &late_hash, &d);
+    mesh.at_b.take_op(honest).unwrap();
+    mesh.at_b.take_op(removal).unwrap();
+    let held = mesh.at_b.log.count();
+    mesh.reopen_b().unwrap();
+    assert_eq!(mesh.at_b.log.count(), held);
+    assert!(keys(&mesh.at_b.log).contains(&d.public().signing));
+}
+
+/// c sets a value twice and a removes it, adopting the winner: a restart gives a the same config ops, the loser
+/// kept as before, so nothing it held goes to a bounded wait.
+#[test]
+fn a_node_reopens_with_every_config_op_it_held() {
+    let (mut mesh, _, _) = a_and_b("config-ops");
+    let c = keys_of(&mesh.seeds[2]);
+    let mut at_c = zerod::mesh::config::Config::default();
+    for (value, at) in [(b"one".as_slice(), NOW), (b"two".as_slice(), NOW + 1)] {
+        let op = at_c.write(&c, &mesh.at_b.log, Write::Set, "theme", value, at).unwrap();
+        mesh.at_b.take_op(op).unwrap();
+    }
+    mesh.at_b.remove(&c.public().signing, NOW + 10).unwrap();
+    let held: BTreeSet<Vec<u8>> = mesh.at_b.config.ops().map(<[u8]>::to_vec).collect();
+    mesh.reopen_b().unwrap();
+    assert_eq!(mesh.at_b.config.ops().map(<[u8]>::to_vec).collect::<BTreeSet<_>>(), held);
+    assert_eq!(mesh.at_b.config.get(&mesh.at_b.log, "theme"), Some(b"two".to_vec()));
+}
+
+/// b restarts between a's removal of c and a's adoptions: once they come, c's value is the winner on b.
+#[test]
+fn a_restart_between_a_removal_and_its_adoptions_converges() {
+    let (mut mesh, _, _) = a_and_b("between");
+    let c = keys_of(&mesh.seeds[2]);
+    let op = zerod::mesh::config::Config::default().write(&c, &mesh.at_a.log, Write::Set, "theme", b"from-c", NOW).unwrap();
+    mesh.at_a.take_op(op.clone()).unwrap();
+    mesh.at_b.take_op(op).unwrap();
+    let before: BTreeSet<Vec<u8>> = mesh.at_a.config.ops().map(<[u8]>::to_vec).collect();
+    mesh.at_a.remove(&c.public().signing, NOW + 10).unwrap();
+    let removal = mesh.at_a.log.ops().last().unwrap().to_vec();
+    let adoptions: Vec<Vec<u8>> = mesh.at_a.config.ops().map(<[u8]>::to_vec).filter(|op| !before.contains(op)).collect();
+    mesh.at_b.take_op(removal).unwrap();
+    mesh.reopen_b().unwrap();
+    for adoption in adoptions {
+        mesh.at_b.take_op(adoption).unwrap();
+    }
+    assert_eq!(mesh.at_b.config.get(&mesh.at_b.log, "theme"), Some(b"from-c".to_vec()));
+}
+
+/// After a restart, b refuses a member's envelope it took before, replayed, and an older one of that member's.
+#[test]
+fn a_restarted_node_refuses_a_members_replayed_or_older_envelope() {
+    let (mut mesh, _, _) = a_and_b("replayed");
+    let b = mesh.at_b.identity();
+    mesh.at_a.rotate(SECRET, b"fake-secret-1").unwrap();
+    let older = mesh.at_a.outbox_for(&b, SECRET).unwrap();
+    mesh.at_a.rotate(SECRET, b"fake-secret-2").unwrap();
+    let newer = mesh.at_a.outbox_for(&b, SECRET).unwrap();
+    mesh.at_b.take_envelope(&newer).unwrap();
+    mesh.reopen_b().unwrap();
+    assert_eq!(mesh.at_b.take_envelope(&newer), Err(zerod::mesh::log::Refused::Invalid(zerod::mesh::store::REPLAYED)));
+    assert_eq!(mesh.at_b.take_envelope(&older), Err(zerod::mesh::log::Refused::Invalid(zerod::mesh::store::OLDER)));
+}
+
+/// As above, but a gets c's admission only from b's rounds: b sends it, as b's write and envelope name it, though no
+/// log op does.
+#[test]
+fn a_late_op_a_members_write_names_is_sent_with_it() {
+    let (mut mesh, late, removal) = a_and_b("late-sent");
+    mesh.at_a.take_op(removal.clone()).unwrap();
+    mesh.at_b.take_op(late).unwrap();
+    mesh.at_b.write(Write::Set, "theme", b"from-b", NOW).unwrap();
+    mesh.at_b.rotate(SECRET, b"fake-secret-b").unwrap();
+    mesh.at_b.take_op(removal).unwrap();
+    for message in mesh.at_b.round(&mesh.at_a.identity()) {
+        mesh.at_a.hear(&message);
+    }
+    assert_eq!(mesh.at_a.config.get(&mesh.at_a.log, "theme"), Some(b"from-b".to_vec()));
+    assert_eq!(mesh.at_a.store.get(SECRET).map(|v| v.value.clone()), Some(b"fake-secret-b".to_vec()));
+}
+
+/// c, removed, signs a config op over its own backdated admission: a, which knows the removal, doesn't bring the
+/// admission in for it. It costs a no log op.
+#[test]
+fn a_removed_machines_op_brings_in_nothing() {
+    let (mut mesh, late, removal) = a_and_b("removed-names");
+    let c = keys_of(&mesh.seeds[2]);
+    let mut at_c = crate::mesh_log::copy(&mesh.at_b.log);
+    at_c.add(&late).unwrap();
+    let named = zerod::mesh::config::Config::default().write(&c, &at_c, Write::Set, "theme", b"from-c", NOW).unwrap();
+    mesh.at_a.take_op(removal).unwrap();
+    mesh.at_a.take_op(late).unwrap();
+    let held = mesh.at_a.log.count();
+    mesh.at_a.take_op(named).unwrap();
+    assert_eq!((mesh.at_a.log.count(), mesh.at_a.log.waiting()), (held, 1));
+}

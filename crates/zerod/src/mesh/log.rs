@@ -342,8 +342,19 @@ impl Log {
     /// Every op, as it travels, each after the ops it follows. Not a late admission or join (`late`), unless an op
     /// sent follows it: one this machine took before it heard of the removal, which a member's op then named.
     pub fn ops(&self) -> impl Iterator<Item = &[u8]> {
-        let sent: HashSet<Hash> =
-            self.ops.iter().filter(|op| !self.late(&op.effect, Some(&op.hash))).flat_map(|op| op.ancestors.iter().copied()).collect();
+        self.ops_naming(&[])
+    }
+
+    /// `ops`, and the ops `named` (by a config op or an envelope this machine sends with them) and those before.
+    pub fn ops_naming(&self, named: &[Hash]) -> impl Iterator<Item = &[u8]> {
+        let named = named.iter().filter_map(|hash| self.op(hash).ok());
+        let sent: HashSet<Hash> = self
+            .ops
+            .iter()
+            .filter(|op| !self.late(&op.effect, Some(&op.hash)))
+            .chain(named)
+            .flat_map(|op| op.ancestors.iter().copied())
+            .collect();
         self.ops.iter().filter(move |op| sent.contains(&op.hash)).map(|op| op.bytes.as_slice())
     }
 
@@ -357,8 +368,8 @@ impl Log {
         self.waiting.len()
     }
 
-    /// Each of `parents` that waits, into the log: a member's op names it.
-    fn bring_in(&mut self, parents: &[Hash]) {
+    /// Each of `parents` that waits, into the log: a member's op names it (a log op, a config op, an envelope).
+    pub fn bring_in(&mut self, parents: &[Hash]) {
         for parent in parents {
             if let Some(at) = self.waiting.iter().position(|(hash, _)| hash == parent) {
                 let (_, bytes) = self.waiting.remove(at).expect("found");
@@ -372,6 +383,16 @@ impl Log {
     /// op that names it comes.
     pub fn add(&mut self, bytes: &[u8]) -> Result<Hash, Refused> {
         self.put(bytes, false)
+    }
+
+    /// An op this log held before (a node's folder, node.rs), checked as `add` does but never left waiting.
+    pub fn keep(&mut self, bytes: &[u8]) -> Result<Hash, Refused> {
+        self.put(bytes, true)
+    }
+
+    /// Every op held, late ones too, each after the ops it follows: what a node keeps (`ops` is what it sends).
+    pub fn all(&self) -> impl Iterator<Item = &[u8]> {
+        self.ops.iter().map(|op| op.bytes.as_slice())
     }
 
     fn put(&mut self, bytes: &[u8], named: bool) -> Result<Hash, Refused> {

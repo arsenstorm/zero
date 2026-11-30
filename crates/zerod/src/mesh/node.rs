@@ -18,7 +18,8 @@ use tokio::sync::watch;
 
 use super::config::{Config, Write, is_config};
 use super::link::{self, Frames, Link, NotLinked};
-use super::log::{Log, Refused};
+use super::log::{Hash, Log, Refused};
+use super::seal;
 use super::store::Store;
 use super::sync::Pending;
 use super::{Identity, Machine};
@@ -102,11 +103,11 @@ impl Node {
         let (first, rest) = ops.split_first().ok_or("no log in the folder")?;
         let mut log = Log::new(first).map_err(|e| format!("the log doesn't check: {e:?}"))?;
         for op in rest {
-            log.add(op).map_err(|e| format!("an op in the log doesn't check: {e:?}"))?;
+            log.keep(op).map_err(|e| format!("an op in the log doesn't check: {e:?}"))?;
         }
         let mut config = Config::default();
         for op in records(&read(&folder.join(CONFIG))?)? {
-            config.add(&log, op).map_err(|e| format!("a config op doesn't check: {e:?}"))?;
+            config.keep(&log, op).map_err(|e| format!("a config op doesn't check: {e:?}"))?;
         }
         let store = Store::open(&folder.join(ENVELOPES), &machine, &log)?;
         let mut outbox = BTreeMap::new();
@@ -127,13 +128,18 @@ impl Node {
         Node { machine, folder: folder.to_path_buf(), log, config, store, outbox, pending: Pending::default(), members }
     }
 
+    /// This machine's identity.
+    pub fn identity(&self) -> Identity {
+        self.machine.public()
+    }
+
     /// This machine's members, told again each time they change: what its links check (link.rs).
     pub fn members(&self) -> link::Members {
         self.members.subscribe()
     }
 
     fn save(&self) -> std::io::Result<()> {
-        write(&self.folder.join(LOG), self.log.ops())?;
+        write(&self.folder.join(LOG), self.log.all())?;
         write(&self.folder.join(CONFIG), self.config.ops())?;
         let outbox: Vec<Vec<u8>> =
             self.outbox.iter().map(|((to, name), envelope)| [&to[..], &[name.len() as u8], name.as_bytes(), envelope].concat()).collect();
@@ -148,17 +154,40 @@ impl Node {
         self.save().map_err(|_| Refused::Invalid(super::store::NOT_SAVED))
     }
 
+    /// The log ops a member's config op or envelope names, in from waiting (log.rs): not for a removed machine's,
+    /// so it can't bring in its own.
+    fn bring_in(log: &mut Log, named: Option<([u8; 32], Vec<Hash>)>) {
+        if let Some((by, parents)) = named
+            && log.members().iter().any(|m| m.signing == by)
+        {
+            log.bring_in(&parents)
+        }
+    }
+
     /// A log or config op, from a link or this machine: held until its log ops come (sync.rs).
     pub fn take_op(&mut self, op: Vec<u8>) -> Result<(), Refused> {
         let before = (self.log.count(), self.config.ops().count());
         let (log, config) = (&mut self.log, &mut self.config);
-        self.pending.add(op, |op| if is_config(op) { config.add(log, op).map(|_| ()) } else { log.add(op).map(|_| ()) });
+        self.pending.add(op, |op| {
+            if is_config(op) {
+                Self::bring_in(log, Config::named(op));
+                config.add(log, op).map(|_| ())
+            } else {
+                log.add(op).map(|_| ())
+            }
+        });
         if (self.log.count(), self.config.ops().count()) != before { self.changed() } else { Ok(()) }
     }
 
     /// An envelope for this machine (store.rs).
     pub fn take_envelope(&mut self, envelope: &[u8]) -> Result<(), Refused> {
-        self.store.take(&self.machine, &self.log, envelope)
+        let held = self.log.count();
+        Self::bring_in(&mut self.log, seal::named(envelope));
+        let taken = self.store.take(&self.machine, &self.log, envelope);
+        if self.log.count() != held {
+            self.changed()?;
+        }
+        taken
     }
 
     /// A config write by this machine.
@@ -189,14 +218,19 @@ impl Node {
     }
 
     /// Everything a link to `remote` sends each round.
-    fn round(&self, remote: &Identity) -> Vec<Vec<u8>> {
-        let ops = self.log.ops().map(|op| (LOG_OP, op)).chain(self.config.ops().map(|op| (CONFIG_OP, op)));
-        let envelopes = self.outbox.iter().filter(|((to, _), _)| *to == remote.noise).map(|(_, e)| (ENVELOPE, e.as_slice()));
+    pub fn round(&self, remote: &Identity) -> Vec<Vec<u8>> {
+        let envelopes: Vec<&[u8]> = self.outbox.iter().filter(|((to, _), _)| *to == remote.noise).map(|(_, e)| e.as_slice()).collect();
+        let named: Vec<Hash> = (self.config.ops().filter_map(Config::named))
+            .chain(envelopes.iter().filter_map(|e| seal::named(e)))
+            .flat_map(|(_, parents)| parents)
+            .collect();
+        let ops = self.log.ops_naming(&named).map(|op| (LOG_OP, op)).chain(self.config.ops().map(|op| (CONFIG_OP, op)));
+        let envelopes = envelopes.into_iter().map(|e| (ENVELOPE, e));
         ops.chain(envelopes).map(|(kind, bytes)| [&[kind][..], bytes].concat()).collect()
     }
 
     /// A link message: an op or an envelope. Anything else, or one refused, changes nothing.
-    fn hear(&mut self, message: &[u8]) {
+    pub fn hear(&mut self, message: &[u8]) {
         let _ = match message.split_first() {
             Some((&LOG_OP | &CONFIG_OP, op)) => self.take_op(op.to_vec()),
             Some((&ENVELOPE, envelope)) => self.take_envelope(envelope),

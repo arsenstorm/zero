@@ -182,15 +182,7 @@ impl Config {
     /// its signer a member as they have it. One already held is taken as it is. One whose signer isn't a member now
     /// waits for an adoption (none waits past MOST_WAITING); an adoption by a member brings in the op it names.
     pub fn add(&mut self, log: &Log, bytes: &[u8]) -> Result<Hash, Refused> {
-        let (op, body) = parse(bytes)?;
-        let id = log.id(&op.parents)?;
-        if !verify(&op.signer, Context::Config, &id, &bytes[..body], bytes[body..].try_into().expect("64 bytes")) {
-            return Err(Invalid(BAD_SIGNATURE));
-        }
-        if log.member_at(&op.parents, &op.signer)?.is_none() {
-            return Err(Invalid(NOT_A_MEMBER));
-        }
-        let hash: Hash = Sha256::digest(bytes).into();
+        let (hash, op) = Self::checked(log, bytes)?;
         if self.ops.contains_key(&hash) {
             return Ok(hash);
         }
@@ -209,6 +201,32 @@ impl Config {
         }
         self.ops.insert(hash, op);
         Ok(hash)
+    }
+
+    /// An op this machine held before (a node's folder, node.rs), checked as `add` does, kept whether it counts
+    /// now or not: never left waiting.
+    pub fn keep(&mut self, log: &Log, bytes: &[u8]) -> Result<Hash, Refused> {
+        let (hash, op) = Self::checked(log, bytes)?;
+        self.ops.entry(hash).or_insert(op);
+        Ok(hash)
+    }
+
+    fn checked(log: &Log, bytes: &[u8]) -> Result<(Hash, Op), Refused> {
+        let (op, body) = parse(bytes)?;
+        let id = log.id(&op.parents)?;
+        if !verify(&op.signer, Context::Config, &id, &bytes[..body], bytes[body..].try_into().expect("64 bytes")) {
+            return Err(Invalid(BAD_SIGNATURE));
+        }
+        if log.member_at(&op.parents, &op.signer)?.is_none() {
+            return Err(Invalid(NOT_A_MEMBER));
+        }
+        Ok((Sha256::digest(bytes).into(), op))
+    }
+
+    /// The signer an op says it's by, and the log ops it names, unchecked: what a node brings in from waiting for a
+    /// member's op (node.rs) before it checks it.
+    pub fn named(bytes: &[u8]) -> Option<([u8; 32], Vec<Hash>)> {
+        parse(bytes).ok().map(|(op, _)| (op.signer, op.parents))
     }
 
     /// Every op held, to send.
