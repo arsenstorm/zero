@@ -295,6 +295,7 @@
             await deliveryLines(workspace, window)
             await codeFirst()
             await memory(workspace, window)
+            await machines()
             check("Zero Dev never became the active app", !NSApp.isActive, "active \(NSApp.isActive)", how: "call")
             // Nothing of Zero Dev's on any display: its windows, panels and menus.
             let shown = NSApp.windows.filter { w in w.isVisible && NSScreen.screens.contains { $0.frame.intersects(w.frame) } }
@@ -359,6 +360,52 @@
             let r =
                 try? await link.call("adopt", ["thread": thread, "cwd": real, "label": label, "ticket": "ZD-1"]) as? [String: Any]
             return r?["session"] as? String
+        }
+
+        // MARK: Machines
+
+        /// Settings › Devices' Machines, by its model: zerod's own list and refusals (Zero Dev's has no relay, so it
+        /// makes no link and takes none), then a pairing seeded (no second Mac here) to show its check code, and Add on
+        /// it once zerod has ended it.
+        func machines() async {
+            let machines = Machines.shared
+            app.navigation.openSettings(SettingsView.Page.devices.rawValue)
+            _ = await until(10) { machines.machines.contains(where: \.me) }
+            check(
+                "Machines lists this Mac in its network", machines.machines.filter(\.me).count == 1,
+                machines.machines.map(\.detail).joined(separator: ", "), how: "call")
+            machines.open()
+            _ = await until(5) { machines.problem != nil }
+            check(
+                "Add machine on a Mac with no relay says so, and offers no link",
+                machines.invite == nil && machines.problem == "This Mac doesn't know where it's reached yet: its tunnel needs a relay",
+                machines.problem ?? "nothing said", how: "call")
+            machines.take("zero://pair?relay=wss://relay.example&mac=m&key=k&code=c")
+            _ = await until(5) { machines.busy == nil && machines.problem?.hasPrefix("That isn't") == true }
+            check(
+                "Add machine refuses a device's pair link", machines.problem?.hasPrefix("That isn't an Add machine link") == true,
+                machines.problem ?? "nothing said", how: "call")
+            machines.adding = false
+            check("Closing Add machine drops what it said", machines.problem == nil && machines.invite == nil, "", how: "call")
+            if let me = machines.machines.first(where: \.me) { machines.remove(me) }
+            _ = await until(5) { machines.problem != nil }
+            check(
+                "This Mac can't remove itself", machines.problem?.hasPrefix("This Mac can't remove itself") == true,
+                machines.problem ?? "nothing said", how: "call")
+            machines.devSeed = .init(machines: machines.machines, pairings: [.init(id: "e2e", check: "482913")])
+            _ = await until(5) { !machines.pairings.isEmpty }
+            machines.open()
+            check(
+                "A pairing waiting shows its check code in Add machine", machines.adding && machines.pairings.first?.check == "482913",
+                "seeded", how: "call")
+            machines.decide(machines.pairings[0], true)
+            _ = await until(5) { machines.busy == nil && machines.problem != nil }
+            check(
+                "Add on a pairing that has ended says so, the dialog still open",
+                machines.adding && machines.problem?.hasPrefix("That pairing has ended") == true, machines.problem ?? "nothing said",
+                how: "call")
+            machines.adding = false
+            machines.devSeed = nil
         }
 
         // MARK: Links
