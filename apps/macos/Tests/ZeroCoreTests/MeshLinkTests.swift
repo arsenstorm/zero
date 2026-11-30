@@ -166,3 +166,34 @@ private final class Heard: @unchecked Sendable { var line: Data? }
     #expect(again.dials == kept.dials && again.keys?.signing.publicKey.rawRepresentation == kept.keys?.signing.publicKey.rawRepresentation)
     #expect(again.network.me == kept.keys?.signing.publicKey.rawRepresentation)
 }
+
+/// Zerod's third scenario: three Macs, then two of them claimed by the one left (their signing keys).
+private func claimedMidRound() throws -> (MeshPhone.Kept, [String: Any], [Data]) {
+    let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+        .appendingPathComponent("../../../../crates/zerod/tests/fixtures/phone-vectors.json").standardizedFileURL
+    let vectors = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
+    let scenarios = try #require(vectors["scenarios"] as? [[String: Any]])
+    let steps = try #require(scenarios[2]["steps"] as? [[String: Any]])
+    var kept = MeshPhone.Kept()
+    kept.network.admitted(try #require(steps[0]["event"] as? [String: Any]))
+    // The vectors name Macs by their mesh keys.
+    let readable = try #require(steps[1]["readable"] as? [String])
+    let claimed = kept.network.usable.filter { readable.contains($0.key.base64EncodedString()) }.map(\.signing)
+    return (kept, try #require(steps[1]["event"] as? [String: Any]), claimed)
+}
+
+@Test func aMacClaimedMidRoundIsOnlyRead() throws {
+    var (kept, claims, claimed) = try claimedMidRound()
+    #expect(claimed.count == 2 && claimed.allSatisfy { kept.reading($0) == false })
+    kept.network.hear(claims)
+    #expect(claimed.allSatisfy { kept.reading($0) == true })
+    #expect(kept.reading(seed(4)) == nil, "a Mac it never heard of: not even read")
+}
+
+@Test func theLinkedMacClaimedIsDialedNoMore() throws {
+    var (kept, claims, claimed) = try claimedMidRound()
+    kept.linked = claimed[0]
+    #expect(kept.linkUsable)
+    kept.network.hear(claims)
+    #expect(!kept.linkUsable && !kept.dials.contains { $0.signing == claimed[0] })
+}

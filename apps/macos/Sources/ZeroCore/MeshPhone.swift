@@ -333,6 +333,16 @@ public enum MeshPhone {
 
         /// Once linked: every other Mac to hear, those it may use, then those it may only read.
         public var hears: [Mac] { network.usable.filter { $0.signing != linked } + network.readable }
+
+        /// How a Mac's word is taken now: false, used (names and reach too); true, only read (its removals); nil, not
+        /// at all. Asked again before each Mac, as a claim heard from one changes what the next may say.
+        public func reading(_ signing: Data) -> Bool? {
+            if network.usable.contains(where: { $0.signing == signing }) { return false }
+            return network.readable.contains { $0.signing == signing } ? true : nil
+        }
+
+        /// Whether the Mac it is linked to may still be used: once a claim names it, the link closes.
+        public var linkUsable: Bool { linked.map { reading($0) == false } ?? false }
     }
 
     static func key(_ op: Data, at: Int) -> Data? { op.count >= at + 32 ? op.subdata(in: at..<at + 32) : nil }

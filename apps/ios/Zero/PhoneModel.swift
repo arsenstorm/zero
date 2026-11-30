@@ -159,13 +159,15 @@ import UserNotifications
             var kept = MeshPhone.Kept()
             if let keys = kept.keys,
                 let event = try? await MeshPhone.admit(
-                    keys: keys, invite: invite, tunnel: tunnel.publicKey.rawRepresentation, name: UIDevice.current.name)
+                    keys: keys, invite: invite, tunnel: tunnel.publicKey.rawRepresentation, name: UIDevice.current.name),
+                pairing?.key == fresh.key
             {
                 kept.network.admitted(event)
                 kept.save()
                 mesh = kept
             }
-            connect()
+            // Unpaired, or another code scanned, while it was admitted: that pairing is the one to connect.
+            if pairing?.key == fresh.key { connect() }
         }
         return true
     }
@@ -188,13 +190,17 @@ import UserNotifications
         removedNote = "A Mac removed this iPhone from its network. To use Zero here again, add it from a Mac."
     }
 
-    /// What a Mac told of the network, kept. From a Mac it only reads, never where the others are reached.
+    /// What a Mac told of the network, kept. From a Mac it only reads, never where the others are reached. Once a
+    /// claim names the Mac it's linked to, that link closes, and the next connect dials another.
     private func hear(_ event: [String: Any], reading: Bool = false) {
         guard var kept = mesh else { return }
         kept.network.hear(event, reading: reading)
+        if kept.network.out { return removed() }
+        let claimed = kept.linked != nil && !kept.linkUsable
+        if claimed { kept.linked = nil }
         kept.save()
         mesh = kept
-        if kept.network.out { removed() }
+        if claimed { link?.close() }
     }
 
     /// Connected to the Mac, waiting up to `seconds` for it (Siri may have woken the app for an action): whether it is.
@@ -371,7 +377,7 @@ import UserNotifications
             return nil
         }
         hear(event)
-        guard var kept = mesh, event["event"] as? String == "network" else {
+        guard var kept = mesh, event["event"] as? String == "network", kept.reading(mac.signing) == false else {
             lines.close()
             return nil
         }
@@ -389,11 +395,11 @@ import UserNotifications
     /// one of them signed is kept whichever Mac it linked to.
     private func hearOthers() async {
         guard let kept = mesh, let keys = kept.keys else { return }
-        let readable = Set(kept.network.readable.map(\.signing))
         for mac in kept.hears {
-            guard let event = await MeshPhone.read(keys: keys, mac: mac) else { continue }
-            hear(event, reading: readable.contains(mac.signing))
-            if mesh == nil { return }
+            guard mesh?.reading(mac.signing) != nil, let event = await MeshPhone.read(keys: keys, mac: mac),
+                let reading = mesh?.reading(mac.signing)
+            else { continue }
+            hear(event, reading: reading)
         }
     }
 
