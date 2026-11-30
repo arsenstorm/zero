@@ -29,9 +29,9 @@ pub const PORT: u16 = 47120;
 pub const CODE_LIFE: i64 = 5 * 60;
 /// Wrong codes tried before every code on offer is burnt: six digits for five minutes are otherwise guessable.
 const WRONG_TRIES: u32 = 5;
-/// Handshakes under way at once, from devices not yet known, through the relay and straight here: more are dropped.
-/// Each path has its own, so someone on the same Wi-Fi can't keep the phones out.
-const SHAKING_RELAY: usize = 32;
+/// Handshakes under way at once straight here, from devices not yet known: more are dropped. The relay's are the
+/// mesh's relay side's (mesh/transport.rs: past its budget the oldest is closed), so someone on the same Wi-Fi can't
+/// keep the phones out, nor a flood through the relay.
 const SHAKING_DIRECT: usize = 16;
 /// Connections to the direct path at once, from one address and in all.
 const PER_ADDRESS: usize = 4;
@@ -234,7 +234,6 @@ pub struct Tunnel {
     pub(crate) alerting: Mutex<crate::alerts::Alerting>,
     /// The direct path's port, once it listens: told to Macs pairing, so they come straight here.
     port: Mutex<Option<u16>>,
-    shaking_relay: AtomicUsize,
     shaking_direct: AtomicUsize,
     /// The direct path's connections, by the address they're from.
     direct: Mutex<HashMap<IpAddr, usize>>,
@@ -261,7 +260,6 @@ impl Tunnel {
             app_state: Mutex::default(),
             alerting: Mutex::default(),
             port: Mutex::new(None),
-            shaking_relay: AtomicUsize::new(0),
             shaking_direct: AtomicUsize::new(0),
             direct: Mutex::default(),
             heard: AtomicI64::new(0),
@@ -462,8 +460,12 @@ async fn host(zerod: &Zerod, keys: &Keys) -> Ended {
     let _ = send.send(register());
     // The relay says nothing until a device connects: its answer to a ping says the socket is up.
     let _ = send.send(Message::Ping);
-    let (out, mut outgoing) = mpsc::channel::<(String, Option<Vec<u8>>)>(QUEUE);
-    let mut conns: HashMap<String, mpsc::Sender<Vec<u8>>> = HashMap::new();
+    // The socket's conns, phones' and members' alike, kept by the mesh's relay side (mesh/transport.rs): its budget of
+    // handshakes under way closes the oldest for a new one. It ends once `to_conns` goes, with this.
+    let (to_conns, from_relay) = mpsc::channel::<String>(QUEUE);
+    let (to_relay, mut from_conns) = mpsc::channel::<String>(QUEUE);
+    let (opens, mut opened) = mpsc::channel(QUEUE);
+    tokio::spawn(crate::mesh::transport::relay(from_relay, to_relay, opens));
     let mut pace = Pace::new();
     let mut ping = tokio::time::interval(Duration::from_secs(20));
     // By the wall clock: tokio's stops while the Mac sleeps, and a socket dead after it would look heard from.
@@ -490,48 +492,19 @@ async fn host(zerod: &Zerod, keys: &Keys) -> Ended {
                     limited = Some(limit.to_string());
                     continue;
                 }
-                let Some(conn) = said["conn"].as_str().map(String::from) else { continue };
-                if said["open"] == true {
-                    let (frames_in, frames) = mpsc::channel(QUEUE);
-                    conns.insert(conn.clone(), frames_in);
-                    let (sending, mut sent) = mpsc::channel::<Vec<u8>>(QUEUE);
-                    tokio::spawn(answer(zerod.clone(), sending, frames, false));
-                    // The device's frames, then its close once the link has let go of them all: in that order.
-                    let out = out.clone();
-                    tokio::spawn(async move {
-                        while let Some(frame) = sent.recv().await {
-                            if out.send((conn.clone(), Some(frame))).await.is_err() {
-                                return;
-                            }
-                        }
-                        let _ = out.send((conn, None)).await;
-                    });
-                } else if said["close"] == true {
-                    conns.remove(&conn);
-                } else if let (Some(frames), Some(data)) = (conns.get(&conn), said["data"].as_str().and_then(unbase64))
-                    && matches!(frames.try_send(data), Err(mpsc::error::TrySendError::Full(_)))
-                {
-                    // Sending faster than its link takes them: dropped, not queued without end.
-                    conns.remove(&conn);
-                    let _ = send.send(Message::Text(json!({"conn": conn, "close": true}).to_string()));
+                if said.get("conn").is_some() {
+                    // Never waited on: the conns' side may be waiting on this loop to take what it says. Past its
+                    // queue a frame is lost, and its conn fails as one sent faster than its link takes them.
+                    let _ = to_conns.try_send(text);
                 }
             }
-            Some((conn, frame)) = outgoing.recv() => {
-                let said = match frame {
-                    Some(frame) => {
-                        if !conns.contains_key(&conn) {
-                            continue;
-                        }
-                        let wait = pace.next();
-                        if !wait.is_zero() {
-                            tokio::time::sleep(wait).await
-                        }
-                        json!({"conn": conn, "data": base64(&frame)})
-                    }
-                    None if conns.remove(&conn).is_some() => json!({"conn": conn, "close": true}),
-                    None => continue,
-                };
-                if send.send(Message::Text(said.to_string())).is_err() {
+            Some((sending, frames)) = opened.recv() => drop(tokio::spawn(answer(zerod.clone(), sending, frames, false))),
+            Some(said) = from_conns.recv() => {
+                let wait = pace.next();
+                if !wait.is_zero() {
+                    tokio::time::sleep(wait).await
+                }
+                if send.send(Message::Text(said)).is_err() {
                     return ended("The relay closed the connection", up, limited);
                 }
             }
@@ -610,7 +583,7 @@ pub async fn open(
 type Frames = (mpsc::Sender<Vec<u8>>, mpsc::Receiver<Vec<u8>>);
 
 /// The relay's `/phone/<mac>` socket, as a device dials a Mac: binary frames each way.
-async fn relay_frames(relay: &str, mac: &str) -> Result<Frames, String> {
+pub async fn relay_frames(relay: &str, mac: &str) -> Result<Frames, String> {
     let (send, mut receive) = open(relay, &format!("/phone/{}", escape(mac)), &[]).await?;
     let (frames_out, mut outgoing) = mpsc::channel::<Vec<u8>>(QUEUE);
     let (arrived, frames) = mpsc::channel(QUEUE);
@@ -826,22 +799,45 @@ fn check(hash: [u8; 32]) -> String {
 /// a code on offer pairs again (a new level, or the other side removed this one), rather than being served.
 async fn answer(zerod: Zerod, send: mpsc::Sender<Vec<u8>>, mut frames: mpsc::Receiver<Vec<u8>>, direct: bool) {
     let tunnel = &zerod.integrations.tunnel;
-    let Some(key) = tunnel.key() else { return };
-    let (shaking, most) = if direct { (&tunnel.shaking_direct, SHAKING_DIRECT) } else { (&tunnel.shaking_relay, SHAKING_RELAY) };
-    if shaking.fetch_add(1, Ordering::SeqCst) >= most {
-        shaking.fetch_sub(1, Ordering::SeqCst);
+    // The direct path's handshakes under way, tunnel's and mesh's alike: past SHAKING_DIRECT a new one is closed (each
+    // address has PER_ADDRESS at most). The relay's are counted by its conns' side (`host`), which closes the oldest.
+    if direct && tunnel.shaking_direct.fetch_add(1, Ordering::SeqCst) >= SHAKING_DIRECT {
+        tunnel.shaking_direct.fetch_sub(1, Ordering::SeqCst);
         return;
     }
+    let shaken = || {
+        if direct {
+            tunnel.shaking_direct.fetch_sub(1, Ordering::SeqCst);
+        }
+    };
+    let Some(opening) = first_frame(&mut frames).await else { return shaken() };
+    // A member's link (its first frame marked, mesh/link.rs), this Mac's mesh node answering it.
+    if crate::mesh::link::marked(&opening) {
+        let Some(node) = zerod.mesh.node() else { return shaken() };
+        let linked = crate::mesh::node::answering(&node, &opening, (send.clone(), frames)).await;
+        shaken();
+        if let Ok(link) = linked
+            && (direct || send.send(vec![]).await.is_ok())
+        {
+            crate::mesh::node::run(node, link).await
+        }
+        return;
+    }
+    let Some(key) = tunnel.key() else { return shaken() };
     let shook = async {
         let mut handshake = Handshake::new(false, key);
-        handshake.read(&first_frame(&mut frames).await?).ok()?;
+        handshake.read(&opening).ok()?;
         send.send(handshake.write(&[]).ok()?).await.ok()?;
         let hello: Hello = serde_json::from_slice(&handshake.read(&first_frame(&mut frames).await?).ok()?).ok()?;
         Some((handshake.split().ok()?, hello, handshake.remote()?, handshake.hash()))
     }
     .await;
-    shaking.fetch_sub(1, Ordering::SeqCst);
+    shaken();
     let Some((transport, hello, remote, hash)) = shook else { return };
+    // Past its handshake, for the relay's conns' side: an empty frame, never passed on.
+    if !direct && send.send(vec![]).await.is_err() {
+        return;
+    }
     let reader = Reader { frames, joiner: Joiner::default(), opening: transport.receive };
     let writer = Writer { send, sealing: transport.send };
     let device = base64(&remote);

@@ -95,8 +95,8 @@ pub(crate) async fn host(home: &Path, relay: &Relay, mac: &str) -> (PathBuf, zer
 /// The relay as apps/relay is, in plain ws:// on this Mac: one Mac per id, phones' binary frames passed to it as
 /// {conn, data} and back, and the pushes posted to it kept.
 pub(crate) struct Relay {
-    url: String,
-    address: String,
+    pub(crate) url: String,
+    pub(crate) address: String,
     pub(crate) pushes: Arc<Mutex<Vec<Value>>>,
     registered: Arc<Mutex<HashMap<String, Value>>>,
     /// How many pushes still to refuse, as the real relay does over its limits (429).

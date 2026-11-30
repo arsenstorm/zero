@@ -1,0 +1,142 @@
+//! The mesh in zerod (wiring phase 2): links between members over the tunnel's own paths, the relay's socket and the
+//! direct port, beside the phones. A conn's first frame says which it is (link.rs's marker); the two share the
+//! socket's handshake budget, in which a flood of unfinished handshakes closes the oldest, never a member or a phone.
+//! Two zerods in one test, through the stand-in relay. Only fake secrets.
+
+use std::path::Path;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use serde_json::json;
+use tokio::net::TcpStream;
+
+use crate::common::temp_dir;
+use crate::mesh_log::network;
+use crate::tunnel::{Relay, call, code, phone, relay, until, zerod_in};
+use zerod::images::base64;
+use zerod::mesh::Machine;
+use zerod::mesh::config::Write;
+use zerod::mesh::home::Mesh;
+use zerod::mesh::node::{self, Node};
+use zerod::noise::Key;
+
+const NOW: u64 = 1_800_000_000_000;
+
+type Shared = Arc<Mutex<Node>>;
+
+/// Nodes for `machines`, members all of one network, each in a folder of its own under `test`.
+fn nodes(test: &str, machines: &[([u8; 32], [u8; 32])]) -> Vec<Node> {
+    let keys: Vec<Machine> = machines.iter().map(|(s, n)| Machine::from_bytes(*s, *n)).collect();
+    let log = network(&keys.iter().collect::<Vec<_>>());
+    let root = temp_dir(&format!("mesh-wired-{test}"));
+    machines
+        .iter()
+        .enumerate()
+        .map(|(at, seeds)| {
+            let machine = Machine::from_bytes(seeds.0, seeds.1);
+            Node::create(&root.join(at.to_string()), machine, crate::mesh_log::copy(&log), crate::mesh_node::kept(seeds)).unwrap()
+        })
+        .collect()
+}
+
+fn seeds(count: usize) -> Vec<([u8; 32], [u8; 32])> {
+    (0..count).map(|_| (zerod::noise::random(), zerod::noise::random())).collect()
+}
+
+/// A zerod with `node` as its mesh and the tunnel the app hands over, on `relay` as `mac`, connected: its socket,
+/// itself, its node, and its tunnel key.
+async fn mesh_host(home: &Path, relay: &Relay, mac: &str, node: Node) -> (std::path::PathBuf, zerod::server::Zerod, Shared, Key) {
+    let mut zerod = zerod_in(home);
+    let mesh = Mesh::with(node);
+    let shared = mesh.node().unwrap();
+    zerod.mesh = Arc::new(mesh);
+    let socket = home.join("zerod.sock");
+    tokio::spawn(zerod::server::serve(zerod.clone(), socket.clone()));
+    for _ in 0..200 {
+        if tokio::net::UnixStream::connect(&socket).await.is_ok() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await
+    }
+    let key = Key::random();
+    let keys = json!({"key": base64(&key.bytes()), "token": format!("token-{mac}"), "mac": mac, "relay": relay.url});
+    assert_eq!(call(&socket, json!({"op": "adoptTunnel", "args": keys})).await.unwrap()["adopted"], true);
+    until(&socket, |s| s["status"] == "connected").await;
+    (socket, zerod, shared, key)
+}
+
+/// Until "theme" is `value` at `node`, for up to ten seconds.
+async fn theme(node: &Shared, value: &[u8]) {
+    for _ in 0..500 {
+        let synced = {
+            let held = node.lock().unwrap();
+            held.config.get(&held.log, "theme").as_deref() == Some(value)
+        };
+        if synced {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await
+    }
+    panic!("never synced")
+}
+
+/// a dials b through the relay, on the socket b's phones reach it by: a link, and a's write reaches b. A phone pairs
+/// and is served on the same socket, as before.
+#[tokio::test]
+async fn a_member_links_through_the_relay_beside_a_phone() {
+    let relay = relay().await;
+    let machines = seeds(2);
+    let [a, b]: [Node; 2] = nodes("relay", &machines).try_into().ok().unwrap();
+    let (socket, _zerod, at_b, mac) = mesh_host(&temp_dir("mesh-wired-relay-b"), &relay, "mesh-b", b).await;
+    let a = Arc::new(Mutex::new(a));
+    a.lock().unwrap().write(Write::Set, "theme", b"dark", NOW).unwrap();
+    let frames = zerod::tunnel::relay_frames(&relay.url, "mesh-b").await.unwrap();
+    tokio::spawn(node::dial(a.clone(), frames));
+    theme(&at_b, b"dark").await;
+    let invite = code(&socket, "work").await;
+    let mut paired = phone(&relay, "mesh-b", mac.public(), &Key::random(), json!({"name": "Phone", "code": invite.code})).await.unwrap();
+    paired.call(json!({"op": "list"})).await.expect("the phone is served");
+}
+
+/// The same straight to b's direct port.
+#[tokio::test]
+async fn a_member_links_through_the_direct_port() {
+    let relay = relay().await;
+    let machines = seeds(2);
+    let [a, b]: [Node; 2] = nodes("direct", &machines).try_into().ok().unwrap();
+    let (_, zerod, at_b, _) = mesh_host(&temp_dir("mesh-wired-direct-b"), &relay, "mesh-direct-b", b).await;
+    let listening = zerod::tunnel::listen(zerod, "127.0.0.1:0").await.unwrap();
+    let a = Arc::new(Mutex::new(a));
+    a.lock().unwrap().write(Write::Set, "theme", b"dark", NOW).unwrap();
+    let frames = zerod::mesh::transport::stream(TcpStream::connect(listening).await.unwrap());
+    tokio::spawn(node::dial(a.clone(), frames));
+    theme(&at_b, b"dark").await;
+}
+
+/// Past the socket's budget of handshakes under way, the oldest is closed for the new one: conns opened and left
+/// silent (the relay's path needs no credential) don't shut out a member's link or a phone.
+#[tokio::test]
+async fn a_flood_of_silent_conns_shuts_out_neither_a_member_nor_a_phone() {
+    let relay = relay().await;
+    let machines = seeds(2);
+    let [a, b]: [Node; 2] = nodes("flood", &machines).try_into().ok().unwrap();
+    let (socket, _zerod, at_b, mac) = mesh_host(&temp_dir("mesh-wired-flood-b"), &relay, "mesh-flood-b", b).await;
+    // A phone served before the flood: past its handshake, so never the one closed.
+    let invite = code(&socket, "work").await;
+    let mut before =
+        phone(&relay, "mesh-flood-b", mac.public(), &Key::random(), json!({"name": "Before", "code": invite.code})).await.unwrap();
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    let mut flood = vec![];
+    for _ in 0..zerod::mesh::transport::MOST_SHAKING + 8 {
+        flood.push(zerod::tunnel::relay_frames(&relay.url, "mesh-flood-b").await.unwrap());
+    }
+    let a = Arc::new(Mutex::new(a));
+    a.lock().unwrap().write(Write::Set, "theme", b"dark", NOW).unwrap();
+    tokio::spawn(node::dial(a.clone(), zerod::tunnel::relay_frames(&relay.url, "mesh-flood-b").await.unwrap()));
+    theme(&at_b, b"dark").await;
+    let invite = code(&socket, "work").await;
+    let mut paired =
+        phone(&relay, "mesh-flood-b", mac.public(), &Key::random(), json!({"name": "Phone", "code": invite.code})).await.unwrap();
+    paired.call(json!({"op": "list"})).await.expect("the phone is served");
+    before.call(json!({"op": "list"})).await.expect("the phone served before is still served");
+}

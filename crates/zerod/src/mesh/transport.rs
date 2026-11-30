@@ -1,6 +1,7 @@
 //! The mesh link's paths (link.rs's `Frames`): the relay's socket, many links on one, and a direct stream. Each frame
-//! is at most Noise's (link.rs splits a message longer); a bigger one is never passed either way. Standalone: the
-//! tunnel (tunnel.rs) keeps its own, and nothing here changes its wire.
+//! is at most Noise's (link.rs splits a message longer); a bigger one is never passed either way. The relay's socket
+//! is the tunnel's own (tunnel.rs's `host`): its conns are phones' and members' alike, told apart by their first frame
+//! (link.rs's `marked`), and nothing here changes the tunnel's wire.
 //!
 //! A dialer reaching a machine through the relay holds a socket whose binary frames are the frames themselves; only
 //! the side that answers, holding the relay's `/mac/<id>` socket, needs `relay` below.
@@ -20,10 +21,13 @@ pub const MOST_FRAME: usize = 65535;
 /// The longest text the relay's socket gives that's read: a frame's base64 and its JSON around it.
 const MOST_TEXT: usize = MOST_FRAME.div_ceil(3) * 4 + 256;
 const QUEUE: usize = 64;
+/// The frames a conn's link hasn't taken yet: past these, the conn is closed (a phone's burst, an image, fits).
+const CONN_QUEUE: usize = 1024;
 /// Conns on one relay socket at once, and of them still in their handshake (their link hasn't said its handshake
-/// frame and its first after it): past either, the oldest still in its handshake is closed for the new one, so
-/// conns held open by anyone (the relay's path needs no credential) can't shut a member out. With every one past its
-/// handshake, the new one is closed at once. The tunnel (tunnel.rs) still closes the new one.
+/// frame and its first after it, nor an empty frame, which an answerer whose first word may be long in coming says
+/// instead: the tunnel's; never passed on): past either, the oldest still in its handshake is closed for the new one,
+/// so conns held open by anyone (the relay's path needs no credential) can't shut a member or a phone out. With every
+/// one past its handshake, the new one is closed at once.
 pub const MOST_CONNS: usize = 64;
 pub const MOST_SHAKING: usize = 32;
 /// On a direct stream: an empty frame after KEEPALIVE with nothing said, the stream closed after QUIET with nothing
@@ -37,7 +41,7 @@ pub const STUCK: Duration = Duration::from_secs(30);
 /// as data, then a close once it lets go. A frame bigger than Noise's, or one more than its link has room for, closes
 /// its conn instead. Past MOST_CONNS or MOST_SHAKING, see there. Ends once the socket does.
 pub async fn relay(mut from_relay: mpsc::Receiver<String>, to_relay: mpsc::Sender<String>, opens: mpsc::Sender<Frames>) {
-    let (out, mut outgoing) = mpsc::channel::<(String, Option<Vec<u8>>)>(QUEUE);
+    let (out, mut outgoing) = mpsc::channel::<(String, Option<Vec<u8>>)>(CONN_QUEUE);
     // Each conn's frames in, how many its link has sent, and when it opened (a count).
     let mut conns: HashMap<String, (mpsc::Sender<Vec<u8>>, usize, u64)> = HashMap::new();
     let mut opened = 0u64;
@@ -60,8 +64,8 @@ pub async fn relay(mut from_relay: mpsc::Receiver<String>, to_relay: mpsc::Sende
                             continue;
                         }
                     }
-                    let (frames_in, frames) = mpsc::channel(QUEUE);
-                    let (sending, mut sent) = mpsc::channel::<Vec<u8>>(QUEUE);
+                    let (frames_in, frames) = mpsc::channel(CONN_QUEUE);
+                    let (sending, mut sent) = mpsc::channel::<Vec<u8>>(CONN_QUEUE);
                     if opens.send((sending, frames)).await.is_err() {
                         return;
                     }
@@ -90,6 +94,10 @@ pub async fn relay(mut from_relay: mpsc::Receiver<String>, to_relay: mpsc::Sende
                 json!({"conn": conn, "close": true})
             }
             Some((conn, frame)) = outgoing.recv() => match (frame, conns.get_mut(&conn)) {
+                (Some(frame), Some((_, sent, _))) if frame.is_empty() => {
+                    *sent = (*sent).max(2);
+                    continue;
+                }
                 (Some(frame), Some((_, sent, _))) if frame.len() <= MOST_FRAME => {
                     *sent += 1;
                     json!({"conn": conn, "data": base64(&frame)})

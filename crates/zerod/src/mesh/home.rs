@@ -74,6 +74,11 @@ impl Mesh {
         }
     }
 
+    /// A mesh of a node opened already (a test's; a network joined, in time).
+    pub fn with(node: Node) -> Mesh {
+        Mesh { on: true, identity: Some(node.identity()), node: Some(Arc::new(Mutex::new(node))), error: None }
+    }
+
     fn shut(identity: Option<Identity>, error: String) -> Mesh {
         eprintln!("zerod: the mesh didn't open: {error}");
         Mesh { on: true, identity, node: None, error: Some(error) }
