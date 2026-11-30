@@ -51,6 +51,18 @@ pub fn no_prompts() {
     unsafe { SecKeychainSetUserInteractionAllowed(0) };
 }
 
+/// Whether `home` is the account's own home folder (its passwd entry), not just what HOME says: under another HOME the
+/// Keychain looks for the default keychain there, finds none, and asks the user in a dialog.
+pub fn accounts_home(home: &Path) -> bool {
+    use std::os::unix::ffi::OsStrExt;
+    let entry = unsafe { libc::getpwuid(libc::getuid()) };
+    if entry.is_null() || unsafe { (*entry).pw_dir.is_null() } {
+        return false;
+    }
+    let own = std::ffi::OsStr::from_bytes(unsafe { std::ffi::CStr::from_ptr((*entry).pw_dir) }.to_bytes());
+    std::fs::canonicalize(own).ok().is_some_and(|own| std::fs::canonicalize(home).ok() == Some(own))
+}
+
 pub(crate) type CFTypeRef = *const c_void;
 
 /// A Core Foundation object this code owns: released when dropped.

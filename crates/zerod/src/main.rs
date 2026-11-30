@@ -64,7 +64,8 @@ async fn main() {
     // Started by launchd as the LaunchAgent (launchd.rs): no one reads its output, so it goes to the log.
     let launchd = args.next_if_eq("--launchd").is_some();
     let args = Args::parse(args, &zero);
-    let own = args.home == zero.join("zerod");
+    // The user's own: on ~/.zero/zerod, with HOME the account's (a copy run under another HOME is a check's).
+    let own = args.home == zero.join("zerod") && zero.parent().is_some_and(zerod::vault::accounts_home);
     if mcp {
         return zerod::mcp::serve(&args.socket).await;
     }

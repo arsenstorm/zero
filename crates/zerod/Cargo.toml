@@ -11,6 +11,7 @@ description = "Zero's daemon: runs agent sessions and keeps them, whether or not
 dev = []
 
 [dependencies]
+libc = "0.2"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value"] }
 regex = { version = "1", default-features = false, features = ["std", "unicode-perl"] }

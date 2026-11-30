@@ -693,6 +693,15 @@ async fn an_approval_read_back_from_the_inbox_log_isnt_the_users_answer() {
     assert!(!reopened.answered_here(&id), "asks.jsonl is a file any of the user's processes can write");
 }
 
+/// A zerod run under another HOME (a check, a copy run by hand) isn't the user's own, however its folder is named: the
+/// Keychain would look for the default keychain under that HOME and ask the user, in a dialog, where it went.
+#[test]
+fn only_the_accounts_home_is_the_users() {
+    let home = temp_dir("accounts-home");
+    assert!(!zerod::vault::accounts_home(&home));
+    assert!(zerod::vault::accounts_home(&std::path::PathBuf::from(std::env::var("HOME").unwrap())));
+}
+
 /// zerod's Keychain item, in a keychain of the test's own (never the user's): read back by the code that wrote it,
 /// trusting it alone, and refused to every other process without a word to the user. Run by hand:
 /// `cargo test -p zerod --test integration -- --ignored keychain`.

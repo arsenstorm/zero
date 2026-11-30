@@ -851,6 +851,7 @@ dependencies = [
  "ed25519-dalek",
  "hkdf",
  "hpke",
+ "libc",
  "regex",
  "serde",
  "serde_json",
