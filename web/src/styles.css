@@ -97,9 +97,11 @@ textarea {
   touch-action: manipulation;
 }
 
-:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 2px;
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
 }
 
 /* An agent's answer, as Markdown reads. */

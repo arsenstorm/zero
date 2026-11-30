@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { AskCard } from "../components/AskCard";
 import { Composer } from "../components/Composer";
 import { Conversation } from "../components/Conversation";
@@ -21,8 +21,10 @@ function TaskPage() {
   const mine = sending.filter((s) => s.session === id);
 
   // Opened: its latest items fetched, once connected.
+  const [missing, setMissing] = useState<string | null>(null);
   useEffect(() => {
-    if (status === "ready") zero.recent(id).catch(() => {});
+    setMissing(null);
+    if (status === "ready") zero.recent(id).catch((e: Error) => setMissing(e.message));
   }, [id, status]);
 
   const title = row?.task ?? (conversation ? taskName(conversation) : "");
@@ -32,6 +34,10 @@ function TaskPage() {
       <PhoneBar title={title}>{row && <StateIcon state={row.own ?? row.state} />}</PhoneBar>
       {conversation ? (
         <Conversation conversation={conversation} sending={mine} />
+      ) : missing ? (
+        <p role="alert" className="flex-1 px-6 pt-10 text-center text-[15px] text-muted">
+          Zero can't open this task: {missing}
+        </p>
       ) : (
         <div className="flex-1" aria-busy="true" />
       )}
