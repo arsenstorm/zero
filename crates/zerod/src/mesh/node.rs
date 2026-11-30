@@ -79,6 +79,8 @@ pub struct Node {
     record: Box<dyn Record>,
     /// Each file's digest as it is on disk.
     saved: Digests,
+    /// Saves nothing more (`stop`).
+    stopped: bool,
 }
 
 fn records(bytes: &[u8]) -> Result<Vec<&[u8]>, String> {
@@ -187,7 +189,13 @@ impl Node {
     ) -> Node {
         let members = watch::channel(log.members()).0;
         let (folder, pending, saved) = (folder.to_path_buf(), Pending::default(), [[0; 32]; 4]);
-        Node { machine, folder, log, config, store, outbox, pending, members, record, saved }
+        Node { machine, folder, log, config, store, outbox, pending, members, record, saved, stopped: false }
+    }
+
+    /// Nothing saved from now on, as a zerod leaves for the next (a graceful restart): the next opens the folder as
+    /// this one left it, and its record stays the one written last. Whatever comes after is refused as unsaved.
+    pub fn stop(&mut self) {
+        self.stopped = true
     }
 
     /// This machine's identity.
@@ -203,6 +211,9 @@ impl Node {
     /// Each file that changed, in FILES' order, between the record with each file's digest before and after and the
     /// record with after alone.
     fn save(&mut self) -> std::io::Result<()> {
+        if self.stopped {
+            return Err(std::io::Error::other("the node is stopped"));
+        }
         let files =
             [framed(self.log.all()), framed(self.config.ops()), self.store.bytes(), framed(self.outbox.values().map(Vec::as_slice))];
         let next = files.each_ref().map(|file| digest(file));

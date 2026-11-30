@@ -7,8 +7,11 @@ use std::path::Path;
 use serde_json::Value;
 
 use crate::common::temp_dir;
+use zerod::mesh::config::Write;
 use zerod::mesh::home::Mesh;
 use zerod::vault::Vault;
+
+const NOW: u64 = 1_800_000_000_000;
 
 fn start(home: &Path) -> Value {
     Mesh::start(home, Vault::File(home.join("mesh.json"))).status()
@@ -113,4 +116,19 @@ fn an_item_that_cant_be_read_refuses() {
     let refused = start(&home);
     assert!(refused["identity"].is_null() && refused["error"].is_string(), "{refused}");
     assert!(!home.join("mesh").exists());
+}
+
+/// A restart: the zerod before stops its node before the next one has the home, and writes nothing after, so the
+/// folder stays the one the next one's record names. (Unstopped, its write would put back a file under the next one.)
+#[test]
+fn a_stopped_node_writes_nothing_so_the_next_still_opens() {
+    let home = temp_dir("mesh-home-stopped");
+    let vault = || Vault::File(home.join("mesh.json"));
+    let before = Mesh::start(&home, vault());
+    before.stop();
+    let next = Mesh::start(&home, vault());
+    next.node().unwrap().lock().unwrap().rotate("fake/T1", b"fake-secret").unwrap();
+    let late = before.node().unwrap().lock().unwrap().write(Write::Set, "theme", b"late", NOW);
+    assert!(late.is_err(), "a stopped node saved");
+    assert!(opened(&start(&home)), "the folder is the next one's");
 }

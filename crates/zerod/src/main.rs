@@ -128,12 +128,15 @@ async fn main() {
     daemon.signins.set_store(std::sync::Arc::new(zerod::mcp_servers::keychain_write));
     tokio::spawn(zerod::server::follow_usage(daemon.clone(), notices.clone()));
     tokio::spawn(async move { zerod::server::name_accounts(&named, &notices).await });
+    let mesh = zerod.mesh.clone();
     // Codex processes end with the daemon: their input closes when it exits.
     tokio::select! {
         served = zerod::server::serve(zerod, args.socket.clone()) => if let Err(error) = served { eprintln!("zerod: {error}"); std::process::exit(1) },
         _ = terminate.recv() => {}
         _ = tokio::signal::ctrl_c() => {}
     }
+    // Before the home goes (with `_lock`) to the zerod after this one: its node opens the folder as this one left it.
+    mesh.stop();
     let _ = std::fs::remove_file(&args.socket);
 }
 

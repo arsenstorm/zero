@@ -84,6 +84,13 @@ impl Mesh {
         Mesh { on: true, identity, node: None, error: Some(error) }
     }
 
+    /// Its node saves nothing more: before the home goes to the next zerod (main.rs).
+    pub fn stop(&self) {
+        if let Some(node) = &self.node {
+            node.lock().unwrap_or_else(|e| e.into_inner()).stop()
+        }
+    }
+
     pub fn node(&self) -> Option<Arc<Mutex<Node>>> {
         self.node.clone()
     }
