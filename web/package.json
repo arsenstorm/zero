@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite dev",
-    "build": "vite build && rm -rf dist/server && cp -R dist/client/. dist/ && rm -rf dist/client",
+    "build": "rm -rf dist && vite build && rm -rf dist/server && cp -R dist/client/. dist/ && rm -rf dist/client",
     "mock": "bun mock/server.ts",
     "e2e": "playwright test"
   },
