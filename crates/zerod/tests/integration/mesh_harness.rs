@@ -275,3 +275,20 @@ async fn the_middlemans_bytes_hold_no_op_and_no_secret() {
         assert!(bytes.windows(16).all(|piece| !carried.windows(16).any(|w| w == piece)));
     }
 }
+
+/// The harder order: b meets c first and takes c's admission of g before it hears of c's removal. Every member still
+/// ends with c out and g never in, the same ops on each.
+#[tokio::test(start_paused = true)]
+async fn a_removal_converges_when_the_removed_machines_op_arrives_first() {
+    let (mut a, mut b, mut c) = three();
+    let g = Machine::random();
+    a.remove(&c.machine);
+    c.admit(&g);
+    exchange(&mut b, &mut c, clean()).await;
+    assert!(keys(&b.log).contains(&g.public().signing));
+    exchange(&mut a, &mut b, clean()).await;
+    for node in [&a, &b] {
+        assert_eq!(keys(&node.log), of(&[&a.machine, &b.machine]));
+    }
+    assert_eq!(a.ops(), b.ops());
+}
