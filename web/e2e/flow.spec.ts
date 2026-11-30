@@ -1,8 +1,11 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 
 // The slice end to end, as the user does it: pair, start a task, find it in the list, open it, send it a message and
 // watch the reply stream, answer its ask. Against zero-beta's fake agent (or the mock, which acts the same).
 const code = process.env.ZERO_CODE ?? "483920";
+// What the run saw, for review beside the screens' shots: flow-<step>.png.
+const shot = (page: Page, step: string) =>
+  page.screenshot({ animations: "disabled", path: `${process.env.SHOTS ?? "../build-dev/web/shots"}/flow-${step}.png` });
 
 test("pair, start, list, open, send, answer", async ({ page }) => {
   await page.goto("/");
@@ -42,6 +45,26 @@ test("pair, start, list, open, send, answer", async ({ page }) => {
     }).observe(document.body, { subtree: true, childList: true, characterData: true });
   });
   const message = page.getByLabel("Message");
+
+  // The composer: one line and the send button's row while empty; it grows with the words up to a cap, and the
+  // button stays at its bottom-right.
+  const form = page.locator("form", { has: message });
+  const send = form.getByRole("button", { name: "Send" });
+  const box = async () => {
+    const [f, b] = [(await form.boundingBox())!, (await send.boundingBox())!];
+    return { height: f.height, gap: f.y + f.height - (b.y + b.height) };
+  };
+  const empty = await box();
+  expect(empty.height).toBeLessThan(100);
+  await message.fill("one\ntwo\nthree");
+  const three = await box();
+  expect(three.height).toBeGreaterThan(empty.height + 40);
+  expect(three.gap).toBeCloseTo(empty.gap, 0);
+  await message.fill(Array(40).fill("line").join("\n"));
+  const capped = await box();
+  expect(capped.height).toBeLessThan(empty.height + 240);
+  expect(capped.gap).toBeCloseTo(empty.gap, 0);
+
   await message.fill("How is the weather in there");
   await message.press("Enter");
   await expect(page.getByText("How is the weather in there", { exact: true })).toBeVisible();
@@ -54,7 +77,9 @@ test("pair, start, list, open, send, answer", async ({ page }) => {
   await message.press("Enter");
   const ask = page.getByRole("region", { name: "Ask" });
   await expect(ask).toBeVisible();
+  await shot(page, "ask");
   await ask.getByRole("button", { name: /Yes/ }).click();
   await expect(ask).toBeHidden();
   await expect(page.getByText("You chose Yes.")).toBeVisible();
+  await shot(page, "answered");
 });
