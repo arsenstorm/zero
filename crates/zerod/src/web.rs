@@ -270,7 +270,7 @@ async fn socket(web: Arc<Web>, mut stream: TcpStream, head: &Head, early: Vec<u8
     let (read, mut write) = stream.into_split();
     let mut read = std::io::Cursor::new(early).chain(read);
     // First, the secret, in a frame of no more than 4 KB: nothing larger is read from a connection not yet proved.
-    let first = read_frame(&mut (&mut read).take(4 << 10)).await;
+    let first = read_frame(&mut read, 4 << 10).await;
     let secret = first.and_then(|(_, _, data)| serde_json::from_slice::<Value>(&data).ok()).filter(|v| v["op"] == "auth");
     let secret = secret.as_ref().and_then(|v| v["secret"].as_str()).unwrap_or_default();
     let key = key_of(secret);
@@ -306,9 +306,13 @@ async fn socket(web: Arc<Web>, mut stream: TcpStream, head: &Head, early: Vec<u8
         let _ = answers.send((8, vec![]));
     });
     let mut message = vec![];
-    while let Some((last, opcode, data)) = read_frame(&mut read).await {
+    while let Some((last, opcode, data)) = read_frame(&mut read, MESSAGE_CAP).await {
         match opcode {
             0..=2 => {
+                // A message joined from fragments is held to the same cap: past it, the connection closes.
+                if message.len() + data.len() > MESSAGE_CAP as usize {
+                    break;
+                }
                 message.extend(data);
                 if !last {
                     continue;
@@ -373,6 +377,9 @@ fn sha1(data: &[u8]) -> [u8; 20] {
     }
     out
 }
+
+/// The most a browser's message may hold, whole or joined from its fragments.
+pub const MESSAGE_CAP: u64 = 16 << 20;
 
 /// How long a printed code stays good.
 pub const CODE_LIFE: Duration = Duration::from_secs(10 * 60);

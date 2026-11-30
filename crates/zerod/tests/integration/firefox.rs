@@ -132,7 +132,7 @@ pub async fn fake_firefox() -> (String, tokio::sync::mpsc::UnboundedReceiver<Val
                     .await
                     .unwrap();
                 let (mut read, mut write) = stream.into_split();
-                while let Some((_, opcode, data)) = read_frame(&mut read).await {
+                while let Some((_, opcode, data)) = read_frame(&mut read, zerod::websocket::MOST).await {
                     if opcode != 1 {
                         continue;
                     }

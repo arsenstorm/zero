@@ -170,7 +170,7 @@ async fn relayed(
     if let Some(mac) = path.strip_prefix("/mac/") {
         let mac = mac.to_string();
         macs.lock().unwrap().insert(mac.clone(), frames.clone());
-        while let Some((_, opcode, data)) = read_frame(&mut read).await {
+        while let Some((_, opcode, data)) = read_frame(&mut read, zerod::websocket::MOST).await {
             match opcode {
                 1 => {
                     let said: Value = serde_json::from_slice(&data).unwrap();
@@ -199,7 +199,7 @@ async fn relayed(
         let Some(to) = macs.lock().unwrap().get(mac).cloned() else { return };
         phones.lock().unwrap().insert(conn.clone(), frames.clone());
         let _ = to.send(server_frame(1, json!({"conn": conn, "open": true}).to_string().as_bytes()));
-        while let Some((_, opcode, data)) = read_frame(&mut read).await {
+        while let Some((_, opcode, data)) = read_frame(&mut read, zerod::websocket::MOST).await {
             match opcode {
                 2 => drop(to.send(server_frame(1, json!({"conn": conn, "data": base64(&data)}).to_string().as_bytes()))),
                 8 => break,

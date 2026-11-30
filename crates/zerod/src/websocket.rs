@@ -100,7 +100,7 @@ pub async fn over<S: AsyncRead + AsyncWrite + Send + 'static>(
     tokio::spawn(async move {
         let mut message = Vec::new();
         let mut binary = false;
-        while let Some((last, opcode, data)) = read_frame(&mut read).await {
+        while let Some((last, opcode, data)) = read_frame(&mut read, MOST).await {
             match opcode {
                 0..=2 => {
                     if opcode != 0 {
@@ -149,8 +149,12 @@ pub fn frame(opcode: u8, data: &[u8]) -> Vec<u8> {
     out
 }
 
-/// One frame: whether it ends its message, its opcode, its data unmasked.
-pub async fn read_frame<R: AsyncRead + Unpin>(read: &mut R) -> Option<(bool, u8, Vec<u8>)> {
+/// The most a frame from the relay or Firefox may hold.
+pub const MOST: u64 = 256 << 20;
+
+/// One frame: whether it ends its message, its opcode, its data unmasked. None for one longer than `max`, refused at its
+/// header, before anything is allocated for it.
+pub async fn read_frame<R: AsyncRead + Unpin>(read: &mut R, max: u64) -> Option<(bool, u8, Vec<u8>)> {
     let mut head = [0u8; 2];
     read.read_exact(&mut head).await.ok()?;
     let length = match head[1] & 0x7f {
@@ -166,7 +170,7 @@ pub async fn read_frame<R: AsyncRead + Unpin>(read: &mut R) -> Option<(bool, u8,
         }
         n => n as u64,
     };
-    if length > 256 << 20 {
+    if length > max {
         return None;
     }
     let mut mask = [0u8; 4];

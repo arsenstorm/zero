@@ -307,6 +307,62 @@ async fn an_interrupt_stops_a_slow_reply_mid_way() {
     assert!(items.iter().any(|i| i["kind"]["text"] == "Interrupted"), "{items:?}");
 }
 
+/// A raw WebSocket to /ws, past its handshake, for frames the client library wouldn't send.
+async fn raw_socket(port: u16) -> TcpStream {
+    let mut stream = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+    let request = format!(
+        "GET /ws HTTP/1.1\r\n{}\r\n{}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n",
+        host(port),
+        origin(port)
+    );
+    stream.write_all(request.as_bytes()).await.unwrap();
+    let mut head = vec![];
+    while !head.ends_with(b"\r\n\r\n") {
+        head.push(stream.read_u8().await.unwrap());
+    }
+    assert!(String::from_utf8_lossy(&head).contains(" 101 "));
+    stream
+}
+
+/// Whether zerod closes the connection within a few seconds (reading what it sends till then).
+async fn closes(stream: &mut TcpStream) -> bool {
+    let mut sink = vec![];
+    tokio::time::timeout(Duration::from_secs(3), stream.read_to_end(&mut sink)).await.is_ok()
+}
+
+#[tokio::test]
+async fn a_huge_frame_before_the_secret_closes_the_socket() {
+    let (port, _, _) = beta("web-huge").await;
+    let mut stream = raw_socket(port).await;
+    // A text frame's header saying 256 MB, masked, and nothing after it.
+    let mut header = vec![0x81, 0x80 | 127];
+    header.extend((256u64 << 20).to_be_bytes());
+    header.extend([1, 2, 3, 4]);
+    stream.write_all(&header).await.unwrap();
+    assert!(closes(&mut stream).await, "refused at the header, not waiting for 256 MB");
+}
+
+#[tokio::test]
+async fn fragments_past_the_cap_after_the_secret_close_the_socket() {
+    let (port, _, _) = beta("web-fragments").await;
+    let (_, body) = pair(port, "123456").await;
+    let mut stream = raw_socket(port).await;
+    let auth = json!({"op": "auth", "secret": body["secret"]}).to_string();
+    stream.write_all(&zerod::websocket::frame(1, auth.as_bytes())).await.unwrap();
+    let piece = vec![b'x'; 1 << 20];
+    let mut closed = false;
+    for i in 0..=(zerod::web::MESSAGE_CAP >> 20) {
+        // Never final: the first a text frame, the rest continuations.
+        let mut frame = zerod::websocket::frame(if i == 0 { 1 } else { 0 }, &piece);
+        frame[0] &= 0x7f;
+        if stream.write_all(&frame).await.is_err() {
+            closed = true;
+            break;
+        }
+    }
+    assert!(closed || closes(&mut stream).await, "a message past the cap closes it");
+}
+
 /// The isolation, as a beta build has it.
 #[cfg(feature = "beta")]
 mod isolated {
