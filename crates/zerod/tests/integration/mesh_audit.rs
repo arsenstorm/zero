@@ -169,7 +169,7 @@ fn a_handshake_on_a_low_order_key_admits_no_one() {
     assert!(responder.done() && responder.remote() == Some([0; 32]));
 
     let (attacker, mesh) = (Machine::random(), [7u8; 32]);
-    let body = Identity { signing: attacker.public().signing, noise: [0; 32] }.body();
+    let body = Identity { signing: attacker.public().signing, noise: [0; 32], phone: false }.body();
     let record = [&body[..], &sign(&attacker.signing, Context::Identity, &mesh, &body)].concat();
     assert!(admitting(&mesh, &record, &responder).is_err(), "a key no one holds is admitted");
 }
@@ -607,7 +607,7 @@ pub(crate) fn forged_admission(
     log: &zerod::mesh::log::Log, by: &Machine, parents: &[[u8; 32]], signing: &Machine, noise: [u8; 32],
 ) -> Vec<u8> {
     let id = log.id(parents).unwrap();
-    let body = Identity { signing: signing.public().signing, noise }.body();
+    let body = Identity { signing: signing.public().signing, noise, phone: false }.body();
     let record = [&body[..], &sign(&signing.signing, Context::Identity, &id, &body)].concat();
     let mut sorted = parents.to_vec();
     sorted.sort();

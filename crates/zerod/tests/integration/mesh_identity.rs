@@ -39,7 +39,7 @@ fn a_machines_record_opens_to_its_keys() {
 #[test]
 fn a_record_claiming_another_machines_signing_key_fails() {
     let (victim, attacker) = (Machine::random(), Machine::random());
-    let claimed = Identity { signing: victim.public().signing, noise: attacker.public().noise };
+    let claimed = Identity { signing: victim.public().signing, noise: attacker.public().noise, phone: false };
     let own = sign(&attacker.signing, Context::Identity, &MESH, &claimed.body());
     let copied: [u8; 64] = victim.identity(&MESH)[RECORD - 64..].try_into().unwrap();
     for signature in [own, copied] {
@@ -52,7 +52,7 @@ fn a_record_claiming_another_machines_signing_key_fails() {
 #[test]
 fn a_record_claiming_another_machines_x25519_key_is_not_admitted_without_a_handshake_on_it() {
     let (victim, attacker, admitter) = (Machine::random(), Machine::random(), Machine::random());
-    let claimed = Identity { signing: attacker.public().signing, noise: victim.public().noise };
+    let claimed = Identity { signing: attacker.public().signing, noise: victim.public().noise, phone: false };
     let forged = record(claimed, sign(&attacker.signing, Context::Identity, &MESH, &claimed.body()));
     assert!(Identity::open(&MESH, &forged).is_ok());
     // The attacker can shake hands only with its own key, the admitter on either side.
@@ -116,7 +116,7 @@ fn a_weak_signing_key_fails() {
     weak[0] = 1;
     let mut signature = [0u8; 64];
     signature[0] = 1;
-    let claimed = Identity { signing: weak, noise: Machine::random().public().noise };
+    let claimed = Identity { signing: weak, noise: Machine::random().public().noise, phone: false };
     assert!(Identity::open(&MESH, &record(claimed, signature)).is_err());
 }
 
@@ -172,7 +172,7 @@ fn a_record_with_a_small_order_x25519_key_fails() {
         let noise: [u8; 32] =
             (0..32).map(|i| u8::from_str_radix(&point[2 * i..2 * i + 2], 16).unwrap()).collect::<Vec<_>>().try_into().unwrap();
         let machine = Machine::random();
-        let body = Identity { signing: machine.public().signing, noise }.body();
+        let body = Identity { signing: machine.public().signing, noise, phone: false }.body();
         let record = [&body[..], &sign(&machine.signing, Context::Identity, &mesh, &body)].concat();
         assert!(Identity::open(&mesh, &record).is_err(), "{point} was taken");
     }
