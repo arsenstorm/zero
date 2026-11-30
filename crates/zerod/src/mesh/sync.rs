@@ -1,8 +1,8 @@
-//! Membership sync (docs/mesh.md, Sync): two members linked send each other their logs' ops, which may come in any
-//! order, more than once, or before their parents. An op whose parents haven't come is held until they do; one the
-//! log refuses is dropped. Duplicates change nothing (`Log::add`).
+//! Sync (docs/mesh.md, Sync): two members linked send each other their ops (the log's, config's), which may come in
+//! any order, more than once, or before the log ops they name. An op whose log ops haven't come is held until they
+//! do; one refused is dropped. Duplicates change nothing (`Log::add`, `Config::add`).
 
-use super::log::{Log, Refused};
+use super::log::Refused;
 
 /// Ops held at most: far over a user's log, so only a member misbehaving reaches it; the oldest go first.
 const MOST_HELD: usize = 100_000;
@@ -14,14 +14,13 @@ pub struct Pending {
 }
 
 impl Pending {
-    /// Adds `op`, then every held op it lets in, until none more goes: whether the log took anything new.
+    /// Adds `op` by `add` (to the log, or config), then every held op it lets in, until none more goes.
     // ponytail: rescans every held op after each one that goes in, O(held²); index by missing parent if logs grow.
-    pub fn add(&mut self, log: &mut Log, op: Vec<u8>) -> bool {
-        let before = log.ops().count();
+    pub fn add(&mut self, op: Vec<u8>, mut add: impl FnMut(&[u8]) -> Result<(), Refused>) {
         self.held.push(op);
         loop {
             let mut went = false;
-            self.held.retain(|op| match log.add(op) {
+            self.held.retain(|op| match add(op) {
                 Ok(_) => {
                     went = true;
                     false
@@ -35,6 +34,5 @@ impl Pending {
         }
         let over = self.held.len().saturating_sub(MOST_HELD);
         self.held.drain(..over);
-        log.ops().count() != before
     }
 }

@@ -10,6 +10,7 @@ use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
 
 use crate::noise;
 
+pub mod config;
 pub mod link;
 pub mod log;
 pub mod pair;
@@ -29,6 +30,8 @@ pub enum Context {
     Op,
     /// A sealed envelope (seal.rs), signed by the member that sent it.
     Envelope,
+    /// A config op (config.rs), signed by the member that wrote it.
+    Config,
 }
 
 impl Context {
@@ -37,6 +40,7 @@ impl Context {
             Context::Identity => b"zero mesh identity",
             Context::Op => b"zero mesh op",
             Context::Envelope => b"zero mesh envelope",
+            Context::Config => b"zero mesh config",
         }
     }
 }

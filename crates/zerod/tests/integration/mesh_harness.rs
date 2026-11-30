@@ -11,6 +11,7 @@ use tokio::sync::watch;
 
 use crate::mesh_link::pipe;
 use crate::mesh_log::{admit, copy, keys, network, of};
+use zerod::mesh::config::{Config, Write, is_config};
 use zerod::mesh::link::{Frames, Link, NotLinked, answer, dial};
 use zerod::mesh::log::Log;
 use zerod::mesh::seal::{open, seal};
@@ -22,6 +23,7 @@ const SECRET: &[u8] = b"fake-token-not-a-real-one";
 struct Node {
     machine: Machine,
     log: Log,
+    config: Config,
     members: watch::Sender<BTreeSet<Identity>>,
     pending: Pending,
 }
@@ -29,11 +31,12 @@ struct Node {
 impl Node {
     fn new(machine: Machine, log: Log) -> Node {
         let members = watch::Sender::new(log.members());
-        Node { machine, log, members, pending: Pending::default() }
+        Node { machine, log, config: Config::default(), members, pending: Pending::default() }
     }
 
     fn take(&mut self, op: Vec<u8>) {
-        self.pending.add(&mut self.log, op);
+        let (log, config) = (&mut self.log, &mut self.config);
+        self.pending.add(op, |op| if is_config(op) { config.add(log, op).map(|_| ()) } else { log.add(op).map(|_| ()) });
         self.members.send_replace(self.log.members());
     }
 
@@ -104,9 +107,9 @@ async fn swap(link: &mut Link, messages: Vec<Vec<u8>>) -> Vec<Vec<u8>> {
     heard
 }
 
-/// The log backwards and twice: every op before its parents, and again.
+/// The config's ops, then the log's backwards, all twice: every op before the log ops it names, and again.
 fn scrambled(node: &Node) -> Vec<Vec<u8>> {
-    let mut ops: Vec<Vec<u8>> = node.log.ops().map(<[u8]>::to_vec).collect();
+    let mut ops: Vec<Vec<u8>> = node.log.ops().chain(node.config.ops()).map(<[u8]>::to_vec).collect();
     ops.reverse();
     [ops.clone(), ops].concat()
 }
@@ -291,4 +294,32 @@ async fn a_removal_converges_when_the_removed_machines_op_arrives_first() {
         assert_eq!(keys(&node.log), of(&[&a.machine, &b.machine]));
     }
     assert_eq!(a.ops(), b.ops());
+}
+
+/// Config written on each side of a partition reaches every member, the same on each, through the middleman; its
+/// bytes hold no value written and no config op.
+#[tokio::test(start_paused = true)]
+async fn config_converges_and_the_middleman_sees_no_value() {
+    let (mut a, mut b, mut c) = three();
+    let now = 1_800_000_000_000;
+    let mut written = vec![];
+    for (node, value) in [(&mut a, b"fake-value-from-a"), (&mut b, b"fake-value-from-b")] {
+        let op = node.config.write(&node.machine, &node.log, Write::Set, "theme", value, now).unwrap();
+        written.push((op, value.to_vec()));
+    }
+    let op = c.config.write(&c.machine, &c.log, Write::Add, "folders", b"fake-folder-from-c", now).unwrap();
+    written.push((op, b"fake-folder-from-c".to_vec()));
+    let mut wires = vec![];
+    for _ in 0..2 {
+        wires.push(exchange(&mut a, &mut b, clean()).await);
+        wires.push(exchange(&mut b, &mut c, clean()).await);
+        wires.push(exchange(&mut c, &mut a, clean()).await);
+    }
+    let ends: BTreeSet<_> = [&a, &b, &c].iter().map(|n| (n.config.get(&n.log, "theme"), n.config.members(&n.log, "folders"))).collect();
+    assert_eq!(ends.len(), 1, "{ends:?}");
+    let carried: Vec<u8> = wires.iter().flat_map(|w| w.lock().unwrap().concat()).collect();
+    for (op, value) in &written {
+        assert!(!carried.windows(value.len()).any(|w| w == value.as_slice()));
+        assert!(op.windows(16).all(|piece| !carried.windows(16).any(|w| w == piece)));
+    }
 }
