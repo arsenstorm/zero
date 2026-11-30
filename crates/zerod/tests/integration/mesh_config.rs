@@ -7,7 +7,7 @@ use sha2::Digest;
 
 use crate::mesh_log::{admission, copy, network};
 use zerod::mesh::Machine;
-use zerod::mesh::config::{Config, Write, is_config};
+use zerod::mesh::config::{Config, NOT_ITS_MACHINE, Write, is_config, machine_key};
 use zerod::mesh::log::{BAD_SIGNATURE, Log, NOT_A_MEMBER, Refused};
 use zerod::mesh::sync::{MOST_HELD_BYTES, Pending};
 
@@ -321,4 +321,25 @@ fn adopted_of_waiting(count: usize, size: usize) -> (bool, bool) {
 fn waiting_config_ops_past_the_count_or_the_bytes_drop_the_oldest() {
     assert_eq!(adopted_of_waiting(1030, 1), (false, true));
     assert_eq!(adopted_of_waiting(80, 16 << 10), (false, true));
+}
+
+/// A key under `machine/<k>/` is that machine's to write (its name, where it's reached, whether it runs agents): an
+/// op there by any other member is refused. An adoption of its op by its remover still counts, as for any key.
+#[test]
+fn a_machines_own_keys_are_its_alone() {
+    let (a, b) = (Machine::random(), Machine::random());
+    let mut log = network(&[&a, &b]);
+    let (a_reach, b_reach) = (machine_key(&a.public().signing, "reach"), machine_key(&b.public().signing, "reach"));
+    let forged = Config::default().make(&a, &log, Write::Set, &b_reach, b"a's relay", NOW).unwrap();
+    assert_eq!(Config::default().add(&log, &forged), Err(Refused::Invalid(NOT_ITS_MACHINE)));
+    let added = Config::default().make(&a, &log, Write::Add, &b_reach, b"a's relay", NOW).unwrap();
+    assert_eq!(Config::default().add(&log, &added), Err(Refused::Invalid(NOT_ITS_MACHINE)), "nor an element");
+    let unnamed = Config::default().make(&a, &log, Write::Set, "machine/nobody/reach", b"x", NOW).unwrap();
+    assert_eq!(Config::default().add(&log, &unnamed), Err(Refused::Invalid(NOT_ITS_MACHINE)), "nor a key naming no one");
+    let mut config = Config::default();
+    set(&mut config, &a, &log, &a_reach, b"a's own", NOW);
+    set(&mut config, &b, &log, &b_reach, b"b's own", NOW);
+    assert_eq!(config.get(&log, &a_reach).as_deref(), Some(&b"a's own"[..]));
+    remove(&mut log, &mut config, &b, &a, NOW + 1);
+    assert_eq!(config.get(&log, &a_reach).as_deref(), Some(&b"a's own"[..]), "kept by its remover's adoption");
 }

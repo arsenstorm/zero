@@ -41,6 +41,13 @@ const MOST_WAITING_BYTES: usize = 1 << 20;
 pub const MOST_SKEW: u64 = 60_000;
 
 pub const LAST_CLOCK: &str = "the clock can't go further";
+pub const NOT_ITS_MACHINE: &str = "another machine's own key";
+
+/// A key of one machine's own (its name, where it's reached, whether it runs agents): `machine/<its signing key in
+/// hex>/<name>`. Only that machine writes it (`checked`); its remover's adoption keeps its last value, as any key's.
+pub fn machine_key(signing: &[u8; 32], name: &str) -> String {
+    format!("machine/{}/{name}", signing.iter().map(|b| format!("{b:02x}")).collect::<String>())
+}
 
 /// What an op writes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -228,6 +235,9 @@ impl Config {
         }
         if log.member_at(&op.parents, &op.signer)?.is_none() {
             return Err(Invalid(NOT_A_MEMBER));
+        }
+        if op.write != Write::Adopt && op.key.starts_with("machine/") && !op.key.starts_with(&machine_key(&op.signer, "")) {
+            return Err(Invalid(NOT_ITS_MACHINE));
         }
         Ok((Sha256::digest(bytes).into(), op))
     }
