@@ -107,12 +107,17 @@ async fn phones(zerod: &Zerod, node: &Shared) {
         (node.members(), node.phones())
     };
     let devices = &zerod.integrations.devices;
-    devices.follow_phones(served);
+    devices.follow_phones(served.clone());
+    let mut last = None;
     loop {
+        // A tunnel key a phone of the network's holds now is never revoked: the same phone, added again.
         let revoked: Vec<String> = {
             let node = node.lock().unwrap();
+            let tunnel = |m: &super::Identity| node.config.get(&node.log, &node::phone_key(&m.signing, node::PHONE_TUNNEL));
+            let held: Vec<Vec<u8>> = node.log.phones().iter().filter_map(tunnel).collect();
             (node.log.removed_members().iter().filter(|m| m.phone))
-                .filter_map(|m| node.config.get(&node.log, &node::phone_key(&m.signing, node::PHONE_TUNNEL)))
+                .filter_map(tunnel)
+                .filter(|key| !held.contains(key))
                 .map(|key| crate::images::base64(&key))
                 .collect()
         };
@@ -122,7 +127,12 @@ async fn phones(zerod: &Zerod, node: &Shared) {
                 let _ = zerod.notices.send("devices");
             }
         }
-        devices.touch();
+        // Live connections check their grant again only when the phones served change.
+        let now = Some(served.borrow().clone());
+        if now != last {
+            devices.touch();
+            last = now;
+        }
         if changes.changed().await.is_err() {
             return;
         }
