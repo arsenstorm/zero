@@ -8,7 +8,9 @@ public final class TunnelLines: LineConnection, @unchecked Sendable {
     private let lock = NSCondition()
     private var lines: [String] = []
     private var ended = false
-    private var device: Tunnel.Phone
+    private var device: any TunnelDevice
+    /// Takes the first line, not the reader: a mesh link's network event (MeshPhone).
+    private var first: ((Data) -> Void)?
     /// Lines written before the handshake is done: sent once it is.
     private var early: [String] = []
     private let socket: any FrameSocket
@@ -24,10 +26,7 @@ public final class TunnelLines: LineConnection, @unchecked Sendable {
         relay: String, mac: String, macKey: Data, key: Curve25519.KeyAgreement.PrivateKey, code: String?, name: String,
         kind: DeviceKind? = nil
     ) throws {
-        let base = relay.replacingOccurrences(of: "https://", with: "wss://").trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-        guard let url = URL(string: base + "/phone/" + mac) else { throw URLError(.badURL) }
-        let task = URLSession.shared.webSocketTask(with: url)
-        task.resume()
+        let task = try MeshPhone.socket(relay: relay, mac: mac)
         let device =
             code.map {
                 Tunnel.Phone(key: key, invite: Tunnel.Invite(relay: relay, mac: mac, key: macKey, code: $0), name: name, kind: kind)
@@ -36,10 +35,17 @@ public final class TunnelLines: LineConnection, @unchecked Sendable {
         try self.init(device: device, socket: task)
     }
 
+    /// A phone's mesh link to the Mac whose mesh key `link` pins, on `relay` as `mac` (zerod's mesh/phone.rs): its
+    /// first line, the network, to `first`.
+    public convenience init(relay: String, mac: String, link: MeshPhone.Link, first: @escaping (Data) -> Void) throws {
+        try self.init(device: link, socket: try MeshPhone.socket(relay: relay, mac: mac), first: first)
+    }
+
     /// Over any socket of frames: the relay's WebSocket, or a test's.
-    init(device: Tunnel.Phone, socket: any FrameSocket) throws {
+    init(device: any TunnelDevice, socket: any FrameSocket, first: ((Data) -> Void)? = nil) throws {
         self.device = device
         self.socket = socket
+        self.first = first
         socket.send(try self.device.start()) { [weak self] error in if error != nil { self?.end() } }
         receive()
     }
@@ -57,7 +63,11 @@ public final class TunnelLines: LineConnection, @unchecked Sendable {
                     self.post(frames)
                     self.lock.unlock()
                 } else {
-                    let heard = try self.device.lines(frame).compactMap { String(data: $0, encoding: .utf8) }
+                    var heard = try self.device.lines(frame).compactMap { String(data: $0, encoding: .utf8) }
+                    if let first = self.first, !heard.isEmpty {
+                        self.first = nil
+                        first(Data(heard.removeFirst().utf8))
+                    }
                     let first = self.lines.isEmpty && !heard.isEmpty
                     self.lines += heard
                     self.lock.signal()
@@ -109,6 +119,16 @@ public final class TunnelLines: LineConnection, @unchecked Sendable {
 
     public func shutdown() { end() }
     public func close() { end() }
+}
+
+/// A device's end of a conn to a Mac: its handshake, then lines sealed and opened (Tunnel.Phone, MeshPhone.Link).
+public protocol TunnelDevice {
+    var ready: Bool { get }
+    mutating func start() throws -> Data
+    /// The Mac's answer to the first message: the last one to send.
+    mutating func receive(_ frame: Data) throws -> [Data]
+    mutating func send(_ line: Data) throws -> [Data]
+    mutating func lines(_ frame: Data) throws -> [Data]
 }
 
 /// Binary frames both ways: what TunnelLines needs of the relay's WebSocket.

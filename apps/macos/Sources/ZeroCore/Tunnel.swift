@@ -176,7 +176,7 @@ public enum Tunnel {
     }
 
     /// The phone's side: it starts the handshake, checks the Mac is the one it scanned, says who it is.
-    public struct Phone {
+    public struct Phone: TunnelDevice {
         public let key: Curve25519.KeyAgreement.PrivateKey
         let mac: Data
         let hello: Hello

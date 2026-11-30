@@ -1,0 +1,147 @@
+import CryptoKit
+import Foundation
+import Testing
+
+@testable import ZeroCore
+
+/// A Mac's end of a phone's mesh conns (zerod's mesh/phone.rs) on a fake relay: the admission or the link
+/// handshake answered with its mesh key, then the network line, then each line the phone sends back.
+private final class MeshMac: FrameSocket, @unchecked Sendable {
+    enum Kind { case admission, link }
+    private let lock = NSLock()
+    private var handshake: Noise.Handshake
+    private var transport: Noise.Transport?
+    private var joiner = Noise.Joiner()
+    private var waiting: (@Sendable (Result<Data, Error>) -> Void)?
+    private var queued: [Data] = []
+    private let kind: Kind, network: [String: Any], mesh: Data, record: Data
+    private(set) var told: Data?
+    private(set) var closed = false
+    private var step = 0
+
+    init(_ kind: Kind, key: Curve25519.KeyAgreement.PrivateKey, mesh: Data, record: Data, network: [String: Any]) {
+        self.kind = kind; self.mesh = mesh; self.record = record; self.network = network
+        let prologue: Data = if case .link = kind { MeshPhone.link } else { MeshPhone.admit }
+        handshake = Noise.Handshake(initiator: false, key: key, prologue: prologue)
+    }
+
+    func send(_ frame: Data, done: @escaping @Sendable (Error?) -> Void) {
+        lock.lock()
+        do {
+            if var transport {
+                if let line = try joiner.add(frame, with: &transport.receive) {
+                    queued += try Noise.pieces(of: line, with: &transport.send)
+                }
+                self.transport = transport
+            } else if step == 0 {
+                _ = try handshake.read(frame)
+                if case .link = kind { queued.append(try handshake.write()) } else { queued.append(try handshake.write(mesh + record)) }
+                step = 1
+            } else {
+                told = try handshake.read(frame)
+                var transport = try handshake.split()
+                queued += try Noise.pieces(of: try JSONSerialization.data(withJSONObject: network), with: &transport.send)
+                self.transport = transport
+            }
+        } catch { closed = true }
+        let deliver = next()
+        lock.unlock()
+        deliver?()
+        done(nil)
+    }
+
+    func receive(_ got: @escaping @Sendable (Result<Data, Error>) -> Void) {
+        lock.lock()
+        waiting = got
+        let deliver = next()
+        lock.unlock()
+        deliver?()
+    }
+
+    private func next() -> (() -> Void)? {
+        guard let waiting, !queued.isEmpty else { return nil }
+        self.waiting = nil
+        let frame = queued.removeFirst()
+        return { waiting(.success(frame)) }
+    }
+
+    func hangUp() { lock.lock(); closed = true; lock.unlock() }
+}
+
+private func seed(_ byte: UInt8) -> Data { Data(repeating: byte, count: 32) }
+
+private struct Fixture {
+    let mesh: Data, mac: Curve25519.KeyAgreement.PrivateKey, record: Data, network: [String: Any]
+    init() throws {
+        let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .appendingPathComponent("../../../../crates/zerod/tests/fixtures/phone-vectors.json").standardizedFileURL
+        let vectors = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
+        mesh = try #require((vectors["mesh"] as? String).flatMap { Data(base64Encoded: $0) })
+        let c = try #require(vectors["macs"] as? [[String: Any]])[2]
+        record = try #require((c["record"] as? String).flatMap { Data(base64Encoded: $0) })
+        mac = try .init(rawRepresentation: seed(6))
+        let scenarios = try #require(vectors["scenarios"] as? [[String: Any]])
+        network = try #require((scenarios[1]["steps"] as? [[String: Any]])?[0]["event"] as? [String: Any])
+    }
+}
+
+@Test func aPhoneIsAdmittedOverTheRelayAndToldTheNetwork() async throws {
+    let f = try Fixture()
+    let keys = MeshPhone.Keys()
+    let mac = MeshMac(.admission, key: f.mac, mesh: f.mesh, record: f.record, network: f.network)
+    let tunnel = seed(15)
+    let admitted = try await MeshPhone.admit(
+        keys: keys, pinned: f.mac.publicKey.rawRepresentation, code: "222222", tunnel: tunnel, name: "iPhone", over: mac)
+    #expect(admitted["event"] as? String == "network")
+    let told = try #require(mac.told)
+    #expect(told.prefix(6) == Data("222222".utf8) && told.suffix(6 + 32) == tunnel + Data("iPhone".utf8))
+    #expect(MeshPhone.open(told.dropFirst(6).prefix(129), in: f.mesh)?.phone == true, "its record, under the network's id")
+    // Pinned to another Mac: refused before it says anything.
+    let other = MeshMac(.admission, key: f.mac, mesh: f.mesh, record: f.record, network: f.network)
+    await #expect(throws: MeshPhone.Refused.self) {
+        try await MeshPhone.admit(keys: keys, pinned: seed(3), code: "222222", tunnel: tunnel, name: "iPhone", over: other)
+    }
+    #expect(other.told == nil)
+}
+
+@Test func aPhonesMeshLinkGivesTheNetworkFirstThenCarriesLines() throws {
+    let f = try Fixture()
+    let keys = MeshPhone.Keys()
+    let mac = MeshMac(.link, key: f.mac, mesh: f.mesh, record: f.record, network: f.network)
+    let heard = Heard()
+    let lines = try TunnelLines(
+        device: MeshPhone.Link(keys: keys, pinned: f.mac.publicKey.rawRepresentation), socket: mac, first: { heard.line = $0 })
+    try lines.write(line: #"{"id":1,"op":"name"}"#)
+    #expect(lines.readLine() == #"{"id":1,"op":"name"}"#, "the network line never reaches the reader")
+    let line = try #require(heard.line)
+    let network = try #require(try JSONSerialization.jsonObject(with: line) as? [String: Any])
+    #expect(network["event"] as? String == "network")
+    #expect(mac.told == Data(), "the link's third message says nothing")
+    lines.close()
+}
+
+@Test func aMeshLinkToAMacNotPinnedIsRefused() throws {
+    let f = try Fixture()
+    let mac = MeshMac(.link, key: f.mac, mesh: f.mesh, record: f.record, network: f.network)
+    let lines = try TunnelLines(device: MeshPhone.Link(keys: .init(), pinned: seed(3)), socket: mac)
+    #expect(lines.readLine() == nil)
+    #expect(mac.told == nil)
+}
+
+@Test func aReadOnlyDialHearsTheNetworkAndSaysNothing() async throws {
+    let f = try Fixture()
+    let mac = MeshMac(.link, key: f.mac, mesh: f.mesh, record: f.record, network: f.network)
+    let network = await MeshPhone.read(keys: .init(), pinned: f.mac.publicKey.rawRepresentation, over: mac)
+    #expect(network?["event"] as? String == "network")
+    #expect(mac.closed && mac.told == Data())
+}
+
+@Test func aPhonesNetworkIsKeptAsItWas() throws {
+    let f = try Fixture()
+    var network = MeshPhone.Network(me: seed(42))
+    network.admitted(f.network)
+    let kept = try JSONDecoder().decode(MeshPhone.Network.self, from: JSONEncoder().encode(network))
+    #expect(kept.usable == network.usable && kept.roots == network.roots && kept.out == network.out && !kept.usable.isEmpty)
+}
+
+private final class Heard: @unchecked Sendable { var line: Data? }

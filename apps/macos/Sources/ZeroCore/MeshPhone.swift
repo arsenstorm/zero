@@ -99,10 +99,113 @@ public enum MeshPhone {
         public func split() throws -> Noise.Transport { try handshake.split() }
     }
 
-    public enum Refused: Error { case notTheMac }
+    public enum Refused: Error { case notTheMac, closed }
+
+    /// The relay's socket to the Mac `mac` on `relay`, as a phone reaches it.
+    static func socket(relay: String, mac: String) throws -> URLSessionWebSocketTask {
+        let base = relay.replacingOccurrences(of: "https://", with: "wss://").trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        guard let url = URL(string: base + "/phone/" + mac) else { throw URLError(.badURL) }
+        let task = URLSession.shared.webSocketTask(with: url)
+        task.resume()
+        return task
+    }
+
+    /// The phone link's handshake to a member Mac, its mesh key pinned (`LINK` its first payload, the third empty),
+    /// then lines as a paired phone's: what TunnelLines carries.
+    public struct Link: TunnelDevice {
+        var handshake: Noise.Handshake
+        let pinned: Data
+        var transport: Noise.Transport?
+        var joiner = Noise.Joiner()
+
+        public init(keys: Keys, pinned: Data, ephemeral: Curve25519.KeyAgreement.PrivateKey = .init()) {
+            handshake = Noise.Handshake(initiator: true, key: keys.noise, prologue: MeshPhone.link, ephemeral: ephemeral)
+            self.pinned = pinned
+        }
+
+        public var ready: Bool { transport != nil }
+        public mutating func start() throws -> Data { try handshake.write(MeshPhone.link) }
+
+        public mutating func receive(_ frame: Data) throws -> [Data] {
+            _ = try handshake.read(frame)
+            guard handshake.remote == pinned else { throw Refused.notTheMac }
+            let last = try handshake.write()
+            transport = try handshake.split()
+            return [last]
+        }
+
+        public mutating func send(_ line: Data) throws -> [Data] {
+            guard var transport else { throw Refused.closed }
+            defer { self.transport = transport }
+            return try Noise.pieces(of: line, with: &transport.send)
+        }
+
+        public mutating func lines(_ frame: Data) throws -> [Data] {
+            guard var transport else { throw Refused.closed }
+            defer { self.transport = transport }
+            return try joiner.add(frame, with: &transport.receive).map { [$0] } ?? []
+        }
+    }
+
+    static func next(_ socket: any FrameSocket) async throws -> Data {
+        try await withCheckedThrowingContinuation { done in socket.receive { done.resume(with: $0) } }
+    }
+
+    static func put(_ socket: any FrameSocket, _ frame: Data) async throws {
+        try await withCheckedThrowingContinuation { (done: CheckedContinuation<Void, Error>) in
+            socket.send(frame) { error in if let error { done.resume(throwing: error) } else { done.resume() } }
+        }
+    }
+
+    /// The admission over `socket` to the Mac whose mesh key the QR pinned: its network's id and record, checked,
+    /// then the code, this phone's record, its tunnel key and its name. The network, as the Mac then tells it.
+    static func admit(
+        keys: Keys, pinned: Data, code: String, tunnel: Data, name: String, over socket: any FrameSocket
+    ) async throws -> [String: Any] {
+        defer { socket.hangUp() }
+        var admission = Admission(keys: keys, pinned: pinned)
+        try await put(socket, try admission.first())
+        let id = try admission.read(try await next(socket))
+        try await put(socket, try admission.third(code: code, record: try keys.record(in: id), tunnel: tunnel, name: name))
+        var transport = try admission.split(), joiner = Noise.Joiner()
+        while true {
+            if let line = try joiner.add(try await next(socket), with: &transport.receive) {
+                guard let event = try JSONSerialization.jsonObject(with: line) as? [String: Any] else { throw Refused.closed }
+                return event
+            }
+        }
+    }
+
+    /// The admission to the Mac a QR names, through the relay.
+    public static func admit(keys: Keys, invite: Tunnel.Invite, tunnel: Data, name: String) async throws -> [String: Any] {
+        guard let pinned = invite.meshKey, let code = invite.meshCode else { throw Refused.notTheMac }
+        return try await admit(
+            keys: keys, pinned: pinned, code: code, tunnel: tunnel, name: name, over: try socket(relay: invite.relay, mac: invite.mac))
+    }
+
+    /// The read-only dial: a Mac the phone no longer uses (or one it only listens to), dialed to hear its network.
+    /// The handshake, the first line, then closed: never a word to it.
+    static func read(keys: Keys, pinned: Data, over socket: any FrameSocket) async -> [String: Any]? {
+        defer { socket.hangUp() }
+        var link = Link(keys: keys, pinned: pinned)
+        do {
+            try await put(socket, try link.start())
+            for frame in try link.receive(try await next(socket)) { try await put(socket, frame) }
+            while true {
+                if let line = try link.lines(try await next(socket)).first {
+                    return try JSONSerialization.jsonObject(with: line) as? [String: Any]
+                }
+            }
+        } catch { return nil }
+    }
+
+    public static func read(keys: Keys, mac: Mac) async -> [String: Any]? {
+        guard let relay = mac.relay, let id = mac.mac, let socket = try? socket(relay: relay, mac: id) else { return nil }
+        return await read(keys: keys, pinned: mac.key, over: socket)
+    }
 
     /// A Mac as the phone knows it: its keys from its own record, where it's reached as it was told.
-    public struct Mac: Equatable {
+    public struct Mac: Equatable, Sendable {
         public let signing: Data, key: Data
         public var name: String?, relay: String?, mac: String?
     }
@@ -111,12 +214,13 @@ public enum MeshPhone {
     /// op it was shown that brings a Mac in, and every removal. It keeps them all, and works out what it may do from
     /// all of them each time, so the order it hears in changes nothing. A Mac it uses is one its roots reach by signed
     /// links through Macs no kept removal names: a removed Mac can stop it using others, never leave it one of its own.
-    public struct Network {
+    public struct Network: Codable, Sendable {
         public let me: Data
         public private(set) var roots: Set<Data> = []
         var ops: Set<[Data]> = [], removals: Set<[Data]> = []
         /// What it was told of each Mac: names and where it's reached, never what it takes a Mac by.
-        var told: [Data: (name: String?, relay: String?, mac: String?)] = [:]
+        var told: [Data: Told] = [:]
+        struct Told: Codable, Sendable { var name: String?, relay: String?, mac: String? }
 
         public init(me: Data) { self.me = me }
 
@@ -131,7 +235,7 @@ public enum MeshPhone {
         public mutating func hear(_ event: [String: Any], reading: Bool = false) {
             for member in reading ? [] : event["members"] as? [[String: Any]] ?? [] {
                 guard let signing = (member["machine"] as? String).flatMap(Data.init(hex:)) else { continue }
-                told[signing] = (member["name"] as? String, member["relay"] as? String, member["mac"] as? String)
+                told[signing] = Told(name: member["name"] as? String, relay: member["relay"] as? String, mac: member["mac"] as? String)
             }
             let signed = { (list: Any?) in
                 (list as? [[String: Any]] ?? []).compactMap { item -> [Data]? in
