@@ -70,6 +70,7 @@ pub struct Hlc {
 /// Each key's winning op (`None`) and each set element's (`Some`), with its hash.
 type Winners<'a> = BTreeMap<(&'a str, Option<&'a [u8]>), (&'a Hash, &'a Op)>;
 
+#[derive(Clone)]
 struct Op {
     write: Write,
     parents: Vec<Hash>,
@@ -121,7 +122,7 @@ fn parse(bytes: &[u8]) -> Result<(Op, usize), Refused> {
 }
 
 /// A machine's config: every op it has taken, the ops waiting for an adoption, and its clock.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Config {
     ops: BTreeMap<Hash, Op>,
     /// Oldest first.

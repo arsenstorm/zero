@@ -603,7 +603,9 @@ async fn a_flood_of_unfinished_handshakes_doesnt_shut_a_member_out() {
 
 /// An admission by `by` after `parents` of a record naming `noise`, signed by `signing`'s key alone: made without the
 /// X25519 key's private half (no handshake), as any machine can, since the admitter's word is all that proves it.
-fn forged_admission(log: &zerod::mesh::log::Log, by: &Machine, parents: &[[u8; 32]], signing: &Machine, noise: [u8; 32]) -> Vec<u8> {
+pub(crate) fn forged_admission(
+    log: &zerod::mesh::log::Log, by: &Machine, parents: &[[u8; 32]], signing: &Machine, noise: [u8; 32],
+) -> Vec<u8> {
     let id = log.id(parents).unwrap();
     let body = Identity { signing: signing.public().signing, noise }.body();
     let record = [&body[..], &sign(&signing.signing, Context::Identity, &id, &body)].concat();
@@ -635,7 +637,6 @@ fn never_member_dupes(a: &Machine, c: &Machine, m: &Machine) -> (zerod::mesh::lo
 /// two identities with m's key, and log.rs:174-181 (`known`) knows neither: a's removal of m is refused
 /// (log.rs:505), and so is every log op and config op m makes (config.rs:228). No one can remove m, ever.
 #[test]
-#[ignore = "audit 4, A4-1: open"]
 fn a_never_members_record_with_a_members_key_doesnt_make_it_unremovable() {
     let (a, c, m) = (Machine::random(), Machine::random(), Machine::random());
     let (mut at_a, brings_x, dupe, _, _) = never_member_dupes(&a, &c, &m);
@@ -652,7 +653,6 @@ fn a_never_members_record_with_a_members_key_doesnt_make_it_unremovable() {
 /// `open_kept` (seal.rs:151-152, `member_at`: the first pass, which knows no m there), and node.rs:148 refuses the
 /// whole folder: a's node never opens again.
 #[test]
-#[ignore = "audit 4, A4-1: open"]
 fn a_never_members_record_with_a_members_key_doesnt_stop_a_node_reopening() {
     let seeds = seeds();
     let (a, c, m) = (twin(&seeds), Machine::random(), Machine::random());
@@ -674,7 +674,6 @@ fn a_never_members_record_with_a_members_key_doesnt_stop_a_node_reopening() {
 /// are, at a machine that holds c's removal: x's admissions of throwaway machines, each over c's backdated admission
 /// of x, are each a head. At 65,535 of them (`MOST_PARENTS`) no config write, rotation or removal can be made (A2-4).
 #[test]
-#[ignore = "audit 4, A4-1: open"]
 fn a_never_members_ops_arent_heads() {
     const FLOOD: usize = 8;
     let (a, c, m) = (Machine::random(), Machine::random(), Machine::random());
@@ -687,24 +686,101 @@ fn a_never_members_ops_arent_heads() {
     assert_eq!(at_a.heads().len(), heads, "x's ops are heads");
 }
 
+/// Audit 4, A4-1, the first pass's half (the heads alone don't fix it): b, which hasn't heard of c's removal, takes
+/// x's record with m's X25519 key, and a admits f over it. Once c's removal (made before it) comes, x's ops aren't heads, but f's
+/// admission is, and its parents hold the record: m must still be known there, make ops, and be removable.
+#[test]
+fn a_never_members_record_under_an_honest_op_hides_no_one() {
+    let (a, c, m, f, g) = (Machine::random(), Machine::random(), Machine::random(), Machine::random(), Machine::random());
+    let mut lagging = network(&[&a, &c]);
+    let mut at_c = copy(&lagging);
+    lagging.add(&admission(&lagging, &a, &lagging.heads(), &m)).unwrap();
+    let removes_c = lagging.remove(&a, &lagging.heads(), &c.public().signing).unwrap();
+    let x = Machine::random();
+    let brings_x = admission(&at_c, &c, &at_c.heads(), &x);
+    let x_in = at_c.add(&brings_x).unwrap();
+    let dupe = forged_admission(&at_c, &x, &[x_in], &Machine::random(), m.public().noise);
+    lagging.add(&brings_x).unwrap();
+    lagging.add(&dupe).unwrap();
+    lagging.add(&admission(&lagging, &a, &lagging.heads(), &f)).unwrap();
+    lagging.add(&removes_c).unwrap();
+    assert!(lagging.member_at(&lagging.heads(), &m.public().signing).unwrap().is_some(), "m isn't known over the heads");
+    assert_eq!(lagging.add(&admission(&lagging, &m, &lagging.heads(), &g)).map(|_| ()), Ok(()), "m's op is refused");
+    let removal = lagging.remove(&a, &lagging.heads(), &m.public().signing).unwrap();
+    assert_eq!(lagging.add(&removal).map(|_| ()), Ok(()), "a can't remove m");
+    assert_eq!(keys(&lagging), of(&[&a, &f, &g]));
+}
+
+/// Audit 4, A4-1 too: x's removal (of c, removed already, so the members stay) is no head, as a removed machine's
+/// isn't.
+#[test]
+fn a_never_members_removal_isnt_a_head() {
+    let (a, c, m) = (Machine::random(), Machine::random(), Machine::random());
+    let (mut at_a, brings_x, _, x, at_c) = never_member_dupes(&a, &c, &m);
+    let x_in = at_a.add(&brings_x).unwrap();
+    let heads = at_a.heads();
+    at_a.add(&at_c.remove(&x, &[x_in], &c.public().signing).unwrap()).unwrap();
+    assert_eq!(at_a.heads(), heads, "x's removal is a head");
+    assert_eq!(keys(&at_a), of(&[&a, &m]));
+}
+
 /// Audit 4, A4-2. node.rs:230-236 adds the removal to the log in memory, then saves it; when the save fails
 /// (node.rs:193; here a local attacker put a folder at `log.next`) `remove` says so, but the node goes on with the
 /// removal in memory: c's links close and its rounds send the removal. On disk the record keeps both digests
 /// (node.rs:190), so the next open takes the log from before: after a restart, c is a member of a again.
 #[test]
-#[ignore = "audit 4, A4-2: open"]
 fn a_removal_that_isnt_saved_isnt_live() {
     let seeds = seeds();
     let (a, b, c) = (twin(&seeds), Machine::random(), Machine::random());
     let folder = temp_dir("mesh-audit-unsaved").join("a");
     let mut node = Node::create(&folder, twin(&seeds), network(&[&a, &b, &c]), kept(&seeds)).unwrap();
     std::fs::create_dir(folder.join("log.next")).unwrap();
+    let (round, log_ops) = (node.round(&b.public()).len(), node.log.count());
     assert!(node.remove(&c.public().signing, NOW).is_err());
     let live = keys(&node.log).contains(&c.public().signing);
+    assert!(node.members().borrow().iter().any(|i| i.signing == c.public().signing), "the links were told c is out");
+    assert_eq!(node.log.count(), log_ops, "the removal is in the log in memory");
+    // The adoptions were saved before the removal (node.rs `remove`): a round sends them, and nothing else new.
+    assert_eq!(node.round(&b.public()).len(), round + node.config.ops().count(), "a round sends the removal");
     drop(node);
     std::fs::remove_dir(folder.join("log.next")).unwrap();
     let reopened = Node::open(&folder, twin(&seeds), kept(&seeds)).unwrap();
     assert_eq!(live, keys(&reopened.log).contains(&c.public().signing), "c is out in memory and a member on disk");
+}
+
+/// Audit 4, A4-2 too: the outbox. c's envelope waits in a's outbox; a's removal of c isn't saved, so the envelope
+/// still waits (it's for a member, as far as a's saved log goes).
+#[test]
+fn a_removal_that_isnt_saved_keeps_the_outbox() {
+    let seeds = seeds();
+    let (a, b, c) = (twin(&seeds), Machine::random(), Machine::random());
+    let folder = temp_dir("mesh-audit-unsaved-outbox").join("a");
+    let mut node = Node::create(&folder, twin(&seeds), network(&[&a, &b, &c]), kept(&seeds)).unwrap();
+    node.rotate(NAME, b"fake-value").unwrap();
+    std::fs::create_dir(folder.join("log.next")).unwrap();
+    assert!(node.remove(&c.public().signing, NOW).is_err());
+    assert!(node.outbox_for(&c.public(), NAME).is_some(), "c's envelope is gone from the outbox");
+}
+
+/// Audit 4, A4-2 too: a removal from a link. When the save fails, the log is as it was, so the removal is taken
+/// (and saved) when it comes again.
+#[test]
+fn a_taken_removal_that_isnt_saved_is_taken_again() {
+    let seeds = seeds();
+    let (a, b, c) = (twin(&seeds), Machine::random(), Machine::random());
+    let folder = temp_dir("mesh-audit-unsaved-taken").join("a");
+    let log = network(&[&a, &b, &c]);
+    let removal = log.remove(&b, &log.heads(), &c.public().signing).unwrap();
+    let mut node = Node::create(&folder, twin(&seeds), log, kept(&seeds)).unwrap();
+    let count = node.log.count();
+    std::fs::create_dir(folder.join("log.next")).unwrap();
+    assert!(node.take_op(removal.clone()).is_err());
+    assert_eq!(node.log.count(), count, "the removal is in the log in memory");
+    std::fs::remove_dir(folder.join("log.next")).unwrap();
+    node.take_op(removal).unwrap();
+    drop(node);
+    let reopened = Node::open(&folder, twin(&seeds), kept(&seeds)).unwrap();
+    assert!(!keys(&reopened.log).contains(&c.public().signing), "the removal wasn't saved when it came again");
 }
 
 /// Audit 4, shapes mesh_invariants.rs never makes (sound): two removed machines, each backdating a removal of its

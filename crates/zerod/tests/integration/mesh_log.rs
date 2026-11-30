@@ -706,3 +706,17 @@ fn a_removed_machine_cant_come_back_by_removing_its_removers_admitter() {
     log.add(&at_b.remove(&b, &b_admitted, &p.public().signing).unwrap()).unwrap();
     assert_eq!(keys(&log), of(&[]));
 }
+
+/// Two identities with one X25519 key, admitted at once by two members: the fold has neither as a member, in any
+/// order (the first pass reads signing keys alone, audit 4 A4-1, so this is the fold's alone).
+#[test]
+fn two_records_with_one_x25519_key_admitted_at_once_are_neither_members() {
+    let (a, c, m) = (Machine::random(), Machine::random(), Machine::random());
+    let base = network(&[&a, &c]);
+    let other = Machine::random();
+    let ops = vec![
+        admission(&base, &a, &base.heads(), &m),
+        crate::mesh_audit::forged_admission(&base, &c, &base.heads(), &other, m.public().noise),
+    ];
+    assert_eq!(members_in_every_order(&base, &ops), BTreeSet::from([of(&[&a, &c])]));
+}

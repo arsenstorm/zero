@@ -197,20 +197,34 @@ impl Node {
         self.record.write(&[&root[..], &next.concat()].concat())
     }
 
-    /// Kept, and the members told again; the outbox keeps only what's for members.
+    /// Kept, then the members told again; the outbox keeps only what's for members. Nothing is told unless it's
+    /// saved (audit 4, A4-2): on a failed save the outbox is as it was, and the caller undoes the rest.
     fn changed(&mut self) -> Result<(), Refused> {
         let members = self.log.members();
+        let outbox = self.outbox.clone();
         self.outbox.retain(|(to, _), _| members.iter().any(|m| m.noise == *to));
+        if self.save().is_err() {
+            self.outbox = outbox;
+            return Err(Refused::Invalid(super::store::NOT_SAVED));
+        }
         self.members.send_replace(members);
-        self.save().map_err(|_| Refused::Invalid(super::store::NOT_SAVED))
+        Ok(())
     }
 
-    /// A log or config op, from a link or this machine: held until its log ops come (sync.rs).
+    /// A log or config op, from a link or this machine: held until its log ops come (sync.rs). What a failed save
+    /// leaves out is undone, so the op is taken again when it comes again.
+    // ponytail: clones the config each op to undo it; an undo log if configs grow past hundreds of ops.
     pub fn take_op(&mut self, op: Vec<u8>) -> Result<(), Refused> {
-        let before = (self.log.count(), self.config.ops().count());
+        let (before, config_before) = ((self.log.count(), self.config.ops().count()), self.config.clone());
         let (log, config) = (&mut self.log, &mut self.config);
         self.pending.add(op, |op| if is_config(op) { config.add(log, op).map(|_| ()) } else { log.add(op).map(|_| ()) });
-        if (self.log.count(), self.config.ops().count()) != before { self.changed() } else { Ok(()) }
+        if (self.log.count(), self.config.ops().count()) == before {
+            return Ok(());
+        }
+        self.changed().inspect_err(|_| {
+            self.log.truncate(before.0);
+            self.config = config_before;
+        })
     }
 
     /// An envelope for this machine (store.rs).
@@ -231,8 +245,9 @@ impl Node {
         let op = self.log.remove(&self.machine, &self.log.heads(), whom)?;
         self.config.adopt(&self.machine, &self.log, whom, now)?;
         self.changed()?;
+        let count = self.log.count();
         self.log.add(&op)?;
-        self.changed()
+        self.changed().inspect_err(|_| self.log.truncate(count))
     }
 
     /// A new value of the secret `name`, sealed to every member (store.rs): sent to each as its link comes up.

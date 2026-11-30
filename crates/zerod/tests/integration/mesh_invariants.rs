@@ -8,6 +8,7 @@
 
 use std::collections::BTreeSet;
 
+use crate::mesh_audit::forged_admission;
 use crate::mesh_log::{admission, admit, copy, join, keys, network, sync};
 use zerod::mesh::Machine;
 use zerod::mesh::log::{Log, Refused};
@@ -75,6 +76,8 @@ struct History {
     shuffled: Log,
     /// Never-members: brought in only by b's backdated join, or admitted by b or by one of them.
     never: BTreeSet<[u8; 32]>,
+    /// The never-members' ops: none is a head anywhere.
+    never_ops: Vec<Vec<u8>>,
     /// Who a never-member's removal names, and who an op by anyone else removes.
     never_removes: BTreeSet<[u8; 32]>,
     others_remove: BTreeSet<[u8; 32]>,
@@ -100,6 +103,7 @@ fn history(seed: u64) -> History {
     let known = if early { b + 1 } else { count };
     let mut trace = vec![format!("{count} members, b = m{b}{}", if early { ", backdated to b's admission" } else { "" })];
     let (mut never, mut never_removes, mut others_remove) = (BTreeSet::new(), BTreeSet::new(), BTreeSet::new());
+    let mut never_ops: Vec<Vec<u8>> = vec![];
 
     // b's backdated ops, over the log before anyone removed it, and the never-members' over those.
     let x = Machine::random();
@@ -112,7 +116,14 @@ fn history(seed: u64) -> History {
     attack.push(joined);
     never.insert(key(&x));
     trace.push("b joins x".into());
-    let t = (0..known).filter(|at| *at != b).nth(rng.below(known - 1)).unwrap();
+    // x admits a record with the X25519 key of a member the backdated log doesn't hold yet (A4-1): no one needs that
+    // key's private half to name it, and it must hide that member from no one. Then x removes someone other than m0,
+    // who admitted that member, so it stays one (or b, when no one else is old enough).
+    let forge = (early && b + 1 < count && rng.chance(60)).then(|| b + 1 + rng.below(count - b - 1));
+    let t = match forge {
+        Some(_) => (1..known).filter(|at| *at != b).nth(rng.below(known)).unwrap_or(b),
+        None => (0..known).filter(|at| *at != b).nth(rng.below(known - 1)).unwrap(),
+    };
     let removes_t = backdated.remove(&x, &backdated.heads(), &key(&machines[t])).unwrap();
     // Every removal counts, a never-member's too (fail safe, as b's own backdated ones): it can't make one a member.
     others_remove.insert(key(&machines[t]));
@@ -122,8 +133,16 @@ fn history(seed: u64) -> History {
         let op = admission(&backdated, &x, &backdated.heads(), &z);
         never.insert(key(&z));
         trace.push("x admits z".into());
+        never_ops.push(op.clone());
         attack.push(op);
     }
+    if let Some(m) = forge {
+        let op = forged_admission(&backdated, &x, &backdated.heads(), &Machine::random(), machines[m].public().noise);
+        trace.push(format!("x admits a record with m{m}'s X25519 key"));
+        never_ops.push(op.clone());
+        attack.push(op);
+    }
+    never_ops.push(removes_t.clone());
     attack.push(removes_t.clone());
     if rng.chance(40) {
         let y = Machine::random();
@@ -154,6 +173,18 @@ fn history(seed: u64) -> History {
                 }
                 attacked[at] = true;
                 trace.push(format!("r{at} takes b's ops"));
+                // An honest op right over them, before b's removal is heard: its parents hold whatever b's side signed.
+                let members = keys(log);
+                let by: Vec<usize> = (0..machines.len()).filter(|m| *m != b && members.contains(&key(&machines[*m]))).collect();
+                if !by.is_empty() && rng.chance(50) {
+                    let by = by[rng.below(by.len())];
+                    let fresh = Machine::random();
+                    let op = admission(log, &machines[by], &log.heads(), &fresh);
+                    log.add(&op).unwrap();
+                    made.push(op);
+                    trace.push(format!("r{at}: m{by} admits m{} over them", machines.len()));
+                    machines.push(fresh);
+                }
             }
             1 if !b_removed => {
                 let live: Vec<usize> = (0..count).filter(|m| *m != b && members.contains(&key(&machines[*m]))).collect();
@@ -162,6 +193,7 @@ fn history(seed: u64) -> History {
                     // A removal after b's ops: they came first, so they count, x's removal too.
                     if log.ops().any(|op| op == attack[attack.len() - 1].as_slice() || op == removes_t.as_slice()) {
                         never.clear();
+                        never_ops.clear();
                         others_remove.extend(never_removes.iter().copied());
                         never_removes.clear();
                     }
@@ -226,7 +258,17 @@ fn history(seed: u64) -> History {
     settle(&mut replicas);
     let shuffled = shuffled(&base, &made, &mut rng);
     let b = key(&machines[b]);
-    History { machines: machines.into_iter().chain([x]).collect(), b, replicas, shuffled, never, never_removes, others_remove, trace }
+    History {
+        machines: machines.into_iter().chain([x]).collect(),
+        b,
+        replicas,
+        shuffled,
+        never,
+        never_ops,
+        never_removes,
+        others_remove,
+        trace,
+    }
 }
 
 /// What fails in one history, if anything.
@@ -247,6 +289,13 @@ fn broken(history: &History) -> Option<String> {
     }
     if let Some(at) = all.iter().position(|log| log.heads().is_empty()) {
         return Some(format!("replica {at} has no heads"));
+    }
+    for (at, log) in all.iter().enumerate() {
+        let mut probe = copy(log);
+        let heads = log.heads();
+        if history.never_ops.iter().any(|op| probe.add(op).is_ok_and(|hash| heads.contains(&hash))) {
+            return Some(format!("replica {at} has a never-member's op as a head"));
+        }
     }
     if members.contains(&history.b) {
         return Some("b, removed, is a member".into());

@@ -165,19 +165,19 @@ impl View {
         self.ids.iter().any(|i| i.signing == identity.signing || i.noise == identity.noise)
     }
 
-    /// A member: one known (`known`), not removed.
+    /// A member, as the fold has it: known, the one identity with its X25519 key too (two admitted at once with one
+    /// key are neither), not removed.
     fn member(&self, key: &[u8; 32]) -> Option<Identity> {
-        self.known(key).filter(|_| !self.removed.contains(key))
+        self.known(key).filter(|identity| self.ids.iter().filter(|i| i.noise == identity.noise).count() == 1 && !self.removed.contains(key))
     }
 
-    /// The one identity with either of its keys (two admitted at once with one key are neither), removed or not.
+    /// The one identity with signing key `key`, removed or not: the first pass's standing. Not read by X25519 key: a
+    /// record naming another machine's X25519 key needs only its own signing key, so a machine never a member could
+    /// make one, and here it would hide that machine (audit 4, A4-1). A signing key only its holder can put in a record.
     fn known(&self, key: &[u8; 32]) -> Option<Identity> {
         let mut with = self.ids.iter().filter(|i| i.signing == *key);
         let identity = *with.next()?;
-        if with.next().is_some() {
-            return None;
-        }
-        (self.ids.iter().filter(|i| i.noise == identity.noise).count() == 1).then_some(identity)
+        with.next().is_none().then_some(identity)
     }
 
     fn members(&self) -> BTreeSet<Identity> {
@@ -239,6 +239,8 @@ pub struct Log {
     root: Hash,
     /// The removals that count (`counts`), worked out once per change to the log.
     counted: std::sync::OnceLock<HashSet<Hash>>,
+    /// The second pass's view (`fold`), worked out once per change to the log.
+    folded: std::sync::OnceLock<View>,
 }
 
 impl Log {
@@ -252,7 +254,7 @@ impl Log {
 
     /// A machine's log, from its own network's genesis: whose members it reads.
     pub fn new(genesis: &[u8]) -> Result<Log, Refused> {
-        let mut log = Log { ops: vec![], index: HashMap::new(), root: [0; 32], counted: Default::default() };
+        let mut log = Log { ops: vec![], index: HashMap::new(), root: [0; 32], counted: Default::default(), folded: Default::default() };
         log.root = log.add(genesis)?;
         Ok(log)
     }
@@ -357,25 +359,34 @@ impl Log {
         })
     }
 
-    /// Whether an admission or a join by a machine removed here comes after its removal: it counts for nothing.
-    fn late(&self, effect: &Effect, op: Option<&Hash>) -> bool {
-        match effect {
-            Effect::Admit { author, .. } => self.removed_after(author, op),
-            Effect::Join { taker, giver, .. } => self.removed_after(taker, op) || self.removed_after(giver, op),
+    /// Whether an admission or a join counts for nothing by who signed it: one removed here whose removal doesn't
+    /// follow it, or one never a member (`never`). Neither counts again, whatever comes: more ops only remove more.
+    fn late(&self, op: &Op) -> bool {
+        let off = |signer: &[u8; 32]| self.removed_after(signer, Some(&op.hash)) || self.never(signer);
+        match &op.effect {
+            Effect::Admit { author, .. } => off(author),
+            Effect::Join { taker, giver, .. } => off(taker) || off(giver),
             Effect::Genesis(_) | Effect::Remove { .. } => false,
         }
     }
 
-    /// The latest ops of this log's own network: what a new op follows. Not an op by a machine removed here that its
-    /// removal doesn't follow: it counts for nothing, a removal by it too (the removal counts, being in the log), and a
+    /// Whether `signer` was never a member here (not in the fold's ids): one only a removed machine brought in, whose
+    /// ops are no more heads than the removed machine's (audit 4, A4-1). Another network's ops before a join that
+    /// counts are no one's here either; a join sends them, as ops it follows.
+    fn never(&self, signer: &[u8; 32]) -> bool {
+        !self.fold().ids.iter().any(|i| i.signing == *signer)
+    }
+
+    /// The latest ops of this log's own network: what a new op follows. Not an op by a machine never a member here
+    /// (`never`), nor by a machine removed here that its removal doesn't follow: it counts for nothing, a removal by it too (the removal counts, being in the log), and a
     /// removed machine could make any number of them, each one more head for every op after to name. Nor a removal
     /// that doesn't count (`counts`): an op over it would have its target removed in the first pass, not in the fold. An op a member
     /// made after one is a head as any, and an op only such late ops follow is still one: two machines that remove
     /// each other leave their removals' parents as the heads.
     pub fn heads(&self) -> Vec<Hash> {
         let late = |op: &Op| match &op.effect {
-            Effect::Remove { author, .. } => self.removed_after(author, Some(&op.hash)) || !self.counts(op),
-            effect => self.late(effect, Some(&op.hash)),
+            Effect::Remove { author, .. } => self.removed_after(author, Some(&op.hash)) || self.never(author) || !self.counts(op),
+            _ => self.late(op),
         };
         let counting: Vec<&Op> = self.ops.iter().filter(|op| !late(op)).collect();
         let followed: HashSet<&Hash> = counting.iter().flat_map(|op| &op.parents).collect();
@@ -431,14 +442,18 @@ impl Log {
     /// `ops`, and the ops `named` (by a config op or an envelope this machine sends with them) and those before.
     pub fn ops_naming(&self, named: &[Hash]) -> impl Iterator<Item = &[u8]> {
         let named = named.iter().filter_map(|hash| self.op(hash).ok());
-        let sent: HashSet<Hash> = self
-            .ops
-            .iter()
-            .filter(|op| !self.late(&op.effect, Some(&op.hash)))
-            .chain(named)
-            .flat_map(|op| op.ancestors.iter().copied())
-            .collect();
+        let sent: HashSet<Hash> =
+            self.ops.iter().filter(|op| !self.late(op)).chain(named).flat_map(|op| op.ancestors.iter().copied()).collect();
         self.ops.iter().filter(move |op| sent.contains(&op.hash)).map(|op| op.bytes.as_slice())
+    }
+
+    /// Drops the ops added since the log held `count` of them: a change its node couldn't save, undone (node.rs).
+    pub fn truncate(&mut self, count: usize) {
+        for op in self.ops.drain(count.max(1)..) {
+            self.index.remove(&op.hash);
+        }
+        self.counted = Default::default();
+        self.folded = Default::default();
     }
 
     /// How many ops the log holds.
@@ -536,6 +551,7 @@ impl Log {
         self.index.insert(hash, self.ops.len());
         self.ops.push(Op { hash, bytes: bytes.to_vec(), effect, parents, ancestors, frontier, id, roots, view });
         self.counted = Default::default();
+        self.folded = Default::default();
         Ok(())
     }
 
@@ -545,7 +561,11 @@ impl Log {
     }
 
     /// The second pass: this log's own network, every machine that was ever a member and the removals.
-    fn fold(&self) -> View {
+    fn fold(&self) -> &View {
+        self.folded.get_or_init(|| self.folding())
+    }
+
+    fn folding(&self) -> View {
         let counted = self.counted();
         let counts = |op: &Op| counted.contains(&op.hash);
         // Whether an op by `signer` comes before every removal of it.
