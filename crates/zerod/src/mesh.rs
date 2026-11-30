@@ -13,6 +13,7 @@ use crate::noise;
 pub mod link;
 pub mod log;
 pub mod pair;
+pub mod seal;
 
 /// Which mesh a signature belongs to: one made for another mesh never checks here.
 pub type MeshId = [u8; 32];
@@ -24,6 +25,8 @@ pub enum Context {
     Identity,
     /// An op of the membership log, signed by the member that made it.
     Op,
+    /// A sealed envelope (seal.rs), signed by the member that sent it.
+    Envelope,
 }
 
 impl Context {
@@ -31,6 +34,7 @@ impl Context {
         match self {
             Context::Identity => b"zero mesh identity",
             Context::Op => b"zero mesh op",
+            Context::Envelope => b"zero mesh envelope",
         }
     }
 }

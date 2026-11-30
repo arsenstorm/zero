@@ -1,0 +1,145 @@
+//! Sealed envelopes (docs/mesh.md, Security): a secret for one member, sealed to its X25519 key and signed by the
+//! member that sends it, so the relay and any machine but the recipient see nothing of it, and no one outside the
+//! network can make one. Every member gets its own (no levels); after a removal, a rotation seals the new value to
+//! the members left.
+//!
+//! The seal is HPKE (RFC 9180), base mode, single shot: DHKEM(X25519, HKDF-SHA256), HKDF-SHA256, ChaCha20Poly1305,
+//! CryptoKit's `HPKE.Ciphersuite.Curve25519_SHA256_ChachaPoly`, so a phone opens one natively. It's the `hpke`
+//! crate's (on the same x25519-dalek and chacha20poly1305 as noise.rs); its tests check it against the RFC's own
+//! vector (A.2.1), one sealed by OpenSSL and one sealed by CryptoKit.
+//!
+//! An envelope names the log ops it was sealed after (the sender's heads): it's signed under their id, and only a
+//! machine whose log holds them takes it. Checked in order before anything in it is used: the signature, the sender
+//! a member now, this machine the recipient; then it's opened, its HPKE info binding the header (mesh id, sender,
+//! recipient, the secret's name and generation) once more.
+
+use hpke::aead::ChaCha20Poly1305;
+use hpke::kdf::HkdfSha256;
+use hpke::kem::X25519HkdfSha256;
+use hpke::rand_core::{CryptoRng, RngCore, impls};
+use hpke::{Deserializable, Kem, OpModeR, OpModeS, Serializable, single_shot_open, single_shot_seal};
+
+use super::log::{BAD_SIGNATURE, Hash, Log, NOT_A_MEMBER, Refused};
+use super::{Context, Identity, Machine, MeshId, sign, verify};
+use crate::noise;
+
+use Refused::Invalid;
+
+pub const NOT_AN_ENVELOPE: &str = "not an envelope";
+pub const NOT_FOR_ME: &str = "an envelope for another machine";
+pub const DOESNT_OPEN: &str = "an envelope that doesn't open";
+
+type Dhkem = X25519HkdfSha256;
+
+/// The keying material of a seal's ephemeral key, handed to HPKE as its RNG: its encapsulation draws exactly these
+/// 32 bytes once (`Kem::gen_keypair`, then DeriveKeyPair), so a known-answer test can give RFC 9180's own.
+struct Ikm(Option<[u8; 32]>);
+
+impl RngCore for Ikm {
+    fn next_u32(&mut self) -> u32 {
+        impls::next_u32_via_fill(self)
+    }
+
+    fn next_u64(&mut self) -> u64 {
+        impls::next_u64_via_fill(self)
+    }
+
+    fn fill_bytes(&mut self, out: &mut [u8]) {
+        out.copy_from_slice(&self.0.take().expect("one ephemeral key per seal"))
+    }
+}
+
+impl CryptoRng for Ikm {}
+
+/// HPKE's SealBase, sequence 0: the encapsulated key, then the ciphertext. `ikm` is new for every seal
+/// (`noise::random`); only a test gives its own.
+pub fn hpke_seal(recipient: &[u8; 32], info: &[u8], aad: &[u8], plain: &[u8], ikm: [u8; 32]) -> Option<Vec<u8>> {
+    let recipient = <Dhkem as Kem>::PublicKey::from_bytes(recipient).ok()?;
+    let (enc, sealed) =
+        single_shot_seal::<ChaCha20Poly1305, HkdfSha256, Dhkem, _>(&OpModeS::Base, &recipient, info, plain, aad, &mut Ikm(Some(ikm)))
+            .ok()?;
+    Some([&enc.to_bytes()[..], &sealed].concat())
+}
+
+/// HPKE's OpenBase, sequence 0.
+pub fn hpke_open(me: &noise::Key, info: &[u8], aad: &[u8], sealed: &[u8]) -> Option<Vec<u8>> {
+    let enc = <Dhkem as Kem>::EncappedKey::from_bytes(sealed.get(..32)?).ok()?;
+    let key = <Dhkem as Kem>::PrivateKey::from_bytes(&me.bytes()).ok()?;
+    single_shot_open::<ChaCha20Poly1305, HkdfSha256, Dhkem>(&OpModeR::Base, &key, &enc, info, &sealed[32..], aad).ok()
+}
+
+const VERSION: u8 = 1;
+
+/// A secret as its recipient has it, once its envelope checks and opens.
+#[derive(Debug, PartialEq)]
+pub struct Opened {
+    pub sender: Identity,
+    pub name: String,
+    /// Each rotation's one more than the last: the newest is the value.
+    pub generation: u64,
+    pub value: Vec<u8>,
+}
+
+/// The envelope's header: what the signature and the HPKE info both bind.
+fn header(parents: &[Hash], sender: &[u8; 32], recipient: &[u8; 32], name: &str, generation: u64) -> Option<Vec<u8>> {
+    let name_length = u8::try_from(name.len()).ok()?;
+    let mut parents = parents.to_vec();
+    parents.sort();
+    parents.dedup();
+    let count = u8::try_from(parents.len()).ok().filter(|c| *c > 0)?;
+    Some([&[VERSION, count][..], &parents.concat(), sender, recipient, &[name_length], name.as_bytes(), &generation.to_be_bytes()].concat())
+}
+
+fn info(id: &MeshId, header: &[u8]) -> Vec<u8> {
+    [&b"zero mesh envelope"[..], id, header].concat()
+}
+
+/// `value`, the secret `name` at `generation`, for the member `to`, after this log's heads.
+pub fn seal(me: &Machine, log: &Log, to: &Identity, name: &str, generation: u64, value: &[u8]) -> Option<Vec<u8>> {
+    let parents = log.heads();
+    let id = log.id(&parents).ok()?;
+    let header = header(&parents, &me.public().signing, &to.noise, name, generation)?;
+    let body = [header.clone(), hpke_seal(&to.noise, &info(&id, &header), &[], value, noise::random())?].concat();
+    Some([body.clone(), sign(&me.signing, Context::Envelope, &id, &body).to_vec()].concat())
+}
+
+/// One envelope for each member but this one: what a new secret, or a rotation after a removal, sends.
+pub fn seal_to_members(me: &Machine, log: &Log, name: &str, generation: u64, value: &[u8]) -> Vec<(Identity, Vec<u8>)> {
+    let mine = me.public();
+    log.members().into_iter().filter(|m| *m != mine).filter_map(|m| Some((m, seal(me, log, &m, name, generation, value)?))).collect()
+}
+
+/// An envelope for this machine, checked against its log.
+pub fn open(me: &Machine, log: &Log, envelope: &[u8]) -> Result<Opened, Refused> {
+    let malformed = Invalid(NOT_AN_ENVELOPE);
+    let (body, signature) = envelope.split_at_checked(envelope.len().checked_sub(64).ok_or(malformed)?).ok_or(malformed)?;
+    let take = |at: usize, count: usize| body.get(at..at + count).ok_or(malformed);
+    if take(0, 1)?[0] != VERSION {
+        return Err(malformed);
+    }
+    let count = take(1, 1)?[0] as usize;
+    let parents: Vec<Hash> = take(2, 32 * count)?.chunks(32).map(|p| p.try_into().expect("32 bytes")).collect();
+    let mut at = 2 + 32 * count;
+    let sender: [u8; 32] = take(at, 32)?.try_into().expect("32 bytes");
+    let recipient: [u8; 32] = take(at + 32, 32)?.try_into().expect("32 bytes");
+    at += 64;
+    let name_length = take(at, 1)?[0] as usize;
+    let name = std::str::from_utf8(take(at + 1, name_length)?).map_err(|_| malformed)?.to_string();
+    at += 1 + name_length;
+    let generation = u64::from_be_bytes(take(at, 8)?.try_into().expect("8 bytes"));
+    at += 8;
+    // One way to write each: the header made again from what was read is the same bytes.
+    if count == 0 || header(&parents, &sender, &recipient, &name, generation).as_deref() != Some(&body[..at]) {
+        return Err(malformed);
+    }
+    let id = log.id(&parents)?;
+    if !verify(&sender, Context::Envelope, &id, body, signature.try_into().expect("64 bytes")) {
+        return Err(Invalid(BAD_SIGNATURE));
+    }
+    let sender = log.members().into_iter().find(|m| m.signing == sender).ok_or(Invalid(NOT_A_MEMBER))?;
+    if recipient != me.noise.public() {
+        return Err(Invalid(NOT_FOR_ME));
+    }
+    let value = hpke_open(&me.noise, &info(&id, &body[..at]), &[], &body[at..]).ok_or(Invalid(DOESNT_OPEN))?;
+    Ok(Opened { sender, name, generation, value })
+}
