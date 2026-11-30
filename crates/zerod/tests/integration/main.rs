@@ -62,6 +62,7 @@ mod mesh_rotate;
 mod mesh_seal;
 mod mesh_store;
 mod mesh_transport;
+mod mesh_vectors;
 mod mirror;
 mod naming;
 mod new_folder;
