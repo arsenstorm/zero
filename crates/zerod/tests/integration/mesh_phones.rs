@@ -497,3 +497,63 @@ async fn a_live_phone_link_ends_at_its_removal() {
     call(&a, json!({"op": "machineRemove", "args": {"machine": machine}})).await.unwrap();
     assert!(live.closes(Duration::from_secs(5)).await, "closed by this Mac, not at the phone's next request");
 }
+
+/// The rollback: `mesh.phones` off on a Mac that admitted a phone. Its live link ends, a new one is closed without
+/// the word that it was removed (the phone would drop its keys), and it's no row. On again, it's served again.
+#[tokio::test]
+async fn the_switch_off_after_an_admission_serves_and_lists_no_phone_and_tells_it_nothing() {
+    let relay = relay().await;
+    let (a, at_a) = phones_host(&relay, "phones-back-a", 1, true).await;
+    let qr = scan_code(&a).await;
+    let mut phone = FakePhone::new();
+    phone.scan(&relay, &qr).await.unwrap();
+    let (_, mut live) = phone.link(&relay, &qr.mac, qr.mk.unwrap()).await.unwrap();
+    at_a.lock().unwrap().set_phones(false);
+    assert!(live.closes(Duration::from_secs(5)).await, "its live link ended");
+    assert_eq!(phone.link(&relay, &qr.mac, qr.mk.unwrap()).await.err(), Some("closed"));
+    assert!(phone_rows(&machines(&a).await).is_empty());
+    assert!(scan_code(&a).await.mk.is_none());
+    at_a.lock().unwrap().set_phones(true);
+    let (first, mut link) = phone.link(&relay, &qr.mac, qr.mk.unwrap()).await.unwrap();
+    assert_eq!(first["event"], "network");
+    assert!(link.call(json!({"op": "signIns"})).await.is_ok());
+}
+
+/// A removed phone's old pairing goes by its tunnel key, unless a phone the network has now holds that key: the same
+/// phone added again with new mesh keys keeps the pairing it made again.
+#[tokio::test]
+async fn a_tunnel_key_a_phone_holds_now_is_never_revoked() {
+    let relay = relay().await;
+    let (a, at_a) = phones_host(&relay, "phones-again-a", 1, true).await;
+    let first = FakePhone::new();
+    first.scan(&relay, &scan_code(&a).await).await.unwrap();
+    let pair_old_way = |tunnel: Key| {
+        let a = a.clone();
+        let relay = &relay;
+        async move {
+            let invite = crate::tunnel::code(&a, "work").await;
+            crate::tunnel::phone(relay, &invite.mac, invite.key, &tunnel, json!({"code": invite.code, "name": NAME})).await.unwrap()
+        }
+    };
+    drop(pair_old_way(first.tunnel.clone()).await);
+    crate::tunnel::devices_until(&a, |d| d.as_array().unwrap().len() == 1).await;
+    let machine = phone_rows(&machines(&a).await)[0]["machine"].clone();
+    call(&a, json!({"op": "machineRemove", "args": {"machine": machine}})).await.unwrap();
+    crate::tunnel::devices_until(&a, |d| d.as_array().unwrap().is_empty()).await;
+    let again = FakePhone { machine: Machine::random(), tunnel: first.tunnel.clone(), removed: vec![] };
+    drop(pair_old_way(again.tunnel.clone()).await);
+    crate::tunnel::devices_until(&a, |d| d.as_array().unwrap().len() == 1).await;
+    again.scan(&relay, &scan_code(&a).await).await.unwrap();
+    at_a.lock().unwrap().write(Write::Set, "theme", b"later", 1_800_000_000_000).unwrap();
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(call(&a, json!({"op": "devices"})).await.unwrap().as_array().unwrap().len(), 1, "its pairing made again stays");
+}
+
+/// A QR made for a phone at Watch adds no network member: a member phone is always at Work.
+#[tokio::test]
+async fn a_watch_qr_has_no_network_items() {
+    let relay = relay().await;
+    let (a, _) = phones_host(&relay, "phones-watch-a", 1, true).await;
+    let link = call(&a, json!({"op": "pairCode", "args": {"level": "watch"}})).await.unwrap()["link"].as_str().unwrap().to_string();
+    assert!(field(&link, "mk").is_none() && field(&link, "mc").is_none(), "{link}");
+}
