@@ -27,7 +27,19 @@ export type Conversation = {
   workspace?: string | null;
   status: SessionStatus;
   items: Item[];
+  approvals: Approval[];
   seq: number;
+};
+
+// A provider's request to run something, in the conversation: answered with one of its choices (`decide`).
+export type Approval = {
+  id: string;
+  kind: "command" | "fileChange" | "tool";
+  title: string;
+  command?: string | null;
+  reason?: string | null;
+  changes: { path: string; kind: string; diff: string }[];
+  choices: { id: string; label: string; kind: "allow" | "allowSession" | "allowAlways" | "deny" | "stop" }[];
 };
 
 export type BoardState =
@@ -57,6 +69,8 @@ export type Ask = {
   choice?: number | null;
   consequences?: (string | null)[] | null;
   why?: string | null;
+  // Set on the inbox's copy of an approval or question in a conversation: that conversation shows the original.
+  request?: string | null;
   agent: { name: string };
   createdAt?: unknown;
 };
@@ -257,7 +271,15 @@ class Zero {
     }
   }
 
+  // A conversation as zerod sent it, with any older pages already loaded here kept before it.
   private keep(conversation: Conversation, earlier: number) {
+    const held = this.state.conversations[conversation.id];
+    const first = conversation.items[0]?.id;
+    const overlap = held && first ? held.items.findIndex((i) => i.id === first) : -1;
+    if (overlap > 0) {
+      conversation = { ...conversation, items: [...held.items.slice(0, overlap), ...conversation.items] };
+      earlier = Math.max(0, earlier - overlap);
+    }
     const sent = new Set(conversation.items.map((i) => (i.kind.type === "user" ? i.kind.sent : undefined)));
     this.set({
       conversations: { ...this.state.conversations, [conversation.id]: conversation },
@@ -282,6 +304,23 @@ class Zero {
     if (result?.conversation) this.keep(result.conversation, result.earlier ?? 0);
   }
 
+  // The page before the first item held, put in front of it; `landing` runs just before it does.
+  async loadEarlier(session: string, landing?: () => void) {
+    const held = this.state.conversations[session];
+    const first = held?.items[0];
+    if (!first || !this.state.earlier[session]) return;
+    const page = ((await this.call("items", { session, before: first.id, limit: 40 })) as Item[]) ?? [];
+    const now = this.state.conversations[session];
+    if (!now || now.items[0]?.id !== first.id) return;
+    const known = new Set(now.items.map((i) => i.id));
+    const older = page.filter((i) => !known.has(i.id));
+    landing?.();
+    this.set({
+      conversations: { ...this.state.conversations, [session]: { ...now, items: [...older, ...now.items] } },
+      earlier: { ...this.state.earlier, [session]: older.length ? Math.max(0, this.state.earlier[session] - older.length) : 0 },
+    });
+  }
+
   async send(session: string, text: string) {
     const id = `web-${crypto.randomUUID()}`;
     this.set({ sending: [...this.state.sending, { id, session, text, at: Date.now() }] });
@@ -304,6 +343,8 @@ class Zero {
   choose = (ask: string, option: number) => this.call("choose", { ask, option });
   answer = (ask: string, option: number, text: string) => this.call("answerAsk", { ask, option, text });
   reply = (ask: string, text: string) => this.call("reply", { ask, text });
+  decide = (session: string, approval: string, choice: string) => this.call("decide", { session, approval, choice });
+  interrupt = (session: string) => this.call("interrupt", { session });
 }
 
 // A change as zerod's model applies it (ZeroCore's Conversation.apply), for what the web shows.
@@ -317,6 +358,12 @@ function apply(c: Conversation, change: Record<string, any>): Conversation {
       return { ...c, workspace: change.workspace };
     case "status":
       return { ...c, status: change.status };
+    case "approval": {
+      const approval = change.approval as Approval;
+      return { ...c, approvals: [...(c.approvals ?? []).filter((a) => a.id !== approval.id), approval] };
+    }
+    case "resolved":
+      return { ...c, approvals: (c.approvals ?? []).filter((a) => a.id !== change.approval) };
     case "item": {
       const item = change.item as Item;
       const at = c.items.findIndex((i) => i.id === item.id);
