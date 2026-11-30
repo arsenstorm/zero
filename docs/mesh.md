@@ -89,9 +89,14 @@ Secrets (sign-ins, integrations' tokens) have the shape of config but are a sepa
   Ed25519; X25519 as today).
 - A phone is a light member (phase 8, build-dev/mesh/phase8.md): its record's first byte says it's a phone, an Admit
   op admits it, and it holds no log, signs no op but its record, and gets no secret. Every op a phone signs is
-  refused when it arrives. A removal reaches the phone as the signed Remove op, which it checks against the members'
-  keys it holds; it never uses a Mac any such op names, and with none left it needs adding again. A removed Mac can
-  so deny a phone the Mac it removes, never capture it: that Mac's own removal stops the phone using it too.
+  refused when it arrives. The phone takes a Mac only by signed ops, never by a list: each Mac's keys from its own
+  record (in its genesis or admission), and a link to the Macs it was admitted among (its roots) through signed
+  admissions and joins. A removal reaches it as the signed Remove op, kept once a Mac its roots reach signed it. It
+  uses only the Macs its roots reach through Macs no kept removal names, and with none left it needs adding again. A
+  removed Mac can so deny a phone the Mac it removes, never capture it: that Mac's own removal stops the phone using
+  it, and every Mac only it brought in. The phone keeps every op and works out what it may do from all of them, so
+  the order it hears in changes nothing. It may still dial a Mac it no longer uses, only to read its network event:
+  it sends that Mac nothing past the handshake (no op, no answer, no word) and closes.
 - Every Mac takes the phase 8 build before `mesh.phones` goes on, and no Mac goes back to an older build after the
   first phone is admitted. A build before phase 8 refuses a phone's record, so it refuses the Admit op and every op
   after it, which names it: that Mac falls behind its network for good, and a Mac taken back to such a build can't
