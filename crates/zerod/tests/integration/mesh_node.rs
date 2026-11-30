@@ -16,9 +16,10 @@ use crate::common::temp_dir;
 use crate::mesh_log::{keys, network, of};
 use zerod::images::{base64, unbase64};
 use zerod::mesh::Machine;
-use zerod::mesh::config::Write;
+use zerod::mesh::config::{Write, machine_key};
 use zerod::mesh::link::NotLinked;
 use zerod::mesh::node::{self, Node, ROUND, SILENT};
+use zerod::mesh::pair;
 use zerod::mesh::transport::relay;
 
 const NOW: u64 = 1_800_000_000_000;
@@ -738,4 +739,49 @@ async fn a_link_that_goes_silent_ends() {
         let dialed = tokio::time::timeout(SILENT * 2, node::dial(mesh.nodes["a"].clone(), dialer)).await;
         assert!(dialed.is_ok(), "a silent link never ended (a send bigger than its queue: {big})");
     }
+}
+
+/// Two networks of one, paired (pair.rs), each node taking what the pairing gave in one save: a network of two that
+/// knows where the other is reached. A save that fails takes none of it (taken whole once it can); a pairing that
+/// doesn't make the other machine a member is refused, nothing of it kept.
+#[tokio::test]
+async fn a_node_takes_a_pairing_whole_in_one_save() {
+    let seeds: Vec<([u8; 32], [u8; 32])> = (0..2).map(|_| (zerod::noise::random(), zerod::noise::random())).collect();
+    let (a, b) = (keys_of(&seeds[0]), keys_of(&seeds[1]));
+    let root = temp_dir("mesh-node-join");
+    let mut at_a = Node::create(&root.join("a"), keys_of(&seeds[0]), network(&[&a]), kept(&seeds[0])).unwrap();
+    let mut at_b = Node::create(&root.join("b"), keys_of(&seeds[1]), network(&[&b]), kept(&seeds[1])).unwrap();
+    let reach = |m: &Machine| machine_key(&m.public().signing, "reach");
+    at_a.write(Write::Set, &reach(&a), b"fake a reach", NOW).unwrap();
+    at_b.write(Write::Set, &reach(&b), b"fake b reach", NOW).unwrap();
+    let says = |node: &Node| vec![node.config.ops().last().unwrap().to_vec()];
+    let mut codes = pair::Codes::default();
+    let code = codes.offer(0);
+    let (dialing, answering) = crate::mesh_link::pipe();
+    let (pinned, a_says, b_says) = (b.noise.public(), says(&at_a), says(&at_b));
+    let (took, gave) = tokio::join!(
+        pair::take(&a, &at_a.log, &a_says, &pinned, &code, |_, _| async { true }, dialing),
+        pair::give(&b, &at_b.log, &b_says, |c| codes.take(c, 0), |_, _| async { true }, answering)
+    );
+    let (took, gave) = (took.unwrap(), gave.unwrap());
+    let blocked = root.join("a").join("log.next");
+    std::fs::create_dir(&blocked).unwrap();
+    assert!(at_a.join(&took).is_err());
+    assert_eq!((keys(&at_a.log), at_a.config.get(&at_a.log, &reach(&b))), (of(&[&a]), None), "half taken");
+    std::fs::remove_dir(&blocked).unwrap();
+    at_a.join(&took).unwrap();
+    at_b.join(&gave).unwrap();
+    let reopened = Node::open(&root.join("a"), keys_of(&seeds[0]), kept(&seeds[0])).unwrap();
+    for node in [&at_a, &at_b, &reopened] {
+        assert_eq!(keys(&node.log), of(&[&a, &b]));
+        assert_eq!(node.config.get(&node.log, &reach(&b)), Some(b"fake b reach".to_vec()));
+        assert_eq!(node.config.get(&node.log, &reach(&a)), Some(b"fake a reach".to_vec()));
+    }
+    // Another network's ops with no join: its machine isn't a member.
+    let c = Machine::random();
+    let stranger = network(&[&c]);
+    let (count, ops) = (at_a.log.count(), at_a.config.ops().count());
+    let paired = pair::Paired { them: c.public(), theirs: stranger.ops().map(<[u8]>::to_vec).collect(), config: vec![], join: None };
+    assert!(at_a.join(&paired).is_err());
+    assert_eq!((at_a.log.count(), at_a.config.ops().count()), (count, ops));
 }

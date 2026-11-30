@@ -25,6 +25,7 @@ use tokio::sync::watch;
 use super::config::{Config, Write, is_config};
 use super::link::{self, Frames, Link, NotLinked};
 use super::log::{Hash, Log, Refused};
+use super::pair::Paired;
 use super::seal;
 use super::store::Store;
 use super::sync::Pending;
@@ -294,6 +295,28 @@ impl Node {
         let count = self.log.count();
         self.log.add(&op)?;
         self.changed().inspect_err(|_| self.log.truncate(count))
+    }
+
+    /// What a pairing gave (pair.rs): the other network's ops, the join, then the other machine's own config ops,
+    /// in one save, all or none; refused unless the other machine is a member then.
+    pub fn join(&mut self, paired: &Paired) -> Result<(), Refused> {
+        let (count, config) = (self.log.count(), self.config.clone());
+        let mut take = || {
+            for op in paired.theirs.iter().chain(&paired.join) {
+                self.log.add(op)?;
+            }
+            for op in &paired.config {
+                self.config.add(&self.log, op)?;
+            }
+            if !self.log.members().contains(&paired.them) {
+                return Err(Refused::Invalid(super::log::NOT_A_MEMBER));
+            }
+            self.changed()
+        };
+        take().inspect_err(|_| {
+            self.log.truncate(count);
+            self.config = config;
+        })
     }
 
     /// A new value of the secret `name`, sealed to every member (store.rs): sent to each as its link comes up.
