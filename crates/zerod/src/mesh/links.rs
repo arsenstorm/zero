@@ -40,6 +40,10 @@ impl Reach {
 /// The key under `machine/<k>/` that says its name (the Mac's, System Settings › Sharing).
 pub const NAME: &str = "name";
 
+/// The key under `machine/<k>/` that says it runs a build that knows a phone's record (phase 8): until every Mac says
+/// so, no phone is admitted or served (`Node::phones_on`).
+pub const PHONES: &str = "phones";
+
 /// `reach` written as this machine's, unless it's what it says already: each write is an op kept for good and sent
 /// to every member. Whether it was written.
 pub fn say_reach(node: &mut node::Node, reach: &Reach, now: u64) -> bool {
@@ -92,7 +96,37 @@ enum Dialed {
 
 pub async fn keep(zerod: Zerod) {
     let Some(node) = zerod.mesh.linking() else { return };
-    tokio::join!(say_where(&zerod, &node), dialing(node.clone(), dial));
+    tokio::join!(say_where(&zerod, &node), dialing(node.clone(), dial), phones(&zerod, &node));
+}
+
+/// The network's phones as this Mac's devices (devices.rs), its live connections told at each change of the log; and
+/// a removed phone's old tunnel pairing gone, a phone's alone (any member may write `phone/<k>/tunnel`).
+async fn phones(zerod: &Zerod, node: &Shared) {
+    let (mut changes, served) = {
+        let node = node.lock().unwrap();
+        (node.members(), node.phones())
+    };
+    let devices = &zerod.integrations.devices;
+    devices.follow_phones(served);
+    loop {
+        let revoked: Vec<String> = {
+            let node = node.lock().unwrap();
+            (node.log.removed_members().iter().filter(|m| m.phone))
+                .filter_map(|m| node.config.get(&node.log, &node::phone_key(&m.signing, node::PHONE_TUNNEL)))
+                .map(|key| crate::images::base64(&key))
+                .collect()
+        };
+        let gone = devices.list().into_iter().filter(|d| d.kind == crate::devices::Kind::Phone && revoked.contains(&d.key));
+        for device in gone {
+            if zerod.integrations.remove_device(&device.key).is_ok() {
+                let _ = zerod.notices.send("devices");
+            }
+        }
+        devices.touch();
+        if changes.changed().await.is_err() {
+            return;
+        }
+    }
 }
 
 /// Where this Mac is reached and its name, said each round they change; its addresses read every ADDRESSES rounds.
@@ -112,6 +146,7 @@ async fn say_where(zerod: &Zerod, node: &Shared) {
             say_reach(&mut node, &Reach::new(keys.relay, keys.mac, addresses.clone()), crate::now_ms() as u64);
         }
         say(&mut node, NAME, name.as_bytes(), crate::now_ms() as u64);
+        say(&mut node, PHONES, b"1", crate::now_ms() as u64);
     }
 }
 
