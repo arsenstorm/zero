@@ -1,4 +1,5 @@
-//! The mesh audit (build-dev/mesh/PLAN.md, item 6): each test is an attack the audit found working, each fixed since.
+//! The mesh audits (build-dev/mesh/PLAN.md, items 6 and 13; build-dev/mesh/findings.md): each test is an attack an
+//! audit found working. Item 6's are fixed; item 13's are `#[ignore]`d until they are.
 
 use std::time::Duration;
 
@@ -10,10 +11,12 @@ use tokio::sync::{mpsc, watch};
 use x25519_dalek::{PublicKey, StaticSecret};
 
 use crate::mesh_link::pipe;
-use crate::mesh_log::{admission, keys, network, of};
+use crate::mesh_log::{admission, copy, keys, network, of};
+use zerod::mesh::config::{Config, Write};
 use zerod::mesh::link::{Frames, NotLinked, dial};
 use zerod::mesh::log::MOST_OP;
-use zerod::mesh::seal::seal_to_members;
+use zerod::mesh::seal::{seal, seal_to_members};
+use zerod::mesh::store::Store;
 use zerod::mesh::{Context, Identity, Machine, admitting, sign};
 use zerod::noise::{Cipher, Handshake, pieces};
 
@@ -165,4 +168,119 @@ fn a_handshake_on_a_low_order_key_admits_no_one() {
     let body = Identity { signing: attacker.public().signing, noise: [0; 32] }.body();
     let record = [&body[..], &sign(&attacker.signing, Context::Identity, &mesh, &body)].concat();
     assert!(admitting(&mesh, &record, &responder).is_err(), "a key no one holds is admitted");
+}
+
+/// Audit 2, A2-1. store.rs:124-127 ranks a value by its generation first, and the generation is the sender's to pick;
+/// store.rs:109 rotates to the kept generation + 1. a removes c; b hasn't heard (the relay holds a and b apart), so to
+/// b, c is a member, and c seals b a value at generation u64::MAX. Once b hears, the value is stale, but nothing
+/// replaces it: a's rotation (generation 2) is refused as OLDER, and b's own overflows (a panic here; in release it
+/// wraps to 0, its own envelope is refused and the rotation fails). b keeps c's value for good. Below u64::MAX, b's
+/// own rotation heals it; only a's are refused until then.
+#[test]
+#[ignore = "audit 2 finding A2-1: a removed machine's generation pins a secret past every rotation"]
+fn a_removed_machines_generation_doesnt_outlast_the_rotation() {
+    const NAME: &str = "fake/T1";
+    let (a, b, c) = (Machine::random(), Machine::random(), Machine::random());
+    let mut at_a = network(&[&a, &b, &c]);
+    let (mut at_b, at_c) = (copy(&at_a), copy(&at_a));
+    let (mut kept_a, mut kept_b) = (Store::default(), Store::default());
+    kept_a.take(&a, &at_a, &seal(&c, &at_a, &a.public(), NAME, 1, b"fake-1").unwrap()).unwrap();
+    let removal = at_a.remove(&a, &at_a.heads(), &c.public().signing).unwrap();
+    at_a.add(&removal).unwrap();
+    // c, removed, to b, who hasn't heard.
+    let _ = kept_b.take(&b, &at_b, &seal(&c, &at_c, &b.public(), NAME, u64::MAX, b"fake-from-c").unwrap());
+    at_b.add(&removal).unwrap();
+    let sent = kept_a.rotate(&a, &at_a, NAME, b"fake-2").unwrap();
+    let _ = kept_b.take(&b, &at_b, &sent[0].1);
+    if !kept_b.stale(&at_b).is_empty() {
+        assert!(kept_b.rotate(&b, &at_b, NAME, b"fake-3").is_ok(), "b can't rotate");
+    }
+    let value = kept_b.get(NAME).map(|v| v.value.clone());
+    assert!(kept_b.stale(&at_b).is_empty() && value != Some(b"fake-from-c".to_vec()), "b keeps c's value: {value:?}");
+}
+
+/// A config op by `by` after `parents`, at the clock `wall`, `count`, written byte by byte as config.rs:134 does.
+fn config_op(by: &Machine, log: &zerod::mesh::log::Log, parents: &[[u8; 32]], wall: u64, count: u32, key: &str, value: &[u8]) -> Vec<u8> {
+    let body = [
+        &[1u8, 0x10][..],
+        &(parents.len() as u16).to_be_bytes(),
+        &parents.concat(),
+        &by.public().signing,
+        &wall.to_be_bytes(),
+        &count.to_be_bytes(),
+        &[key.len() as u8],
+        key.as_bytes(),
+        &(value.len() as u32).to_be_bytes(),
+        value,
+    ]
+    .concat();
+    [body.clone(), sign(&by.signing, Context::Config, &log.id(parents).unwrap(), &body).to_vec()].concat()
+}
+
+/// a, b and c; a removes c. c's ops backdated to before its removal reach a through b, who hasn't heard (link.rs
+/// refuses c itself at a): config.rs:165 takes each, c a member at the op's own parents.
+fn backdated_by_c() -> (Machine, Machine, zerod::mesh::log::Log, Vec<[u8; 32]>) {
+    let (a, b, c) = (Machine::random(), Machine::random(), Machine::random());
+    let mut log = network(&[&a, &b, &c]);
+    let before = log.heads();
+    log.add(&log.remove(&a, &log.heads(), &c.public().signing).unwrap()).unwrap();
+    (a, c, log, before)
+}
+
+/// Audit 2, A2-2. config.rs:169 moves this machine's clock to every op it takes, one that never counts too. c's op
+/// at {u64::MAX, u32::MAX} pins a's clock: a's next write (config.rs:127, count + 1) overflows, a panic here. In
+/// release the count wraps to 0, and each replay of c's op (taken again as it is) sends a's clock back to it, so a's
+/// newer write gets the same clock as its older one and wins or loses by hash.
+#[test]
+#[ignore = "audit 2 finding A2-2: a removed machine's backdated op pins every member's clock"]
+fn a_removed_machines_backdated_clock_doesnt_stop_new_writes() {
+    let (a, c, log, before) = backdated_by_c();
+    let backdated = config_op(&c, &log, &before, u64::MAX, u32::MAX, "theme", b"dark");
+    let mut at_a = Config::default();
+    for n in 0..32u64 {
+        let _ = at_a.add(&log, &backdated);
+        let value = format!("fake-{n}");
+        at_a.write(&a, &log, Write::Set, "theme", value.as_bytes(), 1_800_000_000_000 + n).unwrap();
+        assert_eq!(at_a.get(&log, "theme"), Some(value.into_bytes()), "a's write {n} lost");
+    }
+}
+
+/// Audit 2, A2-3. config.rs:170 keeps every op taken, for good, and `ops` sends each on to every member: c's
+/// backdated ops never count (no one adopted them), yet a keeps and sends any number of them, and each read scans
+/// them all (config.rs:182, O(ops²)).
+#[test]
+#[ignore = "audit 2 finding A2-3: a removed machine's backdated ops are kept and sent on without end"]
+fn a_removed_machines_backdated_ops_arent_kept_or_sent_on() {
+    let (_, c, log, before) = backdated_by_c();
+    let mut at_a = Config::default();
+    for n in 0..1000u32 {
+        let _ = at_a.add(&log, &config_op(&c, &log, &before, 1_800_000_000_000, n, "theme", b"dark"));
+    }
+    assert_eq!(at_a.ops().count(), 0, "a keeps and sends on c's ops");
+}
+
+/// a, b and c; a removes b. b, removed, backdates `count` admissions to before its removal (as `past_255_heads`).
+fn past_heads(count: usize) -> (Machine, zerod::mesh::log::Log) {
+    let (a, b, c) = (Machine::random(), Machine::random(), Machine::random());
+    let mut at_a = network(&[&a, &b, &c]);
+    let before = at_a.heads();
+    at_a.add(&at_a.remove(&a, &before, &b.public().signing).unwrap()).unwrap();
+    for _ in 0..count {
+        at_a.add(&admission(&at_a, &b, &before, &Machine::random())).unwrap();
+    }
+    (a, at_a)
+}
+
+/// Audit 2, A2-4: item 6's `past_255_heads` again, past the new ceiling. Audit 1's fix widened the parent count to
+/// u16 (log.rs:44, MOST_PARENTS), but every backdated admission is still a head, so 65,535 of them (a removed
+/// machine's few seconds of work) put a's log past it: config.rs:125 refuses every write (TOO_MANY_PARENTS), as
+/// seal.rs:103 does every rotation and log.rs's `parents_bytes` every admission and removal. Slow: about five minutes
+/// in a debug build, the admissions' handshakes and signatures.
+#[test]
+#[ignore = "audit 2 finding A2-4: a removed machine's backdated admissions still stop every write past 65,535 heads (slow)"]
+fn a_removed_machines_backdated_ops_dont_stop_a_write_past_the_most_heads() {
+    let (a, at_a) = past_heads(zerod::mesh::log::MOST_PARENTS);
+    assert_eq!(at_a.heads().len(), zerod::mesh::log::MOST_PARENTS + 1);
+    let written = Config::default().write(&a, &at_a, Write::Set, "theme", b"dark", 1_800_000_000_000);
+    assert!(written.is_ok(), "a can't write: {written:?}");
 }
