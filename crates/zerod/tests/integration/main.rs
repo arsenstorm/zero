@@ -51,6 +51,7 @@ mod mcp_servers;
 mod mesh_identity;
 mod mesh_link;
 mod mesh_log;
+mod mesh_pair;
 mod mirror;
 mod naming;
 mod new_folder;
