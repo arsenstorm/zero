@@ -1383,11 +1383,30 @@
                                 .prefix(6).map { "\"\($0.text)\" at \(Int($0.x))" }.joined(separator: ", ") : "")
                         + "; widths \(Int(max(1100, least))) → \(Int(least)) → \(Int(max(1100, least))) pt", how: "render")
             }
+            // A lead's title starts where the "Tasks" heading does (the user, 2026-11-30): no chevron slot before it.
+            func titlesOnTheHeading(_ name: String) {
+                window.displayIfNeeded()
+                guard let frame = window.contentView?.superview else { return }
+                let w = frame.bounds.width
+                let seen = recognized(frame).map { ($0.topCandidates(1).first?.string ?? "", $0.boundingBox.minX * w) }
+                let heading = seen.first { $0.0 == "Tasks" }?.1
+                // The sidebar's rows below it: the lines that start near it, left of the conversation (300 pt).
+                let rows = seen.filter { $0.1 < 300 && $0.0 != "Tasks" && $0.0.count > 6 }.map(\.1)
+                let near = heading.map { h in rows.filter { abs($0 - h) < 15 } } ?? []
+                let off = heading.map { h in near.map { abs($0 - h) }.max() ?? 99 } ?? 99
+                check(
+                    "Gallery: \(name)'s task titles start on the Tasks heading", heading != nil && near.count >= 3 && off <= 3,
+                    "heading at \(heading.map { "\(Int($0))" } ?? "none"); \(near.count) titles near it, the farthest \(Int(off)) pt off",
+                    how: "render")
+            }
             for (id, what, stressed) in stress.pages {
                 await shoot("task-stress-\(slug(what))", "A task page: \(what)", stress: stressed, in: stress.space) {
                     navigation.place = .task(id)
                 }
-                if what == "long conversation" { await answerAboveTime("task-stress-long-conversation") }
+                if what == "long conversation" {
+                    await answerAboveTime("task-stress-long-conversation")
+                    titlesOnTheHeading("task-stress-long-conversation")
+                }
                 if what == "long title" {
                     await shoot("task-stress-details", "Its details pane", stress: stressed, in: stress.space) {
                         navigation.pane = true
