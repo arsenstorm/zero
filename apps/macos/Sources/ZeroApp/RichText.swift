@@ -662,6 +662,8 @@ final class RichTextView: NSTextView {
     /// A selection made: a Reply chip just above where it starts, its words quoted into the composer.
     var onReply: ((String) -> Void)?
     private var replyChip: NSView?
+    /// The Reply chip's click, taken here: a SwiftUI button inside a text view didn't get it (round 21's gallery).
+    private var replyAction: (() -> Void)?
 
     /// The message a selection was started in (its anchor), and the others a drag (or Select All) took in with it:
     /// a conversation's messages are each a view of their own, and a selection is one view's, so Zero carries it
@@ -765,7 +767,17 @@ final class RichTextView: NSTextView {
         LinearLinks.open(url)
     }
 
+    // Over the Reply chip, the hand a button shows, not the text's I-beam.
+    override func resetCursorRects() {
+        super.resetCursorRects()
+        if let replyChip { addCursorRect(replyChip.frame, cursor: .pointingHand) }
+    }
+
     override func mouseDown(with event: NSEvent) {
+        if let chip = replyChip, let replyAction, chip.frame.contains(convert(event.locationInWindow, from: nil)) {
+            replyAction()
+            return
+        }
         // Option-click on a link opens it in the other place (LinearLinks.open); a text view would start a selection.
         if event.modifierFlags.contains(.option), let index = characterIndex(under: event),
             let link = textStorage?.attribute(.link, at: index, effectiveRange: nil),
@@ -879,7 +891,7 @@ final class RichTextView: NSTextView {
         top.placeReply(words: selectedWords())
     }
 
-    private func hideReply() { replyChip?.removeFromSuperview(); replyChip = nil }
+    private func hideReply() { replyChip?.removeFromSuperview(); replyChip = nil; replyAction = nil }
 
     private func placeReply(words: String) {
         hideReply()
@@ -892,10 +904,10 @@ final class RichTextView: NSTextView {
         layout.lineFragmentRect(forGlyphAt: start, effectiveRange: &firstLine)
         let onFirst = NSIntersectionRange(firstLine, layout.glyphRange(forCharacterRange: range, actualCharacterRange: nil))
         let rect = layout.boundingRect(forGlyphRange: onFirst, in: container).offsetBy(dx: textContainerOrigin.x, dy: textContainerOrigin.y)
-        let chip = NSHostingView(
-            rootView: ReplyChip { [weak self] in
-                onReply(words); self?.hideReply()
-            })
+        let chip = ReplyChipView(rootView: ReplyChip())
+        replyAction = { [weak self] in
+            onReply(words); self?.hideReply()
+        }
         let size = chip.fittingSize
         chip.frame = NSRect(
             x: min(max(0, rect.minX), max(0, bounds.width - size.width)), y: rect.minY - size.height - 4, width: size.width,
@@ -920,6 +932,7 @@ final class RichTextView: NSTextView {
         }
         addSubview(chip)
         replyChip = chip
+        window?.invalidateCursorRects(for: self)
     }
 
     /// Set: a click anywhere but on a link is this.
@@ -1324,23 +1337,22 @@ private struct RichTextBox: NSViewRepresentable {
 /// Above a selection in a conversation: answer what's selected.
 /// The Reply chip's host, known by its class: the click watch lets a click on it through.
 
+/// The chip drawn only: its text view takes the click (mouseDown), so it never reaches SwiftUI here.
+private final class ReplyChipView: NSHostingView<ReplyChip> {
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+}
+
 private struct ReplyChip: View {
-    let reply: () -> Void
     var body: some View {
-        Button(action: reply) {
-            HStack(spacing: 5) {
-                NucleoIcon("arrow-turn-up-2", size: 12).scaleEffect(x: -1, y: 1)
-                Text("Reply").font(.system(size: 12, weight: .medium))
-            }
-            .padding(.horizontal, 10).frame(height: 26)
-            .background(Theme.card, in: Capsule(style: .circular))
-            .overlay(Capsule(style: .circular).strokeBorder(Theme.stroke))
-            .compositingGroup()
-            .floatingShadow()
-            .contentShape(Capsule())
+        HStack(spacing: 5) {
+            NucleoIcon("arrow-turn-up-2", size: 12).scaleEffect(x: -1, y: 1)
+            Text("Reply").font(.system(size: 12, weight: .medium))
         }
-        .buttonStyle(.plain)
-        .tip("Reply to what's selected")
+        .padding(.horizontal, 10).frame(height: 26)
+        .background(Theme.card, in: Capsule(style: .circular))
+        .overlay(Capsule(style: .circular).strokeBorder(Theme.stroke))
+        .compositingGroup()
+        .floatingShadow()
     }
 }
 
