@@ -445,6 +445,17 @@ enum RichMarkdown {
 final class RichLayoutManager: NSLayoutManager {
     /// How far a code block's panel reaches above and below its text.
     static let reach: CGFloat = 8
+    /// A link's underline this much lower than AppKit puts it, clear of the letters' descenders.
+    static let underlineGap: CGFloat = 2
+
+    override func drawUnderline(
+        forGlyphRange glyphRange: NSRange, underlineType: NSUnderlineStyle, baselineOffset: CGFloat, lineFragmentRect: NSRect,
+        lineFragmentGlyphRange: NSRange, containerOrigin: NSPoint
+    ) {
+        super.drawUnderline(
+            forGlyphRange: glyphRange, underlineType: underlineType, baselineOffset: baselineOffset + Self.underlineGap,
+            lineFragmentRect: lineFragmentRect, lineFragmentGlyphRange: lineFragmentGlyphRange, containerOrigin: containerOrigin)
+    }
 
     /// A code block's panel: 12 pt either side of its text, `reach` above and below; where the copy button goes too.
     static func panel(for range: NSRange, storage: NSTextStorage, manager: NSLayoutManager, container: NSTextContainer, origin: NSPoint)
