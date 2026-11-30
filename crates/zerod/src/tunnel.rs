@@ -1419,7 +1419,9 @@ pub async fn op(zerod: &Zerod, op: &str, args: Value) -> Result<Value, String> {
             // A phone's QR, while the mesh takes phones: this Mac's mesh key and a phone code too (phase8.md). An
             // older phone app reads the four items before them, and pairs the old way.
             let mut link = invite.link();
-            let mesh = zerod.mesh.linking().filter(|node| kind != Some(Kind::Mac) && node.lock().unwrap().phones_on().is_ok());
+            // A member phone is at Work: a QR made for less pairs only the old way.
+            let wanted = kind != Some(Kind::Mac) && level >= Level::Work;
+            let mesh = zerod.mesh.linking().filter(|node| wanted && node.lock().unwrap().phones_on().is_ok());
             if let Some(node) = mesh {
                 let mk = node.lock().unwrap().identity().noise;
                 let mc = zerod.mesh.codes.lock().unwrap().offer(crate::mesh::pair::Purpose::Phone, crate::now());
