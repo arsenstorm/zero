@@ -94,9 +94,16 @@ impl Devices {
         self.list.lock().unwrap().clone()
     }
 
-    /// A device's level, by its key; none for a key that isn't one, or one at `never`.
+    /// A device's level, by its key; none for a key that isn't one, or one at `never`. A phone's is Work at most (the
+    /// user, 2026-11-30: a phone orchestrates, it never changes settings or sign-ins), whatever was saved for it.
     pub fn level(&self, key: &str) -> Option<Level> {
-        self.list.lock().unwrap().iter().find(|d| d.key == key).map(|d| d.level).filter(|l| *l != Level::Never)
+        let list = self.list.lock().unwrap();
+        let device = list.iter().find(|d| d.key == key).filter(|d| d.level != Level::Never)?;
+        Some(if device.kind == Kind::Phone { device.level.min(Level::Work) } else { device.level })
+    }
+
+    pub fn kind(&self, key: &str) -> Option<Kind> {
+        self.list.lock().unwrap().iter().find(|d| d.key == key).map(|d| d.kind)
     }
 
     /// Adds a device, or changes the name, kind and level of the one with its key (when it was added stays), once
@@ -184,6 +191,16 @@ impl Devices {
 /// Whether a device at `level` may make `op`: one not in LEVELS is refused, so a new op is safe until it's given one.
 pub fn allows(level: Level, op: &str) -> bool {
     level != Never && LEVELS.iter().find(|(o, _)| *o == op).is_some_and(|(_, needs)| *needs != Never && *needs <= level)
+}
+
+/// What a phone makes beyond Work (the user, 2026-11-30): its accounts' use, the MCP servers listed (values hidden),
+/// and a task's permissions, set or started with. Never settings, MCP writes, workspaces, sign-in writes, connections
+/// or the network's.
+const PHONE: [&str; 3] = ["signIns", "mcpServers", "setPermissions"];
+
+/// `allows`, for a device of `kind`: a phone at Work or above has PHONE's ops too.
+pub fn grants(kind: Kind, level: Level, op: &str) -> bool {
+    allows(level, op) || (kind == Kind::Phone && level >= Work && level != Never && PHONE.contains(&op))
 }
 
 /// What a device is answered without what it may never read: the values of MCP servers' env vars and headers kept in

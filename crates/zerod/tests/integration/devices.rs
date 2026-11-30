@@ -225,17 +225,87 @@ async fn a_work_device_answers_but_doesnt_change_settings() {
     refused_for_level(phone.call(json!({"op": "configure", "ttl": 60})).await, "configure");
     let server = json!({"name": "x", "command": "/bin/echo"});
     refused_for_level(phone.call(json!({"op": "saveMcpServer", "server": server})).await, "saveMcpServer");
-    refused_for_level(phone.call(json!({"op": "setPermissions", "session": "s", "permissions": "unrestricted"})).await, "setPermissions");
     refused_for_level(
         phone.call(json!({"op": "saveSignIn", "signin": {"cli": "claude", "kind": "token", "label": "x"}})).await,
         "saveSignIn",
     );
 }
 
+/// A phone's grant is Work at most: one saved at Owner (before levels went, or by an old app) is refused what only an
+/// Owner may do, a Watch phone stays at Watch, and a Mac paired the old way at Owner keeps its Owner ops.
+#[tokio::test]
+async fn no_phone_makes_an_owner_op() {
+    let (socket, inbox, _) = zerod("devices-no-owner-phone").await;
+    add(&socket, "b3duZXI=", "owner").await;
+    add(&socket, "d2F0Y2g=", "watch").await;
+    let mac = json!({"key": "bWFj", "name": "Mac mini", "kind": "mac", "level": "owner"});
+    Client::connect(&socket).await.call(json!({"op": "saveDevice", "device": mac})).await.unwrap();
+    let id = ask(&inbox);
+    let mut phone = Client::device(&socket, "b3duZXI=").await;
+    // Settings, MCP writes, workspaces, sign-in writes, connections and the network's writes; and an op no one has
+    // classified yet.
+    for request in [
+        json!({"op": "configure", "ttl": 60}),
+        json!({"op": "saveMcpServer", "server": {"name": "x", "command": "/bin/echo"}}),
+        json!({"op": "deleteMcpServer", "name": "x"}),
+        json!({"op": "saveWorkspace", "workspace": {"name": "Design"}}),
+        json!({"op": "saveSignIn", "signin": {"cli": "claude", "kind": "token", "label": "x"}}),
+        json!({"op": "deleteSignIn", "id": "x"}),
+        json!({"op": "connectLinear", "args": {"token": "fake"}}),
+        json!({"op": "machineInvite"}),
+        json!({"op": "machineRemove", "args": {"machine": "00"}}),
+        json!({"op": "somethingNew"}),
+    ] {
+        refused_for_level(phone.call(request.clone()).await, &request.to_string());
+    }
+    phone.call(json!({"op": "answerAsk", "ask": id, "option": 0, "text": "yes"})).await.unwrap();
+    let mut watching = Client::device(&socket, "d2F0Y2g=").await;
+    refused_for_level(watching.call(json!({"op": "send", "session": "0123456789abcdef", "text": "go"})).await, "send");
+    let mut old_mac = Client::device(&socket, "bWFj").await;
+    old_mac.call(json!({"op": "configure", "ttl": 60})).await.unwrap();
+}
+
+/// What a phone makes beyond Work: the accounts' use and the MCP servers read (values hidden), a task's permissions
+/// set, and a task started with its own. A Watch phone none of them. An MCP server an agent proposes stays a Mac's.
+#[tokio::test]
+async fn a_phone_reads_use_and_servers_and_sets_a_tasks_permissions() {
+    let (socket, inbox, _) = zerod("devices-phone-grant").await;
+    add(&socket, "d29yaw==", "work").await;
+    add(&socket, "d2F0Y2g=", "watch").await;
+    let mut app = Client::connect(&socket).await;
+    let server = json!({"name": "api", "command": "/bin/echo", "env": [{"name": "TOKEN", "value": "s3cret", "from": "file"}]});
+    app.call(json!({"op": "saveMcpServer", "server": server})).await.unwrap();
+    let mut phone = Client::device(&socket, "d29yaw==").await;
+    phone.call(json!({"op": "signIns"})).await.unwrap();
+    let listed = phone.call(json!({"op": "mcpServers"})).await.unwrap();
+    assert_eq!(listed[0]["name"], "api");
+    assert!(!listed.to_string().contains("s3cret"), "{listed}");
+    let cwd = socket.parent().unwrap().to_str().unwrap();
+    let started =
+        phone.call(json!({"op": "start", "provider": "claude", "cwd": cwd, "prompt": "hi", "permissions": "unrestricted"})).await.unwrap();
+    let session = started["session"].as_str().map(String::from).unwrap_or_else(|| started.as_str().unwrap_or_default().to_string());
+    let listed = app.call(json!({"op": "list"})).await.unwrap();
+    assert_eq!(listed[0]["permissions"], "unrestricted", "{listed}");
+    phone.call(json!({"op": "setPermissions", "session": session, "permissions": "auto"})).await.unwrap();
+    let mut watching = Client::device(&socket, "d2F0Y2g=").await;
+    for request in
+        [json!({"op": "signIns"}), json!({"op": "mcpServers"}), json!({"op": "setPermissions", "session": session, "permissions": "auto"})]
+    {
+        refused_for_level(watching.call(request.clone()).await, &request.to_string());
+    }
+    let agent = zerod::ask::AgentIdentity { name: "claude-1".into(), host: "mac".into(), ..Default::default() };
+    let mut proposal = zerod::ask::Ask::new(zerod::ask::AskKind::Approve, "Add api?", agent, 3600);
+    proposal.options = vec!["Add".into(), "Don't".into()];
+    proposal.mcp = Some(serde_json::from_value(json!({"name": "docs", "command": "/bin/echo"})).unwrap());
+    let id = inbox.create(proposal, false).id;
+    refused_for_level(phone.call(json!({"op": "choose", "ask": id, "option": 0})).await, "choose an MCP ask");
+}
+
 #[tokio::test]
 async fn an_owner_configures_but_never_reads_a_secret() {
     let (socket, inbox, _) = zerod("devices-owner").await;
-    add(&socket, "b3duZXI=", "owner").await;
+    let mac = json!({"key": "b3duZXI=", "name": "Mac mini", "kind": "mac", "level": "owner"});
+    Client::connect(&socket).await.call(json!({"op": "saveDevice", "device": mac})).await.unwrap();
     let mut phone = Client::device(&socket, "b3duZXI=").await;
     phone.call(json!({"op": "configure", "ttl": 60})).await.unwrap();
     // A value kept in the file goes to its server, never back to a device: not listed, not echoed by a save.
@@ -308,7 +378,8 @@ async fn the_inbox_feed_to_a_device_carries_no_secret() {
 #[tokio::test]
 async fn below_owner_a_device_sets_no_permissions_and_adds_no_mcp_server() {
     let (socket, inbox, _) = zerod("devices-below-owner").await;
-    add(&socket, "d29yaw==", "work").await;
+    let mac = json!({"key": "d29yaw==", "name": "Mac mini", "kind": "mac", "level": "work"});
+    Client::connect(&socket).await.call(json!({"op": "saveDevice", "device": mac})).await.unwrap();
     let mut phone = Client::device(&socket, "d29yaw==").await;
     let cwd = socket.parent().unwrap().to_str().unwrap();
     phone.call(json!({"op": "start", "provider": "claude", "cwd": cwd, "prompt": "hi", "permissions": "unrestricted"})).await.unwrap();

@@ -162,15 +162,18 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(zerod: Zerod, stream:
                 break;
             };
             let level = *level.insert(request.cap.map_or(linked, |cap| cap.min(linked)));
-            if !crate::devices::allows(level, &request.op) {
+            let kind = zerod.integrations.devices.kind(key).unwrap_or(crate::devices::Kind::Mac);
+            if !crate::devices::grants(kind, level, &request.op) {
                 let error = format!("{} isn't open to this device: its level is {level:?}, set on this Mac", request.op);
                 let _ = out.send(json!({"id": request.id, "ok": false, "error": error}));
                 continue;
             }
-            // Below owner, a task started takes the default permissions, and an agent's proposed MCP server (zero mcp
-            // add) isn't approved: both are the owner's to set.
-            if level < crate::devices::Level::Owner {
+            // Without the grant to set a task's permissions, a task started takes the default ones; below owner, an
+            // agent's proposed MCP server (zero mcp add) isn't approved: it's the owner's to add.
+            if !crate::devices::grants(kind, level, "setPermissions") {
                 request.permissions = None;
+            }
+            if level < crate::devices::Level::Owner {
                 let answering = matches!(request.op.as_str(), "choose" | "answerAsk" | "reply" | "deliver");
                 if answering && request.ask().ok().and_then(|id| zerod.inbox.ask(&id)).is_some_and(|a| a.mcp.is_some()) {
                     let error = "An MCP server is the owner's to add: this device's level is lower, set on this Mac";

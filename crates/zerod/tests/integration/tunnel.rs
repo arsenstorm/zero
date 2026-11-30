@@ -597,8 +597,10 @@ async fn the_apps_own_device_ops_go_to_the_app_and_are_kept_for_when_it_is_close
     );
     let closed = paired.call(json!({"op": "sidebar"})).await.unwrap_err();
     assert!(closed.contains("Zero isn't open"), "{closed}");
-    let refused = paired.call(json!({"op": "mcpServers"})).await.unwrap_err();
-    assert!(refused.contains("level"), "a work phone doesn't list MCP servers: {refused}");
+    // A phone's own grant (devices.rs's PHONE): it lists the MCP servers, and changes no setting.
+    assert_eq!(paired.call(json!({"op": "mcpServers"})).await.unwrap(), json!([]));
+    let refused = paired.call(json!({"op": "configure", "ttl": 60})).await.unwrap_err();
+    assert!(refused.contains("this device"), "a work phone changes no setting: {refused}");
 }
 
 /// A zerod with a tunnel of its own and no relay: only the direct path.
