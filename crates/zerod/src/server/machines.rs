@@ -11,7 +11,7 @@ use crate::mesh::Identity;
 use crate::mesh::config::machine_key;
 use crate::mesh::home::Pairing;
 use crate::mesh::links::{NAME, REACH, Reach};
-use crate::mesh::node::Node;
+use crate::mesh::node::{Node, PHONE_NAME, PHONE_TUNNEL, phone_key};
 use crate::mesh::pair::{self, CODE_LIFE, Paired};
 use crate::server::Zerod;
 use crate::tunnel::Invite;
@@ -72,9 +72,27 @@ fn status(zerod: &Zerod) -> Value {
                 "linked": linked.contains(m),
                 // Its tunnel Mac id, as a device paired the old way has it: the app's one row for both.
                 "mac": said(m, REACH).and_then(|r| serde_json::from_slice::<Reach>(&r).ok()).map(|r| r.mac),
+                "kind": "mac",
             })
         })
         .collect();
+    // The phones served (none with mesh.phones off): Connected when linked here or to a member this Mac hears from.
+    let connected = node.connected_phones();
+    let phone = |p: &Identity, name: &str| node.config.get(&node.log, &phone_key(&p.signing, name));
+    let served = node.phones().borrow().clone();
+    let phones = served.iter().map(|p| {
+        json!({
+            "machine": hex(&p.signing),
+            "name": phone(p, PHONE_NAME).map(|n| String::from_utf8_lossy(&n).to_string()),
+            "me": false,
+            "linked": connected.contains(p),
+            "mac": null,
+            "kind": "phone",
+            // Its tunnel key, as its old pairing has it: the app's one row for both.
+            "device": phone(p, PHONE_TUNNEL).map(|k| crate::images::base64(&k)),
+        })
+    });
+    let members: Vec<Value> = members.into_iter().chain(phones).collect();
     let pairings: Vec<Value> = zerod
         .mesh
         .pairings
@@ -200,7 +218,9 @@ fn remove(zerod: &Zerod, args: &Value) -> Result<Value, String> {
     let machine = args["machine"].as_str().unwrap_or("");
     let whom = {
         let node = node.lock().unwrap();
-        let whom = node.log.members().into_iter().find(|m| hex(&m.signing) == machine).ok_or("That machine isn't in this Mac's network")?;
+        let whom = (node.log.members().into_iter().chain(node.log.phones()))
+            .find(|m| hex(&m.signing) == machine)
+            .ok_or("That machine isn't in this Mac's network")?;
         if whom == node.identity() {
             return Err("This Mac can't remove itself: remove it from another".into());
         }
