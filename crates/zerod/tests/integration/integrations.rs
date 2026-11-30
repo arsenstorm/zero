@@ -726,6 +726,16 @@ fn zerods_keychain_item_is_its_own() {
     assert_eq!(mesh.read().unwrap(), None);
     mesh.write(b"fake mesh keys").unwrap();
     assert_eq!(mesh.read().unwrap().as_deref(), Some(&b"fake mesh keys"[..]));
+    // What a node's save costs: the item written twice (mesh/home.rs), keys and a record (352 bytes at most) each time.
+    let took: Vec<std::time::Duration> = (0..20u8)
+        .map(|i| {
+            let at = std::time::Instant::now();
+            mesh.write(&[i; 352]).unwrap();
+            at.elapsed()
+        })
+        .collect();
+    eprintln!("mesh item write: mean {:?}, worst {:?}", took.iter().sum::<std::time::Duration>() / 20, took.iter().max().unwrap());
+    mesh.write(b"fake mesh keys").unwrap();
     assert_eq!(vault.read().unwrap().as_deref(), Some(&b"{\"slack\":{\"T1\":\"xoxp-test\"}}"[..]));
     let acl = security(&["dump-keychain", "-a", keychain]);
     let me = std::env::current_exe().unwrap();
