@@ -266,6 +266,11 @@
             }
             (window as? DevWindow)?.putBack("before the checks")
             await pause(1.5)
+            if CommandLine.arguments.contains("--drawn") {
+                await messagesDrawn(workspace, window)
+                await workspace.archive(task)
+                return finish()
+            }
             if CommandLine.arguments.contains("--memory") {
                 await memory(workspace, window)
                 await workspace.archive(task)
@@ -291,6 +296,7 @@
             await newTaskSuggestions(workspace, window)
             await history(window)
             await conversationEnd(workspace, window)
+            await messagesDrawn(workspace, window)
             await runningStep(workspace, window)
             await deliveryLines(workspace, window)
             await codeFirst()
@@ -2595,6 +2601,167 @@
         /// Zero's memory as 16 long conversations are opened one by one, then switched between: its footprint stays
         /// under a bound however many pages are kept (TaskPages' budget). `--memory` runs only this, with vmmap's
         /// regions at each step and more rounds, into memory.md beside the results.
+        /// Whether every message on the shown conversation's page holds a drawing (its layer's contents, what the window
+        /// server shows). Not read by OCR: a view's layer rendered here (render(in:), cacheDisplay) has its view draw what
+        /// it doesn't hold, AppKit's contents can't be drawn outside the window server, and a picture of the window from
+        /// it needs the Screen Recording permission.
+        func messagesHeld(_ window: NSWindow) -> (ok: Bool, said: String) {
+            guard
+                let scroll = views(NSScrollView.self, in: window.contentView).filter({
+                    !$0.isHiddenOrHasHiddenAncestor && !($0 is ComposeScroll)
+                        && ($0.documentView?.frame.height ?? 0) > $0.contentView.bounds.height * 3
+                }).max(by: { $0.frame.height < $1.frame.height })
+            else { return (false, "no conversation") }
+            let page = scroll.convert(scroll.contentView.bounds, from: scroll.contentView)
+            let shown = views(RichTextView.self, in: scroll).filter {
+                !$0.isHiddenOrHasHiddenAncestor && $0.convert($0.bounds, to: scroll).intersects(page) && $0.bounds.height > 8
+            }
+            let blank = shown.filter { $0.layer?.contents == nil }
+            let said =
+                "\(shown.count - blank.count) of \(shown.count) messages drawn"
+                + (blank.isEmpty
+                    ? "" : " ✗ " + blank.prefix(3).map { "\"\($0.string.prefix(14))\" \($0.devDrawn)" }.joined(separator: "; "))
+            return (!shown.isEmpty && blank.isEmpty, said)
+        }
+
+        /// Messages that let their drawing go far off the page (RichTextView.near) are drawn again whenever they show:
+        /// switches between long conversations, pages built hidden, a page kept behind getting new messages, resizes
+        /// (height alone too), scrolls, rows above taken away (what was far moves onto the page with no scroll).
+        func messagesDrawn(_ workspace: Workspace, _ window: NSWindow) async {
+            let name = "Messages on the page hold their drawing after switches, new messages, resizes, scrolls and rows going"
+            var ids: [String] = []
+            for i in 0..<5 {
+                guard let id = await adoptTask(label: "Zero Dev e2e drawn \(i)", answers: 60),
+                    await until(10, { workspace.conversation(id) != nil })
+                else { return check(name, false, "task \(i) not taken in", how: "event") }
+                await workspace.pause([id])
+                ids.append(id)
+            }
+            func conversation() -> NSScrollView? {
+                views(NSScrollView.self, in: window.contentView).filter {
+                    !$0.isHiddenOrHasHiddenAncestor && !($0 is ComposeScroll)
+                        && ($0.documentView?.frame.height ?? 0) > $0.contentView.bounds.height * 3
+                }.max(by: { $0.frame.height < $1.frame.height })
+            }
+            var said: [String] = [], ok = true
+            func step(_ what: String) async {
+                await pause(1.2)
+                let r = messagesHeld(window)
+                ok = ok && r.ok
+                said.append("\(what): \(r.said)")
+            }
+            func scroll(to fraction: CGFloat) async {
+                guard let scroll = conversation() else { return }
+                let clip = scroll.contentView
+                let room = (scroll.documentView?.frame.height ?? 0) - clip.bounds.height + scroll.contentInsets.bottom
+                clip.scroll(to: NSPoint(x: 0, y: max(-scroll.contentInsets.top, room * fraction)))
+                scroll.reflectScrolledClipView(clip)
+                await pause(0.6)
+            }
+            let frame = window.frame
+            func size(_ w: CGFloat, _ h: CGFloat) {
+                window.setFrame(NSRect(origin: frame.origin, size: NSSize(width: w, height: h)), display: true)
+            }
+            for (n, id) in ids.prefix(3).enumerated() {
+                app.navigation.place = .task(id)
+                await step("opened \(n)")
+            }
+            // Still let go far off the page (two screens and more): the memory the let-go is for.
+            if let scroll = conversation() {
+                let page = scroll.convert(scroll.contentView.bounds, from: scroll.contentView)
+                let far = views(RichTextView.self, in: scroll).filter {
+                    !$0.convert($0.bounds, to: scroll).intersects(page.insetBy(dx: 0, dy: -3 * page.height))
+                }
+                let held = far.filter { $0.layer?.contents != nil }.count
+                ok = ok && !far.isEmpty && held == 0
+                said.append(
+                    "far off the page: \(far.count - held) of \(far.count) let go\(far.isEmpty || held > 0 ? " ✗ \(far.first.map(\.devDrawn) ?? "")" : "")"
+                )
+            }
+            // The reader sees a message that holds no drawing: one on the page made blank, then drawn again.
+            if let scroll = conversation(),
+                let text = views(RichTextView.self, in: scroll).first(where: {
+                    !$0.isHiddenOrHasHiddenAncestor && $0.convert($0.bounds, to: scroll).intersects(scroll.bounds) && $0.bounds.height > 40
+                })
+            {
+                text.layer?.contents = nil
+                let blind = messagesHeld(window)
+                text.needsDisplay = true
+                ok = ok && !blind.ok
+                said.append("one made blank: \(blind.ok ? "not seen ✗" : "seen")")
+            }
+            // Built hidden as the pointer rests on its row (TaskPeek), then opened, as from the sidebar.
+            for (n, id) in ids.suffix(2).enumerated() {
+                TaskPeek.shared.next = id
+                await pause(1.5)
+                app.navigation.place = .task(id)
+                TaskPeek.shared.next = nil
+                await step("built hidden, opened \(n + 3)")
+            }
+            // New messages on pages kept behind: each arrives while another is shown.
+            for (n, id) in ids.prefix(2).enumerated() {
+                guard var c = workspace.live(id)?.conversation else { continue }
+                let at = Int(Date().timeIntervalSince1970 * 1000)
+                let paragraph = String(repeating: "A new answer, come while the page was kept behind the one shown. ", count: 10)
+                c.items += [
+                    ConversationItem(id: "late-u\(n)", turn: "late", kind: .user(text: "One more question"), status: .done, at: at),
+                    ConversationItem(
+                        id: "late-a\(n)", turn: "late", kind: .agent(text: paragraph + "\n\n" + paragraph, finalAnswer: true),
+                        status: .done,
+                        at: at),
+                ]
+                c.seq += 1
+                workspace.devShow(c, id: id)
+            }
+            await pause(1)
+            app.navigation.place = .task(ids[0])
+            await step("back to 0, new messages behind")
+            app.navigation.place = .task(ids[1])
+            await step("to 1, new messages behind")
+            size(frame.width, frame.height * 0.45)
+            await step("shorter")
+            await scroll(to: 0.5)
+            await step("middle")
+            size(frame.width, frame.height * 1.6)
+            await step("taller")
+            app.navigation.place = .task(ids[2])
+            await step("to 2")
+            app.navigation.place = .task(ids[1])
+            await step("back to 1's middle")
+            // The last answer grows while it's far: what changed is drawn, into a drawing let go.
+            await scroll(to: 0)
+            if var c = workspace.live(ids[1])?.conversation, let last = c.items.indices.last,
+                case .agent(let text, let final) = c.items[last].kind
+            {
+                c.items[last].kind = .agent(text: text + " And a last sentence, come while it was far off the page.", finalAnswer: final)
+                c.seq += 1
+                workspace.devShow(c, id: ids[1])
+            }
+            await pause(0.8)
+            await scroll(to: 1)
+            await step("grown while far")
+            size(frame.width - 260, frame.height)
+            await step("narrower")
+            await scroll(to: 0)
+            await scroll(to: 1)
+            await step("top and back")
+            window.setFrame(frame, display: true)
+            await step("as it was")
+            // Rows above taken away while it's scrolled part way: what was far below moves onto the page, no scroll.
+            app.navigation.place = .task(ids[2])
+            await pause(1)
+            await scroll(to: 0.3)
+            if var c = workspace.live(ids[2])?.conversation, c.items.count > 30 {
+                c.items.removeSubrange(4..<24)
+                c.seq += 1
+                workspace.devShow(c, id: ids[2])
+            }
+            await step("rows above taken away")
+            app.navigation.place = .task(task)
+            for id in ids { await workspace.archive(id) }
+            check(name, ok, said.joined(separator: "; "), how: "render")
+        }
+
         func memory(_ workspace: Workspace, _ window: NSWindow) async {
             let full = CommandLine.arguments.contains("--memory")
             var md =
@@ -2679,6 +2846,16 @@
             }
             times.sort()
             let (now, kept, held) = (mb(), pages(), hand.count >= 5 && hand.isSubset(of: hosts()))
+            // A page let go over the budget, built again: its messages from the pool, a view with the same words back
+            // as it was, its drawing let go on the page it left.
+            let before = hosts()
+            _ = open(ids[ids.count - 6])
+            await pause(1.2)
+            let rebuilt = !hosts().subtracting(before).isEmpty
+            let words = messagesHeld(window)
+            check(
+                "A page built again holds its messages' drawing", words.ok,
+                "\(rebuilt ? "built again" : "still kept"): \(words.said)", how: "render")
             app.navigation.place = .task(task)
             for id in ids { await workspace.archive(id) }
             check(
