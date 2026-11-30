@@ -87,6 +87,16 @@ Secrets (sign-ins, integrations' tokens) have the shape of config but are a sepa
   its Runs agents is off for good. A phone is connected to the network, not to one machine: it reaches whichever
   member it can, and sees and acts on every task. Its keys and records must work in CryptoKit (Curve25519.Signing is
   Ed25519; X25519 as today).
+- A phone is a light member (phase 8, build-dev/mesh/phase8.md): its record's first byte says it's a phone, an Admit
+  op admits it, and it holds no log, signs no op but its record, and gets no secret. Every op a phone signs is
+  refused when it arrives. A removal reaches the phone as the signed Remove op, which it checks against the members'
+  keys it holds; it never uses a Mac any such op names, and with none left it needs adding again. A removed Mac can
+  so deny a phone the Mac it removes, never capture it: that Mac's own removal stops the phone using it too.
+- Every Mac takes the phase 8 build before `mesh.phones` goes on, and no Mac goes back to an older build after the
+  first phone is admitted. A build before phase 8 refuses a phone's record, so it refuses the Admit op and every op
+  after it, which names it: that Mac falls behind its network for good, and a Mac taken back to such a build can't
+  open its mesh folder (it checks every op again). zerod enforces the first part: each Mac says it runs the phase 8
+  build (`machine/<k>/phones`), and the switch stays off while any Mac hasn't. It can't detect the second.
 
 ## Live work: one owner each, picked by Zero
 
