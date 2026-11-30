@@ -1,0 +1,148 @@
+//! The mesh link (mesh/link.rs): a Noise session between members only, checked on both sides before a frame is
+//! taken, closed once a side is removed. Each test is what an outsider or a removed machine tries.
+
+use std::collections::BTreeSet;
+use std::time::Duration;
+
+use tokio::sync::{mpsc, watch};
+
+use crate::mesh_log::{admit, copy, keys, network, of};
+use zerod::mesh::link::{CLOSED, Frames, Link, Members, NOT_A_MEMBER, NotLinked, TOLD_REMOVED, answer, dial};
+use zerod::mesh::log::Log;
+use zerod::mesh::{Identity, Machine};
+
+pub(crate) fn pipe() -> (Frames, Frames) {
+    let (to_answerer, answerer_frames) = mpsc::channel(64);
+    let (to_dialer, dialer_frames) = mpsc::channel(64);
+    ((to_answerer, dialer_frames), (to_dialer, answerer_frames))
+}
+
+fn watching(log: &Log) -> (watch::Sender<BTreeSet<Identity>>, Members) {
+    watch::channel(log.members())
+}
+
+/// `dialer` dials `answerer`, each with the members it has; the answerer tells removed machines what `at_answerer`
+/// says.
+async fn connect(
+    dialer: &Machine, dialer_members: Members, answerer: &Machine, answerer_members: Members, at_answerer: &Log,
+) -> (Result<Link, NotLinked>, Result<Link, NotLinked>) {
+    let (dialing, answering) = pipe();
+    tokio::join!(
+        dial(&dialer.noise, dialer_members, dialing),
+        answer(&answerer.noise, answerer_members, |key| at_answerer.removal(key), answering)
+    )
+}
+
+#[tokio::test]
+async fn two_members_link_and_talk() {
+    let (a, b) = (Machine::random(), Machine::random());
+    let at_a = network(&[&a, &b]);
+    let at_b = copy(&at_a);
+    let ((_a_members, a_watch), (_b_members, b_watch)) = (watching(&at_a), watching(&at_b));
+    let (from_b, from_a) = connect(&b, b_watch, &a, a_watch, &at_a).await;
+    let (mut from_b, mut from_a) = (from_b.unwrap(), from_a.unwrap());
+    assert_eq!((from_b.remote, from_a.remote), (a.public(), b.public()));
+    assert!(from_b.send(b"from b").await);
+    assert_eq!(from_a.recv().await.as_deref(), Some(&b"from b"[..]));
+    assert!(from_a.send(b"from a").await);
+    assert_eq!(from_b.recv().await.as_deref(), Some(&b"from a"[..]));
+}
+
+/// A stranger completes a valid handshake: the answerer closes without a frame.
+#[tokio::test]
+async fn a_non_member_with_a_valid_handshake_is_refused() {
+    let (a, stranger) = (Machine::random(), Machine::random());
+    let at_a = network(&[&a]);
+    let (_a_members, a_watch) = watching(&at_a);
+    // The stranger takes a for a member: only a's check stands between them.
+    let (_its, its_watch) = watch::channel(BTreeSet::from([a.public(), stranger.public()]));
+    let (dialed, answered) = connect(&stranger, its_watch, &a, a_watch, &at_a).await;
+    assert_eq!(dialed.err(), Some(NotLinked::Refused(CLOSED)));
+    assert_eq!(answered.err(), Some(NotLinked::Refused(NOT_A_MEMBER)));
+}
+
+/// The dialer checks too: it sends no third message to an answerer that isn't a member.
+#[tokio::test]
+async fn a_dialer_refuses_an_answerer_that_isnt_a_member() {
+    let (a, stranger) = (Machine::random(), Machine::random());
+    let at_a = network(&[&a]);
+    let (_a_members, a_watch) = watching(&at_a);
+    let (_its, its_watch) = watch::channel(BTreeSet::from([a.public(), stranger.public()]));
+    let (dialed, answered) = connect(&a, a_watch, &stranger, its_watch, &network(&[&stranger])).await;
+    assert_eq!(dialed.err(), Some(NotLinked::Refused(NOT_A_MEMBER)));
+    assert_eq!(answered.err(), Some(NotLinked::Refused(CLOSED)));
+}
+
+#[tokio::test]
+async fn a_removed_members_link_closes_on_both_sides_and_its_reconnect_fails() {
+    let (a, b) = (Machine::random(), Machine::random());
+    let mut at_a = network(&[&a, &b]);
+    let at_b = copy(&at_a);
+    let ((a_members, a_watch), (_b_members, b_watch)) = (watching(&at_a), watching(&at_b));
+    let (from_b, from_a) = connect(&b, b_watch.clone(), &a, a_watch.clone(), &at_a).await;
+    let (mut from_b, mut from_a) = (from_b.unwrap(), from_a.unwrap());
+    at_a.add(&at_a.remove(&a, &at_a.heads(), &b.public().signing).unwrap()).unwrap();
+    a_members.send(at_a.members()).unwrap();
+    assert_eq!(from_a.recv().await, None);
+    assert!(!from_a.send(b"after").await);
+    // b still has a as a member: its side closes as the frames end.
+    assert_eq!(from_b.recv().await, None);
+    let (dialed, answered) = connect(&b, b_watch, &a, a_watch, &at_a).await;
+    assert!(matches!(dialed, Err(NotLinked::Removed(_))));
+    assert_eq!(answered.err(), Some(NotLinked::Refused(TOLD_REMOVED)));
+}
+
+/// A machine removed while it was away hears its removal and the ops before it, then the link closes: no op after
+/// its removal, and none of what a member is sent once linked.
+#[tokio::test]
+async fn a_removed_machine_is_told_its_removal_and_nothing_else() {
+    let (a, b, c, d, e) = (Machine::random(), Machine::random(), Machine::random(), Machine::random(), Machine::random());
+    let mut at_a = network(&[&a, &b, &c]);
+    let mut at_b = copy(&at_a);
+    // While b is away: d joins, b is removed, then e joins.
+    admit(&mut at_a, &a, &d);
+    let removal = at_a.remove(&a, &at_a.heads(), &b.public().signing).unwrap();
+    at_a.add(&removal).unwrap();
+    let after = admit(&mut at_a, &a, &e);
+    let ((_a_members, a_watch), (_b_members, b_watch)) = (watching(&at_a), watching(&at_b));
+    let (dialed, answered) = connect(&b, b_watch, &a, a_watch, &at_a).await;
+    // What a member would be sent once linked: never reached.
+    if let Ok(mut linked) = answered {
+        linked.send(b"config op").await;
+        linked.send(b"secret").await;
+        panic!("a removed machine was linked");
+    }
+    let Err(NotLinked::Removed(told)) = dialed else { panic!("not told it was removed") };
+    let before: Vec<Vec<u8>> = at_a.ops().map(<[u8]>::to_vec).filter(|op| *op != after).collect();
+    assert_eq!(told, before);
+    assert!(told.contains(&removal) && !told.contains(&after));
+    // It checks them, and sees itself removed (and d, admitted since it left: its public keys).
+    for op in &told {
+        at_b.add(op).unwrap();
+    }
+    assert_eq!(keys(&at_b), of(&[&a, &c, &d]));
+}
+
+/// A machine that learns it was removed closes its own side: its link to a member that hasn't heard yet ends, and it
+/// dials no more, sending nothing.
+#[tokio::test(start_paused = true)]
+async fn a_machine_that_learns_its_removal_closes_its_own_links() {
+    let (a, b, c) = (Machine::random(), Machine::random(), Machine::random());
+    let mut at_a = network(&[&a, &b, &c]);
+    let (mut at_b, at_c) = (copy(&at_a), copy(&at_a));
+    let ((b_members, b_watch), (_c_members, c_watch)) = (watching(&at_b), watching(&at_c));
+    let (from_c, from_b) = connect(&b, b_watch.clone(), &c, c_watch.clone(), &at_c).await;
+    let (mut at_b_side, mut at_c_side) = (from_c.unwrap(), from_b.unwrap());
+    let removal = at_a.remove(&a, &at_a.heads(), &b.public().signing).unwrap();
+    at_a.add(&removal).unwrap();
+    at_b.add(&removal).unwrap();
+    b_members.send(at_b.members()).unwrap();
+    // c says nothing more: only b's own check ends the wait.
+    assert_eq!(tokio::time::timeout(Duration::from_secs(60), at_b_side.recv()).await, Ok(None));
+    assert!(!at_b_side.send(b"after").await);
+    // c still has b as a member: its side closes as the frames end.
+    assert_eq!(at_c_side.recv().await, None);
+    let (to_c, mut c_hears) = mpsc::channel(8);
+    assert_eq!(dial(&b.noise, b_watch, (to_c, mpsc::channel(1).1)).await.err(), Some(NotLinked::Refused(NOT_A_MEMBER)));
+    assert!(c_hears.try_recv().is_err());
+}

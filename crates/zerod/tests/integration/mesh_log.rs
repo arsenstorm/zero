@@ -8,7 +8,7 @@ use zerod::mesh::{Context, Machine, sign};
 use zerod::noise::Handshake;
 
 /// A finished Noise XX handshake: the initiator's side and the responder's.
-fn shake(initiator: &Machine, responder: &Machine) -> (Handshake, Handshake) {
+pub(crate) fn shake(initiator: &Machine, responder: &Machine) -> (Handshake, Handshake) {
     let (mut i, mut r) = (Handshake::new(true, initiator.noise.clone()), Handshake::new(false, responder.noise.clone()));
     r.read(&i.write(&[]).unwrap()).unwrap();
     i.read(&r.write(&[]).unwrap()).unwrap();
@@ -17,20 +17,20 @@ fn shake(initiator: &Machine, responder: &Machine) -> (Handshake, Handshake) {
 }
 
 /// `joining` admitted by `by` after `parents`, its record signed under their id, over their handshake.
-fn admission(log: &Log, by: &Machine, parents: &[Hash], joining: &Machine) -> Vec<u8> {
+pub(crate) fn admission(log: &Log, by: &Machine, parents: &[Hash], joining: &Machine) -> Vec<u8> {
     let record = joining.identity(&log.id(parents).unwrap());
     let (_, admitter) = shake(joining, by);
     log.admit(by, parents, &record, &admitter).unwrap()
 }
 
-fn admit(log: &mut Log, by: &Machine, joining: &Machine) -> Vec<u8> {
+pub(crate) fn admit(log: &mut Log, by: &Machine, joining: &Machine) -> Vec<u8> {
     let op = admission(log, by, &log.heads(), joining);
     log.add(&op).unwrap();
     op
 }
 
 /// A network: the first machine's genesis, the rest admitted by it.
-fn network(machines: &[&Machine]) -> Log {
+pub(crate) fn network(machines: &[&Machine]) -> Log {
     let mut log = Log::new(&Log::genesis(machines[0])).unwrap();
     for machine in &machines[1..] {
         admit(&mut log, machines[0], machine);
@@ -38,13 +38,13 @@ fn network(machines: &[&Machine]) -> Log {
     log
 }
 
-fn sync(to: &mut Log, from: &Log) {
+pub(crate) fn sync(to: &mut Log, from: &Log) {
     for op in from.ops() {
         to.add(op).unwrap();
     }
 }
 
-fn copy(log: &Log) -> Log {
+pub(crate) fn copy(log: &Log) -> Log {
     let mut ops = log.ops();
     let mut copy = Log::new(ops.next().unwrap()).unwrap();
     for op in ops {
@@ -53,11 +53,11 @@ fn copy(log: &Log) -> Log {
     copy
 }
 
-fn keys(log: &Log) -> BTreeSet<[u8; 32]> {
+pub(crate) fn keys(log: &Log) -> BTreeSet<[u8; 32]> {
     log.members().iter().map(|m| m.signing).collect()
 }
 
-fn of(machines: &[&Machine]) -> BTreeSet<[u8; 32]> {
+pub(crate) fn of(machines: &[&Machine]) -> BTreeSet<[u8; 32]> {
     machines.iter().map(|m| m.public().signing).collect()
 }
 

@@ -430,6 +430,28 @@ impl Log {
         all.into_iter().find(|g| g.roots.contains(&self.root)).map(|g| g.view.members()).unwrap_or_default()
     }
 
+    /// What a machine removed from this network is told when it comes back (link.rs): the removals of it and every op
+    /// before them, so it can check them. From those it may learn the public keys of members added since it left;
+    /// nothing after its removal. None for a member, or a key this network never removed.
+    pub fn removal(&self, noise: &[u8; 32]) -> Option<Vec<Vec<u8>>> {
+        if self.members().iter().any(|m| m.noise == *noise) {
+            return None;
+        }
+        let signing = self.ops.iter().find_map(|op| match &op.effect {
+            Effect::Genesis(i) | Effect::Admit { identity: i, .. } if i.noise == *noise => Some(i.signing),
+            _ => None,
+        })?;
+        let removals: Vec<&Op> = self
+            .ops
+            .iter()
+            .filter(|op| op.ancestors.contains(&self.root) && matches!(op.effect, Effect::Remove { target } if target == signing))
+            .collect();
+        if removals.is_empty() {
+            return None;
+        }
+        Some(self.ops.iter().filter(|op| removals.iter().any(|r| r.ancestors.contains(&op.hash))).map(|op| op.bytes.clone()).collect())
+    }
+
     /// An admission of `record` by `me`, over the finished handshake that proved its key.
     pub fn admit(&self, me: &Machine, parents: &[Hash], record: &[u8], handshake: &Handshake) -> Result<Vec<u8>, Refused> {
         let id = self.id(parents)?;

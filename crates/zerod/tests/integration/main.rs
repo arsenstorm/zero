@@ -49,6 +49,7 @@ mod mcp_auth;
 mod mcp_lazy;
 mod mcp_servers;
 mod mesh_identity;
+mod mesh_link;
 mod mesh_log;
 mod mirror;
 mod naming;

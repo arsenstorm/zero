@@ -10,6 +10,7 @@ use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
 
 use crate::noise;
 
+pub mod link;
 pub mod log;
 
 /// Which mesh a signature belongs to: one made for another mesh never checks here.
