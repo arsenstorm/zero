@@ -1019,7 +1019,7 @@ async fn device_op(zerod: &Zerod, key: &str, kind: Kind, needs: Level, request: 
     let cap: Option<Level> = serde_json::from_value(request["cap"].clone()).ok();
     let linked = zerod.integrations.devices.level(key);
     // A phone's own grant: what it makes beyond Work needs Work of it.
-    let needs = if crate::devices::grants(kind, Level::Work, &op) { needs.min(Level::Work) } else { needs };
+    let needs = if kind == Kind::Phone && crate::devices::PHONE.contains(&op.as_str()) { needs.min(Level::Work) } else { needs };
     let answer = match linked.map(|level| cap.map_or(level, |cap| cap.min(level))) {
         Some(level) if level >= needs && op == "pushToken" => push_token(zerod, key, request["token"].as_str()),
         // Its push goes from the other phones here; the Mac's own notification, the app's, there too.

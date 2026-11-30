@@ -196,7 +196,7 @@ pub fn allows(level: Level, op: &str) -> bool {
 /// What a phone makes beyond Work (the user, 2026-11-30): its accounts' use, the MCP servers listed (values hidden),
 /// and a task's permissions, set or started with. Never settings, MCP writes, workspaces, sign-in writes, connections
 /// or the network's.
-const PHONE: [&str; 3] = ["signIns", "mcpServers", "setPermissions"];
+pub const PHONE: [&str; 3] = ["signIns", "mcpServers", "setPermissions"];
 
 /// `allows`, for a device of `kind`: a phone at Work or above has PHONE's ops too.
 pub fn grants(kind: Kind, level: Level, op: &str) -> bool {
