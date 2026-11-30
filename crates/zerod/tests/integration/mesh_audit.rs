@@ -431,6 +431,28 @@ fn another_networks_folder_doesnt_open() {
     assert!(opened.is_err(), "x's folder opens as a's: its theme is {read:?}");
 }
 
+/// Audit 3, A3-2 too: the envelope file alone put back, from before the rotation that followed c's removal. a opens
+/// with the old value, which c knows (flagged stale, but no one sends a its own rotation again).
+#[test]
+#[ignore = "audit 3, A3-2"]
+fn an_envelope_file_put_back_from_before_a_rotation_doesnt_open() {
+    let seeds = seeds();
+    let (a, b, c) = (twin(&seeds), Machine::random(), Machine::random());
+    let root = temp_dir("mesh-audit-rollback-envelopes");
+    let folder = root.join("a");
+    let mut node = Node::create(&folder, twin(&seeds), network(&[&a, &b, &c])).unwrap();
+    node.rotate(NAME, b"fake-1").unwrap();
+    std::fs::copy(folder.join("envelopes"), root.join("envelopes")).unwrap();
+    node.remove(&c.public().signing, NOW).unwrap();
+    node.rotate(NAME, b"fake-2").unwrap();
+    drop(node);
+    std::fs::copy(root.join("envelopes"), folder.join("envelopes")).unwrap();
+    if let Ok(node) = Node::open(&folder, twin(&seeds)) {
+        let value = node.store.get(NAME).map(|v| v.value.clone());
+        assert_eq!(value, Some(b"fake-2".to_vec()), "a reads the value from before its rotation");
+    }
+}
+
 /// a, b and c, and a's log after it removed c, with the heads before.
 fn removed_c() -> (Machine, Machine, Machine, zerod::mesh::log::Log, zerod::mesh::log::Log, Vec<[u8; 32]>) {
     let (a, b, c) = (Machine::random(), Machine::random(), Machine::random());
@@ -486,12 +508,38 @@ fn a_removed_machines_backdated_removals_cost_at_most_the_cap() {
     assert!(cost <= MOST_WAITING, "a holds and sends on {cost} of c's late removals");
 }
 
-/// Audit 3, A3-4. node.rs:183-191: an envelope that brings a log op in from waiting is saved by the store
+/// Audit 3, A3-4. config.rs:191-193 bounds the ops waiting for an adoption by count (1,024), not by size, and a
+/// config op's value has no cap but the link's message (64 MiB, noise.rs:296): up to 64 GiB at a member that holds c's
+/// removal, from c's backdated ops carried by a member that hasn't heard (sync.rs's `Pending`, 100,000 ops, is the
+/// same). Shown by adopting each op after: every one was held. `SIZE` and `BUDGET` are small to keep the test fast;
+/// a fix with another budget changes `BUDGET`.
+#[test]
+#[ignore = "audit 3, A3-4"]
+fn a_removed_machines_waiting_config_ops_hold_at_most_a_budget() {
+    const SIZE: usize = 16 << 10;
+    const BUDGET: usize = 1 << 20;
+    let (_, b, c, log, _, before) = removed_c();
+    let mut at_a = Config::default();
+    let value = vec![7; SIZE];
+    let waiting: Vec<Vec<u8>> = (0..BUDGET / SIZE * 4).map(|n| config_op(&c, &log, &before, NOW, n as u32, "theme", &value)).collect();
+    for op in &waiting {
+        at_a.add(&log, op).unwrap();
+    }
+    let mut adopting = Config::default();
+    for op in &waiting {
+        let hash: [u8; 32] = Sha256::digest(op).into();
+        at_a.add(&log, &adopting.write(&b, &log, Write::Adopt, "theme", &hash, NOW).unwrap()).unwrap();
+    }
+    let held: usize = at_a.ops().filter(|op| waiting.iter().any(|w| w.as_slice() == *op)).map(<[u8]>::len).sum();
+    assert!(held <= BUDGET, "a held {held} bytes of c's ops waiting for an adoption");
+}
+
+/// Audit 3, A3-5. node.rs:183-191: an envelope that brings a log op in from waiting is saved by the store
 /// (store.rs:91) before the log is (node.rs:188), in files of their own. A crash between the two (here: the log's
 /// write fails) leaves an envelope file naming a log op the log file lacks, and the folder never opens again
 /// (store.rs:78, ParentsMissing). Every write is also unsynced (node.rs:81-82): the rename can outlive the data.
 #[test]
-#[ignore = "audit 3, A3-4"]
+#[ignore = "audit 3, A3-5"]
 fn a_folder_saved_halfway_still_opens() {
     let seeds = seeds();
     let (a, b, c) = (twin(&seeds), Machine::random(), Machine::random());
@@ -513,12 +561,12 @@ fn a_folder_saved_halfway_still_opens() {
     assert!(opened.is_ok(), "the folder doesn't open: {:?}", opened.err());
 }
 
-/// Audit 3, A3-5. node.rs:184-185 (and node.rs:173 for a config op) brings log ops in for the sender an envelope
+/// Audit 3, A3-6. node.rs:184-185 (and node.rs:173 for a config op) brings log ops in for the sender an envelope
 /// says it's from (seal.rs:156-160, `named`), unchecked: the signature is checked after (store.rs:88). An envelope
 /// naming b as its sender, c's late admission as its parents and no valid signature is refused, yet the admission is
 /// in a's log by then. Such bytes reach a from b's outbox, which node.rs:114-120 reads from the folder unchecked.
 #[test]
-#[ignore = "audit 3, A3-5"]
+#[ignore = "audit 3, A3-6"]
 fn an_envelope_that_doesnt_check_brings_in_nothing() {
     let seeds = seeds();
     let (a, b, c) = (twin(&seeds), Machine::random(), Machine::random());
@@ -535,12 +583,12 @@ fn an_envelope_that_doesnt_check_brings_in_nothing() {
     assert_eq!(node.log.count(), held, "an envelope that doesn't check brought c's admission in");
 }
 
-/// Audit 3, A3-6. transport.rs:48-53 refuses a new conn once MOST_SHAKING are in their handshake, whoever holds
+/// Audit 3, A3-7. transport.rs:48-53 refuses a new conn once MOST_SHAKING are in their handshake, whoever holds
 /// them. Anyone who knows the machine's relay id (a removed machine does) opens that many and never finishes: each
 /// is let go after link.rs's WAIT, and opened again at once. A member's dial over the relay is then closed before
 /// its first frame, for as long as the flood goes on.
 #[tokio::test(start_paused = true)]
-#[ignore = "audit 3, A3-6"]
+#[ignore = "audit 3, A3-7"]
 async fn a_flood_of_unfinished_handshakes_doesnt_shut_a_member_out() {
     let (to_mac, from_relay) = mpsc::channel(64);
     let (to_relay, _from_mac) = mpsc::channel(64);
