@@ -45,21 +45,6 @@ export type BoardRow = {
   asks: { id: string; title: string; kind?: string }[];
 };
 
-// A task as `list` gives it (no items), with what it wants of the user.
-type Summary = Omit<Conversation, "items"> & { attention?: string };
-const attention: Record<string, BoardState> = {
-  needsYou: "needsYou", limited: "trouble", stuck: "trouble", failed: "trouble", blocked: "blocked",
-  working: "working", answer: "answered", idle: "idle",
-};
-const rowOf = (s: Summary): BoardRow => ({
-  session: s.id,
-  task: s.label || s.title || s.cwd.split("/").pop() || s.id,
-  workspace: s.workspace ?? undefined,
-  provider: s.provider,
-  state: attention[s.attention ?? "idle"] ?? "idle",
-  asks: [],
-});
-
 export type AskState = "waiting" | "pending" | "running" | "answered" | "declined" | "expired";
 export type Ask = {
   id: string;
@@ -182,8 +167,7 @@ class Zero {
   }
 
   private async load() {
-    // The board's rows when zero-beta gives them, else made from the list (its `board` event corrects them).
-    const rows = await this.call("board").catch(async () => ((await this.call("list")) as Summary[]).map(rowOf));
+    const rows = await this.call("board");
     const workspaces = await this.call("workspaces");
     this.set({ rows: (rows as BoardRow[]) ?? [], workspaces: (workspaces as Workspace[]) ?? [] });
     await this.call("subscribe", { lazy: true });
