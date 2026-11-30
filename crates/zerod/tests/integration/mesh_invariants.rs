@@ -9,7 +9,8 @@
 use std::collections::BTreeSet;
 
 use crate::mesh_audit::forged_admission;
-use crate::mesh_log::{admission, admit, copy, join, keys, network, sync};
+use crate::mesh_log::{admission, admit, copy, join, keys, network, shake, sync};
+use crate::mesh_phones::{admit_phone, phone_record};
 use zerod::mesh::Machine;
 use zerod::mesh::log::{Log, Refused};
 
@@ -81,6 +82,10 @@ struct History {
     /// Who a never-member's removal names, and who an op by anyone else removes.
     never_removes: BTreeSet<[u8; 32]>,
     others_remove: BTreeSet<[u8; 32]>,
+    /// Phones a member admitted, one b admitted backdated (never a phone here), and ops phones signed (each refused).
+    phones: BTreeSet<[u8; 32]>,
+    never_phones: BTreeSet<[u8; 32]>,
+    phone_ops: Vec<Vec<u8>>,
     trace: Vec<String>,
 }
 
@@ -242,6 +247,36 @@ fn history(seed: u64) -> History {
             }
         }
     }
+    // Phones (phase 8): one a live member admits over what a replica holds, which then signs an admission and a
+    // removal; one b admits, backdated.
+    let (mut phones, mut never_phones, mut phone_ops) = (BTreeSet::new(), BTreeSet::new(), vec![]);
+    if rng.chance(60) {
+        let at = rng.below(replicas.len());
+        let members = keys(&replicas[at]);
+        let by: Vec<usize> = (0..machines.len()).filter(|m| *m != b && members.contains(&key(&machines[*m]))).collect();
+        if !by.is_empty() {
+            let by = by[rng.below(by.len())];
+            let phone = Machine::random();
+            made.push(admit_phone(&mut replicas[at], &machines[by], &phone));
+            let log = &replicas[at];
+            phone_ops.push(admission(log, &phone, &log.heads(), &Machine::random()));
+            phone_ops.push(log.remove(&phone, &log.heads(), &key(&machines[by])).unwrap());
+            let mut probe = copy(log);
+            assert!(phone_ops.iter().all(|op| probe.add(op) == Err(Refused::Invalid(zerod::mesh::log::PHONE_OP))));
+            phones.insert(key(&phone));
+            trace.push(format!("r{at}: m{by} admits a phone"));
+        }
+    }
+    if rng.chance(40) {
+        let phone = Machine::random();
+        let heads = old.heads();
+        let (_, admitter) = shake(&phone, &machines[b]);
+        let op = old.admit(&machines[b], &heads, &phone_record(&phone, &old.id(&heads).unwrap()), &admitter).unwrap();
+        replicas[0].add(&op).unwrap();
+        made.push(op);
+        never_phones.insert(key(&phone));
+        trace.push("b admits a phone, backdated".into());
+    }
     if !b_removed {
         let op = base.remove(&machines[remover], &base.heads(), &key(&machines[b])).unwrap();
         replicas[0].add(&op).unwrap();
@@ -267,8 +302,15 @@ fn history(seed: u64) -> History {
         never_ops,
         never_removes,
         others_remove,
+        phones,
+        never_phones,
+        phone_ops,
         trace,
     }
+}
+
+fn phone_keys(log: &Log) -> BTreeSet<[u8; 32]> {
+    log.phones().iter().map(|p| p.signing).collect()
 }
 
 /// What fails in one history, if anything.
@@ -300,6 +342,23 @@ fn broken(history: &History) -> Option<String> {
     if members.contains(&history.b) {
         return Some("b, removed, is a member".into());
     }
+    let phones = phone_keys(all[0]);
+    if let Some(at) = all.iter().position(|log| phone_keys(log) != phones) {
+        return Some(format!("replica {at} has other phones"));
+    }
+    if phones.iter().any(|p| members.contains(p)) || history.phones.iter().any(|p| members.contains(p)) {
+        return Some("a phone is a member".into());
+    }
+    if !phones.is_subset(&history.phones) || history.never_phones.iter().any(|p| phones.contains(p)) {
+        return Some("a phone no member admitted is a phone".into());
+    }
+    for (at, log) in all.iter().enumerate() {
+        let mut probe = copy(log);
+        // Refused where it was made (history); here its parents may be ops that went late since, never sent.
+        if history.phone_ops.iter().any(|op| probe.add(op).is_ok()) {
+            return Some(format!("replica {at} took an op a phone signed"));
+        }
+    }
     if let Some(never) = history.never.iter().find(|k| members.contains(*k)) {
         return Some(format!("a never-member is a member: {:?}", &never[..4]));
     }
@@ -321,6 +380,15 @@ fn broken(history: &History) -> Option<String> {
         let expected: BTreeSet<[u8; 32]> = members.iter().copied().chain([key(&fresh)]).filter(|k| *k != key(member)).collect();
         if keys(&log) != expected {
             return Some(format!("member {at}'s admission or its removal by the next didn't count"));
+        }
+        let (mut log, phone) = (copy(&history.replicas[0]), Machine::random());
+        admit_phone(&mut log, member, &phone);
+        if keys(&log) != members || !phone_keys(&log).contains(&key(&phone)) {
+            return Some(format!("member {at}'s admission of a phone didn't count as a phone's"));
+        }
+        log.add(&log.remove(remover, &log.heads(), &key(&phone)).unwrap()).unwrap();
+        if phone_keys(&log).contains(&key(&phone)) {
+            return Some(format!("a phone member {at} admitted wasn't removed by the next"));
         }
     }
     None
