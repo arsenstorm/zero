@@ -34,6 +34,10 @@ use super::{Identity, Machine};
 /// change nothing, so a side that missed one catches up.
 // ponytail: a send is every op; send only what the other side's heads lack if logs grow.
 pub const ROUND: Duration = Duration::from_secs(5);
+/// A link that hears nothing this long has ended (a member asleep, a socket half open): each side says at least its
+/// echo each round. ponytail: a full send past what the relay's pace passes in SILENT (about 3,600 frames) would end
+/// a live link; send by parts if a log ever grows that far.
+pub const SILENT: Duration = Duration::from_secs(60);
 
 const LOG: &str = "log";
 const CONFIG: &str = "config";
@@ -380,10 +384,13 @@ pub async fn run(node: Arc<Mutex<Node>>, mut link: Link) {
     // What the other took of this side's, the other's last full send this side took, and whether all of the one
     // coming now was saved.
     let (mut echoed, mut heard, mut saved): (Option<Hash>, Option<Hash>, bool) = (None, None, true);
-    let mut rounds = 0u32;
+    let (mut rounds, mut last_heard) = (0u32, tokio::time::Instant::now());
     loop {
         tokio::select! {
             _ = each.tick() => {
+                if last_heard.elapsed() > SILENT {
+                    return;
+                }
                 rounds += 1;
                 if rounds.is_multiple_of(REFRESH) {
                     echoed = None
@@ -395,15 +402,23 @@ pub async fn run(node: Arc<Mutex<Node>>, mut link: Link) {
                 } else {
                     round.push([&[DONE][..], &sending].concat())
                 }
-                round.extend(heard.map(|heard| [&[ECHO][..], &heard].concat()));
-                for message in round {
-                    if !link.send(&message).await {
-                        return;
+                // Said even before a full send was taken (empty: none), so a silent link is one that ended.
+                round.push([&[ECHO][..], heard.as_ref().map_or(&[][..], |heard| &heard[..])].concat());
+                let sending = async {
+                    for message in round {
+                        if !link.send(&message).await {
+                            return false;
+                        }
                     }
+                    true
+                };
+                if tokio::time::timeout(SILENT, sending).await != Ok(true) {
+                    return;
                 }
             }
             message = link.recv() => {
                 let Some(message) = message else { return };
+                last_heard = tokio::time::Instant::now();
                 match message.split_first() {
                     Some((&ECHO, took)) => echoed = took.try_into().ok(),
                     Some((&DONE, sent)) => {

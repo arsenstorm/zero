@@ -18,7 +18,7 @@ use zerod::images::{base64, unbase64};
 use zerod::mesh::Machine;
 use zerod::mesh::config::Write;
 use zerod::mesh::link::NotLinked;
-use zerod::mesh::node::{self, Node, ROUND};
+use zerod::mesh::node::{self, Node, ROUND, SILENT};
 use zerod::mesh::transport::relay;
 
 const NOW: u64 = 1_800_000_000_000;
@@ -680,12 +680,12 @@ async fn different_sets_on_each_side_still_settle() {
 async fn a_send_that_isnt_saved_comes_again() {
     tokio::time::timeout(Duration::from_secs(600), async {
         let mut mesh = Mesh::three("echo-unsaved");
-        mesh.link(&[("a", "b")]);
-        rounds(3).await;
         let blocked = mesh.folders["b"].join("config.next");
         std::fs::create_dir(&blocked).unwrap();
         mesh.node("a").write(Write::Set, "theme", b"dark", NOW).unwrap();
-        rounds(3).await;
+        mesh.link(&[("a", "b")]);
+        // Longer than SILENT: b, which has taken nothing, still says so each round, and the link stays.
+        rounds(SILENT.as_secs() as u32 / ROUND.as_secs() as u32 + 3).await;
         assert_eq!(mesh.state("b").2, None, "not saved, not taken");
         std::fs::remove_dir(&blocked).unwrap();
         rounds(3).await;
@@ -712,4 +712,30 @@ async fn a_full_send_comes_every_refresh_whatever_the_echo() {
     })
     .await
     .expect("never ends");
+}
+
+/// A member that answers and then says nothing (asleep behind its relay, a socket half open): the link ends within
+/// SILENT, so the side that dialed dials again; also when what it sends fills the conn's queue.
+#[tokio::test(start_paused = true)]
+async fn a_link_that_goes_silent_ends() {
+    let mesh = Mesh::three("silent");
+    for big in [false, true] {
+        if big {
+            for i in 0..100 {
+                mesh.node("a").write(Write::Set, &format!("key-{i}"), b"fake", NOW).unwrap();
+            }
+        }
+        let (dialer, answerer) = crate::mesh_link::pipe();
+        let b = mesh.nodes["b"].clone();
+        tokio::spawn(async move {
+            let (send, mut frames) = answerer;
+            let opening = frames.recv().await.unwrap();
+            let mut held = node::answering(&b, &opening, (send, frames)).await.unwrap();
+            // Quiet: it reads all that comes and says nothing. Big: it reads nothing either.
+            while !big && held.recv().await.is_some() {}
+            std::future::pending::<()>().await
+        });
+        let dialed = tokio::time::timeout(SILENT * 2, node::dial(mesh.nodes["a"].clone(), dialer)).await;
+        assert!(dialed.is_ok(), "a silent link never ended (a send bigger than its queue: {big})");
+    }
 }
