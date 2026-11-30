@@ -13,6 +13,7 @@ use crate::noise;
 pub mod config;
 pub mod home;
 pub mod link;
+pub mod links;
 pub mod log;
 pub mod node;
 pub mod pair;

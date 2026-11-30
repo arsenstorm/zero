@@ -386,6 +386,7 @@ pub async fn run(zerod: Zerod) {
     let tunnel = &zerod.integrations.tunnel;
     let mut changed = tunnel.changed.subscribe();
     tokio::spawn(peers(zerod.clone()));
+    tokio::spawn(crate::mesh::links::keep(zerod.clone()));
     loop {
         changed.borrow_and_update();
         let Some(keys) = tunnel.keys().filter(|k| !k.relay.is_empty()) else {
@@ -719,7 +720,7 @@ pub fn near(address: IpAddr) -> bool {
 }
 
 /// This Mac's addresses on the user's own networks, with the direct path's port: none while it doesn't listen.
-fn addresses(tunnel: &Tunnel) -> Vec<String> {
+pub(crate) fn addresses(tunnel: &Tunnel) -> Vec<String> {
     let Some(port) = *tunnel.port.lock().unwrap() else { return vec![] };
     let Ok(printed) = std::process::Command::new("/sbin/ifconfig").output() else { return vec![] };
     String::from_utf8_lossy(&printed.stdout)

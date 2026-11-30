@@ -15,8 +15,9 @@ use crate::mesh_log::network;
 use crate::tunnel::{Relay, call, code, phone, relay, until, zerod_in};
 use zerod::images::base64;
 use zerod::mesh::Machine;
-use zerod::mesh::config::Write;
+use zerod::mesh::config::{Write, machine_key};
 use zerod::mesh::home::Mesh;
+use zerod::mesh::links::{REACH, Reach};
 use zerod::mesh::node::{self, Node};
 use zerod::noise::Key;
 
@@ -65,19 +66,24 @@ async fn mesh_host(home: &Path, relay: &Relay, mac: &str, node: Node) -> (std::p
     (socket, zerod, shared, key)
 }
 
-/// Until "theme" is `value` at `node`, for up to ten seconds.
+/// Until "theme" is `value` at `node`.
 async fn theme(node: &Shared, value: &[u8]) {
-    for _ in 0..500 {
+    holds(node, "theme", value).await
+}
+
+/// Up to thirty seconds: a dial made before the other's socket was up waits for the next.
+async fn holds(node: &Shared, key: &str, value: &[u8]) {
+    for _ in 0..1500 {
         let synced = {
             let held = node.lock().unwrap();
-            held.config.get(&held.log, "theme").as_deref() == Some(value)
+            held.config.get(&held.log, key).as_deref() == Some(value)
         };
         if synced {
             return;
         }
         tokio::time::sleep(Duration::from_millis(20)).await
     }
-    panic!("never synced")
+    panic!("never held {key}")
 }
 
 /// a dials b through the relay, on the socket b's phones reach it by: a link, and a's write reaches b. A phone pairs
@@ -96,6 +102,10 @@ async fn a_member_links_through_the_relay_beside_a_phone() {
     let invite = code(&socket, "work").await;
     let mut paired = phone(&relay, "mesh-b", mac.public(), &Key::random(), json!({"name": "Phone", "code": invite.code})).await.unwrap();
     paired.call(json!({"op": "list"})).await.expect("the phone is served");
+    // b says where it's reached, as a key of its own, for the others to dial it.
+    let key = machine_key(&at_b.lock().unwrap().identity().signing, REACH);
+    let reach = Reach { relay: relay.url.clone(), mac: "mesh-b".into(), addresses: vec![] };
+    holds(&at_b, &key, &serde_json::to_vec(&reach).unwrap()).await;
 }
 
 /// The same straight to b's direct port.
@@ -139,4 +149,30 @@ async fn a_flood_of_silent_conns_shuts_out_neither_a_member_nor_a_phone() {
         phone(&relay, "mesh-flood-b", mac.public(), &Key::random(), json!({"name": "Phone", "code": invite.code})).await.unwrap();
     paired.call(json!({"op": "list"})).await.expect("the phone is served");
     before.call(json!({"op": "list"})).await.expect("the phone served before is still served");
+}
+
+/// Where `machine` is reached, written by it: what pairing carries to start with.
+fn reach_of(node: &mut Node, relay: &Relay, mac: &str) -> Vec<u8> {
+    let key = machine_key(&node.identity().signing, REACH);
+    let reach = serde_json::to_vec(&Reach { relay: relay.url.clone(), mac: mac.into(), addresses: vec![] }).unwrap();
+    node.write(Write::Set, &key, &reach, NOW).unwrap();
+    node.config.ops().last().unwrap().to_vec()
+}
+
+/// Two zerods, members of one network, each knowing where the other is reached: the one with the lower signing key
+/// dials, and the two sync both ways with no one's help.
+#[tokio::test]
+async fn two_members_link_on_their_own() {
+    let relay = relay().await;
+    let machines = seeds(2);
+    let [mut a, mut b]: [Node; 2] = nodes("own", &machines).try_into().ok().unwrap();
+    let (a_reach, b_reach) = (reach_of(&mut a, &relay, "mesh-own-a"), reach_of(&mut b, &relay, "mesh-own-b"));
+    a.take_op(b_reach).unwrap();
+    b.take_op(a_reach).unwrap();
+    let (_, _, at_a, _) = mesh_host(&temp_dir("mesh-wired-own-a"), &relay, "mesh-own-a", a).await;
+    let (_, _, at_b, _) = mesh_host(&temp_dir("mesh-wired-own-b"), &relay, "mesh-own-b", b).await;
+    at_a.lock().unwrap().write(Write::Set, "theme", b"from-a", NOW + 1).unwrap();
+    theme(&at_b, b"from-a").await;
+    at_b.lock().unwrap().write(Write::Set, "theme", b"from-b", NOW + 2).unwrap();
+    theme(&at_a, b"from-b").await;
 }
