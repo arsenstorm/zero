@@ -297,6 +297,8 @@ impl Node {
     pub fn set_phones(&mut self, on: bool) {
         self.phones_switch = on;
         self.phones.send_replace(self.served_phones());
+        // Told as a change is, so the phones' live connections check their grant again (links.rs).
+        self.members.send_replace(self.log.members());
     }
 
     /// Whether phones are admitted and served: the switch on, and every Mac saying it runs a build that knows a
