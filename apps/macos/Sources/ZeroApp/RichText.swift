@@ -661,9 +661,9 @@ final class RichTextView: NSTextView {
 
     /// A selection made: a Reply chip just above where it starts, its words quoted into the composer.
     var onReply: ((String) -> Void)?
-    private var replyChip: NSView?
-    /// The Reply chip's click, taken here: a SwiftUI button inside a text view didn't get it (round 21's gallery).
-    private var replyAction: (() -> Void)?
+    /// Its SwiftUI text's key, and the conversation row it is in: the Reply chip is drawn by that text (ReplySpot).
+    var replyKey: UUID?
+    var replyRow: String?
 
     /// The message a selection was started in (its anchor), and the others a drag (or Select All) took in with it:
     /// a conversation's messages are each a view of their own, and a selection is one view's, so Zero carries it
@@ -679,7 +679,7 @@ final class RichTextView: NSTextView {
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         if window != nil { Self.all.add(self) } else { Self.all.remove(self); if Self.selecting === self { Self.selecting = nil } }
-        // Its chip is on the page, not in it: it goes with the text.
+        // Its chip is its SwiftUI text's: it goes with the text.
         if window == nil { hideReply() }
         if let scrolling { NotificationCenter.default.removeObserver(scrolling); self.scrolling = nil }
         if window != nil, let clip = enclosingScrollView?.contentView {
@@ -719,8 +719,14 @@ final class RichTextView: NSTextView {
         guard clickWatch == nil else { return }
         clickWatch = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { event in
             var view = event.window?.contentView?.hitTest(event.locationInWindow)
-            // The Reply chip is in its text, so a click on it is a click on the selection, not away from it.
             while let found = view, !(found is RichTextView) { view = found.superview }
+            // The Reply chip is SwiftUI's, over its text: no view of its own to find, so known by where it is. Its click is
+            // taken here, before the text under it (hit first, by AppKit) moves the selection and the chip goes (6cc42871).
+            let onChip = MainActor.assumeIsolated { ReplySpot.shared.holds(event) }
+            if onChip {
+                MainActor.assumeIsolated { ReplySpot.shared.reply?() }
+                return nil
+            }
             if view == nil {
                 MainActor.assumeIsolated {
                     selecting?.deselect()
@@ -767,17 +773,7 @@ final class RichTextView: NSTextView {
         LinearLinks.open(url)
     }
 
-    // Over the Reply chip, the hand a button shows, not the text's I-beam.
-    override func resetCursorRects() {
-        super.resetCursorRects()
-        if let replyChip { addCursorRect(replyChip.frame, cursor: .pointingHand) }
-    }
-
     override func mouseDown(with event: NSEvent) {
-        if let chip = replyChip, let replyAction, chip.frame.contains(convert(event.locationInWindow, from: nil)) {
-            replyAction()
-            return
-        }
         // Option-click on a link opens it in the other place (LinearLinks.open); a text view would start a selection.
         if event.modifierFlags.contains(.option), let index = characterIndex(under: event),
             let link = textStorage?.attribute(.link, at: index, effectiveRange: nil),
@@ -833,7 +829,11 @@ final class RichTextView: NSTextView {
     /// Dragged past this message: the messages between taken in whole, the one under the pointer to the pointer.
     private func extend() {
         guard Self.selecting === self, let window else { return }
-        let point = window.mouseLocationOutsideOfEventStream
+        // Where the drag is: the event's own place when it's this window's mouse event (a drag posted, as the gallery's,
+        // never moves the hardware pointer); the pointer only when there's no such event.
+        let mouse: Set<NSEvent.EventType> = [.leftMouseDown, .leftMouseDragged, .leftMouseUp]
+        var point = window.mouseLocationOutsideOfEventStream
+        if let event = NSApp.currentEvent, event.window === window, mouse.contains(event.type) { point = event.locationInWindow }
         let views = peers()
         guard let mine = views.firstIndex(where: { $0 === self }) else { return }
         // The message under the pointer, or the last above it (between two, the one it has passed).
@@ -891,11 +891,13 @@ final class RichTextView: NSTextView {
         top.placeReply(words: selectedWords())
     }
 
-    private func hideReply() { replyChip?.removeFromSuperview(); replyChip = nil; replyAction = nil }
+    private func hideReply() { ReplySpot.shared.hide(from: self) }
 
+    /// The Reply chip, drawn by this text's SwiftUI view over its first selected line's right end (ReplySpot): it
+    /// scrolls with the row, over the rows after it, and covers none of the selected words.
     private func placeReply(words: String) {
         hideReply()
-        guard let onReply, let layout = layoutManager, let container = textContainer else { return }
+        guard let onReply, let key = replyKey, let layout = layoutManager, let container = textContainer else { return }
         let range = selectedRange()
         guard !words.isEmpty, range.length > 0 else { return }
         // Where it starts: its first line's part.
@@ -904,35 +906,9 @@ final class RichTextView: NSTextView {
         layout.lineFragmentRect(forGlyphAt: start, effectiveRange: &firstLine)
         let onFirst = NSIntersectionRange(firstLine, layout.glyphRange(forCharacterRange: range, actualCharacterRange: nil))
         let rect = layout.boundingRect(forGlyphRange: onFirst, in: container).offsetBy(dx: textContainerOrigin.x, dy: textContainerOrigin.y)
-        let chip = ReplyChipView(rootView: ReplyChip())
-        replyAction = { [weak self] in
+        ReplySpot.shared.show(key: key, row: replyRow, line: rect, in: self) { [weak self] in
             onReply(words); self?.hideReply()
         }
-        let size = chip.fittingSize
-        chip.frame = NSRect(
-            x: min(max(0, rect.minX), max(0, bounds.width - size.width)), y: rect.minY - size.height - 4, width: size.width,
-            height: size.height)
-        // No room above it in this text (a step's words, the step before close above): beside where the selection
-        // ends, or under it, not over what's above.
-        if chip.frame.minY < -6 {
-            var lastLine = NSRange()
-            layout.lineFragmentRect(
-                forGlyphAt: max(start, layout.glyphIndexForCharacter(at: NSMaxRange(range) - 1)), effectiveRange: &lastLine)
-            let onLast = NSIntersectionRange(lastLine, layout.glyphRange(forCharacterRange: range, actualCharacterRange: nil))
-            let end = layout.boundingRect(forGlyphRange: onLast, in: container).offsetBy(
-                dx: textContainerOrigin.x, dy: textContainerOrigin.y)
-            // Inside this text either way: outside it, the next row (a message's time) drew over the chip and a click
-            // never reached it (round 20). Nor on SwiftUI's page: its views don't pass a click to one added in them
-            // (round 21). With no room beside the selection's end, it sits over that line's right end.
-            chip.frame.origin =
-                end.maxX + 8 + size.width <= bounds.width
-                ? NSPoint(x: end.maxX + 8, y: end.midY - size.height / 2)
-                : NSPoint(
-                    x: max(0, bounds.width - size.width), y: min(max(0, end.midY - size.height / 2), max(0, bounds.height - size.height)))
-        }
-        addSubview(chip)
-        replyChip = chip
-        window?.invalidateCursorRects(for: self)
     }
 
     /// Set: a click anywhere but on a link is this.
@@ -1286,13 +1262,23 @@ struct RichText: View {
     var hugs = false
     /// A click that isn't on a link (a scratchpad's block, to edit it): the click is this, not a selection.
     var onClick: (() -> Void)? = nil
-    var body: some View { RichTextBox(text: text, hugs: hugs, onClick: onClick).padding(.horizontal, -RichTextView.bleed) }
+    /// Which text this is to ReplySpot, and the conversation row it's in.
+    @State private var key = UUID()
+    @Environment(\.replyRow) private var row
+    var body: some View {
+        // The chip over the text view's own frame: the line's place is in its coordinates (both flipped, y down).
+        RichTextBox(text: text, hugs: hugs, onClick: onClick, key: key, row: row)
+            .overlay(alignment: .topLeading) { ReplyOverlay(key: key) }
+            .padding(.horizontal, -RichTextView.bleed)
+    }
 }
 
 private struct RichTextBox: NSViewRepresentable {
     let text: NSAttributedString
     var hugs = false
     var onClick: (() -> Void)?
+    var key: UUID?
+    var row: String?
 
     /// Views that left the page, kept for the next page: one that showed this very text comes back with its layout
     /// already measured, so a task switched back to draws without laying its words out again. A text view is the
@@ -1321,6 +1307,8 @@ private struct RichTextBox: NSViewRepresentable {
         view.show(text)
         view.onClick = onClick
         view.onReply = context.environment.replyToSelection.map { box in { box.quote($0) } }
+        view.replyKey = key
+        view.replyRow = row
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, nsView view: RichTextView, context: Context) -> CGSize? {
@@ -1334,12 +1322,87 @@ private struct RichTextBox: NSViewRepresentable {
     }
 }
 
-/// Above a selection in a conversation: answer what's selected.
-/// The Reply chip's host, known by its class: the click watch lets a click on it through.
+/// The one Reply chip: which text shows it (its SwiftUI view's key), the row it's in (drawn over the rows after it),
+/// and its first selected line's place in that text. Set after the selection's change, never inside SwiftUI's update or
+/// layout (no size changes there: rounds 15-16's layout loop); in order, so a hide then a show leave the show.
+@MainActor @Observable final class ReplySpot {
+    static let shared = ReplySpot()
+    private(set) var key: UUID?
+    private(set) var row: String?
+    private(set) var line: CGRect = .zero
+    @ObservationIgnored private(set) var reply: (() -> Void)?
+    /// The chip's size as drawn: where a click on it lands (the click watch).
+    @ObservationIgnored var size = CGSize(width: 76, height: 26)
+    @ObservationIgnored private weak var view: RichTextView?
 
-/// The chip drawn only: its text view takes the click (mouseDown), so it never reaches SwiftUI here.
-private final class ReplyChipView: NSHostingView<ReplyChip> {
-    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    func show(key: UUID, row: String?, line: CGRect, in view: RichTextView, reply: @escaping () -> Void) {
+        DispatchQueue.main.async { [self] in
+            self.view = view; self.reply = reply
+            // Only what changed: every row reads `row`.
+            if self.key != key { self.key = key }
+            if self.row != row { self.row = row }
+            if self.line != line { self.line = line }
+        }
+    }
+
+    func hide(from view: RichTextView) {
+        DispatchQueue.main.async { [self] in
+            guard key != nil, self.view == nil || self.view === view else { return }
+            self.view = nil; reply = nil; veiled = false
+            key = nil; row = nil
+        }
+    }
+
+    /// The chip's place in its text: over the line's right end, just above it.
+    static func chip(over line: CGRect, size: CGSize) -> CGRect {
+        CGRect(x: max(line.maxX, size.width) - size.width, y: line.minY - 4 - size.height, width: size.width, height: size.height)
+    }
+
+    /// The text showing the chip and the chip's rect in it, for the gallery's checks.
+    var placed: (text: RichTextView, rect: CGRect)? {
+        guard key != nil, let view else { return nil }
+        return (view, Self.chip(over: line, size: size))
+    }
+
+    /// Not drawn for a moment, its place kept: the gallery reads what's under it.
+    var veiled = false
+
+    /// Whether a click lands on the chip.
+    func holds(_ event: NSEvent) -> Bool {
+        guard let placed, event.window === placed.text.window else { return false }
+        return placed.rect.insetBy(dx: -2, dy: -2).contains(placed.text.convert(event.locationInWindow, from: nil))
+    }
+}
+
+/// The chip, over its text when it's the one showing it: its bottom right 4 pt above the first selected line's right
+/// end, so it covers no selected word.
+private struct ReplyOverlay: View {
+    let key: UUID
+    var body: some View {
+        let spot = ReplySpot.shared
+        if spot.key == key {
+            let line = spot.line
+            Button {
+                spot.reply?()
+            } label: {
+                ReplyChip()
+            }
+            .buttonStyle(.plain)
+            .pointerStyle(.link)
+            .tip("Reply to what's selected")
+            .onGeometryChange(for: CGSize.self, of: { $0.size }) { spot.size = $0 }
+            // Its own size, whatever it is: its right edge at the line's end (or the text's start, for a line too short),
+            // its bottom 4 pt above the line, as `ReplySpot.chip` says for a click.
+            .alignmentGuide(.leading) { $0[.trailing] - max(line.maxX, $0.width) }
+            .alignmentGuide(.top) { $0[.bottom] - (line.minY - 4) }
+            .opacity(spot.veiled ? 0 : 1)
+        }
+    }
+}
+
+extension EnvironmentValues {
+    /// The conversation row a text is in: the row showing the Reply chip is drawn over the rows after it.
+    @Entry var replyRow: String? = nil
 }
 
 private struct ReplyChip: View {
@@ -1353,6 +1416,7 @@ private struct ReplyChip: View {
         .overlay(Capsule(style: .circular).strokeBorder(Theme.stroke))
         .compositingGroup()
         .floatingShadow()
+        .contentShape(Capsule())
     }
 }
 

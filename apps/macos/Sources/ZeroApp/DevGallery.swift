@@ -1073,10 +1073,9 @@
                     await unfold("Gallery: the turn with a failed command opened", titles: ["Worked for"])
                 }
             }
-            // The Reply chip, a view in its message's text (6cc42871: on SwiftUI's page it took no click). A line selected
-            // as the hand selects it (a click in the words, then the drag's end), in two places: an answer under its turn's
-            // fold row (no room above it: the chip goes beside the line's end, or over its right end), and a paragraph
-            // mid-answer (room above).
+            // The Reply chip, SwiftUI's overlay on its message's row (ReplySpot), just above the selected line's right end.
+            // A line selected as the hand selects it (a click in the words, then the drag's end), in two places: an answer
+            // under its turn's fold row (the chip over the gap, right of the fold's words), and a paragraph mid-answer.
             if let notes = await adoptFixture(
                 label: "Draft the 4.2 release notes", ticket: "ACME-190", project: "acme-web",
                 [
@@ -1092,13 +1091,13 @@
             {
                 let answer = ("The notes for 4.2", "The notes for 4.2"), middle = ("Done. The notes list", "Two pull requests")
                 // A view's frame on the window's frame view, from its top left (as the read words are placed).
-                func onFrame(_ view: NSView, _ frame: NSView) -> CGRect {
-                    let r = view.convert(view.bounds, to: frame)
+                func onFrame(_ view: NSView, _ frame: NSView, rect: CGRect? = nil) -> CGRect {
+                    let r = view.convert(rect ?? view.bounds, to: frame)
                     return CGRect(x: r.minX, y: frame.isFlipped ? r.minY : frame.bounds.height - r.maxY, width: r.width, height: r.height)
                 }
                 // The message starting `message`, its line starting `line` selected; the chip placed for it.
                 func selectLine(_ message: String, _ line: String) async -> (
-                    text: RichTextView, chip: NSView, words: String, stray: String
+                    text: RichTextView, rect: CGRect, words: String, stray: String
                 )? {
                     guard
                         let text = views(RichTextView.self, in: window.contentView).first(where: {
@@ -1129,23 +1128,19 @@
                     text.setSelectedRange(range)
                     await pause(0.3)
                     let words = (text.string as NSString).substring(with: range).trimmingCharacters(in: .whitespacesAndNewlines)
-                    guard
-                        let chip = text.subviews.last(where: {
-                            "\(type(of: $0))".contains("ReplyChip")
-                        })
-                    else { return nil }
-                    return (text, chip, words, stray)
+                    // The chip is SwiftUI's overlay on the message's row: where it is, from ReplySpot (its text and its rect there).
+                    guard let placed = ReplySpot.shared.placed, placed.text === text else { return nil }
+                    return (text, placed.rect, words, stray)
                 }
-                // Drawn whole: its word read inside it, inside the page (round 20's fault: the time drawn over it). Then,
-                // a check of its own, over no other row's words (the time under the message, the step above it): on the
-                // page it is over every row, so where it lands on one, that row is covered.
+                // Drawn on top: its word read in its rect, not under the rows round it (it lies over the row above's gap). Inside
+                // the page. Over none of the selected words. Then over no other row's words (the step above it, the time).
                 func chipClear(_ name: String, _ message: String, _ line: String) async {
                     scrollToTop(window)
                     await pause(0.3)
                     guard let frame = window.contentView?.superview, let picked = await selectLine(message, line) else {
                         return check(name, false, "no line selected, or no chip placed", how: "event")
                     }
-                    let box = onFrame(picked.chip, frame), own = onFrame(picked.text, frame)
+                    let box = onFrame(picked.text, frame, rect: picked.rect), own = onFrame(picked.text, frame)
                     let inside = picked.text.enclosingScrollView.map { onFrame($0, frame).contains(box) } ?? false
                     let (w, h) = (frame.bounds.width, frame.bounds.height)
                     let word = recognized(frame, sharp: true).contains { seen in
@@ -1157,9 +1152,10 @@
                         "at \(Int(w)) pt: chip at \(Int(box.minX)), \(Int(box.minY)) (\(Int(box.width))×\(Int(box.height))), "
                         + "message \(Int(own.minY))–\(Int(own.maxY))"
                     check(
-                        name + " drawn whole", word && inside,
-                        "\(at); Reply \(word ? "read in it" : "not read in it"), \(inside ? "inside" : "outside") the page; \(picked.stray)",
-                        how: "render")
+                        name + " drawn above the rows, not under them", word,
+                        "\(at); Reply \(word ? "read" : "not read") at 2× in its rect; \(picked.stray)", how: "render")
+                    check(
+                        name + " inside the page", inside, "\(at); \(inside ? "inside" : "outside") the page's scroll view", how: "render")
                     // Over none of the selected words, by the layout (round 25: with no room above or beside, it sat over the
                     // line's right end and hid its last word); the message's other lines it lies over are counted too.
                     var hides = false, otherLines = 0
@@ -1168,7 +1164,7 @@
                         let origin = picked.text.textContainerOrigin
                         layout.enumerateLineFragments(forGlyphRange: NSRange(location: 0, length: layout.numberOfGlyphs)) {
                             _, used, _, range, _ in
-                            guard used.offsetBy(dx: origin.x, dy: origin.y).intersects(picked.chip.frame) else { return }
+                            guard used.offsetBy(dx: origin.x, dy: origin.y).intersects(picked.rect) else { return }
                             if NSIntersectionRange(range, selected).length > 0 { hides = true } else { otherLines += 1 }
                         }
                     }
@@ -1177,13 +1173,15 @@
                         "\(at); over \(hides ? "the selected line" : "no selected line") and \(otherLines) other lines of its message",
                         how: "render")
                     // Read with the chip hidden: what it covers would go unread.
-                    picked.chip.isHidden = true
+                    ReplySpot.shared.veiled = true
+                    await pause(0.2)
                     let others = recognized(frame, sharp: true).compactMap { seen -> (String, CGRect)? in
                         let b = seen.boundingBox
                         let r = CGRect(x: b.minX * w, y: (1 - b.maxY) * h, width: b.width * w, height: b.height * h)
                         return own.contains(CGPoint(x: r.midX, y: r.midY)) ? nil : (seen.topCandidates(1).first?.string ?? "", r)
                     }
-                    picked.chip.isHidden = false
+                    ReplySpot.shared.veiled = false
+                    await pause(0.2)
                     let over = others.filter { $0.1.intersects(box) }.map { $0.0 }
                     check(name + " clear of the rows round it", over.isEmpty, "\(at); over \(over)", how: "render")
                 }
@@ -1195,7 +1193,7 @@
                     guard let picked = await selectLine(message, line) else {
                         return check(name, false, "no line selected, or no chip placed", how: "event")
                     }
-                    let center = picked.chip.convert(NSPoint(x: picked.chip.bounds.midX, y: picked.chip.bounds.midY), to: nil)
+                    let center = picked.text.convert(CGPoint(x: picked.rect.midX, y: picked.rect.midY), to: nil)
                     let events = [NSEvent.EventType.leftMouseDown, .leftMouseUp].compactMap {
                         NSEvent.mouseEvent(
                             with: $0, location: center, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
@@ -1204,7 +1202,7 @@
                     guard events.count == 2 else { return check(name, false, "no click made", how: "event") }
                     let hit = window.contentView?.hitTest(center).map { "\(type(of: $0))" } ?? "nothing"
                     let selected = picked.text.selectedRange().length
-                    // The up queued first, as `press` does, for the hosting view's tracking; the down through the app.
+                    // The up queued first, as `press` does; the down through the app, where the click watch takes it on the chip.
                     NSApp.postEvent(events[1], atStart: false)
                     NSApp.sendEvent(events[0])
                     let kept = picked.text.selectedRange().length
@@ -1220,7 +1218,8 @@
                         how: "event")
                 }
                 await shoot(
-                    "task-reply-chip-step", "An answer's first line selected under its turn's fold row: the Reply chip beside or under it",
+                    "task-reply-chip-step",
+                    "An answer's first line selected under its turn's fold row: the Reply chip just above the line's right end",
                     in: "acme-web",
                     before: { await chipClear("Gallery: the Reply chip under a fold row", answer.0, answer.1) }
                 ) {
@@ -1228,7 +1227,8 @@
                     await pause(0.8)
                 }
                 await shoot(
-                    "task-reply-chip-mid", "A line mid-answer selected, the answer's first paragraph above it: the Reply chip above it",
+                    "task-reply-chip-mid",
+                    "A line mid-answer selected, the answer's first paragraph above it: the Reply chip just above the line's right end",
                     in: "acme-web",
                     before: { await chipClear("Gallery: the Reply chip mid-answer", middle.0, middle.1) }
                 ) {

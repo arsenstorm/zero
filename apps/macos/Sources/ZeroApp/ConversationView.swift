@@ -1670,6 +1670,9 @@ private struct RowSlot: View, Equatable {
             }
             .modifier(TurnStart(tracker: tracker, id: block.id, on: turn == block.id))
             .transition(entering ? ConversationView.enter : .identity)
+            // Its texts' Reply chip above their first selected line: over the rows after it while it shows.
+            .environment(\.replyRow, block.id)
+            .zIndex(ReplySpot.shared.row == block.id ? 1 : 0)
     }
 }
 
