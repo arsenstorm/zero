@@ -13,3 +13,22 @@ import ZeroCore
         print("  \(member)\(member == me ? "  (this Mac)" : "")")
     }
 }
+
+/// The machines in this Mac's network (zerod's `machines` op, read only): each one's name and key, whether it's
+/// linked now, and the pairings waiting on the user's word in Zero. Adding and removing are the app's.
+@MainActor func machinesCommand() async {
+    let machines = await zerod { try await $0.call("machines") } as? [String: Any] ?? [:]
+    let members = machines["members"] as? [[String: Any]] ?? []
+    if members.isEmpty { return print("no network: `zero mesh` says why") }
+    for member in members {
+        let name = member["name"] as? String ?? "(no name yet)"
+        let key = (member["machine"] as? String ?? "").prefix(16)
+        let state = member["me"] as? Bool == true ? "this Mac" : member["linked"] as? Bool == true ? "linked" : "not linked"
+        print("\(name)  \(key)…  \(state)")
+    }
+    for pairing in machines["pairings"] as? [[String: Any]] ?? [] {
+        print(
+            "waiting: check code \(pairing["check"] as? String ?? "") with \((pairing["machine"] as? String ?? "").prefix(16))…, confirm in Zero"
+        )
+    }
+}
