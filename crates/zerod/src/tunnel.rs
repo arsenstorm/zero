@@ -837,6 +837,41 @@ async fn answer(zerod: Zerod, send: mpsc::Sender<Vec<u8>>, mut frames: mpsc::Rec
         crate::server::machines::give(&zerod, node, &opening, (send, frames), || once.call_once(shaken)).await;
         return once.call_once(shaken);
     }
+    // A phone joining the network (mesh/phone.rs), while the mesh takes phones and a phone code is on offer.
+    if crate::mesh::phone::admitting_phone(&opening) {
+        let phones = |node: &std::sync::Arc<std::sync::Mutex<crate::mesh::node::Node>>| node.lock().unwrap().phones_on().is_ok();
+        let offering = || zerod.mesh.codes.lock().unwrap().offering(crate::now(), crate::mesh::pair::Purpose::Phone);
+        let Some(node) = zerod.mesh.linking().filter(|node| phones(node) && offering()) else { return shaken() };
+        let spend = |code: &str| zerod.mesh.codes.lock().unwrap().take(code, crate::now(), crate::mesh::pair::Purpose::Phone);
+        let admitted = crate::mesh::phone::admit(&node, &opening, (send, frames), spend, crate::now_ms() as u64).await;
+        shaken();
+        if admitted.is_ok() {
+            let _ = zerod.notices.send("machines");
+        }
+        return;
+    }
+    // A phone of the network's (mesh/phone.rs), served as a paired phone is, at a phone's grant.
+    if crate::mesh::phone::linking_phone(&opening) {
+        let Some(node) = zerod.mesh.linking().filter(|node| node.lock().unwrap().phones_on().is_ok()) else { return shaken() };
+        let answered = crate::mesh::phone::answer(&node, &opening, (send.clone(), frames)).await;
+        shaken();
+        let Ok((phone, transport, frames)) = answered else { return };
+        if !direct && send.send(vec![]).await.is_err() {
+            return;
+        }
+        let reader = Reader { frames, joiner: Joiner::default(), opening: transport.receive };
+        let mut writer = Writer { send, sealing: transport.send };
+        let network = crate::mesh::phone::network(&node.lock().unwrap());
+        if !writer.say(network.to_string().as_bytes()).await {
+            return;
+        }
+        let up = crate::mesh::node::Node::phone_up(&node, phone);
+        let _ = zerod.notices.send("machines");
+        serve(zerod.clone(), reader, writer, base64(&phone.noise), Kind::Phone, via(direct)).await;
+        drop(up);
+        let _ = zerod.notices.send("machines");
+        return;
+    }
     let Some(key) = tunnel.key() else { return shaken() };
     let shook = async {
         let mut handshake = Handshake::new(false, key);
@@ -1381,7 +1416,16 @@ pub async fn op(zerod: &Zerod, op: &str, args: Value) -> Result<Value, String> {
             let kind = serde_json::from_value(args["kind"].clone()).ok();
             let code = tunnel.codes.lock().unwrap().offer_for(level, kind, crate::now());
             let invite = Invite { relay: keys.relay, mac: keys.mac, key: key.public(), code: code.clone() };
-            Ok(json!({"link": invite.link(), "code": code, "until": crate::now() + CODE_LIFE}))
+            // A phone's QR, while the mesh takes phones: this Mac's mesh key and a phone code too (phase8.md). An
+            // older phone app reads the four items before them, and pairs the old way.
+            let mut link = invite.link();
+            let mesh = zerod.mesh.linking().filter(|node| kind != Some(Kind::Mac) && node.lock().unwrap().phones_on().is_ok());
+            if let Some(node) = mesh {
+                let mk = node.lock().unwrap().identity().noise;
+                let mc = zerod.mesh.codes.lock().unwrap().offer(crate::mesh::pair::Purpose::Phone, crate::now());
+                link = format!("{link}&mk={}&mc={}", escape(&base64(&mk)), escape(&mc));
+            }
+            Ok(json!({"link": link, "code": code, "until": crate::now() + CODE_LIFE}))
         }
         "pairWith" => pair_with(zerod, &args).await,
         "pairConfirm" => {
