@@ -61,6 +61,12 @@ Secrets (sign-ins, integrations' tokens) have the shape of config but are a sepa
   heads, and its admissions aren't sent on. Its removals count, as every removal does.
 - A node acts on a change (tells its links, sends it) only once it is saved; a change it can't save is undone in
   memory.
+- A removal that counts for nothing (one made after its author's removal) isn't sent on. A removed machine's cost is
+  bounded only by its window: the ops it gets into a machine that hasn't heard of its removal are kept by every
+  machine for good. Links end the window; there is no count or byte cap.
+- A save stages every file before it moves any over the old one: one that can't be written leaves the folder as it
+  was.
+- A removed machine is told its removal by its signing key, never by a record naming its X25519 key.
 - Removal closes the removed machine's live links at once, not only its next connect. Two machines that remove each
   other at the same time are both removed (the same answer on every machine).
 - When two networks join, their config merges by the usual rule (last writer wins per key); for a key both set, the
