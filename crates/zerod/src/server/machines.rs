@@ -103,12 +103,16 @@ async fn take(zerod: &Zerod, args: &Value) -> Result<Value, String> {
         .ok_or("That isn't an Add machine link: copy it from the other Mac's Add machine")?;
     let node = linking(zerod)?;
     own(&node)?;
-    let (machine, log, config) = node.lock().unwrap().for_pairing();
+    let ((machine, log, config), linked) = {
+        let node = node.lock().unwrap();
+        (node.for_pairing(), node.linked())
+    };
     if invite.key == machine.noise.public() {
         return Err("That's this Mac's own invite".into());
     }
-    if log.members().iter().any(|m| m.noise == invite.key) {
-        return Err("That machine is in this Mac's network already".into());
+    // A member not linked may be one a pairing cut short left out on its side: pairing again mends it (pair.rs).
+    if linked.iter().any(|m| m.noise == invite.key) {
+        return Err("That machine is in this Mac's network already, and linked".into());
     }
     let frames = crate::tunnel::relay_frames(&invite.relay, &invite.mac).await?;
     let (filed, filing) = oneshot::channel();

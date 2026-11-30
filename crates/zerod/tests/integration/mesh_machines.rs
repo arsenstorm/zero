@@ -128,16 +128,39 @@ async fn add_machine_refuses_what_isnt_a_new_machines_invite() {
     // This Mac's own invite.
     let refused = take(invite(&a).await).await.unwrap_err();
     assert!(refused.contains("own"), "{refused}");
-    // A machine in this network already.
+    // A machine in this network already, linked.
     let (at_a_side, at_b_side) = self::take(&a, &b, &link).await;
     let (took, gave) = tokio::join!(confirm(&a, &at_a_side, true), confirm(&b, &at_b_side, true));
     assert!(took.is_ok() && gave.is_ok());
+    until(&a, |s| s["members"].as_array().unwrap().iter().any(|m| m["linked"] == true)).await;
     assert!(take(invite(&b).await).await.is_err());
     // Links switched off: no invite, nothing taken.
     let (off, _) = host(&relay, "machines-refuse-off", false).await;
     assert!(call(&off, json!({"op": "machineInvite"})).await.is_err());
     assert!(call(&off, json!({"op": "machineTake", "args": {"link": invite(&b).await}})).await.is_err());
     assert_eq!((count(&machines(&a).await), count(&machines(&b).await)), (2, 2));
+}
+
+/// Two members not linked (as a pairing cut at its last frame leaves them, one side joined) pair again: nothing is
+/// joined twice, and both are one network of two.
+#[tokio::test]
+async fn two_members_pairing_again_change_nothing() {
+    let relay = relay().await;
+    let ((a, at_a), (b, _)) = (host(&relay, "machines-again-a", true).await, host(&relay, "machines-again-b", true).await);
+    let (at_a_side, at_b_side) = take(&a, &b, &invite(&b).await).await;
+    let (took, gave) = tokio::join!(confirm(&a, &at_a_side, true), confirm(&b, &at_b_side, true));
+    assert!(took.is_ok() && gave.is_ok());
+    let ops = at_a.lock().unwrap().log.count();
+    // b takes a's invite before they link (the lower key dials at the next round).
+    let link = invite(&a).await;
+    let took = call(&b, json!({"op": "machineTake", "args": {"link": link}})).await.expect("taken before the link");
+    let waiting = until(&a, |s| s["pairings"].as_array().unwrap().len() == 1).await;
+    let (again, other) = tokio::join!(confirm(&b, &took["pairing"], true), confirm(&a, &waiting["pairings"][0]["pairing"], true));
+    assert!(again.is_ok() && other.is_ok(), "{again:?} {other:?}");
+    assert_eq!(at_a.lock().unwrap().log.count(), ops, "joined twice");
+    for socket in [&a, &b] {
+        assert_eq!(count(&machines(socket).await), 2);
+    }
 }
 
 /// A pairing's first message, with no code on offer: closed at once, the giver's record never said. With one on
