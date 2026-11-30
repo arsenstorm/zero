@@ -96,9 +96,16 @@ Secrets (sign-ins, integrations' tokens) have the shape of config but are a sepa
   removed Mac can so deny a phone the Mac it removes, never capture it: that Mac's own removal stops the phone using
   it, and every Mac only it brought in. Taint never climbs back to the roots: the Mac the user scanned vouched for
   them when the phone trusted it. The accepted cost: an honest Mac added after the phone's admission only through a
-  Mac later removed stays unused, until the phone is added again. The phone keeps every op and works out what it may do from all of them, so
-  the order it hears in changes nothing. It may still dial a Mac it no longer uses, only to read its network event:
-  it sends that Mac nothing past the handshake (no op, no answer, no word) and closes.
+  Mac later removed stays unused, until the phone is added again. The phone keeps every op (in its Keychain group,
+  across launches) and works out what it may do from all of them, so the order it hears in changes nothing. It may
+  still dial a Mac it no longer uses, only to read its network event: it sends that Mac nothing past the handshake
+  (no op, no answer, no word) and closes. Which Mac it may use is asked again before each word it takes.
+- A phone dials the Macs it may use side by side and links to the first that tells it the network and is still
+  usable; it then reads every other Mac it may use or read. A claim on the Mac it's linked to closes that link.
+  Its old tunnel pairing (made from the same QR, its fallback) follows the same rule: once a kept removal names the
+  Mac it scanned, nothing goes to that Mac the old way, from the app or its extensions, and that Mac's pushes show
+  one fixed line ("Zero: open the app"): none of its words, no buttons, no task opened. iOS can't drop a push
+  without a new capability, and a push that skips the Notify extension still shows the Mac's own alert text.
 - Every Mac takes the phase 8 build before `mesh.phones` goes on, and no Mac goes back to an older build after the
   first phone is admitted. A build before phase 8 refuses a phone's record, so it refuses the Admit op and every op
   after it, which names it: that Mac falls behind its network for good, and a Mac taken back to such a build can't
