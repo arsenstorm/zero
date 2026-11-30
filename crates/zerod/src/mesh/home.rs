@@ -20,6 +20,8 @@ const KEYS: usize = 64;
 #[derive(Default)]
 pub struct Mesh {
     on: bool,
+    /// Links to the other members (`mesh.links`): off, a member's dial is answered as the tunnel's, as before.
+    links: bool,
     identity: Option<Identity>,
     node: Option<Arc<Mutex<Node>>>,
     error: Option<String>,
@@ -45,7 +47,8 @@ impl Record for Item {
 
 impl Mesh {
     pub fn start(home: &Path, vault: Vault) -> Mesh {
-        let on = crate::server::Settings::load(home).mesh_on("node");
+        let settings = crate::server::Settings::load(home);
+        let (on, links) = (settings.mesh_on("node"), settings.mesh_on("links"));
         if !on {
             return Mesh::default();
         }
@@ -69,19 +72,29 @@ impl Mesh {
         let machine = Machine::from_bytes(keys[..32].try_into().expect("32"), keys[32..].try_into().expect("32"));
         let identity = machine.public();
         match Node::start(&folder, machine, Box::new(Item { vault, keys, record })) {
-            Ok(node) => Mesh { on, identity: Some(identity), node: Some(Arc::new(Mutex::new(node))), error: None },
+            Ok(node) => Mesh { on, links, identity: Some(identity), node: Some(Arc::new(Mutex::new(node))), error: None },
             Err(error) => Mesh::shut(Some(identity), error),
         }
     }
 
     /// A mesh of a node opened already (a test's; a network joined, in time).
     pub fn with(node: Node) -> Mesh {
-        Mesh { on: true, identity: Some(node.identity()), node: Some(Arc::new(Mutex::new(node))), error: None }
+        Mesh { on: true, links: true, identity: Some(node.identity()), node: Some(Arc::new(Mutex::new(node))), error: None }
+    }
+
+    /// With its links on or off.
+    pub fn links(self, links: bool) -> Mesh {
+        Mesh { links, ..self }
+    }
+
+    /// Its node, while its links are on.
+    pub fn linking(&self) -> Option<Arc<Mutex<Node>>> {
+        self.node.clone().filter(|_| self.links)
     }
 
     fn shut(identity: Option<Identity>, error: String) -> Mesh {
         eprintln!("zerod: the mesh didn't open: {error}");
-        Mesh { on: true, identity, node: None, error: Some(error) }
+        Mesh { on: true, links: false, identity, node: None, error: Some(error) }
     }
 
     /// Its node saves nothing more: before the home goes to the next zerod (main.rs).

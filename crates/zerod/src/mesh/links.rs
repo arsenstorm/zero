@@ -23,10 +23,28 @@ pub struct Reach {
     /// Its relay, and its id there: the tunnel's.
     pub relay: String,
     pub mac: String,
-    /// Its direct port on the user's networks.
+    /// Its direct port on the user's networks, in order: the same addresses are the same reach.
     #[serde(default)]
     pub addresses: Vec<String>,
 }
+
+impl Reach {
+    pub fn new(relay: String, mac: String, mut addresses: Vec<String>) -> Reach {
+        addresses.sort();
+        addresses.dedup();
+        Reach { relay, mac, addresses }
+    }
+}
+
+/// `reach` written as this machine's, unless it's what it says already: each write is an op kept for good and sent
+/// to every member. Whether it was written.
+pub fn say_reach(node: &mut node::Node, reach: &Reach, now: u64) -> bool {
+    let (key, reach) = (machine_key(&node.identity().signing, REACH), serde_json::to_vec(reach).unwrap_or_default());
+    node.config.get(&node.log, &key).as_ref() != Some(&reach) && node.write(Write::Set, &key, &reach, now).is_ok()
+}
+
+/// How often this Mac's addresses are read again (ifconfig, off the async threads).
+const ADDRESSES: u32 = 12;
 
 /// Zero's hosted relay: where a dev zerod's own relay id is (`dev_relay`).
 pub const HOSTED: &str = "wss://relay.withzero.dev";
@@ -63,20 +81,20 @@ enum Dialed {
 }
 
 pub async fn keep(zerod: Zerod) {
-    let Some(node) = zerod.mesh.node() else { return };
+    let Some(node) = zerod.mesh.linking() else { return };
     let mut links: HashMap<[u8; 32], Dialed> = HashMap::new();
     let mut tick = tokio::time::interval(ROUND);
+    let (mut rounds, mut addresses) = (0u32, vec![]);
     loop {
         tick.tick().await;
-        let tunnel = &zerod.integrations.tunnel;
         let me = node.lock().unwrap().identity();
-        if let Some(keys) = tunnel.keys().filter(|k| !k.relay.is_empty()) {
-            let reach = Reach { relay: keys.relay, mac: keys.mac, addresses: crate::tunnel::addresses(tunnel) };
-            let (key, reach) = (machine_key(&me.signing, REACH), serde_json::to_vec(&reach).unwrap_or_default());
-            let mut node = node.lock().unwrap();
-            if node.config.get(&node.log, &key).as_ref() != Some(&reach) {
-                let _ = node.write(Write::Set, &key, &reach, crate::now_ms() as u64);
-            }
+        if rounds.is_multiple_of(ADDRESSES) {
+            let integrations = zerod.integrations.clone();
+            addresses = tokio::task::spawn_blocking(move || crate::tunnel::addresses(&integrations.tunnel)).await.unwrap_or_default();
+        }
+        rounds += 1;
+        if let Some(keys) = zerod.integrations.tunnel.keys().filter(|k| !k.relay.is_empty()) {
+            say_reach(&mut node.lock().unwrap(), &Reach::new(keys.relay, keys.mac, addresses.clone()), crate::now_ms() as u64);
         }
         let members: Vec<([u8; 32], Option<Reach>)> = {
             let node = node.lock().unwrap();

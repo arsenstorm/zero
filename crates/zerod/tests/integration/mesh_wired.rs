@@ -17,7 +17,8 @@ use zerod::images::base64;
 use zerod::mesh::Machine;
 use zerod::mesh::config::{Write, machine_key};
 use zerod::mesh::home::Mesh;
-use zerod::mesh::links::{REACH, Reach};
+use zerod::mesh::link::{HANDSHAKE, NotLinked};
+use zerod::mesh::links::{REACH, Reach, say_reach};
 use zerod::mesh::node::{self, Node};
 use zerod::noise::Key;
 
@@ -47,8 +48,11 @@ fn seeds(count: usize) -> Vec<([u8; 32], [u8; 32])> {
 /// A zerod with `node` as its mesh and the tunnel the app hands over, on `relay` as `mac`, connected: its socket,
 /// itself, its node, and its tunnel key.
 async fn mesh_host(home: &Path, relay: &Relay, mac: &str, node: Node) -> (std::path::PathBuf, zerod::server::Zerod, Shared, Key) {
+    mesh_host_with(home, relay, mac, Mesh::with(node)).await
+}
+
+async fn mesh_host_with(home: &Path, relay: &Relay, mac: &str, mesh: Mesh) -> (std::path::PathBuf, zerod::server::Zerod, Shared, Key) {
     let mut zerod = zerod_in(home);
-    let mesh = Mesh::with(node);
     let shared = mesh.node().unwrap();
     zerod.mesh = Arc::new(mesh);
     let socket = home.join("zerod.sock");
@@ -135,7 +139,7 @@ async fn a_flood_of_silent_conns_shuts_out_neither_a_member_nor_a_phone() {
     let invite = code(&socket, "work").await;
     let mut before =
         phone(&relay, "mesh-flood-b", mac.public(), &Key::random(), json!({"name": "Before", "code": invite.code})).await.unwrap();
-    tokio::time::sleep(Duration::from_millis(100)).await;
+    before.call(json!({"op": "list"})).await.expect("served");
     let mut flood = vec![];
     for _ in 0..zerod::mesh::transport::MOST_SHAKING + 8 {
         flood.push(zerod::tunnel::relay_frames(&relay.url, "mesh-flood-b").await.unwrap());
@@ -175,4 +179,39 @@ async fn two_members_link_on_their_own() {
     theme(&at_b, b"from-a").await;
     at_b.lock().unwrap().write(Write::Set, "theme", b"from-b", NOW + 2).unwrap();
     theme(&at_a, b"from-b").await;
+}
+
+/// Links switched off (`mesh.links`): today's zerod. A member's dial is answered as the tunnel's, which it can't read,
+/// no reach is written, and the phones are served as before.
+#[tokio::test]
+async fn switched_off_links_are_todays_tunnel() {
+    let relay = relay().await;
+    let machines = seeds(2);
+    let [a, b]: [Node; 2] = nodes("off", &machines).try_into().ok().unwrap();
+    let (socket, _zerod, at_b, mac) = mesh_host_with(&temp_dir("mesh-wired-off-b"), &relay, "mesh-off-b", Mesh::with(b).links(false)).await;
+    let a = Arc::new(Mutex::new(a));
+    let frames = zerod::tunnel::relay_frames(&relay.url, "mesh-off-b").await.unwrap();
+    let dialed = tokio::time::timeout(Duration::from_secs(30), node::dial(a, frames)).await;
+    assert_eq!(dialed.expect("linked: the switch didn't hold"), Err(NotLinked::Refused(HANDSHAKE)));
+    let invite = code(&socket, "work").await;
+    let mut paired =
+        phone(&relay, "mesh-off-b", mac.public(), &Key::random(), json!({"name": "Phone", "code": invite.code})).await.unwrap();
+    paired.call(json!({"op": "list"})).await.expect("the phone is served");
+    let held = at_b.lock().unwrap();
+    assert_eq!(held.config.get(&held.log, &machine_key(&held.identity().signing, REACH)), None, "no reach written");
+}
+
+/// Where a Mac is reached is said again only when it changes: its addresses in any order are the same reach.
+#[test]
+fn an_unchanged_reach_writes_nothing() {
+    let [mut a]: [Node; 1] = nodes("reach", &seeds(1)).try_into().ok().unwrap();
+    let addresses = |order: [&str; 2]| order.iter().map(|a| a.to_string()).collect::<Vec<_>>();
+    let reach = Reach::new("wss://relay".into(), "mac".into(), addresses(["192.168.1.2:47120", "10.0.0.2:47120"]));
+    assert!(say_reach(&mut a, &reach, NOW), "said the first time");
+    let reordered = Reach::new("wss://relay".into(), "mac".into(), addresses(["10.0.0.2:47120", "192.168.1.2:47120"]));
+    let ops = a.config.ops().count();
+    assert!(!say_reach(&mut a, &reordered, NOW + 1));
+    assert_eq!(a.config.ops().count(), ops);
+    let moved = Reach::new("wss://relay".into(), "mac".into(), addresses(["10.0.0.3:47120", "192.168.1.2:47120"]));
+    assert!(say_reach(&mut a, &moved, NOW + 2), "said again once it moved");
 }

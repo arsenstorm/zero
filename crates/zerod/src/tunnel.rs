@@ -813,8 +813,7 @@ async fn answer(zerod: Zerod, send: mpsc::Sender<Vec<u8>>, mut frames: mpsc::Rec
     };
     let Some(opening) = first_frame(&mut frames).await else { return shaken() };
     // A member's link (its first frame marked, mesh/link.rs), this Mac's mesh node answering it.
-    if crate::mesh::link::marked(&opening) {
-        let Some(node) = zerod.mesh.node() else { return shaken() };
+    if let Some(node) = zerod.mesh.linking().filter(|_| crate::mesh::link::marked(&opening)) {
         let linked = crate::mesh::node::answering(&node, &opening, (send.clone(), frames)).await;
         shaken();
         if let Ok(link) = linked
