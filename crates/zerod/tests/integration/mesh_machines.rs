@@ -14,7 +14,7 @@ use zerod::mesh::home::Mesh;
 use zerod::noise::{Handshake, Key};
 
 /// A zerod with a network of one of its own, on `relay` as `mac`, once it has said where it's reached.
-async fn host(relay: &Relay, mac: &str, links: bool) -> (std::path::PathBuf, Shared) {
+pub(crate) async fn host(relay: &Relay, mac: &str, links: bool) -> (std::path::PathBuf, Shared) {
     let [node]: [_; 1] = nodes(mac, &seeds(1)).try_into().ok().unwrap();
     let (socket, _, shared, _) = mesh_host_with(&temp_dir(mac), relay, mac, Mesh::with(node).links(links)).await;
     if links {
@@ -23,12 +23,12 @@ async fn host(relay: &Relay, mac: &str, links: bool) -> (std::path::PathBuf, Sha
     (socket, shared)
 }
 
-async fn machines(socket: &std::path::Path) -> Value {
+pub(crate) async fn machines(socket: &std::path::Path) -> Value {
     call(socket, json!({"op": "machines"})).await.unwrap()
 }
 
 /// Up to thirty seconds.
-async fn until(socket: &std::path::Path, check: impl Fn(&Value) -> bool) -> Value {
+pub(crate) async fn until(socket: &std::path::Path, check: impl Fn(&Value) -> bool) -> Value {
     for _ in 0..1500 {
         let status = machines(socket).await;
         if check(&status) {
@@ -39,16 +39,16 @@ async fn until(socket: &std::path::Path, check: impl Fn(&Value) -> bool) -> Valu
     panic!("never got there: {}", machines(socket).await)
 }
 
-fn count(status: &Value) -> usize {
+pub(crate) fn count(status: &Value) -> usize {
     status["members"].as_array().unwrap().len()
 }
 
-async fn invite(socket: &std::path::Path) -> String {
+pub(crate) async fn invite(socket: &std::path::Path) -> String {
     call(socket, json!({"op": "machineInvite"})).await.unwrap()["link"].as_str().unwrap().to_string()
 }
 
 /// a takes b's invite; both users see the check code. The pairing's id on each side.
-async fn take(a: &std::path::Path, b: &std::path::Path, link: &str) -> (Value, Value) {
+pub(crate) async fn take(a: &std::path::Path, b: &std::path::Path, link: &str) -> (Value, Value) {
     let took = call(a, json!({"op": "machineTake", "args": {"link": link}})).await.unwrap();
     let waiting = until(b, |s| s["pairings"].as_array().unwrap().len() == 1).await;
     let gave = waiting["pairings"][0].clone();
@@ -57,7 +57,7 @@ async fn take(a: &std::path::Path, b: &std::path::Path, link: &str) -> (Value, V
     (took["pairing"].clone(), gave["pairing"].clone())
 }
 
-async fn confirm(socket: &std::path::Path, pairing: &Value, ok: bool) -> Result<Value, String> {
+pub(crate) async fn confirm(socket: &std::path::Path, pairing: &Value, ok: bool) -> Result<Value, String> {
     call(socket, json!({"op": "machineConfirm", "args": {"pairing": pairing, "ok": ok}})).await
 }
 

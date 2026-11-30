@@ -224,6 +224,12 @@ pub(crate) struct Phone {
 /// Through the relay to the Mac `mac`, whose key is `theirs`, saying `hello`. None: refused before the handshake
 /// was done.
 pub(crate) async fn phone(relay: &Relay, mac: &str, theirs: [u8; 32], key: &Key, hello: Value) -> Option<Phone> {
+    let (frames_out, frames) = relay_conn(relay, mac).await?;
+    shake(frames_out, frames, theirs, key, hello).await
+}
+
+/// A phone's socket through the relay to the Mac `mac`: frames out, frames in.
+pub(crate) async fn relay_conn(relay: &Relay, mac: &str) -> Option<(mpsc::UnboundedSender<Vec<u8>>, mpsc::UnboundedReceiver<Vec<u8>>)> {
     let stream = TcpStream::connect(&relay.address).await.unwrap();
     let (send, mut receive) = over(stream, &relay.address, &format!("/phone/{mac}"), &[]).await.ok()?;
     let (frames_out, mut outgoing) = mpsc::unbounded_channel::<Vec<u8>>();
@@ -244,7 +250,7 @@ pub(crate) async fn phone(relay: &Relay, mac: &str, theirs: [u8; 32], key: &Key,
             }
         }
     });
-    shake(frames_out, frames, theirs, key, hello).await
+    Some((frames_out, frames))
 }
 
 /// The direct path: frames as a 2-byte length and the frame.
@@ -297,6 +303,11 @@ async fn shake(
 }
 
 impl Phone {
+    /// A phone's end once its handshake is done.
+    pub(crate) fn new(send: mpsc::UnboundedSender<Vec<u8>>, frames: mpsc::UnboundedReceiver<Vec<u8>>, transport: Transport) -> Phone {
+        Phone { send, frames, transport, joiner: Joiner::default(), next: 0 }
+    }
+
     /// The next line from the Mac; none once it has closed (or said nothing for five seconds).
     pub(crate) async fn line(&mut self) -> Option<Value> {
         loop {
@@ -305,6 +316,11 @@ impl Phone {
                 return serde_json::from_slice(&line).ok();
             }
         }
+    }
+
+    /// Whether the Mac closes the link within `within`, this side saying nothing.
+    pub(crate) async fn closes(&mut self, within: Duration) -> bool {
+        tokio::time::timeout(within, async { while self.frames.recv().await.is_some() {} }).await.is_ok()
     }
 
     /// An empty frame, as the apps' keepalive on the direct path: a quiet link stays open.
