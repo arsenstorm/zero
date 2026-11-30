@@ -18,7 +18,7 @@ async fn host(relay: &Relay, mac: &str, links: bool) -> (std::path::PathBuf, Sha
     let [node]: [_; 1] = nodes(mac, &seeds(1)).try_into().ok().unwrap();
     let (socket, _, shared, _) = mesh_host_with(&temp_dir(mac), relay, mac, Mesh::with(node).links(links)).await;
     if links {
-        until(&socket, |s| s["members"][0]["reached"] == true).await;
+        until(&socket, |s| s["members"][0]["mac"].is_string()).await;
     }
     (socket, shared)
 }
@@ -76,6 +76,27 @@ async fn two_macs_add_each_other_and_link() {
     }
     at_a.lock().unwrap().write(Write::Set, "theme", b"from-a", 1_800_000_000_000).unwrap();
     holds(&at_b, "theme", b"from-a").await;
+}
+
+/// A Mac both in the network and paired the old way is one Mac to the app: the member's tunnel Mac id (its reach's)
+/// is the paired device's. One that hasn't said where it's reached has none.
+#[tokio::test]
+async fn a_member_paired_the_old_way_too_has_the_devices_mac_id() {
+    let relay = relay().await;
+    let ((a, _at_a), (b, _at_b)) = (host(&relay, "machines-old-a", true).await, host(&relay, "machines-old-b", true).await);
+    let (at_a_side, at_b_side) = take(&a, &b, &invite(&b).await).await;
+    let (took, gave) = tokio::join!(confirm(&a, &at_a_side, true), confirm(&b, &at_b_side, true));
+    assert!(took.is_ok() && gave.is_ok(), "{took:?} {gave:?}");
+    let (a_done, b_done) = crate::tunnel::pair(&a, &b, "owner", "owner", true, true).await;
+    a_done.unwrap();
+    b_done.unwrap();
+    let status = until(&a, |s| count(s) == 2 && s["members"].as_array().unwrap().iter().all(|m| m["mac"].is_string())).await;
+    let member = status["members"].as_array().unwrap().iter().find(|m| m["me"] == false).unwrap().clone();
+    let devices = call(&a, json!({"op": "devices"})).await.unwrap();
+    assert_eq!(devices.as_array().unwrap().len(), 1, "{devices}");
+    assert_eq!((member["mac"].as_str(), devices[0]["mac"].as_str()), (Some("machines-old-b"), Some("machines-old-b")));
+    let (alone, _) = host(&relay, "machines-old-c", false).await;
+    assert_eq!(machines(&alone).await["members"][0]["mac"], Value::Null);
 }
 
 /// A wrong code, or one user's no: neither network changes, and nothing is left waiting.

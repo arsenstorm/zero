@@ -10,7 +10,7 @@ use tokio::sync::oneshot;
 use crate::mesh::Identity;
 use crate::mesh::config::machine_key;
 use crate::mesh::home::Pairing;
-use crate::mesh::links::{NAME, REACH};
+use crate::mesh::links::{NAME, REACH, Reach};
 use crate::mesh::node::Node;
 use crate::mesh::pair::{self, CODE_LIFE, Paired};
 use crate::server::Zerod;
@@ -70,7 +70,8 @@ fn status(zerod: &Zerod) -> Value {
                 "name": said(m, NAME).map(|n| String::from_utf8_lossy(&n).to_string()),
                 "me": *m == me,
                 "linked": linked.contains(m),
-                "reached": said(m, REACH).is_some(),
+                // Its tunnel Mac id, as a device paired the old way has it: the app's one row for both.
+                "mac": said(m, REACH).and_then(|r| serde_json::from_slice::<Reach>(&r).ok()).map(|r| r.mac),
             })
         })
         .collect();
