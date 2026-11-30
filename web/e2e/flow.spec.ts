@@ -1,13 +1,37 @@
 import { expect, type Page, test } from "@playwright/test";
 
 // The slice end to end, as the user does it: pair, start a task, find it in the list, open it, send it a message and
-// watch the reply stream, answer its ask. Against zero-beta's fake agent (or the mock, which acts the same).
+// watch the reply stream, answer its ask; then an approval, Stop, and a long conversation's earlier messages. Against
+// zero-beta's fake agent (or the mock, which acts the same). One page for all: a pairing code works once.
 const code = process.env.ZERO_CODE ?? "483920";
 // What the run saw, for review beside the screens' shots: flow-<step>.png.
 const shot = (page: Page, step: string) =>
   page.screenshot({ animations: "disabled", path: `${process.env.SHOTS ?? "../build-dev/web/shots"}/flow-${step}.png` });
 
-test("pair, start, list, open, send, answer", async ({ page }) => {
+test.describe.configure({ mode: "serial" });
+let page: Page;
+test.beforeAll(async ({ browser }) => {
+  page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  await page.route(/\/(assets\/new-[\w-]+\.js|src\/routes\/new\.tsx)/, async (route) => {
+    await new Promise((done) => setTimeout(done, 1500));
+    await route.continue();
+  });
+});
+test.afterAll(() => page.close());
+
+// A new task from its first message, opened: typed at once, as a fast typist does. /new's code comes 1.5 s late
+// (below), so the first time the words start in home's box and go on in /new's once it replaces it: none may be lost.
+async function start(first: string) {
+  await page.getByRole("navigation", { name: "Tasks" }).getByRole("link", { name: "New task" }).click();
+  const box = page.getByLabel("First message");
+  await box.pressSequentially(first, { delay: 60 });
+  await expect(page).toHaveURL(/\/new$/);
+  await expect(box).toHaveValue(first);
+  await box.press("Enter");
+  await expect(page).toHaveURL(/\/t\//);
+}
+
+test("pair, start, list, open, send, answer", async () => {
   await page.goto("/");
 
   // Pair: a wrong code is refused in place, the right one opens the app.
@@ -21,12 +45,7 @@ test("pair, start, list, open, send, answer", async ({ page }) => {
   await expect(tasks).toBeVisible();
 
   // Start: a first message in New task opens the task, and the agent answers it.
-  // At "/" the home page has a box of its own: typed before /new is up, the words would go into that one.
-  await tasks.getByRole("link", { name: "New task" }).click();
-  await expect(page).toHaveURL(/\/new$/);
-  await page.getByLabel("First message").fill("Say hello to the web");
-  await page.getByLabel("First message").press("Enter");
-  await expect(page).toHaveURL(/\/t\//);
+  await start("Say hello to the web");
   const id = page.url().split("/t/")[1];
   await expect(page.getByText("Fake reply to: Say hello to the web")).toBeVisible();
 
@@ -90,4 +109,84 @@ test("pair, start, list, open, send, answer", async ({ page }) => {
   await page.reload();
   await expect(page.getByText("You chose Yes.")).toBeVisible();
   await expect(row).toBeVisible();
+});
+
+test("an approval answered in the conversation", async () => {
+  await start("Please approve me");
+  const card = page.getByRole("region", { name: "Ask" });
+  await expect(card.getByRole("heading", { name: "Allow this command?" })).toBeVisible();
+  await expect(card).toContainText("rm -rf build");
+  await expect(card).not.toContainText(/ of /);
+  const row = page.getByRole("navigation", { name: "Tasks" }).locator(`a[href="/t/${page.url().split("/t/")[1]}"]`);
+  await expect(row).toContainText("Needs you");
+  await shot(page, "approval");
+  await card.getByRole("button", { name: "Allow", exact: true }).click();
+  await expect(card).toBeHidden();
+  await expect(page.getByText("You allowed it.")).toBeVisible();
+
+  // Denied, the agent hears that too.
+  const message = page.getByLabel("Message");
+  await message.fill("Now approve me again");
+  await message.press("Enter");
+  await expect(card.getByRole("heading", { name: "Allow this command?" })).toBeVisible();
+  await card.getByRole("button", { name: "Deny", exact: true }).click();
+  await expect(card).toBeHidden();
+  await expect(page.getByText("You denied it.")).toBeVisible();
+});
+
+test("Stop ends the turn mid-reply", async () => {
+  await start("Answer this slow please");
+  const stop = page.getByRole("button", { name: "Stop" });
+  const reply = page.getByText(/A slow reply: word1/);
+  await expect(reply).toBeVisible();
+  await expect(stop).toBeVisible();
+  await shot(page, "working");
+  await stop.click();
+  await expect(page.getByText("Interrupted")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Send" })).toBeVisible();
+  // Stopped is stopped: the reply keeps the words it had, and no more come.
+  const said = await reply.textContent();
+  expect(said).not.toContain("the end.");
+  await page.waitForTimeout(1000);
+  expect(await reply.textContent()).toBe(said);
+});
+
+test("a long conversation's earlier messages load above, without a jump", async () => {
+  await start("m1 of a long one");
+  const message = page.getByLabel("Message");
+  await expect(page.getByText("Fake reply to: m1 of a long one")).toBeVisible();
+  // Past the 40 items a task opens with: two each, a message and its reply.
+  for (let n = 2; n <= 26; n++) {
+    await message.fill(`m${n} of a long one`);
+    await message.press("Enter");
+    await expect(page.getByText(`Fake reply to: m${n} of a long one`)).toBeVisible();
+  }
+  // Opened again, it has only its latest items; the first message isn't there yet.
+  const id = page.url().split("/t/")[1];
+  await page.reload();
+  await expect(page.getByText("Fake reply to: m26 of a long one")).toBeVisible();
+  const first = page.locator("main .bg-bubble", { hasText: /^m1 of a long one$/ });
+  await expect(first).toHaveCount(0);
+
+  // Scrolled up to the oldest message shown: the page before comes in above it, and it stays where it was on screen.
+  const tops = await page.evaluate(async () => {
+    const bubbles = [...document.querySelectorAll("main .rounded-2xl.bg-bubble")] as HTMLElement[];
+    const read = bubbles[0];
+    read.scrollIntoView({ block: "start" });
+    const seen = [read.getBoundingClientRect().top];
+    const count = bubbles.length;
+    await new Promise<void>((done) => {
+      const look = () => {
+        seen.push(read.getBoundingClientRect().top);
+        if (document.querySelectorAll("main .rounded-2xl.bg-bubble").length > count && seen.length > 10) return done();
+        if (seen.length > 600) return done();
+        requestAnimationFrame(look);
+      };
+      requestAnimationFrame(look);
+    });
+    return seen;
+  });
+  expect(Math.max(...tops) - Math.min(...tops), `the message read moved: ${tops.join(", ")}`).toBeLessThan(2);
+  await expect(first).toHaveCount(1);
+  expect(page.url()).toContain(id);
 });

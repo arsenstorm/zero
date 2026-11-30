@@ -25,6 +25,11 @@ test("screens", async ({ page }) => {
   await shot(page, "task-ask");
 
   await page.goto("/");
+  await page.getByRole("link", { name: /Add the appearance/ }).click();
+  await expect(page.getByText("Allow this command?")).toBeVisible();
+  await shot(page, "task-approval");
+
+  await page.goto("/");
   await page.getByRole("link", { name: /Fix the flaky/ }).click();
   await expect(page.getByText(/Running the whole suite/)).toBeVisible();
   await shot(page, "task-working");
