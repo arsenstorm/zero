@@ -47,6 +47,8 @@ fn a_removal_flags_every_value_and_a_rotation_reaches_only_the_members_left() {
     }
     // c keeps only what it had; nothing new was sealed to it.
     assert_eq!(kept[2].get(NAME).map(|v| v.generation), Some(1));
+    // Nor does b's open for c.
+    assert!(kept[2].take(&c, &log, &sent[0].1).is_err());
 }
 
 /// b rotates after c's removal while a, not yet hearing it, removes d and rotates too: b's value went to d. Each

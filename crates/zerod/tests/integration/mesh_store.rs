@@ -117,6 +117,7 @@ fn a_value_from_a_member_removed_since_still_comes_back() {
     let mut again = Store::open(&file, &b, &log).unwrap();
     assert_eq!(value(&again), Some((1, b"fake-1".to_vec())));
     assert!(again.take(&b, &log, &later).is_err());
+    assert_eq!(again.stale(&log), vec![NAME.to_string()]);
     // An envelope from a machine that was never a member doesn't come back from a file either.
     let stranger = Machine::random();
     let forged = seal(&stranger, &log, &b.public(), NAME, 9, b"fake-9").unwrap();

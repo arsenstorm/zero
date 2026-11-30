@@ -170,7 +170,8 @@ async fn the_relay_side_passes_no_frame_bigger_than_noises() {
         }
         let (_one_out, mut one) = opened.recv().await.unwrap();
         let (two_out, mut two) = opened.recv().await.unwrap();
-        to_mac.send("x".repeat(4 * MOST_FRAME)).await.unwrap();
+        let padded = json!({"conn": "1", "data": base64(&[9]), "pad": "x".repeat(2 * MOST_FRAME)});
+        to_mac.send(padded.to_string()).await.unwrap();
         to_mac.send(json!({"conn": "1", "data": base64(&vec![1; MOST_FRAME])}).to_string()).await.unwrap();
         assert_eq!(one.recv().await.map(|f| f.len()), Some(MOST_FRAME));
         to_mac.send(json!({"conn": "1", "data": base64(&vec![1; MOST_FRAME + 1])}).to_string()).await.unwrap();
