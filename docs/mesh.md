@@ -46,8 +46,12 @@ Secrets (sign-ins, integrations' tokens) have the shape of config but are a sepa
   handshake's hash, which proves each holds its key. Every machine checks every member's chain back to a first op.
 - Ordered by hash links, not by clock: each op names the ops it follows (their hashes). A clock can be set back, so
   last-writer-wins by time would let a removed machine backdate an op. A removed machine's ops that don't come before
-  its removal in the hash order are refused everywhere: they are never heads, count for nothing, and can't fill an
-  op's parents. An honest member's op made over one (before it heard of the removal) still counts.
+  its removal in the hash order count for nothing everywhere: they are never heads, and a removal it makes after its
+  own removal removes no one. Every machine keeps every op that checks, whoever made it and whatever it had heard
+  when it came, so machines that hold the same ops agree on the members. Until a checkpoint (open) bounds them, what
+  a removed machine sends a member that hasn't heard of its removal is kept and passed on by every member.
+- A removal counts only when its author is or was a member: a machine that a removed machine brings in (by a
+  backdated admission or join) removes no one. A removed machine's own concurrent removals still count.
 - Removal closes the removed machine's live links at once, not only its next connect. Two machines that remove each
   other at the same time are both removed (the same answer on every machine).
 - When two networks join, their config merges by the usual rule (last writer wins per key); for a key both set, the
@@ -121,7 +125,7 @@ git history that Zero keeps, for agent safety and fine-grained reverts.
 | Attacker | In scope | What it may learn or do |
 |---|---|---|
 | The relay, and anyone on the network | Yes | Sees who talks to whom and how much; never content, never a secret |
-| A removed machine | Yes | Keeps what it held before removal; gets nothing new; can't come back or admit others |
+| A removed machine | Yes | Keeps what it held before removal; gets nothing new; can't come back or admit others; until a checkpoint, can make every member keep what it sends one that hasn't heard of its removal |
 | A stolen machine (locked) | Yes | The Keychain guards its keys; removal plus rotation ends its reach |
 | A stolen machine (unlocked) | Partly | Everything that machine holds; removal plus rotation limits the damage after |
 | A member that lies (a compromised, still-admitted machine) | No, for now | Everything: with no levels, every member is fully trusted. Removal and rotation are the answer |
@@ -137,7 +141,9 @@ git history that Zero keeps, for agent safety and fine-grained reverts.
 - Secrets at rest: each machine's own Keychain item (vault.rs), as today.
 - In transit: a secret op is sealed to each member's public key, so the relay sees nothing.
 - Newest value: an envelope sealed after more removals is newer than one sealed after fewer, whatever its
-  generation, so a rotation after a removal replaces every earlier value.
+  generation, so a rotation after a removal replaces every earlier value. An envelope names every removal that
+  counts which its sealer knew of; a value is stale only for a removal that counts, of a machine that was a member,
+  which the envelope doesn't name.
 - Who gets secrets: every member (no levels).
 - Sign-ins across machines: whether two machines can hold one CLI sign-in is a fact about each CLI (does it rotate
   its refresh token on use?). Research first; this decides between "copy the sign-in" and "sign in on each machine".
