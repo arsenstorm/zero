@@ -16,6 +16,8 @@ struct Pairing: Codable {
     /// The Mac's name, as it last gave it; and when the phone was last connected to it.
     var name: String?
     var seen: Date?
+    /// Set once a removal the phone keeps names this Mac (phase 8): the phone, its extensions too, sends it nothing.
+    var claimed: Bool?
 
     static func load() -> Pairing? { Keychain.read("pairing").flatMap { try? JSONDecoder().decode(Pairing.self, from: $0) } }
     func save() { if let data = try? JSONEncoder().encode(self) { Keychain.write("pairing", data) } }

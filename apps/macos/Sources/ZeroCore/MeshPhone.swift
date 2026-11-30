@@ -302,6 +302,12 @@ public enum MeshPhone {
         /// Whether it's no longer in the network (a kept removal names it, or no Mac is left to use) and needs adding
         /// again.
         public var out: Bool { usable.isEmpty || claims.contains { $0.1 == me } }
+
+        /// Whether a kept removal names the Mac whose mesh key is `key`.
+        func claimed(_ key: Data) -> Bool {
+            let keys = macs().keys
+            return claims.contains { (keys[$0.1] ?? nil) == key }
+        }
     }
 
     /// What a phone keeps of its network across launches (in its Keychain group): its keys, the network as heard, and
@@ -311,6 +317,8 @@ public enum MeshPhone {
         public var network: Network
         /// The Mac it was last linked to, by signing key: dialed first.
         public var linked: Data?
+        /// The mesh key of the Mac whose code it scanned, the one its old pairing reaches.
+        public var scanned: Data?
 
         public init(keys: Keys = .init()) {
             signing = keys.signing.rawRepresentation
@@ -343,6 +351,41 @@ public enum MeshPhone {
 
         /// Whether the Mac it is linked to may still be used: once a claim names it, the link closes.
         public var linkUsable: Bool { linked.map { reading($0) == false } ?? false }
+
+        /// Whether its old pairing may still be used: never once a kept removal names the Mac it reaches, as a claimed
+        /// Mac gets nothing from the phone.
+        public var oldPairing: Bool { scanned.map { !network.claimed($0) } ?? true }
+    }
+
+    private enum Dialed<Answer: Sendable>: Sendable { case answered(Mac, Answer), failed, timeUp }
+
+    /// The first of `macs` to answer within `seconds` that `takes` accepts, all dialed side by side; every other
+    /// answer, refused or late, goes to `drop`. Nil when none did in time.
+    public static func first<Answer: Sendable>(
+        of macs: [Mac], within seconds: Double, dial: @escaping @Sendable (Mac) async -> Answer?,
+        takes: (Mac, Answer) -> Bool, drop: @escaping @Sendable (Answer) -> Void,
+        isolation: isolated (any Actor)? = #isolation
+    ) async -> (Mac, Answer)? {
+        await withTaskGroup(of: Dialed<Answer>.self) { group in
+            for mac in macs { group.addTask { await dial(mac).map { .answered(mac, $0) } ?? .failed } }
+            group.addTask {
+                try? await Task.sleep(for: .seconds(seconds)); return .timeUp
+            }
+            var taken: (Mac, Answer)?, late = false
+            for await dialed in group {
+                switch dialed {
+                case .answered(let mac, let answer) where taken == nil && !late && takes(mac, answer):
+                    taken = (mac, answer)
+                    group.cancelAll()
+                case .answered(_, let answer): drop(answer)
+                case .timeUp:
+                    late = true
+                    group.cancelAll()
+                case .failed: break
+                }
+            }
+            return taken
+        }
     }
 
     static func key(_ op: Data, at: Int) -> Data? { op.count >= at + 32 ? op.subdata(in: at..<at + 32) : nil }

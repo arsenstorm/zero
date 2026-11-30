@@ -157,6 +157,7 @@ import UserNotifications
         }
         Task {
             var kept = MeshPhone.Kept()
+            kept.scanned = invite.meshKey
             if let keys = kept.keys,
                 let event = try? await MeshPhone.admit(
                     keys: keys, invite: invite, tunnel: tunnel.publicKey.rawRepresentation, name: UIDevice.current.name),
@@ -191,15 +192,21 @@ import UserNotifications
     }
 
     /// What a Mac told of the network, kept. From a Mac it only reads, never where the others are reached. Once a
-    /// claim names the Mac it's linked to, that link closes, and the next connect dials another.
+    /// claim names the Mac it's linked to (through the network, or the old way), that link closes, and the next
+    /// connect dials another.
     private func hear(_ event: [String: Any], reading: Bool = false) {
         guard var kept = mesh else { return }
         kept.network.hear(event, reading: reading)
         if kept.network.out { return removed() }
-        let claimed = kept.linked != nil && !kept.linkUsable
+        let claimed = kept.linked == nil ? !kept.oldPairing : !kept.linkUsable
         if claimed { kept.linked = nil }
         kept.save()
         mesh = kept
+        if !kept.oldPairing, var barred = pairing, barred.claimed != true {
+            barred.claimed = true
+            barred.save()
+            pairing = barred
+        }
         if claimed { link?.close() }
     }
 
@@ -335,50 +342,34 @@ import UserNotifications
     }
     @ObservationIgnored private var connecting = false
 
-    /// The way to the Mac: a Mac of its network, the one last used first, once its old pairing's code is spent;
-    /// else, or with none answering, its old pairing through the relay.
+    /// The way to the Mac: a Mac of its network, the first to answer, once its old pairing's code is spent (or that
+    /// pairing's Mac was removed); else, or with none answering, its old pairing through the relay, unless a removal
+    /// names the Mac it reaches.
     private func lines(for pairing: Pairing) async -> TunnelLines? {
-        if pairing.code == nil, let kept = mesh, let keys = kept.keys {
-            for mac in kept.dials {
-                routes = [Route(id: "Relay", state: .trying, detail: "Connecting to \(mac.name ?? "a Mac")")]
-                if let lines = await meshLines(to: mac, keys: keys) { return lines }
-                if mesh == nil { return nil }
-            }
+        if let kept = mesh, let keys = kept.keys, pairing.code == nil || !kept.oldPairing, !kept.dials.isEmpty {
+            routes = [Route(id: "Relay", state: .trying, detail: "Connecting to your Macs")]
+            if let lines = await meshLines(to: kept.dials, keys: keys) { return lines }
         }
+        guard mesh?.oldPairing ?? true else { return nil }
         routes = [Route(id: "Relay", state: .trying, detail: "Connecting")]
         return try? TunnelLines(pairing: pairing)
     }
 
-    /// A link to `mac`, once it has told the network (in 8 s), heard: its name the one shown. Nil if it didn't, or
-    /// said this phone was removed.
-    private func meshLines(to mac: MeshPhone.Mac, keys: MeshPhone.Keys) async -> TunnelLines? {
-        guard let relay = mac.relay, let id = mac.mac else { return nil }
-        let (said, sink) = AsyncStream.makeStream(of: Data.self)
-        guard
-            let lines = try? TunnelLines(
-                relay: relay, mac: id, link: MeshPhone.Link(keys: keys, pinned: mac.key),
-                first: {
-                    sink.yield($0); sink.finish()
-                })
-        else { return nil }
-        let first = await withTaskGroup(of: Data?.self) { group in
-            group.addTask {
-                for await line in said { return line }; return nil
-            }
-            group.addTask {
-                try? await Task.sleep(for: .seconds(8)); return nil
-            }
-            let first = await group.next() ?? nil
-            group.cancelAll()
-            return first
-        }
-        guard let first, let event = try? JSONSerialization.jsonObject(with: first) as? [String: Any] else {
-            lines.close()
-            return nil
-        }
-        hear(event)
-        guard var kept = mesh, event["event"] as? String == "network", kept.reading(mac.signing) == false else {
-            lines.close()
+    private struct MeshAnswer: @unchecked Sendable { let lines: TunnelLines, first: Data }
+
+    /// A link to the first of `macs` that tells the network and may still be used, all dialed side by side, in 5 s
+    /// (Siri's 12 leave the old pairing time too). Its name is the one shown.
+    private func meshLines(to macs: [MeshPhone.Mac], keys: MeshPhone.Keys) async -> TunnelLines? {
+        let found = await MeshPhone.first(
+            of: macs, within: 5, dial: { mac in await Self.dial(mac, keys: keys) },
+            takes: { mac, answer in
+                guard let event = try? JSONSerialization.jsonObject(with: answer.first) as? [String: Any] else { return false }
+                self.hear(event)
+                return event["event"] as? String == "network" && self.mesh?.reading(mac.signing) == false
+            },
+            drop: { $0.lines.close() })
+        guard let (mac, answer) = found, var kept = mesh else {
+            found?.1.lines.close()
             return nil
         }
         kept.linked = mac.signing
@@ -388,7 +379,23 @@ import UserNotifications
             named.name = name
             pairing = named
         }
-        return lines
+        return answer.lines
+    }
+
+    /// `mac`'s link, once it has said its first line (the network); nil if it never does before the dial is cancelled.
+    nonisolated private static func dial(_ mac: MeshPhone.Mac, keys: MeshPhone.Keys) async -> MeshAnswer? {
+        guard let relay = mac.relay, let id = mac.mac else { return nil }
+        let (said, sink) = AsyncStream.makeStream(of: Data.self)
+        guard
+            let lines = try? TunnelLines(
+                relay: relay, mac: id, link: MeshPhone.Link(keys: keys, pinned: mac.key),
+                first: {
+                    sink.yield($0); sink.finish()
+                })
+        else { return nil }
+        for await first in said { return MeshAnswer(lines: lines, first: first) }
+        lines.close()
+        return nil
     }
 
     /// Once linked through the network: every other Mac it may use, and those it may only read, heard, so a removal

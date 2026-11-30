@@ -197,3 +197,47 @@ private func claimedMidRound() throws -> (MeshPhone.Kept, [String: Any], [Data])
     kept.network.hear(claims)
     #expect(!kept.linkUsable && !kept.dials.contains { $0.signing == claimed[0] })
 }
+
+@Test func theOldPairingToAClaimedMacIsUsedNoMore() throws {
+    var (kept, claims, claimed) = try claimedMidRound()
+    let key = { (signing: Data) in kept.network.usable.first { $0.signing == signing }?.key }
+    let left = try #require(kept.network.usable.first { !claimed.contains($0.signing) })
+    kept.scanned = key(claimed[0])
+    #expect(kept.scanned != nil && kept.oldPairing)
+    kept.network.hear(claims)
+    #expect(!kept.oldPairing, "a claimed Mac gets nothing from the phone, the old way either")
+    kept.scanned = left.key
+    #expect(kept.oldPairing)
+}
+
+private actor Dialed {
+    var dropped: [String] = []
+    func drop(_ name: String) { dropped.append(name) }
+}
+
+@Test func aPhoneDialsItsMacsSideBySideAndTakesTheFirstUsable() async throws {
+    let macs = ["slow", "refused", "fast"].map { MeshPhone.Mac(signing: Data($0.utf8), key: Data($0.utf8)) }
+    let wait: [String: Double] = ["slow": 0.6, "refused": 0.05, "fast": 0.15]
+    let dialed = Dialed()
+    let started = Date()
+    let first = await MeshPhone.first(
+        of: macs, within: 2,
+        dial: { mac in
+            let name = String(decoding: mac.signing, as: UTF8.self)
+            try? await Task.sleep(for: .seconds(wait[name]!))
+            return name
+        },
+        takes: { _, name in name != "refused" },
+        drop: { name in Task { await dialed.drop(name) } })
+    #expect(first?.1 == "fast")
+    #expect(Date().timeIntervalSince(started) < 0.5, "not waiting for the slow one")
+    try await Task.sleep(for: .seconds(0.2))
+    #expect(await Set(dialed.dropped) == ["refused", "slow"])
+    let none = await MeshPhone.first(
+        of: macs, within: 0.1,
+        dial: { _ in
+            try? await Task.sleep(for: .seconds(5)); return "late"
+        }, takes: { _, _ in true },
+        drop: { _ in })
+    #expect(none == nil && Date().timeIntervalSince(started) < 1.5, "none within the budget: nil, in time")
+}
