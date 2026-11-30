@@ -136,6 +136,7 @@ pub struct Config {
     /// Oldest first.
     waiting: VecDeque<(Hash, Op)>,
     clock: Hlc,
+    edits: u64,
 }
 
 impl Config {
@@ -217,7 +218,38 @@ impl Config {
             self.ops.insert(adopted, waited);
         }
         self.ops.insert(hash, op);
+        self.compact();
+        // Dropped at once (its signer's later op held), it changed nothing.
+        if self.ops.contains_key(&hash) {
+            self.edits += 1;
+        }
         Ok(hash)
+    }
+
+    /// Drops each op its signer replaced: a later op of theirs held for the same key (the same element, in a set).
+    /// Never an adoption, nor an op one names, so what a remover kept stays whole. The winners stay as they were: of
+    /// two ops by one signer the later wins wherever both count, and neither counts where neither is adopted. An op
+    /// dropped here before its adoption came is taken again from the adopter's next full send (node.rs).
+    pub fn compact(&mut self) {
+        let adopted: BTreeSet<&[u8]> = self.ops.values().filter(|op| op.write == Write::Adopt).map(|op| op.value.as_slice()).collect();
+        let slot = |op: &Op| (op.signer, op.key.clone(), (op.write != Write::Set).then(|| op.value.clone()));
+        let mut latest: BTreeMap<_, Hlc> = BTreeMap::new();
+        for op in self.ops.values().filter(|op| op.write != Write::Adopt) {
+            let at = latest.entry(slot(op)).or_insert(op.hlc);
+            *at = (*at).max(op.hlc);
+        }
+        let replaced: Vec<Hash> = (self.ops.iter())
+            .filter(|(hash, op)| op.write != Write::Adopt && !adopted.contains(hash.as_slice()) && latest[&slot(op)] > op.hlc)
+            .map(|(hash, _)| *hash)
+            .collect();
+        for hash in replaced {
+            self.ops.remove(&hash);
+        }
+    }
+
+    /// How many ops `add` kept: one that replaces another leaves the count of ops held as it was.
+    pub fn edits(&self) -> u64 {
+        self.edits
     }
 
     /// An op this machine held before (a node's folder, node.rs), checked as `add` does, kept whether it counts

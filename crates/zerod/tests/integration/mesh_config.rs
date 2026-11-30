@@ -343,3 +343,63 @@ fn a_machines_own_keys_are_its_alone() {
     remove(&mut log, &mut config, &b, &a, NOW + 1);
     assert_eq!(config.get(&log, &a_reach).as_deref(), Some(&b"a's own"[..]), "kept by its remover's adoption");
 }
+
+/// A machine's later write of a key replaces its earlier op: the earlier one is dropped, as it is when it comes after
+/// the later one. Per element for a set. Where it's reached, written at each network change, keeps one op a machine.
+#[test]
+fn a_machines_later_write_of_a_key_replaces_its_earlier_op() {
+    let a = Machine::random();
+    let log = network(&[&a]);
+    let reach = machine_key(&a.public().signing, "reach");
+    let mut config = Config::default();
+    let ops: Vec<Vec<u8>> = (0..3).map(|i| set(&mut config, &a, &log, &reach, format!("reach {i}").as_bytes(), NOW + i)).collect();
+    assert_eq!((config.ops().count(), config.get(&log, &reach)), (1, Some(b"reach 2".to_vec())));
+    let mut late = Config::default();
+    late.add(&log, &ops[2]).unwrap();
+    let edits = late.edits();
+    late.add(&log, &ops[0]).unwrap();
+    assert_eq!((late.ops().count(), late.get(&log, &reach)), (1, Some(b"reach 2".to_vec())));
+    assert_eq!(late.edits(), edits, "a replaced op sent again is nothing new: no save each round");
+    for (write, element, at) in [(Write::Add, "/work", 10), (Write::Remove, "/work", 11), (Write::Add, "/home", 12)] {
+        config.write(&a, &log, write, "folders", element.as_bytes(), NOW + at).unwrap();
+    }
+    assert_eq!(config.ops().count(), 3, "one op for /work, one for /home, one for reach");
+    assert_eq!(config.members(&log, "folders"), BTreeSet::from([b"/home".to_vec()]));
+}
+
+/// Another machine's later write replaces nothing of this one's: both ops are held, and the later wins.
+#[test]
+fn another_machines_later_write_drops_nothing() {
+    let (a, b) = (Machine::random(), Machine::random());
+    let log = network(&[&a, &b]);
+    let mut config = Config::default();
+    set(&mut config, &a, &log, "theme", b"light", NOW);
+    set(&mut config, &b, &log, "theme", b"dark", NOW + 5);
+    assert_eq!((config.ops().count(), config.get(&log, "theme")), (2, Some(b"dark".to_vec())));
+}
+
+/// m held c's two writes of a key, so only the later. a, which had only c's first, removes c and adopts it. At m the
+/// adoption alone sets nothing (the op it names was dropped); the adopted op sent again (the adopter's next full send)
+/// is kept, never dropped for c's later one, and wins: m ends as a does.
+#[test]
+fn an_adopted_op_is_never_dropped_for_its_signers_later_one() {
+    let (a, b, c) = (Machine::random(), Machine::random(), Machine::random());
+    let mut log = network(&[&a, &b, &c]);
+    let first = set(&mut Config::default(), &c, &log, "theme", b"dark", NOW);
+    let later = set(&mut Config::default(), &c, &log, "theme", b"light", NOW + 5);
+    let mut at_a = Config::default();
+    at_a.add(&log, &first).unwrap();
+    let mut at_m = Config::default();
+    at_m.add(&log, &first).unwrap();
+    at_m.add(&log, &later).unwrap();
+    assert_eq!(at_m.ops().count(), 1);
+    let sent = remove(&mut log, &mut at_a, &a, &c, NOW + 10);
+    for op in &sent[1..] {
+        at_m.add(&log, op).unwrap();
+    }
+    assert_eq!(at_m.get(&log, "theme"), None, "c's later op counts no more, and the adopted one isn't held");
+    at_m.add(&log, &first).unwrap();
+    assert_eq!(at_m.get(&log, "theme"), Some(b"dark".to_vec()));
+    assert_eq!(at_m.get(&log, "theme"), at_a.get(&log, "theme"));
+    assert!(at_m.ops().any(|op| op == first.as_slice()));
+}

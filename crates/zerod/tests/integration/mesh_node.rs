@@ -506,6 +506,20 @@ fn a_node_reopens_with_every_config_op_it_held() {
     assert_eq!(mesh.at_b.config.get(&mesh.at_b.log, "theme"), Some(b"two".to_vec()));
 }
 
+/// An op that replaces one (a machine's later write of a key) is something new: saved, so the node reopens with it.
+#[test]
+fn a_write_that_replaces_an_op_is_saved() {
+    let (mut mesh, _, _) = a_and_b("config-replaced");
+    let c = keys_of(&mesh.seeds[2]);
+    let mut at_c = zerod::mesh::config::Config::default();
+    for (value, at) in [(b"one".as_slice(), NOW), (b"two".as_slice(), NOW + 1)] {
+        let op = at_c.write(&c, &mesh.at_b.log, Write::Set, "theme", value, at).unwrap();
+        mesh.at_b.take_op(op).unwrap();
+    }
+    mesh.reopen_b().unwrap();
+    assert_eq!(mesh.at_b.config.get(&mesh.at_b.log, "theme"), Some(b"two".to_vec()));
+}
+
 /// b restarts between a's removal of c and a's adoptions: once they come, c's value is the winner on b.
 #[test]
 fn a_restart_between_a_removal_and_its_adoptions_converges() {

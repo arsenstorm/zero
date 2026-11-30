@@ -180,6 +180,8 @@ impl Node {
         for op in records(&config_bytes)? {
             config.keep(&log, op).map_err(|e| format!("a config op doesn't check: {e:?}"))?;
         }
+        // Once all are in, as an adoption may come after the op it keeps: a folder from before compaction compacts.
+        config.compact();
         let store = Store::read(&envelopes, &machine, &log)?;
         let mut outbox = BTreeMap::new();
         for envelope in records(&outbox_bytes)? {
@@ -282,10 +284,10 @@ impl Node {
     /// leaves out is undone, so the op is taken again when it comes again.
     // ponytail: clones the config each op to undo it; an undo log if configs grow past hundreds of ops.
     pub fn take_op(&mut self, op: Vec<u8>) -> Result<(), Refused> {
-        let (before, config_before) = ((self.log.count(), self.config.ops().count()), self.config.clone());
+        let (before, config_before) = ((self.log.count(), self.config.edits()), self.config.clone());
         let (log, config) = (&mut self.log, &mut self.config);
         self.pending.add(op, |op| if is_config(op) { config.add(log, op).map(|_| ()) } else { log.add(op).map(|_| ()) });
-        if (self.log.count(), self.config.ops().count()) == before {
+        if (self.log.count(), self.config.edits()) == before {
             return Ok(());
         }
         self.changed().inspect_err(|_| {
