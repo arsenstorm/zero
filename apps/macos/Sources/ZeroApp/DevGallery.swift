@@ -3262,7 +3262,7 @@
 
         /// Pads M1 where it shows (round 11): the list part way down, as a pad there open puts it (its row in view, so
         /// coming back has nothing to reveal: round 12 scrolled it by hand with the top row open, and each return's reveal
-        /// took the list back to that row), its thumb pressed without moving, then the Board and back twice: the list stays
+        /// took the list back to that row), its thumb pressed without moving, then the Board and back five times: the list stays
         /// where it was each time.
         func partWay(_ window: NSWindow, open pad: String?) async {
             let name = "Gallery: the pads list part way"
@@ -3286,7 +3286,8 @@
                 way = "thumb at \(Int(at.x)), \(Int(at.y)), pressed \(way)"
             }
             var returns: [CGFloat?] = []
-            for _ in 0..<2 {
+            // Five, not two: a return that lost the place was a race (gallery 27, once in eight runs).
+            for _ in 0..<5 {
                 go(.board)
                 await pause(0.8)
                 go(.pad(pad))
@@ -3298,7 +3299,7 @@
                 "\(name): a press on its thumb keeps its place", start > 8 && pressed.map { abs($0 - start) < 1 } == true,
                 "y \(Int(start)) part way; pressed: \(pressed.map { "\(Int($0))" } ?? "no press"); \(way)", how: "event")
             check(
-                "\(name): two returns keep its place", start > 8 && returns.allSatisfy { $0.map { abs($0 - start) < 1 } ?? false },
+                "\(name): five returns keep its place", start > 8 && returns.allSatisfy { $0.map { abs($0 - start) < 1 } ?? false },
                 "y \(Int(start)) part way; back from the Board: \(ys.dropFirst().map { $0.map { "\(Int($0))" } ?? "no list" })",
                 how: "event")
         }
