@@ -10,6 +10,10 @@ public struct JoinedMac: Codable, Equatable, Identifiable, Sendable {
     public var key: Data
     public var name: String
     public var id: String { mac }
+
+    public init(relay: String, mac: String, key: Data, name: String) {
+        self.relay = relay; self.mac = mac; self.key = key; self.name = name
+    }
 }
 
 /// The Macs this one joined, and whose agents the app uses: this Mac's own zerod, or a joined Mac's over the tunnel.

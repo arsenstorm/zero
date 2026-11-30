@@ -22,10 +22,10 @@ public enum DeviceRows {
 
     /// A Mac pairing with this one, waiting for its user to check the code: through the network (`machines`'
     /// pairings) or the old way (the tunnel's).
-    public struct Waiting: Equatable, Sendable {
-        public var id: String, name: String?, machine: String?, network: Bool
-        public init(id: String, name: String?, machine: String?, network: Bool) {
-            self.id = id; self.name = name; self.machine = machine; self.network = network
+    public struct Waiting: Equatable, Identifiable, Sendable {
+        public var id: String, name: String?, machine: String?, network: Bool, check: String
+        public init(id: String, name: String?, machine: String?, network: Bool, check: String) {
+            self.id = id; self.name = name; self.machine = machine; self.network = network; self.check = check
         }
     }
 

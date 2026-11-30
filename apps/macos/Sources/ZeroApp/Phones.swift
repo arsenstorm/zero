@@ -24,6 +24,8 @@ import ZeroCore
     }
     /// zerod's devices: phones and Macs, their kinds and levels.
     private(set) var devices: [PairedDevice] = []
+    /// The same for Settings › Devices' list: each one's tunnel Mac id (a Mac's) and whether it's connected now.
+    private(set) var listed: [DeviceRows.Device] = []
     /// When each was paired, by key.
     private(set) var added: [String: Date] = [:]
     /// The QR code's invite while Add a device is showing.
@@ -139,6 +141,11 @@ import ZeroCore
             }
             let list = try await link.call("devices") as? [[String: Any]] ?? []
             devices = try JSONDecoder().decode([PairedDevice].self, from: JSONSerialization.data(withJSONObject: list))
+            listed = zip(devices, list).map { device, said in
+                DeviceRows.Device(
+                    key: device.key, name: device.name, kind: device.kind, mac: said["mac"] as? String,
+                    online: said["state"] as? String == "online")
+            }
             added = Dictionary(
                 list.compactMap { d in (d["key"] as? String).map { ($0, Date(timeIntervalSince1970: d["addedAt"] as? Double ?? 0)) } },
                 uniquingKeysWith: { a, _ in a })
@@ -183,38 +190,29 @@ import ZeroCore
         }
     }
 
-    /// A device's level, set on zerod.
-    func setLevel(_ level: DeviceLevel, of device: PairedDevice) {
-        guard device.level != level else { return }
-        var changed = device
-        changed.level = level
-        Task {
-            do { try await link?.saveDevice(changed) } catch { Log.write("phones: couldn't set \(device.name)'s level, \(error)") }
-            await sync()
-        }
-    }
-
-    /// A code for a device to pair with, the device getting `level`.
-    func addDevice(level: DeviceLevel) {
+    /// A code for a device to pair with, at Work: a Mac pairing with it is Work here; a phone is Work plus its own few
+    /// ops (devices.rs).
+    func addDevice() {
         Task {
             do {
-                let offered = try await link?.call("pairCode", ["args": ["level": level.rawValue]]) as? [String: Any]
+                let offered = try await link?.call("pairCode", ["args": ["level": DeviceLevel.work.rawValue]]) as? [String: Any]
                 invite = (offered?["link"] as? String).flatMap(Tunnel.Invite.init(link:))
             } catch { Log.write("phones: zerod made no code, \(error)") }
         }
     }
 
-    /// This Mac enters another's link: the pairing it starts, and the check code both Macs show.
-    func pair(with link: String, level: DeviceLevel) async throws -> (id: String, check: String, name: String) {
+    /// This Mac enters another's old Mac code: the pairing it starts, and the check code both Macs show. The other Mac
+    /// is Owner here, as Macs were before levels went.
+    func pair(with link: String) async throws -> (id: String, check: String, name: String) {
         guard let zerod = self.link else { throw ZerodError(message: "Not connected to zerod") }
-        let said = try await zerod.call("pairWith", ["args": ["link": link, "level": level.rawValue]]) as? [String: Any]
+        let said = try await zerod.call("pairWith", ["args": ["link": link, "level": DeviceLevel.owner.rawValue]]) as? [String: Any]
         guard let pairing = said?["pairing"] as? String, let check = said?["check"] as? String else {
             throw ZerodError(message: "zerod didn't start the pairing")
         }
         return (pairing, check, said?["name"] as? String ?? "The other Mac")
     }
 
-    /// Pair or Cancel on this Mac: nil once both Macs keep each other, else why not.
+    /// Add or Cancel on this Mac, for a Mac pairing the old way: nil once both Macs keep each other, else why not.
     func confirm(_ pairing: String, _ ok: Bool) async -> String? {
         defer {
             Task {
@@ -438,23 +436,15 @@ private enum DeviceAnswers {
     }
 }
 
-/// Settings › Devices: the relay, the devices paired and what each can do, and Add a device's code.
+/// Settings › Devices: the devices in this network (DevicesSection), then the relay they reach this Mac through.
 struct DevicesPage: View {
     @Bindable private var phones = Phones.shared
     /// Your own relay's address, being written in its dialog.
     @State private var editing = false
-    /// Pairing a phone, in its wizard.
-    @State private var pairing = false
-    /// Joining another Mac, in its dialog; the Macs joined, and whose agents the app uses.
-    @State private var joining = false
-    @State private var joined = Joined.macs
-    @State private var agents = Joined.agents
-    /// The device (its key) or joined Mac ("mac:" and its id) whose Remove… or Leave… was picked, asking again in its
-    /// row (as Accounts does).
-    @State private var removing: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 32) {
+            DevicesSection()
             SettingsSection(title: "Relay") {
                 Rows {
                     // Which relay and how it's doing, in one row: Zero's own chip on the right, not a text box.
@@ -471,107 +461,9 @@ struct DevicesPage: View {
                     }
                 }
             }
-            MachinesSection()
-            // Pairing as Accounts adds an account: a quiet button by the heading, its steps in a dialog.
-            SettingsSection(
-                title: "Paired",
-                accessory: AnyView(
-                    GhostButton(title: "Add device…", icon: "plus", open: pairing) { pairing = true }
-                        .disabled(phones.relay.isEmpty).tip(phones.relay.isEmpty ? "Set a relay first" : ""))
-            ) {
-                Rows {
-                    ForEach(phones.devices, id: \.key) { device in
-                        let added = phones.added[device.key] ?? .now
-                        SettingRow(
-                            picture: Nucleo.image(device.kind == .mac ? "monitor" : "mobile", size: 18).map(Image.init(nsImage:)),
-                            title: device.name, detail: "Paired " + When.stamp(added)
-                        ) {
-                            // Its level, the row's own control; Remove… in its ⋯, as Accounts has it, asking again in place.
-                            if removing == device.key {
-                                RowConfirm(
-                                    action: "Remove", tip: "It has to be paired again to come back", cancel: { removing = nil },
-                                    confirm: {
-                                        removing = nil
-                                        phones.remove(device)
-                                    })
-                            } else {
-                                HStack(spacing: 6) {
-                                    LevelChoice(
-                                        id: "device.level.\(device.key)",
-                                        level: Binding(get: { device.level }, set: { phones.setLevel($0, of: device) })
-                                    )
-                                    RowMoreMenu(id: "device-\(device.key)") {
-                                        [[("remove", "Remove…", "trash", { removing = device.key })]]
-                                    }
-                                    .padding(.trailing, -8)
-                                }
-                            }
-                        }
-                    }
-                    if phones.devices.isEmpty {
-                        // A row's height: the first device to arrive moves nothing.
-                        Text("None yet").font(.system(size: 13)).foregroundStyle(.secondary)
-                            .frame(maxWidth: .infinity, alignment: .leading).frame(height: 58)
-                    }
-                }
-            }
-            otherMacs
         }
         .zeroDialog(isPresented: $editing) { RelaySheet(address: phones.relay == Phones.hosted ? "" : phones.relay) { phones.relay = $0 } }
-        .zeroDialog(isPresented: $pairing) { PairDevice() }
-        .zeroDialog(isPresented: $joining) { JoinMac() }
-        .task { await Machines.shared.watch() }
-    }
-
-    /// Other Macs this one joined, to show and steer their tasks; whose agents the app uses.
-    private var otherMacs: some View {
-        SettingsSection(
-            title: "Other Macs", accessory: AnyView(GhostButton(title: "Enter a code…", icon: "plus", open: joining) { joining = true })
-        ) {
-            Rows {
-                // A choice only once there's another Mac to choose.
-                if joined.isEmpty {
-                    Text("None yet").font(.system(size: 13)).foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, alignment: .leading).frame(height: 58)
-                } else {
-                    SettingRow(title: "Tasks from", detail: "Whose tasks this window shows, and where new ones run.") {
-                        SettingChoice(
-                            id: "agents", choices: [[("This Mac", "")] + joined.map { ($0.name, $0.mac) }],
-                            selection: Binding(get: { agents ?? "" }, set: { use($0.isEmpty ? nil : $0) }))
-                    }
-                }
-                ForEach(joined) { mac in
-                    SettingRow(
-                        picture: Nucleo.image("monitor", size: 18).map(Image.init(nsImage:)), title: mac.name, detail: state(of: mac)
-                    ) {
-                        if removing == "mac:" + mac.mac {
-                            RowConfirm(
-                                action: "Leave", tip: "Joining it again takes a new code", cancel: { removing = nil },
-                                confirm: {
-                                    removing = nil
-                                    if agents == mac.mac { use(nil) }
-                                    Joined.leave(mac.mac)
-                                    joined = Joined.macs
-                                })
-                        } else {
-                            RowMoreMenu(id: "mac-\(mac.mac)") { [[("leave", "Leave…", "circle-xmark", { removing = "mac:" + mac.mac })]] }
-                                .padding(.trailing, -8)
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    private func state(of mac: JoinedMac) -> String {
-        guard agents == mac.mac else { return "Joined" }
-        return (NSApp.delegate as? AppDelegate)?.workspace?.connected == true
-            ? "Connected: you're using its agents" : "Connecting… Zero has to be open on it."
-    }
-
-    private func use(_ mac: String?) {
-        agents = mac
-        (NSApp.delegate as? AppDelegate)?.useAgents(of: mac)
+        .task { await Network.shared.watch() }
     }
 
     private var relayChoices: [[(title: String, value: String)]] {
@@ -590,35 +482,6 @@ struct DevicesPage: View {
         case .failed(let why): "Can't reach it: \(why)"
         case .closed(let message): "It has closed: " + message
         case .limited(let why): why
-        }
-    }
-}
-
-/// What a device may do on this Mac, in Zero's selector, a line on each.
-private struct LevelChoice: View {
-    let id: String
-    @Binding var level: DeviceLevel
-
-    var body: some View {
-        SettingChoice(
-            id: id, choices: [DeviceLevel.allCases.map { (title: $0.title, value: $0) }], selection: $level, detail: \.summary)
-    }
-}
-
-extension DeviceLevel {
-    fileprivate var title: String {
-        switch self {
-        case .watch: "Watch"
-        case .work: "Work"
-        case .owner: "Owner"
-        }
-    }
-
-    fileprivate var summary: String {
-        switch self {
-        case .watch: "Sees tasks, conversations and questions."
-        case .work: "Also answers questions, writes to tasks, starts and stops them."
-        case .owner: "Also changes settings, workspaces, MCP servers and sign-ins."
         }
     }
 }
@@ -742,238 +605,4 @@ private struct RelaySheet: View {
         done(address)
         dismiss()
     }
-}
-
-/// Pairing with another Mac from this side: its pair link pasted (Settings › Devices › Add device there, then Copy),
-/// the check code both Macs show, then Pair on both. Neither keeps the other until both have said Pair.
-private struct JoinMac: View {
-    @Environment(\.closeDialog) private var dismiss
-    @State private var link = ""
-    /// What the other Mac can do on this one.
-    @State private var level = DeviceLevel.owner
-    @State private var pairing: (id: String, check: String, name: String)?
-    @State private var busy = false
-    @State private var problem: String?
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            if let pairing {
-                DialogTitle(
-                    text: "Pair with \(pairing.name)",
-                    detail: "Check that \(pairing.name) shows the same code, then choose Pair on both Macs."
-                )
-                Text(Self.spaced(pairing.check)).font(.system(size: 28, weight: .medium, design: .monospaced)).frame(height: 40)
-            } else {
-                DialogTitle(
-                    text: "Enter another Mac's code",
-                    detail: "On the other Mac, open Settings › Devices, choose Add device…, then Copy its link and paste it here."
-                )
-                PromptField(prompt: "zero://pair?relay=…", text: $link, label: "The other Mac's link", dialog: true).onSubmit(start)
-                    .firstField()
-                DialogPart(title: "What it can do on this Mac") { LevelChoice(id: "join.level", level: $level) }
-            }
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                FormError(text: problem)
-                Spacer(minLength: 12)
-                DialogButton(title: "Cancel") { cancel() }
-                if pairing != nil {
-                    DialogButton(title: busy ? "Waiting for the other Mac…" : "Pair", kind: .primary, enabled: !busy, action: confirm)
-                } else {
-                    DialogButton(
-                        title: busy ? "Connecting…" : "Next", kind: .primary, enabled: !busy && Tunnel.Invite(link: trimmed) != nil,
-                        action: start)
-                }
-            }
-        }
-        .frame(width: FormDialog.width)
-    }
-
-    /// 482913 as 482 913, as both Macs show it.
-    static func spaced(_ check: String) -> String { String(check.prefix(3)) + " " + String(check.dropFirst(3)) }
-
-    private var trimmed: String { link.trimmingCharacters(in: .whitespacesAndNewlines) }
-
-    private func start() {
-        guard !busy, Tunnel.Invite(link: trimmed) != nil else { return }
-        busy = true
-        problem = nil
-        Task {
-            do { pairing = try await Phones.shared.pair(with: trimmed, level: level) } catch {
-                problem = (error as? ZerodError)?.message ?? error.localizedDescription
-            }
-            busy = false
-        }
-    }
-
-    private func confirm() {
-        guard let pairing, !busy else { return }
-        busy = true
-        Task {
-            if let why = await Phones.shared.confirm(pairing.id, true) {
-                problem = why
-                self.pairing = nil
-            } else {
-                dismiss()
-            }
-            busy = false
-        }
-    }
-
-    private func cancel() {
-        if let pairing { Task { _ = await Phones.shared.confirm(pairing.id, false) } }
-        dismiss()
-    }
-}
-
-/// Pairing a device, step by step: Zero on it and what it can do here, then this Mac's code to scan or its link to
-/// paste (it lasts five minutes), then the device that paired. Moves on to the last step by itself once it has.
-private struct PairDevice: View {
-    @Bindable private var phones = Phones.shared
-    @Environment(\.closeDialog) private var dismiss
-    @State private var step = 0
-    /// The level the code gives the device pairing with it: Next makes a new code with it.
-    @State private var level = DeviceLevel.work
-    @State private var codeAt = Date.now
-    /// The devices paired when the code was made: one more is the one that just paired.
-    @State private var before: Set<String> = []
-    /// Pair said for a Mac pairing with the code, waiting for it to say Pair too; and why it didn't pair.
-    @State private var confirming = false
-    @State private var problem: String?
-
-    private static let steps = ["Get Zero", "Scan the code", "Paired"]
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            HStack(spacing: 6) {
-                ForEach(Array(Self.steps.enumerated()), id: \.offset) { index, name in
-                    Capsule().fill(index <= step ? Color.primary : Theme.row).frame(height: 3)
-                        .accessibilityLabel("Step \(index + 1): \(name)")
-                }
-            }
-            Group {
-                switch step {
-                case 0: getZero
-                case 1: scan
-                default: paired
-                }
-            }
-            .frame(minHeight: 230, alignment: .top)
-            HStack {
-                if step == 1 { DialogButton(title: "Back") { step = 0 } }
-                Spacer()
-                switch step {
-                case 0:
-                    DialogButton(title: "Cancel") { close() }
-                    DialogButton(title: "Next", kind: .primary) {
-                        newCode(); step = 1
-                    }
-                case 1:
-                    DialogButton(title: "Cancel") { close() }
-                default:
-                    DialogButton(title: "Done", kind: .primary) { close() }
-                }
-            }
-        }
-        .frame(width: FormDialog.width)
-        // The phone paired: on to the last step.
-        .onChange(of: phones.devices.map(\.key)) { _, keys in if step == 1, !Set(keys).subtracting(before).isEmpty { step = 2 } }
-    }
-
-    private var getZero: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            DialogTitle(
-                text: "Add a device",
-                detail:
-                    "Your tasks and questions come with you: answer what's waiting, write to a task, and get notified when something needs you."
-            )
-            Text("Install Zero on your iPhone, open it, and choose Next here when it shows Scan the code.")
-                .font(.system(size: 12.5)).fixedSize(horizontal: false, vertical: true)
-            DialogPart(title: "What it can do on this Mac") { LevelChoice(id: "pair.level", level: $level) }
-        }
-    }
-
-    private var scan: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .top, spacing: 18) {
-                if let mac = phones.pairings.first { macPairing(mac) } else { scanCode }
-            }
-            // The same code as a link, for a device that pastes it rather than scanning (a Mac, a simulator).
-            HStack(spacing: 6) {
-                Text(phones.invite?.link ?? " ").lineLimit(1).truncationMode(.middle).cutTip(phones.invite?.link ?? " ")
-                    .font(.system(size: 11.5, design: .monospaced)).foregroundStyle(.secondary).textSelection(.enabled)
-                Spacer(minLength: 0)
-                GhostButton(title: "Copy", icon: "copy") {
-                    guard let link = phones.invite?.link else { return }
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(link, forType: .string)
-                }
-                .disabled(phones.invite == nil)
-            }
-            .frame(height: 26)
-        }
-    }
-
-    @ViewBuilder private var scanCode: some View {
-        Group {
-            if let invite = phones.invite, let code = QRCode.image(invite.link) {
-                Image(nsImage: code).interpolation(.none).resizable().frame(width: 168, height: 168)
-                    .padding(10).background(.white, in: RoundedRectangle(cornerRadius: 10))
-                VStack(alignment: .leading, spacing: 8) {
-                    DialogTitle(
-                        text: "Scan the code",
-                        detail: "In Zero on your iPhone, tap Scan the code and point the camera here. Or copy the link below."
-                    )
-                    TimelineView(.periodic(from: .zeroBeat, by: 1)) { context in
-                        let left = max(0, 300 - Int(context.date.timeIntervalSince(codeAt)))
-                        Text(left == 0 ? "This code has expired" : String(format: "Expires in %d:%02d", left / 60, left % 60))
-                            .font(.system(size: 12)).monospacedDigit().foregroundStyle(left == 0 ? Theme.errorText : .secondary)
-                    }
-                    Spacer(minLength: 0)
-                    GhostButton(title: "New code", icon: "arrow-rotate-clockwise:glyph") { newCode() }
-                }
-                .frame(height: 188, alignment: .top)
-            }
-        }
-        .frame(height: 188, alignment: .top)
-    }
-
-    /// A Mac entered this code: its check code, and Pair or Cancel here (it says Pair there too).
-    private func macPairing(_ mac: Phones.Pairing) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            DialogTitle(text: "Pair with \(mac.name)", detail: "Check that \(mac.name) shows the same code, then choose Pair on both Macs.")
-            Text(JoinMac.spaced(mac.check)).font(.system(size: 28, weight: .medium, design: .monospaced)).frame(height: 40)
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                FormError(text: problem)
-                Spacer(minLength: 12)
-                DialogButton(title: "Cancel") { decide(mac, false) }
-                DialogButton(title: confirming ? "Waiting for \(mac.name)…" : "Pair", kind: .primary, enabled: !confirming) {
-                    decide(mac, true)
-                }
-            }
-        }
-        .frame(height: 188, alignment: .top)
-    }
-
-    private func decide(_ mac: Phones.Pairing, _ ok: Bool) {
-        confirming = ok
-        problem = nil
-        Task {
-            let why = await phones.confirm(mac.id, ok)
-            if ok { problem = why }
-            confirming = false
-        }
-    }
-
-    private var paired: some View {
-        let phone = phones.devices.first { !before.contains($0.key) }
-        return DialogTitle(
-            text: "\(phone?.name ?? "Your device") is paired",
-            detail:
-                "It reaches this Mac through the relay, or straight on the same network, at \(level.title). Change its level or remove it on this page any time."
-        )
-    }
-
-    private func newCode() { before = Set(phones.devices.map(\.key)); phones.addDevice(level: level); codeAt = .now }
-
-    private func close() { phones.invite = nil; dismiss() }
 }

@@ -91,8 +91,8 @@ private func rows(
         members: [Member(machine: "bb", name: "Mac mini", me: false, linked: true, mac: nil)],
         devices: [Device(key: "p1", name: "iPhone", kind: .phone, mac: nil, online: true)],
         waiting: [
-            DeviceRows.Waiting(id: "w1", name: nil, machine: "abcdef99", network: true),
-            DeviceRows.Waiting(id: "w2", name: "Studio", machine: nil, network: false),
+            DeviceRows.Waiting(id: "w1", name: nil, machine: "abcdef99", network: true, check: "482913"),
+            DeviceRows.Waiting(id: "w2", name: "Studio", machine: nil, network: false, check: "123456"),
         ])
     #expect(list.map(\.name) == ["MacBook Pro", "Mac abcdef", "Mac mini", "Studio", "iPhone"])
     let waiting = list.filter { $0.waiting != nil }
