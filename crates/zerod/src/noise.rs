@@ -121,6 +121,11 @@ impl Handshake {
         Handshake::started(initiator, key, ephemeral, &[])
     }
 
+    /// With the ephemeral key and a prologue given: only tests, to make a mesh handshake again byte for byte.
+    pub fn with_both(initiator: bool, key: Key, ephemeral: Key, prologue: &[u8]) -> Handshake {
+        Handshake::started(initiator, key, ephemeral, prologue)
+    }
+
     /// With a prologue both sides must give alike, or the handshake fails: what keeps one protocol's handshakes
     /// (the mesh's link, its pairing) from completing another's. The tunnel's has none (`new`).
     pub fn with_prologue(initiator: bool, key: Key, prologue: &[u8]) -> Handshake {

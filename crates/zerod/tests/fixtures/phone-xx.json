@@ -1,0 +1,23 @@
+{
+  "hash" : "\/LeJ6yKZ6abDZTE2uyjbWrd\/uzMzqvRUEGNNhzfSDZM=",
+  "keys" : {
+    "mac" : "BgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgY=",
+    "macEphemeral" : "Dg4ODg4ODg4ODg4ODg4ODg4ODg4ODg4ODg4ODg4ODg4=",
+    "noise" : "DAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAw=",
+    "phoneEphemeral" : "DQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0=",
+    "signing" : "CwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCws="
+  },
+  "mesh" : "BQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQU=",
+  "messages" : [
+    "sweuhmDvrtTWpl9mQIlokupKHwB1VVxInRMSouFnfCh6ZXJvIG1lc2ggcGhvbmUgdjE=",
+    "WFV4TLPIx5bYSsk+j0pT2rC7MegJYAQs+ofwOkKTswisAsCnfcdLbLEURU3Xv7KtMagf+q6eC0uPhX+BjdVt6DCDRZmFVh8ysbvE\/hZqCeqMAQuIEoUpQ6EDfe1JZ1Q1Z9qN4CyqMHM1Hdk5zj+msTyO41qYeC4e0cvzG64XnsGkYOe6FV3rJvTMty5GDpGClregWa4SZNzmalh2wLXL6f2eiQSuaKZJLFY4X7eF6CkqP3uGUgjzYTHBojII6LWjgAI\/DHp\/Q1H70W6QjVoS\/5YpS\/F7cTSbaWnhNXvFzcpVmQp3WngBq+8PY5k30BVck7f8YBXxpu4rUWGpZ5sC+w8=",
+    "F8YYebRAh\/JATuc3OHneaE\/rv17G0qp+FF9vTu1kyZpUkRBFD1QjMB+ewO7onHHLYvhCKQAPteszTVCCXadC8QiejNM0pXRHpgsgCudOVLI6qIGskwkKcdSZSh851HAGU23iCSTOQxkOygVZ8UyEusLMCc7oDvkymPYA0od0Ff+WCbGqz76WYd22aNsdCjTsJim2Bmb9FGlsQ4MmcdCBJZQzdcPSoj+ojNn4BGFzqQEE6sYSAYuPFXuGfutjQzd53yeueoASUCLrncRkE8Wh+ThZWZQx\/jFREUmW9NNDC6GNI4n\/qgleNCvTAPT0"
+  ],
+  "note" : "Fake keys only. The phone's record (CryptoKit) and an admission with fixed keys: written by MeshPhoneTests.",
+  "payloads" : [
+    "emVybyBtZXNoIHBob25lIHYx",
+    "BQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUBbnoc3Smwt4\/ROvTFWY\/v9O8qlxZuPKby5Pv8zYBQW\/H1stbmD5R34xDCmC2qpskTbBCKF3fFlH5Ej6N9aBdFV9\/CMtMV6xq3gC21ZSRlerhlVWLt+xFtSauEl+7IZhKnNn+ScJKH2o3F75lNe+KXvEV29Tm0WMSCU8\/3tFOM6wg=",
+    "MTIzNDU2Ama+fjMsekUzMr2dCn99sFX1xe8aBq2mbZizn7aBDEc6l8OxC01sEzp46l3MHPZCHT+Brjex9ijOFMpvzncw8zPViHOXghhdHoyIUBnf4HGyRXTKPI7kD8fo9hfhH39wiUjwrOu6BTMG1jT4w4qGWWapAiAcryuz9Sx95EeqWQsFfoHpFuOvzbMe902NuSPyuhW4KhqmWU6iKNzfJ9e1T2xpUGhvbmU="
+  ],
+  "record" : "Ama+fjMsekUzMr2dCn99sFX1xe8aBq2mbZizn7aBDEc6l8OxC01sEzp46l3MHPZCHT+Brjex9ijOFMpvzncw8zPViHOXghhdHoyIUBnf4HGyRXTKPI7kD8fo9hfhH39wiUjwrOu6BTMG1jT4w4qGWWapAiAcryuz9Sx95EeqWQsF"
+}

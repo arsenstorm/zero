@@ -1,0 +1,52 @@
+{
+  "mesh": "BQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQU=",
+  "network": {
+    "event": "network",
+    "members": [
+      {
+        "key": "zo060cy2M+x7cMF4FKXHbs0CloUFDTRHRboFhw5YfVk=",
+        "machine": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+        "name": "A",
+        "record": "AYqI4910CfGV/VLbLTy6XXLKZwm/HZQSG/N0iAG0D29czo060cy2M+x7cMF4FKXHbs0CloUFDTRHRboFhw5YfVnnttHc5eVQCC1xH/EvaJkIuaP6LCU7GpwyB+0YrOioEqc1nA/oe355VZtBHW8xsOueOTluDCZNiXJ3ByUJfvkN"
+      },
+      {
+        "key": "rAGyIJ6GNU+4UyN7XeD0+rE8f8v0M6YcAZNpYX/s8Qs=",
+        "machine": "ed4928c628d1c2c6eae90338905995612959273a5c63f93636c14614ac8737d1",
+        "name": "M",
+        "record": "Ae1JKMYo0cLG6ukDOJBZlWEpWSc6XGP5NjbBRhSshzfRrAGyIJ6GNU+4UyN7XeD0+rE8f8v0M6YcAZNpYX/s8QvGAYutaKHRKktzNUh8BakU6G7l0rG408x6LfhGGMRWUObDptkxBFD1es+OPAZnCuEsCCxsVW23ibQ48yE2oqcL"
+      },
+      {
+        "key": "9bLW5g+Ud+MQwpgtqqbJE2wQihd3xZR+RI+jfWgXRVc=",
+        "machine": "6e7a1cdd29b0b78fd13af4c5598feff4ef2a97166e3ca6f2e4fbfccd80505bf1",
+        "name": "C",
+        "record": "AW56HN0psLeP0Tr0xVmP7/TvKpcWbjym8uT7/M2AUFvx9bLW5g+Ud+MQwpgtqqbJE2wQihd3xZR+RI+jfWgXRVffwjLTFesat4AttWUkZXq4ZVVi7fsRbUmrhJfuyGYSpzZ/knCSh9qNxe+ZTXvil7xFdvU5tFjEglPP97RTjOsI"
+      }
+    ],
+    "removals": [
+      {
+        "id": "BQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQU=",
+        "op": "AQMAAQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJiojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1ztSSjGKNHCxurpAziQWZVhKVknOlxj+TY2wUYUrIc30Yr4L8t4zcEnkdteAtwmNWi7Hax/OLvVivD5M1MZOnB/Wm6cOAMEH4CZbQsa9wKnZfa0X9mSx3q8hwVYRHAmPQ4="
+      },
+      {
+        "id": "BQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQU=",
+        "op": "AQMAAQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJ7UkoxijRwsbq6QM4kFmVYSlZJzpcY/k2NsFGFKyHN9GKiOPddAnxlf1S2y08ul1yymcJvx2UEhvzdIgBtA9vXMyf6gYOQzgksbc/jbvOJ+GzcnzWA1ewxQM/30X4UPGZf/TPRLxzZ5qLeZrh9/Hvkgxo1sZDRpQ+CQxxn1+P+Ac="
+      },
+      {
+        "id": "BQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQU=",
+        "op": "AQMAAQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJ6kpsY+KcUgq+9VB7Ey7F+ZVHdq6+vnuSQh7qaRRG0ixuehzdKbC3j9E69MVZj+/07yqXFm48pvLk+/zNgFBb8Q9gE9og2HJx6QY7gdP/Le2FmlsW0wTWh38bHsPR8wP457jU7kcB5scui33sKbnXpj5HK/I9jNoryiuMQFf59Qk="
+      },
+      {
+        "id": "BQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQU=",
+        "op": "AQMAAQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJiojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1xuehzdKbC3j9E69MVZj+/07yqXFm48pvLk+/zNgFBb8f463JqetJuKi+yEnlGoeS9/f8kvGSCyuJdCnzVnw5flpw2OOszmuynK1F2E4O0Lzhqcugd2hDcS0ggdTha9Fgo="
+      },
+      {
+        "id": "BQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQU=",
+        "op": "AQMAAQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJiojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1xuehzdKbC3j9E69MVZj+/07yqXFm48pvLk+/zNgFBb8ZKp9K5NbYyB+1hoXf//Kdo8Yh43Xe81hZH5KhDHmXI5/+/rYwn21/TaAyGXDzylA9QszhfjmxGE3erLgvZpXgs="
+      }
+    ]
+  },
+  "note": "Fake keys only. A network event as zerod's phone link starts, its removals the counted Remove ops.",
+  "usable": [
+    "9bLW5g+Ud+MQwpgtqqbJE2wQihd3xZR+RI+jfWgXRVc="
+  ]
+}
