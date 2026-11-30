@@ -60,6 +60,7 @@ pub const KEY_TWICE: &str = "a key already in the network";
 pub const ONE_NETWORK: &str = "both sides of the join are one network";
 pub const NOT_ONE_NETWORK: &str = "its parents are in networks that never joined";
 pub const NOT_PROVED: &str = "no finished handshake proved that key";
+pub const PHONE_OP: &str = "a phone signs no op";
 
 const VERSION: u8 = 1;
 const GENESIS: u8 = 0;
@@ -503,9 +504,11 @@ impl Log {
                 if !checks(&author, &id, 0) {
                     return Err(Invalid(BAD_SIGNATURE));
                 }
-                let identity = Identity::open(&id, record).map_err(|_| Invalid(BAD_RECORD))?;
-                if view.known(&author).is_none() {
-                    return Err(Invalid(NOT_A_MEMBER));
+                let identity = Identity::open_member(&id, record).map_err(|_| Invalid(BAD_RECORD))?;
+                match view.known(&author) {
+                    None => return Err(Invalid(NOT_A_MEMBER)),
+                    Some(author) if author.phone => return Err(Invalid(PHONE_OP)),
+                    Some(_) => {}
                 }
                 if view.shares_key(&identity) {
                     return Err(Invalid(KEY_TWICE));
@@ -522,6 +525,9 @@ impl Log {
                 if view.known(&author).is_none() || view.known(&target).is_none() {
                     return Err(Invalid(NOT_A_MEMBER));
                 }
+                if view.known(&author).is_some_and(|a| a.phone) {
+                    return Err(Invalid(PHONE_OP));
+                }
                 let frontier = self.frontier(&parents)?;
                 (Effect::Remove { author, target }, parents, view, frontier, [0; 32], roots)
             }
@@ -535,8 +541,12 @@ impl Log {
                 if !taking_roots.is_disjoint(&giving_roots) {
                     return Err(Invalid(ONE_NETWORK));
                 }
-                if taking.known(&taker).is_none() || giving.known(&giver).is_none() {
+                let (taker_is, giver_is) = (taking.known(&taker), giving.known(&giver));
+                if taker_is.is_none() || giver_is.is_none() {
                     return Err(Invalid(NOT_A_MEMBER));
+                }
+                if taker_is.is_some_and(|t| t.phone) || giver_is.is_some_and(|g| g.phone) {
+                    return Err(Invalid(PHONE_OP));
                 }
                 if taking.ids.iter().any(|i| giving.shares_key(i)) {
                     return Err(Invalid(KEY_TWICE));
@@ -557,9 +567,21 @@ impl Log {
         Ok(())
     }
 
-    /// The members of this log's own network: the second pass.
+    /// The Macs of this log's own network, the second pass: what links, config, secrets and pairing read. Never a
+    /// phone (`phones`).
     pub fn members(&self) -> BTreeSet<Identity> {
-        self.fold().members()
+        self.fold().members().into_iter().filter(|m| !m.phone).collect()
+    }
+
+    /// The phones of this log's own network, the second pass: light members, served at a phone's grant.
+    pub fn phones(&self) -> BTreeSet<Identity> {
+        self.fold().members().into_iter().filter(|m| m.phone).collect()
+    }
+
+    /// Every phone that was a member here and is removed: its old tunnel pairing goes too (server/phones.rs).
+    pub fn removed_phones(&self) -> BTreeSet<Identity> {
+        let view = self.fold();
+        view.ids.iter().filter(|i| i.phone && view.removed.contains(&i.signing)).copied().collect()
     }
 
     /// The second pass: this log's own network, every machine that was ever a member and the removals.
@@ -623,7 +645,7 @@ impl Log {
     /// The member with signing key `key` as the ops `parents` name have it (the first pass): what a signed thing
     /// outside the log (an envelope, a config op) is checked against, by the log ops it names.
     pub fn member_at(&self, parents: &[Hash], key: &[u8; 32]) -> Result<Option<Identity>, Refused> {
-        Ok(self.view_of(parents)?.known(key))
+        Ok(self.view_of(parents)?.known(key).filter(|m| !m.phone))
     }
 
     /// Whether this log holds the removal of a machine that was a member, and the ops `parents` follow no removal of
@@ -652,8 +674,9 @@ impl Log {
             return None;
         }
         let view = self.fold();
+        // Not a phone's: one holds no log, and is told its removal on its own link (mesh/phone.rs).
         let signing: BTreeSet<[u8; 32]> =
-            view.ids.iter().filter(|i| i.noise == *noise && view.removed.contains(&i.signing)).map(|i| i.signing).collect();
+            (view.ids.iter()).filter(|i| !i.phone && i.noise == *noise && view.removed.contains(&i.signing)).map(|i| i.signing).collect();
         let removals: Vec<&Op> = self
             .ops
             .iter()
