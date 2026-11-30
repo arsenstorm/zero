@@ -770,12 +770,12 @@ async fn a_node_takes_a_pairing_whole_in_one_save() {
     at_b.write(Write::Set, &reach(&b), b"fake b reach", NOW).unwrap();
     let says = |node: &Node| vec![node.config.ops().last().unwrap().to_vec()];
     let mut codes = pair::Codes::default();
-    let code = codes.offer(0);
+    let code = codes.offer(pair::Purpose::Mac, 0);
     let (dialing, answering) = crate::mesh_link::pipe();
     let (pinned, a_says, b_says) = (b.noise.public(), says(&at_a), says(&at_b));
     let (took, gave) = tokio::join!(
         pair::take(&a, &at_a.log, &a_says, &pinned, &code, |_, _| async { true }, dialing),
-        pair::give(&b, &at_b.log, &b_says, |c| codes.take(c, 0), |_, _| async { true }, answering)
+        pair::give(&b, &at_b.log, &b_says, |c| codes.take(c, 0, pair::Purpose::Mac), |_, _| async { true }, answering)
     );
     let (took, gave) = (took.unwrap(), gave.unwrap());
     let blocked = root.join("a").join("log.next");

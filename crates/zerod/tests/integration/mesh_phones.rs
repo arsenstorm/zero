@@ -3,6 +3,7 @@
 
 use zerod::mesh::config::{Config, Write};
 use zerod::mesh::log::{Log, NOT_A_MEMBER, PHONE_OP, Refused};
+use zerod::mesh::pair::{Codes, Purpose};
 use zerod::mesh::{Context, Identity, Machine, MeshId, RECORD, sign};
 
 use crate::mesh_log::{admission, copy, keys, network, of, shake, sync};
@@ -126,4 +127,24 @@ fn a_build_before_phones_refuses_the_admission_and_every_op_after_it() {
     let after = log.remove(&a, &log.heads(), &b.public().signing).unwrap();
     let mut old = copy(&before);
     assert_eq!(old.add(&after), Err(Refused::ParentsMissing));
+}
+
+/// A code pairs only what it was offered for: the Mac link copied from Add device admits no phone (with no check code
+/// on either side), and the phone's QR code pairs no Mac. Five wrong tries, of either, burn every code on offer.
+#[test]
+fn a_code_pairs_only_what_it_was_offered_for() {
+    let mut codes = Codes::default();
+    let (mac, phone) = (codes.offer(Purpose::Mac, 1000), codes.offer(Purpose::Phone, 1000));
+    assert!(codes.offering(1001, Purpose::Mac) && codes.offering(1001, Purpose::Phone));
+    assert!(!codes.take(&mac, 1001, Purpose::Phone), "a Mac's code admitted a phone");
+    assert!(!codes.take(&phone, 1001, Purpose::Mac), "a phone's code paired a Mac");
+    assert!(codes.take(&mac, 1001, Purpose::Mac) && codes.take(&phone, 1001, Purpose::Phone));
+    assert!(!codes.offering(1001, Purpose::Phone), "spent");
+    let mut codes = Codes::default();
+    let (mac, phone) = (codes.offer(Purpose::Mac, 2000), codes.offer(Purpose::Phone, 2000));
+    assert!(!codes.offering(1000 + 2000 + 300, Purpose::Mac), "five minutes, then gone");
+    for _ in 0..5 {
+        assert!(!codes.take("nope", 2001, Purpose::Phone));
+    }
+    assert!(!codes.take(&mac, 2001, Purpose::Mac) && !codes.take(&phone, 2001, Purpose::Phone));
 }

@@ -8,8 +8,8 @@ use crate::mesh_log::{copy, keys, network, of, shake, sync};
 use zerod::mesh::link::Frames;
 use zerod::mesh::log::{BAD_SIGNATURE, Log, NOT_PROVED, Refused};
 use zerod::mesh::pair::{
-    BAD_JOIN, CANCELLED, CLOSED, CODE_LIFE, Codes, NOT_A_PAIRING, NOT_THE_INVITE, NOT_THEIRS, PROLOGUE, Paired, TOO_LONG, WRONG_CODE, give,
-    marked, take,
+    BAD_JOIN, CANCELLED, CLOSED, CODE_LIFE, Codes, NOT_A_PAIRING, NOT_THE_INVITE, NOT_THEIRS, PROLOGUE, Paired, Purpose, TOO_LONG,
+    WRONG_CODE, give, marked, take,
 };
 use zerod::mesh::{Context, Identity, Machine, sign};
 use zerod::noise::{Cipher, Handshake, Joiner, pieces};
@@ -52,7 +52,10 @@ async fn pair(
     taker: &Machine, at_taker: &Log, giver: &Machine, at_giver: &Log, code: &str, codes: &mut Codes, (t, g): (Frames, Frames),
 ) -> (Result<Paired, &'static str>, Result<Paired, &'static str>) {
     let pinned = giver.noise.public();
-    tokio::join!(take(taker, at_taker, &[], &pinned, code, yes, t), give(giver, at_giver, &[], |c| codes.take(c, NOW), yes, g))
+    tokio::join!(
+        take(taker, at_taker, &[], &pinned, code, yes, t),
+        give(giver, at_giver, &[], |c| codes.take(c, NOW, Purpose::Mac), yes, g)
+    )
 }
 
 fn joined(log: &mut Log, paired: &Paired) {
@@ -66,7 +69,7 @@ async fn two_networks_pair_and_become_one() {
     let (a1, a2, b1) = (Machine::random(), Machine::random(), Machine::random());
     let (mut at_a, mut at_b) = (network(&[&a1, &a2]), network(&[&b1]));
     let mut codes = Codes::default();
-    let code = codes.offer(NOW);
+    let code = codes.offer(Purpose::Mac, NOW);
     let checks = Arc::new(Mutex::new(vec![]));
     let (t, g) = (checks.clone(), checks.clone());
     let (dialing, answering) = pipe();
@@ -88,7 +91,7 @@ async fn two_networks_pair_and_become_one() {
             &b1,
             &at_b,
             &[],
-            |c| codes.take(c, NOW),
+            |c| codes.take(c, NOW, Purpose::Mac),
             |check, _| async move {
                 g.lock().unwrap().push(check);
                 true
@@ -108,17 +111,17 @@ async fn two_networks_pair_and_become_one() {
 #[test]
 fn a_code_is_single_use_and_expires() {
     let mut codes = Codes::default();
-    let code = codes.offer(NOW);
-    assert!(codes.take(&code, NOW));
-    assert!(!codes.take(&code, NOW));
-    let code = codes.offer(NOW);
-    assert!(!codes.take(&code, NOW + CODE_LIFE));
+    let code = codes.offer(Purpose::Mac, NOW);
+    assert!(codes.take(&code, NOW, Purpose::Mac));
+    assert!(!codes.take(&code, NOW, Purpose::Mac));
+    let code = codes.offer(Purpose::Mac, NOW);
+    assert!(!codes.take(&code, NOW + CODE_LIFE, Purpose::Mac));
     // Five wrong tries burn every code on offer.
-    let code = codes.offer(NOW);
+    let code = codes.offer(Purpose::Mac, NOW);
     for wrong in ["", "x", "0", "1", "2"].into_iter().filter(|w| *w != code) {
-        codes.take(wrong, NOW);
+        codes.take(wrong, NOW, Purpose::Mac);
     }
-    assert!(!codes.take(&code, NOW));
+    assert!(!codes.take(&code, NOW, Purpose::Mac));
 }
 
 #[tokio::test]
@@ -126,7 +129,7 @@ async fn a_used_code_pairs_no_one_else() {
     let (a, b, c) = (Machine::random(), Machine::random(), Machine::random());
     let (at_a, at_b, at_c) = (network(&[&a]), network(&[&b]), network(&[&c]));
     let mut codes = Codes::default();
-    let code = codes.offer(NOW);
+    let code = codes.offer(Purpose::Mac, NOW);
     let (took, gave) = pair(&a, &at_a, &b, &at_b, &code, &mut codes, pipe()).await;
     assert!(took.is_ok() && gave.is_ok());
     let (took, gave) = pair(&c, &at_c, &b, &at_b, &code, &mut codes, pipe()).await;
@@ -160,19 +163,21 @@ async fn no_log_byte_crosses_before_both_sides_confirm() {
     let (at_a, at_b) = (network(&[&a]), network(&[&b]));
     // The giver's user says no.
     let mut codes = Codes::default();
-    let code = codes.offer(NOW);
+    let code = codes.offer(Purpose::Mac, NOW);
     let (t, g, seen) = through(|_, _, frame| frame);
     let pinned = b.noise.public();
-    let (took, gave) =
-        tokio::join!(take(&a, &at_a, &[], &pinned, &code, yes, t), give(&b, &at_b, &[], |c| codes.take(c, NOW), |_, _| async { false }, g));
+    let (took, gave) = tokio::join!(
+        take(&a, &at_a, &[], &pinned, &code, yes, t),
+        give(&b, &at_b, &[], |c| codes.take(c, NOW, Purpose::Mac), |_, _| async { false }, g)
+    );
     assert_eq!((took.err(), gave.err()), (Some(CANCELLED), Some(CANCELLED)));
     nothing_but_confirmations(&seen);
     // The taker's user says yes; the giver's never answers.
-    let code = codes.offer(NOW);
+    let code = codes.offer(Purpose::Mac, NOW);
     let (t, g, seen) = through(|_, _, frame| frame);
     let (took, gave) = tokio::join!(
         take(&a, &at_a, &[], &pinned, &code, yes, t),
-        give(&b, &at_b, &[], |c| codes.take(c, NOW), |_, _| std::future::pending::<bool>(), g)
+        give(&b, &at_b, &[], |c| codes.take(c, NOW, Purpose::Mac), |_, _| std::future::pending::<bool>(), g)
     );
     assert_eq!((took.err(), gave.err()), (Some(TOO_LONG), Some(TOO_LONG)));
     nothing_but_confirmations(&seen);
@@ -186,18 +191,18 @@ async fn a_middleman_cant_get_its_own_record_in() {
     let mut codes = Codes::default();
 
     // It answers the taker as if it were the giver: the taker pinned the giver's key from the invite.
-    let code = codes.offer(NOW);
+    let code = codes.offer(Purpose::Mac, NOW);
     let (dialing, answering) = pipe();
     let pinned = b.noise.public();
     let (took, gave) = tokio::join!(
         take(&a, &at_a, &[], &pinned, &code, yes, dialing),
-        give(&middle, &at_middle, &[], |c| codes.take(c, NOW), yes, answering)
+        give(&middle, &at_middle, &[], |c| codes.take(c, NOW, Purpose::Mac), yes, answering)
     );
     assert_eq!(took.err(), Some(NOT_THE_INVITE));
     assert!(gave.is_err());
 
     // It passes the taker's handshake on, changing the third message's payload: the giver can't open it.
-    let code = codes.offer(NOW);
+    let code = codes.offer(Purpose::Mac, NOW);
     let (t, g, _) = through(|from_taker, at, mut frame| {
         if from_taker && at == 1 {
             *frame.last_mut().unwrap() ^= 1
@@ -210,7 +215,7 @@ async fn a_middleman_cant_get_its_own_record_in() {
 
     // It shakes hands with the giver itself, with a stolen code, and hands it the taker's record (whose key isn't
     // the one its handshake proved).
-    let code = codes.offer(NOW);
+    let code = codes.offer(Purpose::Mac, NOW);
     let ((to_giver, mut from_giver), giving) = pipe();
     let middleman = async {
         let mut handshake = Handshake::with_prologue(true, middle.noise.clone(), PROLOGUE);
@@ -221,7 +226,7 @@ async fn a_middleman_cant_get_its_own_record_in() {
         to_giver.send(handshake.write(&payload).unwrap()).await.unwrap();
         from_giver.recv().await
     };
-    let (heard, gave) = tokio::join!(middleman, give(&b, &at_b, &[], |c| codes.take(c, NOW), yes, giving));
+    let (heard, gave) = tokio::join!(middleman, give(&b, &at_b, &[], |c| codes.take(c, NOW, Purpose::Mac), yes, giving));
     assert_eq!(gave.err(), Some(NOT_THEIRS));
     assert_eq!(heard, None);
     assert_eq!(keys(&at_b), of(&[&b]));
@@ -259,7 +264,7 @@ async fn the_giver_keeps_its_signature_when_the_takers_doesnt_check() {
     let (a, b) = (Machine::random(), Machine::random());
     let (at_a, at_b) = (network(&[&a]), network(&[&b]));
     let mut codes = Codes::default();
-    let code = codes.offer(NOW);
+    let code = codes.offer(Purpose::Mac, NOW);
     let ((to_giver, mut from_giver), giving) = pipe();
     let taker = async {
         let mut handshake = Handshake::with_prologue(true, a.noise.clone(), PROLOGUE);
@@ -287,7 +292,7 @@ async fn the_giver_keeps_its_signature_when_the_takers_doesnt_check() {
         }
         heard
     };
-    let (heard, gave) = tokio::join!(taker, give(&b, &at_b, &[], |c| codes.take(c, NOW), yes, giving));
+    let (heard, gave) = tokio::join!(taker, give(&b, &at_b, &[], |c| codes.take(c, NOW, Purpose::Mac), yes, giving));
     assert_eq!(gave.err(), Some(BAD_JOIN));
     assert!(heard.contains(&2) && !heard.contains(&3), "the giver sent: {heard:?}");
 }
@@ -298,7 +303,7 @@ async fn the_giver_takes_no_op_bigger_than_an_op() {
     let (a, b) = (Machine::random(), Machine::random());
     let (at_a, at_b) = (network(&[&a]), network(&[&b]));
     let mut codes = Codes::default();
-    let code = codes.offer(NOW);
+    let code = codes.offer(Purpose::Mac, NOW);
     let ((to_giver, mut from_giver), giving) = pipe();
     let taker = async {
         let mut handshake = Handshake::with_prologue(true, a.noise.clone(), PROLOGUE);
@@ -311,7 +316,7 @@ async fn the_giver_takes_no_op_bigger_than_an_op() {
         say(&to_giver, &mut sealing, 1, &vec![0; zerod::mesh::log::MOST_OP + 1]).await;
         while from_giver.recv().await.is_some() {}
     };
-    let (_, gave) = tokio::join!(taker, give(&b, &at_b, &[], |c| codes.take(c, NOW), yes, giving));
+    let (_, gave) = tokio::join!(taker, give(&b, &at_b, &[], |c| codes.take(c, NOW, Purpose::Mac), yes, giving));
     assert_eq!(gave.err(), Some(zerod::mesh::pair::BAD_LOG));
 }
 
@@ -322,7 +327,7 @@ async fn a_pairings_first_message_carries_its_marker() {
     let (a, b) = (Machine::random(), Machine::random());
     let (at_a, at_b) = (network(&[&a]), network(&[&b]));
     let mut codes = Codes::default();
-    let code = codes.offer(NOW);
+    let code = codes.offer(Purpose::Mac, NOW);
     let (t, g, seen) = through(|_, _, frame| frame);
     let (took, gave) = pair(&a, &at_a, &b, &at_b, &code, &mut codes, (t, g)).await;
     assert!(took.is_ok() && gave.is_ok());
@@ -338,11 +343,11 @@ async fn a_giver_refuses_a_first_message_without_its_marker() {
     let at_b = network(&[&b]);
     for payload in [&b""[..], zerod::mesh::link::PROLOGUE] {
         let mut codes = Codes::default();
-        codes.offer(NOW);
+        codes.offer(Purpose::Mac, NOW);
         let ((to_giver, mut from_giver), giving) = pipe();
         let mut handshake = Handshake::with_prologue(true, a.noise.clone(), PROLOGUE);
         to_giver.send(handshake.write(payload).unwrap()).await.unwrap();
-        let (heard, gave) = tokio::join!(from_giver.recv(), give(&b, &at_b, &[], |c| codes.take(c, NOW), yes, giving));
+        let (heard, gave) = tokio::join!(from_giver.recv(), give(&b, &at_b, &[], |c| codes.take(c, NOW, Purpose::Mac), yes, giving));
         assert_eq!((gave.err(), heard), (Some(NOT_A_PAIRING), None));
     }
 }
@@ -353,13 +358,13 @@ async fn each_side_gets_the_others_own_config_ops() {
     let (a, b) = (Machine::random(), Machine::random());
     let (at_a, at_b) = (network(&[&a]), network(&[&b]));
     let mut codes = Codes::default();
-    let code = codes.offer(NOW);
+    let code = codes.offer(Purpose::Mac, NOW);
     let (a_says, b_says) = (vec![b"fake a reach".to_vec()], vec![b"fake b reach".to_vec(), b"fake b name".to_vec()]);
     let pinned = b.noise.public();
     let (dialing, answering) = pipe();
     let (took, gave) = tokio::join!(
         take(&a, &at_a, &a_says, &pinned, &code, yes, dialing),
-        give(&b, &at_b, &b_says, |c| codes.take(c, NOW), yes, answering)
+        give(&b, &at_b, &b_says, |c| codes.take(c, NOW, Purpose::Mac), yes, answering)
     );
     let (took, gave) = (took.unwrap(), gave.unwrap());
     assert_eq!((took.config, gave.config), (b_says, a_says));
@@ -374,18 +379,18 @@ async fn a_pairing_cut_at_its_last_frame_is_mended_by_pairing_again() {
     let (mut at_a, mut at_b) = (network(&[&a]), network(&[&b]));
     let mut codes = Codes::default();
     // How many frames the giver says in a whole pairing of these two.
-    let code = codes.offer(NOW);
+    let code = codes.offer(Purpose::Mac, NOW);
     let (t, g, seen) = through(|_, _, frame| frame);
     let (took, gave) = pair(&a, &at_a, &b, &at_b, &code, &mut codes, (t, g)).await;
     assert!(took.is_ok() && gave.is_ok());
     let said = seen.lock().unwrap().iter().filter(|(from_taker, _)| !*from_taker).count();
-    let code = codes.offer(NOW);
+    let code = codes.offer(Purpose::Mac, NOW);
     let (t, g, _) = through(move |from_taker, at, frame| if !from_taker && at == said - 1 { vec![] } else { frame });
     let (took, gave) = pair(&a, &at_a, &b, &at_b, &code, &mut codes, (t, g)).await;
     assert!(took.is_err(), "the taker joined with no giver's signature");
     joined(&mut at_b, &gave.unwrap());
     assert_eq!((keys(&at_a), keys(&at_b)), (of(&[&a]), of(&[&a, &b])));
-    let code = codes.offer(NOW);
+    let code = codes.offer(Purpose::Mac, NOW);
     let (took, gave) = pair(&a, &at_a, &b, &at_b, &code, &mut codes, pipe()).await;
     let (took, gave) = (took.unwrap(), gave.unwrap());
     assert_eq!((took.join.is_none(), gave.join.is_none()), (true, true), "a second join over the first");
@@ -401,11 +406,11 @@ async fn a_giver_waits_on_a_silent_taker_seconds_not_minutes() {
     let (a, b) = (Machine::random(), Machine::random());
     let at_b = network(&[&b]);
     let mut codes = Codes::default();
-    codes.offer(NOW);
+    codes.offer(Purpose::Mac, NOW);
     let ((to_giver, _from_giver), giving) = pipe();
     to_giver.send(Handshake::with_prologue(true, a.noise.clone(), PROLOGUE).write(PROLOGUE).unwrap()).await.unwrap();
     let started = tokio::time::Instant::now();
-    let gave = give(&b, &at_b, &[], |c| codes.take(c, NOW), yes, giving).await;
+    let gave = give(&b, &at_b, &[], |c| codes.take(c, NOW, Purpose::Mac), yes, giving).await;
     assert_eq!(gave.err(), Some(CLOSED));
     assert!(started.elapsed() <= std::time::Duration::from_secs(15), "{:?}", started.elapsed());
 }
