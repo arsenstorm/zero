@@ -1391,10 +1391,12 @@ private struct ReplyOverlay: View {
             .pointerStyle(.link)
             .tip("Reply to what's selected")
             .onGeometryChange(for: CGSize.self, of: { $0.size }) { spot.size = $0 }
-            // Its own size, whatever it is: its right edge at the line's end (or the text's start, for a line too short),
-            // its bottom 4 pt above the line, as `ReplySpot.chip` says for a click.
-            .alignmentGuide(.leading) { $0[.trailing] - max(line.maxX, $0.width) }
-            .alignmentGuide(.top) { $0[.bottom] - (line.minY - 4) }
+            // Its right edge at the line's end (or at the chip's own width, for a line too short), its bottom 4 pt above
+            // the line, as `ReplySpot.chip` says for a click. A frame and an offset: the overlay drew alignment guides
+            // at its top leading corner (gallery 26).
+            .fixedSize()
+            .frame(minWidth: line.maxX, alignment: .trailing)
+            .offset(y: line.minY - 4 - ReplyChip.height)
             .opacity(spot.veiled ? 0 : 1)
         }
     }
@@ -1406,12 +1408,13 @@ extension EnvironmentValues {
 }
 
 private struct ReplyChip: View {
+    static let height: CGFloat = 26
     var body: some View {
         HStack(spacing: 5) {
             NucleoIcon("arrow-turn-up-2", size: 12).scaleEffect(x: -1, y: 1)
             Text("Reply").font(.system(size: 12, weight: .medium))
         }
-        .padding(.horizontal, 10).frame(height: 26)
+        .padding(.horizontal, 10).frame(height: Self.height)
         .background(Theme.card, in: Capsule(style: .circular))
         .overlay(Capsule(style: .circular).strokeBorder(Theme.stroke))
         .compositingGroup()
