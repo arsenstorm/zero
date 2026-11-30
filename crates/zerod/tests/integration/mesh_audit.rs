@@ -79,13 +79,10 @@ async fn a_dialer_keeps_no_removal_op_bigger_than_an_op() {
     }
 }
 
-/// log.rs:131 writes an op's parent count as `len as u8`, and seal.rs:100 gives no envelope past 255. b, removed,
-/// backdates 255 admissions to before its removal: each is taken (b was a member there) and counts for nothing, but
-/// each is a head. Now no member's op over its heads is readable, and a rotation after the removal seals to no one.
-#[test]
-#[ignore = "audit: 256 heads make every new op unreadable and every seal fail (log.rs:131, seal.rs:100)"]
-fn a_removed_machines_backdated_ops_dont_stop_the_network() {
-    let (a, b, c, d) = (Machine::random(), Machine::random(), Machine::random(), Machine::random());
+/// a, b and c; a removes b. b, removed, backdates 255 admissions to before its removal: each is taken (b was a
+/// member there) and counts for nothing, but each is a head, so a's log has 256.
+fn past_255_heads() -> (Machine, Machine, zerod::mesh::log::Log) {
+    let (a, b, c) = (Machine::random(), Machine::random(), Machine::random());
     let mut at_a = network(&[&a, &b, &c]);
     let before = at_a.heads();
     at_a.add(&at_a.remove(&a, &before, &b.public().signing).unwrap()).unwrap();
@@ -93,10 +90,28 @@ fn a_removed_machines_backdated_ops_dont_stop_the_network() {
         let op = admission(&at_a, &b, &before, &Machine::random());
         at_a.add(&op).unwrap();
     }
-    assert_eq!(keys(&at_a), of(&[&a, &c]));
-    assert_eq!(seal_to_members(&a, &at_a, "fake token", 2, b"fake value").len(), 1, "the rotation sealed to no one");
-    let op = admission(&at_a, &a, &at_a.heads(), &d);
-    assert!(at_a.add(&op).is_ok(), "a's admission over its heads isn't an op");
+    assert_eq!((keys(&at_a), at_a.heads().len()), (of(&[&a, &c]), 256));
+    (a, c, at_a)
+}
+
+/// seal.rs:100: past 255 heads, `seal` gives None and `seal_to_members` drops each member without a word. The
+/// rotation after b's removal seals the new value to no one, which looks the same as a network with no one else.
+#[test]
+#[ignore = "audit: past 255 heads a rotation seals to no one, silently (seal.rs:100)"]
+fn a_removed_machines_backdated_ops_dont_stop_a_rotation() {
+    let (a, c, at_a) = past_255_heads();
+    let sealed = seal_to_members(&a, &at_a, "fake token", 2, b"fake value");
+    assert_eq!(sealed.iter().map(|(to, _)| *to).collect::<Vec<_>>(), vec![c.public()], "the rotation sealed to no one");
+}
+
+/// log.rs:131 writes an op's parent count as `len as u8`: past 255 heads every op a member makes over them is
+/// unreadable, so no member admits, removes or joins again.
+#[test]
+#[ignore = "audit: past 255 heads every new op is unreadable (log.rs:131)"]
+fn a_removed_machines_backdated_ops_dont_stop_the_log() {
+    let (a, _, mut at_a) = past_255_heads();
+    let op = admission(&at_a, &a, &at_a.heads(), &Machine::random());
+    assert_eq!(at_a.add(&op).map(|_| ()), Ok(()), "a's admission over its heads isn't an op");
 }
 
 fn hash(parts: &[&[u8]]) -> [u8; 32] {
@@ -116,12 +131,13 @@ fn aead(key: &[u8; 32], n: u64, ad: &[u8], data: &[u8], sealing: bool) -> Vec<u8
     if sealing { cipher.encrypt(&nonce.into(), payload) } else { cipher.decrypt(&nonce.into(), payload) }.unwrap()
 }
 
-/// mesh.rs:141 (`admitting`), and pair.rs:166 (`theirs`) the same way: a finished handshake is taken as proof that
+/// mesh.rs:135 (`admitting`), and pair.rs:166 (`theirs`) the same way: a finished handshake is taken as proof that
 /// the record's X25519 key is held. For a low-order key it proves nothing: the responder's `se` is all zeros, so
 /// anyone finishes the handshake as that key with no private key at all. Here an initiator written by hand claims
-/// the key 0; admitted, that member is anyone's to be on a link (the relay's too), which only checks the key.
+/// the key 0. Hardening (low): it takes a user admitting or pairing the machine that sends such a record. Once
+/// admitted, anyone could link as that member, the relay too (inferred: link.rs checks only the key).
 #[test]
-#[ignore = "audit: a low-order X25519 key passes the handshake's proof of possession (mesh.rs:141, pair.rs:166)"]
+#[ignore = "audit: a low-order X25519 key passes the handshake's proof of possession (mesh.rs:135, pair.rs:166)"]
 fn a_handshake_on_a_low_order_key_admits_no_one() {
     let mut responder = Handshake::new(false, Machine::random().noise);
     let e = StaticSecret::from(zerod::noise::random::<32>());
