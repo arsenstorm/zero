@@ -17,6 +17,7 @@ pub mod pair;
 pub mod seal;
 pub mod store;
 pub mod sync;
+pub mod transport;
 
 /// Which mesh a signature belongs to: one made for another mesh never checks here.
 pub type MeshId = [u8; 32];
