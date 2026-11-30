@@ -1,5 +1,4 @@
-//! The mesh audit (build-dev/mesh/PLAN.md, item 6): each test is an attack that works today, so each is ignored until
-//! its fault is fixed. Run them with `cargo test -p zerod --test integration mesh_audit -- --ignored`.
+//! The mesh audit (build-dev/mesh/PLAN.md, item 6): each test is an attack the audit found working, each fixed since.
 
 use std::time::Duration;
 
@@ -13,6 +12,7 @@ use x25519_dalek::{PublicKey, StaticSecret};
 use crate::mesh_link::pipe;
 use crate::mesh_log::{admission, keys, network, of};
 use zerod::mesh::link::{Frames, NotLinked, dial};
+use zerod::mesh::log::MOST_OP;
 use zerod::mesh::seal::seal_to_members;
 use zerod::mesh::{Context, Identity, Machine, admitting, sign};
 use zerod::noise::{Cipher, Handshake, pieces};
@@ -29,7 +29,7 @@ async fn say(to: &mpsc::Sender<Vec<u8>>, sealing: &mut Cipher, message: &[u8]) -
 /// Answers a dial as `b`, a member in the dialer's log (a machine removed since, that the dialer hasn't heard of), and
 /// says the dialer was removed: then the removal's "ops" are whatever b sends.
 async fn answer_removed(b: &Machine, (to_dialer, mut from_dialer): Frames) -> (mpsc::Sender<Vec<u8>>, Cipher, mpsc::Receiver<Vec<u8>>) {
-    let mut handshake = Handshake::new(false, b.noise.clone());
+    let mut handshake = Handshake::with_prologue(false, b.noise.clone(), zerod::mesh::link::PROLOGUE);
     handshake.read(&from_dialer.recv().await.unwrap()).unwrap();
     to_dialer.send(handshake.write(&[]).unwrap()).await.unwrap();
     handshake.read(&from_dialer.recv().await.unwrap()).unwrap();
@@ -41,7 +41,6 @@ async fn answer_removed(b: &Machine, (to_dialer, mut from_dialer): Frames) -> (m
 /// link.rs:176: once told REMOVED, dial reads ops until a 10-second gap, with no end. An answerer that keeps sending
 /// one every few seconds holds the dial (and everything it reads) for ever.
 #[tokio::test(start_paused = true)]
-#[ignore = "audit: dial reads a removal's ops with no total deadline (link.rs:176)"]
 async fn a_dialer_stops_reading_a_removal_that_never_ends() {
     let (a, b) = (Machine::random(), Machine::random());
     let log = network(&[&a, &b]);
@@ -60,10 +59,9 @@ async fn a_dialer_stops_reading_a_removal_that_never_ends() {
     assert!(dialed.is_ok(), "the dial still reads the removal after ten minutes");
 }
 
-/// link.rs:177: each "op" of a removal is kept whatever its size (up to the joiner's 64 MiB), though no op is more
-/// than a few KiB: one answerer fills the dialer's memory.
+/// link.rs:177: each "op" of a removal is kept whatever its size (up to the joiner's 64 MiB): one answerer fills the
+/// dialer's memory. None is kept bigger than an op can be (`MOST_OP`).
 #[tokio::test]
-#[ignore = "audit: dial keeps removal ops of any size (link.rs:177)"]
 async fn a_dialer_keeps_no_removal_op_bigger_than_an_op() {
     let (a, b) = (Machine::random(), Machine::random());
     let log = network(&[&a, &b]);
@@ -71,11 +69,11 @@ async fn a_dialer_keeps_no_removal_op_bigger_than_an_op() {
     let (dialing, answering) = pipe();
     tokio::spawn(async move {
         let (to, mut sealing, _from) = answer_removed(&b, answering).await;
-        say(&to, &mut sealing, &vec![0; 1 << 20]).await;
+        say(&to, &mut sealing, &vec![0; MOST_OP + 1]).await;
     });
     if let Err(NotLinked::Removed(path)) = dial(&a.noise, members, dialing).await {
         let biggest = path.iter().map(Vec::len).max().unwrap_or(0);
-        assert!(biggest <= 65535, "kept a {biggest}-byte op");
+        assert!(biggest <= MOST_OP, "kept a {biggest}-byte op");
     }
 }
 
@@ -97,17 +95,15 @@ fn past_255_heads() -> (Machine, Machine, zerod::mesh::log::Log) {
 /// seal.rs:100: past 255 heads, `seal` gives None and `seal_to_members` drops each member without a word. The
 /// rotation after b's removal seals the new value to no one, which looks the same as a network with no one else.
 #[test]
-#[ignore = "audit: past 255 heads a rotation seals to no one, silently (seal.rs:100)"]
 fn a_removed_machines_backdated_ops_dont_stop_a_rotation() {
     let (a, c, at_a) = past_255_heads();
-    let sealed = seal_to_members(&a, &at_a, "fake token", 2, b"fake value");
+    let sealed = seal_to_members(&a, &at_a, "fake token", 2, b"fake value").unwrap();
     assert_eq!(sealed.iter().map(|(to, _)| *to).collect::<Vec<_>>(), vec![c.public()], "the rotation sealed to no one");
 }
 
 /// log.rs:131 writes an op's parent count as `len as u8`: past 255 heads every op a member makes over them is
 /// unreadable, so no member admits, removes or joins again.
 #[test]
-#[ignore = "audit: past 255 heads every new op is unreadable (log.rs:131)"]
 fn a_removed_machines_backdated_ops_dont_stop_the_log() {
     let (a, _, mut at_a) = past_255_heads();
     let op = admission(&at_a, &a, &at_a.heads(), &Machine::random());
@@ -137,7 +133,6 @@ fn aead(key: &[u8; 32], n: u64, ad: &[u8], data: &[u8], sealing: bool) -> Vec<u8
 /// the key 0. Hardening (low): it takes a user admitting or pairing the machine that sends such a record. Once
 /// admitted, anyone could link as that member, the relay too (inferred: link.rs checks only the key).
 #[test]
-#[ignore = "audit: a low-order X25519 key passes the handshake's proof of possession (mesh.rs:135, pair.rs:166)"]
 fn a_handshake_on_a_low_order_key_admits_no_one() {
     let mut responder = Handshake::new(false, Machine::random().noise);
     let e = StaticSecret::from(zerod::noise::random::<32>());

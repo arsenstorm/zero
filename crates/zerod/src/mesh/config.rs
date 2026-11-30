@@ -17,7 +17,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use sha2::{Digest, Sha256};
 
-use super::log::{BAD_SIGNATURE, Hash, Log, NOT_A_MEMBER, NOT_AN_OP, Refused};
+use super::log::{BAD_SIGNATURE, Hash, Log, NOT_A_MEMBER, NOT_AN_OP, Refused, TOO_MANY_PARENTS};
 use super::{Context, Machine, sign, verify};
 
 use Refused::Invalid;
@@ -84,7 +84,7 @@ fn parse(bytes: &[u8]) -> Result<(Op, usize), Refused> {
         ADOPT if version == VERSION => Write::Adopt,
         _ => return Err(malformed),
     };
-    let count = take(1)?[0] as usize;
+    let count = u16::from_be_bytes(take(2)?.try_into().expect("2 bytes")) as usize;
     let parents: Vec<Hash> = take(32 * count)?.chunks(32).map(|p| p.try_into().expect("32 bytes")).collect();
     // One way to write the parents: some, each once, in order.
     if count == 0 || parents.windows(2).any(|w| w[0] >= w[1]) {
@@ -122,6 +122,7 @@ impl Config {
         parents.sort();
         let id = log.id(&parents)?;
         let key_length = u8::try_from(key.len()).map_err(|_| Invalid(NOT_AN_OP))?;
+        let count = u16::try_from(parents.len()).map_err(|_| Invalid(TOO_MANY_PARENTS))?;
         let value_length = u32::try_from(value.len()).map_err(|_| Invalid(NOT_AN_OP))?;
         self.clock = if now > self.clock.wall { Hlc { wall: now, count: 0 } } else { Hlc { count: self.clock.count + 1, ..self.clock } };
         let kind = match write {
@@ -131,7 +132,8 @@ impl Config {
             Write::Adopt => ADOPT,
         };
         let body = [
-            &[VERSION, kind, parents.len() as u8][..],
+            &[VERSION, kind][..],
+            &count.to_be_bytes(),
             &parents.concat(),
             &me.public().signing,
             &self.clock.wall.to_be_bytes(),

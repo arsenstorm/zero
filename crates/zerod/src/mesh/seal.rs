@@ -28,6 +28,7 @@ use Refused::Invalid;
 pub const NOT_AN_ENVELOPE: &str = "not an envelope";
 pub const NOT_FOR_ME: &str = "an envelope for another machine";
 pub const DOESNT_OPEN: &str = "an envelope that doesn't open";
+pub const NOT_SEALED: &str = "an envelope that couldn't be sealed (too many heads, or a name too long)";
 
 type Dhkem = X25519HkdfSha256;
 
@@ -97,8 +98,20 @@ fn header(parents: &[Hash], sender: &[u8; 32], recipient: &[u8; 32], name: &str,
     let mut parents = parents.to_vec();
     parents.sort();
     parents.dedup();
-    let count = u8::try_from(parents.len()).ok().filter(|c| *c > 0)?;
-    Some([&[VERSION, count][..], &parents.concat(), sender, recipient, &[name_length], name.as_bytes(), &generation.to_be_bytes()].concat())
+    let count = u16::try_from(parents.len()).ok().filter(|c| *c > 0)?;
+    Some(
+        [
+            &[VERSION][..],
+            &count.to_be_bytes(),
+            &parents.concat(),
+            sender,
+            recipient,
+            &[name_length],
+            name.as_bytes(),
+            &generation.to_be_bytes(),
+        ]
+        .concat(),
+    )
 }
 
 fn info(id: &MeshId, header: &[u8]) -> Vec<u8> {
@@ -114,10 +127,15 @@ pub fn seal(me: &Machine, log: &Log, to: &Identity, name: &str, generation: u64,
     Some([body.clone(), sign(&me.signing, Context::Envelope, &id, &body).to_vec()].concat())
 }
 
-/// One envelope for each member but this one: what a new secret, or a rotation after a removal, sends.
-pub fn seal_to_members(me: &Machine, log: &Log, name: &str, generation: u64, value: &[u8]) -> Vec<(Identity, Vec<u8>)> {
+/// One envelope for each member but this one: what a new secret, or a rotation after a removal, sends. None if one
+/// can't be sealed: never some members left out without a word.
+pub fn seal_to_members(me: &Machine, log: &Log, name: &str, generation: u64, value: &[u8]) -> Result<Vec<(Identity, Vec<u8>)>, Refused> {
     let mine = me.public();
-    log.members().into_iter().filter(|m| *m != mine).filter_map(|m| Some((m, seal(me, log, &m, name, generation, value)?))).collect()
+    log.members()
+        .into_iter()
+        .filter(|m| *m != mine)
+        .map(|m| Ok((m, seal(me, log, &m, name, generation, value).ok_or(Invalid(NOT_SEALED))?)))
+        .collect()
 }
 
 /// An envelope for this machine, checked against its log: its sender a member now.
@@ -140,9 +158,9 @@ fn opened(
     if take(0, 1)?[0] != VERSION {
         return Err(malformed);
     }
-    let count = take(1, 1)?[0] as usize;
-    let parents: Vec<Hash> = take(2, 32 * count)?.chunks(32).map(|p| p.try_into().expect("32 bytes")).collect();
-    let mut at = 2 + 32 * count;
+    let count = u16::from_be_bytes(take(1, 2)?.try_into().expect("2 bytes")) as usize;
+    let parents: Vec<Hash> = take(3, 32 * count)?.chunks(32).map(|p| p.try_into().expect("32 bytes")).collect();
+    let mut at = 3 + 32 * count;
     let sender: [u8; 32] = take(at, 32)?.try_into().expect("32 bytes");
     let recipient: [u8; 32] = take(at + 32, 32)?.try_into().expect("32 bytes");
     at += 64;

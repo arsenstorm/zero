@@ -16,12 +16,20 @@ use std::time::Duration;
 use tokio::sync::{mpsc, watch};
 
 use super::Identity;
+use super::log::MOST_OP;
+use super::pair::MOST_OPS;
 use crate::noise::{Cipher, Handshake, Joiner, Key, Transport, pieces};
 
 /// Frames out, frames in: a relay socket's, a direct path's, or a test's.
 pub type Frames = (mpsc::Sender<Vec<u8>>, mpsc::Receiver<Vec<u8>>);
 /// This machine's members as they are now (`Log::members`), told again each time they change.
 pub type Members = watch::Receiver<BTreeSet<Identity>>;
+
+/// Every link handshake's prologue: one made for another protocol (pairing, the tunnel) never completes one. Not the
+/// mesh id: two members may each have heads the other hasn't, so their ids differ until they sync.
+pub const PROLOGUE: &[u8] = b"zero mesh link v1";
+/// The longest a removal's ops may take to come, all of them.
+const TOLD: Duration = Duration::from_secs(60);
 
 const WELCOME: &[u8] = &[0];
 const REMOVED: &[u8] = &[1];
@@ -161,7 +169,7 @@ async fn within(link: &mut Link) -> Option<Vec<u8>> {
 /// A link to a member, as the side that dials.
 pub async fn dial(key: &Key, members: Members, (send, mut frames): Frames) -> Result<Link, NotLinked> {
     in_it(&members, key)?;
-    let mut handshake = Handshake::new(true, key.clone());
+    let mut handshake = Handshake::with_prologue(true, key.clone(), PROLOGUE);
     send.send(handshake.write(&[]).map_err(|_| Refused(HANDSHAKE))?).await.map_err(|_| Refused(CLOSED))?;
     handshake.read(&first(&mut frames).await?).map_err(|_| Refused(HANDSHAKE))?;
     let remote = handshake.remote().and_then(|key| member(&members, &key)).ok_or(Refused(NOT_A_MEMBER))?;
@@ -172,11 +180,21 @@ pub async fn dial(key: &Key, members: Members, (send, mut frames): Frames) -> Re
     match within(&mut link).await.as_deref() {
         Some(WELCOME) => Ok(link),
         Some(REMOVED) => {
+            // As many ops as a log may send in pairing, none bigger than an op can be, all within TOLD.
             let mut path = vec![];
-            while let Some(op) = within(&mut link).await {
-                path.push(op)
+            let hearing = async {
+                while let Some(op) = within(&mut link).await {
+                    if path.len() == MOST_OPS || op.len() > MOST_OP {
+                        return false;
+                    }
+                    path.push(op)
+                }
+                true
+            };
+            match tokio::time::timeout(TOLD, hearing).await {
+                Ok(true) => Err(NotLinked::Removed(path)),
+                _ => Err(Refused(CLOSED)),
             }
-            Err(NotLinked::Removed(path))
         }
         _ => Err(Refused(CLOSED)),
     }
@@ -188,7 +206,7 @@ pub async fn answer(
     key: &Key, members: Members, removal: impl FnOnce(&[u8; 32]) -> Option<Vec<Vec<u8>>>, (send, mut frames): Frames,
 ) -> Result<Link, NotLinked> {
     in_it(&members, key)?;
-    let mut handshake = Handshake::new(false, key.clone());
+    let mut handshake = Handshake::with_prologue(false, key.clone(), PROLOGUE);
     handshake.read(&first(&mut frames).await?).map_err(|_| Refused(HANDSHAKE))?;
     send.send(handshake.write(&[]).map_err(|_| Refused(HANDSHAKE))?).await.map_err(|_| Refused(CLOSED))?;
     handshake.read(&first(&mut frames).await?).map_err(|_| Refused(HANDSHAKE))?;

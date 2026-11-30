@@ -68,7 +68,7 @@ fn for_whom(sealed: &[(Identity, Vec<u8>)], whom: &Machine) -> Vec<u8> {
 fn every_member_gets_one_that_only_it_opens() {
     let (a, b, c) = (Machine::random(), Machine::random(), Machine::random());
     let log = network(&[&a, &b, &c]);
-    let sealed = seal_to_members(&a, &log, "slack/T1", 1, SECRET);
+    let sealed = seal_to_members(&a, &log, "slack/T1", 1, SECRET).unwrap();
     assert_eq!(sealed.iter().map(|(m, _)| *m).collect::<Vec<_>>().len(), 2);
     for member in [&b, &c] {
         let opened = open(member, &log, &for_whom(&sealed, member)).unwrap();
@@ -128,7 +128,7 @@ fn after_a_removal_a_rotation_seals_the_new_value_to_the_rest_and_none_to_the_re
     let mut log = network(&[&a, &b, &c]);
     let before = seal(&c, &log, &b.public(), "slack/T1", 1, SECRET).unwrap();
     log.add(&log.remove(&a, &log.heads(), &c.public().signing).unwrap()).unwrap();
-    let rotated = seal_to_members(&a, &log, "slack/T1", 2, b"fake-token-rotated");
+    let rotated = seal_to_members(&a, &log, "slack/T1", 2, b"fake-token-rotated").unwrap();
     assert_eq!(rotated.iter().map(|(m, _)| *m).collect::<Vec<_>>(), vec![b.public()]);
     let opened = open(&b, &log, &rotated[0].1).unwrap();
     assert_eq!((opened.generation, opened.value), (2, b"fake-token-rotated".to_vec()));
@@ -145,11 +145,21 @@ fn a_re_signed_envelope_with_a_changed_header_doesnt_open() {
     let (a, b) = (Machine::random(), Machine::random());
     let log = network(&[&a, &b]);
     let envelope = seal(&a, &log, &b.public(), "slack/T1", 1, SECRET).unwrap();
-    let name_at = 2 + 32 * usize::from(envelope[1]) + 64;
+    let name_at = 3 + 32 * usize::from(u16::from_be_bytes([envelope[1], envelope[2]])) + 64;
     let generation_at = name_at + 1 + usize::from(envelope[name_at]);
     let mut body = envelope[..envelope.len() - 64].to_vec();
     body[generation_at..generation_at + 8].copy_from_slice(&9u64.to_be_bytes());
     let id = log.id(&log.heads()).unwrap();
     let resigned = [body.clone(), sign(&a.signing, Context::Envelope, &id, &body).to_vec()].concat();
     assert_eq!(open(&b, &log, &resigned), Err(Refused::Invalid(DOESNT_OPEN)));
+}
+
+/// A rotation that can't seal to every member (here a name too long to write) is an error, never a list that leaves
+/// members out.
+#[test]
+fn a_rotation_that_cant_seal_to_everyone_is_an_error() {
+    let (a, b) = (Machine::random(), Machine::random());
+    let log = network(&[&a, &b]);
+    let name = "n".repeat(256);
+    assert!(seal_to_members(&a, &log, &name, 2, SECRET).is_err());
 }

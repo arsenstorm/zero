@@ -38,6 +38,13 @@ pub enum Refused {
 use Refused::Invalid;
 
 pub const NOT_AN_OP: &str = "not an op";
+pub const TOO_MANY_PARENTS: &str = "more heads than an op can follow";
+
+/// The most parents an op names, and so the most heads a log may have and still be followed.
+pub const MOST_PARENTS: usize = u16::MAX as usize;
+/// The biggest op can be (a join's: two parent lists, three keys, two signatures): what a peer sends of a log is
+/// refused bigger than this.
+pub const MOST_OP: usize = 2 + 2 * (2 + 32 * MOST_PARENTS) + 3 * 32 + 2 * 64;
 pub const BAD_SIGNATURE: &str = "a signature that doesn't check";
 pub const BAD_RECORD: &str = "an identity record that doesn't check";
 pub const NOT_A_MEMBER: &str = "not a member";
@@ -91,7 +98,7 @@ impl<'a> Reader<'a> {
 
     /// At least one, in ascending order with none twice: one way to write a set, so one op has one hash.
     fn parents(&mut self) -> Result<Vec<Hash>, Refused> {
-        let count = self.take(1)?[0] as usize;
+        let count = u16::from_be_bytes(self.take(2)?.try_into().expect("2 bytes")) as usize;
         let parents = (0..count).map(|_| self.key()).collect::<Result<Vec<_>, _>>()?;
         if count == 0 || parents.windows(2).any(|pair| pair[0] >= pair[1]) {
             return Err(Invalid(NOT_AN_OP));
@@ -124,11 +131,13 @@ fn read(bytes: &[u8]) -> Result<(Parsed<'_>, usize, usize), Refused> {
     Ok((parsed, r.at, signers))
 }
 
-fn parents_bytes(parents: &[Hash]) -> Vec<u8> {
+/// The parents as an op writes them, or none past MOST_PARENTS (a count that would wrap).
+fn parents_bytes(parents: &[Hash]) -> Result<Vec<u8>, Refused> {
     let mut parents = parents.to_vec();
     parents.sort();
     parents.dedup();
-    [vec![parents.len() as u8], parents.concat()].concat()
+    let count = u16::try_from(parents.len()).map_err(|_| Invalid(TOO_MANY_PARENTS))?;
+    Ok([count.to_be_bytes().to_vec(), parents.concat()].concat())
 }
 
 /// What a network's members are, as some ops have it: every identity admitted, and every key removed.
@@ -462,21 +471,23 @@ impl Log {
     pub fn admit(&self, me: &Machine, parents: &[Hash], record: &[u8], handshake: &Handshake) -> Result<Vec<u8>, Refused> {
         let id = self.id(parents)?;
         let (_, shaken) = admitting(&id, record, handshake).map_err(|_| Invalid(NOT_PROVED))?;
-        let body = [&[VERSION, ADMIT][..], &parents_bytes(parents), &me.public().signing, record, &shaken].concat();
+        let body = [&[VERSION, ADMIT][..], &parents_bytes(parents)?, &me.public().signing, record, &shaken].concat();
         Ok([body.clone(), sign(&me.signing, Context::Op, &id, &body).to_vec()].concat())
     }
 
     pub fn remove(&self, me: &Machine, parents: &[Hash], target: &[u8; 32]) -> Result<Vec<u8>, Refused> {
         let id = self.id(parents)?;
-        let body = [&[VERSION, REMOVE][..], &parents_bytes(parents), &me.public().signing, target].concat();
+        let body = [&[VERSION, REMOVE][..], &parents_bytes(parents)?, &me.public().signing, target].concat();
         Ok([body.clone(), sign(&me.signing, Context::Op, &id, &body).to_vec()].concat())
     }
 
     /// What both pairing machines sign to join their networks: the taker's (the machine that took the code) heads,
     /// the giver's, their signing keys, and their handshake's hash. Made the same on both sides.
-    pub fn join_body(taker_parents: &[Hash], giver_parents: &[Hash], taker: &[u8; 32], giver: &[u8; 32], handshake: &Handshake) -> Vec<u8> {
-        let (taking, giving) = (parents_bytes(taker_parents), parents_bytes(giver_parents));
-        [&[VERSION, JOIN][..], &taking, &giving, taker, giver, &handshake.hash()].concat()
+    pub fn join_body(
+        taker_parents: &[Hash], giver_parents: &[Hash], taker: &[u8; 32], giver: &[u8; 32], handshake: &Handshake,
+    ) -> Result<Vec<u8>, Refused> {
+        let (taking, giving) = (parents_bytes(taker_parents)?, parents_bytes(giver_parents)?);
+        Ok([&[VERSION, JOIN][..], &taking, &giving, taker, giver, &handshake.hash()].concat())
     }
 
     /// `me`'s signature on a join, once this log holds both networks: only over the finished handshake named in it,

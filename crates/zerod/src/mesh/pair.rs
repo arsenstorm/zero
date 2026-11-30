@@ -18,7 +18,7 @@ use std::time::Duration;
 use tokio::sync::mpsc;
 
 use super::link::Frames;
-use super::log::{Hash, Log};
+use super::log::{Hash, Log, MOST_OP};
 use super::{Identity, Machine, MeshId, RECORD};
 use crate::noise::{Cipher, Handshake, Joiner, Transport, pieces};
 
@@ -27,7 +27,9 @@ pub const CODE_LIFE: i64 = 5 * 60;
 /// Wrong codes tried before every code on offer is burnt: six digits are otherwise guessable in five minutes.
 const WRONG_TRIES: u32 = 5;
 /// The most ops a side's log may hold here: far over a user's, so only a peer misbehaving reaches it.
-const MOST_OPS: usize = 100_000;
+pub const MOST_OPS: usize = 100_000;
+/// Every pairing handshake's prologue: one made for another protocol (the mesh link, the tunnel) never completes one.
+pub const PROLOGUE: &[u8] = b"zero mesh pair v1";
 
 pub const WRONG_CODE: &str = "the code is wrong, used or expired";
 pub const NOT_THEIRS: &str = "the record isn't the handshake's own key";
@@ -141,7 +143,7 @@ impl Session {
         let mut ops = vec![];
         loop {
             match self.hear().await? {
-                (OP, op) if ops.len() < MOST_OPS => ops.push(op),
+                (OP, op) if ops.len() < MOST_OPS && op.len() <= MOST_OP => ops.push(op),
                 (OPS_DONE, _) => return Ok(ops),
                 _ => return Err(BAD_LOG),
             }
@@ -207,7 +209,7 @@ pub async fn take<F: Future<Output = bool>>(
     me: &Machine, log: &Log, giver: &[u8; 32], code: &str, confirm: impl FnOnce(String, Identity) -> F, (send, mut frames): Frames,
 ) -> Result<Paired, &'static str> {
     within(async {
-        let mut handshake = Handshake::new(true, me.noise.clone());
+        let mut handshake = Handshake::with_prologue(true, me.noise.clone(), PROLOGUE);
         send.send(handshake.write(&[]).map_err(|_| CLOSED)?).await.map_err(|_| CLOSED)?;
         let said = handshake.read(&first(&mut frames).await?).map_err(|_| CLOSED)?;
         if handshake.remote() != Some(*giver) {
@@ -221,7 +223,7 @@ pub async fn take<F: Future<Output = bool>>(
         session.send_log(log).await?;
         let ops = session.hear_log().await?;
         let (mut both, their_heads) = both(log, &ops, &their_id, &them)?;
-        let body = Log::join_body(&log.heads(), &their_heads, &me.public().signing, &them.signing, &handshake);
+        let body = Log::join_body(&log.heads(), &their_heads, &me.public().signing, &them.signing, &handshake).map_err(|_| BAD_JOIN)?;
         let ours = both.sign_join(me, &body, &handshake).map_err(|_| BAD_JOIN)?;
         session.say(SIGNATURE, &ours).await?;
         let join = Log::join(&body, &ours, &session.hear_signature().await?);
@@ -236,7 +238,7 @@ pub async fn give<F: Future<Output = bool>>(
     me: &Machine, log: &Log, take_code: impl FnOnce(&str) -> bool, confirm: impl FnOnce(String, Identity) -> F, (send, mut frames): Frames,
 ) -> Result<Paired, &'static str> {
     within(async {
-        let mut handshake = Handshake::new(false, me.noise.clone());
+        let mut handshake = Handshake::with_prologue(false, me.noise.clone(), PROLOGUE);
         handshake.read(&first(&mut frames).await?).map_err(|_| CLOSED)?;
         send.send(handshake.write(&payload(me, log)).map_err(|_| CLOSED)?).await.map_err(|_| CLOSED)?;
         let said = handshake.read(&first(&mut frames).await?).map_err(|_| CLOSED)?;
@@ -250,7 +252,7 @@ pub async fn give<F: Future<Output = bool>>(
         let ops = session.hear_log().await?;
         session.send_log(log).await?;
         let (mut both, their_heads) = both(log, &ops, &their_id, &them)?;
-        let body = Log::join_body(&their_heads, &log.heads(), &them.signing, &me.public().signing, &handshake);
+        let body = Log::join_body(&their_heads, &log.heads(), &them.signing, &me.public().signing, &handshake).map_err(|_| BAD_JOIN)?;
         let ours = both.sign_join(me, &body, &handshake).map_err(|_| BAD_JOIN)?;
         // Theirs first, checked in the join it completes: only then is ours released.
         let join = Log::join(&body, &session.hear_signature().await?, &ours);

@@ -154,3 +154,29 @@ fn a_record_cryptokit_signed_opens() {
     ));
     assert_eq!(Identity::open(&MESH, &record).unwrap(), Machine::from_bytes([1; 32], [2; 32]).public());
 }
+
+/// Every small-order X25519 point, in each encoding (libsodium's list: 0, 1, the two of order 8, and p - 1, p, p + 1):
+/// a record naming one is refused, as a handshake on it proves no key is held.
+#[test]
+fn a_record_with_a_small_order_x25519_key_fails() {
+    let mesh = [7u8; 32];
+    for point in [
+        "0000000000000000000000000000000000000000000000000000000000000000",
+        "0100000000000000000000000000000000000000000000000000000000000000",
+        "e0eb7a7c3b41b8ae1656e3faf19fc46ada098deb9c32b1fd866205165f49b800",
+        "5f9c95bca3508c24b1d0b1559c83ef5b04445cc4581c8e86d8224eddd09f1157",
+        "ecffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f",
+        "edffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f",
+        "eeffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f",
+    ] {
+        let noise: [u8; 32] =
+            (0..32).map(|i| u8::from_str_radix(&point[2 * i..2 * i + 2], 16).unwrap()).collect::<Vec<_>>().try_into().unwrap();
+        let machine = Machine::random();
+        let body = Identity { signing: machine.public().signing, noise }.body();
+        let record = [&body[..], &sign(&machine.signing, Context::Identity, &mesh, &body)].concat();
+        assert!(Identity::open(&mesh, &record).is_err(), "{point} was taken");
+    }
+    // A machine's own key still is.
+    let machine = Machine::random();
+    assert_eq!(Identity::open(&mesh, &machine.identity(&mesh)), Ok(machine.public()));
+}

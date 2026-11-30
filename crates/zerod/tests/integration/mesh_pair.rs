@@ -8,7 +8,7 @@ use crate::mesh_log::{copy, keys, network, of, shake, sync};
 use zerod::mesh::link::Frames;
 use zerod::mesh::log::{BAD_SIGNATURE, Log, NOT_PROVED, Refused};
 use zerod::mesh::pair::{
-    BAD_JOIN, CANCELLED, CLOSED, CODE_LIFE, Codes, NOT_THE_INVITE, NOT_THEIRS, Paired, TOO_LONG, WRONG_CODE, give, take,
+    BAD_JOIN, CANCELLED, CLOSED, CODE_LIFE, Codes, NOT_THE_INVITE, NOT_THEIRS, PROLOGUE, Paired, TOO_LONG, WRONG_CODE, give, take,
 };
 use zerod::mesh::{Context, Identity, Machine, sign};
 use zerod::noise::{Cipher, Handshake, Joiner, pieces};
@@ -201,7 +201,7 @@ async fn a_middleman_cant_get_its_own_record_in() {
     let code = codes.offer(NOW);
     let ((to_giver, mut from_giver), giving) = pipe();
     let middleman = async {
-        let mut handshake = Handshake::new(true, middle.noise.clone());
+        let mut handshake = Handshake::with_prologue(true, middle.noise.clone(), PROLOGUE);
         to_giver.send(handshake.write(&[]).unwrap()).await.unwrap();
         handshake.read(&from_giver.recv().await.unwrap()).unwrap();
         let id = at_a.id(&at_a.heads()).unwrap();
@@ -224,8 +224,8 @@ fn a_join_signature_for_the_wrong_handshake_hash_is_refused() {
     sync(&mut at_a, &b_only);
     sync(&mut at_b, &a_only);
     let ((ours, theirs), (other, _)) = (shake(&a, &b), shake(&a, &b));
-    let body = Log::join_body(&a_heads, &b_heads, &a.public().signing, &b.public().signing, &ours);
-    let wrong = Log::join_body(&a_heads, &b_heads, &a.public().signing, &b.public().signing, &other);
+    let body = Log::join_body(&a_heads, &b_heads, &a.public().signing, &b.public().signing, &ours).unwrap();
+    let wrong = Log::join_body(&a_heads, &b_heads, &a.public().signing, &b.public().signing, &other).unwrap();
     // a won't sign a body over this session that names another, nor one over another session.
     assert_eq!(at_a.sign_join(&a, &wrong, &ours), Err(Refused::Invalid(NOT_PROVED)));
     // A signature a made for the other session's body doesn't complete this session's join.
@@ -250,7 +250,7 @@ async fn the_giver_keeps_its_signature_when_the_takers_doesnt_check() {
     let code = codes.offer(NOW);
     let ((to_giver, mut from_giver), giving) = pipe();
     let taker = async {
-        let mut handshake = Handshake::new(true, a.noise.clone());
+        let mut handshake = Handshake::with_prologue(true, a.noise.clone(), PROLOGUE);
         to_giver.send(handshake.write(&[]).unwrap()).await.unwrap();
         handshake.read(&from_giver.recv().await.unwrap()).unwrap();
         let id = at_a.id(&at_a.heads()).unwrap();
@@ -278,4 +278,27 @@ async fn the_giver_keeps_its_signature_when_the_takers_doesnt_check() {
     let (heard, gave) = tokio::join!(taker, give(&b, &at_b, |c| codes.take(c, NOW), yes, giving));
     assert_eq!(gave.err(), Some(BAD_JOIN));
     assert!(heard.contains(&2) && !heard.contains(&3), "the giver sent: {heard:?}");
+}
+
+/// A taker, driven by hand, that sends an op bigger than any op can be: the giver refuses its log.
+#[tokio::test(start_paused = true)]
+async fn the_giver_takes_no_op_bigger_than_an_op() {
+    let (a, b) = (Machine::random(), Machine::random());
+    let (at_a, at_b) = (network(&[&a]), network(&[&b]));
+    let mut codes = Codes::default();
+    let code = codes.offer(NOW);
+    let ((to_giver, mut from_giver), giving) = pipe();
+    let taker = async {
+        let mut handshake = Handshake::with_prologue(true, a.noise.clone(), PROLOGUE);
+        to_giver.send(handshake.write(&[]).unwrap()).await.unwrap();
+        handshake.read(&from_giver.recv().await.unwrap()).unwrap();
+        let id = at_a.id(&at_a.heads()).unwrap();
+        to_giver.send(handshake.write(&[code.as_bytes(), &id, &a.identity(&id)].concat()).unwrap()).await.unwrap();
+        let mut sealing = handshake.split().unwrap().send;
+        say(&to_giver, &mut sealing, 0, &[1]).await;
+        say(&to_giver, &mut sealing, 1, &vec![0; zerod::mesh::log::MOST_OP + 1]).await;
+        while from_giver.recv().await.is_some() {}
+    };
+    let (_, gave) = tokio::join!(taker, give(&b, &at_b, |c| codes.take(c, NOW), yes, giving));
+    assert_eq!(gave.err(), Some(zerod::mesh::pair::BAD_LOG));
 }

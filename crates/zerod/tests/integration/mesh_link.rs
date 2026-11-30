@@ -7,7 +7,7 @@ use std::time::Duration;
 use tokio::sync::{mpsc, watch};
 
 use crate::mesh_log::{admit, copy, keys, network, of};
-use zerod::mesh::link::{CLOSED, Frames, Link, Members, NOT_A_MEMBER, NotLinked, TOLD_REMOVED, answer, dial};
+use zerod::mesh::link::{CLOSED, Frames, Link, Members, NOT_A_MEMBER, NotLinked, PROLOGUE, TOLD_REMOVED, answer, dial};
 use zerod::mesh::log::Log;
 use zerod::mesh::{Identity, Machine};
 use zerod::noise::Handshake;
@@ -156,7 +156,7 @@ async fn a_dialer_gives_up_on_a_silent_answerer() {
     let (_a_members, a_watch) = watching(&log);
     let (dialing, (to_dialer, mut from_dialer)) = pipe();
     tokio::spawn(async move {
-        let mut handshake = Handshake::new(false, b.noise.clone());
+        let mut handshake = Handshake::with_prologue(false, b.noise.clone(), PROLOGUE);
         handshake.read(&from_dialer.recv().await.unwrap()).unwrap();
         to_dialer.send(handshake.write(&[]).unwrap()).await.unwrap();
         handshake.read(&from_dialer.recv().await.unwrap()).unwrap();
@@ -165,4 +165,52 @@ async fn a_dialer_gives_up_on_a_silent_answerer() {
     });
     let dialed = tokio::time::timeout(Duration::from_secs(60), dial(&a.noise, a_watch, dialing)).await;
     assert_eq!(dialed.expect("still waiting").err(), Some(NotLinked::Refused(CLOSED)));
+}
+
+/// A handshake made for another protocol (the tunnel's, with no prologue; pairing's) never completes a link: the
+/// dialer can't read the answerer's second message.
+#[tokio::test(start_paused = true)]
+async fn a_handshake_for_another_protocol_doesnt_link() {
+    let (a, b) = (Machine::random(), Machine::random());
+    let log = network(&[&a, &b]);
+    for other in [None, Some(zerod::mesh::pair::PROLOGUE)] {
+        let (_b_members, b_watch) = watching(&log);
+        let ((to_answerer, mut from_answerer), answering) = pipe();
+        let answered = tokio::spawn({
+            let key = b.noise.clone();
+            async move { answer(&key, b_watch, |_| None, answering).await.err() }
+        });
+        let mut handshake = match other {
+            None => Handshake::new(true, a.noise.clone()),
+            Some(prologue) => Handshake::with_prologue(true, a.noise.clone(), prologue),
+        };
+        to_answerer.send(handshake.write(&[]).unwrap()).await.unwrap();
+        assert!(handshake.read(&from_answerer.recv().await.unwrap()).is_err());
+        drop(to_answerer);
+        assert!(answered.await.unwrap().is_some());
+    }
+}
+
+/// An answerer that tells a dialer it was removed, then sends more ops than a log may: the dialer stops and keeps none.
+#[tokio::test]
+async fn a_dialer_keeps_no_removal_longer_than_a_log() {
+    let (a, b) = (Machine::random(), Machine::random());
+    let log = network(&[&a, &b]);
+    let (_a_members, a_watch) = watching(&log);
+    let (dialing, (to_dialer, mut from_dialer)) = pipe();
+    tokio::spawn(async move {
+        let mut handshake = Handshake::with_prologue(false, b.noise.clone(), PROLOGUE);
+        handshake.read(&from_dialer.recv().await.unwrap()).unwrap();
+        to_dialer.send(handshake.write(&[]).unwrap()).await.unwrap();
+        handshake.read(&from_dialer.recv().await.unwrap()).unwrap();
+        let mut sealing = handshake.split().unwrap().send;
+        for message in [vec![1u8]].into_iter().chain(std::iter::repeat_n(vec![0u8; 8], zerod::mesh::pair::MOST_OPS + 1)) {
+            for frame in zerod::noise::pieces(&message, &mut sealing).unwrap() {
+                if to_dialer.send(frame).await.is_err() {
+                    return;
+                }
+            }
+        }
+    });
+    assert_eq!(dial(&a.noise, a_watch, dialing).await.err(), Some(NotLinked::Refused(CLOSED)));
 }

@@ -122,7 +122,7 @@ fn join(taker: &Machine, at_taker: &Log, giver: &Machine, at_giver: &Log) -> Vec
     sync(&mut t, at_giver);
     sync(&mut g, at_taker);
     let (taking, giving) = shake(taker, giver);
-    let body = Log::join_body(&body_heads.0, &body_heads.1, &taker.public().signing, &giver.public().signing, &taking);
+    let body = Log::join_body(&body_heads.0, &body_heads.1, &taker.public().signing, &giver.public().signing, &taking).unwrap();
     Log::join(&body, &t.sign_join(taker, &body, &taking).unwrap(), &g.sign_join(giver, &body, &giving).unwrap())
 }
 
@@ -140,7 +140,7 @@ fn two_networks() -> ([Machine; 4], Log, Log, Vec<u8>, Vec<u8>) {
     let (a_ops, b_ops) = (copy(&at_a1), copy(&at_b1));
     sync(&mut at_a1, &b_ops);
     sync(&mut at_b1, &a_ops);
-    let body = Log::join_body(&a_heads, &b_heads, &a1.public().signing, &b1.public().signing, &taker);
+    let body = Log::join_body(&a_heads, &b_heads, &a1.public().signing, &b1.public().signing, &taker).unwrap();
     let join = Log::join(&body, &at_a1.sign_join(a1, &body, &taker).unwrap(), &at_b1.sign_join(b1, &body, &giver).unwrap());
     (machines, at_a1, at_b1, body, join)
 }
@@ -273,7 +273,7 @@ fn a_removed_machines_backdated_join_with_its_own_network_brings_in_no_one() {
     let (mut at_b, at_x) = (copy(&base), network(&[&x1, &x2]));
     sync(&mut at_b, &at_x);
     let (taker, giver) = shake(&b, &x1);
-    let body = Log::join_body(&before, &at_x.heads(), &b.public().signing, &x1.public().signing, &taker);
+    let body = Log::join_body(&before, &at_x.heads(), &b.public().signing, &x1.public().signing, &taker).unwrap();
     let mut at_x1 = copy(&at_x);
     sync(&mut at_x1, &base);
     let join = Log::join(&body, &at_b.sign_join(&b, &body, &taker).unwrap(), &at_x1.sign_join(&x1, &body, &giver).unwrap());
@@ -296,7 +296,7 @@ fn one_key_twice_is_refused() {
     let twin = Machine { signing: b.signing.clone(), noise: Machine::random().noise };
     let mut theirs = network(&[&twin]);
     let (taker, giver) = shake(&a, &twin);
-    let body = Log::join_body(&log.heads(), &theirs.heads(), &a.public().signing, &twin.public().signing, &taker);
+    let body = Log::join_body(&log.heads(), &theirs.heads(), &a.public().signing, &twin.public().signing, &taker).unwrap();
     let (ours_copy, theirs_copy) = (copy(&log), copy(&theirs));
     sync(&mut log, &theirs_copy);
     sync(&mut theirs, &ours_copy);
@@ -363,7 +363,7 @@ fn a_network_cant_join_itself() {
     let mut log = network(&[&a1, &a2]);
     let (taking, giving) = shake(&a1, &a2);
     let heads = log.heads();
-    let body = Log::join_body(&heads, &heads, &a1.public().signing, &a2.public().signing, &taking);
+    let body = Log::join_body(&heads, &heads, &a1.public().signing, &a2.public().signing, &taking).unwrap();
     let join = Log::join(&body, &log.sign_join(&a1, &body, &taking).unwrap(), &log.sign_join(&a2, &body, &giving).unwrap());
     assert_eq!(log.add(&join), Err(Refused::Invalid(ONE_NETWORK)));
 }

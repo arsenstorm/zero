@@ -120,8 +120,19 @@ impl Identity {
         if body[0] != VERSION || !verify(&signing, Context::Identity, mesh, body, signature.try_into().expect("64 bytes")) {
             return Err("An identity record that doesn't check".into());
         }
-        Ok(Identity { signing, noise: body[33..].try_into().expect("32 bytes") })
+        let noise: [u8; 32] = body[33..].try_into().expect("32 bytes");
+        if low_order(&noise) {
+            return Err("An identity record whose X25519 key is of small order".into());
+        }
+        Ok(Identity { signing, noise })
     }
+}
+
+/// Whether an X25519 key is of small order (all-zero included, in any encoding): one no one need hold, as every DH
+/// with it is all zeros, so a handshake on it proves nothing. A clamped scalar is a multiple of the cofactor, so its
+/// product with a point is the identity, all zeros out, just when the point is of small order (RFC 7748, section 6.1).
+fn low_order(key: &[u8; 32]) -> bool {
+    x25519_dalek::x25519([9; 32], *key) == [0; 32]
 }
 
 /// What an admitter may admit: a record whose X25519 key is the remote static key of a Noise handshake it has just

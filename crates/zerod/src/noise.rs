@@ -118,11 +118,21 @@ impl Handshake {
 
     /// With the ephemeral key given: only tests, to make a handshake again byte for byte.
     pub fn with_ephemeral(initiator: bool, key: Key, ephemeral: Key) -> Handshake {
+        Handshake::started(initiator, key, ephemeral, &[])
+    }
+
+    /// With a prologue both sides must give alike, or the handshake fails: what keeps one protocol's handshakes
+    /// (the mesh's link, its pairing) from completing another's. The tunnel's has none (`new`).
+    pub fn with_prologue(initiator: bool, key: Key, prologue: &[u8]) -> Handshake {
+        Handshake::started(initiator, key, Key::random(), prologue)
+    }
+
+    fn started(initiator: bool, key: Key, ephemeral: Key, prologue: &[u8]) -> Handshake {
         // The protocol's name is exactly 32 bytes: it is the hash's starting value as it is.
         let h: [u8; 32] = *b"Noise_XX_25519_ChaChaPoly_SHA256";
         let mut handshake =
             Handshake { initiator, key, ephemeral, remote_ephemeral: None, remote: None, ck: h, h, cipher: Cipher::default(), step: 0 };
-        handshake.mix_hash(&[]);
+        handshake.mix_hash(prologue);
         handshake
     }
 
