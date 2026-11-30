@@ -1,4 +1,4 @@
-import { Link, useRouterState } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
 import { SquarePen } from "lucide-react";
 import { type BoardRow, type BoardState, useZero } from "../lib/zero";
 import { StateIcon } from "./StateIcon";
@@ -11,14 +11,13 @@ export function Sidebar() {
   const rows = useZero((s) => s.rows);
   const workspaces = useZero((s) => s.workspaces);
   const status = useZero((s) => s.status);
-  const path = useRouterState({ select: (s) => s.location.pathname });
   const sorted = [...rows].sort((a, b) => rank(a) - rank(b) || (b.at ?? 0) - (a.at ?? 0));
   const name = workspaces.length === 1 ? workspaces[0].name : "Zero";
 
   return (
     <nav
       aria-label="Tasks"
-      className="flex w-full shrink-0 flex-col overflow-hidden pt-[env(safe-area-inset-top)] md:w-72 max-md:group-data-[page=page]/app:hidden"
+      className="flex w-full shrink-0 flex-col overflow-hidden pt-[env(safe-area-inset-top)] md:w-72 max-md:group-not-has-[[data-home]]/app:hidden"
     >
       <div className="flex h-14 items-center gap-2 px-5">
         <h1 className="truncate text-[15px] font-semibold">{name}</h1>
@@ -27,9 +26,7 @@ export function Sidebar() {
       <div className="px-3">
         <Link
           to="/new"
-          className={`flex h-10 items-center gap-3 rounded-lg px-3 text-[15px] transition-colors duration-150 hover:bg-hover active:bg-selected md:h-9 md:text-sm ${
-            path === "/new" || path === "/" ? "md:bg-selected" : ""
-          }`}
+          className="flex h-11 items-center gap-3 rounded-lg px-3 text-[15px] transition-colors duration-150 hover:bg-hover active:bg-selected md:h-9 md:text-sm md:data-[status=active]:bg-selected md:group-has-[[data-home]]/app:bg-selected"
         >
           <SquarePen aria-hidden className="size-[17px]" />
           New task

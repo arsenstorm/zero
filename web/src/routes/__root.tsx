@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
-import { createRootRoute, HeadContent, Outlet, Scripts, useRouterState } from "@tanstack/react-router";
-import { type ReactNode, useEffect } from "react";
+import { createRootRoute, HeadContent, Outlet, Scripts } from "@tanstack/react-router";
+import { type ReactNode, useEffect, useState } from "react";
 import { Pairing } from "../components/Pairing";
 import { Sidebar } from "../components/Sidebar";
 import { useZero, zero } from "../lib/zero";
@@ -36,15 +36,19 @@ function Shell({ children }: { children: ReactNode }) {
 
 function App() {
   const status = useZero((s) => s.status);
-  const path = useRouterState({ select: (s) => s.location.pathname });
-  useEffect(() => zero.connect(), []);
+  // Drawn only once mounted: hydrating the shell prerendered at "/", the router's hooks kept that path on a deep link.
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => {
+    setMounted(true);
+    zero.connect();
+  }, []);
+  if (!mounted) return null;
   if (status === "pairing") return <Pairing />;
-  // On a phone one pane at a time: the list at home, the page once a task or New task is open.
-  const page = path === "/" ? "home" : "page";
+  // On a phone one pane at a time: the list at home (its page marks itself `data-home`), else the page open.
   return (
-    <div data-page={page} className="group/app flex h-dvh">
+    <div className="group/app flex h-dvh">
       <Sidebar />
-      <main className="min-w-0 flex-1 bg-page md:my-2 md:mr-2 md:rounded-xl md:shadow-card max-md:group-data-[page=home]/app:hidden">
+      <main className="min-w-0 flex-1 bg-page md:my-2 md:mr-2 md:rounded-xl md:shadow-card max-md:group-has-[[data-home]]/app:hidden">
         <Outlet />
       </main>
     </div>
