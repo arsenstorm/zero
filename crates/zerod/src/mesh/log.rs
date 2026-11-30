@@ -347,6 +347,11 @@ impl Log {
         self.ops.iter().filter(move |op| sent.contains(&op.hash)).map(|op| op.bytes.as_slice())
     }
 
+    /// How many ops the log holds (none waiting).
+    pub fn count(&self) -> usize {
+        self.ops.len()
+    }
+
     /// How many ops wait (`MOST_WAITING`).
     pub fn waiting(&self) -> usize {
         self.waiting.len()
