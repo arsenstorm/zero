@@ -43,7 +43,8 @@ is their UI and the inbox where agents reach the user. `docs/workspace.md` has t
 Zero Dev is Zero built for testing beside the user's own, in `build-dev/`: its own bundle id (`com.arsen.zero.dev`),
 zerod (`--features dev`, its HOME in `~/.zero-dev/home`), state (`~/.zero-dev`) and Zero Browser. It has no Keychain,
 LaunchAgent, control bar, hot key or phones, opens no link outside itself, and never takes focus. It can't reach the
-user's Zero or zerod, nor they it.
+user's Zero or zerod, nor they it. One exception, for mesh checks (the user, 2026-11-30): with `mesh.devRelay` in its
+settings, its zerod registers a relay id of its own on the user's relay, so two Zero Devs can link.
 
 - `make e2e`: builds Zero Dev, runs its checks (`DevE2E.swift`), stops it and prints `build-dev/e2e/results.md`. The
   checks drive Zero Dev's own window with events posted to its own queue, never the user's mouse or keyboard. For a UI

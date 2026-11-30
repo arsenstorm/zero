@@ -175,6 +175,23 @@ git history that Zero keeps, for agent safety and fine-grained reverts.
 - A lost machine: remove it, then rotate every secret it held. Zero can rotate integrations' tokens it issued; a
   CLI's sign-in needs signing in again.
 
+## Transports (phase 2, 2026-11-30)
+
+- A link's first Noise message carries "zero mesh link v1" as its payload, in the clear and in the handshake hash. A
+  first message with no payload is the tunnel's, as before. A changed marker fails the handshake.
+- Links and the tunnel share one relay socket (/mac/<id>) and the direct port. On the relay, past 32 conns in their
+  handshake the oldest is closed for the new one, for phones as for members; at most 64 conns. The direct port keeps
+  refusing new conns past 16 handshakes.
+- A machine's own keys (machine/<k>/...) count only when k signed them.
+- Each Mac writes where it is reached (machine/<k>/reach: relay, Mac id, private and Tailscale addresses, no global
+  IPv6), only when it changes. The lower signing key dials; a dial tries the addresses on near networks first, then
+  the relay.
+- A link sends in full only when the other's echo differs from what it would send; every 60 rounds (5 min) it sends
+  in full anyway. Each side says its echo every round; a link that hears nothing for 60 s ends, and the dialer dials
+  again (backoff from 5 s up to 60 s).
+- Switches in settings.json: mesh.node (on unless set), mesh.links (on unless set), mesh.devRelay (Zero Dev only, off
+  unless set).
+
 ## Permissions
 
 - None between machines: every member is fully trusted (no levels). A machine's only switch is Runs agents.
