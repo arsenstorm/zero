@@ -30,6 +30,8 @@ Secrets (sign-ins, integrations' tokens) have the shape of config but are a sepa
   so two machines adding different servers keep both.
 - Sync: when two machines meet (the tunnel, later direct), they swap version vectors and send what the other lacks.
   Order and duplicates don't matter: the merge is the same whatever arrives when.
+- Only ops that count move a machine's clock, and none more than 60 s ahead of now. An op by a machine that isn't a
+  member, and that no member adopted, is not kept or sent on; a few (at most 1024) wait for an adoption.
 - Pads are text: a pad is one key, and a write against an old revision makes a conflict copy, as pads.rs guards
   revisions today. A real text CRDT later, if conflict copies are common.
 
@@ -44,7 +46,8 @@ Secrets (sign-ins, integrations' tokens) have the shape of config but are a sepa
   handshake's hash, which proves each holds its key. Every machine checks every member's chain back to a first op.
 - Ordered by hash links, not by clock: each op names the ops it follows (their hashes). A clock can be set back, so
   last-writer-wins by time would let a removed machine backdate an op. A removed machine's ops that don't come before
-  its removal in the hash order are refused everywhere.
+  its removal in the hash order are refused everywhere: they are never heads, count for nothing, and can't fill an
+  op's parents. An honest member's op made over one (before it heard of the removal) still counts.
 - Removal closes the removed machine's live links at once, not only its next connect. Two machines that remove each
   other at the same time are both removed (the same answer on every machine).
 - When two networks join, their config merges by the usual rule (last writer wins per key); for a key both set, the
@@ -97,7 +100,10 @@ git history that Zero keeps, for agent safety and fine-grained reverts.
 - Open: how replicas sync (git's pack protocol over the mesh link), what happens when two machines move one branch,
   how a codespace is first made from a folder or a remote.
 - Cost: much of Zero is keyed by an absolute path today (a task's cwd, Claude Code's folder named from it, workspace
-  folders). Those keys become (codespace, machine, path). The store inventory measures this.
+  folders: the app's projects list; zerod's workspaces hold no folder). Those keys become (codespace, machine, path).
+  The store inventory (build-dev/mesh/inventory.md, 2026-11-30) counts 36 keys that hold an absolute path, 20 of
+  them a task's folder.
+- Design options with provisional picks, for the user: build-dev/mesh/codespaces.md.
 
 ## Threat model (provisional picks)
 
@@ -119,6 +125,8 @@ git history that Zero keeps, for agent safety and fine-grained reverts.
 
 - Secrets at rest: each machine's own Keychain item (vault.rs), as today.
 - In transit: a secret op is sealed to each member's public key, so the relay sees nothing.
+- Newest value: an envelope sealed after more removals is newer than one sealed after fewer, whatever its
+  generation, so a rotation after a removal replaces every earlier value.
 - Who gets secrets: every member (no levels).
 - Sign-ins across machines: whether two machines can hold one CLI sign-in is a fact about each CLI (does it rotate
   its refresh token on use?). Research first; this decides between "copy the sign-in" and "sign in on each machine".
@@ -145,7 +153,7 @@ git history that Zero keeps, for agent safety and fine-grained reverts.
 
 ## Order of work
 
-1. Inventory of every store in zerod and the app: where it lives, its key, who writes it, its kind, and every key
+1. (Done 2026-11-30.) Inventory of every store in zerod and the app: where it lives, its key, who writes it, its kind, and every key
    that is an absolute path.
 2. A test harness: several zerods in one test over in-memory links, with partitions, reordering and duplicates.
 3. The replication module (ops, HLC, merge, anti-entropy), standalone, proved by convergence tests.
