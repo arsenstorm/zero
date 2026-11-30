@@ -321,10 +321,11 @@ impl FakePhone {
         self.keys_of(&self.reach(&self.macs().1, &named))
     }
 
-    /// The Macs it may still dial only to read their network, sending nothing: reached, but not usable.
+    /// The Macs it may still dial only to read their network, sending nothing: those a kept removal names, of the
+    /// Macs its roots reach.
     pub(crate) fn readable(&self) -> BTreeSet<[u8; 32]> {
-        let all = self.keys_of(&self.reach(&self.macs().1, &BTreeSet::new()));
-        all.difference(&self.usable()).copied().collect()
+        let named: BTreeSet<[u8; 32]> = self.claims().into_iter().map(|(_, target)| target).collect();
+        self.keys_of(&self.reach(&self.macs().1, &BTreeSet::new()).intersection(&named).copied().collect())
     }
 
     /// Whether it's no longer in the network: a claim names it, or no Mac is left to use.
@@ -712,6 +713,24 @@ fn mutual_removals_leave_the_phone_neither_mac() {
         assert_eq!(phone.out(), left.is_empty(), "with none left it needs adding again");
         assert_eq!(phone.readable(), noises(&[&a, &m]), "the two it may still read");
     }
+}
+
+/// d's network removed e, then joined a's: a's log shows the phone that removal (it's in the other side's history,
+/// before the join), and the phone never uses e, which d's admission still links it to.
+#[test]
+fn a_removal_made_before_a_join_reaches_the_phone() {
+    let (a, d, e) = (Machine::random(), Machine::random(), Machine::random());
+    let mut theirs = network(&[&d, &e]);
+    theirs.add(&theirs.remove(&d, &theirs.heads(), &e.public().signing).unwrap()).unwrap();
+    let mut ours = network(&[&a]);
+    let join = crate::mesh_log::join(&a, &ours, &d, &theirs);
+    sync(&mut ours, &theirs);
+    ours.add(&join).unwrap();
+    assert_eq!(keys(&ours), of(&[&a, &d]));
+    assert_eq!(phone::removals(&ours).len(), 1, "d's removal of e");
+    let mut phone = FakePhone::new();
+    phone.admitted(&told(&ours, &[&a, &d]));
+    assert_eq!(phone.usable(), noises(&[&a, &d]));
 }
 
 /// A join of `one` and `other`, signed by both under `id`: what a Mac holding both keys can make.

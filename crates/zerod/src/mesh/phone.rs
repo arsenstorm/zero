@@ -63,7 +63,8 @@ async fn say(send: &mpsc::Sender<Vec<u8>>, transport: &mut Transport, line: &Val
 /// The removals that count, of Macs only or of the phone `of` only, as a phone is shown them: each Remove op as it
 /// travels, `[1, 3]`, the parents (a big-endian u16 count, then 32 bytes each), the author's signing key, the
 /// target's, the author's Ed25519 signature over `context, id, body` (mesh.rs) under `id`, which comes with it. The
-/// phone keeps one only if a Mac it knows signed it, and never uses a Mac one names (phase8.md): never a word unsigned.
+/// phone keeps one only if a Mac its roots reach signed it, and never uses a Mac one names (docs/mesh.md): never a
+/// word unsigned.
 pub fn removals(log: &super::log::Log) -> Vec<Value> {
     shown(log, |target| log.removed_members().iter().any(|m| m.signing == *target && !m.phone))
 }

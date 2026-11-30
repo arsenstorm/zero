@@ -194,9 +194,9 @@ fn phone_vectors() -> Value {
                     said(&removal(&stranger, &heads, &c.public().signing, &mesh), &mesh),
                     said(&flipped, &mesh),
                     said(&log.remove(&a, &heads, &c.public().signing).unwrap(), &[6; 32]),
-                ]), &[&a, &c], &[&m, &x], false),
-                step(false, event(vec![], vec![], vec![remove(&m, &a)]), &[&c], &[&a, &m, &x], false),
-                step(false, event(vec![], vec![], vec![remove(&a, &c)]), &[], &[&a, &m, &c, &x], true),
+                ]), &[&a, &c], &[&m], false),
+                step(false, event(vec![], vec![], vec![remove(&m, &a)]), &[&c], &[&a, &m], false),
+                step(false, event(vec![], vec![], vec![remove(&a, &c)]), &[], &[&a, &m, &c], true),
             ]},
             {"what": "the order of hearing: m's word first, then a's, read", "steps": [
                 step(true, event(named(&[&a, &m, &c]), ops.clone(), vec![]), &[&a, &m, &c], &[], false),
