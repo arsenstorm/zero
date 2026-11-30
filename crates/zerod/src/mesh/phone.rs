@@ -10,7 +10,7 @@
 //!
 //! The phone link: LINK as the first payload. Served only to a phone the network has now (`Node::phones`), and only
 //! while this Mac is a member itself; the handshake's third message says nothing. Then the network, then the device
-//! lines the tunnel serves, at a phone's grant (tunnel.rs). A removed phone is told so, nothing else.
+//! lines the tunnel serves, at a phone's grant (tunnel.rs). A removed phone is shown its removal, nothing else.
 
 use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
@@ -60,8 +60,23 @@ async fn say(send: &mpsc::Sender<Vec<u8>>, transport: &mut Transport, line: &Val
     Ok(())
 }
 
+/// The removals that count, of Macs only or of the phone `of` only, as a phone is shown them: each Remove op as it
+/// travels, `[1, 3]`, the parents (a big-endian u16 count, then 32 bytes each), the author's signing key, the
+/// target's, the author's Ed25519 signature over `context, id, body` (mesh.rs) under `id`, which comes with it. The
+/// phone keeps one only if a Mac it knows signed it, and never uses a Mac one names (phase8.md): never a word unsigned.
+pub fn removals(log: &super::log::Log) -> Vec<Value> {
+    shown(log, |target| log.removed_members().iter().any(|m| m.signing == *target && !m.phone))
+}
+
+fn shown(log: &super::log::Log, which: impl Fn(&[u8; 32]) -> bool) -> Vec<Value> {
+    (log.removals().into_iter())
+        .filter(|(target, _, _)| which(target))
+        .map(|(_, op, id)| json!({"op": base64(&op), "id": base64(&id)}))
+        .collect()
+}
+
 /// What a phone is told on each link (and its admission): the Macs, with their mesh keys (its pins) and where they're
-/// reached, and the Macs removed, which it never dials again.
+/// reached, and the Macs' removals, signed.
 pub fn network(node: &Node) -> Value {
     let said = |m: &Identity, name: &str| node.config.get(&node.log, &super::config::machine_key(&m.signing, name));
     let members: Vec<Value> = (node.log.members().iter())
@@ -76,8 +91,7 @@ pub fn network(node: &Node) -> Value {
             })
         })
         .collect();
-    let removed: Vec<String> = node.log.removed_members().iter().filter(|m| !m.phone).map(|m| base64(&m.noise)).collect();
-    json!({"event": "network", "members": members, "removed": removed})
+    json!({"event": "network", "members": members, "removals": removals(&node.log)})
 }
 
 /// A phone's admission, as this Mac: its first frame read already. `take_code` spends the code. The phone admitted.
@@ -148,13 +162,15 @@ pub async fn answer(
     let (served, removed) = {
         let node = node.lock().unwrap();
         let served = node.phones().borrow().iter().find(|p| p.noise == remote).copied();
-        (served, node.log.removed_members().iter().any(|m| m.phone && m.noise == remote))
+        let removed = node.log.removed_members().into_iter().find(|m| m.phone && m.noise == remote);
+        (served, removed.map(|phone| shown(&node.log, |target| *target == phone.signing)))
     };
     if let Some(phone) = served {
         return Ok((phone, transport, frames));
     }
-    if removed {
-        let _ = say(&send, &mut transport, &json!({"event": "removed"})).await;
+    // Its removal, signed: the phone drops its keys only for one a Mac it knows signed.
+    if let Some(removals) = removed {
+        let _ = say(&send, &mut transport, &json!({"event": "removed", "removals": removals})).await;
         return Err(TOLD_REMOVED);
     }
     Err(NOT_A_MEMBER)
