@@ -63,11 +63,17 @@ import ZeroCore
         }
         // This Mac first, then by name: the order holds as names arrive.
         machines = members.sorted { ($0.me ? 0 : 1, $0.title) < ($1.me ? 0 : 1, $1.title) }
+        let shown = pairings.first
         pairings = (said["pairings"] as? [[String: Any]] ?? []).compactMap { p in
             guard let id = p["pairing"] as? String, let check = p["check"] as? String else { return nil }
             return Pairing(id: id, check: check)
         }
         .sorted { $0.id < $1.id }
+        // The pairing the dialog showed ended without Add from here (or Add failed): its code is spent, so a new link.
+        if adding, busy == nil, let shown, !pairings.contains(shown) {
+            problem = problem ?? "The other Mac cancelled, or the pairing took longer than five minutes"
+            newInvite()
+        }
     }
 
     /// Read every 3 s until cancelled (the page's `.task`).
@@ -125,8 +131,6 @@ import ZeroCore
             if ok { problem = why }
             busy = nil
             await read()
-            // The code it spent is gone: another for the next try.
-            if adding, ok { newInvite() }
         }
     }
 
@@ -176,7 +180,7 @@ struct MachinesSection: View {
                 accessory: AnyView(GhostButton(title: "Add machine…", icon: "plus", open: machines.adding) { machines.open() })
             ) {
                 Rows {
-                    // One the dialog was closed on: its code still checked and added from here.
+                    // One that came with the dialog closed (closing it declines the one it shows): checked and added from here.
                     ForEach(machines.pairings) { pairing in
                         SettingRow(
                             picture: Nucleo.image("monitor", size: 18).map(Image.init(nsImage:)), title: "A Mac to add",
