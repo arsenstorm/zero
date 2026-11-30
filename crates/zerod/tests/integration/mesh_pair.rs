@@ -130,14 +130,21 @@ async fn a_used_code_pairs_no_one_else() {
     let (took, gave) = pair(&a, &at_a, &b, &at_b, &code, &mut codes, pipe()).await;
     assert!(took.is_ok() && gave.is_ok());
     let (took, gave) = pair(&c, &at_c, &b, &at_b, &code, &mut codes, pipe()).await;
-    assert_eq!((took.err(), gave.err()), (Some(CLOSED), Some(WRONG_CODE)));
+    assert_eq!((took.err(), gave.err()), (Some(WRONG_CODE), Some(WRONG_CODE)));
 }
 
-/// After the handshake's three messages, only the two confirmations may pass before both users have said yes: one
-/// frame of 19 bytes each way (kind and answer, the piece's flag, the tag), never a log's op.
+/// After the handshake's three messages, only the giver's empty word that it took the code (18 bytes: kind, the
+/// piece's flag, the tag) and the two confirmations may pass before both users have said yes: one frame of 19 bytes
+/// each way (kind and answer, flag, tag), never a log's op.
 fn nothing_but_confirmations(seen: &Seen) {
     let seen = seen.lock().unwrap();
-    let after: Vec<&(bool, Vec<u8>)> = seen.iter().skip(3).collect();
+    assert_eq!(seen.iter().skip(3).find(|(from_taker, _)| !*from_taker).map(|(_, f)| f.len()), Some(18), "the giver's word first");
+    let mut accepted = false;
+    let after: Vec<&(bool, Vec<u8>)> = seen
+        .iter()
+        .skip(3)
+        .filter(|(from_taker, frame)| *from_taker || frame.len() != 18 || std::mem::replace(&mut accepted, true))
+        .collect();
     assert!(
         after.iter().all(|(_, frame)| frame.len() == 19),
         "a frame other than a confirmation: {:?}",
@@ -385,4 +392,20 @@ async fn a_pairing_cut_at_its_last_frame_is_mended_by_pairing_again() {
     joined(&mut at_a, &took);
     joined(&mut at_b, &gave);
     assert_eq!((keys(&at_a), keys(&at_b)), (of(&[&a, &b]), of(&[&a, &b])));
+}
+
+/// A taker that says its first message and then nothing: the giver lets go within WAIT, not the pairing's five
+/// minutes (it holds a handshake slot on the direct port till then).
+#[tokio::test(start_paused = true)]
+async fn a_giver_waits_on_a_silent_taker_seconds_not_minutes() {
+    let (a, b) = (Machine::random(), Machine::random());
+    let at_b = network(&[&b]);
+    let mut codes = Codes::default();
+    codes.offer(NOW);
+    let ((to_giver, _from_giver), giving) = pipe();
+    to_giver.send(Handshake::with_prologue(true, a.noise.clone(), PROLOGUE).write(PROLOGUE).unwrap()).await.unwrap();
+    let started = tokio::time::Instant::now();
+    let gave = give(&b, &at_b, &[], |c| codes.take(c, NOW), yes, giving).await;
+    assert_eq!(gave.err(), Some(CLOSED));
+    assert!(started.elapsed() <= std::time::Duration::from_secs(15), "{:?}", started.elapsed());
 }

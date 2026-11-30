@@ -5,6 +5,7 @@
 //!    the handshake proved: a middleman can't hand either side a record of its own.
 //!    The taker's first message carries PROLOGUE as its payload (`marked`): what tells a pairing from a link or the
 //!    tunnel on the socket they share (tunnel.rs).
+//!    The giver says, empty, that it took the code: the taker's user is asked only then, never over a refused code.
 //! 2. Both users confirm the check code (the handshake hash's six digits, the same on both screens only with no one
 //!    between). No log byte crosses before both have.
 //! 3. The logs, the taker's first, each with its machine's own config ops (where it's reached: the lower key dials
@@ -43,6 +44,7 @@ pub const BAD_JOIN: &str = "the join doesn't check";
 pub const CLOSED: &str = "the link closed";
 pub const TOO_LONG: &str = "the pairing took too long";
 pub const NOT_A_PAIRING: &str = "that isn't a pairing";
+const WAIT: Duration = Duration::from_secs(10);
 /// The most config ops a side sends with its log: its own few keys (reach, name).
 const MOST_CONFIG: usize = 16;
 
@@ -64,6 +66,11 @@ impl Codes {
         };
         self.offers.insert(code.clone(), now + CODE_LIFE);
         code
+    }
+
+    /// Whether any code is on offer: a pairing's first message is answered only then.
+    pub fn offering(&self, now: i64) -> bool {
+        self.offers.values().any(|until| *until > now)
     }
 
     /// Whether the code is on offer, spending it.
@@ -107,6 +114,7 @@ const OP: u8 = 1;
 const OPS_DONE: u8 = 2;
 const SIGNATURE: u8 = 3;
 const CONFIG: u8 = 4;
+const ACCEPTED: u8 = 5;
 
 struct Session {
     send: mpsc::Sender<Vec<u8>>,
@@ -139,12 +147,13 @@ impl Session {
     }
 
     /// Both users' word: this one's said, the other's heard. Nothing else is read or said before it.
+    /// The other's word is heard even when this one's couldn't be said: its no may be waiting, sent as it closed.
     async fn confirm(&mut self, ours: bool) -> Result<(), &'static str> {
-        self.say(CONFIRM, &[u8::from(ours)]).await?;
-        if !ours || self.hear().await? != (CONFIRM, vec![1]) {
+        let said = self.say(CONFIRM, &[u8::from(ours)]).await;
+        if !ours || self.hear().await != Ok((CONFIRM, vec![1])) {
             return Err(CANCELLED);
         }
-        Ok(())
+        said
     }
 
     async fn send_log(&mut self, log: &Log, config: &[Vec<u8>]) -> Result<(), &'static str> {
@@ -216,8 +225,9 @@ fn both(me: &Identity, mine: &Log, ops: &[Vec<u8>], id: &MeshId, identity: &Iden
     Ok((both, theirs.heads(), one))
 }
 
+/// A handshake message, within WAIT: one that never comes doesn't hold a handshake slot for the pairing's minutes.
 async fn first(frames: &mut mpsc::Receiver<Vec<u8>>) -> Result<Vec<u8>, &'static str> {
-    frames.recv().await.filter(|f| f.len() <= 65535).ok_or(CLOSED)
+    tokio::time::timeout(WAIT, frames.recv()).await.ok().flatten().filter(|f| f.len() <= 65535).ok_or(CLOSED)
 }
 
 async fn within<T>(pairing: impl Future<Output = Result<T, &'static str>>) -> Result<T, &'static str> {
@@ -242,6 +252,9 @@ pub async fn take<F: Future<Output = bool>>(
         let mine = [code.as_bytes(), &payload(me, log)].concat();
         send.send(handshake.write(&mine).map_err(|_| CLOSED)?).await.map_err(|_| CLOSED)?;
         let mut session = Session::new((send, frames), handshake.split().map_err(|_| CLOSED)?);
+        if session.hear().await != Ok((ACCEPTED, vec![])) {
+            return Err(WRONG_CODE);
+        }
         session.confirm(confirm(check(&handshake.hash()), them).await).await?;
         session.send_log(log, config).await?;
         let (ops, config) = session.hear_log().await?;
@@ -286,6 +299,7 @@ pub async fn give_after<F: Future<Output = bool>>(
         }
         let (their_id, them) = theirs(said, handshake.remote())?;
         let mut session = Session::new((send, frames), handshake.split().map_err(|_| CLOSED)?);
+        session.say(ACCEPTED, &[]).await?;
         session.confirm(confirm(check(&handshake.hash()), them).await).await?;
         let (ops, their_config) = session.hear_log().await?;
         session.send_log(log, config).await?;
