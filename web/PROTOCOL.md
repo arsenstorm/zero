@@ -130,11 +130,23 @@ item, `running`), then `delta`s, then the same `item` again `done`.
 
 ## The fake agent (for the checks)
 
-`zero-beta serve --fake-agent` starts no real CLI: every task's agent is a script inside zero-beta. Each message
-it gets, it answers by streaming `Fake reply to: <the message's first line>` word by word (40 ms a word). A message
-containing `ask me` makes it ask first (a `choice` ask titled `Shall I go on?`, options `Yes` and `No`, in the inbox),
-and its reply then says `You chose <option>.` once the answer reaches it. An answer is `pending` for 2 seconds
-first (the user can take it back), so the reply comes about 2 s after `choose`.
+`zero-beta serve --fake-agent` starts no real CLI: every task's agent is a script inside zero-beta, speaking Claude
+Code's protocol. It keeps reading while it replies, and runs messages in order. What it does, by what the message
+says (case doesn't matter):
+
+| Message contains | It does |
+|---|---|
+| anything else | Streams `Fake reply to: <the message's first line>`, a word every 40 ms |
+| `ask me` | Asks first: a `choice` ask in the inbox, `Shall I go on?`, options `Yes` and `No`. Then replies `You chose <option>.` |
+| `approve me` | Asks to run a command, as Claude Code asks for a tool: an `approval` in `conversation.approvals` (kind `command`, title `Run rm -rf build`, choices `allow`, `deny`, `stop`), and the task's status is `waiting`. After `decide`: `You allowed it.` (allow) or `You denied it.` (deny, stop) |
+| `slow` | Streams `A slow reply: word1 … word38 the end.`, a word every 250 ms (about 10 s) |
+
+- `interrupt` during a reply stops it where it is: no more deltas, the reply's item turns `done` with the words so
+  far, a `notice` item `Interrupted` follows, and the status goes `idle`.
+- The task's `permissions` (`auto` or any other) don't change any of this: the fake asks whatever it's started with.
+- An ask's answer is `pending` for 2 seconds first (the user can take it back), so `You chose …` comes about 2 s after
+  `choose`. An approval's `decide` has no such wait.
+- Each reply ends as an `agent` item with `finalAnswer: true` (set by the turn's result).
 
 ## Starting it for the checks
 
