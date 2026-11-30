@@ -1912,48 +1912,66 @@
                 "settings-devices-stress-end", "Settings › Devices under stress, scrolled to its end", stress: "the last of seven devices",
                 end: true
             ) { navigation.openSettings(SettingsView.Page.devices.rawValue) }
-            // Machines, seeded (Zero Dev's zerod has a network of one and no relay): several, one name long, one unnamed.
-            let machines = Machines.shared
-            machines.devSeed = .init(
-                machines: [
-                    .init(id: "a1b2c3d4", name: "Mac Studio", me: true, linked: false),
-                    .init(id: "b2c3d4e5", name: "MacBook Pro", me: false, linked: true),
+            // The network, seeded (Zero Dev's zerod has a network of one and no tunnel): Macs and phones as one list.
+            let network = Network.shared
+            let me = DeviceRows.Member(machine: "a1b2c3d4", name: "Mac Studio", me: true, linked: false, mac: "gallery-me")
+            let studio = JoinedMac(relay: "wss://relay.example.invalid", mac: "gallery-old", key: Data(), name: "Studio Mac")
+            network.devSeed = .init(members: [me], devices: [], joined: [])
+            await shoot("settings-devices-network-alone", "Settings › Devices: This Mac alone in its network", stress: "one device") {
+                navigation.openSettings(SettingsView.Page.devices.rawValue)
+                await pause(0.8)
+                scrollToTop(window)
+            }
+            network.devSeed = .init(
+                members: [
+                    me,
+                    .init(machine: "b2c3d4e5", name: "MacBook Pro", me: false, linked: true, mac: "gallery-mbp"),
                     .init(
-                        id: "c3d4e5f6", name: "The MacBook Pro in the upstairs office, the one by the window (16-inch, 2026)", me: false,
-                        linked: true),
-                    .init(id: "d4e5f6a7", name: nil, me: false, linked: false),
+                        machine: "c3d4e5f6", name: "The MacBook Pro in the upstairs office, the one by the window (16-inch, 2026)",
+                        me: false, linked: true, mac: nil),
+                    .init(machine: "d4e5f6a7", name: "Mac mini", me: false, linked: false, mac: "gallery-mini"),
                 ],
+                devices: [
+                    .init(key: "gallery-phone", name: "iPhone 17 Pro", kind: .phone, mac: nil, online: true),
+                    .init(key: "gallery-ipad", name: "iPad Air", kind: .phone, mac: nil, online: false),
+                    // Paired the old way too: one row with its network member.
+                    .init(key: "gallery-mini-old", name: "Mac mini", kind: .mac, mac: "gallery-mini", online: false),
+                ],
+                joined: [studio],
                 invite: .init(
                     link: "zero://pair?relay=wss%3A%2F%2Frelay.withzero.dev&mac=gallery0000&key=Z2FsbGVyeQ%3D%3D&code=000000&kind=machine",
-                    until: .now + 272))
+                    until: .now + 272),
+                code: Tunnel.Invite(
+                    relay: "wss://relay.withzero.dev", mac: "gallery0000", key: Data(repeating: 7, count: 32), code: "000000"))
             await shoot(
-                "settings-devices-machines", "Settings › Devices: Machines with several",
-                stress: "four machines: this Mac, two linked (one name long), one not yet named"
+                "settings-devices-network", "Settings › Devices: Macs and phones in one list",
+                stress:
+                    "this Mac, three Macs (one name long, one not connected and paired the old way too), a Mac joined the old way, two phones"
             ) {
                 navigation.openSettings(SettingsView.Page.devices.rawValue)
                 await pause(0.8)
                 scrollToTop(window)
             }
-            await shoot("settings-devices-machines-add", "Add machine: this Mac's link, or the other Mac's") {
+            await shoot("settings-devices-network-add", "Add device: the QR code for an iPhone, this Mac's link, another Mac's link") {
                 navigation.openSettings(SettingsView.Page.devices.rawValue)
-                machines.open()
+                network.open()
             }
-            machines.adding = false
-            machines.devSeed?.pairings = [.init(id: "gallery", check: "482913")]
-            await shoot("settings-devices-machines-check", "Add machine: the check code both Macs show") {
-                navigation.openSettings(SettingsView.Page.devices.rawValue)
-                machines.open()
-            }
-            machines.adding = false
+            network.adding = false
+            network.devSeed?.pairings = [.init(id: "gallery", name: nil, machine: "e5f6a7b8", network: true, check: "482913")]
             await shoot(
-                "settings-devices-machines-waiting", "Machines with a pairing that came while its dialog was closed",
-                stress: "a pairing above four machines"
+                "settings-devices-network-waiting", "Settings › Devices: a Mac waiting for this Mac to check its code",
+                stress: "a waiting Mac in its Mac place"
             ) {
                 navigation.openSettings(SettingsView.Page.devices.rawValue)
                 await pause(0.8)
                 scrollToTop(window)
             }
-            machines.devSeed = nil
+            await shoot("settings-devices-network-check", "Add device: the code both Macs show") {
+                navigation.openSettings(SettingsView.Page.devices.rawValue)
+                network.open(at: network.waiting.first)
+            }
+            network.adding = false
+            network.devSeed = nil
             await shoot(
                 "settings-accounts-and-models-stress-open", "Settings › Accounts and models, the account at its limit opened: its usage",
                 stress: "an unbroken account name at its limit"
