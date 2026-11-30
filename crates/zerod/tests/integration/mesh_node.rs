@@ -174,7 +174,7 @@ fn rebind(seeds: &([u8; 32], [u8; 32]), folder: &Path) {
 }
 
 /// A machine's keys again from its seeds: what a restart reads back from the Keychain.
-fn keys_of(seeds: &([u8; 32], [u8; 32])) -> Machine {
+pub(crate) fn keys_of(seeds: &([u8; 32], [u8; 32])) -> Machine {
     Machine::from_bytes(seeds.0, seeds.1)
 }
 

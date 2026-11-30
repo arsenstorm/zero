@@ -325,6 +325,14 @@ impl Config {
         self.winners(&Self::current(log)).get(&(key, None)).map(|(_, op)| op.value.clone())
     }
 
+    /// Each key under `prefix` that holds a value, with it (the prefix taken off).
+    pub fn values(&self, log: &Log, prefix: &str) -> BTreeMap<String, Vec<u8>> {
+        (self.winners(&Self::current(log)).into_iter())
+            .filter(|((_, element), _)| element.is_none())
+            .filter_map(|((key, _), (_, op))| Some((key.strip_prefix(prefix)?.to_string(), op.value.clone())))
+            .collect()
+    }
+
     /// The key's set: each element whose winning op is an add.
     pub fn members(&self, log: &Log, key: &str) -> BTreeSet<Vec<u8>> {
         self.winners(&Self::current(log))

@@ -17,6 +17,7 @@ pub mod links;
 pub mod log;
 pub mod node;
 pub mod pair;
+pub mod projection;
 pub mod seal;
 pub mod store;
 pub mod sync;

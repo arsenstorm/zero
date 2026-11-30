@@ -60,6 +60,7 @@ mod mesh_log;
 mod mesh_machines;
 mod mesh_node;
 mod mesh_pair;
+mod mesh_projection;
 mod mesh_rotate;
 mod mesh_seal;
 mod mesh_store;

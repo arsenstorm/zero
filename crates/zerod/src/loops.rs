@@ -144,13 +144,12 @@ impl Loops {
             .collect()
     }
 
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
     fn file(&self, name: &str) -> Result<PathBuf, String> {
-        let ok = !name.is_empty()
-            && name.len() <= 60
-            && name.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
-            && !name.starts_with('-')
-            && !name.ends_with('-');
-        if !ok {
+        if !named(name) {
             return Err(format!("A loop's name is lowercase words joined by hyphens (ticket-worker), not {name:?}"));
         }
         Ok(self.root.join(format!("{name}.md")))
@@ -174,6 +173,17 @@ impl Loops {
             .any(|child| child == target || self.reaches(child, target, depth + 1))
     }
 }
+
+/// A loop's name: lowercase words joined by hyphens, at most MOST_NAME long. Never a path.
+pub fn named(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= MOST_NAME
+        && name.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+        && !name.starts_with('-')
+        && !name.ends_with('-')
+}
+
+pub const MOST_NAME: usize = 60;
 
 /// The `@names` in a text, in order, each once.
 pub fn references(text: &str) -> Vec<String> {
