@@ -183,11 +183,12 @@ fn open_inbox(daemon: &Arc<zerod::daemon::Daemon>, args: &Args) -> Arc<zerod::in
 /// keep from anyone: its tokens are in a file there, and its client is whoever started it.
 fn zerod_for(args: &Args, daemon: &Arc<zerod::daemon::Daemon>, inbox: Arc<zerod::inbox::Inbox>, own: bool) -> zerod::server::Zerod {
     let (home, beside) = (&args.home, &args.beside);
-    let vault = if own && !cfg!(feature = "dev") {
-        zerod::vault::Vault::Keychain(None)
+    let (vault, mesh) = if own && !cfg!(feature = "dev") {
+        (zerod::vault::Vault::Keychain(None, zerod::vault::TOKENS), zerod::vault::Vault::Keychain(None, zerod::vault::MESH))
     } else {
-        zerod::vault::Vault::File(home.join("secrets.json"))
+        (zerod::vault::Vault::File(home.join("secrets.json")), zerod::vault::Vault::File(home.join("mesh.json")))
     };
+    let mesh = Arc::new(zerod::mesh::home::Mesh::start(home, mesh));
     let integrations = zerod::integrations::Integrations::open_in(home, Arc::new(zerod::integrations::Commands::default()), vault);
     zerod::server::mcp_sign_ins(daemon, &integrations);
     let peers: zerod::server::Peers = if own { Arc::new(zerod::peer::is_zero_app) } else { Arc::new(|_| true) };
@@ -213,6 +214,7 @@ fn zerod_for(args: &Args, daemon: &Arc<zerod::daemon::Daemon>, inbox: Arc<zerod:
         places,
         notices: tokio::sync::broadcast::channel(64).0,
         peers,
+        mesh,
     };
     poll_following(zerod.clone());
     zerod

@@ -49,6 +49,7 @@ async fn configure(home: &std::path::Path, daemon: &Arc<Daemon>, tokens: u64) {
             places: Default::default(),
             notices: tokio::sync::broadcast::channel(64).0,
             peers: Arc::new(|_| true),
+            mesh: Default::default(),
         },
         socket.clone(),
     ));

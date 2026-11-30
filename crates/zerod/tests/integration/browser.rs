@@ -66,6 +66,7 @@ async fn zerod(name: &str) -> (std::path::PathBuf, std::path::PathBuf) {
             places: Default::default(),
             notices: tokio::sync::broadcast::channel(64).0,
             peers: std::sync::Arc::new(|_| true),
+            mesh: Default::default(),
         },
         socket.clone(),
     ));

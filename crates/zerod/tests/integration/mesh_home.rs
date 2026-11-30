@@ -1,0 +1,116 @@
+//! This Mac's mesh node as zerod opens it at start (wiring phase 1): its keys and its folder's record in a vault item
+//! of their own, its folder `mesh` in the home. A start opens the node, or makes a network of one; it never makes a new
+//! network over a folder that doesn't open. Only fake secrets: a file vault in a temp home, never the Keychain.
+
+use std::path::Path;
+
+use serde_json::Value;
+
+use crate::common::temp_dir;
+use zerod::mesh::home::Mesh;
+use zerod::vault::Vault;
+
+fn start(home: &Path) -> Value {
+    Mesh::start(home, Vault::File(home.join("mesh.json"))).status()
+}
+
+fn opened(status: &Value) -> bool {
+    status["network"].is_string() && status["error"].is_null()
+}
+
+#[test]
+fn two_starts_give_one_identity_and_one_network() {
+    let home = temp_dir("mesh-home-two");
+    let first = start(&home);
+    assert!(opened(&first), "{first}");
+    assert_eq!(first["members"], serde_json::json!([first["identity"]["signing"]]), "a network of one: {first}");
+    let second = start(&home);
+    assert_eq!(second, first, "the same keys and network after a restart");
+}
+
+#[test]
+fn a_tampered_folder_refuses_and_makes_no_new_network() {
+    let home = temp_dir("mesh-home-tampered");
+    let first = start(&home);
+    let log = home.join("mesh").join("log");
+    let mut bytes = std::fs::read(&log).unwrap();
+    *bytes.last_mut().unwrap() ^= 1;
+    std::fs::write(&log, &bytes).unwrap();
+    let item = std::fs::read(home.join("mesh.json")).unwrap();
+    let refused = start(&home);
+    assert!(refused["network"].is_null() && refused["error"].is_string(), "{refused}");
+    assert_eq!(refused["identity"], first["identity"], "its keys are still said");
+    assert_eq!(std::fs::read(&log).unwrap(), bytes, "the folder left as it was");
+    assert_eq!(std::fs::read(home.join("mesh.json")).unwrap(), item, "and the item");
+}
+
+#[test]
+fn a_crash_after_the_keys_makes_the_network_on_the_next_start() {
+    let home = temp_dir("mesh-home-crash");
+    // The folder can't be made: the keys are kept, and no record.
+    std::fs::write(home.join("mesh"), b"").unwrap();
+    let failed = start(&home);
+    assert!(failed["network"].is_null() && failed["identity"]["signing"].is_string(), "{failed}");
+    std::fs::remove_file(home.join("mesh")).unwrap();
+    // The log can't be written: the record is kept (it's written before the files), and no log.
+    std::fs::create_dir_all(home.join("mesh").join("log.next")).unwrap();
+    let cut = start(&home);
+    assert!(cut["network"].is_null(), "{cut}");
+    std::fs::remove_dir(home.join("mesh").join("log.next")).unwrap();
+    let made = start(&home);
+    assert!(opened(&made), "{made}");
+    assert_eq!(made["identity"], failed["identity"], "with the keys kept first");
+    assert_eq!(start(&home), made, "and opened after");
+}
+
+#[test]
+fn a_record_with_no_folder_refuses() {
+    let home = temp_dir("mesh-home-no-folder");
+    start(&home);
+    std::fs::remove_dir_all(home.join("mesh")).unwrap();
+    let refused = start(&home);
+    assert!(refused["network"].is_null() && refused["error"].is_string(), "{refused}");
+    assert!(!home.join("mesh").join("log").exists(), "no new network");
+}
+
+#[test]
+fn a_folder_with_no_keys_refuses() {
+    let home = temp_dir("mesh-home-no-keys");
+    start(&home);
+    std::fs::remove_file(home.join("mesh.json")).unwrap();
+    let log = std::fs::read(home.join("mesh").join("log")).unwrap();
+    let refused = start(&home);
+    assert!(refused["network"].is_null() && refused["error"].is_string(), "{refused}");
+    assert!(!home.join("mesh.json").exists(), "no new keys over a folder");
+    assert_eq!(std::fs::read(home.join("mesh").join("log")).unwrap(), log);
+}
+
+/// The switch (`mesh.node` in settings.json, on unless set): off, today's zerod.
+#[test]
+fn switched_off_it_opens_and_makes_nothing() {
+    let home = temp_dir("mesh-home-off");
+    std::fs::write(home.join("settings.json"), br#"{"mesh": {"node": false}}"#).unwrap();
+    let off = start(&home);
+    assert_eq!(off["on"], false, "{off}");
+    assert!(!home.join("mesh").exists() && !home.join("mesh.json").exists());
+}
+
+#[test]
+fn an_item_cut_short_refuses_and_is_left_as_it_was() {
+    let home = temp_dir("mesh-home-short");
+    std::fs::write(home.join("mesh.json"), [7; 10]).unwrap();
+    let refused = start(&home);
+    assert!(refused["identity"].is_null() && refused["error"].is_string(), "{refused}");
+    assert_eq!(std::fs::read(home.join("mesh.json")).unwrap(), [7; 10]);
+    assert!(!home.join("mesh").exists());
+}
+
+/// As a locked Keychain at login: no new keys, no new network.
+#[test]
+fn an_item_that_cant_be_read_refuses() {
+    let home = temp_dir("mesh-home-unread");
+    std::fs::create_dir(home.join("mesh.json")).unwrap();
+    let refused = start(&home);
+    assert!(refused["identity"].is_null() && refused["error"].is_string(), "{refused}");
+    assert!(!home.join("mesh").exists());
+}

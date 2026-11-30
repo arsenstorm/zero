@@ -114,6 +114,24 @@ impl Node {
         Ok(node)
     }
 
+    /// This machine's node as a start finds it: the one `record` binds, or a new network of one when the record says
+    /// none was made yet (none at all, or a create cut short before its first file: its record names an empty log, as
+    /// none saved ever does). A folder there with no record, or a record with no folder, is refused: never a new
+    /// network over what doesn't open.
+    pub fn start(folder: &Path, machine: Machine, record: Box<dyn Record>) -> Result<Node, String> {
+        let unmade = |kept: &[u8]| {
+            kept.get(32..).is_some_and(|sets| sets.chunks(32 * FILES.len()).any(|set| set.get(..32) == Some(&digest(&[])[..])))
+        };
+        match (record.read(), folder.join(LOG).exists()) {
+            (Some(kept), false) if !unmade(&kept) => Err("a record of a mesh folder that isn't there".into()),
+            (_, false) => {
+                let log = Log::new(&Log::genesis(&machine)).map_err(|e| format!("{e:?}"))?;
+                Node::create(folder, machine, log, record)
+            }
+            (_, true) => Node::open(folder, machine, record),
+        }
+    }
+
     /// The node kept in `folder`, if `record` binds it: of the network it names, each file the one saved last. Every
     /// op and envelope is checked again: an op or envelope that doesn't check is refused, and so is a file cut short.
     pub fn open(folder: &Path, machine: Machine, mut record: Box<dyn Record>) -> Result<Node, String> {

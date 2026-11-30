@@ -217,6 +217,9 @@ pub struct Settings {
     /// Agents follow the answer rules (adapter::ANSWERS); unset, they do. A workspace can turn them off for its tasks.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub plain_answers: Option<bool>,
+    /// This machine's mesh switches, by phase (mesh/home.rs: "node"); unset, on. Never synced to the others.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mesh: Option<std::collections::BTreeMap<String, bool>>,
     /// What this zerod doesn't read (an older one's settings, such as drop folders' patterns), kept as it was.
     #[serde(flatten)]
     pub rest: serde_json::Map<String, Value>,
@@ -252,6 +255,10 @@ impl Settings {
 
     pub fn plain_answers(&self) -> bool {
         self.plain_answers.unwrap_or(true)
+    }
+
+    pub fn mesh_on(&self, phase: &str) -> bool {
+        self.mesh.as_ref().and_then(|m| m.get(phase).copied()).unwrap_or(true)
     }
 
     pub fn allows_subagents(&self) -> bool {
@@ -307,6 +314,8 @@ pub struct Zerod {
     /// Whether a connection's peer, by its audit token, may make the app's own ops (APP_ONLY): Zero.app's signature
     /// for the user's zerod (peer.rs).
     pub peers: Peers,
+    /// This machine's mesh node (mesh/home.rs), opened at start.
+    pub mesh: Arc<crate::mesh::home::Mesh>,
 }
 
 /// Who may make the app's own ops, by the peer's audit token (none when the kernel didn't say).
@@ -702,6 +711,7 @@ async fn handle(zerod: &Zerod, request: Request) -> Result<Value, String> {
         | "reorderWorkspaces" | "settings" | "configure" | "gitKey" | "devices" | "saveDevice" | "removeDevice" | "adoptDevices" => {
             setup(zerod, request)
         }
+        "mesh" => Ok(zerod.mesh.status()),
         other => unknown(other),
     }
 }
@@ -876,6 +886,9 @@ fn configure(zerod: &Zerod, given: Settings) -> Result<Value, String> {
     settings.stuck = given.stuck.or(settings.stuck);
     settings.terminal = given.terminal.or(settings.terminal);
     settings.plain_answers = given.plain_answers.or(settings.plain_answers);
+    if let Some(given) = given.mesh {
+        settings.mesh.get_or_insert_default().extend(given)
+    }
     settings.apply_git(daemon.home());
     settings.apply(&zerod.inbox);
     // Running agents read the window only as they start: those started with another start again with it.

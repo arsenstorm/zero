@@ -11,6 +11,7 @@ use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
 use crate::noise;
 
 pub mod config;
+pub mod home;
 pub mod link;
 pub mod log;
 pub mod node;

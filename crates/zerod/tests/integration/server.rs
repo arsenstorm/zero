@@ -97,6 +97,7 @@ async fn harness(name: &str) -> Harness {
             places: Default::default(),
             notices: tokio::sync::broadcast::channel(64).0,
             peers: std::sync::Arc::new(|_| true),
+            mesh: Arc::new(zerod::mesh::home::Mesh::start(&home, zerod::vault::Vault::File(home.join("mesh.json")))),
         },
         socket.clone(),
     ));
@@ -332,6 +333,7 @@ async fn sessions_survive_a_daemon_restart_and_a_message_resumes_one() {
             places: Default::default(),
             notices: tokio::sync::broadcast::channel(64).0,
             peers: std::sync::Arc::new(|_| true),
+            mesh: Default::default(),
         },
         socket.clone(),
     ));
@@ -522,6 +524,20 @@ async fn an_agents_pads_are_its_tasks_workspaces_unless_it_names_another() {
     assert_eq!(tool("scratchpad_list", json!({"workspace": "Nope"})).await, json!("No workspace Nope: Zero, Personal"));
 }
 
+/// This Mac in the mesh, for anyone (public keys only); its switch is the app's to set, kept with the other settings.
+#[tokio::test]
+async fn the_mesh_op_says_this_macs_identity_and_network() {
+    let h = harness("server-mesh").await;
+    let mut client = Client::connect(&h.socket).await;
+    let mesh = client.call(json!({"op": "mesh"})).await;
+    let signing = mesh["result"]["identity"]["signing"].clone();
+    assert!(signing.is_string() && mesh["result"]["network"].is_string(), "{mesh}");
+    assert_eq!(mesh["result"]["members"], json!([signing]));
+    client.call(json!({"op": "configure", "mesh": {"node": false}})).await;
+    let settings = client.call(json!({"op": "settings"})).await;
+    assert_eq!(settings["result"]["mesh"], json!({"node": false}), "{settings}");
+}
+
 #[tokio::test]
 async fn an_agent_moves_a_pad_to_a_workspace_by_its_name_and_not_to_one_that_isnt() {
     let h = harness("server-pad-place").await;
@@ -675,6 +691,7 @@ async fn a_task_started_in_a_workspace_is_still_there_after_a_restart() {
             places: Default::default(),
             notices: tokio::sync::broadcast::channel(64).0,
             peers: std::sync::Arc::new(|_| true),
+            mesh: Default::default(),
         },
         socket.clone(),
     ));

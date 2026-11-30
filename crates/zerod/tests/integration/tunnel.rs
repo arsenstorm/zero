@@ -35,6 +35,7 @@ pub(crate) fn zerod_in(home: &Path) -> zerod::server::Zerod {
         places: Default::default(),
         notices: tokio::sync::broadcast::channel(64).0,
         peers: Arc::new(|_| true),
+        mesh: Default::default(),
     }
 }
 

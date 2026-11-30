@@ -216,6 +216,7 @@ async fn connected_as(
             places: Default::default(),
             notices: tokio::sync::broadcast::channel(64).0,
             peers,
+            mesh: Default::default(),
         },
         socket.clone(),
     ));
@@ -715,11 +716,17 @@ fn zerods_keychain_item_is_its_own() {
     }
     let _gone = Gone(keychain);
     zerod::vault::no_prompts();
-    let vault = zerod::vault::Vault::Keychain(Some(path.clone()));
+    let vault = zerod::vault::Vault::Keychain(Some(path.clone()), zerod::vault::TOKENS);
     assert_eq!(vault.read().unwrap(), None);
     vault.write(b"{\"slack\":{}}").unwrap();
     vault.write(b"{\"slack\":{\"T1\":\"xoxp-test\"}}").unwrap();
     assert_eq!(vault.read().unwrap().as_deref(), Some(&b"{\"slack\":{\"T1\":\"xoxp-test\"}}"[..]), "zerod reads its own, updated in place");
+    // The mesh's keys: an item of their own beside it, the tokens' left as they were.
+    let mesh = zerod::vault::Vault::Keychain(Some(path.clone()), zerod::vault::MESH);
+    assert_eq!(mesh.read().unwrap(), None);
+    mesh.write(b"fake mesh keys").unwrap();
+    assert_eq!(mesh.read().unwrap().as_deref(), Some(&b"fake mesh keys"[..]));
+    assert_eq!(vault.read().unwrap().as_deref(), Some(&b"{\"slack\":{\"T1\":\"xoxp-test\"}}"[..]));
     let acl = security(&["dump-keychain", "-a", keychain]);
     let me = std::env::current_exe().unwrap();
     assert!(acl.contains(me.to_str().unwrap()), "trusts the code that wrote it: {acl}");

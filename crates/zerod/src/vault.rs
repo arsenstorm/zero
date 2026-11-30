@@ -3,7 +3,8 @@
 //! zerod's code alone (its designated requirement: its identifier and team, which new builds keep). Any other process
 //! of the user's, an agent's `security find-generic-password` or curl script among them, gets the Keychain's prompt for
 //! the login password, which the user can deny; nothing is read without it. A zerod on another home (tests, a copy run
-//! by hand) keeps its own in a file there.
+//! by hand) keeps its own in a file there. Two items: the tokens and switches (`TOKENS`), and this machine's mesh keys
+//! (`MESH`, mesh/home.rs), apart so an older zerod, which rebuilds the first from the fields it knows, can't drop them.
 
 use std::ffi::c_void;
 use std::path::{Path, PathBuf};
@@ -13,11 +14,13 @@ use std::path::{Path, PathBuf};
 const SERVICE: &str = "Zero integrations";
 #[cfg(feature = "dev")]
 const SERVICE: &str = "Zero Dev integrations";
-const ACCOUNT: &str = "zerod";
+/// The items' accounts.
+pub const TOKENS: &str = "zerod";
+pub const MESH: &str = "zerod mesh";
 
 pub enum Vault {
-    /// zerod's Keychain item: in the user's keychains, or (a test) in the keychain file given.
-    Keychain(Option<PathBuf>),
+    /// zerod's Keychain item of that account: in the user's keychains, or (a test) in the keychain file given.
+    Keychain(Option<PathBuf>, &'static str),
     /// A file readable by the user alone.
     File(PathBuf),
 }
@@ -25,7 +28,7 @@ pub enum Vault {
 impl Vault {
     pub fn read(&self) -> Result<Option<Vec<u8>>, String> {
         match self {
-            Vault::Keychain(keychain) => keychain_read(keychain.as_deref()),
+            Vault::Keychain(keychain, account) => keychain_read(keychain.as_deref(), account),
             Vault::File(file) => match std::fs::read(file) {
                 Ok(data) => Ok(Some(data)),
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
@@ -36,7 +39,7 @@ impl Vault {
 
     pub fn write(&self, data: &[u8]) -> Result<(), String> {
         match self {
-            Vault::Keychain(keychain) => keychain_write(keychain.as_deref(), data),
+            Vault::Keychain(keychain, account) => keychain_write(keychain.as_deref(), account, data),
             Vault::File(file) => crate::integrations::write_private(file, data),
         }
     }
@@ -95,9 +98,9 @@ pub(crate) fn text(string: CFTypeRef) -> Option<String> {
 
 /// The item's query: by service and account, in the keychain given (or the user's own).
 fn with_item<T>(
-    keychain: Option<&Path>, more: &[(CFTypeRef, CFTypeRef)], body: impl FnOnce(CFTypeRef, CFTypeRef) -> T,
+    keychain: Option<&Path>, account: &str, more: &[(CFTypeRef, CFTypeRef)], body: impl FnOnce(CFTypeRef, CFTypeRef) -> T,
 ) -> Result<T, String> {
-    let (service, account) = (string(SERVICE), string(ACCOUNT));
+    let (service, account) = (string(SERVICE), string(account));
     let opened = match keychain {
         Some(path) => {
             let path = std::ffi::CString::new(path.as_os_str().as_encoded_bytes()).map_err(|e| e.to_string())?;
@@ -129,8 +132,8 @@ fn with_item<T>(
     }
 }
 
-fn keychain_read(keychain: Option<&Path>) -> Result<Option<Vec<u8>>, String> {
-    let status_and_data = with_item(keychain, &unsafe { [(kSecReturnData, kCFBooleanTrue)] }, |query, _| {
+fn keychain_read(keychain: Option<&Path>, account: &str) -> Result<Option<Vec<u8>>, String> {
+    let status_and_data = with_item(keychain, account, &unsafe { [(kSecReturnData, kCFBooleanTrue)] }, |query, _| {
         let mut found = std::ptr::null();
         let status = unsafe { SecItemCopyMatching(query, &mut found) };
         let found = Cf(found);
@@ -147,15 +150,15 @@ fn keychain_read(keychain: Option<&Path>) -> Result<Option<Vec<u8>>, String> {
 
 /// Updated in place, so the item keeps the access it was made with; made, the first time, trusting zerod alone (the
 /// Security framework's default for an item a program adds: the program, and its team's partition).
-fn keychain_write(keychain: Option<&Path>, bytes: &[u8]) -> Result<(), String> {
+fn keychain_write(keychain: Option<&Path>, account: &str, bytes: &[u8]) -> Result<(), String> {
     let value = data(bytes);
     let label = string(SERVICE);
-    let status = with_item(keychain, &[], |query, _| {
+    let status = with_item(keychain, account, &[], |query, _| {
         let change = dictionary(&unsafe { [(kSecValueData, value.0)] });
         unsafe { SecItemUpdate(query, change.0) }
     })?;
     let status = match status {
-        NOT_FOUND => with_item(keychain, &unsafe { [(kSecValueData, value.0), (kSecAttrLabel, label.0)] }, |_, add| unsafe {
+        NOT_FOUND => with_item(keychain, account, &unsafe { [(kSecValueData, value.0), (kSecAttrLabel, label.0)] }, |_, add| unsafe {
             SecItemAdd(add, std::ptr::null_mut())
         })?,
         status => status,

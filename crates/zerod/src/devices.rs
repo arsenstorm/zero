@@ -406,6 +406,8 @@ pub const LEVELS: &[(&str, Level)] = &[
     ("adoptDevices", Never),
     ("adoptTunnel", Never),
     ("tunnel", Never),
+    // The mesh's own (mesh/home.rs): a phone reaches it as a member, not through a Mac (wiring phase 8).
+    ("mesh", Never),
     ("setRelay", Never),
     ("pairCode", Never),
     ("pairWith", Never),

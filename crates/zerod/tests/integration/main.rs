@@ -52,6 +52,7 @@ mod mesh_audit;
 mod mesh_bound;
 mod mesh_config;
 mod mesh_harness;
+mod mesh_home;
 mod mesh_identity;
 mod mesh_invariants;
 mod mesh_link;
