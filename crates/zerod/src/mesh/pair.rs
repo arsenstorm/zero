@@ -3,13 +3,16 @@
 //! 1. The handshake. Each side's identity record, and its network's id, is its own handshake payload (the giver's in
 //!    the second message, the taker's with the code in the third), so the record bound is the one whose X25519 key
 //!    the handshake proved: a middleman can't hand either side a record of its own.
+//!    The taker's first message carries PROLOGUE as its payload (`marked`): what tells a pairing from a link or the
+//!    tunnel on the socket they share (tunnel.rs).
 //! 2. Both users confirm the check code (the handshake hash's six digits, the same on both screens only with no one
 //!    between). No log byte crosses before both have.
-//! 3. The logs, the taker's first. Each side checks the other's record is a member of the other's log.
+//! 3. The logs, the taker's first, each with its machine's own config ops (where it's reached: the lower key dials
+//!    the other as soon as both have joined). Each side checks the other's record is a member of the other's log.
 //! 4. The join's signatures last, each over a body this side made from its own handshake: the taker's, then the
-//!    giver's once the join it completes checks.
-//!
-//! Standalone: nothing in zerod calls it yet; tunnel.rs's pairing and its wire format are unchanged.
+//!    giver's once the join it completes checks. The giver joins once its signature is sent: lost on the way, the
+//!    giver has joined and the taker hasn't. Pairing again mends it: with either log holding the other machine
+//!    already, the two are one network on one side, no new join is made, and each takes the other's ops.
 
 use std::collections::HashMap;
 use std::future::Future;
@@ -39,6 +42,9 @@ pub const BAD_LOG: &str = "their log doesn't hold their record";
 pub const BAD_JOIN: &str = "the join doesn't check";
 pub const CLOSED: &str = "the link closed";
 pub const TOO_LONG: &str = "the pairing took too long";
+pub const NOT_A_PAIRING: &str = "that isn't a pairing";
+/// The most config ops a side sends with its log: its own few keys (reach, name).
+const MOST_CONFIG: usize = 16;
 
 /// The codes on offer, each good once until its time.
 #[derive(Default)]
@@ -81,17 +87,26 @@ pub fn check(hash: &Hash) -> String {
     format!("{:06}", u32::from_le_bytes([hash[0], hash[1], hash[2], hash[3]]) % 1_000_000)
 }
 
-/// What a pairing gives each side: the other network's ops, then the join, to add to its log in that order.
+/// What a pairing gives each side: the other machine, its network's ops and its own config ops, and the join (none
+/// when the two were one network on one side already), to take in that order: their ops, the join, their config.
 #[derive(Debug)]
 pub struct Paired {
+    pub them: Identity,
     pub theirs: Vec<Vec<u8>>,
-    pub join: Vec<u8>,
+    pub config: Vec<Vec<u8>>,
+    pub join: Option<Vec<u8>>,
+}
+
+/// Whether a first message is a pairing's: its 32-byte ephemeral key, then PROLOGUE.
+pub fn marked(first: &[u8]) -> bool {
+    first.get(32..) == Some(PROLOGUE)
 }
 
 const CONFIRM: u8 = 0;
 const OP: u8 = 1;
 const OPS_DONE: u8 = 2;
 const SIGNATURE: u8 = 3;
+const CONFIG: u8 = 4;
 
 struct Session {
     send: mpsc::Sender<Vec<u8>>,
@@ -132,19 +147,23 @@ impl Session {
         Ok(())
     }
 
-    async fn send_log(&mut self, log: &Log) -> Result<(), &'static str> {
+    async fn send_log(&mut self, log: &Log, config: &[Vec<u8>]) -> Result<(), &'static str> {
         for op in log.ops() {
             self.say(OP, op).await?
+        }
+        for op in config {
+            self.say(CONFIG, op).await?
         }
         self.say(OPS_DONE, &[]).await
     }
 
-    async fn hear_log(&mut self) -> Result<Vec<Vec<u8>>, &'static str> {
-        let mut ops = vec![];
+    async fn hear_log(&mut self) -> Result<(Vec<Vec<u8>>, Vec<Vec<u8>>), &'static str> {
+        let (mut ops, mut config) = (vec![], vec![]);
         loop {
             match self.hear().await? {
                 (OP, op) if ops.len() < MOST_OPS && op.len() <= MOST_OP => ops.push(op),
-                (OPS_DONE, _) => return Ok(ops),
+                (CONFIG, op) if config.len() < MOST_CONFIG && op.len() <= MOST_OP => config.push(op),
+                (OPS_DONE, _) => return Ok((ops, config)),
                 _ => return Err(BAD_LOG),
             }
         }
@@ -177,8 +196,9 @@ fn theirs(payload: &[u8], remote: Option<[u8; 32]>) -> Result<(MeshId, Identity)
     Ok((id, identity))
 }
 
-/// Their log, as they sent it, holding their identity at the id they said: and a log of both, to sign the join from.
-fn both(mine: &Log, ops: &[Vec<u8>], id: &MeshId, identity: &Identity) -> Result<(Log, Vec<Hash>), &'static str> {
+/// Their log, as they sent it, holding their identity at the id they said: a log of both, to sign the join from, and
+/// whether either log holds the other machine already (one network on one side: no join to make).
+fn both(me: &Identity, mine: &Log, ops: &[Vec<u8>], id: &MeshId, identity: &Identity) -> Result<(Log, Vec<Hash>, bool), &'static str> {
     let theirs = ops.split_first().and_then(|(genesis, rest)| {
         let mut log = Log::new(genesis).ok()?;
         rest.iter().try_for_each(|op| log.add(op).map(|_| ())).ok()?;
@@ -192,7 +212,8 @@ fn both(mine: &Log, ops: &[Vec<u8>], id: &MeshId, identity: &Identity) -> Result
     for op in mine.ops().skip(1).chain(ops.iter().map(Vec::as_slice)) {
         both.add(op).map_err(|_| BAD_LOG)?;
     }
-    Ok((both, theirs.heads()))
+    let one = mine.members().contains(identity) || theirs.members().contains(me);
+    Ok((both, theirs.heads(), one))
 }
 
 async fn first(frames: &mut mpsc::Receiver<Vec<u8>>) -> Result<Vec<u8>, &'static str> {
@@ -205,12 +226,14 @@ async fn within<T>(pairing: impl Future<Output = Result<T, &'static str>>) -> Re
 
 /// The taker: this machine took `code` for the giver whose X25519 key is `giver`. `confirm` shows the user the check
 /// code and the other machine, and gives their word.
+/// `config`: this machine's own config ops, sent with its log.
 pub async fn take<F: Future<Output = bool>>(
-    me: &Machine, log: &Log, giver: &[u8; 32], code: &str, confirm: impl FnOnce(String, Identity) -> F, (send, mut frames): Frames,
+    me: &Machine, log: &Log, config: &[Vec<u8>], giver: &[u8; 32], code: &str, confirm: impl FnOnce(String, Identity) -> F,
+    (send, mut frames): Frames,
 ) -> Result<Paired, &'static str> {
     within(async {
         let mut handshake = Handshake::with_prologue(true, me.noise.clone(), PROLOGUE);
-        send.send(handshake.write(&[]).map_err(|_| CLOSED)?).await.map_err(|_| CLOSED)?;
+        send.send(handshake.write(PROLOGUE).map_err(|_| CLOSED)?).await.map_err(|_| CLOSED)?;
         let said = handshake.read(&first(&mut frames).await?).map_err(|_| CLOSED)?;
         if handshake.remote() != Some(*giver) {
             return Err(NOT_THE_INVITE);
@@ -220,26 +243,41 @@ pub async fn take<F: Future<Output = bool>>(
         send.send(handshake.write(&mine).map_err(|_| CLOSED)?).await.map_err(|_| CLOSED)?;
         let mut session = Session::new((send, frames), handshake.split().map_err(|_| CLOSED)?);
         session.confirm(confirm(check(&handshake.hash()), them).await).await?;
-        session.send_log(log).await?;
-        let ops = session.hear_log().await?;
-        let (mut both, their_heads) = both(log, &ops, &their_id, &them)?;
+        session.send_log(log, config).await?;
+        let (ops, config) = session.hear_log().await?;
+        let (mut both, their_heads, one) = both(&me.public(), log, &ops, &their_id, &them)?;
+        if one {
+            return Ok(Paired { them, theirs: ops, config, join: None });
+        }
         let body = Log::join_body(&log.heads(), &their_heads, &me.public().signing, &them.signing, &handshake).map_err(|_| BAD_JOIN)?;
         let ours = both.sign_join(me, &body, &handshake).map_err(|_| BAD_JOIN)?;
         session.say(SIGNATURE, &ours).await?;
         let join = Log::join(&body, &ours, &session.hear_signature().await?);
         both.add(&join).map_err(|_| BAD_JOIN)?;
-        Ok(Paired { theirs: ops, join })
+        Ok(Paired { them, theirs: ops, config, join: Some(join) })
     })
     .await
 }
 
 /// The giver: this machine showed a code, which `take_code` spends.
 pub async fn give<F: Future<Output = bool>>(
-    me: &Machine, log: &Log, take_code: impl FnOnce(&str) -> bool, confirm: impl FnOnce(String, Identity) -> F, (send, mut frames): Frames,
+    me: &Machine, log: &Log, config: &[Vec<u8>], take_code: impl FnOnce(&str) -> bool, confirm: impl FnOnce(String, Identity) -> F,
+    (send, mut frames): Frames,
+) -> Result<Paired, &'static str> {
+    let opening = first(&mut frames).await?;
+    give_after(me, log, config, take_code, confirm, &opening, (send, frames)).await
+}
+
+/// The same, its first frame read already (by a socket that tells a pairing from a link and the tunnel, `marked`).
+pub async fn give_after<F: Future<Output = bool>>(
+    me: &Machine, log: &Log, config: &[Vec<u8>], take_code: impl FnOnce(&str) -> bool, confirm: impl FnOnce(String, Identity) -> F,
+    opening: &[u8], (send, mut frames): Frames,
 ) -> Result<Paired, &'static str> {
     within(async {
         let mut handshake = Handshake::with_prologue(false, me.noise.clone(), PROLOGUE);
-        handshake.read(&first(&mut frames).await?).map_err(|_| CLOSED)?;
+        if opening.len() > 65535 || handshake.read(opening).map_err(|_| NOT_A_PAIRING)? != PROLOGUE {
+            return Err(NOT_A_PAIRING);
+        }
         send.send(handshake.write(&payload(me, log)).map_err(|_| CLOSED)?).await.map_err(|_| CLOSED)?;
         let said = handshake.read(&first(&mut frames).await?).map_err(|_| CLOSED)?;
         let (code, said) = said.split_at(said.len().min(6));
@@ -249,16 +287,19 @@ pub async fn give<F: Future<Output = bool>>(
         let (their_id, them) = theirs(said, handshake.remote())?;
         let mut session = Session::new((send, frames), handshake.split().map_err(|_| CLOSED)?);
         session.confirm(confirm(check(&handshake.hash()), them).await).await?;
-        let ops = session.hear_log().await?;
-        session.send_log(log).await?;
-        let (mut both, their_heads) = both(log, &ops, &their_id, &them)?;
+        let (ops, their_config) = session.hear_log().await?;
+        session.send_log(log, config).await?;
+        let (mut both, their_heads, one) = both(&me.public(), log, &ops, &their_id, &them)?;
+        if one {
+            return Ok(Paired { them, theirs: ops, config: their_config, join: None });
+        }
         let body = Log::join_body(&their_heads, &log.heads(), &them.signing, &me.public().signing, &handshake).map_err(|_| BAD_JOIN)?;
         let ours = both.sign_join(me, &body, &handshake).map_err(|_| BAD_JOIN)?;
         // Theirs first, checked in the join it completes: only then is ours released.
         let join = Log::join(&body, &session.hear_signature().await?, &ours);
         both.add(&join).map_err(|_| BAD_JOIN)?;
         session.say(SIGNATURE, &ours).await?;
-        Ok(Paired { theirs: ops, join })
+        Ok(Paired { them, theirs: ops, config: their_config, join: Some(join) })
     })
     .await
 }
