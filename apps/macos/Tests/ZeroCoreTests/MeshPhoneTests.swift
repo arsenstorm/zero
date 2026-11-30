@@ -152,3 +152,16 @@ private let me = seed(42)
     #expect(cut.utf8.count <= 128 && name.hasPrefix(cut) && cut.count == 64)
     #expect(MeshPhone.Admission.cut("iPhone") == "iPhone")
 }
+
+@Test func aMacOnlyReadSaysNothingOfWhereTheOthersAre() throws {
+    let scenarios = try #require(try vectors()["scenarios"] as? [[String: Any]])
+    let admission = try #require((scenarios[1]["steps"] as? [[String: Any]])?[0]["event"] as? [String: Any])
+    var phone = MeshPhone.Network(me: me)
+    phone.admitted(admission)
+    let a = try #require(admission["members"] as? [[String: Any]])[0]
+    let moved: [String: Any] = ["event": "network", "members": [["machine": a["machine"]!, "relay": "wss://elsewhere"]]]
+    phone.hear(moved, reading: true)
+    #expect(phone.usable.allSatisfy { $0.relay == nil })
+    phone.hear(moved)
+    #expect(phone.usable.contains { $0.relay == "wss://elsewhere" })
+}

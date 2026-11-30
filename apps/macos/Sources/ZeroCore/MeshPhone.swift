@@ -126,9 +126,10 @@ public enum MeshPhone {
             hear(event)
         }
 
-        /// A network or removed event, as a Mac says it on each link.
-        public mutating func hear(_ event: [String: Any]) {
-            for member in event["members"] as? [[String: Any]] ?? [] {
+        /// A network or removed event, as a Mac says it on each link. From a Mac it only reads, its ops and removals
+        /// only: never where the others are reached.
+        public mutating func hear(_ event: [String: Any], reading: Bool = false) {
+            for member in reading ? [] : event["members"] as? [[String: Any]] ?? [] {
                 guard let signing = (member["machine"] as? String).flatMap(Data.init(hex:)) else { continue }
                 told[signing] = (member["name"] as? String, member["relay"] as? String, member["mac"] as? String)
             }
@@ -190,11 +191,9 @@ public enum MeshPhone {
         /// The Macs it may dial and use.
         public var usable: [Mac] { shown(reach(macs().links, skipping: Set(claims.map(\.1)))) }
 
-        /// The Macs it may still dial only to read their network, then close: never a word to one.
-        public var readable: [Mac] {
-            let used = Set(usable.map(\.signing))
-            return shown(reach(macs().links, skipping: []).subtracting(used))
-        }
+        /// The Macs it may still dial only to read their network, then close, never a word to one: those a kept
+        /// removal names, of the Macs its roots reach.
+        public var readable: [Mac] { shown(reach(macs().links, skipping: []).intersection(claims.map(\.1))) }
 
         /// Whether it's no longer in the network (a kept removal names it, or no Mac is left to use) and needs adding
         /// again.
