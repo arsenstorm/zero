@@ -1425,7 +1425,7 @@ async fn pair_with(zerod: &Zerod, args: &Value) -> Result<Value, String> {
     if crate::server::machines::is_machine(link) {
         return Err("That's an Add machine link: take it in this Mac's Machines".into());
     }
-    let invite = Invite::parse(link).ok_or("That isn't a pair link: copy it from the other Mac's Pair a device")?;
+    let invite = Invite::parse(link).ok_or("That isn't a link from another Mac: copy it from Add device… there")?;
     let level = serde_json::from_value(args["level"].clone()).unwrap_or(Level::Owner);
     if level == Level::Never {
         return Err("A device's level is watch, work or owner".into());
