@@ -43,6 +43,14 @@ session("s-spec", "Fix the flaky checkout spec", "working", [
   agent("f5", "Running the whole suite now; it takes about four minutes.", minutes(1), false),
   command("f6", "bin/rspec", minutes(1), "running"),
 ]);
+session("s-migrate", "Add the appearance column", "waiting", [
+  user("m1", "Add an appearance column to users, and migrate.", minutes(6)),
+  command("m2", "rg -n appearance db/schema.rb", minutes(5)),
+]).approvals.push({
+  id: "ap-seed", item: null, kind: "command", title: "Run bin/rails db:migrate", command: "bin/rails db:migrate", cwd: "/Users/you/Zero",
+  reason: "Add the appearance column before the deploy", changes: [],
+  choices: [{ id: "allow", label: "Allow", kind: "allow" }, { id: "deny", label: "Deny", kind: "deny" }, { id: "stop", label: "Deny and stop", kind: "stop" }],
+});
 session("s-readme", "Tidy the README", "idle", [
   user("r1", "Tidy the README: shorter install steps, and a section on the CLI.", minutes(90)),
   command("r2", "wc -l README.md", minutes(89)),
@@ -51,7 +59,7 @@ session("s-readme", "Tidy the README", "idle", [
 
 function row(s: Session) {
   const waiting = asks.filter((a) => a.agent.name === `zerod-${s.id}` && a.state === "waiting");
-  const state = waiting.length ? "needsYou" : s.status === "working" ? "working" : s.label === "Tidy the README" ? "done" : "answered";
+  const state = waiting.length || s.approvals.length ? "needsYou" : s.status === "working" ? "working" : s.label === "Tidy the README" ? "done" : "answered";
   return { session: s.id, task: s.label, workspace: "zero", provider: s.provider, at: s.items.at(-1)?.at ?? now(), place: "", online: true, state, own: state, asks: waiting.map((a) => ({ id: a.id, title: a.title, kind: a.kind })), workers: 0 };
 }
 
@@ -69,13 +77,17 @@ function change(s: Session, change: Json) {
     const item = s.items.find((i) => i.id === change.item);
     if (item) item.kind.text += change.text;
   } else if (change.type === "status") s.status = change.status;
+  else if (change.type === "approval") s.approvals.push(change.approval);
   everyone({ event: "change", session: s.id, seq: s.seq, change });
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-// The fake agent: a step, then its answer read out a few words at a time.
-async function turn(s: Session, reply: string) {
+const stopped = new Set<string>();
+
+// The fake agent: a step, then its answer read out a few words at a time, until it's done or stopped.
+async function turn(s: Session, reply: string, pace = 40) {
+  stopped.delete(s.id);
   change(s, { type: "status", status: "working" });
   board();
   await sleep(300);
@@ -86,15 +98,30 @@ async function turn(s: Session, reply: string) {
   const id = `a-${now()}`;
   change(s, { type: "item", item: agent(id, "", now()) });
   for (const word of reply.split(/(?<= )/)) {
-    await sleep(40);
+    await sleep(pace);
+    if (stopped.has(s.id)) {
+      change(s, { type: "item", item: { id: `n-${now()}`, kind: { type: "notice", text: "Interrupted", error: false }, status: "done", at: now() } });
+      break;
+    }
     change(s, { type: "delta", item: id, text: word });
   }
   change(s, { type: "status", status: "idle" });
   board();
 }
 
-// As zero-beta's fake agent: "ask me" asks Yes or No first; anything else is answered "Fake reply to: <words>".
+// As zero-beta's fake agent: "ask me" asks Yes or No first, "approve me" asks to run a command, "slow" answers at
+// length and slowly (for Stop); anything else is answered "Fake reply to: <words>".
 function respond(s: Session, text: string) {
+  if (/approve me/i.test(text)) {
+    change(s, { type: "status", status: "waiting" });
+    change(s, { type: "approval", approval: {
+      id: `ap-${now()}`, item: null, kind: "command", title: "Run rm -rf build", command: "rm -rf build", cwd: s.cwd,
+      reason: "Clear the old build first", changes: [],
+      choices: [{ id: "allow", label: "Allow", kind: "allow" }, { id: "deny", label: "Deny", kind: "deny" }, { id: "stop", label: "Deny and stop", kind: "stop" }],
+    } });
+    return void board();
+  }
+  if (/slow/i.test(text)) return void turn(s, `A slow reply: ${Array.from({ length: 38 }, (_, n) => `word${n + 1}`).join(" ")} the end.`, 250);
   if (!/ask me/i.test(text)) return void turn(s, `Fake reply to: ${text}`);
   const ask = { id: `ask-${now()}`, kind: "choice", title: "Which one?", body: "", options: ["Yes", "No"], state: "waiting", output: "", agent: { name: `zerod-${s.id}`, host: "mac" } };
   asks.push(ask);
@@ -112,7 +139,23 @@ const ops: Record<string, (ws: any, r: Json) => unknown> = {
   recent: (_ws, r) => {
     const s = sessions.get(r.session);
     if (!s) throw new Error("No such task");
-    return { conversation: s, earlier: 0 };
+    return { conversation: { ...s, items: s.items.slice(-40) }, earlier: Math.max(0, s.items.length - 40) };
+  },
+  items: (_ws, r) => {
+    const s = sessions.get(r.session);
+    if (!s) throw new Error("No such task");
+    const end = s.items.findIndex((i) => i.id === r.before);
+    return s.items.slice(Math.max(0, end - (r.limit ?? 60)), end);
+  },
+  interrupt: (_ws, r) => (stopped.add(r.session), null),
+  decide: (_ws, r) => {
+    const s = sessions.get(r.session);
+    const approval = s?.approvals.find((a: Json) => a.id === r.approval);
+    if (!s || !approval) throw new Error("That approval isn't waiting");
+    s.approvals = s.approvals.filter((a: Json) => a !== approval);
+    change(s, { type: "resolved", approval: approval.id });
+    turn(s, r.choice === "allow" ? "You allowed it." : "You denied it.");
+    return null;
   },
   send: (_ws, r) => {
     const s = sessions.get(r.session);
