@@ -413,10 +413,10 @@ fn an_op_after_two_joins_at_once_counts_the_same_in_every_network() {
     }
 }
 
-/// Wider: a machine a removed machine brings in by a join that doesn't count is never a member, and its removals take
-/// no effect either: a removal counts only when its author is or was a member.
+/// Wider: a machine a removed machine brings in by a join that doesn't count is never a member, but its removal
+/// counts, as the removed machine's own backdated removal would (fail safe: it can wreck, never admit).
 #[test]
-fn a_machine_a_removed_machine_brings_in_removes_no_one() {
+fn a_machine_a_removed_machine_brings_in_is_no_member_but_its_removal_counts() {
     let (a, b, c, x1) = (Machine::random(), Machine::random(), Machine::random(), Machine::random());
     let (base, at_x) = (network(&[&a, &b, &c]), network(&[&x1]));
     let removal = base.remove(&a, &base.heads(), &b.public().signing).unwrap();
@@ -432,7 +432,7 @@ fn a_machine_a_removed_machine_brings_in_removes_no_one() {
     log.add(&joined).unwrap();
     assert_eq!(keys(&log), of(&[&a, &c]));
     log.add(&removes_a).unwrap();
-    assert_eq!(keys(&log), of(&[&a, &c]));
+    assert_eq!(keys(&log), of(&[&c]));
 }
 
 /// a, b and c, and the ops before a removes c: `(a, b, c, the log at a holding the removal, the log before it, its
@@ -501,11 +501,10 @@ fn a_late_op_is_sent_on_only_while_an_honest_op_follows_it() {
     assert!(sent.contains(&followed.as_slice()) && !sent.contains(&alone.as_slice()));
 }
 
-/// x1, brought in by removed b's backdated join, removes a. A member that took the join before it heard of b's
-/// removal holds x1's removal in its log; one that heard first holds it waiting (a non-member's op brings nothing
-/// in, audit 3, A3-3). Gives a, c, the log before (`others` members too), the one that took it (lagging), the one that
-/// heard first, and the ops after the log before.
-pub(crate) fn never_counted(others: &[&Machine]) -> (Machine, Machine, Log, Log, Log, Vec<Vec<u8>>) {
+/// x1, brought in by removed b's backdated join, removes a. One member takes the join and x1's removal before it
+/// hears of b's removal (lagging), one after (heard). Gives a, c, the log before (`others` members too), the two, and
+/// the ops after the log before.
+pub(crate) fn brought_in_removes_a(others: &[&Machine]) -> (Machine, Machine, Log, Log, Log, Vec<Vec<u8>>) {
     let (a, b, c, x1) = (Machine::random(), Machine::random(), Machine::random(), Machine::random());
     let (base, at_x) = (network(&[&[&a, &b, &c][..], others].concat()), network(&[&x1]));
     let removal = base.remove(&a, &base.heads(), &b.public().signing).unwrap();
@@ -525,27 +524,27 @@ pub(crate) fn never_counted(others: &[&Machine]) -> (Machine, Machine, Log, Log,
     (a, c, base, lagging, heard, ops)
 }
 
-/// They agree: x1 never counted, so its removal counts for nothing at either, in every order.
+/// They agree, in every order: x1 is no member, but its removal of a counts (fail safe), so c is left.
 #[test]
-fn two_members_agree_on_a_removal_by_a_machine_that_never_counted() {
-    let (a, c, base, lagging, mut heard, ops) = never_counted(&[]);
+fn two_members_agree_on_a_removal_by_a_machine_a_removed_one_brought_in() {
+    let (_, c, base, lagging, mut heard, ops) = brought_in_removes_a(&[]);
     for op in lagging.ops().map(<[u8]>::to_vec).collect::<Vec<_>>() {
         heard.add(&op).unwrap();
     }
-    assert_eq!((keys(&lagging), keys(&heard)), (of(&[&a, &c]), of(&[&a, &c])));
-    assert_eq!(members_in_every_order(&base, &ops), BTreeSet::from([of(&[&a, &c])]));
+    assert_eq!((keys(&lagging), keys(&heard)), (of(&[&c]), of(&[&c])));
+    assert_eq!(members_in_every_order(&base, &ops), BTreeSet::from([of(&[&c])]));
 }
 
-/// After x1's removal of a, a admits d: both take it, as a is a member at both. Had the removal made a's later ops
-/// late at the one that took it, d would be a member at one and not the other.
+/// After x1's removal of a, a admits d anyway: both take it (the first pass checks only that a is known), and it
+/// counts for nothing at both, as a is removed.
 #[test]
-fn a_member_x1_removed_without_counting_still_admits() {
-    let (a, c, _, mut lagging, mut heard, _) = never_counted(&[]);
+fn a_machine_removed_by_one_a_removed_machine_brought_in_admits_no_one() {
+    let (a, c, _, mut lagging, mut heard, _) = brought_in_removes_a(&[]);
     let d = Machine::random();
     let admits_d = admission(&heard, &a, &heard.heads(), &d);
     lagging.add(&admits_d).unwrap();
     heard.add(&admits_d).unwrap();
-    assert_eq!((keys(&lagging), keys(&heard)), (of(&[&a, &c, &d]), of(&[&a, &c, &d])));
+    assert_eq!((keys(&lagging), keys(&heard)), (of(&[&c]), of(&[&c])));
     assert_eq!(lagging.count(), heard.count(), "the same ops at both");
 }
 
@@ -589,12 +588,11 @@ fn a_members_op_that_doesnt_check_changes_nothing() {
     assert_eq!((at_a.count(), keys(&at_a)), held);
 }
 
-/// At the one that took x1's removal of a before it heard of b's removal, c admits e over it. Once b's removal comes,
-/// x1's removal counts for nothing and a is a member at both, but c's op follows the removal, so over the heads the
-/// first pass had a removed (84fe3142): a couldn't admit, and no one could remove a. The first pass checks only that
-/// a machine is known, so a admits, and c removes a.
+/// At the one that took x1's removal of a before it heard of b's removal, c admits e over it, and b's removal comes
+/// after. Both replicas agree: a is removed (x1's removal counts), e is a member. a's op over the heads still passes
+/// the first pass (a is known) and counts for nothing; c's removal of a, again, changes nothing.
 #[test]
-fn a_member_op_over_a_removal_that_stops_counting_leaves_its_target_a_full_member() {
+fn a_member_op_over_a_removal_by_a_machine_a_removed_one_brought_in_agrees() {
     let (a, b, c, x1) = (Machine::random(), Machine::random(), Machine::random(), Machine::random());
     let (base, at_x) = (network(&[&a, &b, &c]), network(&[&x1]));
     let removal = base.remove(&a, &base.heads(), &b.public().signing).unwrap();
@@ -609,17 +607,17 @@ fn a_member_op_over_a_removal_that_stops_counting_leaves_its_target_a_full_membe
     let mut heard = copy(&base);
     heard.add(&removal).unwrap();
     sync(&mut heard, &lagging);
-    assert_eq!(keys(&lagging), keys(&heard), "the two agree");
-    assert!(keys(&heard).contains(&a.public().signing), "a is a member");
-    let by_a = lagging.add(&admission(&lagging, &a, &lagging.heads(), &Machine::random()));
-    let of_a = lagging.remove(&c, &lagging.heads(), &a.public().signing).and_then(|op| lagging.add(&op));
-    assert!(by_a.is_ok() && of_a.is_ok(), "a admits: {by_a:?}; c removes a: {of_a:?}");
+    let e = keys(&lagging).into_iter().find(|k| *k != c.public().signing).unwrap();
+    assert_eq!((keys(&lagging), keys(&heard)), (BTreeSet::from([c.public().signing, e]), BTreeSet::from([c.public().signing, e])));
+    lagging.add(&admission(&lagging, &a, &lagging.heads(), &Machine::random())).unwrap();
+    lagging.add(&lagging.remove(&c, &lagging.heads(), &a.public().signing).unwrap()).unwrap();
+    assert_eq!(keys(&lagging), BTreeSet::from([c.public().signing, e]));
 }
 
-/// x, brought in by removed b's backdated join, removes c; c, concurrently, admits e. x never was a member, so e is
-/// one, and e's removals count, at a log that holds x's removal as at one where it waits.
+/// x, brought in by removed b's backdated join, removes c; c, concurrently, admits e. x's removal counts, so c's
+/// admission, concurrent with it, counts for nothing: e is no member, whichever order the ops came in.
 #[test]
-fn a_machine_admitted_beside_a_never_members_removal_of_its_admitter_counts() {
+fn a_machine_admitted_beside_its_admitters_backdated_removal_is_no_member() {
     let (a, b, c, x, e) = (Machine::random(), Machine::random(), Machine::random(), Machine::random(), Machine::random());
     let (base, at_x) = (network(&[&a, &b, &c]), network(&[&x]));
     let joined = join(&b, &base, &x, &at_x);
@@ -641,17 +639,14 @@ fn a_machine_admitted_beside_a_never_members_removal_of_its_admitter_counts() {
     for op in [&joined, &removes_c] {
         waiting.add(op).unwrap();
     }
-    assert_eq!((keys(&held), keys(&waiting)), (of(&[&a, &c, &e]), of(&[&a, &c, &e])));
-    for log in [&mut held, &mut waiting] {
-        log.add(&log.remove(&e, &log.heads(), &a.public().signing).unwrap()).unwrap();
-        assert_eq!(keys(log), of(&[&c, &e]), "e's removal of a counts");
-    }
+    assert_eq!((keys(&held), keys(&waiting)), (of(&[&a]), of(&[&a])));
 }
 
 /// Seed 129 of the enumerator (mesh_invariants.rs): L takes removed b's backdated join of x and x's removal of a
 /// before it hears of b's removal. R, meanwhile: a admits d, then removes b. When ops waited on who was a member, a's
-/// admission waited at L (x's removal counted there), and a's removal of b over it too, so the removal that stops
-/// x's counting never came in. Now both come in, and L and R agree.
+/// admission waited at L, and a's removal of b over it too, so L and R never agreed. Now both come in, and both have
+/// c alone: x's removal of a counts, a's concurrent removal of b too, and a's admission of d, concurrent with a's
+/// removal, counts for nothing.
 #[test]
 fn a_removal_that_undoes_an_attack_comes_in_behind_its_authors_late_op() {
     let (a, b, c, d, x) = (Machine::random(), Machine::random(), Machine::random(), Machine::random(), Machine::random());
@@ -672,7 +667,8 @@ fn a_removal_that_undoes_an_attack_comes_in_behind_its_authors_late_op() {
             }
         }
     }
-    assert_eq!((keys(&logs[0]), keys(&logs[1])), (of(&[&a, &c, &d]), of(&[&a, &c, &d])));
+    assert_eq!((keys(&logs[0]), keys(&logs[1])), (of(&[&c]), of(&[&c])));
+    assert!(!keys(&logs[0]).contains(&d.public().signing));
 }
 
 /// Seed 69 of the enumerator: R0: a removes b, admits d, removes c. R1 holds a's removal of b, then b's backdated
@@ -694,4 +690,19 @@ fn a_removed_machines_concurrent_removal_over_its_late_op_counts_everywhere() {
     sync(&mut at_1, &at_0);
     at_0.add(&backdated).unwrap();
     assert_eq!((keys(&at_0), keys(&at_1)), (of(&[&e]), of(&[&e])));
+}
+
+/// p starts, admits b, then a. a removes b. b signs a removal of p over its own admission (backdated): a's admission
+/// is concurrent with it, so a never was a member, but a's removal of b still counts. All three are removed (fail
+/// safe); b doesn't come back. (Under "a removal counts only when its author was a member", b alone stayed.)
+#[test]
+fn a_removed_machine_cant_come_back_by_removing_its_removers_admitter() {
+    let (p, b, a) = (Machine::random(), Machine::random(), Machine::random());
+    let mut log = network(&[&p, &b]);
+    let b_admitted = log.heads();
+    admit(&mut log, &p, &a);
+    let at_b = copy(&log);
+    log.add(&log.remove(&a, &log.heads(), &b.public().signing).unwrap()).unwrap();
+    log.add(&at_b.remove(&b, &b_admitted, &p.public().signing).unwrap()).unwrap();
+    assert_eq!(keys(&log), of(&[]));
 }

@@ -7,18 +7,18 @@
 //!    too) is known as its own ancestors have it: admitted, removed or not. Every op that passes is kept, whoever
 //!    made it and whatever this machine had heard when it came (none waits on who is a member), so two machines that
 //!    hold the same ops read the same members, whatever order they came in.
-//! 2. When members are read: a removal counts only if its author is or was a member, and no removal of its author
-//!    that counts comes before it. An admission or join counts only if its signer is a member through ops that
-//!    count, and the op comes before every removal of its signer that counts. One concurrent with its signer's
-//!    removal, or backdated past it, counts for nothing, so a removed machine admits and joins no one, and a machine
-//!    it brings in that way removes no one. Who is or was a member turns on which removals count, so it's read to a
-//!    fixed point (`ever`). Members are those of the network that holds this log's own genesis: another network's
-//!    ops are bytes kept until a join that counts connects them.
+//! 2. When members are read: a removal counts unless it follows a removal of its author that counts (made after its
+//!    author's removal). An admission or join counts only if its signer is a member through ops that count, and the
+//!    op comes before every removal of its signer that counts. One concurrent with its signer's removal, or
+//!    backdated past it, counts for nothing, so a removed machine admits and joins no one. Members are those of the
+//!    network that holds this log's own genesis: another network's ops are bytes kept until a join that counts
+//!    connects them.
 //!
 //! What it can't tell apart: with no clock, a removal backdated by a removed machine looks like one made at the same
 //! time as its own removal. Two machines removing each other at once are both removed, so a removed machine can
-//! still remove others by backdating. It fails safe (docs/mesh.md): it can wreck the network, never admit, join or
-//! read anything new.
+//! still remove others by backdating, and so can machines it brings in by an admission or join that doesn't count.
+//! It fails safe (docs/mesh.md): they can wreck the network, never admit, join or read anything new, and never
+//! bring a removed machine back.
 //!
 //! What it doesn't bound yet: every op that checks is kept, so a removed machine's ops sent through a member that
 //! hasn't heard of its removal are kept for good (a link refuses it once the member has). A checkpoint will.
@@ -318,53 +318,29 @@ impl Log {
         })
     }
 
-    /// Whether a removal counts: its author is or was a member (`ever`), and no removal of its author that counts comes
-    /// before it (one made after its author's removal counts for nothing, as an admission then admits no one). Every
-    /// other op counts here; whether an admission or join does is the fold's.
+    /// Whether a removal counts: no removal of its author that counts comes before it (one made after its author's
+    /// removal counts for nothing, as an admission then admits no one). Every other op counts here; whether an
+    /// admission or join does is the fold's.
     fn counts(&self, op: &Op) -> bool {
         !matches!(op.effect, Effect::Remove { .. }) || self.counted().contains(&op.hash)
     }
 
     fn counted(&self) -> &HashSet<Hash> {
-        self.counted.get_or_init(|| self.counting(Some(&self.ever())))
+        self.counted.get_or_init(|| self.counting())
     }
 
-    /// The removals that count when only those by `authors` (all, if none) may: each op after the ops it follows, so
-    /// whether an earlier removal of its author counts is known.
-    fn counting(&self, authors: Option<&BTreeSet<[u8; 32]>>) -> HashSet<Hash> {
+    /// The removals that count: each op after the ops it follows, so whether an earlier removal of its author counts
+    /// is known.
+    fn counting(&self) -> HashSet<Hash> {
         let mut counted: Vec<(&Op, [u8; 32])> = vec![];
         for op in &self.ops {
             if let Effect::Remove { author, target } = op.effect
-                && authors.is_none_or(|authors| authors.contains(&author))
                 && !counted.iter().any(|(r, t)| *t == author && op.ancestors.contains(&r.hash))
             {
                 counted.push((op, target));
             }
         }
         counted.into_iter().map(|(op, _)| op.hash).collect()
-    }
-
-    /// Every machine that is or was a member. A removal counts by whether its author was one, and whether a machine
-    /// was one turns on which removals count (one concurrent with its admitter's removal never was), so it's read to a
-    /// fixed point: from every removal counting (the fewest machines), then only those by the machines found, and so
-    /// on, until two rounds apart agree; where they don't (two machines whose admitters each the other's removes), the
-    /// removals of either count, failing safe as two machines removing each other do. Unproven: with a removal after its
-    /// author's dropped, more authors can count fewer removals, so the rounds needn't alternate; the cap is the only
-    /// bound. ponytail: a fold a round, a few rounds; a closer bound when logs are big.
-    fn ever(&self) -> BTreeSet<[u8; 32]> {
-        let round = |authors: Option<&BTreeSet<[u8; 32]>>| -> BTreeSet<[u8; 32]> {
-            self.fold_with(&self.counting(authors)).ids.iter().map(|i| i.signing).collect()
-        };
-        let mut fewest = round(None);
-        for _ in 0..=self.ops.len() {
-            let most = round(Some(&fewest));
-            let next = round(Some(&most));
-            if next == fewest {
-                return most;
-            }
-            fewest = next;
-        }
-        round(Some(&fewest))
     }
 
     /// A removal of `target` that counts, if one is here.
@@ -570,11 +546,7 @@ impl Log {
 
     /// The second pass: this log's own network, every machine that was ever a member and the removals.
     fn fold(&self) -> View {
-        self.fold_with(self.counted())
-    }
-
-    /// The second pass, with only the removals `counted`.
-    fn fold_with(&self, counted: &HashSet<Hash>) -> View {
+        let counted = self.counted();
         let counts = |op: &Op| counted.contains(&op.hash);
         // Whether an op by `signer` comes before every removal of it.
         let before_removals = |signer: &[u8; 32], op: &Hash| {

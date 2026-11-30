@@ -3,7 +3,7 @@
 
 use std::collections::BTreeSet;
 
-use crate::mesh_log::{copy, network, never_counted};
+use crate::mesh_log::{brought_in_removes_a, copy, network};
 use zerod::mesh::log::Log;
 use zerod::mesh::seal::seal;
 use zerod::mesh::store::Store;
@@ -179,27 +179,26 @@ fn after_a_late_removal_of_a_member_a_rotation_isnt_stale() {
     assert!(kept.stale(&at_a).is_empty(), "a's rotation after both removals is stale");
 }
 
-/// A value sealed after x1's removal of a, which doesn't count (x1 never was a member): it names that removal, but
-/// that is no removal of a. When c removes a for real, the value is stale.
+/// A value sealed after x1's removal of a (x1 is no member, but its removal counts) names it: when c removes a too,
+/// the value isn't stale, as it was sealed after a removal of a.
 #[test]
-fn a_value_sealed_after_a_removal_that_doesnt_count_is_stale_after_one_that_does() {
-    let (a, c, _, mut lagging, _, _) = never_counted(&[]);
+fn a_value_sealed_after_a_brought_in_machines_removal_names_it() {
+    let (a, c, _, mut lagging, _, _) = brought_in_removes_a(&[]);
     let kept = stores(&c, &lagging, &[&c]).remove(0);
     assert!(kept.stale(&lagging).is_empty());
     remove(&mut lagging, &c, &a);
-    assert_eq!(kept.stale(&lagging), vec![NAME.to_string()]);
+    assert!(kept.stale(&lagging).is_empty());
 }
 
-/// m, removed by c, removes a before it hears: a late removal, which counts. a was removed already by x1's, which
-/// doesn't: m's removal goes in (it isn't the same effect), and a value sealed after it names it, so isn't stale.
+/// m, removed by c, removes a before it hears: a late removal, which counts, of a machine x1's removal removed
+/// already. It goes in, and a value sealed after it names it, so isn't stale.
 #[test]
-fn a_late_removal_of_a_machine_removed_only_by_one_that_doesnt_count_goes_in() {
+fn a_late_removal_of_a_machine_removed_already_counts_and_is_named() {
     let m = Machine::random();
-    let (_, c, _, mut lagging, _, _) = never_counted(&[&m]);
+    let (a, c, _, mut lagging, _, _) = brought_in_removes_a(&[&m]);
     let before = lagging.heads();
-    let a = lagging.members().into_iter().find(|i| i.signing != c.public().signing && i.signing != m.public().signing).unwrap();
     lagging.add(&lagging.remove(&c, &before, &m.public().signing).unwrap()).unwrap();
-    lagging.add(&lagging.remove(&m, &before, &a.signing).unwrap()).unwrap();
+    lagging.add(&lagging.remove(&m, &before, &a.public().signing).unwrap()).unwrap();
     assert_eq!(lagging.members().into_iter().map(|i| i.signing).collect::<BTreeSet<_>>(), BTreeSet::from([c.public().signing]));
     let kept = stores(&c, &lagging, &[&c]).remove(0);
     assert!(kept.stale(&lagging).is_empty());

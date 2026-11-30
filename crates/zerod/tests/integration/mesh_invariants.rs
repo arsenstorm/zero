@@ -8,7 +8,7 @@
 
 use std::collections::BTreeSet;
 
-use crate::mesh_log::{admission, copy, join, keys, network, sync};
+use crate::mesh_log::{admission, admit, copy, join, keys, network, sync};
 use zerod::mesh::Machine;
 use zerod::mesh::log::{Log, Refused};
 
@@ -69,6 +69,8 @@ fn shuffled(base: &Log, ops: &[Vec<u8>], rng: &mut Rng) -> Log {
 
 struct History {
     machines: Vec<Machine>,
+    /// The machine removed: a member at none, at the end (it can't come back).
+    b: [u8; 32],
     replicas: Vec<Log>,
     shuffled: Log,
     /// Never-members: brought in only by b's backdated join, or admitted by b or by one of them.
@@ -83,25 +85,37 @@ fn history(seed: u64) -> History {
     let mut rng = Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
     let count = 3 + rng.below(2);
     let mut machines: Vec<Machine> = (0..count).map(|_| Machine::random()).collect();
-    let base = network(&machines.iter().collect::<Vec<_>>());
     let b = 1 + rng.below(count - 1);
-    let mut trace = vec![format!("{count} members, b = m{b}")];
+    // b's backdated ops are over the whole start, or over the log as it was when b came in (so machines admitted
+    // after it, which may remove it, are concurrent with them).
+    let (mut base, mut cut) = (network(&[&machines[0]]), None);
+    for at in 1..count {
+        admit(&mut base, &machines[0], &machines[at]);
+        if at == b {
+            cut = Some(copy(&base));
+        }
+    }
+    let early = rng.chance(50);
+    let old = if early { cut.unwrap() } else { copy(&base) };
+    let known = if early { b + 1 } else { count };
+    let mut trace = vec![format!("{count} members, b = m{b}{}", if early { ", backdated to b's admission" } else { "" })];
     let (mut never, mut never_removes, mut others_remove) = (BTreeSet::new(), BTreeSet::new(), BTreeSet::new());
 
     // b's backdated ops, over the log before anyone removed it, and the never-members' over those.
     let x = Machine::random();
     let at_x = network(&[&x]);
-    let mut backdated = copy(&base);
+    let mut backdated = copy(&old);
     let mut attack: Vec<Vec<u8>> = at_x.ops().map(<[u8]>::to_vec).collect();
     sync(&mut backdated, &at_x);
-    let joined = join(&machines[b], &base, &x, &at_x);
+    let joined = join(&machines[b], &old, &x, &at_x);
     backdated.add(&joined).unwrap();
     attack.push(joined);
     never.insert(key(&x));
     trace.push("b joins x".into());
-    let t = (0..count).filter(|at| *at != b).nth(rng.below(count - 1)).unwrap();
+    let t = (0..known).filter(|at| *at != b).nth(rng.below(known - 1)).unwrap();
     let removes_t = backdated.remove(&x, &backdated.heads(), &key(&machines[t])).unwrap();
-    never_removes.insert(key(&machines[t]));
+    // Every removal counts, a never-member's too (fail safe, as b's own backdated ones): it can't make one a member.
+    others_remove.insert(key(&machines[t]));
     trace.push(format!("x removes m{t}"));
     if rng.chance(50) {
         let z = Machine::random();
@@ -113,13 +127,13 @@ fn history(seed: u64) -> History {
     attack.push(removes_t.clone());
     if rng.chance(40) {
         let y = Machine::random();
-        attack.push(admission(&base, &machines[b], &base.heads(), &y));
+        attack.push(admission(&old, &machines[b], &old.heads(), &y));
         never.insert(key(&y));
         trace.push("b admits y, backdated".into());
     }
-    if rng.chance(30) {
-        let u = (0..count).filter(|at| *at != b && *at != t).nth(rng.below(count - 2)).unwrap();
-        attack.push(base.remove(&machines[b], &base.heads(), &key(&machines[u])).unwrap());
+    if known > 2 && rng.chance(30) {
+        let u = (0..known).filter(|at| *at != b && *at != t).nth(rng.below(known - 2)).unwrap();
+        attack.push(old.remove(&machines[b], &old.heads(), &key(&machines[u])).unwrap());
         others_remove.insert(key(&machines[u]));
         trace.push(format!("b removes m{u}, backdated"));
     }
@@ -128,7 +142,7 @@ fn history(seed: u64) -> History {
     let mut replicas: Vec<Log> = (0..2 + rng.below(2)).map(|_| copy(&base)).collect();
     let mut made: Vec<Vec<u8>> = attack.clone();
     let (mut attacked, mut b_removed) = (vec![false; replicas.len()], false);
-    let remover = (0..count).find(|at| *at != b).unwrap();
+    let remover = (0..count).filter(|at| *at != b).nth(rng.below(count - 1)).unwrap();
     for _ in 0..5 + rng.below(4) {
         let at = rng.below(replicas.len());
         let log = &mut replicas[at];
@@ -142,7 +156,8 @@ fn history(seed: u64) -> History {
                 trace.push(format!("r{at} takes b's ops"));
             }
             1 if !b_removed => {
-                let by = (0..count).find(|m| *m != b && members.contains(&key(&machines[*m])));
+                let live: Vec<usize> = (0..count).filter(|m| *m != b && members.contains(&key(&machines[*m]))).collect();
+                let by = (!live.is_empty()).then(|| live[rng.below(live.len())]);
                 if let (Some(by), true) = (by, members.contains(&key(&machines[b]))) {
                     // A removal after b's ops: they came first, so they count, x's removal too.
                     if log.ops().any(|op| op == attack[attack.len() - 1].as_slice() || op == removes_t.as_slice()) {
@@ -210,7 +225,8 @@ fn history(seed: u64) -> History {
     }
     settle(&mut replicas);
     let shuffled = shuffled(&base, &made, &mut rng);
-    History { machines: machines.into_iter().chain([x]).collect(), replicas, shuffled, never, never_removes, others_remove, trace }
+    let b = key(&machines[b]);
+    History { machines: machines.into_iter().chain([x]).collect(), b, replicas, shuffled, never, never_removes, others_remove, trace }
 }
 
 /// What fails in one history, if anything.
@@ -231,6 +247,9 @@ fn broken(history: &History) -> Option<String> {
     }
     if let Some(at) = all.iter().position(|log| log.heads().is_empty()) {
         return Some(format!("replica {at} has no heads"));
+    }
+    if members.contains(&history.b) {
+        return Some("b, removed, is a member".into());
     }
     if let Some(never) = history.never.iter().find(|k| members.contains(*k)) {
         return Some(format!("a never-member is a member: {:?}", &never[..4]));
