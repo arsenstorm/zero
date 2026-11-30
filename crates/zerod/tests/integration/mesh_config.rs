@@ -3,6 +3,8 @@
 
 use std::collections::BTreeSet;
 
+use sha2::Digest;
+
 use crate::mesh_log::{admission, copy, network};
 use zerod::mesh::Machine;
 use zerod::mesh::config::{Config, Write, is_config};
@@ -45,8 +47,15 @@ fn a_signature_over_another_body_is_refused() {
     assert_eq!(Config::default().add(&log, &spliced), Err(Refused::Invalid(BAD_SIGNATURE)));
 }
 
-/// c is removed. Its op after the removal is refused; one backdated to before it (with a clock far ahead, to win) is
-/// taken as checked but never counts; and neither do its earlier ones: a removed machine's writes all fall away.
+/// `by` removes `whom` from `log`, adopting in `config` what would stop counting: the removal, then the adoptions.
+fn remove(log: &mut Log, config: &mut Config, by: &Machine, whom: &Machine, now: u64) -> Vec<Vec<u8>> {
+    let removal = log.remove(by, &log.heads(), &whom.public().signing).unwrap();
+    log.add(&removal).unwrap();
+    [vec![removal], config.adopt(by, log, &whom.public().signing, now).unwrap()].concat()
+}
+
+/// c is removed. Its op after the removal is refused; one backdated to before it, with a clock far ahead to win, is
+/// taken as checked but never counts: the remover never saw it, so never adopted it. What c set before is kept.
 #[test]
 fn a_removed_machines_op_is_refused_and_its_backdated_op_never_wins() {
     let (a, b, c) = (Machine::random(), Machine::random(), Machine::random());
@@ -56,14 +65,75 @@ fn a_removed_machines_op_is_refused_and_its_backdated_op_never_wins() {
     set(&mut at_a, &a, &log, "theme", b"light", NOW);
     let earlier = set(&mut Config::default(), &c, &log, "editor", b"vim", NOW);
     at_a.add(&log, &earlier).unwrap();
-    assert_eq!(at_a.get(&log, "editor"), Some(b"vim".to_vec()));
-    log.add(&log.remove(&a, &log.heads(), &c.public().signing).unwrap()).unwrap();
+    remove(&mut log, &mut at_a, &a, &c, NOW + 10);
     let after = Config::default().make(&c, &log, Write::Set, "theme", b"dark", NOW).unwrap();
     assert_eq!(Config::default().add(&log, &after), Err(Refused::Invalid(NOT_A_MEMBER)));
     let backdated = Config::default().make(&c, &before, Write::Set, "theme", b"dark", NOW + 1_000_000_000).unwrap();
     at_a.add(&log, &backdated).unwrap();
     assert_eq!(at_a.get(&log, "theme"), Some(b"light".to_vec()));
-    assert_eq!(at_a.get(&log, "editor"), None);
+    assert_eq!(at_a.get(&log, "editor"), Some(b"vim".to_vec()));
+}
+
+/// What c set and still wins (a value, a set's element) wins on every machine after a removes it, whichever order
+/// the removal, the adoptions and c's own ops reach them. b's write after c's, that a hadn't seen, still wins over c's
+/// even though a's adoption came later: an adoption ranks as the op it adopts, not by its own clock.
+#[test]
+fn after_a_removal_the_removed_machines_winning_values_still_win_everywhere() {
+    let (a, b, c) = (Machine::random(), Machine::random(), Machine::random());
+    let mut log = network(&[&a, &b, &c]);
+    let start = copy(&log);
+    let mut at_a = Config::default();
+    let mut ops = vec![set(&mut at_a, &a, &log, "theme", b"light", NOW), set(&mut at_a, &a, &log, "font", b"mono", NOW)];
+    for op in [
+        set(&mut Config::default(), &c, &log, "theme", b"dark", NOW + 5),
+        set(&mut Config::default(), &c, &log, "font", b"sans", NOW + 5),
+        Config::default().make(&c, &log, Write::Add, "folders", b"/c", NOW + 5).unwrap(),
+    ] {
+        at_a.add(&log, &op).unwrap();
+        ops.push(op);
+    }
+    let unseen = set(&mut Config::default(), &b, &log, "font", b"serif", NOW + 7);
+    ops.extend(remove(&mut log, &mut at_a, &a, &c, NOW + 10));
+    ops.push(unseen);
+    for order in [ops.clone(), ops.iter().rev().cloned().collect()] {
+        let (mut at, mut config, mut pending) = (copy(&start), Config::default(), Pending::default());
+        for op in order {
+            pending.add(op, |op| if is_config(op) { config.add(&at, op).map(|_| ()) } else { at.add(op).map(|_| ()) });
+        }
+        assert_eq!(config.get(&at, "theme"), Some(b"dark".to_vec()));
+        assert_eq!(config.members(&at, "folders"), BTreeSet::from([b"/c".to_vec()]));
+        assert_eq!(config.get(&at, "font"), Some(b"serif".to_vec()));
+    }
+}
+
+/// a and b remove c at once, each adopting what c set: on both, every op taken, the same values win, and nothing
+/// conflicts.
+#[test]
+fn two_members_removing_the_same_machine_at_once_adopt_the_same_values() {
+    let (a, b, c) = (Machine::random(), Machine::random(), Machine::random());
+    let log = network(&[&a, &b, &c]);
+    let set_by_c = [
+        set(&mut Config::default(), &c, &log, "theme", b"dark", NOW),
+        Config::default().make(&c, &log, Write::Add, "folders", b"/c", NOW).unwrap(),
+    ];
+    let (mut at_a, mut at_b) = (copy(&log), copy(&log));
+    let (mut config_a, mut config_b) = (Config::default(), Config::default());
+    for op in &set_by_c {
+        config_a.add(&log, op).unwrap();
+        config_b.add(&log, op).unwrap();
+    }
+    let by_a = remove(&mut at_a, &mut config_a, &a, &c, NOW + 10);
+    let by_b = remove(&mut at_b, &mut config_b, &b, &c, NOW + 10);
+    assert_eq!((by_a.len(), by_b.len()), (3, 3));
+    for (log, config, theirs) in [(&mut at_a, &mut config_a, &by_b), (&mut at_b, &mut config_b, &by_a)] {
+        let mut pending = Pending::default();
+        for op in theirs {
+            pending.add(op.clone(), |op| if is_config(op) { config.add(log, op).map(|_| ()) } else { log.add(op).map(|_| ()) });
+        }
+        assert_eq!(config.get(log, "theme"), Some(b"dark".to_vec()));
+        assert_eq!(config.members(log, "folders"), BTreeSet::from([b"/c".to_vec()]));
+    }
+    assert_eq!(config_a.ops().collect::<BTreeSet<_>>(), config_b.ops().collect::<BTreeSet<_>>());
 }
 
 #[test]
@@ -126,4 +196,31 @@ fn every_machine_converges_in_every_arrival_order() {
     assert_eq!(theme, Some(b"dark".to_vec()));
     let expected: BTreeSet<Vec<u8>> = [b"/home".to_vec()].into_iter().chain((!winner.is_empty()).then_some(winner)).collect();
     assert_eq!(folders, expected);
+}
+
+/// An adoption counts only while its adopter is a member. c adopting its own op keeps nothing after its removal; a
+/// adopts c's value as it removes c, then b removes a: without b adopting in turn it falls away, with it, it stays.
+#[test]
+fn an_adoption_counts_only_while_its_adopter_is_a_member() {
+    let (a, b, c) = (Machine::random(), Machine::random(), Machine::random());
+    let mut log = network(&[&a, &b, &c]);
+    let mut config = Config::default();
+    set(&mut config, &b, &log, "theme", b"light", NOW);
+    let dark = set(&mut config, &c, &log, "theme", b"dark", NOW + 5);
+    let hash: [u8; 32] = sha2::Sha256::digest(&dark).into();
+    config.write(&c, &log, Write::Adopt, "theme", &hash, NOW + 6).unwrap();
+    let mut alone = Config::default();
+    config.ops().for_each(|op| alone.add(&log, op).map(|_| ()).unwrap());
+    let removal = log.remove(&b, &log.heads(), &c.public().signing).unwrap();
+    log.add(&removal).unwrap();
+    assert_eq!(alone.get(&log, "theme"), Some(b"light".to_vec()));
+    // a removes c, adopting; then b removes a.
+    config.adopt(&a, &log, &c.public().signing, NOW + 10).unwrap();
+    assert_eq!(config.get(&log, "theme"), Some(b"dark".to_vec()));
+    let mut without = Config::default();
+    config.ops().for_each(|op| without.add(&log, op).map(|_| ()).unwrap());
+    log.add(&log.remove(&b, &log.heads(), &a.public().signing).unwrap()).unwrap();
+    assert_eq!(without.get(&log, "theme"), Some(b"light".to_vec()));
+    config.adopt(&b, &log, &a.public().signing, NOW + 20).unwrap();
+    assert_eq!(config.get(&log, "theme"), Some(b"dark".to_vec()));
 }

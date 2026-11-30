@@ -7,8 +7,11 @@
 //! same per element. Every machine holding the same ops reads the same, whatever order they came in.
 //!
 //! Only ops by members now count. With no clock to trust, an op a removed machine backdates looks like one it made
-//! while a member, so all its ops fall away at its removal, the earlier ones too: like the log, this fails safe, and a
-//! member writes again what it wants kept.
+//! while a member, so its ops fall away at its removal. What it set is kept by the member that removes it: in the same
+//! step it adopts (`adopt`) each winning op that would stop counting, an op of its own naming the adopted op's hash.
+//! An adopted op counts while an adopter is a member, and still ranks by its own clock and signer, so the winners are
+//! the same as before the removal. A backdated op the remover never saw is never adopted, and never counts. Two
+//! members removing one machine at once adopt the same ops: no conflict.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -24,6 +27,7 @@ const VERSION: u8 = 1;
 const SET: u8 = 0x10;
 const ADD: u8 = 0x11;
 const REMOVE: u8 = 0x12;
+const ADOPT: u8 = 0x13;
 
 /// What an op writes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -34,11 +38,13 @@ pub enum Write {
     Add,
     /// An element out of the key's set.
     Remove,
+    /// Another op kept counting (its hash the value) after its signer's removal.
+    Adopt,
 }
 
 /// Whether `op` is a config op, not a log op.
 pub fn is_config(op: &[u8]) -> bool {
-    op.len() > 1 && op[0] == VERSION && (SET..=REMOVE).contains(&op[1])
+    op.len() > 1 && op[0] == VERSION && (SET..=ADOPT).contains(&op[1])
 }
 
 /// A hybrid logical clock: milliseconds, and a count for writes within one.
@@ -47,6 +53,9 @@ pub struct Hlc {
     pub wall: u64,
     pub count: u32,
 }
+
+/// Each key's winning op (`None`) and each set element's (`Some`), with its hash.
+type Winners<'a> = BTreeMap<(&'a str, Option<&'a [u8]>), (&'a Hash, &'a Op)>;
 
 struct Op {
     write: Write,
@@ -72,6 +81,7 @@ fn parse(bytes: &[u8]) -> Result<(Op, usize), Refused> {
         SET if version == VERSION => Write::Set,
         ADD if version == VERSION => Write::Add,
         REMOVE if version == VERSION => Write::Remove,
+        ADOPT if version == VERSION => Write::Adopt,
         _ => return Err(malformed),
     };
     let count = take(1)?[0] as usize;
@@ -87,6 +97,9 @@ fn parse(bytes: &[u8]) -> Result<(Op, usize), Refused> {
     let key = std::str::from_utf8(take(key_length)?).map_err(|_| malformed)?.to_string();
     let value_length = u32::from_be_bytes(take(4)?.try_into().expect("4 bytes")) as usize;
     let value = take(value_length)?.to_vec();
+    if write == Write::Adopt && value.len() != 32 {
+        return Err(malformed);
+    }
     // Nothing between the value and the signature.
     if !rest.is_empty() {
         return Err(malformed);
@@ -115,6 +128,7 @@ impl Config {
             Write::Set => SET,
             Write::Add => ADD,
             Write::Remove => REMOVE,
+            Write::Adopt => ADOPT,
         };
         let body = [
             &[VERSION, kind, parents.len() as u8][..],
@@ -160,26 +174,58 @@ impl Config {
         self.ops.values().map(|op| op.bytes.as_slice())
     }
 
-    /// The ops that count for `key`, of the kinds `writes`: by members now.
-    fn counting<'a>(&'a self, log: &Log, key: &'a str, writes: &'a [Write]) -> impl Iterator<Item = &'a Op> {
-        let members: BTreeSet<[u8; 32]> = log.members().into_iter().map(|m| m.signing).collect();
-        self.ops.values().filter(move |op| op.key == key && writes.contains(&op.write) && members.contains(&op.signer))
+    /// Whether an op counts with `members`: its signer one, or an adopter of it one.
+    // ponytail: scans every op for adoptions, O(ops²) per read; index adoptions by hash if configs grow.
+    fn counts(&self, hash: &Hash, op: &Op, members: &BTreeSet<[u8; 32]>) -> bool {
+        members.contains(&op.signer) || self.ops.values().any(|a| a.write == Write::Adopt && a.value == hash && members.contains(&a.signer))
     }
 
-    /// The key's value: the last write, by clock then signer.
-    pub fn get(&self, log: &Log, key: &str) -> Option<Vec<u8>> {
-        self.counting(log, key, &[Write::Set]).max_by_key(|op| (op.hlc, op.signer)).map(|op| op.value.clone())
-    }
-
-    /// The key's set: each element whose last add or remove, by clock then signer, is an add.
-    pub fn members(&self, log: &Log, key: &str) -> BTreeSet<Vec<u8>> {
-        let mut last: BTreeMap<&[u8], &Op> = BTreeMap::new();
-        for op in self.counting(log, key, &[Write::Add, Write::Remove]) {
-            let entry = last.entry(&op.value).or_insert(op);
-            if (op.hlc, op.signer) > (entry.hlc, entry.signer) {
-                *entry = op;
+    /// The winning op for each key's value (`None`) and each set element (`Some`), among those that count with
+    /// `members`: the last by clock, then signer.
+    fn winners(&self, members: &BTreeSet<[u8; 32]>) -> Winners<'_> {
+        let mut winners = Winners::new();
+        for (hash, op) in &self.ops {
+            if op.write == Write::Adopt || !self.counts(hash, op, members) {
+                continue;
+            }
+            let slot = (op.key.as_str(), (op.write != Write::Set).then_some(op.value.as_slice()));
+            let winner = winners.entry(slot).or_insert((hash, op));
+            if (op.hlc, op.signer) > (winner.1.hlc, winner.1.signer) {
+                *winner = (hash, op);
             }
         }
-        last.into_iter().filter(|(_, op)| op.write == Write::Add).map(|(element, _)| element.to_vec()).collect()
+        winners
+    }
+
+    fn current(log: &Log) -> BTreeSet<[u8; 32]> {
+        log.members().into_iter().map(|m| m.signing).collect()
+    }
+
+    /// The key's value.
+    pub fn get(&self, log: &Log, key: &str) -> Option<Vec<u8>> {
+        self.winners(&Self::current(log)).get(&(key, None)).map(|(_, op)| op.value.clone())
+    }
+
+    /// The key's set: each element whose winning op is an add.
+    pub fn members(&self, log: &Log, key: &str) -> BTreeSet<Vec<u8>> {
+        self.winners(&Self::current(log))
+            .into_iter()
+            .filter(|((k, element), (_, op))| *k == key && element.is_some() && op.write == Write::Add)
+            .map(|(_, (_, op))| op.value.clone())
+            .collect()
+    }
+
+    /// The adoptions `me` makes as it removes `removed`, kept here, to send with the removal: one for each op winning
+    /// before it that stops counting after. `log` already holds the removal.
+    pub fn adopt(&mut self, me: &Machine, log: &Log, removed: &[u8; 32], now: u64) -> Result<Vec<Vec<u8>>, Refused> {
+        let after = Self::current(log);
+        let before: BTreeSet<[u8; 32]> = after.iter().copied().chain([*removed]).collect();
+        let adopting: Vec<(String, Hash)> = self
+            .winners(&before)
+            .into_values()
+            .filter(|(hash, op)| !self.counts(hash, op, &after))
+            .map(|(hash, op)| (op.key.clone(), *hash))
+            .collect();
+        adopting.into_iter().map(|(key, hash)| self.write(me, log, Write::Adopt, &key, &hash, now)).collect()
     }
 }
