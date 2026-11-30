@@ -78,7 +78,18 @@ Secrets (sign-ins, integrations' tokens) have the shape of config but are a sepa
 - A task runs on one machine: its process, its working copy, its transcript. The owner is part of the task's record.
 - Every machine sees every task (its summary and conversation, streamed from the owner).
 - Words, answers and approvals for a task go to its owner, from any machine. If the owner is away, they wait in the
-  sender's queue and go when it is back.
+  sender's queue and go when it is back. Control (stop, interrupt, pause, archive) fails at once instead. An answer
+  is dropped once its ask has closed; the first answer to reach the owner wins.
+- Ids are global (`<machine>:<id>`) and a move never renames a task; today's `@device` suffix goes.
+- The owner is a signed record (task, epoch, owner). A planned move: the owner signs epoch + 1. A forced move (the
+  owner is away): the user's word, and the old owner, back, sees a higher epoch and stops. Ranked like envelopes
+  (removals first, then epoch), so a removed machine's huge epoch never keeps a task.
+- A machine's room (memory, load, agents running) travels as a beacon on its links, not as config.
+- At each turn's end, a snapshot of the task's folder, and the turn's history copied to the machines that run agents,
+  so a forced move's files match its conversation.
+- Today's base: federation.rs already mirrors and steers paired Macs' tasks (summaries, board, asks), but queues
+  nothing.
+- Design options with provisional picks, for the user: build-dev/mesh/live-work.md.
 - Moving a task to another machine is an explicit step (provisional): the conversation moves (handoff.rs already moves
   one between CLIs) and its work moves with the codespace.
 - Why not merged: two machines resuming one task would start two processes on one thread (resume's lock is per
@@ -143,7 +154,7 @@ git history that Zero keeps, for agent safety and fine-grained reverts.
 
 | # | Decision | Options | Pick for now | Blocks |
 |---|---|---|---|---|
-| 1 | Task owner when its machine is away | wait for it / move by hand / fail over by itself | wait, move by hand (taken as default, 2026-11-29) | the live-work model |
+| 1 | Task owner when its machine is away | wait for it / move by hand / fail over by itself | wait, or a forced move by the user's word, the old owner fenced by epoch (default, 2026-11-29; fencing 2026-11-30) | the live-work model |
 | 2 | Merge rule for config | last writer wins per key / ask on conflict | last writer wins (config only; membership is hash-ordered) | the replication module |
 | 3 | Who holds secrets | every machine / none (sign in per machine) | every machine (no levels, 2026-11-29) | secrets sync |
 | 4 | Sign-ins | copy / per machine | after the research | AGENTS.md's sign-in rule |
