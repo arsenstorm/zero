@@ -582,7 +582,6 @@ fn an_envelope_that_doesnt_check_brings_in_nothing() {
 /// is let go after link.rs's WAIT, and opened again at once. A member's dial over the relay is then closed before
 /// its first frame, for as long as the flood goes on.
 #[tokio::test(start_paused = true)]
-#[ignore = "audit 3, A3-7"]
 async fn a_flood_of_unfinished_handshakes_doesnt_shut_a_member_out() {
     let (to_mac, from_relay) = mpsc::channel(64);
     let (to_relay, _from_mac) = mpsc::channel(64);

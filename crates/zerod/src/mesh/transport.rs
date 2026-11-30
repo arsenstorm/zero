@@ -21,7 +21,9 @@ pub const MOST_FRAME: usize = 65535;
 const MOST_TEXT: usize = MOST_FRAME.div_ceil(3) * 4 + 256;
 const QUEUE: usize = 64;
 /// Conns on one relay socket at once, and of them still in their handshake (their link hasn't said its handshake
-/// frame and its first after it): past either, a new one is closed at once. As the tunnel's (tunnel.rs).
+/// frame and its first after it): past either, the oldest still in its handshake is closed for the new one, so
+/// conns held open by anyone (the relay's path needs no credential) can't shut a member out. With every one past its
+/// handshake, the new one is closed at once. The tunnel (tunnel.rs) still closes the new one.
 pub const MOST_CONNS: usize = 64;
 pub const MOST_SHAKING: usize = 32;
 /// On a direct stream: an empty frame after KEEPALIVE with nothing said, the stream closed after QUIET with nothing
@@ -33,11 +35,12 @@ pub const STUCK: Duration = Duration::from_secs(30);
 /// The answering side of the relay's socket, its text frames in and out: `{"conn", "open"}` gives a link's frames to
 /// `opens`, `{"conn", "data"}` (base64) is a frame for that link, `{"conn", "close"}` ends it. A link's frames go back
 /// as data, then a close once it lets go. A frame bigger than Noise's, or one more than its link has room for, closes
-/// its conn instead, as an open past MOST_CONNS or MOST_SHAKING does. Ends once the socket does.
+/// its conn instead. Past MOST_CONNS or MOST_SHAKING, see there. Ends once the socket does.
 pub async fn relay(mut from_relay: mpsc::Receiver<String>, to_relay: mpsc::Sender<String>, opens: mpsc::Sender<Frames>) {
     let (out, mut outgoing) = mpsc::channel::<(String, Option<Vec<u8>>)>(QUEUE);
-    // Each conn's frames in, and how many its link has sent.
-    let mut conns: HashMap<String, (mpsc::Sender<Vec<u8>>, usize)> = HashMap::new();
+    // Each conn's frames in, how many its link has sent, and when it opened (a count).
+    let mut conns: HashMap<String, (mpsc::Sender<Vec<u8>>, usize, u64)> = HashMap::new();
+    let mut opened = 0u64;
     loop {
         let said = tokio::select! {
             text = from_relay.recv() => {
@@ -45,19 +48,25 @@ pub async fn relay(mut from_relay: mpsc::Receiver<String>, to_relay: mpsc::Sende
                 let Some(said) = (text.len() <= MOST_TEXT).then(|| serde_json::from_str::<Value>(&text).ok()).flatten() else { continue };
                 let Some(conn) = said["conn"].as_str().map(String::from) else { continue };
                 if said["open"] == true && !conns.contains_key(&conn) {
-                    let shaking = conns.values().filter(|(_, sent)| *sent < 2).count();
+                    let shaking = conns.values().filter(|(_, sent, _)| *sent < 2).count();
                     if conns.len() >= MOST_CONNS || shaking >= MOST_SHAKING {
-                        if to_relay.send(json!({"conn": conn, "close": true}).to_string()).await.is_err() {
+                        let oldest = conns.iter().filter(|(_, (_, sent, _))| *sent < 2).min_by_key(|(_, (_, _, at))| *at).map(|(c, _)| c.clone());
+                        let closed = oldest.unwrap_or_else(|| conn.clone());
+                        conns.remove(&closed);
+                        if to_relay.send(json!({"conn": closed, "close": true}).to_string()).await.is_err() {
                             return;
                         }
-                        continue;
+                        if closed == conn {
+                            continue;
+                        }
                     }
                     let (frames_in, frames) = mpsc::channel(QUEUE);
                     let (sending, mut sent) = mpsc::channel::<Vec<u8>>(QUEUE);
                     if opens.send((sending, frames)).await.is_err() {
                         return;
                     }
-                    conns.insert(conn.clone(), (frames_in, 0));
+                    opened += 1;
+                    conns.insert(conn.clone(), (frames_in, 0, opened));
                     let out = out.clone();
                     tokio::spawn(async move {
                         while let Some(frame) = sent.recv().await {
@@ -73,7 +82,7 @@ pub async fn relay(mut from_relay: mpsc::Receiver<String>, to_relay: mpsc::Sende
                     conns.remove(&conn);
                     continue;
                 }
-                let (Some((frames, _)), Some(data)) = (conns.get(&conn), said["data"].as_str().and_then(unbase64)) else { continue };
+                let (Some((frames, _, _)), Some(data)) = (conns.get(&conn), said["data"].as_str().and_then(unbase64)) else { continue };
                 if data.len() <= MOST_FRAME && frames.try_send(data).is_ok() {
                     continue;
                 }
@@ -81,7 +90,7 @@ pub async fn relay(mut from_relay: mpsc::Receiver<String>, to_relay: mpsc::Sende
                 json!({"conn": conn, "close": true})
             }
             Some((conn, frame)) = outgoing.recv() => match (frame, conns.get_mut(&conn)) {
-                (Some(frame), Some((_, sent))) if frame.len() <= MOST_FRAME => {
+                (Some(frame), Some((_, sent, _))) if frame.len() <= MOST_FRAME => {
                     *sent += 1;
                     json!({"conn": conn, "data": base64(&frame)})
                 }

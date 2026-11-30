@@ -297,9 +297,9 @@ async fn a_direct_stream_drops_a_peer_that_takes_nothing() {
     .expect("never ends");
 }
 
-/// Conns opened and never past their handshake: past MOST_SHAKING the next is closed at once, never opened, and the
-/// others carry on. Once one is past its handshake (its link has said the handshake's frame and its first), another
-/// opens.
+/// Conns opened and never past their handshake: past MOST_SHAKING the oldest of them is closed for the next, and
+/// the others carry on. One past its handshake (its link has said the handshake's frame and its first) is never the
+/// one closed.
 #[tokio::test(start_paused = true)]
 async fn the_relay_side_caps_handshakes_waiting() {
     tokio::time::timeout(Duration::from_secs(60), async {
@@ -309,17 +309,20 @@ async fn the_relay_side_caps_handshakes_waiting() {
             open(&to_mac, &conn.to_string()).await;
             links.push(opened.recv().await.unwrap());
         }
-        open(&to_mac, "extra").await;
-        assert_eq!(said(&from_mac.recv().await.unwrap()), json!({"conn": "extra", "close": true}));
-        assert!(opened.try_recv().is_err());
-        to_mac.send(json!({"conn": "0", "data": base64(&[1])}).to_string()).await.unwrap();
-        assert_eq!(links[0].1.recv().await, Some(vec![1]));
         for frame in [vec![2], vec![3]] {
             links[0].0.send(frame.clone()).await.unwrap();
             assert_eq!(said(&from_mac.recv().await.unwrap()), json!({"conn": "0", "data": base64(&frame)}));
         }
-        open(&to_mac, "late").await;
-        assert!(opened.recv().await.is_some());
+        open(&to_mac, "extra").await;
+        links.push(opened.recv().await.unwrap());
+        open(&to_mac, "more").await;
+        assert_eq!(said(&from_mac.recv().await.unwrap()), json!({"conn": "1", "close": true}));
+        links.push(opened.recv().await.unwrap());
+        assert_eq!(links[1].1.recv().await, None);
+        to_mac.send(json!({"conn": "0", "data": base64(&[1])}).to_string()).await.unwrap();
+        assert_eq!(links[0].1.recv().await, Some(vec![1]));
+        to_mac.send(json!({"conn": "2", "data": base64(&[4])}).to_string()).await.unwrap();
+        assert_eq!(links[2].1.recv().await, Some(vec![4]));
     })
     .await
     .expect("never ends");
