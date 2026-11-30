@@ -1,6 +1,7 @@
 //! Phones as network members (build-dev/mesh/phase8.md): a phone's record says it's a phone (its first byte), so it
 //! never counts as a Mac. A phone signs only its record: every op it signs is refused. Only fake secrets.
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -196,18 +197,64 @@ async fn scan_code(socket: &Path) -> Qr {
     }
 }
 
-/// A phone app: its mesh keys (its own, apart from its tunnel key), and the Macs it was told were removed.
+/// A phone app: its mesh keys (its own, apart from its tunnel key), every Mac it has heard of (signing key to mesh
+/// key), and every removal it was shown that a Mac it knows signed: the rule phase8.md gives the app. It never deletes
+/// on one claim: a Mac any claim names is never dialed or used, and with none left it's no longer in the network.
 struct FakePhone {
     machine: Machine,
     tunnel: Key,
-    removed: Vec<String>,
+    known: BTreeMap<[u8; 32], [u8; 32]>,
+    claims: BTreeSet<([u8; 32], [u8; 32])>,
 }
 
 const NAME: &str = "iPhone 17 Pro";
 
+/// A Remove op, as a phone checks it without the log: `[1, 3]`, the parents (a count, then 32 bytes each), the
+/// author's signing key, the target's; the author's signature over all that under `id`. The author and the target,
+/// for one by a Mac in `known` that checks; none otherwise.
+fn claim(known: &BTreeMap<[u8; 32], [u8; 32]>, op: &[u8], id: &MeshId) -> Option<([u8; 32], [u8; 32])> {
+    let (body, signature) = op.split_at(op.len().checked_sub(64)?);
+    let count = u16::from_be_bytes(body.get(2..4)?.try_into().ok()?) as usize;
+    if body[..2] != [1, 3] || body.len() != 4 + 32 * count + 64 {
+        return None;
+    }
+    let author: [u8; 32] = body[body.len() - 64..body.len() - 32].try_into().ok()?;
+    let target: [u8; 32] = body[body.len() - 32..].try_into().ok()?;
+    let checks = zerod::mesh::verify(&author, Context::Op, id, body, signature.try_into().ok()?);
+    (known.contains_key(&author) && checks).then_some((author, target))
+}
+
 impl FakePhone {
     fn new() -> FakePhone {
-        FakePhone { machine: Machine::random(), tunnel: Key::random(), removed: vec![] }
+        FakePhone::with(Machine::random(), Key::random())
+    }
+
+    fn with(machine: Machine, tunnel: Key) -> FakePhone {
+        FakePhone { machine, tunnel, known: BTreeMap::new(), claims: BTreeSet::new() }
+    }
+
+    /// The Macs it would dial: those it knows that no claim names.
+    fn usable(&self) -> BTreeSet<[u8; 32]> {
+        self.known.iter().filter(|(signing, _)| !self.claims.iter().any(|(_, t)| t == *signing)).map(|(_, noise)| *noise).collect()
+    }
+
+    /// Whether it's no longer in the network: a claim names it, or no Mac it knows is left.
+    fn out(&self) -> bool {
+        self.claims.iter().any(|(_, t)| *t == self.machine.public().signing) || self.usable().is_empty()
+    }
+
+    /// A network event, or a removal: the Macs added to those it knows, then each removal shown kept if it checks.
+    fn hear(&mut self, said: &Value) {
+        for member in said["members"].as_array().into_iter().flatten() {
+            let signing = unhex(member["machine"].as_str().unwrap());
+            self.known.insert(signing, unbase64(member["key"].as_str().unwrap()).unwrap().try_into().unwrap());
+        }
+        for removal in said["removals"].as_array().into_iter().flatten() {
+            let (op, id) = (unbase64(removal["op"].as_str().unwrap()).unwrap(), unbase64(removal["id"].as_str().unwrap()).unwrap());
+            if let Some(claim) = id.try_into().ok().and_then(|id: MeshId| claim(&self.known, &op, &id)) {
+                self.claims.insert(claim);
+            }
+        }
     }
 
     /// The admission, as the phone: the Mac pinned to `mk`, its record checked against the handshake, then `code`,
@@ -228,29 +275,31 @@ impl FakePhone {
         Phone::new(send, frames, handshake.split().unwrap()).line().await
     }
 
-    async fn scan(&self, relay: &Relay, qr: &Qr) -> Option<Value> {
+    async fn scan(&mut self, relay: &Relay, qr: &Qr) -> Option<Value> {
         let machine = &self.machine;
-        self.scan_with(relay, &qr.mac, qr.mk.unwrap(), qr.mc.as_deref().unwrap(), |id| phone_record(machine, id)).await
+        let network = self.scan_with(relay, &qr.mac, qr.mk.unwrap(), qr.mc.as_deref().unwrap(), |id| phone_record(machine, id)).await;
+        if let Some(network) = &network {
+            self.hear(network)
+        }
+        network
     }
 
-    /// The phone link to the member `mk` at `mac`: its first line (the network, or the word that this phone was
-    /// removed), and the link. Err("refused") when this phone was told `mk` was removed: it says nothing after the
-    /// Mac's answer. Err("closed") when the Mac closed first.
+    /// The phone link to the member `mk` at `mac`: its first line (the network, or this phone's removal), heard, and
+    /// the link. Err("refused") for a Mac a claim names: the phone says nothing after its answer. Err("closed") when
+    /// the Mac closed first.
     async fn link(&mut self, relay: &Relay, mac: &str, mk: [u8; 32]) -> Result<(Value, Phone), &'static str> {
         let (send, mut frames) = relay_conn(relay, mac).await.ok_or("closed")?;
         let mut handshake = Handshake::with_prologue(true, self.machine.noise.clone(), phone::LINK);
         send.send(handshake.write(phone::LINK).unwrap()).map_err(|_| "closed")?;
         handshake.read(&next(&mut frames).await.ok_or("closed")?).map_err(|_| "closed")?;
         assert_eq!(handshake.remote(), Some(mk));
-        if self.removed.contains(&base64(&mk)) {
+        if self.known.values().any(|noise| *noise == mk) && !self.usable().contains(&mk) {
             return Err("refused");
         }
         send.send(handshake.write(&[]).unwrap()).map_err(|_| "closed")?;
         let mut link = Phone::new(send, frames, handshake.split().unwrap());
         let first = link.line().await.ok_or("closed")?;
-        if first["event"] == "network" {
-            self.removed = first["removed"].as_array().unwrap().iter().map(|k| k.as_str().unwrap().to_string()).collect();
-        }
+        self.hear(&first);
         Ok((first, link))
     }
 }
@@ -270,13 +319,13 @@ async fn a_phone_scans_the_qr_and_is_a_member() {
     let qr = scan_code(&a).await;
     let me = at_a.lock().unwrap().identity();
     assert_eq!(qr.mk, Some(me.noise));
-    let phone = FakePhone::new();
+    let mut phone = FakePhone::new();
     let network = phone.scan(&relay, &qr).await.expect("admitted");
     assert_eq!(network["event"], "network");
     let members = network["members"].as_array().unwrap();
     assert_eq!(members.len(), 1);
     assert_eq!((members[0]["key"].as_str(), members[0]["mac"].as_str()), (Some(base64(&me.noise).as_str()), Some("phones-scan-a")));
-    assert_eq!(network["removed"], json!([]));
+    assert_eq!(network["removals"], json!([]));
     let rows = phone_rows(&machines(&a).await);
     assert_eq!(rows.len(), 1, "{rows:?}");
     assert_eq!((rows[0]["name"].as_str(), rows[0]["linked"].as_bool()), (Some(NAME), Some(false)));
@@ -292,7 +341,7 @@ async fn an_admission_refuses_a_wrong_code_a_macs_code_and_a_record_not_the_phon
     let relay = relay().await;
     let (a, at_a) = phones_host(&relay, "phones-refuse-a", 1, true).await;
     let qr = scan_code(&a).await;
-    let (mac, mk, phone) = (qr.mac.clone(), qr.mk.unwrap(), FakePhone::new());
+    let (mac, mk, mut phone) = (qr.mac.clone(), qr.mk.unwrap(), FakePhone::new());
     let right = qr.mc.clone().unwrap();
     let wrong = if right == "000000" { "111111" } else { "000000" };
     let own = |id: &MeshId| phone_record(&phone.machine, id);
@@ -434,15 +483,16 @@ async fn a_phone_removed_on_one_mac_loses_every_mac() {
     assert_eq!(old.call(json!({"op": "signIns"})).await, Err("closed".into()), "its old pairing ended");
     let (told, _) = phone.link(&relay, &qr.mac, qr.mk.unwrap()).await.unwrap();
     assert_eq!(told["event"], "removed");
+    assert!(phone.out(), "its removal, signed by a Mac it knows");
     let _ = at_a;
 }
 
-/// A Mac removed, which the phone still lists: another member tells the phone (its `removed`), and the phone then
+/// A Mac removed, which the phone still lists: another member shows the phone the signed removal, and the phone then
 /// refuses that Mac's answer. The removed Mac hasn't heard (it has the higher key, so it only answers, and no member
-/// dials it again): it still serves a phone not told, so the phone's own rule is what stops it. That rule's test is
-/// ZeroCore's too, where the app keeps it.
+/// dials it again): it still serves a phone not shown the removal, so the phone's own rule is what stops it. That
+/// rule's test is ZeroCore's too, where the app keeps it.
 #[tokio::test]
-async fn a_phone_told_of_a_removed_mac_refuses_its_answer() {
+async fn a_phone_shown_a_macs_removal_refuses_its_answer() {
     let relay = relay().await;
     let ((a, at_a), (b, at_b)) = two(&relay, "phones-told").await;
     let (a_is, b_is) = (at_a.lock().unwrap().identity(), at_b.lock().unwrap().identity());
@@ -453,17 +503,62 @@ async fn a_phone_told_of_a_removed_mac_refuses_its_answer() {
     phone.scan(&relay, &qr).await.unwrap();
     until(&gone, |s| phone_rows(s).len() == 1).await;
     call(&stays, json!({"op": "machineRemove", "args": {"machine": hex(&gone_is.signing)}})).await.unwrap();
-    let mut untold = FakePhone {
-        machine: Machine::from_bytes(phone.machine.signing.to_bytes(), phone.machine.noise.bytes()),
-        tunnel: Key::random(),
-        removed: vec![],
-    };
+    let mut untold = FakePhone::with(Machine::from_bytes(phone.machine.signing.to_bytes(), phone.machine.noise.bytes()), Key::random());
     let (served, _) = untold.link(&relay, gone_mac, gone_is.noise).await.expect("the removed Mac, not told, still serves it");
     assert_eq!(served["event"], "network");
     let (network, _) = phone.link(&relay, &qr.mac, qr.mk.unwrap()).await.unwrap();
-    assert_eq!(network["removed"], json!([base64(&gone_is.noise)]));
+    assert_eq!(network["removals"].as_array().unwrap().len(), 1);
     assert_eq!(network["members"].as_array().unwrap().len(), 1);
+    assert!(!phone.usable().contains(&gone_is.noise) && phone.usable().contains(&qr.mk.unwrap()));
     assert_eq!(phone.link(&relay, gone_mac, gone_is.noise).await.err(), Some("refused"));
+    assert!(!phone.out());
+}
+
+/// What a phone keeps of the removals it's shown, by the rule: only one a Mac it knows signed, under the id given.
+#[test]
+fn a_phone_keeps_only_removals_a_mac_it_knows_signed() {
+    let (a, b, c, stranger) = (Machine::random(), Machine::random(), Machine::random(), Machine::random());
+    let mut log = network(&[&a, &b, &c]);
+    let mut phone = FakePhone::new();
+    phone.known = [&a, &b, &c].iter().map(|m| (m.public().signing, m.public().noise)).collect();
+    let id = log.id(&log.heads()).unwrap();
+    let said = |op: &[u8], id: &MeshId| json!({"removals": [{"op": base64(op), "id": base64(id)}]});
+    // A stranger's, a's with a bit changed, a's under another id: none kept.
+    phone.hear(&said(&log.remove(&stranger, &log.heads(), &c.public().signing).unwrap(), &id));
+    let mut flipped = log.remove(&a, &log.heads(), &c.public().signing).unwrap();
+    *flipped.last_mut().unwrap() ^= 1;
+    phone.hear(&said(&flipped, &id));
+    phone.hear(&said(&log.remove(&a, &log.heads(), &c.public().signing).unwrap(), &[9; 32]));
+    phone.hear(&json!({"removed": [base64(&c.public().noise)]}));
+    assert!(phone.claims.is_empty() && phone.usable().contains(&c.public().noise));
+    // As zerod shows them: a's removal of c, kept.
+    log.add(&log.remove(&a, &log.heads(), &c.public().signing).unwrap()).unwrap();
+    phone.hear(&json!({"removals": phone::removals(&log)}));
+    assert_eq!(phone.usable(), [a.public().noise, b.public().noise].into());
+}
+
+/// a removes m, and m (removed, or about to be) removes a: the log counts both (m's is concurrent with its own
+/// removal, which a removed Mac can always make it), and the phone uses neither. m can deny the phone a Mac, never
+/// capture it: a's claim stops m too. With no Mac left, the phone says it needs adding again.
+#[test]
+fn mutual_removals_leave_the_phone_neither_mac() {
+    let (a, m) = (Machine::random(), Machine::random());
+    let mut log = network(&[&a, &m]);
+    let (by_a, by_m) =
+        (log.remove(&a, &log.heads(), &m.public().signing).unwrap(), log.remove(&m, &log.heads(), &a.public().signing).unwrap());
+    log.add(&by_a).unwrap();
+    log.add(&by_m).unwrap();
+    assert!(keys(&log).is_empty(), "the log counts both");
+    let mut phone = FakePhone::new();
+    phone.known = [&a, &m].iter().map(|x| (x.public().signing, x.public().noise)).collect();
+    phone.hear(&json!({"removals": phone::removals(&log)}));
+    assert!(phone.usable().is_empty());
+    assert!(phone.out(), "it needs adding again");
+    // With a third Mac no claim names, that one stays.
+    let c = Machine::random();
+    phone.known.insert(c.public().signing, c.public().noise);
+    assert_eq!(phone.usable(), [c.public().noise].into());
+    assert!(!phone.out());
 }
 
 /// A live phone link has said its handshake: a flood of silent conns on the socket doesn't close it.
@@ -525,7 +620,7 @@ async fn the_switch_off_after_an_admission_serves_and_lists_no_phone_and_tells_i
 async fn a_tunnel_key_a_phone_holds_now_is_never_revoked() {
     let relay = relay().await;
     let (a, at_a) = phones_host(&relay, "phones-again-a", 1, true).await;
-    let first = FakePhone::new();
+    let mut first = FakePhone::new();
     first.scan(&relay, &scan_code(&a).await).await.unwrap();
     let pair_old_way = |tunnel: Key| {
         let a = a.clone();
@@ -540,7 +635,7 @@ async fn a_tunnel_key_a_phone_holds_now_is_never_revoked() {
     let machine = phone_rows(&machines(&a).await)[0]["machine"].clone();
     call(&a, json!({"op": "machineRemove", "args": {"machine": machine}})).await.unwrap();
     crate::tunnel::devices_until(&a, |d| d.as_array().unwrap().is_empty()).await;
-    let again = FakePhone { machine: Machine::random(), tunnel: first.tunnel.clone(), removed: vec![] };
+    let mut again = FakePhone::with(Machine::random(), first.tunnel.clone());
     drop(pair_old_way(again.tunnel.clone()).await);
     crate::tunnel::devices_until(&a, |d| d.as_array().unwrap().len() == 1).await;
     again.scan(&relay, &scan_code(&a).await).await.unwrap();
