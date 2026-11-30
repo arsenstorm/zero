@@ -282,17 +282,28 @@ struct DevicesSection: View {
                     network.remove(row)
                 })
         } else if !row.me {
-            RowMoreMenu(id: "device-\(row.id)") {
-                let tasks: [(id: String, title: String, icon: String, run: () -> Void)] =
-                    row.joined.map { mac in
-                        network.showing == mac
-                            ? [("tasks", "Show this Mac's tasks", "monitor", { network.show(nil) })]
-                            : [("tasks", "Show its tasks here", "monitor", { network.show(mac) })]
-                    } ?? []
-                return [tasks, [("remove", "Remove…", "trash", { removing = row.id })]].filter { !$0.isEmpty }
+            HStack(spacing: 6) {
+                // A Mac paired or joined the old way, not in the network: its next step.
+                if row.member == nil, row.kind == .mac {
+                    DialogButton(title: "Add…", size: .compact) { network.open() }
+                        .disabled(phones.relay.isEmpty).tip(phones.relay.isEmpty ? "Choose a relay first" : "")
+                }
+                more(row)
             }
-            .padding(.trailing, -8)
         }
+    }
+
+    private func more(_ row: DeviceRows.Row) -> some View {
+        RowMoreMenu(id: "device-\(row.id)") {
+            let tasks: [(id: String, title: String, icon: String, run: () -> Void)] =
+                row.joined.map { mac in
+                    network.showing == mac
+                        ? [("tasks", "Show this Mac's tasks", "monitor", { network.show(nil) })]
+                        : [("tasks", "Show its tasks here", "monitor", { network.show(mac) })]
+                } ?? []
+            return [tasks, [("remove", "Remove…", "trash", { removing = row.id })]].filter { !$0.isEmpty }
+        }
+        .padding(.trailing, -8)
     }
 }
 
@@ -326,7 +337,7 @@ private struct AddDevice: View {
                         enabled: network.busy == nil
                     ) { network.decide(pairing, true) }
                 } else {
-                    DialogButton(title: "Done", kind: .primary) { network.adding = false }
+                    DialogButton(title: "Done") { network.adding = false }
                 }
             }
         }
@@ -360,9 +371,8 @@ private struct AddDevice: View {
                 .frame(width: 120, height: 120).padding(8).background(.white, in: RoundedRectangle(cornerRadius: 10))
                 VStack(alignment: .leading, spacing: 8) {
                     Text("On an iPhone: open Zero and scan this code.")
-                    Text("On a Mac: open Zero › Settings › Devices, choose Add device…, and paste this link.")
-                    Spacer(minLength: 0)
-                    linkRow
+                    Text("On a Mac: open Zero › Settings › Devices › Add\u{00A0}device, then paste this link.")
+                    copyLink
                 }
                 .font(.system(size: 12.5)).fixedSize(horizontal: false, vertical: true)
                 .frame(height: 136, alignment: .top)
@@ -373,7 +383,7 @@ private struct AddDevice: View {
                         .onSubmit { network.take(trimmed) }
                     DialogButton(
                         // One title: a longer one while it connects would narrow the field.
-                        title: "Next",
+                        title: "Next", kind: trimmed.isEmpty ? .secondary : .primary,
                         enabled: network.busy == nil && Network.takes(trimmed)
                     ) { network.take(trimmed) }
                 }
@@ -381,32 +391,21 @@ private struct AddDevice: View {
         }
     }
 
-    /// This Mac's link, its time left and Copy.
-    private var linkRow: some View {
-        HStack(spacing: 6) {
-            Text(network.invite?.link ?? " ").lineLimit(1).truncationMode(.middle).cutTip(network.invite?.link ?? " ")
-                .font(.system(size: 11.5, design: .monospaced)).foregroundStyle(.secondary).textSelection(.enabled)
-            Spacer(minLength: 0)
-            if let until = network.invite?.until {
-                TimelineView(.periodic(from: .zeroBeat, by: 1)) { context in
-                    let left = max(0, Int(until.timeIntervalSince(context.date)))
-                    Text(String(format: "%d:%02d", left / 60, left % 60)).font(.system(size: 12)).monospacedDigit()
-                        .foregroundStyle(.secondary).tip("Time left on this link")
-                }
+    /// This Mac's link, made again in place as it ends: copied, never shown (an internal URL).
+    private var copyLink: some View {
+        GhostButton(title: copied ? "Copied" : "Copy link", icon: copied ? "check" : "copy", sizedFor: "Copy link") {
+            guard let link = network.invite?.link else { return }
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(link, forType: .string)
+            copied = true
+            Task {
+                try? await Task.sleep(for: .seconds(1.5))
+                copied = false
             }
-            GhostButton(title: copied ? "Copied" : "Copy", icon: copied ? "check" : "copy", sizedFor: "Copied") {
-                guard let link = network.invite?.link else { return }
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(link, forType: .string)
-                copied = true
-                Task {
-                    try? await Task.sleep(for: .seconds(1.5))
-                    copied = false
-                }
-            }
-            .disabled(network.invite == nil)
         }
-        .frame(height: 26)
+        .disabled(network.invite == nil)
+        // The button's words on the lines' edge, its fill outside them.
+        .padding(.leading, -9)
     }
 
     private func check(_ pairing: DeviceRows.Waiting) -> some View {
