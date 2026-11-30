@@ -3,19 +3,53 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { type Block, blocks, from, spoken, took } from "../lib/timeline";
-import type { Conversation as Held, Item, Sending } from "../lib/zero";
+import { type Conversation as Held, type Item, type Sending, useZero, zero } from "../lib/zero";
 
 export function Conversation({ conversation, sending }: { conversation: Held; sending: Sending[] }) {
   const working = conversation.status === "working" || conversation.status === "starting";
   const shown = blocks(conversation.items, working);
+  const earlier = useZero((s) => s.earlier[conversation.id] ?? 0);
   const scroller = useRef<HTMLDivElement>(null);
+  const top = useRef<HTMLDivElement>(null);
   const pinned = useRef(true);
+  // As an older page lands: the distance from the content's end to the view's top, kept while it goes in above.
+  const anchor = useRef<number | null>(null);
 
-  // Kept at the end while the reply streams, unless the user scrolled up to read.
+  // An older page put in above what's read leaves it where it was; otherwise the end is kept in view while the
+  // reply streams, unless the user scrolled up to read.
   useLayoutEffect(() => {
     const el = scroller.current;
-    if (el && pinned.current) el.scrollTop = el.scrollHeight;
+    if (!el) return;
+    if (anchor.current !== null) el.scrollTop = el.scrollHeight - anchor.current;
+    else if (pinned.current) el.scrollTop = el.scrollHeight;
   });
+
+  // Near the top, the page before: one at a time, again while the top stays in reach.
+  useEffect(() => {
+    const el = scroller.current;
+    const mark = top.current;
+    if (!el || !mark || !earlier) return;
+    let loading = false;
+    const watch = new IntersectionObserver(
+      async ([entry]) => {
+        if (!entry.isIntersecting || loading) return;
+        loading = true;
+        try {
+          await zero.loadEarlier(conversation.id, () => {
+            anchor.current = el.scrollHeight - el.scrollTop;
+          });
+        } finally {
+          requestAnimationFrame(() => {
+            anchor.current = null;
+            loading = false;
+          });
+        }
+      },
+      { root: el, rootMargin: "600px 0px 0px 0px" },
+    );
+    watch.observe(mark);
+    return () => watch.disconnect();
+  }, [conversation.id, earlier]);
   useEffect(() => {
     const el = scroller.current;
     if (el) el.scrollTop = el.scrollHeight;
@@ -28,9 +62,15 @@ export function Conversation({ conversation, sending }: { conversation: Held; se
         const el = e.currentTarget;
         pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
       }}
-      className="min-h-0 flex-1 overflow-y-auto"
+      className="min-h-0 flex-1 overflow-y-auto [overflow-anchor:none]"
     >
       <div className="mx-auto flex max-w-3xl flex-col gap-6 px-5 pt-6 pb-10 md:px-10">
+        {earlier > 0 && (
+          <div ref={top} role="status" className="flex h-6 items-center justify-center">
+            <LoaderCircle aria-hidden className="size-4 animate-spin text-faint" />
+            <span className="sr-only">Loading earlier messages</span>
+          </div>
+        )}
         {shown.map((block) => (
           <BlockView key={block.type === "work" ? block.id : block.item.id} block={block} />
         ))}
