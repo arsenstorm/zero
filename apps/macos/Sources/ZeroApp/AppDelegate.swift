@@ -156,7 +156,12 @@ import ZeroCore
     private func connectWorkspace() {
         workspace = Workspace()
         keepLocalLink()
-        workspace.onDevices = { Task { await Phones.shared.sync() } }
+        workspace.onDevices = {
+            Task {
+                await Phones.shared.sync()
+                await Machines.shared.read()
+            }
+        }
         // A worker opened by its id, however (a link, a card, a report), shows on its lead's page, as the sidebar opens it;
         // a worker's worker has no row there, and keeps its own page.
         navigation.leadOf = { [weak workspace] id in
@@ -191,6 +196,7 @@ import ZeroCore
                     link.onClose = { close.finish() }
                     Desktop.shared.attach(link)
                     Phones.shared.linked(link)
+                    Machines.shared.link = link
                     for await _ in closed {}
                 }
                 try? await Task.sleep(for: .milliseconds(500))

@@ -471,6 +471,7 @@ struct DevicesPage: View {
                     }
                 }
             }
+            MachinesSection()
             // Pairing as Accounts adds an account: a quiet button by the heading, its steps in a dialog.
             SettingsSection(
                 title: "Paired",
@@ -519,6 +520,7 @@ struct DevicesPage: View {
         .zeroDialog(isPresented: $editing) { RelaySheet(address: phones.relay == Phones.hosted ? "" : phones.relay) { phones.relay = $0 } }
         .zeroDialog(isPresented: $pairing) { PairDevice() }
         .zeroDialog(isPresented: $joining) { JoinMac() }
+        .task { await Machines.shared.watch() }
     }
 
     /// Other Macs this one joined, to show and steer their tasks; whose agents the app uses.

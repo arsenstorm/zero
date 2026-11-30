@@ -1073,7 +1073,7 @@ public final class ZerodLink: @unchecked Sendable {
         case workspaces
         case signins
         case mcp
-        /// The paired devices or their levels changed.
+        /// The paired devices or their levels changed, or the network's machines.
         case devices
         /// zerod is restarting as a new build: pausing turns between steps first.
         case restarting
@@ -2149,7 +2149,7 @@ public final class ZerodLink: @unchecked Sendable {
             if event == "workspaces" { onFeed?(.workspaces); return }
             if event == "signins" { onFeed?(.signins); return }
             if event == "mcp" { onFeed?(.mcp); return }
-            if event == "devices" { onFeed?(.devices); return }
+            if event == "devices" || event == "machines" { onFeed?(.devices); return }
             if event == "restarting" { onFeed?(.restarting); return }
             if event == "uses" {
                 if let tasks = try? JSONDecoder().decode(UsesFeed.self, from: data).tasks { onFeed?(.uses(tasks)) }
