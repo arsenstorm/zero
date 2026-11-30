@@ -1,40 +1,40 @@
 import { Check, ChevronLeft, ChevronRight, LoaderCircle } from "lucide-react";
-import { type FormEvent, useEffect, useState } from "react";
-import { type Ask, zero } from "../lib/zero";
+import { type FormEvent, type ReactNode, useEffect, useState } from "react";
+import { type Approval, type Ask, zero } from "../lib/zero";
 
 // An option that asks for words ("Something else…"): picked, it opens into a box with the same wording.
 const wantsWords = (option: string) => option.endsWith("…") || option.endsWith("...");
 
-// The task's open asks, one at a time ("1 of 3"), answered in place: an option, the words an option asks for, or a
-// reply where there are no options.
-export function AskCard({ asks }: { asks: Ask[] }) {
+// What the task waits on, one at a time ("1 of 3"), answered in place: the provider's approvals first (the agent is
+// held on them), then its asks: an option, the words an option asks for, or a reply where there are no options.
+export function AskCard({ asks, approvals, session }: { asks: Ask[]; approvals: Approval[]; session: string }) {
   const [index, setIndex] = useState(0);
-  const at = Math.min(index, asks.length - 1);
-  const ask = asks[at];
-  if (!ask) return null;
+  const cards = [...approvals.map((a) => ({ id: a.id, approval: a })), ...asks.map((a) => ({ id: a.id, ask: a }))];
+  const at = Math.min(index, cards.length - 1);
+  const card = cards[at];
+  if (!card) return null;
   return (
     <section aria-label="Ask" className="max-h-[55dvh] overflow-y-auto overscroll-contain rounded-2xl bg-raised shadow-card">
-      {asks.length > 1 && (
+      {cards.length > 1 && (
         <div className="flex items-center justify-end gap-1 border-b border-line px-2 py-1 text-[13px] text-muted tabular-nums">
           <button type="button" aria-label="Previous ask" disabled={at === 0} onClick={() => setIndex(at - 1)} className="relative flex size-8 items-center justify-center rounded-md before:absolute before:-inset-1.5 hover:bg-hover disabled:opacity-30">
             <ChevronLeft aria-hidden className="size-4" />
           </button>
-          {at + 1} of {asks.length}
-          <button type="button" aria-label="Next ask" disabled={at === asks.length - 1} onClick={() => setIndex(at + 1)} className="relative flex size-8 items-center justify-center rounded-md before:absolute before:-inset-1.5 hover:bg-hover disabled:opacity-30">
+          {at + 1} of {cards.length}
+          <button type="button" aria-label="Next ask" disabled={at === cards.length - 1} onClick={() => setIndex(at + 1)} className="relative flex size-8 items-center justify-center rounded-md before:absolute before:-inset-1.5 hover:bg-hover disabled:opacity-30">
             <ChevronRight aria-hidden className="size-4" />
           </button>
         </div>
       )}
-      <One key={ask.id} ask={ask} />
+      {"ask" in card ? <One key={card.id} ask={card.ask} /> : <Allow key={card.id} approval={card.approval} session={session} />}
     </section>
   );
 }
 
-function One({ ask }: { ask: Ask }) {
+// A pick in flight: its row shows a spinner; refused, the error shows and the rows come back.
+function usePick() {
   const [picked, setPicked] = useState<number | null>(null);
-  const [typing, setTyping] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
-
   async function act(index: number | null, run: () => Promise<unknown>) {
     setPicked(index ?? -1);
     setError(null);
@@ -45,6 +45,100 @@ function One({ ask }: { ask: Ask }) {
       setError(e instanceof Error ? e.message : String(e));
     }
   }
+  return { picked, error, act };
+}
+
+// 1 to 9 pick a row, as on the Mac, unless the user is typing somewhere.
+function useNumberKeys(count: number, pick: (index: number) => void) {
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement;
+      if (e.metaKey || e.ctrlKey || e.altKey || target.closest("input, textarea, [contenteditable]")) return;
+      const n = Number(e.key);
+      if (n >= 1 && n <= Math.min(9, count)) pick(n - 1);
+    };
+    addEventListener("keydown", key);
+    return () => removeEventListener("keydown", key);
+  });
+}
+
+// The Mac's ApprovalCard: "Allow this command?", the agent's reason, the command, and the provider's choices.
+function Allow({ approval, session }: { approval: Approval; session: string }) {
+  const { picked, error, act } = usePick();
+  const [all, setAll] = useState(false);
+  const pick = (index: number) => {
+    if (picked === null) act(index, () => zero.decide(session, approval.id, approval.choices[index].id));
+  };
+  useNumberKeys(approval.choices.length, pick);
+  const question = approval.command
+    ? "Allow this command?"
+    : approval.changes.length
+      ? approval.changes.length === 1 ? "Allow this change?" : "Allow these changes?"
+      : approval.title.endsWith("?") ? approval.title : `${approval.title}?`;
+  const reason = approval.reason?.trim() && !approval.title.toLowerCase().includes(approval.reason.trim().toLowerCase()) ? approval.reason.trim() : null;
+  const lines = approval.command?.split("\n").length ?? 0;
+  return (
+    <div className="flex flex-col gap-4 p-4 md:p-5">
+      <div className="flex flex-col gap-1">
+        <h2 className="text-[15px] font-semibold text-balance">{question}</h2>
+        {reason && <p className="line-clamp-2 text-sm text-muted">{reason}</p>}
+      </div>
+      {approval.command && (
+        <div className="flex flex-col gap-1.5 rounded-xl bg-page px-3 py-2.5">
+          <pre className={`font-mono text-[13px] leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere] ${all ? "" : "line-clamp-8"}`}>{approval.command}</pre>
+          {lines > 8 && (
+            <button type="button" onClick={() => setAll(!all)} className="self-start text-xs font-medium text-muted hover:text-ink">
+              {all ? "Show less" : `Show all ${lines} lines`}
+            </button>
+          )}
+        </div>
+      )}
+      {approval.changes.length > 0 && (
+        <ul className="flex flex-col gap-1 rounded-xl bg-page px-3 py-2.5 font-mono text-[13px]">
+          {approval.changes.map((c) => (
+            <li key={c.path} className="truncate" title={c.path}>
+              {c.path}
+            </li>
+          ))}
+        </ul>
+      )}
+      <ol className="flex flex-col gap-2">
+        {approval.choices.map((choice, index) => (
+          <li key={choice.id}>
+            <Row number={index + 1} picked={picked} onClick={() => pick(index)}>
+              <span className="text-[15px]">{choice.label}</span>
+            </Row>
+          </li>
+        ))}
+      </ol>
+      {error && (
+        <p role="alert" className="text-sm text-red">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+// A numbered row, as the question card's options.
+function Row({ number, picked, onClick, children }: { number: number; picked: number | null; onClick: () => void; children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={picked !== null}
+      className="flex w-full items-start gap-3 rounded-xl bg-well px-3 py-2.5 text-left transition-[background-color,scale] duration-150 ease-out hover:bg-[color-mix(in_oklch,var(--well),var(--ink)_6%)] active:scale-[0.99] disabled:cursor-default"
+    >
+      <Key number={number} chosen={picked === number - 1} />
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5">{children}</span>
+      {picked === number - 1 && <LoaderCircle aria-label="Sending" className="mt-0.5 size-4 shrink-0 animate-spin text-muted" />}
+    </button>
+  );
+}
+
+function One({ ask }: { ask: Ask }) {
+  const { picked, error, act } = usePick();
+  const [typing, setTyping] = useState<number | null>(null);
 
   const pick = (index: number) => {
     if (picked !== null) return;
@@ -52,17 +146,7 @@ function One({ ask }: { ask: Ask }) {
     act(index, () => zero.choose(ask.id, index));
   };
 
-  // 1 to 9 pick an option, as on the Mac, unless the user is typing somewhere.
-  useEffect(() => {
-    const key = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement;
-      if (e.metaKey || e.ctrlKey || e.altKey || target.closest("input, textarea, [contenteditable]")) return;
-      const n = Number(e.key);
-      if (n >= 1 && n <= Math.min(9, ask.options.length)) pick(n - 1);
-    };
-    addEventListener("keydown", key);
-    return () => removeEventListener("keydown", key);
-  });
+  useNumberKeys(ask.options.length, pick);
 
   const notes = (index: number) =>
     [ask.consequences?.[index], index === 0 && ask.why ? `Recommended: ${ask.why}` : null].filter((n): n is string => !!n);
@@ -87,23 +171,14 @@ function One({ ask }: { ask: Ask }) {
               </li>
             ) : (
               <li key={option}>
-                <button
-                  type="button"
-                  onClick={() => pick(index)}
-                  disabled={picked !== null}
-                  className="flex w-full items-start gap-3 rounded-xl bg-well px-3 py-2.5 text-left transition-[background-color,scale] duration-150 ease-out hover:bg-[color-mix(in_oklch,var(--well),var(--ink)_6%)] active:scale-[0.99] disabled:cursor-default"
-                >
-                  <Key number={index + 1} chosen={picked === index} />
-                  <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                    <span className={`text-[15px] ${wantsWords(option) ? "text-muted" : ""}`}>{option}</span>
-                    {notes(index).map((note) => (
-                      <span key={note} className="text-[13px] text-muted">
-                        {note}
-                      </span>
-                    ))}
-                  </span>
-                  {picked === index && <LoaderCircle aria-label="Sending" className="mt-0.5 size-4 shrink-0 animate-spin text-muted" />}
-                </button>
+                <Row number={index + 1} picked={picked} onClick={() => pick(index)}>
+                  <span className={`text-[15px] ${wantsWords(option) ? "text-muted" : ""}`}>{option}</span>
+                  {notes(index).map((note) => (
+                    <span key={note} className="text-[13px] text-muted">
+                      {note}
+                    </span>
+                  ))}
+                </Row>
               </li>
             ),
           )}
