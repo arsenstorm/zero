@@ -706,3 +706,37 @@ fn a_removal_that_isnt_saved_isnt_live() {
     let reopened = Node::open(&folder, twin(&seeds), kept(&seeds)).unwrap();
     assert_eq!(live, keys(&reopened.log).contains(&c.public().signing), "c is out in memory and a member on disk");
 }
+
+/// Audit 4, shapes mesh_invariants.rs never makes (sound): two removed machines, each backdating a removal of its
+/// own remover. Every order of the four removals gives one member set, and neither removed machine is in it.
+#[test]
+fn two_removed_machines_backdating_their_removers_agree_and_stay_out() {
+    let (p, a, b, c, d) = (Machine::random(), Machine::random(), Machine::random(), Machine::random(), Machine::random());
+    let base = network(&[&p, &a, &b, &c, &d]);
+    let before = base.heads();
+    let ops = vec![
+        base.remove(&a, &before, &b.public().signing).unwrap(),
+        base.remove(&b, &before, &a.public().signing).unwrap(),
+        base.remove(&p, &before, &c.public().signing).unwrap(),
+        base.remove(&c, &before, &p.public().signing).unwrap(),
+    ];
+    let sets = crate::mesh_log::members_in_every_order(&base, &ops);
+    assert_eq!(sets.len(), 1, "orders disagree: {sets:?}");
+    assert!(sets.iter().all(|set| !set.contains(&b.public().signing) && !set.contains(&c.public().signing)));
+}
+
+/// Audit 4, a shape mesh_invariants.rs never makes (sound): x, brought in by removed c's backdated admission, signs a
+/// join with another network's y. Every order gives one member set, without x or y.
+#[test]
+fn a_never_members_join_brings_no_one_in() {
+    let (a, b, c, x, y) = (Machine::random(), Machine::random(), Machine::random(), Machine::random(), Machine::random());
+    let base = network(&[&a, &b, &c]);
+    let mut at_c = copy(&base);
+    let brings_x = admission(&at_c, &c, &at_c.heads(), &x);
+    at_c.add(&brings_x).unwrap();
+    let at_y = network(&[&y]);
+    let joined = crate::mesh_log::join(&x, &at_c, &y, &at_y);
+    let ops = vec![base.remove(&a, &base.heads(), &c.public().signing).unwrap(), brings_x, at_y.ops().next().unwrap().to_vec(), joined];
+    let sets = crate::mesh_log::members_in_every_order(&base, &ops);
+    assert_eq!(sets, [of(&[&a, &b])].into(), "x's join brought someone in, or orders disagree");
+}
