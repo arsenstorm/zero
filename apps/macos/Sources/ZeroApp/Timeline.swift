@@ -1122,13 +1122,19 @@ struct ThinScrollbars: ViewModifier {
     var external: Binding<ScrollPosition>? = nil
     @State private var tracker = ScrollTracker()
     @State private var position = ScrollPosition()
+    /// The remembered place, until the list is back at it: put back once its content reaches that far. Put back on the
+    /// turn after it appeared, a list whose rows weren't laid out yet stayed at its top (gallery 27: 153, then -12).
+    @State private var restoring: (y: Double, from: ScrollPosition)?
     private var bound: Binding<ScrollPosition> { external ?? $position }
 
     func body(content: Content) -> some View {
         content
             .scrollIndicators(.never)
             .scrollPosition(bound)
-            .onScrollGeometryChange(for: ScrollGeometry.self, of: { $0 }) { _, now in tracker.geometry = now }
+            .onScrollGeometryChange(for: ScrollGeometry.self, of: { $0 }) { _, now in
+                tracker.geometry = now
+                restore(now)
+            }
             .overlay(alignment: axis == .vertical ? .trailing : .bottom) {
                 if axis == .vertical {
                     ThinScrollbar(tracker: tracker) { bound.wrappedValue.scrollTo(y: $0) }.padding(.trailing, 2).offset(x: outset)
@@ -1136,19 +1142,37 @@ struct ThinScrollbars: ViewModifier {
                     ThinScrollbar(tracker: tracker, axis: .horizontal) { bound.wrappedValue.scrollTo(x: $0) }.padding(.bottom, 2)
                 }
             }
-            .onScrollPhaseChange { _, phase in if phase == .idle { keep() } }
+            .onScrollPhaseChange { _, phase in
+                // The user's own scroll: their place now, not the remembered one.
+                if [.tracking, .interacting, .decelerating].contains(phase) { restoring = nil }
+                if phase == .idle { keep() }
+            }
             .onDisappear(perform: keep)
             .onAppear {
-                guard let remember, let y = ScrollMemory.offsets[remember], y > 0 else { return }
-                // Once laid out: before, there's nothing to scroll.
-                DispatchQueue.main.async { bound.wrappedValue.scrollTo(y: y) }
+                guard axis == .vertical, let remember, let y = ScrollMemory.offsets[remember], y > 0 else { return }
+                restoring = (y, bound.wrappedValue)
+                DispatchQueue.main.async { restore(tracker.geometry) }
             }
+    }
+
+    /// Back to the remembered place once the content reaches it (before, the scroll stops short, at the top). Not
+    /// when something else has scrolled it first (a reveal of the open row, the thumb): that place stands.
+    private func restore(_ g: ScrollGeometry?) {
+        guard let wanted = restoring, let g else { return }
+        let reach = g.contentSize.height + g.contentInsets.top + g.contentInsets.bottom - g.containerSize.height
+        if bound.wrappedValue != wanted.from {
+            restoring = nil
+        } else if reach >= wanted.y - 0.5 {
+            restoring = nil
+            DispatchQueue.main.async { bound.wrappedValue.scrollTo(y: wanted.y) }
+        }
     }
 
     /// As a point `scrollTo(y:)` takes back: the offset with its top inset (a list's margin), or each return came
     /// back that much higher.
     private func keep() {
-        guard axis == .vertical, let remember, let g = tracker.geometry else { return }
+        // Not back at the remembered place yet: what shows isn't a place the user left it at.
+        guard axis == .vertical, restoring == nil, let remember, let g = tracker.geometry else { return }
         ScrollMemory.offsets[remember] = max(0, g.contentOffset.y + g.contentInsets.top)
     }
 }
