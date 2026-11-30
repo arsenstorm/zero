@@ -13,7 +13,7 @@ use tokio::sync::{mpsc, watch};
 use crate::mesh_log::network;
 use zerod::images::{base64, unbase64};
 use zerod::mesh::link::{Frames, Link, Members, answer, dial};
-use zerod::mesh::transport::{MOST_FRAME, relay, stream};
+use zerod::mesh::transport::{KEEPALIVE, MOST_CONNS, MOST_FRAME, MOST_SHAKING, QUIET, STUCK, relay, stream};
 use zerod::mesh::{Identity, Machine};
 
 const SECRET: &[u8] = b"fake-secret-0123456789";
@@ -223,6 +223,133 @@ async fn a_direct_stream_writes_no_frame_bigger_than_noises() {
         theirs.read_to_end(&mut rest).await.unwrap();
         assert!(rest.is_empty(), "{} bytes written", rest.len());
         assert_eq!(frames.recv().await, None);
+    })
+    .await
+    .expect("never ends");
+}
+
+fn said(text: &str) -> Value {
+    serde_json::from_str(text).unwrap()
+}
+
+async fn open(to_mac: &mpsc::Sender<String>, conn: &str) {
+    to_mac.send(json!({"conn": conn, "open": true}).to_string()).await.unwrap();
+}
+
+/// A peer that reads but never says anything, not even a keepalive: dropped after QUIET, its link let go. Meanwhile
+/// it was sent keepalives, empty frames.
+#[tokio::test(start_paused = true)]
+async fn a_direct_stream_drops_a_silent_peer() {
+    tokio::time::timeout(QUIET * 2, async {
+        let (ours, mut theirs) = tokio::io::duplex(1024);
+        let (_send, mut frames) = stream(ours);
+        let started = tokio::time::Instant::now();
+        assert_eq!(frames.recv().await, None);
+        assert!(started.elapsed() >= QUIET, "dropped after {:?}", started.elapsed());
+        let mut heard = vec![];
+        theirs.read_to_end(&mut heard).await.unwrap();
+        assert!(!heard.is_empty() && heard.iter().all(|b| *b == 0), "{heard:?}");
+    })
+    .await
+    .expect("never ends");
+}
+
+/// A peer that only sends keepalives stays, and they never reach the link: past QUIET many times over, the next
+/// frame is its first.
+#[tokio::test(start_paused = true)]
+async fn a_direct_stream_keeps_a_peer_saying_only_keepalives() {
+    tokio::time::timeout(QUIET * 10, async {
+        let (ours, mut theirs) = tokio::io::duplex(1 << 16);
+        let (_send, mut frames) = stream(ours);
+        for _ in 0..6 {
+            theirs.write_all(&[0, 0]).await.unwrap();
+            tokio::time::sleep(KEEPALIVE).await;
+        }
+        theirs.write_all(&[0, 1, 7]).await.unwrap();
+        assert_eq!(frames.recv().await, Some(vec![7]));
+    })
+    .await
+    .expect("never ends");
+}
+
+/// A peer that says keepalives but takes nothing it's sent: dropped once a write has waited STUCK, long before QUIET.
+#[tokio::test(start_paused = true)]
+async fn a_direct_stream_drops_a_peer_that_takes_nothing() {
+    tokio::time::timeout(QUIET * 2, async {
+        let (ours, mut theirs) = tokio::io::duplex(1024);
+        let (send, mut frames) = stream(ours);
+        tokio::spawn(async move {
+            loop {
+                if theirs.write_all(&[0, 0]).await.is_err() {
+                    return;
+                }
+                tokio::time::sleep(KEEPALIVE / 2).await;
+            }
+        });
+        let started = tokio::time::Instant::now();
+        for _ in 0..4 {
+            let _ = send.send(vec![5; 4096]).await;
+        }
+        assert_eq!(frames.recv().await, None);
+        assert!(started.elapsed() >= STUCK && started.elapsed() < QUIET, "dropped after {:?}", started.elapsed());
+    })
+    .await
+    .expect("never ends");
+}
+
+/// Conns opened and never past their handshake: past MOST_SHAKING the next is closed at once, never opened, and the
+/// others carry on. Once one is past its handshake (its link has said the handshake's frame and its first), another
+/// opens.
+#[tokio::test(start_paused = true)]
+async fn the_relay_side_caps_handshakes_waiting() {
+    tokio::time::timeout(Duration::from_secs(60), async {
+        let Mac { to_mac, mut from_mac, mut opened } = mac();
+        let mut links = vec![];
+        for conn in 0..MOST_SHAKING {
+            open(&to_mac, &conn.to_string()).await;
+            links.push(opened.recv().await.unwrap());
+        }
+        open(&to_mac, "extra").await;
+        assert_eq!(said(&from_mac.recv().await.unwrap()), json!({"conn": "extra", "close": true}));
+        assert!(opened.try_recv().is_err());
+        to_mac.send(json!({"conn": "0", "data": base64(&[1])}).to_string()).await.unwrap();
+        assert_eq!(links[0].1.recv().await, Some(vec![1]));
+        for frame in [vec![2], vec![3]] {
+            links[0].0.send(frame.clone()).await.unwrap();
+            assert_eq!(said(&from_mac.recv().await.unwrap()), json!({"conn": "0", "data": base64(&frame)}));
+        }
+        open(&to_mac, "late").await;
+        assert!(opened.recv().await.is_some());
+    })
+    .await
+    .expect("never ends");
+}
+
+/// Conns past their handshake: past MOST_CONNS the next is closed at once and the others carry on. One let go, and
+/// another opens.
+#[tokio::test(start_paused = true)]
+async fn the_relay_side_caps_open_conns() {
+    tokio::time::timeout(Duration::from_secs(60), async {
+        let Mac { to_mac, mut from_mac, mut opened } = mac();
+        let mut links = vec![];
+        for conn in 0..MOST_CONNS {
+            open(&to_mac, &conn.to_string()).await;
+            let link = opened.recv().await.unwrap();
+            for _ in 0..2 {
+                link.0.send(vec![1]).await.unwrap();
+                from_mac.recv().await.unwrap();
+            }
+            links.push(link);
+        }
+        open(&to_mac, "extra").await;
+        assert_eq!(said(&from_mac.recv().await.unwrap()), json!({"conn": "extra", "close": true}));
+        assert!(opened.try_recv().is_err());
+        to_mac.send(json!({"conn": "0", "data": base64(&[9])}).to_string()).await.unwrap();
+        assert_eq!(links[0].1.recv().await, Some(vec![9]));
+        drop(links.pop());
+        assert_eq!(said(&from_mac.recv().await.unwrap()), json!({"conn": (MOST_CONNS - 1).to_string(), "close": true}));
+        open(&to_mac, "again").await;
+        assert!(opened.recv().await.is_some());
     })
     .await
     .expect("never ends");

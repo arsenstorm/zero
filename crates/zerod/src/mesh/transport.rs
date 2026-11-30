@@ -6,6 +6,7 @@
 //! the side that answers, holding the relay's `/mac/<id>` socket, needs `relay` below.
 
 use std::collections::HashMap;
+use std::time::Duration;
 
 use serde_json::{Value, json};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
@@ -19,14 +20,24 @@ pub const MOST_FRAME: usize = 65535;
 /// The longest text the relay's socket gives that's read: a frame's base64 and its JSON around it.
 const MOST_TEXT: usize = MOST_FRAME.div_ceil(3) * 4 + 256;
 const QUEUE: usize = 64;
+/// Conns on one relay socket at once, and of them still in their handshake (their link hasn't said its handshake
+/// frame and its first after it): past either, a new one is closed at once. As the tunnel's (tunnel.rs).
+pub const MOST_CONNS: usize = 64;
+pub const MOST_SHAKING: usize = 32;
+/// On a direct stream: an empty frame after KEEPALIVE with nothing said, the stream closed after QUIET with nothing
+/// heard (a peer gone without closing), or once a write has waited STUCK (one that takes nothing). As the tunnel's.
+pub const KEEPALIVE: Duration = Duration::from_secs(20);
+pub const QUIET: Duration = Duration::from_secs(50);
+pub const STUCK: Duration = Duration::from_secs(30);
 
 /// The answering side of the relay's socket, its text frames in and out: `{"conn", "open"}` gives a link's frames to
 /// `opens`, `{"conn", "data"}` (base64) is a frame for that link, `{"conn", "close"}` ends it. A link's frames go back
 /// as data, then a close once it lets go. A frame bigger than Noise's, or one more than its link has room for, closes
-/// its conn instead. Ends once the socket does.
+/// its conn instead, as an open past MOST_CONNS or MOST_SHAKING does. Ends once the socket does.
 pub async fn relay(mut from_relay: mpsc::Receiver<String>, to_relay: mpsc::Sender<String>, opens: mpsc::Sender<Frames>) {
     let (out, mut outgoing) = mpsc::channel::<(String, Option<Vec<u8>>)>(QUEUE);
-    let mut conns: HashMap<String, mpsc::Sender<Vec<u8>>> = HashMap::new();
+    // Each conn's frames in, and how many its link has sent.
+    let mut conns: HashMap<String, (mpsc::Sender<Vec<u8>>, usize)> = HashMap::new();
     loop {
         let said = tokio::select! {
             text = from_relay.recv() => {
@@ -34,12 +45,19 @@ pub async fn relay(mut from_relay: mpsc::Receiver<String>, to_relay: mpsc::Sende
                 let Some(said) = (text.len() <= MOST_TEXT).then(|| serde_json::from_str::<Value>(&text).ok()).flatten() else { continue };
                 let Some(conn) = said["conn"].as_str().map(String::from) else { continue };
                 if said["open"] == true && !conns.contains_key(&conn) {
+                    let shaking = conns.values().filter(|(_, sent)| *sent < 2).count();
+                    if conns.len() >= MOST_CONNS || shaking >= MOST_SHAKING {
+                        if to_relay.send(json!({"conn": conn, "close": true}).to_string()).await.is_err() {
+                            return;
+                        }
+                        continue;
+                    }
                     let (frames_in, frames) = mpsc::channel(QUEUE);
                     let (sending, mut sent) = mpsc::channel::<Vec<u8>>(QUEUE);
                     if opens.send((sending, frames)).await.is_err() {
                         return;
                     }
-                    conns.insert(conn.clone(), frames_in);
+                    conns.insert(conn.clone(), (frames_in, 0));
                     let out = out.clone();
                     tokio::spawn(async move {
                         while let Some(frame) = sent.recv().await {
@@ -55,17 +73,23 @@ pub async fn relay(mut from_relay: mpsc::Receiver<String>, to_relay: mpsc::Sende
                     conns.remove(&conn);
                     continue;
                 }
-                let (Some(frames), Some(data)) = (conns.get(&conn), said["data"].as_str().and_then(unbase64)) else { continue };
+                let (Some((frames, _)), Some(data)) = (conns.get(&conn), said["data"].as_str().and_then(unbase64)) else { continue };
                 if data.len() <= MOST_FRAME && frames.try_send(data).is_ok() {
                     continue;
                 }
                 conns.remove(&conn);
                 json!({"conn": conn, "close": true})
             }
-            Some((conn, frame)) = outgoing.recv() => match frame {
-                Some(frame) if frame.len() <= MOST_FRAME && conns.contains_key(&conn) => json!({"conn": conn, "data": base64(&frame)}),
-                _ if conns.remove(&conn).is_some() => json!({"conn": conn, "close": true}),
-                _ => continue,
+            Some((conn, frame)) = outgoing.recv() => match (frame, conns.get_mut(&conn)) {
+                (Some(frame), Some((_, sent))) if frame.len() <= MOST_FRAME => {
+                    *sent += 1;
+                    json!({"conn": conn, "data": base64(&frame)})
+                }
+                (_, Some(_)) => {
+                    conns.remove(&conn);
+                    json!({"conn": conn, "close": true})
+                }
+                (_, None) => continue,
             },
         };
         if to_relay.send(said.to_string()).await.is_err() {
@@ -74,9 +98,9 @@ pub async fn relay(mut from_relay: mpsc::Receiver<String>, to_relay: mpsc::Sende
     }
 }
 
-/// A direct stream's frames: each a 2-byte length, then the frame. A frame too big to write ends the stream, and
-/// either half ending ends the other, so the stream closes.
-// ponytail: no keepalive or quiet timeout (tunnel.rs's `framed` has them); add when a mesh link runs over a real path.
+/// A direct stream's frames: each a 2-byte length, then the frame, an empty one keeping a quiet link alive (never
+/// passed on). A frame too big to write, QUIET with nothing heard or a write waiting STUCK ends the stream, and either
+/// half ending ends the other, so the stream closes.
 pub fn stream<S: AsyncRead + AsyncWrite + Send + 'static>(stream: S) -> Frames {
     let (mut read, mut write) = tokio::io::split(stream);
     let (frames_out, mut outgoing) = mpsc::channel::<Vec<u8>>(QUEUE);
@@ -88,10 +112,12 @@ pub fn stream<S: AsyncRead + AsyncWrite + Send + 'static>(stream: S) -> Frames {
         loop {
             let frame = tokio::select! {
                 frame = outgoing.recv() => match frame { Some(frame) => frame, None => break },
+                _ = tokio::time::sleep(KEEPALIVE) => vec![],
                 _ = &mut read_all => break,
             };
             let Ok(length) = u16::try_from(frame.len()) else { break };
-            if write.write_all(&[&length.to_be_bytes()[..], &frame].concat()).await.is_err() {
+            let framed = [&length.to_be_bytes()[..], &frame].concat();
+            if !matches!(tokio::time::timeout(STUCK, write.write_all(&framed)).await, Ok(Ok(()))) {
                 break;
             }
         }
@@ -102,9 +128,9 @@ pub fn stream<S: AsyncRead + AsyncWrite + Send + 'static>(stream: S) -> Frames {
             let frame = tokio::select! {
                 _ = arrived.closed() => break,
                 _ = &mut wrote => break,
-                frame = read_frame(&mut read) => match frame { Some(frame) => frame, None => break },
+                frame = tokio::time::timeout(QUIET, read_frame(&mut read)) => match frame { Ok(Some(frame)) => frame, _ => break },
             };
-            if arrived.send(frame).await.is_err() {
+            if !frame.is_empty() && arrived.send(frame).await.is_err() {
                 break;
             }
         }
