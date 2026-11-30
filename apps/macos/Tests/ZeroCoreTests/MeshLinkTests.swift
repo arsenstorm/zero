@@ -145,3 +145,24 @@ private struct Fixture {
 }
 
 private final class Heard: @unchecked Sendable { var line: Data? }
+
+/// What the phone keeps across launches: its keys, the network, the Mac it last used, which it dials first; once
+/// linked, every other Mac it may use or only read, to hear them all.
+@Test func aPhoneKeepsItsNetworkAndDialsTheMacItLastUsedFirst() throws {
+    let f = try Fixture()
+    var kept = MeshPhone.Kept()
+    var event = f.network
+    // Where each is reached, as zerod tells it.
+    event["members"] = (f.network["members"] as? [[String: Any]] ?? []).enumerated().map { at, m in
+        m.merging(["relay": "wss://relay.example", "mac": "mac-\(at)", "name": "Mac \(at)"]) { $1 }
+    }
+    kept.network.admitted(event)
+    let usable = kept.network.usable
+    #expect(usable.count == 3 && kept.dials.map(\.signing) == usable.map(\.signing))
+    kept.linked = usable[2].signing
+    #expect(kept.dials.first == usable[2] && kept.dials.count == 3)
+    #expect(kept.hears.map(\.signing) == usable.prefix(2).map(\.signing))
+    let again = try JSONDecoder().decode(MeshPhone.Kept.self, from: JSONEncoder().encode(kept))
+    #expect(again.dials == kept.dials && again.keys?.signing.publicKey.rawRepresentation == kept.keys?.signing.publicKey.rawRepresentation)
+    #expect(again.network.me == kept.keys?.signing.publicKey.rawRepresentation)
+}

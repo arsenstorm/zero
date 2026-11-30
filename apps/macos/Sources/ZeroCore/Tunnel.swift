@@ -332,3 +332,13 @@ public enum DeviceOps {
         ])
     }
 }
+
+/// A device's end of a conn to a Mac: its handshake, then lines sealed and opened (Tunnel.Phone, MeshPhone.Link).
+public protocol TunnelDevice {
+    var ready: Bool { get }
+    mutating func start() throws -> Data
+    /// The Mac's answer to the first message: the last one to send.
+    mutating func receive(_ frame: Data) throws -> [Data]
+    mutating func send(_ line: Data) throws -> [Data]
+    mutating func lines(_ frame: Data) throws -> [Data]
+}

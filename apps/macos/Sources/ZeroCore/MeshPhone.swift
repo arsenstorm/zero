@@ -304,6 +304,37 @@ public enum MeshPhone {
         public var out: Bool { usable.isEmpty || claims.contains { $0.1 == me } }
     }
 
+    /// What a phone keeps of its network across launches (in its Keychain group): its keys, the network as heard, and
+    /// the Mac it last used.
+    public struct Kept: Codable, Sendable {
+        let signing: Data, noise: Data
+        public var network: Network
+        /// The Mac it was last linked to, by signing key: dialed first.
+        public var linked: Data?
+
+        public init(keys: Keys = .init()) {
+            signing = keys.signing.rawRepresentation
+            noise = keys.noise.rawRepresentation
+            network = Network(me: keys.signing.publicKey.rawRepresentation)
+        }
+
+        public var keys: Keys? {
+            guard let signing = try? Curve25519.Signing.PrivateKey(rawRepresentation: signing),
+                let noise = try? Curve25519.KeyAgreement.PrivateKey(rawRepresentation: noise)
+            else { return nil }
+            return Keys(signing: signing, noise: noise)
+        }
+
+        /// The Macs to dial, as the phone may use them: the one last used first, each where it's reached.
+        public var dials: [Mac] {
+            let reached = network.usable.filter { $0.relay != nil && $0.mac != nil }
+            return reached.filter { $0.signing == linked } + reached.filter { $0.signing != linked }
+        }
+
+        /// Once linked: every other Mac to hear, those it may use, then those it may only read.
+        public var hears: [Mac] { network.usable.filter { $0.signing != linked } + network.readable }
+    }
+
     static func key(_ op: Data, at: Int) -> Data? { op.count >= at + 32 ? op.subdata(in: at..<at + 32) : nil }
 
     /// Where a list of parents (a big-endian u16 count, then 32 bytes each) that starts at `at` ends.
