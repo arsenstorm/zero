@@ -148,8 +148,17 @@ git history that Zero keeps, for agent safety and fine-grained reverts.
 
 ## Security (open)
 
-- Identity: each machine keeps its X25519 key (the Noise key phones pin, unchanged) and gets a signing key beside it,
-  the pair bound by a signature from each.
+- Identity: each Mac's mesh keys are its own: a signing key and an X25519 key for the mesh alone, not the tunnel's
+  (the key phones pin), both random. A Mac that comes back after a removal gets new keys for both; its phones stay
+  paired.
+- Where: zerod's Keychain item "zerod mesh" (service Zero integrations), beside the tokens' item, holds the keys
+  and the node folder's record; the folder is ~/.zero/zerod/mesh (log, config, envelopes, outbox). Mesh secrets
+  live only in vault.rs's items, never in an item written through /usr/bin/security (any process of the user's
+  can read those).
+- Start: zerod opens its node at start, or makes a network of one. A folder that doesn't open, a record with no
+  folder, a folder with no keys, or an item it can't read: the mesh stays shut and says why; never a new network
+  over them. mesh.node in settings.json (on unless set) turns it off at the next start. The mesh op gives this
+  Mac's identity, network, members, and why it didn't open; phones can't make it.
 - Every signature names what it is for and the mesh it belongs to (a context string), over the exact bytes that
   travel; nothing is parsed before its signature checks.
 
