@@ -578,10 +578,11 @@ impl Log {
         self.fold().members().into_iter().filter(|m| m.phone).collect()
     }
 
-    /// Every phone that was a member here and is removed: its old tunnel pairing goes too (server/phones.rs).
-    pub fn removed_phones(&self) -> BTreeSet<Identity> {
+    /// Every Mac and phone that was a member here and is removed: what a phone is told, and whose old tunnel
+    /// pairing goes (mesh/phone.rs).
+    pub fn removed_members(&self) -> BTreeSet<Identity> {
         let view = self.fold();
-        view.ids.iter().filter(|i| i.phone && view.removed.contains(&i.signing)).copied().collect()
+        view.ids.iter().filter(|i| view.removed.contains(&i.signing)).copied().collect()
     }
 
     /// The second pass: this log's own network, every machine that was ever a member and the removals.
