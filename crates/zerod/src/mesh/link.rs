@@ -154,6 +154,10 @@ impl Link {
     }
 }
 
+async fn within(link: &mut Link) -> Option<Vec<u8>> {
+    tokio::time::timeout(WAIT, link.recv()).await.ok().flatten()
+}
+
 /// A link to a member, as the side that dials.
 pub async fn dial(key: &Key, members: Members, (send, mut frames): Frames) -> Result<Link, NotLinked> {
     in_it(&members, key)?;
@@ -164,11 +168,12 @@ pub async fn dial(key: &Key, members: Members, (send, mut frames): Frames) -> Re
     send.send(handshake.write(&[]).map_err(|_| Refused(HANDSHAKE))?).await.map_err(|_| Refused(CLOSED))?;
     let transport = handshake.split().map_err(|_| Refused(HANDSHAKE))?;
     let mut link = Link::new(remote, key.public(), (send, frames), transport, members);
-    match link.recv().await.as_deref() {
+    // The answerer's first word, and a removal's ops, come within the handshake's time each, or the link is closed.
+    match within(&mut link).await.as_deref() {
         Some(WELCOME) => Ok(link),
         Some(REMOVED) => {
             let mut path = vec![];
-            while let Some(op) = link.recv().await {
+            while let Some(op) = within(&mut link).await {
                 path.push(op)
             }
             Err(NotLinked::Removed(path))

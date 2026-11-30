@@ -10,6 +10,7 @@ use crate::mesh_log::{admit, copy, keys, network, of};
 use zerod::mesh::link::{CLOSED, Frames, Link, Members, NOT_A_MEMBER, NotLinked, TOLD_REMOVED, answer, dial};
 use zerod::mesh::log::Log;
 use zerod::mesh::{Identity, Machine};
+use zerod::noise::Handshake;
 
 pub(crate) fn pipe() -> (Frames, Frames) {
     let (to_answerer, answerer_frames) = mpsc::channel(64);
@@ -145,4 +146,23 @@ async fn a_machine_that_learns_its_removal_closes_its_own_links() {
     let (to_c, mut c_hears) = mpsc::channel(8);
     assert_eq!(dial(&b.noise, b_watch, (to_c, mpsc::channel(1).1)).await.err(), Some(NotLinked::Refused(NOT_A_MEMBER)));
     assert!(c_hears.try_recv().is_err());
+}
+
+/// An answerer that finishes the handshake and then says nothing: the dialer gives up rather than wait for ever.
+#[tokio::test(start_paused = true)]
+async fn a_dialer_gives_up_on_a_silent_answerer() {
+    let (a, b) = (Machine::random(), Machine::random());
+    let log = network(&[&a, &b]);
+    let (_a_members, a_watch) = watching(&log);
+    let (dialing, (to_dialer, mut from_dialer)) = pipe();
+    tokio::spawn(async move {
+        let mut handshake = Handshake::new(false, b.noise.clone());
+        handshake.read(&from_dialer.recv().await.unwrap()).unwrap();
+        to_dialer.send(handshake.write(&[]).unwrap()).await.unwrap();
+        handshake.read(&from_dialer.recv().await.unwrap()).unwrap();
+        // The link stays open: this task keeps both ends and never answers.
+        std::future::pending::<()>().await
+    });
+    let dialed = tokio::time::timeout(Duration::from_secs(60), dial(&a.noise, a_watch, dialing)).await;
+    assert_eq!(dialed.expect("still waiting").err(), Some(NotLinked::Refused(CLOSED)));
 }
