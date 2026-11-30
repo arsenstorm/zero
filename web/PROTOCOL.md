@@ -1,0 +1,154 @@
+# zero-beta's web protocol
+
+The browser talks to `zero-beta serve` the way a paired phone talks to zerod: the same JSON ops and events
+(`crates/zerod/src/server.rs`, `server/connection.rs`), over one WebSocket. This file is what the web UI needs of it.
+
+## Where
+
+- `zero-beta serve` listens on `http://127.0.0.1:47300` (`--port N` for another; `--port 0` picks a free one). It
+  prints the URL and a pairing code.
+- It serves the UI's static files at `/` (any path without a file falls back to `/index.html`, for client routes),
+  `POST /pair`, and the WebSocket at `/ws`.
+- Every request must say `Host: 127.0.0.1:<port>` or `localhost:<port>`. `POST /pair` and `/ws` must also say
+  `Origin: http://127.0.0.1:<port>` or `http://localhost:<port>` (the page's own origin). Anything else gets 403.
+
+## Pairing, once per browser
+
+```
+POST /pair            {"code": "483 920"}        (spaces and dashes are ignored)
+200                   {"secret": "<64 hex chars>"}
+403                   {"error": "That code isn't right."}          (a try used; 5 wrong tries burn the code)
+410                   {"error": "That code was used or has expired. Start zero-beta serve again for a new one."}
+```
+
+The code is 6 digits, works once, and expires 10 minutes after `serve` printed it. Keep the secret in
+`localStorage`: it is this browser's proof from now on. zero-beta keeps only its SHA-256.
+
+## The connection
+
+Open `ws://<same host>/ws`. The first message must be:
+
+```json
+{"op": "auth", "secret": "<the secret>"}
+```
+
+Answered `{"event": "authed"}`, or `{"event": "refused", "error": "…"}` and the socket closes (a missing or
+unknown secret: pair again). Nothing else is answered before it.
+
+After that, every message is one JSON object, as a text frame.
+
+- A request: `{"id": 1, "op": "list", …fields}`. Use your own ids (numbers or strings).
+- Its answer: `{"id": 1, "ok": true, "result": …}` or `{"id": 1, "ok": false, "error": "words for the user"}`.
+- An event, unasked: `{"event": "…", …}`.
+
+The browser has a phone's grant: Work (read, speak to, start, stop tasks; answer asks and approvals) plus `signIns`,
+`mcpServers` (values hidden) and `setPermissions`. Settings, workspaces' changes, sign-ins' changes, devices and the
+mesh are refused: `{"ok": false, "error": "<op> isn't open to this device: …"}`.
+
+## Ops for tonight's screens
+
+| Op | Fields | Result |
+|---|---|---|
+| `hello` | | `{"version": 1, "pid": …}` |
+| `list` | | `[Summary]`: every task, no items |
+| `workspaces` | | `[{"id", "name", "glyph", "color"}]`, the user's order; `"zero"` is the default |
+| `subscribe` | `"lazy": true` | `null`; then `session`, `change`, `board` events (below) |
+| `recent` | `session` | `{"conversation": Conversation, "earlier": n}`: its latest items, `n` before them |
+| `items` | `session`, `before` (an item id), `limit` | `[Item]`: the page before that item |
+| `send` | `session`, `text`, `item` (your id for the message, optional) | `null` |
+| `interrupt` | `session` | `null`: stops the turn |
+| `start` | `provider` (`"claude"`), `prompt`, `workspace` (an id), `cwd` (optional: none makes a new folder) | `{"session": id}` |
+| `inbox` | | `null`; then `asks`, `ask`, `removed`, `output` events |
+| `choose` | `ask`, `option` (index into `options`) | `null` |
+| `answerAsk` | `ask`, `option`, `text` | `null`: an option that takes words |
+| `reply` | `ask`, `text` | `null`: a question's free answer |
+| `decide` | `session`, `approval`, `choice` (a choice's `id`) | `null`: an approval in a conversation |
+| `seen` | `session`, `answer` (the item id), `at` (seconds) | `null`: the user read the reply |
+
+Start with `list`, `workspaces`, `subscribe {"lazy": true}` and `inbox`. Open a task with `recent`.
+
+## Shapes
+
+`Conversation` (model.rs): `id`, `provider`, `cwd`, `title`, `label`, `workspace`, `model`, `effort`, `status`
+(`starting`, `idle`, `working`, `waiting`, `offline`, `failed`), `turn`, `error`, `items`, `approvals`, `questions`,
+`seq`, and more the UI can ignore. A `Summary` is a Conversation without items, plus `attention`: `needsYou`,
+`limited`, `stuck`, `failed`, `blocked`, `working`, `answer` (a reply to read), `idle`. The name to show is `label`,
+else `title`, else the folder's last part.
+
+`Item`: `{"id", "turn", "status": "running" | "done" | "failed" | "declined", "at": ms, "kind": {"type": …}}`:
+
+| `kind.type` | Fields |
+|---|---|
+| `user` | `text`, `images`, `sent` (your `item` id from `send`) |
+| `agent` | `text`, `finalAnswer` (the turn's answer, against commentary while working) |
+| `reasoning`, `plan` | `text` |
+| `command` | `command`, `cwd`, `output`, `exitCode`, `durationMs`, `description` |
+| `fileChange` | `changes: [{"path", "kind", "diff"}]` |
+| `tool` | `name`, `detail`, `output` |
+| `notice` | `text`, `error` |
+| `table` | `title`, `columns`, `rows` |
+
+An `Approval` (in `conversation.approvals`): `id`, `item`, `kind` (`command`, `fileChange`, `tool`), `title`,
+`command`, `cwd`, `reason`, `changes`, `choices: [{"id", "label", "kind": "allow" | …}]`.
+
+An `Ask` (ask.rs): `id`, `kind` (`question`, `choice`, `approve`, `run`, `note`, `message`, `permission`), `title`,
+`body`, `options`, `state` (`waiting`, `pending` (answered, in its 2 s take-back), `running`, `answered`, `declined`,
+`expired`), `answer`, `choice`, `blocks`, `agent: {"name", "label", …}`. An ask belongs to the task whose id follows
+`zerod-` in `agent.name`. An open ask is `waiting`.
+
+## Events
+
+| Event | Fields | Do |
+|---|---|---|
+| `session` | `conversation`, `earlier` | Replace your copy of that task whole |
+| `change` | `session`, `seq`, `change` | Apply `change` to your copy if `seq` is one more than yours; otherwise ask `recent` again |
+| `board` | `rows` | The sidebar's states, ready made (board.rs); optional |
+| `asks` | `asks` | Every ask, once, after `inbox` |
+| `ask` | `ask` | Add or replace that ask |
+| `removed` | `ask` | Drop that ask |
+| `output` | `ask`, `chunk` | Append to a `run` ask's output |
+
+Anything else (`uses`, `left`, `pads`, …): ignore it.
+
+`change.type`, and what it does to the conversation (`Conversation::apply` in model.rs is the reference):
+
+| `type` | Fields | Effect |
+|---|---|---|
+| `item` | `item` | Add it, or replace the item with its id |
+| `delta` | `item`, `text` | Append `text` to that item's `text` (user, agent, reasoning, plan, notice) or `output` (command) |
+| `status` | `status`, `turn`, `error` | Set them |
+| `title` | `title` | Set it |
+| `named` | `label`, `ticket` | Set them |
+| `approval` | `approval` | Add or replace in `approvals` |
+| `resolved` | `approval` (id) | Remove it from `approvals` |
+| `question` / `answered` | `question` / id | The same for `questions` |
+| `placed` | `workspace` | Set it |
+| `archived` | | Drop the task |
+
+Every change raises `seq` by one, including ones you ignore. The agent's reply streams as one `item` (an `agent`
+item, `running`), then `delta`s, then the same `item` again `done`.
+
+## The fake agent (for the checks)
+
+`zero-beta serve --fake-agent` starts no real CLI: every task's agent is a script inside zero-beta. Each message
+it gets, it answers by streaming `Fake reply to: <the message's first line>` word by word (40 ms a word). A message
+containing `ask me` makes it ask first (a `choice` ask titled `Shall I go on?`, options `Yes` and `No`, in the inbox),
+and its reply then says `You chose <option>.` once the answer reaches it. An answer is `pending` for 2 seconds
+first (the user can take it back), so the reply comes about 2 s after `choose`.
+
+## Starting it for the checks
+
+```sh
+make beta        # builds build-beta/zero-beta, with web/dist built in (run bun run build in web/ first)
+build-beta/zero-beta serve --fake-agent --port 47301 --web web/dist \
+  --home build-beta/e2e/zerod --socket build-beta/e2e/zerod.sock --cli-socket build-beta/e2e/zero.sock \
+  --code-file build-beta/e2e/code
+```
+
+- `--home`, `--socket`, `--cli-socket`: a throwaway home, so runs share nothing with `~/.zero-beta`. Delete
+  `build-beta/e2e` before each run for a fresh state. Keep the sockets' paths short (macOS caps them near 100 bytes).
+- `--code-file`: the pairing code is also written there (6 digits, owner-only), so the run reads it without a
+  terminal. It is ready once the file exists; the server is listening by then.
+- `--web DIR` serves that folder instead of the files built in, so a UI change needs no rebuild of zero-beta.
+- `--port 0` picks a free port; the line `zero-beta: open http://127.0.0.1:<port> …` on stdout says which.
+- Stop it with SIGTERM.
