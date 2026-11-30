@@ -32,8 +32,12 @@ pub const DOESNT_OPEN: &str = "an envelope that doesn't open";
 type Dhkem = X25519HkdfSha256;
 
 /// The keying material of a seal's ephemeral key, handed to HPKE as its RNG: its encapsulation draws exactly these
-/// 32 bytes once (`Kem::gen_keypair`, then DeriveKeyPair), so a known-answer test can give RFC 9180's own.
-struct Ikm(Option<[u8; 32]>);
+/// 32 bytes once (`Kem::gen_keypair`, then DeriveKeyPair), so a known-answer test can give RFC 9180's own. Any other
+/// draw (an `hpke` that draws differently) gets zeros and marks the seal wrong, and the seal is thrown away.
+struct Ikm {
+    bytes: Option<[u8; 32]>,
+    wrong: bool,
+}
 
 impl RngCore for Ikm {
     fn next_u32(&mut self) -> u32 {
@@ -45,7 +49,13 @@ impl RngCore for Ikm {
     }
 
     fn fill_bytes(&mut self, out: &mut [u8]) {
-        out.copy_from_slice(&self.0.take().expect("one ephemeral key per seal"))
+        match self.bytes.take() {
+            Some(bytes) if out.len() == bytes.len() => out.copy_from_slice(&bytes),
+            _ => {
+                out.fill(0);
+                self.wrong = true
+            }
+        }
     }
 }
 
@@ -55,10 +65,11 @@ impl CryptoRng for Ikm {}
 /// (`noise::random`); only a test gives its own.
 pub fn hpke_seal(recipient: &[u8; 32], info: &[u8], aad: &[u8], plain: &[u8], ikm: [u8; 32]) -> Option<Vec<u8>> {
     let recipient = <Dhkem as Kem>::PublicKey::from_bytes(recipient).ok()?;
+    let mut ikm = Ikm { bytes: Some(ikm), wrong: false };
     let (enc, sealed) =
-        single_shot_seal::<ChaCha20Poly1305, HkdfSha256, Dhkem, _>(&OpModeS::Base, &recipient, info, plain, aad, &mut Ikm(Some(ikm)))
-            .ok()?;
-    Some([&enc.to_bytes()[..], &sealed].concat())
+        single_shot_seal::<ChaCha20Poly1305, HkdfSha256, Dhkem, _>(&OpModeS::Base, &recipient, info, plain, aad, &mut ikm).ok()?;
+    // Drawn exactly once, as it should be: otherwise the ephemeral key isn't the one given.
+    (!ikm.wrong && ikm.bytes.is_none()).then(|| [&enc.to_bytes()[..], &sealed].concat())
 }
 
 /// HPKE's OpenBase, sequence 0.
