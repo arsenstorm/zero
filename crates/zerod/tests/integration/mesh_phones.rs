@@ -1,12 +1,25 @@
 //! Phones as network members (build-dev/mesh/phase8.md): a phone's record says it's a phone (its first byte), so it
 //! never counts as a Mac. A phone signs only its record: every op it signs is refused. Only fake secrets.
 
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use serde_json::{Value, json};
+use zerod::images::{base64, unbase64};
 use zerod::mesh::config::{Config, Write};
+use zerod::mesh::home::Mesh;
 use zerod::mesh::log::{Log, NOT_A_MEMBER, PHONE_OP, Refused};
 use zerod::mesh::pair::{Codes, Purpose};
+use zerod::mesh::phone;
 use zerod::mesh::{Context, Identity, Machine, MeshId, RECORD, sign};
+use zerod::noise::{Handshake, Key};
+use zerod::tunnel::Invite;
 
+use crate::common::temp_dir;
 use crate::mesh_log::{admission, copy, keys, network, of, shake, sync};
+use crate::mesh_machines::{confirm, count, invite, machines, take, until};
+use crate::mesh_wired::{Shared, mesh_host_with, nodes, seeds};
+use crate::tunnel::{Phone, Relay, call, relay, relay_conn};
 
 /// A phone's record in `mesh`, as the phone app makes it: its two keys, signed by its signing key, the kind byte a
 /// phone's.
@@ -96,7 +109,7 @@ fn a_member_removes_a_phone_and_it_is_told_nothing_on_the_node_link() {
     assert!(phones(&log).is_empty());
     assert_eq!(keys(&log), of(&[&a, &b]));
     assert_eq!(log.removal(&phone.public().noise), None);
-    assert_eq!(log.removed_phones().iter().map(|p| p.signing).collect::<Vec<_>>(), vec![phone.public().signing]);
+    assert_eq!(log.removed_members().iter().map(|p| (p.signing, p.phone)).collect::<Vec<_>>(), vec![(phone.public().signing, true)]);
 }
 
 /// The same two keys admitted as a Mac on one branch and as a phone on another: two records with one signing key,
@@ -147,4 +160,340 @@ fn a_code_pairs_only_what_it_was_offered_for() {
         assert!(!codes.take("nope", 2001, Purpose::Phone));
     }
     assert!(!codes.take(&mac, 2001, Purpose::Mac) && !codes.take(&phone, 2001, Purpose::Phone));
+}
+
+// The phone on the socket: a fake phone app, as phase8.md says the new app does, on a real relay host.
+
+/// A zerod with a network of `of` machines (the first its own: the rest never run, so they never say their build),
+/// `mesh.phones` as given, once it has said where it's reached.
+async fn phones_host(relay: &Relay, mac: &str, of: usize, phones: bool) -> (PathBuf, Shared) {
+    let node = nodes(mac, &seeds(of)).remove(0);
+    let (socket, _, shared, _) = mesh_host_with(&temp_dir(mac), relay, mac, Mesh::with(node).phones(phones)).await;
+    until(&socket, |s| s["members"].as_array().unwrap().iter().any(|m| m["me"] == true && m["mac"].is_string())).await;
+    (socket, shared)
+}
+
+/// The QR's link: the tunnel's four items, and the mesh's two (`mk`, `mc`) when the mesh takes phones.
+struct Qr {
+    mac: String,
+    mk: Option<[u8; 32]>,
+    mc: Option<String>,
+}
+
+fn field(link: &str, name: &str) -> Option<String> {
+    link.split(['?', '&'])
+        .find_map(|f| f.strip_prefix(&format!("{name}=")))
+        .map(|v| v.replace("%2B", "+").replace("%2F", "/").replace("%3D", "="))
+}
+
+async fn scan_code(socket: &Path) -> Qr {
+    let link = call(socket, json!({"op": "pairCode", "args": {"level": "work"}})).await.unwrap()["link"].as_str().unwrap().to_string();
+    assert!(Invite::parse(&link).is_some(), "an older phone app still reads it: {link}");
+    Qr {
+        mac: field(&link, "mac").unwrap(),
+        mk: field(&link, "mk").map(|k| unbase64(&k).unwrap().try_into().unwrap()),
+        mc: field(&link, "mc"),
+    }
+}
+
+/// A phone app: its mesh keys (its own, apart from its tunnel key), and the Macs it was told were removed.
+struct FakePhone {
+    machine: Machine,
+    tunnel: Key,
+    removed: Vec<String>,
+}
+
+const NAME: &str = "iPhone 17 Pro";
+
+impl FakePhone {
+    fn new() -> FakePhone {
+        FakePhone { machine: Machine::random(), tunnel: Key::random(), removed: vec![] }
+    }
+
+    /// The admission, as the phone: the Mac pinned to `mk`, its record checked against the handshake, then `code`,
+    /// the record `record` makes for the network's id, the tunnel key and the name. The Mac's answer (the network)
+    /// or None once it closed.
+    async fn scan_with(
+        &self, relay: &Relay, mac: &str, mk: [u8; 32], code: &str, record: impl FnOnce(&MeshId) -> Vec<u8>,
+    ) -> Option<Value> {
+        let (send, mut frames) = relay_conn(relay, mac).await?;
+        let mut handshake = Handshake::with_prologue(true, self.machine.noise.clone(), phone::ADMIT);
+        send.send(handshake.write(phone::ADMIT).unwrap()).ok()?;
+        let said = handshake.read(&next(&mut frames).await?).ok()?;
+        assert_eq!(handshake.remote(), Some(mk), "the Mac in the QR");
+        let id: MeshId = said[..32].try_into().unwrap();
+        assert_eq!(Identity::open(&id, &said[32..]).unwrap().noise, mk, "the Mac's record is the handshake's");
+        let third = [code.as_bytes(), &record(&id), &self.tunnel.public(), NAME.as_bytes()].concat();
+        send.send(handshake.write(&third).unwrap()).ok()?;
+        Phone::new(send, frames, handshake.split().unwrap()).line().await
+    }
+
+    async fn scan(&self, relay: &Relay, qr: &Qr) -> Option<Value> {
+        let machine = &self.machine;
+        self.scan_with(relay, &qr.mac, qr.mk.unwrap(), qr.mc.as_deref().unwrap(), |id| phone_record(machine, id)).await
+    }
+
+    /// The phone link to the member `mk` at `mac`: its first line (the network, or the word that this phone was
+    /// removed), and the link. Err("refused") when this phone was told `mk` was removed: it says nothing after the
+    /// Mac's answer. Err("closed") when the Mac closed first.
+    async fn link(&mut self, relay: &Relay, mac: &str, mk: [u8; 32]) -> Result<(Value, Phone), &'static str> {
+        let (send, mut frames) = relay_conn(relay, mac).await.ok_or("closed")?;
+        let mut handshake = Handshake::with_prologue(true, self.machine.noise.clone(), phone::LINK);
+        send.send(handshake.write(phone::LINK).unwrap()).map_err(|_| "closed")?;
+        handshake.read(&next(&mut frames).await.ok_or("closed")?).map_err(|_| "closed")?;
+        assert_eq!(handshake.remote(), Some(mk));
+        if self.removed.contains(&base64(&mk)) {
+            return Err("refused");
+        }
+        send.send(handshake.write(&[]).unwrap()).map_err(|_| "closed")?;
+        let mut link = Phone::new(send, frames, handshake.split().unwrap());
+        let first = link.line().await.ok_or("closed")?;
+        if first["event"] == "network" {
+            self.removed = first["removed"].as_array().unwrap().iter().map(|k| k.as_str().unwrap().to_string()).collect();
+        }
+        Ok((first, link))
+    }
+}
+
+async fn next(frames: &mut tokio::sync::mpsc::UnboundedReceiver<Vec<u8>>) -> Option<Vec<u8>> {
+    tokio::time::timeout(Duration::from_secs(10), frames.recv()).await.ok().flatten()
+}
+
+fn phone_rows(status: &Value) -> Vec<Value> {
+    status["members"].as_array().unwrap().iter().filter(|m| m["kind"] == "phone").cloned().collect()
+}
+
+#[tokio::test]
+async fn a_phone_scans_the_qr_and_is_a_member() {
+    let relay = relay().await;
+    let (a, at_a) = phones_host(&relay, "phones-scan-a", 1, true).await;
+    let qr = scan_code(&a).await;
+    let me = at_a.lock().unwrap().identity();
+    assert_eq!(qr.mk, Some(me.noise));
+    let phone = FakePhone::new();
+    let network = phone.scan(&relay, &qr).await.expect("admitted");
+    assert_eq!(network["event"], "network");
+    let members = network["members"].as_array().unwrap();
+    assert_eq!(members.len(), 1);
+    assert_eq!((members[0]["key"].as_str(), members[0]["mac"].as_str()), (Some(base64(&me.noise).as_str()), Some("phones-scan-a")));
+    assert_eq!(network["removed"], json!([]));
+    let rows = phone_rows(&machines(&a).await);
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    assert_eq!((rows[0]["name"].as_str(), rows[0]["linked"].as_bool()), (Some(NAME), Some(false)));
+    assert_eq!(rows[0]["device"].as_str(), Some(base64(&phone.tunnel.public()).as_str()), "its old pairing's key, for one row");
+    assert_eq!(rows[0]["machine"].as_str().unwrap(), hex(&phone.machine.public().signing));
+    let node = at_a.lock().unwrap();
+    assert_eq!(node.log.phones().len(), 1);
+    assert_eq!(node.log.members().len(), 1, "a phone is never a Mac");
+}
+
+#[tokio::test]
+async fn an_admission_refuses_a_wrong_code_a_macs_code_and_a_record_not_the_phones() {
+    let relay = relay().await;
+    let (a, at_a) = phones_host(&relay, "phones-refuse-a", 1, true).await;
+    let qr = scan_code(&a).await;
+    let (mac, mk, phone) = (qr.mac.clone(), qr.mk.unwrap(), FakePhone::new());
+    let right = qr.mc.clone().unwrap();
+    let wrong = if right == "000000" { "111111" } else { "000000" };
+    let own = |id: &MeshId| phone_record(&phone.machine, id);
+    assert_eq!(phone.scan_with(&relay, &mac, mk, wrong, own).await, None);
+    // Add device's Mac link: a code for a Mac, never a phone's.
+    let mac_code = field(&invite(&a).await, "code").unwrap();
+    assert_eq!(phone.scan_with(&relay, &mac, mk, &mac_code, own).await, None);
+    // A Mac's record with the phone's code: it would be a full member with no check code.
+    assert_eq!(phone.scan_with(&relay, &mac, mk, &right, |id| phone.machine.identity(id)).await, None);
+    // A phone record of other keys than the handshake's.
+    let other = Machine::random();
+    assert_eq!(phone.scan_with(&relay, &mac, mk, &scan_code(&a).await.mc.unwrap(), |id| phone_record(&other, id)).await, None);
+    {
+        let node = at_a.lock().unwrap();
+        assert_eq!((node.log.members().len(), node.log.phones().len()), (1, 0));
+    }
+    // Five wrong tries burn every code on offer.
+    let fresh = scan_code(&a).await.mc.unwrap();
+    for _ in 0..5 {
+        assert_eq!(phone.scan_with(&relay, &mac, mk, wrong, own).await, None);
+    }
+    assert_eq!(phone.scan_with(&relay, &mac, mk, &fresh, own).await, None);
+    assert!(phone.scan(&relay, &scan_code(&a).await).await.is_some(), "a new code admits it");
+}
+
+#[tokio::test]
+async fn a_phone_link_is_served_at_the_phones_grant_and_never_as_a_node() {
+    let relay = relay().await;
+    let (a, _) = phones_host(&relay, "phones-grant-a", 1, true).await;
+    let qr = scan_code(&a).await;
+    let mut phone = FakePhone::new();
+    phone.scan(&relay, &qr).await.unwrap();
+    let (first, mut link) = phone.link(&relay, &qr.mac, qr.mk.unwrap()).await.unwrap();
+    assert_eq!(first["event"], "network");
+    assert!(link.call(json!({"op": "signIns"})).await.is_ok(), "the phone's grant");
+    let refused = link.call(json!({"op": "configure", "args": {}})).await.unwrap_err();
+    assert!(refused.contains("isn't open"), "{refused}");
+    until(&a, |s| phone_rows(s).first().is_some_and(|p| p["linked"] == true)).await;
+    drop(link);
+    until(&a, |s| phone_rows(s).first().is_some_and(|p| p["linked"] == false)).await;
+    // The node link's marker, from the phone's key: closed, nothing said.
+    let (send, mut frames) = relay_conn(&relay, &qr.mac).await.unwrap();
+    let mut handshake = Handshake::with_prologue(true, phone.machine.noise.clone(), zerod::mesh::link::PROLOGUE);
+    send.send(handshake.write(zerod::mesh::link::PROLOGUE).unwrap()).unwrap();
+    handshake.read(&next(&mut frames).await.unwrap()).unwrap();
+    send.send(handshake.write(&[]).unwrap()).unwrap();
+    assert_eq!(next(&mut frames).await, None);
+}
+
+#[tokio::test]
+async fn with_the_switch_off_or_a_mac_on_an_older_build_no_phone_is_admitted_or_served() {
+    let relay = relay().await;
+    let (off, _) = phones_host(&relay, "phones-off-a", 1, false).await;
+    let (on, _) = phones_host(&relay, "phones-on-a", 1, true).await;
+    let admitted = scan_code(&on).await;
+    let mut phone = FakePhone::new();
+    phone.scan(&relay, &admitted).await.unwrap();
+    let qr_off = scan_code(&off).await;
+    assert!(qr_off.mk.is_none() && qr_off.mc.is_none(), "the old four items");
+    let mesh = call(&off, json!({"op": "mesh"})).await.unwrap();
+    assert_eq!(mesh["phones"]["on"], false);
+    // Both markers closed, nothing said: the admission (with a code that's real elsewhere) and the link.
+    let mk = call(&off, json!({"op": "mesh"})).await.unwrap()["identity"]["noise"].as_str().map(unhex).unwrap();
+    assert_eq!(phone.scan_with(&relay, &qr_off.mac, mk, "123456", |id| phone_record(&phone.machine, id)).await, None);
+    assert!(phone.link(&relay, &qr_off.mac, mk).await.is_err());
+    // A member that never said it runs this build: the switch stays off, and says why.
+    let (older, _) = phones_host(&relay, "phones-older-a", 2, true).await;
+    let mesh = call(&older, json!({"op": "mesh"})).await.unwrap();
+    assert_eq!(mesh["phones"]["on"], false, "{mesh}");
+    assert!(mesh["phones"]["why"].as_str().unwrap().contains("older"), "{mesh}");
+    assert!(scan_code(&older).await.mk.is_none());
+}
+
+fn unhex(text: &str) -> [u8; 32] {
+    (0..32).map(|at| u8::from_str_radix(&text[2 * at..2 * at + 2], 16).unwrap()).collect::<Vec<_>>().try_into().unwrap()
+}
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// Two Macs, one network, each with phones on: a, b, and their nodes.
+async fn two(relay: &Relay, test: &str) -> ((PathBuf, Shared), (PathBuf, Shared)) {
+    let (a, at_a) = phones_host(relay, &format!("{test}-a"), 1, true).await;
+    let (b, at_b) = phones_host(relay, &format!("{test}-b"), 1, true).await;
+    let (at_a_side, at_b_side) = take(&a, &b, &invite(&b).await).await;
+    let (took, gave) = tokio::join!(confirm(&a, &at_a_side, true), confirm(&b, &at_b_side, true));
+    assert!(took.is_ok() && gave.is_ok(), "{took:?} {gave:?}");
+    for socket in [&a, &b] {
+        until(socket, |s| count(s) == 2 && s["members"].as_array().unwrap().iter().all(|m| m["me"] == true || m["linked"] == true)).await;
+    }
+    ((a, at_a), (b, at_b))
+}
+
+/// Admitted on a: once their logs sync, b serves it too, and lists it; a beacon from a says it's linked there.
+#[tokio::test]
+async fn a_phone_admitted_on_one_mac_is_served_and_listed_on_the_other() {
+    let relay = relay().await;
+    let ((a, _), (b, at_b)) = two(&relay, "phones-two").await;
+    let qr = scan_code(&a).await;
+    let mut phone = FakePhone::new();
+    let network = phone.scan(&relay, &qr).await.unwrap();
+    assert_eq!(network["members"].as_array().unwrap().len(), 2, "both Macs, to dial either");
+    let b_key = at_b.lock().unwrap().identity().noise;
+    until(&b, |s| phone_rows(s).len() == 1).await;
+    let (_, mut at_b_link) = phone.link(&relay, "phones-two-b", b_key).await.unwrap();
+    assert!(at_b_link.call(json!({"op": "signIns"})).await.is_ok());
+    drop(at_b_link);
+    until(&b, |s| phone_rows(s)[0]["linked"] == false).await;
+    // Linked to a only: b hears of it in a's rounds, and lists it Connected.
+    let (_, at_a_link) = phone.link(&relay, &qr.mac, qr.mk.unwrap()).await.unwrap();
+    until(&b, |s| phone_rows(s)[0]["linked"] == true).await;
+    drop(at_a_link);
+    until(&b, |s| phone_rows(s)[0]["linked"] == false).await;
+}
+
+/// Removed on b: a's live link to it ends once a counts the removal, a's old tunnel pairing with it goes, and a
+/// new link is told it was removed.
+#[tokio::test]
+async fn a_phone_removed_on_one_mac_loses_every_mac() {
+    let relay = relay().await;
+    let ((a, at_a), (b, _)) = two(&relay, "phones-rm").await;
+    let qr = scan_code(&a).await;
+    let mut phone = FakePhone::new();
+    phone.scan(&relay, &qr).await.unwrap();
+    // Its tunnel pairing too, the old way, with its tunnel key: the new app's fallback.
+    let invite = crate::tunnel::code(&a, "work").await;
+    let mut old =
+        crate::tunnel::phone(&relay, &invite.mac, invite.key, &phone.tunnel, json!({"code": invite.code, "name": NAME})).await.unwrap();
+    assert!(old.call(json!({"op": "signIns"})).await.is_ok());
+    assert_eq!(call(&a, json!({"op": "devices"})).await.unwrap().as_array().unwrap().len(), 1);
+    let (_, mut live) = phone.link(&relay, &qr.mac, qr.mk.unwrap()).await.unwrap();
+    until(&b, |s| phone_rows(s).len() == 1).await;
+    let machine = phone_rows(&machines(&b).await)[0]["machine"].clone();
+    call(&b, json!({"op": "machineRemove", "args": {"machine": machine}})).await.unwrap();
+    until(&a, |s| phone_rows(s).is_empty()).await;
+    assert_eq!(live.call(json!({"op": "signIns"})).await, Err("closed".into()), "its live link ended");
+    crate::tunnel::devices_until(&a, |d| d.as_array().unwrap().is_empty()).await;
+    assert_eq!(old.call(json!({"op": "signIns"})).await, Err("closed".into()), "its old pairing ended");
+    let (told, _) = phone.link(&relay, &qr.mac, qr.mk.unwrap()).await.unwrap();
+    assert_eq!(told["event"], "removed");
+    let _ = at_a;
+}
+
+/// A Mac removed, which the phone still lists: another member tells the phone (its `removed`), and the phone then
+/// refuses that Mac's answer. The removed Mac hasn't heard (it has the higher key, so it only answers, and no member
+/// dials it again): it still serves a phone not told, so the phone's own rule is what stops it. That rule's test is
+/// ZeroCore's too, where the app keeps it.
+#[tokio::test]
+async fn a_phone_told_of_a_removed_mac_refuses_its_answer() {
+    let relay = relay().await;
+    let ((a, at_a), (b, at_b)) = two(&relay, "phones-told").await;
+    let (a_is, b_is) = (at_a.lock().unwrap().identity(), at_b.lock().unwrap().identity());
+    let ((stays, _), (gone, gone_is, gone_mac)) =
+        if a_is.signing < b_is.signing { ((a, a_is), (b, b_is, "phones-told-b")) } else { ((b, b_is), (a, a_is, "phones-told-a")) };
+    let qr = scan_code(&stays).await;
+    let mut phone = FakePhone::new();
+    phone.scan(&relay, &qr).await.unwrap();
+    until(&gone, |s| phone_rows(s).len() == 1).await;
+    call(&stays, json!({"op": "machineRemove", "args": {"machine": hex(&gone_is.signing)}})).await.unwrap();
+    let mut untold = FakePhone {
+        machine: Machine::from_bytes(phone.machine.signing.to_bytes(), phone.machine.noise.bytes()),
+        tunnel: Key::random(),
+        removed: vec![],
+    };
+    let (served, _) = untold.link(&relay, gone_mac, gone_is.noise).await.expect("the removed Mac, not told, still serves it");
+    assert_eq!(served["event"], "network");
+    let (network, _) = phone.link(&relay, &qr.mac, qr.mk.unwrap()).await.unwrap();
+    assert_eq!(network["removed"], json!([base64(&gone_is.noise)]));
+    assert_eq!(network["members"].as_array().unwrap().len(), 1);
+    assert_eq!(phone.link(&relay, gone_mac, gone_is.noise).await.err(), Some("refused"));
+}
+
+/// A live phone link has said its handshake: a flood of silent conns on the socket doesn't close it.
+#[tokio::test]
+async fn a_live_phone_link_outlives_a_flood() {
+    let relay = relay().await;
+    let (a, _) = phones_host(&relay, "phones-flood-a", 1, true).await;
+    let qr = scan_code(&a).await;
+    let mut phone = FakePhone::new();
+    phone.scan(&relay, &qr).await.unwrap();
+    let (_, mut link) = phone.link(&relay, &qr.mac, qr.mk.unwrap()).await.unwrap();
+    let mut flood = vec![];
+    for _ in 0..zerod::mesh::transport::MOST_SHAKING + 8 {
+        flood.push(zerod::tunnel::relay_frames(&relay.url, &qr.mac).await.unwrap());
+    }
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert!(link.call(json!({"op": "signIns"})).await.is_ok());
+}
+
+/// A phone with no old pairing, removed on the Mac its link is to: that link ends at once.
+#[tokio::test]
+async fn a_live_phone_link_ends_at_its_removal() {
+    let relay = relay().await;
+    let (a, _) = phones_host(&relay, "phones-end-a", 1, true).await;
+    let qr = scan_code(&a).await;
+    let mut phone = FakePhone::new();
+    phone.scan(&relay, &qr).await.unwrap();
+    let (_, mut live) = phone.link(&relay, &qr.mac, qr.mk.unwrap()).await.unwrap();
+    assert!(live.call(json!({"op": "signIns"})).await.is_ok());
+    let machine = phone_rows(&machines(&a).await)[0]["machine"].clone();
+    call(&a, json!({"op": "machineRemove", "args": {"machine": machine}})).await.unwrap();
+    assert!(live.closes(Duration::from_secs(5)).await, "closed by this Mac, not at the phone's next request");
 }
