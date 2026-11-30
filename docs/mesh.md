@@ -50,8 +50,10 @@ Secrets (sign-ins, integrations' tokens) have the shape of config but are a sepa
   own removal removes no one. Every machine keeps every op that checks, whoever made it and whatever it had heard
   when it came, so machines that hold the same ops agree on the members. Until a checkpoint (open) bounds them, what
   a removed machine sends a member that hasn't heard of its removal is kept and passed on by every member.
-- A removal counts only when its author is or was a member: a machine that a removed machine brings in (by a
-  backdated admission or join) removes no one. A removed machine's own concurrent removals still count.
+- Every removal counts, except one its author makes after its own removal (it follows that removal). A machine a
+  removed machine brings in by a backdated join can remove (fail safe, as the removed machine can itself by
+  backdating); it is never a member, admits no one, and reads nothing. A removed machine that removes the members
+  who removed it gets nothing back: all of them are out, and the user pairs the machines again.
 - Removal closes the removed machine's live links at once, not only its next connect. Two machines that remove each
   other at the same time are both removed (the same answer on every machine).
 - When two networks join, their config merges by the usual rule (last writer wins per key); for a key both set, the
