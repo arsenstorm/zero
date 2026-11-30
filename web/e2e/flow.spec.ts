@@ -32,20 +32,22 @@ test("pair, start, list, open, send, answer", async ({ page }) => {
   await row.click();
   await expect(page.getByText("Fake reply to: Say hello to the web")).toBeVisible();
 
-  // Send: the message shows at once, and the reply streams in, word by word, before it is whole.
+  // Send: the message shows at once, and the reply streams in, word by word, before it is whole. Every length the
+  // reply's text has is recorded in the page as it changes, so no step is missed between samples.
+  await page.evaluate(() => {
+    const seen: number[] = ((window as any).lengths = []);
+    new MutationObserver(() => {
+      const text = [...document.querySelectorAll(".prose-zero")].pop()?.textContent ?? "";
+      if (text.startsWith("Fake reply to: How") && seen.at(-1) !== text.length) seen.push(text.length);
+    }).observe(document.body, { subtree: true, childList: true, characterData: true });
+  });
   const message = page.getByLabel("Message");
   await message.fill("How is the weather in there");
   await message.press("Enter");
   await expect(page.getByText("How is the weather in there", { exact: true })).toBeVisible();
-  const lengths: number[] = [];
-  for (let i = 0; i < 40; i++) {
-    const text = (await page.locator(".prose-zero").last().textContent()) ?? "";
-    if (text.startsWith("Fake reply to: How")) lengths.push(text.length);
-    if (text === "Fake reply to: How is the weather in there") break;
-    await page.waitForTimeout(25);
-  }
   await expect(page.getByText("Fake reply to: How is the weather in there")).toBeVisible();
-  expect(new Set(lengths).size, `the reply grew in steps: ${lengths.join(", ")}`).toBeGreaterThan(1);
+  const lengths = await page.evaluate(() => (window as any).lengths as number[]);
+  expect(lengths.length, `the reply grew in steps: ${lengths.join(", ")}`).toBeGreaterThan(1);
 
   // Answer: "ask me" makes the agent ask; the answer goes from the card in place, and the agent goes on with it.
   await message.fill("Please ask me first");

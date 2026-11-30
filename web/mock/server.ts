@@ -168,7 +168,9 @@ Bun.serve<Socket>({
       return Response.json({ secret });
     }
     if (path === "/ws" && server.upgrade(req, { data: { proved: false, subscribed: false } })) return;
-    return new Response("Zero's mock: open the web UI's dev server", { status: 404 });
+    // The built UI, as zero-beta serves it: a file if there is one, else index.html for the app's own routes.
+    const file = Bun.file(`${import.meta.dir}/../dist${path}`);
+    return new Response(path !== "/" && (await file.exists()) ? file : Bun.file(`${import.meta.dir}/../dist/index.html`));
   },
   websocket: {
     open(ws) {
