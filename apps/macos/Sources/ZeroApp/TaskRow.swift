@@ -4,9 +4,9 @@ import ZeroCore
 
 /// What a task's state looks like, in colours that say it at a glance: blue it needs you, orange or red it's in trouble,
 /// the text colour it's replied, purple it's done, grey the rest (at work, it spins).
-/// A task in the sidebar: a lead with a chevron at its leading edge that folds its workers away, as an outline view's,
-/// each worker under it on a dotted branch hung from that chevron. Every lead keeps the chevron's slot, so their titles
-/// share one edge. The state sits at the right, as on every task row.
+/// A task in the sidebar: a lead's title on the heading's edge ("Tasks"), with a chevron before its state that folds
+/// its workers away (the user, 2026-11-30: no slot before the title), each worker under it on a dotted branch hung
+/// from the lead's title. The state sits at the right, as on every task row.
 struct TaskRow: View {
     enum Branch { case middle, last }
     let title: String
@@ -39,16 +39,14 @@ struct TaskRow: View {
         Button(action: action) {
             HStack(spacing: 6) {
                 if let branch {
-                    // A slot further in than its lead's title: the branch from the chevron's centre across to it.
-                    Branched(last: branch == .last).frame(width: Self.inset + Self.slot - 6)
-                } else {
-                    // The chevron's slot, centred on the branch's line (the chevron is drawn in the overlay below, so
-                    // its click is its own).
-                    // 3 pt more than the row's spacing: the title at the nav rows' label edge (SidebarItem: 10, an
-                    // 18 pt icon, 9).
-                    Color.clear.frame(width: Self.slot, height: 1).padding(.trailing, 3)
+                    // Further in than its lead's title: the branch from under it across to this one.
+                    Branched(last: branch == .last).frame(width: Self.branch)
                 }
                 Marquee(text: title, moving: hovering).font(.system(size: 13))
+                // The chevron's room (drawn in the overlay below, so its click is its own).
+                if fold != nil {
+                    Color.clear.frame(width: Self.slot, height: 1).anchorPreference(key: ChevronRoom.self, value: .bounds) { $0 }
+                }
                 if let detail { Text(detail).font(.system(size: 11).monospacedDigit()).foregroundStyle(.secondary).fixedSize() }
                 // The icon keeps its place however long the title: the title gives way, not the state.
                 if let state { TaskStateIcon(state: state).font(.system(size: 12)).fixedSize().layoutPriority(1).tip(why) }
@@ -77,29 +75,38 @@ struct TaskRow: View {
                     pressedAt = nil; _ = reorder?.ended()
                 }
         )
-        // In its slot at the leading edge, centred on the branch's line; outside the row's own button so its click is
-        // its own.
-        .overlay(alignment: .leading) {
-            if let fold {
-                Button(action: toggle) {
-                    NucleoIcon("chevron-down", size: 10).foregroundStyle(.secondary).rotationEffect(.degrees(fold ? 0 : -90))
-                        .frame(width: 20, height: 20).contentShape(Rectangle())
+        // In its room before the state; outside the row's own button so its click is its own.
+        .overlayPreferenceValue(ChevronRoom.self) { room in
+            if let fold, let room {
+                GeometryReader { space in
+                    let at = space[room]
+                    Button(action: toggle) {
+                        NucleoIcon("chevron-down", size: 10).foregroundStyle(.secondary).rotationEffect(.degrees(fold ? 0 : -90))
+                            .frame(width: 20, height: 20).contentShape(Rectangle())
+                    }
+                    // Its own hover, a rounded square, in place of the row's.
+                    .buttonStyle(Hovering(radius: 5))
+                    .tip(fold ? "Hide its workers" : "Show its workers")
+                    .position(x: at.midX, y: at.midY)
                 }
-                // Its own hover, a rounded square, in place of the row's.
-                .buttonStyle(Hovering(radius: 5))
-                .tip(fold ? "Hide its workers" : "Show its workers")
-                .padding(.leading, Branched.x - 10)
             }
         }
     }
 
-    /// A lead's room for its chevron, before its title: as wide as a nav row's icon, so the titles share its labels'
-    /// edge (37 pt in).
+    /// Where a lead's chevron goes: its room in the row, however long the title and its detail.
+    private struct ChevronRoom: PreferenceKey {
+        static let defaultValue: Anchor<CGRect>? = nil
+        static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) { value = value ?? nextValue() }
+    }
+
+    /// A lead's room for its chevron, before its state.
     static let slot: CGFloat = 18
+    /// A worker's branch, before its title: its title 34 pt in, under its lead's from 10.
+    static let branch: CGFloat = 28
     /// A row's height, lead or worker.
     static let height: CGFloat = 30
-    /// A lead's title, from the row's edge: 10, the slot, 9.
-    static let inset: CGFloat = 10 + slot + 9
+    /// A lead's title, from the row's edge: on the heading's.
+    static let inset: CGFloat = 10
 
     /// A worker's state in the sidebar's terms: how it ended its last turn, if it said, else what it's doing.
     static func state(of worker: Conversation) -> BoardRow.State {
@@ -128,12 +135,12 @@ struct TaskRow: View {
 
     /// The dotted line from the lead down to this worker, and across to it; it runs on past a worker that isn't last.
     private struct Branched: View {
-        /// Where the line runs: under the centre of the lead's chevron, at its leading edge.
-        static let x: CGFloat = 10 + TaskRow.slot / 2
+        /// Where the line runs: under its lead's title, just in from its first letter.
+        static let x: CGFloat = 14
         static var line: some View { Rectangle().fill(.secondary.opacity(0.35)) }
         let last: Bool
         var body: some View {
-            // Down from the lead's chevron and across to the worker's title, as hairlines: rectangles, which land on
+            // Down from under the lead's title and across to the worker's title, as hairlines: rectangles, which land on
             // whole pixels as the lead's does (a drawn stroke between pixels reads thicker), and meet without overlap.
             GeometryReader { space in
                 let mid = (space.size.height / 2).rounded()
