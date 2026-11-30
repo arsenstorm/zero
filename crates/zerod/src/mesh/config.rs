@@ -284,9 +284,10 @@ impl Config {
     }
 
     /// The adoptions `me` makes as it removes `removed`, kept here, to send with the removal: one for each op winning
-    /// before it that stops counting after. `log` already holds the removal.
+    /// before it that stops counting after. `log` may hold the removal already, or not yet (a node makes them first,
+    /// after the heads before it, so a crash before the removal is saved can't lose them).
     pub fn adopt(&mut self, me: &Machine, log: &Log, removed: &[u8; 32], now: u64) -> Result<Vec<Vec<u8>>, Refused> {
-        let after = Self::current(log);
+        let after: BTreeSet<[u8; 32]> = Self::current(log).into_iter().filter(|member| member != removed).collect();
         let before: BTreeSet<[u8; 32]> = after.iter().copied().chain([*removed]).collect();
         let adopting: Vec<(String, Hash)> = self
             .winners(&before)

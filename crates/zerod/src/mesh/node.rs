@@ -5,15 +5,21 @@
 //!
 //! The folder: `log` and `config`, their ops; `envelopes`, the store's (store.rs); `outbox`, the envelopes this
 //! machine sealed for the others, until a newer value replaces them. Each is length-prefixed records, written anew
-//! beside itself and moved over it, mode 0600. Envelopes only: no secret is in clear. Opening a folder checks every
-//! op and envelope again as if it came from a link, so a restarted node refuses what it refused before.
+//! beside itself, synced and moved over it, mode 0600, in that order: a file names only what those before it hold, so
+//! a crash between two leaves a folder that opens. Envelopes only: no secret is in clear. Opening a folder checks
+//! every op and envelope again as if it came from a link, so a restarted node refuses what it refused before.
+//!
+//! What a local attacker who can write the folder could still do is put back files from before (with a removed
+//! machine a member again, or an old value it knows) or another network's: each checks. So the caller keeps a record
+//! out of the folder (`Record`: the Keychain, in zerod), written with each save: the network's genesis and each
+//! file's digest. A folder opens only if it's that network's and each file is the one saved last.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use sha2::{Digest, Sha256};
 use tokio::sync::watch;
 
 use super::config::{Config, Write, is_config};
@@ -32,6 +38,23 @@ const LOG: &str = "log";
 const CONFIG: &str = "config";
 const ENVELOPES: &str = "envelopes";
 const OUTBOX: &str = "outbox";
+/// In the order they're saved.
+const FILES: [&str; 4] = [LOG, CONFIG, ENVELOPES, OUTBOX];
+
+/// What binds a node's folder to the state it saved last, kept by whoever opens the node, out of the folder (the
+/// Keychain in zerod, beside the machine's keys; a fake in tests): written twice each save, first with each file's
+/// digest before and after (a crash between files leaves each one or the other), then after alone.
+pub trait Record: Send {
+    fn read(&self) -> Option<Vec<u8>>;
+    fn write(&mut self, record: &[u8]) -> std::io::Result<()>;
+}
+
+/// Each file's digest, as the record has them.
+type Digests = [Hash; 4];
+
+fn digest(bytes: &[u8]) -> Hash {
+    Sha256::digest(bytes).into()
+}
 
 /// A link message's first byte.
 const LOG_OP: u8 = 0;
@@ -48,6 +71,9 @@ pub struct Node {
     outbox: BTreeMap<([u8; 32], String), Vec<u8>>,
     pending: Pending,
     members: watch::Sender<BTreeSet<Identity>>,
+    record: Box<dyn Record>,
+    /// Each file's digest as it is on disk.
+    saved: Digests,
 }
 
 fn records(bytes: &[u8]) -> Result<Vec<&[u8]>, String> {
@@ -70,62 +96,75 @@ fn read(file: &Path) -> Result<Vec<u8>, String> {
     }
 }
 
-/// The records written beside `file`, then moved over it: a crash leaves the old one or the new.
-fn write<'a>(file: &Path, records: impl Iterator<Item = &'a [u8]>) -> std::io::Result<()> {
-    let bytes: Vec<u8> = records.flat_map(|r| [&(r.len() as u32).to_be_bytes()[..], r].concat()).collect();
-    let next = file.with_extension("next");
-    let mut options = std::fs::OpenOptions::new();
-    options.write(true).create(true).truncate(true);
-    #[cfg(unix)]
-    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-    options.open(&next)?.write_all(&bytes)?;
-    std::fs::rename(&next, file)
+fn framed<'a>(records: impl Iterator<Item = &'a [u8]>) -> Vec<u8> {
+    records.flat_map(|r| [&(r.len() as u32).to_be_bytes()[..], r].concat()).collect()
 }
 
 impl Node {
-    /// A new node in `folder` with `log` (a genesis, or a network it was admitted to). Never over one there already.
-    pub fn create(folder: &Path, machine: Machine, log: Log) -> Result<Node, String> {
+    /// A new node in `folder` with `log` (a genesis, or a network it was admitted to), bound to it by `record`. Never
+    /// over one there already.
+    pub fn create(folder: &Path, machine: Machine, log: Log, record: Box<dyn Record>) -> Result<Node, String> {
         if folder.join(LOG).exists() {
             return Err(format!("{} holds a node already", folder.display()));
         }
         std::fs::create_dir_all(folder).map_err(|e| e.to_string())?;
-        let store = Store::open(&folder.join(ENVELOPES), &machine, &log)?;
-        let node = Node::with(folder, machine, log, Config::default(), store, BTreeMap::new());
+        let mut node = Node::with(folder, machine, log, Config::default(), Store::default(), BTreeMap::new(), record);
+        node.saved = FILES.map(|file| digest(&read(&folder.join(file)).unwrap_or_default()));
         node.save().map_err(|e| e.to_string())?;
         Ok(node)
     }
 
-    /// The node kept in `folder`, every op and envelope checked again: a file changed, cut or someone else's is
-    /// refused, and so is an op that doesn't check.
-    pub fn open(folder: &Path, machine: Machine) -> Result<Node, String> {
-        let bytes = read(&folder.join(LOG))?;
-        let ops = records(&bytes)?;
+    /// The node kept in `folder`, if `record` binds it: of the network it names, each file the one saved last. Every
+    /// op and envelope is checked again: an op or envelope that doesn't check is refused, and so is a file cut short.
+    pub fn open(folder: &Path, machine: Machine, mut record: Box<dyn Record>) -> Result<Node, String> {
+        let kept = record.read().ok_or("no record of this machine's folder")?;
+        let (root, digests) = kept.split_first_chunk::<32>().ok_or("a record cut short")?;
+        let sets: Vec<&[u8]> = digests.chunks(32 * FILES.len()).collect();
+        if !matches!(sets.len(), 1 | 2) || sets.iter().any(|set| set.len() != 32 * FILES.len()) {
+            return Err("a record cut short".into());
+        }
+        let files = FILES.map(|file| read(&folder.join(file)));
+        let mut saved = [[0; 32]; 4];
+        for (at, file) in files.iter().enumerate() {
+            saved[at] = digest(file.as_ref().map_err(String::clone)?);
+            if !sets.iter().any(|set| set[32 * at..32 * (at + 1)] == saved[at]) {
+                return Err(format!("{} isn't the one this machine saved last", FILES[at]));
+            }
+        }
+        let [log_bytes, config_bytes, envelopes, outbox_bytes] = files.map(|file| file.unwrap_or_default());
+        let ops = records(&log_bytes)?;
         let (first, rest) = ops.split_first().ok_or("no log in the folder")?;
         let mut log = Log::new(first).map_err(|e| format!("the log doesn't check: {e:?}"))?;
+        if log.root() != *root {
+            return Err("the folder holds another network's log".into());
+        }
         for op in rest {
             log.keep(op).map_err(|e| format!("an op in the log doesn't check: {e:?}"))?;
         }
         let mut config = Config::default();
-        for op in records(&read(&folder.join(CONFIG))?)? {
+        for op in records(&config_bytes)? {
             config.keep(&log, op).map_err(|e| format!("a config op doesn't check: {e:?}"))?;
         }
-        let store = Store::open(&folder.join(ENVELOPES), &machine, &log)?;
+        let store = Store::read(&envelopes, &machine, &log)?;
         let mut outbox = BTreeMap::new();
-        for record in records(&read(&folder.join(OUTBOX))?)? {
-            let (to, rest) = record.split_first_chunk::<32>().ok_or("an outbox record cut short")?;
-            let (length, rest) = rest.split_first().ok_or("an outbox record cut short")?;
-            let (name, envelope) = rest.split_at_checked(*length as usize).ok_or("an outbox record cut short")?;
-            let name = std::str::from_utf8(name).map_err(|e| e.to_string())?;
-            outbox.insert((*to, name.to_string()), envelope.to_vec());
+        for envelope in records(&outbox_bytes)? {
+            let (to, name) = seal::sent(&machine, &log, envelope).map_err(|e| format!("an outbox envelope doesn't check: {e:?}"))?;
+            outbox.insert((to, name), envelope.to_vec());
         }
-        Ok(Node::with(folder, machine, log, config, store, outbox))
+        // A save cut short leaves the record with two digests a file; only the one on disk from now on.
+        record.write(&[&root[..], &saved.concat()].concat()).map_err(|e| e.to_string())?;
+        let mut node = Node::with(folder, machine, log, config, store, outbox, record);
+        node.saved = saved;
+        Ok(node)
     }
 
     fn with(
         folder: &Path, machine: Machine, log: Log, config: Config, store: Store, outbox: BTreeMap<([u8; 32], String), Vec<u8>>,
+        record: Box<dyn Record>,
     ) -> Node {
         let members = watch::channel(log.members()).0;
-        Node { machine, folder: folder.to_path_buf(), log, config, store, outbox, pending: Pending::default(), members }
+        let (folder, pending, saved) = (folder.to_path_buf(), Pending::default(), [[0; 32]; 4]);
+        Node { machine, folder, log, config, store, outbox, pending, members, record, saved }
     }
 
     /// This machine's identity.
@@ -138,12 +177,24 @@ impl Node {
         self.members.subscribe()
     }
 
-    fn save(&self) -> std::io::Result<()> {
-        write(&self.folder.join(LOG), self.log.all())?;
-        write(&self.folder.join(CONFIG), self.config.ops())?;
-        let outbox: Vec<Vec<u8>> =
-            self.outbox.iter().map(|((to, name), envelope)| [&to[..], &[name.len() as u8], name.as_bytes(), envelope].concat()).collect();
-        write(&self.folder.join(OUTBOX), outbox.iter().map(Vec::as_slice))
+    /// Each file that changed, in FILES' order, between the record with each file's digest before and after and the
+    /// record with after alone.
+    fn save(&mut self) -> std::io::Result<()> {
+        let files =
+            [framed(self.log.all()), framed(self.config.ops()), self.store.bytes(), framed(self.outbox.values().map(Vec::as_slice))];
+        let next = files.each_ref().map(|file| digest(file));
+        if next == self.saved {
+            return Ok(());
+        }
+        let root = self.log.root();
+        self.record.write(&[&root[..], &self.saved.concat(), &next.concat()].concat())?;
+        for (at, file) in files.iter().enumerate() {
+            if next[at] != self.saved[at] {
+                crate::mesh::write_file(&self.folder.join(FILES[at]), file)?;
+                self.saved[at] = next[at];
+            }
+        }
+        self.record.write(&[&root[..], &next.concat()].concat())
     }
 
     /// Kept, and the members told again; the outbox keeps only what's for members.
@@ -182,7 +233,7 @@ impl Node {
         let held = self.log.count();
         let (machine, store) = (&self.machine, &mut self.store);
         let taken = Self::naming(&mut self.log, seal::named(envelope), |log| store.take(machine, log, envelope));
-        if self.log.count() != held {
+        if taken.is_ok() || self.log.count() != held {
             self.changed()?;
         }
         taken
@@ -194,11 +245,13 @@ impl Node {
         self.changed()
     }
 
-    /// This machine removes `whom` (its signing key), adopting what it set (config.rs).
+    /// This machine removes `whom` (its signing key), adopting what it set (config.rs): the adoptions saved first,
+    /// then the removal, so a crash between leaves adoptions that change nothing yet, never a removal without them.
     pub fn remove(&mut self, whom: &[u8; 32], now: u64) -> Result<(), Refused> {
         let op = self.log.remove(&self.machine, &self.log.heads(), whom)?;
-        self.log.add(&op)?;
         self.config.adopt(&self.machine, &self.log, whom, now)?;
+        self.changed()?;
+        self.log.add(&op)?;
         self.changed()
     }
 

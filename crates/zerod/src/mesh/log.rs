@@ -258,6 +258,11 @@ impl Log {
         Ok(log)
     }
 
+    /// Its own network's genesis op: which network it is.
+    pub fn root(&self) -> Hash {
+        self.root
+    }
+
     fn op(&self, hash: &Hash) -> Result<&Op, Refused> {
         self.index.get(hash).map(|at| &self.ops[*at]).ok_or(Refused::ParentsMissing)
     }

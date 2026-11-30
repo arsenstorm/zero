@@ -15,7 +15,6 @@
 
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
-use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use sha2::{Digest, Sha256};
@@ -59,16 +58,23 @@ pub struct Store {
 }
 
 impl Store {
-    /// The store kept in `file`, none there yet if it doesn't exist. Every envelope in it must check and open for
-    /// `me`, or none is taken: a file changed, cut or someone else's is refused.
+    /// The store kept in `file`, none there yet if it doesn't exist, saved there after each change. Every envelope in
+    /// it must check and open for `me`, or none is taken: a file changed, cut or someone else's is refused.
     pub fn open(file: &Path, me: &Machine, log: &Log) -> Result<Store, String> {
-        let mut store = Store::default();
         let bytes = match std::fs::read(file) {
             Ok(bytes) => bytes,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => vec![],
             Err(e) => return Err(e.to_string()),
         };
-        let mut rest = &bytes[..];
+        let mut store = Store::read(&bytes, me, log)?;
+        store.file = Some(file.to_path_buf());
+        Ok(store)
+    }
+
+    /// A store from what `bytes` (as `bytes` gives) holds, checked as `open` does, kept by its caller (node.rs).
+    pub fn read(bytes: &[u8], me: &Machine, log: &Log) -> Result<Store, String> {
+        let mut store = Store::default();
+        let mut rest = bytes;
         while !rest.is_empty() {
             let (length, after) = rest.split_first_chunk::<4>().ok_or("the store's file is cut short")?;
             let length = u32::from_be_bytes(*length) as usize;
@@ -77,8 +83,12 @@ impl Store {
             store.keep(log, opened, envelope).map_err(|e| format!("the store's file holds a value twice: {e:?}"))?;
             rest = &after[length..];
         }
-        store.file = Some(file.to_path_buf());
         Ok(store)
+    }
+
+    /// What `read` reads back: each envelope kept, length first.
+    pub fn bytes(&self) -> Vec<u8> {
+        self.kept.values().flat_map(|e| [(e.envelope.len() as u32).to_be_bytes().to_vec(), e.envelope.clone()]).flatten().collect()
     }
 
     /// An envelope for this machine, from a member now: kept if it's the newest value of its secret.
@@ -147,17 +157,11 @@ impl Store {
         Ok(self.kept.insert(opened.name.clone(), Entry { opened, rank, envelope: envelope.to_vec() }))
     }
 
-    /// The whole store written anew beside the file, then moved over it: a crash leaves the old one or the new.
+    /// The whole store written anew (`write_file`): a crash leaves the old one or the new.
     fn save(&self) -> std::io::Result<()> {
-        let Some(file) = &self.file else { return Ok(()) };
-        let bytes: Vec<u8> =
-            self.kept.values().flat_map(|e| [(e.envelope.len() as u32).to_be_bytes().to_vec(), e.envelope.clone()]).flatten().collect();
-        let next = file.with_extension("next");
-        let mut options = std::fs::OpenOptions::new();
-        options.write(true).create(true).truncate(true);
-        #[cfg(unix)]
-        std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-        options.open(&next)?.write_all(&bytes)?;
-        std::fs::rename(&next, file)
+        match &self.file {
+            Some(file) => super::write_file(file, &self.bytes()),
+            None => Ok(()),
+        }
     }
 }

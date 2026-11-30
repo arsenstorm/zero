@@ -160,9 +160,29 @@ pub fn named(envelope: &[u8]) -> Option<([u8; 32], Vec<Hash>)> {
     Some((envelope.get(3 + 32 * count..35 + 32 * count)?.try_into().ok()?, parents))
 }
 
-fn opened(
-    me: &Machine, log: &Log, envelope: &[u8], member: impl FnOnce(&[u8; 32], &[Hash]) -> Option<Identity>,
-) -> Result<Opened, Refused> {
+/// An envelope this machine sealed (a node's outbox, in its folder), checked: its signature, and this machine its
+/// sender. Its recipient's X25519 key and the secret's name.
+pub fn sent(me: &Machine, log: &Log, envelope: &[u8]) -> Result<([u8; 32], String), Refused> {
+    let checked = checked(log, envelope)?;
+    if checked.sender != me.public().signing {
+        return Err(Invalid(NOT_A_MEMBER));
+    }
+    Ok((checked.recipient, checked.name))
+}
+
+/// An envelope's header read, written back the one way, and its signature checked under its log ops' id.
+struct Checked<'a> {
+    parents: Vec<Hash>,
+    sender: [u8; 32],
+    recipient: [u8; 32],
+    name: String,
+    generation: u64,
+    id: MeshId,
+    header: &'a [u8],
+    sealed: &'a [u8],
+}
+
+fn checked<'a>(log: &Log, envelope: &'a [u8]) -> Result<Checked<'a>, Refused> {
     let malformed = Invalid(NOT_AN_ENVELOPE);
     let (body, signature) = envelope.split_at_checked(envelope.len().checked_sub(64).ok_or(malformed)?).ok_or(malformed)?;
     let take = |at: usize, count: usize| body.get(at..at + count).ok_or(malformed);
@@ -188,10 +208,17 @@ fn opened(
     if !verify(&sender, Context::Envelope, &id, body, signature.try_into().expect("64 bytes")) {
         return Err(Invalid(BAD_SIGNATURE));
     }
+    Ok(Checked { parents, sender, recipient, name, generation, id, header: &body[..at], sealed: &body[at..] })
+}
+
+fn opened(
+    me: &Machine, log: &Log, envelope: &[u8], member: impl FnOnce(&[u8; 32], &[Hash]) -> Option<Identity>,
+) -> Result<Opened, Refused> {
+    let Checked { parents, sender, recipient, name, generation, id, header, sealed } = checked(log, envelope)?;
     let sender = member(&sender, &parents).ok_or(Invalid(NOT_A_MEMBER))?;
     if recipient != me.noise.public() {
         return Err(Invalid(NOT_FOR_ME));
     }
-    let value = hpke_open(&me.noise, &info(&id, &body[..at]), &[], &body[at..]).ok_or(Invalid(DOESNT_OPEN))?;
+    let value = hpke_open(&me.noise, &info(&id, header), &[], sealed).ok_or(Invalid(DOESNT_OPEN))?;
     Ok(Opened { sender, name, generation, value, parents })
 }

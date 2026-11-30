@@ -13,6 +13,7 @@ use x25519_dalek::{PublicKey, StaticSecret};
 use crate::common::temp_dir;
 use crate::mesh_link::pipe;
 use crate::mesh_log::{admission, copy, keys, network, of};
+use crate::mesh_node::kept;
 use zerod::mesh::config::{Config, Write};
 use zerod::mesh::link::{Frames, NotLinked, dial};
 use zerod::mesh::log::{MOST_OP, MOST_WAITING};
@@ -392,20 +393,19 @@ fn a_removed_machines_late_removal_doesnt_leave_every_rotation_stale() {
 /// back a copy from before a removed c: a opens with c a member again, so c links, gets a's config and every secret
 /// a rotates (sealed to `log.members()`), until a hears of the removal again (the relay can hold that off).
 #[test]
-#[ignore = "audit 3, A3-2"]
 fn a_folder_put_back_from_before_a_removal_doesnt_open() {
     let seeds = seeds();
     let (a, b, c) = (twin(&seeds), Machine::random(), Machine::random());
     let root = temp_dir("mesh-audit-rollback");
     let folder = root.join("a");
-    let mut node = Node::create(&folder, twin(&seeds), network(&[&a, &b, &c])).unwrap();
+    let mut node = Node::create(&folder, twin(&seeds), network(&[&a, &b, &c]), kept(&seeds)).unwrap();
     node.rotate(NAME, b"fake-1").unwrap();
     copy_files(&folder, &root.join("saved"));
     node.remove(&c.public().signing, NOW).unwrap();
     node.rotate(NAME, b"fake-2").unwrap();
     drop(node);
     copy_files(&root.join("saved"), &folder);
-    if let Ok(node) = Node::open(&folder, twin(&seeds)) {
+    if let Ok(node) = Node::open(&folder, twin(&seeds), kept(&seeds)) {
         let value = node.store.get(NAME).map(|v| v.value.clone());
         assert!(!keys(&node.log).contains(&c.public().signing), "c is a member again; the secret is {value:?}");
     }
@@ -414,17 +414,16 @@ fn a_folder_put_back_from_before_a_removal_doesnt_open() {
 /// Audit 3, A3-2 too. node.rs:100-104 takes any genesis as the folder's: another network's whole folder (made by the
 /// attacker's machine x, with x's config) opens as a's, and a reads x's settings as its own.
 #[test]
-#[ignore = "audit 3, A3-2"]
 fn another_networks_folder_doesnt_open() {
     let (seeds, x_seeds) = (seeds(), seeds());
     let (a, x) = (twin(&seeds), twin(&x_seeds));
     let root = temp_dir("mesh-audit-swapped");
-    drop(Node::create(&root.join("a"), twin(&seeds), network(&[&a, &Machine::random()])).unwrap());
-    let mut theirs = Node::create(&root.join("x"), twin(&x_seeds), network(&[&x])).unwrap();
+    drop(Node::create(&root.join("a"), twin(&seeds), network(&[&a, &Machine::random()]), kept(&seeds)).unwrap());
+    let mut theirs = Node::create(&root.join("x"), twin(&x_seeds), network(&[&x]), kept(&x_seeds)).unwrap();
     theirs.write(Write::Set, "theme", b"from-x", NOW).unwrap();
     drop(theirs);
     copy_files(&root.join("x"), &root.join("a"));
-    let opened = Node::open(&root.join("a"), twin(&seeds));
+    let opened = Node::open(&root.join("a"), twin(&seeds), kept(&seeds));
     let read = opened.as_ref().ok().map(|node| node.config.get(&node.log, "theme"));
     assert!(opened.is_err(), "x's folder opens as a's: its theme is {read:?}");
 }
@@ -432,20 +431,19 @@ fn another_networks_folder_doesnt_open() {
 /// Audit 3, A3-2 too: the envelope file alone put back, from before the rotation that followed c's removal. a opens
 /// with the old value, which c knows (flagged stale, but no one sends a its own rotation again).
 #[test]
-#[ignore = "audit 3, A3-2"]
 fn an_envelope_file_put_back_from_before_a_rotation_doesnt_open() {
     let seeds = seeds();
     let (a, b, c) = (twin(&seeds), Machine::random(), Machine::random());
     let root = temp_dir("mesh-audit-rollback-envelopes");
     let folder = root.join("a");
-    let mut node = Node::create(&folder, twin(&seeds), network(&[&a, &b, &c])).unwrap();
+    let mut node = Node::create(&folder, twin(&seeds), network(&[&a, &b, &c]), kept(&seeds)).unwrap();
     node.rotate(NAME, b"fake-1").unwrap();
     std::fs::copy(folder.join("envelopes"), root.join("envelopes")).unwrap();
     node.remove(&c.public().signing, NOW).unwrap();
     node.rotate(NAME, b"fake-2").unwrap();
     drop(node);
     std::fs::copy(root.join("envelopes"), folder.join("envelopes")).unwrap();
-    if let Ok(node) = Node::open(&folder, twin(&seeds)) {
+    if let Ok(node) = Node::open(&folder, twin(&seeds), kept(&seeds)) {
         let value = node.store.get(NAME).map(|v| v.value.clone());
         assert_eq!(value, Some(b"fake-2".to_vec()), "a reads the value from before its rotation");
     }
@@ -534,7 +532,6 @@ fn a_removed_machines_waiting_config_ops_hold_at_most_a_budget() {
 /// write fails) leaves an envelope file naming a log op the log file lacks, and the folder never opens again
 /// (store.rs:78, ParentsMissing). Every write is also unsynced (node.rs:81-82): the rename can outlive the data.
 #[test]
-#[ignore = "audit 3, A3-5"]
 fn a_folder_saved_halfway_still_opens() {
     let seeds = seeds();
     let (a, b, c) = (twin(&seeds), Machine::random(), Machine::random());
@@ -545,14 +542,14 @@ fn a_folder_saved_halfway_still_opens() {
     let removal = log.remove(&a, &log.heads(), &c.public().signing).unwrap();
     let envelope = seal(&b, &at_b, &a.public(), NAME, 1, b"fake-from-b").unwrap();
     let folder = temp_dir("mesh-audit-halfway").join("a");
-    let mut node = Node::create(&folder, twin(&seeds), log).unwrap();
+    let mut node = Node::create(&folder, twin(&seeds), log, kept(&seeds)).unwrap();
     node.take_op(removal).unwrap();
     node.take_op(late).unwrap();
     std::fs::create_dir(folder.join("log.next")).unwrap();
     let _ = node.take_envelope(&envelope);
     std::fs::remove_dir(folder.join("log.next")).unwrap();
     drop(node);
-    let opened = Node::open(&folder, twin(&seeds));
+    let opened = Node::open(&folder, twin(&seeds), kept(&seeds));
     assert!(opened.is_ok(), "the folder doesn't open: {:?}", opened.err());
 }
 
@@ -568,7 +565,7 @@ fn an_envelope_that_doesnt_check_brings_in_nothing() {
     let late = admission(&log, &c, &log.heads(), &Machine::random());
     let late_hash = copy(&log).add(&late).unwrap();
     let removal = log.remove(&a, &log.heads(), &c.public().signing).unwrap();
-    let mut node = Node::create(&temp_dir("mesh-audit-named").join("a"), twin(&seeds), log).unwrap();
+    let mut node = Node::create(&temp_dir("mesh-audit-named").join("a"), twin(&seeds), log, kept(&seeds)).unwrap();
     node.take_op(removal).unwrap();
     node.take_op(late).unwrap();
     let held = node.log.count();
