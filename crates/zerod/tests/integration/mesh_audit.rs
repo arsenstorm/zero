@@ -1,5 +1,5 @@
-//! The mesh audits (build-dev/mesh/PLAN.md, items 6 and 13; build-dev/mesh/findings.md): each test is an attack an
-//! audit found working. Item 6's are fixed; item 13's are `#[ignore]`d until they are.
+//! The mesh audits (build-dev/mesh/PLAN.md, items 6, 13 and 19; build-dev/mesh/findings.md): each test is an attack
+//! an audit found working. Items 6 and 13's are fixed; item 19's are `#[ignore]`d until they are.
 
 use std::time::Duration;
 
@@ -10,13 +10,16 @@ use sha2::{Digest, Sha256};
 use tokio::sync::{mpsc, watch};
 use x25519_dalek::{PublicKey, StaticSecret};
 
+use crate::common::temp_dir;
 use crate::mesh_link::pipe;
 use crate::mesh_log::{admission, copy, keys, network, of};
 use zerod::mesh::config::{Config, Write};
 use zerod::mesh::link::{Frames, NotLinked, dial};
-use zerod::mesh::log::MOST_OP;
+use zerod::mesh::log::{MOST_OP, MOST_WAITING};
+use zerod::mesh::node::Node;
 use zerod::mesh::seal::{seal, seal_to_members};
 use zerod::mesh::store::Store;
+use zerod::mesh::transport::{MOST_SHAKING, relay};
 use zerod::mesh::{Context, Identity, Machine, admitting, sign};
 use zerod::noise::{Cipher, Handshake, pieces};
 
@@ -306,4 +309,249 @@ fn an_honest_op_after_a_backdated_one_still_counts() {
     assert!(at_a.heads().contains(&admitted_hash));
     at_a.add(&at_a.remove(&a, &at_a.heads(), &d.public().signing).unwrap()).unwrap();
     assert_eq!(keys(&at_a), of(&[&a, &b]));
+}
+
+// Audit 3 (items 12, 16-18; build-dev/mesh/findings.md): each test below is `#[ignore]`d until its finding is fixed.
+
+const NAME: &str = "fake/T1";
+const NOW: u64 = 1_800_000_000_000;
+
+fn twin(seeds: &([u8; 32], [u8; 32])) -> Machine {
+    Machine::from_bytes(seeds.0, seeds.1)
+}
+
+fn seeds() -> ([u8; 32], [u8; 32]) {
+    (zerod::noise::random(), zerod::noise::random())
+}
+
+/// Every file of `from` copied over the one of that name in `to`.
+fn copy_files(from: &std::path::Path, to: &std::path::Path) {
+    std::fs::create_dir_all(to).unwrap();
+    for entry in std::fs::read_dir(from).unwrap() {
+        let path = entry.unwrap().path();
+        std::fs::copy(&path, to.join(path.file_name().unwrap())).unwrap();
+    }
+}
+
+/// Audit 3, A3-1. store.rs:137-139 ranks a value by `removals_before` its parents, and log.rs:551-553 counts every
+/// removal there, a removed machine's late ones too, which log.rs:326-331 keeps out of every head: no honest op ever
+/// follows them. To b, who hasn't heard of c's removal, c admits and removes two throwaway machines, then seals b a
+/// value over them (2 removals). b hears; a's rotation follows 1 removal (c's), so b refuses it as OLDER, and b's own
+/// rotation (also 1) is refused the same way: b keeps c's value for good. A2-1's fix moved the pin from the generation
+/// to the removal count.
+#[test]
+#[ignore = "audit 3, A3-1"]
+fn a_removed_machines_late_removals_dont_outrank_the_rotation() {
+    let (a, b, c) = (Machine::random(), Machine::random(), Machine::random());
+    let mut at_a = network(&[&a, &b, &c]);
+    let (mut at_b, mut at_c) = (copy(&at_a), copy(&at_a));
+    for _ in 0..2 {
+        let d = Machine::random();
+        let admitted = admission(&at_c, &c, &at_c.heads(), &d);
+        at_c.add(&admitted).unwrap();
+        let removed = at_c.remove(&c, &at_c.heads(), &d.public().signing).unwrap();
+        at_c.add(&removed).unwrap();
+        for op in [&admitted, &removed] {
+            at_b.add(op).unwrap();
+        }
+    }
+    let mut kept_b = Store::default();
+    kept_b.take(&b, &at_b, &seal(&c, &at_c, &b.public(), NAME, 1, b"fake-from-c").unwrap()).unwrap();
+    let removal = at_a.remove(&a, &at_a.heads(), &c.public().signing).unwrap();
+    at_a.add(&removal).unwrap();
+    at_b.add(&removal).unwrap();
+    let sent = Store::default().rotate(&a, &at_a, NAME, b"fake-2").unwrap();
+    let to_b = sent.iter().find(|(to, _)| *to == b.public()).unwrap();
+    assert_eq!(kept_b.take(&b, &at_b, &to_b.1), Ok(()), "b refuses a's rotation");
+    if !kept_b.stale(&at_b).is_empty() {
+        assert!(kept_b.rotate(&b, &at_b, NAME, b"fake-3").is_ok(), "b can't rotate");
+    }
+    let value = kept_b.get(NAME).map(|v| v.value.clone());
+    assert!(kept_b.stale(&at_b).is_empty() && value != Some(b"fake-from-c".to_vec()), "b keeps c's value: {value:?}");
+}
+
+/// Audit 3, A3-1 too. log.rs:544-546 flags a value stale while the log holds any removal its parents don't follow, a
+/// removed machine's late one too, which no head ever follows (log.rs:326-331). c, removed, removes itself over the
+/// heads before its removal (it reaches a through b, who hadn't heard): every value a rotates from then on is stale
+/// the moment it's made, on every member, for good. Two honest machines removing at once (a removes c while c
+/// removes another) leave the same.
+#[test]
+#[ignore = "audit 3, A3-1"]
+fn a_removed_machines_late_removal_doesnt_leave_every_rotation_stale() {
+    let (a, b, c) = (Machine::random(), Machine::random(), Machine::random());
+    let mut at_a = network(&[&a, &b, &c]);
+    let at_c = copy(&at_a);
+    let before = at_a.heads();
+    at_a.add(&at_a.remove(&a, &before, &c.public().signing).unwrap()).unwrap();
+    at_a.add(&at_c.remove(&c, &before, &c.public().signing).unwrap()).unwrap();
+    let mut kept_a = Store::default();
+    kept_a.rotate(&a, &at_a, NAME, b"fake-2").unwrap();
+    assert!(kept_a.stale(&at_a).is_empty(), "a's rotation after the removal is stale: {:?}", kept_a.stale(&at_a));
+}
+
+/// Audit 3, A3-2. node.rs:100-121 opens whatever the folder holds, if each op and envelope checks: nothing binds the
+/// folder to the newest state this machine saved. A local attacker that can write the folder (not the Keychain) puts
+/// back a copy from before a removed c: a opens with c a member again, so c links, gets a's config and every secret
+/// a rotates (sealed to `log.members()`), until a hears of the removal again (the relay can hold that off).
+#[test]
+#[ignore = "audit 3, A3-2"]
+fn a_folder_put_back_from_before_a_removal_doesnt_open() {
+    let seeds = seeds();
+    let (a, b, c) = (twin(&seeds), Machine::random(), Machine::random());
+    let root = temp_dir("mesh-audit-rollback");
+    let folder = root.join("a");
+    let mut node = Node::create(&folder, twin(&seeds), network(&[&a, &b, &c])).unwrap();
+    node.rotate(NAME, b"fake-1").unwrap();
+    copy_files(&folder, &root.join("saved"));
+    node.remove(&c.public().signing, NOW).unwrap();
+    node.rotate(NAME, b"fake-2").unwrap();
+    drop(node);
+    copy_files(&root.join("saved"), &folder);
+    if let Ok(node) = Node::open(&folder, twin(&seeds)) {
+        let value = node.store.get(NAME).map(|v| v.value.clone());
+        assert!(!keys(&node.log).contains(&c.public().signing), "c is a member again; the secret is {value:?}");
+    }
+}
+
+/// Audit 3, A3-2 too. node.rs:100-104 takes any genesis as the folder's: another network's whole folder (made by the
+/// attacker's machine x, with x's config) opens as a's, and a reads x's settings as its own.
+#[test]
+#[ignore = "audit 3, A3-2"]
+fn another_networks_folder_doesnt_open() {
+    let (seeds, x_seeds) = (seeds(), seeds());
+    let (a, x) = (twin(&seeds), twin(&x_seeds));
+    let root = temp_dir("mesh-audit-swapped");
+    drop(Node::create(&root.join("a"), twin(&seeds), network(&[&a, &Machine::random()])).unwrap());
+    let mut theirs = Node::create(&root.join("x"), twin(&x_seeds), network(&[&x])).unwrap();
+    theirs.write(Write::Set, "theme", b"from-x", NOW).unwrap();
+    drop(theirs);
+    copy_files(&root.join("x"), &root.join("a"));
+    let opened = Node::open(&root.join("a"), twin(&seeds));
+    let read = opened.as_ref().ok().map(|node| node.config.get(&node.log, "theme"));
+    assert!(opened.is_err(), "x's folder opens as a's: its theme is {read:?}");
+}
+
+/// a, b and c, and a's log after it removed c, with the heads before.
+fn removed_c() -> (Machine, Machine, Machine, zerod::mesh::log::Log, zerod::mesh::log::Log, Vec<[u8; 32]>) {
+    let (a, b, c) = (Machine::random(), Machine::random(), Machine::random());
+    let mut at_a = network(&[&a, &b, &c]);
+    let at_c = copy(&at_a);
+    let before = at_a.heads();
+    at_a.add(&at_a.remove(&a, &before, &c.public().signing).unwrap()).unwrap();
+    (a, b, c, at_a, at_c, before)
+}
+
+/// Audit 3, A3-3. log.rs:412-414 brings in an op's parents from waiting before it checks the op, or whether its
+/// author is a member now (node.rs:159-165 checks that; `Log::put` doesn't). So c, removed, chains its late
+/// admissions, each over the one before: each brings the last in, and only the newest waits. Item 17's bound
+/// (MOST_WAITING) holds none of them: a keeps every one, in memory and in its folder, and `members`, `heads` and
+/// `ops_naming` (each round) are O(ops²) over them. `EXTRA` past the cap shows it; the flood has no end.
+#[test]
+#[ignore = "audit 3, A3-3"]
+fn a_removed_machines_chained_admissions_cost_at_most_the_cap() {
+    const EXTRA: usize = 8;
+    let (_, _, c, mut at_a, mut at_c, mut parents) = removed_c();
+    let held = at_a.count();
+    for _ in 0..MOST_WAITING + EXTRA {
+        let op = admission(&at_c, &c, &parents, &Machine::random());
+        parents = vec![at_c.add(&op).unwrap()];
+        at_a.add(&op).unwrap();
+    }
+    let cost = at_a.count() + at_a.waiting() - held;
+    assert!(cost <= MOST_WAITING, "a holds {cost} of c's late ops ({} in its log)", at_a.count() - held);
+}
+
+/// Audit 3, A3-3 too. log.rs:476 sends only a late admission or join to waiting (log.rs:314-320): a removed
+/// machine's late removals go straight into the log, are sent on (log.rs:349-358) and kept for good. c needs no new
+/// machine for them: each set of the ops before its removal is another parent list, another op. `EXTRA` ops before
+/// give 2^EXTRA of them.
+#[test]
+#[ignore = "audit 3, A3-3"]
+fn a_removed_machines_backdated_removals_cost_at_most_the_cap() {
+    const EXTRA: usize = 11;
+    let (a, b, c) = (Machine::random(), Machine::random(), Machine::random());
+    let mut at_a = network(&[&a, &b, &c]);
+    let c_admitted = at_a.heads()[0];
+    let extra: Vec<[u8; 32]> = (0..EXTRA).map(|_| at_a.add(&admission(&at_a, &a, &at_a.heads(), &Machine::random())).unwrap()).collect();
+    let at_c = copy(&at_a);
+    at_a.add(&at_a.remove(&a, &at_a.heads(), &c.public().signing).unwrap()).unwrap();
+    let held = at_a.count();
+    for set in 0..1usize << EXTRA {
+        let mut parents: Vec<[u8; 32]> = (0..EXTRA).filter(|at| set & (1 << at) != 0).map(|at| extra[at]).collect();
+        parents.push(c_admitted);
+        parents.sort();
+        at_a.add(&at_c.remove(&c, &parents, &c.public().signing).unwrap()).unwrap();
+    }
+    let cost = at_a.count() + at_a.waiting() - held;
+    assert!(cost <= MOST_WAITING, "a holds and sends on {cost} of c's late removals");
+}
+
+/// Audit 3, A3-4. node.rs:183-191: an envelope that brings a log op in from waiting is saved by the store
+/// (store.rs:91) before the log is (node.rs:188), in files of their own. A crash between the two (here: the log's
+/// write fails) leaves an envelope file naming a log op the log file lacks, and the folder never opens again
+/// (store.rs:78, ParentsMissing). Every write is also unsynced (node.rs:81-82): the rename can outlive the data.
+#[test]
+#[ignore = "audit 3, A3-4"]
+fn a_folder_saved_halfway_still_opens() {
+    let seeds = seeds();
+    let (a, b, c) = (twin(&seeds), Machine::random(), Machine::random());
+    let log = network(&[&a, &b, &c]);
+    let mut at_b = copy(&log);
+    let late = admission(&log, &c, &log.heads(), &Machine::random());
+    at_b.add(&late).unwrap();
+    let removal = log.remove(&a, &log.heads(), &c.public().signing).unwrap();
+    let envelope = seal(&b, &at_b, &a.public(), NAME, 1, b"fake-from-b").unwrap();
+    let folder = temp_dir("mesh-audit-halfway").join("a");
+    let mut node = Node::create(&folder, twin(&seeds), log).unwrap();
+    node.take_op(removal).unwrap();
+    node.take_op(late).unwrap();
+    std::fs::create_dir(folder.join("log.next")).unwrap();
+    let _ = node.take_envelope(&envelope);
+    std::fs::remove_dir(folder.join("log.next")).unwrap();
+    drop(node);
+    let opened = Node::open(&folder, twin(&seeds));
+    assert!(opened.is_ok(), "the folder doesn't open: {:?}", opened.err());
+}
+
+/// Audit 3, A3-5. node.rs:184-185 (and node.rs:173 for a config op) brings log ops in for the sender an envelope
+/// says it's from (seal.rs:156-160, `named`), unchecked: the signature is checked after (store.rs:88). An envelope
+/// naming b as its sender, c's late admission as its parents and no valid signature is refused, yet the admission is
+/// in a's log by then. Such bytes reach a from b's outbox, which node.rs:114-120 reads from the folder unchecked.
+#[test]
+#[ignore = "audit 3, A3-5"]
+fn an_envelope_that_doesnt_check_brings_in_nothing() {
+    let seeds = seeds();
+    let (a, b, c) = (twin(&seeds), Machine::random(), Machine::random());
+    let log = network(&[&a, &b, &c]);
+    let late = admission(&log, &c, &log.heads(), &Machine::random());
+    let late_hash = copy(&log).add(&late).unwrap();
+    let removal = log.remove(&a, &log.heads(), &c.public().signing).unwrap();
+    let mut node = Node::create(&temp_dir("mesh-audit-named").join("a"), twin(&seeds), log).unwrap();
+    node.take_op(removal).unwrap();
+    node.take_op(late).unwrap();
+    let held = node.log.count();
+    let forged = [&[1u8][..], &1u16.to_be_bytes(), &late_hash, &b.public().signing, &[0; 128]].concat();
+    assert!(node.take_envelope(&forged).is_err());
+    assert_eq!(node.log.count(), held, "an envelope that doesn't check brought c's admission in");
+}
+
+/// Audit 3, A3-6. transport.rs:48-53 refuses a new conn once MOST_SHAKING are in their handshake, whoever holds
+/// them. Anyone who knows the machine's relay id (a removed machine does) opens that many and never finishes: each
+/// is let go after link.rs's WAIT, and opened again at once. A member's dial over the relay is then closed before
+/// its first frame, for as long as the flood goes on.
+#[tokio::test(start_paused = true)]
+#[ignore = "audit 3, A3-6"]
+async fn a_flood_of_unfinished_handshakes_doesnt_shut_a_member_out() {
+    let (to_mac, from_relay) = mpsc::channel(64);
+    let (to_relay, _from_mac) = mpsc::channel(64);
+    let (opens, mut opened) = mpsc::channel(64);
+    tokio::spawn(relay(from_relay, to_relay, opens));
+    let mut flood = vec![];
+    for conn in 0..MOST_SHAKING {
+        to_mac.send(serde_json::json!({"conn": conn.to_string(), "open": true}).to_string()).await.unwrap();
+        flood.push(opened.recv().await.unwrap());
+    }
+    to_mac.send(serde_json::json!({"conn": "member", "open": true}).to_string()).await.unwrap();
+    let member = tokio::time::timeout(Duration::from_secs(1), opened.recv()).await;
+    assert!(matches!(member, Ok(Some(_))), "the member's conn was closed at once");
 }
