@@ -111,3 +111,33 @@ fn a_member_admitted_after_a_value_and_removed_flags_it() {
     remove(&mut log, &b, &d);
     assert_eq!(at_a.stale(&log), vec![NAME.to_string()]);
 }
+
+/// d, not yet hearing of c's removal, seals a its own rotation at generation 9: it reached c, so a's rotation after
+/// the removal (generation 2) wins over it, whichever comes first.
+#[test]
+fn an_envelope_from_before_a_removal_loses_to_one_after_it_whatever_its_generation() {
+    let (a, b, c, d) = (Machine::random(), Machine::random(), Machine::random(), Machine::random());
+    let mut log = network(&[&a, &b, &c, &d]);
+    let before = copy(&log);
+    let mut kept = stores(&a, &log, &[&a]).remove(0);
+    let from_d = seal(&d, &before, &a.public(), NAME, 9, b"fake-from-d").unwrap();
+    remove(&mut log, &a, &c);
+    kept.rotate(&a, &log, NAME, b"fake-2").unwrap();
+    assert!(kept.take(&a, &log, &from_d).is_err());
+    assert_eq!(kept.get(NAME).map(|v| v.value.clone()), Some(b"fake-2".to_vec()));
+    assert!(kept.stale(&log).is_empty());
+}
+
+/// b keeps c's value at the last generation there is, then hears of c's removal: its own rotation still goes, the
+/// removal making it the newer.
+#[test]
+fn a_rotation_past_the_last_generation_after_a_removal_goes() {
+    let (a, b, c) = (Machine::random(), Machine::random(), Machine::random());
+    let mut log = network(&[&a, &b, &c]);
+    let mut at_b = Store::default();
+    at_b.take(&b, &log, &seal(&c, &log, &b.public(), NAME, u64::MAX, b"fake-from-c").unwrap()).unwrap();
+    remove(&mut log, &a, &c);
+    assert!(at_b.rotate(&b, &log, NAME, b"fake-from-b").is_ok());
+    assert_eq!(at_b.get(NAME).map(|v| v.value.clone()), Some(b"fake-from-b".to_vec()));
+    assert!(at_b.stale(&log).is_empty());
+}

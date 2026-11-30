@@ -224,3 +224,54 @@ fn an_adoption_counts_only_while_its_adopter_is_a_member() {
     config.adopt(&b, &log, &a.public().signing, NOW + 20).unwrap();
     assert_eq!(config.get(&log, "theme"), Some(b"dark".to_vec()));
 }
+
+/// m holds c's removal, then c's winning op comes before a's adoption of it: it waits, neither counted nor sent on,
+/// and the adoption brings it in.
+#[test]
+fn an_adopted_op_that_comes_before_its_adoption_waits_for_it() {
+    let (a, b, c) = (Machine::random(), Machine::random(), Machine::random());
+    let mut log = network(&[&a, &b, &c]);
+    let mut at_a = Config::default();
+    let theirs = set(&mut Config::default(), &c, &log, "theme", b"dark", NOW);
+    at_a.add(&log, &theirs).unwrap();
+    let sent = remove(&mut log, &mut at_a, &a, &c, NOW + 10);
+    let mut at_m = Config::default();
+    at_m.add(&log, &theirs).unwrap();
+    assert_eq!((at_m.get(&log, "theme"), at_m.ops().count()), (None, 0));
+    for op in &sent[1..] {
+        at_m.add(&log, op).unwrap();
+    }
+    assert_eq!(at_m.get(&log, "theme"), Some(b"dark".to_vec()));
+    assert_eq!(at_m.ops().count(), 2);
+}
+
+/// The wall clock an op says, as config.rs writes it: after the kind, the count and parents, and the signer.
+fn wall(op: &[u8]) -> u64 {
+    let parents = u16::from_be_bytes([op[2], op[3]]) as usize;
+    u64::from_be_bytes(op[36 + 32 * parents..44 + 32 * parents].try_into().unwrap())
+}
+
+/// A member's clock a few seconds ahead moves a's, so a's next write comes after it; one an hour ahead doesn't.
+#[test]
+fn only_an_op_within_the_skew_moves_the_clock() {
+    let (a, b) = (Machine::random(), Machine::random());
+    let log = network(&[&a, &b]);
+    let mut at_a = Config::default();
+    at_a.add(&log, &set(&mut Config::default(), &b, &log, "x", b"1", NOW + 5_000)).unwrap();
+    assert_eq!(wall(&set(&mut at_a, &a, &log, "y", b"1", NOW)), NOW + 5_000);
+    at_a.add(&log, &set(&mut Config::default(), &b, &log, "x", b"2", NOW + 3_600_000)).unwrap();
+    assert_eq!(wall(&set(&mut at_a, &a, &log, "y", b"2", NOW + 6_000)), NOW + 6_000);
+}
+
+/// A member's op at the last count in a millisecond, a second ahead: a's next write goes to the millisecond after,
+/// never past the count (no overflow).
+#[test]
+fn a_write_after_the_last_count_goes_to_the_next_millisecond() {
+    let (a, b) = (Machine::random(), Machine::random());
+    let log = network(&[&a, &b]);
+    let mut at_a = Config::default();
+    at_a.add(&log, &crate::mesh_audit::config_op(&b, &log, &log.heads(), NOW + 1_000, u32::MAX, "x", b"1")).unwrap();
+    let written = set(&mut at_a, &a, &log, "x", b"2", NOW);
+    assert_eq!(wall(&written), NOW + 1_001);
+    assert_eq!(at_a.get(&log, "x"), Some(b"2".to_vec()));
+}

@@ -12,6 +12,10 @@
 //! An adopted op counts while an adopter is a member, and still ranks by its own clock and signer, so the winners are
 //! the same as before the removal. A backdated op the remover never saw is never adopted, and never counts. Two
 //! members removing one machine at once adopt the same ops: no conflict.
+//!
+//! An op by a machine that isn't a member now, and that no member's adoption names, is neither kept nor sent on: it
+//! waits, a bounded few, for an adoption that may come after it. Nor does any op move this machine's clock but
+//! those that count, and none whose wall clock is past MOST_SKEW from now.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -28,6 +32,13 @@ const SET: u8 = 0x10;
 const ADD: u8 = 0x11;
 const REMOVE: u8 = 0x12;
 const ADOPT: u8 = 0x13;
+/// Ops by machines not members now, waiting for an adoption, at most: past it a new one is dropped (the adopter, which
+/// keeps it, sends it again).
+const MOST_WAITING: usize = 1024;
+/// How far past now an op's wall clock may be and still move this machine's clock (milliseconds).
+pub const MOST_SKEW: u64 = 60_000;
+
+pub const LAST_CLOCK: &str = "the clock can't go further";
 
 /// What an op writes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -107,10 +118,11 @@ fn parse(bytes: &[u8]) -> Result<(Op, usize), Refused> {
     Ok((Op { write, parents, signer, hlc, key, value, bytes: bytes.to_vec() }, body))
 }
 
-/// A machine's config: every op it has taken, and its clock.
+/// A machine's config: every op it has taken, the ops waiting for an adoption, and its clock.
 #[derive(Default)]
 pub struct Config {
     ops: BTreeMap<Hash, Op>,
+    waiting: BTreeMap<Hash, Op>,
     clock: Hlc,
 }
 
@@ -124,7 +136,19 @@ impl Config {
         let key_length = u8::try_from(key.len()).map_err(|_| Invalid(NOT_AN_OP))?;
         let count = u16::try_from(parents.len()).map_err(|_| Invalid(TOO_MANY_PARENTS))?;
         let value_length = u32::try_from(value.len()).map_err(|_| Invalid(NOT_AN_OP))?;
-        self.clock = if now > self.clock.wall { Hlc { wall: now, count: 0 } } else { Hlc { count: self.clock.count + 1, ..self.clock } };
+        let members = Self::current(log);
+        let seen = self
+            .ops
+            .iter()
+            .filter(|(hash, op)| op.hlc.wall <= now.saturating_add(MOST_SKEW) && self.counts(hash, op, &members))
+            .map(|(_, op)| op.hlc)
+            .fold(self.clock, Hlc::max);
+        self.clock = match (now > seen.wall, seen.count.checked_add(1), seen.wall.checked_add(1)) {
+            (true, _, _) => Hlc { wall: now, count: 0 },
+            (false, Some(count), _) => Hlc { count, ..seen },
+            (false, None, Some(wall)) => Hlc { wall, count: 0 },
+            (false, None, None) => return Err(Invalid(LAST_CLOCK)),
+        };
         let kind = match write {
             Write::Set => SET,
             Write::Add => ADD,
@@ -155,7 +179,8 @@ impl Config {
     }
 
     /// An op from anyone, checked before anything in it is used: its log ops held here, its signature under their id,
-    /// its signer a member as they have it. One already held is taken as it is.
+    /// its signer a member as they have it. One already held is taken as it is. One whose signer isn't a member now
+    /// waits for an adoption (none waits past MOST_WAITING); an adoption by a member brings in the op it names.
     pub fn add(&mut self, log: &Log, bytes: &[u8]) -> Result<Hash, Refused> {
         let (op, body) = parse(bytes)?;
         let id = log.id(&op.parents)?;
@@ -166,8 +191,23 @@ impl Config {
             return Err(Invalid(NOT_A_MEMBER));
         }
         let hash: Hash = Sha256::digest(bytes).into();
-        self.clock = self.clock.max(op.hlc);
-        self.ops.entry(hash).or_insert(op);
+        if self.ops.contains_key(&hash) {
+            return Ok(hash);
+        }
+        let members = Self::current(log);
+        if !self.counts(&hash, &op, &members) {
+            if self.waiting.len() < MOST_WAITING {
+                self.waiting.insert(hash, op);
+            }
+            return Ok(hash);
+        }
+        if op.write == Write::Adopt
+            && let Ok(adopted) = Hash::try_from(op.value.as_slice())
+            && let Some(waited) = self.waiting.remove(&adopted)
+        {
+            self.ops.insert(adopted, waited);
+        }
+        self.ops.insert(hash, op);
         Ok(hash)
     }
 

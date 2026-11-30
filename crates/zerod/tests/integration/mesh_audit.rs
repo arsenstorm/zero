@@ -81,7 +81,7 @@ async fn a_dialer_keeps_no_removal_op_bigger_than_an_op() {
 }
 
 /// a, b and c; a removes b. b, removed, backdates 255 admissions to before its removal: each is taken (b was a
-/// member there) and counts for nothing, but each is a head, so a's log has 256.
+/// member there) and counts for nothing. Since audit 2 (A2-4) none is a head: a's log has its one.
 fn past_255_heads() -> (Machine, Machine, zerod::mesh::log::Log) {
     let (a, b, c) = (Machine::random(), Machine::random(), Machine::random());
     let mut at_a = network(&[&a, &b, &c]);
@@ -91,7 +91,7 @@ fn past_255_heads() -> (Machine, Machine, zerod::mesh::log::Log) {
         let op = admission(&at_a, &b, &before, &Machine::random());
         at_a.add(&op).unwrap();
     }
-    assert_eq!((keys(&at_a), at_a.heads().len()), (of(&[&a, &c]), 256));
+    assert_eq!((keys(&at_a), at_a.heads().len()), (of(&[&a, &c]), 1));
     (a, c, at_a)
 }
 
@@ -177,7 +177,6 @@ fn a_handshake_on_a_low_order_key_admits_no_one() {
 /// wraps to 0, its own envelope is refused and the rotation fails). b keeps c's value for good. Below u64::MAX, b's
 /// own rotation heals it; only a's are refused until then.
 #[test]
-#[ignore = "audit 2 finding A2-1: a removed machine's generation pins a secret past every rotation"]
 fn a_removed_machines_generation_doesnt_outlast_the_rotation() {
     const NAME: &str = "fake/T1";
     let (a, b, c) = (Machine::random(), Machine::random(), Machine::random());
@@ -200,7 +199,9 @@ fn a_removed_machines_generation_doesnt_outlast_the_rotation() {
 }
 
 /// A config op by `by` after `parents`, at the clock `wall`, `count`, written byte by byte as config.rs:134 does.
-fn config_op(by: &Machine, log: &zerod::mesh::log::Log, parents: &[[u8; 32]], wall: u64, count: u32, key: &str, value: &[u8]) -> Vec<u8> {
+pub(crate) fn config_op(
+    by: &Machine, log: &zerod::mesh::log::Log, parents: &[[u8; 32]], wall: u64, count: u32, key: &str, value: &[u8],
+) -> Vec<u8> {
     let body = [
         &[1u8, 0x10][..],
         &(parents.len() as u16).to_be_bytes(),
@@ -232,7 +233,6 @@ fn backdated_by_c() -> (Machine, Machine, zerod::mesh::log::Log, Vec<[u8; 32]>) 
 /// release the count wraps to 0, and each replay of c's op (taken again as it is) sends a's clock back to it, so a's
 /// newer write gets the same clock as its older one and wins or loses by hash.
 #[test]
-#[ignore = "audit 2 finding A2-2: a removed machine's backdated op pins every member's clock"]
 fn a_removed_machines_backdated_clock_doesnt_stop_new_writes() {
     let (a, c, log, before) = backdated_by_c();
     let backdated = config_op(&c, &log, &before, u64::MAX, u32::MAX, "theme", b"dark");
@@ -250,7 +250,6 @@ fn a_removed_machines_backdated_clock_doesnt_stop_new_writes() {
 /// them all (config.rs:182, O(ops²)). Zero is the strict form: a fix that keeps a bounded few unadopted ops in `ops`
 /// loosens the assertion on purpose.
 #[test]
-#[ignore = "audit 2 finding A2-3: a removed machine's backdated ops are kept and sent on without end"]
 fn a_removed_machines_backdated_ops_arent_kept_or_sent_on() {
     let (_, c, log, before) = backdated_by_c();
     let mut at_a = Config::default();
@@ -273,15 +272,38 @@ fn past_heads(count: usize) -> (Machine, zerod::mesh::log::Log) {
 }
 
 /// Audit 2, A2-4: item 6's `past_255_heads` again, past the new ceiling. Audit 1's fix widened the parent count to
-/// u16 (log.rs:44, MOST_PARENTS), but every backdated admission is still a head, so 65,535 of them (a removed
-/// machine's few seconds of work) put a's log past it: config.rs:125 refuses every write (TOO_MANY_PARENTS), as
-/// seal.rs:103 does every rotation and log.rs's `parents_bytes` every admission and removal. Slow: about five minutes
-/// in a debug build, the admissions' handshakes and signatures.
+/// u16 (log.rs:44, MOST_PARENTS), but every backdated admission was still a head, so 65,535 of them (a removed
+/// machine's few seconds of work) put a's log past it: config.rs:125 refused every write (TOO_MANY_PARENTS), as
+/// seal.rs:103 did every rotation and log.rs's `parents_bytes` every admission and removal. Now none is a head, so
+/// the count doesn't grow with them: `HEADS` backdated admissions show it, short of the ceiling so the test stays fast.
 #[test]
-#[ignore = "audit 2 finding A2-4: a removed machine's backdated admissions still stop every write past 65,535 heads (slow)"]
 fn a_removed_machines_backdated_ops_dont_stop_a_write_past_the_most_heads() {
-    let (a, at_a) = past_heads(zerod::mesh::log::MOST_PARENTS);
-    assert_eq!(at_a.heads().len(), zerod::mesh::log::MOST_PARENTS + 1);
+    const HEADS: usize = 300;
+    let (a, at_a) = past_heads(HEADS);
+    assert_eq!(at_a.heads().len(), 1);
     let written = Config::default().write(&a, &at_a, Write::Set, "theme", b"dark", 1_800_000_000_000);
     assert!(written.is_ok(), "a can't write: {written:?}");
+}
+
+/// A2-4's fix leaves the heads, never the log: b, before it hears of c's removal, admits d over c's backdated
+/// admission. b's op stays a head at a, so d is a member and a can remove it.
+#[test]
+fn an_honest_op_after_a_backdated_one_still_counts() {
+    let (a, b, c, d) = (Machine::random(), Machine::random(), Machine::random(), Machine::random());
+    let mut at_a = network(&[&a, &b, &c]);
+    let mut at_b = copy(&at_a);
+    let before = at_a.heads();
+    let removal = at_a.remove(&a, &before, &c.public().signing).unwrap();
+    at_a.add(&removal).unwrap();
+    let backdated = admission(&at_b, &c, &before, &Machine::random());
+    let backdated_hash = at_b.add(&backdated).unwrap();
+    let admitted = admission(&at_b, &b, &[backdated_hash], &d);
+    let admitted_hash = at_b.add(&admitted).unwrap();
+    for op in [&backdated, &admitted] {
+        at_a.add(op).unwrap();
+    }
+    assert_eq!(keys(&at_a), of(&[&a, &b, &d]));
+    assert!(at_a.heads().contains(&admitted_hash));
+    at_a.add(&at_a.remove(&a, &at_a.heads(), &d.public().signing).unwrap()).unwrap();
+    assert_eq!(keys(&at_a), of(&[&a, &b]));
 }

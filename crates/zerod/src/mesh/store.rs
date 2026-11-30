@@ -9,6 +9,9 @@
 //!
 //! A removed machine held every secret (no levels), so a removal leaves each value kept before it stale: still the
 //! value, flagged, until a rotation seals a new one to the members left. Two rotating at once resolve as any tie.
+//!
+//! So a value sealed after more removals is the newer, before any generation: a rotation after a removal replaces
+//! every value from before it, the one with the highest generation a removed machine could choose too.
 
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
@@ -27,9 +30,12 @@ pub const OLDER: &str = "an older generation than the one kept";
 pub const REPLAYED: &str = "the value already kept";
 pub const LOSES: &str = "a value at the kept generation that loses the tie";
 pub const NOT_SAVED: &str = "the store's file couldn't be written";
+pub const LAST_GENERATION: &str = "no generation past the kept one";
 
 struct Entry {
     opened: Opened,
+    /// The removals its log ops follow (`Log::removals_before`).
+    removals: usize,
     rank: Hash,
     envelope: Vec<u8>,
 }
@@ -70,7 +76,7 @@ impl Store {
             let length = u32::from_be_bytes(*length) as usize;
             let envelope = after.get(..length).ok_or("the store's file is cut short")?;
             let opened = open_kept(me, log, envelope).map_err(|e| format!("an envelope in the store's file doesn't check: {e:?}"))?;
-            store.keep(opened, envelope).map_err(|e| format!("the store's file holds a value twice: {e:?}"))?;
+            store.keep(log, opened, envelope).map_err(|e| format!("the store's file holds a value twice: {e:?}"))?;
             rest = &after[length..];
         }
         store.file = Some(file.to_path_buf());
@@ -81,7 +87,7 @@ impl Store {
     pub fn take(&mut self, me: &Machine, log: &Log, envelope: &[u8]) -> Result<(), Refused> {
         let opened = open(me, log, envelope)?;
         let name = opened.name.clone();
-        let previous = self.keep(opened, envelope)?;
+        let previous = self.keep(log, opened, envelope)?;
         if self.save().is_err() {
             match previous {
                 Some(entry) => self.kept.insert(name, entry),
@@ -103,10 +109,18 @@ impl Store {
         self.kept.iter().filter(|(_, e)| log.removed_since(&e.opened.parents).unwrap_or(true)).map(|(name, _)| name.clone()).collect()
     }
 
-    /// A new value of `name`, one generation past the kept one, after this log's heads: this machine's own envelope
-    /// taken here, every other member's given back to send. Nothing is kept unless every member's was sealed.
+    /// A new value of `name` after this log's heads, one generation past the kept one (or 1, past the last, after a
+    /// removal it's from before: the removal makes it newer): this machine's own envelope taken here, every other member's given back to send. Nothing is kept
+    /// unless every member's was sealed.
     pub fn rotate(&mut self, me: &Machine, log: &Log, name: &str, value: &[u8]) -> Result<Vec<(Identity, Vec<u8>)>, Refused> {
-        let generation = self.kept.get(name).map_or(1, |e| e.opened.generation + 1);
+        let generation = match self.kept.get(name) {
+            None => 1,
+            Some(e) => match e.opened.generation.checked_add(1) {
+                Some(next) => next,
+                None if log.removed_since(&e.opened.parents)? => 1,
+                None => return Err(Invalid(LAST_GENERATION)),
+            },
+        };
         let others = seal_to_members(me, log, name, generation, value)?;
         self.take(me, log, &seal(me, log, &me.public(), name, generation, value).ok_or(Invalid(NOT_SEALED))?)?;
         Ok(others)
@@ -117,18 +131,20 @@ impl Store {
         self.kept.keys().map(String::as_str)
     }
 
-    /// Keeps `opened` if it wins over what's kept, giving back what it replaced.
-    fn keep(&mut self, opened: Opened, envelope: &[u8]) -> Result<Option<Entry>, Refused> {
-        let rank = rank(&opened);
+    /// Keeps `opened` if it wins over what's kept, giving back what it replaced: the one after more removals, then
+    /// the newer generation, then the tie.
+    fn keep(&mut self, log: &Log, opened: Opened, envelope: &[u8]) -> Result<Option<Entry>, Refused> {
+        let (rank, removals) = (rank(&opened), log.removals_before(&opened.parents)?);
         if let Some(kept) = self.kept.get(&opened.name) {
-            match (opened.generation.cmp(&kept.opened.generation), rank.cmp(&kept.rank)) {
+            let newer = (removals, opened.generation).cmp(&(kept.removals, kept.opened.generation));
+            match (newer, rank.cmp(&kept.rank)) {
                 (Ordering::Less, _) => return Err(Invalid(OLDER)),
                 (Ordering::Equal, Ordering::Equal) => return Err(Invalid(REPLAYED)),
                 (Ordering::Equal, Ordering::Greater) => return Err(Invalid(LOSES)),
                 _ => {}
             }
         }
-        Ok(self.kept.insert(opened.name.clone(), Entry { opened, rank, envelope: envelope.to_vec() }))
+        Ok(self.kept.insert(opened.name.clone(), Entry { opened, removals, rank, envelope: envelope.to_vec() }))
     }
 
     /// The whole store written anew beside the file, then moved over it: a crash leaves the old one or the new.

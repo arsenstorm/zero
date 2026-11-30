@@ -197,7 +197,7 @@ fn merge(groups: impl IntoIterator<Item = Group>) -> Vec<Group> {
 enum Effect {
     Genesis(Identity),
     Admit { author: [u8; 32], identity: Identity },
-    Remove { target: [u8; 32] },
+    Remove { author: [u8; 32], target: [u8; 32] },
     Join { taker: [u8; 32], giver: [u8; 32], taker_parents: Vec<Hash>, giver_parents: Vec<Hash> },
 }
 
@@ -298,11 +298,27 @@ impl Log {
         })
     }
 
-    /// The latest ops of this log's own network: what a new op follows.
+    /// The latest ops of this log's own network: what a new op follows. Not an op by a machine removed here that its
+    /// removal doesn't follow: it counts for nothing, and a removed machine could make any number of them, backdated,
+    /// each one more head for every op after to name. An op a member made after one is a head as any.
     pub fn heads(&self) -> Vec<Hash> {
         let followed: HashSet<&Hash> = self.ops.iter().flat_map(|op| &op.parents).collect();
-        let mut heads: Vec<Hash> =
-            self.ops.iter().filter(|op| !followed.contains(&op.hash) && op.ancestors.contains(&self.root)).map(|op| op.hash).collect();
+        let after_removal = |signer: &[u8; 32], op: &Op| {
+            self.ops
+                .iter()
+                .any(|r| matches!(r.effect, Effect::Remove { target, .. } if target == *signer) && !r.ancestors.contains(&op.hash))
+        };
+        let late = |op: &Op| match &op.effect {
+            Effect::Genesis(_) => false,
+            Effect::Admit { author, .. } | Effect::Remove { author, .. } => after_removal(author, op),
+            Effect::Join { taker, giver, .. } => after_removal(taker, op) || after_removal(giver, op),
+        };
+        let mut heads: Vec<Hash> = self
+            .ops
+            .iter()
+            .filter(|op| !followed.contains(&op.hash) && op.ancestors.contains(&self.root) && !late(op))
+            .map(|op| op.hash)
+            .collect();
         heads.sort();
         heads
     }
@@ -361,7 +377,7 @@ impl Log {
                 }
                 view.removed.insert(target);
                 let frontier = self.frontier(&parents)?;
-                (Effect::Remove { target }, parents, view, frontier, [0; 32], roots)
+                (Effect::Remove { author, target }, parents, view, frontier, [0; 32], roots)
             }
             Parsed::Join { taker_parents, giver_parents, taker, giver, .. } => {
                 let (taking, giving) = (self.view_of(&taker_parents)?, self.view_of(&giver_parents)?);
@@ -397,7 +413,7 @@ impl Log {
     pub fn members(&self) -> BTreeSet<Identity> {
         // Whether an op by `signer` comes before every removal of it.
         let before_removals = |signer: &[u8; 32], op: &Hash| {
-            self.ops.iter().all(|r| !matches!(r.effect, Effect::Remove { target } if target == *signer) || r.ancestors.contains(op))
+            self.ops.iter().all(|r| !matches!(r.effect, Effect::Remove { target, .. } if target == *signer) || r.ancestors.contains(op))
         };
         let mut groups: Vec<Vec<Group>> = Vec::with_capacity(self.ops.len());
         for op in &self.ops {
@@ -414,7 +430,7 @@ impl Log {
                         })
                     }
                 }
-                Effect::Remove { target } => next.iter_mut().for_each(|g| {
+                Effect::Remove { target, .. } => next.iter_mut().for_each(|g| {
                     g.view.removed.insert(*target);
                 }),
                 Effect::Join { taker, giver, taker_parents, giver_parents } => {
@@ -452,6 +468,13 @@ impl Log {
         Ok(self.ops.iter().any(|op| matches!(op.effect, Effect::Remove { .. }) && !known.contains(&op.hash)))
     }
 
+    /// How many removals the ops `parents` follow: an envelope sealed after more of them (store.rs) is newer than one
+    /// sealed after fewer, whatever their generations.
+    pub fn removals_before(&self, parents: &[Hash]) -> Result<usize, Refused> {
+        let known = self.ancestors_of(parents)?;
+        Ok(self.ops.iter().filter(|op| matches!(op.effect, Effect::Remove { .. }) && known.contains(&op.hash)).count())
+    }
+
     /// What a machine removed from this network is told when it comes back (link.rs): the removals of it and every op
     /// before them, so it can check them. From those it may learn the public keys of members added since it left;
     /// nothing after its removal. None for a member, or a key this network never removed.
@@ -466,7 +489,7 @@ impl Log {
         let removals: Vec<&Op> = self
             .ops
             .iter()
-            .filter(|op| op.ancestors.contains(&self.root) && matches!(op.effect, Effect::Remove { target } if target == signing))
+            .filter(|op| op.ancestors.contains(&self.root) && matches!(op.effect, Effect::Remove { target, .. } if target == signing))
             .collect();
         if removals.is_empty() {
             return None;
