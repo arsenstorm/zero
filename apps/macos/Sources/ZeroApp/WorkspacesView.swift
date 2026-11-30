@@ -107,7 +107,6 @@ struct WorkspaceMark: View {
     let workspace: ZerodLink.Workspace
     var selected = false
     var size: CGFloat = 17
-    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         let tint = WorkspaceColors.color(workspace.color)
@@ -119,13 +118,10 @@ struct WorkspaceMark: View {
         .foregroundStyle(tint != nil ? Color.white : selected ? Color.primary : Color.secondary)
         .frame(width: size + 13, height: size + 13)
         .background {
-            // No colour: a quiet tile, so every mark in the rail is one. In light, Theme.chip is the rail's own grey,
-            // so a hairline draws its edge (a white fill would vanish on Settings' white card).
-            RoundedRectangle(cornerRadius: 8).fill(tint ?? Theme.chip)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.stroke)
-                        .opacity(tint == nil && scheme == .light ? 1 : 0)
-                )
+            // No colour: an outline only, filled when it's the one shown (the user, 2026-11-30: no faint grey), so
+            // every mark in the rail is still a tile.
+            RoundedRectangle(cornerRadius: 8).fill(tint ?? (selected ? Theme.chip : .clear))
+                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.stroke).opacity(tint == nil ? 1 : 0))
                 // The system gradient's light at the top, as `.gradient` draws it, there only with a colour.
                 .overlay(
                     LinearGradient(colors: [.white.opacity(0.18), .clear], startPoint: .top, endPoint: .bottom)
