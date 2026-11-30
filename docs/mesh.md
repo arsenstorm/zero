@@ -56,6 +56,11 @@ Secrets (sign-ins, integrations' tokens) have the shape of config but are a sepa
   pairs the remaining machines again. Alternatives: a tie-break (one of two mutual removers stays), or a second
   member's countersignature on a removal once the network has three or more machines.
 - A removed machine comes back only with new keys.
+- Config: only ops by current members count, so a removed machine's backdated op never wins. So that removing a
+  machine undoes nothing the user set on it, the machine that removes it adopts, in the same step, every op of the
+  removed machine that wins in its view: an adopt op names the op's hash, and the op keeps its own clock and signer.
+  It isn't re-signed at a new clock, which would beat a newer write the remover hadn't seen. An adoption counts
+  while its adopter is a member.
 - Phones are members of the network too (the user, 2026-11-29), orchestration only: agents can't run on a phone, so
   its Runs agents is off for good. A phone is connected to the network, not to one machine: it reaches whichever
   member it can, and sees and acts on every task. Its keys and records must work in CryptoKit (Curve25519.Signing is
