@@ -14,6 +14,7 @@ pub mod link;
 pub mod log;
 pub mod pair;
 pub mod seal;
+pub mod store;
 pub mod sync;
 
 /// Which mesh a signature belongs to: one made for another mesh never checks here.

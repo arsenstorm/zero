@@ -1,0 +1,129 @@
+//! The envelope store (docs/mesh.md, Security): each secret's value as this machine has it, by name. The newest
+//! generation wins. Of two at one generation (two members rotating at once), the one whose value hashes lower wins,
+//! so every machine keeps the same whatever order they came in. The envelope's own hash can't break the tie: each
+//! recipient's envelope is sealed apart, so each would choose differently.
+//!
+//! What's kept is the envelopes themselves, sealed to this machine, so its file holds no plaintext. Reading the file
+//! back checks each again, its sender a member as the envelope's own ops have it (`seal::open_kept`): a value from a
+//! member removed since stays until it's rotated.
+
+use std::cmp::Ordering;
+use std::collections::BTreeMap;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+
+use sha2::{Digest, Sha256};
+
+use super::Machine;
+use super::log::{Hash, Log, Refused};
+use super::seal::{Opened, open, open_kept};
+
+use Refused::Invalid;
+
+pub const OLDER: &str = "an older generation than the one kept";
+pub const REPLAYED: &str = "the value already kept";
+pub const LOSES: &str = "a value at the kept generation that loses the tie";
+pub const NOT_SAVED: &str = "the store's file couldn't be written";
+
+struct Entry {
+    opened: Opened,
+    rank: Hash,
+    envelope: Vec<u8>,
+}
+
+/// A value's place in a tie: the same on every machine that opens it.
+fn rank(opened: &Opened) -> Hash {
+    let name = opened.name.as_bytes();
+    Sha256::new()
+        .chain_update(b"zero mesh value")
+        .chain_update([name.len() as u8])
+        .chain_update(name)
+        .chain_update(opened.generation.to_be_bytes())
+        .chain_update(&opened.value)
+        .finalize()
+        .into()
+}
+
+/// In memory alone (`default`), or kept in a file (`open`).
+#[derive(Default)]
+pub struct Store {
+    kept: BTreeMap<String, Entry>,
+    file: Option<PathBuf>,
+}
+
+impl Store {
+    /// The store kept in `file`, none there yet if it doesn't exist. Every envelope in it must check and open for
+    /// `me`, or none is taken: a file changed, cut or someone else's is refused.
+    pub fn open(file: &Path, me: &Machine, log: &Log) -> Result<Store, String> {
+        let mut store = Store::default();
+        let bytes = match std::fs::read(file) {
+            Ok(bytes) => bytes,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => vec![],
+            Err(e) => return Err(e.to_string()),
+        };
+        let mut rest = &bytes[..];
+        while !rest.is_empty() {
+            let (length, after) = rest.split_first_chunk::<4>().ok_or("the store's file is cut short")?;
+            let length = u32::from_be_bytes(*length) as usize;
+            let envelope = after.get(..length).ok_or("the store's file is cut short")?;
+            let opened = open_kept(me, log, envelope).map_err(|e| format!("an envelope in the store's file doesn't check: {e:?}"))?;
+            store.keep(opened, envelope).map_err(|e| format!("the store's file holds a value twice: {e:?}"))?;
+            rest = &after[length..];
+        }
+        store.file = Some(file.to_path_buf());
+        Ok(store)
+    }
+
+    /// An envelope for this machine, from a member now: kept if it's the newest value of its secret.
+    pub fn take(&mut self, me: &Machine, log: &Log, envelope: &[u8]) -> Result<(), Refused> {
+        let opened = open(me, log, envelope)?;
+        let name = opened.name.clone();
+        let previous = self.keep(opened, envelope)?;
+        if self.save().is_err() {
+            match previous {
+                Some(entry) => self.kept.insert(name, entry),
+                None => self.kept.remove(&name),
+            };
+            return Err(Invalid(NOT_SAVED));
+        }
+        Ok(())
+    }
+
+    /// The value of the secret `name`, as kept.
+    pub fn get(&self, name: &str) -> Option<&Opened> {
+        self.kept.get(name).map(|entry| &entry.opened)
+    }
+
+    /// The names kept.
+    pub fn names(&self) -> impl Iterator<Item = &str> {
+        self.kept.keys().map(String::as_str)
+    }
+
+    /// Keeps `opened` if it wins over what's kept, giving back what it replaced.
+    fn keep(&mut self, opened: Opened, envelope: &[u8]) -> Result<Option<Entry>, Refused> {
+        let rank = rank(&opened);
+        if let Some(kept) = self.kept.get(&opened.name) {
+            match (opened.generation.cmp(&kept.opened.generation), rank.cmp(&kept.rank)) {
+                (Ordering::Less, _) => return Err(Invalid(OLDER)),
+                (Ordering::Equal, Ordering::Equal) => return Err(Invalid(REPLAYED)),
+                (Ordering::Equal, Ordering::Greater) => return Err(Invalid(LOSES)),
+                _ => {}
+            }
+        }
+        Ok(self.kept.insert(opened.name.clone(), Entry { opened, rank, envelope: envelope.to_vec() }))
+    }
+
+    /// The whole store written anew beside the file, then moved over it: a crash leaves the old one or the new.
+    fn save(&self) -> std::io::Result<()> {
+        let Some(file) = &self.file else { return Ok(()) };
+        let bytes: Vec<u8> =
+            self.kept.values().flat_map(|e| [(e.envelope.len() as u32).to_be_bytes().to_vec(), e.envelope.clone()]).flatten().collect();
+        let next = file.with_extension("next");
+        let mut options = std::fs::OpenOptions::new();
+        options.write(true).create(true).truncate(true);
+        #[cfg(unix)]
+        std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+        options.open(&next)?.write_all(&bytes)?;
+        std::fs::rename(&next, file)
+    }
+}

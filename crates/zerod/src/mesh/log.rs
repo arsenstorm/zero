@@ -430,6 +430,12 @@ impl Log {
         all.into_iter().find(|g| g.roots.contains(&self.root)).map(|g| g.view.members()).unwrap_or_default()
     }
 
+    /// The member with signing key `key` as the ops `parents` name have it (the first pass): what a signed thing
+    /// outside the log (an envelope, a config op) is checked against, by the log ops it names.
+    pub fn member_at(&self, parents: &[Hash], key: &[u8; 32]) -> Result<Option<Identity>, Refused> {
+        Ok(self.view_of(parents)?.member(key))
+    }
+
     /// What a machine removed from this network is told when it comes back (link.rs): the removals of it and every op
     /// before them, so it can check them. From those it may learn the public keys of members added since it left;
     /// nothing after its removal. None for a member, or a key this network never removed.

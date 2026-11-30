@@ -120,8 +120,20 @@ pub fn seal_to_members(me: &Machine, log: &Log, name: &str, generation: u64, val
     log.members().into_iter().filter(|m| *m != mine).filter_map(|m| Some((m, seal(me, log, &m, name, generation, value)?))).collect()
 }
 
-/// An envelope for this machine, checked against its log.
+/// An envelope for this machine, checked against its log: its sender a member now.
 pub fn open(me: &Machine, log: &Log, envelope: &[u8]) -> Result<Opened, Refused> {
+    opened(me, log, envelope, |sender, _| log.members().into_iter().find(|m| m.signing == *sender))
+}
+
+/// An envelope this machine took before (store.rs's file): its sender a member as the ops it names have it, so a value
+/// from a member removed since still opens, until it's rotated.
+pub fn open_kept(me: &Machine, log: &Log, envelope: &[u8]) -> Result<Opened, Refused> {
+    opened(me, log, envelope, |sender, parents| log.member_at(parents, sender).ok().flatten())
+}
+
+fn opened(
+    me: &Machine, log: &Log, envelope: &[u8], member: impl FnOnce(&[u8; 32], &[Hash]) -> Option<Identity>,
+) -> Result<Opened, Refused> {
     let malformed = Invalid(NOT_AN_ENVELOPE);
     let (body, signature) = envelope.split_at_checked(envelope.len().checked_sub(64).ok_or(malformed)?).ok_or(malformed)?;
     let take = |at: usize, count: usize| body.get(at..at + count).ok_or(malformed);
@@ -147,7 +159,7 @@ pub fn open(me: &Machine, log: &Log, envelope: &[u8]) -> Result<Opened, Refused>
     if !verify(&sender, Context::Envelope, &id, body, signature.try_into().expect("64 bytes")) {
         return Err(Invalid(BAD_SIGNATURE));
     }
-    let sender = log.members().into_iter().find(|m| m.signing == sender).ok_or(Invalid(NOT_A_MEMBER))?;
+    let sender = member(&sender, &parents).ok_or(Invalid(NOT_A_MEMBER))?;
     if recipient != me.noise.public() {
         return Err(Invalid(NOT_FOR_ME));
     }

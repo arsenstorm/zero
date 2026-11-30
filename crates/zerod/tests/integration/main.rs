@@ -54,6 +54,7 @@ mod mesh_link;
 mod mesh_log;
 mod mesh_pair;
 mod mesh_seal;
+mod mesh_store;
 mod mirror;
 mod naming;
 mod new_folder;
