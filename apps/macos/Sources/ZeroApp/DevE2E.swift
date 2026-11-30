@@ -387,11 +387,12 @@
                 machines.problem ?? "nothing said", how: "call")
             machines.adding = false
             check("Closing Add machine drops what it said", machines.problem == nil && machines.invite == nil, "", how: "call")
-            if let me = machines.machines.first(where: \.me) { machines.remove(me) }
-            _ = await until(5) { machines.problem != nil }
+            let me = machines.machines.first(where: \.me)?.id ?? ""
+            if let mine = machines.machines.first(where: \.me) { machines.remove(mine) }
+            _ = await until(5) { machines.unremoved[me] != nil }
             check(
-                "This Mac can't remove itself", machines.problem?.hasPrefix("This Mac can't remove itself") == true,
-                machines.problem ?? "nothing said", how: "call")
+                "This Mac can't remove itself, said on its row", machines.unremoved[me]?.hasPrefix("This Mac can't remove itself") == true,
+                machines.unremoved[me] ?? "nothing said", how: "call")
             machines.devSeed = .init(machines: machines.machines, pairings: [.init(id: "e2e", check: "482913")])
             _ = await until(5) { !machines.pairings.isEmpty }
             machines.open()
