@@ -1355,7 +1355,8 @@
                 let rows = seen.map { (text: $0.0, x: $0.1.minX * w, right: $0.1.maxX * w, y: (1 - $0.1.midY) * h) }
                 let times = rows.filter { row in
                     // A time alone, or after a day once it isn't today's ("29 Nov at 23:51": a run that crosses midnight).
-                    let clock = row.text.range(of: #"^(\d{1,2} \w{3,9} at )?\d{1,2}:\d{2}(\s?[AP]M)?$"#, options: .regularExpression) != nil
+                    let clock =
+                        row.text.range(of: #"^(\d{1,2} \w{3,9} at )?\d{1,2}[:.]\d{2}(\s?[AP]M)?$"#, options: .regularExpression) != nil
                     let inColumn = row.x > 300 && (!navigation.pane || row.right < w - 370)
                     return clock && inColumn
                 }
@@ -1375,6 +1376,11 @@
                     "Gallery: \(name)'s answers end above their times", !gaps.isEmpty && wrong.isEmpty,
                     "\(times.count) times, \(gaps.count) measured, \(Int(sizes.min() ?? 0))–\(Int(sizes.max() ?? 0)) pt (about 27 expected)"
                         + (wrong.first.map { "; \"\($0.0.prefix(40))\" is \(Int($0.2)) pt above \($0.1)" } ?? "")
+                        // None found: what was read with a digit in it, so a misread time shows.
+                        + (times.isEmpty
+                            ? "; read: "
+                                + rows.filter { $0.text.contains(where: \.isNumber) && $0.text.count < 12 }
+                                .prefix(6).map { "\"\($0.text)\" at \(Int($0.x))" }.joined(separator: ", ") : "")
                         + "; widths \(Int(max(1100, least))) → \(Int(least)) → \(Int(max(1100, least))) pt", how: "render")
             }
             for (id, what, stressed) in stress.pages {
