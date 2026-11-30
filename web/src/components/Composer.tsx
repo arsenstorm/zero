@@ -1,26 +1,41 @@
-import { ArrowUp } from "lucide-react";
-import { type FormEvent, type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import { ArrowUp, Square } from "lucide-react";
+import { type FormEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 // The box a message is written in: Enter sends (Shift+Enter for a new line, and on touch the return key is a
-// new line, the button sends), the box emptied at once and given back if it couldn't go.
+// new line, the button sends), the box emptied at once and given back if it couldn't go. While the agent works
+// (`onStop`), an empty box's button stops it, as does ⌘. (Ctrl+. elsewhere); words typed are sent to steer it.
 export function Composer({
   placeholder,
   onSend,
+  onStop,
   autoFocus,
   children,
   label,
+  draft,
 }: {
   placeholder: string;
   onSend: (text: string) => Promise<unknown>;
+  onStop?: () => Promise<unknown>;
   autoFocus?: boolean;
   children?: ReactNode;
   label: string;
+  // Where the words are kept beyond this box: a box that replaces it starts from them, the caret at their end.
+  draft?: { get: () => string; set: (text: string) => void };
 }) {
-  const [text, setText] = useState("");
+  const [text, setTextHere] = useState(() => draft?.get() ?? "");
+  const setText = (next: string) => {
+    setTextHere(next);
+    draft?.set(next);
+  };
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const box = useRef<HTMLTextAreaElement>(null);
   const touch = typeof window !== "undefined" && matchMedia("(pointer: coarse)").matches;
+
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (el && autoFocus && !touch && el.value) el.setSelectionRange(el.value.length, el.value.length);
+  }, []);
 
   // One line while empty, growing with the words up to the cap, then scrolling; the button's row stays below.
   useLayoutEffect(() => {
@@ -29,6 +44,29 @@ export function Composer({
     el.style.height = "auto";
     el.style.height = `${Math.min(el.scrollHeight, 240)}px`;
   }, [text]);
+
+  async function stop() {
+    setError(null);
+    try {
+      await onStop?.();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  }
+  const stopRef = useRef(stop);
+  stopRef.current = stop;
+  const stoppable = !!onStop;
+  useEffect(() => {
+    if (!stoppable) return;
+    const key = (e: KeyboardEvent) => {
+      if (e.key === "." && (e.metaKey || e.ctrlKey)) {
+        e.preventDefault();
+        stopRef.current();
+      }
+    };
+    addEventListener("keydown", key);
+    return () => removeEventListener("keydown", key);
+  }, [stoppable]);
 
   async function submit(event?: FormEvent) {
     event?.preventDefault();
@@ -77,14 +115,26 @@ export function Composer({
       )}
       <div className="flex items-center gap-2 px-3 pt-1 pb-3">
         <div className="flex min-w-0 flex-1 items-center gap-1">{children}</div>
-        <button
-          type="submit"
-          aria-label="Send"
-          disabled={!text.trim() || sending}
-          className="relative flex size-9 shrink-0 items-center justify-center rounded-full bg-knob text-on-knob transition-[scale,opacity] duration-150 ease-out before:absolute before:-inset-1 active:scale-[0.96] disabled:opacity-30"
-        >
-          <ArrowUp aria-hidden className="size-[18px]" strokeWidth={2.25} />
-        </button>
+        {onStop && !text.trim() ? (
+          <button
+            type="button"
+            aria-label="Stop"
+            title={/Mac|iPhone|iPad/.test(navigator.userAgent) ? "Stop (⌘.)" : "Stop (Ctrl+.)"}
+            onClick={stop}
+            className="relative flex size-9 shrink-0 items-center justify-center rounded-full bg-knob text-on-knob transition-[scale] duration-150 ease-out before:absolute before:-inset-1 active:scale-[0.96]"
+          >
+            <Square aria-hidden className="size-3 fill-current" strokeWidth={0} />
+          </button>
+        ) : (
+          <button
+            type="submit"
+            aria-label="Send"
+            disabled={!text.trim() || sending}
+            className="relative flex size-9 shrink-0 items-center justify-center rounded-full bg-knob text-on-knob transition-[scale,opacity] duration-150 ease-out before:absolute before:-inset-1 active:scale-[0.96] disabled:opacity-30"
+          >
+            <ArrowUp aria-hidden className="size-[18px]" strokeWidth={2.25} />
+          </button>
+        )}
       </div>
     </form>
   );
