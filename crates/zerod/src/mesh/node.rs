@@ -62,6 +62,14 @@ fn digest(bytes: &[u8]) -> Hash {
     Sha256::digest(bytes).into()
 }
 
+/// A phone's keys in config (`phone/<its signing key in hex>/<name>`), written by the Mac that admitted it: its name,
+/// and its tunnel key (its old pairing, which its removal revokes on every Mac).
+pub fn phone_key(signing: &[u8; 32], name: &str) -> String {
+    format!("phone/{}/{name}", signing.iter().map(|b| format!("{b:02x}")).collect::<String>())
+}
+pub const PHONE_NAME: &str = "name";
+pub const PHONE_TUNNEL: &str = "tunnel";
+
 /// A link message's first byte.
 const LOG_OP: u8 = 0;
 const CONFIG_OP: u8 = 1;
@@ -73,6 +81,9 @@ pub const REFRESH: u32 = 60;
 const DONE: u8 = 3;
 /// The digest of the last full send this side took from the other, every message in it saved.
 const ECHO: u8 = 4;
+/// The beacon (phase8.md): the signing keys of the phones linked to the sender now, each round, outside the full send
+/// and its digest. Never kept: gone with the link.
+const PHONES: u8 = 5;
 
 pub struct Node {
     machine: Machine,
@@ -91,6 +102,28 @@ pub struct Node {
     stopped: bool,
     /// The links up now, by member (`run`): what `zero machines` says.
     linked: BTreeMap<Identity, usize>,
+    /// `mesh.phones`: off, no phone is admitted or served, whatever the log holds.
+    phones_switch: bool,
+    /// The phones served now (`served_phones`), told again each time they change: what a phone's grant reads.
+    phones: watch::Sender<BTreeSet<Identity>>,
+    /// The phone links up here now, and each linked member's beacon: which phones are linked to it.
+    phones_linked: BTreeMap<Identity, usize>,
+    heard: BTreeMap<Identity, BTreeSet<[u8; 32]>>,
+}
+
+/// A phone link up (`Node::phone_up`): counted while it lives.
+pub struct PhoneUp(Arc<Mutex<Node>>, Identity);
+
+impl Drop for PhoneUp {
+    fn drop(&mut self) {
+        let mut node = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(count) = node.phones_linked.get_mut(&self.1) {
+            *count -= 1;
+            if *count == 0 {
+                node.phones_linked.remove(&self.1);
+            }
+        }
+    }
 }
 
 fn records(bytes: &[u8]) -> Result<Vec<&[u8]>, String> {
@@ -201,7 +234,24 @@ impl Node {
     ) -> Node {
         let members = watch::channel(log.members()).0;
         let (folder, pending, saved) = (folder.to_path_buf(), Pending::default(), [[0; 32]; 4]);
-        Node { machine, folder, log, config, store, outbox, pending, members, record, saved, stopped: false, linked: BTreeMap::new() }
+        Node {
+            machine,
+            folder,
+            log,
+            config,
+            store,
+            outbox,
+            pending,
+            members,
+            record,
+            saved,
+            stopped: false,
+            linked: BTreeMap::new(),
+            phones_switch: false,
+            phones: watch::channel(BTreeSet::new()).0,
+            phones_linked: BTreeMap::new(),
+            heard: BTreeMap::new(),
+        }
     }
 
     /// Nothing saved from now on, as a zerod leaves for the next (a graceful restart): the next opens the folder as
@@ -236,6 +286,94 @@ impl Node {
     /// This machine's members, told again each time they change: what its links check (link.rs).
     pub fn members(&self) -> link::Members {
         self.members.subscribe()
+    }
+
+    /// This machine's keys, for a phone's admission and link (phone.rs).
+    pub(super) fn machine(&self) -> &Machine {
+        &self.machine
+    }
+
+    /// `mesh.phones`, on or off.
+    pub fn set_phones(&mut self, on: bool) {
+        self.phones_switch = on;
+        self.phones.send_replace(self.served_phones());
+    }
+
+    /// Whether phones are admitted and served: the switch on, and every Mac saying it runs a build that knows a
+    /// phone's record. One before it refuses a phone's admission and every op after it (phase8.md), so it falls
+    /// behind its network for good: until it's updated, none. Why not, if not.
+    pub fn phones_on(&self) -> Result<(), String> {
+        if !self.phones_switch {
+            return Err("mesh.phones is off in this Mac's settings".into());
+        }
+        let older: Vec<String> = (self.log.members().iter())
+            .filter(|m| self.config.get(&self.log, &super::config::machine_key(&m.signing, super::links::PHONES)).is_none())
+            .map(|m| match self.config.get(&self.log, &super::config::machine_key(&m.signing, super::links::NAME)) {
+                Some(name) => String::from_utf8_lossy(&name).to_string(),
+                None => format!("Mac {}", m.signing[..3].iter().map(|b| format!("{b:02x}")).collect::<String>()),
+            })
+            .collect();
+        if older.is_empty() { Ok(()) } else { Err(format!("{} runs an older Zero: update it first", older.join(", "))) }
+    }
+
+    fn served_phones(&self) -> BTreeSet<Identity> {
+        if self.phones_on().is_ok() { self.log.phones() } else { BTreeSet::new() }
+    }
+
+    /// The phones served now, told again each time they change.
+    pub fn phones(&self) -> watch::Receiver<BTreeSet<Identity>> {
+        self.phones.subscribe()
+    }
+
+    /// The phones served that are linked to this Mac, or to a member linked to it (its beacon).
+    pub fn connected_phones(&self) -> BTreeSet<Identity> {
+        let heard: BTreeSet<&[u8; 32]> = self.heard.values().flatten().collect();
+        let served = self.phones.borrow();
+        served.iter().filter(|p| self.phones_linked.contains_key(p) || heard.contains(&p.signing)).copied().collect()
+    }
+
+    /// A phone link up here, until the guard goes.
+    pub fn phone_up(node: &Arc<Mutex<Node>>, phone: Identity) -> PhoneUp {
+        *node.lock().unwrap().phones_linked.entry(phone).or_default() += 1;
+        PhoneUp(node.clone(), phone)
+    }
+
+    /// The beacon a link sends each round: the phones linked here.
+    fn beacon(&self) -> Vec<u8> {
+        [&[PHONES][..], &self.phones_linked.keys().flat_map(|p| p.signing).collect::<Vec<u8>>()].concat()
+    }
+
+    /// A member's beacon, its last only, and only of phones this Mac's own log has.
+    fn heard_beacon(&mut self, from: Identity, keys: &[u8]) {
+        let phones: BTreeSet<[u8; 32]> = self.log.phones().iter().map(|p| p.signing).collect();
+        let said = keys.as_chunks::<32>().0.iter().filter(|k| phones.contains(*k)).copied().collect();
+        self.heard.insert(from, said);
+    }
+
+    /// A phone admitted by this machine (phone.rs): its record, signed under the id of `parents`, over the finished
+    /// handshake that proved its key; then its name and tunnel key, as this machine's own config ops: all in one
+    /// save, or none.
+    pub fn admit_phone(
+        &mut self, parents: &[Hash], record: &[u8], handshake: &crate::noise::Handshake, name: &str, tunnel: &[u8; 32], now: u64,
+    ) -> Result<Identity, Refused> {
+        let id = self.log.id(parents)?;
+        let phone = Identity::open_member(&id, record).ok().filter(|p| p.phone).ok_or(Refused::Invalid(super::log::BAD_RECORD))?;
+        let (count, config) = (self.log.count(), self.config.clone());
+        let mut take = || {
+            let op = self.log.admit(&self.machine, parents, record, handshake)?;
+            self.log.add(&op)?;
+            for (key, value) in
+                [(phone_key(&phone.signing, PHONE_NAME), name.as_bytes()), (phone_key(&phone.signing, PHONE_TUNNEL), &tunnel[..])]
+            {
+                self.config.write(&self.machine, &self.log, Write::Set, &key, value, now)?;
+            }
+            self.changed()
+        };
+        take().inspect_err(|_| {
+            self.log.truncate(count);
+            self.config = config;
+        })?;
+        Ok(phone)
     }
 
     /// Each file that changed, in FILES' order, between the record with each file's digest before and after and the
@@ -277,6 +415,8 @@ impl Node {
             return Err(Refused::Invalid(super::store::NOT_SAVED));
         }
         self.members.send_replace(members);
+        let phones = self.served_phones();
+        self.phones.send_if_modified(|served| std::mem::replace(served, phones.clone()) != phones);
         Ok(())
     }
 
@@ -439,6 +579,13 @@ pub async fn run(node: Arc<Mutex<Node>>, mut link: Link) {
         }
     }
     let _up = Up(node.clone(), remote);
+    struct Heard(Arc<Mutex<Node>>, Identity);
+    impl Drop for Heard {
+        fn drop(&mut self) {
+            self.0.lock().unwrap_or_else(|e| e.into_inner()).heard.remove(&self.1);
+        }
+    }
+    let _heard = Heard(node.clone(), remote);
     let mut each = tokio::time::interval(ROUND);
     // What the other took of this side's, the other's last full send this side took, and whether all of the one
     // coming now was saved.
@@ -454,13 +601,17 @@ pub async fn run(node: Arc<Mutex<Node>>, mut link: Link) {
                 if rounds.is_multiple_of(REFRESH) {
                     echoed = None
                 }
-                let mut round = node.lock().unwrap().round(&remote);
+                let (mut round, beacon) = {
+                    let node = node.lock().unwrap();
+                    (node.round(&remote), node.beacon())
+                };
                 let sending = digest(&framed(round.iter().map(Vec::as_slice)));
                 if echoed == Some(sending) {
                     round.clear()
                 } else {
                     round.push([&[DONE][..], &sending].concat())
                 }
+                round.push(beacon);
                 // Said even before a full send was taken (empty: none), so a silent link is one that ended.
                 round.push([&[ECHO][..], heard.as_ref().map_or(&[][..], |heard| &heard[..])].concat());
                 let sending = async {
@@ -480,6 +631,7 @@ pub async fn run(node: Arc<Mutex<Node>>, mut link: Link) {
                 last_heard = tokio::time::Instant::now();
                 match message.split_first() {
                     Some((&ECHO, took)) => echoed = took.try_into().ok(),
+                    Some((&PHONES, keys)) => node.lock().unwrap().heard_beacon(remote, keys),
                     Some((&DONE, sent)) => {
                         if saved {
                             heard = sent.try_into().ok()
