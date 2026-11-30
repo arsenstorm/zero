@@ -48,36 +48,44 @@ const WAIT: Duration = Duration::from_secs(10);
 /// The most config ops a side sends with its log: its own few keys (reach, name).
 const MOST_CONFIG: usize = 16;
 
-/// The codes on offer, each good once until its time.
+/// What a code pairs: another Mac (Add device's link, then the check code on both screens), or a phone (its QR,
+/// which pins this Mac's key and needs no check code). One never stands for the other.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Purpose {
+    Mac,
+    Phone,
+}
+
+/// The codes on offer, each good once until its time, for what it was offered for.
 #[derive(Default)]
 pub struct Codes {
-    offers: HashMap<String, i64>,
+    offers: HashMap<String, (i64, Purpose)>,
     wrong: u32,
 }
 
 impl Codes {
-    pub fn offer(&mut self, now: i64) -> String {
-        self.offers.retain(|_, until| *until > now);
+    pub fn offer(&mut self, purpose: Purpose, now: i64) -> String {
+        self.offers.retain(|_, (until, _)| *until > now);
         let code = loop {
             let code = format!("{:06}", u32::from_le_bytes(crate::noise::random()) % 1_000_000);
             if !self.offers.contains_key(&code) {
                 break code;
             }
         };
-        self.offers.insert(code.clone(), now + CODE_LIFE);
+        self.offers.insert(code.clone(), (now + CODE_LIFE, purpose));
         code
     }
 
-    /// Whether any code is on offer: a pairing's first message is answered only then.
-    pub fn offering(&self, now: i64) -> bool {
-        self.offers.values().any(|until| *until > now)
+    /// Whether a code for `purpose` is on offer: a first message is answered only then.
+    pub fn offering(&self, now: i64, purpose: Purpose) -> bool {
+        self.offers.values().any(|(until, p)| *until > now && *p == purpose)
     }
 
-    /// Whether the code is on offer, spending it.
-    pub fn take(&mut self, code: &str, now: i64) -> bool {
-        match self.offers.remove(code) {
-            Some(until) => until > now,
-            None => {
+    /// Whether the code is on offer for `purpose`, spending it. One for another purpose is a wrong try, and stays.
+    pub fn take(&mut self, code: &str, now: i64, purpose: Purpose) -> bool {
+        match self.offers.get(code) {
+            Some((_, p)) if *p == purpose => self.offers.remove(code).is_some_and(|(until, _)| until > now),
+            _ => {
                 self.wrong += 1;
                 if self.wrong >= WRONG_TRIES {
                     self.offers.clear();
