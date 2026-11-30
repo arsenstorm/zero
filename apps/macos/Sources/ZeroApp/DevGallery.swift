@@ -1097,7 +1097,9 @@
                     return CGRect(x: r.minX, y: frame.isFlipped ? r.minY : frame.bounds.height - r.maxY, width: r.width, height: r.height)
                 }
                 // The message starting `message`, its line starting `line` selected; the chip placed for it.
-                func selectLine(_ message: String, _ line: String) async -> (text: RichTextView, chip: NSView, words: String)? {
+                func selectLine(_ message: String, _ line: String) async -> (
+                    text: RichTextView, chip: NSView, words: String, stray: String
+                )? {
                     guard
                         let text = views(RichTextView.self, in: window.contentView).first(where: {
                             !$0.isHiddenOrHasHiddenAncestor && $0.string.hasPrefix(message)
@@ -1113,6 +1115,17 @@
                         .offsetBy(dx: text.textContainerOrigin.x, dy: text.textContainerOrigin.y)
                     // The press makes it the message being selected (RichTextView.selecting); the range set is the drag's end.
                     await press(text, CGPoint(x: at.midX, y: at.midY))
+                    // The press carries the selection to where the real pointer is (RichTextView.extend reads
+                    // mouseLocationOutsideOfEventStream, not the press). The window sits 4000 pt above every display
+                    // (WorkspaceWindow.away), so the pointer is below the page's last message, and every message below came
+                    // selected whole (round 25). A hand's press is under its pointer: those are cleared, their count and the
+                    // pointer logged.
+                    let carried = views(RichTextView.self, in: window.contentView).filter {
+                        $0 !== text && $0.enclosingScrollView === text.enclosingScrollView && $0.selectedRange().length > 0
+                    }
+                    let pointer = window.mouseLocationOutsideOfEventStream
+                    let stray = "the press selected \(carried.count) other messages (pointer at \(Int(pointer.x)), \(Int(pointer.y)))"
+                    for other in carried { other.setSelectedRange(NSRange(location: 0, length: 0)) }
                     text.setSelectedRange(range)
                     await pause(0.3)
                     let words = (text.string as NSString).substring(with: range).trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1121,7 +1134,7 @@
                             "\(type(of: $0))".contains("ReplyChip")
                         })
                     else { return nil }
-                    return (text, chip, words)
+                    return (text, chip, words, stray)
                 }
                 // Drawn whole: its word read inside it, inside the page (round 20's fault: the time drawn over it). Then,
                 // a check of its own, over no other row's words (the time under the message, the step above it): on the
@@ -1145,7 +1158,24 @@
                         + "message \(Int(own.minY))–\(Int(own.maxY))"
                     check(
                         name + " drawn whole", word && inside,
-                        "\(at); Reply \(word ? "read in it" : "not read in it"), \(inside ? "inside" : "outside") the page", how: "render")
+                        "\(at); Reply \(word ? "read in it" : "not read in it"), \(inside ? "inside" : "outside") the page; \(picked.stray)",
+                        how: "render")
+                    // Over none of the selected words, by the layout (round 25: with no room above or beside, it sat over the
+                    // line's right end and hid its last word); the message's other lines it lies over are counted too.
+                    var hides = false, otherLines = 0
+                    if let layout = picked.text.layoutManager {
+                        let selected = layout.glyphRange(forCharacterRange: picked.text.selectedRange(), actualCharacterRange: nil)
+                        let origin = picked.text.textContainerOrigin
+                        layout.enumerateLineFragments(forGlyphRange: NSRange(location: 0, length: layout.numberOfGlyphs)) {
+                            _, used, _, range, _ in
+                            guard used.offsetBy(dx: origin.x, dy: origin.y).intersects(picked.chip.frame) else { return }
+                            if NSIntersectionRange(range, selected).length > 0 { hides = true } else { otherLines += 1 }
+                        }
+                    }
+                    check(
+                        name + " hides none of the selected words", !hides,
+                        "\(at); over \(hides ? "the selected line" : "no selected line") and \(otherLines) other lines of its message",
+                        how: "render")
                     // Read with the chip hidden: what it covers would go unread.
                     picked.chip.isHidden = true
                     let others = recognized(frame, sharp: true).compactMap { seen -> (String, CGRect)? in
@@ -1182,10 +1212,10 @@
                     let drafts = views(NSTextView.self, in: window.contentView).filter {
                         $0.isEditable && !($0 is RichTextView) && !$0.isHiddenOrHasHiddenAncestor
                     }.map(\.string)
-                    let quoted = drafts.contains { $0.contains("> " + picked.words) }
+                    let quoted = drafts.contains { $0.trimmingCharacters(in: .whitespacesAndNewlines).hasSuffix("> " + picked.words) }
                     check(
                         name, selected > 0 && kept > 0 && quoted,
-                        "\"\(picked.words.prefix(30))…\": \(selected) letters selected, \(kept) after the press on \(hit); "
+                        "\"\(picked.words.prefix(30))…\": \(selected) letters selected, \(kept) after the press on \(hit); \(picked.stray); "
                             + "composer: \(drafts.map { String($0.prefix(60)) })",
                         how: "event")
                 }
@@ -1533,10 +1563,24 @@
                     if let last { navigation.place = .laterItem(last.id) }
                     await pause(1)
                     let words = String((last?.note ?? "").prefix(14))
-                    let drawn = window.contentView?.superview.map { textsAt($0, words) } ?? []
+                    // At 2×, until the list's row shows (round 25: read at once at 1×, under load, nothing was read at all,
+                    // though the image has the title and the row).
+                    var drawn: [CGPoint] = [], reads = 0
+                    for _ in 0..<6 {
+                        reads += 1
+                        drawn =
+                            window.contentView?.superview.map { frame in
+                                recognized(frame, sharp: true).filter { $0.topCandidates(1).first?.string.contains(words) == true }.map {
+                                    CGPoint(x: $0.boundingBox.midX * frame.bounds.width, y: (1 - $0.boundingBox.midY) * frame.bounds.height)
+                                }
+                            } ?? []
+                        if words.isEmpty || drawn.contains(where: { $0.x < 300 }) { break }
+                        await pause(0.5)
+                    }
                     check(
                         "Gallery: Later's open item's row is in the list's view", !words.isEmpty && drawn.contains { $0.x < 300 },
-                        "\"\(words)\" drawn at \(drawn.map { "\(Int($0.x)), \(Int($0.y))" })", how: "render")
+                        "\"\(words)\" drawn at \(drawn.map { "\(Int($0.x)), \(Int($0.y))" }) (\(reads) reads at 2×, 0.5 s apart)",
+                        how: "render")
                 }
             }
             if let item = stress.later {
