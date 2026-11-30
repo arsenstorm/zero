@@ -1069,6 +1069,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
         let id = response.notification.request.identifier
+        // Pushed by a Mac the network removed: the app opens, nothing more (Notify showed none of its words).
+        if Pairing.load()?.claimed == true { return }
         // An ask answered from its notification (here or on the watch): an option, an option's words, or a reply.
         if let ask = response.notification.request.content.userInfo["ask"] as? String, await answer(ask, response) { return }
         // Replied to from the notification: to the task, through a link of its own, as the share sheet sends (iOS may

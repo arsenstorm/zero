@@ -236,6 +236,34 @@ public enum Tunnel {
         try ChaChaPoly.open(ChaChaPoly.SealedBox(combined: sealed), using: noteKey(mine, theirs))
     }
 
+    /// What a push shows (the Notify extension): nil fields keep the push's own.
+    public struct Shown: Equatable {
+        public struct Ask: Equatable { public let id: String, kind: String, options: [String] }
+        public var title: String?, body: String?
+        /// Answered from its buttons.
+        public var ask: Ask?
+        /// Whether a tap opens the task it names.
+        public var opens = true
+    }
+
+    /// The note a Mac sealed for this phone, opened. From a Mac a removal the phone keeps names (`claimed`), one fixed
+    /// line and nothing of its own: no words, no buttons, no task to open.
+    public static func shown(
+        _ sealed: Data?, with mine: Curve25519.KeyAgreement.PrivateKey, from theirs: Data, claimed: Bool
+    ) -> Shown {
+        if claimed { return Shown(title: "Zero: open the app", body: "", ask: nil, opens: false) }
+        guard let sealed, let plain = try? open(sealed, with: mine, from: theirs),
+            let note = try? JSONDecoder().decode([String: String].self, from: plain)
+        else { return Shown() }
+        let ask = note["ask"].flatMap { id in
+            note["kind"].flatMap { kind in
+                note["options"].flatMap { try? JSONDecoder().decode([String].self, from: Data($0.utf8)) }
+                    .map { Shown.Ask(id: id, kind: kind, options: $0) }
+            }
+        }
+        return Shown(title: note["title"], body: note["body"], ask: ask)
+    }
+
     static func noteKey(_ mine: Curve25519.KeyAgreement.PrivateKey, _ theirs: Data) throws -> SymmetricKey {
         try mine.sharedSecretFromKeyAgreement(with: .init(rawRepresentation: theirs))
             .hkdfDerivedSymmetricKey(using: SHA256.self, salt: Data("zero note".utf8), sharedInfo: Data(), outputByteCount: 32)

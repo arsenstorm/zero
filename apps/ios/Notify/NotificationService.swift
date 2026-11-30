@@ -7,27 +7,28 @@ import UserNotifications
 final class NotificationService: UNNotificationServiceExtension {
     override func didReceive(_ request: UNNotificationRequest, withContentHandler done: @escaping (UNNotificationContent) -> Void) {
         guard let content = request.content.mutableCopy() as? UNMutableNotificationContent else { return done(request.content) }
-        var note: [String: String] = [:]
-        if let sealed = (content.userInfo["zero"] as? String).flatMap({ Data(base64Encoded: $0) }), let pairing = Pairing.load(),
-            let key = try? Curve25519.KeyAgreement.PrivateKey(rawRepresentation: pairing.key),
-            let plain = try? Tunnel.open(sealed, with: key, from: pairing.macKey),
-            let opened = try? JSONDecoder().decode([String: String].self, from: plain)
-        {
-            note = opened
-            content.title = note["title"] ?? content.title
-            content.body = note["body"] ?? content.body
+        guard let pairing = Pairing.load(), let key = try? Curve25519.KeyAgreement.PrivateKey(rawRepresentation: pairing.key)
+        else { return done(content) }
+        let sealed = (content.userInfo["zero"] as? String).flatMap { Data(base64Encoded: $0) }
+        let shown = Tunnel.shown(sealed, with: key, from: pairing.macKey, claimed: pairing.claimed == true)
+        // From a Mac the network removed: its one fixed line, nothing it wrote (the app opens no task for it either).
+        guard shown.opens else {
+            let fixed = UNMutableNotificationContent()
+            fixed.title = shown.title ?? ""
+            fixed.sound = content.sound
+            return done(fixed)
         }
+        content.title = shown.title ?? content.title
+        content.body = shown.body ?? content.body
         // The task's latest word, as the message this notification is (its identifier is the task's session): "reply…"
         // to it with Siri, from AirPods or the lock screen, goes to the task. The app resolves it (Siri.swift).
         content.appEntityIdentifiers = [EntityIdentifier(for: ZeroMessage.self, identifier: request.identifier + "/latest")]
         // An ask waiting on the user (its own notification, or its task's): answered from the notification, its options
         // as buttons (AskActions). Else a task's: Reply, a text field going to the task (the app's AppDelegate).
-        if let ask = note["ask"], let kind = note["kind"],
-            let options = note["options"].flatMap({ try? JSONDecoder().decode([String].self, from: Data($0.utf8)) })
-        {
-            let category = AskActions.category(kind: kind, options: options)
+        if let ask = shown.ask {
+            let category = AskActions.category(kind: ask.kind, options: ask.options)
             content.categoryIdentifier = category.identifier
-            content.userInfo["ask"] = ask
+            content.userInfo["ask"] = ask.id
             Task {
                 await AskActions.register(category)
                 done(content)

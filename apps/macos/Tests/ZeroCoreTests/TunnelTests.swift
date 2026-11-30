@@ -253,3 +253,17 @@ private final class EchoRelay: FrameSocket, @unchecked Sendable {
     // An older Mac's Zero answers no such thing.
     #expect(Joined.Home(nil) == nil)
 }
+
+@Test func aPushFromAClaimedMacShowsOneFixedLineAndNothingOfItsOwn() throws {
+    let phone = Curve25519.KeyAgreement.PrivateKey(), mac = Curve25519.KeyAgreement.PrivateKey()
+    let note = try JSONEncoder().encode([
+        "title": "Merge it?", "body": "PR 12", "ask": "a1", "kind": "choice", "options": #"["Yes","No"]"#,
+    ])
+    let sealed = try Tunnel.seal(note, from: mac, to: phone.publicKey.rawRepresentation)
+    let shown = Tunnel.shown(sealed, with: phone, from: mac.publicKey.rawRepresentation, claimed: false)
+    #expect(shown.title == "Merge it?" && shown.body == "PR 12" && shown.ask?.options == ["Yes", "No"] && shown.opens)
+    let barred = Tunnel.shown(sealed, with: phone, from: mac.publicKey.rawRepresentation, claimed: true)
+    #expect(barred == Tunnel.Shown(title: "Zero: open the app", body: "", ask: nil, opens: false))
+    let unopened = Tunnel.shown(Data("not sealed".utf8), with: phone, from: mac.publicKey.rawRepresentation, claimed: false)
+    #expect(unopened.title == nil && unopened.ask == nil && unopened.opens, "the push's own words stay, as today")
+}
