@@ -35,6 +35,8 @@ static SOCKETS: OnceLock<[(String, String); 2]> = OnceLock::new();
 /// The sockets this zerod serves, for its agents' `zero` (ZERO_SOCKET, ZERO_DAEMON): an isolated build's agents
 /// would otherwise reach the user's own Zero. Set once, at start.
 pub fn set_sockets(cli: &Path, daemon: &Path) {
+    // Absolute: an agent runs in a folder of its own.
+    let (cli, daemon) = (std::path::absolute(cli).unwrap_or(cli.into()), std::path::absolute(daemon).unwrap_or(daemon.into()));
     let _ = SOCKETS
         .set([("ZERO_SOCKET".into(), cli.to_string_lossy().into_owned()), ("ZERO_DAEMON".into(), daemon.to_string_lossy().into_owned())]);
 }

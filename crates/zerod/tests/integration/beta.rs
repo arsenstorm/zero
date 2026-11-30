@@ -266,6 +266,7 @@ async fn a_browser_starts_a_task_reads_the_reply_and_answers_its_ask() {
 mod isolated {
     use super::*;
     use std::path::PathBuf;
+    use tokio::io::AsyncBufReadExt;
 
     #[test]
     fn its_folder_is_its_own() {
@@ -317,8 +318,38 @@ mod isolated {
             }
             tokio::time::sleep(Duration::from_millis(25)).await
         }
-        assert_eq!(std::fs::read_to_string(&code).unwrap().len(), 6, "its code, for the checks");
-        tokio::time::sleep(Duration::from_millis(500)).await;
+        let code = std::fs::read_to_string(&code).unwrap();
+        assert_eq!(code.len(), 6, "its code, for the checks");
+        // The port it chose, from what it printed.
+        let mut out = tokio::io::BufReader::new(child.stdout.take().unwrap()).lines();
+        let mut port = 0;
+        while let Ok(Some(line)) = out.next_line().await {
+            if let Some(rest) = line.split("http://127.0.0.1:").nth(1) {
+                port = rest.split_whitespace().next().unwrap().parse().unwrap();
+                break;
+            }
+        }
+        // Its own socket answers no one as the user: there's no app.
+        let (read, mut write) = tokio::net::UnixStream::connect(home.join("zerod.sock")).await.unwrap().into_split();
+        write.write_all(b"{\"id\":1,\"op\":\"choose\",\"ask\":\"x\",\"option\":0}\n").await.unwrap();
+        let refused = tokio::io::BufReader::new(read).lines().next_line().await.unwrap().unwrap();
+        assert!(refused.contains("only Zero.app does it"), "{refused}");
+        // The slice, end to end through the real binary: pair, start, the reply, an ask answered.
+        let (status, body) = pair(port, &code).await;
+        assert_eq!(status, 200, "{body}");
+        let mut socket = Socket::open(port, &[origin(port)]).await.unwrap();
+        socket.say(json!({"op": "auth", "secret": body["secret"]}));
+        assert_eq!(socket.next().await["event"], "authed");
+        socket.call("subscribe", json!({"lazy": true})).await;
+        socket.call("inbox", json!({})).await;
+        let started = socket.call("start", json!({"provider": "claude", "prompt": "hello", "workspace": "zero"})).await;
+        let session = started["result"]["session"].as_str().expect("a session").to_string();
+        let said = |text: &'static str| move |m: &Value| m.to_string().contains(text);
+        socket.until(said("Fake reply to: hello")).await;
+        socket.call("send", json!({"session": session, "text": "ask me"})).await;
+        let ask = socket.until(|m| m["event"] == "ask" && m["ask"]["state"] == "waiting").await;
+        socket.call("choose", json!({"ask": ask["ask"]["id"], "option": 0})).await;
+        socket.until(said("You chose Yes.")).await;
         let pid = child.id().unwrap().to_string();
         let open = std::process::Command::new("/usr/sbin/lsof").args(["-n", "-P", "-p", &pid]).output().unwrap();
         let open = String::from_utf8_lossy(&open.stdout);

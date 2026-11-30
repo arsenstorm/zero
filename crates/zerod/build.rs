@@ -5,10 +5,11 @@ use std::path::{Path, PathBuf};
 
 fn main() {
     let dist = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web/dist");
-    println!("cargo:rerun-if-changed={}", dist.display());
-    println!("cargo:rerun-if-env-changed=CARGO_FEATURE_BETA");
+    println!("cargo:rerun-if-changed=build.rs");
     let mut files = vec![];
+    // Only a beta build watches web/dist: any other never rebuilds for the UI.
     if std::env::var_os("CARGO_FEATURE_BETA").is_some() {
+        println!("cargo:rerun-if-changed={}", dist.display());
         collect(&dist, &mut files);
     }
     let entries: String = files

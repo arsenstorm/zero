@@ -302,10 +302,13 @@ impl Args {
                 }
             }
         }
+        // Absolute, as agents and the CLI are handed them in folders of their own.
+        let absolute = |path: PathBuf| std::path::absolute(&path).unwrap_or(path);
+        let (home, socket) = (absolute(home), absolute(socket));
         let beside = home.parent().map(PathBuf::from).unwrap_or_else(|| zero.to_path_buf());
         Args {
-            cli_socket: cli_socket.unwrap_or_else(|| beside.join("zero.sock")),
-            asks_log: asks_log.unwrap_or_else(|| beside.join("asks.jsonl")),
+            cli_socket: absolute(cli_socket.unwrap_or_else(|| beside.join("zero.sock"))),
+            asks_log: absolute(asks_log.unwrap_or_else(|| beside.join("asks.jsonl"))),
             home,
             socket,
             beside,
