@@ -62,7 +62,7 @@ struct SettingsView: View {
 
     private var connection: String {
         switch model.status {
-        case .connected: "Connected"
+        case .connected: model.pairing?.name.map { "Connected to \($0)" } ?? "Connected"
         case .connecting: "Connecting…"
         case .offline: "Can't reach \(model.pairing?.name ?? "your Mac")"
         case .unpaired: "Not paired"

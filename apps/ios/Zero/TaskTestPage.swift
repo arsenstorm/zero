@@ -109,7 +109,8 @@
         func write(line: String) throws {
             let request = (try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any]) ?? [:]
             let reply: [String: Any] =
-                (request["op"] as? String == "downloadPart" ? ZerodLink.Download.answer(request) : nil)
+                (request["op"] as? String == "downloadPart"
+                ? ZerodLink.Download.answer(request, under: [FileManager.default.temporaryDirectory.path]) : nil)
                 .map { ["id": request["id"] ?? 0, "ok": true, "result": $0] } ?? ["id": request["id"] ?? 0, "ok": false, "error": "no"]
             let out = String(decoding: (try? JSONSerialization.data(withJSONObject: reply)) ?? Data(), as: UTF8.self)
             DispatchQueue.global().asyncAfter(deadline: .now() + 0.15) {

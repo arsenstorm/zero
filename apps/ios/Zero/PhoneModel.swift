@@ -98,6 +98,10 @@ import UserNotifications
     @ObservationIgnored private var link: ZerodLink?
     /// Read for which Mac, and when it was last seen.
     private(set) var pairing = Pairing.load()
+    /// Its network, once a Mac admitted it (phase 8): the Macs it may use, dialed before its old pairing.
+    @ObservationIgnored private var mesh = MeshPhone.Kept.load()
+    /// Said where it pairs, once a Mac said it was removed from the network.
+    private(set) var removedNote: String?
     /// Where Apple's push reaches this phone: told to the Mac each time the tunnel opens.
     @ObservationIgnored private var pushToken: String?
     /// The tasks open, as the navigation stack shows them: a tapped notification puts its task here.
@@ -137,20 +141,60 @@ import UserNotifications
 
     var paired: Bool { pairing != nil }
 
+    /// Both pairings from one QR: the old one (its code, spent on the first connect), and the network's when the QR
+    /// has its key and code, made first. An admission refused leaves the old pairing to reach the Mac.
     func pair(_ link: String) -> Bool {
         guard let invite = Tunnel.Invite(link: link) else { return false }
         let fresh = Pairing(invite: invite)
         fresh.save()
         pairing = fresh
-        connect()
+        removedNote = nil
+        MeshPhone.Kept.forget()
+        mesh = nil
+        guard invite.meshKey != nil, let tunnel = try? Curve25519.KeyAgreement.PrivateKey(rawRepresentation: fresh.key) else {
+            connect()
+            return true
+        }
+        Task {
+            var kept = MeshPhone.Kept()
+            if let keys = kept.keys,
+                let event = try? await MeshPhone.admit(
+                    keys: keys, invite: invite, tunnel: tunnel.publicKey.rawRepresentation, name: UIDevice.current.name)
+            {
+                kept.network.admitted(event)
+                kept.save()
+                mesh = kept
+            }
+            connect()
+        }
         return true
     }
 
     func unpair() {
         link?.close()
         Pairing.forget()
+        MeshPhone.Kept.forget()
+        mesh = nil
         pairing = nil
         status = .unpaired
+    }
+
+    /// A Mac said this phone is no longer in the network (signed, by the phone's own rule): both pairings go, so it
+    /// pairs again with new keys.
+    private func removed() {
+        link?.close()
+        link = nil
+        unpair()
+        removedNote = "A Mac removed this iPhone from its network. To use Zero here again, add it from a Mac."
+    }
+
+    /// What a Mac told of the network, kept. From a Mac it only reads, never where the others are reached.
+    private func hear(_ event: [String: Any], reading: Bool = false) {
+        guard var kept = mesh else { return }
+        kept.network.hear(event, reading: reading)
+        kept.save()
+        mesh = kept
+        if kept.network.out { removed() }
     }
 
     /// Connected to the Mac, waiting up to `seconds` for it (Siri may have woken the app for an action): whether it is.
@@ -285,10 +329,72 @@ import UserNotifications
     }
     @ObservationIgnored private var connecting = false
 
-    /// The way to the Mac: the relay.
+    /// The way to the Mac: a Mac of its network, the one last used first, once its old pairing's code is spent;
+    /// else, or with none answering, its old pairing through the relay.
     private func lines(for pairing: Pairing) async -> TunnelLines? {
+        if pairing.code == nil, let kept = mesh, let keys = kept.keys {
+            for mac in kept.dials {
+                routes = [Route(id: "Relay", state: .trying, detail: "Connecting to \(mac.name ?? "a Mac")")]
+                if let lines = await meshLines(to: mac, keys: keys) { return lines }
+                if mesh == nil { return nil }
+            }
+        }
         routes = [Route(id: "Relay", state: .trying, detail: "Connecting")]
         return try? TunnelLines(pairing: pairing)
+    }
+
+    /// A link to `mac`, once it has told the network (in 8 s), heard: its name the one shown. Nil if it didn't, or
+    /// said this phone was removed.
+    private func meshLines(to mac: MeshPhone.Mac, keys: MeshPhone.Keys) async -> TunnelLines? {
+        guard let relay = mac.relay, let id = mac.mac else { return nil }
+        let (said, sink) = AsyncStream.makeStream(of: Data.self)
+        guard
+            let lines = try? TunnelLines(
+                relay: relay, mac: id, link: MeshPhone.Link(keys: keys, pinned: mac.key),
+                first: {
+                    sink.yield($0); sink.finish()
+                })
+        else { return nil }
+        let first = await withTaskGroup(of: Data?.self) { group in
+            group.addTask {
+                for await line in said { return line }; return nil
+            }
+            group.addTask {
+                try? await Task.sleep(for: .seconds(8)); return nil
+            }
+            let first = await group.next() ?? nil
+            group.cancelAll()
+            return first
+        }
+        guard let first, let event = try? JSONSerialization.jsonObject(with: first) as? [String: Any] else {
+            lines.close()
+            return nil
+        }
+        hear(event)
+        guard var kept = mesh, event["event"] as? String == "network" else {
+            lines.close()
+            return nil
+        }
+        kept.linked = mac.signing
+        kept.save()
+        mesh = kept
+        if var named = pairing, let name = mac.name {
+            named.name = name
+            pairing = named
+        }
+        return lines
+    }
+
+    /// Once linked through the network: every other Mac it may use, and those it may only read, heard, so a removal
+    /// one of them signed is kept whichever Mac it linked to.
+    private func hearOthers() async {
+        guard let kept = mesh, let keys = kept.keys else { return }
+        let readable = Set(kept.network.readable.map(\.signing))
+        for mac in kept.hears {
+            guard let event = await MeshPhone.read(keys: keys, mac: mac) else { continue }
+            hear(event, reading: readable.contains(mac.signing))
+            if mesh == nil { return }
+        }
     }
 
     private func start(_ lines: TunnelLines) {
@@ -348,6 +454,7 @@ import UserNotifications
                 status = .connected
                 retries = 0
                 beat(link)
+                if mesh != nil { Task { await self.hearOthers() } }
                 // The terminal app its tasks open in, for "In Ghostty" (as the Mac's pill says it).
                 if let app = try? await link.terminal().app {
                     terminalName = ((app as NSString).lastPathComponent as NSString).deletingPathExtension
@@ -1007,4 +1114,11 @@ import UserNotifications
         mirror.prepend(session, items: page, remaining: max(0, earlier(session) - page.count))
         sync(session)
     }
+}
+
+/// The phone's network (phase 8): its mesh keys and what it heard, in the Keychain beside the pairing.
+extension MeshPhone.Kept {
+    static func load() -> MeshPhone.Kept? { Keychain.read("mesh").flatMap { try? JSONDecoder().decode(Self.self, from: $0) } }
+    func save() { if let data = try? JSONEncoder().encode(self) { Keychain.write("mesh", data) } }
+    static func forget() { Keychain.delete("mesh") }
 }

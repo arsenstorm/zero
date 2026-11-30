@@ -15,7 +15,14 @@ public enum DevBuild {
     /// its zerod's own (ZERO_DEV_HOME), so it reads the CLIs its agents run with, never the user's.
     public static let home: URL =
         on
-        ? ProcessInfo.processInfo.environment["ZERO_DEV_HOME"].map { URL(fileURLWithPath: $0) }
-            ?? FileManager.default.homeDirectoryForCurrentUser
-        : FileManager.default.homeDirectoryForCurrentUser
+        ? ProcessInfo.processInfo.environment["ZERO_DEV_HOME"].map { URL(fileURLWithPath: $0) } ?? userHome : userHome
+
+    // An iPhone has no user's home: its own, which nothing there reads.
+    private static var userHome: URL {
+        #if os(macOS)
+            FileManager.default.homeDirectoryForCurrentUser
+        #else
+            URL(fileURLWithPath: NSHomeDirectory())
+        #endif
+    }
 }

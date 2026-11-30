@@ -8,7 +8,7 @@ struct PairView: View {
     @State private var wrong = false
 
     var body: some View {
-        Welcome(title: "Pair with your Mac", words: "Your phone talks to Zero on your Mac, end to end encrypted.") {
+        Welcome(title: "Pair with your Mac", words: model.removedNote ?? "Your phone talks to Zero on your Mac, end to end encrypted.") {
             Panel {
                 ForEach(
                     Array(["Open Zero on your Mac", "Settings › Devices › Add device", "Scan the code it shows"].enumerated()), id: \.offset
