@@ -1930,6 +1930,11 @@
                         machine: "c3d4e5f6", name: "The MacBook Pro in the upstairs office, the one by the window (16-inch, 2026)",
                         me: false, linked: true, mac: nil),
                     .init(machine: "d4e5f6a7", name: "Mac mini", me: false, linked: false, mac: "gallery-mini"),
+                    // Phones in the network (phase 8): one paired the old way too, one only in the network.
+                    .init(
+                        machine: "e5f6a7b8", name: "iPhone 17 Pro", me: false, linked: true, mac: nil, kind: .phone, device: "gallery-phone"
+                    ),
+                    .init(machine: "f6a7b8c9", name: "iPhone 16e", me: false, linked: false, mac: nil, kind: .phone),
                 ],
                 devices: [
                     .init(key: "gallery-phone", name: "iPhone 17 Pro", kind: .phone, mac: nil, online: true),
@@ -1942,17 +1947,22 @@
                     link: "zero://pair?relay=wss%3A%2F%2Frelay.withzero.dev&mac=gallery0000&key=Z2FsbGVyeQ%3D%3D&code=000000&kind=machine",
                     until: .now + 272),
                 code: Tunnel.Invite(
-                    relay: "wss://relay.withzero.dev", mac: "gallery0000", key: Data(repeating: 7, count: 32), code: "000000"))
+                    relay: "wss://relay.withzero.dev", mac: "gallery0000", key: Data(repeating: 7, count: 32), code: "000000",
+                    meshKey: Data(repeating: 9, count: 32), meshCode: "111111"))
             await shoot(
                 "settings-devices-network", "Settings › Devices: Macs and phones in one list",
                 stress:
-                    "this Mac, three Macs (one name long, one not connected and paired the old way too), a Mac joined the old way, two phones"
+                    "this Mac, three Macs (one name long, one not connected and paired the old way too), a Mac joined the old way, "
+                    + "two phones in the network (one paired the old way too), one paired the old way only"
             ) {
                 navigation.openSettings(SettingsView.Page.devices.rawValue)
                 await pause(0.8)
                 scrollToTop(window)
             }
-            await shoot("settings-devices-network-add", "Add device: the QR code for an iPhone, this Mac's link, another Mac's link") {
+            await shoot(
+                "settings-devices-network-add", "Add device: the QR code for an iPhone, this Mac's link, another Mac's link",
+                stress: "the QR code with the network's key and phone code (phase 8)"
+            ) {
                 navigation.openSettings(SettingsView.Page.devices.rawValue)
                 network.open()
             }

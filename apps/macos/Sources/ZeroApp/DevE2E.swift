@@ -417,7 +417,10 @@
             }
             let me = DeviceRows.Member(machine: "e2e-me", name: "Mac Studio", me: true, linked: false, mac: "e2e-me")
             network.devSeed = .init(
-                members: [me, .init(machine: "e2e-mini", name: "Mac mini", me: false, linked: true, mac: "e2e-mini")],
+                members: [
+                    me, .init(machine: "e2e-mini", name: "Mac mini", me: false, linked: true, mac: "e2e-mini"),
+                    .init(machine: "e2e-iphone", name: "iPhone", me: false, linked: false, mac: nil, kind: .phone, device: "e2e-phone"),
+                ],
                 devices: [
                     .init(key: "e2e-phone", name: "iPhone", kind: .phone, mac: nil, online: true),
                     .init(key: "e2e-mini-old", name: "Mac mini", kind: .mac, mac: "e2e-mini", online: false),
@@ -425,14 +428,22 @@
                 joined: [JoinedMac(relay: "wss://relay.example.invalid", mac: "e2e-mini", key: Data(), name: "Mac mini")],
                 pairings: [.init(id: "e2e", name: nil, machine: "e2e-new0", network: true, check: "482913")],
                 invite: .init(link: "zero://pair?relay=r&mac=m&key=a2V5&code=1&kind=machine", until: .now + 300),
-                code: Tunnel.Invite(relay: "wss://relay.example.invalid", mac: "e2e", key: Data(repeating: 7, count: 32), code: "000000"))
-            _ = await until(5) { network.members.count == 2 }
+                code: Tunnel.Invite(
+                    relay: "wss://relay.example.invalid", mac: "e2e", key: Data(repeating: 7, count: 32), code: "000000",
+                    meshKey: Data(repeating: 8, count: 32), meshCode: "111111"))
+            _ = await until(5) { network.members.count == 3 }
             let rows = network.rows
             let mini = rows.first { $0.name == "Mac mini" }
             check(
                 "A Mac in the network, paired and joined the old way is one row (R2)",
                 rows.filter { $0.name == "Mac mini" }.count == 1 && mini?.member != nil && mini?.device != nil && mini?.joined != nil,
                 rows.map(\.id).joined(separator: ", "), how: "call")
+            let iphone = rows.filter { $0.name == "iPhone" }
+            check(
+                "A phone in the network and paired the old way is one row, Connected by either (phase 8)",
+                iphone.count == 1 && iphone.first?.member == "e2e-iphone" && iphone.first?.device == "e2e-phone"
+                    && iphone.first?.detail == "Connected",
+                iphone.map { "\($0.id): \($0.detail)" }.joined(separator: "; "), how: "call")
             check(
                 "This Mac, then Macs, then phones (R3)", rows.map(\.kind) == [.mac, .mac, .mac, .phone] && rows.first?.me == true,
                 rows.map { "\($0.name): \($0.detail)" }.joined(separator: "; "), how: "call")
@@ -451,6 +462,13 @@
                 "Add device holds the QR code, this Mac's link and the field (R6)",
                 network.adding && Phones.shared.invite != nil && network.invite != nil && network.shown == nil,
                 "code: \(Phones.shared.invite != nil), link: \(network.invite != nil)", how: "call")
+            let qr = Phones.shared.invite?.link ?? ""
+            let read = Tunnel.Invite(link: qr)
+            check(
+                "The QR code carries the network's key and phone code, the old four first (phase 8)",
+                read?.meshKey == Data(repeating: 8, count: 32) && read?.meshCode == "111111" && qr.contains("&code=000000&mk=")
+                    && QRCode.image(qr) != nil,
+                qr, how: "call")
             network.adding = false
             network.devSeed = nil
         }
