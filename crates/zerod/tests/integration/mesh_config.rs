@@ -9,7 +9,7 @@ use crate::mesh_log::{admission, copy, network};
 use zerod::mesh::Machine;
 use zerod::mesh::config::{Config, Write, is_config};
 use zerod::mesh::log::{BAD_SIGNATURE, Log, NOT_A_MEMBER, Refused};
-use zerod::mesh::sync::Pending;
+use zerod::mesh::sync::{MOST_HELD_BYTES, Pending};
 
 const NOW: u64 = 1_800_000_000_000;
 
@@ -274,4 +274,51 @@ fn a_write_after_the_last_count_goes_to_the_next_millisecond() {
     let written = set(&mut at_a, &a, &log, "x", b"2", NOW);
     assert_eq!(wall(&written), NOW + 1_001);
     assert_eq!(at_a.get(&log, "x"), Some(b"2".to_vec()));
+}
+
+/// Ops held for their log ops cost at most MOST_HELD_BYTES (audit 3, A3-4): past it the oldest go (the sender sends
+/// them again each round). Each held op is offered again as the next comes; counting the offers counts what's held.
+#[test]
+fn ops_held_for_their_log_ops_cost_at_most_a_budget() {
+    let mut pending = Pending::default();
+    for n in 0..8 {
+        pending.add(vec![n; MOST_HELD_BYTES / 4], |_| Err(Refused::ParentsMissing));
+    }
+    let (mut held, mut kinds) = (0, BTreeSet::new());
+    pending.add(vec![], |held_op| {
+        held += held_op.len();
+        kinds.extend(held_op.first().copied());
+        Err(Refused::ParentsMissing)
+    });
+    assert!(held <= MOST_HELD_BYTES, "{held} bytes held");
+    assert_eq!(kinds, (4..8).collect(), "the oldest weren't the ones to go");
+}
+
+/// c removed; ops c made before it, `count` of them with `size`-byte values, all waiting at a (none adopted yet). Then
+/// which of the first and the last an adoption by b still finds waiting.
+fn adopted_of_waiting(count: usize, size: usize) -> (bool, bool) {
+    let (a, b, c) = (Machine::random(), Machine::random(), Machine::random());
+    let mut log = network(&[&a, &b, &c]);
+    let before = log.heads();
+    log.add(&log.remove(&a, &before, &c.public().signing).unwrap()).unwrap();
+    let mut at_a = Config::default();
+    let ops: Vec<Vec<u8>> =
+        (0..count).map(|n| crate::mesh_audit::config_op(&c, &log, &before, 1_800_000_000_000, n as u32, "theme", &vec![7; size])).collect();
+    for op in &ops {
+        at_a.add(&log, op).unwrap();
+    }
+    let mut adopting = Config::default();
+    let mut found = |op: &Vec<u8>| {
+        let hash: [u8; 32] = sha2::Sha256::digest(op).into();
+        at_a.add(&log, &adopting.write(&b, &log, Write::Adopt, "theme", &hash, 1_800_000_000_000).unwrap()).unwrap();
+        at_a.ops().any(|kept| kept == op.as_slice())
+    };
+    (found(&ops[0]), found(&ops[count - 1]))
+}
+
+/// Past the count or the bytes ops may wait for an adoption (audit 3, A3-4), the oldest go, not the newest.
+#[test]
+fn waiting_config_ops_past_the_count_or_the_bytes_drop_the_oldest() {
+    assert_eq!(adopted_of_waiting(1030, 1), (false, true));
+    assert_eq!(adopted_of_waiting(80, 16 << 10), (false, true));
 }

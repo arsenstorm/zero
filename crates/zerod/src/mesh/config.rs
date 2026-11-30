@@ -17,7 +17,7 @@
 //! waits, a bounded few, for an adoption that may come after it. Nor does any op move this machine's clock but
 //! those that count, and none whose wall clock is past MOST_SKEW from now.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use sha2::{Digest, Sha256};
 
@@ -32,9 +32,11 @@ const SET: u8 = 0x10;
 const ADD: u8 = 0x11;
 const REMOVE: u8 = 0x12;
 const ADOPT: u8 = 0x13;
-/// Ops by machines not members now, waiting for an adoption, at most: past it a new one is dropped (the adopter, which
-/// keeps it, sends it again).
+/// Ops by machines not members now, waiting for an adoption, at most, and their bytes: past either the oldest go
+/// first (the adopter, which sends its adoption with the removal, sends the op again each round; an adoption that
+/// comes first lets the op in as it comes). Bytes too, as one op can be big (a pad is one key).
 const MOST_WAITING: usize = 1024;
+const MOST_WAITING_BYTES: usize = 1 << 20;
 /// How far past now an op's wall clock may be and still move this machine's clock (milliseconds).
 pub const MOST_SKEW: u64 = 60_000;
 
@@ -122,7 +124,8 @@ fn parse(bytes: &[u8]) -> Result<(Op, usize), Refused> {
 #[derive(Default)]
 pub struct Config {
     ops: BTreeMap<Hash, Op>,
-    waiting: BTreeMap<Hash, Op>,
+    /// Oldest first.
+    waiting: VecDeque<(Hash, Op)>,
     clock: Hlc,
 }
 
@@ -180,7 +183,7 @@ impl Config {
 
     /// An op from anyone, checked before anything in it is used: its log ops held here, its signature under their id,
     /// its signer a member as they have it. One already held is taken as it is. One whose signer isn't a member now
-    /// waits for an adoption (none waits past MOST_WAITING); an adoption by a member brings in the op it names.
+    /// waits for an adoption (none past MOST_WAITING or MOST_WAITING_BYTES); an adoption by a member brings in the op it names.
     pub fn add(&mut self, log: &Log, bytes: &[u8]) -> Result<Hash, Refused> {
         let (hash, op) = Self::checked(log, bytes)?;
         if self.ops.contains_key(&hash) {
@@ -188,14 +191,19 @@ impl Config {
         }
         let members = Self::current(log);
         if !self.counts(&hash, &op, &members) {
-            if self.waiting.len() < MOST_WAITING {
-                self.waiting.insert(hash, op);
+            if !self.waiting.iter().any(|(waiting, _)| *waiting == hash) {
+                self.waiting.push_back((hash, op));
+            }
+            while self.waiting.len() > MOST_WAITING || self.waiting.iter().map(|(_, op)| op.bytes.len()).sum::<usize>() > MOST_WAITING_BYTES
+            {
+                self.waiting.pop_front();
             }
             return Ok(hash);
         }
         if op.write == Write::Adopt
             && let Ok(adopted) = Hash::try_from(op.value.as_slice())
-            && let Some(waited) = self.waiting.remove(&adopted)
+            && let Some(at) = self.waiting.iter().position(|(waiting, _)| *waiting == adopted)
+            && let Some((_, waited)) = self.waiting.remove(at)
         {
             self.ops.insert(adopted, waited);
         }

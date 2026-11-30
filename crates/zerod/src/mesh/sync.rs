@@ -4,8 +4,10 @@
 
 use super::log::Refused;
 
-/// Ops held at most: far over a user's log, so only a member misbehaving reaches it; the oldest go first.
+/// Ops held at most, and their bytes: far over a user's log, so only a member misbehaving (or one carrying a removed
+/// machine's ops it hasn't heard are late) reaches either; the oldest go first, and the sender sends them again.
 const MOST_HELD: usize = 100_000;
+pub const MOST_HELD_BYTES: usize = 64 << 20;
 
 /// The ops waiting for their parents.
 #[derive(Default)]
@@ -34,5 +36,9 @@ impl Pending {
         }
         let over = self.held.len().saturating_sub(MOST_HELD);
         self.held.drain(..over);
+        let mut bytes: usize = self.held.iter().map(Vec::len).sum();
+        while bytes > MOST_HELD_BYTES {
+            bytes -= self.held.remove(0).len();
+        }
     }
 }

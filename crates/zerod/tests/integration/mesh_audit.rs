@@ -510,7 +510,6 @@ fn a_removed_machines_backdated_removals_cost_at_most_the_cap() {
 /// same). Shown by adopting each op after: every one was held. `SIZE` and `BUDGET` are small to keep the test fast;
 /// a fix with another budget changes `BUDGET`.
 #[test]
-#[ignore = "audit 3, A3-4"]
 fn a_removed_machines_waiting_config_ops_hold_at_most_a_budget() {
     const SIZE: usize = 16 << 10;
     const BUDGET: usize = 1 << 20;
