@@ -10,7 +10,7 @@ enum Setting: String, CaseIterable {
     case showWelcome
     case undoAnswer, askExpiry
     case showBar, barInbox, barAgents, barAgentsFrom, barSettingsButton, followScreen, barInWindow, barAgentList
-    case relay, phones
+    case relay, machines, phones
     case plugin, archiveDone, terminalApp, suggestFiles, pausedSend, plainAnswers, stuckCommands, stuckThresholds
     case subagents, compactWindow, buildCache, placesCommand
     case activity, claudeAccounts, codexAccounts, opencodeAccounts
@@ -83,6 +83,11 @@ enum Setting: String, CaseIterable {
             (
                 .devices, "Relay", "Relay server", "Passes your devices' messages to this Mac, end-to-end encrypted.",
                 ["iphone", "mobile", "phone", "tunnel"]
+            )
+        case .machines:
+            (
+                .devices, "Machines", "Machines", "Add a Mac to this Mac's network, or remove one.",
+                ["mac", "machine", "network", "mesh", "pair", "link"]
             )
         case .phones:
             (
