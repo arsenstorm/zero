@@ -26,7 +26,9 @@ pub type Frames = (mpsc::Sender<Vec<u8>>, mpsc::Receiver<Vec<u8>>);
 pub type Members = watch::Receiver<BTreeSet<Identity>>;
 
 /// Every link handshake's prologue: one made for another protocol (pairing, the tunnel) never completes one. Not the
-/// mesh id: two members may each have heads the other hasn't, so their ids differ until they sync.
+/// mesh id: two members may each have heads the other hasn't, so their ids differ until they sync. Also the first
+/// message's payload, in the clear (and in the handshake's hash): what tells a link from the tunnel on a socket both
+/// share (`marked`), whose first message is its 32-byte ephemeral key alone.
 pub const PROLOGUE: &[u8] = b"zero mesh link v1";
 /// The longest a removal's ops may take to come, all of them.
 const TOLD: Duration = Duration::from_secs(60);
@@ -52,12 +54,17 @@ pub enum NotLinked {
 
 use NotLinked::Refused;
 
-async fn first(frames: &mut mpsc::Receiver<Vec<u8>>) -> Result<Vec<u8>, NotLinked> {
+pub(crate) async fn first(frames: &mut mpsc::Receiver<Vec<u8>>) -> Result<Vec<u8>, NotLinked> {
     let frame = tokio::time::timeout(WAIT, frames.recv()).await.ok().flatten().ok_or(Refused(CLOSED))?;
     if frame.len() > FIRST {
         return Err(Refused(HANDSHAKE));
     }
     Ok(frame)
+}
+
+/// Whether a conn's first frame is a link's: an ephemeral key, then the marker.
+pub fn marked(first: &[u8]) -> bool {
+    first.get(32..) == Some(PROLOGUE)
 }
 
 fn member(members: &Members, noise: &[u8; 32]) -> Option<Identity> {
@@ -170,7 +177,7 @@ async fn within(link: &mut Link) -> Option<Vec<u8>> {
 pub async fn dial(key: &Key, members: Members, (send, mut frames): Frames) -> Result<Link, NotLinked> {
     in_it(&members, key)?;
     let mut handshake = Handshake::with_prologue(true, key.clone(), PROLOGUE);
-    send.send(handshake.write(&[]).map_err(|_| Refused(HANDSHAKE))?).await.map_err(|_| Refused(CLOSED))?;
+    send.send(handshake.write(PROLOGUE).map_err(|_| Refused(HANDSHAKE))?).await.map_err(|_| Refused(CLOSED))?;
     handshake.read(&first(&mut frames).await?).map_err(|_| Refused(HANDSHAKE))?;
     let remote = handshake.remote().and_then(|key| member(&members, &key)).ok_or(Refused(NOT_A_MEMBER))?;
     send.send(handshake.write(&[]).map_err(|_| Refused(HANDSHAKE))?).await.map_err(|_| Refused(CLOSED))?;
@@ -205,9 +212,19 @@ pub async fn dial(key: &Key, members: Members, (send, mut frames): Frames) -> Re
 pub async fn answer(
     key: &Key, members: Members, removal: impl FnOnce(&[u8; 32]) -> Option<Vec<Vec<u8>>>, (send, mut frames): Frames,
 ) -> Result<Link, NotLinked> {
+    let opening = first(&mut frames).await?;
+    answer_after(key, members, removal, &opening, (send, frames)).await
+}
+
+/// The same, its first frame read already (by a socket that tells a link from the tunnel by it, `marked`).
+pub async fn answer_after(
+    key: &Key, members: Members, removal: impl FnOnce(&[u8; 32]) -> Option<Vec<Vec<u8>>>, opening: &[u8], (send, mut frames): Frames,
+) -> Result<Link, NotLinked> {
     in_it(&members, key)?;
     let mut handshake = Handshake::with_prologue(false, key.clone(), PROLOGUE);
-    handshake.read(&first(&mut frames).await?).map_err(|_| Refused(HANDSHAKE))?;
+    if opening.len() > FIRST || handshake.read(opening).map_err(|_| Refused(HANDSHAKE))? != PROLOGUE {
+        return Err(Refused(HANDSHAKE));
+    }
     send.send(handshake.write(&[]).map_err(|_| Refused(HANDSHAKE))?).await.map_err(|_| Refused(CLOSED))?;
     handshake.read(&first(&mut frames).await?).map_err(|_| Refused(HANDSHAKE))?;
     let (remote, transport) = (handshake.remote().ok_or(Refused(HANDSHAKE))?, handshake.split().map_err(|_| Refused(HANDSHAKE))?);

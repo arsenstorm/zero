@@ -338,22 +338,29 @@ pub async fn dial(node: Arc<Mutex<Node>>, frames: Frames) -> Result<(), NotLinke
 }
 
 /// A link from a member, answered, synced until it closes. A removed machine is told so.
-pub async fn answer(node: Arc<Mutex<Node>>, frames: Frames) -> Result<(), NotLinked> {
+pub async fn answer(node: Arc<Mutex<Node>>, (send, mut frames): Frames) -> Result<(), NotLinked> {
+    let opening = link::first(&mut frames).await?;
+    let link = answering(&node, &opening, (send, frames)).await?;
+    run(node, link).await;
+    Ok(())
+}
+
+/// A link from a member, its first frame read already: the handshake alone, so whoever answers knows when it's done
+/// (tunnel.rs counts handshakes under way). A removed machine is told so.
+pub async fn answering(node: &Arc<Mutex<Node>>, opening: &[u8], frames: Frames) -> Result<Link, NotLinked> {
     let (key, members) = {
         let node = node.lock().unwrap();
         (node.machine.noise.clone(), node.members())
     };
     let removal = |remote: &[u8; 32]| node.lock().unwrap().log.removal(remote);
-    let link = link::answer(&key, members, removal, frames).await?;
-    run(node, link).await;
-    Ok(())
+    link::answer_after(&key, members, removal, opening, frames).await
 }
 
 /// Each ROUND, everything this machine has goes to the other, ended by its digest, unless the other's echo says it
 /// took that send already; then this side's echo. What comes is taken. The two may keep different sets (a late op
 /// one holds and doesn't send, a config op one keeps waiting): each echoes what the other sent, so both go quiet. A new
 /// link echoes nothing yet, which asks for one full send. Ends once the link closes.
-async fn run(node: Arc<Mutex<Node>>, mut link: Link) {
+pub async fn run(node: Arc<Mutex<Node>>, mut link: Link) {
     let remote = link.remote;
     let mut each = tokio::time::interval(ROUND);
     // What the other took of this side's, the other's last full send this side took, and whether all of the one

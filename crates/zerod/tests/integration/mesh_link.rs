@@ -7,7 +7,7 @@ use std::time::Duration;
 use tokio::sync::{mpsc, watch};
 
 use crate::mesh_log::{admit, copy, keys, network, of};
-use zerod::mesh::link::{CLOSED, Frames, Link, Members, NOT_A_MEMBER, NotLinked, PROLOGUE, TOLD_REMOVED, answer, dial};
+use zerod::mesh::link::{CLOSED, Frames, HANDSHAKE, Link, Members, NOT_A_MEMBER, NotLinked, PROLOGUE, TOLD_REMOVED, answer, dial, marked};
 use zerod::mesh::log::Log;
 use zerod::mesh::{Identity, Machine};
 use zerod::noise::Handshake;
@@ -185,7 +185,10 @@ async fn a_handshake_for_another_protocol_doesnt_link() {
             Some(prologue) => Handshake::with_prologue(true, a.noise.clone(), prologue),
         };
         to_answerer.send(handshake.write(&[]).unwrap()).await.unwrap();
-        assert!(handshake.read(&from_answerer.recv().await.unwrap()).is_err());
+        // Refused at its first message now (no marker), or its second doesn't read.
+        if let Some(second) = from_answerer.recv().await {
+            assert!(handshake.read(&second).is_err());
+        }
         drop(to_answerer);
         assert!(answered.await.unwrap().is_some());
     }
@@ -213,4 +216,59 @@ async fn a_dialer_keeps_no_removal_longer_than_a_log() {
         }
     });
     assert_eq!(dial(&a.noise, a_watch, dialing).await.err(), Some(NotLinked::Refused(CLOSED)));
+}
+
+/// A link's first message says what it is (its prologue, in the clear, and in the handshake's hash): what lets a
+/// socket shared with the tunnel tell the two apart. The tunnel's first message is 32 bytes and nothing else.
+#[tokio::test]
+async fn a_links_first_message_carries_its_marker() {
+    let (a, b) = (Machine::random(), Machine::random());
+    let log = network(&[&a, &b]);
+    let (_a_members, a_watch) = watching(&log);
+    let (dialing, (_to_dialer, mut from_dialer)) = pipe();
+    tokio::spawn(async move { dial(&a.noise, a_watch, dialing).await.err() });
+    let first = from_dialer.recv().await.unwrap();
+    assert_eq!(&first[32..], PROLOGUE);
+    assert!(marked(&first));
+    assert!(!marked(&Handshake::new(true, b.noise.clone()).write(&[]).unwrap()), "the tunnel's");
+    assert!(!marked(&[&first[..32], b"zero mesh link v2"].concat()));
+}
+
+/// A first message without the marker, or with another, is refused before the answerer says anything.
+#[tokio::test]
+async fn an_answerer_refuses_a_first_message_without_its_marker() {
+    let (a, b) = (Machine::random(), Machine::random());
+    let log = network(&[&a, &b]);
+    for payload in [&b""[..], b"zero mesh link v2"] {
+        let (_b_members, b_watch) = watching(&log);
+        let ((to_answerer, mut from_answerer), answering) = pipe();
+        let answered = tokio::spawn({
+            let key = b.noise.clone();
+            async move { answer(&key, b_watch, |_| None, answering).await.err() }
+        });
+        let mut handshake = Handshake::with_prologue(true, a.noise.clone(), PROLOGUE);
+        to_answerer.send(handshake.write(payload).unwrap()).await.unwrap();
+        assert_eq!(answered.await.unwrap(), Some(NotLinked::Refused(HANDSHAKE)));
+        assert!(from_answerer.recv().await.is_none(), "nothing said");
+    }
+}
+
+/// An older zerod reads a marked first message as the tunnel's (it drops the payload) and answers it: the dialer
+/// can't read that answer, and gives up at once, so the older zerod's slot goes as the conn closes.
+#[tokio::test(start_paused = true)]
+async fn a_dial_to_an_older_zerod_fails_at_its_answer() {
+    let (a, b) = (Machine::random(), Machine::random());
+    let log = network(&[&a, &b]);
+    let (_a_members, a_watch) = watching(&log);
+    let (dialing, (to_dialer, mut from_dialer)) = pipe();
+    let older = tokio::spawn(async move {
+        let mut tunnel = Handshake::new(false, b.noise.clone());
+        tunnel.read(&from_dialer.recv().await.unwrap()).unwrap();
+        to_dialer.send(tunnel.write(&[]).unwrap()).await.unwrap();
+        // Closed by the dialer: no third message.
+        from_dialer.recv().await
+    });
+    let dialed = tokio::time::timeout(Duration::from_secs(1), dial(&a.noise, a_watch, dialing)).await;
+    assert_eq!(dialed.expect("gave up at once").err(), Some(NotLinked::Refused(HANDSHAKE)));
+    assert_eq!(older.await.unwrap(), None, "the conn closed");
 }
