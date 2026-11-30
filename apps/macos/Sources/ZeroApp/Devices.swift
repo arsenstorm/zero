@@ -315,7 +315,7 @@ private struct AddDevice: View {
                     offer
                 }
             }
-            .frame(height: 262, alignment: .top)
+            .frame(height: 236, alignment: .top)
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 FormError(text: network.problem)
                 Spacer(minLength: 12)
@@ -372,7 +372,8 @@ private struct AddDevice: View {
                     PromptField(prompt: "Paste its link", text: $text, label: "Another Mac's link", dialog: true)
                         .onSubmit { network.take(trimmed) }
                     DialogButton(
-                        title: network.busy == .taking ? "Connecting…" : "Next",
+                        // One title: a longer one while it connects would narrow the field.
+                        title: "Next",
                         enabled: network.busy == nil && Network.takes(trimmed)
                     ) { network.take(trimmed) }
                 }
