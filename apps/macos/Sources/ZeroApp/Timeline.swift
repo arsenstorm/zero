@@ -1144,7 +1144,8 @@ struct ThinScrollbars: ViewModifier {
             }
             .onScrollPhaseChange { _, phase in
                 // The user's own scroll: their place now, not the remembered one.
-                if [.tracking, .interacting, .decelerating].contains(phase) { restoring = nil }
+                let own: [ScrollPhase] = [.tracking, .interacting, .decelerating]
+                if own.contains(phase) { restoring = nil }
                 if phase == .idle { keep() }
             }
             .onDisappear(perform: keep)
@@ -1152,6 +1153,13 @@ struct ThinScrollbars: ViewModifier {
                 guard axis == .vertical, let remember, let y = ScrollMemory.offsets[remember], y > 0 else { return }
                 restoring = (y, bound.wrappedValue)
                 DispatchQueue.main.async { restore(tracker.geometry) }
+                // A list shorter now than it was left (pads gone, a folder closed) never reaches it: as far as it goes,
+                // then, rather than waiting on, to jump there when a folder opens later.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                    guard let wanted = restoring else { return }
+                    restoring = nil
+                    if bound.wrappedValue == wanted.from { bound.wrappedValue.scrollTo(y: wanted.y) }
+                }
             }
     }
 
