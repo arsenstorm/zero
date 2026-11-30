@@ -1946,7 +1946,7 @@
             }
             machines.adding = false
             await shoot(
-                "settings-devices-machines-waiting", "Machines with a pairing waiting, its dialog closed",
+                "settings-devices-machines-waiting", "Machines with a pairing that came while its dialog was closed",
                 stress: "a pairing above four machines"
             ) {
                 navigation.openSettings(SettingsView.Page.devices.rawValue)
