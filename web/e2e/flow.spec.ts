@@ -21,7 +21,9 @@ test("pair, start, list, open, send, answer", async ({ page }) => {
   await expect(tasks).toBeVisible();
 
   // Start: a first message in New task opens the task, and the agent answers it.
+  // At "/" the home page has a box of its own: typed before /new is up, the words would go into that one.
   await tasks.getByRole("link", { name: "New task" }).click();
+  await expect(page).toHaveURL(/\/new$/);
   await page.getByLabel("First message").fill("Say hello to the web");
   await page.getByLabel("First message").press("Enter");
   await expect(page).toHaveURL(/\/t\//);
@@ -77,9 +79,15 @@ test("pair, start, list, open, send, answer", async ({ page }) => {
   await message.press("Enter");
   const ask = page.getByRole("region", { name: "Ask" });
   await expect(ask).toBeVisible();
+  await expect(row).toContainText("Needs you");
   await shot(page, "ask");
   await ask.getByRole("button", { name: /Yes/ }).click();
   await expect(ask).toBeHidden();
   await expect(page.getByText("You chose Yes.")).toBeVisible();
   await shot(page, "answered");
+
+  // Reloaded: the kept secret connects again, and the task's page comes back from its own address.
+  await page.reload();
+  await expect(page.getByText("You chose Yes.")).toBeVisible();
+  await expect(row).toBeVisible();
 });
