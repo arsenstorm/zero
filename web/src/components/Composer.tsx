@@ -1,5 +1,5 @@
 import { ArrowUp } from "lucide-react";
-import { type FormEvent, type ReactNode, useRef, useState } from "react";
+import { type FormEvent, type ReactNode, useLayoutEffect, useRef, useState } from "react";
 
 // The box a message is written in: Enter sends (Shift+Enter for a new line, and on touch the return key is a
 // new line, the button sends), the box emptied at once and given back if it couldn't go.
@@ -21,6 +21,14 @@ export function Composer({
   const [sending, setSending] = useState(false);
   const box = useRef<HTMLTextAreaElement>(null);
   const touch = typeof window !== "undefined" && matchMedia("(pointer: coarse)").matches;
+
+  // One line while empty, growing with the words up to the cap, then scrolling; the button's row stays below.
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 240)}px`;
+  }, [text]);
 
   async function submit(event?: FormEvent) {
     event?.preventDefault();
@@ -59,8 +67,8 @@ export function Composer({
         }}
         placeholder={placeholder}
         autoFocus={autoFocus && !touch}
-        rows={2}
-        className="max-h-60 min-h-14 resize-none bg-transparent px-5 pt-4 text-base leading-normal outline-none focus-visible:outline-none [field-sizing:content] placeholder:text-faint md:text-[15px]"
+        rows={1}
+        className="resize-none bg-transparent px-5 pt-4 text-base leading-normal outline-none focus-visible:outline-none placeholder:text-faint md:text-[15px]"
       />
       {error && (
         <p role="alert" className="px-5 pt-1 text-sm text-red">
