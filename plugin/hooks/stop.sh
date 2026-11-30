@@ -6,8 +6,11 @@ zero_managed || exit 0
 input=$(cat)
 case "$input" in *'"stop_hook_active":true'*) exit 0 ;; esac # already sent back once: let it stop
 # The user typed this turn's prompt in the terminal, or a lead runs this worker: neither needs a Zero ending.
+# The folder of the zerod this agent talks to (ZERO_DAEMON), as the zero CLI keeps presence there.
+daemon=${ZERO_DAEMON:-$HOME/.zero/zerod.sock}
+zero=${daemon%/*}
 session=$(printf '%s' "$input" | sed -n 's/.*"session_id":"\([^"]*\)".*/\1/p')
-presence=$(cut -d' ' -f1 "$HOME/.zero/presence/$session" 2>/dev/null)
+presence=$(cut -d' ' -f1 "$zero/presence/$session" 2>/dev/null)
 case "$presence" in human|worker) exit 0 ;; esac
 ending='\[zero: (done|completed|asked [A-Za-z0-9]+|waiting( on [^]]+)?|blocked|working)\]'
 # The input carries the turn's last message; the transcript may not have it written yet when this runs.

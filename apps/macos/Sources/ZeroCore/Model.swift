@@ -344,6 +344,12 @@ public enum Paths {
     /// ~/.zero/zero.sock, or the one ZERO_SOCKET names (a test inbox, say).
     public static let socket = ProcessInfo.processInfo.environment["ZERO_SOCKET"] ?? dir.appendingPathComponent("zero.sock").path
     public static let log = dir.appendingPathComponent("asks.jsonl")
+    /// The folder an agent's `zero` keeps its files in (presence, video frames): its zerod's (ZERO_DAEMON's folder), so
+    /// a zero-beta's agents keep to ~/.zero-beta; without one, Zero's own.
+    public static func agentDir(_ environment: [String: String] = ProcessInfo.processInfo.environment) -> URL {
+        guard let daemon = environment["ZERO_DAEMON"], !daemon.isEmpty else { return dir }
+        return URL(fileURLWithPath: daemon).deletingLastPathComponent()
+    }
 }
 
 public let jsonEncoder: JSONEncoder = {

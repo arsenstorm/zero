@@ -4,7 +4,10 @@
 . "${0%/*}/managed.sh"
 zero_managed || exit 0
 input=$(cat)
+# The folder of the zerod this agent talks to (ZERO_DAEMON), as the zero CLI keeps presence there.
+daemon=${ZERO_DAEMON:-$HOME/.zero/zerod.sock}
+zero=${daemon%/*}
 session=$(printf '%s' "$input" | sed -n 's/.*"session_id":"\([^"]*\)".*/\1/p')
-case "$(cut -d' ' -f1 "$HOME/.zero/presence/$session" 2>/dev/null)" in human) exit 0 ;; esac
+case "$(cut -d' ' -f1 "$zero/presence/$session" 2>/dev/null)" in human) exit 0 ;; esac
 printf '%s' "$input" | "$ZERO_CLIENT" question 2>/dev/null
 exit 0

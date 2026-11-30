@@ -213,8 +213,8 @@ func describe(_ session: [String: Any]) -> String {
     }
     let out =
         flag("out").map { URL(fileURLWithPath: ($0 as NSString).expandingTildeInPath) }
-        ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(
-            ".zero/video/\(video.deletingPathExtension().lastPathComponent)-\(Int(Date().timeIntervalSince1970))")
+        ?? Paths.agentDir().appendingPathComponent(
+            "video/\(video.deletingPathExtension().lastPathComponent)-\(Int(Date().timeIntervalSince1970))")
     print(
         "\(video.lastPathComponent): \(VideoFrames.stamp(seconds)) long, \(info.width)×\(info.height), \(String(format: "%.0f", info.fps)) fps"
     )

@@ -206,7 +206,9 @@ struct Parser {
 /// $HOME, as zerod finds ~/.zero: asking for the account's home instead took a millisecond of each call.
 let home: String = env("HOME") ?? getpwuid(getuid()).map { String(cString: $0.pointee.pw_dir) } ?? "/"
 let askSocket = env("ZERO_SOCKET") ?? home + "/.zero/zero.sock"
-let daemonSocket = env("ZERO_DAEMON") ?? home + "/.zero/zerod.sock"
+let daemonSocket = env("ZERO_DAEMON").flatMap { $0.isEmpty ? nil : $0 } ?? home + "/.zero/zerod.sock"
+/// The folder this agent's files go in (presence): its zerod's, as zero-full's Paths.agentDir has it.
+let zeroFolder = String(daemonSocket[..<(daemonSocket.lastIndex(of: "/") ?? daemonSocket.endIndex)])
 
 final class Connection {
     let fd: Int32
@@ -432,7 +434,7 @@ func prompt() -> Never {
     let briefWords = ["BRIEF", "FIX", "REVIEW", "TEST"]
     // NSRegularExpression's \w and \b read beyond ASCII in ways not worth copying: such prompts are zero-full's.
     if !prompt.unicodeScalars.allSatisfy(\.isASCII), briefWords.contains(where: { prompt.contains($0) }) { delegate(stdin: input) }
-    let folder = home + "/.zero/presence"
+    let folder = zeroFolder + "/presence"
     let file = folder + "/" + (session.isEmpty ? "unknown" : session)
     let saved = contents(of: file)?.split(separator: " ")
     let previous = saved?.first.map(String.init)

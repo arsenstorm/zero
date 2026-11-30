@@ -90,7 +90,7 @@ private func optionDescriptions(_ item: [String: Any]) -> String? {
     let input = (try? JSONSerialization.jsonObject(with: FileHandle.standardInput.readDataToEndOfFile())) as? [String: Any] ?? [:]
     let prompt = (input["prompt"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
     let session = (input["session_id"] as? String ?? "").replacingOccurrences(of: "/", with: "")
-    let folder = Paths.dir.appendingPathComponent("presence")
+    let folder = Paths.agentDir().appendingPathComponent("presence")
     let file = folder.appendingPathComponent(session.isEmpty ? "unknown" : session)
     // "<source> <unix time>": the stop hook reads the first word.
     let saved = (try? String(contentsOf: file, encoding: .utf8))?.split(separator: " ")
