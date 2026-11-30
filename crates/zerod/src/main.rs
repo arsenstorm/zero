@@ -194,6 +194,9 @@ fn zerod_for(args: &Args, daemon: &Arc<zerod::daemon::Daemon>, inbox: Arc<zerod:
     let mesh = Arc::new(zerod::mesh::home::Mesh::start(home, mesh));
     let integrations = zerod::integrations::Integrations::open_in(home, Arc::new(zerod::integrations::Commands::default()), vault);
     zerod::server::mcp_sign_ins(daemon, &integrations);
+    if cfg!(feature = "dev") {
+        zerod::mesh::links::dev_relay(home, &integrations);
+    }
     let peers: zerod::server::Peers = if own { Arc::new(zerod::peer::is_zero_app) } else { Arc::new(|_| true) };
     let pads = Arc::new(zerod::pads::Pads::open(&beside.join("scratchpads")));
     let later = Arc::new(zerod::later::Later::open(&beside.join("later")));

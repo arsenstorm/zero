@@ -3,6 +3,7 @@
 //! network over a folder that doesn't open. Only fake secrets: a file vault in a temp home, never the Keychain.
 
 use std::path::Path;
+use std::sync::Arc;
 
 use serde_json::Value;
 
@@ -131,4 +132,23 @@ fn a_stopped_node_writes_nothing_so_the_next_still_opens() {
     let late = before.node().unwrap().lock().unwrap().write(Write::Set, "theme", b"late", NOW);
     assert!(late.is_err(), "a stopped node saved");
     assert!(opened(&start(&home)), "the folder is the next one's");
+}
+
+/// Zero Dev's zerod has no tunnel (the app never hands it the Mac's keys). Asked to (`mesh.devRelay`), it makes a
+/// relay id of its own on Zero's hosted relay, once, so two Zero Devs can link; unasked, it makes none.
+#[test]
+fn a_dev_zerod_makes_its_own_relay_id_only_when_asked() {
+    let home = temp_dir("mesh-home-dev-relay");
+    let integrations = zerod::integrations::Integrations::open(&home, Arc::new(zerod::integrations::Commands::default()));
+    zerod::mesh::links::dev_relay(&home, &integrations);
+    assert!(integrations.tunnel.keys().is_none(), "unasked");
+    std::fs::write(home.join("settings.json"), br#"{"mesh": {"devRelay": true}}"#).unwrap();
+    zerod::mesh::links::dev_relay(&home, &integrations);
+    let keys = integrations.tunnel.keys().expect("made");
+    assert_eq!(keys.relay, zerod::mesh::links::HOSTED);
+    assert!(keys.mac.starts_with("dev-") && keys.token.len() >= 32, "{}", keys.mac);
+    zerod::mesh::links::dev_relay(&home, &integrations);
+    assert_eq!(integrations.tunnel.keys().unwrap().mac, keys.mac, "made once");
+    let reopened = zerod::integrations::Integrations::open(&home, Arc::new(zerod::integrations::Commands::default()));
+    assert_eq!(reopened.tunnel.keys().unwrap().mac, keys.mac, "kept");
 }

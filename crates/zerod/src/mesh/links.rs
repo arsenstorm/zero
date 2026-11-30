@@ -28,6 +28,30 @@ pub struct Reach {
     pub addresses: Vec<String>,
 }
 
+/// Zero's hosted relay: where a dev zerod's own relay id is (`dev_relay`).
+pub const HOSTED: &str = "wss://relay.withzero.dev";
+
+/// Zero Dev's zerod has no tunnel: the app never hands it the Mac's keys. Asked to (`mesh.devRelay` in its settings),
+/// it makes a relay id of its own on the hosted relay (the first token for an id is the one the relay keeps), once,
+/// kept in its vault: two Zero Devs, here and on another Mac, then link as members do. Unasked, none, so a test run
+/// registers nothing.
+pub fn dev_relay(home: &std::path::Path, integrations: &crate::integrations::Integrations) {
+    let settings = crate::server::Settings::load(home);
+    if settings.mesh.as_ref().and_then(|m| m.get("devRelay")) != Some(&true) || integrations.tunnel.keys().is_some() {
+        return;
+    }
+    let hex = |bytes: &[u8]| bytes.iter().map(|b| format!("{b:02x}")).collect::<String>();
+    let keys = crate::tunnel::Keys {
+        key: crate::images::base64(&crate::noise::random::<32>()),
+        token: hex(&crate::noise::random::<32>()),
+        mac: format!("dev-{}", hex(&crate::noise::random::<8>())),
+        relay: HOSTED.into(),
+    };
+    if let Err(error) = integrations.adopt_tunnel(keys, vec![]) {
+        eprintln!("zerod: no relay id of its own: {error}")
+    }
+}
+
 /// A link up this long was a good one: the next dial is at the next round.
 const STAYED_UP: Duration = Duration::from_secs(30);
 const LONGEST_WAIT: Duration = Duration::from_secs(60);
