@@ -197,8 +197,8 @@ async fn a_removal_in_a_partition_converges_and_reaches_the_removed() {
     }
     assert_eq!(a.ops(), b.ops());
     assert!(!keys(&c.log).contains(&c.machine.public().signing));
-    // c's ops after its removal never reached a or b.
-    assert!(c.ops().difference(&a.ops()).count() == 1);
+    // c's admission of g after its removal never reached a or b, nor does c send it on once it knows.
+    assert!(c.ops().is_subset(&a.ops()));
     let before = a.ops();
     exchange(&mut c, &mut a, clean()).await;
     exchange(&mut b, &mut c, clean()).await;

@@ -19,7 +19,7 @@
 //! ops after it, and one id made of several when an op follows heads of more than one (a member that hasn't seen a
 //! join yet, two joins at once). A join is signed under one id made of both sides'.
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 
 use sha2::{Digest, Sha256};
 
@@ -44,6 +44,9 @@ pub const TOO_MANY_PARENTS: &str = "more heads than an op can follow";
 pub const MOST_PARENTS: usize = u16::MAX as usize;
 /// The biggest op can be (a join's: two parent lists, three keys, two signatures): what a peer sends of a log is
 /// refused bigger than this.
+/// A removed machine's ops its removal doesn't follow, waiting for an op of a member's that names one: at most this
+/// many, the oldest dropped first (the member that sends its op sends that one again).
+pub const MOST_WAITING: usize = 1024;
 pub const MOST_OP: usize = 2 + 2 * (2 + 32 * MOST_PARENTS) + 3 * 32 + 2 * 64;
 pub const BAD_SIGNATURE: &str = "a signature that doesn't check";
 pub const BAD_RECORD: &str = "an identity record that doesn't check";
@@ -224,6 +227,8 @@ pub struct Log {
     ops: Vec<Op>,
     index: HashMap<Hash, usize>,
     root: Hash,
+    /// Ops by machines removed here, checked, by hash: not in the log until a member's op names one (`add`).
+    waiting: VecDeque<(Hash, Vec<u8>)>,
 }
 
 impl Log {
@@ -237,7 +242,7 @@ impl Log {
 
     /// A machine's log, from its own network's genesis: whose members it reads.
     pub fn new(genesis: &[u8]) -> Result<Log, Refused> {
-        let mut log = Log { ops: vec![], index: HashMap::new(), root: [0; 32] };
+        let mut log = Log { ops: vec![], index: HashMap::new(), root: [0; 32], waiting: VecDeque::new() };
         log.root = log.add(genesis)?;
         Ok(log)
     }
@@ -298,20 +303,31 @@ impl Log {
         })
     }
 
+    /// Whether a removal of `signer` is here that doesn't follow `op` (an op not yet here follows none).
+    fn removed_after(&self, signer: &[u8; 32], op: Option<&Hash>) -> bool {
+        self.ops.iter().any(|r| {
+            matches!(r.effect, Effect::Remove { target, .. } if target == *signer) && op.is_none_or(|op| !r.ancestors.contains(op))
+        })
+    }
+
+    /// Whether an admission or a join by a machine removed here comes after its removal: it counts for nothing.
+    fn late(&self, effect: &Effect, op: Option<&Hash>) -> bool {
+        match effect {
+            Effect::Admit { author, .. } => self.removed_after(author, op),
+            Effect::Join { taker, giver, .. } => self.removed_after(taker, op) || self.removed_after(giver, op),
+            Effect::Genesis(_) | Effect::Remove { .. } => false,
+        }
+    }
+
     /// The latest ops of this log's own network: what a new op follows. Not an op by a machine removed here that its
-    /// removal doesn't follow: it counts for nothing, and a removed machine could make any number of them, backdated,
-    /// each one more head for every op after to name. An op a member made after one is a head as any.
+    /// removal doesn't follow: it counts for nothing, a removal by it too (the removal counts, being in the log), and a
+    /// removed machine could make any number of them, each one more head for every op after to name. An op a member
+    /// made after one is a head as any.
     pub fn heads(&self) -> Vec<Hash> {
         let followed: HashSet<&Hash> = self.ops.iter().flat_map(|op| &op.parents).collect();
-        let after_removal = |signer: &[u8; 32], op: &Op| {
-            self.ops
-                .iter()
-                .any(|r| matches!(r.effect, Effect::Remove { target, .. } if target == *signer) && !r.ancestors.contains(&op.hash))
-        };
         let late = |op: &Op| match &op.effect {
-            Effect::Genesis(_) => false,
-            Effect::Admit { author, .. } | Effect::Remove { author, .. } => after_removal(author, op),
-            Effect::Join { taker, giver, .. } => after_removal(taker, op) || after_removal(giver, op),
+            Effect::Remove { author, .. } => self.removed_after(author, Some(&op.hash)),
+            effect => self.late(effect, Some(&op.hash)),
         };
         let mut heads: Vec<Hash> = self
             .ops
@@ -323,13 +339,37 @@ impl Log {
         heads
     }
 
-    /// Every op, as it travels, each after the ops it follows.
+    /// Every op, as it travels, each after the ops it follows. Not a late admission or join (`late`), unless an op
+    /// sent follows it: one this machine took before it heard of the removal, which a member's op then named.
     pub fn ops(&self) -> impl Iterator<Item = &[u8]> {
-        self.ops.iter().map(|op| op.bytes.as_slice())
+        let sent: HashSet<Hash> =
+            self.ops.iter().filter(|op| !self.late(&op.effect, Some(&op.hash))).flat_map(|op| op.ancestors.iter().copied()).collect();
+        self.ops.iter().filter(move |op| sent.contains(&op.hash)).map(|op| op.bytes.as_slice())
     }
 
-    /// An op, kept once its signatures and the first pass check. One already here is taken again as it is.
+    /// How many ops wait (`MOST_WAITING`).
+    pub fn waiting(&self) -> usize {
+        self.waiting.len()
+    }
+
+    /// Each of `parents` that waits, into the log: a member's op names it.
+    fn bring_in(&mut self, parents: &[Hash]) {
+        for parent in parents {
+            if let Some(at) = self.waiting.iter().position(|(hash, _)| hash == parent) {
+                let (_, bytes) = self.waiting.remove(at).expect("found");
+                let _ = self.put(&bytes, true);
+            }
+        }
+    }
+
+    /// An op, kept once its signatures and the first pass check. One already here is taken again as it is. An
+    /// admission or join by a machine removed here, made after its removal, waits instead (`MOST_WAITING`), until an
+    /// op that names it comes.
     pub fn add(&mut self, bytes: &[u8]) -> Result<Hash, Refused> {
+        self.put(bytes, false)
+    }
+
+    fn put(&mut self, bytes: &[u8], named: bool) -> Result<Hash, Refused> {
         let (parsed, length, signers) = read(bytes)?;
         let (body, signatures) = bytes.split_at(length);
         if signatures.len() != 64 * signers {
@@ -338,8 +378,13 @@ impl Log {
         let signature = |at: usize| -> [u8; 64] { signatures[64 * at..64 * (at + 1)].try_into().expect("64 bytes") };
         let checks = |key: &[u8; 32], id: &MeshId, at: usize| verify(key, Context::Op, id, body, &signature(at));
         let hash = sha256(&[body]);
-        if self.index.contains_key(&hash) {
+        if self.index.contains_key(&hash) || self.waiting.iter().any(|(waiting, _)| *waiting == hash) {
             return Ok(hash);
+        }
+        match &parsed {
+            Parsed::Genesis { .. } => {}
+            Parsed::Admit { parents, .. } | Parsed::Remove { parents, .. } => self.bring_in(&parents.clone()),
+            Parsed::Join { taker_parents, giver_parents, .. } => self.bring_in(&[&taker_parents[..], giver_parents].concat()),
         }
         let (effect, parents, view, frontier, id, roots) = match parsed {
             Parsed::Genesis { nonce, record } => {
@@ -402,6 +447,13 @@ impl Log {
                 (Effect::Join { taker, giver, taker_parents, giver_parents }, parents, view, BTreeSet::from([hash]), hash, roots)
             }
         };
+        if !named && self.late(&effect, None) {
+            if self.waiting.len() == MOST_WAITING {
+                self.waiting.pop_front();
+            }
+            self.waiting.push_back((hash, bytes.to_vec()));
+            return Ok(hash);
+        }
         let mut ancestors = self.ancestors_of(&parents)?;
         ancestors.insert(hash);
         self.index.insert(hash, self.ops.len());

@@ -3,7 +3,9 @@
 
 use std::collections::BTreeSet;
 
-use zerod::mesh::log::{BAD_SIGNATURE, Hash, KEY_TWICE, Log, NOT_A_MEMBER, NOT_AN_OP, NOT_ONE_NETWORK, NOT_PROVED, ONE_NETWORK, Refused};
+use zerod::mesh::log::{
+    BAD_SIGNATURE, Hash, KEY_TWICE, Log, MOST_WAITING, NOT_A_MEMBER, NOT_AN_OP, NOT_ONE_NETWORK, NOT_PROVED, ONE_NETWORK, Refused,
+};
 use zerod::mesh::{Context, Machine, sign};
 use zerod::noise::Handshake;
 
@@ -69,7 +71,7 @@ fn orders(count: usize) -> Vec<Vec<usize>> {
 }
 
 /// `ops` added to a copy of `base` in every order, each one retried until its parents are in: the members each time.
-fn members_in_every_order(base: &Log, ops: &[Vec<u8>]) -> BTreeSet<BTreeSet<[u8; 32]>> {
+pub(crate) fn members_in_every_order(base: &Log, ops: &[Vec<u8>]) -> BTreeSet<BTreeSet<[u8; 32]>> {
     orders(ops.len())
         .into_iter()
         .map(|order| {
@@ -422,9 +424,79 @@ fn a_machine_a_removed_machine_brings_in_can_still_remove() {
     let joined = join(&b, &base, &x1, &at_x);
     let mut log = copy(&base);
     sync(&mut log, &at_x);
+    // x1 removes a where the join is in the log, before the removal of b is heard.
+    let mut at_x1 = copy(&log);
+    let joined_hash = at_x1.add(&joined).unwrap();
+    let removes_a = at_x1.remove(&x1, &[joined_hash], &a.public().signing).unwrap();
     log.add(&removal).unwrap();
-    let joined = log.add(&joined).unwrap();
+    log.add(&joined).unwrap();
     assert_eq!(keys(&log), of(&[&a, &c]));
-    log.add(&log.remove(&x1, &[joined], &a.public().signing).unwrap()).unwrap();
+    log.add(&removes_a).unwrap();
     assert_eq!(keys(&log), of(&[&c]));
+}
+
+/// a, b and c, and the ops before a removes c: `(a, b, c, the log at a holding the removal, the log before it, its
+/// heads then)`.
+fn c_removed() -> (Machine, Machine, Machine, Log, Log, Vec<Hash>) {
+    let (a, b, c) = (Machine::random(), Machine::random(), Machine::random());
+    let before = network(&[&a, &b, &c]);
+    let mut at_a = copy(&before);
+    let heads = before.heads();
+    at_a.add(&at_a.remove(&a, &heads, &c.public().signing).unwrap()).unwrap();
+    (a, b, c, at_a, before, heads)
+}
+
+/// c, removed, floods a with admissions backdated to before its removal: a's log doesn't grow, at most MOST_WAITING
+/// wait, and none is sent on. b's admission of d over one of them, made before b heard, still comes in: the oldest
+/// wait goes first, so b's sending it again, once the flood pushed it out, lets b's op in.
+#[test]
+fn a_removed_machines_flood_costs_at_most_the_cap() {
+    let (a, b, c, mut at_a, before, heads) = c_removed();
+    let held = at_a.ops().count();
+    let mut at_b = copy(&before);
+    let late = admission(&at_b, &c, &heads, &Machine::random());
+    let late_hash = at_b.add(&late).unwrap();
+    let d = Machine::random();
+    let honest = admission(&at_b, &b, &[late_hash], &d);
+    at_b.add(&honest).unwrap();
+    at_a.add(&late).unwrap();
+    for _ in 0..MOST_WAITING {
+        at_a.add(&admission(&at_a, &c, &heads, &Machine::random())).unwrap();
+    }
+    assert_eq!((at_a.ops().count(), at_a.waiting()), (held, MOST_WAITING));
+    assert_eq!(at_a.add(&honest), Err(Refused::ParentsMissing));
+    at_a.add(&late).unwrap();
+    at_a.add(&honest).unwrap();
+    assert_eq!(at_a.ops().count(), held + 2);
+    assert_eq!(keys(&at_a), of(&[&a, &b, &d]));
+}
+
+/// The removal, c's backdated admission and b's admission of d over it, made before b heard: every order of the
+/// three ends with the same members, d among them.
+#[test]
+fn an_honest_op_over_a_late_one_converges_in_every_order() {
+    let (a, b, c, at_a, before, heads) = c_removed();
+    let removal = at_a.ops().last().unwrap().to_vec();
+    let mut at_b = copy(&before);
+    let late = admission(&at_b, &c, &heads, &Machine::random());
+    let late_hash = at_b.add(&late).unwrap();
+    let d = Machine::random();
+    let honest = admission(&at_b, &b, &[late_hash], &d);
+    at_b.add(&honest).unwrap();
+    assert_eq!(members_in_every_order(&before, &[removal, late, honest]), BTreeSet::from([of(&[&a, &b, &d])]));
+}
+
+/// b took c's two backdated admissions before it heard of the removal, and admitted d over one of them. Once it
+/// hears, it sends on only the one b's op follows.
+#[test]
+fn a_late_op_is_sent_on_only_while_an_honest_op_follows_it() {
+    let (_, b, c, at_a, before, heads) = c_removed();
+    let mut at_b = copy(&before);
+    let (followed, alone) = (admission(&at_b, &c, &heads, &Machine::random()), admission(&at_b, &c, &heads, &Machine::random()));
+    let followed_hash = at_b.add(&followed).unwrap();
+    at_b.add(&alone).unwrap();
+    at_b.add(&admission(&at_b, &b, &[followed_hash], &Machine::random())).unwrap();
+    sync(&mut at_b, &at_a);
+    let sent: Vec<&[u8]> = at_b.ops().collect();
+    assert!(sent.contains(&followed.as_slice()) && !sent.contains(&alone.as_slice()));
 }
