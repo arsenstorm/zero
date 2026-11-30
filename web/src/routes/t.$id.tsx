@@ -17,7 +17,8 @@ function TaskPage() {
   const row = useZero((s) => s.rows.find((r) => r.session === id));
   const asks = useZero((s) => s.asks);
   const sending = useZero((s) => s.sending);
-  const open = asks.filter((a) => askTask(a) === id && a.state === "waiting");
+  // As the Mac's dock: the agent's own asks; an approval's copy in the inbox shows here as the approval itself.
+  const open = asks.filter((a) => askTask(a) === id && a.state === "waiting" && !a.request && a.kind !== "note" && a.kind !== "message");
   const mine = sending.filter((s) => s.session === id);
 
   // Opened: its latest items fetched, once connected.
@@ -29,6 +30,7 @@ function TaskPage() {
 
   const title = row?.task ?? (conversation ? taskName(conversation) : "");
   const working = conversation?.status === "working" || conversation?.status === "starting";
+  const busy = working || conversation?.status === "waiting";
   return (
     <div className="flex h-full flex-col">
       <PhoneBar title={title}>{row && <StateIcon state={row.own ?? row.state} />}</PhoneBar>
@@ -42,12 +44,13 @@ function TaskPage() {
         <div className="flex-1" aria-busy="true" />
       )}
       <div className="mx-auto flex w-full max-w-3xl flex-col gap-3 px-3 pb-[max(12px,env(safe-area-inset-bottom))] md:px-10 md:pb-6">
-        <AskCard asks={open} />
+        <AskCard asks={open} approvals={conversation?.approvals ?? []} session={id} />
         <Composer
           key={id}
           label="Message"
           placeholder={working ? "Steer it while it works" : "Reply"}
           onSend={(text) => zero.send(id, text)}
+          onStop={busy ? () => zero.interrupt(id) : undefined}
         />
       </div>
     </div>
