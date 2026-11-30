@@ -73,8 +73,11 @@ pub struct Machine {
     pub noise: noise::Key,
 }
 
-/// The identity record's version, its first byte.
+/// The identity record's version, its first byte: a Mac's.
 const VERSION: u8 = 1;
+/// A phone's record (build-dev/mesh/phase8.md): its kind in the bytes it signs, so it arrives with its admission and
+/// can't be absent. A build before phase 8 refuses it, so a phone is never a Mac there either.
+const PHONE_RECORD: u8 = 2;
 /// version, signing key, X25519 key: what the signature is over.
 const BODY: usize = 1 + 32 + 32;
 /// The body, then the signing key's signature.
@@ -90,7 +93,7 @@ impl Machine {
     }
 
     pub fn public(&self) -> Identity {
-        Identity { signing: self.signing.verifying_key().to_bytes(), noise: self.noise.public() }
+        Identity { signing: self.signing.verifying_key().to_bytes(), noise: self.noise.public(), phone: false }
     }
 
     /// The machine's public identity record in `mesh`, as it travels.
@@ -100,36 +103,51 @@ impl Machine {
     }
 }
 
-/// A machine as the others know it: its two public keys.
+/// A machine as the others know it: its two public keys, and whether it's a phone (a light member: it holds no log,
+/// signs no op, gets no secret).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Identity {
     pub signing: [u8; 32],
     pub noise: [u8; 32],
+    pub phone: bool,
 }
 
 impl Identity {
     pub fn body(&self) -> [u8; BODY] {
         let mut body = [0u8; BODY];
-        body[0] = VERSION;
+        body[0] = if self.phone { PHONE_RECORD } else { VERSION };
         body[1..33].copy_from_slice(&self.signing);
         body[33..].copy_from_slice(&self.noise);
         body
     }
 
-    /// A record in `mesh`, its keys taken only once its signing key has signed it. That proves the signing key only:
-    /// anyone can sign a record naming another machine's X25519 key, so a record alone admits no one (`admitting`).
+    /// A Mac's record in `mesh`, its keys taken only once its signing key has signed it. That proves the signing key
+    /// only: anyone can sign a record naming another machine's X25519 key, so a record alone admits no one
+    /// (`admitting`). A phone's is refused: everything that takes a Mac (a genesis, a pairing) reads this.
     pub fn open(mesh: &MeshId, record: &[u8]) -> Result<Identity, String> {
-        let record: &[u8; RECORD] = record.try_into().map_err(|_| "Not an identity record")?;
+        Self::opened(mesh, record).filter(|i| !i.phone).ok_or_else(|| "An identity record that doesn't check".into())
+    }
+
+    /// A Mac's record or a phone's: what an admission may admit.
+    pub fn open_member(mesh: &MeshId, record: &[u8]) -> Result<Identity, String> {
+        Self::opened(mesh, record).ok_or_else(|| "An identity record that doesn't check".into())
+    }
+
+    fn opened(mesh: &MeshId, record: &[u8]) -> Option<Identity> {
+        let record: &[u8; RECORD] = record.try_into().ok()?;
         let (body, signature) = record.split_at(BODY);
         let signing: [u8; 32] = body[1..33].try_into().expect("32 bytes");
-        if body[0] != VERSION || !verify(&signing, Context::Identity, mesh, body, signature.try_into().expect("64 bytes")) {
-            return Err("An identity record that doesn't check".into());
+        let phone = match body[0] {
+            VERSION => false,
+            PHONE_RECORD => true,
+            _ => return None,
+        };
+        if !verify(&signing, Context::Identity, mesh, body, signature.try_into().expect("64 bytes")) {
+            return None;
         }
         let noise: [u8; 32] = body[33..].try_into().expect("32 bytes");
-        if low_order(&noise) {
-            return Err("An identity record whose X25519 key is of small order".into());
-        }
-        Ok(Identity { signing, noise })
+        // A key of small order: one no one need hold.
+        (!low_order(&noise)).then_some(Identity { signing, noise, phone })
     }
 }
 
@@ -144,7 +162,7 @@ fn low_order(key: &[u8; 32]) -> bool {
 /// finished, so the machine admitted holds it. Gives the identity and the handshake's hash, which the admission op
 /// carries under the admitter's signature.
 pub fn admitting(mesh: &MeshId, record: &[u8], handshake: &noise::Handshake) -> Result<(Identity, [u8; 32]), String> {
-    let identity = Identity::open(mesh, record)?;
+    let identity = Identity::open_member(mesh, record)?;
     if !handshake.done() {
         return Err("The handshake isn't finished".into());
     }
