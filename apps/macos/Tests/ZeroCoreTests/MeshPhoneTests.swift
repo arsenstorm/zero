@@ -30,59 +30,53 @@ private func removal(by author: UInt8, of target: Data, id: Data) throws -> Data
 
 private let me = seed(42)
 
-@Test func aPhoneOpensItsMacsRecordsAndKeepsOnlyTheRemovalsTheySigned() throws {
+@Test func aPhoneOpensItsMacsRecords() throws {
     let vectors = try vectors(), mesh = try b64(vectors["mesh"])
-    let network = try #require(vectors["network"] as? [String: Any])
-    for member in try #require(network["members"] as? [[String: Any]]) {
-        let record = try b64(member["record"])
+    for mac in try #require(vectors["macs"] as? [[String: Any]]) {
+        let record = try b64(mac["record"])
         let opened = try #require(MeshPhone.open(record, in: mesh))
-        let key = try b64(member["key"])
+        let key = try b64(mac["key"])
         #expect(!opened.phone && opened.noise == key)
         var bad = record
         bad[40] ^= 1
         #expect(MeshPhone.open(bad, in: mesh) == nil)
         #expect(MeshPhone.open(record, in: seed(6)) == nil, "a record of another network")
     }
-    var phone = MeshPhone.Network(me: me)
-    phone.hear(network)
-    // a's removal of m and m's of a are both kept; the stranger's, the flipped one and the other network's aren't.
-    #expect(phone.claims.count == 2)
-    let usable = try #require(vectors["usable"] as? [String]).map { try b64($0) }
-    #expect(phone.usable.map(\.key) == usable)
-    #expect(!phone.out)
-    // A later word without them undoes neither.
-    phone.hear(["event": "network", "members": network["members"]!, "removals": []])
-    #expect(phone.usable.count == 1)
 }
 
-@Test func aPhoneWithNoMacLeftNeedsAddingAgain() throws {
-    let vectors = try vectors(), mesh = try b64(vectors["mesh"])
-    let network = try #require(vectors["network"] as? [String: Any])
-    var phone = MeshPhone.Network(me: me)
-    phone.hear(network)
-    let c = try #require(phone.usable.first)
-    phone.hear([
-        "event": "network",
-        "removals": [
-            [
-                "op": try removal(by: 1, of: c.signing, id: mesh).base64EncodedString(),
-                "id": mesh.base64EncodedString(),
-            ]
-        ],
-    ])
-    #expect(phone.usable.isEmpty && phone.out)
+/// zerod's scenarios, replayed: what the phone uses, may only read, and whether it's out, after each word.
+@Test func aPhoneDoesWhatZerodsScenariosSay() throws {
+    let vectors = try vectors()
+    for scenario in try #require(vectors["scenarios"] as? [[String: Any]]) {
+        var phone = MeshPhone.Network(me: me)
+        for (at, step) in try #require(scenario["steps"] as? [[String: Any]]).enumerated() {
+            let event = try #require(step["event"] as? [String: Any])
+            if step["admission"] as? Bool == true { phone.admitted(event) } else { phone.hear(event) }
+            let what = "\(scenario["what"] ?? "?"), step \(at)"
+            #expect(phone.usable.map { $0.key.base64EncodedString() } == step["usable"] as? [String], "usable: \(what)")
+            #expect(phone.readable.map { $0.key.base64EncodedString() } == step["readable"] as? [String], "readable: \(what)")
+            #expect(phone.out == step["out"] as? Bool, "out: \(what)")
+        }
+    }
 }
 
 @Test func aPhoneToldOfItsOwnRemovalIsOut() throws {
     let vectors = try vectors(), mesh = try b64(vectors["mesh"])
+    let scenarios = try #require(vectors["scenarios"] as? [[String: Any]])
+    let admission = try #require((scenarios[1]["steps"] as? [[String: Any]])?[0]["event"] as? [String: Any])
     var phone = MeshPhone.Network(me: me)
-    phone.hear(try #require(vectors["network"] as? [String: Any]))
+    phone.admitted(admission)
     let unsigned = Data([1, 3, 0, 0]) + seed(1) + me + Data(count: 64)
     phone.hear(["event": "removed", "removals": [["op": unsigned.base64EncodedString(), "id": mesh.base64EncodedString()]]])
     #expect(!phone.out, "never on an unsigned word")
     let signed = try removal(by: 5, of: me, id: mesh)
     phone.hear(["event": "removed", "removals": [["op": signed.base64EncodedString(), "id": mesh.base64EncodedString()]]])
     #expect(phone.out && !phone.usable.isEmpty)
+}
+
+@Test func aKeyOfSmallOrderIsNoMacs() throws {
+    #expect(MeshPhone.lowOrder(Data(count: 32)))
+    #expect(!MeshPhone.lowOrder(Curve25519.KeyAgreement.PrivateKey().publicKey.rawRepresentation))
 }
 
 @Test func aPhonesInviteCarriesTheMeshKeyAndCodeOldAppsIgnore() throws {
@@ -97,8 +91,7 @@ private let me = seed(42)
 /// The admission with fixed keys, the Mac's side played by Noise.Handshake here, zerod's replayed by its test.
 @Test func aPhonesAdmissionIsWhatZerodReads() throws {
     let vectors = try vectors(), mesh = try b64(vectors["mesh"])
-    let members = try #require((vectors["network"] as? [String: Any])?["members"] as? [[String: Any]])
-    let c = members[2], macRecord = try b64(c["record"])
+    let c = try #require(vectors["macs"] as? [[String: Any]])[2], macRecord = try b64(c["record"])
     let keys = MeshPhone.Keys(
         signing: try .init(rawRepresentation: seed(11)), noise: try .init(rawRepresentation: seed(12)))
     let file = fixture("phone-xx.json")
