@@ -94,7 +94,9 @@ Secrets (sign-ins, integrations' tokens) have the shape of config but are a sepa
   admissions and joins. A removal reaches it as the signed Remove op, kept once a Mac its roots reach signed it. It
   uses only the Macs its roots reach through Macs no kept removal names, and with none left it needs adding again. A
   removed Mac can so deny a phone the Mac it removes, never capture it: that Mac's own removal stops the phone using
-  it, and every Mac only it brought in. The phone keeps every op and works out what it may do from all of them, so
+  it, and every Mac only it brought in. Taint never climbs back to the roots: the Mac the user scanned vouched for
+  them when the phone trusted it. The accepted cost: an honest Mac added after the phone's admission only through a
+  Mac later removed stays unused, until the phone is added again. The phone keeps every op and works out what it may do from all of them, so
   the order it hears in changes nothing. It may still dial a Mac it no longer uses, only to read its network event:
   it sends that Mac nothing past the handshake (no op, no answer, no word) and closes.
 - Every Mac takes the phase 8 build before `mesh.phones` goes on, and no Mac goes back to an older build after the
