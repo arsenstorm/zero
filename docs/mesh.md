@@ -1,0 +1,153 @@
+# Zero as a mesh (draft, 2026-11-29)
+
+Not final: permissions, security and the orchestration model are open. Each decision below gives the options, the
+pick for now (provisional) and what it blocks.
+
+## The idea
+
+The user adds machines to Zero, and nearly everything is shared across them: MCP servers, agent sign-ins,
+integrations, workspaces, loops, scratchpads, and codebases as a first-class thing, so two machines can work on one
+codebase at the same time. No machine is the centre: each holds the shared state and goes on when the others are away.
+
+## Four kinds of shared state
+
+"Shared" is not one thing. Each kind has its own rule.
+
+| Kind | Examples | How it is shared |
+|---|---|---|
+| Config | MCP servers, workspaces, loops, settings, integrations' setup, pads | Replicated to every machine, merged per key |
+| Membership | which machines are in | Replicated, but signed: a removed machine can't admit itself or others again |
+| Live work | tasks, conversations, asks, approvals | One owner machine each; others see it and act on it through the owner, never merge it |
+| Codespaces | a project's files and history | Zero-backed git: replicas on each machine, Zero's own history beside the project's |
+
+Secrets (sign-ins, integrations' tokens) have the shape of config but are a separate decision (below).
+
+## Config: replicated, merged per key
+
+- Every change is an op: key, value, a hybrid logical clock (HLC) and the machine that made it, signed with its
+  device key. Each machine keeps the ops and folds them into its state.
+- Merge: last writer wins per key, by HLC, ties by machine id. Sets (a workspace's MCP servers) are add/remove sets,
+  so two machines adding different servers keep both.
+- Sync: when two machines meet (the tunnel, later direct), they swap version vectors and send what the other lacks.
+  Order and duplicates don't matter: the merge is the same whatever arrives when.
+- Pads are text: a pad is one key, and a write against an old revision makes a conflict copy, as pads.rs guards
+  revisions today. A real text CRDT later, if conflict copies are common.
+
+## Membership: networks pair with networks
+
+- No levels (the user, 2026-11-29): every machine in a network is a full member. Any member may add a machine, remove
+  one, and holds the shared secrets.
+- Pairing joins two networks, not two machines. Any machine selects Add machine and takes another machine's pairing
+  code; the two networks become one, and every machine in either trusts every machine in both. A new install is a
+  network of one, so adding a fresh Mac is the same step.
+- The join is an op with two parents (each network's latest ops), signed by both pairing machines over their Noise
+  handshake's hash, which proves each holds its key. Every machine checks every member's chain back to a first op.
+- Ordered by hash links, not by clock: each op names the ops it follows (their hashes). A clock can be set back, so
+  last-writer-wins by time would let a removed machine backdate an op. A removed machine's ops that don't come before
+  its removal in the hash order are refused everywhere.
+- Removal closes the removed machine's live links at once, not only its next connect. Two machines that remove each
+  other at the same time are both removed (the same answer on every machine).
+- When two networks join, their config merges by the usual rule (last writer wins per key); for a key both set, the
+  machine that took the code is asked which to keep (open).
+- Secrets a removed machine held are not un-shared by removing it: removal must rotate them (see Security).
+- A removed machine can still remove others by backdating a removal (without a clock, a backdated removal can't be
+  told from one made at the same time). Rule (provisional): removals that conflict remove both. It fails safe: the
+  removed machine gains nothing (no admission, no join, no new secret), but it can break the network up, and the user
+  pairs the remaining machines again. Alternatives: a tie-break (one of two mutual removers stays), or a second
+  member's countersignature on a removal once the network has three or more machines.
+- A removed machine comes back only with new keys.
+- Phones are members of the network too (the user, 2026-11-29), orchestration only: agents can't run on a phone, so
+  its Runs agents is off for good. A phone is connected to the network, not to one machine: it reaches whichever
+  member it can, and sees and acts on every task. Its keys and records must work in CryptoKit (Curve25519.Signing is
+  Ed25519; X25519 as today).
+
+## Live work: one owner each, picked by Zero
+
+- Zero picks the machine a task runs on (the user, 2026-11-29): one that may run agents, has the codespace, and has
+  room (memory, load). The user may still name a machine.
+- A machine can be orchestration only: it assigns tasks and watches them, and never runs an agent. A switch per
+  machine, Runs agents, on by default.
+- A task runs on one machine: its process, its working copy, its transcript. The owner is part of the task's record.
+- Every machine sees every task (its summary and conversation, streamed from the owner).
+- Words, answers and approvals for a task go to its owner, from any machine. If the owner is away, they wait in the
+  sender's queue and go when it is back.
+- Moving a task to another machine is an explicit step (provisional): the conversation moves (handoff.rs already moves
+  one between CLIs) and its work moves with the codespace.
+- Why not merged: two machines resuming one task would start two processes on one thread (resume's lock is per
+  zerod).
+
+## Codespaces
+
+A codespace is a Zero-backed git repository (the user, 2026-11-29): the project's own git history, backed by a second
+git history that Zero keeps, for agent safety and fine-grained reverts.
+
+- The project's history: the git repository as the user knows it (branches, commits, a remote if it has one).
+- Zero's history beside it: every agent step's change committed in a repository of Zero's own (as snapshots.rs keeps
+  a folder's state for rewind today), so any step can be reverted, whatever the agent did to the project's history
+  (a force-push, a reset, a deleted branch).
+- Every machine that runs agents keeps a replica of both, synced over the mesh's encrypted links. A remote such as
+  GitHub is optional.
+- Each task works in its own working copy (a worktree and branch) on the machine Zero picked, so two machines work on
+  one codespace at once and meet in git.
+- Open: how replicas sync (git's pack protocol over the mesh link), what happens when two machines move one branch,
+  how a codespace is first made from a folder or a remote.
+- Cost: much of Zero is keyed by an absolute path today (a task's cwd, Claude Code's folder named from it, workspace
+  folders). Those keys become (codespace, machine, path). The store inventory measures this.
+
+## Threat model (provisional picks)
+
+| Attacker | In scope | What it may learn or do |
+|---|---|---|
+| The relay, and anyone on the network | Yes | Sees who talks to whom and how much; never content, never a secret |
+| A removed machine | Yes | Keeps what it held before removal; gets nothing new; can't come back or admit others |
+| A stolen machine (locked) | Yes | The Keychain guards its keys; removal plus rotation ends its reach |
+| A stolen machine (unlocked) | Partly | Everything that machine holds; removal plus rotation limits the damage after |
+| A member that lies (a compromised, still-admitted machine) | No, for now | Everything: with no levels, every member is fully trusted. Removal and rotation are the answer |
+| Agents on a member machine | Yes | As today: an agent's connection is never bound to a device, so it can't admit, remove or read a secret |
+
+## Security (open)
+
+- Identity: each machine keeps its X25519 key (the Noise key phones pin, unchanged) and gets a signing key beside it,
+  the pair bound by a signature from each.
+- Every signature names what it is for and the mesh it belongs to (a context string), over the exact bytes that
+  travel; nothing is parsed before its signature checks.
+
+- Secrets at rest: each machine's own Keychain item (vault.rs), as today.
+- In transit: a secret op is sealed to each member's public key, so the relay sees nothing.
+- Who gets secrets: every member (no levels).
+- Sign-ins across machines: whether two machines can hold one CLI sign-in is a fact about each CLI (does it rotate
+  its refresh token on use?). Research first; this decides between "copy the sign-in" and "sign in on each machine".
+  Today's rule (AGENTS.md: a sign-in goes only to its CLI, on this Mac) stays until the user decides.
+- A lost machine: remove it, then rotate every secret it held. Zero can rotate integrations' tokens it issued; a
+  CLI's sign-in needs signing in again.
+
+## Permissions
+
+- None between machines: every member is fully trusted (no levels). A machine's only switch is Runs agents.
+- People (a second user) are out of scope for the first version.
+
+## Decisions
+
+| # | Decision | Options | Pick for now | Blocks |
+|---|---|---|---|---|
+| 1 | Task owner when its machine is away | wait for it / move by hand / fail over by itself | wait, move by hand (taken as default, 2026-11-29) | the live-work model |
+| 2 | Merge rule for config | last writer wins per key / ask on conflict | last writer wins (config only; membership is hash-ordered) | the replication module |
+| 3 | Who holds secrets | every machine / none (sign in per machine) | every machine (no levels, 2026-11-29) | secrets sync |
+| 4 | Sign-ins | copy / per machine | after the research | AGENTS.md's sign-in rule |
+| 5 | Pads | conflict copies / text CRDT | conflict copies | pads sync |
+| 7 | Config conflicts when two networks join | ask on the machine that took the code / last writer wins | ask (open) | the join op |
+| 6 | Transport | relay first, direct later / direct only | relay first | nothing tonight |
+
+## Order of work
+
+1. Inventory of every store in zerod and the app: where it lives, its key, who writes it, its kind, and every key
+   that is an absolute path.
+2. A test harness: several zerods in one test over in-memory links, with partitions, reordering and duplicates.
+3. The replication module (ops, HLC, merge, anti-entropy), standalone, proved by convergence tests.
+4. One consumer with no secrets and no paths (loops or MCP config), behind `--features dev`.
+5. Sign-in research (each CLI's docs and files; no provider calls).
+6. Then: live-work routing, secrets sync, codebases (design first).
+
+Security first (2026-11-29, the user's direction): the threat model, signing identity, the hash-ordered membership
+log, the mesh link's membership check, sealed and signed envelopes for secrets, and a three-machine harness with a
+middleman that carries every byte, come before the replication of config.
