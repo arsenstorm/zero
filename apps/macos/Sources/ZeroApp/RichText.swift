@@ -692,25 +692,38 @@ final class RichTextView: NSTextView {
         if window != nil { Self.all.add(self) } else { Self.all.remove(self); if Self.selecting === self { Self.selecting = nil } }
         // Its chip is its SwiftUI text's: it goes with the text.
         if window == nil { hideReply() }
-        if let scrolling { NotificationCenter.default.removeObserver(scrolling); self.scrolling = nil }
-        if window != nil, let clip = enclosingScrollView?.contentView {
-            clip.postsBoundsChangedNotifications = true
-            scrolling = NotificationCenter.default.addObserver(forName: NSView.boundsDidChangeNotification, object: clip, queue: .main) {
-                [weak self] _ in
-                MainActor.assumeIsolated { self?.keepDrawn() }
-            }
-        }
+        if window != nil { drawIfBlank() }
     }
 
-    /// Its drawing let go while it's far from the page (two screens away), drawn again before it comes back: a
-    /// conversation lays out all its messages, and each kept its whole drawing, a long one megabytes of it.
-    private func keepDrawn() {
-        guard let clip = enclosingScrollView?.contentView, let layer else { return }
-        let near = convert(bounds, to: clip).intersects(clip.bounds.insetBy(dx: 0, dy: -2 * clip.bounds.height))
-        if near, letGo { letGo = false; needsDisplay = true } else if !near, !letGo { letGo = true; layer.contents = nil }
+    override func viewDidUnhide() {
+        super.viewDidUnhide()
+        drawIfBlank()
     }
-    private var scrolling: NSObjectProtocol?
+
+    /// Near the page (two screens of it), as SwiftUI places it (RichText's onGeometryChange): far, its drawing is let go,
+    /// as a conversation lays out all its messages and each kept its whole drawing, a long one megabytes of it. SwiftUI's
+    /// geometry, not the clip view's scrolls: a message moves with its rows (a page kept behind getting new messages, steps
+    /// folding, a resize, a task switch, a remembered place put back) without a scroll or a frame of its own changing, and
+    /// one let go then stayed blank on the page.
+    var near = true {
+        didSet {
+            if !near { letGo = true; layer?.contents = nil } else { drawIfBlank() }
+        }
+    }
+    /// Let go and not drawn whole since: a far message's text changing draws only what changed, into nothing.
     private var letGo = false
+
+    /// Drawn again, whole, when it may show and holds no drawing or only part of one: from what it was given to draw,
+    /// not from a request made, which a view off the window or hidden doesn't act on.
+    private func drawIfBlank() {
+        if near, letGo || layer?.contents == nil, !bounds.isEmpty { needsDisplay = true }
+    }
+    #if ZERO_DEV
+        /// For DevE2E's evidence: why a view on the page holds no drawing.
+        var devDrawn: String {
+            "near \(near), letGo \(letGo), needsDisplay \(needsDisplay), in \(superview.map { "\(type(of: $0))".prefix(30) } ?? "nothing")"
+        }
+    #endif
 
     /// This conversation's messages, top to bottom.
     private func peers() -> [RichTextView] {
@@ -1143,6 +1156,13 @@ final class RichTextView: NSTextView {
     override var textContainerOrigin: NSPoint { NSPoint(x: super.textContainerOrigin.x, y: textContainerInset.height) }
 
     override func draw(_ dirtyRect: NSRect) {
+        // Far off the page (a page built, its first drawing of every message), nothing drawn and the layer let go after:
+        // drawn whole when it comes near.
+        guard near else {
+            letGo = true
+            DispatchQueue.main.async { [weak self] in if self?.near == false { self?.layer?.contents = nil } }
+            return
+        }
         NSGraphicsContext.current?.cgContext.setShouldSmoothFonts(false)
         // Measured at another width since it was laid out at its own (SwiftUI asks a text its size at several, a
         // table's narrowest among them) with no change of frame after: laid out at its width again before it's drawn,
@@ -1152,6 +1172,7 @@ final class RichTextView: NSTextView {
             if !dirtyRect.contains(bounds) { needsDisplay = true }
         }
         super.draw(dirtyRect)
+        if dirtyRect.contains(bounds) { letGo = false }
     }
 
     /// Laid out at the width it's given, whatever it was last measured at: SwiftUI measures a cell at its narrowest
@@ -1164,9 +1185,6 @@ final class RichTextView: NSTextView {
             // them showed until hovered).
             needsDisplay = true
         }
-        // Moved or resized without a scroll (steps above it folding, the window resized): looked at again, so one
-        // whose drawing was let go and has come near is drawn, never shown blank.
-        if letGo { keepDrawn() }
     }
 
     /// Laid out again at `width` outside SwiftUI's measure (a frame or a draw at a width it wasn't measured at): a
@@ -1189,7 +1207,6 @@ final class RichTextView: NSTextView {
     override func setFrameOrigin(_ origin: NSPoint) {
         let scale = window?.backingScaleFactor ?? 2
         super.setFrameOrigin(NSPoint(x: (origin.x * scale).rounded() / scale, y: (origin.y * scale).rounded() / scale))
-        if letGo { keepDrawn() }
     }
 
     /// Scrolling goes to the conversation around it, not to a text view with nothing to scroll.
@@ -1275,13 +1292,28 @@ struct RichText: View {
     var onClick: (() -> Void)? = nil
     /// Which text this is to ReplySpot, and the conversation row it's in.
     @State private var key = UUID()
+    /// Whether it's near the page, kept for its text view (told without a SwiftUI update: no measure for it).
+    @State private var near = Near()
     @Environment(\.replyRow) private var row
     var body: some View {
         // The chip over the text view's own frame: the line's place is in its coordinates (both flipped, y down).
-        RichTextBox(text: text, hugs: hugs, onClick: onClick, key: key, row: row)
+        RichTextBox(text: text, hugs: hugs, onClick: onClick, key: key, row: row, near: near)
+            .onGeometryChange(for: Bool.self) { proxy in
+                // Near outside a scroll view (no page to be far from) and on one not laid out yet (built hidden).
+                guard let page = proxy.bounds(of: .scrollView), page.height > 0 else { return true }
+                return page.insetBy(dx: 0, dy: -2 * page.height).intersects(CGRect(origin: .zero, size: proxy.size))
+            } action: {
+                near.at = $0; near.view?.near = $0
+            }
             .overlay(alignment: .topLeading) { ReplyOverlay(key: key) }
             .padding(.horizontal, -RichTextView.bleed)
     }
+}
+
+/// Where a message's text view is, as SwiftUI last placed it: near the page or not (RichTextView.near).
+@MainActor private final class Near {
+    var at = true
+    weak var view: RichTextView?
 }
 
 private struct RichTextBox: NSViewRepresentable {
@@ -1290,6 +1322,7 @@ private struct RichTextBox: NSViewRepresentable {
     var onClick: (() -> Void)?
     var key: UUID?
     var row: String?
+    let near: Near
 
     /// Views that left the page, kept for the next page: one that showed this very text comes back with its layout
     /// already measured, so a task switched back to draws without laying its words out again. A text view is the
@@ -1320,6 +1353,9 @@ private struct RichTextBox: NSViewRepresentable {
         view.onReply = context.environment.replyToSelection.map { box in { box.quote($0) } }
         view.replyKey = key
         view.replyRow = row
+        // A view from the pool, let go on the page it came from, takes this place's.
+        near.view = view
+        view.near = near.at
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, nsView view: RichTextView, context: Context) -> CGSize? {
