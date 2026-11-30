@@ -694,3 +694,22 @@ async fn a_send_that_isnt_saved_comes_again() {
     .await
     .expect("never ends");
 }
+
+/// A slow full send every REFRESH rounds whatever the echo says: what a side took and then lost (an op dropped past a
+/// budget before what it waited for came) comes again, though nothing changed.
+#[tokio::test(start_paused = true)]
+async fn a_full_send_comes_every_refresh_whatever_the_echo() {
+    tokio::time::timeout(Duration::from_secs(3600), async {
+        let mut mesh = Mesh::three("refresh");
+        mesh.link(&[("a", "b")]);
+        mesh.node("a").write(Write::Set, "theme", b"dark", NOW).unwrap();
+        let full = seen_over(&mesh, 1).await;
+        tokio::time::sleep(ROUND / 2).await;
+        let quiet = seen_over(&mesh, node::REFRESH - 3).await;
+        assert!(quiet <= (node::REFRESH - 3) as usize * 2 * 100, "{quiet} bytes while quiet");
+        let refresh = seen_over(&mesh, 2).await;
+        assert!(refresh >= full / 2, "{refresh} bytes about the refresh, {full} in a full send");
+    })
+    .await
+    .expect("never ends");
+}

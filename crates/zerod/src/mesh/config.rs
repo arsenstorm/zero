@@ -33,8 +33,9 @@ const ADD: u8 = 0x11;
 const REMOVE: u8 = 0x12;
 const ADOPT: u8 = 0x13;
 /// Ops by machines not members now, waiting for an adoption, at most, and their bytes: past either the oldest go
-/// first (the adopter, which sends its adoption with the removal, sends the op again each round; an adoption that
-/// comes first lets the op in as it comes). Bytes too, as one op can be big (a pad is one key).
+/// first (the adopter, which sends its adoption with the removal, sends the op again with each full send, on a change
+/// and every REFRESH rounds, node.rs; an adoption that comes first lets the op in as it comes). Bytes too, as one op
+/// can be big (a pad is one key).
 const MOST_WAITING: usize = 1024;
 const MOST_WAITING_BYTES: usize = 1 << 20;
 /// How far past now an op's wall clock may be and still move this machine's clock (milliseconds).

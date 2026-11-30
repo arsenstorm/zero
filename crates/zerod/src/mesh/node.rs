@@ -1,7 +1,7 @@
 //! A machine's whole mesh state (docs/mesh.md): its membership log, its config and its secrets' envelopes, kept in
 //! one folder and opened again after a restart, and the sync that carries them over links (link.rs, over
-//! transport.rs's paths). Standalone: nothing calls it yet. The machine's keys aren't in the folder: whoever opens a
-//! node holds them (the Keychain, in time).
+//! transport.rs's paths). zerod opens its own at start (home.rs) and keeps its links (links.rs). The machine's keys
+//! aren't in the folder: whoever opens a node holds them (zerod's vault, home.rs).
 //!
 //! The folder: `log` and `config`, their ops; `envelopes`, the store's (store.rs); `outbox`, the envelopes this
 //! machine sealed for the others, until a newer value replaces them. Each is length-prefixed records, written anew
@@ -61,6 +61,9 @@ fn digest(bytes: &[u8]) -> Hash {
 const LOG_OP: u8 = 0;
 const CONFIG_OP: u8 = 1;
 const ENVELOPE: u8 = 2;
+/// Every this many rounds a link sends in full, whatever the other's echo says: what the other took and then lost (an
+/// op dropped past a budget, config.rs and sync.rs, before what it waited for came) comes again.
+pub const REFRESH: u32 = 60;
 /// The end of a full send, and its digest.
 const DONE: u8 = 3;
 /// The digest of the last full send this side took from the other, every message in it saved.
@@ -377,9 +380,14 @@ pub async fn run(node: Arc<Mutex<Node>>, mut link: Link) {
     // What the other took of this side's, the other's last full send this side took, and whether all of the one
     // coming now was saved.
     let (mut echoed, mut heard, mut saved): (Option<Hash>, Option<Hash>, bool) = (None, None, true);
+    let mut rounds = 0u32;
     loop {
         tokio::select! {
             _ = each.tick() => {
+                rounds += 1;
+                if rounds.is_multiple_of(REFRESH) {
+                    echoed = None
+                }
                 let mut round = node.lock().unwrap().round(&remote);
                 let sending = digest(&framed(round.iter().map(Vec::as_slice)));
                 if echoed == Some(sending) {
