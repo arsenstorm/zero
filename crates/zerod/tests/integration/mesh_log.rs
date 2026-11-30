@@ -503,11 +503,11 @@ fn a_late_op_is_sent_on_only_while_an_honest_op_follows_it() {
 
 /// x1, brought in by removed b's backdated join, removes a. A member that took the join before it heard of b's
 /// removal holds x1's removal in its log; one that heard first holds it waiting (a non-member's op brings nothing
-/// in, audit 3, A3-3). They agree: x1 never counted, so its removal counts for nothing at either.
-#[test]
-fn two_members_agree_on_a_removal_by_a_machine_that_never_counted() {
+/// in, audit 3, A3-3). Gives a, c, the log before (`others` members too), the one that took it (lagging), the one that
+/// heard first, and the ops after the log before.
+pub(crate) fn never_counted(others: &[&Machine]) -> (Machine, Machine, Log, Log, Log, Vec<Vec<u8>>) {
     let (a, b, c, x1) = (Machine::random(), Machine::random(), Machine::random(), Machine::random());
-    let (base, at_x) = (network(&[&a, &b, &c]), network(&[&x1]));
+    let (base, at_x) = (network(&[&[&a, &b, &c][..], others].concat()), network(&[&x1]));
     let removal = base.remove(&a, &base.heads(), &b.public().signing).unwrap();
     let joined = join(&b, &base, &x1, &at_x);
     let (mut lagging, mut heard) = (copy(&base), copy(&base));
@@ -521,10 +521,32 @@ fn two_members_agree_on_a_removal_by_a_machine_that_never_counted() {
     for op in [&removal, &joined, &removes_a] {
         heard.add(op).unwrap();
     }
+    let ops = at_x.ops().map(<[u8]>::to_vec).chain([removal, joined, removes_a]).collect();
+    (a, c, base, lagging, heard, ops)
+}
+
+/// They agree: x1 never counted, so its removal counts for nothing at either, in every order.
+#[test]
+fn two_members_agree_on_a_removal_by_a_machine_that_never_counted() {
+    let (a, c, base, lagging, mut heard, ops) = never_counted(&[]);
     for op in lagging.ops().map(<[u8]>::to_vec).collect::<Vec<_>>() {
         heard.add(&op).unwrap();
     }
     assert_eq!((keys(&lagging), keys(&heard)), (of(&[&a, &c]), of(&[&a, &c])));
+    assert_eq!(members_in_every_order(&base, &ops), BTreeSet::from([of(&[&a, &c])]));
+}
+
+/// After x1's removal of a, a admits d: both take it, as a is a member at both. Had the removal made a's later ops
+/// late at the one that took it, d would be a member at one and not the other.
+#[test]
+fn a_member_x1_removed_without_counting_still_admits() {
+    let (a, c, _, mut lagging, mut heard, _) = never_counted(&[]);
+    let d = Machine::random();
+    let admits_d = admission(&heard, &a, &heard.heads(), &d);
+    lagging.add(&admits_d).unwrap();
+    heard.add(&admits_d).unwrap();
+    assert_eq!((keys(&lagging), keys(&heard)), (of(&[&a, &c, &d]), of(&[&a, &c, &d])));
+    assert_eq!(lagging.waiting(), 0);
 }
 
 /// b, before it heard of c's removal, took a chain of admissions by c, each over the one before, and admitted d over
@@ -575,4 +597,31 @@ fn a_members_op_that_doesnt_check_brings_in_nothing() {
     let held = (at_a.count(), at_a.waiting());
     assert!(at_a.add(&forged).is_err());
     assert_eq!((at_a.count(), at_a.waiting()), held);
+}
+
+/// At the one that took x1's removal of a before it heard of b's removal, c admits e over it. Once b's removal comes,
+/// x1's removal counts for nothing and a is a member at both, but c's op follows the removal, so over the heads the
+/// first pass has a removed: a can't admit, and no one can remove a. Open: the fix changes a rule (the lead's call).
+#[test]
+#[ignore = "open: a member op over a removal that stops counting locks its target out"]
+fn a_member_op_over_a_removal_that_stops_counting_leaves_its_target_a_full_member() {
+    let (a, b, c, x1) = (Machine::random(), Machine::random(), Machine::random(), Machine::random());
+    let (base, at_x) = (network(&[&a, &b, &c]), network(&[&x1]));
+    let removal = base.remove(&a, &base.heads(), &b.public().signing).unwrap();
+    let joined = join(&b, &base, &x1, &at_x);
+    let mut lagging = copy(&base);
+    sync(&mut lagging, &at_x);
+    let joined_hash = lagging.add(&joined).unwrap();
+    lagging.add(&lagging.remove(&x1, &[joined_hash], &a.public().signing).unwrap()).unwrap();
+    let admits_e = admission(&lagging, &c, &lagging.heads(), &Machine::random());
+    lagging.add(&admits_e).unwrap();
+    lagging.add(&removal).unwrap();
+    let mut heard = copy(&base);
+    heard.add(&removal).unwrap();
+    sync(&mut heard, &lagging);
+    assert_eq!(keys(&lagging), keys(&heard), "the two agree");
+    assert!(keys(&heard).contains(&a.public().signing), "a is a member");
+    let by_a = lagging.add(&admission(&lagging, &a, &lagging.heads(), &Machine::random()));
+    let of_a = lagging.remove(&c, &lagging.heads(), &a.public().signing).and_then(|op| lagging.add(&op));
+    assert!(by_a.is_ok() && of_a.is_ok(), "a admits: {by_a:?}; c removes a: {of_a:?}");
 }

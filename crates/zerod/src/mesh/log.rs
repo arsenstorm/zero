@@ -240,6 +240,8 @@ pub struct Log {
     root: Hash,
     /// Ops by machines removed here, checked, by hash: not in the log until a member's op names one (`add`).
     waiting: VecDeque<(Hash, Vec<u8>)>,
+    /// Who was ever a member with every removal counting (`counts`), worked out once per change to the log.
+    ever: std::sync::OnceLock<BTreeSet<[u8; 32]>>,
 }
 
 impl Log {
@@ -253,7 +255,7 @@ impl Log {
 
     /// A machine's log, from its own network's genesis: whose members it reads.
     pub fn new(genesis: &[u8]) -> Result<Log, Refused> {
-        let mut log = Log { ops: vec![], index: HashMap::new(), root: [0; 32], waiting: VecDeque::new() };
+        let mut log = Log { ops: vec![], index: HashMap::new(), root: [0; 32], waiting: VecDeque::new(), ever: Default::default() };
         log.root = log.add(genesis)?;
         Ok(log)
     }
@@ -319,10 +321,32 @@ impl Log {
         })
     }
 
-    /// Whether a removal of `signer` is here that doesn't follow `op` (an op not yet here follows none).
+    /// Whether a removal counts: its author is or was a member. One by a machine that never counted (one a removed
+    /// machine admitted late, or a join that doesn't count brought in) removes no one, as its admissions admit no one.
+    /// "Was a member" is read with every removal counting, so it can't turn on itself: two machines each removing the
+    /// other's admitter would otherwise each count only if the other didn't.
+    fn counts(&self, op: &Op) -> bool {
+        match op.effect {
+            Effect::Remove { author, .. } => self.ever().contains(&author),
+            _ => true,
+        }
+    }
+
+    fn ever(&self) -> &BTreeSet<[u8; 32]> {
+        self.ever.get_or_init(|| self.fold_with(|_| true).ids.iter().map(|i| i.signing).collect())
+    }
+
+    /// A removal of `target` that counts, if one is here.
+    fn removal_of(&self, target: &[u8; 32]) -> Option<&Op> {
+        self.ops.iter().find(|op| matches!(op.effect, Effect::Remove { target: t, .. } if t == *target) && self.counts(op))
+    }
+
+    /// Whether a removal of `signer` that counts is here, and doesn't follow `op` (an op not yet here follows none).
     fn removed_after(&self, signer: &[u8; 32], op: Option<&Hash>) -> bool {
         self.ops.iter().any(|r| {
-            matches!(r.effect, Effect::Remove { target, .. } if target == *signer) && op.is_none_or(|op| !r.ancestors.contains(op))
+            matches!(r.effect, Effect::Remove { target, .. } if target == *signer)
+                && op.is_none_or(|op| !r.ancestors.contains(op))
+                && self.counts(r)
         })
     }
 
@@ -337,12 +361,13 @@ impl Log {
 
     /// The latest ops of this log's own network: what a new op follows. Not an op by a machine removed here that its
     /// removal doesn't follow: it counts for nothing, a removal by it too (the removal counts, being in the log), and a
-    /// removed machine could make any number of them, each one more head for every op after to name. An op a member
+    /// removed machine could make any number of them, each one more head for every op after to name. Nor a removal
+    /// that doesn't count (`counts`): an op over it would have its target removed in the first pass, not in the fold. An op a member
     /// made after one is a head as any, and an op only such late ops follow is still one: two machines that remove
     /// each other leave their removals' parents as the heads.
     pub fn heads(&self) -> Vec<Hash> {
         let late = |op: &Op| match &op.effect {
-            Effect::Remove { author, .. } => self.removed_after(author, Some(&op.hash)),
+            Effect::Remove { author, .. } => self.removed_after(author, Some(&op.hash)) || !self.counts(op),
             effect => self.late(effect, Some(&op.hash)),
         };
         let counting: Vec<&Op> = self.ops.iter().filter(|op| !late(op)).collect();
@@ -361,7 +386,7 @@ impl Log {
         let covered = self.covered(&parents).unwrap_or_default();
         for target in self.removed() {
             if !covered.contains(&target)
-                && let Some(removal) = self.ops.iter().find(|op| matches!(op.effect, Effect::Remove { target: t, .. } if t == target))
+                && let Some(removal) = self.removal_of(&target)
             {
                 parents.push(removal.hash)
             }
@@ -377,13 +402,14 @@ impl Log {
         view.ids.iter().map(|i| i.signing).filter(|key| view.removed.contains(key)).collect()
     }
 
-    /// The machines a removal of which the ops `parents` follow.
+    /// The machines a removal (one that counts) of which the ops `parents` follow.
     fn covered(&self, parents: &[Hash]) -> Result<BTreeSet<[u8; 32]>, Refused> {
         let known = self.ancestors_of(parents)?;
         Ok(known
             .iter()
-            .filter_map(|hash| match self.ops[self.index[hash]].effect {
-                Effect::Remove { target, .. } => Some(target),
+            .map(|hash| &self.ops[self.index[hash]])
+            .filter_map(|op| match op.effect {
+                Effect::Remove { target, .. } if self.counts(op) => Some(target),
                 _ => None,
             })
             .collect())
@@ -467,6 +493,7 @@ impl Log {
 
     /// The ops from `mark` on (brought in for an op that didn't go in) back to waiting.
     fn put_back(&mut self, mark: usize) {
+        self.ever = Default::default();
         for op in self.ops.drain(mark..).collect::<Vec<_>>() {
             self.index.remove(&op.hash);
             self.wait(op.hash, &op.bytes);
@@ -591,10 +618,7 @@ impl Log {
             }
         };
         let waits = match &effect {
-            Effect::Remove { author, target } => {
-                self.removed_after(author, None)
-                    && self.ops.iter().any(|op| matches!(op.effect, Effect::Remove { target: t, .. } if t == *target))
-            }
+            Effect::Remove { author, target } => self.removed_after(author, None) && self.removal_of(target).is_some(),
             effect => self.late(effect, None),
         };
         if !named && waits {
@@ -605,6 +629,7 @@ impl Log {
         ancestors.insert(hash);
         self.index.insert(hash, self.ops.len());
         self.ops.push(Op { hash, bytes: bytes.to_vec(), effect, parents, ancestors, frontier, id, roots, view });
+        self.ever = Default::default();
         Ok(true)
     }
 
@@ -615,9 +640,16 @@ impl Log {
 
     /// The second pass: this log's own network, every machine that was ever a member and the removals.
     fn fold(&self) -> View {
+        self.fold_with(|op| self.counts(op))
+    }
+
+    /// The second pass, with only the removals `counts` takes.
+    fn fold_with(&self, counts: impl Fn(&Op) -> bool) -> View {
         // Whether an op by `signer` comes before every removal of it.
         let before_removals = |signer: &[u8; 32], op: &Hash| {
-            self.ops.iter().all(|r| !matches!(r.effect, Effect::Remove { target, .. } if target == *signer) || r.ancestors.contains(op))
+            self.ops
+                .iter()
+                .all(|r| !matches!(r.effect, Effect::Remove { target, .. } if target == *signer) || r.ancestors.contains(op) || !counts(r))
         };
         let mut groups: Vec<Vec<Group>> = Vec::with_capacity(self.ops.len());
         for op in &self.ops {
@@ -634,12 +666,12 @@ impl Log {
                         })
                     }
                 }
-                // Only where its author is or was a member: one that never counted (a removed machine's late
-                // admission, or a join that doesn't count) removes no one, as its admissions admit no one.
-                Effect::Remove { author, target } => {
-                    next.iter_mut().filter(|g| g.view.ids.iter().any(|i| i.signing == *author)).for_each(|g| {
-                        g.view.removed.insert(*target);
-                    })
+                Effect::Remove { target, .. } => {
+                    if counts(op) {
+                        next.iter_mut().for_each(|g| {
+                            g.view.removed.insert(*target);
+                        })
+                    }
                 }
                 Effect::Join { taker, giver, taker_parents, giver_parents } => {
                     if before_removals(taker, &op.hash) && before_removals(giver, &op.hash) {
