@@ -75,8 +75,9 @@ fn shown(log: &super::log::Log, which: impl Fn(&[u8; 32]) -> bool) -> Vec<Value>
         .collect()
 }
 
-/// What a phone is told on each link (and its admission): the Macs, with their mesh keys (its pins) and where they're
-/// reached, and the Macs' removals, signed.
+/// What a phone is told on each link (and its admission): the Macs, with their mesh keys and where they're reached;
+/// the ops that brought every Mac in (`Log::introductions`), which the phone takes a Mac by, never by the list; and
+/// the Macs' removals, signed.
 pub fn network(node: &Node) -> Value {
     let said = |m: &Identity, name: &str| node.config.get(&node.log, &super::config::machine_key(&m.signing, name));
     let members: Vec<Value> = (node.log.members().iter())
@@ -91,7 +92,8 @@ pub fn network(node: &Node) -> Value {
             })
         })
         .collect();
-    json!({"event": "network", "members": members, "removals": removals(&node.log)})
+    let ops: Vec<Value> = (node.log.introductions().into_iter()).map(|(op, id)| json!({"op": base64(&op), "id": base64(&id)})).collect();
+    json!({"event": "network", "members": members, "ops": ops, "removals": removals(&node.log)})
 }
 
 /// A phone's admission, as this Mac: its first frame read already. `take_code` spends the code. The phone admitted.

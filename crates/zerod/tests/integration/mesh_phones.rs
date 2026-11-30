@@ -197,64 +197,159 @@ async fn scan_code(socket: &Path) -> Qr {
     }
 }
 
-/// A phone app: its mesh keys (its own, apart from its tunnel key), every Mac it has heard of (signing key to mesh
-/// key), and every removal it was shown that a Mac it knows signed: the rule phase8.md gives the app. It never deletes
-/// on one claim: a Mac any claim names is never dialed or used, and with none left it's no longer in the network.
-struct FakePhone {
-    machine: Machine,
+/// A phone app, by the rule phase8.md gives the app: its mesh keys (apart from its tunnel key), and what it keeps of
+/// what it's told. The Macs it was admitted among (its roots), every op it was shown that brings a Mac in, and every
+/// removal. What it may do is worked out from all of them each time, so the order it hears in changes nothing.
+pub(crate) struct FakePhone {
+    pub(crate) machine: Machine,
     tunnel: Key,
-    known: BTreeMap<[u8; 32], [u8; 32]>,
-    claims: BTreeSet<([u8; 32], [u8; 32])>,
+    roots: BTreeSet<[u8; 32]>,
+    ops: BTreeSet<(Vec<u8>, MeshId)>,
+    removals: BTreeSet<(Vec<u8>, MeshId)>,
 }
 
 const NAME: &str = "iPhone 17 Pro";
+type Link = ([u8; 32], [u8; 32]);
+/// Each Mac's X25519 key, by its signing key: none for one with two.
+type Keys = BTreeMap<[u8; 32], Option<[u8; 32]>>;
 
-/// A Remove op, as a phone checks it without the log: `[1, 3]`, the parents (a count, then 32 bytes each), the
-/// author's signing key, the target's; the author's signature over all that under `id`. The author and the target,
-/// for one by a Mac in `known` that checks; none otherwise.
-fn claim(known: &BTreeMap<[u8; 32], [u8; 32]>, op: &[u8], id: &MeshId) -> Option<([u8; 32], [u8; 32])> {
-    let (body, signature) = op.split_at(op.len().checked_sub(64)?);
-    let count = u16::from_be_bytes(body.get(2..4)?.try_into().ok()?) as usize;
-    if body[..2] != [1, 3] || body.len() != 4 + 32 * count + 64 {
-        return None;
+fn key_at(op: &[u8], at: usize) -> Option<[u8; 32]> {
+    op.get(at..at + 32)?.try_into().ok()
+}
+
+/// Where a list of parents (a big-endian u16 count, then 32 bytes each) that starts at `at` ends.
+fn after_parents(op: &[u8], at: usize) -> Option<usize> {
+    Some(at + 2 + 32 * u16::from_be_bytes(op.get(at..at + 2)?.try_into().ok()?) as usize)
+}
+
+fn signed(by: &[u8; 32], id: &MeshId, body: &[u8], signature: &[u8]) -> bool {
+    signature.try_into().is_ok_and(|signature| zerod::mesh::verify(by, Context::Op, id, body, signature))
+}
+
+/// An op that brings a Mac in, as a phone checks it with no log (log.rs's layouts), under the `id` it came with: the
+/// Mac whose own record it carries (a Mac's, its X25519 key not of small order), and the link between two Macs it
+/// makes, once its signatures check. A genesis: `[1, 0]`, a nonce, the record (no link). An admission: `[1, 1]`,
+/// parents, the author, the record, a handshake hash, the author's signature (the author to the admitted). A join:
+/// `[1, 2]`, the taker's parents, the giver's, the taker, the giver, a handshake hash, both signatures (the two).
+fn introduction(op: &[u8], id: &MeshId) -> Option<(Option<Identity>, Option<Link>)> {
+    match op.get(..2)? {
+        [1, 0] => (op.len() == 34 + RECORD + 64).then(|| (Identity::open(id, &op[34..34 + RECORD]).ok(), None)),
+        [1, 1] => {
+            let at = after_parents(op, 2)?;
+            let (author, body) = (key_at(op, at)?, at + 32 + RECORD + 32);
+            if op.len() != body + 64 || !signed(&author, id, &op[..body], &op[body..]) {
+                return None;
+            }
+            let identity = Identity::open(id, &op[at + 32..at + 32 + RECORD]).ok()?;
+            Some((Some(identity), Some((author, identity.signing))))
+        }
+        [1, 2] => {
+            let at = after_parents(op, after_parents(op, 2)?)?;
+            let (taker, giver, body) = (key_at(op, at)?, key_at(op, at + 32)?, at + 96);
+            let checks = op.len() == body + 128
+                && signed(&taker, id, &op[..body], &op[body..body + 64])
+                && signed(&giver, id, &op[..body], &op[body + 64..]);
+            checks.then_some((None, Some((taker, giver))))
+        }
+        _ => None,
     }
-    let author: [u8; 32] = body[body.len() - 64..body.len() - 32].try_into().ok()?;
-    let target: [u8; 32] = body[body.len() - 32..].try_into().ok()?;
-    let checks = zerod::mesh::verify(&author, Context::Op, id, body, signature.try_into().ok()?);
-    (known.contains_key(&author) && checks).then_some((author, target))
+}
+
+/// A Remove op, as a phone checks it with no log: `[1, 3]`, the parents, the author, the target; the author's
+/// signature under `id`. The author and the target, once it checks.
+fn claim(op: &[u8], id: &MeshId) -> Option<Link> {
+    let at = after_parents(op, 2)?;
+    let body = at + 64;
+    (op.get(..2)? == [1, 3] && op.len() == body + 64 && signed(&key_at(op, at)?, id, &op[..body], &op[body..]))
+        .then(|| (key_at(op, at).unwrap(), key_at(op, at + 32).unwrap()))
 }
 
 impl FakePhone {
-    fn new() -> FakePhone {
+    pub(crate) fn new() -> FakePhone {
         FakePhone::with(Machine::random(), Key::random())
     }
 
     fn with(machine: Machine, tunnel: Key) -> FakePhone {
-        FakePhone { machine, tunnel, known: BTreeMap::new(), claims: BTreeSet::new() }
+        FakePhone { machine, tunnel, roots: BTreeSet::new(), ops: BTreeSet::new(), removals: BTreeSet::new() }
     }
 
-    /// The Macs it would dial: those it knows that no claim names.
-    fn usable(&self) -> BTreeSet<[u8; 32]> {
-        self.known.iter().filter(|(signing, _)| !self.claims.iter().any(|(_, t)| t == *signing)).map(|(_, noise)| *noise).collect()
-    }
-
-    /// Whether it's no longer in the network: a claim names it, or no Mac it knows is left.
-    fn out(&self) -> bool {
-        self.claims.iter().any(|(_, t)| *t == self.machine.public().signing) || self.usable().is_empty()
-    }
-
-    /// A network event, or a removal: the Macs added to those it knows, then each removal shown kept if it checks.
-    fn hear(&mut self, said: &Value) {
-        for member in said["members"].as_array().into_iter().flatten() {
-            let signing = unhex(member["machine"].as_str().unwrap());
-            self.known.insert(signing, unbase64(member["key"].as_str().unwrap()).unwrap().try_into().unwrap());
-        }
-        for removal in said["removals"].as_array().into_iter().flatten() {
-            let (op, id) = (unbase64(removal["op"].as_str().unwrap()).unwrap(), unbase64(removal["id"].as_str().unwrap()).unwrap());
-            if let Some(claim) = id.try_into().ok().and_then(|id: MeshId| claim(&self.known, &op, &id)) {
-                self.claims.insert(claim);
+    /// Each Mac's X25519 key, from its own records (a Mac with two different ones has none), and the links.
+    fn macs(&self) -> (Keys, Vec<Link>) {
+        let (mut keys, mut links) = (BTreeMap::new(), vec![]);
+        for (identity, link) in self.ops.iter().filter_map(|(op, id)| introduction(op, id)) {
+            if let Some(i) = identity {
+                let key = keys.entry(i.signing).or_insert(Some(i.noise));
+                if *key != Some(i.noise) {
+                    *key = None;
+                }
             }
+            links.extend(link);
         }
+        (keys, links)
+    }
+
+    /// The Macs reached from its roots through links, never through one in `skip`.
+    fn reach(&self, links: &[Link], skip: &BTreeSet<[u8; 32]>) -> BTreeSet<[u8; 32]> {
+        let mut reached: BTreeSet<[u8; 32]> = self.roots.difference(skip).copied().collect();
+        loop {
+            let more: Vec<[u8; 32]> = (links.iter().flat_map(|(x, y)| [(x, y), (y, x)]))
+                .filter(|(x, y)| reached.contains(*x) && !reached.contains(*y) && !skip.contains(*y))
+                .map(|(_, y)| *y)
+                .collect();
+            if more.is_empty() {
+                return reached;
+            }
+            reached.extend(more);
+        }
+    }
+
+    /// The removals it keeps: each signed, under the id it came with, by a Mac its roots reach.
+    pub(crate) fn claims(&self) -> BTreeSet<Link> {
+        let linked = self.reach(&self.macs().1, &BTreeSet::new());
+        self.removals.iter().filter_map(|(op, id)| claim(op, id)).filter(|(author, _)| linked.contains(author)).collect()
+    }
+
+    fn keys_of(&self, macs: &BTreeSet<[u8; 32]>) -> BTreeSet<[u8; 32]> {
+        let keys = self.macs().0;
+        macs.iter().filter_map(|m| keys.get(m).copied().flatten()).collect()
+    }
+
+    /// The Macs it would use (their X25519 keys): those its roots reach through Macs no claim names, none named. A
+    /// Mac only a removed Mac brought in is never one: the removed Mac can stop it using others, never capture it.
+    pub(crate) fn usable(&self) -> BTreeSet<[u8; 32]> {
+        let named: BTreeSet<[u8; 32]> = self.claims().into_iter().map(|(_, target)| target).collect();
+        self.keys_of(&self.reach(&self.macs().1, &named))
+    }
+
+    /// The Macs it may still dial only to read their network, sending nothing: reached, but not usable.
+    pub(crate) fn readable(&self) -> BTreeSet<[u8; 32]> {
+        let all = self.keys_of(&self.reach(&self.macs().1, &BTreeSet::new()));
+        all.difference(&self.usable()).copied().collect()
+    }
+
+    /// Whether it's no longer in the network: a claim names it, or no Mac is left to use.
+    pub(crate) fn out(&self) -> bool {
+        self.claims().iter().any(|(_, t)| *t == self.machine.public().signing) || self.usable().is_empty()
+    }
+
+    /// A network event, or a removal: its ops and removals kept.
+    pub(crate) fn hear(&mut self, said: &Value) {
+        let keep = |list: &Value, into: &mut BTreeSet<(Vec<u8>, MeshId)>| {
+            for item in list.as_array().into_iter().flatten() {
+                let (op, id) = (unbase64(item["op"].as_str().unwrap()).unwrap(), unbase64(item["id"].as_str().unwrap()).unwrap());
+                if let Ok(id) = id.try_into() {
+                    into.insert((op, id));
+                }
+            }
+        };
+        keep(&said["ops"], &mut self.ops);
+        keep(&said["removals"], &mut self.removals);
+    }
+
+    /// The admission's answer: the Macs it names, its roots, then the rest heard.
+    pub(crate) fn admitted(&mut self, said: &Value) {
+        self.roots = said["members"].as_array().unwrap().iter().map(|m| unhex(m["machine"].as_str().unwrap())).collect();
+        self.hear(said);
     }
 
     /// The admission, as the phone: the Mac pinned to `mk`, its record checked against the handshake, then `code`,
@@ -279,7 +374,7 @@ impl FakePhone {
         let machine = &self.machine;
         let network = self.scan_with(relay, &qr.mac, qr.mk.unwrap(), qr.mc.as_deref().unwrap(), |id| phone_record(machine, id)).await;
         if let Some(network) = &network {
-            self.hear(network)
+            self.admitted(network)
         }
         network
     }
@@ -293,7 +388,7 @@ impl FakePhone {
         send.send(handshake.write(phone::LINK).unwrap()).map_err(|_| "closed")?;
         handshake.read(&next(&mut frames).await.ok_or("closed")?).map_err(|_| "closed")?;
         assert_eq!(handshake.remote(), Some(mk));
-        if self.known.values().any(|noise| *noise == mk) && !self.usable().contains(&mk) {
+        if !self.roots.is_empty() && !self.usable().contains(&mk) {
             return Err("refused");
         }
         send.send(handshake.write(&[]).unwrap()).map_err(|_| "closed")?;
@@ -301,6 +396,23 @@ impl FakePhone {
         let first = link.line().await.ok_or("closed")?;
         self.hear(&first);
         Ok((first, link))
+    }
+}
+
+impl FakePhone {
+    /// The read-only dial: a Mac it may no longer use, dialed only to hear its network. The handshake, then its
+    /// first line heard, and closed: never a word to it.
+    async fn read(&mut self, relay: &Relay, mac: &str, mk: [u8; 32]) -> Option<Value> {
+        assert!(self.readable().contains(&mk), "only a Mac it may read");
+        let (send, mut frames) = relay_conn(relay, mac).await?;
+        let mut handshake = Handshake::with_prologue(true, self.machine.noise.clone(), phone::LINK);
+        send.send(handshake.write(phone::LINK).unwrap()).ok()?;
+        handshake.read(&next(&mut frames).await?).ok()?;
+        assert_eq!(handshake.remote(), Some(mk));
+        send.send(handshake.write(&[]).unwrap()).ok()?;
+        let first = Phone::new(send, frames, handshake.split().unwrap()).line().await?;
+        self.hear(&first);
+        Some(first)
     }
 }
 
@@ -514,13 +626,56 @@ async fn a_phone_shown_a_macs_removal_refuses_its_answer() {
     assert!(!phone.out());
 }
 
-/// What a phone keeps of the removals it's shown, by the rule: only one a Mac it knows signed, under the id given.
+/// The order of hearing, on real Macs: one removes the other, which hasn't heard (it only answers) and removes it back.
+/// The phone, admitted before, hears only the removed one: by its word alone, that one is all the phone uses. Then the
+/// read-only dial: the other, which the phone no longer uses, read for its network and never told a word, shows its
+/// removal of the first. The phone uses neither, and says it needs adding again.
+#[tokio::test]
+async fn a_phone_that_heard_only_a_removed_mac_reads_the_other_and_is_out() {
+    let relay = relay().await;
+    let ((a, at_a), (b, at_b)) = two(&relay, "phones-order").await;
+    let (a_is, b_is) = (at_a.lock().unwrap().identity(), at_b.lock().unwrap().identity());
+    let ((stays, stays_is, stays_mac), (gone, gone_is, gone_mac)) = if a_is.signing < b_is.signing {
+        ((a, a_is, "phones-order-a"), (b, b_is, "phones-order-b"))
+    } else {
+        ((b, b_is, "phones-order-b"), (a, a_is, "phones-order-a"))
+    };
+    let qr = scan_code(&stays).await;
+    let mut phone = FakePhone::new();
+    phone.scan(&relay, &qr).await.unwrap();
+    assert_eq!(phone.usable(), [stays_is.noise, gone_is.noise].into());
+    until(&gone, |s| phone_rows(s).len() == 1).await;
+    call(&stays, json!({"op": "machineRemove", "args": {"machine": hex(&gone_is.signing)}})).await.unwrap();
+    call(&gone, json!({"op": "machineRemove", "args": {"machine": hex(&stays_is.signing)}})).await.unwrap();
+    let (heard, _) = phone.link(&relay, gone_mac, gone_is.noise).await.expect("the removed Mac serves it still");
+    assert_eq!(heard["removals"].as_array().unwrap().len(), 1, "its removal of the other only");
+    assert_eq!(phone.usable(), [gone_is.noise].into());
+    assert!(!phone.out(), "by the removed Mac's word alone");
+    assert_eq!(phone.link(&relay, stays_mac, stays_is.noise).await.err(), Some("refused"));
+    let read = phone.read(&relay, stays_mac, stays_is.noise).await.expect("read, never used");
+    assert_eq!(read["event"], "network");
+    assert!(phone.usable().is_empty() && phone.out(), "neither, and it needs adding again");
+}
+
+/// What a Mac shows a phone of `log`, a network of `members`: as `phone::network`, the names and reach left out.
+fn told(log: &Log, members: &[&Machine]) -> Value {
+    let ops: Vec<Value> = log.introductions().iter().map(|(op, id)| json!({"op": base64(op), "id": base64(id)})).collect();
+    let members: Vec<Value> = members.iter().map(|m| json!({"machine": hex(&m.public().signing)})).collect();
+    json!({"event": "network", "members": members, "ops": ops, "removals": phone::removals(log)})
+}
+
+fn noises(macs: &[&Machine]) -> BTreeSet<[u8; 32]> {
+    macs.iter().map(|m| m.public().noise).collect()
+}
+
+/// What a phone keeps of the removals it's shown, by the rule: only one a Mac it holds signed, under the id given.
 #[test]
 fn a_phone_keeps_only_removals_a_mac_it_knows_signed() {
     let (a, b, c, stranger) = (Machine::random(), Machine::random(), Machine::random(), Machine::random());
     let mut log = network(&[&a, &b, &c]);
     let mut phone = FakePhone::new();
-    phone.known = [&a, &b, &c].iter().map(|m| (m.public().signing, m.public().noise)).collect();
+    phone.admitted(&told(&log, &[&a, &b, &c]));
+    assert_eq!(phone.usable(), noises(&[&a, &b, &c]), "each Mac by its own record and a signed link");
     let id = log.id(&log.heads()).unwrap();
     let said = |op: &[u8], id: &MeshId| json!({"removals": [{"op": base64(op), "id": base64(id)}]});
     // A stranger's, a's with a bit changed, a's under another id: none kept.
@@ -530,11 +685,11 @@ fn a_phone_keeps_only_removals_a_mac_it_knows_signed() {
     phone.hear(&said(&flipped, &id));
     phone.hear(&said(&log.remove(&a, &log.heads(), &c.public().signing).unwrap(), &[9; 32]));
     phone.hear(&json!({"removed": [base64(&c.public().noise)]}));
-    assert!(phone.claims.is_empty() && phone.usable().contains(&c.public().noise));
+    assert!(phone.claims().is_empty() && phone.usable().contains(&c.public().noise));
     // As zerod shows them: a's removal of c, kept.
     log.add(&log.remove(&a, &log.heads(), &c.public().signing).unwrap()).unwrap();
-    phone.hear(&json!({"removals": phone::removals(&log)}));
-    assert_eq!(phone.usable(), [a.public().noise, b.public().noise].into());
+    phone.hear(&told(&log, &[&a, &b]));
+    assert_eq!(phone.usable(), noises(&[&a, &b]));
 }
 
 /// a removes m, and m (removed, or about to be) removes a: the log counts both (m's is concurrent with its own
@@ -542,23 +697,90 @@ fn a_phone_keeps_only_removals_a_mac_it_knows_signed() {
 /// capture it: a's claim stops m too. With no Mac left, the phone says it needs adding again.
 #[test]
 fn mutual_removals_leave_the_phone_neither_mac() {
-    let (a, m) = (Machine::random(), Machine::random());
-    let mut log = network(&[&a, &m]);
-    let (by_a, by_m) =
-        (log.remove(&a, &log.heads(), &m.public().signing).unwrap(), log.remove(&m, &log.heads(), &a.public().signing).unwrap());
-    log.add(&by_a).unwrap();
-    log.add(&by_m).unwrap();
-    assert!(keys(&log).is_empty(), "the log counts both");
+    let (a, m, c) = (Machine::random(), Machine::random(), Machine::random());
+    for (macs, left) in [(vec![&a, &m], vec![]), (vec![&a, &m, &c], vec![&c])] {
+        let mut log = network(&macs);
+        let mut phone = FakePhone::new();
+        phone.admitted(&told(&log, &macs));
+        let (by_a, by_m) =
+            (log.remove(&a, &log.heads(), &m.public().signing).unwrap(), log.remove(&m, &log.heads(), &a.public().signing).unwrap());
+        log.add(&by_a).unwrap();
+        log.add(&by_m).unwrap();
+        assert!(!keys(&log).contains(&a.public().signing) && !keys(&log).contains(&m.public().signing), "the log counts both");
+        phone.hear(&told(&log, &left));
+        assert_eq!(phone.usable(), noises(&left));
+        assert_eq!(phone.out(), left.is_empty(), "with none left it needs adding again");
+        assert_eq!(phone.readable(), noises(&[&a, &m]), "the two it may still read");
+    }
+}
+
+/// A join of `one` and `other`, signed by both under `id`: what a Mac holding both keys can make.
+fn joined(one: &Machine, other: &Machine, id: &MeshId) -> Vec<u8> {
+    let (handshake, _) = shake(other, one);
+    let body = Log::join_body(&[[1; 32]], &[[2; 32]], &one.public().signing, &other.public().signing, &handshake).unwrap();
+    Log::join(&body, &sign(&one.signing, Context::Op, id, &body), &sign(&other.signing, Context::Op, id, &body))
+}
+
+fn genesis_of(machine: &Machine) -> Value {
+    let genesis = Log::genesis(machine);
+    let log = Log::new(&genesis).unwrap();
+    json!({"op": base64(&genesis), "id": base64(&log.id(&log.heads()).unwrap())})
+}
+
+/// m, about to be removed, tells the phone of x, a Mac it holds. Named with no op, x is nothing; its own record
+/// beside a's real ops links it to nothing; joined to m by a join m and x both signed, it's m's word, taken while m
+/// is used. Once a's removal of m is kept, x goes with m, whichever the phone heard first: m can never leave the
+/// phone a Mac of its own.
+#[test]
+fn a_mac_only_a_removed_mac_brought_in_is_never_used() {
+    let (a, m, c, x) = (Machine::random(), Machine::random(), Machine::random(), Machine::random());
+    let mut log = network(&[&a, &m, &c]);
+    let admission = told(&log, &[&a, &m, &c]);
+    let named = json!({"members": [{"machine": hex(&x.public().signing), "key": base64(&x.public().noise)}]});
+    let mut beside = admission["ops"].as_array().unwrap().clone();
+    beside.push(genesis_of(&x));
+    let beside = json!({"ops": beside});
+    let with_m = json!({"ops": [{"op": base64(&joined(&m, &x, &[7; 32])), "id": base64(&[7; 32])}]});
     let mut phone = FakePhone::new();
-    phone.known = [&a, &m].iter().map(|x| (x.public().signing, x.public().noise)).collect();
-    phone.hear(&json!({"removals": phone::removals(&log)}));
-    assert!(phone.usable().is_empty());
-    assert!(phone.out(), "it needs adding again");
-    // With a third Mac no claim names, that one stays.
-    let c = Machine::random();
-    phone.known.insert(c.public().signing, c.public().noise);
-    assert_eq!(phone.usable(), [c.public().noise].into());
-    assert!(!phone.out());
+    phone.admitted(&admission);
+    for word in [&named, &beside] {
+        phone.hear(word);
+        assert_eq!(phone.usable(), noises(&[&a, &m, &c]));
+    }
+    phone.hear(&with_m);
+    assert_eq!(phone.usable(), noises(&[&a, &m, &c, &x]));
+    log.add(&log.remove(&a, &log.heads(), &m.public().signing).unwrap()).unwrap();
+    let removal = told(&log, &[&a, &c]);
+    phone.hear(&removal);
+    assert_eq!(phone.usable(), noises(&[&a, &c]));
+    let mut first = FakePhone::new();
+    first.admitted(&admission);
+    for word in [&removal, &named, &beside, &with_m] {
+        first.hear(word);
+    }
+    assert_eq!(first.usable(), noises(&[&a, &c]), "the removal heard first");
+}
+
+/// An admission a signed of a record that checks, its X25519 key of small order (zerod's `low_order`): never a Mac
+/// the phone uses. The same with the key the Mac holds is one.
+#[test]
+fn a_record_with_a_key_of_small_order_is_never_a_macs() {
+    let (a, y) = (Machine::random(), Machine::random());
+    let log = network(&[&a]);
+    let id = [8; 32];
+    let admitted = |noise: [u8; 32]| {
+        let body = Identity { noise, ..y.public() }.body();
+        let record = [&body[..], &sign(&y.signing, Context::Identity, &id, &body)].concat();
+        let op = [&[1u8, 1, 0, 1][..], &[1; 32], &a.public().signing, &record, &[0; 32]].concat();
+        let op = [op.clone(), sign(&a.signing, Context::Op, &id, &op).to_vec()].concat();
+        json!({"ops": [{"op": base64(&op), "id": base64(&id)}]})
+    };
+    let mut phone = FakePhone::new();
+    phone.admitted(&told(&log, &[&a]));
+    phone.hear(&admitted([0; 32]));
+    assert_eq!(phone.usable(), noises(&[&a]));
+    phone.hear(&admitted(y.public().noise));
+    assert_eq!(phone.usable(), noises(&[&a, &y]));
 }
 
 /// A live phone link has said its handshake: a flood of silent conns on the socket doesn't close it.

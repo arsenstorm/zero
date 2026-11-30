@@ -581,11 +581,40 @@ impl Log {
     /// The removals that count, each as it travels with the id it's signed under (its parents'), and its target: what
     /// a phone is shown (mesh/phone.rs), which checks each against the members' keys it holds, with no log.
     pub fn removals(&self) -> Vec<([u8; 32], Vec<u8>, MeshId)> {
+        let ever = self.ever();
         (self.ops.iter())
-            .filter(|op| self.counts(op) && op.ancestors.contains(&self.root))
+            .filter(|op| self.counts(op) && matches!(op.effect, Effect::Remove { author, target } if ever(&author) && ever(&target)))
             .filter_map(|op| match op.effect {
                 Effect::Remove { target, .. } => Some((target, op.bytes.clone(), self.id(&op.parents).ok()?)),
                 _ => None,
+            })
+            .collect()
+    }
+
+    /// Whether a signing key is one of a machine ever a member here, either side of every join.
+    fn ever(&self) -> impl Fn(&[u8; 32]) -> bool + '_ {
+        let ids = &self.fold().ids;
+        move |key| ids.iter().any(|i| i.signing == *key)
+    }
+
+    /// The ops that brought this network's Macs in, each with the id it's signed under: every genesis and admission
+    /// of a Mac, every join, of the machines ever members here. What a phone takes a Mac it's told of by (mesh/phone.rs):
+    /// its keys from its own signed record, and a signed link to a Mac it holds already. Never a phone's admission.
+    pub fn introductions(&self) -> Vec<(Vec<u8>, MeshId)> {
+        let ever = self.ever();
+        (self.ops.iter())
+            .filter_map(|op| {
+                let id = match &op.effect {
+                    Effect::Genesis(identity) if ever(&identity.signing) => op.id,
+                    Effect::Admit { author, identity } if !identity.phone && ever(author) && ever(&identity.signing) => {
+                        self.id(&op.parents).ok()?
+                    }
+                    Effect::Join { taker, giver, taker_parents, giver_parents } if ever(taker) && ever(giver) => {
+                        join_id(&self.id(taker_parents).ok()?, &self.id(giver_parents).ok()?)
+                    }
+                    _ => return None,
+                };
+                Some((op.bytes.clone(), id))
             })
             .collect()
     }
