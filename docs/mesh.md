@@ -54,6 +54,13 @@ Secrets (sign-ins, integrations' tokens) have the shape of config but are a sepa
   removed machine brings in by a backdated join can remove (fail safe, as the removed machine can itself by
   backdating); it is never a member, admits no one, and reads nothing. A removed machine that removes the members
   who removed it gets nothing back: all of them are out, and the user pairs the machines again.
+- A machine's standing in the first pass is its signing key's: a record naming another machine's X25519 key, which
+  anyone can sign, hides no one. The fold still has two identities with one X25519 key, admitted at once, as
+  neither member.
+- A machine never a member (one only a removed machine brought in) is treated as a removed one: its ops are no
+  heads, and its admissions aren't sent on. Its removals count, as every removal does.
+- A node acts on a change (tells its links, sends it) only once it is saved; a change it can't save is undone in
+  memory.
 - Removal closes the removed machine's live links at once, not only its next connect. Two machines that remove each
   other at the same time are both removed (the same answer on every machine).
 - When two networks join, their config merges by the usual rule (last writer wins per key); for a key both set, the
