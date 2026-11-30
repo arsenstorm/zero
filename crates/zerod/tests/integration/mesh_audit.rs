@@ -597,3 +597,112 @@ async fn a_flood_of_unfinished_handshakes_doesnt_shut_a_member_out() {
     let member = tokio::time::timeout(Duration::from_secs(1), opened.recv()).await;
     assert!(matches!(member, Ok(Some(_))), "the member's conn was closed at once");
 }
+
+// Audit 4 (audit 3's fixes, option (c), every removal counts; build-dev/mesh/findings.md): each test below is
+// `#[ignore]`d until its finding is fixed.
+
+/// An admission by `by` after `parents` of a record naming `noise`, signed by `signing`'s key alone: made without the
+/// X25519 key's private half (no handshake), as any machine can, since the admitter's word is all that proves it.
+fn forged_admission(log: &zerod::mesh::log::Log, by: &Machine, parents: &[[u8; 32]], signing: &Machine, noise: [u8; 32]) -> Vec<u8> {
+    let id = log.id(parents).unwrap();
+    let body = Identity { signing: signing.public().signing, noise }.body();
+    let record = [&body[..], &sign(&signing.signing, Context::Identity, &id, &body)].concat();
+    let mut sorted = parents.to_vec();
+    sorted.sort();
+    let parents_bytes = [(sorted.len() as u16).to_be_bytes().to_vec(), sorted.concat()].concat();
+    let op = [&[1u8, 1][..], &parents_bytes, &by.public().signing, &record, &[0; 32]].concat();
+    [op.clone(), sign(&by.signing, Context::Op, &id, &op).to_vec()].concat()
+}
+
+/// a, c and m members, a's log after it removed c; c's backdated admission of x (over the log before m came in), and
+/// x's admission of a record with m's X25519 key over it: what b, which hadn't heard of c's removal, took and sent on.
+/// Also x, and c's log with x in.
+fn never_member_dupes(a: &Machine, c: &Machine, m: &Machine) -> (zerod::mesh::log::Log, Vec<u8>, Vec<u8>, Machine, zerod::mesh::log::Log) {
+    let mut at_a = network(&[a, c]);
+    let mut at_c = copy(&at_a);
+    at_a.add(&admission(&at_a, a, &at_a.heads(), m)).unwrap();
+    at_a.add(&at_a.remove(a, &at_a.heads(), &c.public().signing).unwrap()).unwrap();
+    let x = Machine::random();
+    let brings_x = admission(&at_c, c, &at_c.heads(), &x);
+    let x_in = at_c.add(&brings_x).unwrap();
+    let dupe = forged_admission(&at_c, &x, &[x_in], &Machine::random(), m.public().noise);
+    (at_a, brings_x, dupe, x, at_c)
+}
+
+/// Audit 4, A4-1. log.rs:361-367 (`late`) and log.rs:375-386 (`heads`) leave out only ops by a machine removed here,
+/// but x, brought in by removed c's backdated admission, was never removed: its ops are heads and sent on everywhere.
+/// x admits a record naming m's X25519 key (log.rs:493 checks only x's own parents), so every honest op's parents see
+/// two identities with m's key, and log.rs:174-181 (`known`) knows neither: a's removal of m is refused
+/// (log.rs:505), and so is every log op and config op m makes (config.rs:228). No one can remove m, ever.
+#[test]
+#[ignore = "audit 4, A4-1: open"]
+fn a_never_members_record_with_a_members_key_doesnt_make_it_unremovable() {
+    let (a, c, m) = (Machine::random(), Machine::random(), Machine::random());
+    let (mut at_a, brings_x, dupe, _, _) = never_member_dupes(&a, &c, &m);
+    at_a.add(&brings_x).unwrap();
+    at_a.add(&dupe).unwrap();
+    assert!(keys(&at_a).contains(&m.public().signing));
+    let removal = at_a.remove(&a, &at_a.heads(), &m.public().signing).unwrap();
+    assert_eq!(at_a.add(&removal).map(|_| ()), Ok(()), "a can't remove m");
+    assert_eq!(keys(&at_a), of(&[&a]));
+}
+
+/// Audit 4, A4-1 too. m, a member as `Log::members` has it, seals a a value after its heads, which follow x's record
+/// with m's key; a takes it (seal.rs `open` reads `members`). After a restart, store.rs:82 checks it again by
+/// `open_kept` (seal.rs:151-152, `member_at`: the first pass, which knows no m there), and node.rs:148 refuses the
+/// whole folder: a's node never opens again.
+#[test]
+#[ignore = "audit 4, A4-1: open"]
+fn a_never_members_record_with_a_members_key_doesnt_stop_a_node_reopening() {
+    let seeds = seeds();
+    let (a, c, m) = (twin(&seeds), Machine::random(), Machine::random());
+    let (log, brings_x, dupe, _, _) = never_member_dupes(&a, &c, &m);
+    let folder = temp_dir("mesh-audit-dupe").join("a");
+    let mut node = Node::create(&folder, twin(&seeds), copy(&log), kept(&seeds)).unwrap();
+    let mut at_m = copy(&log);
+    for op in [brings_x, dupe] {
+        at_m.add(&op).unwrap();
+        node.take_op(op).unwrap();
+    }
+    node.take_envelope(&seal(&m, &at_m, &a.public(), NAME, 1, b"fake-from-m").unwrap()).unwrap();
+    drop(node);
+    let opened = Node::open(&folder, twin(&seeds), kept(&seeds));
+    assert!(opened.is_ok(), "a's folder doesn't open: {:?}", opened.err());
+}
+
+/// Audit 4, A4-1 too: the heads. log.rs:375-386 keeps no op of a removed machine as a head (A2-4's fix), but x's ops
+/// are, at a machine that holds c's removal: x's admissions of throwaway machines, each over c's backdated admission
+/// of x, are each a head. At 65,535 of them (`MOST_PARENTS`) no config write, rotation or removal can be made (A2-4).
+#[test]
+#[ignore = "audit 4, A4-1: open"]
+fn a_never_members_ops_arent_heads() {
+    const FLOOD: usize = 8;
+    let (a, c, m) = (Machine::random(), Machine::random(), Machine::random());
+    let (mut at_a, brings_x, _, x, at_c) = never_member_dupes(&a, &c, &m);
+    let x_in = at_a.add(&brings_x).unwrap();
+    let heads = at_a.heads().len();
+    for _ in 0..FLOOD {
+        at_a.add(&admission(&at_c, &x, &[x_in], &Machine::random())).unwrap();
+    }
+    assert_eq!(at_a.heads().len(), heads, "x's ops are heads");
+}
+
+/// Audit 4, A4-2. node.rs:230-236 adds the removal to the log in memory, then saves it; when the save fails
+/// (node.rs:193; here a local attacker put a folder at `log.next`) `remove` says so, but the node goes on with the
+/// removal in memory: c's links close and its rounds send the removal. On disk the record keeps both digests
+/// (node.rs:190), so the next open takes the log from before: after a restart, c is a member of a again.
+#[test]
+#[ignore = "audit 4, A4-2: open"]
+fn a_removal_that_isnt_saved_isnt_live() {
+    let seeds = seeds();
+    let (a, b, c) = (twin(&seeds), Machine::random(), Machine::random());
+    let folder = temp_dir("mesh-audit-unsaved").join("a");
+    let mut node = Node::create(&folder, twin(&seeds), network(&[&a, &b, &c]), kept(&seeds)).unwrap();
+    std::fs::create_dir(folder.join("log.next")).unwrap();
+    assert!(node.remove(&c.public().signing, NOW).is_err());
+    let live = keys(&node.log).contains(&c.public().signing);
+    drop(node);
+    std::fs::remove_dir(folder.join("log.next")).unwrap();
+    let reopened = Node::open(&folder, twin(&seeds), kept(&seeds)).unwrap();
+    assert_eq!(live, keys(&reopened.log).contains(&c.public().signing), "c is out in memory and a member on disk");
+}
