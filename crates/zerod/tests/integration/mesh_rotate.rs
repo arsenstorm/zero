@@ -1,0 +1,111 @@
+//! Rotation on removal (mesh/store.rs): a removed machine held every secret (no levels), so each value it could have
+//! is flagged stale until a new one, sealed to the members left, replaces it. Only fake secrets.
+
+use std::collections::BTreeSet;
+
+use crate::mesh_log::{copy, network};
+use zerod::mesh::log::Log;
+use zerod::mesh::seal::seal;
+use zerod::mesh::store::Store;
+use zerod::mesh::{Identity, Machine};
+
+const NAME: &str = "slack/T1";
+
+fn remove(log: &mut Log, by: &Machine, whom: &Machine) -> Vec<u8> {
+    let op = log.remove(by, &log.heads(), &whom.public().signing).unwrap();
+    log.add(&op).unwrap();
+    op
+}
+
+/// Every machine's store with generation 1, sealed by `from` while all were members.
+fn stores(from: &Machine, log: &Log, machines: &[&Machine]) -> Vec<Store> {
+    machines
+        .iter()
+        .map(|m| {
+            let mut store = Store::default();
+            store.take(m, log, &seal(from, log, &m.public(), NAME, 1, b"fake-1").unwrap()).unwrap();
+            store
+        })
+        .collect()
+}
+
+#[test]
+fn a_removal_flags_every_value_and_a_rotation_reaches_only_the_members_left() {
+    let (a, b, c) = (Machine::random(), Machine::random(), Machine::random());
+    let mut log = network(&[&a, &b, &c]);
+    let mut kept = stores(&a, &log, &[&a, &b, &c]);
+    assert!(kept[0].stale(&log).is_empty());
+    remove(&mut log, &a, &c);
+    assert_eq!(kept[0].stale(&log), vec![NAME.to_string()]);
+    let sent = kept[0].rotate(&a, &log, NAME, b"fake-2").unwrap();
+    // One for b, none for c; a kept its own.
+    assert_eq!(sent.iter().map(|(to, _)| *to).collect::<Vec<Identity>>(), vec![b.public()]);
+    assert!(kept[0].stale(&log).is_empty());
+    kept[1].take(&b, &log, &sent[0].1).unwrap();
+    for store in &kept[..2] {
+        assert_eq!(store.get(NAME).map(|v| (v.generation, v.value.clone())), Some((2, b"fake-2".to_vec())));
+    }
+    // c keeps only what it had; nothing new was sealed to it.
+    assert_eq!(kept[2].get(NAME).map(|v| v.generation), Some(1));
+}
+
+/// b rotates after c's removal while a, not yet hearing it, removes d and rotates too: b's value went to d. Each
+/// rotates what it still sees stale, the envelopes cross, and both end with one value, sealed to neither c nor d
+/// after either knew of their removal.
+#[test]
+fn a_rotation_racing_a_second_removal_converges() {
+    let (a, b, c, d) = (Machine::random(), Machine::random(), Machine::random(), Machine::random());
+    let mut at_a = network(&[&a, &b, &c, &d]);
+    let mut kept = stores(&a, &at_a, &[&a, &b]);
+    let first = remove(&mut at_a, &a, &c);
+    let mut at_b = copy(&at_a);
+    let second = remove(&mut at_a, &a, &d);
+    let (mut at_a_kept, mut at_b_kept) = (kept.remove(0), kept.remove(0));
+    let mut to_a = at_b_kept.rotate(&b, &at_b, NAME, b"fake-from-b").unwrap();
+    let mut to_b = at_a_kept.rotate(&a, &at_a, NAME, b"fake-from-a").unwrap();
+    let mut sent_to = BTreeSet::new();
+    let mut round = 0;
+    loop {
+        sent_to.extend(to_a.iter().chain(&to_b).map(|(to, _)| to.signing));
+        // b hears of d's removal; each takes what came for it.
+        if at_b.add(&second).is_err() || at_b.add(&first).is_err() {
+            unreachable!()
+        }
+        for (to, envelope) in to_b.drain(..).chain(to_a.drain(..)) {
+            let (store, me, log) = if to == a.public() { (&mut at_a_kept, &a, &at_a) } else { (&mut at_b_kept, &b, &at_b) };
+            let _ = store.take(me, log, &envelope);
+        }
+        let (a_stale, b_stale) = (!at_a_kept.stale(&at_a).is_empty(), !at_b_kept.stale(&at_b).is_empty());
+        if !a_stale && !b_stale {
+            break;
+        }
+        round += 1;
+        assert!(round < 5, "never settles");
+        if a_stale {
+            to_b = at_a_kept.rotate(&a, &at_a, NAME, &[b"fake-a-".as_slice(), &[round]].concat()).unwrap();
+        }
+        if b_stale {
+            to_a = at_b_kept.rotate(&b, &at_b, NAME, &[b"fake-b-".as_slice(), &[round]].concat()).unwrap();
+        }
+    }
+    let (on_a, on_b) = (at_a_kept.get(NAME).unwrap(), at_b_kept.get(NAME).unwrap());
+    assert_eq!((on_a.generation, &on_a.value), (on_b.generation, &on_b.value));
+    assert!(!sent_to.contains(&c.public().signing));
+    // d got b's first rotation, sent before b knew; the value both end with is a later one.
+    assert!(on_a.generation > 2 || on_a.value == b"fake-from-a");
+}
+
+/// d joins after the value's first generation and is given it; its removal flags the value too, though the value was
+/// sealed before d was a member.
+#[test]
+fn a_member_admitted_after_a_value_and_removed_flags_it() {
+    let (a, b, d) = (Machine::random(), Machine::random(), Machine::random());
+    let mut log = network(&[&a, &b]);
+    let mut at_a = Store::default();
+    at_a.take(&a, &log, &seal(&b, &log, &a.public(), NAME, 1, b"fake-1").unwrap()).unwrap();
+    let admission = crate::mesh_log::admission(&log, &a, &log.heads(), &d);
+    log.add(&admission).unwrap();
+    assert!(at_a.stale(&log).is_empty());
+    remove(&mut log, &b, &d);
+    assert_eq!(at_a.stale(&log), vec![NAME.to_string()]);
+}

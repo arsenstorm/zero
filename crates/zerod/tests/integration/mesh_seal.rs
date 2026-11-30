@@ -72,7 +72,10 @@ fn every_member_gets_one_that_only_it_opens() {
     assert_eq!(sealed.iter().map(|(m, _)| *m).collect::<Vec<_>>().len(), 2);
     for member in [&b, &c] {
         let opened = open(member, &log, &for_whom(&sealed, member)).unwrap();
-        assert_eq!(opened, Opened { sender: a.public(), name: "slack/T1".into(), generation: 1, value: SECRET.to_vec() });
+        assert_eq!(
+            opened,
+            Opened { sender: a.public(), name: "slack/T1".into(), generation: 1, value: SECRET.to_vec(), parents: log.heads() }
+        );
     }
     // No envelope holds the secret's bytes.
     assert!(sealed.iter().all(|(_, e)| !e.windows(SECRET.len()).any(|w| w == SECRET)));

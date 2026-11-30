@@ -55,6 +55,7 @@ mod mesh_identity;
 mod mesh_link;
 mod mesh_log;
 mod mesh_pair;
+mod mesh_rotate;
 mod mesh_seal;
 mod mesh_store;
 mod mirror;

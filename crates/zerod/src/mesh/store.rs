@@ -6,6 +6,9 @@
 //! What's kept is the envelopes themselves, sealed to this machine, so its file holds no plaintext. Reading the file
 //! back checks each again, its sender a member as the envelope's own ops have it (`seal::open_kept`): a value from a
 //! member removed since stays until it's rotated.
+//!
+//! A removed machine held every secret (no levels), so a removal leaves each value kept before it stale: still the
+//! value, flagged, until a rotation seals a new one to the members left. Two rotating at once resolve as any tie.
 
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
@@ -14,9 +17,9 @@ use std::path::{Path, PathBuf};
 
 use sha2::{Digest, Sha256};
 
-use super::Machine;
 use super::log::{Hash, Log, Refused};
-use super::seal::{Opened, open, open_kept};
+use super::seal::{NOT_SEALED, Opened, open, open_kept, seal, seal_to_members};
+use super::{Identity, Machine};
 
 use Refused::Invalid;
 
@@ -92,6 +95,21 @@ impl Store {
     /// The value of the secret `name`, as kept.
     pub fn get(&self, name: &str) -> Option<&Opened> {
         self.kept.get(name).map(|entry| &entry.opened)
+    }
+
+    /// The names whose value was kept from before a removal this log holds: each to rotate. A value whose ops this
+    /// log doesn't hold is stale too.
+    pub fn stale(&self, log: &Log) -> Vec<String> {
+        self.kept.iter().filter(|(_, e)| log.removed_since(&e.opened.parents).unwrap_or(true)).map(|(name, _)| name.clone()).collect()
+    }
+
+    /// A new value of `name`, one generation past the kept one, after this log's heads: this machine's own envelope
+    /// taken here, every other member's given back to send. Nothing is kept unless every member's was sealed.
+    pub fn rotate(&mut self, me: &Machine, log: &Log, name: &str, value: &[u8]) -> Result<Vec<(Identity, Vec<u8>)>, Refused> {
+        let generation = self.kept.get(name).map_or(1, |e| e.opened.generation + 1);
+        let others = seal_to_members(me, log, name, generation, value)?;
+        self.take(me, log, &seal(me, log, &me.public(), name, generation, value).ok_or(Invalid(NOT_SEALED))?)?;
+        Ok(others)
     }
 
     /// The names kept.

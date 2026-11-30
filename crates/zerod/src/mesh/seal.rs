@@ -90,6 +90,8 @@ pub struct Opened {
     /// Each rotation's one more than the last: the newest is the value.
     pub generation: u64,
     pub value: Vec<u8>,
+    /// The log's heads it was sealed after: a removal they don't follow may have left with it (store.rs, `stale`).
+    pub parents: Vec<Hash>,
 }
 
 /// The envelope's header: what the signature and the HPKE info both bind.
@@ -182,5 +184,5 @@ fn opened(
         return Err(Invalid(NOT_FOR_ME));
     }
     let value = hpke_open(&me.noise, &info(&id, &body[..at]), &[], &body[at..]).ok_or(Invalid(DOESNT_OPEN))?;
-    Ok(Opened { sender, name, generation, value })
+    Ok(Opened { sender, name, generation, value, parents })
 }

@@ -445,6 +445,13 @@ impl Log {
         Ok(self.view_of(parents)?.member(key))
     }
 
+    /// Whether this log holds a removal the ops `parents` don't follow: something sealed after `parents` reached
+    /// every member then, and one of them, or one admitted since and given it, may be removed now.
+    pub fn removed_since(&self, parents: &[Hash]) -> Result<bool, Refused> {
+        let known = self.ancestors_of(parents)?;
+        Ok(self.ops.iter().any(|op| matches!(op.effect, Effect::Remove { .. }) && !known.contains(&op.hash)))
+    }
+
     /// What a machine removed from this network is told when it comes back (link.rs): the removals of it and every op
     /// before them, so it can check them. From those it may learn the public keys of members added since it left;
     /// nothing after its removal. None for a member, or a key this network never removed.
