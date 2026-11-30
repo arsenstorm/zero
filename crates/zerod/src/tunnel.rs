@@ -824,6 +824,15 @@ async fn answer(zerod: Zerod, send: mpsc::Sender<Vec<u8>>, mut frames: mpsc::Rec
         }
         return;
     }
+    // A machine pairing with this one (mesh/pair.rs), while a code is on offer; otherwise closed, nothing said.
+    if crate::mesh::pair::marked(&opening) {
+        let Some(node) = zerod.mesh.linking().filter(|_| zerod.mesh.codes.lock().unwrap().offering(crate::now())) else { return shaken() };
+        // Past its handshake once the code is spent: the direct path's count let go (the relay's conns' side counts
+        // the giver's second frame, its word that it took the code), its users' minutes to come.
+        let once = std::sync::Once::new();
+        crate::server::machines::give(&zerod, node, &opening, (send, frames), || once.call_once(shaken)).await;
+        return once.call_once(shaken);
+    }
     let Some(key) = tunnel.key() else { return shaken() };
     let shook = async {
         let mut handshake = Handshake::new(false, key);
@@ -1410,8 +1419,11 @@ pub async fn op(zerod: &Zerod, op: &str, args: Value) -> Result<Value, String> {
 /// show, and the pairing left for both users to say Pair (pairConfirm).
 async fn pair_with(zerod: &Zerod, args: &Value) -> Result<Value, String> {
     let tunnel = &zerod.integrations.tunnel;
-    let invite =
-        Invite::parse(args["link"].as_str().unwrap_or("")).ok_or("That isn't a pair link: copy it from the other Mac's Pair a device")?;
+    let link = args["link"].as_str().unwrap_or("");
+    if crate::server::machines::is_machine(link) {
+        return Err("That's an Add machine link: take it in this Mac's Machines".into());
+    }
+    let invite = Invite::parse(link).ok_or("That isn't a pair link: copy it from the other Mac's Pair a device")?;
     let level = serde_json::from_value(args["level"].clone()).unwrap_or(Level::Owner);
     if level == Level::Never {
         return Err("A device's level is watch, work or owner".into());

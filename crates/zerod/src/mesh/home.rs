@@ -5,12 +5,14 @@
 //! doesn't open stays shut, and says why: never a new network over it. Switched off (`mesh.node`), nothing is opened
 //! or made.
 
+use std::collections::HashMap;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use serde_json::{Value, json};
 
 use super::node::{Node, Record};
+use super::pair::Codes;
 use super::{Identity, Machine};
 use crate::vault::Vault;
 
@@ -25,6 +27,18 @@ pub struct Mesh {
     identity: Option<Identity>,
     node: Option<Arc<Mutex<Node>>>,
     error: Option<String>,
+    /// Add machine's codes on offer, and the pairings waiting on this machine's user (server/machines.rs).
+    pub codes: Mutex<Codes>,
+    pub pairings: Mutex<HashMap<String, Pairing>>,
+}
+
+/// A pairing waiting on this machine's user: the check code, the other machine, where the user's word goes, and
+/// where the pairing's end comes (for whoever gave the word).
+pub struct Pairing {
+    pub check: String,
+    pub them: super::Identity,
+    pub decide: Option<tokio::sync::oneshot::Sender<bool>>,
+    pub ended: Option<tokio::sync::oneshot::Receiver<Result<(), String>>>,
 }
 
 /// The record, in the item after the keys: written with them each time. Read once, at start, as the node reads it
@@ -72,14 +86,14 @@ impl Mesh {
         let machine = Machine::from_bytes(keys[..32].try_into().expect("32"), keys[32..].try_into().expect("32"));
         let identity = machine.public();
         match Node::start(&folder, machine, Box::new(Item { vault, keys, record })) {
-            Ok(node) => Mesh { on, links, identity: Some(identity), node: Some(Arc::new(Mutex::new(node))), error: None },
+            Ok(node) => Mesh { on, links, identity: Some(identity), node: Some(Arc::new(Mutex::new(node))), ..Mesh::default() },
             Err(error) => Mesh::shut(Some(identity), error),
         }
     }
 
     /// A mesh of a node opened already (a test's; a network joined, in time).
     pub fn with(node: Node) -> Mesh {
-        Mesh { on: true, links: true, identity: Some(node.identity()), node: Some(Arc::new(Mutex::new(node))), error: None }
+        Mesh { on: true, links: true, identity: Some(node.identity()), node: Some(Arc::new(Mutex::new(node))), ..Mesh::default() }
     }
 
     /// With its links on or off.
@@ -94,7 +108,7 @@ impl Mesh {
 
     fn shut(identity: Option<Identity>, error: String) -> Mesh {
         eprintln!("zerod: the mesh didn't open: {error}");
-        Mesh { on: true, links: false, identity, node: None, error: Some(error) }
+        Mesh { on: true, identity, error: Some(error), ..Mesh::default() }
     }
 
     /// Its node saves nothing more: before the home goes to the next zerod (main.rs).

@@ -24,10 +24,10 @@ use zerod::noise::Key;
 
 const NOW: u64 = 1_800_000_000_000;
 
-type Shared = Arc<Mutex<Node>>;
+pub(crate) type Shared = Arc<Mutex<Node>>;
 
 /// Nodes for `machines`, members all of one network, each in a folder of its own under `test`.
-fn nodes(test: &str, machines: &[([u8; 32], [u8; 32])]) -> Vec<Node> {
+pub(crate) fn nodes(test: &str, machines: &[([u8; 32], [u8; 32])]) -> Vec<Node> {
     let keys: Vec<Machine> = machines.iter().map(|(s, n)| Machine::from_bytes(*s, *n)).collect();
     let log = network(&keys.iter().collect::<Vec<_>>());
     let root = temp_dir(&format!("mesh-wired-{test}"));
@@ -41,17 +41,21 @@ fn nodes(test: &str, machines: &[([u8; 32], [u8; 32])]) -> Vec<Node> {
         .collect()
 }
 
-fn seeds(count: usize) -> Vec<([u8; 32], [u8; 32])> {
+pub(crate) fn seeds(count: usize) -> Vec<([u8; 32], [u8; 32])> {
     (0..count).map(|_| (zerod::noise::random(), zerod::noise::random())).collect()
 }
 
 /// A zerod with `node` as its mesh and the tunnel the app hands over, on `relay` as `mac`, connected: its socket,
 /// itself, its node, and its tunnel key.
-async fn mesh_host(home: &Path, relay: &Relay, mac: &str, node: Node) -> (std::path::PathBuf, zerod::server::Zerod, Shared, Key) {
+pub(crate) async fn mesh_host(
+    home: &Path, relay: &Relay, mac: &str, node: Node,
+) -> (std::path::PathBuf, zerod::server::Zerod, Shared, Key) {
     mesh_host_with(home, relay, mac, Mesh::with(node)).await
 }
 
-async fn mesh_host_with(home: &Path, relay: &Relay, mac: &str, mesh: Mesh) -> (std::path::PathBuf, zerod::server::Zerod, Shared, Key) {
+pub(crate) async fn mesh_host_with(
+    home: &Path, relay: &Relay, mac: &str, mesh: Mesh,
+) -> (std::path::PathBuf, zerod::server::Zerod, Shared, Key) {
     let mut zerod = zerod_in(home);
     let shared = mesh.node().unwrap();
     zerod.mesh = Arc::new(mesh);
@@ -76,7 +80,7 @@ async fn theme(node: &Shared, value: &[u8]) {
 }
 
 /// Up to thirty seconds: a dial made before the other's socket was up waits for the next.
-async fn holds(node: &Shared, key: &str, value: &[u8]) {
+pub(crate) async fn holds(node: &Shared, key: &str, value: &[u8]) {
     for _ in 0..1500 {
         let synced = {
             let held = node.lock().unwrap();

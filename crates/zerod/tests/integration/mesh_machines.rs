@@ -1,0 +1,173 @@
+//! Add machine (wiring phase 3, server/machines.rs): two zerods, each a network of one, join over the relay as their
+//! users would: an invite on one, taken on the other, the check code confirmed on both, then linked on their own.
+//! What fails leaves both networks as they were. Only fake secrets.
+
+use std::time::Duration;
+
+use serde_json::{Value, json};
+
+use crate::common::temp_dir;
+use crate::mesh_wired::{Shared, holds, mesh_host_with, nodes, seeds};
+use crate::tunnel::{Relay, call, code, relay};
+use zerod::mesh::config::Write;
+use zerod::mesh::home::Mesh;
+use zerod::noise::{Handshake, Key};
+
+/// A zerod with a network of one of its own, on `relay` as `mac`, once it has said where it's reached.
+async fn host(relay: &Relay, mac: &str, links: bool) -> (std::path::PathBuf, Shared) {
+    let [node]: [_; 1] = nodes(mac, &seeds(1)).try_into().ok().unwrap();
+    let (socket, _, shared, _) = mesh_host_with(&temp_dir(mac), relay, mac, Mesh::with(node).links(links)).await;
+    if links {
+        until(&socket, |s| s["members"][0]["reached"] == true).await;
+    }
+    (socket, shared)
+}
+
+async fn machines(socket: &std::path::Path) -> Value {
+    call(socket, json!({"op": "machines"})).await.unwrap()
+}
+
+/// Up to thirty seconds.
+async fn until(socket: &std::path::Path, check: impl Fn(&Value) -> bool) -> Value {
+    for _ in 0..1500 {
+        let status = machines(socket).await;
+        if check(&status) {
+            return status;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await
+    }
+    panic!("never got there: {}", machines(socket).await)
+}
+
+fn count(status: &Value) -> usize {
+    status["members"].as_array().unwrap().len()
+}
+
+async fn invite(socket: &std::path::Path) -> String {
+    call(socket, json!({"op": "machineInvite"})).await.unwrap()["link"].as_str().unwrap().to_string()
+}
+
+/// a takes b's invite; both users see the check code. The pairing's id on each side.
+async fn take(a: &std::path::Path, b: &std::path::Path, link: &str) -> (Value, Value) {
+    let took = call(a, json!({"op": "machineTake", "args": {"link": link}})).await.unwrap();
+    let waiting = until(b, |s| s["pairings"].as_array().unwrap().len() == 1).await;
+    let gave = waiting["pairings"][0].clone();
+    assert_eq!(took["check"], gave["check"], "the same check code on both screens");
+    assert!(took["check"].as_str().unwrap().len() == 6);
+    (took["pairing"].clone(), gave["pairing"].clone())
+}
+
+async fn confirm(socket: &std::path::Path, pairing: &Value, ok: bool) -> Result<Value, String> {
+    call(socket, json!({"op": "machineConfirm", "args": {"pairing": pairing, "ok": ok}})).await
+}
+
+#[tokio::test]
+async fn two_macs_add_each_other_and_link() {
+    let relay = relay().await;
+    let ((a, at_a), (b, at_b)) = (host(&relay, "machines-add-a", true).await, host(&relay, "machines-add-b", true).await);
+    let (at_a_side, at_b_side) = take(&a, &b, &invite(&b).await).await;
+    let (took, gave) = tokio::join!(confirm(&a, &at_a_side, true), confirm(&b, &at_b_side, true));
+    assert!(took.is_ok() && gave.is_ok(), "{took:?} {gave:?}");
+    for socket in [&a, &b] {
+        let status =
+            until(socket, |s| count(s) == 2 && s["members"].as_array().unwrap().iter().all(|m| m["me"] == true || m["linked"] == true))
+                .await;
+        assert_eq!(status["pairings"], json!([]));
+    }
+    at_a.lock().unwrap().write(Write::Set, "theme", b"from-a", 1_800_000_000_000).unwrap();
+    holds(&at_b, "theme", b"from-a").await;
+}
+
+/// A wrong code, or one user's no: neither network changes, and nothing is left waiting.
+#[tokio::test]
+async fn a_wrong_code_or_a_no_leaves_both_networks_as_they_were() {
+    let relay = relay().await;
+    let ((a, _), (b, _)) = (host(&relay, "machines-no-a", true).await, host(&relay, "machines-no-b", true).await);
+    let link = invite(&b).await;
+    let code = link.split("code=").nth(1).unwrap().split('&').next().unwrap().to_string();
+    let wrong = link.replace(&format!("code={code}"), &format!("code={}", if code == "000000" { "111111" } else { "000000" }));
+    assert!(call(&a, json!({"op": "machineTake", "args": {"link": wrong}})).await.is_err());
+    let (at_a_side, at_b_side) = take(&a, &b, &invite(&b).await).await;
+    let (took, gave) = tokio::join!(confirm(&a, &at_a_side, true), confirm(&b, &at_b_side, false));
+    assert!(took.is_err() && gave.is_err());
+    for socket in [&a, &b] {
+        let status = until(socket, |s| s["pairings"].as_array().unwrap().is_empty()).await;
+        assert_eq!(count(&status), 1);
+    }
+}
+
+/// Remove machine: the link closes at once on both, and the removed one is told.
+#[tokio::test]
+async fn a_removed_machine_is_unlinked_at_once_on_both() {
+    let relay = relay().await;
+    let ((a, _), (b, _)) = (host(&relay, "machines-rm-a", true).await, host(&relay, "machines-rm-b", true).await);
+    let (at_a_side, at_b_side) = take(&a, &b, &invite(&b).await).await;
+    let (took, gave) = tokio::join!(confirm(&a, &at_a_side, true), confirm(&b, &at_b_side, true));
+    assert!(took.is_ok() && gave.is_ok());
+    let linked = |s: &Value| count(s) == 2 && s["members"].as_array().unwrap().iter().all(|m| m["me"] == true || m["linked"] == true);
+    let status = until(&a, linked).await;
+    until(&b, linked).await;
+    let other = status["members"].as_array().unwrap().iter().find(|m| m["me"] == false).unwrap()["machine"].clone();
+    assert!(call(&a, json!({"op": "machineRemove", "args": {"machine": status["members"].as_array().unwrap().iter().find(|m| m["me"] == true).unwrap()["machine"]}})).await.is_err(), "removed itself");
+    call(&a, json!({"op": "machineRemove", "args": {"machine": other}})).await.unwrap();
+    assert_eq!(count(&machines(&a).await), 1);
+    until(&b, |s| s["members"].as_array().unwrap().iter().all(|m| m["linked"] != true)).await;
+}
+
+/// What Add machine refuses, each leaving both networks as they were.
+#[tokio::test]
+async fn add_machine_refuses_what_isnt_a_new_machines_invite() {
+    let relay = relay().await;
+    let ((a, _), (b, _)) = (host(&relay, "machines-refuse-a", true).await, host(&relay, "machines-refuse-b", true).await);
+    let take = |link: String| call(&a, json!({"op": "machineTake", "args": {"link": link}}));
+    // A device's pair link, and a machine link given to Pair a device.
+    assert!(take(code(&b, "work").await.link()).await.is_err());
+    let link = invite(&b).await;
+    let refused = call(&a, json!({"op": "pairWith", "args": {"link": link}})).await.unwrap_err();
+    assert!(refused.contains("Add machine"), "{refused}");
+    // This Mac's own invite.
+    let refused = take(invite(&a).await).await.unwrap_err();
+    assert!(refused.contains("own"), "{refused}");
+    // A machine in this network already.
+    let (at_a_side, at_b_side) = self::take(&a, &b, &link).await;
+    let (took, gave) = tokio::join!(confirm(&a, &at_a_side, true), confirm(&b, &at_b_side, true));
+    assert!(took.is_ok() && gave.is_ok());
+    assert!(take(invite(&b).await).await.is_err());
+    // Links switched off: no invite, nothing taken.
+    let (off, _) = host(&relay, "machines-refuse-off", false).await;
+    assert!(call(&off, json!({"op": "machineInvite"})).await.is_err());
+    assert!(call(&off, json!({"op": "machineTake", "args": {"link": invite(&b).await}})).await.is_err());
+    assert_eq!((count(&machines(&a).await), count(&machines(&b).await)), (2, 2));
+}
+
+/// A pairing's first message, with no code on offer: closed at once, the giver's record never said. With one on
+/// offer, it's answered.
+#[tokio::test]
+async fn a_pairing_with_no_code_on_offer_is_closed_at_once() {
+    let relay = relay().await;
+    let (b, _) = host(&relay, "machines-closed-b", true).await;
+    let first = |handshake: &mut Handshake| handshake.write(zerod::mesh::pair::PROLOGUE).unwrap();
+    let dial = || async {
+        let (send, mut frames) = zerod::tunnel::relay_frames(&relay.url, "machines-closed-b").await.unwrap();
+        send.send(first(&mut Handshake::with_prologue(true, Key::random(), zerod::mesh::pair::PROLOGUE))).await.unwrap();
+        tokio::time::timeout(Duration::from_secs(10), frames.recv()).await.expect("never closed")
+    };
+    assert_eq!(dial().await, None);
+    invite(&b).await;
+    assert!(dial().await.is_some());
+}
+
+/// A pairing waiting on its users has said its handshake: a flood of silent conns on the socket doesn't close it.
+#[tokio::test]
+async fn a_pairing_waiting_on_its_users_outlives_a_flood() {
+    let relay = relay().await;
+    let ((a, _), (b, _)) = (host(&relay, "machines-flood-a", true).await, host(&relay, "machines-flood-b", true).await);
+    let (at_a_side, at_b_side) = take(&a, &b, &invite(&b).await).await;
+    let mut flood = vec![];
+    for _ in 0..zerod::mesh::transport::MOST_SHAKING + 8 {
+        flood.push(zerod::tunnel::relay_frames(&relay.url, "machines-flood-b").await.unwrap());
+    }
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    let (took, gave) = tokio::join!(confirm(&a, &at_a_side, true), confirm(&b, &at_b_side, true));
+    assert!(took.is_ok() && gave.is_ok(), "{took:?} {gave:?}");
+}

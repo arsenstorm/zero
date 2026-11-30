@@ -10,6 +10,7 @@ mod connection;
 mod desktop;
 mod inbox;
 mod integrations;
+pub(crate) mod machines;
 mod notes;
 mod sessions;
 mod signins;
@@ -370,6 +371,10 @@ pub(crate) const APP_ONLY: &[&str] = &[
     "tunnel",
     "setRelay",
     "pairCode",
+    "machineInvite",
+    "machineTake",
+    "machineConfirm",
+    "machineRemove",
     "pairWith",
     "pairConfirm",
     "push",
@@ -712,6 +717,9 @@ async fn handle(zerod: &Zerod, request: Request) -> Result<Value, String> {
             setup(zerod, request)
         }
         "mesh" => Ok(zerod.mesh.status()),
+        "machines" | "machineInvite" | "machineTake" | "machineConfirm" | "machineRemove" => {
+            machines::op(zerod, &request.op, request.args.unwrap_or_default()).await
+        }
         other => unknown(other),
     }
 }

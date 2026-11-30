@@ -37,11 +37,18 @@ impl Reach {
     }
 }
 
+/// The key under `machine/<k>/` that says its name (the Mac's, System Settings › Sharing).
+pub const NAME: &str = "name";
+
 /// `reach` written as this machine's, unless it's what it says already: each write is an op kept for good and sent
 /// to every member. Whether it was written.
 pub fn say_reach(node: &mut node::Node, reach: &Reach, now: u64) -> bool {
-    let (key, reach) = (machine_key(&node.identity().signing, REACH), serde_json::to_vec(reach).unwrap_or_default());
-    node.config.get(&node.log, &key).as_ref() != Some(&reach) && node.write(Write::Set, &key, &reach, now).is_ok()
+    say(node, REACH, &serde_json::to_vec(reach).unwrap_or_default(), now)
+}
+
+fn say(node: &mut node::Node, name: &str, value: &[u8], now: u64) -> bool {
+    let key = machine_key(&node.identity().signing, name);
+    node.config.get(&node.log, &key).as_deref() != Some(value) && node.write(Write::Set, &key, value, now).is_ok()
 }
 
 /// How often this Mac's addresses are read again (ifconfig, off the async threads).
@@ -88,7 +95,7 @@ pub async fn keep(zerod: Zerod) {
     tokio::join!(say_where(&zerod, &node), dialing(node.clone(), dial));
 }
 
-/// Where this Mac is reached, said each round it changes; its addresses read every ADDRESSES rounds.
+/// Where this Mac is reached and its name, said each round they change; its addresses read every ADDRESSES rounds.
 async fn say_where(zerod: &Zerod, node: &Shared) {
     let mut tick = tokio::time::interval(ROUND);
     let (mut rounds, mut addresses) = (0u32, vec![]);
@@ -99,9 +106,12 @@ async fn say_where(zerod: &Zerod, node: &Shared) {
             addresses = tokio::task::spawn_blocking(move || crate::tunnel::addresses(&integrations.tunnel)).await.unwrap_or_default();
         }
         rounds += 1;
+        let name = crate::tunnel::mac_name();
+        let mut node = node.lock().unwrap();
         if let Some(keys) = zerod.integrations.tunnel.keys().filter(|k| !k.relay.is_empty()) {
-            say_reach(&mut node.lock().unwrap(), &Reach::new(keys.relay, keys.mac, addresses.clone()), crate::now_ms() as u64);
+            say_reach(&mut node, &Reach::new(keys.relay, keys.mac, addresses.clone()), crate::now_ms() as u64);
         }
+        say(&mut node, NAME, name.as_bytes(), crate::now_ms() as u64);
     }
 }
 

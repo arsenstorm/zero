@@ -89,6 +89,8 @@ pub struct Node {
     saved: Digests,
     /// Saves nothing more (`stop`).
     stopped: bool,
+    /// The links up now, by member (`run`): what `zero machines` says.
+    linked: BTreeMap<Identity, usize>,
 }
 
 fn records(bytes: &[u8]) -> Result<Vec<&[u8]>, String> {
@@ -197,7 +199,7 @@ impl Node {
     ) -> Node {
         let members = watch::channel(log.members()).0;
         let (folder, pending, saved) = (folder.to_path_buf(), Pending::default(), [[0; 32]; 4]);
-        Node { machine, folder, log, config, store, outbox, pending, members, record, saved, stopped: false }
+        Node { machine, folder, log, config, store, outbox, pending, members, record, saved, stopped: false, linked: BTreeMap::new() }
     }
 
     /// Nothing saved from now on, as a zerod leaves for the next (a graceful restart): the next opens the folder as
@@ -209,6 +211,24 @@ impl Node {
     /// This machine's identity.
     pub fn identity(&self) -> Identity {
         self.machine.public()
+    }
+
+    /// The members linked to now.
+    pub fn linked(&self) -> BTreeSet<Identity> {
+        self.linked.keys().copied().collect()
+    }
+
+    /// What a pairing takes (pair.rs), so the node isn't held while the users confirm: this machine's keys, a copy
+    /// of its log (the ops it sends), and its own config ops.
+    pub fn for_pairing(&self) -> (Machine, Log, Vec<Vec<u8>>) {
+        let machine = Machine { signing: self.machine.signing.clone(), noise: self.machine.noise.clone() };
+        let mut ops = self.log.ops();
+        let mut log = Log::new(ops.next().expect("a log has its genesis")).expect("its own genesis");
+        for op in ops {
+            log.add(op).expect("its own ops");
+        }
+        let own = self.config.own(&self.log, &self.machine.public().signing);
+        (machine, log, own)
     }
 
     /// This machine's members, told again each time they change: what its links check (link.rs).
@@ -403,6 +423,20 @@ pub async fn answering(node: &Arc<Mutex<Node>>, opening: &[u8], frames: Frames) 
 /// link echoes nothing yet, which asks for one full send. Ends once the link closes.
 pub async fn run(node: Arc<Mutex<Node>>, mut link: Link) {
     let remote = link.remote;
+    *node.lock().unwrap().linked.entry(remote).or_default() += 1;
+    struct Up(Arc<Mutex<Node>>, Identity);
+    impl Drop for Up {
+        fn drop(&mut self) {
+            let mut node = self.0.lock().unwrap_or_else(|e| e.into_inner());
+            if let Some(count) = node.linked.get_mut(&self.1) {
+                *count -= 1;
+                if *count == 0 {
+                    node.linked.remove(&self.1);
+                }
+            }
+        }
+    }
+    let _up = Up(node.clone(), remote);
     let mut each = tokio::time::interval(ROUND);
     // What the other took of this side's, the other's last full send this side took, and whether all of the one
     // coming now was saved.

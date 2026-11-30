@@ -57,6 +57,7 @@ mod mesh_identity;
 mod mesh_invariants;
 mod mesh_link;
 mod mesh_log;
+mod mesh_machines;
 mod mesh_node;
 mod mesh_pair;
 mod mesh_rotate;

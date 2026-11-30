@@ -249,6 +249,13 @@ impl Config {
         parse(bytes).ok().map(|(op, _)| (op.signer, op.parents))
     }
 
+    /// The ops winning for `signing`'s own keys (`machine/<k>/…`): what a machine says of itself as it pairs.
+    pub fn own(&self, log: &Log, signing: &[u8; 32]) -> Vec<Vec<u8>> {
+        let prefix = machine_key(signing, "");
+        let winners = self.winners(&Self::current(log));
+        winners.into_iter().filter(|((key, _), _)| key.starts_with(&prefix)).map(|(_, (_, op))| op.bytes.clone()).collect()
+    }
+
     /// Every op held, to send.
     pub fn ops(&self) -> impl Iterator<Item = &[u8]> {
         self.ops.values().map(|op| op.bytes.as_slice())
