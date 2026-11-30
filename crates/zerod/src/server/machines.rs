@@ -90,7 +90,7 @@ fn invite(zerod: &Zerod) -> Result<Value, String> {
     let node = linking(zerod)?;
     own(&node)?;
     let keys = zerod.integrations.tunnel.keys().filter(|k| !k.relay.is_empty()).ok_or("Zero's tunnel has no relay on this Mac")?;
-    let code = zerod.mesh.codes.lock().unwrap().offer(crate::now());
+    let code = zerod.mesh.codes.lock().unwrap().offer(pair::Purpose::Mac, crate::now());
     let invite = Invite { relay: keys.relay, mac: keys.mac, key: node.lock().unwrap().identity().noise, code: code.clone() };
     Ok(json!({"link": format!("{}&kind=machine", invite.link()), "code": code, "until": crate::now() + CODE_LIFE}))
 }
@@ -140,7 +140,7 @@ pub async fn give(zerod: &Zerod, node: Shared, opening: &[u8], frames: crate::me
     let id = Arc::new(Mutex::new(None));
     let spend = |code: &str| {
         past();
-        zerod.mesh.codes.lock().unwrap().take(code, crate::now())
+        zerod.mesh.codes.lock().unwrap().take(code, crate::now(), pair::Purpose::Mac)
     };
     let paired = pair::give_after(&machine, &log, &config, spend, ask(zerod, &id, ended, None), opening, frames).await;
     finish(zerod, &node, &id, paired, ending)

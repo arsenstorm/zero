@@ -826,7 +826,11 @@ async fn answer(zerod: Zerod, send: mpsc::Sender<Vec<u8>>, mut frames: mpsc::Rec
     }
     // A machine pairing with this one (mesh/pair.rs), while a code is on offer; otherwise closed, nothing said.
     if crate::mesh::pair::marked(&opening) {
-        let Some(node) = zerod.mesh.linking().filter(|_| zerod.mesh.codes.lock().unwrap().offering(crate::now())) else { return shaken() };
+        let Some(node) =
+            zerod.mesh.linking().filter(|_| zerod.mesh.codes.lock().unwrap().offering(crate::now(), crate::mesh::pair::Purpose::Mac))
+        else {
+            return shaken();
+        };
         // Past its handshake once the code is spent: the direct path's count let go (the relay's conns' side counts
         // the giver's second frame, its word that it took the code), its users' minutes to come.
         let once = std::sync::Once::new();
