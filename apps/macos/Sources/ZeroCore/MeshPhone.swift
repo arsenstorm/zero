@@ -73,7 +73,15 @@ public enum MeshPhone {
 
         /// The third message: the code, the phone's record, its tunnel key and its name.
         public mutating func third(code: String, record: Data, tunnel: Data, name: String) throws -> Data {
-            try handshake.write(Data(code.utf8) + record + tunnel + Data(name.utf8).prefix(128))
+            try handshake.write(Data(code.utf8) + record + tunnel + Data(Self.cut(name).utf8))
+        }
+
+        /// A name zerod takes: at most 128 bytes, cut between characters (zerod spends the code before it reads the
+        /// name, so a name it refuses costs the code).
+        static func cut(_ name: String) -> String {
+            var name = name
+            while name.utf8.count > 128 { name.removeLast() }
+            return name
         }
 
         public var hash: Data { handshake.hash }

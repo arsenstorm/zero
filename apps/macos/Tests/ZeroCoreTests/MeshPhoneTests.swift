@@ -152,3 +152,10 @@ private let me = seed(42)
     let kept = try Data(contentsOf: file)
     #expect(kept == json, "phone-xx.json isn't what ZeroCore makes: ZERO_WRITE_FIXTURE=1 writes it")
 }
+
+@Test func aLongNameIsCutBetweenCharacters() {
+    let name = String(repeating: "é", count: 100) + "x"
+    let cut = MeshPhone.Admission.cut(name)
+    #expect(cut.utf8.count <= 128 && name.hasPrefix(cut) && cut.count == 64)
+    #expect(MeshPhone.Admission.cut("iPhone") == "iPhone")
+}
