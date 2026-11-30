@@ -301,7 +301,7 @@
             await deliveryLines(workspace, window)
             await codeFirst()
             await memory(workspace, window)
-            await machines()
+            await devices()
             check("Zero Dev never became the active app", !NSApp.isActive, "active \(NSApp.isActive)", how: "call")
             // Nothing of Zero Dev's on any display: its windows, panels and menus.
             let shown = NSApp.windows.filter { w in w.isVisible && NSScreen.screens.contains { $0.frame.intersects(w.frame) } }
@@ -368,51 +368,91 @@
             return r?["session"] as? String
         }
 
-        // MARK: Machines
+        // MARK: Devices
 
-        /// Settings › Devices' Machines, by its model: zerod's own list and refusals (Zero Dev's has no relay, so it
-        /// makes no link and takes none), then a pairing seeded (no second Mac here) to show its check code, and Add on
-        /// it once zerod has ended it.
-        func machines() async {
-            let machines = Machines.shared
+        /// Settings › Devices' one list, by its model (build-dev/mesh/devices-prd.md): zerod's own list and refusals
+        /// (Zero Dev's has no relay, so it makes no link), then Macs and phones seeded (no second Mac here) for the
+        /// merge, the order, a Mac waiting for its code check, and the Add dialog.
+        func devices() async {
+            let network = Network.shared
             app.navigation.openSettings(SettingsView.Page.devices.rawValue)
-            _ = await until(10) { machines.machines.contains(where: \.me) }
+            _ = await until(10) { network.members.contains(where: \.me) }
+            let sections = Set(Setting.allCases.filter { $0.page == .devices }.map(\.section))
             check(
-                "Machines lists this Mac in its network", machines.machines.filter(\.me).count == 1,
-                machines.machines.map(\.detail).joined(separator: ", "), how: "call")
-            machines.open()
-            _ = await until(5) { machines.problem != nil }
+                "Devices has one section of devices and the relay, no old titles (R1)", sections == ["In this network", "Relay"],
+                sections.sorted().joined(separator: ", "), how: "call")
+            let mine = network.rows.filter(\.me)
             check(
-                "Add machine on a Mac with no relay says so, and offers no link",
-                machines.invite == nil && machines.problem == "This Mac doesn't know where it's reached yet: its tunnel needs a relay",
-                machines.problem ?? "nothing said", how: "call")
-            machines.take("zero://pair?relay=wss://relay.example&mac=m&key=k&code=c")
-            _ = await until(5) { machines.busy == nil && machines.problem?.hasPrefix("That isn't") == true }
+                "The list holds this Mac once, first (R2, R3)",
+                mine.count == 1 && network.rows.first?.me == true && mine.first?.detail == "This Mac",
+                network.rows.map { "\($0.name): \($0.detail)" }.joined(separator: "; "), how: "call")
+            network.open()
+            _ = await until(5) { network.problem != nil }
             check(
-                "Add machine refuses a device's pair link", machines.problem?.hasPrefix("That isn't an Add machine link") == true,
-                machines.problem ?? "nothing said", how: "call")
-            machines.adding = false
-            check("Closing Add machine drops what it said", machines.problem == nil && machines.invite == nil, "", how: "call")
-            let me = machines.machines.first(where: \.me)?.id ?? ""
-            if let mine = machines.machines.first(where: \.me) { machines.remove(mine) }
-            _ = await until(5) { machines.unremoved[me] != nil }
+                "Add device on a Mac with no relay says so, and offers no link",
+                network.invite == nil && network.problem == "This Mac doesn't know where it's reached yet: its tunnel needs a relay",
+                network.problem ?? "nothing said", how: "call")
+            network.take("zero://pair?relay=wss://relay.example.invalid&mac=m&key=a2V5&code=000000")
+            _ = await until(5) {
+                network.busy == nil && network.problem != "This Mac doesn't know where it's reached yet: its tunnel needs a relay"
+            }
             check(
-                "This Mac can't remove itself, said on its row", machines.unremoved[me]?.hasPrefix("This Mac can't remove itself") == true,
-                machines.unremoved[me] ?? "nothing said", how: "call")
-            machines.devSeed = .init(machines: machines.machines, pairings: [.init(id: "e2e", check: "482913")])
-            _ = await until(5) { !machines.pairings.isEmpty }
-            machines.open()
+                "An old Mac code goes to the old pairing, and its refusal is said",
+                network.busy == nil && network.problem != nil && network.shown == nil,
+                network.problem ?? "nothing said", how: "call")
             check(
-                "A pairing waiting shows its check code in Add machine", machines.adding && machines.pairings.first?.check == "482913",
-                "seeded", how: "call")
-            machines.decide(machines.pairings[0], true)
-            _ = await until(5) { machines.busy == nil && machines.problem != nil }
+                "The field takes a network link or an old Mac code, nothing else",
+                Network.takes("zero://pair?relay=r&mac=m&key=a2V5&code=1&kind=machine")
+                    && Network.takes("zero://pair?relay=r&mac=m&key=a2V5&code=1") && !Network.takes("482913"),
+                "", how: "call")
+            network.adding = false
+            check("Closing Add device drops what it said", network.problem == nil && network.invite == nil, "", how: "call")
+            if let me = mine.first {
+                network.remove(me)
+                _ = await until(5) { network.unremoved[me.id] != nil }
+                check(
+                    "This Mac can't remove itself, said on its row",
+                    network.unremoved[me.id]?.hasPrefix("This Mac can't remove itself") == true,
+                    network.unremoved[me.id] ?? "nothing said", how: "call")
+            }
+            let me = DeviceRows.Member(machine: "e2e-me", name: "Mac Studio", me: true, linked: false, mac: "e2e-me")
+            network.devSeed = .init(
+                members: [me, .init(machine: "e2e-mini", name: "Mac mini", me: false, linked: true, mac: "e2e-mini")],
+                devices: [
+                    .init(key: "e2e-phone", name: "iPhone", kind: .phone, mac: nil, online: true),
+                    .init(key: "e2e-mini-old", name: "Mac mini", kind: .mac, mac: "e2e-mini", online: false),
+                ],
+                joined: [JoinedMac(relay: "wss://relay.example.invalid", mac: "e2e-mini", key: Data(), name: "Mac mini")],
+                pairings: [.init(id: "e2e", name: nil, machine: "e2e-new0", network: true, check: "482913")],
+                invite: .init(link: "zero://pair?relay=r&mac=m&key=a2V5&code=1&kind=machine", until: .now + 300),
+                code: Tunnel.Invite(relay: "wss://relay.example.invalid", mac: "e2e", key: Data(repeating: 7, count: 32), code: "000000"))
+            _ = await until(5) { network.members.count == 2 }
+            let rows = network.rows
+            let mini = rows.first { $0.name == "Mac mini" }
             check(
-                "Add on a pairing that has ended says so, the dialog still open",
-                machines.adding && machines.problem?.hasPrefix("That pairing has ended") == true, machines.problem ?? "nothing said",
-                how: "call")
-            machines.adding = false
-            machines.devSeed = nil
+                "A Mac in the network, paired and joined the old way is one row (R2)",
+                rows.filter { $0.name == "Mac mini" }.count == 1 && mini?.member != nil && mini?.device != nil && mini?.joined != nil,
+                rows.map(\.id).joined(separator: ", "), how: "call")
+            check(
+                "This Mac, then Macs, then phones (R3)", rows.map(\.kind) == [.mac, .mac, .mac, .phone] && rows.first?.me == true,
+                rows.map { "\($0.name): \($0.detail)" }.joined(separator: "; "), how: "call")
+            let waiting = rows.first { $0.waiting != nil }
+            check(
+                "A Mac waiting for its code check is a row in its Mac place (R5)", waiting?.detail == DeviceRows.waitingDetail,
+                waiting?.name ?? "no row", how: "call")
+            network.open(at: waiting?.waiting)
+            check(
+                "Its Check… opens Add device at the code check", network.adding && network.shown?.check == "482913", "seeded", how: "call")
+            network.adding = false
+            network.devSeed?.pairings = []
+            _ = await until(5) { network.waiting.isEmpty }
+            network.open()
+            check(
+                "Add device holds the QR code, this Mac's link and the field (R6)",
+                network.adding && Phones.shared.invite != nil && network.invite != nil && network.shown == nil,
+                "code: \(Phones.shared.invite != nil), link: \(network.invite != nil)", how: "call")
+            network.adding = false
+            network.devSeed = nil
         }
 
         // MARK: Links
