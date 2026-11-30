@@ -1,0 +1,364 @@
+// zerod's side, as the browser has it: one WebSocket carrying the same JSON lines as a device's connection
+// (requests {id, op, ...} answered {id, ok, result | error}; events {event, ...}), and the state they build.
+import { useSyncExternalStore } from "react";
+
+export type Provider = "codex" | "claude" | "opencode" | (string & {});
+export type SessionStatus = "starting" | "idle" | "working" | "waiting" | "offline" | "failed";
+
+export type ItemKind =
+  | { type: "user"; text: string; images?: string[]; sent?: string }
+  | { type: "agent"; text: string; finalAnswer: boolean }
+  | { type: "reasoning"; text: string }
+  | { type: "plan"; text: string }
+  | { type: "command"; command: string; cwd: string; output: string; exitCode?: number | null; durationMs?: number | null; description?: string }
+  | { type: "fileChange"; changes: { path: string; kind: string; diff: string }[] }
+  | { type: "tool"; name: string; detail: string }
+  | { type: "notice"; text: string; error: boolean }
+  | { type: "table"; title: string; columns: string[]; rows: string[][] };
+
+export type Item = { id: string; turn?: string | null; kind: ItemKind; status: "running" | "done" | "failed" | "declined"; at?: number | null };
+
+export type Conversation = {
+  id: string;
+  provider: Provider;
+  cwd: string;
+  label?: string | null;
+  title?: string | null;
+  workspace?: string | null;
+  status: SessionStatus;
+  items: Item[];
+  seq: number;
+};
+
+export type BoardState =
+  | "needsYou" | "trouble" | "blocked" | "working" | "inTerminal" | "handed" | "answered"
+  | "waiting" | "paused" | "read" | "done" | "idle" | "offline";
+
+export type BoardRow = {
+  session: string;
+  task: string;
+  workspace?: string;
+  provider?: Provider;
+  at?: number | null;
+  state: BoardState;
+  own?: BoardState | null;
+  asks: { id: string; title: string; kind?: string }[];
+};
+
+// A task as `list` gives it (no items), with what it wants of the user.
+type Summary = Omit<Conversation, "items"> & { attention?: string };
+const attention: Record<string, BoardState> = {
+  needsYou: "needsYou", limited: "trouble", stuck: "trouble", failed: "trouble", blocked: "blocked",
+  working: "working", answer: "answered", idle: "idle",
+};
+const rowOf = (s: Summary): BoardRow => ({
+  session: s.id,
+  task: s.label || s.title || s.cwd.split("/").pop() || s.id,
+  workspace: s.workspace ?? undefined,
+  provider: s.provider,
+  state: attention[s.attention ?? "idle"] ?? "idle",
+  asks: [],
+});
+
+export type AskState = "waiting" | "pending" | "running" | "answered" | "declined" | "expired";
+export type Ask = {
+  id: string;
+  kind: string;
+  title: string;
+  body: string;
+  options: string[];
+  state: AskState;
+  answer?: string | null;
+  choice?: number | null;
+  consequences?: (string | null)[] | null;
+  why?: string | null;
+  agent: { name: string; session?: string | null };
+  createdAt?: unknown;
+};
+
+export type Workspace = { id: string; name: string; glyph?: string; color?: string };
+
+// A message sent from here, shown at once until the conversation has zerod's copy (it keeps our id as `sent`).
+export type Sending = { id: string; session: string; text: string; at: number };
+
+export type Status = "pairing" | "connecting" | "ready" | "offline";
+
+type State = {
+  status: Status;
+  rows: BoardRow[];
+  conversations: Record<string, Conversation>;
+  earlier: Record<string, number>;
+  asks: Ask[];
+  workspaces: Workspace[];
+  sending: Sending[];
+};
+
+const SECRET = "zero.secret";
+
+const states: Record<BoardState, string> = {
+  needsYou: "Needs you",
+  trouble: "In trouble",
+  blocked: "Blocked",
+  working: "Working",
+  handed: "Over to you",
+  answered: "Replied",
+  read: "Replied",
+  waiting: "Waiting",
+  done: "Done",
+  paused: "Paused",
+  inTerminal: "In Terminal",
+  idle: "Idle",
+  offline: "Offline",
+};
+export const stateTitle = (state: BoardState) => states[state] ?? state;
+
+class Zero {
+  state: State = {
+    status: "connecting",
+    rows: [],
+    conversations: {},
+    earlier: {},
+    asks: [],
+    workspaces: [],
+    sending: [],
+  };
+  private listeners = new Set<() => void>();
+  private socket: WebSocket | null = null;
+  private next = 0;
+  private waiting = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void }>();
+  private retry: ReturnType<typeof setTimeout> | null = null;
+  private retries = 0;
+
+  subscribe = (listener: () => void) => {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  };
+
+  private set(change: Partial<State>) {
+    this.state = { ...this.state, ...change };
+    for (const listener of this.listeners) listener();
+  }
+
+  private url() {
+    const scheme = location.protocol === "https:" ? "wss:" : "ws:";
+    return `${scheme}//${location.host}/ws`;
+  }
+
+  // Opens the socket and proves the secret kept from pairing; with none kept, waits for the code.
+  connect() {
+    if (this.socket) return;
+    const secret = localStorage.getItem(SECRET);
+    if (!secret) return this.set({ status: "pairing" });
+    this.open(secret).catch(() => {});
+  }
+
+  // The code `zero-beta serve` printed, traded for the secret this browser proves itself with from now on.
+  async pair(code: string) {
+    const response = await fetch("/pair", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code }),
+    });
+    const body = (await response.json().catch(() => ({}))) as { secret?: string; error?: string };
+    if (!response.ok || !body.secret) throw new Error(body.error ?? "Zero didn't take that code.");
+    localStorage.setItem(SECRET, body.secret);
+    await this.open(body.secret);
+  }
+
+  private authed: { resolve: () => void; reject: (e: Error) => void } | null = null;
+
+  // The socket, its first message the secret: answered `authed`, or `refused` (unknown here now: pair again).
+  private open(secret: string): Promise<void> {
+    this.close();
+    if (this.state.status !== "pairing") this.set({ status: "connecting" });
+    const socket = new WebSocket(this.url());
+    this.socket = socket;
+    socket.onmessage = (message) => this.receive(String(message.data));
+    socket.onclose = () => this.closed(socket);
+    socket.onopen = () => socket.send(JSON.stringify({ op: "auth", secret }));
+    return new Promise<void>((resolve, reject) => {
+      this.authed = { resolve, reject };
+    }).then(() => this.load().catch(() => socket.close()));
+  }
+
+  private async load() {
+    // The board's rows when zero-beta gives them, else made from the list (its `board` event corrects them).
+    const rows = await this.call("board").catch(async () => ((await this.call("list")) as Summary[]).map(rowOf));
+    const workspaces = await this.call("workspaces");
+    this.set({ rows: (rows as BoardRow[]) ?? [], workspaces: (workspaces as Workspace[]) ?? [] });
+    await this.call("subscribe", { lazy: true });
+    await this.call("inbox");
+    // The tasks open here may have moved on while away.
+    for (const id of Object.keys(this.state.conversations)) await this.recent(id);
+    this.retries = 0;
+    this.set({ status: "ready" });
+  }
+
+  private closed(socket: WebSocket) {
+    if (this.socket !== socket) return;
+    this.socket = null;
+    this.authed?.reject(new Error("Zero closed the connection"));
+    this.authed = null;
+    for (const { reject } of this.waiting.values()) reject(new Error("Zero closed the connection"));
+    this.waiting.clear();
+    if (this.state.status === "pairing") return;
+    this.set({ status: "offline" });
+    // Back as soon as zero-beta is: quickly at first, then every few seconds.
+    const delay = Math.min(5000, 500 * 2 ** this.retries++);
+    this.retry = setTimeout(() => this.connect(), delay);
+  }
+
+  private close() {
+    if (this.retry) clearTimeout(this.retry);
+    const socket = this.socket;
+    this.socket = null;
+    socket?.close();
+  }
+
+  call(op: string, fields: Record<string, unknown> = {}): Promise<unknown> {
+    const socket = this.socket;
+    if (!socket || socket.readyState !== WebSocket.OPEN) return Promise.reject(new Error("Not connected to Zero"));
+    const id = ++this.next;
+    socket.send(JSON.stringify({ ...fields, op, id }));
+    return new Promise((resolve, reject) => this.waiting.set(id, { resolve, reject }));
+  }
+
+  private receive(line: string) {
+    let message: Record<string, any>;
+    try {
+      message = JSON.parse(line);
+    } catch {
+      return;
+    }
+    if (typeof message.event === "string") return this.event(message);
+    const waiting = this.waiting.get(message.id);
+    if (!waiting) return;
+    this.waiting.delete(message.id);
+    if (message.ok) waiting.resolve(message.result ?? null);
+    else waiting.reject(new Error(message.error ?? "Zero refused the request"));
+  }
+
+  private event(message: Record<string, any>) {
+    switch (message.event) {
+      case "authed":
+        this.authed?.resolve();
+        this.authed = null;
+        return;
+      case "refused": {
+        localStorage.removeItem(SECRET);
+        this.authed?.reject(new Error(message.error ?? "This browser isn't paired"));
+        this.authed = null;
+        this.close();
+        return this.set({ status: "pairing" });
+      }
+      case "board":
+        return this.set({ rows: message.rows ?? [] });
+      case "workspaces":
+        return void this.call("workspaces").then((w) => this.set({ workspaces: (w as Workspace[]) ?? [] }));
+      case "session":
+        return this.keep(message.conversation as Conversation, message.earlier ?? 0);
+      case "change":
+        return this.change(message.session, message.seq, message.change);
+      case "asks":
+        return this.set({ asks: message.asks ?? [] });
+      case "ask": {
+        const ask = message.ask as Ask;
+        const asks = this.state.asks.some((a) => a.id === ask.id)
+          ? this.state.asks.map((a) => (a.id === ask.id ? ask : a))
+          : [...this.state.asks, ask];
+        return this.set({ asks });
+      }
+      case "removed":
+        return this.set({ asks: this.state.asks.filter((a) => a.id !== message.ask) });
+    }
+  }
+
+  private keep(conversation: Conversation, earlier: number) {
+    const sent = new Set(conversation.items.map((i) => (i.kind.type === "user" ? i.kind.sent : undefined)));
+    this.set({
+      conversations: { ...this.state.conversations, [conversation.id]: conversation },
+      earlier: { ...this.state.earlier, [conversation.id]: earlier },
+      sending: this.state.sending.filter((s) => !sent.has(s.id)),
+    });
+  }
+
+  // One change to a conversation held here, in order; a gap fetches it again.
+  private change(session: string, seq: number, change: Record<string, any>) {
+    const held = this.state.conversations[session];
+    if (!held) return;
+    if (seq <= held.seq) return;
+    if (seq !== held.seq + 1) return void this.recent(session);
+    const next = apply({ ...held, seq }, change);
+    this.keep(next, this.state.earlier[session] ?? 0);
+  }
+
+  // A task opened: its latest items, and how many came before.
+  async recent(session: string) {
+    const result = (await this.call("recent", { session })) as { conversation: Conversation; earlier?: number };
+    if (result?.conversation) this.keep(result.conversation, result.earlier ?? 0);
+  }
+
+  async send(session: string, text: string) {
+    const id = `web-${crypto.randomUUID()}`;
+    this.set({ sending: [...this.state.sending, { id, session, text, at: Date.now() }] });
+    try {
+      await this.call("send", { session, text, item: id });
+    } catch (error) {
+      this.set({ sending: this.state.sending.filter((s) => s.id !== id) });
+      throw error;
+    }
+  }
+
+  async startTask(prompt: string, workspace: string | null, provider: Provider) {
+    const result = (await this.call("start", { provider, prompt, workspace: workspace ?? undefined, permissions: "auto" })) as {
+      session?: string;
+    };
+    if (!result?.session) throw new Error("Zero started no task");
+    return result.session;
+  }
+
+  choose = (ask: string, option: number) => this.call("choose", { ask, option });
+  answer = (ask: string, option: number, text: string) => this.call("answerAsk", { ask, option, text });
+  reply = (ask: string, text: string) => this.call("reply", { ask, text });
+}
+
+// A change as zerod's model applies it (ZeroCore's Conversation.apply), for what the web shows.
+function apply(c: Conversation, change: Record<string, any>): Conversation {
+  switch (change.type) {
+    case "title":
+      return { ...c, title: change.title };
+    case "named":
+      return { ...c, label: change.label };
+    case "placed":
+      return { ...c, workspace: change.workspace };
+    case "status":
+      return { ...c, status: change.status };
+    case "item": {
+      const item = change.item as Item;
+      const at = c.items.findIndex((i) => i.id === item.id);
+      const items = at < 0 ? [...c.items, item] : c.items.map((i, n) => (n === at ? item : i));
+      return { ...c, items };
+    }
+    case "delta": {
+      const items = c.items.map((i) => {
+        if (i.id !== change.item) return i;
+        const k = i.kind;
+        if (k.type === "command") return { ...i, kind: { ...k, output: k.output + change.text } };
+        if ("text" in k) return { ...i, kind: { ...k, text: k.text + change.text } as ItemKind };
+        return i;
+      });
+      return { ...c, items };
+    }
+    default:
+      return c;
+  }
+}
+
+// The task an ask belongs to: the id after `zerod-` in its agent's name.
+export const askTask = (ask: Ask) => ask.agent.session ?? ask.agent.name.replace(/^zerod-/, "");
+
+export const zero = new Zero();
+
+export function useZero<T>(pick: (state: State) => T): T {
+  return useSyncExternalStore(zero.subscribe, () => pick(zero.state), () => pick(zero.state));
+}
