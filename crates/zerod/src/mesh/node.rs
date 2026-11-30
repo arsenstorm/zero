@@ -30,8 +30,9 @@ use super::store::Store;
 use super::sync::Pending;
 use super::{Identity, Machine};
 
-/// How often a link sends everything it has: duplicates change nothing, so a side that missed one catches up.
-// ponytail: each round sends every op; send only what the other side's heads lack if logs grow.
+/// How often a link sends everything it has, unless the other side says it took that already (`run`): duplicates
+/// change nothing, so a side that missed one catches up.
+// ponytail: a send is every op; send only what the other side's heads lack if logs grow.
 pub const ROUND: Duration = Duration::from_secs(5);
 
 const LOG: &str = "log";
@@ -60,6 +61,10 @@ fn digest(bytes: &[u8]) -> Hash {
 const LOG_OP: u8 = 0;
 const CONFIG_OP: u8 = 1;
 const ENVELOPE: u8 = 2;
+/// The end of a full send, and its digest.
+const DONE: u8 = 3;
+/// The digest of the last full send this side took from the other, every message in it saved.
+const ECHO: u8 = 4;
 
 pub struct Node {
     machine: Machine,
@@ -298,13 +303,15 @@ impl Node {
         ops.chain(envelopes).map(|(kind, bytes)| [&[kind][..], bytes].concat()).collect()
     }
 
-    /// A link message: an op or an envelope. Anything else, or one refused, changes nothing.
-    pub fn hear(&mut self, message: &[u8]) {
-        let _ = match message.split_first() {
+    /// A link message: an op or an envelope. Anything else, or one refused, changes nothing. False when it couldn't be
+    /// saved: it's to come again.
+    pub fn hear(&mut self, message: &[u8]) -> bool {
+        let taken = match message.split_first() {
             Some((&LOG_OP | &CONFIG_OP, op)) => self.take_op(op.to_vec()),
             Some((&ENVELOPE, envelope)) => self.take_envelope(envelope),
             _ => Ok(()),
         };
+        taken != Err(Refused::Invalid(super::store::NOT_SAVED))
     }
 }
 
@@ -342,24 +349,46 @@ pub async fn answer(node: Arc<Mutex<Node>>, frames: Frames) -> Result<(), NotLin
     Ok(())
 }
 
-/// Each ROUND, everything this machine has goes to the other; what comes is taken. Ends once the link closes.
+/// Each ROUND, everything this machine has goes to the other, ended by its digest, unless the other's echo says it
+/// took that send already; then this side's echo. What comes is taken. The two may keep different sets (a late op
+/// one holds and doesn't send, a config op one keeps waiting): each echoes what the other sent, so both go quiet. A new
+/// link echoes nothing yet, which asks for one full send. Ends once the link closes.
 async fn run(node: Arc<Mutex<Node>>, mut link: Link) {
     let remote = link.remote;
     let mut each = tokio::time::interval(ROUND);
+    // What the other took of this side's, the other's last full send this side took, and whether all of the one
+    // coming now was saved.
+    let (mut echoed, mut heard, mut saved): (Option<Hash>, Option<Hash>, bool) = (None, None, true);
     loop {
         tokio::select! {
             _ = each.tick() => {
-                let round = node.lock().unwrap().round(&remote);
+                let mut round = node.lock().unwrap().round(&remote);
+                let sending = digest(&framed(round.iter().map(Vec::as_slice)));
+                if echoed == Some(sending) {
+                    round.clear()
+                } else {
+                    round.push([&[DONE][..], &sending].concat())
+                }
+                round.extend(heard.map(|heard| [&[ECHO][..], &heard].concat()));
                 for message in round {
                     if !link.send(&message).await {
                         return;
                     }
                 }
             }
-            message = link.recv() => match message {
-                Some(message) => node.lock().unwrap().hear(&message),
-                None => return,
-            },
+            message = link.recv() => {
+                let Some(message) = message else { return };
+                match message.split_first() {
+                    Some((&ECHO, took)) => echoed = took.try_into().ok(),
+                    Some((&DONE, sent)) => {
+                        if saved {
+                            heard = sent.try_into().ok()
+                        }
+                        saved = true
+                    }
+                    _ => saved &= node.lock().unwrap().hear(&message),
+                }
+            }
         }
     }
 }

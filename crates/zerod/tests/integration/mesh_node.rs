@@ -616,3 +616,81 @@ fn a_removed_machines_config_op_costs_no_log_op_and_sets_nothing() {
     mesh.at_a.take_op(named).unwrap();
     assert_eq!((mesh.at_a.log.count(), mesh.at_a.config.get(&mesh.at_a.log, "theme")), (held, None));
 }
+
+/// What the relay saw over `count` rounds from now.
+async fn seen_over(mesh: &Mesh, count: u32) -> usize {
+    let before = mesh.relay.seen.lock().unwrap().len();
+    rounds(count).await;
+    mesh.relay.seen.lock().unwrap().len() - before
+}
+
+/// Each round a side says which full send of the other's it took last; the other sends again only when it has
+/// something else to send. Linked and synced, ten rounds over three links cost a few echoes, not ten full sends.
+#[tokio::test(start_paused = true)]
+async fn with_nothing_new_a_round_sends_only_its_echo() {
+    tokio::time::timeout(Duration::from_secs(600), async {
+        let mut mesh = Mesh::three("echo");
+        mesh.link(&[("a", "b"), ("b", "c"), ("c", "a")]);
+        mesh.node("a").write(Write::Set, "theme", b"dark", NOW).unwrap();
+        mesh.node("a").rotate(SECRET, b"fake-secret-1").unwrap();
+        let synced = seen_over(&mesh, 3).await;
+        let quiet = seen_over(&mesh, 10).await;
+        // An echo is a 33-byte message in a frame: at most 100 bytes each way on each link each round.
+        assert!(quiet <= 10 * 6 * 100, "{quiet} bytes over ten quiet rounds, {synced} while syncing");
+        // Something new is sent, once.
+        mesh.node("b").write(Write::Set, "theme", b"light", NOW + 1).unwrap();
+        rounds(3).await;
+        assert_eq!(mesh.state("c").2, Some(b"light".to_vec()));
+        assert!(seen_over(&mesh, 10).await <= 10 * 6 * 100);
+    })
+    .await
+    .expect("never ends");
+}
+
+/// a holds a late op it never sends (c's admission, backdated past c's removal) and b holds c's later write, which
+/// waits for an adoption that never comes: the two keep different sets, and the rounds still go quiet.
+#[tokio::test(start_paused = true)]
+async fn different_sets_on_each_side_still_settle() {
+    tokio::time::timeout(Duration::from_secs(600), async {
+        let mut mesh = Mesh::three("echo-sets");
+        // A cut closes every conn (the fake relay's way): linked after.
+        mesh.cut("c");
+        mesh.link(&[("a", "b")]);
+        let c = keys_of(&mesh.seeds["c"]);
+        let before = crate::mesh_log::copy(&mesh.node("c").log);
+        mesh.node("a").remove(&c.public().signing, NOW).unwrap();
+        mesh.node("c").write(Write::Set, "theme", b"from-c-later", NOW + 1).unwrap();
+        let later = mesh.node("c").config.ops().last().unwrap().to_vec();
+        let late = crate::mesh_log::admission(&before, &c, &before.heads(), &Machine::random());
+        rounds(3).await;
+        mesh.node("a").take_op(late).unwrap();
+        mesh.node("b").take_op(later).unwrap();
+        rounds(3).await;
+        assert_eq!(mesh.state("b").2, None, "b heard of the removal: c's later write doesn't count");
+        let quiet = seen_over(&mesh, 10).await;
+        assert!(quiet > 0 && quiet <= 10 * 2 * 100, "{quiet} bytes over ten rounds of one link");
+    })
+    .await
+    .expect("never ends");
+}
+
+/// b can't save what a sends (its config can't be written): it doesn't say it took that send, so a sends it again,
+/// and b takes it once it can.
+#[tokio::test(start_paused = true)]
+async fn a_send_that_isnt_saved_comes_again() {
+    tokio::time::timeout(Duration::from_secs(600), async {
+        let mut mesh = Mesh::three("echo-unsaved");
+        mesh.link(&[("a", "b")]);
+        rounds(3).await;
+        let blocked = mesh.folders["b"].join("config.next");
+        std::fs::create_dir(&blocked).unwrap();
+        mesh.node("a").write(Write::Set, "theme", b"dark", NOW).unwrap();
+        rounds(3).await;
+        assert_eq!(mesh.state("b").2, None, "not saved, not taken");
+        std::fs::remove_dir(&blocked).unwrap();
+        rounds(3).await;
+        assert_eq!(mesh.state("b").2, Some(b"dark".to_vec()));
+    })
+    .await
+    .expect("never ends");
+}
