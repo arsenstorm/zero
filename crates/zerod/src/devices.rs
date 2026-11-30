@@ -83,11 +83,30 @@ pub struct Devices {
     list: Mutex<Vec<Device>>,
     /// Told of every change, so live connections take a new level, or close with their device gone.
     changed: tokio::sync::watch::Sender<()>,
+    /// The network's phones served now (mesh/node.rs), by their mesh key: each a phone at Work, never saved. The
+    /// membership is the grant, read as it is at each check.
+    phones: Mutex<Option<tokio::sync::watch::Receiver<std::collections::BTreeSet<crate::mesh::Identity>>>>,
 }
 
 impl Devices {
     pub fn new(list: Vec<Device>) -> Devices {
-        Devices { list: Mutex::new(list), changed: tokio::sync::watch::channel(()).0 }
+        Devices { list: Mutex::new(list), changed: tokio::sync::watch::channel(()).0, phones: Mutex::default() }
+    }
+
+    /// The network's phones, from now on (mesh/phone.rs).
+    pub fn follow_phones(&self, phones: tokio::sync::watch::Receiver<std::collections::BTreeSet<crate::mesh::Identity>>) {
+        *self.phones.lock().unwrap() = Some(phones);
+        self.touch()
+    }
+
+    /// Live connections check their device again: a phone the network no longer has closes.
+    pub fn touch(&self) {
+        self.changed.send_replace(());
+    }
+
+    fn member_phone(&self, key: &str) -> bool {
+        let phones = self.phones.lock().unwrap();
+        phones.as_ref().is_some_and(|phones| phones.borrow().iter().any(|p| crate::images::base64(&p.noise) == key))
     }
 
     pub fn list(&self) -> Vec<Device> {
@@ -98,12 +117,16 @@ impl Devices {
     /// user, 2026-11-30: a phone orchestrates, it never changes settings or sign-ins), whatever was saved for it.
     pub fn level(&self, key: &str) -> Option<Level> {
         let list = self.list.lock().unwrap();
-        let device = list.iter().find(|d| d.key == key).filter(|d| d.level != Level::Never)?;
+        let Some(device) = list.iter().find(|d| d.key == key) else {
+            return self.member_phone(key).then_some(Level::Work);
+        };
+        let device = Some(device).filter(|d| d.level != Level::Never)?;
         Some(if device.kind == Kind::Phone { device.level.min(Level::Work) } else { device.level })
     }
 
     pub fn kind(&self, key: &str) -> Option<Kind> {
-        self.list.lock().unwrap().iter().find(|d| d.key == key).map(|d| d.kind)
+        let kind = self.list.lock().unwrap().iter().find(|d| d.key == key).map(|d| d.kind);
+        kind.or_else(|| self.member_phone(key).then_some(Kind::Phone))
     }
 
     /// Adds a device, or changes the name, kind and level of the one with its key (when it was added stays), once
