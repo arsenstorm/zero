@@ -23,6 +23,8 @@ tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "proces
 x25519-dalek = { version = "2", features = ["static_secrets"] }
 chacha20poly1305 = { version = "0.10", default-features = false, features = ["alloc"] }
 sha2 = "0.10"
+# The web bridge's WebSocket handshake (web.rs), which RFC 6455 defines with SHA-1.
+sha1 = "0.10"
 hkdf = "0.12"
 # The mesh's identities and signed ops (mesh.rs).
 ed25519-dalek = "2"
