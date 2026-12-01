@@ -52,6 +52,26 @@ test("pair, start, list, open, send, answer", async () => {
   const tasks = page.getByRole("navigation", { name: "Tasks" });
   await expect(tasks).toBeVisible();
 
+  // The proof is a key the page can't give away: its private half refuses every export, and no secret is stored.
+  const kept = await page.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open("zero");
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    const key = await new Promise<{ privateKey: CryptoKey }>((resolve) => {
+      const request = db.transaction("keys").objectStore("keys").get("browser");
+      request.onsuccess = () => resolve(request.result);
+    });
+    const exports = [];
+    for (const format of ["pkcs8", "jwk"] as const)
+      exports.push(await crypto.subtle.exportKey(format, key.privateKey).then(() => "exported", (e: Error) => e.name));
+    return { extractable: key.privateKey.extractable, exports, stored: Object.keys(localStorage) };
+  });
+  expect(kept.extractable).toBe(false);
+  expect(kept.exports).toEqual(["InvalidAccessError", "InvalidAccessError"]);
+  expect(kept.stored.filter((name) => /secret|key/i.test(name))).toEqual([]);
+
   // Start: a first message in New task opens the task, and the agent answers it.
   await start("Say hello to the web");
   const id = page.url().split("/t/")[1];
@@ -113,7 +133,7 @@ test("pair, start, list, open, send, answer", async () => {
   await expect(page.getByText("You chose Yes.")).toBeVisible();
   await shot(page, "answered");
 
-  // Reloaded: the kept secret connects again, and the task's page comes back from its own address.
+  // Reloaded: the kept key proves this browser again, and the task's page comes back from its own address.
   await page.reload();
   await expect(page.getByText("You chose Yes.")).toBeVisible();
   await expect(row).toBeVisible();
