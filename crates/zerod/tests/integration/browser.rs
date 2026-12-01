@@ -533,11 +533,10 @@ async fn a_peer_the_gate_refuses_attaches_as_no_browser() {
     assert_eq!(refused["ok"], false, "{refused}");
     let listed = client.call(json!({"id": "l2", "op": "browsers"})).await;
     assert_eq!(listed["result"].as_array().unwrap().len(), 1, "{listed}");
-    let asked = tokio::spawn(async move {
-        client.call(json!({"id": 1, "op": "browserCall", "tool": "browser_tabs", "args": {}})).await
-    });
+    let asked = tokio::spawn(async move { client.call(json!({"id": 1, "op": "browserCall", "tool": "browser_tabs", "args": {}})).await });
     let call = next_call(&mut a).await["call"].clone();
-    send(&mut a, json!({"op": "browserAnswer", "browser": {"call": call, "result": {"content": [{"type": "text", "text": "tabs"}]}}})).await;
+    send(&mut a, json!({"op": "browserAnswer", "browser": {"call": call, "result": {"content": [{"type": "text", "text": "tabs"}]}}}))
+        .await;
     assert_eq!(asked.await.unwrap()["result"]["content"][0]["text"], "tabs", "the first browser still has its calls");
 }
 
