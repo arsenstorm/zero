@@ -3,7 +3,8 @@
 type Json = Record<string, any>;
 
 const CODE = "483920";
-const secrets = new Set<string>();
+// The paired browsers' public keys (base64 of the raw P-256 point), as zero-beta keeps them.
+const keys = new Set<string>();
 const sockets = new Set<any>();
 let tries = 0;
 
@@ -200,7 +201,21 @@ function answer(id: string, said: string) {
   return null;
 }
 
-type Socket = { proved: boolean; subscribed: boolean };
+type Socket = { proved: boolean; subscribed: boolean; origin: string; challenge: string };
+
+const bytes = (base64: string) => Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+
+// zero-beta's check: a paired key's ECDSA P-256 signature over the challenge, bound to this use and the page's origin.
+async function proves(r: Json, data: Socket) {
+  if (r.op !== "auth" || typeof r.key !== "string" || typeof r.signature !== "string" || !keys.has(r.key)) return false;
+  try {
+    const key = await crypto.subtle.importKey("raw", bytes(r.key), { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]);
+    const message = new TextEncoder().encode(`zero web auth v1\n${data.origin}\n${data.challenge}`);
+    return await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, key, bytes(r.signature), message);
+  } catch {
+    return false;
+  }
+}
 
 Bun.serve<Socket>({
   port: 5198,
@@ -208,17 +223,23 @@ Bun.serve<Socket>({
   async fetch(req, server) {
     const path = new URL(req.url).pathname;
     if (path === "/pair" && req.method === "POST") {
-      const { code } = (await req.json()) as { code: string };
+      const { code, key } = (await req.json()) as { code: string; key: string };
+      const valid = await crypto.subtle.importKey("raw", bytes(String(key ?? "")), { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]).then(
+        () => true,
+        () => false,
+      );
+      if (!valid) return Response.json({ error: "That isn't a P-256 public key." }, { status: 400 });
       if (tries >= 5) return Response.json({ error: "That code was used or has expired. Start zero-beta serve again for a new one." }, { status: 410 });
       if (String(code).replace(/[\s-]/g, "") !== CODE) {
         tries++;
         return Response.json({ error: "That code isn't right." }, { status: 403 });
       }
-      const secret = crypto.randomUUID();
-      secrets.add(secret);
-      return Response.json({ secret });
+      keys.add(key);
+      return Response.json({ paired: true });
     }
-    if (path === "/ws" && server.upgrade(req, { data: { proved: false, subscribed: false } })) return;
+    const challenge = Array.from(crypto.getRandomValues(new Uint8Array(32)), (b) => b.toString(16).padStart(2, "0")).join("");
+    const origin = req.headers.get("origin") ?? "";
+    if (path === "/ws" && server.upgrade(req, { data: { proved: false, subscribed: false, origin, challenge } })) return;
     // The built UI, as zero-beta serves it: a file if there is one, else index.html for the app's own routes.
     const file = Bun.file(`${import.meta.dir}/../dist${path}`);
     return new Response(path !== "/" && (await file.exists()) ? file : Bun.file(`${import.meta.dir}/../dist/index.html`));
@@ -226,14 +247,15 @@ Bun.serve<Socket>({
   websocket: {
     open(ws) {
       sockets.add(ws);
+      send(ws, { event: "challenge", challenge: ws.data.challenge });
     },
     close(ws) {
       sockets.delete(ws);
     },
-    message(ws, raw) {
+    async message(ws, raw) {
       const r = JSON.parse(String(raw));
       if (!ws.data.proved) {
-        if (r.op === "auth" && secrets.has(r.secret)) return (ws.data.proved = true), send(ws, { event: "authed" });
+        if (await proves(r, ws.data)) return (ws.data.proved = true), send(ws, { event: "authed" });
         send(ws, { event: "refused", error: "This browser isn't paired." });
         return ws.close();
       }
