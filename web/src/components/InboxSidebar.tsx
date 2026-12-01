@@ -1,7 +1,7 @@
 import { Link, useRouterState } from "@tanstack/react-router";
 import { answered } from "../lib/rail";
 import { machineName, onMac } from "../lib/network";
-import { askTask, nameOf, useZero, waiting } from "../lib/zero";
+import { askTask, taskName, useZero, waiting } from "../lib/zero";
 import { fades } from "./fades";
 import { OnMac } from "./OnMac";
 import { plain } from "./plain";
@@ -23,10 +23,7 @@ export function InboxSidebar() {
     const id = askTask(ask);
     if (id) agents.set(id, (agents.get(id) ?? 0) + 1);
   }
-  const name = (id: string) => {
-    const listed = tasks.find((t) => t.id === id);
-    return rows.find((r) => r.session === id)?.task ?? (listed ? nameOf(listed) : "A task");
-  };
+  const name = (id: string) => taskName(id, rows, tasks);
   const mac = (id: string) => {
     const key = tasks.find((t) => t.id === id)?.device;
     return key ? machineName(key, devices) : null;

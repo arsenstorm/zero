@@ -10,4 +10,7 @@ test("Markdown's marks come out, the words stay", () => {
   expect(plain("- a list item")).toBe("a list item");
   expect(plain("snake_case_name and 2 * 3 * 4")).toBe("snake_case_name and 2 * 3 * 4");
   expect(plain("Fix the flaky checkout spec")).toBe("Fix the flaky checkout spec");
+  expect(plain("Follow <!-- loop: sweep -->\n## Loop: sweep\n\nDo it\n<!-- /loop: sweep --> now")).toBe("Follow @sweep now");
+  expect(plain("Reply to: Follow <!-- loop: sweep -->\n## Loop: sw")).toBe("Reply to: Follow @sweep");
+  expect(plain("a <!-- note --> b <!-- cut")).toBe("a  b ");
 });

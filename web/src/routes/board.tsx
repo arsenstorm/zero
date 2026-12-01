@@ -3,7 +3,7 @@ import { plain } from "../components/plain";
 import { PhoneBar } from "../components/PhoneBar";
 import { StatePill } from "../components/StateIcon";
 import { TaskMenu } from "../components/TaskMenu";
-import { Icon } from "../components/ui/icon";
+import { EmptyState } from "../components/EmptyState";
 import { primary } from "../components/ui/look";
 import { Skeleton } from "../components/ui/skeleton";
 import { firstLine, needsOf, placeLine, sections, shownState, workersLine } from "../lib/board";
@@ -23,7 +23,7 @@ function Board() {
   const ready = status === "ready" || rows.length > 0;
   const empty = ready && !running.length && !offline.length;
   return (
-    <div className="flex h-full flex-col">
+    <div className="relative flex h-full flex-col">
       <PhoneBar title="All tasks" />
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto flex max-w-[1040px] flex-col gap-8 px-3 pt-4 pb-10 md:px-9 md:pt-10">
@@ -35,23 +35,21 @@ function Board() {
           )}
           {offline.length > 0 && <Table title="Not running" rows={offline} places={places} head={!running.length} />}
         </div>
-        {empty && (
-          <div className="flex flex-col items-center justify-center gap-3 px-6 pt-[18vh] text-center">
-            <Icon name="list-checkbox" className="size-7 text-faint" />
-            <h2 className="text-[17px] font-semibold">No tasks yet</h2>
-            <p className="max-w-sm text-sm text-pretty text-muted">Each task is an agent at work on one thing you asked.</p>
-            <Link to="/new" className={`${primary} flex items-center`}>
-              New task
-            </Link>
-          </div>
-        )}
       </div>
+      {/* No tasks at all: the page's one empty state, centred in the whole page. */}
+      {empty && (
+        <EmptyState icon="list-checkbox" title="No tasks yet" detail="Each task is an agent at work on one thing you asked." className="absolute inset-0 top-12 md:top-0">
+          <Link to="/new" className={`${primary} flex items-center`}>
+            New task
+          </Link>
+        </EmptyState>
+      )}
     </div>
   );
 }
 
 // The columns: the task (never under 180), its state's fixed column, what it does now (not on a phone), the ⋯.
-const columns = "grid grid-cols-[minmax(0,1fr)_auto_44px] items-center gap-x-4 md:grid-cols-[minmax(180px,1fr)_150px_minmax(0,1fr)_28px]";
+const columns = "grid grid-cols-[minmax(0,1fr)_112px_44px] items-center gap-x-4 md:grid-cols-[minmax(180px,1fr)_150px_minmax(0,1fr)_28px]";
 
 function Table({ title, rows, places, head }: { title: string; rows: BoardRow[]; places: boolean; head: boolean }) {
   return (

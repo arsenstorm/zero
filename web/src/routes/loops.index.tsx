@@ -2,7 +2,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { LoopsList, NewLoop, useLoops } from "../components/Loops";
 import { PhoneBar } from "../components/PhoneBar";
-import { Icon } from "../components/ui/icon";
+import { EmptyState } from "../components/EmptyState";
 import { primary } from "../components/ui/look";
 
 export const Route = createFileRoute("/loops/")({ component: LoopsIndex });
@@ -26,14 +26,11 @@ function LoopsIndex() {
         </div>
       )}
       {empty && (
-        <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center">
-          <Icon name="repeat" className="size-7 text-faint" />
-          <h1 className="text-[17px] font-semibold">No loops yet</h1>
-          <p className="max-w-sm text-sm text-pretty text-muted">A loop is an instruction an agent follows when a message names it as @name.</p>
+        <EmptyState icon="repeat" title="No loops yet" detail="A loop is an instruction an agent follows when a message names it as @name.">
           <button type="button" onClick={() => setNaming(true)} className={primary}>
             New loop…
           </button>
-        </div>
+        </EmptyState>
       )}
       {naming && <NewLoop loops={all ?? []} onClose={() => setNaming(false)} made={(name) => navigate({ to: "/loops/$name", params: { name } })} />}
     </div>

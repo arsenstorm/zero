@@ -8,7 +8,7 @@ import { ghost } from "../components/ui/look";
 import { Skeleton } from "../components/ui/skeleton";
 import type { Loop, LoopUse } from "../lib/loops";
 import { stamp } from "../lib/timeline";
-import { useZero, zero } from "../lib/zero";
+import { taskName, useZero, zero } from "../lib/zero";
 
 export const Route = createFileRoute("/loops/$name")({ component: LoopPage });
 
@@ -200,18 +200,21 @@ function Footer({ loop }: { loop: Loop }) {
 function Use({ use }: { use: LoopUse }) {
   const row = useZero((s) => s.rows.find((r) => r.session === use.session));
   const member = useZero((s) => s.rows.flatMap((r) => r.team ?? []).find((m) => m.session === use.session));
-  const task = useZero((s) => s.tasks.find((t) => t.id === use.session));
-  const title = row?.task ?? task?.title ?? task?.label;
+  const rows = useZero((s) => s.rows);
+  const tasks = useZero((s) => s.tasks);
+  // Still in Zero's lists: a link to it; put away, its name as the Inbox says it, in words.
+  const known = !!row || tasks.some((t) => t.id === use.session);
+  const title = taskName(use.session, rows, tasks);
   const state = row ? (row.own ?? row.state) : member?.state;
   return (
     <li className="flex h-[22px] items-center gap-2 text-[13px]">
       <span className="flex min-w-0 flex-1 items-center gap-2">
-        {title ? (
+        {known ? (
           <Link to="/t/$id" params={{ id: use.session }} title={title} className="truncate font-medium underline decoration-dashed decoration-faint underline-offset-4 hover:decoration-muted">
             {title.split("\n")[0]}
           </Link>
         ) : (
-          <span className="truncate text-muted">A task put away</span>
+          <span className="truncate text-muted">{title}</span>
         )}
         <span className="shrink-0 text-[12px] text-muted">{use.role}</span>
       </span>

@@ -276,35 +276,28 @@ export function InboxSettings() {
   );
 }
 
-// Chrome's notifications, this browser's own: asked for here, on a click, never at load (lib/notify.ts).
+// The browser's notifications, this browser's own: asked for here, on a click, never at load (lib/notify.ts). One switch
+// in every state, so the row keeps its shape: off until asked, turning it on asks the browser; off and disabled when
+// the browser blocks them or has none.
 function NotificationsSection() {
   const permission = usePermission();
   const [asking, setAsking] = useState(false);
   const detail: Record<Permission, string> = {
     on: "When a task needs you, finishes or gets stuck, while you're away from this page.",
     off: "Turned off in this browser.",
-    ask: "When a task needs you, finishes or gets stuck, while you're away from this page. Chrome asks you first.",
-    blocked: "Chrome blocks them for this page: allow them in the site's settings, left of the address.",
+    ask: "When a task needs you, finishes or gets stuck, while you're away from this page. The browser asks you first.",
+    blocked: "The browser blocks them for this page: allow them in its site settings, left of the address.",
     unsupported: "This browser can't show notifications.",
+  };
+  const change = (on: boolean) => {
+    if (permission !== "ask") return turn(on);
+    setAsking(true);
+    allow().finally(() => setAsking(false));
   };
   return (
     <Section title="Notifications">
       <Row title="Show notifications" detail={detail[permission]}>
-        {permission === "ask" ? (
-          <button
-            type="button"
-            disabled={asking}
-            onClick={() => {
-              setAsking(true);
-              allow().finally(() => setAsking(false));
-            }}
-            className={ghost}
-          >
-            Allow…
-          </button>
-        ) : permission === "on" || permission === "off" ? (
-          <Switch label="Show notifications" on={permission === "on"} onChange={turn} />
-        ) : null}
+        <Switch label="Show notifications" on={permission === "on"} onChange={change} disabled={asking || permission === "blocked" || permission === "unsupported"} />
       </Row>
     </Section>
   );
