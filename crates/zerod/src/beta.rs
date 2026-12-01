@@ -60,6 +60,46 @@ pub fn sockets() -> Vec<(String, String)> {
     SOCKETS.get().map(|s| s.to_vec()).unwrap_or_default()
 }
 
+/// zero-beta's own Zero tools for its Claude agents (switch-audit.md 3.2, A1): the MCP server this binary serves on
+/// this zerod's socket, and a plugin folder with the `zero@zero` plugin's skills alone. That plugin's own server is
+/// the user's Zero's (`zerod mcp` on ~/.zero/zerod.sock), so its sessions turn it off (claude::settings).
+#[derive(Clone, Debug)]
+pub struct Tools {
+    pub exe: String,
+    pub socket: String,
+    pub plugin: String,
+}
+
+static TOOLS: OnceLock<Tools> = OnceLock::new();
+
+/// The tools for `exe` on `socket`, their plugin folder written in `folder`: skills only, no hooks, no MCP server.
+pub fn tools_in(folder: &Path, exe: &Path, socket: &Path) -> std::io::Result<Tools> {
+    let plugin = folder.join("plugin");
+    let skills = [
+        ("zero", include_str!("../../../plugin/skills/zero/SKILL.md")),
+        ("merge-risk", include_str!("../../../plugin/skills/merge-risk/SKILL.md")),
+    ];
+    for (name, text) in skills {
+        std::fs::create_dir_all(plugin.join("skills").join(name))?;
+        std::fs::write(plugin.join("skills").join(name).join("SKILL.md"), text)?;
+    }
+    std::fs::create_dir_all(plugin.join(".claude-plugin"))?;
+    let manifest = serde_json::json!({"name": "zero-beta", "description": "zero-beta's skills for its agents", "skills": "./skills/"});
+    std::fs::write(plugin.join(".claude-plugin/plugin.json"), manifest.to_string())?;
+    let absolute = |path: &Path| std::path::absolute(path).unwrap_or(path.into()).to_string_lossy().into_owned();
+    Ok(Tools { exe: absolute(exe), socket: absolute(socket), plugin: absolute(&plugin) })
+}
+
+/// Set once, at start.
+pub fn set_tools(tools: Tools) {
+    let _ = TOOLS.set(tools);
+}
+
+/// What `set_tools` set: none outside zero-beta.
+pub fn tools() -> Option<&'static Tools> {
+    TOOLS.get()
+}
+
 static AGENT_ENV: OnceLock<String> = OnceLock::new();
 
 /// The script a zero-beta's agents run after the user's shell set-up, which puts the installed `zero` first

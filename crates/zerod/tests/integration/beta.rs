@@ -94,7 +94,7 @@ async fn beta(name: &str) -> (u16, Arc<zerod::daemon::Daemon>, Arc<zerod::inbox:
 }
 
 /// The same, its integrations' calls made by `fetcher`, with all it serves.
-async fn beta_with(name: &str, fetcher: Arc<dyn zerod::integrations::Fetcher>) -> (u16, zerod::server::Zerod) {
+pub(crate) async fn beta_with(name: &str, fetcher: Arc<dyn zerod::integrations::Fetcher>) -> (u16, zerod::server::Zerod) {
     let home = temp_dir(name);
     let cli = home.join("zero.sock");
     let inbox = zerod::inbox::Inbox::open(None, vec![]);
@@ -203,7 +203,7 @@ async fn pair(port: u16, code: &str, browser: &Browser) -> (u16, Value) {
 }
 
 /// A WebSocket to /ws with these headers.
-struct Socket {
+pub(crate) struct Socket {
     send: tokio::sync::mpsc::UnboundedSender<zerod::websocket::Message>,
     receive: tokio::sync::mpsc::UnboundedReceiver<zerod::websocket::Message>,
     next: u64,
@@ -247,7 +247,7 @@ impl Socket {
     }
 
     /// A request and its answer, events before it passed by.
-    async fn call(&mut self, op: &str, fields: Value) -> Value {
+    pub(crate) async fn call(&mut self, op: &str, fields: Value) -> Value {
         self.next += 1;
         let mut request = json!({"id": self.next, "op": op});
         request.as_object_mut().unwrap().extend(fields.as_object().cloned().unwrap_or_default());
@@ -261,7 +261,7 @@ impl Socket {
     }
 
     /// Events until one matches.
-    async fn until(&mut self, wanted: impl Fn(&Value) -> bool) -> Value {
+    pub(crate) async fn until(&mut self, wanted: impl Fn(&Value) -> bool) -> Value {
         loop {
             let message = self.next().await;
             assert!(!message.is_null(), "closed before it came");
@@ -280,7 +280,7 @@ async fn proved(port: u16, browser: &Browser) -> Socket {
     socket
 }
 
-async fn paired(port: u16) -> Socket {
+pub(crate) async fn paired(port: u16) -> Socket {
     let browser = Browser::new();
     let (status, body) = pair(port, "123456", &browser).await;
     assert_eq!(status, 200, "{body}");
@@ -1296,6 +1296,98 @@ pub(crate) mod isolated {
         assert_eq!(get("ZERO_SOCKET"), [home.join("zero.sock").to_string_lossy()]);
         assert_eq!(get("ZERO_DAEMON"), [home.join("zerod.sock").to_string_lossy()]);
         assert!(env.iter().all(|(_, v)| !v.contains("/.zero/")), "nothing names the user's Zero: {env:?}");
+    }
+
+    /// zero-beta's Claude agents get its own Zero tools (switch-audit.md 3.2, A1). The plugin `zero@zero` is off: its
+    /// MCP server is the user's Zero's. In its place, this binary's `mcp` on this zerod's socket, kept when the user's
+    /// servers change mid-session; the plugin's skills come from a folder of zero-beta's with no hooks and no server.
+    /// In a task and in its terminal alike. Zero's own runs are as before.
+    #[test]
+    fn its_claude_agents_get_its_own_zero_tools_never_the_plugins() {
+        use zerod::model::{Conversation, Provider};
+        let home = temp_dir("beta-tools");
+        let tools = zerod::beta::tools_in(&home, std::path::Path::new(env!("CARGO_BIN_EXE_zerod")), &home.join("zerod.sock")).unwrap();
+        let server = json!({"command": tools.exe, "args": ["mcp", "--socket", home.join("zerod.sock")]});
+        let conversation = Conversation { thread: Some("t".into()), ..Conversation::new("s1", Provider::Claude, "/work/project") };
+        let after = |command: &[String], flag: &str| command.iter().position(|a| a == flag).map(|i| command[i + 1].clone());
+        let command = zerod::claude::command_with(&conversation, false, None, None, false, Some(&tools));
+        let settings: Value = serde_json::from_str(&after(&command, "--settings").unwrap()).unwrap();
+        assert_eq!(settings, json!({"idleCompaction": false, "enabledPlugins": {"zero@zero": false}}));
+        let config: Value = serde_json::from_str(&after(&command, "--mcp-config").unwrap()).unwrap();
+        assert_eq!(config["mcpServers"], json!({"zero": server}));
+        assert_eq!(after(&command, "--plugin-dir"), Some(tools.plugin.clone()));
+        let terminal = zerod::claude::terminal_tools(Some(&tools));
+        let config: Value = serde_json::from_str(&after(&terminal, "--mcp-config").unwrap()).unwrap();
+        assert_eq!((config["mcpServers"].clone(), after(&terminal, "--plugin-dir")), (json!({"zero": server}), Some(tools.plugin.clone())));
+        assert_eq!(zerod::claude::mcp_servers_with(&[], Some(&tools)), json!({"zero": server}), "kept mid-session");
+        assert_eq!(serde_json::from_str::<Value>(zerod::claude::settings(Some(&tools))).unwrap(), settings);
+        assert!(!command.join(" ").contains("/.zero/") && !command.join(" ").contains("Zero.app"), "{command:?}");
+
+        let plugin = std::path::Path::new(&tools.plugin);
+        for skill in ["zero", "merge-risk"] {
+            assert!(plugin.join("skills").join(skill).join("SKILL.md").is_file(), "{skill}");
+        }
+        let manifest: Value = serde_json::from_str(&std::fs::read_to_string(plugin.join(".claude-plugin/plugin.json")).unwrap()).unwrap();
+        assert_eq!((&manifest["name"], &manifest["hooks"], &manifest["mcpServers"]), (&json!("zero-beta"), &Value::Null, &Value::Null));
+        assert!(!plugin.join(".mcp.json").exists() && !plugin.join("hooks").exists());
+
+        let zero = zerod::claude::command_with(&conversation, false, None, None, false, None);
+        assert_eq!(after(&zero, "--settings").as_deref(), Some(zerod::claude::NO_IDLE_COMPACTION));
+        assert_eq!((after(&zero, "--mcp-config"), after(&zero, "--plugin-dir")), (None, None), "Zero's runs as before");
+        assert!(zerod::claude::terminal_tools(None).is_empty());
+    }
+
+    /// The built zero-beta's own MCP server, as its agents start it (`<zero-beta> mcp --socket <its socket>`): a
+    /// scratchpad written through it lands in zero-beta's home, and serve wrote its agents' plugin folder there.
+    #[tokio::test]
+    async fn its_own_mcp_server_writes_pads_in_its_home() {
+        let home = temp_dir("beta-mcp");
+        let mut serve = tokio::process::Command::new(env!("CARGO_BIN_EXE_zerod"))
+            .args(["serve", "--port", "0", "--fake-agent", "--code-file"])
+            .arg(home.join("code"))
+            .arg("--home")
+            .arg(home.join("zerod"))
+            .arg("--socket")
+            .arg(home.join("zerod.sock"))
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .kill_on_drop(true)
+            .spawn()
+            .unwrap();
+        for _ in 0..200 {
+            if home.join("zerod.sock").exists() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(25)).await
+        }
+        assert!(home.join("plugin/skills/zero/SKILL.md").is_file(), "serve wrote its agents' plugin folder");
+        let mut mcp = tokio::process::Command::new(env!("CARGO_BIN_EXE_zerod"))
+            .arg("mcp")
+            .arg("--socket")
+            .arg(home.join("zerod.sock"))
+            .env("ZERO_SESSION", "a-beta-task")
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .kill_on_drop(true)
+            .spawn()
+            .unwrap();
+        let mut stdin = mcp.stdin.take().unwrap();
+        let call = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "scratchpad_create", "arguments": {"title": "Beta's own pad", "content": "# Beta's own pad"}}});
+        stdin.write_all(format!("{call}\n").as_bytes()).await.unwrap();
+        let mut lines = tokio::io::BufReader::new(mcp.stdout.take().unwrap()).lines();
+        let answer: Value = serde_json::from_str(&lines.next_line().await.unwrap().unwrap()).unwrap();
+        assert!(answer["result"]["isError"] != true && answer["error"].is_null(), "{answer}");
+        let written = walk(&home.join("scratchpads"))
+            .into_iter()
+            .any(|file| std::fs::read_to_string(file).is_ok_and(|t| t.contains("Beta's own pad")));
+        assert!(written, "the pad is in zero-beta's home: {answer}");
+        drop(stdin);
+        serve.kill().await.unwrap();
+    }
+
+    fn walk(dir: &std::path::Path) -> Vec<PathBuf> {
+        let Ok(entries) = std::fs::read_dir(dir) else { return vec![] };
+        entries.flatten().flat_map(|e| if e.path().is_dir() { walk(&e.path()) } else { vec![e.path()] }).collect()
     }
 
     /// The built zero-beta, run as `serve` on a home of its own: it opens nothing in ~/.zero and leaves port 47120.

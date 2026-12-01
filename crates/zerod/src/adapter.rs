@@ -350,7 +350,7 @@ impl Provider {
                 if unrestricted { "bypassPermissions" } else { "auto" },
                 "--no-chrome",
                 "--settings",
-                claude::NO_IDLE_COMPACTION,
+                claude::settings(crate::beta::tools()),
                 claude::disallowed(subagents()),
             ][..]]
             .concat(),
@@ -381,6 +381,8 @@ impl Provider {
         {
             args.extend(["--advisor", advisor])
         }
+        let own = if self == Provider::Claude { claude::terminal_tools(crate::beta::tools()) } else { vec![] };
+        args.extend(own.iter().map(String::as_str));
         Ok(login_shell(&args))
     }
 

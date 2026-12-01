@@ -84,6 +84,12 @@ async fn main() {
     zerod::self_check::at_start(&args.home);
     if zerod::beta::isolated() {
         zerod::beta::set_sockets(&args.cli_socket, &args.socket);
+        // Its Claude agents' Zero tools from this binary on this socket, never the plugin's (the user's Zero's).
+        let exe = std::env::current_exe().and_then(|exe| exe.canonicalize()).unwrap_or_default();
+        match zerod::beta::tools_in(&args.beside, &exe, &args.socket) {
+            Ok(tools) => zerod::beta::set_tools(tools),
+            Err(error) => eprintln!("zero-beta: couldn't write its agents' plugin folder: {error}"),
+        }
     }
     // zero-beta's Claude agents call the `zero` built from source in `bin` beside it (beta::agent_env).
     if zerod::beta::ON {
@@ -242,6 +248,13 @@ fn zerod_for(args: &Args, daemon: &Arc<zerod::daemon::Daemon>, inbox: Arc<zerod:
     daemon.set_following(following.clone());
     let browsers = open_browsers(home);
     browsers.follow(daemon.clone(), inbox.clone());
+    // Who on its socket may attach as a browser: on the user's own zerod, a browser's native host or Zero Browser; in
+    // zero-beta, no one (its extension links as a device); on another home, whoever started it, as with `peers`.
+    match (zerod::beta::ON, own) {
+        (true, _) => browsers.set_gate(Arc::new(|_| Err("zero-beta attaches no browser on its socket".into()))),
+        (false, true) => browsers.set_gate(Arc::new(zerod::peer::may_attach_browser)),
+        (false, false) => {}
+    }
     let places = Arc::new(zerod::board::Places::default());
     tokio::spawn(places.clone().follow(home.clone()));
     let zerod = zerod::server::Zerod {

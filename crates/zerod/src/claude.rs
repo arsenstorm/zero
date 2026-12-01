@@ -3,6 +3,7 @@
 //! signs in as it always does; Zero never reads or holds its credentials. The message shapes are those of the
 //! SDK's control protocol (`@anthropic-ai/claude-agent-sdk`'s sdk.d.ts), checked against recordings.
 
+use crate::beta::Tools;
 use std::collections::HashMap;
 
 use serde_json::{Value, json};
@@ -57,6 +58,28 @@ pub struct Claude {
 /// Claude compacts an idle conversation before its prompt cache expires: a cache write saved, the conversation lost to a
 /// summary. Off for Zero's runs only, on top of the user's own settings.
 pub const NO_IDLE_COMPACTION: &str = r#"{"idleCompaction":false}"#;
+/// zero-beta's: the plugin `zero@zero` off too, as its MCP server is the user's Zero's (beta::tools).
+const BETA_SETTINGS: &str = r#"{"idleCompaction":false,"enabledPlugins":{"zero@zero":false}}"#;
+
+/// The settings Zero's Claude runs take, with zero-beta's own tools or without.
+pub fn settings(tools: Option<&Tools>) -> &'static str {
+    if tools.is_some() { BETA_SETTINGS } else { NO_IDLE_COMPACTION }
+}
+
+/// zero-beta's own Zero tools, for a terminal run's arguments: its skills' plugin folder and its MCP server alone.
+pub fn terminal_tools(tools: Option<&Tools>) -> Vec<String> {
+    let Some(tools) = tools else { return vec![] };
+    let mut config = serde_json::Map::new();
+    own_server(&mut config, Some(tools));
+    vec!["--plugin-dir".into(), tools.plugin.clone(), "--mcp-config".into(), json!({"mcpServers": config}).to_string()]
+}
+
+/// zero-beta's own Zero server, named `zero`, beside the user's servers: this binary's `mcp` on this zerod's socket.
+fn own_server(config: &mut serde_json::Map<String, Value>, tools: Option<&Tools>) {
+    if let Some(tools) = tools {
+        config.insert("zero".into(), json!({"command": tools.exe, "args": ["mcp", "--socket", tools.socket]}));
+    }
+}
 
 /// Tools off for this run only. Claude's own cron always: its reminders die with the process, unseen, while Zero's
 /// `zero schedule` resumes a parked task. Its subagents (the Agent tool) unless the user allows them.
@@ -65,6 +88,13 @@ pub fn disallowed(subagents: bool) -> &'static str {
 }
 
 pub fn command(conversation: &Conversation, resume: bool, model: Option<&str>, effort: Option<&str>, subagents: bool) -> Vec<String> {
+    command_with(conversation, resume, model, effort, subagents, crate::beta::tools())
+}
+
+/// As `command`, with zero-beta's own Zero tools given (none: Zero's).
+pub fn command_with(
+    conversation: &Conversation, resume: bool, model: Option<&str>, effort: Option<&str>, subagents: bool, tools: Option<&Tools>,
+) -> Vec<String> {
     let mut instructions = instructions(conversation.plain_answers);
     // Left to Claude Code's own words on it, an agent went a whole task without its advisor, then said it had asked.
     if conversation.advisor.is_some() {
@@ -97,7 +127,7 @@ pub fn command(conversation: &Conversation, resume: bool, model: Option<&str>, e
         "--append-system-prompt",
         &instructions,
         "--settings",
-        NO_IDLE_COMPACTION,
+        settings(tools),
     ];
     args.push(disallowed(subagents));
     if let Some(thread) = conversation.thread.as_deref() {
@@ -112,9 +142,12 @@ pub fn command(conversation: &Conversation, resume: bool, model: Option<&str>, e
     if let Some(advisor) = &conversation.advisor {
         args.extend(["--advisor", advisor])
     }
-    let config = mcp_config(&conversation.mcp).map(|(config, _)| config);
+    let config = mcp_config_with(&conversation.mcp, tools).map(|(config, _)| config);
     if let Some(config) = &config {
         args.extend(["--mcp-config", config])
+    }
+    if let Some(tools) = tools {
+        args.extend(["--plugin-dir", &tools.plugin])
     }
     login_shell(&args)
 }
@@ -122,22 +155,35 @@ pub fn command(conversation: &Conversation, resume: bool, model: Option<&str>, e
 /// Zero's MCP servers as `--mcp-config` takes them, on top of the user's own; each value a `${…}` that Claude expands
 /// from its environment, where zerod puts the value (the pairs given back), so no secret is on the command line.
 pub fn mcp_config(servers: &[crate::mcp_servers::Resolved]) -> Option<(String, Vec<(String, String)>)> {
-    if servers.is_empty() {
+    mcp_config_with(servers, crate::beta::tools())
+}
+
+/// As `mcp_config`, with zero-beta's own Zero server given (none: Zero's).
+pub fn mcp_config_with(servers: &[crate::mcp_servers::Resolved], tools: Option<&Tools>) -> Option<(String, Vec<(String, String)>)> {
+    if servers.is_empty() && tools.is_none() {
         return None;
     }
     let mut env = vec![];
-    let config = entries(servers, |server, name, value| {
+    let mut config = entries(servers, |server, name, value| {
         let var = format!("ZERO_MCP_{}_{}", variable(&server.id), variable(name));
         env.push((var.clone(), value.to_string()));
         json!(format!("${{{var}}}"))
     });
+    own_server(&mut config, tools);
     Some((json!({"mcpServers": config}).to_string(), env))
 }
 
 /// Zero's MCP servers as `mcp_set_servers` takes them, over stdin, mid-session: the values themselves, since Claude
 /// expands no `${…}` there. A server given the same values as it started with isn't restarted.
 pub fn mcp_servers(servers: &[crate::mcp_servers::Resolved]) -> Value {
-    Value::Object(entries(servers, |_, _, value| json!(value)))
+    mcp_servers_with(servers, crate::beta::tools())
+}
+
+/// As `mcp_servers`, with zero-beta's own Zero server given (none: Zero's): kept when the user's change.
+pub fn mcp_servers_with(servers: &[crate::mcp_servers::Resolved], tools: Option<&Tools>) -> Value {
+    let mut list = entries(servers, |_, _, value| json!(value));
+    own_server(&mut list, tools);
+    Value::Object(list)
 }
 
 /// Each server's entry by its id, each value (an env var's, a header's) as `value` gives it.
