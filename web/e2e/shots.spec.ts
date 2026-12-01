@@ -80,6 +80,8 @@ test("screens", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("link", { name: /Fix the flaky/ }).click();
   await expect(page.getByRole("main").getByText(/Running the whole suite/)).toBeVisible();
+  // What the user wrote meanwhile, queued for after its turn, in the tab behind the box.
+  await expect(page.getByRole("region", { name: "Queued" })).toContainText("Then open a PR against main, and link it in the ticket.");
   await shot(page, "task-working");
   // Stop's key, on hover (a pointer's only: touch has no hover).
   if (test.info().project.name !== "phone") {

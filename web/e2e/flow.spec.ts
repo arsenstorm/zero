@@ -212,6 +212,9 @@ async function openAsk(inbox: Locator, title: string | RegExp) {
 // from the Mac's copy. A message may be an image alone.
 test("images sent with a message", async () => {
   await start("Look at what I send next");
+  // Between turns, so the message goes now rather than into the queue.
+  await expect(page.getByRole("main").getByText("Fake reply to: Look at what I send next")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Stop" })).toHaveCount(0);
   await give("paste", "pasted.png");
   const attached = page.getByRole("list", { name: "Attached" });
   await expect(attached.getByRole("listitem")).toHaveCount(1);
@@ -594,6 +597,72 @@ test("Stop ends the turn mid-reply", async () => {
   expect(said).not.toContain("the end.");
   await page.waitForTimeout(1000);
   expect(await reply.textContent()).toBe(said);
+});
+
+// Written while the agent works, a message waits for after its turn, in the strip over the box: deleted, taken back
+// to edit, or sent now to steer it (⌘Enter sends one straight away).
+test("queue while it works: delete, edit, steer", async () => {
+  await start("Answer this slow please");
+  await expect(page.getByRole("main").getByText(/A slow reply: word1/)).toBeVisible();
+  const box = page.getByLabel("Message");
+  const strip = page.getByRole("region", { name: "Queued" });
+  const said = (words: string) => page.getByRole("main").locator("[data-user]", { hasText: words });
+  for (const words of ["First in line", "Second in line", "Third in line"]) {
+    await box.fill(words);
+    await expect(page.getByRole("button", { name: "Queue" })).toBeVisible();
+    await box.press("Enter");
+    await expect(strip.getByRole("listitem").filter({ hasText: words })).toBeVisible();
+  }
+  await expect(box).toHaveValue("");
+  await expect(said("First in line")).toHaveCount(0);
+
+  await strip.getByRole("button", { name: "Delete “Second in line”" }).click();
+  await expect(strip.getByRole("listitem").filter({ hasText: "Second in line" })).toHaveCount(0);
+  await strip.getByRole("button", { name: "Edit “Third in line”" }).click();
+  await expect(box).toHaveValue("Third in line");
+  await expect(strip.getByRole("listitem").filter({ hasText: "Third in line" })).toHaveCount(0);
+  await box.fill("");
+
+  await strip.getByRole("button", { name: "Steer “First in line”" }).click();
+  await expect(said("First in line")).toBeVisible();
+  await expect(strip).toHaveCount(0);
+
+  // ⌘Enter (Ctrl+Enter): now, not queued.
+  await box.fill("Straight in");
+  await box.press(process.platform === "darwin" ? "Meta+Enter" : "Control+Enter");
+  await expect(said("Straight in")).toBeVisible();
+  await expect(strip).toHaveCount(0);
+});
+
+// A queued message goes as the turn ends; stopped, the queue is held until the user lets it go on.
+test("a queue goes after the turn, held by Stop", async () => {
+  await start("Answer this slow please");
+  await expect(page.getByRole("main").getByText(/A slow reply: word1/)).toBeVisible();
+  const box = page.getByLabel("Message");
+  const strip = page.getByRole("region", { name: "Queued" });
+  const said = (words: string) => page.getByRole("main").locator("[data-user]", { hasText: words });
+  await box.fill("After the turn");
+  await expect(page.getByRole("button", { name: "Queue" })).toBeVisible();
+  await box.press("Enter");
+  await expect(strip).toContainText("After the turn");
+  await expect(said("After the turn")).toBeVisible({ timeout: 30_000 });
+  await expect(strip).toHaveCount(0);
+
+  await box.fill("Slow again please");
+  await box.press("Enter");
+  await expect(page.getByRole("button", { name: "Stop" }).or(page.getByRole("button", { name: "Queue" }))).toBeVisible();
+  await expect(page.getByRole("main").getByText(/A slow reply: word1/).nth(1)).toBeVisible({ timeout: 15_000 });
+  await box.fill("Held back");
+  await expect(page.getByRole("button", { name: "Queue" })).toBeVisible();
+  await box.press("Enter");
+  await expect(strip).toContainText("Held back");
+  await page.getByRole("button", { name: "Stop" }).click();
+  await expect(strip.getByRole("heading", { name: "Held" })).toBeVisible();
+  await page.waitForTimeout(1000);
+  await expect(said("Held back")).toHaveCount(0);
+  await strip.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(said("Held back")).toBeVisible();
+  await expect(strip).toHaveCount(0);
 });
 
 // The fake agent says the message back a word at a time, so its ** and ` arrive open: they never show as text.
