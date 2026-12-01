@@ -151,7 +151,7 @@ export function AccountPick({ provider, signin, busy, onChange }: { provider: Pr
   const name = mine.find((a) => a.id === value)?.label;
   return (
     <Select items={Object.fromEntries(mine.map((a) => [a.id, a.label]))} value={value} onValueChange={picked(onChange)} disabled={busy}>
-      <SelectTrigger aria-label="Account" title={busy ? "Stop its turn to change the account" : name ? `Runs as ${name}` : "The account it runs as"} className="disabled:opacity-50 disabled:hover:bg-transparent disabled:hover:text-muted">
+      <SelectTrigger aria-label={busy ? "Account, off until its turn ends" : "Account"} title={busy ? "Stop its turn to change the account" : name ? `Runs as ${name}` : "The account it runs as"} className="disabled:opacity-50 disabled:hover:bg-transparent disabled:hover:text-muted">
         <CircleUser aria-hidden className="size-3.5 shrink-0" />
         <SelectValue placeholder="Account" className="sr-only" />
       </SelectTrigger>
