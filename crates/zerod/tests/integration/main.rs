@@ -3,6 +3,7 @@
 //! freshly built test program costs seconds to start the first time (macOS checks it), and cargo runs them one after
 //! another, so 46 of them spent minutes before any test ran.
 
+mod account;
 mod adopt;
 mod alerts;
 mod answers;

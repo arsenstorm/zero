@@ -21,12 +21,12 @@ async fn remote(name: &str, relay: &crate::tunnel::Relay) -> (std::path::PathBuf
     (socket, zerod, mac, key)
 }
 
-async fn browser_code(socket: &std::path::Path) -> Invite {
+pub(crate) async fn browser_code(socket: &std::path::Path) -> Invite {
     let offered = call(socket, json!({"op": "pairCode", "args": {"level": "work", "kind": "browser"}})).await.unwrap();
     Invite::parse(offered["link"].as_str().unwrap()).expect("a pair link")
 }
 
-fn hello(code: Option<&str>) -> Value {
+pub(crate) fn hello(code: Option<&str>) -> Value {
     let mut hello = json!({"name": "Browser", "kind": "browser"});
     if let Some(code) = code {
         hello["code"] = json!(code);

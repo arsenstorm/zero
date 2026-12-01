@@ -207,6 +207,17 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
                 });
                 continue;
             }
+            // What only this Mac signs for the Zero account: a paired browser's, never a socket's (account.rs).
+            if kind == crate::devices::Kind::Browser
+                && (request.op == "accountStatement" || request.op == "signAccountChange" || request.op == "accountSecretKey")
+            {
+                let asked: Value = serde_json::from_str(&line).unwrap_or_default();
+                let _ = out.send(match crate::account::op(&zerod, &request.op, &asked) {
+                    Ok(result) => json!({"id": request.id, "ok": true, "result": result}),
+                    Err(error) => json!({"id": request.id, "ok": false, "error": error}),
+                });
+                continue;
+            }
             // Below owner, a sign-in's value isn't given from a device: a key typed in waits for sealing (signin-web.md).
             if level < crate::devices::Level::Owner
                 && request.op == "codexSignIn"

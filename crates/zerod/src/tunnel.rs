@@ -60,7 +60,7 @@ pub struct Keys {
 }
 
 impl Keys {
-    fn key(&self) -> Option<Key> {
+    pub(crate) fn key(&self) -> Option<Key> {
         Some(Key::from_bytes(unbase64(&self.key)?.try_into().ok()?))
     }
 }

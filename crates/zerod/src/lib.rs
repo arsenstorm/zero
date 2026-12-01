@@ -2,6 +2,7 @@
 //! docs/workspace.md has the layers; this crate is the runtime, adapter, core and host parts of them.
 
 pub mod about;
+pub mod account;
 pub mod acp;
 pub mod adapter;
 pub mod agent_models;

@@ -233,8 +233,9 @@ pub const SIGN_INS: [&str; 5] = ["claudeToken", "codexSignIn", "signInCode", "de
 /// the browser (a key in `saveSignIn`, a Slack token in `connectSlack`): those wait for sealing. With the Mac's
 /// Settings and Accounts (job 16): usage, Git's lookups, an MCP server's sign-in link, a restart as zero-beta was
 /// started (`refused_args`); none carries a value typed in, nor answers one. And another browser added without a
-/// restart, the browsers and phones paired, removing one (tunnel::browsers_pairing): never a Mac, nor the mesh.
-pub const OWN_OPS: [&str; 21] = [
+/// restart, the browsers and phones paired, removing one (tunnel::browsers_pairing): never a Mac, nor the mesh. And
+/// what only this Mac signs for the Zero account (account.rs): over the relay too, as nothing in them is typed.
+pub const OWN_OPS: [&str; 24] = [
     "configure",
     "saveWorkspace",
     "deleteWorkspace",
@@ -256,6 +257,9 @@ pub const OWN_OPS: [&str; 21] = [
     "pairBrowser",
     "devices",
     "removeDevice",
+    "accountStatement",
+    "signAccountChange",
+    "accountSecretKey",
 ];
 
 /// Why a device's op is refused for what it asks, whatever its grant, in an isolated build: a restart "fresh" leaves
@@ -546,6 +550,10 @@ pub const LEVELS: &[(&str, Level)] = &[
     ("pairCode", Never),
     // A browser's link for another browser (tunnel::browsers_pairing): OWN_OPS's, in an isolated build only.
     ("pairBrowser", Never),
+    // The Zero account's signatures (account.rs): OWN_OPS's, in an isolated build only; no socket's.
+    ("accountStatement", Never),
+    ("signAccountChange", Never),
+    ("accountSecretKey", Never),
     ("pairWith", Never),
     ("pairConfirm", Never),
     ("push", Never),
