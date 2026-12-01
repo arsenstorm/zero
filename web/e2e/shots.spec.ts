@@ -472,3 +472,23 @@ test("inbox-allow", async ({ page }) => {
   await inbox.getByRole("button", { name: "Don't allow" }).click();
   await expect(heading).toHaveCount(0);
 });
+
+// Scratchpads: the list (a phone's page of its own), a pad read, then written; the seeds' Work folder open.
+test("pads", async ({ page, isMobile }) => {
+  await page.clock.setFixedTime((await (await fetch(`${mock}/now`)).json()).epoch);
+  await page.goto("/pads");
+  await page.getByLabel("Pairing code").fill(code);
+  await page.getByRole("button", { name: "Pair" }).click();
+  const list = page.getByRole("list", { name: "Scratchpads" });
+  await list.getByRole("button", { name: "Work", exact: true }).click();
+  await expect(list.getByRole("link", { name: "Launch plan", exact: true })).toBeVisible();
+  if (isMobile) await shot(page, "pads-list");
+  await list.getByRole("link", { name: "Launch plan", exact: true }).click();
+  const article = page.getByRole("main").locator("article");
+  await expect(article.getByText("Who reviews the copy?")).toBeVisible();
+  await shot(page, "pads");
+  await article.getByRole("button", { name: "Edit" }).click();
+  await expect(article.getByLabel("Markdown")).toBeFocused();
+  await shot(page, "pads-edit");
+  await article.getByRole("button", { name: "Done" }).click();
+});

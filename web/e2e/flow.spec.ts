@@ -1823,6 +1823,109 @@ test("the Inbox: an account change allowed only on this machine", async () => {
   await expect(inbox.getByRole("heading", { name: title })).toBeVisible();
 });
 
+// Scratchpads, as the Mac's page: the tree, a pad read (its title heading folded, a section link followed) and written
+// (with its revision, 600 ms after the last key), a change elsewhere said over unsaved text (Keep mine, Take theirs),
+// rename, search, a new folder and pad, a move, the Trash. Its pads are made by an agent's tools, so it runs on both.
+test("Scratchpads: read, write, a conflict, rename, move, the Trash", async () => {
+  const tool = (name: string, args: Record<string, unknown>) => op({ op: "pad", tool: name, args }) as Promise<{ id: string; content: string; folder: string }>;
+  // Folders of this run's own: zero-beta keeps pads between runs.
+  const run = Date.now().toString(36);
+  const [checks, ideas] = [`Checks ${run}`, `Ideas ${run}`];
+  const notes = await tool("create", { title: "Check notes", folder: checks, content: "# Check notes\n\nIntro.\n\n## Findings\n\nRead more than written.\n" });
+  const plan = await tool("create", { title: "Check plan", folder: `${checks}/Inner`, content: `# Check plan\n\n1. **Bold step**\n\nSee [the findings](zero://pad/${notes.id}#findings).\n` });
+  // An agent's pads are in Zero's workspace: the page shows that one's (an earlier check may have picked another).
+  await page.goto("/");
+  await page.getByRole("navigation", { name: "Places" }).getByRole("button", { name: "Zero", exact: true }).click();
+  await page.getByRole("link", { name: "Scratchpads" }).click();
+  await expect(page).toHaveURL(/\/pads/);
+  const list = page.getByRole("list", { name: "Scratchpads" });
+  if (!process.env.ZERO_URL) await expect(list).not.toContainText("Billing ideas");
+  // Opened unless open already (the first pad shown opens its folders).
+  const unfold = async (name: string, inside = list) => {
+    const folder = inside.getByRole("button", { name, exact: true });
+    if ((await folder.getAttribute("aria-expanded")) !== "true") await folder.click();
+  };
+  await unfold(checks);
+  const ours = list.getByRole("listitem").filter({ has: page.getByRole("button", { name: checks, exact: true }) });
+  await unfold("Inner", ours);
+  await ours.getByRole("link", { name: "Check plan", exact: true }).click();
+  const main = page.getByRole("main").locator("article");
+  await expect(main.locator("header h1")).toHaveText("Check plan");
+  await expect(main.getByText("Bold step")).toBeVisible();
+  await shot(page, "pads");
+
+  // A pad link opens the pad, at its section.
+  await main.getByRole("link", { name: "the findings" }).click();
+  await expect(page).toHaveURL(new RegExp(`/pads/${notes.id}#findings$`));
+  await expect(page.locator("#findings")).toBeInViewport();
+
+  // Written as Markdown, with the revision read.
+  await main.getByRole("button", { name: "Edit" }).click();
+  const area = main.getByLabel("Markdown");
+  await area.fill(`${await area.inputValue()}\nMore.\n`);
+  await expect.poll(async () => (await tool("read", { pad: notes.id })).content).toContain("More.");
+
+  // Changed by an agent while unsaved text waits: said, never written over; the user picks.
+  await area.fill(`${await area.inputValue()}Mine.\n`);
+  await tool("write", { pad: notes.id, content: "# Check notes\n\nTheirs.\n" });
+  const banner = page.getByRole("alert").filter({ hasText: "Changed elsewhere while you were typing." });
+  await expect(banner).toBeVisible();
+  await shot(page, "pads-conflict");
+  await banner.getByRole("button", { name: "Keep mine" }).click();
+  await expect(banner).toHaveCount(0);
+  await expect.poll(async () => (await tool("read", { pad: notes.id })).content).toContain("Mine.");
+  await area.fill(`${await area.inputValue()}Again.\n`);
+  await tool("write", { pad: notes.id, content: "# Check notes\n\nTheirs again.\n" });
+  await banner.getByRole("button", { name: "Take theirs" }).click();
+  await expect(area).toHaveValue("# Check notes\n\nTheirs again.\n");
+  await main.getByRole("button", { name: "Done" }).click();
+  await expect(main.getByText("Theirs again.")).toBeVisible();
+
+  // Renamed in place; found by its title or folder.
+  await main.locator("header h1").click();
+  await main.getByLabel("Title").fill("Check notes renamed");
+  await main.getByLabel("Title").press("Enter");
+  await expect(main.locator("header h1")).toHaveText("Check notes renamed");
+  await expect(ours.getByRole("link", { name: "Check notes renamed", exact: true })).toBeVisible();
+  const search = page.getByRole("searchbox", { name: "Search" });
+  await search.fill("renamed");
+  await expect(list.getByRole("link", { name: /Check notes renamed/ }).filter({ hasText: checks })).toBeVisible();
+  await search.fill("zzzz");
+  await expect(list).toContainText("No matches");
+  await search.press("Escape");
+
+  // A new folder, a new pad opened to be written, moved into the folder.
+  await page.getByRole("button", { name: "New folder" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Name").fill(ideas);
+  await dialog.getByRole("button", { name: "Create" }).click();
+  await expect(list.getByRole("button", { name: ideas, exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "New scratchpad" }).click();
+  await expect(main.getByLabel("Markdown")).toBeFocused();
+  await expect(main.locator("header h1")).toHaveText("Untitled");
+  const made = page.url().split("/pads/")[1];
+  await list.getByRole("button", { name: "More for Untitled" , exact: true }).click();
+  await page.getByRole("menuitem", { name: "Move to folder" }).click();
+  await page.getByRole("menuitem", { name: ideas }).click();
+  await expect.poll(async () => (await tool("read", { pad: made })).folder).toBe(ideas);
+
+  // To the Trash, put back (it opens), then deleted forever after a Confirm.
+  await ours.getByRole("button", { name: "More for Check plan", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Move to Trash" }).click();
+  const trash = list.getByRole("button", { name: "Trash", exact: true });
+  await trash.click();
+  await list.getByRole("button", { name: "More for Check plan" , exact: true }).click();
+  await page.getByRole("menuitem", { name: "Put back" }).click();
+  await expect(page).toHaveURL(new RegExp(`/pads/${plan.id}$`));
+  await list.getByRole("button", { name: "More for Check plan" , exact: true }).click();
+  await page.getByRole("menuitem", { name: "Move to Trash" }).click();
+  await list.getByRole("button", { name: "More for Check plan" , exact: true }).click();
+  await page.getByRole("menuitem", { name: "Delete forever…" }).click();
+  await expect(dialog).toContainText("It can't be put back.");
+  await dialog.getByRole("button", { name: "Delete" }).click();
+  await expect(list.getByText("Check plan")).toHaveCount(0);
+});
+
 // Last, as it ends this page's pairing: this browser removed from Devices, and the page asks for a code again.
 test("Settings › Devices: this browser removed", async () => {
   await page.goto("/settings/devices");
