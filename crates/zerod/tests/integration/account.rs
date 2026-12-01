@@ -1,6 +1,7 @@
-//! zero-beta's side of the Zero account (build-dev/web/accounts-1b.md): a statement that this Mac signs a sign-up,
-//! a signature for each change of a sign-in method, and the Secret Key's public half kept with its endorsement. Only
-//! a paired browser asks them, on the loopback bridge or over the relay; never an agent, never the local socket.
+//! zero-beta's side of the Zero account (build-dev/web/brief-accounts-2.md): a statement that attaches this Mac to an
+//! account, and the Secret Key's public half kept with its endorsement. Only a paired browser asks them, on the
+//! loopback bridge or over the relay; never an agent, never the local socket. A sign-in method's change is the
+//! website's: this Mac signs none (beta.rs, this_mac_signs_no_change_of_a_sign_in_method).
 #![cfg(feature = "beta")]
 
 use std::sync::Arc;
@@ -17,7 +18,6 @@ use crate::tunnel::{Phone, call, phone, relay, until, zerod_at, zerod_in};
 
 const ORIGIN: &str = "https://local.console.withzero.dev";
 const CHALLENGE: &str = "000000000000000000000000000000000000000000000000000000000000002a";
-const DIGEST: &str = "2a8dbbeddc03b2394ddc2b97601952e89248bdc0fd10a088dd0e1f2c8c780ca3";
 
 /// The vector's signing key: seed bytes 1 to 32.
 fn seed() -> [u8; 32] {
@@ -72,9 +72,6 @@ fn the_vectors_sign_as_the_account_worker_checks() {
     ]);
     let signed = zerod::mesh::sign(&signing, Context::AccountDevice, &scoped, &statement);
     assert_eq!(base64(&signed), "35eH5qS8dJXZgP9nzdy1unC8knB/lVykvtxmQ+w0uU8TfBfDHxAAuyQ8erKXP4LLHHMfx5I7K57zAwQQhQvHDQ==");
-    let change = fields(&["/change-password", CHALLENGE, DIGEST]);
-    let signed = zerod::mesh::sign(&signing, Context::AccountChange, &scoped, &change);
-    assert_eq!(base64(&signed), "tiCz/KyZXUnSJpXy9Hse2ZZVr722ELpZMtttwhAPN1y7yWIUevQkh5YJwmX0C1opBFCMLqKQicEM3wDA8s3SBQ==");
     // The Secret Key's endorsement: by the admit key, over the network (this Mac's signing key) and the admit key.
     let (admit, network) = ("otlCGjU9TFhrZbmLBFBnysTLQeK1Vnhw2eorBtSQrcg=", key("ebVWLo/mVPlAeLES6KmLp5AfhTrmlb7X4OORC60ElmQ="));
     let endorsement = signature("STqvBGZCwz2E+Nhdvp+u0eidD5CTGLtOle1G5SafMAsd8MIl52c7lvkN+2YFagQPtcsmkFNseBTslN3SG6MeAw==");
@@ -115,7 +112,6 @@ async fn an_agents_socket_gets_no_account_statement_nor_signature() {
     }
     let asks = [
         json!({"op": "accountStatement", "origin": ORIGIN, "email": "user@example.com", "challenge": CHALLENGE}),
-        json!({"op": "signAccountChange", "origin": ORIGIN, "path": "/change-password", "challenge": CHALLENGE, "digest": DIGEST}),
         json!({"op": "accountSecretKey", "admit": "otlCGjU9TFhrZbmLBFBnysTLQeK1Vnhw2eorBtSQrcg=", "endorsement": "x"}),
     ];
     for ask in asks {
@@ -124,6 +120,12 @@ async fn an_agents_socket_gets_no_account_statement_nor_signature() {
             let answer = call(path, ask.clone()).await;
             assert!(answer.as_ref().is_err_and(|e| e.contains(words)), "{ask} on {}: {answer:?}", path.display());
         }
+    }
+    // A sign-in method's change is no op of zerod's any more: unknown on both.
+    let change = json!({"op": "signAccountChange", "origin": ORIGIN, "path": "/change-password", "challenge": CHALLENGE});
+    for path in [&socket, &agents] {
+        let answer = call(path, change.clone()).await;
+        assert!(answer.as_ref().is_err_and(|e| e.contains("Unknown op")), "{}: {answer:?}", path.display());
     }
     assert!(notices(&zerod).is_empty());
     assert_eq!(kept_secret_key(&home), None);
@@ -170,34 +172,6 @@ async fn an_account_statement_is_refused_without_a_relay_for_another_origin_with
     drop(zerod);
 }
 
-#[tokio::test]
-async fn sign_account_change_is_refused_off_its_paths_for_a_bad_challenge_or_digest_or_another_origin() {
-    let (zerod, _, mut browser, _relay) = browser("account-change-refused", false).await;
-    // A new passkey: signed through the relay at once (beta.rs isolated has the changes that wait for an Allow).
-    let good = json!({"op": "signAccountChange", "origin": ORIGIN, "path": "/passkey/verify-registration", "challenge": CHALLENGE, "digest": DIGEST});
-    assert!(browser.call(good.clone()).await.is_ok(), "the control");
-    let posted = notices(&zerod).len();
-    let with = |field: &str, value: &str| {
-        let mut ask = good.clone();
-        ask[field] = json!(value);
-        ask
-    };
-    for ask in [
-        with("path", "/sign-in"),
-        with("path", "/change-password/"),
-        with("email", "not an e-mail"),
-        with("path", ""),
-        with("challenge", "2a"),
-        with("digest", &DIGEST[2..]),
-        with("digest", &DIGEST.to_uppercase()),
-        with("origin", "https://withzero.dev"),
-    ] {
-        let answer = browser.call(ask.clone()).await;
-        assert!(answer.is_err(), "{ask}: {answer:?}");
-    }
-    assert_eq!(notices(&zerod).len(), posted, "a refusal posts nothing");
-}
-
 /// The statement a browser takes to the account server checks under this Mac's signing key, over the bytes the
 /// server rebuilds; its keys and address are the pair link's.
 #[tokio::test]
@@ -224,26 +198,10 @@ async fn a_paired_browsers_statement_verifies() {
 }
 
 #[tokio::test]
-async fn a_paired_browsers_change_signature_verifies_and_posts_a_notice() {
-    let (zerod, _, mut browser, _relay) = browser("account-change", true).await;
-    // The vector's change, as the loopback bridge asks it: at once.
-    let ask = json!({"op": "signAccountChange", "origin": ORIGIN, "path": "/change-password", "challenge": CHALLENGE, "digest": DIGEST});
-    let made = zerod::account::op(&zerod, "signAccountChange", &ask, "", true).await.unwrap();
-    assert_eq!(made["signer"], "ebVWLo/mVPlAeLES6KmLp5AfhTrmlb7X4OORC60ElmQ=", "the vector's key, kept as the mesh keeps it");
-    assert_eq!(made["challenge"], CHALLENGE);
-    assert_eq!(made["signature"], "tiCz/KyZXUnSJpXy9Hse2ZZVr722ELpZMtttwhAPN1y7yWIUevQkh5YJwmX0C1opBFCMLqKQicEM3wDA8s3SBQ==");
-    assert_eq!(notices(&zerod), ["Your Zero account: a new password was signed by this Mac."]);
-    let ask = json!({"op": "signAccountChange", "origin": ORIGIN, "path": "/passkey/verify-registration", "challenge": CHALLENGE, "digest": DIGEST});
-    let made = browser.call(ask).await.unwrap();
-    assert_eq!(made["signer"], "ebVWLo/mVPlAeLES6KmLp5AfhTrmlb7X4OORC60ElmQ=");
-    assert!(notices(&zerod).contains(&"Your Zero account: a new passkey was signed by this Mac.".to_string()));
-}
-
-#[tokio::test]
 async fn the_signing_key_survives_a_restart_and_isnt_the_tunnel_key() {
     let (zerod, _, mut browser, _relay) = browser("account-restart", false).await;
-    let ask = json!({"op": "signAccountChange", "origin": ORIGIN, "path": "/passkey/verify-registration", "challenge": CHALLENGE, "digest": DIGEST});
-    let first = browser.call(ask).await.unwrap()["signer"].clone();
+    let ask = json!({"op": "accountStatement", "origin": ORIGIN, "email": "user@example.com", "challenge": CHALLENGE});
+    let first = browser.call(ask).await.unwrap()["signing"].clone();
     let home = zerod.daemon.home().to_path_buf();
     // The key as the mesh keeps it: its first 32 bytes; the same on a zerod opened again on that home.
     let kept = std::fs::read(home.join("mesh.json")).unwrap();

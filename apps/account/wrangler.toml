@@ -20,7 +20,7 @@ preview_urls = false
 [vars]
 ORIGIN = "https://local.console.withzero.dev"
 RP_ID = "local.console.withzero.dev"
-MAIL_FROM = "no-reply@withzero.dev"
+MAIL_FROM = "account@withzero.dev"
 
 [assets]
 directory = "../console/dist"
@@ -57,7 +57,7 @@ routes = [{ pattern = "console.withzero.dev", custom_domain = true }]
 [env.production.vars]
 ORIGIN = "https://console.withzero.dev"
 RP_ID = "console.withzero.dev"
-MAIL_FROM = "no-reply@withzero.dev"
+MAIL_FROM = "account@withzero.dev"
 
 [[env.production.d1_databases]]
 binding = "DB"

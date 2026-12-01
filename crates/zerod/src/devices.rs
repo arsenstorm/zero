@@ -235,7 +235,7 @@ pub const SIGN_INS: [&str; 5] = ["claudeToken", "codexSignIn", "signInCode", "de
 /// started (`refused_args`); none carries a value typed in, nor answers one. And another browser added without a
 /// restart, the browsers and phones paired, removing one (tunnel::browsers_pairing): never a Mac, nor the mesh. And
 /// what only this Mac signs for the Zero account (account.rs): over the relay too, as nothing in them is typed.
-pub const OWN_OPS: [&str; 25] = [
+pub const OWN_OPS: [&str; 24] = [
     "configure",
     "saveWorkspace",
     "deleteWorkspace",
@@ -259,7 +259,6 @@ pub const OWN_OPS: [&str; 25] = [
     "removeDevice",
     "renameDevice",
     "accountStatement",
-    "signAccountChange",
     "accountSecretKey",
 ];
 
@@ -554,7 +553,6 @@ pub const LEVELS: &[(&str, Level)] = &[
     ("pairBrowser", Never),
     // The Zero account's signatures (account.rs): OWN_OPS's, in an isolated build only; no socket's.
     ("accountStatement", Never),
-    ("signAccountChange", Never),
     ("accountSecretKey", Never),
     ("pairWith", Never),
     ("pairConfirm", Never),

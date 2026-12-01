@@ -769,9 +769,8 @@ fn a_browser_in_zero_beta_makes_the_users_own_ops_a_day_needs() {
         "devices",
         "removeDevice",
         "renameDevice",
-        // The Zero account's signatures (accounts 1b).
+        // The Zero account's signatures (accounts 1b): a machine's statement and its Secret Key, no sign-in change.
         "accountStatement",
-        "signAccountChange",
         "accountSecretKey",
     ];
     // A task's files (files.rs) as well: a browser's alone, for now; no phone, no other Mac.
@@ -1030,7 +1029,6 @@ async fn the_users_own_ops_stay_refused_to_the_agents_sockets() {
         "removeDevice",
         "renameDevice",
         "accountStatement",
-        "signAccountChange",
         "accountSecretKey",
     ] {
         let refused = ask(socket.clone(), json!({"id": 1, "op": op}).to_string()).await;
@@ -1807,79 +1805,73 @@ pub(crate) mod isolated {
         panic!("no ask on this machine")
     }
 
-    /// Through the relay, a change that gives a network or takes a way in away is signed only once the user allows it
-    /// in an ask on this machine: one the asking device, or any through the relay, can't answer. On the loopback
-    /// bridge, and for a new passkey, at once.
+    /// A change of a sign-in method is the website's (DIRECTION.md, "Accounts are Zero cloud's"): this Mac signs none,
+    /// on the loopback bridge or through the relay, and asks the user nothing for one.
     #[tokio::test]
-    async fn an_account_change_through_the_relay_waits_for_the_users_allow_on_this_machine() {
+    async fn this_mac_signs_no_change_of_a_sign_in_method() {
         let relay = crate::tunnel::relay().await;
-        let (port, zerod) = beta_with("web-account-allow", Arc::new(zerod::integrations::Commands::default())).await;
+        let (port, zerod) = beta_with("web-no-change", Arc::new(zerod::integrations::Commands::default())).await;
         let (mac, theirs) = on_relay(&zerod, &relay).await;
         let mut local = paired(port).await;
         let mut asker = through_relay(&mut local, &relay, &mac, theirs, "Laptop").await;
-        let mut other = through_relay(&mut local, &relay, &mac, theirs, "Elsewhere").await;
-        // zero-beta's socket, as serve runs it: no app, so nothing on it is the user.
         let socket = zerod.daemon.home().join("zerod.sock");
         tokio::spawn(zerod::server::serve(zerod.clone(), socket.clone()));
-        let change = |path: &str| json!({"op": "signAccountChange", "origin": ACCOUNT_ORIGIN, "path": path, "challenge": CHALLENGE, "digest": DIGEST, "email": "User@Example.com"});
-        let waits = [
-            "/change-password",
-            "/change-email",
-            "/delete-user",
-            "/passkey/delete-passkey",
-            "/zero/devices/add",
-            "/zero/devices/remove",
-            "/zero/replace-password",
-        ];
-        for path in waits.iter().chain(&["/passkey/verify-registration"]) {
-            let signed = local.call("signAccountChange", change(path)).await;
-            assert_eq!(signed["ok"], true, "on the loopback bridge, {path} at once: {signed}");
+        let change = json!({"origin": ACCOUNT_ORIGIN, "path": "/change-password", "challenge": CHALLENGE, "digest": DIGEST});
+        let closed = "signAccountChange isn't open to this device";
+        let answer = local.call("signAccountChange", change.clone()).await;
+        assert!(answer["error"].as_str().unwrap_or_default().starts_with(closed), "on the loopback bridge: {answer}");
+        let mut asked = change.clone();
+        asked["op"] = json!("signAccountChange");
+        let answer = asker.call(asked.clone()).await;
+        assert!(answer.as_ref().is_err_and(|e| e.starts_with(closed)), "through the relay: {answer:?}");
+        for _ in 0..200 {
+            if socket.exists() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await
         }
-        asker.call(change("/passkey/verify-registration")).await.expect("a new passkey through the relay, at once");
-        assert!(!zerod.inbox.asks().iter().any(|a| a.on_this_machine), "nothing asked yet");
+        let answer = crate::tunnel::call(&socket, asked).await;
+        assert!(answer.as_ref().is_err_and(|e| e.contains("Unknown op")), "zero-beta's socket: {answer:?}");
+        let asks = zerod.inbox.asks();
+        assert!(!asks.iter().any(|a| a.on_this_machine || a.title == "Your Zero account"), "nothing asked, nothing noted");
+    }
 
-        for path in waits {
-            let refusing = async {
-                let ask = asked_here(&zerod).await;
-                assert!(ask.body.starts_with("Laptop, through the relay,"), "{}", ask.body);
-                // Nothing kept yet: the page's word for the account, said as such.
-                assert!(
-                    ask.body.contains("for the Zero account user@example.com at https://console.withzero.dev (as the page says)."),
-                    "{}",
-                    ask.body
-                );
-                // A device through the relay sees it, open, as one only this machine answers.
-                let listed = other.call(json!({"op": "asks"})).await.unwrap();
-                let seen = listed.as_array().unwrap().iter().find(|a| a["id"] == ask.id.as_str()).cloned().unwrap_or_default();
-                assert_eq!((&seen["onThisMachine"], &seen["state"]), (&json!(true), &json!("waiting")), "{seen}");
-                let answer = crate::tunnel::call(&socket, json!({"op": "choose", "ask": ask.id, "option": 0})).await;
-                assert!(answer.is_err_and(|e| e.contains("only Zero.app does it")), "zero-beta's socket");
-                assert_eq!(ask.options, ["Allow", "Don't allow"]);
-                for op in ["choose", "answerAsk", "reply", "deliver", "takeBack"] {
-                    let answer = other.call(json!({"op": op, "ask": ask.id, "option": 0, "text": "Allow"})).await;
-                    assert!(answer.is_err(), "{path} {op} through the relay: {answer:?}");
-                }
-                let answer = other.call(json!({"op": "choose", "ask": ask.id, "option": 0})).await;
-                assert!(answer.is_err_and(|e| e.contains("Answer it in zero-beta's page on its own machine")));
-                assert_eq!(zerod.inbox.ask(&ask.id).unwrap().state, zerod::ask::AskState::Waiting, "{path}");
-                assert_eq!(local.call("choose", json!({"ask": ask.id, "option": 1})).await["ok"], true);
-            };
-            let (answer, ()) = tokio::join!(asker.call(change(path)), refusing);
-            assert!(answer.as_ref().is_err_and(|e| e.ends_with(": not allowed on this Mac")), "{path}: {answer:?}");
+    /// The wall (accounts-plan.md 0.11): an account's listing alone admits no device. A stranger who knows all the
+    /// account server keeps of this Mac (its statement: signing and noise keys, relay, Mac id, the account's e-mail)
+    /// and the Secret Key's public half and endorsement, with no pair code, no Secret Key proof and no approval, is
+    /// closed at the relay connection, and nothing is added.
+    #[tokio::test]
+    async fn an_accounts_listing_alone_admits_no_device() {
+        let relay = crate::tunnel::relay().await;
+        let (port, zerod) = beta_with("web-wall", Arc::new(zerod::integrations::Commands::default())).await;
+        let (mac, theirs) = on_relay(&zerod, &relay).await;
+        let mut local = paired(port).await;
+        let statement = json!({"origin": ACCOUNT_ORIGIN, "email": "user@example.com", "challenge": CHALLENGE});
+        let listed = local.call("accountStatement", statement).await["result"].clone();
+        let network = zerod::account::signing(&zerod).unwrap().verifying_key().to_bytes();
+        let admit_key = ed25519_dalek::SigningKey::from_bytes(&[7; 32]);
+        let admit = zerod::images::base64(admit_key.verifying_key().as_bytes());
+        let endorsed = zerod::mesh::sign(&admit_key, zerod::mesh::Context::SecretKey, &network, &zerod::account::fields(&[&admit]));
+        let endorsement = zerod::images::base64(&endorsed);
+        let key = json!({"admit": admit, "endorsement": endorsement, "email": "user@example.com"});
+        assert_eq!(local.call("accountSecretKey", key).await["ok"], true);
+        let before = zerod.integrations.devices.list().len();
+
+        let mut knows = listed.clone();
+        knows.as_object_mut().unwrap().extend(
+            json!({"name": "Stranger", "kind": "browser", "email": "user@example.com", "admit": admit, "endorsement": endorsement})
+                .as_object()
+                .cloned()
+                .unwrap(),
+        );
+        assert_eq!(knows["mac"], mac.as_str(), "the listing names this Mac: {knows}");
+        for hello in [knows.clone(), json!({"name": "Stranger", "kind": "browser"})] {
+            let mut stranger = crate::tunnel::phone(&relay, &mac, theirs, &zerod::noise::Key::random(), hello.clone()).await.unwrap();
+            for op in ["list", "devices", "pairBrowser", "accountStatement"] {
+                assert_eq!(stranger.call(json!({"op": op})).await, Err("closed".into()), "{op} with {hello}");
+            }
         }
-
-        let allowing = async {
-            let ask = asked_here(&zerod).await;
-            assert_eq!(ask.title, "Allow deleting the account?");
-            assert_eq!(local.call("choose", json!({"ask": ask.id, "option": 0})).await["ok"], true);
-        };
-        let (answer, ()) = tokio::join!(asker.call(change("/delete-user")), allowing);
-        let signed = answer.expect("signed once allowed");
-        let signer: [u8; 32] = zerod::images::unbase64(signed["signer"].as_str().unwrap()).unwrap().try_into().unwrap();
-        let signature: [u8; 64] = zerod::images::unbase64(signed["signature"].as_str().unwrap()).unwrap().try_into().unwrap();
-        let body = zerod::account::fields(&["/delete-user", CHALLENGE, DIGEST]);
-        let scope = zerod::account::scope(ACCOUNT_ORIGIN);
-        assert!(zerod::mesh::verify(&signer, zerod::mesh::Context::AccountChange, &scope, &body, &signature));
+        assert_eq!(zerod.integrations.devices.list().len(), before, "nothing added");
     }
 
     /// The Secret Key: set once through the relay at once, replaced through it only with the user's Allow on this
@@ -1929,17 +1921,6 @@ pub(crate) mod isolated {
         let (answer, _) = tokio::join!(asker.call(statement("other@example.com")), answering(&zerod, &mut local, 0));
         assert!(answer.is_ok_and(|s| s["signature"].is_string()));
         assert_eq!(local.call("accountStatement", statement("third@example.com")).await["ok"], true, "on the loopback bridge, at once");
-
-        // A change names the account this Mac is in, never the page's word for another.
-        let change = json!({"op": "signAccountChange", "origin": ACCOUNT_ORIGIN, "path": "/change-email", "challenge": CHALLENGE, "digest": DIGEST, "email": "page@example.com"});
-        let (answer, ask) = tokio::join!(asker.call(change), answering(&zerod, &mut local, 1));
-        assert!(
-            ask.body.contains("sign a new e-mail for the Zero account user@example.com at https://console.withzero.dev."),
-            "{}",
-            ask.body
-        );
-        assert!(!ask.body.contains("page@example.com"), "{}", ask.body);
-        assert_eq!(answer, Err("A new e-mail: not allowed on this Mac".into()));
     }
 
     /// A browser is named at pairing by its page (its browser and system), kept as plain text of up to 64 characters;

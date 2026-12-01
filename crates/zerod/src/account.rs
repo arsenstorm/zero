@@ -1,7 +1,7 @@
-//! zero-beta's side of the Zero account (build-dev/web/accounts-1b.md): what only this Mac can sign for the account
-//! server, asked by a paired browser. A statement for sign-up (this Mac, its keys and relay address, for this e-mail
-//! and challenge), a signature for each change of a sign-in method (with a notice, so one the user didn't ask for is
-//! seen), and the Secret Key's public half kept with its endorsement. The bytes are the account Worker's
+//! zero-beta's side of the Zero account (build-dev/web/brief-accounts-2.md): what only this Mac can sign for the account
+//! server, asked by a paired browser. A statement that attaches this Mac to an account (its keys and relay address, for
+//! this e-mail and challenge), and the Secret Key's public half kept with its endorsement. A change of a sign-in method
+//! is the website's own: this Mac signs none. The bytes are the account Worker's
 //! (apps/account/src/sig.ts): mesh.rs's message, the origin's SHA-256 in the mesh id's place.
 
 use std::path::Path;
@@ -14,18 +14,6 @@ use sha2::{Digest, Sha256};
 use crate::images::{base64, unbase64};
 use crate::mesh::{Context, sign, verify};
 use crate::server::Zerod;
-
-/// A change's path, and what the notice calls it.
-const PATHS: [(&str, &str); 8] = [
-    ("/change-password", "a new password"),
-    ("/change-email", "a new e-mail"),
-    ("/delete-user", "deleting the account"),
-    ("/passkey/verify-registration", "a new passkey"),
-    ("/passkey/delete-passkey", "removing a passkey"),
-    ("/zero/devices/add", "adding a machine"),
-    ("/zero/devices/remove", "removing a machine"),
-    ("/zero/replace-password", "replacing a lost password"),
-];
 
 /// Values as signed: each its UTF-8 length (4 bytes, big-endian), then its bytes.
 pub fn fields(values: &[&str]) -> Vec<u8> {
@@ -156,17 +144,9 @@ pub async fn allowed(zerod: &Zerod, device: &str, title: &str, asks: &str) -> Re
     }
 }
 
-fn capital(text: &str) -> String {
-    let mut chars = text.chars();
-    chars.next().map(|c| c.to_uppercase().chain(chars).collect()).unwrap_or_default()
-}
-
-/// The paths a device through the relay has signed at once: neither gives a network nor takes a way in away.
-const AT_ONCE: [&str; 1] = ["/passkey/verify-registration"];
-
-/// accountStatement, signAccountChange and accountSecretKey, for a paired browser (connection.rs): `device` its key,
-/// `sealed` whether it asks on the loopback bridge. On the bridge all sign at once; through the relay, a change that
-/// gives a network or takes a way in away waits for the user's Allow on this machine (`allowed`).
+/// accountStatement and accountSecretKey, for a paired browser (connection.rs): `device` its key, `sealed` whether it
+/// asks on the loopback bridge. On the bridge both at once; through the relay, another account's statement and a new
+/// Secret Key in place of one wait for the user's Allow on this machine (`allowed`).
 pub async fn op(zerod: &Zerod, op: &str, asked: &Value, device: &str, sealed: bool) -> Result<Value, String> {
     let home = zerod.daemon.home();
     match op {
@@ -188,27 +168,6 @@ pub async fn op(zerod: &Zerod, op: &str, asked: &Value, device: &str, sealed: bo
             Ok(
                 json!({"signing": signing, "noise": noise, "relay": keys.relay, "mac": keys.mac, "challenge": challenge, "signature": signature}),
             )
-        }
-        "signAccountChange" => {
-            let origin = origin(asked)?;
-            let path = asked["path"].as_str().unwrap_or_default();
-            let (path, what) = PATHS.iter().find(|(p, _)| *p == path).ok_or("Not a change zero-beta signs")?;
-            let (challenge, digest) = (hex64(asked, "challenge")?, hex64(asked, "digest")?);
-            // The account named to the user: the one this Mac is in; else the page's word for it, said as such.
-            let page = asked.get("email").filter(|e| !e.is_null()).map(|_| email(asked)).transpose()?;
-            let account = match (kept_account(home), page) {
-                (Some(kept), _) => format!("{kept} at {origin}"),
-                (None, Some(page)) => format!("{page} at {origin} (as the page says)"),
-                (None, None) => format!("at {origin}"),
-            };
-            if !sealed && !AT_ONCE.contains(path) {
-                let asks = format!("asks this Mac to sign {what} for the Zero account {account}.");
-                allowed(zerod, device, &format!("Allow {what}?"), &asks).await.map_err(|why| format!("{}: {why}", capital(what)))?;
-            }
-            let key = signing(zerod)?;
-            let signature = base64(&sign(&key, Context::AccountChange, &scope(origin), &fields(&[path, challenge, digest])));
-            notice(zerod, format!("Your Zero account: {what} was signed by this Mac."));
-            Ok(json!({"signer": base64(key.verifying_key().as_bytes()), "challenge": challenge, "signature": signature}))
         }
         _ => {
             let email = email(asked)?;

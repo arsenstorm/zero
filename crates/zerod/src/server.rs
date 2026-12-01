@@ -384,7 +384,6 @@ pub(crate) const APP_ONLY: &[&str] = &[
     "pairCode",
     "pairBrowser",
     "accountStatement",
-    "signAccountChange",
     "accountSecretKey",
     "machineInvite",
     "machineTake",

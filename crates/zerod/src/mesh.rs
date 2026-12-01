@@ -38,11 +38,12 @@ pub enum Context {
     Envelope,
     /// A config op (config.rs), signed by the member that wrote it.
     Config,
-    /// The Zero account's (account.rs): this Mac's statement for a sign-up, its signature on a change of a sign-in
-    /// method, and the Secret Key's endorsement of its admit key. Their mesh id is the account server's origin, hashed
+    /// The Zero account's (account.rs): this Mac's statement that attaches it to an account, and the Secret Key's
+    /// endorsement of its admit key. Their mesh id is the account server's origin, hashed
     /// (the endorsement's, this Mac's signing key).
     AccountDevice,
-    AccountChange,
+    // Retired: "zero account change" (this Mac's signature on a sign-in method's change, gone with the website owning
+    // its account). Never reuse it, so an old signature can't verify under a new meaning.
     SecretKey,
 }
 
@@ -54,7 +55,6 @@ impl Context {
             Context::Envelope => b"zero mesh envelope",
             Context::Config => b"zero mesh config",
             Context::AccountDevice => b"zero account device",
-            Context::AccountChange => b"zero account change",
             Context::SecretKey => b"zero secret key",
         }
     }
