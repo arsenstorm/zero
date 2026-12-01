@@ -156,9 +156,11 @@ function PadView({ id }: { id: string }) {
     if (shownIn.current !== workspace) navigate({ to: "/pads" });
   }, [workspace, navigate]);
 
-  // A section's link: its heading at the top once the text is drawn.
+  // A section's link: its heading at the top once the text is drawn, once per link (not again on Done or a write).
+  const jumped = useRef("");
   useEffect(() => {
-    if (!hash || !pad || editing) return;
+    if (!hash || !pad || editing || jumped.current === hash) return;
+    jumped.current = hash;
     document.getElementById(decodeURIComponent(hash))?.scrollIntoView({ block: "start" });
   }, [hash, pad?.revision, editing]);
 
@@ -234,7 +236,7 @@ function Editor({ text, title, field, change, write }: { text: string; title: st
       ref={field}
       aria-label="Markdown"
       value={text.slice(head.length)}
-      onChange={(e) => change(!e.target.value || head.endsWith("\n") ? head + e.target.value : `${head}\n\n${e.target.value}`)}
+      onChange={(e) => change(head && !head.endsWith("\n") && e.target.value ? `${head}\n\n${e.target.value}` : head + e.target.value)}
       onBlur={write}
       placeholder="Write in Markdown…"
       spellCheck

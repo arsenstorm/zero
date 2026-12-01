@@ -1889,6 +1889,12 @@ test("Scratchpads: read, write, a conflict, rename, move, the Trash", async () =
   await main.getByLabel("Title").press("Enter");
   await expect(main.locator("header").getByRole("heading", { level: 1 })).toHaveText("Check notes renamed");
   await expect(ours.getByRole("link", { name: "Check notes renamed", exact: true })).toBeVisible();
+  // Written after the rename (its first line no longer the title): only what was typed is added.
+  const renamed = (await tool("read", { pad: notes.id })).content;
+  await main.getByRole("button", { name: "Edit" }).click();
+  await area.fill(`${await area.inputValue()}Renamed.\n`);
+  await expect.poll(async () => (await tool("read", { pad: notes.id })).content).toBe(`${renamed}Renamed.\n`);
+  await main.getByRole("button", { name: "Done" }).click();
   const search = page.getByRole("searchbox", { name: "Search" });
   await search.fill("renamed");
   await expect(list.getByRole("link", { name: /Check notes renamed/ }).filter({ hasText: checks })).toBeVisible();
@@ -1906,6 +1912,12 @@ test("Scratchpads: read, write, a conflict, rename, move, the Trash", async () =
   await expect(main.getByLabel("Markdown")).toBeFocused();
   await expect(main.locator("header").getByRole("heading", { level: 1 })).toHaveText("Untitled");
   const made = page.url().split("/pads/")[1];
+  // Typed into: what was typed, after its title line if it has one, never blank lines before it.
+  const blank = (await tool("read", { pad: made })).content;
+  await main.getByLabel("Markdown").fill("First words.\n");
+  await expect.poll(async () => (await tool("read", { pad: made })).content).toBe(
+    !blank ? "First words.\n" : blank.endsWith("\n") ? `${blank}First words.\n` : `${blank}\n\nFirst words.\n`,
+  );
   await list.getByRole("button", { name: "More for Untitled" , exact: true }).click();
   await page.getByRole("menuitem", { name: "Move to folder" }).click();
   await page.getByRole("menuitem", { name: ideas }).click();
