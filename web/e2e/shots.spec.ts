@@ -22,10 +22,10 @@ test("screens", async ({ page }) => {
   await page.goto("/new");
   await expect(page.getByLabel("First message")).toBeVisible();
   await shot(page, "new-task");
-  // The agent picker is Zero's selector: it opens at once (nothing animates in), beside its button and never over it
-  // (above it on a phone, where the box sits low), the current agent ticked; picked with the keyboard, the button
-  // shows the new one.
-  const agent = page.getByRole("combobox", { name: "Agent" });
+  // The model picker is Zero's selector: it opens at once (nothing animates in), beside its button and never over it
+  // (above it on a phone, where the box sits low), each agent's models under its name, the current one ticked; picked
+  // with the keyboard, the button shows the new one.
+  const agent = page.getByRole("combobox", { name: "Model" });
   await agent.click();
   const list = page.getByRole("listbox");
   await expect(list).toBeVisible();
@@ -33,16 +33,17 @@ test("screens", async ({ page }) => {
   const [button, popup] = [await agent.boundingBox(), await list.boundingBox()];
   const clear = popup!.y >= button!.y + button!.height || popup!.y + popup!.height <= button!.y;
   expect(clear, "clear of its button").toBe(true);
-  await expect(page.getByRole("option", { name: "Claude Code", selected: true })).toBeVisible();
-  await shot(page, "selector-agent");
+  await expect(page.getByRole("option", { name: "Default (recommended)", selected: true })).toBeVisible();
+  await expect(list.getByRole("group", { name: "Codex" })).toContainText("GPT-6.1");
+  await shot(page, "selector-model");
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
   await expect(list).toBeHidden();
-  await expect(agent).toHaveText("Codex");
+  await expect(agent).toHaveText("Opus 5.5");
   expect(await agent.evaluate((el) => getComputedStyle(el).outlineStyle), "focus ring back on its button").toBe("solid");
   await agent.click();
-  await page.getByRole("option", { name: "Claude Code" }).click();
-  await expect(agent).toHaveText("Claude Code");
+  await page.getByRole("option", { name: "Default (recommended)" }).click();
+  await expect(agent).toHaveText("Default (recommended)");
 
   await page.goto("/");
   await page.getByRole("link", { name: /Add dark mode/ }).click();

@@ -734,6 +734,57 @@ test("a command to run shows its output", async () => {
   await expect(inbox.getByText(/Try the broken one|printf 'oops/)).toHaveCount(0);
 });
 
+// What a task runs as: picked in New task (a model, its effort, Unrestricted), kept by zerod, and changed on its page:
+// at once between turns, for the next turn during one (marked so until it ends).
+test("a task's model, effort and permissions, at start and mid-task", async () => {
+  const choose = async (label: string, option: string | RegExp) => {
+    await page.getByRole("combobox", { name: label }).click();
+    await page.getByRole("option", { name: option, exact: true }).click();
+    await expect(page.getByRole("listbox")).toBeHidden();
+  };
+  await page.getByRole("navigation", { name: "Tasks" }).getByRole("link", { name: "New task" }).click();
+  // The Claude Code list's second model, whatever its name (the real one is Claude Code's own).
+  await page.getByRole("combobox", { name: "Model" }).click();
+  const second = page.getByRole("group", { name: "Claude Code" }).getByRole("option").nth(1);
+  const model = (await second.textContent())!.trim();
+  await second.click();
+  await choose("Effort", "High");
+  await choose("Permissions", /^Unrestricted/);
+  await expect(page.getByRole("combobox", { name: "Permissions" })).toHaveText("Unrestricted");
+  await page.getByLabel("First message").fill("Start me unrestricted");
+  await page.getByLabel("First message").press("Enter");
+  await expect(page).toHaveURL(/\/t\//);
+  await expect(page.getByRole("main").getByText("Fake reply to: Start me unrestricted")).toBeVisible();
+  // zerod's, not this page's: after a reload too.
+  await page.reload();
+  const permissions = page.getByRole("combobox", { name: "Permissions" });
+  await expect(permissions).toHaveText("Unrestricted");
+  await expect(page.getByRole("combobox", { name: "Effort" })).toHaveText("High");
+
+  // Between turns: at once.
+  await choose("Model", model);
+  await expect(page.getByRole("combobox", { name: "Model" })).toHaveText(model);
+  await choose("Effort", "Low");
+  await expect(page.getByRole("combobox", { name: "Effort" })).toHaveText("Low");
+  await page.reload();
+  await expect(page.getByRole("combobox", { name: "Model" })).toHaveText(model);
+  await expect(page.getByRole("combobox", { name: "Effort" })).toHaveText("Low");
+
+  // During a turn: for the next turn, marked so, then in use once it ends.
+  const box = page.getByLabel("Message");
+  await box.fill("A slow one please");
+  await box.press("Enter");
+  await expect(page.getByRole("button", { name: "Stop" })).toBeVisible();
+  await choose("Permissions", /^Auto/);
+  await expect(permissions).toHaveAttribute("title", "From the next turn");
+  await expect(permissions).toHaveText("Auto");
+  await expect(page.getByRole("main").getByText(/A slow reply: .* the end\./)).toBeVisible({ timeout: 20_000 });
+  await expect(permissions).toHaveAttribute("title", "What the agent may do without asking");
+  await expect(permissions).toHaveText("Auto");
+  await page.reload();
+  await expect(permissions).toHaveText("Auto");
+});
+
 // The fake agent says the message back a word at a time, so its ** and ` arrive open: they never show as text.
 test("a reply's Markdown streams in without its marks", async () => {
   await start("Say **the plan** and `bun test` back");

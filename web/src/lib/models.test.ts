@@ -1,0 +1,32 @@
+import { expect, test } from "bun:test";
+import { catalogue, levelsOf, modelName, readable } from "./models";
+
+const claude = catalogue("claude", [
+  { value: "default", displayName: "Default (recommended)", supportedEffortLevels: ["low", "high"] },
+  { value: "opus", displayName: "Opus 5.5", supportedEffortLevels: ["low", "max"] },
+]);
+
+test("a model id read as its name", () => {
+  expect(readable("claude-opus-5-5")).toBe("Opus 5.5");
+  expect(readable("claude-fable-5-1[1m]")).toBe("Fable 5.1 (1M)");
+  expect(readable("opencode-go/glm-5.3")).toBe("glm-5.3");
+  expect(readable("fake")).toBe("fake");
+});
+
+test("a task's model named from its agent's list", () => {
+  expect(claude[1]).toEqual({ id: "opus", name: "Opus 5.5", levels: [{ id: "low", name: "Low" }, { id: "max", name: "Max" }] });
+  expect(modelName("claude", claude, "opus")).toBe("Opus 5.5");
+  // Claude Code reports the full id once it runs: the row of the same name.
+  expect(modelName("claude", claude, "claude-opus-5-5")).toBe("Opus 5.5");
+  expect(modelName("claude", claude, null)).toBe("Default (recommended)");
+  expect(modelName("codex", [], null)).toBe("Codex");
+  expect(modelName("codex", [], "gpt-6")).toBe("gpt-6");
+});
+
+test("a model's effort levels", () => {
+  expect(levelsOf("claude", claude, "opus").map((l) => l.id)).toEqual(["low", "max"]);
+  // One Claude Code gives none for, or one not in the list: Claude's five.
+  expect(levelsOf("claude", catalogue("claude", [{ value: "haiku", displayName: "Haiku" }]), "haiku")).toHaveLength(5);
+  expect(levelsOf("claude", claude, "fake")).toHaveLength(5);
+  expect(levelsOf("opencode", [], "glm")).toEqual([]);
+});
