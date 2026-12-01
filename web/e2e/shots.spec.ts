@@ -533,8 +533,9 @@ test("task menu", async ({ page }) => {
   await expect(page.getByRole("dialog").getByLabel("Name")).toBeFocused();
   await shot(page, "task-menu-rename");
   await page.keyboard.press("Escape");
-  // A message's actions (MessageMenu.tsx): shown on hover, its menu open.
-  const answer = page.getByRole("main").locator("[data-answer]").first();
+  // A message's actions (MessageMenu.tsx): shown on hover, its menu open, under a finished answer.
+  await page.goto("/t/s-notes");
+  const answer = page.getByRole("main").locator("[data-answer]", { hasText: "Written in CHANGES.md." });
   await answer.hover();
   await answer.getByRole("button", { name: "Message actions" }).click();
   await expect(page.getByRole("menuitem", { name: "Save to a scratchpad" })).toBeVisible();
