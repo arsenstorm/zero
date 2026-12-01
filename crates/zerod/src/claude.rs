@@ -16,7 +16,7 @@ an approach, when you are stuck, and before you report work as done or ready for
 steps. Say you consulted it only after you called it in this conversation; never say you asked it when you did not. \
 Its advice reaches you alone: after each call, start your next words with one line, \"Advisor: \" and what you take from its \
 advice, in a sentence.";
-use crate::adapter::{Adapter, Answers, Effects, after_approval, login_shell};
+use crate::adapter::{Adapter, Answers, Effects, after_approval};
 use crate::codex::file_title;
 use crate::model::{
     Approval, ApprovalKind, Change, Choice, ChoiceKind, Conversation, Field, FileChange, Item, ItemKind, ItemStatus, Permissions, Question,
@@ -149,7 +149,8 @@ pub fn command_with(
     if let Some(tools) = tools {
         args.extend(["--plugin-dir", &tools.plugin])
     }
-    login_shell(&args)
+    // zero-beta's agents run inside a Seatbelt profile (seatbelt.rs); any other build's as before.
+    crate::seatbelt::login_shell(&args)
 }
 
 /// Zero's MCP servers as `--mcp-config` takes them, on top of the user's own; each value a `${…}` that Claude expands

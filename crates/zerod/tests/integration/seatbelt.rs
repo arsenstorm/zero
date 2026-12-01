@@ -212,3 +212,34 @@ async fn without_a_code_file_the_code_is_in_no_file() {
     }
     serve.kill().await.unwrap();
 }
+
+/// A zero-beta Claude agent starts inside the profile, in its task and in its terminal; Codex as before. Run in a
+/// program of its own: the beta's agent environment is set once per program, and other tests set their own.
+#[cfg(feature = "beta")]
+#[test]
+fn a_beta_claude_agent_starts_inside_the_profile() {
+    let output = Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", "seatbelt::wired", "--ignored", "--test-threads=1"])
+        .output()
+        .unwrap();
+    let said = String::from_utf8_lossy(&output.stdout);
+    assert!(output.status.success() && said.contains("1 passed"), "{said}{}", String::from_utf8_lossy(&output.stderr));
+}
+
+#[cfg(feature = "beta")]
+#[test]
+#[ignore = "run by a_beta_claude_agent_starts_inside_the_profile, in a program of its own"]
+fn wired() {
+    use zerod::model::{Conversation, Provider};
+    let home = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("seatbelt-wired");
+    let _ = std::fs::remove_dir_all(&home);
+    zerod::beta::set_agent_env(&zerod::beta::agent_env(&home.join("zero"), &home.join("bin")).unwrap());
+    let conversation = Conversation { thread: Some("t".into()), ..Conversation::new("s1", Provider::Claude, "/work/project") };
+    let inside = |argv: &[String]| argv.iter().any(|a| a.contains(zerod::seatbelt::SANDBOX_EXEC));
+    let task = zerod::claude::command_with(&conversation, false, None, None, false, None);
+    assert!(inside(&task) && task.iter().any(|a| a == "stream-json"), "{task:?}");
+    let terminal = Provider::Claude.terminal(&conversation).unwrap();
+    assert!(inside(&terminal), "{terminal:?}");
+    let codex = Provider::Codex.command_with(&conversation, false, None, None, false);
+    assert!(!inside(&codex), "{codex:?}");
+}
