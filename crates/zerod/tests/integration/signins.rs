@@ -874,3 +874,21 @@ mod beta {
         assert!(!std::fs::read_to_string(&file).unwrap().contains("value-for-the-test"), "gone with its sign-in");
     }
 }
+
+/// An id names the account's folders (`<cli>-homes/<id>`), which delete removes: one that could name a folder elsewhere
+/// (a path, `..`, a separator) is refused, from any caller, and nothing outside is touched.
+#[test]
+fn an_id_that_could_name_another_folder_is_refused() {
+    let home = temp_dir("signins-ids");
+    let outside = home.join("outside");
+    std::fs::create_dir_all(&outside).unwrap();
+    let store = SignIns::open(&home.join("zerod"));
+    for id in [outside.to_string_lossy().as_ref(), "../outside", "..", "a/b", "a\\b", ".", "x y", &"a".repeat(65)] {
+        let given = SignIn { id: id.into(), ..signin(Provider::Codex, Kind::CodexHome, "a@example.com") };
+        assert!(store.save(given).is_err(), "{id:?}");
+    }
+    assert!(store.list().is_empty());
+    assert!(outside.exists(), "nothing outside touched");
+    let fine = store.save(SignIn { id: "csyrm5".into(), ..signin(Provider::Codex, Kind::CodexHome, "b@example.com") }).unwrap();
+    assert_eq!(fine.id, "csyrm5", "Zero's own ids still kept");
+}
