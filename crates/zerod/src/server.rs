@@ -134,6 +134,12 @@ struct Request {
     /// items: the page of a session's items before this one, or all of them from `from`.
     before: Option<String>,
     from: Option<String>,
+    // A task's files (files.rs): a path in its folder, the base of a diff, whether ignored files are listed, how often
+    // its files are looked at.
+    path: Option<String>,
+    base: Option<String>,
+    ignored: Option<bool>,
+    every: Option<u64>,
     /// window: the page after this item.
     after: Option<String>,
     /// watchFile: {file, alerts, done, quiet}; unwatch: its id.
@@ -736,6 +742,16 @@ async fn handle(zerod: &Zerod, request: Request) -> Result<Value, String> {
         "adoptTunnel" | "tunnel" | "setRelay" | "pairCode" | "pairWith" | "pairConfirm" | "push" | "tellDevices" | "appState"
         | "presence" | "trustDevice" => crate::tunnel::op(zerod, &request.op, request.args.unwrap_or_default()).await,
         "mcpSignIn" => mcp_sign_in(zerod, request).await,
+        "taskChanges" | "fileDiff" | "folder" | "file" => {
+            let asked = crate::files::Asked {
+                session: request.session.as_deref(),
+                path: request.path.as_deref(),
+                base: request.base.as_deref(),
+                ignored: request.ignored == Some(true),
+                at: request.at,
+            };
+            crate::files::op(zerod, &request.op, asked).await
+        }
         "mcpServers" | "saveMcpServer" | "deleteMcpServer" | "reloadMcpServer" | "workspaces" | "saveWorkspace" | "deleteWorkspace"
         | "reorderWorkspaces" | "settings" | "configure" | "gitKey" | "devices" | "saveDevice" | "removeDevice" | "adoptDevices" => {
             setup(zerod, request)

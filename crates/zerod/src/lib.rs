@@ -26,6 +26,7 @@ pub mod device_state;
 pub mod devices;
 pub mod fake_agent;
 pub mod federation;
+pub mod files;
 pub mod firefox;
 pub mod following;
 pub mod git;

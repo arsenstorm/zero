@@ -121,6 +121,7 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
     let mut desktop: Option<u64> = None;
     let mut serving: Option<u64> = None;
     let mut calls = vec![];
+    let mut watching: HashMap<String, tokio::task::JoinHandle<()>> = HashMap::new();
     let mut lines = BufReader::new(read).lines();
     loop {
         let line = tokio::select! {
@@ -316,6 +317,24 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
             zerod.integrations.tunnel.app_answered(request.args.as_ref().unwrap_or(&Value::Null));
             continue;
         }
+        // A task's files watched for this connection (files.rs), each task once; unwatched, or gone with it.
+        if request.op == "watchFiles" || request.op == "unwatchFiles" {
+            let session = request.session.clone().unwrap_or_default();
+            if let Some(running) = watching.remove(&session) {
+                running.abort()
+            }
+            let answer = match request.op == "watchFiles" {
+                true => crate::files::watch(&zerod, &session, request.every, out.clone()).await.map(|task| {
+                    watching.insert(session, task);
+                }),
+                false => Ok(()),
+            };
+            let _ = out.send(match answer {
+                Ok(()) => json!({"id": request.id, "ok": true, "result": null}),
+                Err(error) => json!({"id": request.id, "ok": false, "error": error}),
+            });
+            continue;
+        }
         // Another Mac whose clients stopped watching this one's tasks: its subscription and inbox stop.
         if request.op == "unsubscribe" {
             for running in [subscription.take(), mirrored.take(), feed.take(), inbox.take()].into_iter().flatten() {
@@ -393,7 +412,7 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
             calls.push(handling)
         }
     }
-    for task in [subscription, inbox, feed, mirrored].into_iter().flatten().chain(calls) {
+    for task in [subscription, inbox, feed, mirrored].into_iter().flatten().chain(calls).chain(watching.into_values()) {
         task.abort()
     }
     if let Some(browser) = browser {

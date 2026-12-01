@@ -1073,7 +1073,7 @@ async fn fragments_past_the_cap_after_the_proof_close_the_socket() {
 
 /// The isolation, as a beta build has it.
 #[cfg(feature = "beta")]
-mod isolated {
+pub(crate) mod isolated {
     use super::*;
     use crate::common::{FAKE_TOKEN, stand_ins};
     use std::path::PathBuf;
@@ -1463,6 +1463,161 @@ mod isolated {
         settled(&mut socket, &id, &mut seen).await.expect("signed in");
         let named = named(&mut socket, &id, &mut seen).await;
         assert_eq!((&named["label"], &named["plan"]), (&json!("Home Codex"), &json!("plus")), "the name given stays: {named}");
+    }
+
+    /// A git folder of a test's own, committed once: a.txt, old.txt, lib/b.rs, .gitignore (ignored/). git reads no
+    /// global config of the user's (a signing set-up could prompt).
+    pub(crate) fn task_repo(name: &str) -> PathBuf {
+        let dir = crate::common::temp_dir(name).join("repo");
+        std::fs::create_dir_all(dir.join("lib")).unwrap();
+        std::fs::write(dir.join("a.txt"), "one\n").unwrap();
+        std::fs::write(dir.join("old.txt"), "a file that moves\nwith two lines\n").unwrap();
+        std::fs::write(dir.join("lib/b.rs"), "fn b() {}\n").unwrap();
+        std::fs::write(dir.join(".gitignore"), "ignored/\n").unwrap();
+        for args in [&["init", "-q"][..], &["add", "."], &["commit", "-qm", "start"]] {
+            let done = std::process::Command::new("git")
+                .args(["-c", "user.email=t@t", "-c", "user.name=T", "-c", "commit.gpgsign=false"])
+                .args(args)
+                .current_dir(&dir)
+                .env("GIT_CONFIG_GLOBAL", "/dev/null")
+                .status()
+                .unwrap();
+            assert!(done.success(), "git {args:?}");
+        }
+        dir
+    }
+
+    /// A paired browser reads a task's changes against HEAD and against its last message, a file's diff, its folder
+    /// level by level and a file in parts; nothing outside the task's folder.
+    #[tokio::test]
+    async fn a_browser_reads_a_tasks_changes_folder_and_files() {
+        let (port, _, _) = beta("web-task-files").await;
+        let repo = task_repo("web-task-files");
+        // Before the task: an edit, a new file, a move, a binary, something ignored.
+        std::fs::write(repo.join("a.txt"), "one\ntwo\n").unwrap();
+        std::fs::write(repo.join("c.txt"), "new\n").unwrap();
+        std::fs::rename(repo.join("old.txt"), repo.join("new.txt")).unwrap();
+        std::fs::write(repo.join("bin.dat"), [0u8, 1, 2, 0, 3]).unwrap();
+        std::fs::create_dir_all(repo.join("ignored")).unwrap();
+        std::fs::write(repo.join("ignored/cache"), "x").unwrap();
+        let big: String = (0..20_000).map(|n| format!("line {n}\n")).collect();
+        std::fs::write(repo.join("big.txt"), &big).unwrap();
+        let mut socket = paired(port).await;
+        assert_eq!(socket.call("subscribe", json!({"lazy": true})).await["ok"], true);
+        let started = socket.call("start", json!({"provider": "claude", "prompt": "hi", "workspace": "zero", "cwd": repo})).await;
+        let session = started["result"]["session"].as_str().unwrap_or_else(|| panic!("{started}")).to_string();
+        socket.until(|m| m["session"] == session.as_str() && m["change"]["item"]["kind"]["type"] == "agent").await;
+        // The agent's turn: one more file.
+        std::fs::write(repo.join("turn.txt"), "made in the turn\n").unwrap();
+
+        let changes = socket.call("taskChanges", json!({"session": session})).await;
+        let result = &changes["result"];
+        assert_eq!(result["repo"], true, "{changes}");
+        let row = |rows: &Value, path: &str| rows.as_array().unwrap().iter().find(|r| r["path"] == path).cloned().unwrap_or_default();
+        let files = &result["files"];
+        let a = row(files, "a.txt");
+        assert_eq!((&a["status"], &a["insertions"], &a["deletions"]), (&json!("modified"), &json!(1), &json!(0)), "{files}");
+        assert_eq!(row(files, "c.txt")["status"], "added");
+        assert_eq!((&row(files, "new.txt")["status"], &row(files, "new.txt")["from"]), (&json!("renamed"), &json!("old.txt")), "{files}");
+        assert_eq!(row(files, "bin.dat")["binary"], true);
+        assert!(row(files, "ignored/cache").is_null(), "ignored files aren't changes");
+        assert!(result["head"].as_str().is_some_and(|h| h.len() >= 7), "{result}");
+        let turn = &result["turn"]["files"];
+        assert_eq!(
+            turn.as_array().map(|t| t.iter().map(|r| r["path"].clone()).collect::<Vec<_>>()),
+            Some(vec![json!("turn.txt")]),
+            "{result}"
+        );
+
+        let diff = socket.call("fileDiff", json!({"session": session, "path": "a.txt", "base": "head"})).await;
+        assert!(diff["result"]["patch"].as_str().is_some_and(|p| p.contains("+two")), "{diff}");
+        let diff = socket.call("fileDiff", json!({"session": session, "path": "turn.txt", "base": "turn"})).await;
+        assert!(diff["result"]["patch"].as_str().is_some_and(|p| p.contains("+made in the turn")), "{diff}");
+        assert_eq!(socket.call("fileDiff", json!({"session": session, "path": "bin.dat", "base": "head"})).await["result"]["binary"], true);
+        let moved = socket.call("fileDiff", json!({"session": session, "path": "new.txt", "base": "head"})).await;
+        assert_eq!(moved["result"]["from"], "old.txt", "{moved}");
+
+        let top = socket.call("folder", json!({"session": session, "path": ""})).await;
+        let names: Vec<_> = top["result"]["entries"].as_array().unwrap().iter().map(|e| e["name"].as_str().unwrap().to_string()).collect();
+        assert_eq!(
+            names,
+            [".gitignore", "a.txt", "big.txt", "bin.dat", "c.txt", "new.txt", "turn.txt"].iter().fold(
+                vec!["lib".to_string()],
+                |mut n, f| {
+                    n.push(f.to_string());
+                    n
+                }
+            ),
+            "folders first, no .git, nothing ignored: {top}"
+        );
+        let all = socket.call("folder", json!({"session": session, "path": "", "ignored": true})).await;
+        let ignored = all["result"]["entries"].as_array().unwrap().iter().find(|e| e["name"] == "ignored").cloned().unwrap_or_default();
+        assert_eq!((&ignored["kind"], &ignored["ignored"]), (&json!("dir"), &json!(true)), "{all}");
+        let lib = socket.call("folder", json!({"session": session, "path": "lib"})).await;
+        assert_eq!(lib["result"]["entries"][0]["name"], "b.rs", "{lib}");
+
+        let a = socket.call("file", json!({"session": session, "path": "a.txt"})).await;
+        assert_eq!((&a["result"]["text"], &a["result"]["size"]), (&json!("one\ntwo\n"), &json!(8)), "{a}");
+        let (mut read, mut at) = (String::new(), json!(0));
+        while !at.is_null() {
+            let part = socket.call("file", json!({"session": session, "path": "big.txt", "at": at})).await;
+            let text = part["result"]["text"].as_str().unwrap_or_else(|| panic!("{part}"));
+            assert!(text.len() <= 64 * 1024 && (text.ends_with('\n') || part["result"]["more"].is_null()), "whole lines, in parts");
+            read.push_str(text);
+            at = part["result"]["more"].clone();
+        }
+        assert_eq!(read, big);
+        assert_eq!(socket.call("file", json!({"session": session, "path": "bin.dat"})).await["result"]["binary"], true);
+
+        for path in ["../outside", ".git/config", "/etc/hosts", "lib/../a.txt"] {
+            for (op, fields) in
+                [("file", json!({"path": path})), ("folder", json!({"path": path})), ("fileDiff", json!({"path": path, "base": "head"}))]
+            {
+                let mut request = json!({"session": session});
+                request.as_object_mut().unwrap().extend(fields.as_object().unwrap().clone());
+                let refused = socket.call(op, request).await;
+                assert_eq!(refused["error"], "Not a file a device may read", "{op} {path}: {refused}");
+            }
+        }
+        let refused = socket.call("fileDiff", json!({"session": session, "path": "a.txt", "base": "abc123"})).await;
+        assert_eq!(refused["ok"], false, "a base is head or turn, never a commit the device names: {refused}");
+    }
+
+    /// A folder that isn't in git says so; its folder and files are still read.
+    #[tokio::test]
+    async fn a_task_outside_git_has_no_changes_but_its_files() {
+        let (port, _, _) = beta("web-task-plain").await;
+        let plain = crate::common::temp_dir("web-task-plain").join("plain");
+        std::fs::create_dir_all(&plain).unwrap();
+        std::fs::write(plain.join("notes.md"), "# Notes\n").unwrap();
+        let mut socket = paired(port).await;
+        let started = socket.call("start", json!({"provider": "claude", "prompt": "hi", "workspace": "zero", "cwd": plain})).await;
+        let session = started["result"]["session"].as_str().unwrap().to_string();
+        let changes = socket.call("taskChanges", json!({"session": session})).await;
+        assert_eq!(changes["result"]["repo"], false, "{changes}");
+        let folder = socket.call("folder", json!({"session": session, "path": ""})).await;
+        assert_eq!(folder["result"]["entries"][0]["name"], "notes.md", "{folder}");
+    }
+
+    /// A browser watching a task's folder hears which files changed, without asking again; until it stops watching.
+    #[tokio::test]
+    async fn a_browser_hears_a_tasks_files_change() {
+        let (port, _, _) = beta("web-task-watch").await;
+        let repo = task_repo("web-task-watch");
+        let mut socket = paired(port).await;
+        let started = socket.call("start", json!({"provider": "claude", "prompt": "hi", "workspace": "zero", "cwd": repo})).await;
+        let session = started["result"]["session"].as_str().unwrap().to_string();
+        assert_eq!(socket.call("watchFiles", json!({"session": session, "every": 250})).await["ok"], true);
+        std::fs::write(repo.join("x.txt"), "new\n").unwrap();
+        std::fs::write(repo.join("a.txt"), "changed\n").unwrap();
+        let mut paths = std::collections::BTreeSet::new();
+        while paths.len() < 2 {
+            let heard = socket.until(|m| m["event"] == "files").await;
+            assert_eq!(heard["session"], session.as_str());
+            paths.extend(heard["paths"].as_array().unwrap().iter().map(|p| p.as_str().unwrap().to_string()));
+        }
+        assert_eq!(paths.into_iter().collect::<Vec<_>>(), ["a.txt", "x.txt"]);
+        assert_eq!(socket.call("unwatchFiles", json!({"session": session})).await["ok"], true);
     }
 
     /// Claude's own /login from the browser on the loopback bridge: a folder of the account's own under the beta's

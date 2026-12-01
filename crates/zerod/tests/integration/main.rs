@@ -31,6 +31,7 @@ mod e2e;
 mod endings;
 mod events;
 mod federation;
+mod files;
 mod firefox;
 mod following;
 mod git;

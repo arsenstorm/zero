@@ -89,7 +89,7 @@ fn top(cwd: &Path) -> Option<PathBuf> {
 
 /// The folder's files now, as a tree: written through a copy of the index (its cached file stats spare re-reading
 /// files that haven't changed), so the real one is left as it is.
-fn tree(cwd: &Path, top: &Path) -> Option<String> {
+pub(crate) fn tree(cwd: &Path, top: &Path) -> Option<String> {
     let index = git(cwd, &["rev-parse", "--path-format=absolute", "--git-path", "index"])?;
     // One copy each, however many are taken at once: the clock alone (microseconds on macOS) gave two the same file.
     static COPIES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);

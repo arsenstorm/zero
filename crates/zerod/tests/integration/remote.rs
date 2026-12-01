@@ -191,9 +191,11 @@ async fn a_browser_over_the_relay_is_refused_what_the_bridge_refuses_and_any_typ
     let mut browser = phone(&relay, &mac, theirs, &Key::random(), hello(Some(&invite.code))).await.unwrap();
     assert!(browser.call(json!({"op": "list"})).await.is_ok());
     assert!(browser.call(json!({"op": "workspaces"})).await.is_ok());
-    for op in ["configure", "saveWorkspace", "restart", "devices", "saveDevice", "asDevice", "agentAsk", "create", "gitKey"] {
+    // A task's files too (devices::FILES): read in isolated builds only, refused to every device in Zero itself.
+    let ops = ["configure", "saveWorkspace", "restart", "devices", "saveDevice", "asDevice", "agentAsk", "create", "gitKey"];
+    for op in ops.into_iter().chain(zerod::devices::FILES) {
         let answer = browser.call(json!({"op": op})).await;
-        let own = zerod::devices::OWN_OPS.contains(&op) && zerod::beta::isolated();
+        let own = (zerod::devices::OWN_OPS.contains(&op) || zerod::devices::FILES.contains(&op)) && zerod::beta::isolated();
         let refused = answer.as_ref().is_err_and(|e| e.contains("isn't open to this device"));
         assert_eq!(refused, !own, "{op}: {answer:?}");
     }
@@ -399,4 +401,34 @@ async fn zero_beta_dials_no_relay_but_its_own_whatever_sets_it() {
     tokio::time::sleep(Duration::from_millis(300)).await;
     let status = call(&socket, json!({"op": "tunnel"})).await.unwrap_or(status);
     assert_eq!(status["status"], "off", "{status}");
+}
+
+/// Over the relay a browser reads a task's changes and hears its files change, as on the loopback bridge
+/// (beta::isolated::a_browser_reads_a_tasks_changes_folder_and_files).
+#[cfg(feature = "beta")]
+#[tokio::test]
+async fn a_browser_over_the_relay_reads_and_watches_a_tasks_files() {
+    let relay = relay().await;
+    let (socket, _zerod, mac, theirs) = remote("remote-files", &relay).await;
+    let repo = crate::beta::isolated::task_repo("remote-files-repo");
+    let invite = browser_code(&socket).await;
+    let mut browser = phone(&relay, &mac, theirs, &Key::random(), hello(Some(&invite.code))).await.unwrap();
+    let started = browser.call(json!({"op": "start", "provider": "claude", "prompt": "hello", "workspace": "zero", "cwd": repo})).await;
+    let session = started.unwrap()["session"].as_str().expect("a session").to_string();
+    std::fs::write(repo.join("a.txt"), "one\ntwo\n").unwrap();
+    let changes = browser.call(json!({"op": "taskChanges", "session": session})).await.unwrap();
+    assert_eq!(changes["files"][0]["path"], "a.txt", "{changes}");
+    let file = browser.call(json!({"op": "file", "session": session, "path": "a.txt"})).await.unwrap();
+    assert_eq!(file["text"], "one\ntwo\n");
+    assert!(browser.call(json!({"op": "watchFiles", "session": session, "every": 250})).await.is_ok());
+    std::fs::write(repo.join("x.txt"), "new\n").unwrap();
+    let heard = loop {
+        let line = browser.line().await.expect("the files event, over the relay");
+        if line["event"] == "files" {
+            break line;
+        }
+    };
+    assert!(heard["paths"].as_array().unwrap().contains(&json!("x.txt")), "{heard}");
+    let refused = browser.call(json!({"op": "file", "session": session, "path": "../../etc/hosts"})).await;
+    assert_eq!(refused, Err("Not a file a device may read".into()));
 }
