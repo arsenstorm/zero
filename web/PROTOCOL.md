@@ -123,6 +123,9 @@ one. A bridge bound to any other address, or a browser reached any other way, is
 | `decide` | `session`, `approval`, `choice` (a choice's `id`) | `null`: an approval in a conversation |
 | `seen` | `session`, `answer` (the item id), `at` (seconds) | `null`: the user read the reply |
 | `switchAccount` | `session`, `signin` (an account's `id` from `signIns`, of the task's agent) | `null`: the next message resumes the task as that account. Refused mid-turn (stop it first), for another agent's account or one still signing in |
+| `archive` | `session` | `null`: the task and its workers leave the list (an `archived` change). A device needs Work |
+| `unarchive` | `session` | `[id]`: the task back, and the workers that went with it, offline. A device needs Work |
+| `archived` | `limit` (optional, 1000) | `[{"id", "task", "at" (ms), "workspace", "workers" (how many went with it), "parent", "quiet", "quietAt"}]`: archived tasks, newest first, not their workers. A device needs Watch |
 
 Start with `list`, `workspaces`, `subscribe {"lazy": true}` and `inbox`. Open a task with `recent`.
 
