@@ -31,7 +31,8 @@ export function PhoneBar({
             {`${plain(lead)}\u00a0›\u00a0`}
           </span>
         )}
-        <span className="min-w-0 shrink-[0.01] truncate">{plain(title)}</span>
+        {/* Cut last after a lead; alone, flex shrinks a factor under 1 only that much, so it would overflow. */}
+        <span className={`min-w-0 truncate ${lead ? "shrink-[0.01]" : ""}`}>{plain(title)}</span>
       </h1>
       {actions}
       {/* A 44 px slot, as the back button's at the other end, so its icon sits as far in. */}
