@@ -248,6 +248,7 @@ function SignedOut({ done, signedIn }: { done: (key: string, email: string) => v
 // manager). "I kept it" waits for one of the three: each is a way to keep it, and none asks the user to type.
 function ShowKey({ secretKey, email, done }: { secretKey: string; email: string; done: () => void }) {
   const [kept, setKept] = useState(false);
+  const [copied, setCopied] = useState(false);
   const kit = [
     "Zero Emergency Kit",
     "",
@@ -276,18 +277,20 @@ function ShowKey({ secretKey, email, done }: { secretKey: string; email: string;
           Keep it with your password: a new machine joins your account with both. Zero shows it only now and keeps no copy.
         </p>
       </div>
-      <output aria-label="Secret Key" onCopy={() => setKept(true)} className="rounded-xl border border-stroke px-4 py-3 font-mono text-[17px] tracking-wide break-all select-all">
+      <output aria-label="Secret Key" onCopy={() => setKept(true)} className="rounded-xl border border-stroke px-4 py-3 font-mono text-[17px] tracking-wide break-words select-all">
         {secretKey}
       </output>
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
+        {/* First: most keep it in a password manager. The icon turns to a check, so the row doesn't shift. */}
+        <button type="button" onClick={() => navigator.clipboard.writeText(secretKey).then(() => (setKept(true), setCopied(true)))} className={ghost}>
+          <Icon name={copied ? "check" : "copy"} className="size-4" />
+          Copy
+        </button>
         <button type="button" onClick={save} className={ghost}>
           Save Emergency Kit
         </button>
         <button type="button" onClick={() => (window.print(), setKept(true))} className={ghost}>
           Print
-        </button>
-        <button type="button" onClick={() => navigator.clipboard.writeText(secretKey).then(() => setKept(true))} className={ghost}>
-          Copy
         </button>
       </div>
       <div>
