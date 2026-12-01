@@ -168,6 +168,52 @@ page on its own machine". Show it there read-only with that sentence. Allow sign
 Don't allow answers "<What>: not allowed on this Mac" ("A new Secret Key: …" or "This Mac is in another Zero
 account: …"); no answer in 5 minutes, "<What>: no one allowed it on this Mac within 5 minutes". On the loopback bridge every op signs at once.
 
+### Joining by the Secret Key or a member's approval
+
+A signed-in browser joins one of the account's Macs it isn't paired with (accounts-plan.md section 3, the beta's form
+in 3c): by the Secret Key (3a) or by a member's approval (3b). The relay's `/phone/<mac>` socket and its frames, as a
+pair link's; Noise XX with the browser as the initiator. Take `signing`, `noise`, `relay` and `mac` from the account's
+list, and trust none of it until message 2 checks. Signed bytes are as everywhere here: the context's length (1 byte),
+the context, the 32-byte `network`, then each field as its UTF-8 length (4 bytes, big-endian) and its bytes.
+
+| Message | 3a, by the Secret Key | 3b, by a member's approval |
+|---|---|---|
+| 1, the browser's payload | the 16 bytes `zero join key v1` | the 16 bytes `zero join ask v1` |
+| 2, the Mac's payload | `{"network", "machine"}` | the same |
+| 3, the browser's payload | `{"name", "proof"}` | `{"name"}` |
+| then, the Mac's first line | `{"joined": {"level": "work", "endorsement"}}` | `{"joined": {"level": "work"}}`, once a member admits it |
+
+- `network`: the Mac's signing key (base64, 32 bytes). Check it is the list's `signing`.
+- `machine`: the Mac's signature by `network` (base64, 64 bytes), context `zero join machine`, over two fields: the
+  Mac's Noise key (base64) and the browser's ephemeral key of message 1 (base64). Check it, and check the Mac's Noise
+  key (the handshake's remote static) is the list's `noise`. Any check fails: close, send nothing more.
+- `name`: the page's name for itself (its browser and system), kept as plain text, as a pair link's hello.
+- `proof` (P): the admit key's signature (base64, 64 bytes), context `zero secret key join`, over three fields:
+  SHA-256 of `zero join proof` and the handshake hash after message 2 is read (base64), the browser's own Noise key
+  (base64), and `name`. The admit key is derived from the typed Secret Key (section 2), signs P inside the Noise wasm
+  and is zeroed there; neither it nor that hash leaves the wasm.
+- `endorsement` (E): check it under the admit public key, context `zero secret key`, over one field, the admit public
+  key (base64), for this `network`, before using anything the Mac sent. It doesn't check: close.
+- 3b's code: SHA-256 of `zero join code` and the handshake hash once message 3 is written, read as big-endian
+  u32s; the first below 4,294,000,000, mod 1,000,000, zero-padded to six digits (none below: SHA-256 of the digest
+  again). Show it large; the member types it on their side.
+- The Noise wasm (web/noise) does all of the above: `noise_join_start`, `noise_join_second`, `noise_join_third`,
+  `noise_join_code`, `noise_join_endorsed`. Its tests and zerod's check one known-answer vector.
+- Joined, the browser is a paired browser at Work: it calls ops on the same link, and later links as a paired browser
+  does (a hello with its name and `kind: "browser"`, no code).
+
+**Refused** is always the Mac closing, nothing said. 3a: this Mac keeps no Secret Key (closed after message 1), or P
+doesn't check. 3b: a request is open on this Mac already, or 10 were asked in the past hour (closed after message 1);
+the member refuses; no one answers in 5 minutes; or the browser leaves (its ask is withdrawn). Zero's own build
+ignores message 1's payload, as before: neither join is served there.
+
+**The ask** (3b): kind `approve`, title `A browser asks to join`, options `Admit…` and `Refuse`, `onThisMachine:
+false`. Its body names the browser and says to type the code its page shows. It shows no code: the member types the
+code from the browser's page, so a page whose handshake isn't with this Mac never matches. Admit is `answerAsk {ask,
+option: 0, text: "<code>"}` (spaces ignored); `choose` option 0, or another code, answers "Type the code the
+browser's page shows to admit it" and the ask stays open. A paired browser at Work answers it through the relay, or
+the page on the loopback bridge. It closes in 5 minutes.
+
 ### What the beta doesn't defend against
 
 zero-beta's own agents run as the same user as zero-beta. They can read the code file and the sign-ins' values
