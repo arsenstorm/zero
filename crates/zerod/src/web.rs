@@ -316,7 +316,7 @@ async fn socket(web: Arc<Web>, mut stream: TcpStream, head: &Head, early: Vec<u8
     }
     // The device's connection on one end of a pipe; frames to lines on the other.
     let (ours, theirs) = tokio::io::duplex(1 << 20);
-    tokio::spawn(crate::server::serve_device(web.zerod.clone(), theirs, key));
+    tokio::spawn(crate::server::serve_device(web.zerod.clone(), theirs, key.clone()));
     let (lines_in, mut lines_out) = tokio::io::split(ours);
     let (frames, mut outgoing) = mpsc::unbounded_channel::<(u8, Vec<u8>)>();
     let writer = tokio::spawn(async move {
@@ -353,6 +353,15 @@ async fn socket(web: Arc<Web>, mut stream: TcpStream, head: &Head, early: Vec<u8
                 if line.contains(&b'\n') {
                     line = serde_json::from_slice::<Value>(&line).map(|v| v.to_string().into_bytes()).unwrap_or_default();
                 }
+                // Images both ways: answered here, as the tunnel answers a phone, beside the connection.
+                if let Some((request, needs)) = device_op(&line) {
+                    let (zerod, key, answers) = (web.zerod.clone(), key.clone(), frames.clone());
+                    tokio::spawn(async move {
+                        let answer = answer_device_op(&zerod, &key, request, needs).await;
+                        let _ = answers.send((1, answer.to_string().into_bytes()));
+                    });
+                    continue;
+                }
                 line.push(b'\n');
                 if lines_out.write_all(&line).await.is_err() {
                     break;
@@ -368,6 +377,37 @@ async fn socket(web: Arc<Web>, mut stream: TcpStream, head: &Head, early: Vec<u8
     let _ = frames.send((8, vec![]));
     lines.abort();
     let _ = writer.await;
+}
+
+/// The tunnel's ops (tunnel.rs DEVICE_OPS) a browser makes too, at the level each needs: an image or a video up, whole
+/// or in parts, and one down. device_ops.rs answers them as it answers a phone's.
+const DEVICE_OPS: &[(&str, crate::devices::Level)] = {
+    use crate::devices::Level::{Watch, Work};
+    &[("image", Watch), ("downloadPart", Watch), ("upload", Work), ("uploadPart", Work), ("uploadDone", Work)]
+};
+
+/// The request, if `line` is one of DEVICE_OPS, and the level it needs.
+fn device_op(line: &[u8]) -> Option<(Value, crate::devices::Level)> {
+    let request: Value = serde_json::from_slice(line).ok()?;
+    let needs = DEVICE_OPS.iter().find(|(op, _)| request["op"] == *op)?.1;
+    Some((request, needs))
+}
+
+async fn answer_device_op(zerod: &crate::server::Zerod, key: &str, request: Value, needs: crate::devices::Level) -> Value {
+    let (id, op) = (request["id"].clone(), request["op"].as_str().unwrap_or_default().to_string());
+    let level = zerod.integrations.devices.level(key);
+    let answer = match level {
+        // Its uploads kept by its own key: the point's bytes, as a phone's by its key's.
+        Some(level) if level >= needs && level != crate::devices::Level::Never => {
+            let device = key.strip_prefix("web-").unwrap_or(key);
+            crate::device_ops::answer(zerod, device, &op, &request).await.unwrap_or_else(|| Err(format!("No {op} here")))
+        }
+        _ => Err(format!("{op} isn't open to this device")),
+    };
+    match answer {
+        Ok(result) => json!({"id": id, "ok": true, "result": result}),
+        Err(error) => json!({"id": id, "ok": false, "error": error}),
+    }
 }
 
 /// The most a browser's message may hold, whole or joined from its fragments.
