@@ -518,6 +518,17 @@ test("an ask's About goes to its words", async () => {
   await page.getByRole("region", { name: "Ask" }).getByRole("button", { name: /Wait/ }).click();
 });
 
+// Archived elsewhere (the Mac, another tab) while its page is open: the page says so, nothing left to write in.
+test("a task archived while it's open", async () => {
+  await start("Archive me from the Mac");
+  const id = page.url().split("/t/")[1];
+  await expect(page.getByRole("main").getByText("Fake reply to: Archive me from the Mac")).toBeVisible();
+  await op({ op: "archive", session: id });
+  await expect(page.getByRole("main").getByRole("alert")).toContainText("Zero can't open this task");
+  await expect(page.getByRole("button", { name: "More" })).toHaveCount(0);
+  await expect(page.getByLabel("Message")).toHaveCount(0);
+});
+
 // Archived from its menu, asked first, its worker going with it: out of the list, then back from Archived tasks with
 // its worker under it again.
 test("archive a task and bring it back", async () => {
@@ -525,10 +536,12 @@ test("archive a task and bring it back", async () => {
   const id = page.url().split("/t/")[1];
   await expect(page.getByRole("main").getByText("Fake reply to: Archive me afterwards")).toBeVisible();
   await spawn(id, "Help with the archive", "Archive helper");
-  const name = (await page.locator("header h1").getAttribute("title"))!;
   const row = page.getByRole("navigation", { name: "Tasks" }).locator(`a[href="/t/${id}"]`);
-  const fold = page.getByRole("button", { name: `Show ${name}'s workers` }).or(page.getByRole("button", { name: `Hide ${name}'s workers` }));
+  // Its name once zerod has given it one: the row's, and the page's to match.
+  const fold = page.getByRole("navigation", { name: "Tasks" }).locator("li", { has: page.locator(`a[href="/t/${id}"]`) }).getByRole("button", { name: /'s workers$/ }).first();
   await expect(fold).toBeVisible();
+  const name = (await fold.getAttribute("aria-label"))!.replace(/^(Show|Hide) /, "").replace(/'s workers$/, "");
+  await expect(page.locator("header h1")).toHaveAttribute("title", name);
 
   // Cancelled, the focus is back on More.
   const more = page.getByRole("button", { name: "More" });
@@ -550,6 +563,7 @@ test("archive a task and bring it back", async () => {
   await page.goBack();
   await expect(page.getByRole("main").getByRole("alert")).toContainText("Zero can't open this task");
   await expect(page.getByRole("button", { name: "More" })).toHaveCount(0);
+  await expect(page.getByLabel("Message")).toHaveCount(0);
 
   await page.getByRole("link", { name: "Archived tasks" }).click();
   await page.getByLabel("Search archived tasks").fill(name);

@@ -115,6 +115,10 @@ test("screens", async ({ page }) => {
   await page.getByRole("button", { name: "1 closed worker of tasks still here" }).click();
   await expect(page.getByRole("list", { name: "Archived tasks" })).toContainText("Spike: relay over QUIC");
   await shot(page, "archived");
+  if (test.info().project.name === "phone") {
+    const hit = await page.getByRole("button", { name: /^Unarchive / }).first().evaluate((el) => parseFloat(getComputedStyle(el, "::before").height));
+    expect(hit, "Unarchive's tap area").toBeGreaterThanOrEqual(44);
+  }
   await page.goto("/t/s-lead");
   // Its issues' board over the conversation: the strip, then opened with a row's steps.
   const issues = page.getByRole("region", { name: "Issues" });
