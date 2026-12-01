@@ -705,6 +705,13 @@ pub fn claude_user() -> String {
 /// Whether a Claude Code folder has a process running in it: one whose environment has CLAUDE_CONFIG_DIR set to it (a
 /// task's Claude, one the user started there, an MCP server either started). `ps` reads the environment of the user's
 /// own processes (not Apple's own programs', which Claude Code isn't). Unsure (`ps` failed) is in use.
+#[cfg(not(target_os = "macos"))]
+pub fn folder_in_use(folder: &Path) -> bool {
+    let wanted = format!("CLAUDE_CONFIG_DIR={}", folder.to_string_lossy());
+    crate::uses::all_pids().into_iter().any(|pid| crate::uses::arguments(pid).is_some_and(|(_, env)| env.contains(&wanted)))
+}
+
+#[cfg(target_os = "macos")]
 pub fn folder_in_use(folder: &Path) -> bool {
     let Ok(output) = std::process::Command::new("/bin/ps").args(["-axE", "-ww", "-o", "command="]).output() else { return true };
     if !output.status.success() {

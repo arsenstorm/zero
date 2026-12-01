@@ -17,11 +17,15 @@ pub struct Commands {
 impl Commands {
     pub fn claude() -> Commands {
         // A terminal of its own (`script`): Claude Code's sign-in expects one.
-        let login = ["/usr/bin/script", "-q", "/dev/null"]
-            .into_iter()
-            .map(String::from)
-            .chain(crate::adapter::login_shell(&["claude", "auth", "login", "--claudeai"]))
-            .collect();
+        let command = crate::adapter::login_shell(&["claude", "auth", "login", "--claudeai"]);
+        #[cfg(target_os = "macos")]
+        let login = ["/usr/bin/script", "-q", "/dev/null"].into_iter().map(String::from).chain(command).collect();
+        // util-linux's script takes the command as one line for a shell, and its exit code only with -e.
+        #[cfg(not(target_os = "macos"))]
+        let login = {
+            let line = command.iter().map(|word| format!("'{}'", word.replace('\'', r"'\''"))).collect::<Vec<_>>().join(" ");
+            ["/usr/bin/script".into(), "-qec".into(), line, "/dev/null".into()].into()
+        };
         Commands { login, status: crate::adapter::login_shell(&["claude", "auth", "status", "--json"]) }
     }
 }

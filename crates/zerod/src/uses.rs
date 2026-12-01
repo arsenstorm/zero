@@ -155,9 +155,12 @@ pub async fn follow(daemon: Arc<crate::daemon::Daemon>) {
 
 // libproc, as Activity Monitor reads it: no `ps` to start.
 
+#[cfg(target_os = "macos")]
 const PROC_PIDTBSDINFO: i32 = 3;
+#[cfg(target_os = "macos")]
 const RUSAGE_INFO_V2: i32 = 2;
 
+#[cfg(target_os = "macos")]
 #[repr(C)]
 pub(crate) struct BsdInfo {
     flags: u32,
@@ -179,6 +182,7 @@ pub(crate) struct BsdInfo {
     start_usec: u64,
 }
 
+#[cfg(target_os = "macos")]
 impl BsdInfo {
     pub(crate) fn name(&self) -> &str {
         let name = if self.name[0] != 0 { &self.name[..] } else { &self.comm[..] };
@@ -187,6 +191,7 @@ impl BsdInfo {
     }
 }
 
+#[cfg(target_os = "macos")]
 #[repr(C)]
 struct RusageV2 {
     uuid: [u8; 16],
@@ -201,12 +206,14 @@ struct RusageV2 {
     rest: [u64; 10],
 }
 
+#[cfg(target_os = "macos")]
 #[repr(C)]
 struct Timebase {
     numer: u32,
     denom: u32,
 }
 
+#[cfg(target_os = "macos")]
 unsafe extern "C" {
     fn proc_listchildpids(ppid: i32, buffer: *mut i32, size: i32) -> i32;
     fn proc_listallpids(buffer: *mut i32, size: i32) -> i32;
@@ -216,6 +223,7 @@ unsafe extern "C" {
     fn mach_timebase_info(info: *mut Timebase) -> i32;
 }
 
+#[cfg(target_os = "macos")]
 pub(crate) fn children(pid: i32) -> Vec<i32> {
     let mut pids = [0i32; 512];
     // Safety: the buffer is as long as said; the count returned is of pids written.
@@ -223,6 +231,7 @@ pub(crate) fn children(pid: i32) -> Vec<i32> {
     pids[..count.clamp(0, pids.len() as i32) as usize].iter().copied().filter(|p| *p > 0).collect()
 }
 
+#[cfg(target_os = "macos")]
 pub(crate) fn info(pid: i32) -> Option<BsdInfo> {
     let mut info = std::mem::MaybeUninit::<BsdInfo>::zeroed();
     let size = size_of::<BsdInfo>() as i32;
@@ -230,6 +239,7 @@ pub(crate) fn info(pid: i32) -> Option<BsdInfo> {
     (unsafe { proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, info.as_mut_ptr(), size) } == size).then(|| unsafe { info.assume_init() })
 }
 
+#[cfg(target_os = "macos")]
 /// Its CPU time so far in nanoseconds, and its physical footprint in bytes.
 pub(crate) fn rusage(pid: i32) -> Option<(u64, u64)> {
     let mut usage = std::mem::MaybeUninit::<RusageV2>::zeroed();
@@ -249,6 +259,7 @@ pub(crate) fn rusage(pid: i32) -> Option<(u64, u64)> {
     Some(((ticks * numer as u128 / denom as u128) as u64, usage.phys_footprint))
 }
 
+#[cfg(target_os = "macos")]
 /// Every process's pid.
 pub(crate) fn all_pids() -> Vec<i32> {
     let mut pids = vec![0i32; 8192];
@@ -259,6 +270,7 @@ pub(crate) fn all_pids() -> Vec<i32> {
     pids
 }
 
+#[cfg(target_os = "macos")]
 /// A process's arguments and environment, as the kernel keeps them (KERN_PROCARGS2). Another user's, or the
 /// environment of one of Apple's own programs, isn't given: an empty environment.
 pub(crate) fn arguments(pid: i32) -> Option<(Vec<String>, Vec<String>)> {
@@ -276,4 +288,105 @@ pub(crate) fn arguments(pid: i32) -> Option<(Vec<String>, Vec<String>)> {
     let mut strings = buffer[4..size].split(|b| *b == 0).filter(|s| !s.is_empty()).skip(1).map(|s| String::from_utf8_lossy(s).into_owned());
     let args: Vec<String> = strings.by_ref().take(argc).collect();
     Some((args, strings.filter(|s| s.contains('=')).collect()))
+}
+
+// Linux: the same, from /proc.
+
+/// A process as /proc/<pid>/stat has it, in libproc's terms (its state as BSD's: 5 a zombie).
+#[cfg(not(target_os = "macos"))]
+pub(crate) struct BsdInfo {
+    pub(crate) status: u32,
+    pub(crate) ppid: u32,
+    pub(crate) pgid: u32,
+    /// Seconds since 1970, as libproc's.
+    pub(crate) start_sec: u64,
+    name: String,
+}
+
+#[cfg(not(target_os = "macos"))]
+impl BsdInfo {
+    pub(crate) fn name(&self) -> &str {
+        &self.name
+    }
+}
+
+/// /proc/<pid>/stat's name and the fields after it (its name is in parentheses, and may hold spaces or parentheses).
+#[cfg(not(target_os = "macos"))]
+fn stat(pid: i32) -> Option<(String, Vec<String>)> {
+    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+    let (open, close) = (stat.find('(')?, stat.rfind(')')?);
+    Some((stat[open + 1..close].to_string(), stat[close + 1..].split_whitespace().map(String::from).collect()))
+}
+
+#[cfg(not(target_os = "macos"))]
+fn ticks() -> u64 {
+    static TICKS: OnceLock<u64> = OnceLock::new();
+    *TICKS.get_or_init(|| (unsafe { libc::sysconf(libc::_SC_CLK_TCK) }).max(1) as u64)
+}
+
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn info(pid: i32) -> Option<BsdInfo> {
+    static BOOTED: OnceLock<u64> = OnceLock::new();
+    let booted = *BOOTED.get_or_init(|| {
+        let stat = std::fs::read_to_string("/proc/stat").unwrap_or_default();
+        stat.lines().find_map(|l| l.strip_prefix("btime ")?.trim().parse().ok()).unwrap_or(0)
+    });
+    // After the name: state, ppid, pgrp… starttime (in clock ticks since boot) is the 20th.
+    let (name, fields) = stat(pid)?;
+    let number = |i: usize| fields.get(i)?.parse::<u64>().ok();
+    Some(BsdInfo {
+        status: if fields.first()? == "Z" { 5 } else { 2 },
+        ppid: number(1)? as u32,
+        pgid: number(2)? as u32,
+        start_sec: booted + number(19)? / ticks(),
+        name,
+    })
+}
+
+/// Its CPU time so far in nanoseconds, and its resident memory in bytes.
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn rusage(pid: i32) -> Option<(u64, u64)> {
+    let (_, fields) = stat(pid)?;
+    let number = |i: usize| fields.get(i)?.parse::<u64>().ok();
+    // utime and stime, in clock ticks; rss, in pages.
+    let cpu = (number(11)? + number(12)?) * (1_000_000_000 / ticks());
+    let page = (unsafe { libc::sysconf(libc::_SC_PAGESIZE) }).max(1) as u64;
+    Some((cpu, number(21)? * page))
+}
+
+/// Every process's pid.
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn all_pids() -> Vec<i32> {
+    let Ok(entries) = std::fs::read_dir("/proc") else { return vec![] };
+    entries.flatten().filter_map(|e| e.file_name().to_str()?.parse().ok()).collect()
+}
+
+/// Linux keeps no list of a process's children everywhere (/proc/<pid>/task/*/children needs a kernel option many
+/// lack): every process's parent, read in one scan of /proc, which a sample's calls share.
+// ponytail: a child started in the last 100 ms may be missed; a scan per call if that ever matters.
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn children(pid: i32) -> Vec<i32> {
+    type Scan = Option<(Instant, HashMap<i32, Vec<i32>>)>;
+    static PARENTS: std::sync::Mutex<Scan> = std::sync::Mutex::new(None);
+    let mut parents = PARENTS.lock().unwrap();
+    if parents.as_ref().is_none_or(|(at, _)| at.elapsed() > Duration::from_millis(100)) {
+        let mut map: HashMap<i32, Vec<i32>> = HashMap::new();
+        for child in all_pids() {
+            if let Some(parent) = stat(child).and_then(|(_, fields)| fields.get(1)?.parse().ok()) {
+                map.entry(parent).or_default().push(child)
+            }
+        }
+        *parents = Some((Instant::now(), map));
+    }
+    parents.as_ref().and_then(|(_, map)| map.get(&pid).cloned()).unwrap_or_default()
+}
+
+/// A process's arguments and environment; another user's environment isn't given: an empty one.
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn arguments(pid: i32) -> Option<(Vec<String>, Vec<String>)> {
+    let split = |bytes: Vec<u8>| -> Vec<String> {
+        bytes.split(|b| *b == 0).filter(|s| !s.is_empty()).map(|s| String::from_utf8_lossy(s).into_owned()).collect()
+    };
+    let args = split(std::fs::read(format!("/proc/{pid}/cmdline")).ok()?);
+    Some((args, split(std::fs::read(format!("/proc/{pid}/environ")).unwrap_or_default())))
 }

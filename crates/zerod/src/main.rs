@@ -21,14 +21,13 @@ unsafe extern "C" {
 /// Descriptors up to the hard limit (macOS takes no more than OPEN_MAX): started by the app, zerod has its 256, and
 /// two pipes an agent, their transcripts and every client's connection ran it out, failing accepts and spawns.
 fn more_descriptors() {
-    const RLIMIT_NOFILE: i32 = 8;
     const OPEN_MAX: u64 = 10240;
     let mut limits = [0u64; 2];
     // Safety: both read or write the two u64s of an rlimit, which `limits` is.
     unsafe {
-        if getrlimit(RLIMIT_NOFILE, &mut limits) == 0 {
+        if getrlimit(libc::RLIMIT_NOFILE as _, &mut limits) == 0 {
             limits[0] = limits[0].max(limits[1].min(OPEN_MAX));
-            setrlimit(RLIMIT_NOFILE, &limits);
+            setrlimit(libc::RLIMIT_NOFILE as _, &limits);
         }
     }
 }
@@ -218,11 +217,7 @@ fn open_inbox(daemon: &Arc<zerod::daemon::Daemon>, args: &Args) -> Arc<zerod::in
 /// keep from anyone: its tokens are in a file there, and its client is whoever started it.
 fn zerod_for(args: &Args, daemon: &Arc<zerod::daemon::Daemon>, inbox: Arc<zerod::inbox::Inbox>, own: bool) -> zerod::server::Zerod {
     let (home, beside) = (&args.home, &args.beside);
-    let (vault, mesh) = if own && !zerod::beta::isolated() {
-        (zerod::vault::Vault::Keychain(None, zerod::vault::TOKENS), zerod::vault::Vault::Keychain(None, zerod::vault::MESH))
-    } else {
-        (zerod::vault::Vault::File(home.join("secrets.json")), zerod::vault::Vault::File(home.join("mesh.json")))
-    };
+    let (vault, mesh) = zerod::vault::for_home(home, own);
     // zero-beta joins no network tonight: no mesh node, no relay.
     let mesh = Arc::new(if zerod::beta::ON { Default::default() } else { zerod::mesh::home::Mesh::start(home, mesh) });
     let integrations = zerod::integrations::Integrations::open_in(home, Arc::new(zerod::integrations::Commands::default()), vault);
@@ -290,7 +285,7 @@ impl Args {
     fn parse(mut args: impl Iterator<Item = String>, zero: &Path, serve: bool) -> Args {
         let (mut home, mut socket) = (zero.join("zerod"), zero.join("zerod.sock"));
         let (mut cli_socket, mut asks_log): (Option<PathBuf>, Option<PathBuf>) = (None, None);
-        let mut web = serve.then_some(WebArgs { port: 47300, folder: None, fake_agent: false, code_file: None });
+        let mut web = serve.then_some(WebArgs { port: zerod::beta::WEB_PORT, folder: None, fake_agent: false, code_file: None });
         while let Some(arg) = args.next() {
             if let Some(web) = web.as_mut().filter(|_| arg == "--fake-agent") {
                 web.fake_agent = true;
@@ -422,7 +417,8 @@ fn open_browsers(home: &Path) -> Arc<zerod::browser::Browsers> {
         browsers.set_zero_browser(zero_browser)
     }
     // Zero Dev's zerod has Zero Browser alone, zero-beta none: neither opens or drives the user's Chrome, Firefox or Safari.
-    if zerod::beta::isolated() {
+    // Nor does a zerod off macOS: it finds and opens them the Mac's way.
+    if zerod::beta::isolated() || !cfg!(target_os = "macos") {
         return browsers;
     }
     browsers.set_launcher(zerod::browser::Browsers::chrome());
@@ -453,6 +449,10 @@ async fn serve_web(zerod: zerod::server::Zerod, web: &WebArgs, args: &Args) {
         }
     };
     let port = listener.local_addr().map(|a| a.port()).unwrap_or(web.port);
+    // Where the user's Zero reads it, so its browser tools keep off this console too (browser::consoles).
+    if let Err(error) = std::fs::write(args.home.join(zerod::beta::WEB_PORT_FILE), port.to_string()) {
+        eprintln!("zero-beta: couldn't note the port in {}: {error}", args.home.display())
+    }
     let files = match &web.folder {
         Some(folder) => zerod::web::Files::Folder(folder.clone()),
         None => zerod::web::Files::Built(zerod::web::BUILT),

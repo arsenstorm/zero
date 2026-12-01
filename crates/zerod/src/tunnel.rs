@@ -733,7 +733,14 @@ pub(crate) fn addresses(tunnel: &Tunnel) -> Vec<String> {
         .collect()
 }
 
+/// This machine's name: elsewhere than macOS, its host name.
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn mac_name() -> String {
+    crate::bridge::hostname()
+}
+
 /// This Mac's name (System Settings › General › Sharing), as the app said it.
+#[cfg(target_os = "macos")]
 pub(crate) fn mac_name() -> String {
     static NAME: std::sync::OnceLock<String> = std::sync::OnceLock::new();
     NAME.get_or_init(|| {

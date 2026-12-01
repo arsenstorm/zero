@@ -233,7 +233,28 @@ const CODEX_NO_BROWSER: &[&str] =
 
 /// `args` run through the user's login shell, so their PATH (nvm, ~/.local/bin, Homebrew) finds the provider's CLI.
 pub fn login_shell(args: &[&str]) -> Vec<String> {
-    ["/bin/zsh", "-lic", "exec \"$@\"", "zsh"].iter().chain(args).map(|s| s.to_string()).collect()
+    let (shell, flags) = shell();
+    let name = shell.rsplit('/').next().unwrap_or(shell);
+    [shell, flags, "exec \"$@\"", name].iter().chain(args).map(|s| s.to_string()).collect()
+}
+
+/// The user's login shell, and the flags that give a command their whole environment. macOS: zsh, its default, started
+/// interactive too so .zshrc is read. Elsewhere: the account's own shell (its passwd entry), as a login shell only:
+/// bash started interactive without a terminal writes job-control warnings into every command's output.
+pub fn shell() -> (&'static str, &'static str) {
+    #[cfg(target_os = "macos")]
+    return ("/bin/zsh", "-lic");
+    #[cfg(not(target_os = "macos"))]
+    {
+        static SHELL: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
+            // Safety: the entry is read at once, before any other getpw* call could reuse it.
+            let entry = unsafe { libc::getpwuid(libc::getuid()) };
+            let shell = (!entry.is_null() && !unsafe { (*entry).pw_shell }.is_null())
+                .then(|| unsafe { std::ffi::CStr::from_ptr((*entry).pw_shell) }.to_string_lossy().into_owned());
+            shell.filter(|s| s.starts_with('/')).unwrap_or_else(|| "/bin/sh".into())
+        });
+        (&SHELL, "-lc")
+    }
 }
 
 /// `args` run directly, with the PATH the user's login shell gives (read once): for what zerod runs over and over
@@ -246,8 +267,8 @@ pub fn on_login_path(args: &[&str]) -> Vec<String> {
 /// The PATH the user's login shell gives, read once.
 pub fn login_path() -> &'static str {
     static PATH: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
-        std::process::Command::new("/bin/zsh")
-            .args(["-lic", "printf %s \"$PATH\""])
+        std::process::Command::new(shell().0)
+            .args([shell().1, "printf %s \"$PATH\""])
             .output()
             .ok()
             .and_then(|out| String::from_utf8(out.stdout).ok())

@@ -43,9 +43,11 @@ pub fn kickstart() -> bool {
     launchctl(&["kickstart", &job()])
 }
 
-/// The user's own zerod (~/.zero/zerod), the only one launchd starts: never a test's.
+/// The user's own zerod (~/.zero/zerod) on macOS, the only one launchd starts: never a test's, nor any elsewhere.
 pub fn is_default_home(home: &Path) -> bool {
-    !crate::beta::isolated() && std::env::var_os("HOME").is_some_and(|h| home == Path::new(&h).join(".zero/zerod"))
+    cfg!(target_os = "macos")
+        && !crate::beta::isolated()
+        && std::env::var_os("HOME").is_some_and(|h| home == Path::new(&h).join(".zero/zerod"))
 }
 
 /// A zerod the app or a browser started while the LaunchAgent is there: on its next restart it leaves for launchd's.

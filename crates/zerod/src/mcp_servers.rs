@@ -273,6 +273,9 @@ pub fn keychain(service: &str, account: &str) -> Option<String> {
 // sign-ins) isn't written; the Security framework can't keep its item `security`'s.
 pub fn keychain_write(service: &str, account: &str, value: Option<&str>) -> Result<(), String> {
     use std::io::Write;
+    if !crate::vault::KEYCHAIN {
+        return Err("this system has no Keychain".into());
+    }
     if !own_item(service) {
         return Err(format!("an isolated zerod keeps out of {service}"));
     }
@@ -310,7 +313,7 @@ const SECURITY_LINE: usize = 4032;
 /// Whether this zerod may touch a Keychain item: none in a dev build, which runs on a home of its own where the
 /// Keychain finds no keychain (a write there asks the user, offering to reset theirs), and mustn't read the user's.
 fn own_item(_service: &str) -> bool {
-    !crate::beta::isolated()
+    crate::vault::KEYCHAIN && !crate::beta::isolated()
 }
 
 /// Whether `keychain_write` can give the Keychain this value: on one line of `security -i`, as it's quoted there.

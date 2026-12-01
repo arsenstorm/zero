@@ -8,6 +8,7 @@
 //! When zerod goes, the app's socket closes and it quits cleanly (cookies written out); Zero.app asks the next zerod
 //! to start it again.
 
+#[cfg(target_os = "macos")]
 use std::ffi::{CString, c_char, c_void};
 use std::os::fd::AsRawFd;
 use std::os::unix::net::UnixStream;
@@ -70,9 +71,16 @@ impl ZeroBrowser {
     }
 }
 
+/// Zero Browser is a macOS app: elsewhere there's none to start.
+#[cfg(not(target_os = "macos"))]
+fn spawn(_: &Path, _: i32, _: &Path) -> Result<i32, String> {
+    Err("Zero Browser runs only on macOS".into())
+}
+
 /// Starts `exe` with `socket` as its stdin and its output to `log`, answering for itself: camera, microphone and
 /// location prompts name Zero Browser, not zerod (`responsibility_spawnattrs_setdisclaim`, libsystem's, private; without
 /// it zerod stays responsible).
+#[cfg(target_os = "macos")]
 fn spawn(exe: &Path, socket: i32, log: &Path) -> Result<i32, String> {
     const O_WRONLY: i32 = 0x1;
     const O_APPEND: i32 = 0x8;
@@ -104,6 +112,7 @@ fn spawn(exe: &Path, socket: i32, log: &Path) -> Result<i32, String> {
     if rc != 0 { Err(format!("Couldn't start Zero Browser: {}", std::io::Error::from_raw_os_error(rc))) } else { Ok(pid) }
 }
 
+#[cfg(target_os = "macos")]
 unsafe extern "C" {
     fn posix_spawn(
         pid: *mut i32, path: *const c_char, actions: *const *mut c_void, attrs: *const *mut c_void, argv: *const *const c_char,
@@ -117,6 +126,9 @@ unsafe extern "C" {
     fn posix_spawnattr_setflags(attrs: *mut *mut c_void, flags: i16) -> i32;
     fn posix_spawnattr_destroy(attrs: *mut *mut c_void) -> i32;
     fn dlsym(handle: *mut c_void, name: *const c_char) -> *mut c_void;
-    safe fn waitpid(pid: i32, status: *mut i32, options: i32) -> i32;
     fn _NSGetEnviron() -> *const *const *const c_char;
+}
+
+unsafe extern "C" {
+    safe fn waitpid(pid: i32, status: *mut i32, options: i32) -> i32;
 }

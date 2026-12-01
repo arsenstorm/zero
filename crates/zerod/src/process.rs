@@ -53,9 +53,10 @@ pub fn environment(login: impl Iterator<Item = (String, String)>, id: &str) -> V
 /// Runs `command` to its end through the same login shell and environment as the session's agent, in `cwd`: its exit
 /// code (None if it was killed) and the end of what it printed, stdout and stderr together.
 pub async fn run(command: &str, cwd: &Path, id: &str) -> (Option<i32>, String) {
-    let mut shell = Command::new("/bin/zsh");
+    let (program, flags) = crate::adapter::shell();
+    let mut shell = Command::new(program);
     shell
-        .args(["-lic", command])
+        .args([flags, command])
         .current_dir(cwd)
         .env_clear()
         .envs(environment(std::env::vars(), id))

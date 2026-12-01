@@ -9,6 +9,10 @@ use serde_json::{Value, json};
 
 unsafe extern "C" {
     fn getrlimit(resource: i32, limits: *mut [u64; 2]) -> i32;
+}
+
+#[cfg(target_os = "macos")]
+unsafe extern "C" {
     fn proc_pidpath(pid: i32, buffer: *mut u8, size: u32) -> i32;
     fn getxattr(
         path: *const std::ffi::c_char, name: *const std::ffi::c_char, value: *mut u8, size: usize, position: u32, options: i32,
@@ -84,7 +88,8 @@ pub fn report(home: &Path) -> Value {
 
 /// Started under a process that quarantines the files it makes (Chrome, for its native host), zerod and every agent
 /// under it do too, and macOS blocks every program they build. macOS has no way for a process to drop it: the way out
-/// is starting zerod again from Zero.
+/// is starting zerod again from Zero. Only macOS quarantines.
+#[cfg(target_os = "macos")]
 pub fn quarantined(home: &Path) -> bool {
     use std::os::unix::ffi::OsStrExt;
     let probe = home.join("quarantine-probe");
@@ -98,17 +103,27 @@ pub fn quarantined(home: &Path) -> bool {
     quarantined
 }
 
+#[cfg(not(target_os = "macos"))]
+pub fn quarantined(_: &Path) -> bool {
+    false
+}
+
 fn descriptor_limit() -> u64 {
-    const RLIMIT_NOFILE: i32 = 8;
     let mut limits = [0u64; 2];
     // Safety: reads the two u64s of an rlimit, which `limits` is.
-    if unsafe { getrlimit(RLIMIT_NOFILE, &mut limits) } == 0 { limits[0] } else { 0 }
+    if unsafe { getrlimit(libc::RLIMIT_NOFILE as _, &mut limits) } == 0 { limits[0] } else { 0 }
 }
 
 /// A process's program, or none when it's gone or not ours to see.
+#[cfg(target_os = "macos")]
 fn path_of(pid: u32) -> Option<String> {
     let mut buffer = [0u8; 4096];
     // Safety: writes at most `size` bytes into `buffer`, giving how many.
     let length = unsafe { proc_pidpath(pid as i32, buffer.as_mut_ptr(), buffer.len() as u32) };
     (length > 0).then(|| String::from_utf8_lossy(&buffer[..length as usize]).into_owned())
+}
+
+#[cfg(not(target_os = "macos"))]
+fn path_of(pid: u32) -> Option<String> {
+    Some(std::fs::read_link(format!("/proc/{pid}/exe")).ok()?.to_string_lossy().into_owned())
 }

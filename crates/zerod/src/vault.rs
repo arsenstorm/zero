@@ -6,13 +6,14 @@
 //! by hand) keeps its own in a file there. Two items: the tokens and switches (`TOKENS`), and this machine's mesh keys
 //! (`MESH`, mesh/home.rs), apart so an older zerod, which rebuilds the first from the fields it knows, can't drop them.
 
+#[cfg(target_os = "macos")]
 use std::ffi::c_void;
 use std::path::{Path, PathBuf};
 
 /// The Keychain item: what its prompt names.
-#[cfg(not(feature = "dev"))]
+#[cfg(all(target_os = "macos", not(feature = "dev")))]
 const SERVICE: &str = "Zero integrations";
-#[cfg(feature = "dev")]
+#[cfg(all(target_os = "macos", feature = "dev"))]
 const SERVICE: &str = "Zero Dev integrations";
 /// The items' accounts.
 pub const TOKENS: &str = "zerod";
@@ -23,6 +24,16 @@ pub enum Vault {
     Keychain(Option<PathBuf>, &'static str),
     /// A file readable by the user alone.
     File(PathBuf),
+}
+
+/// Where a zerod on `home` keeps its tokens and its mesh keys: the user's own (`own`) in its Keychain items; any other
+/// (a test's, an isolated build's, any on a system without a Keychain) in files in its home, readable by the user alone.
+pub fn for_home(home: &Path, own: bool) -> (Vault, Vault) {
+    if own && KEYCHAIN && !crate::beta::isolated() {
+        (Vault::Keychain(None, TOKENS), Vault::Keychain(None, MESH))
+    } else {
+        (Vault::File(home.join("secrets.json")), Vault::File(home.join("mesh.json")))
+    }
 }
 
 /// zero-beta never calls the Keychain: its secrets are in files in ~/.zero-beta.
@@ -53,8 +64,28 @@ impl Vault {
 /// The Keychain fails rather than prompting, for this process (a test of the Keychain item, which mustn't show the
 /// user a dialog).
 pub fn no_prompts() {
-    unsafe { SecKeychainSetUserInteractionAllowed(0) };
+    #[cfg(target_os = "macos")]
+    unsafe {
+        SecKeychainSetUserInteractionAllowed(0)
+    };
 }
+
+/// Whether this system has a Keychain: only macOS does. Elsewhere the user's own zerod keeps its secrets in files, as
+/// any other zerod does.
+pub const KEYCHAIN: bool = cfg!(target_os = "macos");
+
+#[cfg(not(target_os = "macos"))]
+fn keychain_read(_: Option<&Path>, _: &str) -> Result<Option<Vec<u8>>, String> {
+    Err(NO_SYSTEM_KEYCHAIN.into())
+}
+
+#[cfg(not(target_os = "macos"))]
+fn keychain_write(_: Option<&Path>, _: &str, _: &[u8]) -> Result<(), String> {
+    Err(NO_SYSTEM_KEYCHAIN.into())
+}
+
+#[cfg(not(target_os = "macos"))]
+const NO_SYSTEM_KEYCHAIN: &str = "this system has no Keychain";
 
 /// Whether `home` is the account's own home folder (its passwd entry), not just what HOME says: under another HOME the
 /// Keychain looks for the default keychain there, finds none, and asks the user in a dialog.
@@ -68,11 +99,14 @@ pub fn accounts_home(home: &Path) -> bool {
     std::fs::canonicalize(own).ok().is_some_and(|own| std::fs::canonicalize(home).ok() == Some(own))
 }
 
+#[cfg(target_os = "macos")]
 pub(crate) type CFTypeRef = *const c_void;
 
+#[cfg(target_os = "macos")]
 /// A Core Foundation object this code owns: released when dropped.
 pub(crate) struct Cf(pub CFTypeRef);
 
+#[cfg(target_os = "macos")]
 impl Drop for Cf {
     fn drop(&mut self) {
         if !self.0.is_null() {
@@ -81,17 +115,22 @@ impl Drop for Cf {
     }
 }
 
+#[cfg(target_os = "macos")]
 const UTF8: u32 = 0x0800_0100;
+#[cfg(target_os = "macos")]
 const NOT_FOUND: i32 = -25300;
 
+#[cfg(target_os = "macos")]
 pub(crate) fn string(text: &str) -> Cf {
     Cf(unsafe { CFStringCreateWithBytes(std::ptr::null(), text.as_ptr(), text.len() as isize, UTF8, 0) })
 }
 
+#[cfg(target_os = "macos")]
 pub(crate) fn data(bytes: &[u8]) -> Cf {
     Cf(unsafe { CFDataCreate(std::ptr::null(), bytes.as_ptr(), bytes.len() as isize) })
 }
 
+#[cfg(target_os = "macos")]
 pub(crate) fn dictionary(pairs: &[(CFTypeRef, CFTypeRef)]) -> Cf {
     let (keys, values): (Vec<_>, Vec<_>) = pairs.iter().copied().unzip();
     Cf(unsafe {
@@ -106,6 +145,7 @@ pub(crate) fn dictionary(pairs: &[(CFTypeRef, CFTypeRef)]) -> Cf {
     })
 }
 
+#[cfg(target_os = "macos")]
 /// A CFString's text.
 pub(crate) fn text(string: CFTypeRef) -> Option<String> {
     let mut buffer = vec![0u8; 256];
@@ -113,6 +153,7 @@ pub(crate) fn text(string: CFTypeRef) -> Option<String> {
         .then(|| String::from_utf8_lossy(&buffer[..buffer.iter().position(|b| *b == 0).unwrap_or(0)]).to_string())
 }
 
+#[cfg(target_os = "macos")]
 /// The item's query: by service and account, in the keychain given (or the user's own).
 fn with_item<T>(
     keychain: Option<&Path>, account: &str, more: &[(CFTypeRef, CFTypeRef)], body: impl FnOnce(CFTypeRef, CFTypeRef) -> T,
@@ -149,6 +190,7 @@ fn with_item<T>(
     }
 }
 
+#[cfg(target_os = "macos")]
 fn keychain_read(keychain: Option<&Path>, account: &str) -> Result<Option<Vec<u8>>, String> {
     let status_and_data = with_item(keychain, account, &unsafe { [(kSecReturnData, kCFBooleanTrue)] }, |query, _| {
         let mut found = std::ptr::null();
@@ -165,6 +207,7 @@ fn keychain_read(keychain: Option<&Path>, account: &str) -> Result<Option<Vec<u8
     }
 }
 
+#[cfg(target_os = "macos")]
 /// Updated in place, so the item keeps the access it was made with; made, the first time, trusting zerod alone (the
 /// Security framework's default for an item a program adds: the program, and its team's partition).
 fn keychain_write(keychain: Option<&Path>, account: &str, bytes: &[u8]) -> Result<(), String> {
@@ -183,11 +226,13 @@ fn keychain_write(keychain: Option<&Path>, account: &str, bytes: &[u8]) -> Resul
     if status == 0 { Ok(()) } else { Err(format!("the Keychain didn't keep zerod's item ({status})")) }
 }
 
+#[cfg(target_os = "macos")]
 #[repr(C)]
 pub(crate) struct Callbacks {
     _private: [u8; 0],
 }
 
+#[cfg(target_os = "macos")]
 #[link(name = "CoreFoundation", kind = "framework")]
 unsafe extern "C" {
     static kCFTypeDictionaryKeyCallBacks: Callbacks;
@@ -208,6 +253,7 @@ unsafe extern "C" {
     pub(crate) fn CFDictionaryGetValue(dictionary: CFTypeRef, key: CFTypeRef) -> CFTypeRef;
 }
 
+#[cfg(target_os = "macos")]
 #[link(name = "Security", kind = "framework")]
 unsafe extern "C" {
     static kSecClass: CFTypeRef;

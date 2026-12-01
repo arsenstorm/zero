@@ -23,11 +23,13 @@ impl Runs {
             (self.dir.join(format!("{id}.out")), self.dir.join(format!("{id}.exit")), self.dir.join(format!("{id}.pid")));
         // The run in the background of a shell that exits at once: launchd takes it on, so nothing of zerod's ends it.
         // The exit code lands whole (written aside, then moved), so a half-written one is never read.
-        let script = r#"( /bin/zsh -lic "$ZERO_RUN" < /dev/null > "$ZERO_OUT" 2>&1; echo $? > "$ZERO_EXIT.part"; mv "$ZERO_EXIT.part" "$ZERO_EXIT" ) & echo $! > "$ZERO_PID""#;
+        let script = r#"( "$ZERO_SHELL" $ZERO_SHELL_FLAGS "$ZERO_RUN" < /dev/null > "$ZERO_OUT" 2>&1; echo $? > "$ZERO_EXIT.part"; mv "$ZERO_EXIT.part" "$ZERO_EXIT" ) & echo $! > "$ZERO_PID""#;
         let mut start = std::process::Command::new("/bin/sh");
         start
             .args(["-c", script])
             .env("ZERO_RUN", &shell)
+            .env("ZERO_SHELL", crate::adapter::shell().0)
+            .env("ZERO_SHELL_FLAGS", crate::adapter::shell().1)
             .env("ZERO_OUT", &out)
             .env("ZERO_EXIT", &exit)
             .env("ZERO_PID", &pid)
