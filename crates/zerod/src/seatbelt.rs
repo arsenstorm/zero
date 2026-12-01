@@ -1,0 +1,149 @@
+//! zero-beta's Claude agents inside a Seatbelt profile (build-dev/web/agent-safety.md, T3): an agent runs as the user,
+//! so file modes stop nothing; the profile is what keeps it from Zero's own state. It refuses every Zero folder
+//! (~/.zero, ~/.zero-dev, ~/.zero-beta and this beta's own) but the agent's own Claude folder, its environment script
+//! and its skills; other processes' arguments and environments; a connection to the beta's web port; and every write
+//! outside the task's folder, its git folder, temporary folders and the toolchains' caches. What stays open, for now:
+//! zerod's socket (the agents' `zero` and their Zero MCP server use it) and the Keychain (Claude Code keeps its
+//! sign-in there).
+
+use std::path::{Path, PathBuf};
+
+/// The program that applies a profile. Deprecated in its man page since 2017, still how Claude Code and Codex sandbox
+/// commands on macOS.
+pub const SANDBOX_EXEC: &str = "/usr/bin/sandbox-exec";
+
+/// What a profile is made from: the user's HOME, the beta's folder (~/.zero-beta or the one it was given), its web
+/// port when it serves one, and the program and `bin` an agent must not replace.
+pub struct Places {
+    pub home: PathBuf,
+    pub beside: PathBuf,
+    pub port: Option<u16>,
+    pub exe: PathBuf,
+    pub bin: PathBuf,
+}
+
+/// The path as the kernel names it (/tmp is /private/tmp), so the profile's rules match: Seatbelt checks real paths.
+fn real(path: &Path) -> String {
+    path.canonicalize().unwrap_or_else(|_| path.to_path_buf()).to_string_lossy().into_owned()
+}
+
+/// `path` as a string in the profile's language.
+fn quoted(path: &str) -> String {
+    format!("\"{}\"", path.replace('\\', "\\\\").replace('"', "\\\""))
+}
+
+/// The profile. Its parameters come from the agent's start (`login_shell`): CWD, its task's folder; GIT, that
+/// folder's git folder (a worktree's is in its main checkout); OWN, its account's Claude folder; KEY, HOOKS and
+/// HELPER, its git's signing key, hooks folder and credential helper (/dev/null when none).
+pub fn profile(places: &Places) -> String {
+    let home = real(&places.home);
+    let at = |rest: &str| quoted(&format!("{home}/{rest}"));
+    let beside = quoted(&real(&places.beside));
+    let in_beside = |name: &str| quoted(&real(&places.beside.join(name)));
+    let port = match places.port {
+        Some(port) => format!("(deny network-outbound (remote tcp \"localhost:{port}\"))\n"),
+        None => String::new(),
+    };
+    format!(
+        r#"(version 1)
+(allow default)
+; Zero's state: every build's folder and this beta's, but the agent's own Claude folder, environment and skills.
+(deny file-read* file-write* (subpath {zero}) (subpath {dev}) (subpath {beta}) (subpath {beside}))
+(allow file-read* (literal {env}) (subpath {plugin}) (subpath {no_zero}))
+(allow file-read* file-write* (subpath (param "OWN")))
+; Its git's signing key, hooks and credential helper, wherever Zero keeps them (git.rs: in a Zero folder).
+(allow file-read* (literal (param "KEY")) (literal (string-append (param "KEY") ".pub")) (subpath (param "HOOKS")) (literal (param "HELPER")))
+; Other processes' arguments and environments (agents' MCP tokens are in theirs).
+(deny sysctl-read (sysctl-name-prefix "kern.procargs"))
+; launchd starts jobs outside any profile.
+(deny process-exec (literal "/bin/launchctl"))
+; The beta's web port: its pairing.
+{port}; Writes: the task's folders, temporary folders and the toolchains' caches; nothing that runs later outside.
+(deny file-write*)
+(allow file-write*
+  (subpath "/dev") (subpath "/private/tmp") (subpath "/private/var/folders")
+  (subpath (param "CWD")) (subpath (param "GIT")) (subpath (param "OWN"))
+  (subpath {claude}) (literal {claude_json}) (regex #"^{claude_json_more}\.[^/]*$")
+  (subpath {cargo}) (subpath {rustup}) (subpath {bun}) (subpath {npm}) (subpath {cache}) (subpath {caches}))
+(deny file-write* (literal {exe}) (subpath {bin}) (subpath {beside}))
+(allow file-write* (subpath (param "OWN")))
+; What the user's own Claude sessions run (its settings' hooks, plugins, skills), whatever folder links to it.
+(deny file-write*
+  (regex #"^{claude_dir}/settings[^/]*\.json$") (subpath {claude_hooks}) (subpath {claude_plugins}) (subpath {claude_skills}))
+"#,
+        zero = at(".zero"),
+        dev = at(".zero-dev"),
+        beta = at(".zero-beta"),
+        env = in_beside("agent-env.sh"),
+        plugin = in_beside("plugin"),
+        no_zero = in_beside("no-zero"),
+        claude = at(".claude"),
+        claude_json = at(".claude.json"),
+        claude_json_more = regex_escaped(&format!("{home}/.claude.json")),
+        cargo = at(".cargo"),
+        rustup = at(".rustup"),
+        bun = at(".bun"),
+        npm = at(".npm"),
+        cache = at(".cache"),
+        caches = at("Library/Caches"),
+        claude_dir = regex_escaped(&format!("{home}/.claude")),
+        claude_hooks = at(".claude/hooks"),
+        claude_plugins = at(".claude/plugins"),
+        claude_skills = at(".claude/skills"),
+        exe = quoted(&real(&places.exe)),
+        bin = quoted(&real(&places.bin)),
+    )
+}
+
+/// `text` matched literally in a profile's raw regex (`#"…"`).
+fn regex_escaped(text: &str) -> String {
+    text.chars().fold(String::new(), |mut out, c| {
+        if "\\.+*?()|[]{}^$".contains(c) {
+            out.push('\\')
+        }
+        out.push(c);
+        out
+    })
+}
+
+/// The shell that starts an agent under the profile in `$0`: its parameters from where it starts and its account's
+/// folder, both as real paths.
+const START: &str = r#"real() { if [ -n "$1" ] && [ -e "$1" ]; then (cd "$(dirname "$1")" && printf %s/%s "$(pwd -P)" "$(basename "$1")"); else printf /dev/null; fi; }
+own="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"; own="$(cd "$own" 2>/dev/null && pwd -P || printf %s "$own")"
+git="$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)"; git="$(cd "${git:-.}" && pwd -P)"
+key="$(real "$(git config --get user.signingkey 2>/dev/null)")"; hooks="$(real "$(git config --get core.hooksPath 2>/dev/null)")"
+helper="$(real "$(git config --get-all credential.helper 2>/dev/null | tail -n 1)")"
+exec /usr/bin/sandbox-exec -D CWD="$(pwd -P)" -D GIT="$git" -D OWN="$own" -D KEY="$key" -D HOOKS="$hooks" -D HELPER="$helper" -f "$0" "$@""#;
+
+/// `args` started under the profile in `file` (after the user's shell set-up, as every agent is).
+pub fn wrapped(file: &Path, args: &[&str]) -> Vec<String> {
+    let file = file.to_string_lossy();
+    let mut all = vec!["/bin/sh", "-c", START, &file];
+    all.extend_from_slice(args);
+    crate::adapter::login_shell(&all)
+}
+
+/// A zero-beta Claude agent's command: under a profile written beside the beta, made fresh for its web port. Any other
+/// build's, or where the profile can't be written, as before.
+pub fn login_shell(args: &[&str]) -> Vec<String> {
+    match beta_profile() {
+        Some(file) => wrapped(&file, args),
+        None => crate::adapter::login_shell(args),
+    }
+}
+
+fn beta_profile() -> Option<PathBuf> {
+    if !crate::beta::ON || !cfg!(target_os = "macos") || std::env::var_os("ZERO_NO_SEATBELT").is_some() {
+        return None;
+    }
+    let beside = crate::beta::agent_env_file()?.parent()?.to_path_buf();
+    let exe = std::env::current_exe().and_then(|exe| exe.canonicalize()).ok()?;
+    let bin = exe.parent()?.join("bin");
+    let home = PathBuf::from(std::env::var_os("HOME")?);
+    let port = std::fs::read_to_string(crate::beta::web_port_file(&beside)).ok().and_then(|p| p.trim().parse().ok());
+    let file = beside.join("agent.sb");
+    let text = profile(&Places { home, beside: beside.clone(), port, exe, bin });
+    let temporary = beside.join(format!("agent.sb.{}", std::process::id()));
+    std::fs::write(&temporary, text).and_then(|_| std::fs::rename(&temporary, &file)).ok()?;
+    Some(file)
+}

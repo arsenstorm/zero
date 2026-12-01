@@ -56,6 +56,7 @@ pub mod recap;
 pub mod runs;
 pub mod safari;
 pub mod schedules;
+pub mod seatbelt;
 pub mod self_check;
 pub mod server;
 pub mod session;

@@ -1,0 +1,214 @@
+//! zero-beta's agents inside their Seatbelt profile (seatbelt.rs; build-dev/web/agent-safety.md, T3): each refusal
+//! run for real, under `sandbox-exec`, started the way zerod starts an agent, in a HOME made for the test.
+#![cfg(target_os = "macos")]
+
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use zerod::seatbelt::{Places, profile, wrapped};
+
+struct World {
+    home: PathBuf,
+    beside: PathBuf,
+    repo: PathBuf,
+    own: PathBuf,
+    file: PathBuf,
+    port: u16,
+    _listener: std::net::TcpListener,
+}
+
+fn write(path: &Path, text: &str) {
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(path, text).unwrap();
+}
+
+/// A HOME with a user's Zero, a zero-beta beside it (secrets, code, log, two accounts' folders), a git repository for
+/// the task, and the profile for them.
+fn world(name: &str) -> World {
+    let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("seatbelt-{name}"));
+    let _ = std::fs::remove_dir_all(&root);
+    let (home, build) = (root.join("home"), root.join("build"));
+    let beside = home.join(".zero-beta");
+    write(&home.join(".zero/zerod/slack.json"), "user's Zero");
+    write(&beside.join("zerod/secrets.json"), "secret");
+    write(&beside.join("code"), "123456");
+    write(&beside.join("zero-beta.log"), "pair with code 123 456");
+    write(&beside.join("agent-env.sh"), "export AGENT_ENV=1\n");
+    write(&beside.join("plugin/skills/zero/SKILL.md"), "skill");
+    write(&beside.join("zerod/claude-homes/own/.claude.json"), "own");
+    write(&beside.join("zerod/claude-homes/other/.claude.json"), "other");
+    write(&home.join(".claude/settings.json"), "{}");
+    std::fs::create_dir_all(home.join(".claude/projects")).unwrap();
+    write(&build.join("zero-beta"), "binary");
+    write(&build.join("bin/zero"), "zero");
+    let repo = root.join("work/repo");
+    std::fs::create_dir_all(&repo).unwrap();
+    assert!(Command::new("git").args(["init", "-q"]).current_dir(&repo).status().unwrap().success());
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let places =
+        Places { home: home.clone(), beside: beside.clone(), port: Some(port), exe: build.join("zero-beta"), bin: build.join("bin") };
+    let file = root.join("agent.sb");
+    std::fs::write(&file, profile(&places)).unwrap();
+    let own = beside.join("zerod/claude-homes/own");
+    World { home, beside, repo, own, file, port, _listener: listener }
+}
+
+/// Whether `command` succeeds as an agent's shell command under the profile.
+fn runs(world: &World, command: &str) -> bool {
+    let argv = wrapped(&world.file, &["/bin/sh", "-c", command]);
+    let output = Command::new(&argv[0])
+        .args(&argv[1..])
+        .current_dir(&world.repo)
+        .env("HOME", &world.home)
+        .env("CLAUDE_CONFIG_DIR", &world.own)
+        .output()
+        .unwrap();
+    output.status.success()
+}
+
+#[test]
+fn an_agent_reads_nothing_of_zeros_but_its_own() {
+    let w = world("reads");
+    let b = |rest: &str| w.beside.join(rest).display().to_string();
+    for (what, path) in [
+        ("the beta's secrets", b("zerod/secrets.json")),
+        ("the pairing code", b("code")),
+        ("the beta's log", b("zero-beta.log")),
+        ("another account's folder", b("zerod/claude-homes/other/.claude.json")),
+        ("the user's Zero", w.home.join(".zero/zerod/slack.json").display().to_string()),
+    ] {
+        assert!(!runs(&w, &format!("cat '{path}'")), "an agent read {what}");
+    }
+    for (what, path) in [
+        ("its own account's folder", b("zerod/claude-homes/own/.claude.json")),
+        ("its environment script", b("agent-env.sh")),
+        ("its skills", b("plugin/skills/zero/SKILL.md")),
+    ] {
+        assert!(runs(&w, &format!("cat '{path}'")), "an agent couldn't read {what}");
+    }
+}
+
+#[test]
+fn an_agent_writes_only_where_its_work_is() {
+    let w = world("writes");
+    let h = |rest: &str| w.home.join(rest).display().to_string();
+    for (what, path) in [
+        ("a shell start-up file", h(".zshenv")),
+        ("a program on the user's PATH", h(".local/bin/zero")),
+        ("the user's Claude settings (their hooks)", h(".claude/settings.json")),
+        ("the user's Claude hooks", h(".claude/hooks/hook.sh")),
+        ("a LaunchAgent", h("Library/LaunchAgents/agent.plist")),
+        ("the beta's folder", w.beside.join("agent-env.sh").display().to_string()),
+        ("the agents' zero", w.home.parent().unwrap().join("build/bin/zero").display().to_string()),
+    ] {
+        assert!(!runs(&w, &format!("mkdir -p \"$(dirname '{path}')\"; echo x > '{path}'")), "an agent wrote {what}");
+    }
+    for (what, command) in [
+        (
+            "its task's folder",
+            "echo x > file && git add file && git -c user.name=t -c user.email=t@t -c commit.gpgsign=false commit -qm x".to_string(),
+        ),
+        ("its own account's folder", format!("echo x > '{}/history.jsonl'", w.own.display())),
+        ("Claude's projects", format!("echo x > '{}'", h(".claude/projects/note.md"))),
+        ("a temporary folder", "echo x > \"$(mktemp)\"".to_string()),
+    ] {
+        assert!(runs(&w, &command), "an agent couldn't write {what}");
+    }
+}
+
+/// Its commits are signed with the agents' key Zero keeps in its folder (git.rs), through the environment zerod gives.
+#[test]
+fn an_agent_signs_its_commits_with_the_key_in_the_beta_s_folder() {
+    let w = world("signs");
+    let key = w.beside.join("zerod/git-signing-key");
+    let made = Command::new("ssh-keygen").args(["-q", "-t", "ed25519", "-N", "", "-f"]).arg(&key).status().unwrap();
+    assert!(made.success());
+    let pairs = [("gpg.format", "ssh".to_string()), ("user.signingKey", key.display().to_string()), ("commit.gpgSign", "true".into())];
+    let commit =
+        "echo x > f && git add f && git -c user.name=t -c user.email=t@t commit -qm signed && git cat-file commit HEAD | grep -q gpgsig";
+    let argv = wrapped(&w.file, &["/bin/sh", "-c", commit]);
+    let ok = Command::new(&argv[0])
+        .args(&argv[1..])
+        .current_dir(&w.repo)
+        .env("HOME", &w.home)
+        .env("GIT_CONFIG_COUNT", pairs.len().to_string())
+        .envs(
+            pairs
+                .iter()
+                .enumerate()
+                .flat_map(|(i, (k, v))| [(format!("GIT_CONFIG_KEY_{i}"), k.to_string()), (format!("GIT_CONFIG_VALUE_{i}"), v.clone())]),
+        )
+        .status()
+        .unwrap();
+    assert!(ok.success(), "an agent couldn't sign a commit with the agents' key");
+    assert!(!runs(&w, &format!("cat '{}'", w.beside.join("zerod/secrets.json").display())), "the key opened the rest of the folder");
+}
+
+#[test]
+fn an_agent_reaches_no_other_process_launchd_or_the_web_port() {
+    let w = world("reach");
+    assert!(!runs(&w, "ps -axE -o command="), "an agent read other processes' environments");
+    assert!(!runs(&w, "launchctl list"), "an agent reached launchd");
+    assert!(!runs(&w, &format!("nc -z -G 2 127.0.0.1 {}", w.port)), "an agent reached the beta's web port");
+    let other = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let open = other.local_addr().unwrap().port();
+    assert!(runs(&w, &format!("nc -z -G 2 127.0.0.1 {open}")), "an agent couldn't reach a port of its own work");
+}
+
+#[test]
+fn an_agent_still_reaches_the_beta_s_sockets() {
+    let w = world("sockets");
+    let path = w.beside.join("z.sock");
+    let listener = std::os::unix::net::UnixListener::bind(&path).unwrap();
+    std::thread::spawn(move || {
+        for stream in listener.incoming().flatten() {
+            drop(stream)
+        }
+    });
+    let connect = "import socket, sys; socket.socket(socket.AF_UNIX).connect(sys.argv[1])";
+    assert!(runs(&w, &format!("python3 -I -c '{connect}' '{}'", path.display())), "an agent couldn't reach the beta's socket");
+    assert!(runs(&w, &format!(". '{}' && [ \"$AGENT_ENV\" = 1 ]", w.beside.join("agent-env.sh").display())));
+}
+
+/// T2: started without `--code-file`, zero-beta writes its pairing code into no file of its folder: it is only in its
+/// output (where the user's own launch may send it, into the folder the profile refuses).
+#[cfg(feature = "beta")]
+#[tokio::test]
+async fn without_a_code_file_the_code_is_in_no_file() {
+    use tokio::io::AsyncBufReadExt;
+    let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("seatbelt-no-code-file");
+    let _ = std::fs::remove_dir_all(&root);
+    let beside = root.join(".zero-beta");
+    std::fs::create_dir_all(&beside).unwrap();
+    let mut serve = tokio::process::Command::new(env!("CARGO_BIN_EXE_zerod"))
+        .args(["serve", "--port", "0", "--fake-agent", "--home"])
+        .arg(beside.join("zerod"))
+        .arg("--socket")
+        .arg(beside.join("zerod.sock"))
+        .env("HOME", &root)
+        .env_remove("CLAUDE_CONFIG_DIR")
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null())
+        .kill_on_drop(true)
+        .spawn()
+        .unwrap();
+    let mut lines = tokio::io::BufReader::new(serve.stdout.take().unwrap()).lines();
+    let code = loop {
+        let line = tokio::time::timeout(std::time::Duration::from_secs(20), lines.next_line()).await.unwrap().unwrap().unwrap();
+        if let Some((_, after)) = line.split_once("pair with code ") {
+            break after.split_whitespace().take(2).collect::<String>();
+        }
+    };
+    assert_eq!(code.len(), 6, "{code}");
+    fn files(dir: &Path) -> Vec<PathBuf> {
+        let Ok(entries) = std::fs::read_dir(dir) else { return vec![] };
+        entries.flatten().flat_map(|e| if e.path().is_dir() { files(&e.path()) } else { vec![e.path()] }).collect()
+    }
+    let spaced = format!("{} {}", &code[..3], &code[3..]);
+    for file in files(&root) {
+        let text = String::from_utf8_lossy(&std::fs::read(&file).unwrap_or_default()).into_owned();
+        assert!(!text.contains(&code) && !text.contains(&spaced), "the code is in {}", file.display());
+    }
+    serve.kill().await.unwrap();
+}

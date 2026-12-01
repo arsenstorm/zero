@@ -92,6 +92,7 @@ mod replies;
 mod restart;
 mod rewind;
 mod schedules;
+mod seatbelt;
 mod self_check;
 mod server;
 mod session;
