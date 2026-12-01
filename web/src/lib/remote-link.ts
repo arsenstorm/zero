@@ -1,0 +1,220 @@
+// The browser's one link to zero-beta through a relay (web/PROTOCOL.md, "Through a relay"): a WebSocket to the relay's
+// /phone side, Noise_XX in web/noise's wasm, then the same JSON lines as /ws. It runs in a SharedWorker, so a browser
+// holds one link (the relay counts each against its cap of phones), or in the tab where there is none. Tabs reach it
+// through MessagePorts: their request ids are mapped to the link's own, answers go back to the tab that asked, and
+// events go to every tab.
+
+// A relay pairing, as kept in IndexedDB (zero / keys / "relay"): zero-beta's relay, id and key (pinned), this
+// browser's X25519 key (its private half not extractable: the wasm is given only its public half and one DH), and the
+// pairing code until zero-beta has taken it.
+export type Pairing = {
+  relay: string;
+  mac: string;
+  macKey: string;
+  privateKey: CryptoKey;
+  publicKey: string;
+  code?: string;
+};
+
+// Tab to link, and back.
+export type ToLink = { type: "open" } | { type: "line"; text: string } | { type: "close" };
+export type FromLink = { type: "up" } | { type: "line"; text: string } | { type: "down"; refused?: string };
+
+const STORE = "relay";
+
+function db(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open("zero", 1);
+    request.onupgradeneeded = () => request.result.createObjectStore("keys");
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+async function run<T>(mode: IDBTransactionMode, act: (store: IDBObjectStore) => IDBRequest): Promise<T> {
+  const open = await db();
+  return new Promise<T>((resolve, reject) => {
+    const request = act(open.transaction("keys", mode).objectStore("keys"));
+    request.onsuccess = () => resolve(request.result as T);
+    request.onerror = () => reject(request.error);
+  }).finally(() => open.close());
+}
+
+export const pairing = {
+  get: () => run<Pairing | undefined>("readonly", (store) => store.get(STORE)).catch(() => undefined),
+  put: (value: Pairing) => run<void>("readwrite", (store) => store.put(value, STORE)),
+  remove: () => run<void>("readwrite", (store) => store.delete(STORE)).catch(() => {}),
+};
+
+const bytes = (text: string) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
+
+// The wasm, fetched once; an instance of it per link (it keeps one session).
+// ponytail: new URL so a build without web/noise/out still builds; pairing through a relay then says it can't.
+const wasm = new URL("../../noise/out/zero_noise.wasm", import.meta.url);
+let module: Promise<WebAssembly.Module> | null = null;
+
+type Exports = {
+  memory: WebAssembly.Memory;
+  alloc(len: number): number;
+  noise_out(): number;
+  noise_start(publicKey: number, ephemeral: number, pinned: number): number;
+  noise_second(at: number, len: number): number;
+  noise_third(se: number, at: number, len: number): number;
+  noise_seal(at: number, len: number): number;
+  noise_open(at: number, len: number): number;
+};
+
+async function session(): Promise<Exports> {
+  module ??= fetch(wasm)
+    .then((response) => (response.ok ? response.arrayBuffer() : Promise.reject(new Error("No Noise wasm here"))))
+    .then((buffer) => WebAssembly.compile(buffer));
+  return (await WebAssembly.instantiate(await module, {})).exports as unknown as Exports;
+}
+
+class Link {
+  up = false;
+  private socket: WebSocket | null = null;
+  private x: Exports | null = null;
+  private next = 0;
+  // The link's request id to the tab's port and its own id.
+  private asked = new Map<number, { port: MessagePort; id: unknown }>();
+
+  constructor(private readonly tell: (message: FromLink, to?: MessagePort) => void) {}
+
+  private put(data: Uint8Array) {
+    const x = this.x!;
+    const at = x.alloc(Math.max(data.length, 1));
+    new Uint8Array(x.memory.buffer, at, data.length).set(data);
+    return [at, data.length] as const;
+  }
+
+  private out(len: number) {
+    if (len < 0) return null;
+    return new Uint8Array(this.x!.memory.buffer, this.x!.noise_out(), len).slice();
+  }
+
+  async open() {
+    const kept = await pairing.get();
+    if (!kept) return this.down("This browser has no relay pairing");
+    try {
+      this.x = await session();
+    } catch (error) {
+      return this.down(String(error));
+    }
+    const socket = new WebSocket(`${kept.relay}/phone/${kept.mac}`);
+    socket.binaryType = "arraybuffer";
+    this.socket = socket;
+    let step = 0;
+    const hello = new TextEncoder().encode(JSON.stringify({ name: "Web browser", kind: "browser", ...(kept.code ? { code: kept.code } : {}) }));
+    socket.onopen = () => {
+      const [publicKey] = this.put(bytes(kept.publicKey));
+      const [ephemeral] = this.put(crypto.getRandomValues(new Uint8Array(32)));
+      const [pinned] = this.put(bytes(kept.macKey));
+      socket.send(this.out(this.x!.noise_start(publicKey, ephemeral, pinned))!);
+    };
+    socket.onmessage = async (event) => {
+      const frame = new Uint8Array(event.data as ArrayBuffer);
+      if (step === 0) {
+        step = 1;
+        const re = this.out(this.x!.noise_second(...this.put(frame)));
+        if (!re) return this.down("That isn't the Zero this browser paired with", kept);
+        const theirs = await crypto.subtle.importKey("raw", re, { name: "X25519" }, false, []);
+        const se = new Uint8Array(await crypto.subtle.deriveBits({ name: "X25519", public: theirs }, kept.privateKey, 256));
+        socket.send(this.out(this.x!.noise_third(this.put(se)[0], ...this.put(hello)))!);
+        // Paired once zero-beta answers: it closes a link it won't serve without a word.
+        step = 2;
+        return this.say({ id: 0, op: "hello" });
+      }
+      if (!frame.length) return;
+      const n = this.x!.noise_open(...this.put(frame));
+      if (n === -2) return;
+      const line = this.out(n);
+      if (!line) return socket.close();
+      this.heard(new TextDecoder().decode(line), kept);
+    };
+    socket.onclose = () => this.down(step === 2 && kept.code ? "Zero didn't take that pair link: it was used, or has expired" : undefined, kept);
+  }
+
+  private async heard(text: string, kept: Pairing) {
+    let message: Record<string, unknown>;
+    try {
+      message = JSON.parse(text);
+    } catch {
+      return;
+    }
+    if (message.id === 0 && !this.up) {
+      if (kept.code) await pairing.put({ ...kept, code: undefined });
+      this.up = true;
+      return this.tell({ type: "up" });
+    }
+    const asked = typeof message.id === "number" ? this.asked.get(message.id) : undefined;
+    if (asked) {
+      this.asked.delete(message.id as number);
+      return this.tell({ type: "line", text: JSON.stringify({ ...message, id: asked.id }) }, asked.port);
+    }
+    if (typeof message.event === "string") this.tell({ type: "line", text });
+  }
+
+  private say(request: Record<string, unknown>) {
+    const all = this.out(this.x!.noise_seal(...this.put(new TextEncoder().encode(JSON.stringify(request)))));
+    if (!all) return this.socket?.close();
+    const view = new DataView(all.buffer);
+    for (let at = 0; at < all.length; ) {
+      const n = view.getUint32(at);
+      this.socket?.send(all.slice(at + 4, at + 4 + n));
+      at += 4 + n;
+    }
+  }
+
+  // A tab's request, its id swapped for the link's.
+  ask(port: MessagePort, text: string) {
+    let request: Record<string, unknown>;
+    try {
+      request = JSON.parse(text);
+    } catch {
+      return;
+    }
+    if (!this.up) return;
+    const id = ++this.next;
+    this.asked.set(id, { port, id: request.id });
+    this.say({ ...request, id });
+  }
+
+  private ended = false;
+
+  // Gone: every tab told. While pairing (a code held) or with no pairing, a refusal is final: the pairing is
+  // forgotten and the tabs pair again. A paired browser's link just comes back later.
+  private down(refused?: string, kept?: Pairing) {
+    if (this.ended) return;
+    this.ended = true;
+    const final = !!refused && (!kept || !!kept.code);
+    if (final && kept) void pairing.remove();
+    this.socket?.close();
+    this.tell({ type: "down", refused: final ? refused : undefined });
+  }
+}
+
+const ports = new Set<MessagePort>();
+let link: Link | null = null;
+
+const tell = (message: FromLink, to?: MessagePort) => {
+  if (message.type === "down") link = null;
+  for (const port of to ? [to] : ports) port.postMessage(message);
+};
+
+// A tab's port: it asks to open (the link, if it isn't up already), sends lines, and closes.
+// ponytail: a tab closed without saying so keeps its port in `ports`; a few dead ports cost nothing.
+export function serve(port: MessagePort) {
+  ports.add(port);
+  port.onmessage = (event: MessageEvent<ToLink>) => {
+    const message = event.data;
+    if (message.type === "close") return void ports.delete(port);
+    if (message.type === "line") return link?.ask(port, message.text);
+    if (link?.up) return port.postMessage({ type: "up" } satisfies FromLink);
+    if (!link) {
+      link = new Link(tell);
+      void link.open();
+    }
+  };
+  port.start();
+}
