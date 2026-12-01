@@ -84,8 +84,8 @@ The browser has Work: it reads, speaks to, starts and stops tasks, and answers a
   (`args: {"login"}` → `{"title"}`), `gitTokenStatus` (`{"configured": false}` in zero-beta: it keeps no token);
 - `mcpSignIn` (`args: {"server", "cwd"?}` → `{"page"}`): the server's sign-in page as a link to open. Claude Code
   hears the page's answer on this Mac, so the sign-in finishes only in a browser on this Mac;
-- `restart` (`{"restarting": true}`): zero-beta starts again as it was started (a new code is printed; paired
-  browsers stay paired). `args: {"fresh": true}` is refused;
+- `restart` (`{"restarting": true}`): zero-beta starts again as it was started, on the same port, and prints a new
+  code. The page's connection closes: connect again. `args: {"fresh": true}` is refused;
 - a task's files (below);
 - adding a browser and the devices paired (below).
 
