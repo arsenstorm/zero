@@ -320,6 +320,18 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
             let _ = out.send(json!({"id": request.id, "ok": false, "error": error}));
             continue;
         }
+        // An agent's `zero` (a socket peer that isn't Zero.app) starts or spawns no task freer than the one it speaks
+        // for: Unrestricted only for an Unrestricted task's request; otherwise start takes the default, spawn its lead's.
+        let unrestricted =
+            |session: &str| zerod.daemon.get(session).is_some_and(|s| s.permissions == crate::model::Permissions::Unrestricted);
+        let downgraded = matches!(request.op.as_str(), "start" | "spawn")
+            && request.permissions == Some(crate::model::Permissions::Unrestricted)
+            && bound.get().is_none()
+            && !*app.get_or_insert_with(|| (zerod.peers)(token))
+            && !request.session().is_ok_and(|session| unrestricted(&session));
+        if downgraded {
+            request.permissions = None;
+        }
         // Zero.app says which device this connection is for, first thing; an unknown key gets nothing, not even a link.
         if request.op == "asDevice" {
             let key = request.key.clone().unwrap_or_default();
@@ -482,6 +494,9 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
                     if let (Some(key), Some(asked)) = (device, level) {
                         let Some(now) = zerod.integrations.devices.level(&key) else { return };
                         crate::devices::scrub_result(asked.min(now), &op, &mut result)
+                    }
+                    if downgraded {
+                        result["permissions"] = json!("auto");
                     }
                     json!({"id": id, "ok": true, "result": result})
                 }

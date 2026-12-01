@@ -99,6 +99,7 @@ mod session;
 mod settled;
 mod signins;
 mod snapshots;
+mod start_permissions;
 mod stuck;
 mod switching;
 mod tables;
