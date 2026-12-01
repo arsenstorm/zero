@@ -58,6 +58,7 @@ fn its_sessions_are_given_the_file() {
     assert_eq!(given.last(), Some(&file.to_string_lossy().to_string()), "the last one set wins: {given:?}");
 }
 
+#[cfg(target_os = "macos")]
 /// `zero` as a Codex or OpenCode agent finds it: they don't read CLAUDE_ENV_FILE, so the file is run in the login shell
 /// they start in, after the user's set-up (here a .zshrc putting the installed one first, as the user's does).
 fn codex_agents_zero(home: &Path, bin: &Path) -> (String, bool) {
@@ -71,6 +72,8 @@ fn codex_agents_zero(home: &Path, bin: &Path) -> (String, bool) {
     (String::from_utf8_lossy(&output.stdout).trim().to_string(), output.status.success())
 }
 
+// macOS's login shell (zsh -lic) reads .zshrc, the set-up these stand in for; elsewhere it's the account's own shell.
+#[cfg(target_os = "macos")]
 #[test]
 fn a_beta_codex_or_opencode_agent_calls_the_zero_built_beside_it() {
     let home = temp_dir("beta-codex-zero");
@@ -79,6 +82,8 @@ fn a_beta_codex_or_opencode_agent_calls_the_zero_built_beside_it() {
     assert_eq!(codex_agents_zero(&home, &bin), ("source".into(), true));
 }
 
+// macOS's login shell (zsh -lic) reads .zshrc, the set-up these stand in for; elsewhere it's the account's own shell.
+#[cfg(target_os = "macos")]
 #[test]
 fn without_one_a_beta_codex_or_opencode_agent_reaches_no_zero() {
     let home = temp_dir("beta-codex-no-zero");
@@ -119,6 +124,8 @@ fn the_beta_install_links_zero_beta_only() {
 /// A beta's Codex is told the PATH its commands get (shell_environment_policy.set.PATH): the one its login shell has
 /// after the beta's file, so the beta's `bin` comes first even after Codex takes the user's shell set-up again. Here a
 /// stand-in `codex` says what it was given.
+// macOS's login shell (zsh -lic) reads .zshrc, the set-up these stand in for; elsewhere it's the account's own shell.
+#[cfg(target_os = "macos")]
 #[test]
 fn a_beta_codex_is_given_the_path_with_its_zero_first() {
     let home = temp_dir("beta-codex-path");
