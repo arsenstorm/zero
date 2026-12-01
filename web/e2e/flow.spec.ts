@@ -2191,6 +2191,34 @@ test("the task's menu: rename, status, pause, a lead, a status update, copy, sav
   await expect(page.getByRole("main").getByText("Renamed from the menu").first()).toBeVisible();
 });
 
+// A message's actions, as the Mac's (MessageMenu.tsx): Copy, Quote in reply into the box, and Save to a scratchpad in
+// Saved, named by its first line; under an answer and under the user's own message.
+test("a message's actions: copy, quote in reply, save to a scratchpad", async () => {
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await start("Keep these words");
+  const main = page.getByRole("main");
+  const answer = main.locator("[data-answer]").filter({ hasText: "Fake reply to: Keep these words" });
+  await expect(answer).toBeVisible();
+  await answer.hover();
+  await answer.getByRole("button", { name: "Copy message" }).click();
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe("Fake reply to: Keep these words");
+
+  const box = page.getByLabel("Message");
+  await answer.getByRole("button", { name: "Message actions" }).click();
+  await page.getByRole("menuitem", { name: "Quote in reply" }).click();
+  await expect(box).toHaveValue("> Fake reply to: Keep these words\n\n");
+  await expect(box).toBeFocused();
+  await box.fill("");
+
+  const mine = main.locator("[data-user]").filter({ hasText: "Keep these words" }).first();
+  await mine.hover();
+  await mine.getByRole("button", { name: "Message actions" }).click();
+  await page.getByRole("menuitem", { name: "Save to a scratchpad" }).click();
+  await expect(mine.getByRole("status")).toHaveText("Saved to Scratchpads › Saved");
+  const { pads } = (await op({ op: "pad", tool: "list", args: {} })) as { pads: { title: string; folder: string }[] };
+  expect(pads.some((p) => p.folder === "Saved" && p.title.startsWith("Keep these words"))).toBe(true);
+});
+
 test("Settings › Devices: this browser removed", async () => {
   await page.goto("/settings/devices");
   const rows = page.locator('ul[aria-label="In this network"] li');

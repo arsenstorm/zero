@@ -7,6 +7,7 @@ import { Conversation } from "../components/Conversation";
 import { IssueStrip } from "../components/IssueStrip";
 import { PhoneBar } from "../components/PhoneBar";
 import { QueueStrip } from "../components/QueueStrip";
+import { Quoting } from "../components/MessageMenu";
 import { ModelSelector } from "../components/ModelSelector";
 import { PermissionsPick } from "../components/RunAs";
 import { StateIcon } from "../components/StateIcon";
@@ -151,7 +152,9 @@ function TaskPage() {
         </PhoneBar>
         {conversation && !(away && !conversation.items.length) ? (
           <div className="relative flex min-h-0 flex-1 flex-col">
-            <Conversation conversation={conversation} sending={mine} />
+            <Quoting.Provider value={(text) => composer.current?.put(text, [])}>
+              <Conversation conversation={conversation} sending={mine} />
+            </Quoting.Provider>
             {conversation.issues?.length ? <IssueStrip key={id} issues={conversation.issues} /> : null}
           </div>
         ) : away ? (
