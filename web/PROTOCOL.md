@@ -103,6 +103,32 @@ one. A bridge bound to any other address, or a browser reached any other way, is
   isn't taken (sign Codex in by `codexSignIn`'s device code).
 - Refusals: `{"ok": false, "error": "…"}`, such as Slack's own (`Slack auth.test: invalid_auth`).
 
+## Sign-ins
+
+A Claude token or a Codex account is made by its own CLI, run by zero-beta. The browser gets a page to open and,
+for Codex, a code to type there. The token or login the CLI makes stays in zero-beta: it is in no answer, event,
+list or error.
+
+| Op | Fields | Result |
+|---|---|---|
+| `claudeToken` | `signin`?: `{"label"?}` | `{"id", "page"}`: `claude setup-token` runs. `page` is its sign-in page, or `null` if none showed in 30 s. On this Mac, Claude Code opens the page in the default browser itself |
+| `codexSignIn` | `signin`: `{"device": true, "label"?}` | `{"id", "page", "code"}`: `codex login --device-auth` runs. Open `page` and type `code` there. Either can be `null` if Codex showed none in 30 s |
+| `signInCode` | `signin`: `{"id", "code"}` | `null`: the code the Claude page shows, typed into its CLI as one line |
+| `deleteSignIn` | `signin`: the id | `null`. A `pending` one is cancelled: its CLI is stopped at once and its folder goes |
+| `defaultSignIn` | `signin`: `{"cli", "id"}` | `null`: new tasks of that CLI start as that account |
+
+- `label` names the account as it starts, so two accounts differ ("Work", "Personal"). Without one it's `Claude` or
+  `Codex`. A Codex account still called `Codex` is renamed to its email when zero-beta next names Codex's accounts
+  (as it starts); a label given stays.
+- A sign-in starts `pending` in `signIns` and stays so until its CLI has signed in (15 minutes at most). Then it
+  turns into an account, or goes.
+- A code goes once. `signInCode` is refused for an id that isn't waiting for one, for a second code, and for a code
+  that is empty, longer than 2048 characters or holds a line break or a control character. A wrong code ends the
+  sign-in: start again.
+- One that goes without signing in is listed in `signIns`' `failed` for ten minutes, by id: `{"cli", "reason",
+  "at"}`. `reason` is in zero-beta's words, such as `Claude Code's sign-in ended without a token` or `the sign-in
+  wasn't finished`, never what the CLI showed. A cancelled one isn't listed there.
+
 ## Ops for tonight's screens
 
 | Op | Fields | Result |
@@ -148,7 +174,7 @@ What the Mac's New task offers, kept by zero-beta itself, so the pickers work wi
 | `claudeModels` | | Claude Code's `/model` list for the default Claude account: each `value` (the id to start with), `displayName`, `description`, and its effort levels as Claude Code gives them |
 | `agentModels` | `provider`: `"codex"` or `"opencode"` | `[{"id", "name", "detail"?, "levels": [{"id", "name", "detail"?}], "defaultLevel"?}]` for Codex; `[{"id", "name", "provider"}]` for OpenCode |
 | `settings` | | `models`: the models the user added, `[{"cli", "id", "name"}]`: list them after the CLI's own |
-| `signIns` | | `{"signins": [{"id", "cli", "kind", "label", "plan"?, "pending"?}], "defaults": {cli: id}, "usage", "refused", "lastTurn"}`: the accounts, never their values. A sign-in's `id` can go in `start` as `signin`, or `switchAccount`; a `pending` one is still signing in, and no task takes it |
+| `signIns` | | `{"signins": [{"id", "cli", "kind", "label", "plan"?, "pending"?}], "defaults": {cli: id}, "usage", "refused", "lastTurn", "failed": {id: {"cli", "reason", "at"}}}`: the accounts, never their values (`failed`: see Sign-ins). A sign-in's `id` can go in `start` as `signin`, or `switchAccount`; a `pending` one is still signing in, and no task takes it |
 
 - `addProjectFolder` takes a folder that exists, by its full path. It keeps the real path, with `..` and links
   resolved. It refuses a relative path, a file, the whole disk and anything in a Zero folder. Each refusal is answered
@@ -261,6 +287,7 @@ the copy or the original settles both.
 | `removed` | `ask` | Drop that ask |
 | `output` | `ask`, `chunk` | Append to a `run` ask's output |
 | `later` | | Later's items changed: ask `list` again |
+| `signins` | | The accounts changed: one was added, removed, renamed, signed in or failed. Ask `signIns` again |
 
 Anything else (`uses`, `left`, `pads`, …): ignore it.
 
