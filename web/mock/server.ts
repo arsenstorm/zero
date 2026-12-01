@@ -1,5 +1,7 @@
 // A stand-in for zero-beta while it's built: the ops the web UI uses, answered as zerod answers a device, and an agent
 // that streams a reply to every message. `bun mock` (port 5198); the dev server proxies /ws here.
+import { png } from "./png";
+
 type Json = Record<string, any>;
 
 const CODE = "483920";
@@ -24,6 +26,7 @@ function session(id: string, label: string, status: string, items: Json[]): Sess
 }
 
 const user = (id: string, text: string, at: number) => ({ id, kind: { type: "user", text }, status: "done", at });
+const withImage = (item: ReturnType<typeof user>, path: string) => ({ ...item, kind: { ...item.kind, images: [path] } });
 const agent = (id: string, text: string, at: number, finalAnswer = true) => ({ id, kind: { type: "agent", text, finalAnswer }, status: "done", at });
 const command = (id: string, cmd: string, at: number, status = "done") => ({ id, kind: { type: "command", command: cmd, cwd: "/Users/you/Zero", output: "", exitCode: status === "done" ? 0 : null }, status, at });
 
@@ -68,7 +71,7 @@ session("s-index", "Rebuild the search index", "waiting", [
   choices: [{ id: "allow", label: "Allow", kind: "allow" }, { id: "deny", label: "Deny", kind: "deny" }, { id: "stop", label: "Deny and stop", kind: "stop" }],
 });
 session("s-readme", "Tidy the README", "idle", [
-  user("r1", "Tidy the README: shorter install steps, and a section on the CLI.", minutes(90)),
+  withImage(user("r1", "Tidy the README: shorter install steps, and a section on the CLI. Like this one:", minutes(90)), "/Users/you/Zero/screenshot.png"),
   command("r2", "wc -l README.md", minutes(89)),
   agent("r3", "Done. The install steps are three lines now, and **The CLI** lists every command with one example each:\n\n| Command | What it does |\n|---|---|\n| `zero ask` | Asks the user |\n| `zero note` | Says where the task stands |\n\nNothing else changed.\n\n[zero: done]", minutes(80)),
 ]);
@@ -159,7 +162,32 @@ function respond(s: Session, text: string) {
   board();
 }
 
+// Kept images by path (base64), and uploads in parts by their id, as zero-beta's uploads folder holds them.
+const files = new Map<string, string>([["/Users/you/Zero/screenshot.png", png(640, 400).toString("base64")]]);
+const parts = new Map<string, Buffer[]>();
+const keep = (name: string, data: string) => {
+  const path = `/Users/you/.zero-beta/uploads/${now()}-${name.split("/").pop()}`;
+  files.set(path, data);
+  return path;
+};
+
 const ops: Record<string, (ws: any, r: Json) => unknown> = {
+  upload: (_ws, r) => keep(r.name, r.data),
+  uploadPart: (_ws, r) => {
+    parts.set(r.upload, [...(parts.get(r.upload) ?? []), Buffer.from(r.data, "base64")]);
+    return null;
+  },
+  uploadDone: (_ws, r) => {
+    const whole = Buffer.concat(parts.get(r.upload) ?? []);
+    parts.delete(r.upload);
+    if (whole.length !== r.size) throw new Error("The upload's parts don't make its size");
+    return keep(r.name, whole.toString("base64"));
+  },
+  image: (_ws, r) => {
+    const data = files.get(r.path);
+    if (!data) throw new Error("Not a file a device may read");
+    return data;
+  },
   hello: () => ({ version: 1 }),
   board: () => [...sessions.values()].map(row),
   workspaces: () => [{ id: "zero", name: "Zero" }, { id: "acme", name: "Acme Web" }],
@@ -187,7 +215,8 @@ const ops: Record<string, (ws: any, r: Json) => unknown> = {
   send: (_ws, r) => {
     const s = sessions.get(r.session);
     if (!s) throw new Error("No such task");
-    change(s, { type: "item", item: { id: `u-${now()}`, kind: { type: "user", text: r.text, sent: r.item }, status: "done", at: now() } });
+    const kind = { type: "user", text: r.text, sent: r.item, ...(r.images?.length && { images: r.images }) };
+    change(s, { type: "item", item: { id: `u-${now()}`, kind, status: "done", at: now() } });
     respond(s, r.text);
     return null;
   },

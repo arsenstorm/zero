@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
+import { png } from "../mock/png";
 import { marks, streamed } from "./streamed";
 
 // The slice end to end, as the user does it: pair, start a task, find it in the list, open it, send it a message and
@@ -199,6 +200,42 @@ async function openAsk(inbox: Locator, title: string | RegExp) {
   if (!(await heading.count())) await inbox.getByRole("button", { name: title }).last().click();
   await expect(heading).toBeVisible();
 }
+
+// Images go with a message: a small one whole, one over 10 MB in parts (a WebSocket message holds 16 MB). Each is
+// kept on the Mac as it's attached, shown at once from this browser, and after a reload from the Mac's copy.
+test("images sent with a message", async () => {
+  await start("Look at what I send next");
+  await page.locator("input[type=file]").setInputFiles([
+    { name: "small.png", mimeType: "image/png", buffer: png(320, 200) },
+    { name: "large.png", mimeType: "image/png", buffer: png(1900, 1900, true) },
+  ]);
+  const attached = page.getByRole("list", { name: "Attached" });
+  await expect(attached.getByRole("listitem")).toHaveCount(2);
+  await expect(attached.getByLabel("Uploading")).toHaveCount(0, { timeout: 30_000 });
+  // Nothing jumps as zerod's copy of the message replaces the one shown at once: no placeholder ever comes back.
+  await page.evaluate(() => {
+    new MutationObserver(() => {
+      if (document.querySelector("[data-user] span[role=img]")) (window as any).placeheld = true;
+    }).observe(document.body, { subtree: true, childList: true });
+  });
+  const message = page.getByLabel("Message");
+  await message.fill("What do you see");
+  await message.press("Enter");
+  await expect(attached).toBeHidden();
+  const sent = page.locator("[data-user]", { hasText: "What do you see" });
+  await expect(sent.locator("img")).toHaveCount(2);
+  await expect(page.getByText("Fake reply to: What do you see")).toBeVisible();
+  expect(await page.evaluate(() => (window as any).placeheld ?? false), "a placeholder while sent").toBe(false);
+  await shot(page, "images");
+
+  await page.reload();
+  const kept = sent.locator("img");
+  await expect(kept).toHaveCount(2);
+  for (const img of await kept.all()) {
+    await expect(img).toHaveAttribute("src", /^data:image\/jpeg;base64,/);
+    expect(await img.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0), "drawn").toBe(true);
+  }
+});
 
 test("Stop ends the turn mid-reply", async () => {
   await start("Answer this slow please");

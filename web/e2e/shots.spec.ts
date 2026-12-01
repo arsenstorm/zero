@@ -1,4 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
+import { png } from "../mock/png";
 import { marks, streamed } from "./streamed";
 
 // Each screen, for review: build-dev/web/shots/<screen>-<project>.png.
@@ -99,7 +100,13 @@ test("screens", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("link", { name: /Tidy the README/ }).click();
   await expect(page.getByText(/install steps are three lines/)).toBeVisible();
+  await expect(page.locator("[data-user] img")).toBeVisible();
   await shot(page, "task-done");
+  // An image attached, kept on the Mac: its thumbnail above the words.
+  await page.locator("input[type=file]").setInputFiles({ name: "sketch.png", mimeType: "image/png", buffer: png(400, 300) });
+  await expect(page.getByRole("list", { name: "Attached" }).getByRole("img", { name: "sketch.png" })).toBeVisible();
+  await page.getByLabel("Message").fill("Like this, but wider");
+  await shot(page, "composer-image");
 
   // A reply's Markdown as it streams in: an opened ** or ` reads as bold or code at once, never as the marks
   // themselves, which would vanish when closed and shift the line; a link or an image still coming is its words
