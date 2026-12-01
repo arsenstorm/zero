@@ -9,8 +9,27 @@ const password = "a password for the checks";
 
 test.describe.configure({ mode: "serial" });
 let page: Page;
+// The Mac's first answer to accountSecretKey, refused once while this is set (a zero-beta that couldn't keep it).
+let refuseKeep = false;
 test.beforeAll(async ({ browser }) => {
   page = await browser.newPage();
+  await page.routeWebSocket("**/ws", (ws) => {
+    const mac = ws.connectToServer();
+    ws.onMessage((frame) => {
+      const asked = (() => {
+        try {
+          return JSON.parse(String(frame));
+        } catch {
+          return null;
+        }
+      })();
+      if (refuseKeep && asked?.op === "accountSecretKey") {
+        refuseKeep = false;
+        return ws.send(JSON.stringify({ id: asked.id, ok: false, error: "zero-beta couldn't keep it" }));
+      }
+      mac.send(frame);
+    });
+  });
   await page.addInitScript(() => {
     (window as any).__csp = [];
     document.addEventListener("securitypolicyviolation", (e) => (window as any).__csp.push(`${e.violatedDirective} ${e.blockedURI}`));
@@ -39,13 +58,20 @@ test("New task points to sign-up; Settings lists the page", async () => {
 });
 
 test("sign up: this Mac signs it, the Secret Key shows once with its kit", async () => {
+  const signUps: string[] = [];
+  page.on("request", (r) => r.url().endsWith("/api/auth/sign-up/email") && signUps.push(r.url()));
   await account().getByLabel("E-mail").fill(email);
   await account().getByLabel("Password").fill(password);
+  // The Mac refuses to keep the key once: the account exists, so a retry keeps the same key and signs up no more.
+  refuseKeep = true;
+  await account().getByRole("button", { name: "Sign up" }).click();
+  await expect(account().getByRole("alert")).toHaveText("zero-beta couldn't keep it");
   await account().getByRole("button", { name: "Sign up" }).click();
   const shown = account().getByLabel("Secret Key");
   await expect(shown).toHaveText(/^Z1-[2-9A-HJ-NP-TV-Z]{6}(-[2-9A-HJ-NP-TV-Z]{5}){4}$/);
   const key = (await shown.textContent())!;
-  await expect(account().getByText(/This page's code can read your Secret Key/)).toContainText(/build \S+/);
+  expect(signUps).toHaveLength(1);
+  await expect(account().getByText(/This page's code can read your Secret Key/)).toContainText(/build [0-9a-f]{7,}/);
 
   // The kit is made here: a file with the key and the e-mail, never a request.
   const [download] = await Promise.all([page.waitForEvent("download"), account().getByRole("button", { name: "Save Emergency Kit" }).click()]);

@@ -84,6 +84,8 @@ function SignedOut({ done, signedIn }: { done: (key: string, email: string) => v
   const [mode, setMode] = useState<"up" | "in">("up");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Signed up, its key not yet kept by the Mac: a retry keeps that key, never signs up again.
+  const [made, setMade] = useState<{ email: string; network: string; key: string } | null>(null);
   const run = (work: () => Promise<void>) => {
     setBusy(true);
     setError(null);
@@ -95,11 +97,12 @@ function SignedOut({ done, signedIn }: { done: (key: string, email: string) => v
     const [email, password] = [String(form.get("email")), String(form.get("password"))];
     run(async () => {
       if (mode === "in") return void (await signIn(email, password), signedIn());
-      const { network } = await signUp(email, password);
-      const key = makeSecretKey();
+      // Kept only after the account exists: keeping replaces the Mac's pair, so a refused sign-up mustn't touch it.
+      const account = made ?? { email: email.trim().toLowerCase(), network: (await signUp(email, password)).network, key: makeSecretKey() };
+      setMade(account);
       // The Mac keeps the key's public half now, so the key the user saves already admits them (accounts-1b.md, op 3).
-      await keepSecretKey(symbolsOf(key)!, network);
-      done(key, email.trim().toLowerCase());
+      await keepSecretKey(symbolsOf(account.key)!, account.network);
+      done(account.key, account.email);
     });
   }
   return (
@@ -109,7 +112,7 @@ function SignedOut({ done, signedIn }: { done: (key: string, email: string) => v
           ? "One account for your machines: this Mac signs it up, and every change to how you sign in."
           : "Sign in to see your machines and passkeys."}
       </p>
-      <input name="email" type="email" required autoComplete="username" placeholder="E-mail" aria-label="E-mail" className={field} />
+      <input name="email" type="email" required readOnly={!!made} autoComplete="username" placeholder="E-mail" aria-label="E-mail" className={field} />
       <input
         name="password"
         type="password"
@@ -135,7 +138,7 @@ function SignedOut({ done, signedIn }: { done: (key: string, email: string) => v
             Use a passkey
           </button>
         )}
-        <button type="button" disabled={busy} onClick={() => (setMode(mode === "up" ? "in" : "up"), setError(null))} className={`${ghost} ml-auto`}>
+        <button type="button" disabled={busy || !!made} onClick={() => (setMode(mode === "up" ? "in" : "up"), setError(null))} className={`${ghost} ml-auto`}>
           {mode === "up" ? "I have an account" : "Make an account"}
         </button>
       </div>
@@ -162,7 +165,8 @@ function ShowKey({ secretKey, email, done }: { secretKey: string; email: string;
     link.href = URL.createObjectURL(new Blob([kit], { type: "text/plain" }));
     link.download = "Zero Emergency Kit.txt";
     link.click();
-    URL.revokeObjectURL(link.href);
+    // Later, not at once: Safari can drop a download whose address is revoked straight after the click.
+    setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
   }
   return (
     <div className="flex max-w-lg flex-col gap-4">
