@@ -242,3 +242,13 @@ async function choicesSeen(page: Page) {
     expect(seen, `${name} in view`).toBe(true);
   }
 }
+
+// From anywhere but this machine (the console), zero-beta takes no code: the page says to open its pair link.
+test("the console's pairing", async ({ page, baseURL }) => {
+  await page.route("http://console.test/**", async (route) => route.fulfill({ response: await route.fetch({ url: route.request().url().replace("http://console.test", baseURL!) }) }));
+  await page.goto("http://console.test/");
+  await expect(page.getByRole("heading", { name: "Pair this browser with Zero" })).toBeVisible();
+  await expect(page.getByText("Open the link it prints in this browser. The link works once, for 5 minutes.")).toBeVisible();
+  await expect(page.getByLabel("Pairing code")).toHaveCount(0);
+  await shot(page, "pairing-console");
+});

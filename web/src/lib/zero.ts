@@ -163,6 +163,8 @@ type State = {
   steering: string[];
   // Runs picked here: their card stays, a small terminal, until the user puts it away.
   ran: string[];
+  // Why the last pair link wasn't taken, for the console's pairing page.
+  refused?: string;
   // Each agent's models, once asked for.
   models: Partial<Record<Provider, Model[]>>;
   // New task's project folders, once asked for.
@@ -402,7 +404,8 @@ class Zero {
         // A pair link not taken (remote.ts has forgotten it): this browser's own pairing, if it has one, still holds.
         if (this.relay) {
           this.relay = false;
-          this.authed?.reject(new Error(message.error ?? "Zero didn't take that pair link"));
+          this.set({ refused: message.error ?? "Zero didn't take that pair link" });
+          this.authed?.reject(new Error(this.state.refused));
           this.authed = null;
           this.close();
           return this.connect();

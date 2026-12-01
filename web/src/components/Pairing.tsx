@@ -1,8 +1,38 @@
 import { type FormEvent, useState } from "react";
-import { zero } from "../lib/zero";
+import { useZero, zero } from "../lib/zero";
 import { Logo } from "./Logo";
 
+// zero-beta takes a code at /pair only on this machine (its Host check): a page from anywhere else, such as the
+// console at console.withzero.dev, pairs by the link zero-beta prints.
 export function Pairing() {
+  return /^(127\.0\.0\.1|localhost|\[::1\])$/.test(location.hostname) ? <WithCode /> : <WithLink />;
+}
+
+function WithLink() {
+  const refused = useZero((s) => s.refused);
+  return (
+    <main className="flex min-h-dvh items-center justify-center bg-page px-6">
+      <div className="flex w-full max-w-sm flex-col gap-3">
+        <Logo className="size-9" />
+        <h1 className="text-2xl font-semibold tracking-[-0.01em] text-balance">Pair this browser with Zero</h1>
+        <p className="text-[15px] leading-relaxed text-muted text-pretty">On your Mac, start zero-beta on the relay:</p>
+        <code className="select-all rounded-lg bg-raised px-3 py-2 font-mono text-[13px] leading-relaxed text-ink ring-1 ring-line">
+          zero-beta serve --relay <span className="whitespace-nowrap">wss://beta-relay.withzero.dev</span>
+        </code>
+        <p className="text-[15px] leading-relaxed text-muted text-pretty">
+          Open the link it prints in this browser. The link works once, for 5 minutes.
+        </p>
+        {refused && (
+          <p role="alert" className="text-sm text-red">
+            {refused.replace(/\.?$/, ".")}
+          </p>
+        )}
+      </div>
+    </main>
+  );
+}
+
+function WithCode() {
   const [code, setCode] = useState("");
   const [pairing, setPairing] = useState(false);
   const [error, setError] = useState<string | null>(null);
