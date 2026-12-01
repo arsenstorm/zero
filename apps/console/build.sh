@@ -1,7 +1,7 @@
 #!/bin/sh
 # The console's static build, into apps/console/dist (never web/dist: zero-beta's build embeds that). The UI is built
-# from a copy of web/ in a folder of its own (TanStack Start's prerender writes dist/ beside its sources), with no
-# Nucleo icons (ZERO_PRIVATE names nothing: Lucide's are drawn), then static.mjs. Deploys nothing.
+# from a copy of web/ in a folder of its own (TanStack Start's prerender writes dist/ beside its sources), with
+# Nucleo's icons from zero-private when it is beside this repo (else Lucide's are drawn), then static.mjs. Deploys nothing.
 set -e
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
@@ -14,7 +14,7 @@ cp -R "$root/apps/macos/Resources/logo" "$work/apps/macos/Resources/"
 ln -s "$root/web/node_modules" "$work/web/node_modules"
 # Its own git root, so Tailwind reads web/.gitignore as it does in place.
 git -C "$work" init -q
-(cd "$work/web" && ZERO_PRIVATE="$work/no-zero-private" bun run build)
+(cd "$work/web" && ZERO_PRIVATE="${ZERO_PRIVATE:-$root/../zero-private/icons/macos}" bun run build)
 rm -rf "$here/dist"
 cp -R "$work/web/dist" "$here/dist"
 node "$here/static.mjs" "$here/dist"

@@ -1,7 +1,7 @@
 // The UI's build made servable under the console's CSP (no inline script): each inline <script> in an HTML file of the
 // build becomes a file of its own, loaded from where it stood (classic and in order, so `document.currentScript`
-// still works), and _headers is copied in. Fails if another origin is named, or if any of Nucleo's icons is in it
-// (their path data, compared with zero-private's icons when that repo is beside this one).
+// still works), and _headers is copied in. Fails if another origin is named. Says how many of Nucleo's
+// icons the build holds (their path data, compared with zero-private's icons when that repo is beside this one).
 //   node apps/console/static.mjs [dist]   (default apps/console/dist)
 import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -26,7 +26,8 @@ for (const name of readdirSync(dist).filter((n) => n.endsWith(".html"))) {
 }
 copyFileSync(join(here, "_headers"), join(dist, "_headers"));
 
-// Nucleo's icons are licensed for the apps, not a hosted site: none may be in the console.
+// The hosted console draws Nucleo's icons (the user, 2026-12-01: the licence covers it); a build without zero-private
+// draws Lucide's. They come from zero-private at build time and are never committed here.
 const icons = join(here, "../../../zero-private/icons");
 const paths = new Set();
 for (const set of existsSync(icons) ? readdirSync(icons) : []) {
@@ -39,5 +40,4 @@ const bundle = readdirSync(join(dist, "assets"))
   .map((n) => readFileSync(join(dist, "assets", n), "utf8"))
   .join("\n");
 const found = [...paths].filter((d) => bundle.includes(d));
-if (found.length) throw new Error(`${found.length} of Nucleo's icon paths are in the build: build it with ZERO_PRIVATE naming no folder`);
-console.log(paths.size ? `No Nucleo icon in the build (${paths.size} paths compared).` : "No zero-private here: no Nucleo icon could be built in.");
+console.log(paths.size ? `${found.length} of Nucleo's ${paths.size} icon paths are in the build.` : "No zero-private here: Lucide's icons are drawn.");
