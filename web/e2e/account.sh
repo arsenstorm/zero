@@ -8,6 +8,10 @@ cd "$(dirname "$0")/.."
 out="${CONSOLE_OUT:-${TMPDIR:-/tmp}/zero-web-account-dist}"
 state="${TMPDIR:-/tmp}/zero-web-account-d1"
 mock="${MOCK_PORT:-5494}" port="${CONSOLE_PORT:-5495}" api="${ACCOUNT_PORT:-5496}"
+# A port in use (another run, on IPv4 or IPv6) would serve its own build to "localhost" and mix the two runs.
+for p in "$mock" "$port" "$api"; do
+  if lsof -ti tcp:"$p" -sTCP:LISTEN > /dev/null; then echo "Port $p is in use: set MOCK_PORT, CONSOLE_PORT and ACCOUNT_PORT." >&2; exit 1; fi
+done
 [ -n "$SKIP_BUILD" ] && [ -d "$out" ] || sh ../apps/console/build.sh "$out"
 rm -rf "$state"
 account=../apps/account
