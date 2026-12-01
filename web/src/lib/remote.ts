@@ -12,8 +12,9 @@ const base64 = (buffer: ArrayBuffer) => btoa(String.fromCharCode(...new Uint8Arr
 function linkInAddress() {
   const fields = new URLSearchParams(location.hash.slice(1));
   const [relay, mac, key, code] = ["relay", "mac", "key", "code"].map((name) => fields.get(name));
-  if (!relay || !mac || !key || !code) return null;
   history.replaceState(history.state, "", location.pathname + location.search);
+  // zero-beta's relays only, as zerod's beta_relay allows them: a link naming another isn't taken.
+  if (!relay || !mac || !key || !code || !/^(ws:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d+)?|wss:\/\/beta-relay\.withzero\.dev)$/.test(relay)) return null;
   return { relay, mac, key, code };
 }
 

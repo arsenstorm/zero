@@ -172,6 +172,16 @@ try {
   check("a used pair link is refused", refused.lines.some((l) => l.event === "refused"), refused);
   check("and its pairing forgotten", !refused.kept, refused);
   await other.close();
+
+  // A link naming a relay zero-beta wouldn't use: not taken, and still taken off the address (nothing is dialled).
+  const elsewhere = await (await browser.newContext()).newPage();
+  await elsewhere.goto(`${origin}/#${query.replace(/relay=[^&]*/, `relay=${encodeURIComponent("wss://relay.withzero.dev")}`)}`);
+  const foreign = await elsewhere.evaluate(async () => {
+    const taken = await (await import("/src/lib/remote.ts")).relayPaired();
+    return { taken, kept: !!(await (await import("/src/lib/remote-link.ts")).pairing.get()), hash: location.hash };
+  });
+  check("a link to another relay isn't taken", !foreign.taken && !foreign.kept && foreign.hash === "", foreign);
+  await elsewhere.close();
 } finally {
   await browser.close();
 }
