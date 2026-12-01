@@ -30,3 +30,23 @@ test("a model's effort levels", () => {
   expect(levelsOf("claude", claude, "fake")).toHaveLength(5);
   expect(levelsOf("opencode", [], "glm")).toEqual([]);
 });
+
+test("what each list says of a model, and nothing more", () => {
+  const [opus, haiku, long] = catalogue("claude", [
+    { value: "opus", resolvedModel: "claude-opus-5-5", displayName: "Opus 5.5", description: "For complex work", supportedEffortLevels: ["low", "high"] },
+    { value: "haiku", displayName: "Haiku 5.5", description: "Fastest", supportedEffortLevels: [] },
+    { value: "opus[1m]", description: "Opus with a million tokens" },
+  ]);
+  expect(opus).toEqual({ id: "opus", name: "Opus 5.5", levels: [{ id: "low", name: "Low" }, { id: "high", name: "High" }], detail: "For complex work", resolved: "claude-opus-5-5" });
+  expect(haiku.noEffort).toBe(true);
+  expect(haiku.levels).toHaveLength(5);
+  expect(long.name).toBe("opus");
+  expect(long.context).toBe("1M tokens");
+  const [gpt] = catalogue("codex", [
+    { id: "gpt-6.1", name: "GPT-6.1", detail: "Latest", levels: [{ id: "low", name: "Low", detail: "Quick" }], defaultLevel: "low" },
+  ]);
+  expect(gpt).toEqual({ id: "gpt-6.1", name: "GPT-6.1", detail: "Latest", levels: [{ id: "low", name: "Low", detail: "Quick" }], defaultLevel: "low" });
+  expect(catalogue("opencode", [{ id: "opencode-go/glm-5.3", name: "glm-5.3", provider: "opencode-go" }])[0]).toEqual({
+    id: "opencode-go/glm-5.3", name: "glm-5.3", levels: [], provider: "opencode-go",
+  });
+});

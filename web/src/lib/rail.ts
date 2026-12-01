@@ -1,0 +1,112 @@
+// What the outer rail shows, worked out from zerod's state: each account's usage (ZeroCore's UsageShown, the same rules
+// as the Mac's rings and Accounts' bars), whether a workspace has a task that needs the user (the rail's dot), and the
+// Inbox's answered asks. Pure functions; times in Unix seconds unless said.
+import type { Ask, BoardRow, SignIn } from "./zero";
+
+// A share of one of an account's windows (zerod's model.rs UsageWindow), as its CLI last said it.
+export type UsageWindow = {
+  // "5 hours" or "7 days".
+  name: string;
+  // 0 to 1.
+  used: number;
+  resetsAt?: number | null;
+  // When its CLI said this figure.
+  readAt?: number;
+  // The model family it limits ("fable"), when the provider limits that model on its own; none, the whole account.
+  model?: string;
+};
+
+// An account's usage (model.rs Usage): `limited` until `resetsAt`; `noLimits` for a plan without windows (an API key's).
+export type Usage = { limited: boolean; resetsAt?: number | null; windows: UsageWindow[]; noLimits?: boolean };
+
+// signIns' answer whole (server/signins.rs `list`): by sign-in id, its usage, the models its provider refused it, and
+// when a turn last ended on it.
+export type Accounts = {
+  signins: SignIn[];
+  defaults: Partial<Record<string, string>>;
+  usage: Record<string, Usage>;
+  refused: Record<string, string[]>;
+  lastTurn: Record<string, number>;
+};
+
+// signIns' answer with what an older zero-beta leaves out filled in empty.
+export const accountsOf = (answer: Partial<Accounts> | null | undefined): Accounts => ({
+  signins: answer?.signins ?? [],
+  defaults: answer?.defaults ?? {},
+  usage: answer?.usage ?? {},
+  refused: answer?.refused ?? {},
+  lastTurn: answer?.lastTurn ?? {},
+});
+
+// How full, for its colour: grey below 70%, orange from 70%, red from 90%.
+export type Level = "normal" | "high" | "critical";
+export const level = (used: number): Level => (used >= 0.9 ? "critical" : used >= 0.7 ? "high" : "normal");
+
+// A window's share while it hasn't reset (at most all of it), none once it has.
+export const windowUsed = (window: UsageWindow, now: number) => ((window.resetsAt ?? Infinity) > now ? Math.min(1, window.used) : 0);
+
+// An account's fullest window: the one that stops it first; level, the week.
+export function fullest(usage: Usage, now: number): UsageWindow | undefined {
+  let best: UsageWindow | undefined;
+  for (const w of usage.windows) {
+    if (!best) best = w;
+    else {
+      const [x, y] = [windowUsed(best, now), windowUsed(w, now)];
+      if (y > x || (y === x && best.name !== "7 days" && w.name === "7 days")) best = w;
+    }
+  }
+  return best;
+}
+
+// At its limit until its reset (one not known: until a read says otherwise).
+export const limited = (usage: Usage, now: number) => usage.limited && (usage.resetsAt ?? Infinity) > now;
+
+// An account's fullest window's share; all of it while it's at its limit, whatever the figures say.
+export function used(usage: Usage, now: number) {
+  if (limited(usage, now)) return 1;
+  const window = fullest(usage, now);
+  return window ? windowUsed(window, now) : 0;
+}
+
+// How old its figures are, said once over half an hour: its oldest window's read.
+export function stale(usage: Usage, now: number): string | null {
+  const reads = usage.windows.map((w) => w.readAt).filter((r): r is number => r != null);
+  if (!reads.length) return null;
+  const read = Math.min(...reads);
+  if (now - read <= 30 * 60) return null;
+  const minutes = Math.floor((now - read) / 60);
+  return minutes < 60 ? `Read ${minutes} min ago` : minutes < 48 * 60 ? `Read ${Math.floor(minutes / 60)} h ago` : `Read ${Math.floor(minutes / 1440)} days ago`;
+}
+
+// Every account with something to show (figures, a limit, or a plan without limits): the most recently used first, then
+// the most used; those at a limit last.
+export function shown(accounts: Accounts, now: number): { signin: SignIn; usage: Usage }[] {
+  const rows = accounts.signins.flatMap((signin) => {
+    const usage = accounts.usage[signin.id];
+    return usage && (usage.windows.length || limited(usage, now) || usage.noLimits) ? [{ signin, usage }] : [];
+  });
+  return rows.sort((a, b) => {
+    const [fullA, fullB] = [used(a.usage, now) >= 1, used(b.usage, now) >= 1];
+    if (fullA !== fullB) return fullA ? 1 : -1;
+    const [x, y] = [accounts.lastTurn[a.signin.id] ?? -Infinity, accounts.lastTurn[b.signin.id] ?? -Infinity];
+    return x !== y ? y - x : used(b.usage, now) - used(a.usage, now);
+  });
+}
+
+// Shown accounts by agent: the agents in the order their first account comes.
+export function byCli<T extends { signin: SignIn }>(rows: T[]): T[][] {
+  const groups = new Map<string, T[]>();
+  for (const row of rows) groups.set(row.signin.cli, [...(groups.get(row.signin.cli) ?? []), row]);
+  return [...groups.values()];
+}
+
+// A workspace's dot on the rail: a task in it needs the user, its own or a worker's (Bar.swift needsYouDot).
+export const needsYouIn = (rows: BoardRow[], workspace: string) =>
+  rows.some((r) => (r.workspace ?? "zero") === workspace && (r.state === "needsYou" || r.own === "needsYou"));
+
+// The Inbox's answered asks, newest answer first. zerod keeps an answered ask a day (inbox.rs `window`), and each
+// agent's latest; the inbox's events carry them.
+export const answered = (asks: Ask[]) =>
+  asks
+    .filter((a) => a.state === "answered" || a.state === "declined" || a.state === "expired")
+    .sort((a, b) => Date.parse(b.answeredAt ?? b.createdAt ?? "") - Date.parse(a.answeredAt ?? a.createdAt ?? ""));

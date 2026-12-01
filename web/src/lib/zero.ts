@@ -2,6 +2,7 @@
 // (requests {id, op, ...} answered {id, ok, result | error}; events {event, ...}), and the state they build.
 import { useSyncExternalStore } from "react";
 import { catalogue, type Model, type Permissions } from "./models";
+import { type Accounts, accountsOf } from "./rail";
 import { RemoteSocket, relayPaired } from "./remote";
 
 export type Provider = "codex" | "claude" | "opencode" | (string & {});
@@ -102,7 +103,7 @@ export type Queued = { id: string; text: string; images?: string[] };
 export type Waiting = { id: string; title: string; kind?: string; command?: string | null };
 
 // A task as `list` gives it, without its items: `parent` is its lead, for a worker.
-export type Summary = { id: string; provider: Provider; cwd: string; label?: string | null; title?: string | null; parent?: string | null };
+export type Summary = { id: string; provider: Provider; cwd: string; label?: string | null; title?: string | null; parent?: string | null; workspace?: string | null };
 
 export type AskState = "waiting" | "pending" | "running" | "answered" | "declined" | "expired";
 export type Ask = {
@@ -126,6 +127,8 @@ export type Ask = {
   status?: string | null;
   agent: { name: string; label?: string };
   createdAt?: string;
+  // When the user answered it (ISO 8601, to the second), on an answered one.
+  answeredAt?: string | null;
   // The words in its task's conversation it's about (about.rs): the agent's just before it, or a heading it named.
   about?: { item: string; title: string } | null;
 };
@@ -143,7 +146,9 @@ export type Archived = {
   quietAt?: number | null;
 };
 
-export type Workspace = { id: string; name: string; glyph?: string; color?: string };
+// A workspace (workspaces.rs): its glyph a Nucleo icon's name or an emoji, its colour a name ("teal") or "" for none.
+// `plainAnswers`: its tasks' agents follow the answer rules; unset, as Settings say. "zero" is always there.
+export type Workspace = { id: string; name: string; glyph?: string; color?: string; plainAnswers?: boolean };
 
 // A message sent from here, shown at once until the conversation has zerod's copy (it keeps our id as `sent`).
 // `previews`: its images as the browser has them (object URLs), shown until zerod's copy comes with their paths.
@@ -171,8 +176,11 @@ type State = {
   relayed?: boolean;
   // Each agent's models, once asked for.
   models: Partial<Record<Provider, Model[]>>;
-  // The agents' accounts (never their values) and each agent's default, once asked for.
-  accounts?: { signins: SignIn[]; defaults: Partial<Record<Provider, string>> };
+  // The agents' accounts (never their values), each agent's default, each account's usage, the models its provider
+  // refused it and when a turn last ended on it; once asked for, then again on each `signins` event.
+  accounts?: Accounts;
+  // The workspace shown (the rail's pick, the Mac's `currentWorkspace`), kept in this browser.
+  workspace: string;
   // New task's project folders, once asked for.
   projects?: Project[];
   // Later's items, once asked for: newest first, open before done, no artifacts.
@@ -265,6 +273,7 @@ export const stateTitle = (state: BoardState) => states[state] ?? state;
 class Zero {
   state: State = {
     status: "connecting",
+    workspace: (typeof localStorage === "undefined" ? null : localStorage.getItem("zero.currentWorkspace")) ?? "zero",
     rows: [],
     tasks: [],
     conversations: {},
@@ -712,7 +721,7 @@ class Zero {
     this.call("switch", { session, provider, model, effort });
   setPermissions = (session: string, permissions: Permissions) => this.call("setPermissions", { session, permissions });
   // The accounts, asked for again each time a task's page shows its pick (one may have been added meanwhile).
-  signIns = async () => this.set({ accounts: (await this.call("signIns")) as State["accounts"] });
+  signIns = async () => this.set({ accounts: accountsOf((await this.call("signIns")) as Partial<Accounts>) });
   // Signing an account in by its CLI's own flow, run by zero-beta: Claude's setup-token (its page; the code it shows,
   // typed here, goes to the CLI) or Codex's device code (its page and the code to type there). The token stays with
   // zero-beta: none of these answers carries it.
@@ -725,6 +734,19 @@ class Zero {
   defaultSignIn = (cli: Provider, id: string) => this.call("defaultSignIn", { signin: { cli, id } });
   // Another of its agent's accounts, between turns: the next message resumes the task as it.
   switchAccount = (session: string, signin: string) => this.call("switchAccount", { session, signin });
+  // The workspace shown, kept in this browser (zerod has no such setting: the Mac keeps its own too).
+  showWorkspace = (id: string) => {
+    localStorage.setItem("zero.currentWorkspace", id);
+    this.set({ workspace: id });
+  };
+  // A workspace made (no id: zerod makes one from its name) or changed; removed (its tasks go back to Zero); put in
+  // the user's order. zerod sends `workspaces` after each, and the list is asked again.
+  saveWorkspace = async (workspace: Partial<Workspace> & { name: string }) =>
+    (await this.call("saveWorkspace", { workspace: { id: "", glyph: "", color: "", ...workspace } })) as Workspace;
+  deleteWorkspace = (id: string) => this.call("deleteWorkspace", { workspace: id });
+  reorderWorkspaces = async (order: string[]) => (await this.call("reorderWorkspaces", { order })) as Workspace[];
+  // A task moved to another workspace (a `placed` change follows).
+  placeInWorkspace = (session: string, workspace: string) => this.call("placeInWorkspace", { session, workspace });
   // Out of the list, its workers with it; back from the archive with them.
   archive = (session: string) => this.call("archive", { session });
   unarchive = (session: string) => this.call("unarchive", { session });

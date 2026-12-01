@@ -1,0 +1,86 @@
+import { expect, test } from "bun:test";
+import { type Accounts, accountsOf, answered, byCli, fullest, level, limited, needsYouIn, shown, stale, type Usage, used } from "./rail";
+import type { Ask, BoardRow } from "./zero";
+
+const now = 1_000_000;
+const usage = (fiveHours: number, week: number, more: Partial<Usage> = {}): Usage => ({
+  limited: false,
+  windows: [
+    { name: "5 hours", used: fiveHours, resetsAt: now + 3600, readAt: now - 60 },
+    { name: "7 days", used: week, resetsAt: now + 86400, readAt: now - 60 },
+  ],
+  ...more,
+});
+
+test("a meter's colour: grey, orange from 70%, red from 90%", () => {
+  expect([0.69, 0.7, 0.89, 0.9, 1].map(level)).toEqual(["normal", "high", "high", "critical", "critical"]);
+});
+
+test("an account's use is its fullest window, the week on a tie, all of it at a limit", () => {
+  expect(used(usage(0.4, 0.85), now)).toBe(0.85);
+  expect(fullest(usage(0.5, 0.5), now)?.name).toBe("7 days");
+  // A window past its reset counts as unused.
+  expect(used({ limited: false, windows: [{ name: "5 hours", used: 0.9, resetsAt: now - 1 }] }, now)).toBe(0);
+  expect(used(usage(0.2, 0.3, { limited: true, resetsAt: now + 60 }), now)).toBe(1);
+  // A limit whose reset has passed holds no longer.
+  expect(limited({ limited: true, resetsAt: now - 1, windows: [] }, now)).toBe(false);
+  expect(limited({ limited: true, windows: [] }, now)).toBe(true);
+});
+
+test("old figures say how old", () => {
+  expect(stale(usage(0, 0), now)).toBeNull();
+  const old = (minutes: number): Usage => ({ limited: false, windows: [{ name: "7 days", used: 0, readAt: now - minutes * 60 }] });
+  expect(stale(old(45), now)).toBe("Read 45 min ago");
+  expect(stale(old(180), now)).toBe("Read 3 h ago");
+  expect(stale(old(3 * 1440), now)).toBe("Read 3 days ago");
+});
+
+test("the accounts shown: the last used first, then the most used, those at a limit last", () => {
+  const accounts: Accounts = accountsOf({
+    signins: [
+      { id: "full", cli: "claude", kind: "claudeHome", label: "full" },
+      { id: "busy", cli: "claude", kind: "claudeHome", label: "busy" },
+      { id: "recent", cli: "codex", kind: "codexHome", label: "recent" },
+      { id: "key", cli: "opencode", kind: "apiKey", label: "key" },
+      { id: "unread", cli: "claude", kind: "token", label: "unread" },
+    ],
+    usage: {
+      full: usage(1, 0.5, { limited: true, resetsAt: now + 600 }),
+      busy: usage(0.2, 0.92),
+      recent: usage(0.1, 0.1),
+      key: { limited: false, windows: [], noLimits: true },
+      unread: { limited: false, windows: [] },
+    },
+    lastTurn: { recent: now - 10, full: now },
+  });
+  expect(shown(accounts, now).map((r) => r.signin.id)).toEqual(["recent", "busy", "key", "full"]);
+  expect(byCli(shown(accounts, now)).map((g) => g.map((r) => r.signin.id))).toEqual([["recent"], ["busy", "full"], ["key"]]);
+});
+
+test("an older zero-beta's answer, without usage, reads as none", () => {
+  expect(accountsOf({ signins: [], defaults: {} })).toEqual({ signins: [], defaults: {}, usage: {}, refused: {}, lastTurn: {} });
+});
+
+test("a workspace's dot: a task in it, or one of its workers, needs the user", () => {
+  const row = (session: string, workspace: string | undefined, state: BoardRow["state"], own?: BoardRow["state"]): BoardRow => ({
+    session, task: session, workspace, state, own, asks: [],
+  });
+  const rows = [row("a", "acme", "working"), row("b", "acme", "needsYou", "working"), row("c", undefined, "needsYou"), row("d", "home", "done")];
+  expect(needsYouIn(rows, "acme")).toBe(true);
+  expect(needsYouIn(rows, "zero")).toBe(true);
+  expect(needsYouIn(rows, "home")).toBe(false);
+});
+
+test("the answered asks, newest answer first", () => {
+  const ask = (id: string, state: Ask["state"], createdAt: string, answeredAt?: string): Ask => ({
+    id, kind: "choice", title: id, body: "", options: [], state, createdAt, answeredAt, agent: { name: "zerod-x" },
+  });
+  const asks = [
+    ask("open", "waiting", "2026-12-01T10:00:00Z"),
+    ask("early", "answered", "2026-12-01T08:00:00Z", "2026-12-01T09:00:00Z"),
+    ask("late", "answered", "2026-12-01T07:00:00Z", "2026-12-01T11:00:00Z"),
+    ask("lapsed", "expired", "2026-12-01T10:30:00Z"),
+    ask("taking", "pending", "2026-12-01T12:00:00Z"),
+  ];
+  expect(answered(asks).map((a) => a.id)).toEqual(["late", "lapsed", "early"]);
+});
