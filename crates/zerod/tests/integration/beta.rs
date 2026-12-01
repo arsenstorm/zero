@@ -2003,8 +2003,8 @@ pub(crate) mod isolated {
     }
 
     /// Scratchpads, the user's own notes, from a paired browser at Work on either way in (the web's Scratchpads page):
-    /// every tool, a write against a stale revision refused, a folder only inside the pads, the trash and deleting
-    /// for good; each change heard as "pads". Lowered to watch, none of it.
+    /// every tool, a write against a stale revision refused, a pad found by id and a folder only inside the pads, the
+    /// trash and deleting for good; each change heard as "pads" on both. Lowered to watch, none of it.
     #[tokio::test]
     async fn a_paired_browser_keeps_scratchpads_on_either_way_in() {
         let relay = crate::tunnel::relay().await;
@@ -2013,6 +2013,7 @@ pub(crate) mod isolated {
         let mut local = paired(port).await;
         let mut away = through_relay(&mut local, &relay, &mac, theirs, "Laptop").await;
         assert_eq!(local.call("subscribe", json!({})).await["ok"], true);
+        away.call(json!({"op": "subscribe"})).await.unwrap();
         let pad = |tool: &str, args: Value| json!({"op": "pad", "tool": tool, "args": args});
 
         let made = away.call(pad("create", json!({"title": "Plan", "folder": "Work", "content": "## Steps\n\nShip."}))).await.unwrap();
@@ -2026,6 +2027,20 @@ pub(crate) mod isolated {
         assert!(conflict["error"].as_str().unwrap_or_default().contains("changed since revision"), "{conflict}");
         let section = away.call(pad("read", json!({"pad": id, "section": "steps"}))).await.unwrap();
         assert!(section["content"].as_str().unwrap().contains("Shipped."), "{section}");
+        let revision = section["revision"].clone();
+        away.call(pad("edit", json!({"pad": id, "section": "steps", "content": "Shipped twice.", "revision": revision}))).await.unwrap();
+        away.call(pad("append", json!({"pad": id, "content": "Then rest."}))).await.unwrap();
+        assert_eq!(away.call(pad("place", json!({"pad": id, "workspace": "Zero"}))).await.unwrap()["id"], id.as_str());
+        loop {
+            let line = away.line().await.expect("a page through the relay hears pads");
+            if line["event"] == "pads" {
+                break;
+            }
+        }
+        // A pad is found by its id among Zero's own, never by a path; for good only from the trash.
+        assert_eq!(away.call(pad("read", json!({"pad": "../../etc/passwd"}))).await, Err("No scratchpad ../../etc/passwd".into()));
+        let live = away.call(json!({"op": "padPurge", "args": {"pad": id}})).await;
+        assert_eq!(live, Err(format!("No scratchpad {id} in the trash")));
 
         let listed = away.call(pad("list", json!({}))).await.unwrap();
         assert_eq!((listed["pads"][0]["title"].as_str(), &listed["folders"]), (Some("Plan"), &json!(["Work"])), "{listed}");
