@@ -313,10 +313,18 @@ function ShowKey({ secretKey, email, done }: { secretKey: string; email: string;
 
 // After the key: a passkey or a security key, so a password isn't the only way in.
 function OfferPasskey({ done }: { done: () => void }) {
-  const [busy, setBusy] = useState(false);
+  const [adding, setAdding] = useState<AbortController | null>(null);
+  const busy = !!adding;
   const [error, setError] = useState<string | null>(null);
+  function add() {
+    const stop = new AbortController();
+    setAdding(stop);
+    setError(null);
+    addPasskey(stop.signal).then(done, (e: Error) => stop.signal.aborted || (setAdding(null), setError(e.message)));
+  }
   return (
     <div className="flex max-w-lg flex-col gap-4">
+      {adding && <Adding cancel={() => (adding.abort(), setAdding(null))} />}
       <div className="flex flex-col gap-1.5">
         <h2 className="text-[15px] font-semibold">Add a passkey or a security key</h2>
         <p className="text-sm text-pretty text-muted">Sign in with your fingerprint, your face or a key on your keyring. This Mac signs it in.</p>
@@ -330,7 +338,7 @@ function OfferPasskey({ done }: { done: () => void }) {
         <button
           type="button"
           disabled={busy}
-          onClick={() => (setBusy(true), addPasskey().then(done, (e: Error) => (setError(e.message), setBusy(false))))}
+          onClick={add}
           className={primary}
         >
           Add passkey or security key
@@ -370,7 +378,16 @@ function SignedIn({ who, out, newKey }: { who: Session; out: () => void; newKey:
   }, []);
   // A sign-in older than 10 minutes can't add a passkey: the page asks who it is, then adds it.
   const [stale, setStale] = useState(false);
-  const add = () => (setError(null), addPasskey().then(load, (e: Error) => (e.message === STALE ? setStale(true) : setError(e.message))));
+  // From the click to the server's answer: Zero's own dialog says what goes on, under the browser's or the manager's.
+  const [adding, setAdding] = useState<AbortController | null>(null);
+  function add() {
+    const stop = new AbortController();
+    setAdding(stop);
+    setError(null);
+    addPasskey(stop.signal)
+      .then(load, (e: Error) => stop.signal.aborted || (e.message === STALE ? setStale(true) : setError(e.message)))
+      .finally(() => setAdding((now) => (now === stop ? null : now)));
+  }
   // The network E names: this Mac's signing key, from its row (the relay pairing's mac), or the account's only machine.
   // A wrong guess is safe: zero-beta checks E under its own key and refuses.
   const network = listed && (listed.machines.find((m) => m.mac === mac) ?? (listed.machines.length === 1 ? listed.machines[0] : null))?.signing;
@@ -445,6 +462,7 @@ function SignedIn({ who, out, newKey }: { who: Session; out: () => void; newKey:
         )}
       </Skeleton>
       <Statement />
+      {adding && <Adding cancel={() => (adding.abort(), setAdding(null))} />}
       {stale && <Again email={who.user.email} passkey={!!listed?.keys.length} onClose={() => setStale(false)} done={() => (setStale(false), add())} />}
       {removing && (
         <Confirm
@@ -465,6 +483,27 @@ function SignedIn({ who, out, newKey }: { who: Session; out: () => void; newKey:
         />
       )}
     </>
+  );
+}
+
+// While a passkey is made: the browser or the password manager asks in a window of its own, which Zero can't draw
+// in. This says what goes on under it, and Cancel stops the browser's ask.
+function Adding({ cancel }: { cancel: () => void }) {
+  return (
+    <Dialog open onOpenChange={(open) => !open && cancel()}>
+      <DialogContent className="w-[min(360px,calc(100vw-2rem))]">
+        <div className="flex flex-col gap-1.5">
+          <DialogTitle className="flex items-center gap-2">
+            <Icon name="loader" className="size-4 shrink-0 animate-spin text-muted" />
+            Adding a passkey
+          </DialogTitle>
+          <DialogDescription>Finish in your browser or your password manager. This Mac then signs it in.</DialogDescription>
+        </div>
+        <div className="flex justify-end">
+          <DialogClose className={button}>Cancel</DialogClose>
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }
 

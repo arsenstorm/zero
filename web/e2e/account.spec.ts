@@ -218,7 +218,7 @@ test("a passkey from an old sign-in: the page asks who it is, then adds it", asy
   // The server's own answer to an old sign-in, once: ten minutes can't pass in a test.
   await page.route("**/api/auth/passkey/generate-register-options", (route) => route.fulfill({ status: 403, json: { code: "SESSION_NOT_FRESH", message: "Session is not fresh" } }), { times: 1 });
   await account().getByRole("button", { name: "Add…" }).click();
-  const again = page.getByRole("dialog");
+  const again = page.getByRole("dialog", { name: "Confirm it's you" });
   await expect(again).toContainText("Confirm it's you");
   await expect(account().getByRole("alert")).toHaveCount(0);
   await shots("confirm-again");
@@ -230,6 +230,23 @@ test("a passkey from an old sign-in: the page asks who it is, then adds it", asy
   await expect(again).toHaveCount(0);
   await expect(keys.getByRole("listitem")).toHaveCount(1);
   await expect(keys).not.toContainText("None yet");
+});
+
+// While the browser or a password manager asks in its own window, Zero's dialog says what goes on; Cancel stops the ask.
+test("adding a passkey shows Zero's own dialog; Cancel there adds none", async () => {
+  const keys = account().getByRole("list", { name: "Passkeys and security keys" });
+  // Held at the first step, as a password manager's window holds the browser's ask.
+  let release = () => {};
+  await page.route("**/api/auth/passkey/generate-register-options", async (route) => (await new Promise<void>((r) => (release = r)), route.continue()), { times: 1 });
+  await account().getByRole("button", { name: "Add…" }).click();
+  const adding = page.getByRole("dialog", { name: "Adding a passkey" });
+  await expect(adding).toContainText("Finish in your browser or your password manager.");
+  await shots("adding-passkey");
+  await adding.getByRole("button", { name: "Cancel" }).click();
+  await expect(adding).toHaveCount(0);
+  release();
+  await expect(account().getByRole("alert")).toHaveCount(0);
+  await expect(keys.getByRole("listitem")).toHaveCount(1);
 });
 
 test("sign-up on a Mac in another account says so, refused on the Mac or by the server", async () => {
