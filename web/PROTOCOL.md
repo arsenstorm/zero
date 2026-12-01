@@ -213,6 +213,9 @@ in the past hour (closed after message 1). 3b also:
 the member refuses; no one answers in 5 minutes; or the browser leaves (its ask is withdrawn). Zero's own build
 ignores message 1's payload, as before: neither join is served there.
 
+**Known limit:** anyone with the Mac's relay address can use the hour's 10, by asks or by failed proofs, and so block
+both ways of joining for up to an hour. Pairing by a pair link on the Mac's own page still works.
+
 **The ask** (3b): kind `approve`, title `A browser asks to join`, options `Admit…` and `Refuse`, `onThisMachine:
 false`. Its body names the browser and says to type the code its page shows. It shows no code: the member types the
 code from the browser's page, so a page whose handshake isn't with this Mac never matches. Admit is `answerAsk {ask,
