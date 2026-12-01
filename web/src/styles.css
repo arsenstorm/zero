@@ -12,6 +12,18 @@
   }
 }
 
+/* A panel's two panes (the model selector's): one above the other on touch or in a window too narrow for both, else
+   side by side. */
+@custom-variant stacked {
+  @media (pointer: coarse) {
+    @slot;
+  }
+  @media (width < 35rem) {
+    @slot;
+  }
+}
+@custom-variant beside (@media (pointer: fine) and (width >= 35rem));
+
 /* Zero's surfaces as the Mac app has them (measured from its gallery): a grey shell around one card, the sidebar and
    the page side by side in it, an opaque stroke at its edge and between them; cards a step above the page; menus
    (--menu…) in the Mac's Theme.menu… values, and its floating shadow. */
