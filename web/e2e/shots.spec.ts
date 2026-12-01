@@ -350,7 +350,6 @@ test("accounts", async ({ page }) => {
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await page.getByRole("region", { name: "Codex" }).getByRole("button", { name: "Add account" }).click();
   await page.getByRole("menuitem", { name: "Sign in with ChatGPT" }).click();
-  await dialog.getByRole("button", { name: "Continue" }).click();
   await expect(dialog.getByLabel("Code to type")).toHaveText("WXYZ-12345");
   await shot(page, "sign-in-codex");
   await dialog.getByRole("button", { name: "Cancel" }).click();
