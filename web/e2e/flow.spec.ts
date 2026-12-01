@@ -431,8 +431,13 @@ test("a task's note in its row's card", async () => {
   const id = page.url().split("/t/")[1];
   await expect(page.getByRole("main").getByText("Fake reply to: Tell me where you are")).toBeVisible();
   const row = page.getByRole("navigation", { name: "Tasks" }).locator(`a[href="/t/${id}"]`);
+  // A note asks nothing: the Inbox's count stays as it was.
+  const inbox = page.getByRole("link", { name: /^Inbox/ });
+  const before = await inbox.textContent();
   await note(id, "Halfway through the grant table", "Pick the token's lifetime");
+  await expect(row).toContainText("Pick the token's lifetime");
   await expect(row).toContainText("Over to you");
+  await expect(inbox).toHaveText(before!);
 
   await row.hover();
   const card = page.locator("[data-peek]");
@@ -446,6 +451,14 @@ test("a task's note in its row's card", async () => {
   await row.hover();
   await expect(card).toContainText("Done with the grant table");
   await page.mouse.move(700, 400);
+  await expect(card).toBeHidden();
+  // From the keyboard, the card comes as the row is reached, and moves on with the focus.
+  await row.focus();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Shift+Tab");
+  await expect(card).toContainText("Done with the grant table");
+  await page.keyboard.press("Tab");
+  await expect(card).not.toContainText("Done with the grant table");
 });
 
 test("Stop ends the turn mid-reply", async () => {

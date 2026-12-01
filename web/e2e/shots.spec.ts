@@ -94,6 +94,7 @@ test("screens", async ({ page }) => {
   await shot(page, "workers");
   // Where the lead stands, in the card its row shows while the pointer rests on it.
   if (test.info().project.name !== "phone") {
+    await page.mouse.move(700, 400);
     await page.getByRole("navigation", { name: "Tasks" }).locator('a[href="/t/s-lead"]').hover();
     await expect(page.locator("[data-peek]")).toContainText("Waiting on the Beta daemon");
     await shot(page, "peek");
