@@ -156,7 +156,12 @@ pub struct Browsers {
     start_zero_browser: Mutex<Option<ZeroBrowserStarter>>,
     /// The tab browser_compare uses, by session and browser.
     compared: Mutex<HashMap<(String, String), i64>>,
+    /// Who may attach as a browser (`may_attach`); unset, anyone, as in a test's zerod.
+    gate: Mutex<Option<Gate>>,
 }
+
+/// Whether a zerod.sock peer, by its audit token, may attach as a browser, and why not (peer::may_attach_browser).
+pub type Gate = Arc<dyn Fn(Option<[u32; 8]>) -> Result<(), String> + Send + Sync>;
 
 /// Starts Chrome: `open -g` in zerod, a stand-in in tests (which never open the user's).
 pub type Launcher = Arc<dyn Fn() + Send + Sync>;
@@ -190,7 +195,19 @@ impl Browsers {
             zero_browser: Mutex::new(None),
             start_zero_browser: Mutex::new(None),
             compared: Mutex::default(),
+            gate: Mutex::new(None),
         })
+    }
+
+    pub fn set_gate(&self, gate: Gate) {
+        *self.gate.lock().unwrap() = Some(gate)
+    }
+
+    /// Whether the peer with this audit token may attach as a browser: an attached browser hears every task's calls
+    /// (their URLs, typed text, uploads), and one attaching with another's id puts that one out.
+    pub fn may_attach(&self, token: Option<[u32; 8]>) -> Result<(), String> {
+        let gate = self.gate.lock().unwrap().clone();
+        gate.map_or(Ok(()), |gate| gate(token))
     }
 
     /// What opens Chrome when a call finds none connected; none, and the call is refused at once.

@@ -47,7 +47,14 @@ impl Client {
 }
 
 async fn zerod(name: &str) -> (std::path::PathBuf, std::path::PathBuf) {
+    zerod_with(name, |_| {}).await
+}
+
+/// The same, its browsers set up by `set` first (a gate on who attaches).
+async fn zerod_with(name: &str, set: impl FnOnce(&zerod::browser::Browsers)) -> (std::path::PathBuf, std::path::PathBuf) {
     let home = temp_dir(name);
+    let browsers = zerod::browser::Browsers::open(&home);
+    set(&browsers);
     let socket = home.join("zerod.sock");
     let runtime: zerod::daemon::Runtime = Arc::new(|_, _, _| Err(std::io::Error::other("no runtime here")));
     let daemon = Daemon::open(&home, runtime).unwrap();
@@ -61,7 +68,7 @@ async fn zerod(name: &str) -> (std::path::PathBuf, std::path::PathBuf) {
             pads: Arc::new(zerod::pads::Pads::open(&home.join("scratchpads"))),
             later: Arc::new(zerod::later::Later::open(&home.join("later"))),
             loops: Arc::new(zerod::loops::Loops::open(&home.join("loops"))),
-            browsers: zerod::browser::Browsers::open(&home),
+            browsers,
             desktop: Default::default(),
             places: Default::default(),
             notices: tokio::sync::broadcast::channel(64).0,
@@ -493,4 +500,55 @@ async fn only_the_browser_a_call_went_to_answers_it() {
     send(&mut a, forged("Navigated")).await;
     let (_, reply) = asked.await.unwrap();
     assert_eq!(reply["result"]["content"][0]["text"], "Navigated", "{reply}");
+}
+
+/// Who may attach as a browser is the gate's to say, by the peer (peer::may_attach_browser for the user's zerod): one
+/// it refuses is told so, isn't listed, and doesn't put out the browser whose id it gave.
+#[tokio::test]
+async fn a_peer_the_gate_refuses_attaches_as_no_browser() {
+    let first = std::sync::atomic::AtomicBool::new(true);
+    let (_home, socket) = zerod_with("browser-attach-gate", move |browsers| {
+        browsers.set_gate(Arc::new(move |_| {
+            if first.swap(false, std::sync::atomic::Ordering::Relaxed) { Ok(()) } else { Err("not started by a browser".into()) }
+        }))
+    })
+    .await;
+    let mut a = attached(&socket, "chrome-a").await;
+    let mut client = Client::connect(&socket).await;
+    for _ in 0..50 {
+        let listed = client.call(json!({"id": "l", "op": "browsers"})).await;
+        if listed["result"].as_array().is_some_and(|b| !b.is_empty()) {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let mut imposter = attached(&socket, "chrome-a").await;
+    let refused = loop {
+        let line = tokio::time::timeout(Duration::from_secs(5), imposter.lines.next_line()).await.expect("an answer").unwrap().unwrap();
+        let heard: Value = serde_json::from_str(&line).unwrap();
+        if heard["id"] == "attach" {
+            break heard;
+        }
+    };
+    assert_eq!(refused["ok"], false, "{refused}");
+    let listed = client.call(json!({"id": "l2", "op": "browsers"})).await;
+    assert_eq!(listed["result"].as_array().unwrap().len(), 1, "{listed}");
+    let asked = tokio::spawn(async move {
+        client.call(json!({"id": 1, "op": "browserCall", "tool": "browser_tabs", "args": {}})).await
+    });
+    let call = next_call(&mut a).await["call"].clone();
+    send(&mut a, json!({"op": "browserAnswer", "browser": {"call": call, "result": {"content": [{"type": "text", "text": "tabs"}]}}})).await;
+    assert_eq!(asked.await.unwrap()["result"]["content"][0]["text"], "tabs", "the first browser still has its calls");
+}
+
+/// The real gate: this test's own process is neither Zero Browser nor started by Chrome or Firefox.
+#[cfg(target_os = "macos")]
+#[test]
+fn the_real_gate_refuses_a_process_no_browser_started() {
+    let (mine, _theirs) = std::os::unix::net::UnixStream::pair().unwrap();
+    let token = zerod::peer::audit_token(std::os::fd::AsRawFd::as_raw_fd(&mine));
+    assert!(token.is_some());
+    let refused = zerod::peer::may_attach_browser(token).unwrap_err();
+    assert!(refused.contains("Chrome or Firefox"), "{refused}");
+    assert!(zerod::peer::may_attach_browser(None).is_err());
 }

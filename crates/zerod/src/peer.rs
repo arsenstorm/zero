@@ -35,30 +35,85 @@ pub fn is_zero_app(token: Option<[u32; 8]>) -> bool {
     let Some(token) = token else { return false };
     let bytes: Vec<u8> = token.iter().flat_map(|word| word.to_ne_bytes()).collect();
     let audit = data(&bytes);
-    let attributes = dictionary(&unsafe { [(kSecGuestAttributeAudit, audit.0)] });
+    meets(unsafe { kSecGuestAttributeAudit }, &audit, app_requirement())
+}
+
+#[cfg(target_os = "macos")]
+/// Whether the running process the guest attribute names has valid code that meets `requirement`.
+fn meets(attribute: CFTypeRef, value: &Cf, requirement: &str) -> bool {
+    let attributes = dictionary(&[(attribute, value.0)]);
     let mut code = std::ptr::null();
     if unsafe { SecCodeCopyGuestWithAttributes(std::ptr::null(), attributes.0, 0, &mut code) } != 0 {
         return false;
     }
     let code = Cf(code);
-    let mut requirement = std::ptr::null();
-    if unsafe { SecRequirementCreateWithString(string(app_requirement()).0, 0, &mut requirement) } != 0 {
+    let mut requirement_ref = std::ptr::null();
+    if unsafe { SecRequirementCreateWithString(string(requirement).0, 0, &mut requirement_ref) } != 0 {
         return false;
     }
-    let requirement = Cf(requirement);
-    unsafe { SecCodeCheckValidity(code.0, 0, requirement.0) == 0 }
+    let requirement_ref = Cf(requirement_ref);
+    unsafe { SecCodeCheckValidity(code.0, 0, requirement_ref.0) == 0 }
 }
+
+/// The browsers whose host manifests browserSetup writes, by the team their apps are signed by: Google's (Chrome) and
+/// Mozilla's (Firefox).
+#[cfg(target_os = "macos")]
+const BROWSER_TEAMS: [(&str, &str); 2] = [("Chrome", "EQHXZ8M8AV"), ("Firefox", "43AQ936H96")];
+
+#[cfg(target_os = "macos")]
+/// Whether the zerod.sock peer with this audit token may attach as a browser, and why not: Zero Browser by its own
+/// signature (its socket is zerod's own, from serve_one), or a process Chrome or Firefox started, as each starts its
+/// native host (the signed zerod) from the host manifest. The peer's signature alone wouldn't do: an agent can run
+/// the signed zerod with a chrome-extension:// argument itself, but can't make Chrome its parent. What this doesn't
+/// stop: an agent running as the same user can edit the host manifest (or Chrome's profile) so Chrome starts its own
+/// program, so it raises the bar and isn't a wall.
+pub fn may_attach_browser(token: Option<[u32; 8]>) -> Result<(), String> {
+    let Some(token) = token else { return Err("the kernel named no peer".into()) };
+    let bytes: Vec<u8> = token.iter().flat_map(|word| word.to_ne_bytes()).collect();
+    if meets(unsafe { kSecGuestAttributeAudit }, &data(&bytes), &requirement(crate::zero_browser::IDENTIFIER)) {
+        return Ok(());
+    }
+    let pid = token[5] as i32;
+    let parent = parent(pid).ok_or_else(|| format!("pid {pid} has no parent to read"))?;
+    let number = Cf(unsafe { CFNumberCreate(std::ptr::null(), K_CF_NUMBER_SINT32, (&parent as *const i32).cast()) });
+    let started_by = BROWSER_TEAMS.iter().find(|(_, team)| {
+        meets(unsafe { kSecGuestAttributePid }, &number, &format!("anchor apple generic and certificate leaf[subject.OU] = \"{team}\""))
+    });
+    match started_by {
+        Some(_) => Ok(()),
+        None => Err(format!("pid {pid} is neither Zero Browser nor started by Chrome or Firefox (its parent is pid {parent})")),
+    }
+}
+
+#[cfg(target_os = "macos")]
+/// The parent of the process `pid`, as the kernel says.
+fn parent(pid: i32) -> Option<i32> {
+    let mut info: libc::proc_bsdinfo = unsafe { std::mem::zeroed() };
+    let size = std::mem::size_of::<libc::proc_bsdinfo>() as i32;
+    let read = unsafe { libc::proc_pidinfo(pid, libc::PROC_PIDTBSDINFO, 0, (&mut info as *mut libc::proc_bsdinfo).cast(), size) };
+    (read == size).then_some(info.pbi_ppid as i32)
+}
+
+#[cfg(target_os = "macos")]
+/// <CoreFoundation/CFNumber.h>: kCFNumberSInt32Type.
+const K_CF_NUMBER_SINT32: isize = 3;
 
 #[cfg(target_os = "macos")]
 /// What the app's signature must meet: Apple's chain to zerod's own team, and the app's identifier.
 fn app_requirement() -> &'static str {
     static REQUIREMENT: std::sync::OnceLock<String> = std::sync::OnceLock::new();
-    REQUIREMENT.get_or_init(|| match own_team() {
-        Some(team) => format!("anchor apple generic and certificate leaf[subject.OU] = \"{team}\" and identifier \"{APP}\""),
+    REQUIREMENT.get_or_init(|| requirement(APP))
+}
+
+#[cfg(target_os = "macos")]
+/// What code signed as one of Zero's own (`identifier`) must meet: Apple's chain to zerod's own team and that identifier.
+fn requirement(identifier: &str) -> String {
+    match own_team() {
+        Some(team) => format!("anchor apple generic and certificate leaf[subject.OU] = \"{team}\" and identifier \"{identifier}\""),
         // ponytail: an unsigned zerod (built from source and run by hand) has no team to hold the app to, so the
         // identifier alone, which anyone can sign with; the builds `make` signs always have one.
-        None => format!("identifier \"{APP}\""),
-    })
+        None => format!("identifier \"{identifier}\""),
+    }
 }
 
 #[cfg(target_os = "macos")]
@@ -88,6 +143,7 @@ unsafe extern "C" {
 #[link(name = "Security", kind = "framework")]
 unsafe extern "C" {
     static kSecGuestAttributeAudit: CFTypeRef;
+    static kSecGuestAttributePid: CFTypeRef;
     static kSecCodeInfoTeamIdentifier: CFTypeRef;
     fn SecCodeCopyGuestWithAttributes(host: CFTypeRef, attributes: CFTypeRef, flags: u32, guest: *mut CFTypeRef) -> i32;
     fn SecRequirementCreateWithString(text: CFTypeRef, flags: u32, requirement: *mut CFTypeRef) -> i32;
@@ -107,10 +163,7 @@ pub fn is_signed_app(path: &std::path::Path, identifier: &str) -> bool {
         return false;
     }
     let code = Cf(code);
-    let requirement_text = match own_team() {
-        Some(team) => format!("anchor apple generic and certificate leaf[subject.OU] = \"{team}\" and identifier \"{identifier}\""),
-        None => format!("identifier \"{identifier}\""),
-    };
+    let requirement_text = requirement(identifier);
     let mut requirement = std::ptr::null();
     if unsafe { SecRequirementCreateWithString(string(&requirement_text).0, 0, &mut requirement) } != 0 {
         return false;
@@ -122,6 +175,7 @@ pub fn is_signed_app(path: &std::path::Path, identifier: &str) -> bool {
 #[cfg(target_os = "macos")]
 #[link(name = "CoreFoundation", kind = "framework")]
 unsafe extern "C" {
+    fn CFNumberCreate(allocator: CFTypeRef, kind: isize, value: *const c_void) -> CFTypeRef;
     fn CFURLCreateFromFileSystemRepresentation(allocator: CFTypeRef, path: *const u8, length: isize, directory: u8) -> CFTypeRef;
 }
 
@@ -141,6 +195,11 @@ pub fn audit_token(_: std::os::fd::RawFd) -> Option<[u32; 8]> {
 #[cfg(not(target_os = "macos"))]
 pub fn is_zero_app(_: Option<[u32; 8]>) -> bool {
     false
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn may_attach_browser(_: Option<[u32; 8]>) -> Result<(), String> {
+    Err("no code signature to check here".into())
 }
 
 #[cfg(not(target_os = "macos"))]

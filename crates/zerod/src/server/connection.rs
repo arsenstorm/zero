@@ -363,6 +363,15 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
         }
         // The native host of a Chrome with Zero for Chrome: calls for it go down this connection, its answers come up it.
         if request.op == "browserAttach" {
+            // A socket's peer attaches only if the gate says it's a browser's (peer::may_attach_browser); a bound
+            // device's link is held to its level instead.
+            if bound.get().is_none()
+                && let Err(why) = zerod.browsers.may_attach(token)
+            {
+                eprintln!("zerod: a browser's attach refused: {why}");
+                let _ = out.send(json!({"id": request.id, "ok": false, "error": "Only a browser Zero set up may attach"}));
+                continue;
+            }
             browser = Some(zerod.browsers.attach(request.browser.as_ref().unwrap_or(&Value::Null), out.clone()));
             // Tasks whose browser call found Chrome gone are told it's back, as Zero's word between their turns.
             for session in zerod.browsers.take_waiting() {
