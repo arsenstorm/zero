@@ -53,7 +53,8 @@ function TaskPage() {
           key={id}
           label="Message"
           placeholder={working ? "Steer it while it works" : "Reply"}
-          onSend={(text) => zero.send(id, text)}
+          onSend={(text, images, previews) => zero.send(id, text, images, previews)}
+          upload={(file) => zero.upload(file)}
           onStop={busy ? () => zero.interrupt(id) : undefined}
         />
       </div>

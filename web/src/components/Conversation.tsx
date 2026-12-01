@@ -4,7 +4,7 @@ import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remend from "remend";
 import { type Block, blocks, from, spoken, stamp, took } from "../lib/timeline";
-import { type Conversation as Held, type Item, type Sending, useZero, zero } from "../lib/zero";
+import { type Conversation as Held, type Item, MESSAGE_SIDE, type Sending, useZero, zero } from "../lib/zero";
 
 export function Conversation({ conversation, sending }: { conversation: Held; sending: Sending[] }) {
   const working = conversation.status === "working" || conversation.status === "starting";
@@ -76,7 +76,7 @@ export function Conversation({ conversation, sending }: { conversation: Held; se
           <BlockView key={block.type === "work" ? block.id : block.item.id} block={block} />
         ))}
         {sending.map((s) => (
-          <Bubble key={s.id} text={s.text} fresh />
+          <Bubble key={s.id} text={s.text} previews={s.previews} fresh />
         ))}
       </div>
     </div>
@@ -107,14 +107,35 @@ function Given({ item }: { item: Item }) {
       </p>
     );
   }
-  return <Bubble text={item.kind.text} />;
+  return <Bubble text={item.kind.text} images={item.kind.images} />;
 }
 
-function Bubble({ text, fresh }: { text: string; fresh?: boolean }) {
+// The user's message: its images above its words, as on the Mac. While it is sent, `previews` are its images as this
+// browser has them; zerod's copy brings their paths (`images`).
+function Bubble({ text, images, previews, fresh }: { text: string; images?: string[]; previews?: string[]; fresh?: boolean }) {
+  const pictures = images?.length ? images.map((path) => <Picture key={path} path={path} />) : previews?.map((src, n) => <Picture key={n} src={src} />);
   return (
-    <div data-user className={`${fresh ? "arrive " : ""}max-w-[85%] self-end rounded-2xl bg-bubble px-4 py-2.5 text-[15px] leading-normal whitespace-pre-wrap [overflow-wrap:anywhere]`}>
-      {text}
+    <div data-user className={`${fresh ? "arrive " : ""}flex max-w-[85%] flex-col items-end gap-2 self-end`}>
+      {pictures?.length ? <div className="flex flex-wrap justify-end gap-2">{pictures}</div> : null}
+      {text && <div className="rounded-2xl bg-bubble px-4 py-2.5 text-[15px] leading-normal whitespace-pre-wrap [overflow-wrap:anywhere]">{text}</div>}
     </div>
+  );
+}
+
+// 200 px high and up to 1.6 times as wide, as the Mac draws a message's image; its square keeps the place until it
+// comes. A video shows its first frame.
+function Picture({ path, src }: { path?: string; src?: string }) {
+  const [fetched, setFetched] = useState(() => (path && zero.seen.get(`${MESSAGE_SIDE} ${path}`)) || null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    if (path && !fetched) zero.image(path, MESSAGE_SIDE).then(setFetched, () => setFailed(true));
+  }, [path]);
+  const shown = fetched ?? src;
+  const name = path?.split("/").pop() ?? "Image";
+  return shown ? (
+    <img src={shown} alt={name} className="h-[200px] w-auto max-w-[320px] rounded-[10px] border border-stroke object-cover" />
+  ) : (
+    <span role="img" aria-label={failed ? `${name} can't be shown` : name} title={failed ? "Zero can't show this image" : undefined} className="block size-[200px] rounded-[10px] border border-stroke bg-selected" />
   );
 }
 

@@ -81,7 +81,8 @@ export type Ask = {
 export type Workspace = { id: string; name: string; glyph?: string; color?: string };
 
 // A message sent from here, shown at once until the conversation has zerod's copy (it keeps our id as `sent`).
-export type Sending = { id: string; session: string; text: string; at: number };
+// `previews`: its images as the browser has them (object URLs), shown until zerod's copy comes with their paths.
+export type Sending = { id: string; session: string; text: string; at: number; previews?: string[] };
 
 export type Status = "pairing" | "connecting" | "ready" | "offline";
 
@@ -122,7 +123,13 @@ const keys = {
   remove: () => keys.run<void>("readwrite", (store) => store.delete("browser")).catch(() => {}),
 };
 
-const base64 = (bytes: ArrayBuffer) => btoa(String.fromCharCode(...new Uint8Array(bytes)));
+// In slices: spreading a whole file's bytes into one call overflows the stack.
+const base64 = (buffer: ArrayBuffer) => {
+  const bytes = new Uint8Array(buffer);
+  let text = "";
+  for (let at = 0; at < bytes.length; at += 0x8000) text += String.fromCharCode(...bytes.subarray(at, at + 0x8000));
+  return btoa(text);
+};
 
 async function newKey(): Promise<Key> {
   const pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]);
@@ -385,11 +392,13 @@ class Zero {
     });
   }
 
-  async send(session: string, text: string) {
+  async send(session: string, text: string, images: string[] = [], previews: string[] = []) {
     const id = `web-${crypto.randomUUID()}`;
-    this.set({ sending: [...this.state.sending, { id, session, text, at: Date.now() }] });
+    this.set({ sending: [...this.state.sending, { id, session, text, at: Date.now(), previews }] });
+    // Before the call: zerod's copy of the message can come before its answer.
+    images.forEach((path, n) => previews[n] && this.seen.set(`${MESSAGE_SIDE} ${path}`, previews[n]));
     try {
-      await this.call("send", { session, text, item: id });
+      await this.call("send", { session, text, item: id, images });
     } catch (error) {
       this.set({ sending: this.state.sending.filter((s) => s.id !== id) });
       throw error;
@@ -403,6 +412,36 @@ class Zero {
     if (!result?.session) throw new Error("Zero started no task");
     return result.session;
   }
+
+  // A file kept on the Mac for a message, its path back: whole up to about 10 MB, past that in parts, as one socket
+  // message holds 16 MB at most (web/PROTOCOL.md).
+  async upload(file: File): Promise<string> {
+    const bytes = async (from = 0, to = file.size) => base64(await file.slice(from, to).arrayBuffer());
+    if (file.size <= 10_000_000) return (await this.call("upload", { name: file.name, data: await bytes() })) as string;
+    const upload = crypto.randomUUID();
+    for (let at = 0; at < file.size; at += PART) await this.call("uploadPart", { upload, at, data: await bytes(at, at + PART) });
+    return (await this.call("uploadDone", { upload, size: file.size, name: file.name })) as string;
+  }
+
+  // An image, or a video's frame, as a JPEG no larger than `side`: fetched once a path and side.
+  image(path: string, side: number) {
+    const key = `${side} ${path}`;
+    let got = this.pictures.get(key);
+    if (!got) {
+      got = (this.call("image", { path, side }) as Promise<string>).then((data) => {
+        const url = `data:image/jpeg;base64,${data}`;
+        this.seen.set(key, url);
+        return url;
+      });
+      got.catch(() => this.pictures.delete(key));
+      this.pictures.set(key, got);
+    }
+    return got;
+  }
+  private pictures = new Map<string, Promise<string>>();
+  // Each image as this page already has it, by side and path: fetched, or the preview it was sent with. Drawn from
+  // here at once, a picture never shows its placeholder twice (and zerod's copy of a message never jumps).
+  readonly seen = new Map<string, string>();
 
   choose = (ask: string, option: number) => this.call("choose", { ask, option });
   answer = (ask: string, option: number, text: string) => this.call("answerAsk", { ask, option, text });
@@ -448,6 +487,11 @@ function apply(c: Conversation, change: Record<string, any>): Conversation {
       return c;
   }
 }
+
+// An upload's part, as zerod takes them.
+const PART = 192_512;
+// A message's image, fetched at this side: 200 px high at 1.6 times as wide, at 2x.
+export const MESSAGE_SIDE = 640;
 
 // The task an ask belongs to: the id after `zerod-` in its agent's name.
 export const askTask = (ask: Ask) => ask.agent.name.replace(/^zerod-/, "");

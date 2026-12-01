@@ -1,4 +1,4 @@
-import { Send, Square } from "lucide-react";
+import { LoaderCircle, Plus, Send, Square, X } from "lucide-react";
 import { type FormEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip";
 
@@ -13,15 +13,19 @@ export function Composer({
   children,
   label,
   draft,
+  upload,
 }: {
   placeholder: string;
-  onSend: (text: string) => Promise<unknown>;
+  // With the paths of its images and their previews in this browser, where `upload` is given.
+  onSend: (text: string, images: string[], previews: string[]) => Promise<unknown>;
   onStop?: () => Promise<unknown>;
   autoFocus?: boolean;
   children?: ReactNode;
   label: string;
   // Where the words are kept beyond this box: a box that replaces it starts from them, the caret at their end.
   draft?: { get: () => string; set: (text: string) => void };
+  // Where given, images and videos come in by paste, drop or the attach button, each kept on the Mac at once.
+  upload?: (file: File) => Promise<string>;
 }) {
   const [text, setTextHere] = useState(() => draft?.get() ?? "");
   const setText = (next: string) => {
@@ -30,7 +34,29 @@ export function Composer({
   };
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
+  const [files, setFiles] = useState<Attached[]>([]);
   const box = useRef<HTMLTextAreaElement>(null);
+  const picker = useRef<HTMLInputElement>(null);
+
+  // Whether any were images or videos to take.
+  function attach(list: Iterable<File>) {
+    const taken = [...list].filter((file) => /^(image|video)\//.test(file.type));
+    if (!upload || !taken.length) return false;
+    const added = taken.map((file) => {
+      const id = crypto.randomUUID();
+      const kept = upload(file);
+      const settle = (change: Partial<Attached>) => setFiles((all) => all.map((a) => (a.id === id ? { ...a, ...change } : a)));
+      kept.then((path) => settle({ path }), (e) => settle({ error: e instanceof Error ? e.message : String(e) }));
+      return { id, file, preview: URL.createObjectURL(file), kept };
+    });
+    setFiles((all) => [...all, ...added]);
+    return true;
+  }
+  function remove(id: string) {
+    const gone = files.find((a) => a.id === id);
+    if (gone) URL.revokeObjectURL(gone.preview);
+    setFiles((all) => all.filter((a) => a.id !== id));
+  }
   const touch = typeof window !== "undefined" && matchMedia("(pointer: coarse)").matches;
 
   useLayoutEffect(() => {
@@ -72,14 +98,18 @@ export function Composer({
   async function submit(event?: FormEvent) {
     event?.preventDefault();
     const words = text.trim();
-    if (!words || sending) return;
+    if ((!words && !files.length) || sending) return;
     setSending(true);
     setError(null);
     setText("");
+    const sent = files;
+    setFiles([]);
     try {
-      await onSend(words);
+      // ponytail: a sent image's preview stays in memory until the page goes; revoke it once zerod's copy shows.
+      await onSend(words, await Promise.all(sent.map((a) => a.kept)), sent.map((a) => (a.file.type.startsWith("image/") ? a.preview : "")));
     } catch (e) {
       setText(words);
+      setFiles(sent);
       setError(e instanceof Error ? e.message : String(e));
     } finally {
       setSending(false);
@@ -91,13 +121,47 @@ export function Composer({
     <form
       onSubmit={submit}
       onClick={(e) => e.target === e.currentTarget && box.current?.focus()}
+      onDragOver={(e) => upload && e.dataTransfer.types.includes("Files") && e.preventDefault()}
+      onDrop={(e) => {
+        if (!upload || !e.dataTransfer.types.includes("Files")) return;
+        e.preventDefault();
+        attach(e.dataTransfer.files);
+      }}
       className="relative flex flex-col rounded-3xl bg-composer shadow-card"
     >
+      {files.length > 0 && (
+        <ul aria-label="Attached" className="flex gap-2 overflow-x-auto px-4 pt-4">
+          {files.map((a) => (
+            <li key={a.id} className="group/tile relative size-[72px] shrink-0" title={a.error ?? a.file.name}>
+              {a.file.type.startsWith("video/") ? (
+                <video src={a.preview} muted playsInline preload="metadata" className="size-full rounded-[10px] border border-stroke object-cover" />
+              ) : (
+                <img src={a.preview} alt={a.file.name} className="size-full rounded-[10px] border border-stroke object-cover" />
+              )}
+              {!a.path && !a.error && (
+                <span className="absolute inset-0 flex items-center justify-center rounded-[10px] bg-black/30">
+                  <LoaderCircle aria-label="Uploading" className="size-4 animate-spin text-white" />
+                </span>
+              )}
+              {a.error && <span className="absolute inset-0 rounded-[10px] ring-2 ring-red ring-inset" />}
+              <button
+                type="button"
+                aria-label={`Remove ${a.file.name}`}
+                onClick={() => remove(a.id)}
+                className="absolute top-1 right-1 flex size-[18px] items-center justify-center rounded-full bg-knob text-on-knob opacity-0 transition-opacity duration-150 before:absolute before:-inset-3 group-hover/tile:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
+              >
+                <X aria-hidden className="size-2.5" strokeWidth={3} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
       <textarea
         ref={box}
         aria-label={label}
         value={text}
         onChange={(e) => setText(e.target.value)}
+        onPaste={(e) => attach(e.clipboardData.files) && e.preventDefault()}
         onKeyDown={(e) => {
           if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && !touch) {
             e.preventDefault();
@@ -115,8 +179,33 @@ export function Composer({
         </p>
       )}
       <div className="flex items-center gap-2 px-3 pt-1 pb-3">
-        <div className="flex min-w-0 flex-1 items-center gap-1">{children}</div>
-        {onStop && !text.trim() ? (
+        <div className="flex min-w-0 flex-1 items-center gap-1">
+          {upload && (
+            <>
+              <button
+                type="button"
+                aria-label="Attach images"
+                onClick={() => picker.current?.click()}
+                className="relative flex size-9 shrink-0 items-center justify-center rounded-full text-muted transition-colors duration-150 before:absolute before:-inset-1 hover:bg-hover hover:text-ink md:size-7 md:before:-inset-2"
+              >
+                <Plus aria-hidden className="size-[18px]" />
+              </button>
+              <input
+                ref={picker}
+                type="file"
+                accept="image/*,video/*"
+                multiple
+                hidden
+                onChange={(e) => {
+                  attach(e.target.files ?? []);
+                  e.target.value = "";
+                }}
+              />
+            </>
+          )}
+          {children}
+        </div>
+        {onStop && !text.trim() && !files.length ? (
           <Tooltip>
             <TooltipTrigger
               type="button"
@@ -132,7 +221,7 @@ export function Composer({
           <button
             type="submit"
             aria-label="Send"
-            disabled={!text.trim() || sending}
+            disabled={(!text.trim() && !files.length) || sending}
             className="relative flex size-9 shrink-0 items-center justify-center rounded-full bg-knob text-on-knob transition-[scale] duration-150 ease-out before:absolute before:-inset-1 active:scale-[0.96] disabled:bg-send-idle disabled:text-white md:size-7 md:before:-inset-2"
           >
             {/* The Mac's solid paper plane, nudged off centre: its point is up and right. */}
@@ -143,3 +232,6 @@ export function Composer({
     </form>
   );
 }
+
+// An image or video taken for the message: its preview at once, its path once kept on the Mac.
+type Attached = { id: string; file: File; preview: string; kept: Promise<string>; path?: string; error?: string };
