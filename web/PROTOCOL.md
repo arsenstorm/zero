@@ -244,6 +244,43 @@ Anything else (`uses`, `left`, `pads`, …): ignore it.
 Every change raises `seq` by one, including ones you ignore. The agent's reply streams as one `item` (an `agent`
 item, `running`), then `delta`s, then the same `item` again `done`.
 
+## Through a relay (a browser elsewhere)
+
+`zero-beta serve --relay URL` also puts zero-beta on a relay (`apps/relay`): `ws://127.0.0.1:<port>` for one run on
+this machine, or `wss://beta-relay.withzero.dev`; any other relay stops it at start. It prints a pair link for a
+browser elsewhere, once, good for 5 minutes and one browser:
+
+```
+zero-beta: a browser elsewhere pairs with zero://pair?relay=…&mac=…&key=…&code=… (once, for 5 minutes)
+```
+
+`relay`, `mac` (zero-beta's id there), `key` (base64 of zero-beta's X25519 public key: pin it) and `code`, each
+URL-escaped. Without `--relay` there is no relay socket; its id and key are kept in its home for the next run.
+
+- **The browser's key**: WebCrypto X25519, not extractable (`generateKey({name: "X25519"}, false, ["deriveBits"])`),
+  kept in IndexedDB like the bridge's ECDSA key. zero-beta knows the browser by its public key (`exportKey("raw")`,
+  32 bytes). A browser without X25519 in WebCrypto can't pair this way: say so, keep no key in the clear.
+- **The socket**: `new WebSocket(relay + "/phone/" + mac)`, binary frames (`binaryType = "arraybuffer"`). The relay
+  refuses it while zero-beta isn't on it: try again after a moment.
+- **Noise_XX_25519_ChaChaPoly_SHA256**, the browser starting it, in `web/noise`'s wasm (a new instance per socket;
+  `cargo build --release --target wasm32-unknown-unknown` there). Its exports: `alloc(len)`/`release(ptr, len)` for
+  bytes in, `noise_out()` for where the last answer is (its length is what the call returned; -1 is refused, and the
+  session is over):
+  1. `noise_start(public, ephemeral, pinned)`: the browser's public key, 32 bytes of `crypto.getRandomValues`, the
+     link's `key`. Send what it gives (message 1).
+  2. `noise_second(ptr, len)` on the first frame back. -1 if it isn't from the pinned key: close, send nothing more.
+     Otherwise it gives zero-beta's ephemeral key: `deriveBits({name: "X25519", public: <that key, imported raw>},
+     privateKey, 256)` is the only use of the browser's private key.
+  3. `noise_third(se, ptr, len)` with those 32 bytes and the hello, UTF-8 JSON: `{"name", "kind": "browser",
+     "code"}` (the code only when pairing; a paired browser comes back without one). Send what it gives.
+  4. Then one JSON line per message, the ops and events of `/ws` (no `auth`: the handshake proved the key).
+     `noise_seal(ptr, len)` gives the frames to send, each a 4-byte big-endian length then the frame; send each as
+     its own WebSocket message. `noise_open(ptr, len)` on each frame back: the whole line, -2 while more pieces
+     follow, -1 if it doesn't open. Skip empty frames.
+- **Refused on this path**, whatever the level: a value typed in the page (`saveSignIn` with a key, `connectSlack`):
+  those cross only the loopback bridge (above). The rest is as on `/ws`.
+- `web/noise/browser/remote.mjs` does all of this in headless Chromium, Firefox and WebKit against a local relay.
+
 ## The fake agent (for the checks)
 
 `zero-beta serve --fake-agent` starts no real CLI: every task's agent is a script inside zero-beta, speaking Claude
