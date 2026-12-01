@@ -136,8 +136,9 @@ export function PermissionsPick({ provider, value, pending, onChange }: { provid
   );
 }
 
-// The account its agent runs as, when that agent has more than one: another is taken between turns only (zerod
-// refuses mid-turn), so during one the pick is off and says why.
+// The account its agent runs as, when that agent has more than one: an icon whose title names it (Zero picks the
+// account itself, so it stays quiet). Another is taken between turns only (zerod refuses mid-turn), so during one the
+// pick is off and says why.
 export function AccountPick({ provider, signin, busy, onChange }: { provider: Provider; signin?: string | null; busy: boolean; onChange: (id: string) => void }) {
   const accounts = useZero((s) => s.accounts);
   const ready = useZero((s) => s.status === "ready");
@@ -147,11 +148,12 @@ export function AccountPick({ provider, signin, busy, onChange }: { provider: Pr
   const mine = accounts?.signins.filter((a) => a.cli === provider && !a.pending) ?? [];
   if (mine.length < 2) return null;
   const value = signin ?? accounts?.defaults[provider] ?? null;
+  const name = mine.find((a) => a.id === value)?.label;
   return (
     <Select items={Object.fromEntries(mine.map((a) => [a.id, a.label]))} value={value} onValueChange={picked(onChange)} disabled={busy}>
-      <SelectTrigger aria-label="Account" title={busy ? "Stop its turn to change the account" : "The account it runs as"} className="disabled:opacity-50 disabled:hover:bg-transparent disabled:hover:text-muted">
+      <SelectTrigger aria-label="Account" title={busy ? "Stop its turn to change the account" : name ? `Runs as ${name}` : "The account it runs as"} className="disabled:opacity-50 disabled:hover:bg-transparent disabled:hover:text-muted">
         <CircleUser aria-hidden className="size-3.5 shrink-0" />
-        <SelectValue placeholder="Account" className="max-w-40 max-md:sr-only" />
+        <SelectValue placeholder="Account" className="sr-only" />
       </SelectTrigger>
       <SelectContent>
         {mine.map((a) => (
