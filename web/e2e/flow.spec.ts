@@ -1957,6 +1957,85 @@ test("Scratchpads: read, write, a conflict, rename, move, the Trash", async () =
 });
 
 // Last, as it ends this page's pairing: this browser removed from Devices, and the page asks for a code again.
+// Notifications (lib/notify.ts): Chrome's, from the open page. Told only while the user is away from it, one per task,
+// replaced by its next; a click opens the task; read there, its reply settles to read (`seen`). Chrome's own
+// notification is stood in for, so nothing reaches the screen.
+test("notifications: told while away, a click opens the task, read settles Replied", async () => {
+  await page.context().grantPermissions(["notifications"]);
+  await page.addInitScript(() => {
+    const w = window as any;
+    w.notes = [];
+    w.away = false;
+    Document.prototype.hasFocus = () => !w.away;
+    w.Notification = class {
+      static permission = "granted";
+      static requestPermission = async () => "granted";
+      onclick: (() => void) | null = null;
+      onclose: (() => void) | null = null;
+      closed = false;
+      constructor(public title: string, public options: { body: string; tag: string }) {
+        w.notes.push(this);
+      }
+      close() {
+        this.closed = true;
+      }
+    };
+  });
+  await page.goto("/");
+  const tasks = page.getByRole("navigation", { name: "Tasks" });
+  await expect(tasks).toBeVisible();
+
+  // Settings › Inbox: on once Chrome allows them, and off for this browser alone.
+  await page.goto("/settings/inbox");
+  const toggle = page.getByRole("switch", { name: "Show notifications" });
+  await expect(toggle).toHaveAttribute("aria-checked", "true");
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-checked", "false");
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-checked", "true");
+
+  await page.goto("/");
+  await start("Tell me when you're done");
+  const id = page.url().split("/t/")[1];
+  await expect(page.getByRole("main").getByText("Fake reply to: Tell me when you're done")).toBeVisible();
+  // Looking at it as it replied: no notification, and the reply is read.
+  const icon = tasks.locator(`a[href="/t/${id}"] [title="Replied"] > :first-child`);
+  await expect(icon).toHaveClass(/text-faint/);
+  expect(await page.evaluate(() => (window as any).notes.length)).toBe(0);
+
+  // Away: the next reply is told, with the task's name and its words.
+  const message = page.getByLabel("Message");
+  await message.fill("And once more");
+  await page.evaluate(() => ((window as any).away = true));
+  await message.press("Enter");
+  await expect.poll(() => page.evaluate(() => (window as any).notes.map((n: any) => [n.options.tag, n.title, n.options.body]))).toEqual([
+    [id, "Tell me when you're done", "Replied: Fake reply to: And once more"],
+  ]);
+  // Unread while away. The tab's title counts the tasks that need the user (the mock's own among them): a reply isn't one.
+  await expect(icon).toHaveClass(/text-ink/);
+  const needing = Number((await page.title()).match(/^\((\d+)\) Zero$/)?.[1] ?? 0);
+
+  // A click opens the task from elsewhere, and back at it, its reply is read.
+  await tasks.getByRole("link", { name: "New task" }).click();
+  await page.evaluate(() => ((window as any).away = false));
+  await page.evaluate(() => (window as any).notes[0].onclick());
+  await expect(page).toHaveURL(new RegExp(`/t/${id}$`));
+  expect(await page.evaluate(() => (window as any).notes[0].closed)).toBe(true);
+  await page.mouse.move(400, 300);
+  await expect(icon).toHaveClass(/text-faint/);
+
+  // An ask while away: told as Needs you, its question the words; the title counts it; answered, it's closed.
+  await page.evaluate(() => ((window as any).away = true));
+  await message.fill("Please ask me first");
+  await message.press("Enter");
+  await expect.poll(() => page.evaluate(() => (window as any).notes.at(-1)?.options.body)).toMatch(/\?|ask/i);
+  await expect(page).toHaveTitle(`(${needing + 1}) Zero`);
+  await page.evaluate(() => ((window as any).away = false));
+  await page.getByRole("region", { name: "Ask" }).getByRole("button", { name: /Yes/ }).click();
+  await expect(page).toHaveTitle(needing ? `(${needing}) Zero` : "Zero");
+  await expect.poll(() => page.evaluate(() => (window as any).notes.at(-1).closed)).toBe(true);
+});
+
 test("Settings › Devices: this browser removed", async () => {
   await page.goto("/settings/devices");
   const rows = page.locator('ul[aria-label="In this network"] li');

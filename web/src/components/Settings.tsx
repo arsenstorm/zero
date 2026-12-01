@@ -19,6 +19,7 @@ import {
   ttlOf,
   type ZeroSettings,
 } from "../lib/settings";
+import { allow, type Permission, turn, usePermission } from "../lib/notify";
 import { type Workspace, useZero, zero } from "../lib/zero";
 import linearMark from "../assets/linear.png";
 import { GitSection } from "./GitSettings";
@@ -249,6 +250,7 @@ export function InboxSettings() {
   const { settings, error, change } = useSettings();
   return (
     <Frame title="Inbox" error={error}>
+      <NotificationsSection />
       <Skeleton data={settings} sample={{}} label="Loading the settings">
       {(settings) => (
         <Section title="Answers">
@@ -272,6 +274,40 @@ export function InboxSettings() {
       )}
       </Skeleton>
     </Frame>
+  );
+}
+
+// Chrome's notifications, this browser's own: asked for here, on a click, never at load (lib/notify.ts).
+function NotificationsSection() {
+  const permission = usePermission();
+  const [asking, setAsking] = useState(false);
+  const detail: Record<Permission, string> = {
+    on: "When a task needs you, finishes or gets stuck, while you're away from this page.",
+    off: "Turned off in this browser.",
+    ask: "When a task needs you, finishes or gets stuck, while you're away from this page. Chrome asks you first.",
+    blocked: "Chrome blocks them for this page: allow them in the site's settings, left of the address.",
+    unsupported: "This browser can't show notifications.",
+  };
+  return (
+    <Section title="Notifications">
+      <Row title="Show notifications" detail={detail[permission]}>
+        {permission === "ask" ? (
+          <button
+            type="button"
+            disabled={asking}
+            onClick={() => {
+              setAsking(true);
+              allow().finally(() => setAsking(false));
+            }}
+            className={button}
+          >
+            Allow…
+          </button>
+        ) : permission === "on" || permission === "off" ? (
+          <Switch label="Show notifications" on={permission === "on"} onChange={turn} />
+        ) : null}
+      </Row>
+    </Section>
   );
 }
 

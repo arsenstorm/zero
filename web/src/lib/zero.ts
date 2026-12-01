@@ -103,6 +103,10 @@ export type BoardRow = {
   held?: boolean;
   // Picked while a turn ran, for the turns after it (model.rs Next).
   next?: { provider?: Provider; model?: string; effort?: string; permissions?: Permissions };
+  // Its last turn was Zero's (an event, a worker's report): a reply to it is shown, not announced.
+  quiet?: boolean;
+  // The issues it drives, those on the user first (`zero issue`).
+  issues?: Issue[];
 };
 
 // A worker on its lead's row (board.rs Member): its own state, where it is and what it needs.
@@ -597,6 +601,16 @@ class Zero {
     if (seq !== held.seq + 1) return void this.recent(session);
     const next = apply({ ...held, seq }, change);
     this.keep(next, this.state.earlier[session] ?? 0);
+  }
+
+  // The user saw a task's reply (its answer's item): zerod settles Replied for every device. Once per answer.
+  private told = new Map<string, string>();
+  markSeen(session: string) {
+    const answer = this.state.conversations[session]?.items.findLast((i) => i.kind.type === "agent" && i.kind.finalAnswer)?.id;
+    if (!answer || this.told.get(session) === answer || this.state.status !== "ready") return;
+    this.told.set(session, answer);
+    this.call("seen", { session, answer }).catch(() => this.told.delete(session));
+    this.events.dispatchEvent(new CustomEvent("seen", { detail: session }));
   }
 
   // A task opened: its latest items, and how many came before.

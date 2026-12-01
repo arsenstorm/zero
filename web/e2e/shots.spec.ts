@@ -419,8 +419,22 @@ test("settings", async ({ page, isMobile }) => {
     await page.goto(`/settings/${name}`);
     await expect(page.locator("[aria-busy=true]")).toHaveCount(0);
     await expect(page.getByRole("main").getByRole("list").first()).toBeVisible();
+    // Inbox's Notifications don't wait on zerod: its Answers do.
+    if (name === "inbox") await expect(page.getByText("Undo an answer")).toBeVisible();
     if (name === "agents") await page.getByRole("button", { name: "Show" }).click();
     await shot(page, `settings-${name}`);
+  }
+  // Notifications in each of Chrome's answers (headless Chromium says "denied" whatever it's granted, so it's stood in
+  // for): not asked yet, Allow…; allowed, a switch. Blocked is the shot above.
+  await page.addInitScript(() => {
+    const state = () => sessionStorage.getItem("shot.permission") ?? "default";
+    Object.defineProperty(Notification, "permission", { get: state });
+  });
+  for (const [permission, name, control] of [["default", "settings-inbox-ask", "button"], ["granted", "settings-inbox-on", "switch"]] as const) {
+    await page.evaluate((p) => sessionStorage.setItem("shot.permission", p), permission);
+    await page.goto("/settings/inbox");
+    await expect(page.getByRole(control, { name: control === "button" ? "Allow…" : "Show notifications" })).toBeVisible();
+    await shot(page, name);
   }
   await page.goto("/settings/mcp");
   await page.getByRole("button", { name: "More for CVE lookup" }).click();

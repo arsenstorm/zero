@@ -9,6 +9,7 @@ import { SettingsSidebar } from "../components/Settings";
 import { Sidebar } from "../components/Sidebar";
 import { SidebarProvider } from "../components/ui/sidebar";
 import { TooltipProvider } from "../components/ui/tooltip";
+import { useNotifications } from "../lib/notify";
 import { useZero, zero } from "../lib/zero";
 import css from "../styles.css?url";
 
@@ -45,6 +46,7 @@ function App() {
   // Drawn only once mounted: hydrating the shell prerendered at "/", the router's hooks kept that path on a deep link.
   const [mounted, setMounted] = useState(false);
   const router = useRouter();
+  useNotifications();
   const inbox = useRouterState({ select: (s) => s.location.pathname.startsWith("/inbox") });
   const settings = useRouterState({ select: (s) => s.location.pathname.startsWith("/settings") });
   const pads = useRouterState({ select: (s) => s.location.pathname.startsWith("/pads") });

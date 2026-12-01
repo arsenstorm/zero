@@ -163,7 +163,9 @@ function own(s: Session) {
   const waiting = asks.filter((a) => a.agent.name === `zerod-${s.id}` && a.state === "waiting" && a.kind !== "note");
   const note = asks.findLast((a) => a.agent.name === `zerod-${s.id}` && a.kind === "note");
   const answer = s.items.findLast((i) => i.kind.type === "agent")?.kind.text.split("\n")[0];
-  const state = waiting.length || s.approvals.length ? "needsYou" : note?.needs ? "handed" : s.status === "working" ? "working" : s.done ? "done" : "answered";
+  const last = s.items.findLast((i) => i.kind.type === "agent")?.id;
+  const replied = last && s.seen === last ? "read" : "answered";
+  const state = waiting.length || s.approvals.length ? "needsYou" : note?.needs ? "handed" : s.status === "working" ? "working" : s.done ? "done" : replied;
   const asked = waiting.map((a) => ({ id: a.id, title: a.title, kind: a.kind, command: a.command }));
   return { state, asks: asked, now: note?.body ?? answer ?? null, needs: note?.needs ?? null };
 }
@@ -744,6 +746,14 @@ const JOIN_KEY = "ABCDEFGHJKLMNPQRSTVWXYZ234";
 let joinAsk: { id: string; state: "waiting" | "admitted" | "refused" } | null = null;
 
 const ops: Record<string, (ws: any, r: Json) => unknown> = {
+  // The user saw a task's reply (its answer's item): Replied settles to read for every device (daemon mark_seen).
+  seen: (_ws, r) => {
+    const s = sessions.get(r.session);
+    if (!s) throw new Error("No such task");
+    s.seen = r.answer;
+    board();
+    return null;
+  },
   // The mock's own: the other Macs linked, or not (a check sets it, and sets it back); another Mac taking this one's
   // link (its pairing waits for the user here).
   mockMacs: (_ws, r) => ((macsLinked = r.on === true), r.on || ((pairings = []), joined.splice(0), macs.forEach((m) => delete m.removed)), board(), everyone({ event: "devices" }), null),

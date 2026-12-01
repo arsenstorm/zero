@@ -71,6 +71,28 @@ export function Conversation({ conversation, sending }: { conversation: Held; se
     if (!matchMedia("(prefers-reduced-motion: reduce)").matches)
       words.animate([{ backgroundColor: "var(--selected)" }, { backgroundColor: "transparent" }], { duration: 2000, easing: "ease-out" });
   });
+  // Read: shown in front at its end, or the user's hand on the page (as the Mac's seenIfAtEnd and its activity watch).
+  const answer = conversation.items.findLast((i) => i.kind.type === "agent" && i.kind.finalAnswer)?.id;
+  useEffect(() => {
+    const id = conversation.id;
+    const atEnd = () => pinned.current && document.visibilityState === "visible" && document.hasFocus() && zero.markSeen(id);
+    atEnd();
+    let at = 0;
+    const touched = () => {
+      if (Date.now() - at < 1000) return;
+      at = Date.now();
+      zero.markSeen(id);
+    };
+    const events = ["pointermove", "pointerdown", "wheel", "keydown"] as const;
+    events.forEach((e) => document.addEventListener(e, touched, { passive: true }));
+    window.addEventListener("focus", atEnd);
+    document.addEventListener("visibilitychange", atEnd);
+    return () => {
+      events.forEach((e) => document.removeEventListener(e, touched));
+      window.removeEventListener("focus", atEnd);
+      document.removeEventListener("visibilitychange", atEnd);
+    };
+  }, [conversation.id, answer]);
   // The view shrinking as the composer grows (an image attached, words wrapping) keeps the end in it.
   useEffect(() => {
     const el = scroller.current;
