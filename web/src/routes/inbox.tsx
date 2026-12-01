@@ -4,14 +4,15 @@ import { useState } from "react";
 import { One } from "../components/AskCard";
 import { PhoneBar } from "../components/PhoneBar";
 import { stamp } from "../lib/timeline";
-import { type Ask, askTask, nameOf, useZero, waiting } from "../lib/zero";
+import { type Ask, askTask, nameOf, showsRun, useZero, waiting } from "../lib/zero";
 
 export const Route = createFileRoute("/inbox")({ component: InboxPage });
 
 // Every task's open asks in one place, as the Mac's Inbox page: a table of them, one opened to answer in place
 // (the first until another is picked). Answered, it leaves and the next one opens.
 function InboxPage() {
-  const asks = useZero((s) => s.asks).filter(waiting);
+  const ran = useZero((s) => s.ran);
+  const asks = useZero((s) => s.asks).filter((a) => waiting(a) || showsRun(a, ran));
   const rows = useZero((s) => s.rows);
   const status = useZero((s) => s.status);
   const [picked, setPicked] = useState<string | null>(null);

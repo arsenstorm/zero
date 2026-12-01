@@ -190,7 +190,10 @@ export function One({ ask, task, said }: { ask: Ask; task?: string; said?: strin
   return (
     <div className="flex min-h-0 flex-col gap-4 overflow-y-auto overscroll-contain p-4 md:p-5">
       <div className="flex flex-col gap-1.5">
-        <h2 className="text-[15px] font-semibold text-balance">{ask.title}</h2>
+        <div className="flex items-start justify-between gap-3">
+          <h2 className="text-[15px] font-semibold text-balance">{ask.title}</h2>
+          {ask.kind === "run" && ask.state !== "waiting" && <RunPill ask={ask} />}
+        </div>
         {task && <p className="truncate text-sm text-muted">{task}</p>}
         {/* What it's about, as on the Mac: a link to those words in its conversation, unless they're just above. */}
         {ask.about && ask.about.item !== said && (
@@ -208,9 +211,15 @@ export function One({ ask, task, said }: { ask: Ask; task?: string; said?: strin
         )}
         {ask.body && <p className="text-sm leading-relaxed text-muted text-pretty whitespace-pre-wrap">{ask.body}</p>}
       </div>
-      {ask.command && <Folded text={ask.command} />}
-      {ask.output && <Folded title="Output" text={ask.output} />}
-      {ask.options.length > 0 ? (
+      {ask.kind === "run" && ask.state !== "waiting" ? (
+        <Run ask={ask} />
+      ) : (
+        <>
+          {ask.command && <Folded text={ask.command} />}
+          {ask.output && <Folded title="Output" text={ask.output} />}
+        </>
+      )}
+      {ask.state !== "waiting" ? null : ask.options.length > 0 ? (
         <ol className="flex flex-col gap-2">
           {ask.options.map((option, index) =>
             typing === index ? (
@@ -245,6 +254,56 @@ export function One({ ask, task, said }: { ask: Ask; task?: string; said?: strin
         </p>
       )}
     </div>
+  );
+}
+
+// Once it runs, the command's box becomes a small terminal of one height, running and ran: the command on the first
+// line, the output beneath it following the newest line. How it ended under it; put away once it has.
+function Run({ ask }: { ask: Ask }) {
+  const box = useRef<HTMLPreElement>(null);
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [ask.output]);
+  const lost = ask.status === "lost";
+  const failed = !lost && ask.state === "answered" && (ask.exitCode ?? 0) !== 0;
+  return (
+    <>
+      <pre
+        ref={box}
+        aria-label="Output"
+        // Focusable, so a keyboard scrolls it too.
+        tabIndex={0}
+        className="h-40 shrink-0 overflow-auto overscroll-contain rounded-xl border border-stroke bg-black/[0.03] px-3 py-2.5 font-mono text-[13px] leading-relaxed whitespace-pre dark:bg-black/35"
+      >
+        <span className="text-muted">$ {ask.command}</span>
+        {ask.output ? `\n${ask.output.replace(/\n$/, "")}` : ""}
+      </pre>
+      {(lost || failed) && (
+        <p className={`-mt-2 text-[13px] ${lost ? "text-orange" : "text-red"}`}>{lost ? "Check what it did before running it again" : `Exited ${ask.exitCode}`}</p>
+      )}
+      {ask.state === "answered" && (
+        <button
+          type="button"
+          onClick={() => zero.putAway(ask.id)}
+          className="h-11 self-end rounded-lg px-4 text-sm font-medium transition-[scale,background-color] duration-150 ease-out hover:bg-hover active:scale-[0.96] md:h-8"
+        >
+          Close
+        </button>
+      )}
+    </>
+  );
+}
+
+// Where a run is: about to start (the moment its pick can still be taken back), running, ran, or lost.
+function RunPill({ ask }: { ask: Ask }) {
+  const lost = ask.status === "lost";
+  const words = lost ? "Lost" : ask.state === "answered" ? "Ran" : ask.state === "running" ? "Running" : "Starting";
+  return (
+    <span className={`inline-flex h-[22px] shrink-0 items-center gap-1 rounded-full px-2 text-[11.5px] font-medium ${lost ? "bg-orange/12 text-orange" : "bg-selected text-muted"}`}>
+      {(words === "Running" || words === "Starting") && <LoaderCircle aria-hidden className="size-3 animate-spin" />}
+      {words}
+    </span>
   );
 }
 

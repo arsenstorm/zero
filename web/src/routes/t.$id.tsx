@@ -10,7 +10,7 @@ import { StateIcon } from "../components/StateIcon";
 import { TaskMenu } from "../components/TaskMenu";
 import { Workers } from "../components/Workers";
 import { taskName } from "../lib/timeline";
-import { askTask, MESSAGE_SIDE, nameOf, placeOf, type Queued, queueOf, teamOf, useZero, waiting, zero } from "../lib/zero";
+import { askTask, MESSAGE_SIDE, nameOf, placeOf, type Queued, queueOf, showsRun, teamOf, useZero, waiting, zero } from "../lib/zero";
 
 export const Route = createFileRoute("/t/$id")({ component: TaskPage });
 
@@ -26,12 +26,13 @@ function TaskPage() {
     return at ? s.rows.find((r) => r.session === at.lead) : undefined;
   });
   const asks = useZero((s) => s.asks);
+  const ran = useZero((s) => s.ran);
   const sending = useZero((s) => s.sending);
   // As the Mac's dock, but an approval's copy in the inbox shows here as the approval itself; a provider question's
   // copy stays, as the web draws no card of its own for those.
   const approvals = conversation?.approvals ?? [];
   const open = asks.filter(
-    (a) => askTask(a) === id && waiting(a) && !approvals.some((p) => p.id === a.request),
+    (a) => askTask(a) === id && (waiting(a) || showsRun(a, ran)) && !approvals.some((p) => p.id === a.request),
   );
   const mine = sending.filter((s) => s.session === id);
   const rows = useZero((s) => s.rows);

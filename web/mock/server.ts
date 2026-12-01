@@ -479,6 +479,7 @@ function settle(s: Session, approval: Json, choice: string) {
 function answer(id: string, said: string) {
   const ask = asks.find((a) => a.id === id);
   if (!ask || ask.state !== "waiting") throw new Error("That ask isn't waiting");
+  if (ask.kind === "run" && said === "Run") return void run(ask);
   ask.state = "answered";
   ask.answer = said;
   everyone({ event: "ask", ask });
@@ -486,6 +487,23 @@ function answer(id: string, said: string) {
   change(s, { type: "item", item: user(`g-${now()}`, `<!-- from: zero -->\nThe user answered your ask ${id} ("${ask.title}"): ${said}`, now()) });
   turn(s, `You chose ${said}.`);
   return null;
+}
+
+// A run as zerod's runs.rs follows one, faked: never run here (this mock's op door takes any local caller). Its output
+// is what its `printf '…'` says, a line at a time, and its exit code its `exit N`, else 0.
+async function run(ask: Json) {
+  ask.state = "running";
+  ask.output ??= "";
+  everyone({ event: "ask", ask });
+  const said = /printf '([^']*)'/.exec(ask.command ?? "")?.[1].replaceAll("\\n", "\n") ?? "";
+  for (const line of said.split(/(?<=\n)/).filter(Boolean)) {
+    await sleep(300);
+    ask.output += line;
+    everyone({ event: "output", ask: ask.id, chunk: line });
+  }
+  await sleep(300);
+  Object.assign(ask, { state: "answered", answer: "Run", exitCode: Number(/exit (\d+)/.exec(ask.command ?? "")?.[1] ?? 0) });
+  everyone({ event: "ask", ask });
 }
 
 type Socket = { proved: boolean; subscribed: boolean; origin: string; challenge: string };

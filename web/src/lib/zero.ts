@@ -111,6 +111,9 @@ export type Ask = {
   // What a `run` ask runs, or the command (or files) a `permission` ask's approval would; a run's output as it comes.
   command?: string | null;
   output?: string;
+  // A run's end: its exit code, and `status` "lost" when Zero lost track of it (as across a restart).
+  exitCode?: number | null;
+  status?: string | null;
   agent: { name: string; label?: string };
   createdAt?: string;
   // The words in its task's conversation it's about (about.rs): the agent's just before it, or a heading it named.
@@ -150,6 +153,8 @@ type State = {
   // Queued from here, shown until the board has them; and those being steered in, out of the queue from the click.
   queuing: (Queued & { session: string })[];
   steering: string[];
+  // Runs picked here: their card stays, a small terminal, until the user puts it away.
+  ran: string[];
 };
 
 // This browser's key, made at pairing and kept in IndexedDB: WebCrypto ECDSA P-256, its private half not
@@ -227,6 +232,7 @@ class Zero {
     sending: [],
     queuing: [],
     steering: [],
+    ran: [],
   };
   private listeners = new Set<() => void>();
   private socket: WebSocket | null = null;
@@ -576,7 +582,12 @@ class Zero {
   // here at once, a picture never shows its placeholder twice (and zerod's copy of a message never jumps).
   readonly seen = new Map<string, string>();
 
-  choose = (ask: string, option: number) => this.call("choose", { ask, option });
+  choose = (ask: string, option: number) => {
+    if (this.state.asks.find((a) => a.id === ask)?.kind === "run") this.set({ ran: [...this.state.ran, ask] });
+    return this.call("choose", { ask, option });
+  };
+  // A run's card put away.
+  putAway = (ask: string) => this.set({ ran: this.state.ran.filter((id) => id !== ask) });
   answer = (ask: string, option: number, text: string) => this.call("answerAsk", { ask, option, text });
   reply = (ask: string, text: string) => this.call("reply", { ask, text });
   decide = (session: string, approval: string, choice: string) => this.call("decide", { session, approval, choice });
@@ -637,6 +648,9 @@ export const MESSAGE_SIDE = 640;
 // The task an ask belongs to: the id after `zerod-` in its agent's name.
 export const askTask = (ask: Ask) => ask.agent.name.replace(/^zerod-/, "");
 // An ask that waits on the user's answer: not a note or a message, which only tell.
+// A run under way, or one picked here and not yet put away: its card shows its output (declined, it has none).
+export const showsRun = (ask: Ask, ran: string[]) =>
+  ask.kind === "run" && (ask.state === "running" || ((ask.state === "pending" || ask.state === "answered") && ran.includes(ask.id)));
 export const waiting = (ask: Ask) => ask.state === "waiting" && ask.kind !== "note" && ask.kind !== "message";
 
 export const zero = new Zero();
