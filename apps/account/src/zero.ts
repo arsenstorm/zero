@@ -263,7 +263,15 @@ export const after = createAuthMiddleware(async (ctx) => {
   if (path === SIGN_UP) {
     const userId = ctx.context.newSession?.user.id;
     if (!userId) {
-      return;
+      // No session to read the new user from: it can't be given its machine, so it goes.
+      const email = text((ctx.body as Body | undefined)?.email).toLowerCase();
+      const found = await ctx.context.internalAdapter.findUserByEmail(email);
+      if (found) {
+        await ctx.context.internalAdapter.deleteUser(found.user.id);
+      }
+      throw new APIError("INTERNAL_SERVER_ERROR", {
+        message: "sign-up made no session",
+      });
     }
     const machine = machineSchema.parse(header(ctx, "x-zero-machine"));
     try {

@@ -688,3 +688,62 @@ describe("the secret", () => {
     }
   });
 });
+
+describe("no account without a machine", () => {
+  test("a machine row that can't be written takes the new user with it", async () => {
+    const failing = await Mac.make();
+    const doomed = new Mac(
+      failing.keys,
+      failing.signing,
+      failing.noise,
+      failing.relay,
+      "f".repeat(32)
+    );
+    await env.DB.exec(
+      `CREATE TRIGGER no_device BEFORE INSERT ON device WHEN NEW.mac = '${"f".repeat(32)}' BEGIN SELECT RAISE(ABORT, 'refused'); END;`
+    );
+    try {
+      const browser = new Browser();
+      const address = email();
+      const challenge = await browser.challenge("/sign-up/email", address);
+      const { status } = await browser.json("/sign-up/email", {
+        body: { email: address, password: PASSWORD, name: "" },
+        headers: {
+          "x-zero-machine": await doomed.statement(address, challenge),
+        },
+      });
+      expect(status).not.toBe(200);
+      expect(
+        (await rows("user")).filter((u) => u.email === address)
+      ).toHaveLength(0);
+    } finally {
+      await env.DB.exec("DROP TRIGGER no_device;");
+    }
+  });
+});
+
+describe("what the limiter counts", () => {
+  test("reading the session isn't limited", async () => {
+    const { browser } = await signedUp();
+    const statuses: number[] = [];
+    for (let i = 0; i < 15; i++) {
+      statuses.push((await browser.fetch("/get-session")).status);
+    }
+    expect(statuses).not.toContain(429);
+  });
+
+  test("making challenges is", async () => {
+    const browser = new Browser();
+    const statuses: number[] = [];
+    for (let i = 0; i < 11; i++) {
+      statuses.push(
+        (
+          await browser.fetch(
+            `/zero/challenge?path=%2Fsign-up%2Femail&email=${email()}`
+          )
+        ).status
+      );
+    }
+    expect(statuses[10]).toBe(429);
+  });
+});

@@ -10,6 +10,11 @@ const BY_EMAIL = new Set([
   "/api/auth/zero/replace-password",
 ]);
 
+const WRITING_READS = [
+  "/api/auth/zero/challenge",
+  "/api/auth/passkey/generate-",
+];
+
 const app = new Hono<{ Bindings: Env }>();
 
 app.use("/api/auth/*", async (c, next) => {
@@ -23,6 +28,13 @@ app.use("/api/auth/*", async (c, next) => {
     return c.json({ message: "The account server isn't set up." }, 503);
   }
   const path = new URL(c.req.url).pathname;
+  // Every write, and the reads that write a row (a challenge, a passkey's options). Reading a session isn't counted.
+  if (
+    c.req.method === "GET" &&
+    !WRITING_READS.some((prefix) => path.startsWith(prefix))
+  ) {
+    return next();
+  }
   const address = c.req.header("cf-connecting-ip") ?? "unknown";
   const keys = [`${address} ${path}`];
   if (c.req.method === "POST" && BY_EMAIL.has(path)) {
