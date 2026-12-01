@@ -123,7 +123,7 @@ function Folded({ title, text }: { title?: string; text: string }) {
   };
   useLayoutEffect(measure, [text, all]);
   return (
-    <div className="flex min-h-0 flex-col gap-1.5 rounded-xl bg-page py-2.5">
+    <div className="flex min-h-0 flex-col gap-1.5 rounded-xl border border-stroke bg-black/[0.03] py-2.5 dark:bg-black/35">
       {title && (
         <p className="shrink-0 truncate px-3 text-[13px] font-medium" title={title}>
           {title}

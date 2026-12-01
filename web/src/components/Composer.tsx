@@ -38,7 +38,7 @@ export function Composer({
     if (el && autoFocus && !touch && el.value) el.setSelectionRange(el.value.length, el.value.length);
   }, []);
 
-  // One line while empty, growing with the words up to the cap, then scrolling; the button's row stays below.
+  // The Mac's height while empty, growing with the words up to the cap, then scrolling; the button's row stays below.
   useLayoutEffect(() => {
     const el = box.current;
     if (!el) return;
