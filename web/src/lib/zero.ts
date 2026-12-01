@@ -250,6 +250,7 @@ class Zero {
   private async load() {
     const rows = await this.call("board");
     const tasks = await this.call("list");
+    this.teams = teamsOf((rows as BoardRow[]) ?? []);
     const workspaces = await this.call("workspaces");
     this.set({ rows: (rows as BoardRow[]) ?? [], tasks: (tasks as Summary[]) ?? [], workspaces: (workspaces as Workspace[]) ?? [] });
     await this.call("subscribe", { lazy: true });
@@ -330,9 +331,13 @@ class Zero {
       case "board": {
         const rows: BoardRow[] = message.rows ?? [];
         this.set({ rows });
-        // A worker the list hasn't got yet (just started): the list again, for its name and lead.
-        const known = new Set(this.state.tasks.map((t) => t.id));
-        if (rows.some((r) => (r.team ?? []).some((m) => !known.has(m.session)))) this.relist();
+        // Who leads whom changed (a worker started, put away, moved under another lead or made a task of its own):
+        // the list again, for names and leads.
+        const teams = teamsOf(rows);
+        if (teams !== this.teams) {
+          this.teams = teams;
+          this.relist();
+        }
         return;
       }
       case "workspaces":
@@ -456,12 +461,20 @@ class Zero {
     return got;
   }
   private pictures = new Map<string, Promise<string>>();
-  // ponytail: a worker renamed after it's listed keeps its old name here until the next new worker or reconnect.
+  // ponytail: a worker renamed after it's listed keeps its old name here until its team changes or a reconnect.
+  private teams = "";
   private listing: Promise<unknown> | null = null;
+  private again = false;
   private relist() {
-    this.listing ??= this.call("list")
+    if (this.listing) return void (this.again = true);
+    this.listing = this.call("list")
       .then((tasks) => this.set({ tasks: (tasks as Summary[]) ?? [] }))
-      .finally(() => (this.listing = null));
+      .catch(() => {})
+      .finally(() => {
+        this.listing = null;
+        // Changed again while it was asked: the list may have missed it.
+        if (this.again) (this.again = false), this.relist();
+      });
   }
   // A message's images as this browser has them, before it's sent: zerod's copy can come before the call's answer.
   private remember(images: string[], previews: string[]) {
@@ -549,3 +562,7 @@ export function placeOf(tasks: Summary[], id: string): { lead: string; holder: s
 
 // A task's name without its items: its label, else its title, else its folder's last part (PROTOCOL.md, Shapes).
 export const nameOf = (task: Summary) => task.label || task.title || task.cwd.split("/").filter(Boolean).pop() || "";
+
+// Each lead and its team, as one string: changed, who leads whom changed.
+const teamsOf = (rows: BoardRow[]) =>
+  rows.map((r) => `${r.session}:${(r.team ?? []).map((m) => m.session).sort().join(",")}`).sort().join(" ");

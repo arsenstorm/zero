@@ -5,6 +5,7 @@ import { Composer } from "../components/Composer";
 import { Conversation } from "../components/Conversation";
 import { PhoneBar } from "../components/PhoneBar";
 import { StateIcon } from "../components/StateIcon";
+import { Workers } from "../components/Workers";
 import { taskName } from "../lib/timeline";
 import { askTask, nameOf, placeOf, useZero, waiting, zero } from "../lib/zero";
 
@@ -40,14 +41,14 @@ function TaskPage() {
 
   const own = tasks.find((t) => t.id === id);
   const name = row?.task ?? (conversation ? taskName(conversation) : own ? nameOf(own) : "");
-  // As the Mac's title on a worker's page: its lead's name, quieter, then its own.
-  const title = lead ? `${lead.task} › ${name}` : name;
   const state = row ? (row.own ?? row.state) : lead?.team?.find((m) => m.session === id)?.state;
   const working = conversation?.status === "working" || conversation?.status === "starting";
   const busy = working || conversation?.status === "waiting";
   return (
     <div className="flex h-full flex-col">
-      <PhoneBar title={title}>{state && <StateIcon state={state} />}</PhoneBar>
+      <PhoneBar title={name} lead={lead?.task} actions={row && <Workers lead={row} />}>
+        {state && <StateIcon state={state} />}
+      </PhoneBar>
       {conversation ? (
         <Conversation conversation={conversation} sending={mine} />
       ) : missing ? (

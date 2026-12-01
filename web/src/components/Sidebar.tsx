@@ -104,7 +104,7 @@ function Lead({ lead, workers, shown, holder, toggle }: { lead: BoardRow; worker
             aria-label={shown ? `Hide ${lead.task}'s workers` : `Show ${lead.task}'s workers`}
             title={shown ? "Hide its workers" : "Show its workers"}
             onClick={toggle}
-            className="absolute top-1/2 right-[42px] flex size-5 -translate-y-1/2 items-center justify-center rounded-[5px] text-muted transition-colors duration-150 before:absolute before:-inset-3 hover:bg-hover md:before:-inset-1"
+            className="absolute top-1/2 right-[42px] flex size-5 -translate-y-1/2 items-center justify-center rounded-[5px] text-muted transition-colors duration-150 before:absolute before:-inset-3 hover:bg-hover md:before:-inset-2"
           >
             <ChevronDown aria-hidden className={`size-3 transition-transform duration-150 ${shown ? "" : "-rotate-90"}`} strokeWidth={2.25} />
           </button>
