@@ -48,6 +48,8 @@ function App() {
   const inbox = useRouterState({ select: (s) => s.location.pathname.startsWith("/inbox") });
   const settings = useRouterState({ select: (s) => s.location.pathname.startsWith("/settings") });
   const pads = useRouterState({ select: (s) => s.location.pathname.startsWith("/pads") });
+  // The account's own page needs no Mac: a confirm or reset link opens it in a browser that has never paired.
+  const account = useRouterState({ select: (s) => s.location.pathname === "/account" });
   useEffect(() => {
     setMounted(true);
     zero.connect();
@@ -55,6 +57,7 @@ function App() {
     router.preloadRoute({ to: "/new" }).catch(() => {});
   }, [router]);
   if (!mounted) return null;
+  if (account) return <Outlet />;
   if (status === "pairing") return <Pairing />;
   // On a phone one pane at a time: the list at home (its page marks itself `data-home`), else the page open.
   return (

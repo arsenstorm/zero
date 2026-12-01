@@ -20,7 +20,7 @@ account=../apps/account
 secret=$(openssl rand -hex 32)
 # wrangler dev rewrites Host and Origin to its upstream (the route, else this): the page's own, as the Worker checks it.
 (cd $account && exec npx wrangler dev --port "$api" --ip 127.0.0.1 --inspector-port 0 --local-upstream "localhost:$port" --persist-to "$state" --assets "$out" \
-  --var "ORIGIN:http://localhost:$port" --var RP_ID:localhost --var "BETTER_AUTH_SECRET:$secret" > "$state.log" 2>&1) & api_pid=$!
+  --var "ORIGIN:http://localhost:$port" --var RP_ID:localhost --var "BETTER_AUTH_SECRET:$secret" --var MAIL:record > "$state.log" 2>&1) & api_pid=$!
 MOCK_PORT=$mock bun mock/server.ts > /dev/null & mock_pid=$!
 MOCK_PORT=$mock ACCOUNT_URL="http://127.0.0.1:$api" bun e2e/console.ts "$out" "$port" > /dev/null & console_pid=$!
 trap 'kill $mock_pid $console_pid $api_pid 2>/dev/null; kill $(lsof -ti tcp:"$api" -sTCP:LISTEN) 2>/dev/null; true' EXIT

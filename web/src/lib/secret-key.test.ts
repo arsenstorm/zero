@@ -1,6 +1,5 @@
 import { expect, test } from "bun:test";
 import { ALPHABET, admitKey, endorsement, makeSecretKey, symbolsOf } from "./secret-key";
-import { digest } from "./signing";
 
 test("a key is Z1 and 26 symbols of the alphabet, in groups of 6 and 5", () => {
   const key = makeSecretKey();
@@ -36,6 +35,3 @@ test("the admit key and its endorsement match the vector", async () => {
   });
 });
 
-test("a change's digest matches the Worker's vector", async () => {
-  expect(await digest(`${"00".repeat(31)}2a`, ["a brand new password here"])).toBe("2a8dbbeddc03b2394ddc2b97601952e89248bdc0fd10a088dd0e1f2c8c780ca3");
-});

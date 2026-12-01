@@ -1,16 +1,16 @@
 // The Zero account, where the page is served with an account server (apps/account at /api/auth: local.console now).
-// zero-beta's own loopback page and a console without one have none: `accountServed` says which. Every change of a
-// sign-in method is signed by this Mac first (accounts-1b.md): the page asks zero-beta, then sends the signature
-// along. The password goes to the account server only; the Secret Key goes nowhere (secret-key.ts).
+// zero-beta's own loopback page and a console without one have none: `accountServed` says which. A website account
+// (accounts-plan.md, section 0): e-mail and password, passkeys, a backup code; the server asks for a fresh sign-in for
+// sensitive changes. The Mac is asked only to attach itself (accountStatement) and to keep the Secret Key's public half
+// (accountSecretKey). The password goes to the account server only; the Secret Key goes nowhere (secret-key.ts).
 
 import { endorsement } from "./secret-key";
-import { digest } from "./signing";
 import { zero } from "./zero";
 
 const API = "/api/auth";
 
 export type Machine = { signing: string; noise: string; relay: string; mac: string };
-export type Session = { user: { id: string; email: string }; session: { expiresAt: string } };
+export type Session = { user: { id: string; email: string }; session: { expiresAt: string; method?: string | null } };
 export type Passkey = { id: string; createdAt: string; deviceType: string; backedUp: boolean };
 
 let served: Promise<boolean> | null = null;
@@ -23,6 +23,20 @@ export function accountServed(): Promise<boolean> {
   return served;
 }
 
+/** The server's no, in the page's words, with its code: SESSION_NOT_FRESH and PASSKEY_NEEDED ask who it is again. */
+export class AccountError extends Error {
+  constructor(
+    message: string,
+    readonly code?: string,
+  ) {
+    super(message);
+  }
+}
+
+/** Codes that a sign-in again fixes: any for the first, only a passkey or backup code for the second. */
+export const again = (e: unknown): "any" | "strong" | null =>
+  e instanceof AccountError ? (e.code === "SESSION_NOT_FRESH" ? "any" : e.code === "PASSKEY_NEEDED" ? "strong" : null) : null;
+
 async function api<T>(path: string, init: { body?: unknown; headers?: Record<string, string> } = {}): Promise<T> {
   const response = await fetch(`${API}${path}`, {
     method: init.body === undefined ? "GET" : "POST",
@@ -31,20 +45,21 @@ async function api<T>(path: string, init: { body?: unknown; headers?: Record<str
     body: init.body === undefined ? undefined : JSON.stringify(init.body),
   });
   const body = await response.json().catch(() => null);
-  if (!response.ok) throw new Error(words(response.status, body?.message));
+  if (!response.ok) throw new AccountError(words(response.status, body?.message, body?.code), body?.code);
   return body as T;
 }
 
-/** The server's no to a new passkey from a sign-in older than 10 minutes (its freshAge): the page asks who it is again. */
-export const STALE = "Sign in again first: you signed in more than 10 minutes ago.";
-
 // The server's refusals, in the page's words.
-function words(status: number, said?: string) {
-  if (said === "Session is not fresh") return STALE;
+function words(status: number, said?: string, code?: string) {
+  if (code === "SESSION_NOT_FRESH") return "Sign in again first: you signed in more than 10 minutes ago.";
+  if (code === "PASSKEY_NEEDED") return "Sign in with your passkey or backup code first.";
+  if (code === "EMAIL_NOT_VERIFIED") return "Confirm your e-mail first: open the link we sent you.";
   if (status === 429) return "Too many tries. Wait a minute, then try again.";
   if (status === 503) return "The account server isn't set up yet.";
-  if (said === "Invalid email or password") return "That e-mail and password don't match an account.";
-  if (said?.startsWith("User already exists")) return "There's an account with that e-mail already. Sign in instead.";
+  if (code === "INVALID_EMAIL_OR_PASSWORD" || said === "Invalid email or password") return "That e-mail and password don't match an account.";
+  if (code === "INVALID_PASSWORD") return "That isn't your current password.";
+  if (code === "PASSWORD_NEEDED") return "That isn't the password you signed up with.";
+  if (code === "INVALID_TOKEN" || code === "TOKEN_EXPIRED") return "That link has expired or was used. Ask for a new one.";
   // One account per Mac on each account server (its device table): zero-beta's Allow doesn't change that.
   if (said === "that machine is on an account already") return "This Mac is in another Zero account already.";
   if (said?.toLowerCase().includes("password too short")) return "Use 12 characters or more for the password.";
@@ -84,36 +99,65 @@ export function notAllowed(said: string): string | null {
   return null;
 }
 
-/** A sign-up refused because this Mac is in another account: by zero-beta (not allowed there), or by the server. */
+/** An attach refused because this Mac is in another account: by zero-beta (not allowed there), or by the server. */
 export const otherAccount = (said: string) => said.startsWith("This Mac is in another Zero account");
 
-const challenge = (path: string, email?: string) =>
-  api<{ challenge: string }>(`/zero/challenge?${new URLSearchParams({ path, ...(email ? { email } : {}) })}`).then((r) => r.challenge);
-
-/** This Mac's signature on a change (signAccountChange), as the X-Zero-Signature header. `account` names it in the
- *  Mac's Allow (shown only, not signed). */
-async function signedBy(path: string, values: string[], account?: string, hold?: Hold): Promise<Record<string, string>> {
-  const fresh = await challenge(path);
-  const asked = { origin: location.origin, path, challenge: fresh, digest: await digest(fresh, values), ...(account && { email: account }) };
-  const signature = await mac("signAccountChange", asked, hold);
-  return { "x-zero-signature": JSON.stringify(signature) };
-}
+const address = (email: string) => email.trim().toLowerCase();
 
 export const session = () => api<Session | null>("/get-session");
 
-/** Sign-up with this Mac as the account's first machine. Its signing key comes back: the network the Secret Key endorses. */
-export async function signUp(email: string, password: string, hold?: Hold): Promise<{ network: string }> {
-  const address = email.trim().toLowerCase();
-  const fresh = await challenge("/sign-up/email", address);
-  const statement = await mac<Machine & { signature: string }>("accountStatement", { origin: location.origin, email: address, challenge: fresh }, hold);
-  await api("/sign-up/email", { body: { email: address, password, name: "" }, headers: { "x-zero-machine": JSON.stringify(statement) } });
-  return { network: statement.signing };
+/** Sign-up: the same answer for a new and a taken e-mail, and no session until the link in the mail is opened. */
+export const signUp = (email: string, password: string) =>
+  api("/sign-up/email", { body: { email: address(email), password, name: "", callbackURL: "/account" } });
+/** The confirm link again: the same answer whether or not the e-mail has an account. */
+export const sendAgain = (email: string) => api("/send-verification-email", { body: { email: address(email), callbackURL: "/account" } });
+/** A confirm link's token (from /account#verify=…): with the sign-up's password, verifies the e-mail and signs in; with
+ *  none, confirms an e-mail change. */
+export const confirmEmail = (token: string, password?: string) =>
+  api(`/verify-email?${new URLSearchParams({ token })}`, { headers: password ? { "x-zero-password": password } : {} });
+/** Whether a confirm link is an e-mail change's (it needs no password). The token is read, not trusted: the server checks it. */
+export function changingEmail(token: string) {
+  try {
+    return Boolean(JSON.parse(atob((token.split(".")[1] ?? "").replace(/-/g, "+").replace(/_/g, "/"))).updateTo);
+  } catch {
+    return false;
+  }
 }
 
-export const signIn = (email: string, password: string) => api("/sign-in/email", { body: { email: email.trim().toLowerCase(), password } });
+export const signIn = (email: string, password: string) => api("/sign-in/email", { body: { email: address(email), password } });
 export const signOut = () => api("/sign-out", { body: {} });
 export const machines = () => api<Machine[]>("/zero/devices");
 export const passkeys = () => api<Passkey[]>("/passkey/list-user-passkeys");
+
+/** A reset link by e-mail: the same answer whether or not the e-mail has an account, or a passkey. */
+export const askReset = (email: string) => api("/zero/reset/request", { body: { email: address(email) } });
+/** A reset link's token (from /account#reset=…) and the new password: every session is signed out. */
+export const resetPassword = (token: string, newPassword: string) => api("/reset-password", { body: { token, newPassword } });
+
+/** One sign-in with the e-mail and the backup code: answers the next code, to show once. */
+export const backupSignIn = (email: string, code: string) =>
+  api<{ code: string }>("/zero/backup/sign-in", { body: { email: address(email), code: code.trim() } });
+export const newBackupCode = () => api<{ code: string }>("/zero/backup/new", { body: {} });
+
+/** A new password: with the current one, or with none after a passkey or backup-code sign-in. */
+export const changePassword = (newPassword: string, currentPassword?: string) =>
+  currentPassword === undefined
+    ? api("/zero/password", { body: { newPassword } })
+    : api("/change-password", { body: { currentPassword, newPassword } });
+/** A link to the current address first, then one to the new. */
+export const changeEmail = (newEmail: string) => api("/change-email", { body: { newEmail: address(newEmail), callbackURL: "/account" } });
+export const deleteAccount = () => api("/delete-user", { body: {} });
+export const removePasskey = (id: string) => api("/passkey/delete-passkey", { body: { id } });
+
+/** This Mac, attached to the signed-in account: its statement over the e-mail and the server's challenge. zero-beta
+ *  asks the user first when it is kept in another account. `first` when the account had no machine: the Secret Key is
+ *  made then, for this Mac's network (its signing key). */
+export async function attachThisMac(email: string, hold?: Hold): Promise<{ first: boolean; network: string }> {
+  const { challenge } = await api<{ challenge: string }>(`/zero/challenge?${new URLSearchParams({ path: "/zero/devices/attach" })}`);
+  const statement = await mac<Machine & { signature: string }>("accountStatement", { origin: location.origin, email: address(email), challenge }, hold);
+  const { first } = await api<{ first: boolean }>("/zero/devices/attach", { body: { ...statement, challenge } });
+  return { first, network: statement.signing };
+}
 
 /** The Secret Key's public half and its endorsement, kept by this Mac for `email`'s account (accountSecretKey). The
  *  key itself stays here. Replacing one waits for the Mac's Allow, and can't be dropped: the Mac may still keep it. */
@@ -130,21 +174,15 @@ const Credential = () =>
   parseRequestOptionsFromJSON(o: unknown): PublicKeyCredentialRequestOptions;
 };
 
-/** A passkey or a security key (the browser asks which), signed in by this Mac. */
-export async function addPasskey(signal?: AbortSignal) {
+/** A passkey or a security key (the browser asks which). The account's first answers its first backup code. */
+export async function addPasskey(signal?: AbortSignal): Promise<{ backupCode?: string }> {
   const options = await api("/passkey/generate-register-options");
   // Closed or refused in the browser's or the password manager's own window: said in the page's words.
   const credential = (await navigator.credentials.create({ publicKey: Credential().parseCreationOptionsFromJSON(options), signal }).catch((e: Error) => {
     throw e.name === "NotAllowedError" || e.name === "AbortError" ? new Error("No passkey was made.") : e;
   })) as JsonCredential | null;
   if (!credential) throw new Error("No passkey was made.");
-  const response = credential.toJSON() as { id: string; response: { attestationObject: string } };
-  const headers = await signedBy("/passkey/verify-registration", [response.id, response.response.attestationObject]);
-  await api("/passkey/verify-registration", { body: { response }, headers });
-}
-
-export async function removePasskey(id: string, account: string, hold?: Hold) {
-  await api("/passkey/delete-passkey", { body: { id }, headers: await signedBy("/passkey/delete-passkey", [id], account, hold) });
+  return api("/passkey/verify-registration", { body: { response: credential.toJSON() } });
 }
 
 export async function signInWithPasskey() {

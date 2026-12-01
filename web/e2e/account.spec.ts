@@ -1,11 +1,16 @@
 import { expect, type Page, test } from "@playwright/test";
 
-// The Zero account (slice 1c), run by e2e/account.sh: the console's build under its CSP, the real account server
-// (apps/account under wrangler dev, a fresh local D1) at /api, the mock as the paired Mac that signs, and Chromium's
-// virtual authenticator for passkeys. Serial: one account, made, used and signed into again.
+// The Zero account (accounts-plan.md, section 0), run by e2e/account.sh: the console's build under its CSP, the real
+// account server (apps/account under wrangler dev, a fresh local D1, its mail recorded at /api/test/mail) at /api, the
+// mock as the paired Mac, and Chromium's virtual authenticator for passkeys. Serial: one account, made, used and signed
+// into again, and a second one for a reset and another account's attach.
 const code = process.env.ZERO_CODE ?? "483920";
 const email = `check-${Date.now()}@example.com`;
+const other = `other-${email}`;
 const password = "a password for the checks";
+const newPassword = "a new password for the checks";
+// The backup code last shown: the way in without a passkey.
+let backupCode = "";
 
 test.describe.configure({ mode: "serial" });
 let page: Page;
@@ -67,6 +72,17 @@ test.afterAll(async () => {
   expect(await page.evaluate(() => (window as any).__csp)).toEqual([]);
 });
 
+// The newest mail to `to` whose subject has `subject` (the account server's record, e2e only), and its one link.
+async function mailTo(to: string, subject: string): Promise<{ subject: string; text: string; link: string }> {
+  let found: { subject: string; text: string } | undefined;
+  await expect(async () => {
+    const all = (await (await page.request.get("/api/test/mail")).json()) as { to: string; subject: string; text: string }[];
+    found = all.filter((m) => m.to === to && m.subject.includes(subject)).at(-1);
+    expect(found, `a mail "${subject}" to ${to}`).toBeTruthy();
+  }).toPass({ timeout: 5000 });
+  return { ...found!, link: found!.text.match(/https?:\/\/\S+/)?.[0] ?? "" };
+}
+
 // Once Skullet has dropped its inert copy of the sample, which carries the same labels.
 const account = () => page.getByRole("main").and(page.locator(":not(:has([inert]))"));
 
@@ -91,62 +107,88 @@ test("New task points to sign-up; Settings lists the page", async () => {
   await expect(page.getByRole("navigation", { name: "Settings" }).getByRole("link", { name: "Zero account" })).toBeVisible();
 });
 
-test("sign up: this Mac signs it, the Secret Key shows once with its kit", async () => {
-  const signUps: string[] = [];
-  page.on("request", (r) => r.url().endsWith("/api/auth/sign-up/email") && signUps.push(r.url()));
+// Sign-up needs no Mac: the e-mail first, confirmed with the sign-up's password from the mail's link.
+test("sign up with an e-mail: check your mail, then confirm with the password", async () => {
   await expect(account().getByLabel("E-mail")).toBeVisible();
   await shots("signed-out-up");
   await account().getByLabel("E-mail").fill(email);
   await account().getByLabel("Password").fill(password);
-  // The Mac refuses to keep the key once: the account exists, so a retry keeps the same key and signs up no more.
+  await account().getByRole("button", { name: "Sign up" }).click();
+  await expect(account().getByRole("heading", { name: "Check your e-mail" })).toBeVisible();
+  await shots("check-mail");
+  const mail = await mailTo(email, "Confirm your e-mail");
+  expect(mail.text).toContain("If you didn't sign up, ignore this e-mail");
+  // The link opens the page on its own (any browser, paired or not); the token stays in the fragment.
+  expect(mail.link).toMatch(/\/account#verify=/);
+  await page.goto(mail.link);
+  await expect(page.getByRole("heading", { name: "Confirm your e-mail" })).toBeVisible();
+  expect(page.url()).not.toContain("verify=");
+  await shots("confirm-email");
+  await page.getByLabel("Password").fill("not the sign-up password");
+  await page.getByRole("button", { name: "Confirm" }).click();
+  await expect(page.getByRole("alert")).toHaveText("That isn't the password you signed up with.");
+  await page.getByLabel("Password").fill(password);
+  await page.getByRole("button", { name: "Confirm" }).click();
+  await expect(page.getByRole("list", { name: "Account", exact: true })).toContainText(email);
+});
+
+test("this Mac attaches after sign-in: the first makes the Secret Key, shown once with its kit", async () => {
+  const attaches: string[] = [];
+  page.on("request", (r) => r.url().endsWith("/api/auth/zero/devices/attach") && attaches.push(r.url()));
+  await page.goto("/settings/account");
+  const add = account().getByRole("button", { name: "Add to account" });
+  await expect(add).toBeVisible();
+  await shots("attach-offer");
+  // The Mac refuses to keep the key once: the Mac is attached, so a retry keeps the same key and attaches no more.
   refuseKeep = true;
-  await account().getByRole("button", { name: "Sign up" }).click();
+  await add.click();
   await expect(account().getByRole("alert")).toHaveText("zero-beta couldn't keep it");
-  await account().getByRole("button", { name: "Sign up" }).click();
+  await add.click();
   const shown = account().getByLabel("Secret Key");
   await expect(shown).toHaveText(/^Z1-[2-9A-HJ-NP-TV-Z]{6}(-[2-9A-HJ-NP-TV-Z]{5}){4}$/);
   const key = (await shown.textContent())!;
-  expect(signUps).toHaveLength(1);
+  expect(attaches).toHaveLength(1);
   await shots("secret-key");
   await expect(account().getByText(/This page's code can read your Secret Key/)).toContainText(/build [0-9a-f]{7,}/);
-
   // Nothing to type back: "I kept it" waits until the kit is saved (or printed, or the key copied).
   await expect(account().getByRole("button", { name: "I kept it" })).toBeDisabled();
-  // The kit is made here: a file with the key and the e-mail, never a request.
-  const [download] = await Promise.all([page.waitForEvent("download"), account().getByRole("button", { name: "Save Emergency Kit" }).click()]);
+  const [download] = await Promise.all([page.waitForEvent("download"), account().getByRole("button", { name: "Save Zero Emergency Kit" }).click()]);
   const kit = await (await download.createReadStream()).toArray().then((parts) => Buffer.concat(parts).toString());
   expect(kit).toContain(`Secret Key: ${key}`);
   expect(kit).toContain(`Account: ${email}`);
-  // Printed, the kit is all there is.
   await page.emulateMedia({ media: "print" });
   await expect(page.locator("#emergency-kit")).toBeVisible();
   await expect(account()).toBeHidden();
   await page.emulateMedia({ media: "screen" });
-
   await account().getByRole("button", { name: "I kept it" }).click();
   await expect(account().getByLabel("Secret Key")).toHaveCount(0);
 });
 
-test("then a passkey, signed in by this Mac", async () => {
+test("then a passkey; the first shows the backup code once", async () => {
   await expect(account().getByRole("button", { name: "Add passkey or security key" })).toBeVisible();
   await shots("passkey-offer");
-  // A sign-up left open past 10 minutes: the same "Confirm it's you" as signed in (the server's answer, once).
-  await page.route("**/api/auth/passkey/generate-register-options", (route) => route.fulfill({ status: 403, json: { code: "SESSION_NOT_FRESH", message: "Session is not fresh" } }), { times: 1 });
   await account().getByRole("button", { name: "Add passkey or security key" }).click();
-  const again = page.getByRole("dialog", { name: "Confirm it's you" });
-  await expect(account().getByRole("alert")).toHaveCount(0);
-  await again.getByLabel("Password").fill(password);
-  await again.getByRole("button", { name: "Continue" }).click();
-  await expect(again).toHaveCount(0);
-  await expect(account().getByRole("list", { name: "Account" })).toContainText(email);
+  const shown = account().getByLabel("Backup code");
+  await expect(shown).toHaveText(/^ZB-[2-9A-HJ-NP-TV-Z]{6}(-[2-9A-HJ-NP-TV-Z]{5}){4}$/);
+  backupCode = (await shown.textContent())!;
+  await shots("backup-code");
+  await expect(account().getByRole("button", { name: "I kept it" })).toBeDisabled();
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await account().getByRole("button", { name: "Copy" }).click();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(backupCode);
+  await account().getByRole("button", { name: "I kept it" }).click();
+  await expect(account().getByRole("list", { name: "Account", exact: true })).toContainText(email);
+  await expect(account().getByRole("list", { name: "Account", exact: true })).toContainText("Backup code");
   await expect(account().getByRole("list", { name: "Machines" }).getByRole("listitem")).toHaveCount(1);
+  await expect(account().getByRole("list", { name: "Machines" })).toContainText("This Mac");
   await expect(account().getByRole("list", { name: "Passkeys and security keys" }).getByRole("listitem")).toHaveCount(1);
   await shots("signed-in-keys");
+  await mailTo(email, "A passkey was added");
+  await mailTo(email, "A machine was added");
 });
 
 test("sign out, then in with the password, then with the passkey", async () => {
   await account().getByRole("button", { name: "Sign out" }).click();
-  await account().getByRole("button", { name: "I have an account" }).click();
   await shots("signed-out-in");
   await account().getByLabel("E-mail").fill(email);
   await account().getByLabel("Password").fill("not the password at all");
@@ -154,12 +196,33 @@ test("sign out, then in with the password, then with the passkey", async () => {
   await expect(account().getByRole("alert")).toHaveText("That e-mail and password don't match an account.");
   await account().getByLabel("Password").fill(password);
   await account().getByRole("button", { name: "Sign in" }).click();
-  await expect(account().getByRole("list", { name: "Account" })).toContainText(email);
+  await expect(account().getByRole("list", { name: "Account", exact: true })).toContainText(email);
 
   await account().getByRole("button", { name: "Sign out" }).click();
-  await account().getByRole("button", { name: "I have an account" }).click();
   await account().getByRole("button", { name: "Use a passkey" }).click();
-  await expect(account().getByRole("list", { name: "Account" })).toContainText(email);
+  await expect(account().getByRole("list", { name: "Account", exact: true })).toContainText(email);
+});
+
+// With a passkey on the account, a password sign-in makes no strong change: the page asks for the passkey.
+test("a strong change after a password sign-in asks for the passkey, then makes it", async () => {
+  await account().getByRole("button", { name: "Sign out" }).click();
+  await account().getByLabel("E-mail").fill(email);
+  await account().getByLabel("Password").fill(password);
+  await account().getByRole("button", { name: "Sign in" }).click();
+  await account().getByRole("button", { name: "New backup code…" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Make new code" }).click();
+  const again = page.getByRole("dialog", { name: "Confirm it's you" });
+  await expect(again).toContainText("Your account has a passkey: confirm with it.");
+  await expect(again.getByLabel("Password")).toHaveCount(0);
+  await shots("confirm-strong");
+  await again.getByRole("button", { name: "Use a passkey" }).click();
+  const shown = account().getByLabel("Backup code");
+  await expect(shown).toHaveText(/^ZB-/);
+  expect(await shown.textContent()).not.toBe(backupCode);
+  backupCode = (await shown.textContent())!;
+  await account().getByRole("button", { name: "Copy" }).click();
+  await account().getByRole("button", { name: "I kept it" }).click();
+  await expect(account().getByRole("list", { name: "Account", exact: true })).toContainText(email);
 });
 
 test("a new Secret Key: the Mac must allow it, and it can't be dropped", async () => {
@@ -169,64 +232,41 @@ test("a new Secret Key: the Mac must allow it, and it can't be dropped", async (
   await expect(line).toHaveText(/Allow this in Zero on the Mac itself\./);
   // The Mac may still keep it after the page lets go, so the page doesn't.
   await expect(line.getByRole("button", { name: "Cancel" })).toHaveCount(0);
-  // Nor does another step the Mac signs take its place meanwhile.
-  await expect(account().getByRole("button", { name: "Remove" })).toBeDisabled();
   await shots("new-key-waiting");
-  await onMac("allow");
-  const shown = account().getByLabel("Secret Key");
-  await expect(shown).toHaveText(/^Z1-/);
-  // Kept once copied (to a password manager, say), as once saved or printed.
-  await expect(account().getByRole("button", { name: "I kept it" })).toBeDisabled();
-  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
-  await account().getByRole("button", { name: "Copy" }).click();
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(await shown.textContent());
-  await account().getByRole("button", { name: "I kept it" }).click();
-  await expect(account().getByRole("list", { name: "Account" })).toContainText(email);
-});
-
-// One account per Mac: zero-beta asks before it signs for another, and the account server keeps one account per Mac.
-// Through the relay, removing a way in waits for the user's Allow on the Mac (zero-beta's job 18): refused, run out,
-// dropped here (the Mac's Allow then changes nothing), and at last allowed.
-test("remove the passkey: it waits for the Mac's Allow", async () => {
-  const keys = account().getByRole("list", { name: "Passkeys and security keys" });
-  const line = account().getByRole("status");
-  const removals: string[] = [];
-  page.on("request", (r) => r.url().endsWith("/api/auth/passkey/delete-passkey") && removals.push(r.method()));
-  await account().getByRole("button", { name: "Remove" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Remove" }).click();
-  await expect(line).toHaveText(/Allow this in Zero on the Mac itself\./);
-  await shots("allow-waiting");
   await onMac("refuse");
   await expect(line).toHaveText(/It wasn't allowed on the Mac\./);
   await shots("allow-refused");
   await line.getByRole("button", { name: "Try again" }).click();
-  await expect(line).toHaveText(/Allow this in Zero on the Mac itself\./);
-  await onMac("expire");
-  await expect(line).toHaveText(/No one allowed it on the Mac within 5 minutes\./);
-  await line.getByRole("button", { name: "Try again" }).click();
-  await line.getByRole("button", { name: "Cancel" }).click();
   await onMac("allow");
-  await expect(line).toHaveCount(0);
-  await expect(keys.getByRole("listitem")).toHaveCount(1);
-
-  await account().getByRole("button", { name: "Remove" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Remove" }).click();
-  await onMac("allow");
-  await expect(keys).toContainText("None yet");
-  // Only the allowed one reached the server: the one dropped here stopped at the Mac's answer.
-  expect(removals).toEqual(["POST"]);
-  await shots("signed-in-no-keys");
+  const shown = account().getByLabel("Secret Key");
+  await expect(shown).toHaveText(/^Z1-/);
+  await account().getByRole("button", { name: "Copy" }).click();
+  await account().getByRole("button", { name: "I kept it" }).click();
+  await expect(account().getByRole("list", { name: "Account", exact: true })).toContainText(email);
 });
 
-// The account server takes a new passkey only from a sign-in under 10 minutes old (its freshAge): the page asks for the
-// password again, then adds the passkey, instead of leaving the server's words on the page.
+// No Allow on the Mac for a sign-in method any more: the website asks for a fresh, strong sign-in instead.
+test("remove the passkey: no Mac in it", async () => {
+  const keys = account().getByRole("list", { name: "Passkeys and security keys" });
+  const removals: string[] = [];
+  page.on("request", (r) => r.url().endsWith("/api/auth/passkey/delete-passkey") && removals.push(r.method()));
+  await account().getByRole("button", { name: "Remove" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Remove" }).click();
+  await expect(keys).toContainText("None yet");
+  expect(removals).toEqual(["POST"]);
+  await shots("signed-in-no-keys");
+  await mailTo(email, "A passkey was removed");
+});
+
+// The account server takes a sensitive change only from a sign-in under 10 minutes old: the page asks for the password
+// again, then makes it, instead of leaving the server's words on the page.
 test("a passkey from an old sign-in: the page asks who it is, then adds it", async () => {
   const keys = account().getByRole("list", { name: "Passkeys and security keys" });
-  // The server's own answer to an old sign-in, once: ten minutes can't pass in a test.
-  await page.route("**/api/auth/passkey/generate-register-options", (route) => route.fulfill({ status: 403, json: { code: "SESSION_NOT_FRESH", message: "Session is not fresh" } }), { times: 1 });
+  // The server's own answer to an old sign-in (the gate's words), once: ten minutes can't pass in a test.
+  await page.route("**/api/auth/passkey/generate-register-options", (route) => route.fulfill({ status: 403, json: { code: "SESSION_NOT_FRESH", message: "Sign in again to do this." } }), { times: 1 });
   await account().getByRole("button", { name: "Add…" }).click();
   const again = page.getByRole("dialog", { name: "Confirm it's you" });
-  await expect(again).toContainText("Confirm it's you");
+  await expect(again).toContainText("You signed in more than 10 minutes ago.");
   await expect(account().getByRole("alert")).toHaveCount(0);
   await shots("confirm-again");
   await again.getByLabel("Password").fill("not the password");
@@ -242,7 +282,6 @@ test("a passkey from an old sign-in: the page asks who it is, then adds it", asy
 // While the browser or a password manager asks in its own window, Zero's dialog says what goes on; Cancel stops the ask.
 test("adding a passkey shows Zero's own dialog; Cancel there adds none", async () => {
   const keys = account().getByRole("list", { name: "Passkeys and security keys" });
-  // Held at the first step, as a password manager's window holds the browser's ask.
   let release = () => {};
   await page.route("**/api/auth/passkey/generate-register-options", async (route) => (await new Promise<void>((r) => (release = r)), route.continue()), { times: 1 });
   await account().getByRole("button", { name: "Add…" }).click();
@@ -256,31 +295,74 @@ test("adding a passkey shows Zero's own dialog; Cancel there adds none", async (
   await expect(keys.getByRole("listitem")).toHaveCount(1);
 });
 
-test("sign-up on a Mac in another account says so, refused on the Mac or by the server", async () => {
-  const other = `other-${email}`;
+test("the backup code signs in once and shows the next", async () => {
   await account().getByRole("button", { name: "Sign out" }).click();
-  await account().getByLabel("E-mail").fill(other);
-  await account().getByLabel("Password").fill(password);
-  // Dropped here, the form is the user's again; the Mac's answer then changes nothing.
-  await account().getByRole("button", { name: "Sign up" }).click();
-  await account().getByRole("status").getByRole("button", { name: "Cancel" }).click();
-  await expect(account().getByRole("button", { name: "Sign up" })).toBeEnabled();
-  await onMac("allow");
-  await account().getByRole("button", { name: "Sign up" }).click();
-  await expect(account().getByRole("status")).toHaveText(/Allow this in Zero on the Mac itself\./);
-  await onMac("refuse");
-  await expect(account().getByRole("alert")).toHaveText("This Mac is in another Zero account. Sign in to that account instead.");
-  // The way out is the other account: the form is for signing in now.
-  await expect(account().getByRole("button", { name: "Use a passkey" })).toBeVisible();
-  await shots("other-account");
+  await account().getByRole("button", { name: "Use a backup code" }).click();
+  await shots("backup-sign-in");
+  await account().getByLabel("E-mail").fill(email);
+  await account().getByLabel("Backup code").fill(backupCode);
+  await account().getByRole("button", { name: "Sign in with code" }).click();
+  const shown = account().getByLabel("Backup code");
+  await expect(shown).toHaveText(/^ZB-/);
+  expect(await shown.textContent()).not.toBe(backupCode);
+  await account().getByRole("button", { name: "Copy" }).click();
+  await account().getByRole("button", { name: "I kept it" }).click();
+  await expect(account().getByRole("list", { name: "Account", exact: true })).toContainText(email);
+  await mailTo(email, "backup code was used");
+});
 
-  // Allowed on the Mac, the server still keeps one account per Mac, and the Mac's Secret Key stays as it was.
+test("forgot password: a passkey account gets no link, a password account resets by mail", async () => {
+  // This account has a passkey: the same words on the page, a mail with no link.
+  await account().getByRole("button", { name: "Sign out" }).click();
+  await account().getByRole("button", { name: "Forgot password" }).click();
+  await account().getByLabel("E-mail").fill(email);
+  await account().getByRole("button", { name: "Send link" }).click();
+  await expect(account()).toContainText(`If ${email} has an account, we've sent a link to it.`);
+  await shots("reset-asked");
+  const off = await mailTo(email, "Reset your Zero password");
+  expect(off.text).toContain("Reset by e-mail is off for your account");
+  expect(off.text).not.toContain("#reset=");
+
+  // A second account, password only: sign-up, confirm, then a reset from its link.
+  await account().getByRole("button", { name: "Sign in" }).click();
   await account().getByRole("button", { name: "Make an account" }).click();
   await account().getByLabel("E-mail").fill(other);
   await account().getByLabel("Password").fill(password);
   await account().getByRole("button", { name: "Sign up" }).click();
+  await page.goto((await mailTo(other, "Confirm your e-mail")).link);
+  await page.getByLabel("Password").fill(password);
+  await page.getByRole("button", { name: "Confirm" }).click();
+  await expect(page.getByRole("list", { name: "Account", exact: true })).toContainText(other);
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await page.getByRole("button", { name: "Forgot password" }).click();
+  await page.getByLabel("E-mail").fill(other);
+  await page.getByRole("button", { name: "Send link" }).click();
+  await expect(page.getByText(`If ${other} has an account`)).toBeVisible();
+  await page.goto((await mailTo(other, "Reset your Zero password")).link);
+  await expect(page.getByRole("heading", { name: "Set a new password" })).toBeVisible();
+  await shots("reset-password");
+  await page.getByLabel("New password").fill(newPassword);
+  await page.getByRole("button", { name: "Set password" }).click();
+  await expect(page.getByText("Your password is set")).toBeVisible();
+  await page.getByLabel("E-mail").fill(other);
+  await page.getByLabel("Password").fill(newPassword);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByRole("list", { name: "Account", exact: true })).toContainText(other);
+});
+
+// One account per Mac: zero-beta asks before it states itself for another account, and the server keeps one account
+// per Mac either way.
+test("attaching a Mac in another account says so, refused on the Mac or by the server", async () => {
+  await page.goto("/settings/account");
+  await expect(account().getByRole("list", { name: "Account", exact: true })).toContainText(other);
+  await account().getByRole("button", { name: "Add to account" }).click();
+  await expect(account().getByRole("status")).toHaveText(/Allow this in Zero on the Mac itself\./);
+  await onMac("refuse");
+  await expect(account().getByRole("alert")).toHaveText("This Mac is in another Zero account. Sign in to that account to add it.");
+  await shots("other-account");
+  await account().getByRole("button", { name: "Add to account" }).click();
   await onMac("allow");
-  await expect(account().getByRole("alert")).toHaveText("This Mac is in another Zero account. Sign in to that account instead.");
+  await expect(account().getByRole("alert")).toHaveText("This Mac is in another Zero account. Sign in to that account to add it.");
   await expect(account().getByLabel("Secret Key")).toHaveCount(0);
 });
 

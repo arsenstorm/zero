@@ -1,7 +1,7 @@
 // The Mac's side of the Zero account (build-dev/web/accounts-1b.md), as zero-beta answers it through the relay: a real
 // Ed25519 key, so the real account server (apps/account under wrangler dev) takes what the mock signs. Kept only in
-// memory. As zero-beta's account.rs, a step that gives a network or takes a way in away waits for the user's Allow on
-// the Mac: here the checks answer it with the mock-only op accountAllow (zero-beta asks in its own inbox).
+// memory. As zero-beta's account.rs, attaching a Mac kept in another account and replacing the Secret Key wait for the
+// user's Allow on the Mac: here the checks answer it with the mock-only op accountAllow (zero-beta asks in its own inbox).
 
 import { fields, fromBase64, message, toBase64 } from "../src/lib/signing";
 
@@ -12,20 +12,6 @@ const signing = toBase64(new Uint8Array(await crypto.subtle.exportKey("raw", key
 const noise = toBase64(crypto.getRandomValues(new Uint8Array(32)));
 const mac = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
 const relay = "wss://beta-relay.withzero.dev";
-
-// Each path and how zero-beta names it in the Allow and the notice.
-const PATHS: Record<string, string> = {
-  "/change-password": "a new password",
-  "/change-email": "a new e-mail",
-  "/delete-user": "deleting the account",
-  "/passkey/verify-registration": "a new passkey",
-  "/passkey/delete-passkey": "removing a passkey",
-  "/zero/devices/add": "adding a machine",
-  "/zero/devices/remove": "removing a machine",
-  "/zero/replace-password": "replacing a lost password",
-};
-// Signed through the relay at once: neither gives a network nor takes a way in away.
-const AT_ONCE = ["/passkey/verify-registration"];
 
 // The Allows open on the Mac, oldest first, each answered by accountAllow in zero-beta's words.
 const open: { what: string; answer: (choice: string) => void }[] = [];
@@ -90,23 +76,12 @@ export const accountOps: Record<string, (ws: Socket, r: Json) => Promise<unknown
     const email = String(r.email ?? "").toLowerCase();
     if (!/^[^\s@]+@[^\s@]+$/.test(email) || email.length > 254) throw new Error("that isn't an e-mail");
     const challenge = hex64(r.challenge, "the challenge");
-    // One account per Mac: another one's sign-up only with the user's Allow.
+    // One account per Mac: attaching it to another only with the user's Allow.
     if (kept.email && kept.email !== email) {
       await allowed(ws, "this Mac is in another Zero account");
     }
     const signature = await sign("zero account device", await scopeOf(o), [email, challenge, signing, noise, relay, mac]);
     return { signing, noise, relay, mac, challenge, signature };
-  },
-  signAccountChange: async (ws, r) => {
-    const o = origin(r);
-    const path = String(r.path ?? "");
-    const what = PATHS[path];
-    if (!what) throw new Error("Not a change zero-beta signs");
-    const challenge = hex64(r.challenge, "the challenge");
-    const digest = hex64(r.digest, "the digest");
-    if (!AT_ONCE.includes(path)) await allowed(ws, what);
-    notices.push(`Your Zero account: ${what} was signed by this Mac.`);
-    return { signer: signing, challenge, signature: await sign("zero account change", await scopeOf(o), [path, challenge, digest]) };
   },
   accountSecretKey: async (ws, r) => {
     const email = String(r.email ?? "");
