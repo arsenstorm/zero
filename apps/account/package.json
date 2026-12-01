@@ -7,7 +7,7 @@
     "dev": "wrangler dev",
     "test": "vitest run",
     "types": "wrangler types && tsc --noEmit",
-    "migration": "bun scripts/migration.ts > migrations/0001_account.sql"
+    "migration": "bun scripts/migration.ts"
   },
   "dependencies": {
     "@better-auth/passkey": "1.7.29",

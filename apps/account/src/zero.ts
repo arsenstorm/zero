@@ -225,6 +225,10 @@ export function gate() {
     if (FRESH.has(path)) {
       await checkFresh(ctx, path);
     }
+    if (path === "/change-password") {
+      // A changed password signs out every other session, whatever the page asked.
+      return { context: { body: { ...body, revokeOtherSessions: true } } };
+    }
   });
 }
 
@@ -445,7 +449,7 @@ export function zero(env: MailEnv) {
           });
           if (found) {
             const m = usable
-              ? words.reset(`${env.ORIGIN}/account/reset#${token}`)
+              ? words.reset(`${env.ORIGIN}/account#reset=${token}`)
               : words.resetOff(env.ORIGIN);
             await mailTo(ctx as unknown as Ctx, email, m);
           }

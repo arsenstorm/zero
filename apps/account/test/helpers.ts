@@ -166,6 +166,12 @@ export async function mail(to: string, subject: string): Promise<Mail> {
 export const link = (text: string) =>
   (text.match(/https?:\/\/\S+/u) ?? [""])[0];
 
+/** Opens the newest confirm link mailed to `address` as the page does: the token from its fragment, then the API. */
+export async function verify(browser: Browser, address: string, subject = "Confirm your e-mail") {
+  const token = link((await mail(address, subject)).text).split("#verify=")[1];
+  return browser.fetch(`/verify-email?token=${token}`);
+}
+
 /** Signs up with `address` and follows the verify link: the browser is then signed in (method "email"). */
 export async function signedUp(address = email()) {
   const browser = new Browser();
@@ -175,8 +181,7 @@ export async function signedUp(address = email()) {
   if (status !== 200) {
     throw new Error(`sign-up: ${status} ${JSON.stringify(body)}`);
   }
-  const verify = await mail(address, "Confirm");
-  const response = await browser.fetch(link(verify.text));
+  const response = await verify(browser, address);
   if (response.status >= 400) {
     throw new Error(`verify: ${response.status} ${await response.text()}`);
   }

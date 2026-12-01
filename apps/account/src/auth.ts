@@ -25,6 +25,7 @@ type Background = { waitUntil(promise: Promise<unknown>): void };
 // biome-ignore lint/suspicious/noExplicitAny: better-auth's database option takes a D1 binding or a node:sqlite one
 export function account(env: Omit<Env, "DB" | "LIMIT" | "MAIL_LIMIT"> & { DB: any }, background?: Background) {
   const mail = (to: string, m: { subject: string; text: string }) => send(env, { to, ...m });
+  const page = (token: string) => `${env.ORIGIN}/account#verify=${token}`;
   return betterAuth({
     account: { accountLinking: { enabled: false } },
     advanced: {
@@ -66,7 +67,8 @@ export function account(env: Omit<Env, "DB" | "LIMIT" | "MAIL_LIMIT"> & { DB: an
       autoSignInAfterVerification: true,
       sendOnSignIn: false,
       sendOnSignUp: true,
-      sendVerificationEmail: ({ user, url }) => mail(user.email, words.verify(url)),
+      // The links open the page, which then calls the API: a mail scanner that fetches a link verifies nothing.
+      sendVerificationEmail: ({ user, token }) => mail(user.email, words.verify(page(token))),
     },
     hooks: { after: after(env), before: gate() },
     plugins: [
@@ -94,8 +96,8 @@ export function account(env: Omit<Env, "DB" | "LIMIT" | "MAIL_LIMIT"> & { DB: an
       additionalFields: { backup: { input: false, required: false, returned: false, type: "string" } },
       changeEmail: {
         enabled: true,
-        sendChangeEmailConfirmation: ({ user, newEmail, url }) =>
-          mail(user.email, words.changeEmail(url, newEmail)),
+        sendChangeEmailConfirmation: ({ user, newEmail, token }) =>
+          mail(user.email, words.changeEmail(page(token), newEmail)),
         updateEmailWithoutVerification: false,
       },
       deleteUser: {

@@ -1,5 +1,6 @@
-// Prints the SQL that makes better-auth's tables, with Zero's options and plugins, for D1 (SQLite):
-//   bun scripts/migration.ts > migrations/0001_account.sql
+// Prints the SQL that makes better-auth's tables, with Zero's options and plugins, for D1 (SQLite), from nothing. It
+// made migrations/0001_account.sql; since 0002 it is a reference only: a schema change gets a new numbered migration
+// (ALTERs) by hand, checked against this output, and 0001 is never rewritten.
 // It reads the schema from the same account() the Worker runs, against an empty in-memory SQLite.
 import { DatabaseSync } from "node:sqlite";
 import { getMigrations } from "better-auth/db/migration";

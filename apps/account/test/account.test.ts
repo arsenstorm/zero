@@ -17,6 +17,7 @@ import {
   passkeySignIn,
   signedIn,
   signedUp,
+  verify,
 } from "./helpers";
 
 const rows = async (table: string) =>
@@ -138,7 +139,7 @@ describe("sign-up", () => {
     expect(answers[0].token).toBeNull();
     expect(answers[0].cookies).toEqual([]);
     expect((await mail(fresh, "Confirm")).text).toContain(
-      "/api/auth/verify-email?token="
+      "https://localhost/account#verify="
     );
     const already = await mail(taken, "already");
     expect(already.text).not.toContain("token=");
@@ -154,9 +155,9 @@ describe("sign-up", () => {
       body: { email: address, password: PASSWORD },
     });
     expect(early.status).toBe(403);
-    const verify = await mail(address, "Confirm");
-    await browser.fetch(link(verify.text));
+    await verify(browser, address);
     const session = await browser.json("/get-session");
+    expect(session.body?.session.method).toBe("email");
     expect(session.body?.user.email).toBe(address);
     expect(session.body?.user.emailVerified).toBe(true);
     expect((await signedIn(address)).cookies.size).toBeGreaterThan(0);
@@ -196,6 +197,17 @@ describe("fresh sign-in", () => {
     expect(status).toBe(200);
     expect((await mail(address, "password was changed")).text).toBeTruthy();
     await signedIn(address, NEW);
+  });
+
+  test("a changed password signs out every other session, whatever the page asks", async () => {
+    const { browser: other, email: address } = await signedUp();
+    const browser = await signedIn(address);
+    const { status } = await browser.json("/change-password", {
+      body: { currentPassword: PASSWORD, newPassword: NEW, revokeOtherSessions: false },
+    });
+    expect(status).toBe(200);
+    expect((await other.json("/get-session")).body).toBeNull();
+    expect((await browser.json("/get-session")).body?.user.email).toBe(address);
   });
 
   test("the sign-in method is the server's: a body can't set it", async () => {
@@ -274,10 +286,8 @@ describe("fresh sign-in", () => {
       body: { callbackURL: "/", newEmail: next },
     });
     expect(asked.status).toBe(200);
-    const confirm = await mail(address, "Confirm the change");
-    await browser.fetch(link(confirm.text));
-    const verify = await mail(next, "Confirm");
-    await browser.fetch(link(verify.text));
+    await verify(browser, address, "Confirm the change");
+    await verify(browser, next);
     const session = await browser.json("/get-session");
     expect(session.body.user.email).toBe(next);
   });
@@ -322,9 +332,9 @@ describe("password reset by e-mail", () => {
     expect(answers[2]).toEqual(answers[0]);
     expect(answers[0].status).toBe(200);
     expect(answers[0].rows).toBe(1);
-    expect((await mail(plain, "Reset")).text).toContain("/account/reset#");
+    expect((await mail(plain, "Reset")).text).toContain("https://localhost/account#reset=");
     const off = await mail(strong, "Reset");
-    expect(off.text).not.toContain("/account/reset#");
+    expect(off.text).not.toContain("https://localhost/account#reset=");
     expect(off.text).toContain("passkey");
     expect(off.text).toContain("backup code");
     expect(await mails(nobody)).toEqual([]);
@@ -334,7 +344,7 @@ describe("password reset by e-mail", () => {
     const { browser, email: address } = await signedUp();
     const other = await signedIn(address);
     await request(address);
-    const token = link((await mail(address, "Reset")).text).split("#")[1];
+    const token = link((await mail(address, "Reset")).text).split("#reset=")[1];
     const identifiers = (await rows("verification")).map((r) =>
       String(r.identifier)
     );
@@ -356,7 +366,7 @@ describe("password reset by e-mail", () => {
   test("a token lives 30 minutes", async () => {
     const { email: address } = await signedUp();
     await request(address);
-    const token = link((await mail(address, "Reset")).text).split("#")[1];
+    const token = link((await mail(address, "Reset")).text).split("#reset=")[1];
     const life = (await rows("verification"))
       .map((r) => new Date(String(r.expiresAt)).getTime() - Date.now())
       .sort((a, b) => b - a)[0];
@@ -374,7 +384,7 @@ describe("password reset by e-mail", () => {
   test("a passkey added after the mail turns the link off", async () => {
     const { browser, email: address } = await signedUp();
     await request(address);
-    const token = link((await mail(address, "Reset")).text).split("#")[1];
+    const token = link((await mail(address, "Reset")).text).split("#reset=")[1];
     expect((await addPasskey(browser)).status).toBe(200);
     const { status } = await new Browser().json("/reset-password", {
       body: { newPassword: NEW, token },
@@ -388,7 +398,7 @@ describe("password reset by e-mail", () => {
       body: { email: address, name: "", password: "the squatter's password" },
     });
     await request(address);
-    const token = link((await mail(address, "Reset")).text).split("#")[1];
+    const token = link((await mail(address, "Reset")).text).split("#reset=")[1];
     await new Browser().json("/reset-password", {
       body: { newPassword: NEW, token },
     });
@@ -530,20 +540,28 @@ describe("the wall: a session, a reset or a backup code alone admits no device",
     await new Browser().json("/zero/reset/request", {
       body: { email: plain.email },
     });
-    const token = link((await mail(plain.email, "Reset")).text).split("#")[1];
+    const token = link((await mail(plain.email, "Reset")).text).split("#reset=")[1];
     await new Browser().json("/reset-password", {
       body: { newPassword: NEW, token },
     });
     const reset = await signedIn(plain.email, NEW);
+    // Every route on the list, with an empty body, from each of the three. Only the ones that take away (sign out,
+    // revoke, delete) are left out: they end the session the next call needs, and give nothing.
+    const takeAway = new Set([
+      "/sign-out",
+      "/revoke-session",
+      "/revoke-sessions",
+      "/revoke-other-sessions",
+      "/delete-user",
+    ]);
     const seen: string[] = [];
     for (const browser of [backup, password, reset]) {
-      for (const path of [
-        "/get-session",
-        "/list-sessions",
-        "/zero/devices",
-        "/passkey/list-user-passkeys",
-      ]) {
-        seen.push(JSON.stringify((await browser.json(path)).body));
+      for (const path of [...ALLOWED].filter((p) => !takeAway.has(p))) {
+        const get = await browser.fetch(path);
+        seen.push(await get.text());
+        if (get.status === 404 || get.status === 405) {
+          seen.push(await (await browser.fetch(path, { body: {} })).text());
+        }
       }
     }
     const everything = seen.join("\n");
