@@ -258,10 +258,12 @@ pub const OWN_OPS: [&str; 21] = [
     "removeDevice",
 ];
 
-/// Why a device's op is refused for what it asks, whatever its grant: a restart "fresh" leaves for launchd, which
-/// has no zero-beta, so zero-beta would end and no page could start it again. The app's own restart may.
+/// Why a device's op is refused for what it asks, whatever its grant, in an isolated build: a restart "fresh" leaves
+/// for launchd, which has no zero-beta, so zero-beta would end and no page could start it again. Zero itself is as
+/// it was.
 pub fn refused_args(op: &str, args: Option<&Value>) -> Option<&'static str> {
-    (op == "restart" && args.is_some_and(|a| a["fresh"] == true)).then_some("A device restarts zerod as it was started, never fresh")
+    let fresh = op == "restart" && args.is_some_and(|a| a["fresh"] == true);
+    (fresh && crate::beta::isolated()).then_some("A device restarts zero-beta as it was started, never fresh")
 }
 
 /// A task's folder read (files.rs): a browser at Work or above, in an isolated build only for now (the direction

@@ -1038,7 +1038,7 @@ fn a_device_restarts_zero_beta_only_as_it_was_started() {
     use zerod::devices::refused_args;
     assert_eq!(refused_args("restart", Some(&json!({}))), None);
     assert_eq!(refused_args("restart", None), None);
-    assert!(refused_args("restart", Some(&json!({"fresh": true}))).is_some());
+    assert_eq!(refused_args("restart", Some(&json!({"fresh": true}))).is_some(), zerod::beta::isolated(), "Zero itself as it was");
     assert_eq!(refused_args("list", Some(&json!({"fresh": true}))), None);
 }
 
