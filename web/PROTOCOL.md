@@ -199,6 +199,13 @@ workers as `Member`s: `session`, `state`, `now` (what it's doing), `needs` (what
 | `notice` | `text`, `error` |
 | `table` | `title`, `columns`, `rows` |
 
+A conversation's `issues` (absent when it has none) are the rows a lead keeps with `zero issue`, one per ticket, in
+the order first set. An `Issue` (model.rs): `ticket`, `state` (`you`, `over`, `working`, `waiting`, `parked`,
+`done`), `text`, `since` (ms: when it came to this state), `onYouMs` (its time on the user before this stretch),
+`updated` (ms: when its agent last set it), and when set: `needs` (what it needs from the user), `pr` (a link),
+`fields: [{"name", "value"}]` (the lead's own columns, in the order first given), `history: [{"state", "text",
+"at"}]` (its steps, oldest first; a `board` row's issues leave it out).
+
 An `Approval` (in `conversation.approvals`): `id`, `item`, `kind` (`command`, `fileChange`, `tool`), `title`,
 `command`, `cwd`, `reason`, `changes`, `choices: [{"id", "label", "kind": "allow" | …}]`.
 
@@ -239,6 +246,7 @@ Anything else (`uses`, `left`, `pads`, …): ignore it.
 | `resolved` | `approval` (id) | Remove it from `approvals` |
 | `question` / `answered` | `question` / id | The same for `questions` |
 | `placed` | `workspace` | Set it |
+| `issue` | `issue` | Replace the row in `issues` with its `ticket`, or add it at the end |
 | `archived` | | Drop the task |
 
 Every change raises `seq` by one, including ones you ignore. The agent's reply streams as one `item` (an `agent`
