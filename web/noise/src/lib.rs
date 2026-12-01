@@ -6,6 +6,15 @@
 pub mod noise;
 pub mod vectors;
 
+#[cfg(target_arch = "wasm32")]
+getrandom::register_custom_getrandom!(no_randomness);
+
+/// Nothing here draws randomness in a browser: the page gives every random byte (remote.md).
+#[cfg(target_arch = "wasm32")]
+fn no_randomness(_: &mut [u8]) -> Result<(), getrandom::Error> {
+    Err(getrandom::Error::UNSUPPORTED)
+}
+
 /// `len` bytes for the page to write into, kept until `release`.
 #[unsafe(no_mangle)]
 pub extern "C" fn alloc(len: usize) -> *mut u8 {
