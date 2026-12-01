@@ -494,7 +494,13 @@ async fn serve_remote(zerod: &zerod::server::Zerod, relay: &str) {
     }
     let level = serde_json::json!({"level": "work", "kind": "browser"});
     match zerod::tunnel::op(zerod, "pairCode", level).await {
-        Ok(code) => println!("zero-beta: a browser elsewhere pairs with {} (once, for 5 minutes)", code["link"].as_str().unwrap_or("")),
+        Ok(code) => {
+            let link = code["link"].as_str().unwrap_or("");
+            println!("zero-beta: a browser elsewhere pairs with {link} (once, for 5 minutes)");
+            if let Some(console) = zerod::tunnel::console_link(link) {
+                println!("zero-beta: or opens {console}");
+            }
+        }
         Err(error) => eprintln!("zero-beta: no browser code: {error}"),
     }
 }

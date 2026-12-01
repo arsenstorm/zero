@@ -411,6 +411,13 @@ pub async fn run(zerod: Zerod) {
 /// The relay zero-beta may use besides one on this machine: its own Worker, never Zero's (remote.md).
 pub const BETA_RELAY: &str = "beta-relay.withzero.dev";
 
+/// The hosted console's link to a pairing, for an invite on BETA_RELAY: the pair link's query as the page's fragment
+/// (never sent to a server). None for any other relay: the console's CSP reaches BETA_RELAY alone.
+pub fn console_link(link: &str) -> Option<String> {
+    let query = link.trim().strip_prefix("zero://pair?")?;
+    (Invite::parse(link)?.relay == format!("wss://{BETA_RELAY}")).then(|| format!("https://console.withzero.dev/#{query}"))
+}
+
 /// Whether zero-beta may use `relay`: ws:// to this machine, or wss:// to BETA_RELAY, nothing else. An allow-list, as
 /// Zero's own relay has more than one name (its workers.dev one too).
 pub fn beta_relay(relay: &str) -> Result<(), String> {

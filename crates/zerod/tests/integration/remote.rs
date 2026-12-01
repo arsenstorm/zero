@@ -54,6 +54,21 @@ fn zero_beta_reaches_only_a_relay_on_this_machine_or_its_own() {
     }
 }
 
+/// zero-beta prints the hosted console's link beside its pair link: the same query as the page's fragment, for an
+/// invite on the beta relay only (the console's CSP reaches that relay alone).
+#[test]
+fn the_console_link_carries_the_pair_link_for_the_beta_relay_only() {
+    let invite = Invite { relay: "wss://beta-relay.withzero.dev".into(), mac: "ab12".into(), key: [7; 32], code: "123456".into() };
+    let link = invite.link();
+    let query = link.strip_prefix("zero://pair?").unwrap();
+    assert_eq!(zerod::tunnel::console_link(&link), Some(format!("https://console.withzero.dev/#{query}")));
+    for relay in ["ws://127.0.0.1:8787", "wss://relay.withzero.dev"] {
+        let elsewhere = Invite { relay: relay.into(), ..invite.clone() };
+        assert_eq!(zerod::tunnel::console_link(&elsewhere.link()), None, "{relay}");
+    }
+    assert_eq!(zerod::tunnel::console_link("https://console.withzero.dev/#relay=x"), None);
+}
+
 #[tokio::test]
 async fn a_browser_pairs_through_the_relay_with_a_code_made_for_a_browser() {
     let relay = relay().await;
