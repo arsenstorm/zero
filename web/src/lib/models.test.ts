@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { advisorsFor, catalogue, levelsOf, modelName, readable, startAdvisor } from "./models";
+import { advisorsFor, catalogue, levelsOf, modelName, readable, startAdvisor, startOptions } from "./models";
 
 const claude = catalogue("claude", [
   { value: "default", displayName: "Default (recommended)", supportedEffortLevels: ["low", "high"] },
@@ -74,4 +74,18 @@ test("a new task starts with the advisor only when the chip's model can have it"
   expect(startAdvisor("claude", list, "sonnet", "opus")).toBe("opus");
   expect(startAdvisor("claude", list, "opus", "")).toBeUndefined();
   expect(startAdvisor("codex", [], "gpt-6.1", "fable")).toBeUndefined();
+});
+
+test("the selector's state goes into the start request: model, its effort, the advisor", () => {
+  const list = catalogue("claude", [
+    { value: "default", displayName: "Default (recommended)", description: "Opus 5.5" },
+    { value: "opus", displayName: "Opus 5.5", supportedEffortLevels: ["low", "high"] },
+    { value: "haiku", displayName: "Haiku 5.5", supportedEffortLevels: [] },
+  ]);
+  expect(startOptions("claude", list, null, null, "fable")).toEqual({ model: undefined, effort: undefined, advisor: "fable" });
+  expect(startOptions("claude", list, "opus", "high", "fable")).toEqual({ model: "opus", effort: "high", advisor: "fable" });
+  // Opus can't have a Sonnet advisor: it starts with none.
+  expect(startOptions("claude", list, "opus", "high", "sonnet").advisor).toBeUndefined();
+  expect(startOptions("claude", list, "opus", "max", "")).toEqual({ model: "opus", effort: undefined, advisor: undefined });
+  expect(startOptions("codex", [], "gpt-6.1", null, "fable").advisor).toBeUndefined();
 });

@@ -116,3 +116,13 @@ export function startAdvisor(provider: Provider, models: Model[], model: string 
   const shown = rowOf(listed(models), model === "default" ? null : model);
   return advisorsFor(shown?.resolved ?? shown?.id ?? model).some((a) => a.id === advisor) ? advisor : undefined;
 }
+
+// What the model selector puts in a new task's start request: the model, an effort only the model has (else the
+// agent takes its own) and the advisor startAdvisor keeps.
+export function startOptions(provider: Provider, models: Model[], model: string | null | undefined, effort: string | null | undefined, advisor: string) {
+  return {
+    model: model ?? undefined,
+    effort: effort && levelsOf(provider, models, model).some((l) => l.id === effort) ? effort : undefined,
+    advisor: startAdvisor(provider, models, model, advisor),
+  };
+}

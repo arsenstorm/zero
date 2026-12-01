@@ -1,6 +1,6 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
-import { levelsOf, type Permissions, startAdvisor } from "../lib/models";
+import { type Permissions, startOptions } from "../lib/models";
 import { type Provider, useZero, zero } from "../lib/zero";
 import { Composer } from "./Composer";
 import { ProjectPick } from "./Folders";
@@ -39,18 +39,15 @@ export function NewTask({ home }: { home?: boolean }) {
   const [signins, setSignins] = useState(() => Object.fromEntries(providers.map((p) => [p, kept(`signin.${p}`)])));
   const signin = signins[provider];
   const [permissions, setPermissions] = useState<Permissions>(() => (kept("permissions") === "unrestricted" ? "unrestricted" : "auto"));
-  // An effort the model doesn't have goes unsent: the agent takes its own. The levels are the ones its pick shows.
   const models = useZero((s) => s.models[provider]) ?? [];
-  const levels = levelsOf(provider, models, model);
   // Claude's advisor, kept as picked; it starts with it only when the model can have it (ZeroCore's startAdvisor).
   const [advisor, setAdvisor] = useState(() => kept("advisor") ?? "");
-  const startsWith = startAdvisor(provider, models, model, advisor);
   const accounts = useZero((s) => s.accounts);
   const chosen = workspaces.find((w) => w.id === workspace) ?? workspaces[0];
 
   return (
     <div data-home={home || undefined} className="flex h-full flex-col">
-      <PhoneBar title="New task" phoneOnly />
+      <PhoneBar title="New task" />
       <div className="flex flex-1 flex-col justify-end px-4 md:justify-center pb-[max(16px,env(safe-area-inset-bottom))] md:px-9">
         <div className="mx-auto flex w-full max-w-[760px] flex-col gap-5">
           <h1 className="flex items-center gap-3 px-1 text-3xl font-semibold tracking-[-0.02em] max-md:hidden">
@@ -74,7 +71,7 @@ export function NewTask({ home }: { home?: boolean }) {
                 const cwd = projects?.some((p) => p.path === project) ? project! : undefined;
                 // An account no longer listed is none: the agent's default.
                 const account = signin && accounts?.signins.some((a) => a.id === signin && a.cli === provider && !a.pending) ? signin : undefined;
-                const as = { cwd, model: model ?? undefined, effort: levels.some((l) => l.id === effort) ? effort! : undefined, advisor: startsWith, permissions, signin: account };
+                const as = { cwd, ...startOptions(provider, models, model, effort, advisor), permissions, signin: account };
                 const id = await zero.startTask(text, chosen?.id ?? null, provider, as, images, previews);
                 navigate({ to: "/t/$id", params: { id } });
               }}
