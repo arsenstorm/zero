@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { expect, type Locator, type Page, test } from "@playwright/test";
@@ -10,7 +10,8 @@ const mock = `http://127.0.0.1:${process.env.MOCK_PORT ?? 5198}`;
 // The slice end to end, as the user does it: pair, start a task, find it in the list, open it, send it a message and
 // watch the reply stream, answer its ask; then an approval, Stop, and a long conversation's earlier messages. Against
 // zero-beta's fake agent (or the mock, which acts the same). One page for all: a pairing code works once.
-const code = process.env.ZERO_CODE ?? "483920";
+// ZERO_CODE_FILE: the file zero-beta wrote its code to (`--code-file`), read as the user would.
+const code = process.env.ZERO_CODE ?? (process.env.ZERO_CODE_FILE ? readFileSync(process.env.ZERO_CODE_FILE, "utf8").trim() : "483920");
 // What the run saw, for review beside the screens' shots: flow-<step>.png.
 const shot = (page: Page, step: string) =>
   page.screenshot({ animations: "disabled", path: `${process.env.SHOTS ?? "../build-dev/web/shots"}/flow-${step}.png` });
@@ -50,10 +51,14 @@ async function start(first: string) {
 
 // Pair: a wrong code is refused in place, the right one opens the app; its proof is a key the page can't give away.
 async function pairWithCode(tasks: Locator) {
-  await page.goto("/");
+  // ZERO_FROM: the page asked for on another name (http://127.0.0.1:<port>), sent on to its one name, ZERO_URL's.
+  const from = process.env.ZERO_FROM;
+  await page.goto(from ?? "/");
+  if (from) await expect(page).toHaveURL(new URL("/", process.env.ZERO_URL).href);
   const field = page.getByLabel("Pairing code");
   // How to get a new code, as zero-beta says it (GET /pair, from job 23's zero-beta on): both commands, each to copy.
   const again = await page.request.get("/pair").then((r) => (r.ok() && r.headers()["content-type"]?.includes("json") ? r.json() : null));
+  if (from) expect(again?.restart).toBeTruthy();
   if (again) {
     await expect(page.getByText(again.restart, { exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "Copy the restart command" })).toBeVisible();
