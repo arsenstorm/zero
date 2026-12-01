@@ -385,17 +385,28 @@ fn signed_in(
 
 /// Why a sign-in failed, as a client is told it: zerod's own words. One that could carry what a CLI printed (a long
 /// run of a token's letters) says only that it failed.
+/// A failed sign-in's reason as the browser sees it: zerod's own sentence only, never what follows it (a CLI's or
+/// a service's text, which could hold a code or a token).
 fn in_own_words(error: &str) -> String {
-    static LONG: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new(r"[A-Za-z0-9_\-]{32,}").unwrap());
-    match LONG.is_match(error) || error.len() > 300 {
-        true => "The sign-in failed".into(),
-        false => error.into(),
-    }
+    const OWN: &[&str] = &[
+        "Claude Code's sign-in ended without a token",
+        "Claude Code didn't answer in time",
+        "the sign-in wasn't finished",
+        "Couldn't start the sign-in",
+        "Couldn't start Codex",
+        "Codex didn't sign in",
+        "Codex refused",
+        "Codex has no stdio",
+        "Codex closed",
+    ];
+    let sentence = error.split(": ").next().unwrap_or_default();
+    OWN.iter().find(|own| **own == sentence).map_or("The sign-in failed", |own| own).into()
 }
 
 /// The name a sign-in is given as it starts (`signin.label`), else `otherwise`.
 fn label(asked: Option<&Value>, otherwise: &str) -> String {
-    asked.and_then(|a| a["label"].as_str()).map(str::trim).filter(|l| !l.is_empty()).unwrap_or(otherwise).into()
+    let given = asked.and_then(|a| a["label"].as_str()).map(str::trim).filter(|l| !l.is_empty());
+    given.unwrap_or(otherwise).chars().take(80).collect()
 }
 
 /// Each running sign-in's work, by id: stopped (its CLI with it) when the sign-in is cancelled.
@@ -481,4 +492,25 @@ async fn claude_sign_in(zerod: &Zerod, replacing: Option<&str>) -> Result<Value,
     let _ = zerod.notices.send("signins");
     let page = tokio::time::timeout(std::time::Duration::from_secs(3), opened).await.ok().and_then(Result::ok).flatten();
     Ok(json!({"id": signin.id, "page": page}))
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_failure_shows_only_zerods_own_sentence() {
+        assert_eq!(super::in_own_words("Claude Code's sign-in ended without a token"), "Claude Code's sign-in ended without a token");
+        assert_eq!(super::in_own_words("Codex didn't sign in: code ABCD-1234 expired"), "Codex didn't sign in");
+        assert_eq!(super::in_own_words("Codex refused: sk-short"), "Codex refused");
+        assert_eq!(super::in_own_words("device code WXYZ-9876 expired"), "The sign-in failed");
+        assert_eq!(super::in_own_words("Invalid code"), "The sign-in failed");
+    }
+
+    #[test]
+    fn a_browsers_label_is_trimmed_capped_or_the_default() {
+        let label = |given: serde_json::Value| super::label(Some(&given), "Claude");
+        assert_eq!(label(serde_json::json!({"label": "  Work  "})), "Work");
+        assert_eq!(label(serde_json::json!({"label": "   "})), "Claude");
+        assert_eq!(label(serde_json::json!({})), "Claude");
+        assert_eq!(label(serde_json::json!({"label": "é".repeat(200)})).chars().count(), 80);
+    }
 }
