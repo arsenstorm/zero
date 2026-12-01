@@ -1,0 +1,293 @@
+// The remote path end to end on this machine, deploying nothing (build-dev/web/remote.md): apps/relay/relay.js run by
+// `wrangler dev` from wrangler.beta.toml (its own ports and state folder), a zero-beta with a home of its own and the
+// fake agent on that relay, and Playwright's headless browsers (never the user's Chrome) that pair and speak
+// Noise_XX through the relay's /phone side, the static key a non-extractable WebCrypto X25519 key that the wasm never
+// sees (it is given the key's public half and its one DH). Each browser: pairs, lists tasks, starts one and reads the
+// reply, sends a message, answers the ask; is refused a typed key and a Slack token; a page pinning another key sends
+// no third message.
+//
+//   CARGO_TARGET_DIR=… cargo build --release --target wasm32-unknown-unknown   (in web/noise)
+//   cargo build -p zerod --features beta                                      (zero-beta)
+//   ZERO_BETA=<that zerod> CARGO_TARGET_DIR=… node web/noise/browser/remote.mjs
+// Exits 1 if any check fails.
+
+import { spawn } from "node:child_process";
+import { createServer } from "node:http";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { createInterface } from "node:readline";
+import { fileURLToPath } from "node:url";
+import { chromium, firefox, webkit } from "playwright";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const root = join(here, "../../..");
+const target = process.env.CARGO_TARGET_DIR ?? join(here, "../target");
+const wasm = readFileSync(join(target, "wasm32-unknown-unknown/release/zero_noise.wasm")).toString("base64");
+const zeroBeta = process.env.ZERO_BETA;
+if (!zeroBeta || !existsSync(zeroBeta)) throw new Error("ZERO_BETA: the zerod built with --features beta");
+const [relayPort, inspectorPort] = [48711, 48712];
+const work = join(root, "build-beta/relay-d2");
+mkdirSync(work, { recursive: true });
+const run = mkdtempSync(join(work, "run-"));
+
+const children = [];
+const stop = () => {
+  for (const child of children) {
+    try {
+      process.kill(-child.pid, "SIGTERM");
+    } catch {}
+  }
+};
+process.on("exit", stop);
+
+/** A child in a process group of its own, its stdout's lines given to `heard` until it returns true. */
+function start(command, args, options, heard) {
+  const child = spawn(command, args, { ...options, detached: true, stdio: ["ignore", "pipe", "pipe"] });
+  children.push(child);
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`${command}: nothing in time`)), 120_000);
+    for (const stream of [child.stdout, child.stderr]) {
+      createInterface({ input: stream }).on("line", (line) => {
+        if (process.env.VERBOSE) console.error(`[${command.split("/").pop()}] ${line}`);
+        const got = heard(line);
+        if (got) {
+          clearTimeout(timer);
+          resolve(got);
+        }
+      });
+    }
+    child.on("exit", (code) => reject(new Error(`${command} exited ${code}`)));
+  });
+}
+
+const env = { ...process.env, WRANGLER_SEND_METRICS: "false", WRANGLER_LOG_PATH: join(work, "logs"), XDG_CONFIG_HOME: join(work, "config") };
+await start(
+  "npx",
+  ["-y", "wrangler@latest", "dev", "-c", "wrangler.beta.toml", "--ip", "127.0.0.1", "--port", `${relayPort}`, "--inspector-port", `${inspectorPort}`, "--persist-to", join(work, "state")],
+  { cwd: join(root, "apps/relay"), env },
+  (line) => line.includes("Ready on"),
+);
+const relay = `ws://127.0.0.1:${relayPort}`;
+const link = await start(
+  zeroBeta,
+  ["serve", "--port", "0", "--fake-agent", "--home", join(run, "zerod"), "--socket", join(run, "zerod.sock"), "--relay", relay],
+  { env: { ...process.env, HOME: run } },
+  (line) => line.split(/\s+/).find((word) => word.startsWith("zero://pair?")),
+);
+const invite = Object.fromEntries(new URL(link.replace("zero://", "https://x/")).searchParams);
+await onRelay(invite);
+
+/** Until the relay holds zero-beta's socket: it refuses a phone side before. */
+async function onRelay({ relay, mac }) {
+  for (const until = Date.now() + 30_000; Date.now() < until; await new Promise((r) => setTimeout(r, 250))) {
+    const opened = await new Promise((resolve) => {
+      const ws = new WebSocket(`${relay}/phone/${mac}`);
+      ws.onopen = () => (ws.close(), resolve(true));
+      ws.onerror = () => resolve(false);
+    });
+    if (opened) return;
+  }
+  throw new Error("zero-beta never reached the relay");
+}
+
+// In the page: everything below runs in the browser.
+async function inPage({ wasm, invite, steps }) {
+  const bytes = Uint8Array.from(atob(wasm), (c) => c.charCodeAt(0));
+  const unbase64 = (text) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
+  const result = { steps: [] };
+  const step = (name, ok, detail) => result.steps.push({ name, ok: !!ok, detail });
+
+  const pair = await crypto.subtle.generateKey({ name: "X25519" }, false, ["deriveBits"]);
+  const publicKey = new Uint8Array(await crypto.subtle.exportKey("raw", pair.publicKey));
+  step("static key non-extractable", !pair.privateKey.extractable);
+
+  /** A Noise session in its own wasm instance, through the relay's /phone side. */
+  async function connect(pinned, hello) {
+    const { instance } = await WebAssembly.instantiate(bytes, {});
+    const x = instance.exports;
+    const put = (data) => {
+      const at = x.alloc(Math.max(data.length, 1));
+      new Uint8Array(x.memory.buffer, at, data.length).set(data);
+      return [at, data.length];
+    };
+    const out = (len) => (len < 0 ? null : new Uint8Array(x.memory.buffer, x.noise_out(), len).slice());
+    // zero-beta prints its link before its relay socket is up: the relay refuses a phone side until then.
+    let ws;
+    for (const until = Date.now() + 15000; ; ) {
+      ws = new WebSocket(`${invite.relay}/phone/${invite.mac}`);
+      const opened = await new Promise((resolve) => ((ws.onopen = () => resolve(true)), (ws.onerror = () => resolve(false))));
+      if (opened) break;
+      if (Date.now() > until) throw new Error("The relay never let this page through");
+      await new Promise((r) => setTimeout(r, 250));
+    }
+    ws.binaryType = "arraybuffer";
+    const frames = [];
+    let wake = null;
+    let closed = false;
+    ws.onmessage = (e) => {
+      frames.push(new Uint8Array(e.data));
+      wake?.();
+    };
+    ws.onclose = () => {
+      closed = true;
+      wake?.();
+    };
+    const frame = async (ms = 8000) => {
+      const until = Date.now() + ms;
+      while (!frames.length && !closed && Date.now() < until) await new Promise((r) => ((wake = r), setTimeout(r, 100)));
+      return frames.shift() ?? null;
+    };
+    const [p] = put(publicKey);
+    const [e] = put(crypto.getRandomValues(new Uint8Array(32)));
+    const [k] = put(pinned);
+    ws.send(out(x.noise_start(p, e, k)));
+    const second = await frame();
+    if (!second) return { refused: "no second message" };
+    const re = out(x.noise_second(...put(second)));
+    if (!re) {
+      ws.close();
+      // The session ended inside the wasm: no message 3 (it would carry the code) can be made.
+      const [s] = put(new Uint8Array(32));
+      return { refused: "not the pinned key", third: x.noise_third(s, ...put(new Uint8Array(1))) };
+    }
+    const theirs = await crypto.subtle.importKey("raw", re, { name: "X25519" }, false, []);
+    const se = new Uint8Array(await crypto.subtle.deriveBits({ name: "X25519", public: theirs }, pair.privateKey, 256));
+    const [s] = put(se);
+    const third = out(x.noise_third(s, ...put(new TextEncoder().encode(JSON.stringify(hello)))));
+    ws.send(third);
+
+    let next = 0;
+    const lines = [];
+    const send = (request) => {
+      const all = out(x.noise_seal(...put(new TextEncoder().encode(JSON.stringify(request)))));
+      for (let at = 0; at < all.length; ) {
+        const n = new DataView(all.buffer).getUint32(at);
+        ws.send(all.slice(at + 4, at + 4 + n));
+        at += 4 + n;
+      }
+    };
+    const line = async () => {
+      if (lines.length) return lines.shift();
+      for (;;) {
+        const got = await frame();
+        if (!got) return null;
+        if (!got.length) continue;
+        const n = x.noise_open(...put(got));
+        if (n === -2) continue;
+        if (n < 0) return null;
+        return JSON.parse(new TextDecoder().decode(out(n)));
+      }
+    };
+    const call = async (op, fields = {}) => {
+      const id = ++next;
+      send({ id, op, ...fields });
+      const kept = [];
+      for (;;) {
+        const got = await line();
+        if (!got) return { ok: false, error: "closed" };
+        if (got.id === id) {
+          lines.push(...kept);
+          return got;
+        }
+        kept.push(got);
+      }
+    };
+    const until = async (check) => {
+      for (;;) {
+        const got = await line();
+        if (!got) return null;
+        if (check(got)) return got;
+      }
+    };
+    return { call, until, close: () => ws.close() };
+  }
+
+  const pinned = unbase64(invite.key);
+  if (steps.includes("pin")) {
+    const wrong = await connect(crypto.getRandomValues(new Uint8Array(32)), { name: "Browser", kind: "browser", code: invite.code });
+    step("a page pinning another key is refused at message 2, no third", wrong.refused === "not the pinned key" && wrong.third === -1, wrong);
+  }
+  const link = await connect(pinned, { name: "Headless", kind: "browser", ...(steps.includes("pair") ? { code: invite.code } : {}) });
+  if (link.refused) {
+    step("paired", false, link.refused);
+    return result;
+  }
+  const listed = await link.call("list");
+  step("lists tasks", listed.ok, listed.error);
+  if (!listed.ok) return result;
+  await link.call("subscribe", { lazy: true });
+  await link.call("inbox");
+  const said = (text) => (m) => JSON.stringify(m).includes(text);
+  const started = await link.call("start", { provider: "claude", prompt: "hello from a browser", workspace: "zero" });
+  const session = started.result?.session;
+  step("starts a task", !!session, started.error);
+  step("reads the reply", !!(await link.until(said("Fake reply to: hello from a browser"))));
+  const again = await link.call("list");
+  step("the task is listed", JSON.stringify(again.result ?? []).includes(session));
+  step("sends a message", (await link.call("send", { session, text: "please ask me" })).ok);
+  const ask = await link.until((m) => m.event === "ask" && m.ask?.state === "waiting");
+  step("an ask comes", !!ask);
+  step("answers it", ask && (await link.call("choose", { ask: ask.ask.id, option: 0 })).ok);
+  step("the agent reads the answer", !!(await link.until(said("You chose Yes."))));
+  const key = await link.call("saveSignIn", { signin: { cli: "claude", kind: "apiKey", label: "Typed", value: "sk-ant-remote-marker" } });
+  step("a typed key is refused", !key.ok, key.error);
+  const slack = await link.call("connectSlack", { token: "xoxp-remote-marker" });
+  step("a Slack token is refused", !slack.ok, slack.error);
+  link.close();
+  return result;
+}
+
+// The page from a server on loopback, not page.route: Chromium counts a routed page as public, and its Local Network
+// Access rule then keeps it off the relay on 127.0.0.1 (a page from withzero.dev reaching beta-relay is public to
+// public). 127.0.0.1 is a secure context, as WebCrypto needs.
+const server = createServer((_, response) => response.end("<!doctype html>"));
+await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+const page = `http://127.0.0.1:${server.address().port}/`;
+
+let failed = false;
+let first = true;
+for (const kind of [chromium, firefox, webkit]) {
+  let browser;
+  try {
+    browser = await kind.launch({ headless: true });
+  } catch {
+    console.log(`${kind.name()}: not installed for this Playwright`);
+    continue;
+  }
+  const tab = await browser.newPage();
+  await tab.goto(page);
+  // A code pairs once: each browser after the first gets a fresh one (freshInvite).
+  const steps = ["pin", "pair"];
+  let result;
+  try {
+    result = await tab.evaluate(inPage, { wasm, invite: first ? invite : await freshInvite(), steps });
+  } catch (error) {
+    result = { steps: [{ name: "ran", ok: false, detail: String(error) }] };
+  }
+  first = false;
+  await browser.close();
+  for (const s of result.steps) {
+    if (!s.ok) failed = true;
+    console.log(`${kind.name()} ${browser.version()}: ${s.ok ? "ok" : "FAILED"} ${s.name}${s.ok || !s.detail ? "" : ` (${JSON.stringify(s.detail)})`}`);
+  }
+}
+
+/** A new browser code: zero-beta prints one at start only, so a second zero-beta on the same home and relay id. */
+async function freshInvite() {
+  for (const child of children.splice(1)) process.kill(-child.pid, "SIGTERM");
+  await new Promise((r) => setTimeout(r, 1000));
+  const link = await start(
+    zeroBeta,
+    ["serve", "--port", "0", "--fake-agent", "--home", join(run, "zerod"), "--socket", join(run, "zerod.sock"), "--relay", relay],
+    { env: { ...process.env, HOME: run } },
+    (line) => line.split(/\s+/).find((word) => word.startsWith("zero://pair?")),
+  );
+  const invite = Object.fromEntries(new URL(link.replace("zero://", "https://x/")).searchParams);
+  await onRelay(invite);
+  return invite;
+}
+
+server.close();
+stop();
+rmSync(run, { recursive: true, force: true });
+process.exit(failed ? 1 : 0);
