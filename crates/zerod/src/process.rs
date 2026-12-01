@@ -3,7 +3,7 @@
 //! custom model provider's key say, come along; zerod never reads them). Only what would tell the agent it runs inside
 //! whatever started zerod is left out.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Stdio;
 
 use tokio::process::Command;
@@ -103,12 +103,20 @@ pub fn spawn(argv: &[String], cwd: &Path, id: &str, stderr: Option<&Path>) -> st
     Ok(Transport::new(output, input).with_child(child).with_pipes(fds.0, fds.1))
 }
 
+/// The program at `exe`'s path now: Linux names a running program whose file was replaced "<path> (deleted)".
+pub fn on_disk(exe: PathBuf) -> PathBuf {
+    match exe.to_str().and_then(|path| path.strip_suffix(" (deleted)")) {
+        Some(path) => path.into(),
+        None => exe,
+    }
+}
+
 /// This process becomes the zerod now on disk (a new build), with the same arguments. Its files close as it does, but
 /// for the agents' pipes handed over (Daemon::hand_off), which the new zerod takes over; any it couldn't hand over had
 /// their turns paused first (Daemon::pause_for_restart).
 pub fn replace_self() -> ! {
     use std::os::unix::process::CommandExt;
-    let exe = std::env::current_exe().unwrap_or_else(|_| "zerod".into());
+    let exe = on_disk(std::env::current_exe().unwrap_or_else(|_| "zerod".into()));
     let error = std::process::Command::new(&exe).args(std::env::args_os().skip(1)).exec();
     eprintln!("zerod: couldn't restart as {}: {error}", exe.display());
     std::process::exit(1)
