@@ -15,6 +15,35 @@ fn signin(cli: Provider, kind: Kind, label: &str) -> SignIn {
     SignIn { id: String::new(), cli, kind, label: label.into(), plan: None, variable: None, pending: false }
 }
 
+/// A sign-in's id names its folders (<home>/codex-homes/<id>, claude-homes/<id>), which delete removes: only zerod's own
+/// form is saved or deleted (letters, digits, - and _), so no id reaches a folder elsewhere. One already in the file
+/// (kept before this check) is refused too, and its folder stays.
+#[test]
+fn a_sign_in_id_never_reaches_outside_its_folders() {
+    let home = temp_dir("signins-ids");
+    let victim = home.join("victim");
+    std::fs::create_dir_all(&victim).unwrap();
+    std::fs::write(victim.join("file"), "x").unwrap();
+    let absolute = victim.display().to_string();
+    let bad = ["../victim", "..", ".", "a/b", "/", absolute.as_str(), "a\\b", "a b", "mcp:server"];
+    let kept: Vec<serde_json::Value> =
+        bad.iter().map(|id| serde_json::json!({"id": id, "cli": "codex", "kind": "codexHome", "label": "old"})).collect();
+    std::fs::write(home.join("signins.json"), serde_json::json!({"signins": kept}).to_string()).unwrap();
+    let store = SignIns::open(&home);
+    for id in bad {
+        let given = SignIn { id: id.into(), ..signin(Provider::Codex, Kind::CodexHome, "new") };
+        assert!(store.save(given).unwrap_err().contains("Not a sign-in's id"), "saved {id:?}");
+        assert!(store.delete(id).unwrap_err().contains("Not a sign-in's id"), "deleted {id:?}");
+    }
+    assert!(store.delete("").unwrap_err().contains("Not a sign-in's id"));
+    assert!(victim.join("file").exists(), "the folder outside stays");
+    let new = store.save(signin(Provider::Codex, Kind::CodexHome, "new")).unwrap();
+    assert!(new.id.chars().all(|c| c.is_ascii_alphanumeric()), "zerod's own: {}", new.id);
+    store.delete(&new.id).unwrap();
+    let uuid = SignIn { id: "3F2504E0-4F89-11D3-9A0C-0305E82C3301".into(), ..signin(Provider::Claude, Kind::Token, "app") };
+    store.save(uuid).unwrap();
+}
+
 #[test]
 fn sign_ins_are_kept_without_their_values_and_each_cli_has_a_default() {
     let home = temp_dir("signins-store");
