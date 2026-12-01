@@ -69,6 +69,7 @@ mod mesh_seal;
 mod mesh_store;
 mod mesh_transport;
 mod mesh_vectors;
+mod mesh_versions;
 mod mesh_wired;
 mod mirror;
 mod naming;
