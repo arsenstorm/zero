@@ -1,0 +1,24 @@
+{
+  "name": "zero-account",
+  "private": true,
+  "description": "Zero's account server: Hono and better-auth on Cloudflare Workers with D1 (build-dev/web/accounts-plan.md)",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "test": "vitest run",
+    "types": "wrangler types && tsc --noEmit",
+    "migration": "bun scripts/migration.ts > migrations/0001_account.sql"
+  },
+  "dependencies": {
+    "@better-auth/passkey": "1.7.29",
+    "better-auth": "1.7.29",
+    "hono": "4.13.23",
+    "zod": "4.6.6"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "1.10.2",
+    "typescript": "5.9.3",
+    "vitest": "4.1.12",
+    "wrangler": "4.169.1"
+  }
+}

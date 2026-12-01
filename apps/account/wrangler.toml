@@ -1,0 +1,58 @@
+# Zero's console Worker with its account server (build-dev/web/accounts-plan.md): the API at /api/auth/* (src/), the
+# console's static files (apps/console/dist, built by apps/console/build.sh) for everything else.
+#
+# Two deploys, each with its own D1 and passkey relying party:
+# - local.console.withzero.dev: the top level here (`npx -y wrangler@latest deploy -c apps/account/wrangler.toml`)
+# - console.withzero.dev: [env.production] (`… deploy -c apps/account/wrangler.toml --env production`), which takes
+#   over the Worker apps/console/wrangler.toml deploys today (same name, zero-console).
+# Secrets, by name only: BETTER_AUTH_SECRET (`… secret put BETTER_AUTH_SECRET -c apps/account/wrangler.toml [--env production]`).
+# D1: apply migrations/ with `… d1 migrations apply <database> --remote -c apps/account/wrangler.toml [--env production]`.
+
+name = "zero-console-local"
+main = "src/index.ts"
+compatibility_date = "2026-10-01"
+compatibility_flags = ["nodejs_compat"]
+account_id = "8dd0864e5cce87fba700990f062744f0"
+routes = [{ pattern = "local.console.withzero.dev", custom_domain = true }]
+workers_dev = false
+preview_urls = false
+
+[vars]
+ORIGIN = "https://local.console.withzero.dev"
+RP_ID = "local.console.withzero.dev"
+
+[assets]
+directory = "../console/dist"
+not_found_handling = "single-page-application"
+run_worker_first = ["/api/*"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "zero-account-local"
+database_id = "REPLACE_WITH_THE_ID_wrangler_d1_create_PRINTS"
+migrations_dir = "migrations"
+
+# 10 tries a minute per address and path, and per e-mail for sign-in and replace-password.
+[[ratelimits]]
+name = "LIMIT"
+namespace_id = "1101"
+simple = { limit = 10, period = 60 }
+
+[env.production]
+name = "zero-console"
+routes = [{ pattern = "console.withzero.dev", custom_domain = true }]
+
+[env.production.vars]
+ORIGIN = "https://console.withzero.dev"
+RP_ID = "console.withzero.dev"
+
+[[env.production.d1_databases]]
+binding = "DB"
+database_name = "zero-account"
+database_id = "REPLACE_WITH_THE_ID_wrangler_d1_create_PRINTS"
+migrations_dir = "migrations"
+
+[[env.production.ratelimits]]
+name = "LIMIT"
+namespace_id = "1102"
+simple = { limit = 10, period = 60 }
