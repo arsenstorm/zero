@@ -471,12 +471,17 @@ test("a lead's issues board", async () => {
   // One issue: the strip is its row.
   await expect(issues).toContainText("WEB-1");
   await expect(issues).toContainText("Writing the strip");
-  await op({ op: "issue", session: id, ticket: "WEB-2", state: "you", text: "Ready for a look", needs: "Pick a colour", fields: ["Merge risk=Low"] });
+  await op({ op: "issue", session: id, ticket: "WEB-2", state: "you", text: "Ready for a look", needs: "Pick a colour", pr: "https://github.com/you/zero/pull/7", fields: ["Merge risk=Low"] });
   await expect(issues).toContainText("0 of 2 done");
   await expect(issues).toContainText("Pick a colour");
+  // Opened again, the task's board comes with it.
+  await page.reload();
+  await expect(issues).toContainText("0 of 2 done");
 
   await issues.getByRole("button", { name: /Show the issues/ }).click();
   await expect(issues.getByRole("button", { name: /^WEB-/ })).toHaveText(["WEB-2", "WEB-1"]);
+  await expect(issues.getByRole("link", { name: "zero#7" })).toBeVisible();
+  await expect(issues).toContainText("Low");
   // A row changed while open keeps its place.
   await op({ op: "issue", session: id, ticket: "WEB-1", state: "done", text: "Merged" });
   await expect(issues).toContainText("1 of 2 done");
@@ -485,6 +490,7 @@ test("a lead's issues board", async () => {
   await expect(issues.getByRole("listitem")).toHaveText([/Writing the strip/, /Merged/]);
   await page.keyboard.press("Escape");
   await expect(issues.getByRole("listitem")).toHaveCount(0);
+  await expect(issues.getByRole("button", { name: /Show the issues/ })).toBeFocused();
 });
 
 test("Stop ends the turn mid-reply", async () => {

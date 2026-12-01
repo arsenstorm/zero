@@ -110,7 +110,7 @@ test("screens", async ({ page }) => {
   await page.keyboard.press("Escape");
   // Its issues' board over the conversation: the strip, then opened with a row's steps.
   const issues = page.getByRole("region", { name: "Issues" });
-  await expect(issues).toContainText("1 of 4 done");
+  await expect(issues).toContainText("1 of 5 done");
   await shot(page, "issues");
   await issues.getByRole("button", { name: /Show the issues/ }).click();
   await issues.getByRole("button", { name: "WEB-12", exact: true }).click();
@@ -147,6 +147,14 @@ test("screens", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("link", { name: /Write the release notes/ }).click();
   await expect(page.getByRole("main").getByText("Written in CHANGES.md.")).toBeVisible();
+  // One issue: the strip is its row, and it leaves the first message clear.
+  const solo = page.getByRole("region", { name: "Issues" });
+  await expect(solo).toContainText("Read it before the tag");
+  // Scrolled to the top: other projects' replies on the shared mock make it long.
+  await page.locator("[data-user]").first().evaluate((el) => el.closest(".overflow-y-auto")!.scrollTo(0, 0));
+  const [strip, first] = [await solo.boundingBox(), await page.locator("[data-user]").first().boundingBox()];
+  expect(strip!.y + strip!.height, "the first message clear of the strip").toBeLessThan(first!.y);
+  await shot(page, "issue-solo");
   const earlier = await page.locator(".prose-zero", { hasText: /^Here is/ }).count();
   await page.getByLabel("Message").fill("markdown please");
   await page.getByRole("button", { name: "Send" }).click();
