@@ -131,6 +131,9 @@ test("screens", async ({ page }) => {
     expect(hit, "Send's tap area").toBeGreaterThanOrEqual(44);
   }
   await shot(page, "queue-held");
+  // A command it asked the user to run, running: a small terminal of its output so far, with Stop.
+  await expect(page.getByRole("region", { name: "Ask" }).getByLabel("Output")).toContainText("rename_table");
+  await shot(page, "run-running");
   // The archive: newest first, a lead's own closed workers folded under it, the rest together.
   await page.goto("/archived");
   await page.getByRole("button", { name: "1 closed worker of tasks still here" }).click();

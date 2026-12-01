@@ -689,12 +689,39 @@ test("a command to run shows its output", async () => {
   await card.getByRole("button", { name: "Close" }).click();
   await expect(card).toHaveCount(0);
 
-  await create(id, { kind: "run", title: "Try the broken one", command: "printf 'oops\\n'; exit 3", cwd: "/tmp", options });
+  // Rejected, it never shows as a run.
+  await create(id, { kind: "run", title: "Not this one", command: "printf 'no\\n'", cwd: "/tmp", options });
+  await card.getByRole("button", { name: "Reject", exact: true }).click();
+  await expect(card).toHaveCount(0);
+  await expect(page.getByLabel("Output")).toHaveCount(0);
+
+  // Stopped mid-way: it ends there (zerod has it as lost: the process is gone without its exit code).
+  await create(id, { kind: "run", title: "Wait a while", command: "printf 'started\\n'; sleep 30", cwd: "/tmp", options });
   await card.getByRole("button", { name: "Run", exact: true }).click();
-  await expect(card).toContainText("Exited 3", { timeout: 15_000 });
-  await expect(output).toContainText("oops");
+  await expect(output).toContainText("started", { timeout: 15_000 });
+  await card.getByRole("button", { name: "Stop" }).click();
+  await expect(card.getByText("Lost", { exact: true })).toBeVisible({ timeout: 15_000 });
+  await expect(card).toContainText("Check what it did before running it again");
+  await expect(output).toContainText("started");
   await card.getByRole("button", { name: "Close" }).click();
   await expect(card).toHaveCount(0);
+
+  // From the Inbox, failing: how it ended under its output.
+  await create(id, { kind: "run", title: "Try the broken one", command: "printf 'oops\\n'; exit 3", cwd: "/tmp", options });
+  await page.getByRole("navigation", { name: "Tasks" }).getByRole("link", { name: /^Inbox/ }).click();
+  const inbox = page.getByRole("region", { name: "Waiting on you" });
+  // A run's row there is its command.
+  const heading = inbox.getByRole("heading", { name: "Try the broken one" });
+  const row = inbox.getByRole("button", { name: /printf 'oops/ });
+  await expect(heading.or(row).first()).toBeVisible();
+  if (!(await heading.count())) await row.click();
+  const item = inbox.getByRole("listitem").filter({ hasText: "Try the broken one" });
+  await item.getByRole("button", { name: "Run", exact: true }).click();
+  await expect(item).toContainText("Exited 3", { timeout: 15_000 });
+  await expect(item.getByLabel("Output")).toContainText("oops");
+  await shot(page, "run-failed");
+  await item.getByRole("button", { name: "Close" }).click();
+  await expect(inbox.getByText(/Try the broken one|printf 'oops/)).toHaveCount(0);
 });
 
 // The fake agent says the message back a word at a time, so its ** and ` arrive open: they never show as text.
