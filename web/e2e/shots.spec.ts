@@ -1,4 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
+import { marks, streamed } from "./streamed";
 
 // Each screen, for review: build-dev/web/shots/<screen>-<project>.png.
 const code = process.env.ZERO_CODE ?? "483920";
@@ -77,6 +78,13 @@ test("screens", async ({ page }) => {
   await page.getByRole("link", { name: /Fix the flaky/ }).click();
   await expect(page.getByText(/Running the whole suite/)).toBeVisible();
   await shot(page, "task-working");
+  // Stop's key, on hover (a pointer's only: touch has no hover).
+  if (test.info().project.name !== "phone") {
+    await page.getByRole("button", { name: "Stop" }).hover();
+    await expect(page.getByText(/^Stop (⌘|Ctrl\+)\.$/)).toBeVisible();
+    await shot(page, "tooltip-stop");
+    await page.mouse.move(0, 0);
+  }
 
   await page.goto("/");
   await page.getByRole("link", { name: /Tidy the README/ }).click();
@@ -84,27 +92,16 @@ test("screens", async ({ page }) => {
   await shot(page, "task-done");
 
   // A reply's Markdown as it streams in: an opened ** or ` reads as bold or code at once, never as the marks
-  // themselves, which would vanish when closed and shift the line.
+  // themselves, which would vanish when closed and shift the line; a link or an image still coming is its words
+  // alone, never a link to nowhere or a broken image.
   // Replies from earlier runs (the mock keeps them) are skipped: only the one this message gets is read.
   const earlier = await page.locator(".prose-zero", { hasText: /^Here is/ }).count();
   await page.getByLabel("Message").fill("markdown please");
   await page.getByRole("button", { name: "Send" }).click();
-  const seen = await page.evaluate(
-    (earlier) =>
-      new Promise<string[]>((done) => {
-        const texts: string[] = [];
-        const look = () => {
-          const replies = [...document.querySelectorAll(".prose-zero")].filter((el) => el.textContent?.startsWith("Here is"));
-          const text = replies[earlier]?.textContent;
-          if (text) texts.push(text);
-          text?.endsWith("run it.") ? done(texts) : requestAnimationFrame(look);
-        };
-        look();
-      }),
-    earlier,
-  );
+  const seen = await streamed(page, "Here is", "Done.", earlier);
   expect(seen.length, "seen while streaming").toBeGreaterThan(3);
-  expect(seen.filter((t) => /\*|`/.test(t)), "marks shown as text").toEqual([]);
+  expect(marks(seen), "marks shown as text").toEqual([]);
+  expect(seen.filter((t) => / <(?!https:\/\/example\.com\/(guide|plan\.png)>)/.test(t)), "a link or image to nowhere").toEqual([]);
 });
 
 // Allow, Deny and Deny and stop each whole on screen: inside the viewport, and seen there (their top and bottom

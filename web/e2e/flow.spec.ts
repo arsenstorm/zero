@@ -1,4 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
+import { marks, streamed } from "./streamed";
 
 // The slice end to end, as the user does it: pair, start a task, find it in the list, open it, send it a message and
 // watch the reply stream, answer its ask; then an approval, Stop, and a long conversation's earlier messages. Against
@@ -171,6 +172,8 @@ test("Stop ends the turn mid-reply", async () => {
   const reply = page.getByText(/A slow reply: word1/);
   await expect(reply).toBeVisible();
   await expect(stop).toBeVisible();
+  // Inside the message's form, so it must never submit it.
+  await expect(stop).toHaveAttribute("type", "button");
   await shot(page, "working");
   await stop.click();
   await expect(page.getByText("Interrupted")).toBeVisible();
@@ -180,6 +183,16 @@ test("Stop ends the turn mid-reply", async () => {
   expect(said).not.toContain("the end.");
   await page.waitForTimeout(1000);
   expect(await reply.textContent()).toBe(said);
+});
+
+// The fake agent says the message back a word at a time, so its ** and ` arrive open: they never show as text.
+test("a reply's Markdown streams in without its marks", async () => {
+  await start("Say **the plan** and `bun test` back");
+  const seen = await streamed(page, "Fake reply to: Say", "back");
+  expect(seen.length, "seen while streaming").toBeGreaterThan(3);
+  expect(marks(seen), "marks shown as text").toEqual([]);
+  await expect(page.locator(".prose-zero strong", { hasText: "the plan" })).toBeVisible();
+  await expect(page.locator(".prose-zero code", { hasText: "bun test" })).toBeVisible();
 });
 
 test("a long conversation's earlier messages load above, without a jump", async () => {

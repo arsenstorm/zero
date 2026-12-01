@@ -117,11 +117,14 @@ function Bubble({ text, fresh }: { text: string; fresh?: boolean }) {
   );
 }
 
-// While it streams, its open ** or ` is closed for it (remend), so the marks never show and then vanish.
+// While it streams, its open ** or ` is closed for it (remend), so the marks never show and then vanish; a link
+// still coming is its words alone, an image still coming nothing, until each is whole.
+const streaming = (text: string) => remend(text, { linkMode: "text-only" }).replace(/!\[[^\]]*\]\(streamdown:incomplete-image\)/g, "");
+
 function Answer({ text, running }: { text: string; running: boolean }) {
   return (
     <div className="prose-zero max-w-[68ch] text-[15px]">
-      <Markdown remarkPlugins={[remarkGfm]}>{running ? remend(text) : text}</Markdown>
+      <Markdown remarkPlugins={[remarkGfm]}>{running ? streaming(text) : text}</Markdown>
     </div>
   );
 }
