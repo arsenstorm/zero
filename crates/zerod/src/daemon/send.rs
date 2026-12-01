@@ -276,8 +276,11 @@ impl Daemon {
             return Err(format!("{} is open in Terminal; bring it back to Zero first", conversation.provider.title()));
         }
         self.take_offline(&session).await;
+        // A limit it stopped at was the account it leaves: nothing of it goes with the task.
         session.change(Change::Usage { usage: crate::model::Usage::default() });
         session.change(Change::SignedIn { signin: Some(to.id) });
+        session.change(Change::Status { status: Status::Offline, turn: None, error: None });
+        session.change(Change::Failed { failure: None });
         Ok(())
     }
 
