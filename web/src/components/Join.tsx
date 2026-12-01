@@ -39,6 +39,9 @@ export function Join({ machine, statement, back }: { machine: Machine; statement
     });
   }
 
+  // The second way's action, as a button rather than a bare word beside the first way's solid Join. Made here, not at
+  // the module's top: Settings imports ZeroAccount, which imports this file, so `button` isn't set yet while it loads.
+  const outlined = `${button} border border-stroke disabled:opacity-40`;
   const said = (way: "key" | "ask") =>
     error?.way === way && (
       <p role="alert" className="text-sm text-pretty text-red">
@@ -114,9 +117,7 @@ export function Join({ machine, statement, back }: { machine: Machine; statement
   );
 }
 
-// The second way's action, as a button rather than a bare word beside the first way's solid Join.
-const outlined = `${button} border border-stroke disabled:opacity-40`;
-const quietLink = "h-7 items-center gap-1 text-[13px] text-muted transition-colors duration-150 hover:text-ink disabled:opacity-40";
+const quietLink = "h-9 items-center gap-1 text-[13px] text-muted transition-colors duration-150 hover:text-ink disabled:opacity-40 md:h-7";
 
 const host = (relay: string) => {
   try {
