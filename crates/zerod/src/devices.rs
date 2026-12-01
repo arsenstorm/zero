@@ -27,6 +27,8 @@ pub enum Level {
 pub enum Kind {
     Mac,
     Phone,
+    /// A browser paired with zero-beta's web UI (web.rs): a phone's grant, and in an isolated build SIGN_INS.
+    Browser,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -121,7 +123,7 @@ impl Devices {
             return self.member_phone(key).then_some(Level::Work);
         };
         let device = Some(device).filter(|d| d.level != Level::Never)?;
-        Some(if device.kind == Kind::Phone { device.level.min(Level::Work) } else { device.level })
+        Some(if matches!(device.kind, Kind::Phone | Kind::Browser) { device.level.min(Level::Work) } else { device.level })
     }
 
     pub fn kind(&self, key: &str) -> Option<Kind> {
@@ -221,9 +223,17 @@ pub fn allows(level: Level, op: &str) -> bool {
 /// or the network's.
 pub const PHONE: [&str; 3] = ["signIns", "mcpServers", "setPermissions"];
 
-/// `allows`, for a device of `kind`: a phone at Work or above has PHONE's ops too.
+/// What a browser makes beyond a phone, in an isolated build for now (the lead, 2026-12-01): signing an account in by
+/// the CLI's own flow, the value staying on this machine. Never a value it gives (`saveSignIn`, a typed key: those
+/// wait for sealing) nor Claude's /login (it writes the Keychain on the Mac).
+pub const SIGN_INS: [&str; 5] = ["claudeToken", "codexSignIn", "signInCode", "deleteSignIn", "defaultSignIn"];
+
+/// `allows`, for a device of `kind`: a phone or a browser at Work or above has PHONE's ops too, a browser SIGN_INS.
 pub fn grants(kind: Kind, level: Level, op: &str) -> bool {
-    allows(level, op) || (kind == Kind::Phone && level >= Work && level != Never && PHONE.contains(&op))
+    let beyond_work = level >= Work && level != Never;
+    allows(level, op)
+        || (matches!(kind, Kind::Phone | Kind::Browser) && beyond_work && PHONE.contains(&op))
+        || (kind == Kind::Browser && beyond_work && crate::beta::isolated() && SIGN_INS.contains(&op))
 }
 
 /// What a device is answered without what it may never read: the values of MCP servers' env vars and headers kept in
@@ -419,6 +429,8 @@ pub const LEVELS: &[(&str, Level)] = &[
     ("saveSignIn", Owner),
     ("codexSignIn", Owner),
     ("claudeSignIn", Owner),
+    ("claudeToken", Owner),
+    ("signInCode", Owner),
     ("deleteSignIn", Owner),
     ("defaultSignIn", Owner),
     ("connectLinear", Owner),
