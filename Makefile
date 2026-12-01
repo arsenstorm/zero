@@ -124,6 +124,10 @@ beta:
 beta-test:
 	$(BETA_CARGO) test -p zerod --features beta --test integration beta::
 
+# The extension's own tools (Chrome, Firefox and Zero Browser run them) against a stand-in for chrome.*.
+extension-test:
+	bun test apps/browser/tools
+
 test:
 	cargo test --workspace
 	swift test --package-path $(MACOS)
@@ -148,4 +152,4 @@ lint:
 	swift format lint --strict --recursive --parallel $(SWIFT_SOURCES)
 	bun run format:check
 
-.PHONY: build zerod bundle dmg slim install release run dev dev-stop e2e gallery beta beta-test test setup format lint
+.PHONY: build zerod bundle dmg slim install release run dev dev-stop e2e gallery beta beta-test extension-test test setup format lint
