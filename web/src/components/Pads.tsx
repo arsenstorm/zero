@@ -16,7 +16,7 @@ import {
 } from "./ui/dropdown-menu";
 import { Icon } from "./ui/icon";
 import { Sidebar, SidebarHeader, useSidebar } from "./ui/sidebar";
-import { Skeleton } from "./ui/skeleton";
+import { fills, Skeleton } from "./ui/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip";
 import { button, field, primary } from "./ui/look";
 
@@ -151,7 +151,7 @@ export function PadsList() {
             </button>
           </p>
         )}
-        <Skeleton data={here ?? null} sample={sampleList} label="Loading the scratchpads">
+        <Skeleton data={here ?? null} sample={sampleList} label="Loading the scratchpads" className={fills}>
           {(list) => (
             <ul aria-label="Scratchpads" className="fades min-h-0 flex-1 overflow-y-auto px-2 pb-3 icons:px-2.5">
               {words ? (

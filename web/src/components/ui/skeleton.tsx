@@ -9,3 +9,6 @@ export const Skeleton = ((props) => {
   forgetShapes();
   return <Skullet {...props} />;
 }) as typeof Skullet;
+
+// For a list that scrolls inside a flex column: Skullet's two wrappers pass the column's height down to it.
+export const fills = "flex min-h-0 flex-1 flex-col [&>[skullet-pane]]:flex! [&>[skullet-pane]]:min-h-0 [&>[skullet-pane]]:flex-1 [&>[skullet-pane]]:flex-col";

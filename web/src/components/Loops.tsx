@@ -8,7 +8,7 @@ import { Dialog, DialogClose, DialogContent, DialogTitle } from "./ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "./ui/dropdown-menu";
 import { Icon } from "./ui/icon";
 import { Sidebar, SidebarHeader, useSidebar } from "./ui/sidebar";
-import { Skeleton } from "./ui/skeleton";
+import { fills, Skeleton } from "./ui/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip";
 import { button, field, primary } from "./ui/look";
 
@@ -96,7 +96,7 @@ export function LoopsList() {
           </button>
         </Tip>
       </div>
-      <Skeleton data={found ?? null} sample={sample} label="Loading the loops">
+      <Skeleton data={found ?? null} sample={sample} label="Loading the loops" className={fills}>
         {(list) => (
           <ul aria-label="Loops" className="fades min-h-0 flex-1 overflow-y-auto px-2 pb-3 icons:px-2.5">
             {!list.length && search.trim() && <li className="flex h-11 items-center px-2.5 text-[13px] text-muted md:h-[30px] icons:hidden">No matches</li>}
