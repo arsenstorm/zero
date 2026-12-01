@@ -226,7 +226,8 @@ const ops: Record<string, (ws: any, r: Json) => unknown> = {
     s.provider = r.provider;
     board();
     setTimeout(() => {
-      change(s, { type: "item", item: user(`u-${now()}`, r.prompt, now()) });
+      const first = user(`u-${now()}`, r.prompt, now());
+      change(s, { type: "item", item: r.images?.length ? { ...first, kind: { ...first.kind, images: r.images } } : first });
       respond(s, r.prompt);
     }, 200);
     return { session: id };

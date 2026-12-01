@@ -260,6 +260,20 @@ test("images sent with a message", async () => {
   }
 });
 
+// A task started with an image: New task's box takes it as the task's own does, and the first message shows it.
+test("a task started with an image", async () => {
+  await page.getByRole("navigation", { name: "Tasks" }).getByRole("link", { name: "New task" }).click();
+  await page.locator("input[type=file]").setInputFiles({ name: "start.png", mimeType: "image/png", buffer: png(300, 200) });
+  await expect(page.getByRole("list", { name: "Attached" }).getByLabel("Uploading")).toHaveCount(0);
+  await page.getByLabel("First message").fill("Start from this picture");
+  await page.getByLabel("First message").press("Enter");
+  await expect(page).toHaveURL(/\/t\//);
+  const first = page.locator("[data-user]", { hasText: "Start from this picture" });
+  await expect(first.locator("img")).toHaveCount(1);
+  await page.reload();
+  await expect(first.locator("img")).toHaveAttribute("src", /^data:image\/jpeg;base64,/);
+});
+
 // An image put in as the user would: pasted into the message's box (with these words beside it), or dropped on its
 // composer.
 async function give(how: "paste" | "drop", name: string, words = "") {
