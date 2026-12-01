@@ -167,6 +167,8 @@ type State = {
   ran: string[];
   // Why the last pair link wasn't taken, for the console's pairing page.
   refused?: string;
+  // Reached through a relay, not zero-beta's loopback bridge: a key typed here isn't sent (PROTOCOL.md).
+  relayed?: boolean;
   // Each agent's models, once asked for.
   models: Partial<Record<Provider, Model[]>>;
   // The agents' accounts (never their values) and each agent's default, once asked for.
@@ -195,7 +197,7 @@ export type LaterItem = {
 
 export type Project = { path: string; name: string };
 // An account an agent can run as (signins.rs SignIn); `pending` while it's still signing in.
-export type SignIn = { id: string; cli: Provider; kind: string; label: string; plan?: string; pending?: boolean };
+export type SignIn = { id: string; cli: Provider; kind: string; label: string; plan?: string; variable?: string; pending?: boolean };
 
 // This browser's key, made at pairing and kept in IndexedDB: WebCrypto ECDSA P-256, its private half not
 // extractable, so no script on the page (or anything that reads the profile's storage as data) can send it elsewhere.
@@ -309,6 +311,7 @@ class Zero {
     void Promise.all([relayPaired().catch(() => false), keys.get()]).then(([relay, key]) => {
       if (this.socket) return;
       this.relay = relay;
+      this.set({ relayed: relay });
       if (!relay && !key) return this.set({ status: "pairing" });
       this.key = key;
       this.open().catch(() => {});
@@ -328,6 +331,7 @@ class Zero {
     await keys.put(key);
     this.key = key;
     this.relay = false;
+    this.set({ relayed: false });
     await this.open();
   }
 
@@ -429,6 +433,7 @@ class Zero {
         // A pair link not taken (remote.ts has forgotten it): this browser's own pairing, if it has one, still holds.
         if (this.relay) {
           this.relay = false;
+          this.set({ relayed: false });
           this.set({ refused: message.error ?? "Zero didn't take that pair link" });
           this.authed?.reject(new Error(this.state.refused));
           this.authed = null;
@@ -454,6 +459,9 @@ class Zero {
         }
         return;
       }
+      // A sign-in started, finished, let go, removed or made the default: the list again, once a page has asked.
+      case "signins":
+        return void (this.state.accounts && this.signIns().catch(() => {}));
       // Asked again only once the page has asked; one that fails keeps the list it had.
       case "later":
         return void (this.state.later && this.laterList().catch(() => {}));
@@ -705,6 +713,16 @@ class Zero {
   setPermissions = (session: string, permissions: Permissions) => this.call("setPermissions", { session, permissions });
   // The accounts, asked for again each time a task's page shows its pick (one may have been added meanwhile).
   signIns = async () => this.set({ accounts: (await this.call("signIns")) as State["accounts"] });
+  // Signing an account in by its CLI's own flow, run by zero-beta: Claude's setup-token (its page; the code it shows,
+  // typed here, goes to the CLI) or Codex's device code (its page and the code to type there). The token stays with
+  // zero-beta: none of these answers carries it.
+  claudeToken = async () => (await this.call("claudeToken")) as { id: string; page: string | null };
+  codexDevice = async () => (await this.call("codexSignIn", { signin: { device: true } })) as { id: string; page: string | null; code: string | null };
+  signInCode = (id: string, code: string) => this.call("signInCode", { signin: { id, code } });
+  // An API key typed here, over the loopback bridge only (a relay refuses it).
+  saveKey = (signin: { cli: Provider; label: string; variable?: string; value: string }) => this.call("saveSignIn", { signin: { ...signin, kind: "apiKey" } });
+  deleteSignIn = (id: string) => this.call("deleteSignIn", { signin: id });
+  defaultSignIn = (cli: Provider, id: string) => this.call("defaultSignIn", { signin: { cli, id } });
   // Another of its agent's accounts, between turns: the next message resumes the task as it.
   switchAccount = (session: string, signin: string) => this.call("switchAccount", { session, signin });
   // Out of the list, its workers with it; back from the archive with them.

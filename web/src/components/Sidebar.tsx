@@ -1,5 +1,5 @@
 import { Link, useRouterState } from "@tanstack/react-router";
-import { Archive, Bookmark, ChevronDown, Inbox, SquarePen } from "lucide-react";
+import { Archive, Bookmark, ChevronDown, Inbox, Settings, SquarePen } from "lucide-react";
 import { type FocusEvent, type PointerEvent, useRef, useState } from "react";
 import { type BoardRow, type BoardState, nameOf, placeOf, stateTitle, type Summary, useZero, waiting, workersOf } from "../lib/zero";
 import { Peek, type Seen } from "./Peek";
@@ -137,7 +137,7 @@ export function Sidebar() {
           <Archive aria-hidden className="size-[15px]" />
         </Link>
       </div>
-      <ul className="min-h-0 flex-1 overflow-y-auto px-2.5 pb-[max(12px,env(safe-area-inset-bottom))]">
+      <ul className="min-h-0 flex-1 overflow-y-auto px-2.5 pb-3">
         {sorted.map((lead) => (
           <Lead
             key={lead.session}
@@ -154,6 +154,12 @@ export function Sidebar() {
           <li className="px-3 py-2 text-sm text-muted">No tasks yet. Each task is an agent at work on one thing you asked.</li>
         )}
       </ul>
+      <div className="px-2.5 pt-1 pb-[max(8px,env(safe-area-inset-bottom))]">
+        <Link to="/settings/accounts" className={`${row} gap-3 px-2.5`}>
+          <Settings aria-hidden className="size-[17px]" />
+          Settings
+        </Link>
+      </div>
       {peek && peeked && <Peek seen={peeked} top={peek.top} />}
     </nav>
   );

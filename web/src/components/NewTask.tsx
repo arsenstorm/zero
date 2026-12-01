@@ -7,6 +7,7 @@ import { ProjectPick } from "./Folders";
 import { EffortPick, ModelPick, PermissionsPick } from "./RunAs";
 import { Logo } from "./Logo";
 import { PhoneBar } from "./PhoneBar";
+import { NoAccount } from "./SignIns";
 import { picked, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select";
 
 const providers: Provider[] = ["claude", "codex", "opencode"];
@@ -46,6 +47,7 @@ export function NewTask({ home }: { home?: boolean }) {
             <Logo className="size-8" />
             Zero
           </h1>
+          <NoAccount />
           <Composer
             label="First message"
             placeholder="Do anything"

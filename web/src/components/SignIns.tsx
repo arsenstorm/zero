@@ -1,0 +1,520 @@
+import { Link } from "@tanstack/react-router";
+import { Check, Copy, Ellipsis, LoaderCircle, Plus } from "lucide-react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
+import { type Provider, type SignIn, useZero, zero } from "../lib/zero";
+import { primary } from "./Later";
+import { PhoneBar } from "./PhoneBar";
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "./ui/dialog";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "./ui/dropdown-menu";
+
+// Settings › Accounts, as the Mac's: the accounts each agent runs as (zerod's signins.rs, never their values), each
+// agent's default, Add and Remove. An account is signed in by its CLI's own flow, run by zero-beta on its machine: this
+// page shows the page to open and the code to type, and the token stays with zero-beta.
+
+const button = "h-9 rounded-lg px-3.5 text-sm font-medium transition-colors duration-150 hover:bg-hover md:h-8";
+const ghost =
+  "flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium text-muted transition-colors duration-150 hover:bg-hover hover:text-ink data-[popup-open]:bg-hover data-[popup-open]:text-ink md:h-8";
+const field = "w-full rounded-xl border border-stroke bg-composer px-3.5 text-base outline-none placeholder:text-faint focus-visible:border-muted md:text-sm h-11 md:h-9";
+const link = "font-medium underline decoration-dashed decoration-faint underline-offset-4 hover:decoration-muted";
+
+const agents: { cli: Provider; title: string }[] = [
+  { cli: "claude", title: "Claude" },
+  { cli: "codex", title: "Codex" },
+  { cli: "opencode", title: "OpenCode" },
+];
+
+// OpenCode's providers that take a key, and the variable OpenCode reads each from (the Mac's list).
+const openCode = [
+  { name: "OpenCode Go", variable: "OPENCODE_API_KEY" },
+  { name: "Anthropic", variable: "ANTHROPIC_API_KEY" },
+  { name: "OpenAI", variable: "OPENAI_API_KEY" },
+  { name: "OpenRouter", variable: "OPENROUTER_API_KEY" },
+];
+
+// How an account is added: Claude's setup-token, Codex's device code, or a key (for OpenCode, which provider's).
+type Way = { flow: "claude" } | { flow: "codex" } | { flow: "key"; cli: Provider; provider?: (typeof openCode)[number] };
+
+// Why a key can't be typed here: off zero-beta's own machine, a value typed in the page isn't sent (PROTOCOL.md).
+const relayedKey = "Type a key in zero-beta's page on its own machine: a key isn't sent through the relay";
+
+const capital = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
+
+// Under its name: what kind of account it is, as the Mac says it.
+function detail(signin: SignIn) {
+  switch (signin.kind) {
+    case "apiKey":
+      return signin.variable ? `API key · ${signin.variable}` : "API key";
+    case "codexHome":
+      return signin.plan ? `ChatGPT ${capital(signin.plan)}` : "ChatGPT";
+    default:
+      return signin.plan ? `${capital(signin.plan)} plan` : "Subscription";
+  }
+}
+
+export function AccountsPage() {
+  const status = useZero((s) => s.status);
+  const accounts = useZero((s) => s.accounts);
+  const [error, setError] = useState<string | null>(null);
+  const [adding, setAdding] = useState<Way | null>(null);
+  const [removing, setRemoving] = useState<SignIn | null>(null);
+  useEffect(() => {
+    if (status === "ready")
+      zero.signIns().then(
+        () => setError(null),
+        (e: Error) => setError(`Zero couldn't list them: ${e.message}`),
+      );
+  }, [status]);
+
+  async function makeDefault(signin: SignIn) {
+    try {
+      await zero.defaultSignIn(signin.cli, signin.id);
+      setError(null);
+    } catch (e) {
+      setError(`Zero couldn't make it the default: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
+
+  return (
+    <div className="flex h-full flex-col">
+      <PhoneBar title="Accounts" />
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="mx-auto flex max-w-[832px] flex-col gap-8 px-3 pt-4 pb-10 md:px-9 md:pt-10">
+          <h1 className="text-[28px] leading-tight font-semibold max-md:hidden">Accounts</h1>
+          {error && (
+            <p role="alert" className="text-sm text-red">
+              {error}
+            </p>
+          )}
+          {!accounts && !error ? (
+            <LoaderCircle aria-label="Loading" className="mx-auto mt-6 size-4 animate-spin text-muted" />
+          ) : (
+            agents.map(({ cli, title }) => {
+              const mine = accounts?.signins.filter((s) => s.cli === cli) ?? [];
+              return (
+                <section key={cli} aria-label={title} className="flex flex-col gap-2">
+                  <div className="flex items-center justify-between gap-3 pl-1">
+                    <h2 className="text-[15px] font-semibold">{title}</h2>
+                    <AddMenu cli={cli} pick={setAdding} />
+                  </div>
+                  <ul aria-label={`${title} accounts`} className="divide-y divide-stroke rounded-2xl border border-stroke">
+                    {mine.map((signin) => (
+                      <Row
+                        key={signin.id}
+                        signin={signin}
+                        isDefault={accounts?.defaults[cli] === signin.id}
+                        makeDefault={() => makeDefault(signin)}
+                        remove={() => setRemoving(signin)}
+                      />
+                    ))}
+                    {/* A row's height, so the first account to arrive moves nothing. */}
+                    {!mine.length && <li className="flex h-[60px] items-center px-4 text-sm text-muted md:h-[52px]">None yet</li>}
+                  </ul>
+                </section>
+              );
+            })
+          )}
+        </div>
+      </div>
+      {adding && <AddAccount way={adding} onClose={() => setAdding(null)} />}
+      {removing && <RemoveAccount signin={removing} onClose={() => setRemoving(null)} />}
+    </div>
+  );
+}
+
+// The heading's Add account: Zero's menu of the ways this agent's accounts are added. A key is offered only where it
+// can be typed (zero-beta's own page); elsewhere it stays in the menu, off, and says why.
+function AddMenu({ cli, pick }: { cli: Provider; pick: (way: Way) => void }) {
+  const relayed = useZero((s) => s.relayed);
+  const key = (label: string, way: Way) => (
+    <DropdownMenuItem key={label} disabled={relayed} title={relayed ? relayedKey : undefined} onClick={() => pick(way)}>
+      {label}
+    </DropdownMenuItem>
+  );
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger className={ghost}>
+        <Plus aria-hidden className="size-4" />
+        Add account
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        {cli === "claude" && (
+          <>
+            <DropdownMenuItem onClick={() => pick({ flow: "claude" })}>Sign in with Claude</DropdownMenuItem>
+            {key("Anthropic API key", { flow: "key", cli })}
+          </>
+        )}
+        {cli === "codex" && <DropdownMenuItem onClick={() => pick({ flow: "codex" })}>Sign in with ChatGPT</DropdownMenuItem>}
+        {cli === "opencode" && openCode.map((provider) => key(`${provider.name} key`, { flow: "key", cli, provider }))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+function Row({ signin, isDefault, makeDefault, remove }: { signin: SignIn; isDefault: boolean; makeDefault: () => void; remove: () => void }) {
+  return (
+    <li className="flex h-[60px] items-center gap-3 pr-2 pl-4 md:h-[52px]">
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span className="truncate text-[15px] font-medium md:text-sm" title={signin.label}>
+          {signin.label}
+        </span>
+        <span className="flex items-center gap-1.5 truncate text-[13px] leading-4 text-muted md:text-xs">
+          {signin.pending ? (
+            <>
+              <LoaderCircle aria-hidden className="size-3 shrink-0 animate-spin" />
+              Signing in…
+            </>
+          ) : (
+            detail(signin)
+          )}
+        </span>
+      </div>
+      {isDefault && !signin.pending && (
+        <span title="New tasks run as it unless you pick another" className="rounded-full bg-well px-2 py-0.5 text-xs font-medium text-muted">
+          Default
+        </span>
+      )}
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          aria-label={`More for ${signin.label}`}
+          className="flex size-11 items-center justify-center rounded-lg text-muted transition-colors duration-150 hover:bg-hover hover:text-ink data-[popup-open]:bg-hover md:size-8"
+        >
+          <Ellipsis aria-hidden className="size-4" />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          {!signin.pending && !isDefault && (
+            <>
+              <DropdownMenuItem onClick={makeDefault}>Make default</DropdownMenuItem>
+              <DropdownMenuSeparator />
+            </>
+          )}
+          <DropdownMenuItem onClick={remove}>{signin.pending ? "Stop signing in…" : "Remove…"}</DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </li>
+  );
+}
+
+// Remove, asked first: its tasks can't restart as it.
+function RemoveAccount({ signin, onClose }: { signin: SignIn; onClose: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  async function remove() {
+    setBusy(true);
+    setError(null);
+    try {
+      await zero.deleteSignIn(signin.id);
+      onClose();
+    } catch (e) {
+      setError(`Zero couldn't remove it: ${e instanceof Error ? e.message : String(e)}`);
+      setBusy(false);
+    }
+  }
+  return (
+    <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
+      <DialogContent className="w-[min(360px,calc(100vw-2rem))]">
+        <div className="flex flex-col gap-1.5">
+          <DialogTitle className="line-clamp-2">{signin.pending ? `Stop signing in ${signin.label}?` : `Remove ${signin.label}?`}</DialogTitle>
+          <DialogDescription>
+            {signin.pending ? "It goes from the list. Start again to sign it in." : "Its tasks can't restart as it, and it has to be signed in again to come back."}
+          </DialogDescription>
+        </div>
+        {error && (
+          <p role="alert" className="text-sm text-red">
+            {error}
+          </p>
+        )}
+        <div className="flex justify-end gap-2">
+          <DialogClose disabled={busy} className={button}>
+            Cancel
+          </DialogClose>
+          <button type="button" disabled={busy} onClick={remove} className={`${primary} bg-red! text-white!`}>
+            {signin.pending ? "Stop" : "Remove"}
+          </button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// A sign-in under way: zero-beta's answer (the page, and Codex's code), then the code sent (Claude), then its end.
+type Started = { id: string; page: string | null; code?: string | null };
+
+function AddAccount({ way, onClose }: { way: Way; onClose: () => void }) {
+  if (way.flow === "key") return <KeyForm cli={way.cli} provider={way.provider} onClose={onClose} />;
+  return <SignInFlow flow={way.flow} onClose={onClose} />;
+}
+
+// Claude's setup-token or Codex's device code, run by zero-beta. Done when its sign-in is no longer pending; failed
+// when it's gone from the list (zero-beta lets a sign-in go when its CLI ends without one, and doesn't say why).
+function SignInFlow({ flow, onClose }: { flow: "claude" | "codex"; onClose: () => void }) {
+  const [started, setStarted] = useState<Started | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [code, setCode] = useState("");
+  const [sent, setSent] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [copied, setCopied] = useState(false);
+  // A code zero-beta didn't take (not one line): the CLI still waits, so it's said under the field.
+  const [refused, setRefused] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const listed = useZero((s) => s.accounts?.signins.find((a) => a.id === started?.id));
+  const done = !!started && !!listed && !listed.pending;
+  const gone = !!started && !listed;
+  const failed = problem ?? (gone ? "The sign-in ended without an account. Try again for a new page and code." : null);
+
+  // One sign-in an attempt, though React runs an effect twice in development: the attempt started is kept in a ref,
+  // which outlives that second run. An answer that comes once the dialog has closed, or after a newer attempt, is let go.
+  const begun = useRef(-1);
+  const closed = useRef(false);
+  useEffect(() => {
+    closed.current = false;
+    return () => {
+      closed.current = true;
+    };
+  }, []);
+  useEffect(() => {
+    if (begun.current === attempt) return;
+    begun.current = attempt;
+    setStarted(null);
+    setProblem(null);
+    setCode("");
+    setSent(false);
+    setRefused(null);
+    const stale = () => closed.current || begun.current !== attempt;
+    (flow === "claude" ? zero.claudeToken() : zero.codexDevice())
+      .then(async (answer) => {
+        if (stale()) return void zero.deleteSignIn(answer.id).catch(() => {});
+        // Listed before it's watched: gone from a list read after this answer is a sign-in that ended.
+        await zero.signIns();
+        setStarted(answer);
+        if (!answer.page) setProblem(flow === "claude" ? "Claude Code didn't show its sign-in page." : "Codex didn't show its sign-in page and code.");
+      })
+      .catch((e: Error) => !stale() && setProblem(e.message));
+  }, [flow, attempt]);
+
+  // Left before it ended: the sign-in goes, rather than waiting in the list for its CLI's time to run out.
+  function drop() {
+    if (started && listed?.pending) zero.deleteSignIn(started.id).catch(() => {});
+  }
+  function close() {
+    drop();
+    onClose();
+  }
+
+  async function send(e: FormEvent) {
+    e.preventDefault();
+    if (!started || !code.trim()) return;
+    setSending(true);
+    setRefused(null);
+    try {
+      await zero.signInCode(started.id, code.trim());
+      setSent(true);
+    } catch (e) {
+      setRefused(e instanceof Error ? e.message : String(e));
+    } finally {
+      setSending(false);
+    }
+  }
+
+  async function copy() {
+    if (!started?.code) return;
+    await navigator.clipboard.writeText(started.code).catch(() => {});
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1500);
+  }
+
+  const name = flow === "claude" ? "Claude" : "ChatGPT";
+  const waiting = started?.page && !failed && !done;
+  return (
+    <Dialog open onOpenChange={(open) => !open && close()}>
+      <DialogContent>
+        <div className="flex flex-col gap-1.5">
+          <DialogTitle>Sign in with {name}</DialogTitle>
+          <DialogDescription>
+            {flow === "claude"
+              ? "Claude Code makes a year-long token for your tasks. zero‑beta keeps it on its machine: this page never sees it."
+              : "Codex signs in with a code you type on ChatGPT's page. It keeps the sign-in on zero‑beta's machine: this page never sees it."}
+          </DialogDescription>
+        </div>
+        {done ? (
+          <p role="status" className="flex items-center gap-2 text-sm">
+            <Check aria-hidden className="size-4 text-green" />
+            Signed in. New {flow === "claude" ? "Claude" : "Codex"} tasks can run as it.
+          </p>
+        ) : failed ? (
+          <p role="alert" className="text-sm text-red">
+            {failed}
+          </p>
+        ) : !started ? (
+          <p role="status" className="flex items-center gap-2 text-sm text-muted">
+            <LoaderCircle aria-hidden className="size-4 animate-spin" />
+            Starting {flow === "claude" ? "Claude Code" : "Codex"}…
+          </p>
+        ) : null}
+        {waiting && (
+          <ol className="flex flex-col gap-4 text-sm">
+            <li className="flex flex-col gap-1.5">
+              <span className="text-muted">1. Sign in on {name}'s page, in a new tab.</span>
+              <a href={started.page!} target="_blank" rel="noreferrer" className={`self-start ${link}`}>
+                Open {name}'s sign-in page
+              </a>
+            </li>
+            {flow === "codex" ? (
+              <li className="flex flex-col gap-1.5">
+                <span className="text-muted">2. Type this code there.</span>
+                <div className="flex items-center gap-2">
+                  <code aria-label="Code to type" className="rounded-lg bg-well px-3 py-1.5 font-mono text-lg tracking-wider select-all">
+                    {started.code}
+                  </code>
+                  <button type="button" onClick={copy} aria-label={copied ? "Copied" : "Copy the code"} title="Copy the code" className="flex size-11 items-center justify-center rounded-lg text-muted transition-colors duration-150 hover:bg-hover hover:text-ink md:size-8">
+                    {copied ? <Check aria-hidden className="size-4" /> : <Copy aria-hidden className="size-4" />}
+                  </button>
+                </div>
+                <span role="status" className="flex items-center gap-2 text-muted">
+                  <LoaderCircle aria-hidden className="size-3.5 animate-spin" />
+                  Waiting for you to sign in…
+                </span>
+              </li>
+            ) : (
+              <li>
+                <form onSubmit={send} className="flex flex-col gap-1.5">
+                  <label htmlFor="sign-in-code" className="text-muted">
+                    2. Paste the code Claude shows.
+                  </label>
+                  <div className="flex gap-2">
+                    <input
+                      id="sign-in-code"
+                      value={code}
+                      onChange={(e) => setCode(e.target.value)}
+                      disabled={sent}
+                      autoComplete="off"
+                      spellCheck={false}
+                      autoFocus
+                      className={`${field} min-w-0 flex-1 font-mono`}
+                    />
+                    <button type="submit" disabled={sent || sending || !code.trim()} className={primary}>
+                      Send
+                    </button>
+                  </div>
+                  {refused && (
+                    <span role="alert" className="text-red">
+                      {refused}
+                    </span>
+                  )}
+                  {sent && (
+                    <span role="status" className="flex items-center gap-2 text-muted">
+                      <LoaderCircle aria-hidden className="size-3.5 animate-spin" />
+                      Checking the code…
+                    </span>
+                  )}
+                </form>
+              </li>
+            )}
+          </ol>
+        )}
+        <div className="flex justify-end gap-2">
+          {done ? (
+            <button type="button" onClick={onClose} autoFocus className={primary}>
+              Done
+            </button>
+          ) : (
+            <>
+              <button type="button" onClick={close} className={button}>
+                Cancel
+              </button>
+              {failed && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    drop();
+                    setAttempt(attempt + 1);
+                  }}
+                  className={primary}
+                >
+                  Try again
+                </button>
+              )}
+            </>
+          )}
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// An API key typed here: Claude's (Anthropic) or OpenCode's, for one provider. zero-beta takes it only on its own
+// machine, keeps it in a file only the user reads, and never shows it again.
+function KeyForm({ cli, provider, onClose }: { cli: Provider; provider?: (typeof openCode)[number]; onClose: () => void }) {
+  const [label, setLabel] = useState("");
+  const [key, setKey] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const title = provider ? `${provider.name} key` : "Anthropic API key";
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      await zero.saveKey({ cli, label: label.trim() || (provider?.name ?? title), variable: provider?.variable, value: key.trim() });
+      onClose();
+    } catch (e) {
+      setError(`Zero couldn't save it: ${e instanceof Error ? e.message : String(e)}`);
+      setBusy(false);
+    }
+  }
+  return (
+    <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
+      <DialogContent>
+        <form onSubmit={save} className="flex flex-col gap-4">
+          <div className="flex flex-col gap-1.5">
+            <DialogTitle>{title}</DialogTitle>
+            <DialogDescription>
+              {provider ? `Given to OpenCode as ${provider.variable}.` : "Billed per use."} zero‑beta keeps it on its machine and never shows it again.
+            </DialogDescription>
+          </div>
+          <label className="flex flex-col gap-1.5 text-sm font-medium">
+            Name
+            <input value={label} onChange={(e) => setLabel(e.target.value)} placeholder={provider?.name ?? title} autoFocus className={field} />
+          </label>
+          <label className="flex flex-col gap-1.5 text-sm font-medium">
+            Key
+            <input type="password" value={key} onChange={(e) => setKey(e.target.value)} autoComplete="off" spellCheck={false} className={`${field} font-mono`} />
+          </label>
+          {error && (
+            <p role="alert" className="text-sm text-red">
+              {error}
+            </p>
+          )}
+          <div className="flex justify-end gap-2">
+            <DialogClose type="button" disabled={busy} className={button}>
+              Cancel
+            </DialogClose>
+            <button type="submit" disabled={busy || !key.trim()} className={primary}>
+              Save
+            </button>
+          </div>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// New task's pointer while no agent has an account yet (the Mac's Set up Zero step): where to add one.
+export function NoAccount() {
+  const status = useZero((s) => s.status);
+  const accounts = useZero((s) => s.accounts);
+  useEffect(() => {
+    if (status === "ready") zero.signIns().catch(() => {});
+  }, [status]);
+  if (!accounts || accounts.signins.some((s) => !s.pending)) return null;
+  return (
+    <div className="flex items-center gap-3 rounded-2xl border border-stroke py-3 pr-3 pl-4">
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span className="text-[15px] font-medium md:text-sm">An account for an agent</span>
+        <span className="text-[13px] text-muted text-pretty md:text-xs">Claude, ChatGPT or an API key, for your agents to run as.</span>
+      </div>
+      <Link to="/settings/accounts" className={`${primary} flex shrink-0 items-center`}>
+        Add account
+      </Link>
+    </div>
+  );
+}

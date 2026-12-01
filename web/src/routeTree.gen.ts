@@ -15,6 +15,8 @@ import { Route as InboxRouteImport } from './routes/inbox'
 import { Route as NewRouteImport } from './routes/new'
 import { Route as LaterIndexRouteImport } from './routes/later.index'
 import { Route as LaterIdRouteImport } from './routes/later.$id'
+import { Route as SettingsIndexRouteImport } from './routes/settings.index'
+import { Route as SettingsAccountsRouteImport } from './routes/settings.accounts'
 import { Route as TIdRouteImport } from './routes/t.$id'
 
 const IndexRoute = IndexRouteImport.update({
@@ -47,6 +49,16 @@ const LaterIdRoute = LaterIdRouteImport.update({
   path: '/later/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SettingsIndexRoute = SettingsIndexRouteImport.update({
+  id: '/settings/',
+  path: '/settings/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SettingsAccountsRoute = SettingsAccountsRouteImport.update({
+  id: '/settings/accounts',
+  path: '/settings/accounts',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const TIdRoute = TIdRouteImport.update({
   id: '/t/$id',
   path: '/t/$id',
@@ -59,8 +71,10 @@ export interface FileRoutesByFullPath {
   '/inbox': typeof InboxRoute
   '/new': typeof NewRoute
   '/later/$id': typeof LaterIdRoute
+  '/settings/accounts': typeof SettingsAccountsRoute
   '/t/$id': typeof TIdRoute
   '/later/': typeof LaterIndexRoute
+  '/settings/': typeof SettingsIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -68,8 +82,10 @@ export interface FileRoutesByTo {
   '/inbox': typeof InboxRoute
   '/new': typeof NewRoute
   '/later/$id': typeof LaterIdRoute
+  '/settings/accounts': typeof SettingsAccountsRoute
   '/t/$id': typeof TIdRoute
   '/later': typeof LaterIndexRoute
+  '/settings': typeof SettingsIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -78,15 +94,34 @@ export interface FileRoutesById {
   '/inbox': typeof InboxRoute
   '/new': typeof NewRoute
   '/later/$id': typeof LaterIdRoute
+  '/settings/accounts': typeof SettingsAccountsRoute
   '/t/$id': typeof TIdRoute
   '/later/': typeof LaterIndexRoute
+  '/settings/': typeof SettingsIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
-    '/' | '/archived' | '/inbox' | '/new' | '/later/$id' | '/t/$id' | '/later/'
+    | '/'
+    | '/archived'
+    | '/inbox'
+    | '/new'
+    | '/later/$id'
+    | '/settings/accounts'
+    | '/t/$id'
+    | '/later/'
+    | '/settings/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/archived' | '/inbox' | '/new' | '/later/$id' | '/t/$id' | '/later'
+  to:
+    | '/'
+    | '/archived'
+    | '/inbox'
+    | '/new'
+    | '/later/$id'
+    | '/settings/accounts'
+    | '/t/$id'
+    | '/later'
+    | '/settings'
   id:
     | '__root__'
     | '/'
@@ -94,8 +129,10 @@ export interface FileRouteTypes {
     | '/inbox'
     | '/new'
     | '/later/$id'
+    | '/settings/accounts'
     | '/t/$id'
     | '/later/'
+    | '/settings/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -104,8 +141,10 @@ export interface RootRouteChildren {
   InboxRoute: typeof InboxRoute
   NewRoute: typeof NewRoute
   LaterIdRoute: typeof LaterIdRoute
+  SettingsAccountsRoute: typeof SettingsAccountsRoute
   TIdRoute: typeof TIdRoute
   LaterIndexRoute: typeof LaterIndexRoute
+  SettingsIndexRoute: typeof SettingsIndexRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -152,6 +191,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LaterIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/settings/': {
+      id: '/settings/'
+      path: '/settings'
+      fullPath: '/settings/'
+      preLoaderRoute: typeof SettingsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/settings/accounts': {
+      id: '/settings/accounts'
+      path: '/settings/accounts'
+      fullPath: '/settings/accounts'
+      preLoaderRoute: typeof SettingsAccountsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/t/$id': {
       id: '/t/$id'
       path: '/t/$id'
@@ -168,8 +221,10 @@ const rootRouteChildren: RootRouteChildren = {
   InboxRoute: InboxRoute,
   NewRoute: NewRoute,
   LaterIdRoute: LaterIdRoute,
+  SettingsAccountsRoute: SettingsAccountsRoute,
   TIdRoute: TIdRoute,
   LaterIndexRoute: LaterIndexRoute,
+  SettingsIndexRoute: SettingsIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
