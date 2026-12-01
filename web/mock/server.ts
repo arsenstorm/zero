@@ -213,6 +213,8 @@ const stopped = new Set<string>();
 // The fake agent: a step, then its answer read out a few words at a time, until it's done or stopped.
 async function turn(s: Session, reply: string, pace = 40) {
   stopped.delete(s.id);
+  // A message sent mid-turn runs beside it: only the last to end sets the task idle.
+  s.turns = (s.turns ?? 0) + 1;
   change(s, { type: "status", status: "working" });
   board();
   await sleep(300);
@@ -233,6 +235,7 @@ async function turn(s: Session, reply: string, pace = 40) {
   }
   const said = s.items.find((i) => i.id === id);
   change(s, { type: "item", item: { ...said, status: "done" } });
+  if (--s.turns > 0) return;
   change(s, { type: "status", status: "idle" });
   board();
   drain(s);
