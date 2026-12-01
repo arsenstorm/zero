@@ -203,13 +203,21 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
             }
             // A browser's pairing is its own: browsers and phones, never a Mac (the app's devices and removeDevice).
             if kind == crate::devices::Kind::Browser
-                && (request.op == "pairBrowser" || request.op == "devices" || request.op == "removeDevice")
+                && (request.op == "pairBrowser" || request.op == "devices" || request.op == "removeDevice" || request.op == "renameDevice")
             {
-                let answer = crate::tunnel::browsers_pairing(&zerod, key, &request.op, request.key.as_deref(), sealed);
+                let (asked, name) = (request.key.as_deref(), request.name.as_deref());
+                let answer = crate::tunnel::browsers_pairing(&zerod, key, &request.op, asked, name, sealed);
                 let _ = out.send(match answer {
                     Ok(result) => json!({"id": request.id, "ok": true, "result": result}),
                     Err(error) => json!({"id": request.id, "ok": false, "error": error}),
                 });
+                continue;
+            }
+            // zero-beta tells its page from the start whether it's on a relay and whether this is the loopback bridge.
+            if request.op == "hello" && crate::beta::isolated() {
+                let relay = zerod.integrations.tunnel.keys().is_some();
+                let said = json!({"version": super::VERSION, "pid": std::process::id(), "relay": relay, "bridge": sealed});
+                let _ = out.send(json!({"id": request.id, "ok": true, "result": said}));
                 continue;
             }
             // What only this Mac signs for the Zero account: a paired browser's, never a socket's (account.rs).

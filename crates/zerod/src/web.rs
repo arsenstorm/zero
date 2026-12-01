@@ -227,7 +227,8 @@ async fn pair(web: &Web, stream: &mut TcpStream, head: &Head, mut body: Vec<u8>)
         Ok(()) => {
             let device = crate::devices::Device {
                 key: device_key(&key),
-                name: "Browser".into(),
+                // The page's name for itself (its browser and system), as plain text.
+                name: body["name"].as_str().and_then(crate::devices::plain_name).unwrap_or_else(|| "Browser".into()),
                 kind: crate::devices::Kind::Browser,
                 level: crate::devices::Level::Work,
                 added_at: crate::now(),

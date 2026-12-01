@@ -768,6 +768,7 @@ fn a_browser_in_zero_beta_makes_the_users_own_ops_a_day_needs() {
         "pairBrowser",
         "devices",
         "removeDevice",
+        "renameDevice",
         // The Zero account's signatures (accounts 1b).
         "accountStatement",
         "signAccountChange",
@@ -1027,6 +1028,7 @@ async fn the_users_own_ops_stay_refused_to_the_agents_sockets() {
         "pairBrowser",
         "devices",
         "removeDevice",
+        "renameDevice",
         "accountStatement",
         "signAccountChange",
         "accountSecretKey",
@@ -1938,6 +1940,111 @@ pub(crate) mod isolated {
         );
         assert!(!ask.body.contains("page@example.com"), "{}", ask.body);
         assert_eq!(answer, Err("A new e-mail: not allowed on this Mac".into()));
+    }
+
+    /// A browser is named at pairing by its page (its browser and system), kept as plain text of up to 64 characters;
+    /// renamed by itself, or, in zero-beta's page on its own machine, any browser or phone.
+    #[tokio::test]
+    async fn a_browser_is_named_at_pairing_and_renamed_by_itself_or_on_this_machine() {
+        let relay = crate::tunnel::relay().await;
+        let (port, zerod) = beta_with("web-names", Arc::new(zerod::integrations::Commands::default())).await;
+        let (mac, theirs) = on_relay(&zerod, &relay).await;
+        let browser = Browser::new();
+        let body = json!({"code": "123456", "key": browser.public(), "name": "  Safari\u{7} on\n\u{202e}macOS  "}).to_string();
+        assert_eq!(http(port, "POST", "/pair", &[&host(port), &origin(port)], &body).await.0, 200);
+        let mut local = proved(port, &browser).await;
+        let names = |listed: &Value| -> Vec<(String, bool)> {
+            let rows = listed.as_array().unwrap_or_else(|| panic!("{listed}"));
+            rows.iter().map(|d| (d["name"].as_str().unwrap().to_string(), d["you"] == true)).collect()
+        };
+        assert_eq!(names(&local.call("devices", json!({})).await["result"]), [("Safari on macOS".to_string(), true)]);
+
+        let long = format!("Chrome on Windows {}", "x".repeat(100));
+        let mut elsewhere = through_relay(&mut local, &relay, &mac, theirs, &long).await;
+        let mut unnamed = through_relay(&mut local, &relay, &mac, theirs, " \u{1} ").await;
+        let listed = elsewhere.call(json!({"op": "devices"})).await.unwrap();
+        let named = names(&listed);
+        assert_eq!(named[1].0.chars().count(), 64, "capped: {named:?}");
+        assert!(named[1].0.starts_with("Chrome on Windows xxx") && named[1].1, "{named:?}");
+        assert_eq!(named[2].0, "Browser", "no name: {named:?}");
+        let key = |n: usize| listed[n]["key"].as_str().unwrap().to_string();
+        let (page, mine, theirs_key) = (key(0), key(1), key(2));
+
+        // Itself, from anywhere; another only on this machine; never a Mac; never a name that is no plain text.
+        let rename = |key: &str, name: &str| json!({"op": "renameDevice", "key": key, "name": name});
+        assert_eq!(elsewhere.call(rename(&mine, "Work laptop")).await, Ok(Value::Null));
+        let answer = elsewhere.call(rename(&page, "Mine now")).await;
+        assert_eq!(answer, Err("Rename another device in zero-beta's page on its own machine".into()));
+        let answer = unnamed.call(rename(&mine, "Mine now")).await;
+        assert!(answer.is_err(), "{answer:?}");
+        assert_eq!(local.call("renameDevice", json!({"key": theirs_key, "name": "Desk"})).await["ok"], true);
+        let studio = zerod::devices::Device {
+            key: "mac-key".into(),
+            name: "Studio".into(),
+            kind: zerod::devices::Kind::Mac,
+            level: zerod::devices::Level::Work,
+            added_at: 1,
+            relay: None,
+            mac: None,
+            push: None,
+            addresses: vec![],
+            trusted: false,
+            theirs: None,
+        };
+        zerod.integrations.save_device(studio).unwrap();
+        let answer = local.call("renameDevice", json!({"key": "mac-key", "name": "Mine"})).await;
+        assert_eq!(answer["error"], "Not a browser or phone paired with zero-beta", "{answer}");
+        let answer = local.call("renameDevice", json!({"key": page, "name": " \u{1}\u{200b} "})).await;
+        assert_eq!(answer["error"], "A device's name is plain text, up to 64 characters", "{answer}");
+        let kept: Vec<_> = zerod.integrations.devices.list().into_iter().map(|d| d.name).collect();
+        assert_eq!(kept, ["Safari on macOS", "Work laptop", "Desk", "Studio"]);
+    }
+
+    /// What the page turns off through the relay (web: DevicesSettings, McpSettings, SignIns, Settings' Slack),
+    /// zerod refuses through it too, each in words that say where it is done.
+    #[tokio::test]
+    async fn the_pages_relay_gates_have_zerods_refusal_behind_each() {
+        let relay = crate::tunnel::relay().await;
+        let (port, zerod) = beta_with("web-relay-gates", Arc::new(zerod::integrations::Commands::default())).await;
+        let (mac, theirs) = on_relay(&zerod, &relay).await;
+        let mut local = paired(port).await;
+        let mut elsewhere = through_relay(&mut local, &relay, &mac, theirs, "Elsewhere").await;
+        let page = zerod.integrations.devices.list()[0].key.clone();
+        let server = json!({"id": "", "name": "Docs", "url": "https://mcp.example.com", "enabled": true});
+        for (request, refused) in [
+            (json!({"op": "pairBrowser"}), "Add a device in zero-beta's page on its own machine"),
+            (json!({"op": "removeDevice", "key": page}), "Add a device in zero-beta's page on its own machine"),
+            (json!({"op": "renameDevice", "key": page, "name": "Mine"}), "Rename another device in zero-beta's page on its own machine"),
+            (json!({"op": "saveMcpServer", "server": server}), "saveMcpServer"),
+            (json!({"op": "deleteMcpServer", "id": "docs"}), "deleteMcpServer"),
+            (json!({"op": "claudeSignIn", "signin": {"label": "Work"}}), "claudeSignIn isn't open to this device"),
+            (
+                json!({"op": "saveSignIn", "signin": {"cli": "claude", "kind": "apiKey", "label": "Key", "value": "sk-ant-x"}}),
+                "saveSignIn isn't open to this device",
+            ),
+            (json!({"op": "connectSlack", "token": "xoxp-1"}), "connectSlack isn't open to this device"),
+        ] {
+            let answer = elsewhere.call(request.clone()).await;
+            assert!(answer.as_ref().is_err_and(|e| e.contains(refused)), "{request}: {answer:?}");
+        }
+        assert_eq!(zerod.integrations.devices.list().len(), 2, "nothing added or removed");
+    }
+
+    /// `hello` tells a page from the start whether zero-beta is on a relay and whether its connection is the loopback
+    /// bridge, so it shows what is off, and why, before it asks.
+    #[tokio::test]
+    async fn hello_says_whether_zero_beta_has_a_relay_and_this_is_the_loopback_bridge() {
+        let (port, zerod) = beta_with("web-hello", Arc::new(zerod::integrations::Commands::default())).await;
+        let mut local = paired(port).await;
+        let said = local.call("hello", json!({})).await["result"].clone();
+        assert_eq!((&said["relay"], &said["bridge"], &said["version"]), (&json!(false), &json!(true), &json!(1)), "{said}");
+        let relay = crate::tunnel::relay().await;
+        let (mac, theirs) = on_relay(&zerod, &relay).await;
+        let said = local.call("hello", json!({})).await["result"].clone();
+        assert_eq!((&said["relay"], &said["bridge"]), (&json!(true), &json!(true)), "{said}");
+        let mut elsewhere = through_relay(&mut local, &relay, &mac, theirs, "Elsewhere").await;
+        let said = elsewhere.call(json!({"op": "hello"})).await.unwrap();
+        assert_eq!((&said["relay"], &said["bridge"]), (&json!(true), &json!(false)), "{said}");
     }
 
     /// Paired browsers and phones stay paired when zero-beta restarts (gracefully, by `restart`) and when it's stopped

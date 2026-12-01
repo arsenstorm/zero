@@ -235,7 +235,7 @@ pub const SIGN_INS: [&str; 5] = ["claudeToken", "codexSignIn", "signInCode", "de
 /// started (`refused_args`); none carries a value typed in, nor answers one. And another browser added without a
 /// restart, the browsers and phones paired, removing one (tunnel::browsers_pairing): never a Mac, nor the mesh. And
 /// what only this Mac signs for the Zero account (account.rs): over the relay too, as nothing in them is typed.
-pub const OWN_OPS: [&str; 24] = [
+pub const OWN_OPS: [&str; 25] = [
     "configure",
     "saveWorkspace",
     "deleteWorkspace",
@@ -257,6 +257,7 @@ pub const OWN_OPS: [&str; 24] = [
     "pairBrowser",
     "devices",
     "removeDevice",
+    "renameDevice",
     "accountStatement",
     "signAccountChange",
     "accountSecretKey",
@@ -536,6 +537,7 @@ pub const LEVELS: &[(&str, Level)] = &[
     ("devices", Never),
     ("saveDevice", Never),
     ("removeDevice", Never),
+    ("renameDevice", Never),
     ("adoptDevices", Never),
     ("adoptTunnel", Never),
     ("tunnel", Never),
@@ -576,3 +578,14 @@ pub const LEVELS: &[(&str, Level)] = &[
     ("zeroBrowser", Never),
     ("gitKey", Never),
 ];
+
+/// A device's name as zerod keeps it: plain text, its words one space apart, at most 64 characters. Control and
+/// invisible format characters (a direction override, a zero width space) are dropped; nothing left is no name.
+pub fn plain_name(text: &str) -> Option<String> {
+    let hidden =
+        |c: char| c.is_control() || matches!(c, '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{feff}');
+    let words = text.split(|c: char| c.is_whitespace() || hidden(c)).filter(|w| !w.is_empty());
+    let name: String = words.collect::<Vec<_>>().join(" ").chars().take(64).collect();
+    let name = name.trim_end();
+    (!name.is_empty()).then(|| name.to_string())
+}

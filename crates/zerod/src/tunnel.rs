@@ -424,7 +424,7 @@ pub fn console_link(link: &str) -> Option<String> {
 /// Never a Mac: neither listed nor removed. Adding one, or removing another, only in zero-beta's page on this machine
 /// (`sealed`, the loopback bridge): one browser's session elsewhere adds no lasting device (the old lead, until
 /// joining by approval lands).
-pub fn browsers_pairing(zerod: &Zerod, own: &str, op: &str, key: Option<&str>, sealed: bool) -> Result<Value, String> {
+pub fn browsers_pairing(zerod: &Zerod, own: &str, op: &str, key: Option<&str>, name: Option<&str>, sealed: bool) -> Result<Value, String> {
     let shown = |d: &Device| d.kind != Kind::Mac;
     let elsewhere = || Err("Add a device in zero-beta's page on its own machine".to_string());
     match op {
@@ -449,6 +449,19 @@ pub fn browsers_pairing(zerod: &Zerod, own: &str, op: &str, key: Option<&str>, s
                 row
             });
             Ok(json!(rows.collect::<Vec<_>>()))
+        }
+        // Itself from anywhere; another only in zero-beta's page on this machine.
+        "renameDevice" => {
+            let key = key.ok_or("Which device?")?;
+            if !sealed && key != own {
+                return Err("Rename another device in zero-beta's page on its own machine".into());
+            }
+            let mut device = zerod.integrations.devices.list().into_iter().find(|d| d.key == key && shown(d));
+            let device = device.as_mut().ok_or("Not a browser or phone paired with zero-beta")?;
+            device.name = name.and_then(crate::devices::plain_name).ok_or("A device's name is plain text, up to 64 characters")?;
+            zerod.integrations.save_device(device.clone())?;
+            let _ = zerod.notices.send("devices");
+            Ok(Value::Null)
         }
         _ => {
             let key = key.ok_or("Which device?")?;
@@ -1024,9 +1037,14 @@ async fn answer(zerod: Zerod, send: mpsc::Sender<Vec<u8>>, mut frames: mpsc::Rec
     if says_mac || says_browser || meant.is_some_and(|meant| meant != kind) || !allowed(kind) {
         return;
     }
+    // A browser's name is its page's (its browser and system): kept as plain text.
+    let name = match kind {
+        Kind::Browser => crate::devices::plain_name(&hello.name).unwrap_or_else(|| "Browser".into()),
+        _ => hello.name.clone(),
+    };
     let saving = Device {
         key: device.clone(),
-        name: hello.name.clone(),
+        name,
         kind,
         level,
         added_at: 0,

@@ -376,6 +376,7 @@ pub(crate) const APP_ONLY: &[&str] = &[
     "devices",
     "saveDevice",
     "removeDevice",
+    "renameDevice",
     "adoptDevices",
     "adoptTunnel",
     "tunnel",
