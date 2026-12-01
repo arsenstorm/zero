@@ -326,6 +326,8 @@ says (case doesn't matter):
 - An ask's answer is `pending` for 2 seconds first (the user can take it back), so `You chose …` comes about 2 s after
   `choose`. An approval's `decide` has no such wait.
 - Each reply ends as an `agent` item with `finalAnswer: true` (set by the turn's result).
+- `claudeModels` answers a fixed list, as web/mock/server.ts does: `default` and `opus` (efforts `low` to `max`),
+  `sonnet` (`low`, `medium`, `high`) and `haiku` (none). Claude Code is never started for it.
 
 ## Starting it for the checks
 
