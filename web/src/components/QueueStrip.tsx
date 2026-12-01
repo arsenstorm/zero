@@ -17,7 +17,7 @@ export function QueueStrip({ queued, held, working, steer, edit, remove, release
   const Icon = held ? Square : Clock;
   return (
     <section aria-label="Queued" className="relative -mb-3 mx-3 rounded-t-[18px] bg-well px-0.5 md:mx-4">
-      <div className={`flex h-7 items-center gap-1.5 px-3.5 text-[12px] font-medium text-muted ${queued.length ? "" : "pb-3"}`}>
+      <div className={`flex ${held ? "h-11" : "h-7"} items-center gap-1.5 px-3.5 text-[12px] font-medium text-muted md:h-7 ${queued.length ? "" : "box-content pb-3"}`}>
         <Icon aria-hidden className="size-3" strokeWidth={2.25} />
         <h2>{held ? "Held" : "Queued"}</h2>
         {held && (
@@ -25,7 +25,7 @@ export function QueueStrip({ queued, held, working, steer, edit, remove, release
             type="button"
             onClick={release}
             title="You stopped the agent; let the queue go on"
-            className="relative ml-auto rounded-md px-1.5 text-ink transition-colors duration-150 before:absolute before:-inset-x-1 before:-inset-y-2 hover:bg-hover"
+            className="relative -mr-1.5 ml-auto h-11 rounded-md px-2.5 text-ink transition-colors duration-150 hover:bg-hover md:h-6 md:px-1.5 md:before:absolute md:before:-inset-y-0.5"
           >
             Send
           </button>
@@ -35,7 +35,7 @@ export function QueueStrip({ queued, held, working, steer, edit, remove, release
         <ul className="overflow-hidden rounded-t-2xl bg-raised pb-3">
           {queued.map((item) => (
             <li key={item.id} className="group/row flex h-11 items-center gap-0.5 pr-1 pl-3.5 transition-colors duration-150 hover:bg-hover md:h-8">
-              <button type="button" onClick={() => edit(item)} title="Back into the composer" className="min-w-0 flex-1 truncate text-left text-[15px] md:text-[13px]">
+              <button type="button" onClick={() => edit(item)} title="Back into the composer" className="min-w-0 flex-1 self-stretch truncate text-left text-[15px] md:text-[13px]">
                 {gist(item)}
               </button>
               <RowButton label={`Edit “${gist(item)}”`} title="Edit in the composer" onClick={() => edit(item)}>
@@ -49,7 +49,7 @@ export function QueueStrip({ queued, held, working, steer, edit, remove, release
                 onClick={() => steer(item)}
                 aria-label={`${working ? "Steer" : "Send"} “${gist(item)}”`}
                 title={working ? "Send it now, mid-turn" : "Send it now"}
-                className="relative ml-1 flex h-8 items-center gap-1 rounded-full border border-stroke bg-composer pr-2 pl-2.5 text-[13px] font-medium transition-[scale,background-color,color] duration-150 ease-out before:absolute before:-inset-y-1.5 hover:border-transparent hover:bg-knob hover:text-on-knob active:scale-[0.96] md:h-6 md:text-[12px] md:before:-inset-y-1"
+                className="relative ml-1 flex h-8 items-center gap-1 rounded-full border border-stroke bg-composer pr-2 pl-2.5 text-[13px] font-medium transition-[scale,background-color,color] duration-150 ease-out before:absolute before:-inset-y-[7px] hover:border-transparent hover:bg-knob hover:text-on-knob active:scale-[0.96] md:h-6 md:text-[12px] md:before:-inset-y-[5px]"
               >
                 {working ? "Steer" : "Send"}
                 <CornerRightUp aria-hidden className="size-3" strokeWidth={2.25} />
@@ -69,7 +69,7 @@ function RowButton({ label, title, onClick, children }: { label: string; title: 
       aria-label={label}
       title={title}
       onClick={onClick}
-      className="relative flex size-9 shrink-0 items-center justify-center rounded-lg text-muted transition-colors duration-150 hover:bg-hover hover:text-ink md:size-6 md:rounded-md md:before:absolute md:before:-inset-1"
+      className="relative flex size-11 shrink-0 items-center justify-center rounded-lg text-muted transition-colors duration-150 hover:bg-hover hover:text-ink md:size-6 md:rounded-md md:before:absolute md:before:-inset-1"
     >
       {children}
     </button>

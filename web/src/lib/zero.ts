@@ -496,9 +496,12 @@ class Zero {
   }
   // Taken back; false when zerod has sent it on already.
   async unqueue(session: string, item: string) {
-    return this.call("unqueue", { session, item }).then(() => true, () => false);
+    const taken = await this.call("unqueue", { session, item }).then(() => true, () => false);
+    if (taken) this.set({ queuing: this.state.queuing.filter((q) => q.id !== item) });
+    return taken;
   }
-  // A queued message sent now, into the turn under way: out of the queue from the click, back in it if it can't go.
+  // A queued message sent now, into the turn under way: out of the queue from the click, back in it if zerod has it
+  // still. Taken off but not sent, it throws: its words are for the box again.
   async steer(session: string, item: Queued) {
     this.set({ steering: [...this.state.steering, item.id] });
     const done = () => this.set({ steering: this.state.steering.filter((id) => id !== item.id) });
@@ -644,11 +647,13 @@ export function useZero<T>(pick: (state: State) => T): T {
 
 // A lead's workers, a row each under it, oldest first (an id starts with its start time).
 // A task's queue as its strip shows it: zerod's (on its row, or its lead's), then what was queued here since.
-export function queueOf(state: Pick<State, "rows" | "queuing" | "steering">, session: string) {
+// None the conversation has already (zerod sent it on, its item keeps the id as `sent`).
+export function queueOf(state: Pick<State, "rows" | "queuing" | "steering">, session: string, items: Item[] = []) {
   const row = state.rows.find((r) => r.session === session) ?? state.rows.flatMap((r) => r.team ?? []).find((m) => m.session === session);
   const board = row?.queued ?? [];
   const echoes = state.queuing.filter((q) => q.session === session && !board.some((b) => b.id === q.id));
-  return { queued: [...board, ...echoes].filter((q) => !state.steering.includes(q.id)), held: !!row?.held };
+  const sent = new Set(items.map((i) => (i.kind.type === "user" ? i.kind.sent : undefined)));
+  return { queued: [...board, ...echoes].filter((q) => !state.steering.includes(q.id) && !sent.has(q.id)), held: !!row?.held };
 }
 
 // Its workers and theirs: what goes with it when it's archived.

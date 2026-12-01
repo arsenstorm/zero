@@ -58,6 +58,15 @@ session("s-spec", "Fix the flaky checkout spec", "working", [
   agent("f5", "Running the whole suite now; it takes about four minutes.", minutes(1), false),
   command("f6", "bin/rspec", minutes(1), "running"),
 ]);
+// Stopped mid-turn with a message queued: held until the user lets it go on.
+Object.assign(
+  session("s-held", "Rename the billing tables", "idle", [
+    user("h1", "Rename the billing tables to the new names in the plan.", minutes(9)),
+    agent("h2", "Renaming invoices to billing_invoices first, then the", minutes(8), false),
+    { id: "h3", kind: { type: "notice", text: "Interrupted", error: false }, status: "done", at: minutes(8) },
+  ]),
+  { queue: [{ id: "q-held", text: "Keep the old names as views for a release." }], held: true },
+);
 // Written while it works: for after its turn.
 sessions.get("s-spec")!.queue = [{ id: "q-pr", text: "Then open a PR against main,\nand link it in the ticket." }];
 session("s-migrate", "Add the appearance column", "waiting", [

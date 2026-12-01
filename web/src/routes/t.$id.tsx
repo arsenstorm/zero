@@ -37,7 +37,21 @@ function TaskPage() {
   const rows = useZero((s) => s.rows);
   const queuing = useZero((s) => s.queuing);
   const steering = useZero((s) => s.steering);
-  const { queued, held } = queueOf({ rows, queuing, steering }, id);
+  const { queued, held } = queueOf({ rows, queuing, steering }, id, conversation?.items);
+  const [queueError, setQueueError] = useState<string | null>(null);
+  const said = (what: string) => (e: unknown) => setQueueError(`Zero couldn't ${what} it: ${e instanceof Error ? e.message : String(e)}`);
+  const back = (item: { text: string; images?: string[] }) =>
+    composer.current?.put(item.text, (item.images ?? []).map((path) => ({ path, preview: zero.seen.get(`${MESSAGE_SIDE} ${path}`) })));
+  // Queued without waiting for zerod's word, as the Mac does: the box is free for the next one at once. Refused, the
+  // words come back to the box.
+  function queue(text: string, images: string[], previews: string[]) {
+    setQueueError(null);
+    zero.queue(id, text, images, previews).catch((e) => {
+      back({ text, images });
+      said("queue")(e);
+    });
+    return Promise.resolve();
+  }
   const composer = useRef<{ put: (text: string, images: { path: string; preview?: string }[]) => void }>(null);
   // Back into the box, its images with it, once zerod has let it go (it may have sent it on already).
   async function edit(item: Queued) {
@@ -46,6 +60,16 @@ function TaskPage() {
       (item.images ?? []).map(async (path) => ({ path, preview: zero.seen.get(`${MESSAGE_SIDE} ${path}`) ?? (await zero.image(path, MESSAGE_SIDE).catch(() => undefined)) })),
     );
     composer.current?.put(item.text, images);
+  }
+  // Off the queue but not sent: its words back in the box, so none are lost.
+  async function steer(item: Queued) {
+    setQueueError(null);
+    try {
+      await zero.steer(id, item);
+    } catch (e) {
+      back(item);
+      said("send")(e);
+    }
   }
 
   // Opened: its latest items fetched, once connected.
@@ -101,11 +125,19 @@ function TaskPage() {
                 queued={queued}
                 held={held}
                 working={busy}
-                steer={(item) => zero.steer(id, item)}
+                steer={steer}
                 edit={edit}
                 remove={(item) => zero.unqueue(id, item.id)}
-                release={() => zero.release(id)}
+                release={() => {
+                  setQueueError(null);
+                  zero.release(id).catch(said("send"));
+                }}
               />
+            )}
+            {queueError && (
+              <p role="alert" className="px-4 pb-2 text-sm text-red">
+                {queueError}
+              </p>
             )}
             <Composer
               ref={composer}
@@ -113,7 +145,7 @@ function TaskPage() {
               label="Message"
               placeholder={working ? "Steer it while it works" : "Reply"}
               onSend={(text, images, previews) => zero.send(id, text, images, previews)}
-              onQueue={busy ? (text, images, previews) => zero.queue(id, text, images, previews) : undefined}
+              onQueue={busy ? queue : undefined}
               upload={(file) => zero.upload(file)}
               onStop={busy ? () => zero.interrupt(id) : undefined}
             />
