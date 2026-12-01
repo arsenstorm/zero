@@ -603,6 +603,8 @@ class Zero {
     }
     if (seq <= held.seq) return;
     if (seq !== held.seq + 1) return void this.recent(session);
+    // A rewind undone, or one back past what's held: the conversation as zerod has it now.
+    if (change.type === "unrewound" || (change.type === "rewound" && !held.items.some((i) => i.id === change.before))) return void this.recent(session);
     const next = apply({ ...held, seq }, change);
     this.keep(next, this.state.earlier[session] ?? 0);
   }
@@ -828,11 +830,9 @@ class Zero {
   rewindPreview = async (session: string, message: string) => (await this.call("rewindPreview", { session, message })) as RewindPreview;
   rewind = async (session: string, message: string, conversation: boolean, code: boolean, messages?: number) =>
     (await this.call("rewind", { session, message, conversation, code, messages })) as Rewound;
-  // Just after: the folder back as `undo` kept it, the conversation back too if `conversation` (then held again).
-  async unrewind(session: string, undo: string | null | undefined, conversation: boolean) {
-    await this.call("unrewind", { session, undo: undo ?? undefined, conversation });
-    if (conversation) await this.recent(session);
-  }
+  // Just after: the folder back as `undo` kept it, the conversation back too if `conversation` (its `unrewound`).
+  unrewind = (session: string, undo: string | null | undefined, conversation: boolean) =>
+    this.call("unrewind", { session, undo: undo ?? undefined, conversation });
   branch = async (session: string, message: string) => (await this.call("branch", { session, message })) as Rewound;
   // The accounts, asked for again each time a task's page shows its pick (one may have been added meanwhile).
   signIns = async () => this.set({ accounts: accountsOf((await this.call("signIns")) as Partial<Accounts>) });

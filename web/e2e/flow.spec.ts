@@ -854,6 +854,31 @@ test("a task's model, effort and permissions, at start and mid-task", async () =
 // a paired page may: on a connection of the page's own, proved with its key.
 // Claude's advisor (`--advisor`), in the model's selector under its effort, as the Mac's: picked in New task, the task
 // starts with it; between turns it changes at once; mid-turn it's kept for the next turn, the chip saying so.
+test("Add: a file or folder of the task's by its path, a scratchpad by its link", async () => {
+  await page.goto("/");
+  await page.getByRole("navigation", { name: "Tasks" }).getByRole("link", { name: "Add dark mode to Settings" }).click();
+  const box = page.getByLabel("Message");
+  await box.fill("Look at");
+  await page.getByRole("button", { name: "Add" }).click();
+  await page.getByRole("button", { name: /Files and folders/ }).click();
+  const files = page.getByRole("list", { name: "Files" });
+  await files.getByRole("button", { name: "src" }).click();
+  await files.getByRole("button", { name: "lib" }).click();
+  await files.getByRole("button", { name: "util.ts" }).click();
+  await expect(box).toHaveValue("Look at @src/lib/util.ts");
+  await page.getByRole("button", { name: "Add" }).click();
+  await page.getByRole("button", { name: /Files and folders/ }).click();
+  await files.getByRole("button", { name: "docs" }).click();
+  await page.getByRole("button", { name: "Add this folder" }).click();
+  await expect(box).toHaveValue("Look at @src/lib/util.ts @docs");
+  await page.getByRole("button", { name: "Add" }).click();
+  await page.getByRole("button", { name: /Scratchpad/ }).click();
+  await page.getByLabel("Find a scratchpad").fill("launch");
+  await page.getByLabel("Find a scratchpad").press("Enter");
+  await expect(box).toHaveValue("Look at @src/lib/util.ts @docs [Launch plan](zero://pad/p1plan)");
+  await box.fill("");
+});
+
 test("rewind: what goes, Undo, Esc twice, and Branch from here", async () => {
   const items = async (id: string) => ((await op({ op: "recent", session: id })) as { conversation: { items: { id: string; kind: { text?: string } }[] } }).conversation.items;
   await page.goto("/");

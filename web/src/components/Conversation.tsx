@@ -31,8 +31,9 @@ export function Conversation({ conversation, sending, rewinds }: { conversation:
   const rewinding = picked && mine.includes(picked) ? picked : null;
   // Esc, then Esc again within half a second: back to your latest message (↑↓ then move to the others).
   const latest = mine.at(-1);
+  const can = !!rewinds;
   useEffect(() => {
-    if (!rewinds || rewinding) return;
+    if (!can || rewinding) return;
     let last = 0;
     const key = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || document.querySelector("[data-popup-open]")) return;
@@ -43,7 +44,7 @@ export function Conversation({ conversation, sending, rewinds }: { conversation:
     };
     addEventListener("keydown", key);
     return () => removeEventListener("keydown", key);
-  }, [rewinds, rewinding, latest]);
+  }, [can, rewinding, latest]);
   useEffect(() => setPicked(null), [conversation.id]);
   const earlier = useZero((s) => s.earlier[conversation.id] ?? 0);
   const scroller = useRef<HTMLDivElement>(null);

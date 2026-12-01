@@ -1,0 +1,134 @@
+import { useEffect, useState } from "react";
+import { folder as listFolder, type Folder } from "../files/ops";
+import { findPads, mentionOf, padLink } from "../lib/add";
+import { useZero, zero } from "../lib/zero";
+import { Icon, type IconName } from "./ui/icon";
+import { row } from "./ui/look";
+
+// The composer's + menu, as the Mac's AddMenu: what can go with a message, each with a line about it. Files and
+// folders are the task's own (its folder on the Mac, as the agent reads them); a scratchpad opens a list to find one.
+export default function AddMenu({ session, images, insert }: { session?: string; images?: () => void; insert: (words: string) => void }) {
+  const [page, setPage] = useState<"add" | "files" | "pads">("add");
+  if (page === "files" && session) return <Files session={session} back={() => setPage("add")} insert={insert} />;
+  if (page === "pads") return <Pads back={() => setPage("add")} insert={insert} />;
+  return (
+    <div className="flex w-[min(360px,calc(100vw-2rem))] flex-col">
+      <p className="px-2 pt-1 pb-1.5 text-[12px] text-muted">Add</p>
+      {images && <Row icon="image" title="Images and videos" detail="From this device" onClick={images} />}
+      {session && <Row icon="file-content" title="Files and folders" detail="From the task's folder, as its path" onClick={() => setPage("files")} />}
+      <Row icon="note-3" title="Scratchpad" detail="Point the agent at one of your pads" onClick={() => setPage("pads")} />
+    </div>
+  );
+}
+
+function Row({ icon, title, detail, onClick }: { icon: IconName; title: string; detail?: string; onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick} className={`${row} hover:bg-menu-hover hover:text-menu-hot`}>
+      <Icon name={icon} />
+      <span className="truncate">{title}</span>
+      {detail && <span className="min-w-0 truncate text-[12.5px] text-muted">{detail}</span>}
+    </button>
+  );
+}
+
+function Header({ back, children }: { back: () => void; children: React.ReactNode }) {
+  return (
+    <div className="flex h-9 items-center gap-1 pb-1">
+      <button type="button" aria-label="Back" title="Back" onClick={back} className="flex size-8 shrink-0 items-center justify-center rounded-lg text-muted hover:bg-menu-hover hover:text-menu-hot">
+        <Icon name="chevron-right" className="size-3.5 rotate-180" />
+      </button>
+      {children}
+    </div>
+  );
+}
+
+// The task's folder, a level at a time: a file or this folder goes in as its path.
+function Files({ session, back, insert }: { session: string; back: () => void; insert: (words: string) => void }) {
+  const [path, setPath] = useState("");
+  const [at, setAt] = useState<Folder | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    setAt(null);
+    setProblem(null);
+    listFolder(session, path).then(
+      (got) => live && setAt(got),
+      (e) => live && setProblem(`Zero couldn't open it: ${e instanceof Error ? e.message : String(e)}`),
+    );
+    return () => void (live = false);
+  }, [session, path]);
+  const join = (name: string) => (path ? `${path}/${name}` : name);
+  return (
+    <div className="flex w-[min(360px,calc(100vw-2rem))] flex-col">
+      <Header back={path ? () => setPath(path.slice(0, Math.max(0, path.lastIndexOf("/")))) : back}>
+        <span className="min-w-0 flex-1 truncate px-1 text-[13px] font-medium" title={path || undefined}>
+          {path ? path.slice(path.lastIndexOf("/") + 1) : "The task's folder"}
+        </span>
+        {path && (
+          <button type="button" onClick={() => insert(mentionOf(path))} className="h-7 shrink-0 rounded-md px-2 text-[12.5px] font-medium hover:bg-menu-hover">
+            Add this folder
+          </button>
+        )}
+      </Header>
+      <ul aria-label="Files" className="h-[264px] overflow-y-auto overscroll-contain">
+        {problem && <li className="px-2 py-2 text-[13px] text-red">{problem}</li>}
+        {!at && !problem && <li className="px-2 py-2 text-[13px] text-faint">Loading…</li>}
+        {at?.entries.length === 0 && <li className="px-2 py-2 text-[13px] text-faint">Nothing here</li>}
+        {at?.entries.map((e) => (
+          <li key={e.name}>
+            <button
+              type="button"
+              onClick={() => (e.kind === "dir" ? setPath(join(e.name)) : insert(mentionOf(join(e.name))))}
+              className={`${row} hover:bg-menu-hover hover:text-menu-hot ${e.ignored ? "opacity-60" : ""}`}
+            >
+              <Icon name={e.kind === "dir" ? "folder" : "file-content"} />
+              <span className="min-w-0 flex-1 truncate text-left">{e.name}</span>
+              {e.kind === "dir" && <Icon name="chevron-right" className="size-3.5" />}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function Pads({ back, insert }: { back: () => void; insert: (words: string) => void }) {
+  const list = useZero((s) => s.pads);
+  const [query, setQuery] = useState("");
+  useEffect(() => {
+    if (!list) zero.padsList().catch(() => {});
+  }, []);
+  const found = findPads(list?.pads ?? [], query);
+  return (
+    <div className="flex w-[min(360px,calc(100vw-2rem))] flex-col">
+      <Header back={back}>
+        <input
+          autoFocus
+          aria-label="Find a scratchpad"
+          placeholder="Find a scratchpad"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && found[0]) {
+              e.preventDefault();
+              insert(padLink(found[0]));
+            }
+          }}
+          className="h-8 min-w-0 flex-1 bg-transparent px-1 text-base outline-none placeholder:text-faint md:text-[13px]"
+        />
+      </Header>
+      <ul aria-label="Scratchpads" className="h-[264px] overflow-y-auto overscroll-contain">
+        {!found.length && <li className="px-2 py-2 text-[13px] text-faint">{list ? "No scratchpad matches" : "Loading…"}</li>}
+        {found.map((p) => (
+          <li key={p.id}>
+            <button type="button" onClick={() => insert(padLink(p))} className={`${row} hover:bg-menu-hover hover:text-menu-hot`}>
+              <Icon name="note-3" />
+              <span className="truncate">{p.title}</span>
+              {p.folder && <span className="min-w-0 truncate text-[12.5px] text-muted">{p.folder}</span>}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}

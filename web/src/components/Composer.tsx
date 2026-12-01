@@ -1,6 +1,10 @@
 import { LoaderCircle, Plus, Send, Square, X } from "lucide-react";
-import { type FormEvent, type ReactNode, type Ref, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
+import { type FormEvent, lazy, type ReactNode, type Ref, Suspense, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
+import { insertAt } from "../lib/add";
+import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip";
+
+const AddMenu = lazy(() => import("./AddMenu"));
 
 // The box a message is written in: Enter sends (Shift+Enter for a new line, and on touch the return key is a
 // new line, the button sends), the box emptied at once and given back if it couldn't go. While the agent works
@@ -17,6 +21,7 @@ export function Composer({
   label,
   draft,
   upload,
+  session,
   disabled,
 }: {
   placeholder: string;
@@ -34,6 +39,8 @@ export function Composer({
   draft?: { get: () => string; set: (text: string) => void };
   // Where given, images and videos come in by paste, drop or the attach button, each kept on the Mac at once.
   upload?: (file: File) => Promise<string>;
+  // A task's box: its folder's files and folders can go in by path (the + menu).
+  session?: string;
   // Off in place, its placeholder saying why (no line of its own: nothing moves).
   disabled?: boolean;
 }) {
@@ -44,6 +51,18 @@ export function Composer({
   };
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
+  const [adding, setAdding] = useState(false);
+  // Words from the + menu, at the caret; the box focused after them.
+  function insert(words: string) {
+    const el = box.current;
+    const put = insertAt(text, el?.selectionStart ?? text.length, el?.selectionEnd ?? text.length, words);
+    setText(put.text);
+    setAdding(false);
+    requestAnimationFrame(() => {
+      box.current?.focus();
+      box.current?.setSelectionRange(put.caret, put.caret);
+    });
+  }
   const [files, setFiles] = useState<Attached[]>([]);
   const box = useRef<HTMLTextAreaElement>(null);
   const picker = useRef<HTMLInputElement>(null);
@@ -238,28 +257,32 @@ export function Composer({
           onScroll={(e) => setCut(cutOf(e.currentTarget))}
           className={`flex min-w-0 flex-1 items-center gap-1 max-md:overflow-x-auto max-md:[scrollbar-width:none] max-md:*:shrink-0 ${fades[cut]}`}
         >
+          <Popover open={adding} onOpenChange={setAdding}>
+            <PopoverTrigger
+              aria-label="Add"
+              disabled={disabled}
+              className="relative flex max-md:order-first size-9 shrink-0 items-center justify-center rounded-full text-muted transition-colors duration-150 before:absolute before:-inset-1 hover:bg-hover hover:text-ink data-popup-open:bg-hover data-popup-open:text-ink md:size-7 md:before:-inset-2"
+            >
+              <Plus aria-hidden className="size-[18px]" />
+            </PopoverTrigger>
+            <PopoverContent side="top" sideOffset={8} className="p-1.5">
+              <Suspense fallback={<div className="h-24 w-[min(360px,calc(100vw-2rem))]" />}>
+                <AddMenu session={session} images={upload ? () => (setAdding(false), picker.current?.click()) : undefined} insert={insert} />
+              </Suspense>
+            </PopoverContent>
+          </Popover>
           {upload && (
-            <>
-              <button
-                type="button"
-                aria-label="Attach images"
-                onClick={() => picker.current?.click()}
-                className="relative flex max-md:order-first size-9 shrink-0 items-center justify-center rounded-full text-muted transition-colors duration-150 before:absolute before:-inset-1 hover:bg-hover hover:text-ink md:size-7 md:before:-inset-2"
-              >
-                <Plus aria-hidden className="size-[18px]" />
-              </button>
-              <input
-                ref={picker}
-                type="file"
-                accept="image/*,video/*"
-                multiple
-                hidden
-                onChange={(e) => {
-                  attach(e.target.files ?? []);
-                  e.target.value = "";
-                }}
-              />
-            </>
+            <input
+              ref={picker}
+              type="file"
+              accept="image/*,video/*"
+              multiple
+              hidden
+              onChange={(e) => {
+                attach(e.target.files ?? []);
+                e.target.value = "";
+              }}
+            />
           )}
           {children}
         </div>

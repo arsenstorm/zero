@@ -258,6 +258,7 @@ function TaskPage() {
                 onSend={(text, images, previews) => zero.send(id, text, images, previews)}
                 onQueue={busy && !away ? queue : undefined}
                 upload={away ? undefined : (file) => zero.upload(file, conversation?.device)}
+                session={away || !conversation ? undefined : id}
                 onStop={busy && !away ? () => zero.interrupt(id) : undefined}
               >
                 {conversation && !away && <RunAs conversation={conversation} busy={busy} next={busy ? (row ?? member)?.next : undefined} failed={setQueueError} />}
