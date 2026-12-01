@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Skeleton } from "../components/ui/skeleton";
 import { NewNote } from "../components/Later";
 import { PhoneBar } from "../components/PhoneBar";
+import { EmptyState } from "../components/EmptyState";
 import { stamp } from "../lib/timeline";
 import { type LaterItem, useZero, zero } from "../lib/zero";
 
@@ -54,7 +55,7 @@ function LaterPage() {
               className="flex h-8 items-center gap-1.5 rounded-lg px-3 text-sm font-medium text-muted transition-colors duration-150 hover:bg-hover hover:text-ink"
             >
               <Icon name="compose" className="size-4" />
-              New note
+              New note…
             </button>
           </div>
           <input
@@ -92,11 +93,7 @@ function Listed({ items, words, unfolded, onUnfold }: { items: LaterItem[]; word
   const kept = found.filter((i) => !i.suggested || i.done);
   if (!items.length)
     return (
-      <div className="flex flex-col items-center gap-2 pt-10 text-center">
-        <Icon name="bookmark" className="size-6 text-faint" />
-        <p className="text-[15px] font-medium">No notes yet</p>
-        <p className="max-w-[40ch] text-sm text-pretty text-muted">Tasks you save for later wait here, paused, with the notes agents save for you.</p>
-      </div>
+      <EmptyState icon="bookmark" title="No notes yet" className="pt-16" detail="Tasks you save for later wait here, paused, with the notes agents save for you." />
     );
   if (!found.length) return <p className="pt-6 text-center text-sm text-faint">Nothing in Later matches</p>;
   // Its own gap: inside Skullet's wrapper the page's doesn't reach these.

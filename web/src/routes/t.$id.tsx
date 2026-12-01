@@ -13,6 +13,7 @@ import { PermissionsPick } from "../components/RunAs";
 import { StateIcon } from "../components/StateIcon";
 import { TaskMenu } from "../components/TaskMenu";
 import { Workers } from "../components/Workers";
+import { EmptyState } from "../components/EmptyState";
 import { away as awayWith, machineName } from "../lib/network";
 import { branched } from "../lib/rewind";
 import { stamp, taskName } from "../lib/timeline";
@@ -215,11 +216,7 @@ function TaskPage() {
             {conversation.issues?.length ? <IssueStrip key={id} issues={conversation.issues} /> : null}
           </div>
         ) : away ? (
-          <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center">
-            <Icon name="power-off" className="size-7 text-faint" />
-            <h1 className="text-[17px] font-semibold">{macName} is offline</h1>
-            <p className="max-w-sm text-sm text-pretty text-muted">{since ? `Since ${since}. ` : ""}Its tasks open again when it's back.</p>
-          </div>
+          <EmptyState icon="power-off" title={`${macName} is offline`} detail={`${since ? `Since ${since}. ` : ""}Its tasks open again when it's back.`} />
         ) : missing ? (
           <p role="alert" className="flex-1 px-6 pt-10 text-center text-[15px] text-muted">
             Zero can't open this task: {missing}

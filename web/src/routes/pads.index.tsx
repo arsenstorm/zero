@@ -3,9 +3,9 @@ import { useEffect } from "react";
 import { newPad, PadsList, usePads } from "../components/Pads";
 import { PhoneBar } from "../components/PhoneBar";
 
-import { Icon } from "../components/ui/icon";
 import type { PadList } from "../lib/pads";
 import { primary } from "../components/ui/look";
+import { EmptyState } from "../components/EmptyState";
 
 export const Route = createFileRoute("/pads/")({ component: PadsIndex });
 
@@ -44,14 +44,16 @@ function PadsIndex() {
         </div>
       )}
       {empty && (
-        <div className={`flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center ${bare ? "" : "max-md:hidden"}`}>
-          <Icon name="note-3" className="size-7 text-faint" />
-          <h1 className="text-[17px] font-semibold">{trash.length ? "No scratchpads" : "No scratchpads yet"}</h1>
-          {!trash.length && <p className="max-w-sm text-sm text-pretty text-muted">Notes you and your agents share: copy a pad's link to hand it to one.</p>}
+        <EmptyState
+          icon="note-3"
+          title={trash.length ? "No scratchpads" : "No scratchpads yet"}
+          detail={trash.length ? undefined : "Notes you and your agents share: copy a pad's link to hand it to one."}
+          className={bare ? "" : "max-md:hidden"}
+        >
           <button type="button" onClick={create} className={primary}>
             New scratchpad
           </button>
-        </div>
+        </EmptyState>
       )}
     </div>
   );

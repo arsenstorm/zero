@@ -3,11 +3,11 @@ import { useState } from "react";
 import { One } from "../components/AskCard";
 import { PhoneBar } from "../components/PhoneBar";
 import { plain } from "../components/plain";
-import { Icon } from "../components/ui/icon";
 import { answered } from "../lib/rail";
 import { stamp } from "../lib/timeline";
 import { machineName, onMac } from "../lib/network";
 import { OnMac } from "../components/OnMac";
+import { EmptyState } from "../components/EmptyState";
 import { type Ask, askTask, nameOf, showsRun, useZero, waiting } from "../lib/zero";
 
 // Which of the inbox's lists: what waits on the user (all, or one agent's), or what they answered.
@@ -114,13 +114,7 @@ function InboxPage() {
         </Table>
       ) : (
         status === "ready" && (
-          <div className="flex flex-1 flex-col items-center justify-center gap-1 pb-16 text-center">
-            <span className="mb-3 flex size-16 items-center justify-center rounded-full bg-selected text-muted">
-              <Icon name="inbox" className="size-6" />
-            </span>
-            <p className="text-[17px] font-semibold">You're all caught up</p>
-            <p className="text-sm text-muted">Agents' questions and approvals land here.</p>
-          </div>
+          <EmptyState icon="inbox" title="You're all caught up" detail="Agents' questions and approvals land here." />
         )
       )}
     </Page>
