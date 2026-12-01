@@ -860,12 +860,22 @@ fn a_browser_in_zero_beta_makes_the_users_own_ops_a_day_needs() {
         "accountStatement",
         "accountSecretKey",
     ];
-    // A task's files (files.rs) as well: a browser's alone, for now; no phone, no other Mac.
+    // A task's files (files.rs) as well: a browser's, and a linked zero-beta's for its page (job 24); no phone.
     for op in day.into_iter().chain(zerod::devices::FILES) {
         assert_eq!(grants(Kind::Browser, Level::Work, op), zerod::beta::isolated(), "{op}");
         assert!(!grants(Kind::Browser, Level::Watch, op), "{op} at watch");
         assert!(!grants(Kind::Phone, Level::Work, op), "{op} for a phone");
-        assert!(!grants(Kind::Mac, Level::Work, op), "{op} for a Mac");
+        let files = zerod::federation::FORWARD.contains(&op) && zerod::devices::FILES.contains(&op) && zerod::beta::isolated();
+        assert_eq!(grants(Kind::Mac, Level::Work, op), files, "{op} for a Mac");
+        assert!(!grants(Kind::Mac, Level::Watch, op), "{op} for a Mac at watch");
+    }
+    // Linking a Mac: the page on this machine alone (grants_on, sealed), never by the grant.
+    for op in zerod::devices::MAC_LINK {
+        assert!(!grants(Kind::Browser, Level::Owner, op), "{op}");
+        assert_eq!(zerod::devices::grants_on(Kind::Browser, Level::Work, op, true), zerod::beta::isolated(), "{op} sealed");
+        assert!(!zerod::devices::grants_on(Kind::Browser, Level::Owner, op, false), "{op} through the relay");
+        assert!(!zerod::devices::grants_on(Kind::Browser, Level::Watch, op, true), "{op} at watch");
+        assert!(!zerod::devices::grants_on(Kind::Mac, Level::Owner, op, true), "{op} for a Mac");
     }
     // Nor, by the grant alone, a value typed in the browser (a key in saveSignIn, a Slack token in connectSlack): only
     // over the loopback bridge (a_browser_types_a_key_and_a_slack_token_over_the_loopback_bridge). Nor Claude's /login.
@@ -1192,6 +1202,16 @@ async fn fragments_past_the_cap_after_the_proof_close_the_socket() {
         }
     }
     assert!(closed || closes(&mut stream).await, "a message past the cap closes it");
+}
+
+/// zero-beta dials a linked Mac through its relay alone, never an address a hello gave (condition 6, job 24); Zero
+/// dials one on the user's own networks first.
+#[test]
+fn zero_beta_dials_no_address_a_hello_gave() {
+    for address in ["192.168.1.5", "10.0.0.2", "100.64.0.1", "fe80::1"] {
+        assert_eq!(zerod::tunnel::direct(address.parse().unwrap()), !zerod::beta::isolated(), "{address}");
+    }
+    assert!(!zerod::tunnel::direct("127.0.0.1".parse().unwrap()) && !zerod::tunnel::direct("8.8.8.8".parse().unwrap()));
 }
 
 /// The isolation, as a beta build has it.
@@ -1838,9 +1858,11 @@ pub(crate) mod isolated {
             trusted: false,
             theirs: None,
         };
-        // A Mac paired first: `devices` never lists a Mac to a browser, so neither hears of it; the phone comes first.
+        // A Mac paired first: `devices` lists a Mac to the page on this machine alone, so only it hears of it.
         let mac = zerod::devices::Device { key: "mac-key".into(), name: "Studio".into(), kind: zerod::devices::Kind::Mac, ..phone.clone() };
         zerod.integrations.save_device(mac).unwrap();
+        let heard = local.until(|m| m["event"] == "device").await;
+        assert_eq!((&heard["change"], &heard["name"], &heard["kind"]), (&json!("added"), &json!("Studio"), &json!("mac")), "{heard}");
         zerod.integrations.save_device(phone).unwrap();
         let heard = local.until(|m| m["event"] == "device").await;
         assert_eq!((&heard["change"], &heard["name"], &heard["kind"]), (&json!("added"), &json!("iPhone"), &json!("phone")), "{heard}");
@@ -2431,6 +2453,201 @@ pub(crate) mod isolated {
             let answer = socket.call(op, json!({})).await;
             assert!(!answer["error"].as_str().unwrap_or_default().contains("isn't open to this device"), "{op}: {answer}");
         }
+    }
+
+    /// Linking another Mac is done in zero-beta's page on its own machine, as adding a device is: through the relay a
+    /// browser makes no Mac pair code, enters none, confirms none, reads no pending pairing (devices::MAC_LINK, refused
+    /// at the grant as TYPED is), and lists or removes no Mac. On the
+    /// page a code is for a Mac only (pairBrowser makes a browser's), and a Mac linked from it is at Watch or Work,
+    /// never Owner. Agents' sockets make none of it (APP_ONLY).
+    #[tokio::test]
+    async fn a_mac_is_linked_in_zero_betas_page_on_its_own_machine_only() {
+        let relay = crate::tunnel::relay().await;
+        let (port, zerod) = beta_with("web-mac-gate", Arc::new(zerod::integrations::Commands::default())).await;
+        let (mac, theirs) = on_relay(&zerod, &relay).await;
+        let mut local = paired(port).await;
+        let mut elsewhere = through_relay(&mut local, &relay, &mac, theirs, "Laptop").await;
+        let studio = json!({"key": "mac-key", "name": "Studio", "kind": "mac", "level": "work", "addedAt": 1});
+        zerod.integrations.save_device(serde_json::from_value(studio).unwrap()).unwrap();
+
+        let closed = "isn't open to this device";
+        for (op, args) in [
+            ("pairCode", json!({"kind": "mac", "level": "work"})),
+            ("pairWith", json!({"link": "zero://pair?r=x", "level": "work"})),
+            ("pairConfirm", json!({"pairing": "abc", "ok": true})),
+            ("tunnel", json!({})),
+        ] {
+            let answer = elsewhere.call(json!({"op": op, "args": args})).await;
+            assert!(answer.as_ref().is_err_and(|e| e.contains(closed)), "{op} through the relay: {answer:?}");
+        }
+        let devices = elsewhere.call(json!({"op": "devices"})).await.unwrap();
+        assert!(!devices.as_array().unwrap().iter().any(|d| d["kind"] == "mac"), "no Mac through the relay: {devices}");
+        let answer = elsewhere.call(json!({"op": "removeDevice", "key": "mac-key"})).await;
+        assert!(answer.is_err(), "{answer:?}");
+        assert!(zerod.integrations.devices.list().iter().any(|d| d.key == "mac-key"), "the Mac stays");
+
+        // A browser's code (pairBrowser, as serve prints) pairs no Mac: a hello saying it's one is closed, nothing waits.
+        let offered = local.call("pairBrowser", json!({})).await;
+        let code = zerod::tunnel::Invite::parse(offered["result"]["link"].as_str().unwrap()).unwrap().code;
+        let hello = json!({"name": "Mac", "kind": "mac", "mac": "m1", "relay": relay.url, "code": code});
+        let posing = crate::tunnel::phone(&relay, &mac, theirs, &zerod::noise::Key::random(), hello).await;
+        if let Some(mut posing) = posing {
+            assert_eq!(posing.call(json!({"op": "list"})).await, Err("closed".into()));
+        }
+        assert_eq!(local.call("tunnel", json!({})).await["result"], json!({"pairings": []}));
+
+        // The page: a code for a Mac only, at Watch or Work.
+        for args in [json!({}), json!({"kind": "browser"}), json!({"kind": "phone"})] {
+            let answer = local.call("pairCode", json!({"args": args})).await;
+            assert!(answer["error"].as_str().unwrap_or_default().contains("for a Mac"), "{args}: {answer}");
+        }
+        let owner = "never Owner";
+        let answer = local.call("pairCode", json!({"args": {"kind": "mac", "level": "owner"}})).await;
+        assert!(answer["error"].as_str().unwrap_or_default().contains(owner), "{answer}");
+        let made = local.call("pairCode", json!({"args": {"kind": "mac", "level": "work"}})).await;
+        let made_link = made["result"]["link"].as_str().unwrap_or_else(|| panic!("{made}")).to_string();
+        assert!(!made_link.contains("mk=") && !made_link.contains("mc="), "no mesh code: {made_link}");
+        let answer = local.call("pairWith", json!({"args": {"link": made_link, "level": "owner"}})).await;
+        assert!(answer["error"].as_str().unwrap_or_default().contains(owner), "{answer}");
+        // Only a beta relay is dialled: a link on Zero's own relay, or any other, is refused before anything goes out.
+        for relay in ["wss://relay.withzero.dev", "wss://example.com", "ws://10.0.0.2:8080"] {
+            let other = zerod::tunnel::Invite { relay: relay.into(), mac: "m".into(), key: [9; 32], code: "123456".into() }.link();
+            let answer = local.call("pairWith", json!({"args": {"link": other, "level": "work"}})).await;
+            assert!(answer["error"].as_str().unwrap_or_default().contains("zero-beta"), "{relay}: {answer}");
+        }
+        let status = local.call("tunnel", json!({})).await;
+        assert_eq!(status["result"], json!({"pairings": []}), "only the pending pairings, nothing of the keys: {status}");
+        let devices = local.call("devices", json!({})).await;
+        assert!(devices["result"].as_array().unwrap().iter().any(|d| d["kind"] == "mac" && d["name"] == "Studio"), "{devices}");
+
+        // Agents' sockets: none of it.
+        let socket = zerod.daemon.home().join("zerod.sock");
+        tokio::spawn(zerod::server::serve(zerod.clone(), socket.clone()));
+        while tokio::net::UnixStream::connect(&socket).await.is_err() {
+            tokio::time::sleep(Duration::from_millis(10)).await
+        }
+        for op in ["pairCode", "pairWith", "pairConfirm", "tunnel", "devices", "removeDevice"] {
+            let answer = crate::tunnel::call(&socket, json!({"op": op, "args": {"kind": "mac"}, "key": "mac-key"})).await;
+            assert!(answer.as_ref().is_err_and(|e| e.contains("only Zero.app")), "{op} on the agents' socket: {answer:?}");
+        }
+        assert!(zerod.integrations.devices.list().iter().any(|d| d.key == "mac-key"), "the Mac stays");
+    }
+
+    /// The beta of a test's own, on the relay, with its page paired.
+    async fn linkable(name: &str, relay: &crate::tunnel::Relay) -> (zerod::server::Zerod, Socket, String) {
+        let (port, zerod) = beta_with(name, Arc::new(zerod::integrations::Commands::default())).await;
+        let (mac, _) = on_relay(&zerod, relay).await;
+        (zerod.clone(), paired(port).await, mac)
+    }
+
+    /// The pending pairing a page reads, once there.
+    async fn pending(page: &mut Socket) -> Value {
+        for _ in 0..400 {
+            let status = page.call("tunnel", json!({})).await;
+            if let Some(pairing) = status["result"]["pairings"].as_array().and_then(|p| p.first()) {
+                return pairing.clone();
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await
+        }
+        panic!("no pending pairing")
+    }
+
+    /// The list on `page` with other Macs' tasks, once `check` holds of it.
+    async fn listed(page: &mut Socket, check: impl Fn(&[Value]) -> bool) -> Vec<Value> {
+        for _ in 0..500 {
+            let list = page.call("list", json!({"macs": true})).await;
+            if let Some(list) = list["result"].as_array().filter(|l| check(l)) {
+                return list.clone();
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await
+        }
+        panic!("never listed as wanted")
+    }
+
+    /// Two zero-betas link as two Macs do, each in its own page: A makes a Mac's code, B enters it, both pages show the
+    /// same check code, and each user says Pair. Each keeps the other at Work. A's page then lists B's tasks, reads one's
+    /// changes, and steers it at no more than B grants A; an ask only B's page answers stays B's. Removed on A, both
+    /// forget each other, and B's tasks leave A.
+    #[tokio::test]
+    async fn two_betas_link_in_their_pages_and_list_each_others_tasks() {
+        let relay = crate::tunnel::relay().await;
+        let (a, mut page_a, _) = linkable("web-mac-a", &relay).await;
+        let (b, mut page_b, _) = linkable("web-mac-b", &relay).await;
+        let folder = crate::common::temp_dir("web-mac-b-work");
+        std::fs::write(folder.join("notes.md"), "# Notes\n").unwrap();
+        let started = page_b.call("start", json!({"provider": "claude", "prompt": "hi", "workspace": "zero", "cwd": folder})).await;
+        let session = started["result"]["session"].as_str().unwrap_or_else(|| panic!("{started}")).to_string();
+
+        let made = page_a.call("pairCode", json!({"args": {"kind": "mac", "level": "work"}})).await;
+        let link = made["result"]["link"].as_str().unwrap_or_else(|| panic!("{made}")).to_string();
+        let entered = page_b.call("pairWith", json!({"args": {"link": link, "level": "work"}})).await;
+        let on_b = entered["result"].clone();
+        let on_a = pending(&mut page_a).await;
+        assert_eq!(on_a["check"], on_b["check"], "the same check code on both pages: {on_a} {on_b}");
+        assert!(a.integrations.devices.list().iter().all(|d| d.kind != zerod::devices::Kind::Mac), "nothing saved before both say Pair");
+        page_a.say(json!({"id": 900, "op": "pairConfirm", "args": {"pairing": on_a["id"], "ok": true}}));
+        let confirmed = page_b.call("pairConfirm", json!({"args": {"pairing": on_b["pairing"], "ok": true}})).await;
+        assert_eq!(confirmed["ok"], true, "{confirmed}");
+        let confirmed = page_a.until(|m| m["id"] == 900).await;
+        assert_eq!(confirmed["ok"], true, "{confirmed}");
+        let mac_of = |z: &zerod::server::Zerod| z.integrations.devices.list().into_iter().find(|d| d.kind == zerod::devices::Kind::Mac);
+        let (b_on_a, a_on_b) = (mac_of(&a).expect("B kept on A"), mac_of(&b).expect("A kept on B"));
+        assert_eq!((b_on_a.level, a_on_b.level), (zerod::devices::Level::Work, zerod::devices::Level::Work));
+        let devices = page_a.call("devices", json!({})).await;
+        assert!(devices["result"].as_array().unwrap().iter().any(|d| d["kind"] == "mac" && d["key"] == b_on_a.key.as_str()), "{devices}");
+
+        // A's page: B's task, its changes, a message to it.
+        let short: String = zerod::images::unbase64(&b_on_a.key).unwrap()[..4].iter().map(|x| format!("{x:02x}")).collect();
+        let theirs = format!("{session}@{short}");
+        listed(&mut page_a, |l| l.iter().any(|s| s["id"] == theirs.as_str())).await;
+        let changes = page_a.call("taskChanges", json!({"session": theirs})).await;
+        assert_eq!(changes["result"]["repo"], false, "read on B: {changes}");
+        let sent = page_a.call("send", json!({"session": theirs, "text": "From A"})).await;
+        assert_eq!(sent["ok"], true, "{sent}");
+        // A's page at Watch on A: nothing more of B's to steer, whatever B gives A.
+        let browser = a.integrations.devices.list().into_iter().find(|d| d.kind == zerod::devices::Kind::Browser).unwrap();
+        let level = |level| {
+            a.integrations
+                .change_device(&browser.key, |d| {
+                    d.level = level;
+                    Ok(())
+                })
+                .unwrap()
+        };
+        level(zerod::devices::Level::Watch);
+        let refused = page_a.call("send", json!({"session": theirs, "text": "At watch"})).await;
+        assert!(refused["error"].as_str().unwrap_or_default().contains("isn't open to this device"), "{refused}");
+        level(zerod::devices::Level::Work);
+
+        // An ask only B's page answers isn't answered from A's.
+        let agent = zerod::ask::AgentIdentity { name: "Zero".into(), ..Default::default() };
+        let mut ask = zerod::ask::Ask::new(zerod::ask::AskKind::Approve, "Only here", agent, 300);
+        ask.options = vec!["Allow".into(), "Don't allow".into()];
+        let ask = b.inbox.create_on_this_machine(ask);
+        let chose = page_a.call("choose", json!({"ask": format!("{}@{short}", ask.id), "option": 0})).await;
+        assert!(chose["error"].as_str().unwrap_or_default().contains("on its own machine"), "{chose}");
+        assert!(b.inbox.ask(&ask.id).unwrap().choice.is_none(), "still open on B");
+
+        // B lowers A to Watch: A's page steers B's task no more.
+        b.integrations
+            .change_device(&a_on_b.key, |d| {
+                d.level = zerod::devices::Level::Watch;
+                Ok(())
+            })
+            .unwrap();
+        let refused = page_a.call("send", json!({"session": theirs, "text": "Again"})).await;
+        assert!(refused["error"].as_str().unwrap_or_default().contains("isn't open to this device"), "{refused}");
+
+        // Removed on A: both forget, and B's tasks leave A.
+        assert_eq!(page_a.call("removeDevice", json!({"key": b_on_a.key})).await["ok"], true);
+        for _ in 0..400 {
+            if mac_of(&b).is_none() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await
+        }
+        assert!(mac_of(&a).is_none() && mac_of(&b).is_none(), "both forgot");
+        listed(&mut page_a, |l| !l.iter().any(|s| s["id"] == theirs.as_str())).await;
     }
 }
 

@@ -275,7 +275,8 @@ pub fn refused_args(op: &str, args: Option<&Value>) -> Option<&'static str> {
 pub const FILES: [&str; 6] = ["taskChanges", "fileDiff", "folder", "file", "watchFiles", "unwatchFiles"];
 
 /// `allows`, for a device of `kind`: a phone or a browser at Work or above has PHONE's ops too, a browser in an
-/// isolated build SIGN_INS, OWN_OPS and FILES.
+/// isolated build SIGN_INS, OWN_OPS and FILES, and a linked zero-beta the FILES another Mac's are asked by (FORWARD:
+/// its page reads this Mac's tasks' folders; it watches none).
 pub fn grants(kind: Kind, level: Level, op: &str) -> bool {
     let beyond_work = level >= Work && level != Never;
     allows(level, op)
@@ -284,6 +285,7 @@ pub fn grants(kind: Kind, level: Level, op: &str) -> bool {
             && beyond_work
             && crate::beta::isolated()
             && (SIGN_INS.contains(&op) || OWN_OPS.contains(&op) || FILES.contains(&op)))
+        || (kind == Kind::Mac && beyond_work && crate::beta::isolated() && FILES.contains(&op) && crate::federation::FORWARD.contains(&op))
 }
 
 /// The ops that carry a value typed in a browser's page: an API key (`saveSignIn`), a Slack token (`connectSlack`),
@@ -293,10 +295,16 @@ pub fn grants(kind: Kind, level: Level, op: &str) -> bool {
 /// relay, nor from a phone.
 pub const TYPED: [&str; 3] = ["saveSignIn", "connectSlack", "claudeSignIn"];
 
-/// Whether a device makes `op` on a connection: `grants`, and TYPED's for a browser at Work in an isolated build when
-/// the connection is `sealed` (the loopback bridge's). Off it, a browser makes none of TYPED at any level.
+/// Linking another Mac from a browser, in an isolated build (tunnel::macs_pairing): a Mac's pair code, entering
+/// another's, saying Pair beside the check code, and the pairings waiting on that. Only zero-beta's page on its own
+/// machine, where the user reads the check code beside the other Mac's (the old lead, job 24); never through the relay.
+pub const MAC_LINK: [&str; 4] = ["pairCode", "pairWith", "pairConfirm", "tunnel"];
+
+/// Whether a device makes `op` on a connection: `grants`, and TYPED's and MAC_LINK's for a browser at Work in an
+/// isolated build when the connection is `sealed` (the loopback bridge's). Off it, a browser makes none of them at any
+/// level.
 pub fn grants_on(kind: Kind, level: Level, op: &str, sealed: bool) -> bool {
-    if kind == Kind::Browser && TYPED.contains(&op) {
+    if kind == Kind::Browser && (TYPED.contains(&op) || MAC_LINK.contains(&op)) {
         return sealed && level >= Work && level != Never && crate::beta::isolated();
     }
     grants(kind, level, op)

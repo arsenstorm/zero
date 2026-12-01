@@ -770,3 +770,21 @@ async fn a_download_from_the_other_mac_never_limits_its_tasks() {
     let devices = call(&a.socket, json!({"op": "devices"})).await.unwrap();
     assert!(devices[0].get("limitedUntil").is_none(), "a download isn't the mirror's: {devices}");
 }
+
+/// A task's folder reads go to another Mac (FORWARD) for zero-beta, but a Mac of Zero's own reads none of a task's
+/// folder for another: refused there as for any device (devices::FILES, isolated builds only).
+#[cfg(not(feature = "beta"))]
+#[tokio::test]
+async fn a_tasks_files_asked_from_another_mac_are_refused_on_zero() {
+    let (a, b, _plug, _, theirs) = steered("federation-files").await;
+    for (op, request) in [
+        ("taskChanges", json!({"op": "taskChanges", "session": theirs})),
+        ("folder", json!({"op": "folder", "session": theirs, "path": ""})),
+        ("file", json!({"op": "file", "session": theirs, "path": "x"})),
+        ("fileDiff", json!({"op": "fileDiff", "session": theirs, "path": "x"})),
+    ] {
+        let refused = call(&a.socket, request).await.unwrap_err();
+        assert!(refused.starts_with(&format!("{op} isn't open to this device")), "{op}: {refused}");
+    }
+    let _ = b;
+}

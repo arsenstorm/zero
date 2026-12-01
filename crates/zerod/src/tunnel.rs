@@ -385,9 +385,9 @@ impl Tunnel {
 pub async fn run(zerod: Zerod) {
     let tunnel = &zerod.integrations.tunnel;
     let mut changed = tunnel.changed.subscribe();
-    // zero-beta's tunnel serves browsers only: no Macs to link to, no mesh (remote.md).
+    // zero-beta's tunnel serves browsers and the zero-betas linked in its page (job 24); never the mesh (remote.md).
+    tokio::spawn(peers(zerod.clone()));
     if !crate::beta::isolated() {
-        tokio::spawn(peers(zerod.clone()));
         tokio::spawn(crate::mesh::links::keep(zerod.clone()));
     }
     loop {
@@ -421,11 +421,11 @@ pub fn console_link(link: &str) -> Option<String> {
 /// A paired browser's own pairing, in zero-beta (devices::OWN_OPS): `pairBrowser` a link for another browser (at
 /// Work, once, five minutes, as serve prints; no mesh code in it), `devices` the browsers and phones paired (their
 /// name, kind, level and state, nothing they told this Mac; `you` the asking one), `removeDevice` one of them.
-/// Never a Mac: neither listed nor removed. Adding one, or removing another, only in zero-beta's page on this machine
-/// (`sealed`, the loopback bridge): one browser's session elsewhere adds no lasting device (the old lead, until
-/// joining by approval lands).
+/// Adding one, or removing another, only in zero-beta's page on this machine (`sealed`, the loopback bridge): one
+/// browser's session elsewhere adds no lasting device (the old lead, until joining by approval lands). The Macs
+/// linked there (macs_pairing) are listed and removed there alone, and renamed nowhere.
 pub fn browsers_pairing(zerod: &Zerod, own: &str, op: &str, key: Option<&str>, name: Option<&str>, sealed: bool) -> Result<Value, String> {
-    let shown = |d: &Device| d.kind != Kind::Mac;
+    let shown = |d: &Device| sealed || d.kind != Kind::Mac;
     let elsewhere = || Err("Add a device in zero-beta's page on its own machine".to_string());
     match op {
         "pairBrowser" if !sealed => elsewhere(),
@@ -456,7 +456,7 @@ pub fn browsers_pairing(zerod: &Zerod, own: &str, op: &str, key: Option<&str>, n
             if !sealed && key != own {
                 return Err("Rename another device in zero-beta's page on its own machine".into());
             }
-            let mut device = zerod.integrations.devices.list().into_iter().find(|d| d.key == key && shown(d));
+            let mut device = zerod.integrations.devices.list().into_iter().find(|d| d.key == key && d.kind != Kind::Mac);
             let device = device.as_mut().ok_or("Not a browser or phone paired with zero-beta")?;
             device.name = name.and_then(crate::devices::plain_name).ok_or("A device's name is plain text, up to 64 characters")?;
             zerod.integrations.save_device(device.clone())?;
@@ -465,13 +465,37 @@ pub fn browsers_pairing(zerod: &Zerod, own: &str, op: &str, key: Option<&str>, n
         }
         _ => {
             let key = key.ok_or("Which device?")?;
-            if !zerod.integrations.devices.list().iter().any(|d| d.key == key && shown(d)) {
-                return Err("Not a browser or phone paired with zero-beta".into());
-            }
+            let gone = zerod.integrations.devices.list().into_iter().find(|d| d.key == key && shown(d));
+            let gone = gone.ok_or("Not a browser or phone paired with zero-beta")?;
             zerod.integrations.remove_device(key)?;
             let _ = zerod.notices.send("devices");
+            // A linked Mac is told, so it forgets this one too, as the app's removeDevice does.
+            if gone.kind == Kind::Mac && gone.mac.is_some() {
+                tokio::spawn(tell_unpaired(zerod.clone(), gone));
+            }
             Ok(Value::Null)
         }
+    }
+}
+
+/// Another zero-beta linked as a Mac, from zero-beta's page on this machine only (devices::MAC_LINK, sealed): as
+/// Zero.app pairs two Macs (pairCode for a Mac, pairWith, pairConfirm beside the check code both pages show), each
+/// at Watch or Work, never Owner (the old lead, job 24); `tunnel` only the pairings waiting on the user.
+pub async fn macs_pairing(zerod: &Zerod, op: &str, args: &Value, sealed: bool) -> Result<Value, String> {
+    if !sealed || !crate::beta::isolated() {
+        return Err("Link a Mac in zero-beta's page on its own machine".into());
+    }
+    let level = || match serde_json::from_value(args["level"].clone()).unwrap_or(Level::Work) {
+        Level::Owner => Err("A Mac linked in zero-beta's page is at Watch or Work, never Owner".to_string()),
+        level => Ok(level),
+    };
+    match op {
+        "pairCode" if args["kind"] != "mac" => Err("zero-beta's page makes a code for a Mac only: Add a browser makes a browser's".into()),
+        "pairCode" => self::op(zerod, op, json!({"kind": "mac", "level": level()?})).await,
+        "pairWith" => self::op(zerod, op, json!({"link": args["link"], "level": level()?})).await,
+        "pairConfirm" => self::op(zerod, op, json!({"pairing": args["pairing"], "ok": args["ok"] == true})).await,
+        "tunnel" => Ok(json!({"pairings": zerod.integrations.tunnel.status()["pairings"]})),
+        other => Err(format!("Unknown op {other}")),
     }
 }
 
@@ -820,6 +844,12 @@ pub async fn accept<S: AsyncRead + AsyncWrite + Send + 'static>(zerod: Zerod, st
     }
 }
 
+/// Whether a Mac's link is dialled straight to `address`: only one on the user's own networks (a hello's addresses
+/// could point anywhere), and never in zero-beta, which dials its relay alone (remote.md).
+pub fn direct(address: IpAddr) -> bool {
+    !crate::beta::isolated() && near(address)
+}
+
 /// Whether an address is on a network of the user's own: the LAN (private and link-local) or Tailscale
 /// (100.64.0.0/10, fd7a:115c:a1e0::/48 within fc00::/7). Not this Mac: its other processes aren't devices.
 pub fn near(address: IpAddr) -> bool {
@@ -1016,8 +1046,8 @@ async fn answer(zerod: Zerod, send: mpsc::Sender<Vec<u8>>, mut frames: mpsc::Rec
     let known = devices.list().into_iter().find(|d| d.key == device && d.level != Level::Never);
     // A known device's wrong code counts as a wrong try too: it's still served, but it can't guess on for ever.
     let offer = hello.code.as_deref().and_then(|code| tunnel.codes.lock().unwrap().take_for(code, crate::now()));
-    // zero-beta serves browsers only (remote.md).
-    let allowed = |kind: Kind| !crate::beta::isolated() || kind == Kind::Browser;
+    // zero-beta serves browsers, and Macs linked in its page (macs_pairing); no phone (remote.md).
+    let allowed = |kind: Kind| !crate::beta::isolated() || kind != Kind::Phone;
     let Some((level, meant)) = offer else {
         if let Some(known) = known.filter(|known| allowed(known.kind)) {
             serve(zerod, reader, writer, device, known.kind, via(direct)).await
@@ -1317,8 +1347,11 @@ async fn dial(
 ) -> Result<(Reader, Writer, [u8; 32], &'static str), String> {
     let key = keys.key().ok_or("This Mac's tunnel has no key")?;
     let mut tried = String::from("No way through");
-    // Only those on the user's own networks: a hello's addresses could point anywhere.
-    let addresses = addresses.iter().filter_map(|a| a.parse::<SocketAddr>().ok()).filter(|a| near(a.ip()));
+    // zero-beta dials only a relay beta_relay allows (remote.md).
+    if crate::beta::isolated() {
+        beta_relay(relay)?;
+    }
+    let addresses = addresses.iter().filter_map(|a| a.parse::<SocketAddr>().ok()).filter(|a| direct(a.ip()));
     for address in addresses.map(Some).chain([None]) {
         let frames = match address {
             Some(address) => match tokio::time::timeout(Duration::from_secs(3), TcpStream::connect(address)).await {

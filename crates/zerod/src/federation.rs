@@ -75,6 +75,14 @@ pub const FORWARD: &[&str] = &[
     "projects",
     "models",
     "start",
+    "workspaces",
+    // A task's folder read (devices::FILES): there only if that Mac grants them to this one, which zero-beta alone
+    // does; Zero itself refuses them to every device. Not watchFiles: its changes are told to the connection that
+    // watches, and nothing carries them back over the link; a client reads them again.
+    "taskChanges",
+    "fileDiff",
+    "folder",
+    "file",
 ];
 
 pub struct Federation {

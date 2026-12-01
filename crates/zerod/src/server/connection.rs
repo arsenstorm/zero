@@ -138,13 +138,14 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
                 if !crate::beta::isolated() {
                     continue;
                 }
-                // Only what `devices` lists to this device: a browser's browsers and phones (tunnel::browsers_pairing).
+                // Only what `devices` lists to this device: a browser's browsers and phones, and Macs on the page on this
+                // machine (tunnel::browsers_pairing).
                 let devices = &zerod.integrations.devices;
                 let own = bound.get().map(|key| (devices.kind(key), devices.level(key)));
                 let lists = matches!(own, Some((Some(crate::devices::Kind::Browser), Some(level))) if crate::devices::grants(crate::devices::Kind::Browser, level, "devices"));
                 let now = devices.list();
                 let told = |change: &str, d: &crate::devices::Device| json!({"event": "device", "change": change, "name": d.name, "kind": d.kind, "at": crate::now()});
-                let shown = |d: &&crate::devices::Device| lists && d.kind != crate::devices::Kind::Mac;
+                let shown = |d: &&crate::devices::Device| lists && (sealed || d.kind != crate::devices::Kind::Mac);
                 for device in now.iter().filter(|d| !paired.iter().any(|k| k.key == d.key)).filter(shown) {
                     let _ = out.send(told("added", device));
                 }
@@ -201,7 +202,20 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
                 let _ = out.send(json!({"id": request.id, "ok": false, "error": error}));
                 continue;
             }
-            // A browser's pairing is its own: browsers and phones, never a Mac (the app's devices and removeDevice).
+            // Another zero-beta linked as a Mac, from the page on this machine (grants_on): spawned, as pairConfirm
+            // waits for the other Mac's user. Never on to the app's own ops: no level but the page's.
+            if kind == crate::devices::Kind::Browser && crate::devices::MAC_LINK.contains(&request.op.as_str()) {
+                let (zerod, out, id, args) = (zerod.clone(), out.clone(), request.id.clone(), request.args.clone().unwrap_or_default());
+                let op = request.op.clone();
+                tokio::spawn(async move {
+                    let _ = out.send(match crate::tunnel::macs_pairing(&zerod, &op, &args, sealed).await {
+                        Ok(result) => json!({"id": id, "ok": true, "result": result}),
+                        Err(error) => json!({"id": id, "ok": false, "error": error}),
+                    });
+                });
+                continue;
+            }
+            // A browser's pairing is its own: browsers and phones, and Macs on the page on this machine.
             if kind == crate::devices::Kind::Browser
                 && (request.op == "pairBrowser" || request.op == "devices" || request.op == "removeDevice" || request.op == "renameDevice")
             {
