@@ -112,7 +112,7 @@ function TaskPage() {
   const devices = useZero((s) => s.devices);
   const machine = own?.device ?? conversation?.device;
   const macName = machine ? machineName(machine, devices) : null;
-  const away = own?.status === "offline";
+  const away = !!machine && own?.status === "offline";
   const since = own?.since ? stamp(own.since * 1000) : null;
   const name = row?.task ?? (conversation ? taskName(conversation) : own ? nameOf(own) : "");
   // A worker: its member on its lead's row, with its state and what's kept for its next turn, as a lead's row has them.
