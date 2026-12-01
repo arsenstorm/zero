@@ -148,7 +148,7 @@ What the Mac's New task offers, kept by zero-beta itself, so the pickers work wi
 | `claudeModels` | | Claude Code's `/model` list for the default Claude account: each `value` (the id to start with), `displayName`, `description`, and its effort levels as Claude Code gives them |
 | `agentModels` | `provider`: `"codex"` or `"opencode"` | `[{"id", "name", "detail"?, "levels": [{"id", "name", "detail"?}], "defaultLevel"?}]` for Codex; `[{"id", "name", "provider"}]` for OpenCode |
 | `settings` | | `models`: the models the user added, `[{"cli", "id", "name"}]`: list them after the CLI's own |
-| `signIns` | | the accounts, never their values. A sign-in's `id` can go in `start` as `signin` |
+| `signIns` | | `{"signins": [{"id", "cli", "kind", "label", "plan"?, "pending"?}], "defaults": {cli: id}, "usage", "refused", "lastTurn"}`: the accounts, never their values. A sign-in's `id` can go in `start` as `signin`, or `switchAccount`; a `pending` one is still signing in, and no task takes it |
 
 - `addProjectFolder` takes a folder that exists, by its full path. It keeps the real path, with `..` and links
   resolved. It refuses a relative path, a file, the whole disk and anything in a Zero folder. Each refusal is answered
@@ -182,6 +182,21 @@ As a phone sends and reads them (device_ops.rs). A message's images are paths on
 - A user item's `images` (Item, below) are such paths: show them with `image`, and give the whole file with
   `downloadPart`.
 
+## Later
+
+Notes and tasks saved for later (later.rs), as the Mac's Later page. Each op needs Work.
+
+| Op | Fields | Result |
+|---|---|---|
+| `later` | `tool` (`list`, `view`, `save`, `edit`, `delete`), `args` | `list` (`query`?): the items, open first, then the newest, without their `artifact`. `view` (`item`: an `id` or its `zero://later/<id>` link, `version`?): one item whole. `save`: the item made. `edit` (`item`, `note`?, `artifact`?, `done`?, `keep`?: an agent's suggestion kept as the user's): the item after. `delete` (`item`): `{"deleted": true}` |
+| `saveForLater` | `session` | the item: the task saved whole (`resume`), off the board until it's resumed |
+| `resumeLater` | `args`: `{"item"}` | `{"session"}`: the task back on the board, its item done |
+
+An `Item`: `id`, `note`, `artifact` (Markdown), `from` (the task that saved it), `task`, `workspace`, `links`, `files`,
+`created`, `updated` (seconds), `saved` (ms), `done`, `suggested` (an agent's suggestion, not asked for), `version`,
+`versions`, `link`, `resume` (a task saved whole: its session). A `later` event, no fields, says the list changed:
+ask `list` again.
+
 ## Shapes
 
 `Conversation` (model.rs): `id`, `provider`, `cwd`, `title`, `label`, `workspace`, `model`, `effort`, `status`
@@ -196,7 +211,7 @@ workers as `Member`s: `session`, `state`, `now` (what it's doing), `needs` (what
 `asks` and `queued`. A row's `workers` is how many it has. A row's own `queued` is its `[Queued]`, in order, and `held`
 (true when Stop met a queue that wasn't empty) says they wait for `release`; both are left out when empty or false. A
 row's `next` `{"provider"?, "model"?, "effort"?, "permissions"?}` is what was picked during a turn, for the turns
-after it. A Conversation's `permissions` is what its agent may do without asking (`auto`, `unrestricted`).
+after it. A Conversation's `permissions` is what its agent may do without asking (`auto`, `unrestricted`); its `signin` (absent: its agent's default account) is the account it runs as.
 
 `Item`: `{"id", "turn", "status": "running" | "done" | "failed" | "declined", "at": ms, "kind": {"type": …}}`:
 
@@ -245,6 +260,7 @@ the copy or the original settles both.
 | `ask` | `ask` | Add or replace that ask |
 | `removed` | `ask` | Drop that ask |
 | `output` | `ask`, `chunk` | Append to a `run` ask's output |
+| `later` | | Later's items changed: ask `list` again |
 
 Anything else (`uses`, `left`, `pads`, …): ignore it.
 
@@ -266,6 +282,7 @@ Anything else (`uses`, `left`, `pads`, …): ignore it.
 | `thread` | `thread`, `model`, `effort` | Set them |
 | `switched` | `provider`, `model`, `effort` | Set them: the task goes on with that agent |
 | `permitted` | `permissions` | Set it |
+| `signedIn` | `signin` | Set it: the account the task runs as from its next start |
 
 Every change raises `seq` by one, including ones you ignore. The agent's reply streams as one `item` (an `agent`
 item, `running`), then `delta`s, then the same `item` again `done`.
