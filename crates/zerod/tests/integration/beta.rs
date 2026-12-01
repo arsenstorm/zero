@@ -547,6 +547,99 @@ async fn a_browser_keeps_new_tasks_project_folders() {
     assert!(again["ok"] == false && again["error"].as_str().unwrap_or_default().contains("Not a project"), "{again}");
 }
 
+/// New task's picker walks the user's folders to add a project: directories only, by name, under the user's home;
+/// hidden folders and Zero's own left out. A path outside home, one with `..` in it, a hidden folder, a link out of
+/// home and a file are refused.
+#[test]
+fn the_project_picker_lists_folders_under_home_only() {
+    let home = temp_dir("folders-home").canonicalize().unwrap();
+    for folder in ["work", "Apps", "zeta", ".ssh", ".zero-beta/zerod", "work/site"] {
+        std::fs::create_dir_all(home.join(folder)).unwrap();
+    }
+    std::fs::write(home.join("notes.txt"), "x").unwrap();
+    let outside = temp_dir("folders-outside").canonicalize().unwrap();
+    std::os::unix::fs::symlink(&outside, home.join("elsewhere")).unwrap();
+    let at = |path: &std::path::Path| path.display().to_string();
+
+    let top = zerod::projects::folders(&home, None).unwrap();
+    assert_eq!(top, json!({"path": at(&home), "folders": ["Apps", "work", "zeta"]}), "no files, links, hidden or Zero folders");
+    let work = zerod::projects::folders(&home, Some(&at(&home.join("work")))).unwrap();
+    assert_eq!(work, json!({"path": at(&home.join("work")), "folders": ["site"]}));
+
+    for (path, error) in [
+        (at(&outside), "home"),
+        ("/".to_string(), "home"),
+        (at(&home.join("elsewhere")), "home"),
+        (format!("{}/work/../work", at(&home)), ".."),
+        (at(&home.join(".ssh")), "hidden"),
+        (at(&home.join(".zero-beta/zerod")), "hidden"),
+        (at(&home.join("notes.txt")), "Not a folder"),
+        (at(&home.join("missing")), "Not a folder"),
+        ("work".to_string(), "full path"),
+    ] {
+        let refused = zerod::projects::folders(&home, Some(&path)).unwrap_err();
+        assert!(refused.contains(error), "{path}: {refused}");
+    }
+}
+
+/// The browser asks for it at Work: its home's folders by name, nothing outside home.
+#[tokio::test]
+async fn a_browser_walks_the_users_folders_for_a_project() {
+    use zerod::devices::{Kind, Level, grants};
+    assert!(grants(Kind::Browser, Level::Work, "browseFolders") && !grants(Kind::Browser, Level::Watch, "browseFolders"));
+    let (port, _, _) = beta("web-folders").await;
+    let mut socket = paired(port).await;
+    let home = std::path::PathBuf::from(std::env::var_os("HOME").unwrap()).canonicalize().unwrap();
+    let listed = socket.call("browseFolders", json!({})).await;
+    assert_eq!(listed["result"]["path"], home.display().to_string(), "{listed}");
+    let names = listed["result"]["folders"].as_array().unwrap();
+    assert!(names.iter().all(|n| !n.as_str().unwrap().starts_with('.') && !n.as_str().unwrap().contains('/')), "{listed}");
+    let refused = socket.call("browseFolders", json!({"cwd": "/"})).await;
+    assert!(refused["ok"] == false && refused["error"].as_str().unwrap_or_default().contains("home"), "{refused}");
+}
+
+/// A task moved to another account of its agent between turns, as a usage limit moves it: the next message resumes
+/// it as that account. Never to another agent's account, an unknown one, nor mid-turn; at Work, not Watch.
+#[tokio::test]
+async fn a_browser_moves_a_task_to_another_account() {
+    use zerod::devices::{Kind, Level, grants};
+    assert!(grants(Kind::Browser, Level::Work, "switchAccount") && !grants(Kind::Browser, Level::Watch, "switchAccount"));
+    let (port, daemon, _) = beta("web-account").await;
+    daemon.signins.set_secrets(Arc::new(|_, _| Some("a stand-in key".into())));
+    let account = |cli: &str, label: &str| {
+        let signin = serde_json::from_value(json!({"cli": cli, "kind": "apiKey", "label": label, "variable": "X"})).unwrap();
+        daemon.signins.save(signin).unwrap().id
+    };
+    let (first, second, opencode) = (account("claude", "First"), account("claude", "Second"), account("opencode", "Other"));
+    let mut socket = paired(port).await;
+    assert_eq!(socket.call("subscribe", json!({"lazy": true})).await["ok"], true);
+    let started = socket.call("start", json!({"provider": "claude", "prompt": "hi", "workspace": "zero", "signin": first})).await;
+    let session = started["result"]["session"].as_str().unwrap_or_else(|| panic!("{started}")).to_string();
+    let replied = |text: &'static str| {
+        let session = session.clone();
+        move |m: &Value| {
+            m["session"] == session.as_str()
+                && m["change"]["item"]["status"] == "done"
+                && m["change"]["item"]["kind"]["text"].as_str().is_some_and(|t| t.contains(text))
+        }
+    };
+    socket.until(replied("Fake reply to: hi")).await;
+    assert_eq!(daemon.get(&session).unwrap().signin.as_deref(), Some(first.as_str()));
+
+    for (signin, error) in [(opencode.as_str(), "OpenCode"), ("nobody", "No sign-in")] {
+        let refused = socket.call("switchAccount", json!({"session": session, "signin": signin})).await;
+        assert!(refused["error"].as_str().unwrap_or_default().contains(error), "{signin}: {refused}");
+    }
+    let moved = socket.call("switchAccount", json!({"session": session, "signin": second})).await;
+    assert_eq!(moved["ok"], true, "{moved}");
+    assert_eq!(daemon.get(&session).unwrap().signin.as_deref(), Some(second.as_str()));
+    assert_eq!(socket.call("send", json!({"session": session, "text": "go on slow"})).await["ok"], true);
+    socket.until(|m| m["change"]["type"] == "delta").await;
+    let busy = socket.call("switchAccount", json!({"session": session, "signin": first})).await;
+    assert!(busy["error"].as_str().unwrap_or_default().contains("stop its turn"), "{busy}");
+    assert_eq!(daemon.get(&session).unwrap().signin.as_deref(), Some(second.as_str()), "resumed as the account moved to");
+}
+
 /// Codex's and OpenCode's models for the pickers, as the Mac reads them: Codex's catalogue from its cache (listed
 /// ones, in its order, with their effort levels), OpenCode's from `opencode models` ("provider/model" a line).
 #[test]
