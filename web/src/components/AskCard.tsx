@@ -1,5 +1,5 @@
 import { Check, ChevronLeft, ChevronRight, LoaderCircle } from "lucide-react";
-import { type FormEvent, type ReactNode, useEffect, useState } from "react";
+import { type FormEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { type Approval, type Ask, zero } from "../lib/zero";
 
 // An option that asks for words ("Something else…"): picked, it opens into a box with the same wording.
@@ -14,9 +14,9 @@ export function AskCard({ asks, approvals, session }: { asks: Ask[]; approvals: 
   const card = cards[at];
   if (!card) return null;
   return (
-    <section aria-label="Ask" className="max-h-[55dvh] overflow-y-auto overscroll-contain rounded-2xl bg-raised shadow-card">
+    <section aria-label="Ask" className="flex max-h-[70dvh] flex-col overflow-hidden rounded-2xl bg-raised shadow-card">
       {cards.length > 1 && (
-        <div className="flex items-center justify-end gap-1 border-b border-line px-2 py-1 text-[13px] text-muted tabular-nums">
+        <div className="flex shrink-0 items-center justify-end gap-1 border-b border-line px-2 py-1 text-[13px] text-muted tabular-nums">
           <button type="button" aria-label="Previous ask" disabled={at === 0} onClick={() => setIndex(at - 1)} className="relative flex size-8 items-center justify-center rounded-md before:absolute before:-inset-1.5 hover:bg-hover disabled:opacity-30">
             <ChevronLeft aria-hidden className="size-4" />
           </button>
@@ -75,17 +75,21 @@ function Allow({ approval, session }: { approval: Approval; session: string }) {
       ? approval.changes.length === 1 ? "Allow this change?" : "Allow these changes?"
       : approval.title.endsWith("?") ? approval.title : `${approval.title}?`;
   const reason = approval.reason?.trim() && !approval.title.toLowerCase().includes(approval.reason.trim().toLowerCase()) ? approval.reason.trim() : null;
+  // Its question and choices always in view: only the lines of what it would run give way, folded, and scroll in their
+  // box.
   return (
-    <div className="flex flex-col gap-4 p-4 md:p-5">
-      <div className="flex flex-col gap-1">
+    <div className="flex min-h-0 flex-col gap-4 p-4 md:p-5">
+      <div className="flex shrink-0 flex-col gap-1">
         <h2 className="text-[15px] font-semibold text-balance">{question}</h2>
         {reason && <p className="line-clamp-2 text-sm text-muted">{reason}</p>}
       </div>
-      {approval.command && <Folded text={approval.command} />}
-      {approval.changes.map((c) => (
-        <Folded key={c.path} title={c.path} text={c.diff} />
-      ))}
-      <ol className="flex flex-col gap-2">
+      <div className="flex min-h-0 flex-col gap-2 empty:hidden">
+        {approval.command && <Folded text={approval.command} />}
+        {approval.changes.map((c) => (
+          <Folded key={c.path} title={c.path} text={c.diff} />
+        ))}
+      </div>
+      <ol className="flex shrink-0 flex-col gap-2">
         {approval.choices.map((choice, index) => (
           <li key={choice.id}>
             <Row number={index + 1} picked={picked} onClick={() => pick(index)}>
@@ -95,7 +99,7 @@ function Allow({ approval, session }: { approval: Approval; session: string }) {
         ))}
       </ol>
       {error && (
-        <p role="alert" className="text-sm text-red">
+        <p role="alert" className="shrink-0 text-sm text-red">
           {error}
         </p>
       )}
@@ -103,25 +107,44 @@ function Allow({ approval, session }: { approval: Approval; session: string }) {
   );
 }
 
-// A command or a file's change, its first 8 lines until "Show all".
+// A command or a file's change, each line as it is (never wrapped: one line read as two is a different command),
+// scrolled sideways; its first lines only (8, 4 on a phone) until "Show all".
 function Folded({ title, text }: { title?: string; text: string }) {
   const [all, setAll] = useState(false);
-  const lines = text.split("\n").length;
+  const lines = text.split("\n");
+  const fold = matchMedia("(max-width: 767px)").matches ? 4 : 8;
+  // A line running past the box fades at its edge until scrolled to its end: what's cut off is still to read.
+  const code = useRef<HTMLPreElement>(null);
+  const [more, setMore] = useState(false);
+  const measure = () => {
+    const el = code.current;
+    if (el) setMore(el.scrollLeft + el.clientWidth < el.scrollWidth - 1);
+  };
+  useLayoutEffect(measure, [text, all]);
   return (
-    <div className="flex flex-col gap-1.5 rounded-xl bg-page px-3 py-2.5">
+    <div className="flex min-h-0 flex-col gap-1.5 rounded-xl bg-page py-2.5">
       {title && (
-        <p className="truncate text-[13px] font-medium" title={title}>
+        <p className="shrink-0 truncate px-3 text-[13px] font-medium" title={title}>
           {title}
         </p>
       )}
-      <pre className={`font-mono text-[13px] leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere] ${all ? "" : "line-clamp-8"}`}>{text}</pre>
-      {lines > 8 && (
+      <pre
+        ref={code}
+        // Focusable, so a keyboard scrolls it too (Safari doesn't make scrolling boxes focusable on its own).
+        tabIndex={0}
+        onScroll={measure}
+        data-more={more || undefined}
+        className="min-h-0 overflow-auto overscroll-contain px-3 font-mono text-[13px] leading-relaxed whitespace-pre data-more:[mask-image:linear-gradient(to_left,transparent,black_48px)]"
+      >
+        {all || lines.length <= fold ? text : lines.slice(0, fold).join("\n")}
+      </pre>
+      {lines.length > fold && (
         <button
           type="button"
           onClick={() => setAll(!all)}
-          className="relative self-start text-xs font-medium text-muted before:absolute before:-inset-x-2 before:-inset-y-3 hover:text-ink"
+          className="relative mx-3 shrink-0 self-start text-xs font-medium text-muted before:absolute before:-inset-x-2 before:-inset-y-2 hover:text-ink"
         >
-          {all ? "Show less" : `Show all ${lines} lines`}
+          {all ? "Show less" : `Show all ${lines.length} lines`}
         </button>
       )}
     </div>
@@ -160,7 +183,7 @@ function One({ ask }: { ask: Ask }) {
     [ask.consequences?.[index], index === 0 && ask.why ? `Recommended: ${ask.why}` : null].filter((n): n is string => !!n);
 
   return (
-    <div className="flex flex-col gap-4 p-4 md:p-5">
+    <div className="flex min-h-0 flex-col gap-4 overflow-y-auto overscroll-contain p-4 md:p-5">
       <div className="flex flex-col gap-1.5">
         <h2 className="text-[15px] font-semibold text-balance">{ask.title}</h2>
         {ask.body && <p className="text-sm leading-relaxed text-muted text-pretty whitespace-pre-wrap">{ask.body}</p>}
