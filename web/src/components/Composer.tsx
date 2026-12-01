@@ -1,5 +1,6 @@
 import { ArrowUp, Square } from "lucide-react";
 import { type FormEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip";
 
 // The box a message is written in: Enter sends (Shift+Enter for a new line, and on touch the return key is a
 // new line, the button sends), the box emptied at once and given back if it couldn't go. While the agent works
@@ -116,15 +117,16 @@ export function Composer({
       <div className="flex items-center gap-2 px-3 pt-1 pb-3">
         <div className="flex min-w-0 flex-1 items-center gap-1">{children}</div>
         {onStop && !text.trim() ? (
-          <button
-            type="button"
-            aria-label="Stop"
-            title={/Mac|iPhone|iPad/.test(navigator.userAgent) ? "Stop (⌘.)" : "Stop (Ctrl+.)"}
-            onClick={stop}
-            className="relative flex size-9 shrink-0 items-center justify-center rounded-full bg-knob text-on-knob transition-[scale] duration-150 ease-out before:absolute before:-inset-1 active:scale-[0.96]"
-          >
-            <Square aria-hidden className="size-3 fill-current" strokeWidth={0} />
-          </button>
+          <Tooltip>
+            <TooltipTrigger
+              aria-label="Stop"
+              onClick={stop}
+              className="relative flex size-9 shrink-0 items-center justify-center rounded-full bg-knob text-on-knob transition-[scale] duration-150 ease-out before:absolute before:-inset-1 active:scale-[0.96]"
+            >
+              <Square aria-hidden className="size-3 fill-current" strokeWidth={0} />
+            </TooltipTrigger>
+            <TooltipContent>{/Mac|iPhone|iPad/.test(navigator.userAgent) ? "Stop ⌘." : "Stop Ctrl+."}</TooltipContent>
+          </Tooltip>
         ) : (
           <button
             type="submit"
