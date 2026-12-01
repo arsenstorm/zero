@@ -184,7 +184,7 @@ function post(s: Session, text: string, images: string[] | undefined, sent?: str
   change(s, { type: "item", item: { id: `u-${now()}`, kind, status: "done", at: now() } });
   respond(s, text);
 }
-const leads = () => [...sessions.values()].filter((s) => !s.parent);
+const leads = () => [...sessions.values()].filter((s) => !s.parent && !s.savedForLater);
 // A task as `list` gives it: no items.
 const summary = ({ items, ...s }: Session) => s;
 
@@ -311,6 +311,39 @@ function lead(id: string, parent: string | undefined) {
   return parent ? { session: id } : null;
 }
 const spawn = (lead: string, prompt: string, label?: string) => start({ prompt, label }, lead);
+
+// Later (later.rs): notes and tasks saved whole, with what zerod refuses and its order: open first, then the newest.
+type LaterItem = Json & { id: string; note: string; artifact: string; created: number; done: boolean; suggested: boolean };
+const seconds = (ms: number) => Math.floor(ms / 1000);
+let laterId = 0;
+const shelved: LaterItem[] = [];
+function saveLater(r: Json): LaterItem {
+  const note = String(r.note ?? "").trim();
+  if (!note) throw new Error("Something saved for later needs a note: what's to be done, in plain words");
+  if (r.from && note.length > 100) throw new Error(`The note is ${note.length} characters; keep it under 100`);
+  const id = `l${++laterId}x`;
+  const item = {
+    id, note, artifact: r.artifact ?? "", from: r.from ?? null, task: r.task ?? null, workspace: r.workspace ?? null, links: r.links ?? [], files: [],
+    created: seconds(r.at ?? now()), saved: r.at ?? now(), updated: seconds(now()), done: false, suggested: !r.asked && !!r.from,
+    version: 1, versions: [], link: `zero://later/${id}`, ...(r.resume && { resume: r.resume }),
+  };
+  shelved.push(item);
+  return item;
+}
+const laterItem = (id: string) => {
+  const item = shelved.find((i) => i.id === String(id ?? "").replace("zero://later/", ""));
+  if (!item) throw new Error(`Nothing saved for later as ${id}`);
+  return item;
+};
+// A task saved whole leaves the board; resumed or put back, it's on it again.
+const bringBack = (session?: string) => {
+  const s = session && sessions.get(session);
+  if (s) (s.savedForLater = false), board();
+};
+saveLater({ note: "Rework the invoices export", artifact: "## Why\n\nThe export times out past **10,000** rows.\n\n- Stream it\n- Page the query", asked: true, from: "s-held", task: "Rename the billing tables", links: ["https://github.com/you/zero/issues/88"], at: minutes(90) });
+saveLater({ note: "Try the relay over QUIC", artifact: "", asked: true, at: minutes(2000) });
+Object.assign(saveLater({ note: "Tidy the README's install steps", asked: true, at: minutes(4000) }), { done: true });
+saveLater({ note: "Cache the model lists between starts", artifact: "Each New task asks Claude Code again.", from: "s-lead", task: "Ship the web slice", at: minutes(45) });
 
 // The user's home as browseFolders sees it: each folder's folders, A to Z (".zero" hidden, as Zero's own are).
 const home = "/Users/you";
@@ -481,6 +514,59 @@ const ops: Record<string, (ws: any, r: Json) => unknown> = {
     return null;
   },
   start: (_ws, r) => start(r),
+  later: (_ws, r) => {
+    const args = r.args ?? {};
+    const result = (() => {
+      switch (r.tool) {
+        case "list": {
+          const query = String(args.query ?? "").toLowerCase();
+          return shelved
+            .filter((i) => !query || `${i.note}\n${i.task ?? ""}\n${i.artifact}`.toLowerCase().includes(query))
+            .sort((a, b) => Number(a.done) - Number(b.done) || b.saved - a.saved)
+            .map(({ artifact, ...i }) => i);
+        }
+        case "view":
+          return laterItem(args.item);
+        case "save":
+          return saveLater(args);
+        case "edit": {
+          const item = laterItem(args.item);
+          if (args.done !== undefined) item.done = args.done;
+          if (args.keep) item.suggested = false;
+          if (args.note !== undefined) item.note = String(args.note).trim() || item.note;
+          item.updated = seconds(now());
+          return item;
+        }
+        case "delete": {
+          const item = laterItem(args.item);
+          shelved.splice(shelved.indexOf(item), 1);
+          bringBack(item.resume);
+          return { deleted: true };
+        }
+        default:
+          throw new Error(`No later tool ${r.tool}`);
+      }
+    })();
+    if (r.tool !== "list" && r.tool !== "view") everyone({ event: "later" });
+    return result;
+  },
+  saveForLater: (_ws, r) => {
+    const s = sessions.get(r.session);
+    if (!s) throw new Error(`No session ${r.session}`);
+    const item = saveLater({ note: s.label, artifact: "", from: s.id, task: s.label, asked: true, resume: s.id });
+    s.savedForLater = true;
+    board();
+    everyone({ event: "later" });
+    return item;
+  },
+  resumeLater: (_ws, r) => {
+    const item = laterItem(r.args?.item);
+    if (!item.resume) throw new Error("That item isn't a task saved for later");
+    bringBack(item.resume);
+    item.done = true;
+    everyone({ event: "later" });
+    return { session: item.resume };
+  },
   // New task's project folders, over a canned home: no disk read, zerod's refusals (projects.rs).
   projectFolders: () => projects,
   addProjectFolder: (_ws, r) => {

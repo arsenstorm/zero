@@ -19,6 +19,8 @@ const keep = (name: string, value: string | null) => (value ? localStorage.setIt
 // and words typed meanwhile (into the box going) carry over.
 let first = "";
 const draft = { get: () => first, set: (text: string) => void (first = text) };
+// New task's box with these words in it, the next time it opens (Later's Start a task from this).
+export const startFrom = (text: string) => void (first = text);
 
 // New task: a workspace, an agent and the first message; started, its page opens.
 export function NewTask({ home }: { home?: boolean }) {

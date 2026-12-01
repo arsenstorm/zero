@@ -1,0 +1,171 @@
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { LoaderCircle } from "lucide-react";
+import { useEffect, useState } from "react";
+import Markdown from "react-markdown";
+import remarkGfm from "remark-gfm";
+import { DeleteNote, primary } from "../components/Later";
+import { startFrom } from "../components/NewTask";
+import { PhoneBar } from "../components/PhoneBar";
+import { stamp } from "../lib/timeline";
+import { type LaterItem, useZero, zero } from "../lib/zero";
+
+export const Route = createFileRoute("/later/$id")({ component: LaterItemPage });
+
+const ghost = "h-9 rounded-lg px-3 text-sm font-medium text-muted transition-colors duration-150 hover:bg-hover hover:text-ink disabled:opacity-60 md:h-8";
+const pill = "inline-flex h-[22px] items-center rounded-full bg-selected px-2 text-[11.5px] font-medium text-muted";
+
+// One item in full, as the Mac's: its note, the task it came from and when, its one main action (Resume task for a task
+// saved whole, else Start a task from this), Keep for a suggestion, Done, and its removal: Dismiss a suggestion, Put back
+// a task (on the board again, paused), Delete a note (asked first); then its links and everything behind it.
+function LaterItemPage() {
+  const { id } = Route.useParams();
+  const status = useZero((s) => s.status);
+  // Read again whenever the list is: zerod says Later changed.
+  const listed = useZero((s) => s.later);
+  const [item, setItem] = useState<LaterItem | null>(null);
+  const [missing, setMissing] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const navigate = useNavigate();
+  useEffect(() => {
+    if (status !== "ready") return;
+    if (!listed) zero.laterList().catch(() => {});
+    zero.laterItem(id).then(setItem, (e: Error) => setMissing(e.message));
+  }, [status, id, listed]);
+
+  async function act(what: string, run: () => Promise<unknown>) {
+    setBusy(true);
+    setError(null);
+    try {
+      await run();
+    } catch (e) {
+      setError(`Zero couldn't ${what}: ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      setBusy(false);
+    }
+  }
+  const edit = (what: string, fields: Record<string, unknown>) => act(what, async () => setItem((await zero.later("edit", { item: id, ...fields })) as LaterItem));
+  const remove = (what: string) => act(what, () => zero.later("delete", { item: id }).then(() => navigate({ to: "/later" })));
+
+  const waiting = !!item?.resume && !item.done;
+  return (
+    <div className="flex h-full flex-col">
+      <PhoneBar title="Later" back={{ to: "/later", label: "Later" }} />
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="mx-auto flex max-w-[832px] flex-col gap-4 px-4 pt-5 pb-10 md:px-9 md:pt-10">
+          {missing && !item ? (
+            <p role="alert" className="pt-10 text-center text-[15px] text-muted">
+              No such note: {missing}
+            </p>
+          ) : !item ? (
+            <LoaderCircle aria-label="Loading" className="mx-auto mt-6 size-4 animate-spin text-muted" />
+          ) : (
+            <article aria-label={item.note} className="flex flex-col gap-4">
+              <div className="flex flex-col gap-2">
+                <h1 className={`text-[22px] leading-tight font-semibold text-balance ${item.done ? "text-muted line-through decoration-faint" : ""}`}>{item.note}</h1>
+                <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted">
+                  {item.from && item.task && !waiting && (
+                    <>
+                      <Link to="/t/$id" params={{ id: item.from }} title="Open the task it came from" className="font-medium text-ink underline decoration-dashed decoration-faint underline-offset-4">
+                        {item.task}
+                      </Link>
+                      <span aria-hidden>·</span>
+                    </>
+                  )}
+                  <time dateTime={new Date(item.created * 1000).toISOString()} className="tabular-nums">
+                    {item.suggested && !item.done ? "Suggested" : "Saved"} {stamp(item.created * 1000)}
+                  </time>
+                  {item.done && <span className={pill}>Done</span>}
+                  {waiting && <span className={pill}>Task</span>}
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {waiting ? (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => act("resume it", async () => navigate({ to: "/t/$id", params: { id: await zero.resumeLater(item.id) } }))}
+                    className={primary}
+                  >
+                    Resume task
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      startFrom(`Pick up ${item.link}: ${item.note}\n\nRead it in full first with \`zero later view ${item.id}\`, and mark it done with \`zero later done ${item.id}\` once it is.`);
+                      navigate({ to: "/new" });
+                    }}
+                    className={primary}
+                  >
+                    Start a task from this
+                  </button>
+                )}
+                {item.suggested && (
+                  <button type="button" disabled={busy} onClick={() => edit("keep it", { keep: true })} title="Keep it in Later; otherwise it goes a week after it was saved" className={ghost}>
+                    Keep
+                  </button>
+                )}
+                {!waiting && !item.suggested && (
+                  <button type="button" disabled={busy} onClick={() => edit("mark it", { done: !item.done })} className={ghost}>
+                    {item.done ? "Not done" : "Done"}
+                  </button>
+                )}
+                <span className="flex-1" />
+                {item.suggested ? (
+                  <button type="button" disabled={busy} onClick={() => remove("dismiss it")} className={ghost}>
+                    Dismiss
+                  </button>
+                ) : waiting ? (
+                  <button type="button" disabled={busy} onClick={() => remove("put it back")} title="Back in the tasks, paused, and out of Later" className={ghost}>
+                    Put back
+                  </button>
+                ) : (
+                  <button type="button" disabled={busy} onClick={() => setDeleting(true)} className={ghost}>
+                    Delete…
+                  </button>
+                )}
+              </div>
+              {error && (
+                <p role="alert" className="text-sm text-red">
+                  {error}
+                </p>
+              )}
+              {item.links.length > 0 && (
+                <ul aria-label="Links" className="flex flex-col gap-1 text-sm">
+                  {item.links.map((link) => (
+                    <li key={link} className="truncate">
+                      {/^https?:\/\//.test(link) ? (
+                        <a href={link} target="_blank" rel="noreferrer" className="font-medium underline decoration-dashed decoration-faint underline-offset-4">
+                          {link}
+                        </a>
+                      ) : (
+                        link
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {item.files.length > 0 && (
+                <ul aria-label="Files" className="flex flex-col gap-1 text-sm text-muted">
+                  {item.files.map((file) => (
+                    <li key={file} className="truncate">
+                      {file.slice(file.lastIndexOf("/") + 1)}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {item.artifact?.trim() && (
+                <div className="prose-zero border-t border-stroke pt-4 text-[15px]">
+                  <Markdown remarkPlugins={[remarkGfm]}>{item.artifact}</Markdown>
+                </div>
+              )}
+            </article>
+          )}
+        </div>
+      </div>
+      {item && <DeleteNote item={item} open={deleting} onOpenChange={setDeleting} onDeleted={() => navigate({ to: "/later" })} />}
+    </div>
+  );
+}

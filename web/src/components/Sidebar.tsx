@@ -1,5 +1,5 @@
 import { Link, useRouterState } from "@tanstack/react-router";
-import { Archive, ChevronDown, Inbox, SquarePen } from "lucide-react";
+import { Archive, Bookmark, ChevronDown, Inbox, SquarePen } from "lucide-react";
 import { type FocusEvent, type PointerEvent, useRef, useState } from "react";
 import { type BoardRow, type BoardState, nameOf, placeOf, stateTitle, type Summary, useZero, waiting, workersOf } from "../lib/zero";
 import { Peek, type Seen } from "./Peek";
@@ -120,6 +120,10 @@ export function Sidebar() {
           <Inbox aria-hidden className="size-[17px]" />
           <span className="flex-1">Inbox</span>
           {asks > 0 && <span className="text-[13px] text-muted tabular-nums">{asks}</span>}
+        </Link>
+        <Link to="/later" className={`${row} gap-3 px-2.5`}>
+          <Bookmark aria-hidden className="size-[17px]" />
+          Later
         </Link>
       </div>
       <div className="flex items-center justify-between pt-5 pr-3.5 pb-1.5 pl-5">

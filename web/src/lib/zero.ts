@@ -173,6 +173,24 @@ type State = {
   accounts?: { signins: SignIn[]; defaults: Partial<Record<Provider, string>> };
   // New task's project folders, once asked for.
   projects?: Project[];
+  // Later's items, once asked for: newest first, open before done, no artifacts.
+  later?: LaterItem[];
+};
+
+// Something saved for later (later.rs Item): a note, or a task saved whole (`resume`, its session). Times in seconds.
+export type LaterItem = {
+  id: string;
+  note: string;
+  artifact?: string;
+  from?: string | null;
+  task?: string | null;
+  links: string[];
+  files: string[];
+  created: number;
+  done: boolean;
+  suggested: boolean;
+  link: string;
+  resume?: string;
 };
 
 export type Project = { path: string; name: string };
@@ -341,6 +359,7 @@ class Zero {
     await this.call("inbox");
     // The tasks open here may have moved on while away.
     for (const id of Object.keys(this.state.conversations)) await this.recent(id);
+    if (this.state.later) await this.laterList();
     this.retries = 0;
     this.set({ status: "ready" });
   }
@@ -435,6 +454,9 @@ class Zero {
         }
         return;
       }
+      // Asked again only once the page has asked; one that fails keeps the list it had.
+      case "later":
+        return void (this.state.later && this.laterList().catch(() => {}));
       case "workspaces":
         return void this.call("workspaces").then((w) => this.set({ workspaces: (w as Workspace[]) ?? [] }));
       case "session":
@@ -662,6 +684,12 @@ class Zero {
       () => this.set({ models: { ...this.state.models, [provider]: undefined } }),
     );
   }
+  // Later: its list, kept here and asked again as zerod says it changed; an item in full; a tool of later.rs's.
+  laterList = async () => this.set({ later: ((await this.later("list")) as LaterItem[]) ?? [] });
+  laterItem = async (item: string) => (await this.later("view", { item })) as LaterItem;
+  later = (tool: "list" | "view" | "save" | "edit" | "delete", args: Record<string, unknown> = {}) => this.call("later", { tool, args });
+  // A task saved whole, back on the board where it was, its item done.
+  resumeLater = async (item: string) => ((await this.call("resumeLater", { args: { item } })) as { session: string }).session;
   // New task's project folders, kept by zerod; a folder added, the list it answers with.
   projectFolders = async () => this.set({ projects: ((await this.call("projectFolders")) as Project[]) ?? [] });
   addProjectFolder = async (cwd: string) => {

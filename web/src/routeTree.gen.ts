@@ -13,6 +13,8 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as ArchivedRouteImport } from './routes/archived'
 import { Route as InboxRouteImport } from './routes/inbox'
 import { Route as NewRouteImport } from './routes/new'
+import { Route as LaterIndexRouteImport } from './routes/later.index'
+import { Route as LaterIdRouteImport } from './routes/later.$id'
 import { Route as TIdRouteImport } from './routes/t.$id'
 
 const IndexRoute = IndexRouteImport.update({
@@ -35,6 +37,16 @@ const NewRoute = NewRouteImport.update({
   path: '/new',
   getParentRoute: () => rootRouteImport,
 } as any)
+const LaterIndexRoute = LaterIndexRouteImport.update({
+  id: '/later/',
+  path: '/later/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LaterIdRoute = LaterIdRouteImport.update({
+  id: '/later/$id',
+  path: '/later/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const TIdRoute = TIdRouteImport.update({
   id: '/t/$id',
   path: '/t/$id',
@@ -46,14 +58,18 @@ export interface FileRoutesByFullPath {
   '/archived': typeof ArchivedRoute
   '/inbox': typeof InboxRoute
   '/new': typeof NewRoute
+  '/later/$id': typeof LaterIdRoute
   '/t/$id': typeof TIdRoute
+  '/later/': typeof LaterIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/archived': typeof ArchivedRoute
   '/inbox': typeof InboxRoute
   '/new': typeof NewRoute
+  '/later/$id': typeof LaterIdRoute
   '/t/$id': typeof TIdRoute
+  '/later': typeof LaterIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -61,14 +77,25 @@ export interface FileRoutesById {
   '/archived': typeof ArchivedRoute
   '/inbox': typeof InboxRoute
   '/new': typeof NewRoute
+  '/later/$id': typeof LaterIdRoute
   '/t/$id': typeof TIdRoute
+  '/later/': typeof LaterIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/archived' | '/inbox' | '/new' | '/t/$id'
+  fullPaths:
+    '/' | '/archived' | '/inbox' | '/new' | '/later/$id' | '/t/$id' | '/later/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/archived' | '/inbox' | '/new' | '/t/$id'
-  id: '__root__' | '/' | '/archived' | '/inbox' | '/new' | '/t/$id'
+  to: '/' | '/archived' | '/inbox' | '/new' | '/later/$id' | '/t/$id' | '/later'
+  id:
+    | '__root__'
+    | '/'
+    | '/archived'
+    | '/inbox'
+    | '/new'
+    | '/later/$id'
+    | '/t/$id'
+    | '/later/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -76,7 +103,9 @@ export interface RootRouteChildren {
   ArchivedRoute: typeof ArchivedRoute
   InboxRoute: typeof InboxRoute
   NewRoute: typeof NewRoute
+  LaterIdRoute: typeof LaterIdRoute
   TIdRoute: typeof TIdRoute
+  LaterIndexRoute: typeof LaterIndexRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -109,6 +138,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof NewRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/later/': {
+      id: '/later/'
+      path: '/later'
+      fullPath: '/later/'
+      preLoaderRoute: typeof LaterIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/later/$id': {
+      id: '/later/$id'
+      path: '/later/$id'
+      fullPath: '/later/$id'
+      preLoaderRoute: typeof LaterIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/t/$id': {
       id: '/t/$id'
       path: '/t/$id'
@@ -124,7 +167,9 @@ const rootRouteChildren: RootRouteChildren = {
   ArchivedRoute: ArchivedRoute,
   InboxRoute: InboxRoute,
   NewRoute: NewRoute,
+  LaterIdRoute: LaterIdRoute,
   TIdRoute: TIdRoute,
+  LaterIndexRoute: LaterIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
