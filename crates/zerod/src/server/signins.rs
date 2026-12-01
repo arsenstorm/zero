@@ -17,9 +17,24 @@ pub(super) async fn handle(zerod: &Zerod, request: Request) -> Result<Value, Str
         // sign-ins too; an id that's a CLI's name is its own sign-in): asked for apart from the list, read every minute.
         "accountActivity" => Ok(json!({"hours": daemon.signins.activity(), "accounts": daemon.signins.named()})),
         "saveSignIn" => {
-            let signin =
-                serde_json::from_value(request.signin.clone().ok_or("Which sign-in?")?).map_err(|e| format!("Not a sign-in: {e}"))?;
+            let given = request.signin.as_ref().ok_or("Which sign-in?")?;
+            let signin: crate::signins::SignIn = serde_json::from_value(given.clone()).map_err(|e| format!("Not a sign-in: {e}"))?;
+            // An API key typed in (web.rs's bridge, or the CLI): kept where a task reads it, never in signins.json, the
+            // answer or an event.
+            let value = given["value"].as_str().map(str::trim).filter(|v| !v.is_empty());
+            if value.is_some() && (signin.kind != crate::signins::Kind::ApiKey || signin.cli == Provider::Codex) {
+                return Err("A key is kept for a Claude or OpenCode API key only: Codex's goes through codexSignIn".into());
+            }
+            let new = signin.id.is_empty() || daemon.signins.get(&signin.id).is_none();
             let saved = daemon.signins.save(signin)?;
+            if let Some(value) = value
+                && let Err(error) = daemon.signins.keep_value(&saved.id, Some(value))
+            {
+                if new {
+                    let _ = daemon.signins.delete(&saved.id);
+                }
+                return Err(error);
+            }
             let _ = zerod.notices.send("signins");
             Ok(json!(saved))
         }
