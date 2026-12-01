@@ -376,7 +376,8 @@ The Macs in this one's network mirror their tasks here (federation.rs). The page
 - A Mac that is away: its board rows and asks leave; `list` keeps its tasks as last seen, with `"status": "offline"`
   and `"since"` (seconds; `null` for a Mac linked but not yet seen). A task `"offline"` with no `"since"` is offline
   on its own Mac (its agent isn't running there): its Mac isn't away. One over its day's budget: `"limitedUntil"`
-  (seconds). A Mac back sends only a `devices` event, no `board`: list again then.
+  (seconds). A Mac back always sends a `devices` event: list again then. With `"macs": true` its tasks also come as
+  `session` events, and a `board` event only if the board changed (none when that Mac has no board rows).
 - An op on its task or ask (by its suffixed id, or `device`) goes to that Mac. Away, it is refused: "<name> is
   offline since HH:MM". A task's files (`taskChanges`, `fileDiff`, `folder`, `file`) go to that Mac by the suffixed
   `session`, read there if it grants them (a linked zero-beta at Work does; Zero never). `watchFiles` doesn't go:
