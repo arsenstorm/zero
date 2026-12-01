@@ -110,6 +110,8 @@ test("sign up: this Mac signs it, the Secret Key shows once with its kit", async
   await shots("secret-key");
   await expect(account().getByText(/This page's code can read your Secret Key/)).toContainText(/build [0-9a-f]{7,}/);
 
+  // Nothing to type back: "I kept it" waits until the kit is saved (or printed, or the key copied).
+  await expect(account().getByRole("button", { name: "I kept it" })).toBeDisabled();
   // The kit is made here: a file with the key and the e-mail, never a request.
   const [download] = await Promise.all([page.waitForEvent("download"), account().getByRole("button", { name: "Save Emergency Kit" }).click()]);
   const kit = await (await download.createReadStream()).toArray().then((parts) => Buffer.concat(parts).toString());
@@ -121,11 +123,7 @@ test("sign up: this Mac signs it, the Secret Key shows once with its kit", async
   await expect(account()).toBeHidden();
   await page.emulateMedia({ media: "screen" });
 
-  const kept = account().getByRole("button", { name: "I kept it" });
-  await account().getByLabel("Last group").fill("WRONG");
-  await expect(kept).toBeDisabled();
-  await account().getByLabel("Last group").fill(key.split("-").pop()!.toLowerCase());
-  await kept.click();
+  await account().getByRole("button", { name: "I kept it" }).click();
   await expect(account().getByLabel("Secret Key")).toHaveCount(0);
 });
 
@@ -170,7 +168,11 @@ test("a new Secret Key: the Mac must allow it, and it can't be dropped", async (
   await onMac("allow");
   const shown = account().getByLabel("Secret Key");
   await expect(shown).toHaveText(/^Z1-/);
-  await account().getByLabel("Last group").fill((await shown.textContent())!.split("-").pop()!);
+  // Kept once copied (to a password manager, say), as once saved or printed.
+  await expect(account().getByRole("button", { name: "I kept it" })).toBeDisabled();
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await account().getByRole("button", { name: "Copy" }).click();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(await shown.textContent());
   await account().getByRole("button", { name: "I kept it" }).click();
   await expect(account().getByRole("list", { name: "Account" })).toContainText(email);
 });

@@ -1,12 +1,11 @@
 import { expect, test } from "bun:test";
-import { ALPHABET, admitKey, endorsement, lastGroup, makeSecretKey, symbolsOf } from "./secret-key";
+import { ALPHABET, admitKey, endorsement, makeSecretKey, symbolsOf } from "./secret-key";
 import { digest } from "./signing";
 
 test("a key is Z1 and 26 symbols of the alphabet, in groups of 6 and 5", () => {
   const key = makeSecretKey();
   expect(key).toMatch(/^Z1-[2-9A-HJ-NP-TV-Z]{6}(-[2-9A-HJ-NP-TV-Z]{5}){4}$/);
   expect(ALPHABET).toHaveLength(31);
-  expect(lastGroup(key)).toHaveLength(5);
 });
 
 test("bytes of 248 and over are drawn again, so every symbol is as likely", () => {

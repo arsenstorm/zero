@@ -34,8 +34,6 @@ export function symbolsOf(typed: string): string | null {
   return symbols.length === SYMBOLS && [...symbols].every((s) => ALPHABET.includes(s)) ? symbols : null;
 }
 
-/** The key's last group, which the user types back to show it was kept. */
-export const lastGroup = (key: string) => key.split("-").pop() ?? "";
 
 const PKCS8_ED25519 = [0x30, 0x2e, 0x02, 0x01, 0x00, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x04, 0x22, 0x04, 0x20];
 

@@ -22,7 +22,7 @@ import {
   type Hold,
 } from "../lib/account";
 import { pairing } from "../lib/remote-link";
-import { lastGroup, makeSecretKey, symbolsOf } from "../lib/secret-key";
+import { makeSecretKey, symbolsOf } from "../lib/secret-key";
 import { useZero } from "../lib/zero";
 import "./emergency-kit.css";
 import { primary } from "./Later";
@@ -244,9 +244,10 @@ function SignedOut({ done, signedIn }: { done: (key: string, email: string) => v
   );
 }
 
-// The Secret Key, once: save or print the Emergency Kit (made here, never sent), then type its last group back.
+// The Secret Key, once: save or print the Emergency Kit (made here, never sent), or copy the key (to a password
+// manager). "I kept it" waits for one of the three: each is a way to keep it, and none asks the user to type.
 function ShowKey({ secretKey, email, done }: { secretKey: string; email: string; done: () => void }) {
-  const [typed, setTyped] = useState("");
+  const [kept, setKept] = useState(false);
   const kit = [
     "Zero Emergency Kit",
     "",
@@ -263,6 +264,7 @@ function ShowKey({ secretKey, email, done }: { secretKey: string; email: string;
     link.href = URL.createObjectURL(new Blob([kit], { type: "text/plain" }));
     link.download = "Zero Emergency Kit.txt";
     link.click();
+    setKept(true);
     // Later, not at once: Safari can drop a download whose address is revoked straight after the click.
     setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
   }
@@ -274,23 +276,22 @@ function ShowKey({ secretKey, email, done }: { secretKey: string; email: string;
           Keep it with your password: a new machine joins your account with both. Zero shows it only now and keeps no copy.
         </p>
       </div>
-      <output aria-label="Secret Key" className="rounded-xl border border-stroke px-4 py-3 font-mono text-[17px] tracking-wide break-all select-all">
+      <output aria-label="Secret Key" onCopy={() => setKept(true)} className="rounded-xl border border-stroke px-4 py-3 font-mono text-[17px] tracking-wide break-all select-all">
         {secretKey}
       </output>
       <div className="flex gap-2">
         <button type="button" onClick={save} className={ghost}>
           Save Emergency Kit
         </button>
-        <button type="button" onClick={() => window.print()} className={ghost}>
+        <button type="button" onClick={() => (window.print(), setKept(true))} className={ghost}>
           Print
         </button>
+        <button type="button" onClick={() => navigator.clipboard.writeText(secretKey).then(() => setKept(true))} className={ghost}>
+          Copy
+        </button>
       </div>
-      <label className="flex flex-col gap-1.5 text-sm">
-        To show you kept it, type its last group.
-        <input value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" spellCheck={false} aria-label="Last group" className={`${field} max-w-40 font-mono uppercase`} />
-      </label>
       <div>
-        <button type="button" disabled={typed.trim().toUpperCase() !== lastGroup(secretKey)} onClick={done} className={primary}>
+        <button type="button" disabled={!kept} title={kept ? undefined : "Save, print or copy it first"} onClick={done} className={primary}>
           I kept it
         </button>
       </div>
