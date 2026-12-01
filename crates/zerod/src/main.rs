@@ -88,6 +88,17 @@ async fn main() {
     if zerod::beta::isolated() {
         zerod::beta::set_sockets(&args.cli_socket, &args.socket);
     }
+    // zero-beta's Claude agents call the `zero` built from source in `bin` beside it (beta::agent_env).
+    if zerod::beta::ON {
+        let bin = std::env::current_exe().ok().and_then(|exe| Some(exe.parent()?.join("bin"))).unwrap_or_default();
+        if !bin.join("zero").is_file() {
+            eprintln!("zero-beta: no zero built from source in {}: its agents' `zero` refuses", bin.display())
+        }
+        match zerod::beta::agent_env(&args.beside, &bin) {
+            Ok(file) => zerod::beta::set_agent_env(&file),
+            Err(error) => eprintln!("zero-beta: couldn't write its agents' environment: {error}"),
+        }
+    }
     let daemon = open_daemon(&args);
     let inbox = open_inbox(&daemon, &args);
     keep_liveness(&inbox);
