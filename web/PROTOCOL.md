@@ -71,9 +71,18 @@ After that, every message is one JSON object, as a text frame.
 - Its answer: `{"id": 1, "ok": true, "result": …}` or `{"id": 1, "ok": false, "error": "words for the user"}`.
 - An event, unasked: `{"event": "…", …}`.
 
-The browser has a phone's grant: Work (read, speak to, start, stop tasks; answer asks and approvals) plus `signIns`,
-`mcpServers` (values hidden) and `setPermissions`. Settings, workspaces' changes, sign-ins' changes, devices and the
-mesh are refused: `{"ok": false, "error": "<op> isn't open to this device: …"}`.
+The browser has Work: it reads, speaks to, starts and stops tasks, and answers asks and approvals. It also has
+`signIns`, `mcpServers` (values hidden) and `setPermissions`, as a phone does. In zero-beta it also has:
+
+- the sign-in ops: `claudeToken`, `codexSignIn`, `signInCode`, `deleteSignIn` and `defaultSignIn`;
+- settings: `configure`;
+- workspaces: `saveWorkspace`, `deleteWorkspace` and `reorderWorkspaces`;
+- MCP servers: `saveMcpServer`, `deleteMcpServer` and `reloadMcpServer`;
+- connections: `connectSlack`, `disconnectSlack`, `refreshSlack`, `connectLinear` and `disconnectLinear`.
+
+Still refused: `saveSignIn` and a typed key (they wait for sealing), Claude's `/login` (`claudeSignIn`), `restart`,
+devices and the mesh. A refusal is answered `{"ok": false, "error": "<op> isn't open to this device: …"}`. Zero-beta's
+own agents never make any of these: their `zero` reaches a socket that refuses them.
 
 ## Ops for tonight's screens
 
