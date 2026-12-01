@@ -121,6 +121,7 @@ export function Sidebar() {
 
   return (
     <Column
+      collapsible="offcanvas"
       render={<nav aria-label="Tasks" />}
       className="w-full shrink-0 overflow-hidden bg-sidebar pt-[env(safe-area-inset-top)] md:w-[250px] md:border-r md:border-stroke max-md:group-not-has-[[data-home]]/app:hidden"
     >

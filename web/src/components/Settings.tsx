@@ -67,7 +67,7 @@ export function SettingsSidebar() {
     </SidebarMenuItem>
   );
   return (
-    <Sidebar render={<nav aria-label="Settings" />} className="w-[250px] shrink-0 overflow-hidden border-r border-stroke bg-sidebar max-md:hidden">
+    <Sidebar collapsible="offcanvas" render={<nav aria-label="Settings" />} className="w-[250px] shrink-0 overflow-hidden border-r border-stroke bg-sidebar max-md:hidden">
       <SidebarHeader>
         <h1 className="truncate text-[15px] font-semibold">Settings</h1>
       </SidebarHeader>

@@ -1193,6 +1193,22 @@ test("the rail: workspaces, the bar, the fades, a new one, the inbox", async () 
   await places.getByRole("button", { name: "Zero", exact: true }).click();
 });
 
+// The sidebar, as shadcn's: its trigger in the strip hides it (its links out of reach), the browser keeps that, and ⌘B
+// (Ctrl+B) shows it again.
+test("the sidebar hides and shows", async () => {
+  await page.goto("/");
+  const tasks = page.getByRole("navigation", { name: "Tasks" });
+  await expect(tasks).toBeVisible();
+  await page.getByRole("button", { name: "Hide sidebar" }).click();
+  await expect(tasks).toBeHidden();
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Show sidebar" })).toBeVisible();
+  await expect(tasks).toBeHidden();
+  await page.keyboard.press("ControlOrMeta+b");
+  await expect(tasks).toBeVisible();
+  await expect(page.getByRole("button", { name: "Hide sidebar" })).toBeVisible();
+});
+
 // Settings › Accounts: a Claude token and a Codex login made by their CLIs' own flows (zero-beta's stand-ins, or the
 // mock's), a key typed in, the default, Remove asked first. The browser shows the page to open and the code to type;
 // the token never reaches it: in no frame it receives, nowhere on the page. On a zero-beta with no account yet, New

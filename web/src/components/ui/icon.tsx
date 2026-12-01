@@ -1,4 +1,4 @@
-import { Archive, ArrowUp, BadgeCheck, Ban, BookOpen, Bookmark, Bot, Brain, Briefcase, Building2, Check, ChevronDown, ChevronRight, ChevronsUpDown, CircleCheck, CircleMinus, CirclePause, CircleQuestionMark, CircleUser, CircleX, Clock, Code, Copy, CornerRightUp, Crown, Ellipsis, Eye, Flame, Folder, GitBranch, Globe, GraduationCap, Hand, HandPlatter, Heart, Hourglass, House, Image, Inbox, KeyRound, Layers, LoaderCircle, Lock, MessageSquareCheck, Monitor, Moon, NotepadText, Pen, Plus, Power, Puzzle, Rocket, Search, Send, Server, Settings, Shield, SlidersHorizontal, Smartphone, Sparkles, Square, SquarePen, Terminal, Trash2, TriangleAlert, WandSparkles, X, Zap, type LucideIcon } from "lucide-react";
+import { Archive, ArrowUp, BadgeCheck, Ban, BookOpen, Bookmark, Bot, Brain, Briefcase, Building2, Check, ChevronDown, ChevronRight, ChevronsUpDown, CircleCheck, CircleMinus, CirclePause, CircleQuestionMark, CircleUser, CircleX, Clock, Code, Copy, CornerRightUp, Crown, Ellipsis, Eye, Flame, Folder, GitBranch, Globe, GraduationCap, Hand, HandPlatter, Heart, Hourglass, House, Image, Inbox, KeyRound, Layers, LoaderCircle, Lock, MessageSquareCheck, Monitor, Moon, NotepadText, PanelRight, Pen, Plus, Power, Puzzle, Rocket, Search, Send, Server, Settings, Shield, SlidersHorizontal, Smartphone, Sparkles, Square, SquarePen, Terminal, Trash2, TriangleAlert, WandSparkles, X, Zap, type LucideIcon } from "lucide-react";
 import archive from "virtual:nucleo/archive-outline";
 import boxArchive from "virtual:nucleo/box-archive-outline";
 import arrowTurnUp2 from "virtual:nucleo/arrow-turn-up-2-outline";
@@ -112,6 +112,7 @@ import triangleWarning from "virtual:nucleo/triangle-warning-outline";
 import triangleWarningGlyph from "virtual:nucleo/triangle-warning-glyph";
 import wandSparkle from "virtual:nucleo/wand-sparkle-outline";
 import wandSparkleGlyph from "virtual:nucleo/wand-sparkle-glyph";
+import sidebarRight from "virtual:nucleo/sidebar-right-outline";
 import xmark from "virtual:nucleo/xmark-outline";
 
 // Zero's icons by the names the Mac app gives them (apps/macos/scripts/lucide.txt): Nucleo's, from zero-private through
@@ -182,6 +183,7 @@ const icons = {
   "suitcase": [Briefcase, suitcase, suitcaseGlyph],
   "terminal": [Terminal, terminal, terminalGlyph],
   "trash": [Trash2, trash, null],
+  "sidebar-right": [PanelRight, sidebarRight, null],
   "triangle-warning": [TriangleAlert, triangleWarning, triangleWarningGlyph],
   "wand-sparkle": [WandSparkles, wandSparkle, wandSparkleGlyph],
   "xmark": [X, xmark, null],
