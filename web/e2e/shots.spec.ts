@@ -95,6 +95,9 @@ test("screens", async ({ page }) => {
   // themselves, which would vanish when closed and shift the line; a link or an image still coming is its words
   // alone, never a link to nowhere or a broken image.
   // Replies from earlier runs (the mock keeps them) are skipped: only the one this message gets is read.
+  await page.goto("/");
+  await page.getByRole("link", { name: /Write the release notes/ }).click();
+  await expect(page.getByText("Written in CHANGES.md.")).toBeVisible();
   const earlier = await page.locator(".prose-zero", { hasText: /^Here is/ }).count();
   await page.getByLabel("Message").fill("markdown please");
   await page.getByRole("button", { name: "Send" }).click();

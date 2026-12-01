@@ -66,6 +66,12 @@ session("s-readme", "Tidy the README", "idle", [
   agent("r3", "Done. The install steps are three lines now, and **The CLI** lists every command with one example each:\n\n| Command | What it does |\n|---|---|\n| `zero ask` | Asks the user |\n| `zero note` | Says where the task stands |\n\nNothing else changed.\n\n[zero: done]", minutes(80)),
 ]);
 
+// For the streamed-Markdown check (shots.spec.ts), which never shoots it: its replies pile up run after run.
+session("s-notes", "Write the release notes", "idle", [
+  user("n1", "Write the release notes for 4.2.", minutes(200)),
+  agent("n2", "Written in CHANGES.md.", minutes(199)),
+]);
+
 function row(s: Session) {
   const waiting = asks.filter((a) => a.agent.name === `zerod-${s.id}` && a.state === "waiting");
   const state = waiting.length || s.approvals.length ? "needsYou" : s.status === "working" ? "working" : s.label === "Tidy the README" ? "done" : "answered";
