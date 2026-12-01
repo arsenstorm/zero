@@ -9,6 +9,10 @@ export const DEVICE = "zero account device";
 /** A change of a sign-in method (or of the machine list), signed by a Mac the account lists. */
 export const CHANGE = "zero account change";
 
+/** The one e-mail form both sides sign and compare: Unicode's default lowercase (zero-beta's to_lowercase is the same),
+ *  nothing else: no trim, no NFC. vector.test.ts pins it with zero-beta's vector. */
+export const normalEmail = (email: string) => email.toLowerCase();
+
 export function fromBase64(text: string): Uint8Array {
   return Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
 }

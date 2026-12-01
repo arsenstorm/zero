@@ -17,6 +17,7 @@ import {
   digest,
   fields,
   message,
+  normalEmail,
   scope,
   toHex,
   verify,
@@ -57,7 +58,7 @@ const text = (value: unknown) => (typeof value === "string" ? value : "");
 
 /** What each signed change covers, in order: its digest is over these. */
 export const SIGNED: Record<string, (body: Body) => string[]> = {
-  "/change-email": (b) => [text(b.newEmail).toLowerCase()],
+  "/change-email": (b) => [normalEmail(text(b.newEmail))],
   "/change-password": (b) => [text(b.newPassword)],
   "/delete-user": () => [],
   "/passkey/delete-passkey": (b) => [text(b.id)],
@@ -75,7 +76,7 @@ export const SIGNED: Record<string, (body: Body) => string[]> = {
     text(b.mac),
   ],
   "/zero/devices/remove": (b) => [text(b.signing)],
-  [REPLACE]: (b) => [text(b.email).toLowerCase(), text(b.newPassword)],
+  [REPLACE]: (b) => [normalEmail(text(b.email)), text(b.newPassword)],
 };
 
 const CHALLENGE_LIFE = 5 * 60 * 1000;
@@ -159,7 +160,7 @@ async function checkSigned(ctx: Ctx, origin: string) {
   const record = await consume(ctx, text(challenge), path);
   const userId = record.userId;
   if (path === REPLACE) {
-    if (record.email !== text(body.email).toLowerCase()) {
+    if (record.email !== normalEmail(text(body.email))) {
       throw refuse("that challenge is for another e-mail");
     }
   } else {
@@ -196,7 +197,7 @@ async function checkMachine(ctx: Ctx, origin: string) {
   if (!machine.success) {
     throw refuse("that machine statement isn't one");
   }
-  const email = text(body.email).toLowerCase();
+  const email = normalEmail(text(body.email));
   const record = await consume(ctx, text(statement.challenge), SIGN_UP);
   if (record.email !== email) {
     throw refuse("that challenge is for another e-mail");
@@ -264,7 +265,7 @@ export const after = createAuthMiddleware(async (ctx) => {
     const userId = ctx.context.newSession?.user.id;
     if (!userId) {
       // No session to read the new user from: it can't be given its machine, so it goes.
-      const email = text((ctx.body as Body | undefined)?.email).toLowerCase();
+      const email = normalEmail(text((ctx.body as Body | undefined)?.email));
       const found = await ctx.context.internalAdapter.findUserByEmail(email);
       if (found) {
         await ctx.context.internalAdapter.deleteUser(found.user.id);
@@ -335,7 +336,7 @@ export function zero() {
           let userId: string | null = null;
           let email: string | null = null;
           if (path === SIGN_UP || path === REPLACE) {
-            email = (ctx.query.email ?? "").toLowerCase();
+            email = normalEmail(ctx.query.email ?? "");
             if (!email) {
               throw new APIError("BAD_REQUEST", {
                 message: "an e-mail is needed",
@@ -418,7 +419,7 @@ export function zero() {
         },
         async (ctx) => {
           const found = await ctx.context.internalAdapter.findUserByEmail(
-            ctx.body.email.toLowerCase()
+            normalEmail(ctx.body.email)
           );
           if (!found) {
             throw new APIError("FORBIDDEN");

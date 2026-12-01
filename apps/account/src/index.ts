@@ -4,6 +4,7 @@
 
 import { Hono } from "hono";
 import { account, type Env } from "./auth";
+import { normalEmail } from "./sig";
 
 const BY_EMAIL = new Set([
   "/api/auth/sign-in/email",
@@ -42,7 +43,7 @@ app.use("/api/auth/*", async (c, next) => {
       .clone()
       .json<{ email?: unknown }>()
       .then((body) =>
-        typeof body.email === "string" ? body.email.toLowerCase() : ""
+        typeof body.email === "string" ? normalEmail(body.email) : ""
       )
       .catch(() => "");
     if (email) {

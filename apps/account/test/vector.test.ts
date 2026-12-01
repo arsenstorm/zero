@@ -8,6 +8,7 @@ import {
   digest,
   fields,
   message,
+  normalEmail,
   scope,
   toHex,
   verify,
@@ -55,4 +56,21 @@ test("the change's digest and signature", async () => {
   expect(await verify(signing, signed, signature.replace("tiCz", "tiCy"))).toBe(
     false
   );
+});
+
+// One e-mail form on both sides (zero-beta's account.rs pins the same): Unicode's default lowercase, final sigma
+// included, and nothing more.
+test("the e-mail's one form, and a statement for it", async () => {
+  const email = normalEmail("Ünïcödé.ΟΔΥΣΣΕΑΣ@Example.COM");
+  expect(toHex(new TextEncoder().encode(email))).toBe(
+    "c3bc6ec3af63c3b664c3a92ecebfceb4cf85cf83cf83ceb5ceb1cf82406578616d706c652e636f6d"
+  );
+  const signed = message(
+    DEVICE,
+    await scope(origin),
+    fields([email, challenge, signing, noise, "wss://beta-relay.withzero.dev", "0123456789abcdef0123456789abcdef"])
+  );
+  const signature =
+    "WBvHNmXglmHv8lcbbB09qYJDuX3wZQfdV4LHfnXxg/pnCGcqyDzc0n4IzAQDJyWxwDGPj/o7cKAATcuFSHXfDA==";
+  expect(await verify(signing, signed, signature)).toBe(true);
 });
