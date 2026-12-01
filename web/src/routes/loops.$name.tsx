@@ -46,17 +46,25 @@ function LoopView({ name }: { name: string }) {
     setLoop(got);
   };
 
-  useEffect(() => {
-    if (status !== "ready") return;
-    zero.loop(name).then(took, () => setMissing(true));
-  }, [status]);
-
-  useEffect(() => {
-    if (!seen || !loop) return;
+  // Read on the first "ready", again on each `loops` event and after a reconnect. Its fields are taken only when
+  // nothing here is unsaved and they say something else than what's typed: zerod trims a description, and taking its
+  // copy of a write ate a space typed after it. Otherwise only its Names and Run by.
+  const read = () =>
     zero.loop(name).then(
-      (got) => (unsaved() || writing.current ? setLoop(got) : took(got)),
+      (got) => {
+        const same = got.description === typed.current.description.trim() && got.body === typed.current.text;
+        if (!loaded.current || !(unsaved() || writing.current || same)) took(got);
+        else setLoop(got);
+        loaded.current = true;
+      },
       () => setMissing(true),
     );
+  const loaded = useRef(false);
+  useEffect(() => {
+    if (status === "ready") read();
+  }, [status]);
+  useEffect(() => {
+    if (seen && loaded.current) read();
   }, [seen]);
 
   async function write() {
