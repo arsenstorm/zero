@@ -39,8 +39,9 @@ export function NewTask({ home }: { home?: boolean }) {
             placeholder="Do anything"
             autoFocus
             draft={draft}
-            onSend={async (text) => {
-              const id = await zero.startTask(text, chosen?.id ?? null, provider);
+            upload={(file) => zero.upload(file)}
+            onSend={async (text, images, previews) => {
+              const id = await zero.startTask(text, chosen?.id ?? null, provider, images, previews);
               navigate({ to: "/t/$id", params: { id } });
             }}
           >

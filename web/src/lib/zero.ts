@@ -395,8 +395,7 @@ class Zero {
   async send(session: string, text: string, images: string[] = [], previews: string[] = []) {
     const id = `web-${crypto.randomUUID()}`;
     this.set({ sending: [...this.state.sending, { id, session, text, at: Date.now(), previews }] });
-    // Before the call: zerod's copy of the message can come before its answer.
-    images.forEach((path, n) => previews[n] && this.seen.set(`${MESSAGE_SIDE} ${path}`, previews[n]));
+    this.remember(images, previews);
     try {
       await this.call("send", { session, text, item: id, images });
     } catch (error) {
@@ -405,8 +404,9 @@ class Zero {
     }
   }
 
-  async startTask(prompt: string, workspace: string | null, provider: Provider) {
-    const result = (await this.call("start", { provider, prompt, workspace: workspace ?? undefined, permissions: "auto" })) as {
+  async startTask(prompt: string, workspace: string | null, provider: Provider, images: string[] = [], previews: string[] = []) {
+    this.remember(images, previews);
+    const result = (await this.call("start", { provider, prompt, workspace: workspace ?? undefined, permissions: "auto", images })) as {
       session?: string;
     };
     if (!result?.session) throw new Error("Zero started no task");
@@ -439,6 +439,10 @@ class Zero {
     return got;
   }
   private pictures = new Map<string, Promise<string>>();
+  // A message's images as this browser has them, before it's sent: zerod's copy can come before the call's answer.
+  private remember(images: string[], previews: string[]) {
+    images.forEach((path, n) => previews[n] && this.seen.set(`${MESSAGE_SIDE} ${path}`, previews[n]));
+  }
   // Each image as this page already has it, by side and path: fetched, or the preview it was sent with. Drawn from
   // here at once, a picture never shows its placeholder twice (and zerod's copy of a message never jumps).
   readonly seen = new Map<string, string>();
