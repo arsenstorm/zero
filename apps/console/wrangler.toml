@@ -1,6 +1,6 @@
-# The web UI as a hosted console (build-dev/web/remote.md): web/dist as static assets, nothing else. It reaches a
+# The web UI as a hosted console (build-dev/web/remote.md): apps/console/dist from build.sh, nothing else. It reaches a
 # zero-beta only through beta-relay.withzero.dev (a pair link opened here); it has no /pair and no /ws of its own.
-# Build: `sh apps/console/build.sh` (the UI's build, then its inline scripts moved to files and _headers added).
+# Build: `sh apps/console/build.sh` (into apps/console/dist: the UI without Nucleo icons, inline scripts as files, _headers).
 # Deploy: `npx wrangler deploy -c apps/console/wrangler.toml`.
 name = "zero-console"
 compatibility_date = "2026-10-01"
@@ -10,5 +10,5 @@ workers_dev = false
 preview_urls = false
 
 [assets]
-directory = "../../web/dist"
+directory = "dist"
 not_found_handling = "single-page-application"

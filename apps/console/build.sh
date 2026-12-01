@@ -1,7 +1,20 @@
 #!/bin/sh
-# The console's static build into web/dist: the Noise wasm, the UI, then static.mjs. Deploys nothing.
+# The console's static build, into apps/console/dist (never web/dist: zero-beta's build embeds that). The UI is built
+# from a copy of web/ in a folder of its own (TanStack Start's prerender writes dist/ beside its sources), with no
+# Nucleo icons (ZERO_PRIVATE names nothing: Lucide's are drawn), then static.mjs. Deploys nothing.
 set -e
-root=$(cd "$(dirname "$0")/../.." && pwd)
+here=$(cd "$(dirname "$0")" && pwd)
+root=$(cd "$here/../.." && pwd)
 sh "$root/web/noise/build.sh"
-(cd "$root/web" && bun run build)
-node "$root/apps/console/static.mjs" "$root/web/dist"
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+mkdir -p "$work/apps/macos/Resources"
+rsync -a --exclude node_modules --exclude dist --exclude noise/target --exclude test-results --exclude playwright-report "$root/web/" "$work/web/"
+cp -R "$root/apps/macos/Resources/logo" "$work/apps/macos/Resources/"
+ln -s "$root/web/node_modules" "$work/web/node_modules"
+# Its own git root, so Tailwind reads web/.gitignore as it does in place.
+git -C "$work" init -q
+(cd "$work/web" && ZERO_PRIVATE="$work/no-zero-private" bun run build)
+rm -rf "$here/dist"
+cp -R "$work/web/dist" "$here/dist"
+node "$here/static.mjs" "$here/dist"

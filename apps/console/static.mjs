@@ -1,14 +1,15 @@
 // The UI's build made servable under the console's CSP (no inline script): each inline <script> in an HTML file of the
 // build becomes a file of its own, loaded from where it stood (classic and in order, so `document.currentScript`
-// still works), and _headers is copied in. Fails if another origin is named.
-//   node apps/console/static.mjs [dist]   (default web/dist)
+// still works), and _headers is copied in. Fails if another origin is named, or if any of Nucleo's icons is in it
+// (their path data, compared with zero-private's icons when that repo is beside this one).
+//   node apps/console/static.mjs [dist]   (default apps/console/dist)
 import { createHash } from "node:crypto";
-import { copyFileSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const dist = process.argv[2] ?? join(here, "../../web/dist");
+const dist = process.argv[2] ?? join(here, "dist");
 const inline = /<script((?:(?!\bsrc=)[^>])*)>([\s\S]*?)<\/script>/g;
 
 for (const name of readdirSync(dist).filter((n) => n.endsWith(".html"))) {
@@ -24,3 +25,19 @@ for (const name of readdirSync(dist).filter((n) => n.endsWith(".html"))) {
   writeFileSync(file, html);
 }
 copyFileSync(join(here, "_headers"), join(dist, "_headers"));
+
+// Nucleo's icons are licensed for the apps, not a hosted site: none may be in the console.
+const icons = join(here, "../../../zero-private/icons");
+const paths = new Set();
+for (const set of existsSync(icons) ? readdirSync(icons) : []) {
+  for (const name of readdirSync(join(icons, set)).filter((n) => n.endsWith(".svg"))) {
+    for (const [, d] of readFileSync(join(icons, set, name), "utf8").matchAll(/\bd="([^"]{24,})"/g)) paths.add(d);
+  }
+}
+const bundle = readdirSync(join(dist, "assets"))
+  .filter((n) => /\.(js|css|html)$/.test(n))
+  .map((n) => readFileSync(join(dist, "assets", n), "utf8"))
+  .join("\n");
+const found = [...paths].filter((d) => bundle.includes(d));
+if (found.length) throw new Error(`${found.length} of Nucleo's icon paths are in the build: build it with ZERO_PRIVATE naming no folder`);
+console.log(paths.size ? `No Nucleo icon in the build (${paths.size} paths compared).` : "No zero-private here: no Nucleo icon could be built in.");
