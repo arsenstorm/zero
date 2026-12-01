@@ -28,6 +28,10 @@ test("screens", async ({ page }) => {
   await page.getByRole("link", { name: /Add the appearance/ }).click();
   await expect(page.getByText("Allow this command?")).toBeVisible();
   await shot(page, "task-approval");
+  // A long command shows 8 lines until opened.
+  await page.getByRole("button", { name: "Show all 10 lines" }).click();
+  await expect(page.getByText(/echo done/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Show less" })).toBeVisible();
 
   await page.goto("/");
   await page.getByRole("link", { name: /Fix the flaky/ }).click();

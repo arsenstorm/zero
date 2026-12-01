@@ -47,7 +47,8 @@ session("s-migrate", "Add the appearance column", "waiting", [
   user("m1", "Add an appearance column to users, and migrate.", minutes(6)),
   command("m2", "rg -n appearance db/schema.rb", minutes(5)),
 ]).approvals.push({
-  id: "ap-seed", item: null, kind: "command", title: "Run bin/rails db:migrate", command: "bin/rails db:migrate", cwd: "/Users/you/Zero",
+  id: "ap-seed", item: null, kind: "command", title: "Run the migration", cwd: "/Users/you/Zero",
+  command: "set -e\nbin/rails db:migrate\nbin/rails db:schema:dump\ngit add db/schema.rb\nbin/rails runner 'User.update_all(appearance: \"system\")'\nbin/rspec spec/models/user_spec.rb\nbin/rspec spec/requests/settings_spec.rb\ngit status --short\necho done\nexit 0",
   reason: "Add the appearance column before the deploy", changes: [],
   choices: [{ id: "allow", label: "Allow", kind: "allow" }, { id: "deny", label: "Deny", kind: "deny" }, { id: "stop", label: "Deny and stop", kind: "stop" }],
 });
