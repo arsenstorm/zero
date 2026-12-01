@@ -122,6 +122,7 @@ one. A bridge bound to any other address, or a browser reached any other way, is
 | `reply` | `ask`, `text` | `null`: a question's free answer |
 | `decide` | `session`, `approval`, `choice` (a choice's `id`) | `null`: an approval in a conversation |
 | `seen` | `session`, `answer` (the item id), `at` (seconds) | `null`: the user read the reply |
+| `switchAccount` | `session`, `signin` (an account's `id` from `signIns`, of the task's agent) | `null`: the next message resumes the task as that account. Refused mid-turn (stop it first), for another agent's account or one still signing in |
 
 Start with `list`, `workspaces`, `subscribe {"lazy": true}` and `inbox`. Open a task with `recent`.
 
@@ -134,6 +135,7 @@ What the Mac's New task offers, kept by zero-beta itself, so the pickers work wi
 | `projectFolders` | | `[{"path", "name"}]`: the project folders, in the order they were added |
 | `addProjectFolder` | `cwd` (a full path), `name` (optional: the folder's own name if none) | the list after. Adding one that's there renames it. |
 | `removeProjectFolder` | `cwd` (the path as listed) | the list after. The folder itself stays. |
+| `browseFolders` | `cwd` (a full path; none is the user's home) | `{"path", "folders": [name]}`: the folders in it, by name, A to Z. To go in, ask again with `path` + `/` + a name |
 | `claudeModels` | | Claude Code's `/model` list for the default Claude account: each `value` (the id to start with), `displayName`, `description`, and its effort levels as Claude Code gives them |
 | `agentModels` | `provider`: `"codex"` or `"opencode"` | `[{"id", "name", "detail"?, "levels": [{"id", "name", "detail"?}], "defaultLevel"?}]` for Codex; `[{"id", "name", "provider"}]` for OpenCode |
 | `settings` | | `models`: the models the user added, `[{"cli", "id", "name"}]`: list them after the CLI's own |
@@ -142,6 +144,8 @@ What the Mac's New task offers, kept by zero-beta itself, so the pickers work wi
 - `addProjectFolder` takes a folder that exists, by its full path. It keeps the real path, with `..` and links
   resolved. It refuses a relative path, a file, the whole disk and anything in a Zero folder. Each refusal is answered
   `{"ok": false, "error": "…"}`, and the list stays as it was.
+- `browseFolders` lists folders only (not files, not links) under the user's home, never a hidden one (Zero's own
+  folders are hidden). It refuses a path outside home, one with `..` in it, a hidden folder and a file. It needs Work.
 - `start` takes `cwd` (a project's path; none makes a new folder in ~/Zero), `model` (an `id` or `value`), `effort`
   (a level's `id`), `permissions` (`"auto"`, or `"unrestricted"` as 62% of the user's tasks start) and `signin` (an
   account's `id`; none takes the default account).
