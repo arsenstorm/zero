@@ -58,10 +58,23 @@ pub(super) async fn handle(zerod: &Zerod, request: Request) -> Result<Value, Str
         // A pending one (the browser's Cancel): its CLI stopped at once, its scratch folder gone.
         "deleteSignIn" => {
             let id = request.signin.as_ref().and_then(|s| s.as_str()).ok_or("Which sign-in?")?;
-            if daemon.signins.get(id).is_some_and(|s| s.pending) {
+            let removed = daemon.signins.get(id);
+            if removed.as_ref().is_some_and(|s| s.pending) {
                 cancel(daemon, id);
             }
-            daemon.signins.delete(id)?;
+            // A Claude /login where zerod keeps no Keychain (a beta, off the Mac): Claude Code signs out of its folder
+            // first, then the folder goes; the account goes now. Zero.app removes the folder's Keychain item itself.
+            let login =
+                removed.is_some_and(|s| s.kind == crate::signins::Kind::ClaudeHome && !s.pending) && daemon.signins.values_in_file();
+            let homes = daemon.home().join("claude-homes");
+            daemon.signins.delete_but(id, login.then(|| homes.join(id)).as_deref())?;
+            if login {
+                let id = id.to_string();
+                tokio::spawn(async move {
+                    crate::claude_login::sign_out(&crate::claude_login::commands(), &homes, &id).await;
+                    let _ = std::fs::remove_dir_all(homes.join(&id));
+                });
+            }
             let _ = zerod.notices.send("signins");
             Ok(Value::Null)
         }

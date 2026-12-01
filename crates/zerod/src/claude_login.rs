@@ -13,6 +13,7 @@ use crate::codex_login::Account;
 pub struct Commands {
     pub login: Vec<String>,
     pub status: Vec<String>,
+    pub logout: Vec<String>,
 }
 
 impl Commands {
@@ -27,7 +28,11 @@ impl Commands {
             let line = command.iter().map(|word| format!("'{}'", word.replace('\'', r"'\''"))).collect::<Vec<_>>().join(" ");
             ["/usr/bin/script".into(), "-qec".into(), line, "/dev/null".into()].into()
         };
-        Commands { login, status: crate::adapter::login_shell(&["claude", "auth", "status", "--json"]) }
+        Commands {
+            login,
+            status: crate::adapter::login_shell(&["claude", "auth", "status", "--json"]),
+            logout: crate::adapter::login_shell(&["claude", "auth", "logout"]),
+        }
     }
 }
 
@@ -107,6 +112,29 @@ pub async fn sign_in(
         return Err("Claude Code didn't sign in".into());
     }
     Ok(Account { email: said["email"].as_str().map(String::from), plan: said["subscriptionType"].as_str().map(String::from) })
+}
+
+/// Signs Claude Code out of account `id`'s own folder in `homes` (zerod's claude-homes), as the account is removed:
+/// Claude Code revokes its login and takes it out of the folder's own store (on the Mac, its Keychain item), which
+/// zerod never touches. Never without that folder, as a real one: Claude Code with no CLAUDE_CONFIG_DIR, or another,
+/// would sign the user out of their own. At most 10 s; whether it ran.
+pub async fn sign_out(commands: &Commands, homes: &std::path::Path, id: &str) -> bool {
+    let own = !id.is_empty() && id.len() <= 64 && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
+    let folder = homes.join(id);
+    if !own || !folder.symlink_metadata().is_ok_and(|m| m.is_dir()) {
+        return false;
+    }
+    let mut logout = tokio::process::Command::new(&commands.logout[0]);
+    logout
+        .args(&commands.logout[1..])
+        .env("CLAUDE_CONFIG_DIR", &folder)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .kill_on_drop(true);
+    let Ok(mut child) = without_inherited(&mut logout).spawn() else { return false };
+    let _ = tokio::time::timeout(std::time::Duration::from_secs(10), child.wait()).await;
+    true
 }
 
 /// zerod's own variables that would sign Claude Code in elsewhere: another folder's Keychain item

@@ -1480,6 +1480,32 @@ mod isolated {
         assert!(seen.iter().all(|frame| !frame.contains("FAKEFAKE")), "the login in a frame: {seen:?}");
     }
 
+    /// A /login account removed is signed out by Claude Code first, in its own folder (which takes its login out of the
+    /// folder's Keychain item on the Mac): zerod never touches the Keychain. Its sign-out failing still removes it.
+    #[tokio::test]
+    async fn removing_a_claude_login_signs_claude_code_out_of_its_folder_first() {
+        stand_ins();
+        let (port, daemon, _) = beta("web-claude-logout").await;
+        let mut socket = paired(port).await;
+        let id = socket.call("claudeSignIn", json!({})).await["result"]["id"].as_str().unwrap().to_string();
+        assert_eq!(socket.call("signInCode", json!({"signin": {"id": id, "code": "good-code"}})).await["ok"], true);
+        let mut seen = vec![];
+        settled(&mut socket, &id, &mut seen).await.expect("signed in");
+        let folder = daemon.home().join("claude-homes").join(&id);
+        assert_eq!(socket.call("deleteSignIn", json!({"signin": id})).await["ok"], true, "removed though its sign-out failed");
+        // Its folder goes once Claude Code has signed out (10 s at most), without the remove waiting for it.
+        for _ in 0..50 {
+            if !folder.exists() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        assert!(!folder.exists(), "its folder gone");
+        let signed_out = crate::common::signed_out();
+        assert!(signed_out.lines().any(|line| line == folder.to_string_lossy()), "signed out in its folder, before it went: {signed_out}");
+        assert!(socket.call("signIns", json!({})).await["result"]["signins"].as_array().unwrap().iter().all(|s| s["id"] != id.as_str()));
+    }
+
     /// A /login that fails says so in zerod's words; one cancelled stops Claude Code at once and leaves no folder.
     #[tokio::test]
     async fn a_claude_login_fails_in_zerods_words_or_is_cancelled_at_once() {

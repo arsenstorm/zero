@@ -14,6 +14,7 @@ async fn a_claude_sign_in_passes_its_page_on_then_reads_who_signed_in() {
             "echo 'Opening browser to sign in…'; echo 'If it does not open: https://claude.ai/oauth/authorize?code=true&x=1'; sleep 0.2",
         ),
         status: sh(r#"echo '{"loggedIn": true, "email": "a@example.com", "subscriptionType": "max"}'"#),
+        logout: sh("true"),
     };
     let (page, opened) = tokio::sync::oneshot::channel();
     let account = sign_in(&commands, &[], page, None).await.unwrap();
@@ -27,7 +28,8 @@ async fn a_claude_sign_in_passes_its_page_on_then_reads_who_signed_in() {
 
 #[tokio::test]
 async fn a_sign_in_that_didnt_finish_says_so() {
-    let commands = Commands { login: sh("echo 'Login cancelled'; exit 1"), status: sh(r#"echo '{"loggedIn": false}'"#) };
+    let commands =
+        Commands { login: sh("echo 'Login cancelled'; exit 1"), status: sh(r#"echo '{"loggedIn": false}'"#), logout: sh("true") };
     let (page, _opened) = tokio::sync::oneshot::channel();
     assert_eq!(sign_in(&commands, &[], page, None).await.unwrap_err(), "Claude Code didn't sign in");
 }
@@ -144,9 +146,35 @@ async fn a_sign_in_gives_claude_code_none_of_zerods_own_sign_in_variables() {
     let commands = Commands {
         login: sh(&format!("{unset} || echo 'https://inherited.example'")),
         status: sh(&format!(r#"{unset} && echo '{{"loggedIn": true}}' || echo '{{"loggedIn": false}}'"#)),
+        logout: sh("true"),
     };
     let (page, opened) = tokio::sync::oneshot::channel();
     let signed_in = sign_in(&commands, &[], page, None).await;
     assert_eq!(opened.await.unwrap(), None, "nothing inherited");
     assert!(signed_in.is_ok(), "{signed_in:?}");
+}
+
+/// Claude Code is signed out only of an account's own folder in claude-homes, by its id, with none of zerod's own
+/// sign-in variables: never with no folder, a folder elsewhere or a link out (one wrong CLAUDE_CONFIG_DIR, or none,
+/// signs the user out of their own Claude Code).
+#[tokio::test]
+async fn claude_code_is_signed_out_only_of_an_accounts_own_folder() {
+    let root = crate::common::temp_dir("claude-sign-out");
+    let (homes, elsewhere) = (root.join("claude-homes"), root.join("elsewhere"));
+    std::fs::create_dir_all(homes.join("own")).unwrap();
+    std::fs::create_dir_all(&elsewhere).unwrap();
+    std::os::unix::fs::symlink(&elsewhere, homes.join("linked")).unwrap();
+    let done = root.join("done");
+    let unset =
+        r#"[ -z "${CLAUDE_SECURESTORAGE_CONFIG_DIR+x}${CLAUDE_CODE_OAUTH_TOKEN+x}${ANTHROPIC_API_KEY+x}${ANTHROPIC_AUTH_TOKEN+x}" ]"#;
+    let commands = Commands {
+        login: sh("exit 1"),
+        status: sh("exit 1"),
+        logout: sh(&format!(r#"{unset} && echo "${{CLAUDE_CONFIG_DIR-none}}" >> '{}'"#, done.display())),
+    };
+    for id in ["missing", "../elsewhere", "linked", "", "own/.."] {
+        assert!(!zerod::claude_login::sign_out(&commands, &homes, id).await, "{id:?}");
+    }
+    assert!(zerod::claude_login::sign_out(&commands, &homes, "own").await);
+    assert_eq!(std::fs::read_to_string(&done).unwrap_or_default(), format!("{}\n", homes.join("own").display()), "its folder only");
 }

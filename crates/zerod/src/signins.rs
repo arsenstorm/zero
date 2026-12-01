@@ -374,6 +374,11 @@ impl SignIns {
     }
 
     pub fn delete(&self, id: &str) -> Result<(), String> {
+        self.delete_but(id, None)
+    }
+
+    /// The same, leaving the folder `left` (a Claude account's, until Claude Code has signed out of it).
+    pub fn delete_but(&self, id: &str, left: Option<&Path>) -> Result<(), String> {
         own_id(id)?;
         let mut kept = self.kept.lock().unwrap();
         let Some(at) = kept.signins.iter().position(|s| s.id == id) else { return Err(format!("No sign-in {id}")) };
@@ -392,8 +397,10 @@ impl SignIns {
         {
             let _ = store(&claude_keychain(Some(&self.home.join("claude-homes").join(id))), &claude_user(), None);
         }
-        for cli in ["codex", "claude"] {
-            let _ = std::fs::remove_dir_all(self.home.join(format!("{cli}-homes")).join(id));
+        for folder in ["codex", "claude"].map(|cli| self.home.join(format!("{cli}-homes")).join(id)) {
+            if left != Some(folder.as_path()) {
+                let _ = std::fs::remove_dir_all(folder);
+            }
         }
         self.persist(&kept)
     }

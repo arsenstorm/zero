@@ -238,6 +238,13 @@ pub fn temp_dir(name: &str) -> std::path::PathBuf {
 /// The fake value a stand-in CLI makes: it must reach the sign-ins' store and nothing the browser is sent.
 pub const FAKE_TOKEN: &str = "sk-ant-oat01-FAKEFAKEFAKEFAKEFAKEFAKEFAKEFAKEFAKEFAKEFAKEFAKE0000";
 
+/// The folders the `claude auth logout` stand-in signed out, one a line.
+pub fn signed_out() -> String {
+    stand_ins();
+    let dir = std::env::temp_dir().join(format!("zerod-test-sign-in-clis-{}", std::process::id()));
+    std::fs::read_to_string(dir.join("logout.done")).unwrap_or_default()
+}
+
 /// Stand-ins for `claude setup-token` (its page, then the code typed in, then the token) and `codex login
 /// --device-auth` (its page and code, then auth.json in CODEX_HOME), as zerod runs them, in a terminal.
 pub fn stand_ins() {
@@ -291,6 +298,9 @@ pub fn stand_ins() {
         let login = ["/usr/bin/script", "-q", "/dev/null"].into_iter().map(String::from).chain(login).collect();
         #[cfg(not(target_os = "macos"))]
         let login = vec!["/usr/bin/script".into(), "-qec".into(), login.join(" "), "/dev/null".into()];
-        zerod::claude_login::stand_in(zerod::claude_login::Commands { login, status });
+        // `claude auth logout`: notes the folder it signed out, if it's still there, and fails (a failed one still
+        // removes the account).
+        let logout = script("logout", "[ -d \"$CLAUDE_CONFIG_DIR\" ] && echo \"$CLAUDE_CONFIG_DIR\" >> \"$0.done\"; exit 1\n".into());
+        zerod::claude_login::stand_in(zerod::claude_login::Commands { login, status, logout });
     })
 }
