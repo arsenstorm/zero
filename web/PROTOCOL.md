@@ -97,6 +97,28 @@ mesh are refused: `{"ok": false, "error": "<op> isn't open to this device: …"}
 
 Start with `list`, `workspaces`, `subscribe {"lazy": true}` and `inbox`. Open a task with `recent`.
 
+## New task's pickers
+
+What the Mac's New task offers, kept by zero-beta itself, so the pickers work with no Mac app.
+
+| Op | Fields | Result |
+|---|---|---|
+| `projectFolders` | | `[{"path", "name"}]`: the project folders, in the order they were added |
+| `addProjectFolder` | `cwd` (a full path), `name` (optional: the folder's own name if none) | the list after. Adding one that's there renames it. |
+| `removeProjectFolder` | `cwd` (the path as listed) | the list after. The folder itself stays. |
+| `claudeModels` | | Claude Code's `/model` list for the default Claude account: each `value` (the id to start with), `displayName`, `description`, and its effort levels as Claude Code gives them |
+| `agentModels` | `provider`: `"codex"` or `"opencode"` | `[{"id", "name", "detail"?, "levels": [{"id", "name", "detail"?}], "defaultLevel"?}]` for Codex; `[{"id", "name", "provider"}]` for OpenCode |
+| `settings` | | `models`: the models the user added, `[{"cli", "id", "name"}]`: list them after the CLI's own |
+| `signIns` | | the accounts, never their values. A sign-in's `id` can go in `start` as `signin` |
+
+- `addProjectFolder` takes a folder that exists, by its full path. It keeps the real path, with `..` and links
+  resolved. It refuses a relative path, a file, the whole disk and anything in a Zero folder. Each refusal is answered
+  `{"ok": false, "error": "…"}`, and the list stays as it was.
+- `start` takes `cwd` (a project's path; none makes a new folder in ~/Zero), `model` (an `id` or `value`), `effort`
+  (a level's `id`), `permissions` (`"auto"`, or `"unrestricted"` as 62% of the user's tasks start) and `signin` (an
+  account's `id`; none takes the default account).
+- Claude's effort levels, when Claude Code gives none, are `low`, `medium`, `high`, `xhigh` and `max`.
+
 ## Images and videos
 
 As a phone sends and reads them (device_ops.rs). A message's images are paths on the Mac: upload first, then `send`
