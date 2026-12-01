@@ -1,0 +1,113 @@
+// The page through a relay on this machine (relay.sh): zero-beta's pair link opened here, so every op goes through
+// the relay. What the page keeps for zero-beta's own machine is off, its reason on hover; zerod refuses the same ops
+// through the relay (beta.rs the_pages_relay_gates_have_zerods_refusal_behind_each).
+import { connect } from "node:net";
+import { type BrowserContext, expect, type Locator, type Page, test } from "@playwright/test";
+
+test.skip(!process.env.ZERO_PAIR_LINK, "only through a relay (relay.sh)");
+// One browser for the file: the pair link works once.
+test.describe.configure({ mode: "serial" });
+let context: BrowserContext;
+let page: Page;
+test.beforeAll(async ({ browser }) => {
+  context = await browser.newContext();
+  page = await context.newPage();
+});
+test.afterAll(() => context?.close());
+
+const link = () => `/#${process.env.ZERO_PAIR_LINK!.split("?")[1]}`;
+
+// The relay pairing this browser keeps (remote-link.ts): its public key, and the code while it pairs.
+const kept = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise<{ publicKey: string; code: string | null } | null>((resolve) => {
+        const open = indexedDB.open("zero", 1);
+        open.onsuccess = () => {
+          const got = open.result.transaction("keys").objectStore("keys").get("relay");
+          got.onsuccess = () => resolve(got.result ? { publicKey: got.result.publicKey, code: got.result.code ?? null } : null);
+        };
+      })
+  );
+
+// Paired, and answered: the page's own ops come back through the relay.
+async function answered(page: Page) {
+  await page.goto("/settings/devices");
+  await expect(page.locator("[aria-busy=true]")).toHaveCount(0, { timeout: 20_000 });
+  await expect(page.getByRole("button", { name: "Add device…" })).toBeVisible();
+  await expect(page.getByText("didn't take that pair link")).toHaveCount(0);
+}
+
+// One request on zero-beta's own socket, its one-line answer.
+const talk = (request: unknown) =>
+  new Promise<string>((resolve, reject) => {
+    const socket = connect(process.env.ZERO_SOCKET!);
+    let got = "";
+    socket.on("data", (chunk) => {
+      got += chunk;
+      if (got.endsWith("\n")) resolve(got), socket.end();
+    });
+    socket.on("error", reject);
+    socket.write(`${JSON.stringify(request)}\n`);
+  });
+
+// Paired by a pair link, a browser stays paired whatever ends its link: the relay dropping it (zero-beta restarting),
+// a reload, a second tab, and the used link opened again. It comes back by its key, never the used code.
+test("paired by a link, the page comes back paired, with no code", async () => {
+  await page.goto(link());
+  await expect(page.getByRole("navigation", { name: "Tasks" })).toBeVisible();
+  await expect.poll(() => kept(page).then((k) => k?.code)).toBeNull();
+  const key = (await kept(page))!.publicKey;
+
+  // The link that paired dropped under the page, before any reload: zero-beta stops (the relay closes this browser's link: "The Mac went away") and is
+  // started again, as its LaunchAgent does.
+  const pid = (JSON.parse(await talk({ id: 1, op: "hello" })) as { result: { pid: number } }).result.pid;
+  process.kill(pid, "SIGTERM");
+  const now = () => talk({ id: 2, op: "hello" }).then((said) => (JSON.parse(said) as { result: { pid: number } }).result.pid, () => pid);
+  await expect.poll(now, { timeout: 30_000 }).not.toBe(pid);
+  await answered(page);
+  expect(await kept(page)).toEqual({ publicKey: key, code: null });
+
+  await page.reload();
+  await answered(page);
+  const second = await context.newPage();
+  await answered(second);
+  await second.close();
+
+  // The used link opened again: the pairing kept, not a new key with a used code.
+  await page.goto(link());
+  await expect(page.getByRole("navigation", { name: "Tasks" })).toBeVisible();
+  await answered(page);
+  expect(await kept(page)).toEqual({ publicKey: key, code: null });
+
+  // A link this zero-beta refuses (another key, a code it never made): the pairing that worked comes back.
+  const other = new URLSearchParams(process.env.ZERO_PAIR_LINK!.split("?")[1]);
+  other.set("key", btoa(String.fromCharCode(...Array.from({ length: 32 }, (_, n) => n + 1))));
+  other.set("code", "000000");
+  await page.goto(`/#${other}`);
+  await expect.poll(() => kept(page)).toEqual({ publicKey: key, code: null });
+  await answered(page);
+});
+
+const off = async (control: Locator, why: string) => {
+  await expect(control).toHaveAttribute("title", why);
+  expect((await control.getAttribute("aria-disabled")) === "true" || (await control.isDisabled())).toBe(true);
+};
+
+test("through the relay, what is done on zero-beta's machine is off, and says why", async () => {
+  await answered(page);
+  await off(page.getByRole("button", { name: "Add device…" }), "Add a device in Zero on the Mac itself: not through the relay");
+
+  await page.goto("/settings/mcp");
+  await off(page.getByRole("button", { name: "Add server…" }), "Change servers in Zero on the Mac itself: they aren't changed through the relay");
+
+  await page.goto("/settings/accounts");
+  await page.getByRole("button", { name: "Add account" }).first().click();
+  await off(page.getByRole("menuitem", { name: "Sign in with Claude" }), "Sign in with Claude in Zero on the Mac itself, or use a long-lived token");
+  await off(page.getByRole("menuitem", { name: "Anthropic API key" }), "Type a key in Zero on the Mac itself: a key isn't sent through the relay");
+  await expect(page.getByRole("menuitem", { name: "Use a long-lived token…" })).not.toHaveAttribute("aria-disabled", "true");
+  await page.keyboard.press("Escape");
+
+  await page.goto("/settings/slack");
+  await off(page.getByRole("button", { name: "Connect…" }), "Paste a token in Zero on the Mac itself: a token isn't sent through the relay");
+});
