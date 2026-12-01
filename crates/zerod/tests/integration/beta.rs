@@ -2002,6 +2002,56 @@ pub(crate) mod isolated {
         assert_eq!(kept, ["Safari on macOS", "Work laptop", "Desk", "Studio"]);
     }
 
+    /// Scratchpads, the user's own notes, from a paired browser at Work on either way in (the web's Scratchpads page):
+    /// every tool, a write against a stale revision refused, a folder only inside the pads, the trash and deleting
+    /// for good; each change heard as "pads". Lowered to watch, none of it.
+    #[tokio::test]
+    async fn a_paired_browser_keeps_scratchpads_on_either_way_in() {
+        let relay = crate::tunnel::relay().await;
+        let (port, zerod) = beta_with("web-pads", Arc::new(zerod::integrations::Commands::default())).await;
+        let (mac, theirs) = on_relay(&zerod, &relay).await;
+        let mut local = paired(port).await;
+        let mut away = through_relay(&mut local, &relay, &mac, theirs, "Laptop").await;
+        assert_eq!(local.call("subscribe", json!({})).await["ok"], true);
+        let pad = |tool: &str, args: Value| json!({"op": "pad", "tool": tool, "args": args});
+
+        let made = away.call(pad("create", json!({"title": "Plan", "folder": "Work", "content": "## Steps\n\nShip."}))).await.unwrap();
+        local.until(|m| m["event"] == "pads").await;
+        let id = made["id"].as_str().unwrap().to_string();
+        let read = local.call("pad", json!({"tool": "read", "args": {"pad": made["link"]}})).await;
+        assert_eq!(read["result"]["content"], "## Steps\n\nShip.", "{read}");
+        let stale = read["result"]["revision"].clone();
+        away.call(pad("write", json!({"pad": id, "content": "## Steps\n\nShipped.", "revision": stale}))).await.unwrap();
+        let conflict = local.call("pad", json!({"tool": "write", "args": {"pad": id, "content": "Mine", "revision": stale}})).await;
+        assert!(conflict["error"].as_str().unwrap_or_default().contains("changed since revision"), "{conflict}");
+        let section = away.call(pad("read", json!({"pad": id, "section": "steps"}))).await.unwrap();
+        assert!(section["content"].as_str().unwrap().contains("Shipped."), "{section}");
+
+        let listed = away.call(pad("list", json!({}))).await.unwrap();
+        assert_eq!((listed["pads"][0]["title"].as_str(), &listed["folders"]), (Some("Plan"), &json!(["Work"])), "{listed}");
+        assert_eq!(away.call(pad("find", json!({"query": "shipped"}))).await.unwrap()[0]["id"], id.as_str());
+        assert_eq!(away.call(pad("rename", json!({"pad": id, "title": "Release"}))).await.unwrap()["title"], "Release");
+        away.call(pad("folder", json!({"folder": "Later"}))).await.unwrap();
+        assert_eq!(away.call(pad("move", json!({"pad": id, "folder": "Later"}))).await.unwrap()["folder"], "Later");
+        let outside = away.call(pad("folder", json!({"folder": "../out"}))).await;
+        assert_eq!(outside, Err("A folder is a name inside Zero's scratchpads".into()));
+
+        away.call(pad("delete", json!({"pad": id}))).await.unwrap();
+        assert_eq!(away.call(pad("trash", json!({}))).await.unwrap()["pads"][0]["id"], id.as_str());
+        away.call(pad("restore", json!({"pad": id}))).await.unwrap();
+        away.call(pad("delete", json!({"pad": id}))).await.unwrap();
+        assert_eq!(away.call(json!({"op": "padPurge", "args": {"pad": id}})).await, Ok(json!({"purged": true})));
+        assert_eq!(away.call(pad("trash", json!({}))).await.unwrap()["pads"], json!([]));
+
+        let mut laptop = zerod.integrations.devices.list().into_iter().find(|d| d.name == "Laptop").unwrap();
+        laptop.level = zerod::devices::Level::Watch;
+        zerod.integrations.save_device(laptop).unwrap();
+        for request in [pad("list", json!({})), pad("create", json!({"title": "Mine"})), json!({"op": "padPurge", "args": {"pad": id}})] {
+            let refused = away.call(request.clone()).await.unwrap_err();
+            assert!(refused.contains("isn't open to this device: its level is Watch"), "{request}: {refused}");
+        }
+    }
+
     /// What the page turns off through the relay (web: DevicesSettings, McpSettings, SignIns, Settings' Slack),
     /// zerod refuses through it too, each in words that say where it is done.
     #[tokio::test]
