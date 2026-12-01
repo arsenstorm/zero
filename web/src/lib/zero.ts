@@ -3,6 +3,7 @@
 import { useSyncExternalStore } from "react";
 import { catalogue, type Model, type Permissions } from "./models";
 import { type Accounts, accountsOf } from "./rail";
+import type { CustomModel, Integrations, McpServer, SettingsChange, ZeroSettings } from "./settings";
 import { RemoteSocket, relayPaired } from "./remote";
 
 export type Provider = "codex" | "claude" | "opencode" | (string & {});
@@ -183,6 +184,10 @@ type State = {
   workspace: string;
   // New task's project folders, once asked for.
   projects?: Project[];
+  // Settings' pages, once asked for: zerod's settings, its MCP servers (again on each `mcp` event), its connections.
+  settings?: ZeroSettings;
+  mcpServers?: McpServer[];
+  integrations?: Integrations;
   // Later's items, once asked for: newest first, open before done, no artifacts.
   later?: LaterItem[];
 };
@@ -474,6 +479,8 @@ class Zero {
       // Asked again only once the page has asked; one that fails keeps the list it had.
       case "later":
         return void (this.state.later && this.laterList().catch(() => {}));
+      case "mcp":
+        return void (this.state.mcpServers && this.loadMcpServers().catch(() => {}));
       case "workspaces":
         return void this.call("workspaces").then((w) => this.set({ workspaces: (w as Workspace[]) ?? [] }));
       case "session":
@@ -755,6 +762,40 @@ class Zero {
   archive = (session: string) => this.call("archive", { session });
   unarchive = (session: string) => this.call("unarchive", { session });
   archived = async () => ((await this.call("archived")) as Archived[]) ?? [];
+  removeProjectFolder = async (cwd: string) => {
+    const projects = ((await this.call("removeProjectFolder", { cwd })) as Project[]) ?? [];
+    this.set({ projects });
+    return projects;
+  };
+
+  // zerod's settings, read again after each change (zerod sends no event for them).
+  loadSettings = async () => this.set({ settings: ((await this.call("settings")) as ZeroSettings) ?? {} });
+  // Only what changed: zerod keeps every field not given. The write switches are kept apart by zerod, set the same way.
+  configure = async (change: SettingsChange) => {
+    await this.call("configure", change);
+    await this.loadSettings();
+  };
+  // The models the user added, the whole list (configure replaces it).
+  setModels = (models: CustomModel[]) => this.configure({ models });
+  // MCP servers, without their values; one saved (no id: zerod makes one from its name), removed, or started again in
+  // the running tasks that have it. zerod sends `mcp` after a save or a removal.
+  loadMcpServers = async () => this.set({ mcpServers: ((await this.call("mcpServers")) as McpServer[]) ?? [] });
+  saveMcpServer = async (server: McpServer) => (await this.call("saveMcpServer", { server })) as McpServer;
+  deleteMcpServer = (id: string) => this.call("deleteMcpServer", { server: id });
+  reloadMcpServer = (id: string) => this.call("reloadMcpServer", { server: id });
+  // Connections: who each is connected as. Linear's page to connect at (its OAuth); Slack's token pasted here, over
+  // zero-beta's own bridge only (a relay refuses it). Each answers the connections as they are after it.
+  private connections = async (op: string, fields: Record<string, unknown> = {}) => {
+    const integrations = (await this.call(op, fields)) as Integrations;
+    this.set({ integrations });
+    return integrations;
+  };
+  loadIntegrations = () => this.connections("integrations");
+  connectLinear = async () => ((await this.call("connectLinear")) as { url: string }).url;
+  disconnectLinear = () => this.connections("disconnectLinear");
+  connectSlack = (token: string) => this.connections("connectSlack", { token });
+  disconnectSlack = (team: string) => this.connections("disconnectSlack", { team });
+  refreshSlack = () => this.connections("refreshSlack");
 }
 
 // A change as zerod's model applies it (ZeroCore's Conversation.apply), for what the web shows.

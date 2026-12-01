@@ -482,7 +482,89 @@ function endSignIn(id: string, as?: Partial<Account>, reason = "the sign-in wasn
   signins();
 }
 
+// zerod's settings (server.rs Settings): a few set, the rest unset (zerod's defaults). configure keeps each field not
+// given; the write switches are kept apart (vault.rs), and stuck is taken whole (a field left out is its default).
+const settings: Json = { takeBack: 2, ttl: 3600, plainAnswers: true, models: [{ cli: "claude", id: "claude-fable-5-2[1m]", name: "Fable 5.2 (1M)" }] };
+const writes = { slackPosts: false, linearChanges: false };
+const settingKeys = ["takeBack", "ttl", "places", "archiveCompleted", "subagents", "models", "compactWindow", "buildCache", "stuck", "terminal", "plainAnswers"];
+const stuckDefaults = { when: "tell", hungMinutes: 3, times: 3, floorMinutes: 3, never: [] };
+// MCP servers (mcp_servers.rs), listed without their values (devices.rs hide_values); one in two workspaces, one off.
+const mcpServers: Json[] = [
+  { id: "linear", name: "Linear", url: "https://mcp.linear.app/mcp", command: null, args: [], env: [], headers: [], workspaces: [], enabled: true, lazy: false },
+  {
+    id: "cve-lookup", name: "CVE lookup", command: "npx", args: ["-y", "cve-mcp"], url: null, env: [{ name: "NVD_API_KEY", value: "kept-in-file", from: "file" }],
+    headers: [], workspaces: ["acme", "billing"], enabled: true, lazy: true,
+  },
+  { id: "postgres", name: "Postgres (staging)", command: "op", args: ["run", "--", "pg-mcp"], url: null, env: [{ name: "PGPASSWORD", from: "command" }], headers: [], workspaces: ["infra"], enabled: false, lazy: false },
+];
+const hidden = (server: Json) => ({ ...server, env: server.env.map((v: Json) => ({ ...v, value: null })), headers: server.headers.map((v: Json) => ({ ...v, value: null })) });
+const mcpChanged = () => everyone({ event: "mcp" });
+// Connections (server/integrations.rs state_of): GitHub through gh, one Slack workspace, Linear not connected.
+const integrations: Json = { github: "you", linear: null, linearTeams: [], slack: [{ team: { id: "T1", name: "Acme", domain: "acme" }, channels: [] }] };
+
 const ops: Record<string, (ws: any, r: Json) => unknown> = {
+  settings: () => ({
+    ...settings, ...writes, terminalApp: settings.terminal || "Terminal",
+    buildCacheTools: [{ tool: "sccache", for: "Rust", found: true }, { tool: "ccache", for: "C and C++", found: false }],
+  }),
+  configure: (_ws, r) => {
+    for (const key of settingKeys) if (r[key] !== undefined) settings[key] = key === "stuck" ? { ...stuckDefaults, ...r.stuck } : r[key];
+    for (const key of ["slackPosts", "linearChanges"] as const) if (typeof r[key] === "boolean") writes[key] = r[key];
+    return null;
+  },
+  mcpServers: () => mcpServers.map(hidden),
+  // As mcp_servers.rs save: a name, a command or a URL; a Keychain or command value never kept; a file value left out
+  // keeps the one it had.
+  saveMcpServer: (_ws, r) => {
+    const server = { ...r.server, name: String(r.server?.name ?? "").trim() };
+    if (!server.name) throw new Error("A server needs a name");
+    if (!String(server.command ?? "").trim() && !String(server.url ?? "").trim()) throw new Error("A server runs a command or is at a URL");
+    const kept = mcpServers.find((s) => s.id === server.id);
+    for (const field of ["env", "headers"])
+      server[field] = (server[field] ?? []).map((v: Json) =>
+        v.from !== "file" ? { ...v, value: null } : v.value ? v : { ...v, value: kept?.[field].find((o: Json) => o.name === v.name && o.from === "file")?.value ?? null },
+      );
+    if (!server.id) {
+      const base = server.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "server";
+      let [id, n] = [base, 2];
+      while (mcpServers.some((s) => s.id === id)) id = `${base}-${n++}`;
+      mcpServers.push({ ...server, id });
+      server.id = id;
+    } else if (kept) Object.assign(kept, server);
+    else throw new Error(`No server ${server.id}`);
+    mcpChanged();
+    return hidden(server);
+  },
+  deleteMcpServer: (_ws, r) => {
+    const at = mcpServers.findIndex((s) => s.id === r.server);
+    if (at < 0) throw new Error(`No server ${r.server}`);
+    mcpServers.splice(at, 1);
+    mcpChanged();
+    return null;
+  },
+  reloadMcpServer: () => null,
+  integrations: () => integrations,
+  linearTeams: () => integrations,
+  // Linear's OAuth page; the checks finish it (finishLinear, as the user on Linear's page).
+  connectLinear: () => ({ url: "https://linear.example/oauth/authorize?client_id=zero" }),
+  finishLinear: () => ((integrations.linear = "Acme"), null),
+  disconnectLinear: () => ((integrations.linear = null), integrations),
+  // A pasted user token: "xoxp-good" connects a second workspace, anything else is refused as Slack refuses it.
+  connectSlack: (_ws, r) => {
+    if (r.token !== "xoxp-good") throw new Error("Slack auth.test: invalid_auth");
+    if (!integrations.slack.some((t: Json) => t.team.id === "T2")) integrations.slack.push({ team: { id: "T2", name: "Side project", domain: "side" }, channels: [] });
+    return integrations;
+  },
+  disconnectSlack: (_ws, r) => {
+    integrations.slack = integrations.slack.filter((t: Json) => t.team.id !== r.team);
+    return integrations;
+  },
+  refreshSlack: () => integrations,
+  removeProjectFolder: (_ws, r) => {
+    const at = projects.findIndex((p) => p.path === r.cwd);
+    if (at >= 0) projects.splice(at, 1);
+    return projects;
+  },
   upload: (_ws, r) => keep(r.name, r.data),
   uploadPart: (_ws, r) => {
     parts.set(r.upload, [...(parts.get(r.upload) ?? []), Buffer.from(r.data, "base64")]);

@@ -1,0 +1,150 @@
+// Settings a browser reads and sets in zero-beta: zerod's own (server.rs Settings, `settings` and `configure`), its MCP
+// servers (mcp_servers.rs) and its connections (server/integrations.rs). What the Mac keeps in its own defaults (the
+// bar, the hot key, notifications) isn't zerod's, so it isn't here. Pure: the calls are zero.ts's.
+import type { Provider } from "./zero";
+
+// What Zero does about a command that looks stuck (stuck.rs Settings), sent whole: zerod fills a field left out with its
+// default, so a change sent alone would reset the rest.
+export type Stuck = { when: "tell" | "stop" | "never"; hungMinutes: number; times: number; floorMinutes: number; never: string[] };
+export const stuckDefaults: Stuck = { when: "tell", hungMinutes: 3, times: 3, floorMinutes: 3, never: [] };
+
+// A model the user added for an agent: the pickers list it after the CLI's own.
+export type CustomModel = { cli: Provider; id: string; name: string };
+
+// `settings`' answer: each unset field is zerod's default (below). Times in seconds.
+export type ZeroSettings = {
+  // An answer can be taken back this long (2 s unset).
+  takeBack?: number;
+  // An ask without its own expiry waits this long (an hour unset).
+  ttl?: number;
+  // A command printing where tasks run by ticket.
+  places?: string;
+  // A done task stays this long before it's archived: 0 never, -1 once the user has read it (a day unset).
+  archiveCompleted?: number;
+  subagents?: boolean;
+  models?: CustomModel[];
+  // Tokens agents compact at; 0 or unset, the CLIs' own.
+  compactWindow?: number;
+  buildCache?: boolean;
+  // What the shared build cache needs, and whether this machine has it.
+  buildCacheTools?: { tool: string; for: string; found: boolean }[];
+  stuck?: Partial<Stuck>;
+  // The terminal app a task opens in; `terminalApp`, the one it opens in now.
+  terminal?: string;
+  terminalApp?: string;
+  plainAnswers?: boolean;
+  // Whether agents may post to Slack, change Linear (each still approved by the user).
+  slackPosts?: boolean;
+  linearChanges?: boolean;
+};
+
+// What a page sends to `configure`: only the fields that changed (zerod keeps the rest), an off one said as false, 0 or "".
+export type SettingsChange = Partial<Omit<ZeroSettings, "buildCacheTools" | "terminalApp" | "stuck">> & { stuck?: Stuck };
+
+export const stuckOf = (settings: ZeroSettings): Stuck => ({ ...stuckDefaults, ...settings.stuck });
+
+// Settings › Inbox (the Mac's words and choices).
+export const takeBackOf = (settings: ZeroSettings) => settings.takeBack ?? 2;
+export const takeBackChoices = (kept: number) => [...new Set([0, 1, 2, 3, 5, kept])].sort((a, b) => a - b);
+export const takeBackTitle = (seconds: number) => (seconds === 0 ? "Off" : `${seconds} s`);
+
+// An ask's expiry in minutes, as the Mac keeps it: "never" is ten years.
+export const NEVER = 10 * 365 * 1440;
+export const ttlOf = (settings: ZeroSettings) => Math.round((settings.ttl ?? 3600) / 60);
+export const ttlChoices = (kept: number) => [...new Set([15, 60, 240, 1440, NEVER, kept])].sort((a, b) => a - b);
+export function duration(minutes: number) {
+  if (minutes >= NEVER) return "Never";
+  if (minutes % 1440 === 0) return minutes === 1440 ? "1 day" : `${minutes / 1440} days`;
+  if (minutes % 60 === 0) return `${minutes / 60} h`;
+  return `${minutes} min`;
+}
+
+// Settings › Agents.
+export const archiveChoices: [string, number][] = [
+  ["Once you've read it", -1],
+  ["After an hour", 3600],
+  ["After a day", 86400],
+  ["After a week", 7 * 86400],
+  ["Never", 0],
+];
+export const archiveOf = (settings: ZeroSettings) => {
+  const kept = settings.archiveCompleted ?? 86400;
+  return archiveChoices.some(([, value]) => value === kept) ? kept : 86400;
+};
+export const compactSizes = [200_000, 400_000, 600_000, 800_000];
+// A size the user typed, "350k" or "350000", in tokens; null when it isn't one.
+export function tokens(typed: string): number | null {
+  const text = typed.trim().toLowerCase();
+  const thousands = text.endsWith("k");
+  const number = Number(thousands ? text.slice(0, -1) : text);
+  return Number.isInteger(number) && number > 0 ? (thousands ? number * 1000 : number) : null;
+}
+export const stuckWhen: [string, Stuck["when"]][] = [
+  ["Tell me", "tell"],
+  ["Stop it", "stop"],
+  ["Never check", "never"],
+];
+
+// An MCP server (mcp_servers.rs McpServer). A value is kept in the Keychain (the Mac's: a browser can't set one), in
+// Zero's file, or fetched by the server's own command. Listed to a browser without any value (devices.rs hide_values).
+export type McpValue = { name: string; value?: string | null; from?: "keychain" | "command" | "file" };
+export type McpServer = {
+  id: string;
+  name: string;
+  command?: string | null;
+  args: string[];
+  url?: string | null;
+  env: McpValue[];
+  headers: McpValue[];
+  // None: every workspace.
+  workspaces: string[];
+  enabled: boolean;
+  lazy?: boolean;
+};
+export const blankServer = (): McpServer => ({ id: "", name: "", command: "", args: [], url: null, env: [], headers: [], workspaces: [], enabled: true, lazy: false });
+// What runs it, as its row says it.
+export const invoked = (server: McpServer) => server.url || [server.command ?? "", ...server.args].join(" ").trim();
+// Arguments typed as one line, split on spaces.
+export const argsOf = (line: string) => line.split(/\s+/).filter(Boolean);
+// What a save sends: a URL's or a command's fields only, and no value kept in the Keychain unless it was there already
+// (zerod drops a Keychain value it's given; only the Mac writes the Keychain).
+export function toSave(server: McpServer, remote: boolean): McpServer {
+  const values = (list: McpValue[]) => list.filter((v) => v.name.trim()).map((v) => ({ ...v, name: v.name.trim(), from: v.from ?? "keychain" }));
+  return remote
+    ? { ...server, command: null, args: [], env: [], url: server.url?.trim() || null, headers: values(server.headers), lazy: false }
+    : { ...server, url: null, headers: [], command: server.command?.trim() || null, env: values(server.env) };
+}
+// Whether a value typed here is sent: a file's, only over zero-beta's own bridge (never through a relay).
+export const typesValues = (server: McpServer) => [...server.env, ...server.headers].some((v) => v.from === "file" && v.value);
+
+// Connections (server/integrations.rs `state_of`): who each is connected as; never a token.
+export type SlackTeam = { team: { id: string; name: string; domain: string }; channels?: unknown };
+export type Integrations = { github: string | null; linear: string | null; linearTeams?: unknown; slack: SlackTeam[] };
+
+// Slack's page for making Zero's app in a workspace, filled in from its manifest (ZeroCore's Slack.createAppURL), with
+// chat:write only when agents may post.
+export function slackAppUrl(posts: boolean) {
+  const manifest = {
+    display_information: { background_color: "#1d1c1d", description: "Lets Zero open channels and threads in Slack, and agents follow them.", name: "Zero" },
+    oauth_config: {
+      scopes: {
+        user: [
+          "channels:read",
+          "groups:read",
+          "im:read",
+          "mpim:read",
+          "channels:history",
+          "groups:history",
+          "im:history",
+          "mpim:history",
+          "users:read",
+          "search:read",
+          "team:read",
+          ...(posts ? ["chat:write"] : []),
+        ],
+      },
+    },
+    settings: { org_deploy_enabled: false, socket_mode_enabled: false, token_rotation_enabled: false },
+  };
+  return `https://api.slack.com/apps?new_app=1&manifest_json=${encodeURIComponent(JSON.stringify(manifest))}`;
+}
