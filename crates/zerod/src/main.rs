@@ -477,10 +477,11 @@ async fn serve_web(zerod: zerod::server::Zerod, web: &WebArgs, args: &Args) {
         eprintln!("zero-beta: couldn't write the code to {}: {error}", file.display())
     }
     let admit = zerod::web::code(&code, zerod::web::CODE_LIFE);
-    println!("zero-beta: open http://127.0.0.1:{port} and pair with code {} {}", &code[..3], &code[3..]);
+    let again = zerod::web::again(&args.socket, web.code_file.as_deref());
+    println!("zero-beta: open http://{}:{port} and pair with code {} {}", zerod::web::NAME, &code[..3], &code[3..]);
     println!("zero-beta: the code works once, for 10 minutes. Home: {}", args.home.display());
     tokio::spawn(async move {
-        if let Err(error) = zerod::web::serve(listener, Arc::new(zerod::web::Web { zerod, files, admit })).await {
+        if let Err(error) = zerod::web::serve(listener, Arc::new(zerod::web::Web { zerod, files, admit, again })).await {
             eprintln!("zero-beta: the web bridge stopped: {error}")
         }
     });

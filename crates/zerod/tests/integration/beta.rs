@@ -84,7 +84,8 @@ async fn beta_with(name: &str, fetcher: Arc<dyn zerod::integrations::Fetcher>) -
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();
     let admit = zerod::web::code("123456", Duration::from_secs(60));
-    let web = zerod::web::Web { zerod: zerod.clone(), files: zerod::web::Files::Folder(ui), admit };
+    let again = zerod::web::again(&home.join("zerod.sock"), Some(&home.join("code")));
+    let web = zerod::web::Web { zerod: zerod.clone(), files: zerod::web::Files::Folder(ui), admit, again };
     tokio::spawn(zerod::web::serve(listener, Arc::new(web)));
     (port, zerod)
 }
@@ -101,12 +102,17 @@ async fn http(port: u16, method: &str, path: &str, headers: &[&str], body: &str)
     (status, answer.split_once("\r\n\r\n").map(|(_, b)| b.to_string()).unwrap_or_default())
 }
 
+/// The page's one name (web.rs): its origin is what a browser's key is bound to.
+fn page(port: u16) -> String {
+    format!("http://zero.localhost:{port}")
+}
+
 fn host(port: u16) -> String {
-    format!("Host: 127.0.0.1:{port}")
+    format!("Host: zero.localhost:{port}")
 }
 
 fn origin(port: u16) -> String {
-    format!("Origin: http://127.0.0.1:{port}")
+    format!("Origin: {}", page(port))
 }
 
 /// A browser's key, as WebCrypto makes it: ECDSA P-256, its private half never leaving it.
@@ -157,7 +163,7 @@ struct Socket {
 impl Socket {
     async fn open(port: u16, headers: &[String]) -> Result<Socket, String> {
         let stream = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
-        let (send, receive) = zerod::websocket::over(stream, &format!("127.0.0.1:{port}"), "/ws", headers).await?;
+        let (send, receive) = zerod::websocket::over(stream, &format!("zero.localhost:{port}"), "/ws", headers).await?;
         Ok(Socket { send, receive, next: 0 })
     }
 
@@ -220,7 +226,7 @@ impl Socket {
 /// A socket proved by `browser`'s key.
 async fn proved(port: u16, browser: &Browser) -> Socket {
     let (mut socket, challenge) = Socket::challenged(port).await;
-    socket.say(browser.auth(&format!("http://127.0.0.1:{port}"), &challenge));
+    socket.say(browser.auth(&page(port), &challenge));
     assert_eq!(socket.next().await["event"], "authed");
     socket
 }
@@ -236,11 +242,91 @@ async fn paired(port: u16) -> Socket {
 async fn the_ui_is_served_to_its_own_host_only() {
     let (port, _, _) = beta("web-files").await;
     assert_eq!(http(port, "GET", "/", &[&host(port)], "").await, (200, "<p>Zero</p>".into()));
-    assert_eq!(http(port, "GET", "/assets/app.js", &[&format!("Host: localhost:{port}")], "").await.1, "go()");
+    assert_eq!(http(port, "GET", "/assets/app.js", &[&host(port)], "").await.1, "go()");
     assert_eq!(http(port, "GET", "/tasks/abc", &[&host(port)], "").await.1, "<p>Zero</p>", "a client route is the app's page");
     assert_eq!(http(port, "GET", "/../secret.txt", &[&host(port)], "").await.0, 404, "nothing above its folder");
     assert_eq!(http(port, "GET", "/", &["Host: evil.example"], "").await.0, 403, "a rebound name is refused");
     assert_eq!(http(port, "GET", "/", &[], "").await.0, 403, "no Host, nothing");
+}
+
+/// One name for the page, zero.localhost on its port, as the key a browser proves is bound to the page's origin: the
+/// server's other names send a page there (302, never kept by the browser), and a pairing is made there alone. A tab
+/// still open on 127.0.0.1 or localhost keeps its socket until it loads again. Any other name is refused: a rebound
+/// one, a look-alike, a trailing dot, another port.
+#[tokio::test]
+async fn the_page_has_one_name_zero_localhost() {
+    let (port, _, _) = beta("web-name").await;
+    async fn answer(port: u16, method: &str, path: &str, headers: Vec<String>) -> String {
+        let mut stream = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+        let headers: String = headers.iter().map(|h| format!("{h}\r\n")).collect();
+        let request = format!("{method} {path} HTTP/1.1\r\n{headers}Content-Length: 0\r\n\r\n");
+        stream.write_all(request.as_bytes()).await.unwrap();
+        let mut answer = String::new();
+        stream.read_to_string(&mut answer).await.unwrap();
+        answer
+    }
+    assert_eq!(http(port, "GET", "/tasks/abc", &[&host(port)], "").await, (200, "<p>Zero</p>".into()));
+    for name in ["127.0.0.1", "localhost"] {
+        for (path, there) in [("/", "/"), ("/tasks/abc?x=1", "/tasks/abc?x=1"), ("*", "/")] {
+            let head = answer(port, "GET", path, vec![format!("Host: {name}:{port}")]).await;
+            assert!(head.starts_with("HTTP/1.1 302 "), "{name} {path}: {head}");
+            assert!(head.contains(&format!("\r\nLocation: http://zero.localhost:{port}{there}\r\n")), "{name} {path}: {head}");
+        }
+    }
+    for name in [
+        format!("evil.localhost:{port}"),
+        format!("xzero.localhost:{port}"),
+        format!("zero.localhost.:{port}"),
+        format!("zero.localhost.evil.example:{port}"),
+        format!("ZERO.localhost.evil:{port}"),
+        "zero.localhost".to_string(),
+        format!("zero.localhost:{}", port + 1),
+    ] {
+        assert_eq!(http(port, "GET", "/", &[&format!("Host: {name}")], "").await.0, 403, "{name}");
+    }
+
+    // A pairing from the page's own name only: a key made elsewhere would be bound to a name no page is served on.
+    let browser = Browser::new();
+    for old in [format!("Origin: http://127.0.0.1:{port}"), format!("Origin: http://localhost:{port}")] {
+        let body = json!({"code": "123456", "key": browser.public()}).to_string();
+        let (status, said) = http(port, "POST", "/pair", &[&host(port), &old], &body).await;
+        assert_eq!((status, said.as_str()), (403, r#"{"error":"Not this page's origin"}"#), "{old}");
+    }
+    assert_eq!(pair(port, "123456", &browser).await.0, 200, "the code wasn't spent by the refusals");
+    proved(port, &browser).await;
+}
+
+/// A pair code is made only when zero-beta starts (one use, 10 minutes). An unpaired page reads how to get a new one:
+/// the exact restart, on zero-beta's own socket, and where the new code is. The answer never holds a code, and asking
+/// makes none: a code made on a request would be wider than today, as any process here can send one.
+#[tokio::test]
+async fn an_unpaired_page_reads_how_to_get_a_new_code_never_a_code() {
+    let (port, daemon, _) = beta("web-again").await;
+    let home = daemon.home().parent().unwrap().to_path_buf();
+    let (status, body) = http(port, "GET", "/pair", &[&host(port)], "").await;
+    assert_eq!(status, 200, "{body}");
+    let said: Value = serde_json::from_str(&body).unwrap();
+    let socket = home.join("zerod.sock");
+    assert_eq!(said["restart"], format!("echo '{{\"op\":\"restart\"}}' | nc -U {}", socket.display()));
+    assert_eq!(said["code"], format!("cat {}", home.join("code").display()));
+    assert!(!body.contains("123456"), "no code in the answer: {body}");
+    assert_eq!(http(port, "GET", "/pair", &["Host: evil.example"], "").await.0, 403, "a rebound name reads nothing");
+    // Asking made no code: the start's own still pairs, once.
+    assert_eq!(pair(port, "123456", &Browser::new()).await.0, 200);
+    assert_eq!(pair(port, "123456", &Browser::new()).await.0, 410);
+    assert_eq!(http(port, "GET", "/pair", &[&host(port)], "").await.1, body, "the same steps once it's spent");
+
+    // With no code file, the code is in zero-beta's output; a path a shell would split is quoted.
+    let spaced = std::path::Path::new("/tmp/zero beta/zerod.sock");
+    let said = zerod::web::again(spaced, None);
+    assert_eq!(said["restart"], r#"echo '{"op":"restart"}' | nc -U '/tmp/zero beta/zerod.sock'"#);
+    assert_eq!(said["code"], Value::Null);
+    let home = std::path::PathBuf::from(std::env::var("HOME").unwrap());
+    let said = zerod::web::again(&home.join(".zero-beta/zerod.sock"), Some(&home.join(".zero-beta/code")));
+    assert_eq!(
+        (&said["restart"], &said["code"]),
+        (&json!(r#"echo '{"op":"restart"}' | nc -U ~/.zero-beta/zerod.sock"#), &json!("cat ~/.zero-beta/code"))
+    );
 }
 
 /// No page may frame the console (a page an agent serves on another port of 127.0.0.1 would be same-site with it,
@@ -252,6 +338,7 @@ async fn no_page_may_frame_the_console() {
         ("GET", "/", vec![host(port)], ""),
         ("GET", "/t/abc", vec![host(port)], ""),
         ("GET", "/", vec!["Host: evil.example".to_string()], ""),
+        ("GET", "/", vec![format!("Host: 127.0.0.1:{port}")], ""),
         ("POST", "/pair", vec![host(port), origin(port)], r#"{"code": "000000"}"#),
     ] {
         let mut stream = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
@@ -304,7 +391,7 @@ async fn a_socket_refuses_whatever_doesnt_prove_the_paired_key() {
     assert_eq!(pair(port, "123456", &stranger).await.0, 410, "a code pairs one browser");
     assert!(Socket::open(port, &["Origin: http://evil.example".into()]).await.is_err(), "another site's page gets no socket");
     assert!(Socket::open(port, &[]).await.is_err(), "nor one that names no page");
-    let ours = format!("http://127.0.0.1:{port}");
+    let ours = page(port);
     // Each connection is challenged afresh.
     let (_, first) = Socket::challenged(port).await;
     let (_, second) = Socket::challenged(port).await;
@@ -312,7 +399,7 @@ async fn a_socket_refuses_whatever_doesnt_prove_the_paired_key() {
     let refused = |answer: Value, why: &str| assert_eq!(answer["event"], "refused", "{why}: {answer}");
     refused(Socket::answered(port, |_| json!({"op": "auth", "key": browser.public()})).await, "no signature");
     refused(Socket::answered(port, |_| browser.auth(&ours, &first)).await, "a signature over another challenge (a replay)");
-    let localhost = format!("http://localhost:{port}");
+    let localhost = format!("http://127.0.0.1:{port}");
     refused(Socket::answered(port, |c| browser.auth(&localhost, c)).await, "a signature for another origin");
     refused(Socket::answered(port, |c| browser.auth("http://evil.example", c)).await, "a signature for another site");
     refused(Socket::answered(port, |c| stranger.auth(&ours, c)).await, "a key never paired");
@@ -324,7 +411,7 @@ async fn a_socket_refuses_whatever_doesnt_prove_the_paired_key() {
     refused(Socket::answered(port, bad).await, "a malformed signature");
     refused(Socket::answered(port, |_| json!({"id": 1, "op": "list"})).await, "nothing is answered before the proof");
     proved(port, &browser).await;
-    // The same key from localhost's page: its own origin signed, it's the same browser.
+    // The same key from a tab still open on 127.0.0.1 (paired before the name): its own origin signed, it connects.
     let mut there = Socket::open(port, &[format!("Origin: {localhost}")]).await.unwrap();
     let challenge = there.next().await["challenge"].as_str().unwrap().to_string();
     there.say(browser.auth(&localhost, &challenge));
@@ -1091,7 +1178,7 @@ async fn fragments_past_the_cap_after_the_proof_close_the_socket() {
     let mut stream = raw_socket(port).await;
     let (_, _, challenge) = zerod::websocket::read_frame(&mut stream, 4096).await.unwrap();
     let challenge: Value = serde_json::from_slice(&challenge).unwrap();
-    let auth = browser.auth(&format!("http://127.0.0.1:{port}"), challenge["challenge"].as_str().unwrap()).to_string();
+    let auth = browser.auth(&page(port), challenge["challenge"].as_str().unwrap()).to_string();
     stream.write_all(&zerod::websocket::frame(1, auth.as_bytes())).await.unwrap();
     let piece = vec![b'x'; 1 << 20];
     let mut closed = false;
@@ -1171,7 +1258,7 @@ pub(crate) mod isolated {
         let mut out = tokio::io::BufReader::new(child.stdout.take().unwrap()).lines();
         let mut port = 0;
         while let Ok(Some(line)) = out.next_line().await {
-            if let Some(rest) = line.split("http://127.0.0.1:").nth(1) {
+            if let Some(rest) = line.split("http://zero.localhost:").nth(1) {
                 port = rest.split_whitespace().next().unwrap().parse().unwrap();
                 break;
             }
@@ -1275,7 +1362,7 @@ pub(crate) mod isolated {
         let mut port = 0;
         for _ in 0..400 {
             let said = std::fs::read_to_string(&printed).unwrap_or_default();
-            if let Some(rest) = said.split("http://127.0.0.1:").nth(1)
+            if let Some(rest) = said.split("http://zero.localhost:").nth(1)
                 && code.exists()
             {
                 port = rest.split_whitespace().next().unwrap().parse().unwrap();
@@ -1323,7 +1410,7 @@ pub(crate) mod isolated {
             }
         }
         assert_eq!(kept_in, [zerod::signins::VALUES], "only the values' file holds it");
-        assert!(std::fs::read_to_string(&printed).unwrap().contains("open http://127.0.0.1:"), "its output was read");
+        assert!(std::fs::read_to_string(&printed).unwrap().contains("open http://zero.localhost:"), "its output was read");
     }
 
     /// A call, every message that came before its answer kept in `seen`.

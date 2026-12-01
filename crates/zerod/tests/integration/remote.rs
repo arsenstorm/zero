@@ -387,7 +387,7 @@ async fn zero_beta_serve_opens_its_relay_only_with_the_flag() {
 
     let mut child = start(None, std::process::Stdio::null());
     let said = link(&mut child).await.expect_err("no pair link without --relay");
-    assert!(said.iter().any(|l| l.contains("http://127.0.0.1:")), "{said:?}");
+    assert!(said.iter().any(|l| l.contains("http://zero.localhost:")), "{said:?}");
     // Once it serves its socket (the tunnel would have started by then), and a moment more.
     for _ in 0..400 {
         if tokio::net::UnixStream::connect(home.join("zerod.sock")).await.is_ok() {

@@ -85,6 +85,27 @@ pub struct Web {
     pub zerod: Zerod,
     pub files: Files,
     pub admit: Admit,
+    /// How to get a new code (`again`), for an unpaired page: `GET /pair`.
+    pub again: Value,
+}
+
+/// How the user gets a new pair code, since one is made only as zero-beta starts: the restart on its own `socket`
+/// (graceful, however it was started), then where the code is: `code_file`'s, else zero-beta's output (`code` null).
+/// Never a code, and asking makes none: a code made on a request would be any local process's to have.
+pub fn again(socket: &std::path::Path, code_file: Option<&std::path::Path>) -> Value {
+    let shown = |path: &std::path::Path| {
+        let home = std::env::var("HOME").ok().filter(|h| !h.is_empty()).map(PathBuf::from);
+        let plain = |text: &str| text.bytes().all(|b| b.is_ascii_alphanumeric() || b"/._-".contains(&b));
+        match home.as_ref().and_then(|h| path.strip_prefix(h).ok()).map(|rest| rest.display().to_string()) {
+            Some(rest) if plain(&rest) => format!("~/{rest}"),
+            _ if plain(&path.display().to_string()) => path.display().to_string(),
+            _ => format!("'{}'", path.display().to_string().replace('\'', r"'\''")),
+        }
+    };
+    json!({
+        "restart": format!(r#"echo '{{"op":"restart"}}' | nc -U {}"#, shown(socket)),
+        "code": code_file.map(|file| format!("cat {}", shown(file))),
+    })
 }
 
 /// Serves on `listener` (127.0.0.1) until it fails.
@@ -165,8 +186,18 @@ async fn read_head<R: AsyncRead + Unpin>(read: &mut BufReader<R>) -> Option<Head
 }
 
 async fn respond(stream: &mut TcpStream, status: &str, kind: &str, body: &[u8]) {
+    respond_with(stream, status, kind, "", body).await
+}
+
+/// The page at its one name, the path asked kept: a 302, which no browser keeps, so the name can change again.
+async fn redirect(stream: &mut TcpStream, port: u16, path: &str) {
+    let path = if path.starts_with('/') && path.bytes().all(|b| b.is_ascii_graphic()) { path } else { "/" };
+    respond_with(stream, "302 Found", "text/plain", &format!("Location: http://{NAME}:{port}{path}\r\n"), b"").await
+}
+
+async fn respond_with(stream: &mut TcpStream, status: &str, kind: &str, extra: &str, body: &[u8]) {
     let head = format!(
-        "HTTP/1.1 {status}\r\nContent-Type: {kind}\r\nContent-Length: {}\r\nX-Content-Type-Options: nosniff\r\n\
+        "HTTP/1.1 {status}\r\n{extra}Content-Type: {kind}\r\nContent-Length: {}\r\nX-Content-Type-Options: nosniff\r\n\
          X-Frame-Options: DENY\r\nContent-Security-Policy: frame-ancestors 'none'\r\nReferrer-Policy: no-referrer\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n",
         body.len()
     );
@@ -178,9 +209,15 @@ async fn refuse(stream: &mut TcpStream, status: &str, error: &str) {
     respond(stream, status, "application/json", json!({"error": error}).to_string().as_bytes()).await
 }
 
-/// Whether `value` (a Host, or an Origin less its scheme) names this server: 127.0.0.1 or localhost, on its port.
+/// The page's one name. A browser's key is bound to the page's origin (`auth_message`), so one name keeps one key:
+/// the server's other names send a page here, and a pairing is made here alone. Browsers resolve `*.localhost` to
+/// loopback themselves and treat it as a secure context, as they do 127.0.0.1.
+pub const NAME: &str = "zero.localhost";
+
+/// Whether `value` (a Host, or an Origin less its scheme) names this server: its name, 127.0.0.1 or localhost, on its
+/// port.
 fn ours(value: Option<&str>, port: u16) -> bool {
-    value.is_some_and(|v| v == format!("127.0.0.1:{port}") || v == format!("localhost:{port}"))
+    value.is_some_and(|v| [NAME, "127.0.0.1", "localhost"].iter().any(|name| v == format!("{name}:{port}")))
 }
 
 async fn request(web: Arc<Web>, mut stream: TcpStream, port: u16, sealed: bool) {
@@ -192,11 +229,16 @@ async fn request(web: Arc<Web>, mut stream: TcpStream, port: u16, sealed: bool) 
         return refuse(&mut stream, "403 Forbidden", "Not this server's name").await;
     }
     let origin = head.header("origin").and_then(|o| o.strip_prefix("http://"));
+    let named = |value: Option<&str>| value == Some(format!("{NAME}:{port}").as_str());
     let path = head.path.split('?').next().unwrap_or("/").to_string();
     match (head.method.as_str(), path.as_str()) {
-        ("POST", "/pair") | ("GET", "/ws") if !ours(origin, port) => refuse(&mut stream, "403 Forbidden", "Not this page's origin").await,
+        // A tab still open on an old name keeps its socket (its key is bound there) until it loads again.
+        ("POST", "/pair") if !named(origin) => refuse(&mut stream, "403 Forbidden", "Not this page's origin").await,
+        ("GET", "/ws") if !ours(origin, port) => refuse(&mut stream, "403 Forbidden", "Not this page's origin").await,
         ("POST", "/pair") => pair(&web, &mut stream, &head, early).await,
+        ("GET", "/pair") => respond(&mut stream, "200 OK", "application/json", web.again.to_string().as_bytes()).await,
         ("GET", "/ws") => socket(web, stream, &head, early, sealed).await,
+        ("GET", _) if !named(head.header("host")) => redirect(&mut stream, port, &head.path).await,
         ("GET", _) => file(&web, &mut stream, &path).await,
         _ => refuse(&mut stream, "405 Method Not Allowed", "No such request").await,
     }
