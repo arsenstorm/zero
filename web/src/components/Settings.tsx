@@ -809,7 +809,7 @@ export function LinearSettings() {
 }
 
 // Why a token can't be pasted here: off zero-beta's own machine, a value typed in the page isn't sent (PROTOCOL.md).
-const relayedToken = "Paste a token in zero-beta's page on its own machine: a token isn't sent through the relay";
+const relayedToken = "Paste a token in Zero on the Mac itself: a token isn't sent through the relay";
 
 export function SlackSettings() {
   const { integrations, error, run } = useConnections();
