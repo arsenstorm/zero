@@ -768,6 +768,10 @@ fn a_browser_in_zero_beta_makes_the_users_own_ops_a_day_needs() {
         "pairBrowser",
         "devices",
         "removeDevice",
+        // The Zero account's signatures (accounts 1b).
+        "accountStatement",
+        "signAccountChange",
+        "accountSecretKey",
     ];
     // A task's files (files.rs) as well: a browser's alone, for now; no phone, no other Mac.
     for op in day.into_iter().chain(zerod::devices::FILES) {
@@ -1023,6 +1027,9 @@ async fn the_users_own_ops_stay_refused_to_the_agents_sockets() {
         "pairBrowser",
         "devices",
         "removeDevice",
+        "accountStatement",
+        "signAccountChange",
+        "accountSecretKey",
     ] {
         let refused = ask(socket.clone(), json!({"id": 1, "op": op}).to_string()).await;
         assert!(refused.contains("only Zero.app does it"), "{op}: {refused}");
@@ -1769,6 +1776,14 @@ pub(crate) mod isolated {
         let dir = temp_dir("web-stays");
         let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
         let path = |name: &str| dir.join(name).to_string_lossy().to_string();
+        // Killed when dropped, so an assertion that fails leaves no zero-beta running.
+        struct Serving(std::process::Child);
+        impl Drop for Serving {
+            fn drop(&mut self) {
+                let _ = self.0.kill();
+                let _ = self.0.wait();
+            }
+        }
         let start = || {
             let port = port.to_string();
             let args = ["serve", "--home", &path("home"), "--socket", &path("zerod.sock"), "--cli-socket", &path("zero.sock")];
@@ -1779,6 +1794,7 @@ pub(crate) mod isolated {
                 .stdout(std::process::Stdio::null())
                 .stderr(std::fs::File::create(dir.join("serve.log")).unwrap())
                 .spawn()
+                .map(Serving)
                 .unwrap()
         };
         // Up when its code is written and its port answers.
@@ -1832,15 +1848,14 @@ pub(crate) mod isolated {
         let code = up(Some(code)).await;
         assert_eq!(proved(port, &browser).await.call("list", json!({})).await["ok"], true, "paired after a restart");
 
-        assert!(std::process::Command::new("kill").arg(serving.id().to_string()).status().unwrap().success());
-        serving.wait().unwrap();
+        assert!(std::process::Command::new("kill").arg(serving.0.id().to_string()).status().unwrap().success());
+        serving.0.wait().unwrap();
         serving = start();
         up(Some(code)).await;
         let mut socket = proved(port, &browser).await;
         let listed = socket.call("devices", json!({})).await;
         assert_eq!(listed["result"].as_array().map(Vec::len), Some(2), "both, after a stop and start: {listed}");
-        let _ = serving.kill();
-        serving.wait().unwrap();
+        drop(serving);
         let kinds: Vec<_> = kept().devices.list().iter().map(|d| d.kind).collect();
         assert_eq!(kinds, [zerod::devices::Kind::Phone, zerod::devices::Kind::Browser]);
     }

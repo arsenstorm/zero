@@ -103,9 +103,10 @@ async fn an_agents_socket_gets_no_account_statement_nor_signature() {
         json!({"op": "accountSecretKey", "admit": "otlCGjU9TFhrZbmLBFBnysTLQeK1Vnhw2eorBtSQrcg=", "endorsement": "x"}),
     ];
     for ask in asks {
-        for path in [&socket, &agents] {
+        // The app's own socket doesn't know them (no device key, no op); an agent's is told only Zero.app does it.
+        for (path, words) in [(&socket, "Unknown op"), (&agents, "only Zero.app does it")] {
             let answer = call(path, ask.clone()).await;
-            assert!(answer.is_err(), "{ask} on {}: {answer:?}", path.display());
+            assert!(answer.as_ref().is_err_and(|e| e.contains(words)), "{ask} on {}: {answer:?}", path.display());
         }
     }
     assert!(notices(&zerod).is_empty());
