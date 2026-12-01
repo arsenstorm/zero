@@ -1,5 +1,7 @@
-// The Mac's side of the Zero account (build-dev/web/accounts-1b.md), as zero-beta will answer it: a real Ed25519
-// key, so the real account server (apps/account under wrangler dev) takes what the mock signs. Kept only in memory.
+// The Mac's side of the Zero account (build-dev/web/accounts-1b.md), as zero-beta answers it through the relay: a real
+// Ed25519 key, so the real account server (apps/account under wrangler dev) takes what the mock signs. Kept only in
+// memory. As zero-beta's account.rs, a step that gives a network or takes a way in away waits for the user's Allow on
+// the Mac: here the checks answer it with the mock-only op accountAllow (zero-beta asks in its own inbox).
 
 import { fields, fromBase64, message, toBase64 } from "../src/lib/signing";
 
@@ -11,19 +13,33 @@ const noise = toBase64(crypto.getRandomValues(new Uint8Array(32)));
 const mac = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
 const relay = "wss://beta-relay.withzero.dev";
 
-const PATHS = [
-  "/change-password",
-  "/change-email",
-  "/delete-user",
-  "/passkey/verify-registration",
-  "/passkey/delete-passkey",
-  "/zero/devices/add",
-  "/zero/devices/remove",
-  "/zero/replace-password",
-];
+// Each path and how zero-beta names it in the Allow and the notice.
+const PATHS: Record<string, string> = {
+  "/change-password": "a new password",
+  "/change-email": "a new e-mail",
+  "/delete-user": "deleting the account",
+  "/passkey/verify-registration": "a new passkey",
+  "/passkey/delete-passkey": "removing a passkey",
+  "/zero/devices/add": "adding a machine",
+  "/zero/devices/remove": "removing a machine",
+  "/zero/replace-password": "replacing a lost password",
+};
+// Signed through the relay at once: neither gives a network nor takes a way in away.
+const AT_ONCE = ["/passkey/verify-registration"];
+
+// The Allows open on the Mac, oldest first, each answered by accountAllow in zero-beta's words.
+const open: { what: string; answer: (choice: string) => void }[] = [];
+const allowed = (what: string) =>
+  new Promise<void>((yes, no) =>
+    open.push({
+      what,
+      answer: (choice) =>
+        choice === "allow" ? yes() : no(new Error(choice === "expire" ? `No one allowed ${what} on this Mac within 5 minutes` : `${what} wasn't allowed on this Mac`)),
+    }),
+  );
 
 /** What the Mac keeps of the Secret Key: its admit key's public half and E. */
-const kept: { admit?: string; endorsement?: string } = {};
+const kept: { admit?: string; endorsement?: string; email?: string } = {};
 /** The notices the ops posted (zero-beta shows them in its inbox). */
 const notices: string[] = [];
 
@@ -50,28 +66,47 @@ export const accountOps: Record<string, (ws: unknown, r: Json) => Promise<unknow
     const email = String(r.email ?? "").toLowerCase();
     if (!/^[^\s@]+@[^\s@]+$/.test(email) || email.length > 254) throw new Error("that isn't an e-mail");
     const challenge = hex64(r.challenge, "the challenge");
+    // One account per Mac: another one's sign-up only with the user's Allow.
+    if (kept.email && kept.email !== email) {
+      await allowed("this Mac into another Zero account").catch((e: Error) => {
+        throw new Error(`This Mac is in another Zero account: ${e.message}`);
+      });
+    }
     const signature = await sign("zero account device", await scopeOf(o), [email, challenge, signing, noise, relay, mac]);
     return { signing, noise, relay, mac, challenge, signature };
   },
   signAccountChange: async (_ws, r) => {
     const o = origin(r);
     const path = String(r.path ?? "");
-    if (!PATHS.includes(path)) throw new Error("signAccountChange isn't open for that path");
+    const what = PATHS[path];
+    if (!what) throw new Error("Not a change zero-beta signs");
     const challenge = hex64(r.challenge, "the challenge");
     const digest = hex64(r.digest, "the digest");
-    notices.push(`Your Zero account: ${path} was signed by this Mac.`);
+    if (!AT_ONCE.includes(path)) await allowed(what);
+    notices.push(`Your Zero account: ${what} was signed by this Mac.`);
     return { signer: signing, challenge, signature: await sign("zero account change", await scopeOf(o), [path, challenge, digest]) };
   },
   accountSecretKey: async (_ws, r) => {
+    const email = String(r.email ?? "");
+    if (!email) throw new Error("accountSecretKey needs the account's e-mail");
     const admit = String(r.admit ?? "");
     const endorsement = String(r.endorsement ?? "");
     const key = await crypto.subtle.importKey("raw", fromBase64(admit), { name: "Ed25519" }, false, ["verify"]).catch(() => null);
     const signed = message("zero secret key", fromBase64(signing), fields([admit]));
     if (!key || !(await crypto.subtle.verify({ name: "Ed25519" }, key, fromBase64(endorsement), signed).catch(() => false))) {
-      throw new Error("that endorsement doesn't check");
+      throw new Error("That Secret Key isn't endorsed for this Mac");
     }
-    Object.assign(kept, { admit, endorsement });
+    // Set once at once; a new one replaces a way in, so only with the user's Allow.
+    if (kept.admit) await allowed("a new Secret Key");
+    Object.assign(kept, { admit, endorsement, email });
     notices.push("A new Secret Key was set for this Mac. The one before it no longer admits anyone.");
     return null;
+  },
+  // Mock only, for the checks: the user's answer on the Mac to the oldest open Allow ("allow", "refuse" or "expire").
+  accountAllow: async (_ws, r) => {
+    const ask = open.shift();
+    if (!ask) throw new Error("No Allow is open");
+    ask.answer(String(r.answer));
+    return ask.what;
   },
 };

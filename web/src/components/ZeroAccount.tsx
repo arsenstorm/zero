@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { type FormEvent, useEffect, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   accountServed,
@@ -8,6 +8,8 @@ import {
   keepSecretKey,
   type Machine,
   machines,
+  notAllowed,
+  otherAccount,
   type Passkey,
   passkeys,
   removePasskey,
@@ -17,6 +19,7 @@ import {
   signInWithPasskey,
   signOut,
   signUp,
+  type Hold,
 } from "../lib/account";
 import { pairing } from "../lib/remote-link";
 import { lastGroup, makeSecretKey, symbolsOf } from "../lib/secret-key";
@@ -49,8 +52,60 @@ function Statement() {
   );
 }
 
+// A step the Mac may hold for the user's Allow there (through the relay, 5 minutes). Waiting, a line takes the step's
+// buttons' place at their height; a refusal or the time running out is said there too, calmly, with Try again.
+type Held = { waiting: true; cancel?: () => void } | { said: string; again: () => void };
+
+function useAllow() {
+  const [held, setHeld] = useState<Held | null>(null);
+  const turn = useRef(0);
+  /** `then` runs only while the page still waits on this step; errors other than the Mac's no go to `fail`. */
+  function run<T>(work: (hold: Hold) => Promise<T>, then: (result: T) => void, fail: (said: string) => void) {
+    const mine = ++turn.current;
+    const current = () => turn.current === mine;
+    const stop = new AbortController();
+    const cancel = () => (stop.abort(), (turn.current += 1), setHeld(null));
+    setHeld(null);
+    const waiting = (cancellable: boolean) => current() && setHeld({ waiting: true, cancel: cancellable ? cancel : undefined });
+    work({ waiting, signal: stop.signal }).then(
+      (result) => current() && (setHeld(null), then(result)),
+      (e: Error) => {
+        if (!current()) return;
+        const said = notAllowed(e.message);
+        if (said) return setHeld({ said, again: () => run(work, then, fail) });
+        setHeld(null);
+        fail(e.message);
+      },
+    );
+  }
+  return { held, run };
+}
+
+function AllowLine({ held }: { held: Held }) {
+  return (
+    <div role="status" className="flex h-9 min-w-0 items-center gap-2 text-sm text-muted md:h-8">
+      <span className="min-w-0 truncate">{"waiting" in held ? "Allow this in Zero on the Mac itself." : held.said}</span>
+      {"waiting" in held
+        ? held.cancel && (
+            <button type="button" onClick={held.cancel} className={ghost}>
+              Cancel
+            </button>
+          )
+        : (
+            <button type="button" onClick={held.again} className={ghost}>
+              Try again
+            </button>
+          )}
+    </div>
+  );
+}
+
 const out = { kind: "out" } as const;
-type Step = { kind: "out" } | { kind: "key"; key: string; email: string } | { kind: "passkey" } | { kind: "in"; who: Session };
+type Step =
+  | { kind: "out" }
+  | { kind: "key"; key: string; email: string; after: "passkey" | "in" }
+  | { kind: "passkey" }
+  | { kind: "in"; who: Session };
 
 export function ZeroAccount() {
   const served = useAccountServed();
@@ -76,10 +131,14 @@ export function ZeroAccount() {
       <Skeleton data={step ?? (error ? out : null)} sample={out} label="Loading your account">
         {(step) => (
           <div className="flex flex-col gap-8">
-            {step.kind === "out" && <SignedOut done={(key, email) => (setError(null), setStep({ kind: "key", key, email }))} signedIn={refresh} />}
-            {step.kind === "key" && <ShowKey secretKey={step.key} email={step.email} done={() => setStep({ kind: "passkey" })} />}
+            {step.kind === "out" && <SignedOut done={(key, email) => (setError(null), setStep({ kind: "key", key, email, after: "passkey" }))} signedIn={refresh} />}
+            {step.kind === "key" && (
+              <ShowKey secretKey={step.key} email={step.email} done={() => (step.after === "in" ? refresh() : setStep({ kind: "passkey" }))} />
+            )}
             {step.kind === "passkey" && <OfferPasskey done={refresh} />}
-            {step.kind === "in" && <SignedIn who={step.who} out={() => setStep({ kind: "out" })} />}
+            {step.kind === "in" && (
+              <SignedIn who={step.who} out={() => setStep({ kind: "out" })} newKey={(key) => setStep({ kind: "key", key, email: step.who.user.email, after: "in" })} />
+            )}
           </div>
         )}
       </Skeleton>
@@ -95,6 +154,7 @@ function SignedOut({ done, signedIn }: { done: (key: string, email: string) => v
   const [error, setError] = useState<string | null>(null);
   // Signed up, its key not yet kept by the Mac: a retry keeps that key, never signs up again.
   const [made, setMade] = useState<{ email: string; network: string; key: string } | null>(null);
+  const allow = useAllow();
   const run = (work: () => Promise<void>) => {
     setBusy(true);
     setError(null);
@@ -104,15 +164,28 @@ function SignedOut({ done, signedIn }: { done: (key: string, email: string) => v
     e.preventDefault();
     const form = new FormData(e.currentTarget);
     const [email, password] = [String(form.get("email")), String(form.get("password"))];
-    run(async () => {
-      if (mode === "in") return void (await signIn(email, password), signedIn());
-      // Kept only after the account exists: keeping replaces the Mac's pair, so a refused sign-up mustn't touch it.
-      const account = made ?? { email: email.trim().toLowerCase(), network: (await signUp(email, password)).network, key: makeSecretKey() };
-      setMade(account);
-      // The Mac keeps the key's public half now, so the key the user saves already admits them (accounts-1b.md, op 3).
-      await keepSecretKey(symbolsOf(account.key)!, account.network);
-      done(account.key, account.email);
-    });
+    if (mode === "in") return run(async () => (await signIn(email, password), signedIn()));
+    setBusy(true);
+    setError(null);
+    // Across Try again too: the account is made once.
+    let account = made;
+    allow.run(
+      async (hold) => {
+        // Kept only after the account exists: keeping replaces the Mac's pair, so a refused sign-up mustn't touch it.
+        account ??= { email: email.trim().toLowerCase(), network: (await signUp(email, password, hold)).network, key: makeSecretKey() };
+        setMade(account);
+        // The Mac keeps the key's public half now, so the key the user saves already admits them (accounts-1b.md, op 3).
+        await keepSecretKey(symbolsOf(account.key)!, account.network, account.email, hold);
+        return account;
+      },
+      (account) => done(account.key, account.email),
+      (said) => {
+        setBusy(false);
+        if (!otherAccount(said)) return setError(said);
+        setError("This Mac is in another Zero account. Sign in to that account instead.");
+        setMode("in");
+      },
+    );
   }
   return (
     <form onSubmit={submit} className="flex max-w-sm flex-col gap-3">
@@ -137,6 +210,9 @@ function SignedOut({ done, signedIn }: { done: (key: string, email: string) => v
           {error}
         </p>
       )}
+      {allow.held ? (
+        <AllowLine held={allow.held} />
+      ) : (
       <div className="flex flex-wrap items-center gap-2">
         {mode === "in" && (
           <button type="button" disabled={busy} onClick={() => run(async () => (await signInWithPasskey(), signedIn()))} className={primary}>
@@ -151,6 +227,7 @@ function SignedOut({ done, signedIn }: { done: (key: string, email: string) => v
           {mode === "up" ? "I have an account" : "Make an account"}
         </button>
       </div>
+      )}
     </form>
   );
 }
@@ -253,11 +330,16 @@ const sampleLists: { machines: Machine[]; keys: Passkey[] } = {
   keys: [{ id: "sample", deviceType: "multiDevice", createdAt: "2026-01-01", backedUp: true }],
 };
 
-function SignedIn({ who, out }: { who: Session; out: () => void }) {
+function SignedIn({ who, out, newKey }: { who: Session; out: () => void; newKey: (key: string) => void }) {
   const [listed, setListed] = useState<{ machines: Machine[]; keys: Passkey[] } | null>(null);
   const [mac, setMac] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [removing, setRemoving] = useState<Passkey | null>(null);
+  const [renewing, setRenewing] = useState(false);
+  // What waits on the Mac: a passkey's id, or "key" for a new Secret Key.
+  const [acting, setActing] = useState<string | null>(null);
+  const allow = useAllow();
+  const held = (what: string) => (acting === what && allow.held ? <AllowLine held={allow.held} /> : null);
   const load = () =>
     Promise.all([machines(), passkeys()]).then(
       ([m, keys]) => setListed({ machines: m, keys }),
@@ -269,6 +351,20 @@ function SignedIn({ who, out }: { who: Session; out: () => void }) {
     pairing.get().then((p) => setMac(p?.mac ?? null));
   }, []);
   const add = () => addPasskey().then(load, (e: Error) => setError(e.message));
+  // The network E names: this Mac's signing key, from its row (the relay pairing's mac), or the account's only machine.
+  // A wrong guess is safe: zero-beta checks E under its own key and refuses.
+  const network = listed && (listed.machines.find((m) => m.mac === mac) ?? (listed.machines.length === 1 ? listed.machines[0] : null))?.signing;
+  function renew() {
+    const key = makeSecretKey();
+    setActing("key");
+    setError(null);
+    allow.run((hold) => keepSecretKey(symbolsOf(key)!, network!, who.user.email, hold), () => newKey(key), setError);
+  }
+  function remove(id: string) {
+    setActing(id);
+    setError(null);
+    allow.run((hold) => removePasskey(id, who.user.email, hold), load, setError);
+  }
   return (
     <>
       {error && (
@@ -281,6 +377,19 @@ function SignedIn({ who, out }: { who: Session; out: () => void }) {
           <button type="button" onClick={() => signOut().then(out, (e: Error) => setError(e.message))} className={button}>
             Sign out
           </button>
+        </Row>
+        <Row title="Secret Key" detail="A new machine joins with it and your password.">
+          {held("key") ?? (
+            <button
+              type="button"
+              disabled={!network}
+              title={network ? undefined : "Open this page through the relay pairing of a Mac in this account"}
+              onClick={() => setRenewing(true)}
+              className={button}
+            >
+              New Secret Key…
+            </button>
+          )}
         </Row>
       </Section>
       {/* Until both lists land, Skullet draws one row of each. */}
@@ -303,9 +412,11 @@ function SignedIn({ who, out }: { who: Session; out: () => void }) {
             >
               {listed.keys.map((k) => (
                 <Row key={k.id} title={k.deviceType === "multiDevice" ? "Passkey" : "Security key"} detail={`Added ${new Date(k.createdAt).toLocaleDateString()}`}>
-                  <button type="button" onClick={() => setRemoving(k)} aria-label="Remove" className={ghost}>
-                    <Icon name="trash" className="size-4" />
-                  </button>
+                  {held(k.id) ?? (
+                    <button type="button" onClick={() => setRemoving(k)} aria-label="Remove" className={ghost}>
+                      <Icon name="trash" className="size-4" />
+                    </button>
+                  )}
                 </Row>
               ))}
               {!listed.keys.length && <Row title="None yet" detail="Your password and this Mac are the only way in." />}
@@ -320,7 +431,16 @@ function SignedIn({ who, out }: { who: Session; out: () => void }) {
           detail="It can't sign in to your Zero account any more. This Mac signs the change."
           action="Remove"
           onClose={() => setRemoving(null)}
-          run={() => removePasskey(removing.id).then(load)}
+          run={async () => remove(removing.id)}
+        />
+      )}
+      {renewing && (
+        <Confirm
+          title="Make a new Secret Key?"
+          detail="Machines already in your account stay in. The old key stops working for new ones."
+          action="Make new key"
+          onClose={() => setRenewing(false)}
+          run={async () => renew()}
         />
       )}
     </>

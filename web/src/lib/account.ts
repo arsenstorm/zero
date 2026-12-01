@@ -41,27 +41,59 @@ function words(status: number, said?: string) {
   if (status === 503) return "The account server isn't set up yet.";
   if (said === "Invalid email or password") return "That e-mail and password don't match an account.";
   if (said?.startsWith("User already exists")) return "There's an account with that e-mail already. Sign in instead.";
+  // One account per Mac on each account server (its device table): zero-beta's Allow doesn't change that.
+  if (said === "that machine is on an account already") return "This Mac is in another Zero account already.";
   if (said?.toLowerCase().includes("password too short")) return "Use 12 characters or more for the password.";
   return said ? `${said.replace(/\.?$/, ".")}` : `The account server said no (${status}).`;
 }
 
+/** A step the Mac may hold for the user's Allow: `waiting` is called once it does (`cancellable` when dropping it here
+ *  leaves nothing behind), and once `signal` aborts the step stops before anything reaches the account server. */
+export type Hold = { waiting: (cancellable: boolean) => void; signal: AbortSignal };
+
+// A call that zero-beta may hold for the user's Allow on its own machine (5 minutes), through the relay.
+// ponytail: no answer within a second is taken as an Allow opened; an event from zero-beta, if it gives one, is exact.
+async function mac<T>(op: string, fields: Record<string, unknown>, hold?: Hold, cancellable = true): Promise<T> {
+  const timer = hold && setTimeout(() => hold.waiting(cancellable), 1000);
+  try {
+    const answer = (await zero.call(op, fields)) as T;
+    hold?.signal.throwIfAborted();
+    return answer;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** zero-beta's words when the user didn't allow a step on the Mac, or no one did in time, in the page's: or null. */
+export function notAllowed(said: string): string | null {
+  if (otherAccount(said)) return null;
+  if (said.endsWith("on this Mac within 5 minutes")) return "No one allowed it on the Mac within 5 minutes.";
+  if (said.endsWith("wasn't allowed on this Mac")) return "It wasn't allowed on the Mac.";
+  return null;
+}
+
+/** A sign-up refused because this Mac is in another account: by zero-beta (not allowed there), or by the server. */
+export const otherAccount = (said: string) => said.startsWith("This Mac is in another Zero account");
+
 const challenge = (path: string, email?: string) =>
   api<{ challenge: string }>(`/zero/challenge?${new URLSearchParams({ path, ...(email ? { email } : {}) })}`).then((r) => r.challenge);
 
-/** This Mac's signature on a change (signAccountChange), as the X-Zero-Signature header. */
-async function signedBy(path: string, values: string[], email?: string): Promise<Record<string, string>> {
-  const fresh = await challenge(path, email);
-  const signature = await zero.call("signAccountChange", { origin: location.origin, path, challenge: fresh, digest: await digest(fresh, values) });
+/** This Mac's signature on a change (signAccountChange), as the X-Zero-Signature header. `account` names it in the
+ *  Mac's Allow (shown only, not signed). */
+async function signedBy(path: string, values: string[], account?: string, hold?: Hold): Promise<Record<string, string>> {
+  const fresh = await challenge(path);
+  const asked = { origin: location.origin, path, challenge: fresh, digest: await digest(fresh, values), ...(account && { email: account }) };
+  const signature = await mac("signAccountChange", asked, hold);
   return { "x-zero-signature": JSON.stringify(signature) };
 }
 
 export const session = () => api<Session | null>("/get-session");
 
 /** Sign-up with this Mac as the account's first machine. Its signing key comes back: the network the Secret Key endorses. */
-export async function signUp(email: string, password: string): Promise<{ network: string }> {
+export async function signUp(email: string, password: string, hold?: Hold): Promise<{ network: string }> {
   const address = email.trim().toLowerCase();
   const fresh = await challenge("/sign-up/email", address);
-  const statement = (await zero.call("accountStatement", { origin: location.origin, email: address, challenge: fresh })) as Machine & { signature: string };
+  const statement = await mac<Machine & { signature: string }>("accountStatement", { origin: location.origin, email: address, challenge: fresh }, hold);
   await api("/sign-up/email", { body: { email: address, password, name: "" }, headers: { "x-zero-machine": JSON.stringify(statement) } });
   return { network: statement.signing };
 }
@@ -71,9 +103,10 @@ export const signOut = () => api("/sign-out", { body: {} });
 export const machines = () => api<Machine[]>("/zero/devices");
 export const passkeys = () => api<Passkey[]>("/passkey/list-user-passkeys");
 
-/** The Secret Key's public half and its endorsement, kept by this Mac (accountSecretKey). The key itself stays here. */
-export async function keepSecretKey(symbols: string, network: string) {
-  await zero.call("accountSecretKey", await endorsement(symbols, network));
+/** The Secret Key's public half and its endorsement, kept by this Mac for `email`'s account (accountSecretKey). The
+ *  key itself stays here. Replacing one waits for the Mac's Allow, and can't be dropped: the Mac may still keep it. */
+export async function keepSecretKey(symbols: string, network: string, email: string, hold?: Hold) {
+  await mac("accountSecretKey", { ...(await endorsement(symbols, network)), email }, hold, false);
 }
 
 // The browser's own WebAuthn JSON (Chrome 129, Firefox 119, Safari 18.4 and later): no library to keep up.
@@ -95,8 +128,8 @@ export async function addPasskey() {
   await api("/passkey/verify-registration", { body: { response }, headers });
 }
 
-export async function removePasskey(id: string) {
-  await api("/passkey/delete-passkey", { body: { id }, headers: await signedBy("/passkey/delete-passkey", [id]) });
+export async function removePasskey(id: string, account: string, hold?: Hold) {
+  await api("/passkey/delete-passkey", { body: { id }, headers: await signedBy("/passkey/delete-passkey", [id], account, hold) });
 }
 
 export async function signInWithPasskey() {
