@@ -453,7 +453,7 @@ async fn serve_web(zerod: zerod::server::Zerod, web: &WebArgs, args: &Args) {
     };
     let port = listener.local_addr().map(|a| a.port()).unwrap_or(web.port);
     // Where the user's Zero reads it, so its browser tools keep off this console too (browser::consoles).
-    if let Err(error) = std::fs::write(args.home.join(zerod::beta::WEB_PORT_FILE), port.to_string()) {
+    if let Err(error) = std::fs::write(zerod::beta::web_port_file(args.home.parent().unwrap_or(&args.home)), port.to_string()) {
         eprintln!("zero-beta: couldn't note the port in {}: {error}", args.home.display())
     }
     let files = match &web.folder {
