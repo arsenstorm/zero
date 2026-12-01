@@ -704,8 +704,8 @@ async fn handle(zerod: &Zerod, request: Request) -> Result<Value, String> {
         | "browserSetup"
         | "zeroBrowser" => browser::handle(zerod, request).await,
         "desktopCall" | "desktopStop" => desktop::handle(zerod, request).await,
-        "signIns" | "saveSignIn" | "codexSignIn" | "claudeSignIn" | "deleteSignIn" | "defaultSignIn" | "readUsage" | "accountActivity"
-        | "claudeModels" => signins::handle(zerod, request).await,
+        "signIns" | "saveSignIn" | "codexSignIn" | "claudeSignIn" | "claudeToken" | "signInCode" | "deleteSignIn" | "defaultSignIn"
+        | "readUsage" | "accountActivity" | "claudeModels" => signins::handle(zerod, request).await,
         "agentAsk" | "create" | "asks" | "choose" | "answerAsk" | "reply" | "takeBack" | "withdraw" | "dismiss" | "cancelRun"
         | "deliver" | "message" | "close" | "switchModel" => inbox::handle(zerod, request).await,
         "gitAccount" | "gitCheck" | "gitTokenStatus" => git(zerod, request).await,
