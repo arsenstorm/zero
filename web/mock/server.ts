@@ -169,8 +169,41 @@ function row(s: Session) {
   const members = team(s.id).map((w) => ({ session: w.id, place: "", ...own(w), ...queueOn(w) }));
   const state = members.some((m) => m.state === "needsYou") ? "needsYou" : mine.state;
   const all = [...mine.asks, ...members.flatMap((m) => m.asks)];
-  return { session: s.id, task: s.label, workspace: "zero", provider: s.provider, at: s.items.at(-1)?.at ?? now(), place: "", online: true, state, own: mine.state, now: mine.now, needs: mine.needs, asks: all, workers: members.length, team: members, ...queueOn(s), ...(s.next && { next: s.next }) };
+  return { session: s.id, task: s.label, workspace: s.workspace ?? "zero", provider: s.provider, at: s.items.at(-1)?.at ?? now(), place: "", online: true, state, own: mine.state, now: mine.now, needs: mine.needs, asks: all, workers: members.length, team: members, ...queueOn(s), ...(s.next && { next: s.next }) };
 }
+// The workspaces, in the user's order (workspaces.rs): Zero always first and always there, one with a very long name,
+// one with an emoji, a couple with none of their tasks.
+const workspaces: Json[] = [
+  { id: "zero", name: "Zero", glyph: "", color: "" },
+  { id: "acme", name: "Acme Web", glyph: "globe", color: "teal" },
+  { id: "billing", name: "Billing", glyph: "credit-card", color: "orange" },
+  { id: "infra", name: "Quarterly infrastructure migration and the observability rewrite", glyph: "server", color: "purple" },
+  { id: "home", name: "Home", glyph: "🏡", color: "" },
+  { id: "mobile", name: "Mobile app", glyph: "mobile", color: "blue" },
+  { id: "research", name: "Research", glyph: "flask", color: "green" },
+  { id: "writing", name: "Writing", glyph: "pen", color: "" },
+];
+// The seeds' tasks spread over them, a lead's workers with it; New task's go where they're started (Zero, said none).
+for (const [id, workspace] of Object.entries({ "s-dark": "acme", "s-spec": "acme", "s-migrate": "billing", "s-held": "billing", "s-index": "infra", "s-readme": "home", "s-notes": "writing" }))
+  if (sessions.has(id)) sessions.get(id)!.workspace = workspace;
+const workspacesChanged = () => everyone({ event: "workspaces" });
+
+// What the user answered today, for the Inbox's Answered list: zerod keeps an answered ask a day (inbox.rs `window`).
+asks.push(
+  {
+    id: "ask-done-1", kind: "choice", title: "Merge the README tidy-up?", body: "", options: ["Merge", "Not yet"], state: "answered",
+    answer: "Merge", choice: 0, output: "", agent: { name: "zerod-s-readme", host: "mac" }, createdAt: iso(minutes(95)), answeredAt: iso(minutes(80)),
+  },
+  {
+    id: "ask-done-2", kind: "question", title: "Which release does this go in?", body: "4.2 or 4.3", options: [], state: "answered",
+    answer: "4.2, with the changelog", output: "", agent: { name: "zerod-s-notes", host: "mac" }, createdAt: iso(minutes(70)), answeredAt: iso(minutes(41)),
+  },
+  {
+    id: "ask-done-3", kind: "choice", title: "Retry the flaky spec on CI?", body: "", options: ["Retry", "Skip"], state: "expired",
+    output: "", agent: { name: "zerod-s-spec", host: "mac" }, createdAt: iso(minutes(300)),
+  },
+);
+
 // Its queue as board.rs puts it on a row: left out when empty, `held` only when held.
 const queueOn = (s: Session) => ({ ...(s.queue?.length && { queued: s.queue }), ...(s.held && { held: true }) });
 // The next queued message, as zerod sends it on as a turn ends: one turn each, none while held.
@@ -211,6 +244,7 @@ function change(s: Session, change: Json) {
   else if (change.type === "thread") Object.assign(s, { model: change.model ?? s.model, effort: change.effort ?? s.effort });
   else if (change.type === "permitted") s.permissions = change.permissions;
   else if (change.type === "signedIn") s.signin = change.signin;
+  else if (change.type === "placed") s.workspace = change.workspace;
   else if (change.type === "issue") s.issues = [...(s.issues ?? []).filter((i: Json) => i.ticket !== change.issue.ticket), change.issue];
   everyone({ event: "change", session: s.id, seq: s.seq, change });
 }
@@ -293,7 +327,7 @@ let started = 0;
 function start(r: Json, parent?: string) {
   const id = `s-${now()}-${started++}`;
   const s = session(id, r.label ?? r.prompt.split(" ").slice(0, 5).join(" "), "starting", []);
-  Object.assign(s, { cwd: r.cwd ?? s.cwd, provider: r.provider ?? "claude", permissions: r.permissions ?? "auto", model: r.model ?? null, effort: r.effort ?? null });
+  Object.assign(s, { cwd: r.cwd ?? s.cwd, workspace: r.workspace || "zero", provider: r.provider ?? "claude", permissions: r.permissions ?? "auto", model: r.model ?? null, effort: r.effort ?? null });
   if (parent) s.parent = parent;
   board();
   setTimeout(() => {
@@ -373,6 +407,29 @@ const accounts: Account[] = [
   { id: "x-new", cli: "codex", kind: "codexHome", label: "Codex", pending: true },
 ];
 const defaults: Record<string, string> = { claude: "c-work" };
+// Their usage as their CLIs last said it (model.rs Usage, Unix seconds): the default near its week's limit, the other at
+// its 5-hour one; when a turn last ended on each; the models a provider refused one.
+const secs = (ms: number) => Math.floor(ms / 1000);
+const usage: Record<string, Json> = {
+  "c-work": {
+    limited: false,
+    resetsAt: null,
+    windows: [
+      { name: "5 hours", used: 0.31, resetsAt: secs(now() + 2 * 3600_000), readAt: secs(minutes(4)) },
+      { name: "7 days", used: 0.86, resetsAt: secs(now() + 2 * 86400_000), readAt: secs(minutes(4)) },
+    ],
+  },
+  "c-home": {
+    limited: true,
+    resetsAt: secs(now() + 47 * 60_000),
+    windows: [
+      { name: "5 hours", used: 1, resetsAt: secs(now() + 47 * 60_000), readAt: secs(minutes(2)) },
+      { name: "7 days", used: 0.54, resetsAt: secs(now() + 5 * 86400_000), readAt: secs(minutes(2)) },
+    ],
+  },
+};
+const lastTurn: Record<string, number> = { "c-work": secs(minutes(3)), "c-home": secs(minutes(52)) };
+const refused: Record<string, string[]> = { "c-home": ["claude-fable-5-2"] };
 // Sign-ins waiting for the code their page shows (Claude's), and Codex's waiting to be finished on its page.
 const awaitingCode = new Set<string>();
 const signins = () => everyone({ event: "signins" });
@@ -472,7 +529,51 @@ const ops: Record<string, (ws: any, r: Json) => unknown> = {
     return lead(r.thread, r.session);
   },
   detach: (_ws, r) => lead(r.thread, undefined),
-  workspaces: () => [{ id: "zero", name: "Zero" }, { id: "acme", name: "Acme Web" }],
+  workspaces: () => workspaces,
+  // As workspaces.rs: a new one's id from its name, Zero keeps its name and stays; a removed one's tasks go to Zero.
+  saveWorkspace: (_ws, r) => {
+    const w = { glyph: "", color: "", ...r.workspace, name: String(r.workspace?.name ?? "").trim() };
+    if (!w.name) throw new Error("A workspace needs a name");
+    if (!w.id) {
+      const base = w.name.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "-").replace(/^-+|-+$/g, "") || "workspace";
+      let [id, n] = [base, 2];
+      while (workspaces.some((x) => x.id === id)) id = `${base}-${n++}`;
+      w.id = id;
+    }
+    if (w.id === "zero") w.name = "Zero";
+    const at = workspaces.findIndex((x) => x.id === w.id);
+    if (at < 0) workspaces.push(w);
+    else workspaces[at] = w;
+    workspacesChanged();
+    return w;
+  },
+  deleteWorkspace: (_ws, r) => {
+    if (r.workspace === "zero") throw new Error("Zero is always there");
+    const at = workspaces.findIndex((x) => x.id === r.workspace);
+    if (at < 0) throw new Error(`No workspace ${r.workspace}`);
+    workspaces.splice(at, 1);
+    for (const t of sessions.values()) if (t.workspace === r.workspace) t.workspace = "zero";
+    workspacesChanged();
+    board();
+    return null;
+  },
+  reorderWorkspaces: (_ws, r) => {
+    if (!Array.isArray(r.order)) throw new Error("In which order?");
+    const named = (r.order as string[]).flatMap((id, i, all) => (all.indexOf(id) === i ? workspaces.filter((w) => w.id === id) : []));
+    const ordered = [...named, ...workspaces.filter((w) => !named.includes(w))];
+    workspaces.splice(0, workspaces.length, ...ordered);
+    workspacesChanged();
+    return workspaces;
+  },
+  placeInWorkspace: (_ws, r) => {
+    const t = sessions.get(r.session);
+    if (!t) throw new Error("No such session");
+    const to = r.workspace || "zero";
+    if (!workspaces.some((w) => w.id === to)) throw new Error(`No workspace ${to}`);
+    if (t.workspace !== to) change(t, { type: "placed", workspace: to });
+    board();
+    return null;
+  },
   subscribe: (ws) => ((ws.data.subscribed = true), null),
   inbox: (ws) => (send(ws, { event: "asks", asks, offline: [], reachable: [] }), null),
   recent: (_ws, r) => {
@@ -646,7 +747,7 @@ const ops: Record<string, (ws: any, r: Json) => unknown> = {
     return null;
   },
   // Two Claude accounts, the first the default; a Codex one still signing in (no task may take it).
-  signIns: () => ({ signins: accounts, defaults }),
+  signIns: () => ({ signins: accounts, defaults, usage, refused, lastTurn }),
   // As server/signins.rs, with stand-in values: Claude's setup-token takes "good-code"; Codex's device code is finished
   // by the checks (finishCodex, as the user on ChatGPT's page). No token is ever in an answer or event.
   claudeToken: () => {
@@ -754,6 +855,7 @@ function answer(id: string, said: string) {
   if (ask.kind === "run" && said === "Run") return void run(ask);
   ask.state = "answered";
   ask.answer = said;
+  ask.answeredAt = iso(now());
   everyone({ event: "ask", ask });
   const s = sessions.get(askTask(ask))!;
   change(s, { type: "item", item: user(`g-${now()}`, `<!-- from: zero -->\nThe user answered your ask ${id} ("${ask.title}"): ${said}`, now()) });
@@ -776,8 +878,8 @@ async function run(ask: Json) {
   const until = now() + 1000 * Number(/sleep (\d+)/.exec(ask.command ?? "")?.[1] ?? 0.3);
   while (now() < until && !ask.stopped) await sleep(100);
   // Stopped by the user (cancelRun): answered, its output kept, no exit code.
-  if (ask.stopped) Object.assign(ask, { state: "answered", answer: "Run", status: "stopped" });
-  else Object.assign(ask, { state: "answered", answer: "Run", exitCode: Number(/exit (\d+)/.exec(ask.command ?? "")?.[1] ?? 0) });
+  if (ask.stopped) Object.assign(ask, { state: "answered", answer: "Run", status: "stopped", answeredAt: iso(now()) });
+  else Object.assign(ask, { state: "answered", answer: "Run", answeredAt: iso(now()), exitCode: Number(/exit (\d+)/.exec(ask.command ?? "")?.[1] ?? 0) });
   everyone({ event: "ask", ask });
 }
 
