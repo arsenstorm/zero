@@ -809,3 +809,50 @@ fn turns_from_before_counting_began_are_counted_from_the_transcripts_once() {
     store.count_earlier_turns(&[home.join("sessions"), home.join("archive")]);
     assert_eq!(SignIns::open(&home).activity()["claude"], [(1_000, 2)].into(), "once: kept, and not counted again");
 }
+
+/// A beta build's sign-ins (`make beta-test`).
+#[cfg(feature = "beta")]
+mod beta {
+    use super::*;
+    use std::path::{Path, PathBuf};
+
+    /// Started from an agent's shell, zero-beta has CLAUDE_CONFIG_DIR (or CODEX_HOME) set to that agent's account
+    /// folder in ~/.zero: it never shares it with its own accounts, whose CLIs would write through the links into Zero's
+    /// folder. It shares the user's own (~/.claude, ~/.codex) instead. Run in a process of its own, with that HOME and
+    /// those variables (setting them here would race the other tests).
+    #[test]
+    fn a_zero_folder_is_never_what_its_accounts_share() {
+        let links_under = |folder: &Path, root: &Path| {
+            std::fs::read_dir(folder)
+                .unwrap()
+                .flatten()
+                .filter_map(|e| std::fs::read_link(e.path()).ok())
+                .filter(|l| l.starts_with(root))
+                .count()
+        };
+        if let Some(home) = std::env::var_os("ZERO_TEST_HOME").map(PathBuf::from) {
+            let store = SignIns::open(&home.join("beta"));
+            for cli in [Provider::Claude, Provider::Codex] {
+                let folder = store.folder(cli, "acct").unwrap();
+                assert_eq!(links_under(&folder, &home.join(".zero")), 0, "{cli:?}: nothing links into Zero's folder");
+                assert!(links_under(&folder, &home) > 0, "{cli:?}: the user's own folder is shared");
+            }
+            return;
+        }
+        let home = temp_dir("signins-beta-shared");
+        for dir in [".zero/zerod/claude-homes/x", ".zero/zerod/codex-homes/x", ".claude", ".codex"] {
+            std::fs::create_dir_all(home.join(dir)).unwrap();
+            std::fs::write(home.join(dir).join("settings.json"), "{}").unwrap();
+        }
+        let child = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["signins::beta::a_zero_folder_is_never_what_its_accounts_share", "--exact", "--nocapture"])
+            .env("ZERO_TEST_HOME", &home)
+            .env("HOME", &home)
+            .env("CLAUDE_CONFIG_DIR", home.join(".zero/zerod/claude-homes/x"))
+            .env("CODEX_HOME", home.join(".zero/zerod/codex-homes/x"))
+            .output()
+            .unwrap();
+        let said = String::from_utf8_lossy(&child.stdout).to_string() + &String::from_utf8_lossy(&child.stderr);
+        assert!(child.status.success() && said.contains("1 passed"), "{said}");
+    }
+}
