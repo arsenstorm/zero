@@ -257,6 +257,30 @@ impl Daemon {
         self.rethread(&session)
     }
 
+    /// Moves a task to another account of its CLI between turns, as a usage limit does (heard.rs switch_account): its
+    /// process is stopped, and the next message resumes its thread as that account.
+    pub async fn move_to_account(&self, id: &str, signin: &str) -> Result<(), String> {
+        let session = self.session(id)?;
+        let conversation = session.snapshot();
+        let to = self.signins.get(signin).filter(|s| !s.pending).ok_or_else(|| format!("No sign-in {signin}"))?;
+        if to.cli != conversation.provider {
+            return Err(format!("{} is a {} account: this task runs {}", to.label, to.cli.title(), conversation.provider.title()));
+        }
+        if conversation.signin.as_deref() == Some(signin) {
+            return Ok(());
+        }
+        if busy_turn(&conversation) {
+            return Err(format!("{} is working; stop its turn first", conversation.provider.title()));
+        }
+        if conversation.terminal.is_some() {
+            return Err(format!("{} is open in Terminal; bring it back to Zero first", conversation.provider.title()));
+        }
+        self.take_offline(&session).await;
+        session.change(Change::Usage { usage: crate::model::Usage::default() });
+        session.change(Change::SignedIn { signin: Some(to.id) });
+        Ok(())
+    }
+
     /// Changes what the task's agent may do without asking, between turns: its process is stopped, and the next message
     /// resumes its thread started with the new permissions.
     pub async fn set_permissions(&self, id: &str, permissions: crate::model::Permissions) -> Result<(), String> {
