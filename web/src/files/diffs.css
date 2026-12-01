@@ -1,10 +1,23 @@
-/* diffs.com's view in the app's type and surfaces: its CSS variables, set on its element (they reach into its shadow
-   root, and a host's own rules win over its :host ones). */
+/* diffs.com's view in the app's tokens (Web UI design's): its CSS variables, set on its element (they reach into its
+   shadow root, and a host's own rules win over its :host ones). Syntax colors stay its theme's. */
 diffs-container {
-  --diffs-font-family: ui-monospace, "SF Mono", Menlo, monospace;
-  --diffs-header-font-family: inherit;
-  --diffs-font-size: 12.5px;
-  --diffs-line-height: 20px;
+  --diffs-font-family: var(--font-mono);
+  --diffs-header-font-family: var(--font-sans);
+  --diffs-font-size: 12px;
+  --diffs-line-height: 18px;
   --diffs-bg: var(--page);
+  --diffs-light: var(--ink);
+  --diffs-dark: var(--ink);
+  --diffs-fg-number-override: var(--muted);
+  --diffs-bg-hover-override: var(--hover);
+  --diffs-bg-separator-override: var(--raised);
+  --diffs-addition-color-override: var(--green);
+  --diffs-deletion-color-override: var(--red);
+  --diffs-bg-addition-override: color-mix(in oklab, var(--page) 88%, var(--green));
+  --diffs-bg-addition-number-override: color-mix(in oklab, var(--page) 88%, var(--green));
+  --diffs-bg-addition-emphasis-override: color-mix(in oklab, var(--page) 76%, var(--green));
+  --diffs-bg-deletion-override: color-mix(in oklab, var(--page) 88%, var(--red));
+  --diffs-bg-deletion-number-override: color-mix(in oklab, var(--page) 88%, var(--red));
+  --diffs-bg-deletion-emphasis-override: color-mix(in oklab, var(--page) 76%, var(--red));
   display: block;
 }
