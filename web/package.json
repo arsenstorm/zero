@@ -21,7 +21,8 @@
     "react-markdown": "^10.1.0",
     "remark-gfm": "^4.0.1",
     "remend": "^1.5.1",
-    "skullet": "0.0.3"
+    "skullet": "0.0.3",
+    "uqr": "^0.1.3"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.1",

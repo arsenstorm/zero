@@ -1,16 +1,16 @@
 import { type FormEvent, useEffect, useState } from "react";
-import { argsOf, blankServer, invoked, type McpServer, type McpValue, toSave, typesValues } from "../lib/settings";
+import { argsOf, blankServer, invoked, type McpServer, type McpValue, toSave } from "../lib/settings";
 import { useZero, zero } from "../lib/zero";
 import { primary } from "./Later";
 import { button, Choice, Confirm, Frame, field, ghost, more, Section, Switch } from "./Settings";
-import { Dialog, DialogClose, DialogContent, DialogTitle } from "./ui/dialog";
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "./ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "./ui/dropdown-menu";
 import { Icon } from "./ui/icon";
 import { Skeleton } from "./ui/skeleton";
 
-// A value typed here goes to zerod with the server. Through a relay it would leave this machine's own bridge, so it
-// isn't typed there.
-const relayedValue = "Type a value in zero-beta's page on its own machine: a value isn't sent through the relay";
+// zerod takes a server saved or deleted only from its own machine's bridge (a value typed here would otherwise cross the
+// relay): through a relay the list is read-only.
+const relayedEdit = "Change servers in zero-beta's page on its own machine: they aren't changed through the relay";
 
 // Until the list comes, Skullet draws two rows in its shape.
 const sample: McpServer[] = [1, 2].map((n) => ({ ...blankServer(), id: `${n}`, name: "A server", command: "npx", args: ["-y", "an-mcp-server"] }));
@@ -20,9 +20,12 @@ export function McpSettings() {
   const status = useZero((s) => s.status);
   const servers = useZero((s) => s.mcpServers);
   const workspaces = useZero((s) => s.workspaces);
+  const relayed = useZero((s) => s.relayed) ?? false;
+  const off = relayed ? relayedEdit : undefined;
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<McpServer | null>(null);
   const [deleting, setDeleting] = useState<McpServer | null>(null);
+  const [signing, setSigning] = useState<{ name: string; page: string } | null>(null);
   useEffect(() => {
     if (status === "ready") zero.loadMcpServers().catch((e: Error) => setError(`Zero couldn't read its MCP servers: ${e.message}`));
   }, [status]);
@@ -40,7 +43,7 @@ export function McpSettings() {
         <Section
           title="Zero's servers"
           accessory={
-            <button type="button" onClick={() => setEditing(blankServer())} className={ghost}>
+            <button type="button" disabled={relayed} title={off} onClick={() => setEditing(blankServer())} className={ghost}>
               <Icon name="plus" className="size-4" />
               Add server…
             </button>
@@ -59,20 +62,36 @@ export function McpSettings() {
                   {invoked(s)}
                 </span>
               </div>
-              <Switch label={`${s.name} on`} on={s.enabled} onChange={(enabled) => run("save it", zero.saveMcpServer({ ...s, enabled }))} />
+              <Switch label={`${s.name} on`} on={s.enabled} disabled={relayed} title={off} onChange={(enabled) => run("save it", zero.saveMcpServer({ ...s, enabled }))} />
               <DropdownMenu>
                 <DropdownMenuTrigger aria-label={`More for ${s.name}`} className={more}>
                   <Icon name="dots" className="size-4" />
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
-                  <DropdownMenuItem onClick={() => setEditing(s)}>Edit…</DropdownMenuItem>
+                  <DropdownMenuItem disabled={relayed} title={off} onClick={() => setEditing(s)}>
+                    Edit…
+                  </DropdownMenuItem>
                   {s.command && s.enabled && (
                     <DropdownMenuItem title="Running tasks start it again with what's saved" onClick={() => run("reload it", zero.reloadMcpServer(s.id))}>
                       Reload in running tasks
                     </DropdownMenuItem>
                   )}
+                  {s.url && (
+                    <DropdownMenuItem
+                      onClick={() =>
+                        zero.mcpSignIn(s.id).then(
+                          (page) => setSigning({ name: s.name, page }),
+                          (e: Error) => setError(`Zero couldn't start its sign-in: ${e.message}`),
+                        )
+                      }
+                    >
+                      Sign in…
+                    </DropdownMenuItem>
+                  )}
                   <DropdownMenuSeparator />
-                  <DropdownMenuItem onClick={() => setDeleting(s)}>Delete…</DropdownMenuItem>
+                  <DropdownMenuItem disabled={relayed} title={off} onClick={() => setDeleting(s)}>
+                    Delete…
+                  </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
             </li>
@@ -82,6 +101,7 @@ export function McpSettings() {
       )}
       </Skeleton>
       {editing && <EditServer kept={editing} onClose={() => setEditing(null)} saved={() => zero.loadMcpServers().catch(() => {})} />}
+      {signing && <SignIn {...signing} relayed={relayed} onClose={() => setSigning(null)} />}
       {deleting && (
         <Confirm
           title={`Delete ${deleting.name}?`}
@@ -97,7 +117,6 @@ export function McpSettings() {
 
 // A server added or changed: what runs it, its values, and where agents get it.
 function EditServer({ kept, onClose, saved }: { kept: McpServer; onClose: () => void; saved: () => void }) {
-  const relayed = useZero((s) => s.relayed) ?? false;
   const workspaces = useZero((s) => s.workspaces);
   const [server, setServer] = useState(kept);
   const [remote, setRemote] = useState(!!kept.url);
@@ -107,7 +126,7 @@ function EditServer({ kept, onClose, saved }: { kept: McpServer; onClose: () => 
   const values = remote ? server.headers : server.env;
   const setValues = (list: McpValue[]) => setServer(remote ? { ...server, headers: list } : { ...server, env: list });
   const sent = toSave({ ...server, args: argsOf(args) }, remote);
-  const ready = server.name.trim() && (remote ? sent.url : sent.command) && !(relayed && typesValues(sent));
+  const ready = server.name.trim() && (remote ? sent.url : sent.command);
   async function save(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
@@ -171,7 +190,6 @@ function EditServer({ kept, onClose, saved }: { kept: McpServer; onClose: () => 
             title={remote ? "Headers" : "Environment"}
             values={values}
             setValues={setValues}
-            relayed={relayed}
             kept={[...kept.env, ...kept.headers].filter((v) => v.from === "file").map((v) => v.name)}
           />
           <fieldset className="flex flex-col gap-1.5">
@@ -215,7 +233,7 @@ function EditServer({ kept, onClose, saved }: { kept: McpServer; onClose: () => 
 // A server's environment or headers: each named, and kept in Zero's file (typed here) or fetched by the server's own
 // command. One in the Keychain was set on the Mac; a browser can't write the Keychain, so it's kept as it is.
 // `kept`: the names zerod already keeps a value for, which a save without one leaves as it is.
-function Values({ title, values, setValues, relayed, kept }: { title: string; values: McpValue[]; setValues: (list: McpValue[]) => void; relayed: boolean; kept: string[] }) {
+function Values({ title, values, setValues, kept }: { title: string; values: McpValue[]; setValues: (list: McpValue[]) => void; kept: string[] }) {
   const set = (at: number, value: Partial<McpValue>) => setValues(values.map((v, i) => (i === at ? { ...v, ...value } : v)));
   return (
     <fieldset className="flex flex-col gap-2">
@@ -243,9 +261,7 @@ function Values({ title, values, setValues, relayed, kept }: { title: string; va
                 type="password"
                 value={v.value ?? ""}
                 onChange={(e) => set(at, { value: e.target.value || undefined })}
-                placeholder={kept.includes(v.name) ? (relayed ? "Kept" : "Kept (type to change)") : "Value"}
-                disabled={relayed}
-                title={relayed ? relayedValue : undefined}
+                placeholder={kept.includes(v.name) ? "Kept (type to change)" : "Value"}
                 autoComplete="off"
                 className={`${field} max-md:order-last max-md:col-span-3`}
               />
@@ -259,5 +275,30 @@ function Values({ title, values, setValues, relayed, kept }: { title: string; va
         );
       })}
     </fieldset>
+  );
+}
+
+// A remote server's sign-in: its page, which answers zero-beta on its own machine, so it finishes only in a browser
+// there. Agents get the server signed in from their next start.
+function SignIn({ name, page, relayed, onClose }: { name: string; page: string; relayed: boolean; onClose: () => void }) {
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="w-[min(400px,calc(100vw-2rem))]">
+        <div className="flex flex-col gap-1.5">
+          <DialogTitle className="line-clamp-2">Sign in to {name}</DialogTitle>
+          <DialogDescription>
+            {relayed
+              ? "Open the page in a browser on zero‑beta's machine: the page answers zero‑beta there, so the sign-in finishes only there."
+              : "The page answers zero‑beta on this machine, so the sign-in finishes only in a browser here. Agents get it from their next start."}
+          </DialogDescription>
+        </div>
+        <a href={page} target="_blank" rel="noreferrer" className="self-start text-sm font-medium underline decoration-dashed decoration-faint underline-offset-4 hover:decoration-muted">
+          Open the sign-in page
+        </a>
+        <div className="flex justify-end">
+          <DialogClose className={button}>Done</DialogClose>
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }

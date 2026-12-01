@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { archiveOf, blankServer, duration, NEVER, slackAppUrl, stuckOf, takeBackChoices, toSave, tokens, ttlChoices, ttlOf, typesValues } from "./settings";
+import { archiveOf, blankServer, duration, NEVER, slackAppUrl, stuckOf, takeBackChoices, toSave, tokens, ttlChoices, ttlOf } from "./settings";
 
 test("unset, each setting is zerod's default", () => {
   expect(ttlOf({})).toBe(60);
@@ -20,7 +20,7 @@ test("a context size typed as 350k or 350000", () => {
   expect(["350k", " 350000 ", "1.5k", "0", "lots", ""].map(tokens)).toEqual([350_000, 350_000, null, null, null, null]);
 });
 
-test("an MCP server saved: its kind's fields only, a value typed only from Zero's file", () => {
+test("an MCP server saved: its kind's fields only, a value kept from where it says", () => {
   const server = {
     ...blankServer(),
     name: "CVE",
@@ -32,10 +32,8 @@ test("an MCP server saved: its kind's fields only, a value typed only from Zero'
   };
   const local = toSave(server, false);
   expect([local.command, local.url, local.headers, local.env]).toEqual(["npx", null, [], [{ name: "TOKEN", value: "t", from: "file" }]]);
-  expect(typesValues(local)).toBe(true);
   const remote = toSave(server, true);
   expect([remote.command, remote.args, remote.env, remote.url, remote.headers]).toEqual([null, [], [], "https://x.example/mcp", [{ name: "Authorization", from: "command" }]]);
-  expect(typesValues(remote)).toBe(false);
 });
 
 test("Slack's app page carries chat:write only when agents may post", () => {

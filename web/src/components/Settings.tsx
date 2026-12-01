@@ -21,6 +21,7 @@ import {
 } from "../lib/settings";
 import { type Workspace, useZero, zero } from "../lib/zero";
 import linearMark from "../assets/linear.png";
+import { GitSection } from "./GitSettings";
 import { primary } from "./Later";
 import { PhoneBar } from "./PhoneBar";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "./ui/dialog";
@@ -33,14 +34,15 @@ import { WorkspaceGlyph, WorkspaceMark, workspaceColors, workspaceIcons } from "
 import { accountPage, useAccountServed } from "./ZeroAccount";
 
 // Settings, as the Mac's pages have them, for what zero-beta lets a paired browser read and set: zerod's own settings,
-// its MCP servers, its workspaces and its connections. The Mac's own (the bar, the hot key, notifications) aren't
-// zerod's; devices are this machine's to manage (devices.rs: Never).
+// its devices, its MCP servers, its workspaces and its connections. The Mac's own (the bar, the hot key, notifications)
+// aren't zerod's.
 
 // In the Mac's groups and order (its General, Browsers, Desktop and Devices aren't a paired browser's).
 export const pages = [
   { to: "/settings/agents", title: "Agents", icon: "robot" },
   { to: "/settings/workspaces", title: "Workspaces", icon: "suitcase" },
   { to: "/settings/inbox", title: "Inbox", icon: "inbox" },
+  { to: "/settings/devices", title: "Devices", icon: "mobile" },
 ] as const;
 export const tools = [
   { to: "/settings/accounts", title: "Accounts", icon: "circle-user" },
@@ -288,6 +290,7 @@ export function AgentsSettings() {
 function Agents({ settings, change }: { settings: ZeroSettings; change: (given: SettingsChange) => Promise<void> }) {
   const [advanced, setAdvanced] = useState(false);
   const [thresholds, setThresholds] = useState(false);
+  const [restarting, setRestarting] = useState(false);
   const stuck = stuckOf(settings);
   const missing = (settings.buildCacheTools ?? []).filter((t) => !t.found);
   return (
@@ -315,6 +318,7 @@ function Agents({ settings, change }: { settings: ZeroSettings; change: (given: 
           </Row>
         )}
       </Section>
+      <GitSection settings={settings} change={change} />
       <section aria-label="Advanced" className="flex flex-col gap-2">
         <div className="flex min-h-8 items-center justify-between gap-3 pl-1">
           <h2 className="text-[15px] font-semibold">Advanced</h2>
@@ -345,6 +349,20 @@ function Agents({ settings, change }: { settings: ZeroSettings; change: (given: 
           </ul>
         )}
       </section>
+      {/* The Mac restarts zerod from Settings › General's Health, at once: here, zero-beta, on the same port. */}
+      <Section title="Health">
+        <Row title="zero‑beta" detail="Restarted, it starts again as it was started, and this page connects again.">
+          <button
+            type="button"
+            disabled={restarting}
+            title="Running agents pause between steps, then carry on under the zero‑beta that starts"
+            onClick={() => (setRestarting(true), zero.restart().finally(() => setRestarting(false)))}
+            className={button}
+          >
+            Restart zero‑beta
+          </button>
+        </Row>
+      </Section>
       {thresholds && <Thresholds kept={stuck} onClose={() => setThresholds(false)} save={(given) => change({ stuck: given })} />}
     </div>
   );

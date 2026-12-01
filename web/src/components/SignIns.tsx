@@ -1,11 +1,13 @@
 import { Icon } from "./ui/icon";
 import { type FormEvent, useEffect, useRef, useState } from "react";
-import { accountsOf } from "../lib/rail";
+import type { ActivityAnswer } from "../lib/activity";
+import { accountsOf, type Usage } from "../lib/rail";
 import { type Provider, type SignIn, useZero, zero } from "../lib/zero";
 import { Mark } from "./ModelSelector";
 import { Skeleton } from "./ui/skeleton";
 import { primary } from "./Later";
 import { PhoneBar } from "./PhoneBar";
+import { AccountUsage, ActivityCard } from "./Usage";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "./ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "./ui/dropdown-menu";
 
@@ -66,13 +68,18 @@ export function AccountsPage() {
   const [error, setError] = useState<string | null>(null);
   const [adding, setAdding] = useState<Way | null>(null);
   const [removing, setRemoving] = useState<SignIn | null>(null);
+  const [activity, setActivity] = useState<ActivityAnswer | null>(null);
   useEffect(() => {
-    if (status === "ready")
-      zero.signIns().then(
-        () => setError(null),
-        (e: Error) => setError(`Zero couldn't list them: ${e.message}`),
-      );
+    if (status !== "ready") return;
+    zero.signIns().then(
+      () => setError(null),
+      (e: Error) => setError(`Zero couldn't list them: ${e.message}`),
+    );
+    // As the Mac's: the turns by day (none said on an error), and each account's usage read now, not when next due.
+    zero.accountActivity().then(setActivity, () => setActivity({ hours: {}, accounts: {} }));
+    zero.readUsage().catch(() => {});
   }, [status]);
+  const now = Math.floor(Date.now() / 1000);
 
   async function makeDefault(signin: SignIn) {
     try {
@@ -94,6 +101,7 @@ export function AccountsPage() {
               {error}
             </p>
           )}
+          <ActivityCard answer={activity} />
           {/* Until zerod lists them, Skullet draws each agent's section with an account row in its shape. */}
           <Skeleton data={accounts ?? (error ? accountsOf(null) : null)} sample={sample} label="Loading accounts">
             {(listed) => (
@@ -115,6 +123,8 @@ export function AccountsPage() {
                             key={signin.id}
                             signin={signin}
                             isDefault={listed.defaults[cli] === signin.id}
+                            usage={listed.usage[signin.id]}
+                            now={now}
                             makeDefault={() => makeDefault(signin)}
                             remove={() => setRemoving(signin)}
                           />
@@ -168,7 +178,7 @@ function AddMenu({ cli, pick }: { cli: Provider; pick: (way: Way) => void }) {
   );
 }
 
-function Row({ signin, isDefault, makeDefault, remove }: { signin: SignIn; isDefault: boolean; makeDefault: () => void; remove: () => void }) {
+function Row({ signin, isDefault, usage, now, makeDefault, remove }: { signin: SignIn; isDefault: boolean; usage?: Usage; now: number; makeDefault: () => void; remove: () => void }) {
   return (
     <li className="flex h-[60px] items-center gap-3 pr-2 pl-4 md:h-[52px]">
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -191,6 +201,7 @@ function Row({ signin, isDefault, makeDefault, remove }: { signin: SignIn; isDef
           Default
         </span>
       )}
+      {!signin.pending && <AccountUsage cli={signin.cli} usage={usage} now={now} />}
       <DropdownMenu>
         <DropdownMenuTrigger
           aria-label={`More for ${signin.label}`}

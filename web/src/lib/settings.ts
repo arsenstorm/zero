@@ -36,10 +36,17 @@ export type ZeroSettings = {
   // Whether agents may post to Slack, change Linear (each still approved by the user).
   slackPosts?: boolean;
   linearChanges?: boolean;
+  // Who agents commit as (git.rs AgentGit): sent whole to `configure`, so every field read is sent back.
+  git?: AgentGit;
+  // The agents' signing key, chosen on zero-beta's machine only (gitKey isn't open to a browser).
+  gitPublicKey?: string;
 };
 
+export type AgentGit = { enabled: boolean; login: string; name: string; email: string; [kept: string]: unknown };
+export const gitOf = (settings: ZeroSettings): AgentGit => ({ enabled: false, login: "", name: "", email: "", ...settings.git });
+
 // What a page sends to `configure`: only the fields that changed (zerod keeps the rest), an off one said as false, 0 or "".
-export type SettingsChange = Partial<Omit<ZeroSettings, "buildCacheTools" | "terminalApp" | "stuck">> & { stuck?: Stuck };
+export type SettingsChange = Partial<Omit<ZeroSettings, "buildCacheTools" | "terminalApp" | "stuck" | "gitPublicKey">> & { stuck?: Stuck };
 
 export const stuckOf = (settings: ZeroSettings): Stuck => ({ ...stuckDefaults, ...settings.stuck });
 
@@ -114,8 +121,6 @@ export function toSave(server: McpServer, remote: boolean): McpServer {
     ? { ...server, command: null, args: [], env: [], url: server.url?.trim() || null, headers: values(server.headers), lazy: false }
     : { ...server, url: null, headers: [], command: server.command?.trim() || null, env: values(server.env) };
 }
-// Whether a value typed here is sent: a file's, only over zero-beta's own bridge (never through a relay).
-export const typesValues = (server: McpServer) => [...server.env, ...server.headers].some((v) => v.from === "file" && v.value);
 
 // Connections (server/integrations.rs `state_of`): who each is connected as; never a token.
 export type SlackTeam = { team: { id: string; name: string; domain: string }; channels?: unknown };
@@ -148,3 +153,18 @@ export function slackAppUrl(posts: boolean) {
   };
   return `https://api.slack.com/apps?new_app=1&manifest_json=${encodeURIComponent(JSON.stringify(manifest))}`;
 }
+
+// A browser or phone paired with zero-beta (devices.rs): `you` is the one asking. Times in seconds.
+export type Device = {
+  key: string;
+  name: string;
+  kind: "browser" | "phone";
+  level: string;
+  addedAt: number;
+  state: "online" | "offline";
+  via?: string | null;
+  lastSeen?: number | null;
+  you: boolean;
+};
+// A pair link for one more browser (`pairBrowser`): once, until `until` (seconds); `console`, the console's URL for it.
+export type PairLink = { link: string; code: string; until: number; console?: string | null };

@@ -3,7 +3,8 @@
 import { useSyncExternalStore } from "react";
 import { catalogue, type Model, type Permissions } from "./models";
 import { type Accounts, accountsOf } from "./rail";
-import type { CustomModel, Integrations, McpServer, SettingsChange, ZeroSettings } from "./settings";
+import type { ActivityAnswer } from "./activity";
+import type { CustomModel, Device, Integrations, McpServer, PairLink, SettingsChange, ZeroSettings } from "./settings";
 import { RemoteSocket, relayPaired } from "./remote";
 
 export type Provider = "codex" | "claude" | "opencode" | (string & {});
@@ -189,6 +190,8 @@ type State = {
   settings?: ZeroSettings;
   mcpServers?: McpServer[];
   integrations?: Integrations;
+  // The browsers and phones paired with zero-beta (again on each `devices` event), once Settings › Devices asks.
+  devices?: Device[];
   // Later's items, once asked for: newest first, open before done, no artifacts.
   later?: LaterItem[];
 };
@@ -484,6 +487,8 @@ class Zero {
         return void (this.state.later && this.laterList().catch(() => {}));
       case "mcp":
         return void (this.state.mcpServers && this.loadMcpServers().catch(() => {}));
+      case "devices":
+        return void (this.state.devices && this.loadDevices().catch(() => {}));
       case "workspaces":
         return void this.call("workspaces").then((w) => this.set({ workspaces: (w as Workspace[]) ?? [] }));
       case "session":
@@ -774,7 +779,14 @@ class Zero {
   };
 
   // zerod's settings, read again after each change (zerod sends no event for them).
-  loadSettings = async () => this.set({ settings: ((await this.call("settings")) as ZeroSettings) ?? {} });
+  // zerod answers ops side by side: a read sent before a change can answer after the read that follows it, so only the
+  // latest read is kept.
+  private settingsRead = 0;
+  loadSettings = async () => {
+    const read = ++this.settingsRead;
+    const settings = ((await this.call("settings")) as ZeroSettings) ?? {};
+    if (read === this.settingsRead) this.set({ settings });
+  };
   // Only what changed: zerod keeps every field not given. The write switches are kept apart by zerod, set the same way.
   configure = async (change: SettingsChange) => {
     await this.call("configure", change);
@@ -801,6 +813,22 @@ class Zero {
   connectSlack = (token: string) => this.connections("connectSlack", { token });
   disconnectSlack = (team: string) => this.connections("disconnectSlack", { team });
   refreshSlack = () => this.connections("refreshSlack");
+
+  // Devices: the browsers and phones paired, one removed (this browser's own pairing ends with it), and a link for one
+  // more browser, at Work, for 5 minutes (only through a relay).
+  loadDevices = async () => this.set({ devices: ((await this.call("devices")) as Device[]) ?? [] });
+  removeDevice = (key: string) => this.call("removeDevice", { key });
+  pairBrowser = async () => (await this.call("pairBrowser")) as PairLink;
+  // Git: who a login is on GitHub, and whether it can push (a check's title).
+  gitAccount = async (login: string) => (await this.call("gitAccount", { args: { login } })) as { login: string; name?: string | null; email?: string | null };
+  gitCheck = async (login: string) => ((await this.call("gitCheck", { args: { login } })) as { title: string }).title;
+  // A remote MCP server's sign-in page: Claude Code hears its answer on zero-beta's machine only.
+  mcpSignIn = async (server: string) => ((await this.call("mcpSignIn", { args: { server } })) as { page: string }).page;
+  // Accounts: each account's usage read again now (a signins event follows), and its turns by the hour.
+  readUsage = () => this.call("readUsage");
+  accountActivity = async () => (await this.call("accountActivity")) as ActivityAnswer;
+  // zero-beta starts again on the same port; this page's connection closes and connects again.
+  restart = () => this.call("restart");
 }
 
 // A change as zerod's model applies it (ZeroCore's Conversation.apply), for what the web shows.

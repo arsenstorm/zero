@@ -1,6 +1,7 @@
 // What the outer rail shows, worked out from zerod's state: each account's usage (ZeroCore's UsageShown, the same rules
 // as the Mac's rings and Accounts' bars), whether a workspace has a task that needs the user (the rail's dot), and the
 // Inbox's answered asks. Pure functions; times in Unix seconds unless said.
+import { stamp } from "./timeline";
 import type { Ask, BoardRow, SignIn } from "./zero";
 
 // A share of one of an account's windows (zerod's model.rs UsageWindow), as its CLI last said it.
@@ -78,6 +79,22 @@ export function stale(usage: Usage, now: number): string | null {
   if (now - read <= 30 * 60) return null;
   const minutes = Math.floor((now - read) / 60);
   return minutes < 60 ? `Read ${minutes} min ago` : minutes < 48 * 60 ? `Read ${Math.floor(minutes / 60)} h ago` : `Read ${Math.floor(minutes / 1440)} days ago`;
+}
+
+// An account's usage in words, a line each (the Mac's UsageAccount.details): its limit, its windows, how old they are.
+export function usageDetails(usage: Usage, now: number) {
+  if (usage.noLimits) return "No plan limits";
+  const clock = (at: number) => stamp(at * 1000, now * 1000);
+  return [
+    ...(limited(usage, now) ? [`At its limit${usage.resetsAt ? ` until ${clock(usage.resetsAt)}` : ""}`] : []),
+    ...["5 hours", "7 days"].flatMap((name) => {
+      const w = usage.windows.find((x) => x.name === name);
+      if (!w) return [];
+      const live = w.resetsAt && w.resetsAt > now ? ` · resets ${clock(w.resetsAt)}` : "";
+      return [`${name === "7 days" ? "Week" : "5 h"} · ${Math.round(windowUsed(w, now) * 100)}% used${live}`];
+    }),
+    ...[stale(usage, now)].filter((s) => s !== null),
+  ].join("\n");
 }
 
 // Every account with something to show (figures, a limit, or a plan without limits): the most recently used first, then

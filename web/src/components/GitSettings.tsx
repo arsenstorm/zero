@@ -1,0 +1,96 @@
+import { type FormEvent, useEffect, useState } from "react";
+import { type AgentGit, gitOf, type SettingsChange, type ZeroSettings } from "../lib/settings";
+import { zero } from "../lib/zero";
+import { primary } from "./Later";
+import { button, field, Row, Section, Switch } from "./Settings";
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "./ui/dialog";
+
+// Settings › Agents › Git, as the Mac's: who agents commit as, and whether their key is on that account. The key itself
+// is chosen on zero-beta's machine (gitKey isn't open to a browser), so its row shows only once there is one.
+export function GitSection({ settings, change }: { settings: ZeroSettings; change: (given: SettingsChange) => Promise<void> }) {
+  const git = gitOf(settings);
+  const key = settings.gitPublicKey;
+  const [choosing, setChoosing] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  // The key's title among the account's signing keys on GitHub: null when it isn't one, undefined until checked.
+  const [keyTitle, setKeyTitle] = useState<string | null | undefined>(undefined);
+  // configure replaces git whole: the fields this page doesn't show go back as they were read.
+  const save = (given: Partial<AgentGit>) => change({ git: { ...git, ...given } });
+  useEffect(() => {
+    setKeyTitle(undefined);
+    if (!key || !git.enabled || !git.login) return;
+    zero.gitCheck(git.login).then(setKeyTitle, () => setKeyTitle(undefined));
+  }, [key, git.enabled, git.login]);
+  async function use(login: string) {
+    try {
+      const found = await zero.gitAccount(login);
+      setProblem(null);
+      await save({ login: found.login, name: found.name ?? "", email: found.email ?? "" });
+    } catch (e) {
+      setProblem((e as Error).message);
+    }
+  }
+  return (
+    <Section title="Git">
+      <Row title="Agents commit as their own account" detail="Their commits are signed and verified; your terminal keeps your key.">
+        <Switch label="Agents commit as their own account" on={git.enabled} onChange={(enabled) => save({ enabled })} />
+      </Row>
+      {git.enabled && (
+        <Row title={git.login || "Account"} detail={problem ?? (git.email ? `${git.name} · ${git.email}` : "The GitHub account that commits and signs.")}>
+          <button type="button" onClick={() => setChoosing(true)} className={button}>
+            {git.login ? "Change…" : "Choose…"}
+          </button>
+        </Row>
+      )}
+      {git.enabled && key && (
+        <Row title="Signing key" detail={keyTitle ?? short(key)}>
+          {git.login && keyTitle !== undefined && (
+            <span
+              title={keyTitle ? "One of the account's signing keys: its commits show as Verified" : "Add it to the account as a signing key, or its commits show as Unverified"}
+              className={`shrink-0 rounded-full bg-well px-2 py-0.5 text-xs font-medium ${keyTitle ? "text-green" : "text-orange"}`}
+            >
+              {keyTitle ? `On ${git.login}` : `Not on ${git.login}`}
+            </span>
+          )}
+        </Row>
+      )}
+      {choosing && <Account kept={git.login} use={use} onClose={() => setChoosing(false)} />}
+    </Section>
+  );
+}
+
+// "ssh-ed25519 AAAAC3Nz…abcdefgh", as the Mac shortens it.
+const short = (key: string) => {
+  const [kind, body] = key.split(" ");
+  return body ? `${kind} ${body.slice(0, 8)}…${body.slice(-8)}` : key;
+};
+
+function Account({ kept, use, onClose }: { kept: string; use: (login: string) => Promise<void>; onClose: () => void }) {
+  const [login, setLogin] = useState(kept);
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    use(login.trim());
+    onClose();
+  }
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent>
+        <form onSubmit={submit} className="flex flex-col gap-4">
+          <div className="flex flex-col gap-1.5">
+            <DialogTitle>GitHub account</DialogTitle>
+            <DialogDescription>Its name and noreply email, as GitHub has them, become the committer's.</DialogDescription>
+          </div>
+          <input aria-label="GitHub account" value={login} onChange={(e) => setLogin(e.target.value)} placeholder="login" autoComplete="off" spellCheck={false} className={field} />
+          <div className="flex justify-end gap-2">
+            <DialogClose type="button" className={button}>
+              Cancel
+            </DialogClose>
+            <button type="submit" disabled={!login.trim()} className={primary}>
+              Use
+            </button>
+          </div>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}

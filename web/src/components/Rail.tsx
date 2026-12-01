@@ -222,7 +222,7 @@ function UsageAccount({ signin, usage, now }: { signin: SignIn; usage: Usage; no
 
 // An account's use as rings (the Mac's UsageRing): the inner its week, the outer its 5 hours where the plan has them,
 // each coloured by its own use on a faint track of that colour; its agent's mark inside.
-function UsageRing({ cli, usage, now }: { cli: string; usage: Usage; now: number }) {
+export function UsageRing({ cli, usage, now }: { cli: string; usage: Usage; now: number }) {
   const window = (name: string) => {
     const w = usage.windows.find((x) => x.name === name);
     return w ? windowUsed(w, now) : null;
