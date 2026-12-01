@@ -358,6 +358,8 @@ pub(crate) const APP_ONLY: &[&str] = &[
     "saveSignIn",
     "codexSignIn",
     "claudeSignIn",
+    "claudeToken",
+    "signInCode",
     "deleteSignIn",
     "defaultSignIn",
     "connectSlack",

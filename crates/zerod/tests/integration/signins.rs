@@ -921,3 +921,30 @@ fn an_id_that_could_name_another_folder_is_refused() {
     let fine = store.save(SignIn { id: "csyrm5".into(), ..signin(Provider::Codex, Kind::CodexHome, "b@example.com") }).unwrap();
     assert_eq!(fine.id, "csyrm5", "Zero's own ids still kept");
 }
+
+/// Signing an account in is the user's: an agent's `zero` (any peer on the local socket that isn't Zero.app) is
+/// refused every sign-in op that makes, changes or removes one, `claude setup-token`'s and its code's too.
+#[tokio::test]
+async fn an_agent_on_the_socket_signs_no_account_in() {
+    let home = temp_dir("signins-app-only");
+    let mut zerod = crate::tunnel::zerod_in(&home);
+    zerod.peers = Arc::new(|_| false);
+    let socket = home.join("zerod.sock");
+    tokio::spawn(zerod::server::serve(zerod, socket.clone()));
+    while tokio::net::UnixStream::connect(&socket).await.is_err() {
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await
+    }
+    let signin = serde_json::json!({"id": "", "cli": "claude", "kind": "apiKey", "label": "Key", "value": "sk-test"});
+    for (op, signin) in [
+        ("claudeToken", serde_json::Value::Null),
+        ("signInCode", serde_json::json!({"id": "abc123", "code": "123456"})),
+        ("codexSignIn", serde_json::Value::Null),
+        ("claudeSignIn", serde_json::Value::Null),
+        ("saveSignIn", signin),
+        ("deleteSignIn", serde_json::json!("abc123")),
+    ] {
+        let answer = crate::tunnel::call(&socket, serde_json::json!({"op": op, "signin": signin})).await;
+        assert!(answer.as_ref().is_err_and(|e| e.contains("only Zero.app")), "{op}: {answer:?}");
+    }
+    assert!(!home.join("sign-ins").exists(), "no `claude setup-token` was started");
+}
