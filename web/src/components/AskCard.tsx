@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { Icon } from "./ui/icon";
 import { type FormEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { type Approval, type Ask, askTask, zero } from "../lib/zero";
+import { type Approval, type Ask, askTask, useZero, zero } from "../lib/zero";
 import { ApprovalChanges } from "../files/ChangeStep";
 
 // An option that asks for words ("Something else…"): picked, it opens into a box with the same wording.
@@ -176,6 +176,11 @@ function Row({ number, picked, onClick, children }: { number: number; picked: nu
 export function One({ ask, task, said }: { ask: Ask; task?: string; said?: string }) {
   const { picked, error, act } = usePick();
   const [typing, setTyping] = useState<number | null>(null);
+  // An account change asked for through the relay is answered only on zero-beta's own machine: read-only elsewhere.
+  const relayed = useZero((s) => s.relayed) ?? false;
+  const here = !ask.onThisMachine || !relayed;
+  // zerod's body ends with the sentence the card says in its place (below).
+  const body = ask.onThisMachine ? ask.body.replace(/\s*Answer it in zero-beta's page on its own machine\.?\s*$/, "") : ask.body;
 
   const pick = (index: number) => {
     if (picked !== null) return;
@@ -183,7 +188,7 @@ export function One({ ask, task, said }: { ask: Ask; task?: string; said?: strin
     act(index, () => zero.choose(ask.id, index));
   };
 
-  useNumberKeys(ask.options.length, pick);
+  useNumberKeys(here ? ask.options.length : 0, pick);
 
   const notes = (index: number) =>
     [ask.consequences?.[index], index === 0 && ask.why ? `Recommended: ${ask.why}` : null].filter((n): n is string => !!n);
@@ -194,6 +199,7 @@ export function One({ ask, task, said }: { ask: Ask; task?: string; said?: strin
         <div className="flex items-start justify-between gap-3">
           <h2 className="text-[15px] font-semibold text-balance">{ask.title}</h2>
           {ask.kind === "run" && ask.state !== "waiting" && <RunPill ask={ask} />}
+          {ask.onThisMachine && ask.state === "waiting" && ask.expiresAt && <Ends at={ask.expiresAt} />}
         </div>
         {task && <p className="truncate text-sm text-muted">{task}</p>}
         {/* What it's about, as on the Mac: a link to those words in its conversation, unless they're just above. */}
@@ -210,7 +216,7 @@ export function One({ ask, task, said }: { ask: Ask; task?: string; said?: strin
             </Link>
           </p>
         )}
-        {ask.body && <p className="text-sm leading-relaxed text-muted text-pretty whitespace-pre-wrap">{ask.body}</p>}
+        {body && <p className="text-sm leading-relaxed text-muted text-pretty whitespace-pre-wrap">{body}</p>}
       </div>
       {ask.kind === "run" && ask.state !== "waiting" ? (
         <Run ask={ask} />
@@ -220,7 +226,12 @@ export function One({ ask, task, said }: { ask: Ask; task?: string; said?: strin
           {ask.output && <Folded title="Output" text={ask.output} />}
         </>
       )}
-      {ask.state !== "waiting" ? null : ask.options.length > 0 ? (
+      {ask.state !== "waiting" ? null : !here ? (
+        <p className="flex items-center gap-3 rounded-xl bg-well px-3 py-2.5 text-[15px] text-muted">
+          <Icon name="lock" className="size-4 shrink-0" />
+          Answer it in zero‑beta's page on its own machine
+        </p>
+      ) : ask.options.length > 0 ? (
         <ol className="flex flex-col gap-2">
           {ask.options.map((option, index) =>
             typing === index ? (
@@ -255,6 +266,21 @@ export function One({ ask, task, said }: { ask: Ask; task?: string; said?: strin
         </p>
       )}
     </div>
+  );
+}
+
+// How long an ask that closes on its own has left: "Ends in 4:59".
+function Ends({ at }: { at: string }) {
+  const until = Date.parse(at);
+  const [left, setLeft] = useState(() => Math.max(0, Math.round((until - Date.now()) / 1000)));
+  useEffect(() => {
+    const every = setInterval(() => setLeft(Math.max(0, Math.round((until - Date.now()) / 1000))), 1000);
+    return () => clearInterval(every);
+  }, [until]);
+  return (
+    <span role="timer" className="shrink-0 pt-0.5 text-[13px] text-muted tabular-nums">
+      {left ? `Ends in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}` : "Ended"}
+    </span>
   );
 }
 

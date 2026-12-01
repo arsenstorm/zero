@@ -135,6 +135,10 @@ export type Ask = {
   answeredAt?: string | null;
   // The words in its task's conversation it's about (about.rs): the agent's just before it, or a heading it named.
   about?: { item: string; title: string } | null;
+  // When it closes unanswered (ISO 8601).
+  expiresAt?: string;
+  // Answered only on zero-beta's own machine (an account change asked for through the relay): read-only over a relay.
+  onThisMachine?: boolean;
 };
 
 // An archived task (archive.rs): when it went, its workers that went with it, its lead for a worker archived on its
@@ -334,7 +338,7 @@ class Zero {
     void Promise.all([relayPaired().catch(() => false), keys.get()]).then(([relay, key]) => {
       if (this.socket) return;
       this.relay = relay;
-      this.set({ relayed: relay });
+      this.set({ relayed: relay || checksRelayed() });
       if (!relay && !key) return this.set({ status: "pairing" });
       this.key = key;
       this.open().catch(() => {});
@@ -946,3 +950,7 @@ export const nameOf = (task: Summary) => task.label || task.title || task.cwd.sp
 // Each lead and its team, as one string: changed, who leads whom changed.
 const teamsOf = (rows: BoardRow[]) =>
   rows.map((r) => `${r.session}:${(r.team ?? []).map((m) => m.session).sort().join(",")}`).sort().join(" ");
+
+// The checks' switch, in a dev build only: the page acts as one through a relay (its gates and read-only cards) while it
+// still talks to the mock over /ws. A production build drops it.
+const checksRelayed = () => import.meta.env.DEV && localStorage.getItem("zero.checks.relayed") === "1";
