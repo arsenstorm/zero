@@ -14,6 +14,7 @@ pub mod build_cache;
 pub mod claude;
 pub mod claude_login;
 pub mod cli;
+pub mod cli_sign_in;
 pub mod codex;
 pub mod codex_login;
 pub mod core;
