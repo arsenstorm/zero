@@ -351,7 +351,7 @@ async fn saving_one_browser_setting_keeps_the_others() {
 }
 
 /// Zero's own consoles (DIRECTION.md, the user's own ops): the browser tools never open, read or act on them. zero-beta's
-/// on 127.0.0.1 and localhost by port, 47300 always and the one in ~/.zero-beta/web-port; Zero's hosted ones by name,
+/// on 127.0.0.1 and localhost (zero.localhost too) by port, 47300 always and the one in ~/.zero-beta/web-port; Zero's hosted ones by name,
 /// subdomains too. Another port on localhost, or a site named like them, stays open to agents.
 #[test]
 fn zeros_own_consoles_are_matched_by_host_and_port() {
@@ -364,6 +364,8 @@ fn zeros_own_consoles_are_matched_by_host_and_port() {
         ("http://127.0.0.1:47300/", true),
         ("http://localhost:47300/t/abc", true),
         ("http://LOCALHOST:47300", true),
+        ("http://zero.localhost:47300/", true),
+        ("http://zero.localhost:47302/pair", true),
         ("http://127.0.0.1:47302/pair", true),
         ("ws://127.0.0.1:47302/ws", true),
         ("https://console.withzero.dev/x", true),
