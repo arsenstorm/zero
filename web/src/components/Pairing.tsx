@@ -142,7 +142,7 @@ function Command({ text, label }: { text: string; label: string }) {
   return (
     <div className="flex items-center gap-1 rounded-lg bg-raised py-1 pr-1 pl-3 ring-1 ring-line">
       {/* One line, as typed: it scrolls sideways rather than breaking mid-word on a phone. */}
-      <code className="min-w-0 flex-1 overflow-x-auto py-1 font-mono text-[13px] leading-relaxed whitespace-pre text-ink select-all [scrollbar-width:thin]">{text}</code>
+      <code className="min-w-0 flex-1 overflow-x-auto py-1 font-mono text-[13px] leading-relaxed whitespace-pre text-ink select-all">{text}</code>
       <button
         type="button"
         aria-label={label}
