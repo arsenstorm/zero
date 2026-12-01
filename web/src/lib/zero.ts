@@ -4,7 +4,8 @@ import { useSyncExternalStore } from "react";
 import { catalogue, type Model, type Permissions } from "./models";
 import { type Accounts, accountsOf } from "./rail";
 import type { ActivityAnswer } from "./activity";
-import type { CustomModel, Device, Integrations, McpServer, PairLink, SettingsChange, ZeroSettings } from "./settings";
+import { browserName } from "./browser-name";
+import type { CustomModel, Device, DeviceNotice, Integrations, McpServer, PairLink, SettingsChange, ZeroSettings } from "./settings";
 import { RemoteSocket, relayPaired } from "./remote";
 
 export type Provider = "codex" | "claude" | "opencode" | (string & {});
@@ -192,6 +193,8 @@ type State = {
   integrations?: Integrations;
   // The browsers and phones paired with zero-beta (again on each `devices` event), once Settings › Devices asks.
   devices?: Device[];
+  // The devices paired or removed lately (`device` events), the newest last.
+  deviceNotices?: DeviceNotice[];
   // Later's items, once asked for: newest first, open before done, no artifacts.
   later?: LaterItem[];
 };
@@ -344,7 +347,7 @@ class Zero {
     const response = await fetch("/pair", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ code, key: key.publicKey }),
+      body: JSON.stringify({ code, key: key.publicKey, name: browserName(navigator.userAgent) }),
     });
     const body = (await response.json().catch(() => ({}))) as { error?: string };
     if (!response.ok) throw new Error(body.error ?? "Zero didn't take that code.");
@@ -489,6 +492,12 @@ class Zero {
         return void (this.state.mcpServers && this.loadMcpServers().catch(() => {}));
       case "devices":
         return void (this.state.devices && this.loadDevices().catch(() => {}));
+      // A device paired or removed, told to every device: a line in Devices for a minute, and its list again.
+      case "device": {
+        const notice = { change: message.change, name: message.name, kind: message.kind, at: message.at } as DeviceNotice;
+        this.set({ deviceNotices: [...(this.state.deviceNotices ?? []).slice(-4), notice] });
+        return void (this.state.devices && this.loadDevices().catch(() => {}));
+      }
       case "workspaces":
         return void this.call("workspaces").then((w) => this.set({ workspaces: (w as Workspace[]) ?? [] }));
       case "session":
@@ -818,6 +827,8 @@ class Zero {
   // more browser, at Work, for 5 minutes (only through a relay).
   loadDevices = async () => this.set({ devices: ((await this.call("devices")) as Device[]) ?? [] });
   removeDevice = (key: string) => this.call("removeDevice", { key });
+  // ponytail: the op's shape is the mock's until Beta daemon 2's job 19 says zerod's.
+  renameDevice = (key: string, name: string) => this.call("renameDevice", { key, name });
   pairBrowser = async () => (await this.call("pairBrowser")) as PairLink;
   // Git: who a login is on GitHub, and whether it can push (a check's title).
   gitAccount = async (login: string) => (await this.call("gitAccount", { args: { login } })) as { login: string; name?: string | null; email?: string | null };

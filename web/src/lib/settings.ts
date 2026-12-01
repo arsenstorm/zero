@@ -167,4 +167,6 @@ export type Device = {
   you: boolean;
 };
 // A pair link for one more browser (`pairBrowser`): once, until `until` (seconds); `console`, the console's URL for it.
+// A `device` event: one paired or removed, said to every device (`at` in seconds).
+export type DeviceNotice = { change: "added" | "removed"; name: string; kind: "browser" | "phone" | "mac"; at: number };
 export type PairLink = { link: string; code: string; until: number; console?: string | null };

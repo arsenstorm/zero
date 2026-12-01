@@ -4,6 +4,8 @@
 // through MessagePorts: their request ids are mapped to the link's own, answers go back to the tab that asked, and
 // events go to every tab.
 
+import { browserName } from "./browser-name";
+
 // A relay pairing, as kept in IndexedDB (zero / keys / "relay"): zero-beta's relay, id and key (pinned), this
 // browser's X25519 key (its private half not extractable: the wasm is given only its public half and one DH), and the
 // pairing code until zero-beta has taken it.
@@ -105,7 +107,7 @@ class Link {
     socket.binaryType = "arraybuffer";
     this.socket = socket;
     let step = 0;
-    const hello = new TextEncoder().encode(JSON.stringify({ name: "Web browser", kind: "browser", ...(kept.code ? { code: kept.code } : {}) }));
+    const hello = new TextEncoder().encode(JSON.stringify({ name: browserName(navigator.userAgent), kind: "browser", ...(kept.code ? { code: kept.code } : {}) }));
     socket.onopen = () => {
       const [publicKey] = this.put(bytes(kept.publicKey));
       const [ephemeral] = this.put(crypto.getRandomValues(new Uint8Array(32)));

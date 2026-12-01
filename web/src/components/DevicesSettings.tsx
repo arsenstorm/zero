@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 import { encode } from "uqr";
-import type { Device, PairLink } from "../lib/settings";
+import type { Device, DeviceNotice, PairLink } from "../lib/settings";
 import { useZero, zero } from "../lib/zero";
-import { button, Confirm, Frame, ghost, more, Section } from "./Settings";
+import { primary } from "./Later";
+import { button, Confirm, Frame, field, ghost, more, Section } from "./Settings";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "./ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "./ui/dropdown-menu";
 import { Icon } from "./ui/icon";
@@ -25,6 +26,7 @@ export function DevicesSettings() {
   // zero-beta's refusal when it isn't on a relay: Add stays off with it.
   const [noRelay, setNoRelay] = useState<string | null>(null);
   const [removing, setRemoving] = useState<Device | null>(null);
+  const [renaming, setRenaming] = useState<Device | null>(null);
   useEffect(() => {
     if (status === "ready") zero.loadDevices().catch((e: Error) => setError(`Zero couldn't list the devices: ${e.message}`));
   }, [status]);
@@ -32,6 +34,7 @@ export function DevicesSettings() {
   const listed = devices && [...devices].sort((a, b) => Number(b.you) - Number(a.you));
   return (
     <Frame title="Devices" error={error}>
+      <Lately />
       <Skeleton data={listed} sample={sample} label="Loading the devices">
         {(list) => (
           <Section
@@ -57,6 +60,7 @@ export function DevicesSettings() {
                     <Icon name="dots" className="size-4" />
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end">
+                    <DropdownMenuItem onClick={() => setRenaming(d)}>Rename…</DropdownMenuItem>
                     <DropdownMenuItem disabled={relayed && !d.you} title={relayed && !d.you ? relayedRemove : undefined} onClick={() => setRemoving(d)}>
                       Remove…
                     </DropdownMenuItem>
@@ -69,6 +73,7 @@ export function DevicesSettings() {
         )}
       </Skeleton>
       {adding && <AddDevice onClose={() => setAdding(false)} refused={(why) => (setNoRelay(why), setAdding(false), setError(why))} />}
+      {renaming && <Rename device={renaming} onClose={() => setRenaming(null)} />}
       {removing && (
         <Confirm
           title={removing.you ? "Remove this browser?" : `Remove ${removing.name}?`}
@@ -191,5 +196,64 @@ function QrCode({ text }: { text: string }) {
     <svg role="img" aria-label="QR code of the link" viewBox={`0 0 ${size} ${size}`} shapeRendering="crispEdges" className="size-full text-black">
       <path d={path} fill="currentColor" />
     </svg>
+  );
+}
+
+// The devices paired or removed in the last minute (zero-beta tells every device), a line each, the newest first.
+function Lately() {
+  const notices = useZero((s) => s.deviceNotices) ?? [];
+  const [now, setNow] = useState(() => Date.now() / 1000);
+  const shown = notices.filter((n) => now - n.at < 60).reverse();
+  useEffect(() => {
+    if (!shown.length) return;
+    const tick = setTimeout(() => setNow(Date.now() / 1000), 1000);
+    return () => clearTimeout(tick);
+  });
+  if (!shown.length) return null;
+  return (
+    <div role="status" className="flex flex-col gap-1 text-sm text-muted">
+      {shown.map((n) => (
+        <p key={`${n.at}-${n.change}-${n.name}`}>{said(n)}</p>
+      ))}
+    </div>
+  );
+}
+
+const said = (n: DeviceNotice) => `${n.name} was ${n.change === "added" ? "added" : "removed"}`;
+
+function Rename({ device, onClose }: { device: Device; onClose: () => void }) {
+  const [name, setName] = useState(device.name);
+  const [error, setError] = useState<string | null>(null);
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    try {
+      await zero.renameDevice(device.key, name.trim());
+      onClose();
+    } catch (err) {
+      setError(`Zero couldn't rename it: ${(err as Error).message}`);
+    }
+  }
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="w-[min(400px,calc(100vw-2rem))]">
+        <form onSubmit={submit} className="flex flex-col gap-4">
+          <DialogTitle>Rename {device.you ? "this browser" : device.name}</DialogTitle>
+          <input aria-label="Name" value={name} onChange={(e) => setName(e.target.value)} maxLength={60} autoComplete="off" className={field} />
+          {error && (
+            <p role="alert" className="text-sm text-red">
+              {error}
+            </p>
+          )}
+          <div className="flex justify-end gap-2">
+            <DialogClose type="button" className={button}>
+              Cancel
+            </DialogClose>
+            <button type="submit" disabled={!name.trim() || name.trim() === device.name} className={primary}>
+              Save
+            </button>
+          </div>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }
