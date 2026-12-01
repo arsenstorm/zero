@@ -599,8 +599,8 @@ async function run(ask: Json) {
   }
   const until = now() + 1000 * Number(/sleep (\d+)/.exec(ask.command ?? "")?.[1] ?? 0.3);
   while (now() < until && !ask.stopped) await sleep(100);
-  // Stopped, zerod finds the process gone without its exit code: lost.
-  if (ask.stopped) Object.assign(ask, { state: "answered", answer: "Run", status: "lost" });
+  // Stopped by the user (cancelRun): answered, its output kept, no exit code.
+  if (ask.stopped) Object.assign(ask, { state: "answered", answer: "Run", status: "stopped" });
   else Object.assign(ask, { state: "answered", answer: "Run", exitCode: Number(/exit (\d+)/.exec(ask.command ?? "")?.[1] ?? 0) });
   everyone({ event: "ask", ask });
 }

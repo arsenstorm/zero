@@ -706,13 +706,14 @@ test("a command to run shows its output", async () => {
   await expect(card).toHaveCount(0);
   await expect(page.getByLabel("Output")).toHaveCount(0);
 
-  // Stopped mid-way: it ends there (zerod has it as lost: the process is gone without its exit code).
+  // Stopped mid-way: it ends there, as stopped (not lost, and not a failure).
   await create(id, { kind: "run", title: "Wait a while", command: "printf 'started\\n'; sleep 30", cwd: "/tmp", options });
   await card.getByRole("button", { name: "Run", exact: true }).click();
   await expect(output).toContainText("started", { timeout: 15_000 });
   await card.getByRole("button", { name: "Stop" }).click();
-  await expect(card.getByText("Lost", { exact: true })).toBeVisible({ timeout: 15_000 });
-  await expect(card).toContainText("Check what it did before running it again");
+  await expect(card.getByText("Stopped", { exact: true })).toBeVisible({ timeout: 15_000 });
+  await expect(card).not.toContainText("Check what it did before running it again");
+  await expect(card).not.toContainText("Exited");
   await expect(output).toContainText("started");
   await card.getByRole("button", { name: "Close" }).click();
   await expect(card).toHaveCount(0);

@@ -268,7 +268,8 @@ function Run({ ask }: { ask: Ask }) {
   const [stopping, setStopping] = useState(false);
   const [stopError, setStopError] = useState<string | null>(null);
   const lost = ask.status === "lost";
-  const failed = !lost && ask.state === "answered" && (ask.exitCode ?? 0) !== 0;
+  // Stopped by the user: its exit code, if any, is the signal's, not a failure.
+  const failed = !lost && ask.status !== "stopped" && ask.state === "answered" && (ask.exitCode ?? 0) !== 0;
   return (
     <>
       <pre
@@ -319,10 +320,19 @@ function Run({ ask }: { ask: Ask }) {
   );
 }
 
-// Where a run is: about to start (the moment its pick can still be taken back), running, ran, or lost.
+// Where a run is: about to start (the moment its pick can still be taken back), running, ran, stopped by the user, or
+// lost.
 function RunPill({ ask }: { ask: Ask }) {
   const lost = ask.status === "lost";
-  const words = lost ? "Lost" : ask.state === "answered" ? "Ran" : ask.state === "running" ? "Running" : "Starting";
+  const words = lost
+    ? "Lost"
+    : ask.status === "stopped"
+      ? "Stopped"
+      : ask.state === "answered"
+        ? "Ran"
+        : ask.state === "running"
+          ? "Running"
+          : "Starting";
   return (
     <span className={`inline-flex h-[22px] shrink-0 items-center gap-1 rounded-full px-2 text-[11.5px] font-medium ${lost ? "bg-orange/12 text-orange" : "bg-selected text-muted"}`}>
       {(words === "Running" || words === "Starting") && <LoaderCircle aria-hidden className="size-3 animate-spin" />}
