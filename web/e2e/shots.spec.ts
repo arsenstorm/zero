@@ -35,17 +35,46 @@ test("screens", async ({ page }) => {
   const [button, popup] = [await agent.boundingBox(), await list.boundingBox()];
   const clear = popup!.y >= button!.y + button!.height || popup!.y + popup!.height <= button!.y;
   expect(clear, "clear of its button").toBe(true);
-  await expect(page.getByRole("option", { name: "Default (recommended)", selected: true })).toBeVisible();
+  await expect(page.getByRole("option", { name: "Opus 5.5", selected: true })).toBeVisible();
   await expect(list.getByRole("group", { name: "Codex" })).toContainText("GPT-6.1");
+  // Beside the list (under it on a phone), the highlighted model's details: its effort, and its agent's accounts.
+  const details = page.getByLabel("Opus 5.5 details");
+  await expect(details.getByRole("radiogroup", { name: "Effort" })).toBeVisible();
+  await expect(details.getByRole("radiogroup", { name: "Account" })).toBeVisible();
   await shot(page, "selector-model");
+  // Each agent's, found by typing: the details follow the highlighted row, nothing picked yet.
+  const search = page.getByLabel("Search models");
+  for (const [words, name, agent] of [["gpt", "GPT-6.1", "codex"], ["glm", "glm-5.3", "opencode"]]) {
+    await search.fill(words);
+    await page.keyboard.press("ArrowDown");
+    await expect(page.getByLabel(`${name} details`)).toBeVisible();
+    await shot(page, `selector-${agent}`);
+  }
+  await search.fill("");
+  await page.keyboard.press("Escape");
+  await expect(list).toBeHidden();
+  await agent.click();
+  // Typed into at once with a keyboard; on a phone its search waits for a tap, so no keyboard covers the list.
+  if (test.info().project.name === "phone") {
+    await expect(page.getByLabel("Search models")).not.toBeFocused();
+    await page.getByLabel("Search models").click();
+  } else await expect(page.getByLabel("Search models")).toBeFocused();
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
+  await expect(agent).toHaveText("Sonnet 5.5");
+  // On a phone a model picked stays open, for its effort and account under the list; Escape (or a tap away) closes it.
+  const phone = test.info().project.name === "phone";
+  if (phone) {
+    await expect(page.getByLabel("Sonnet 5.5 details")).toBeVisible();
+    await page.keyboard.press("Escape");
+  }
   await expect(list).toBeHidden();
-  await expect(agent).toHaveText("Opus 5.5");
   expect(await agent.evaluate((el) => getComputedStyle(el).outlineStyle), "focus ring back on its button").toBe("solid");
   await agent.click();
-  await page.getByRole("option", { name: "Default (recommended)" }).click();
-  await expect(agent).toHaveText("Default (recommended)");
+  await page.getByRole("option", { name: "Opus 5.5" }).click();
+  if (phone) await page.mouse.click(5, 5);
+  await expect(list).toBeHidden();
+  await expect(agent).toHaveText("Opus 5.5");
   // Permissions: each choice with what it means under it; Unrestricted shows orange on its button.
   const permissions = page.getByRole("combobox", { name: "Permissions" });
   await permissions.click();
@@ -353,4 +382,23 @@ test("accounts", async ({ page }) => {
   await fresh.goto("/settings/accounts");
   await expect(fresh.getByText("None yet")).toHaveCount(3);
   await fresh.screenshot({ animations: "disabled", path: `${dir}/accounts-none-${test.info().project.name}.png` });
+});
+
+// The model selector with many models and a long name (MOCK_STRESS=1 on the mock): the list scrolls, the name is cut
+// with its whole in the title, and nothing in the details moves.
+test("model selector under stress", async ({ page }) => {
+  test.skip(!process.env.MOCK_STRESS, "the stress mock's");
+  await page.goto("/");
+  await page.getByLabel("Pairing code").fill(code);
+  await page.getByRole("button", { name: "Pair" }).click();
+  await expect(page.getByRole("navigation", { name: "Tasks" })).toBeVisible();
+  await page.goto("/new");
+  await page.getByRole("combobox", { name: "Model", exact: true }).click();
+  await expect(page.getByRole("group", { name: "OpenCode" }).getByRole("option")).not.toHaveCount(1);
+  await page.getByRole("group", { name: "OpenCode" }).getByRole("option").last().scrollIntoViewIfNeeded();
+  await shot(page, "selector-stress");
+  await page.getByLabel("Search models").fill("unusually");
+  await page.keyboard.press("ArrowDown");
+  await expect(page.getByLabel(/an-unusually-long-model-name.* details/)).toBeVisible();
+  await shot(page, "selector-long");
 });

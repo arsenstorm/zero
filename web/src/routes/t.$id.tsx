@@ -6,7 +6,8 @@ import { Conversation } from "../components/Conversation";
 import { IssueStrip } from "../components/IssueStrip";
 import { PhoneBar } from "../components/PhoneBar";
 import { QueueStrip } from "../components/QueueStrip";
-import { AccountPick, EffortPick, ModelPick, PermissionsPick } from "../components/RunAs";
+import { ModelSelector } from "../components/ModelSelector";
+import { PermissionsPick } from "../components/RunAs";
 import { StateIcon } from "../components/StateIcon";
 import { TaskMenu } from "../components/TaskMenu";
 import { Workers } from "../components/Workers";
@@ -103,7 +104,9 @@ function TaskPage() {
 
   const own = tasks.find((t) => t.id === id);
   const name = row?.task ?? (conversation ? taskName(conversation) : own ? nameOf(own) : "");
-  const state = row ? (row.own ?? row.state) : lead?.team?.find((m) => m.session === id)?.state;
+  // A worker: its member on its lead's row, with its state and what's kept for its next turn, as a lead's row has them.
+  const member = lead?.team?.find((m) => m.session === id);
+  const state = row ? (row.own ?? row.state) : member?.state;
   const working = conversation?.status === "working" || conversation?.status === "starting";
   const busy = working || conversation?.status === "waiting";
   return (
@@ -167,7 +170,7 @@ function TaskPage() {
               upload={(file) => zero.upload(file)}
               onStop={busy ? () => zero.interrupt(id) : undefined}
             >
-              {conversation && <RunAs conversation={conversation} busy={busy} next={busy ? row?.next : undefined} failed={setQueueError} />}
+              {conversation && <RunAs conversation={conversation} busy={busy} next={busy ? (row ?? member)?.next : undefined} failed={setQueueError} />}
             </Composer>
           </div>
         </div>
@@ -201,11 +204,18 @@ function RunAs({
   };
   return (
     <>
-      <ModelPick providers={[c.provider]} provider={c.provider} model={model} pending={keptModel} onChange={(p, m) => pick(zero.switchModel(c.id, p, m, null))} />
-      {/* The effort alone: a model sent with it is a model picked, and a stale one would undo a model kept for the next turn. */}
-      <EffortPick provider={c.provider} model={model} effort={effort} pending={keptModel} onChange={(e) => pick(zero.switchModel(c.id, c.provider, null, e))} />
+      <ModelSelector
+        providers={[c.provider]}
+        provider={c.provider}
+        model={model}
+        effort={effort}
+        pending={keptModel}
+        account={{ signin: c.signin, busy, onChange: (id) => pick(zero.switchAccount(c.id, id)) }}
+        onModel={(p, m, e) => pick(zero.switchModel(c.id, p, m, e ?? null))}
+        // The effort alone: a model sent with it is a model picked, and a stale one would undo a model kept for the next turn.
+        onEffort={(e) => pick(zero.switchModel(c.id, c.provider, null, e))}
+      />
       <PermissionsPick provider={c.provider} value={permissions} pending={next?.permissions !== undefined} onChange={(p) => pick(zero.setPermissions(c.id, p))} />
-      <AccountPick provider={c.provider} signin={c.signin} busy={busy} onChange={(id) => pick(zero.switchAccount(c.id, id))} />
     </>
   );
 }

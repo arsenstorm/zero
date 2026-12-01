@@ -1,8 +1,8 @@
 import { Select as SelectPrimitive } from "@base-ui/react/select";
 import { cn } from "cn";
-import { Check, ChevronDown } from "lucide-react";
 import type React from "react";
-import { card, line, row } from "./look";
+import { Icon } from "./icon";
+import { card, line, pill, row } from "./look";
 
 const Select = SelectPrimitive.Root;
 
@@ -10,14 +10,11 @@ const Select = SelectPrimitive.Root;
 function SelectTrigger({ className, children, ...props }: SelectPrimitive.Trigger.Props) {
   return (
     <SelectPrimitive.Trigger
-      className={cn(
-        "flex h-11 min-w-0 items-center gap-1 rounded-full px-3 text-sm text-muted transition-colors duration-150 select-none hover:bg-hover hover:text-ink data-popup-open:bg-hover data-popup-open:text-ink md:h-9",
-        className,
-      )}
+      className={cn(pill, className)}
       {...props}
     >
       {children}
-      <ChevronDown aria-hidden className="size-3.5 shrink-0" />
+      <Icon name="chevron-down" className="size-3.5" />
     </SelectPrimitive.Trigger>
   );
 }
@@ -44,7 +41,7 @@ function SelectItem({ className, children, ...props }: SelectPrimitive.Item.Prop
     <SelectPrimitive.Item className={cn(row, "pr-2", className)} {...props}>
       <SelectPrimitive.ItemText className="flex-1">{children}</SelectPrimitive.ItemText>
       <SelectPrimitive.ItemIndicator className="ml-6">
-        <Check aria-hidden />
+        <Icon name="check" className="size-4 text-menu-icon" />
       </SelectPrimitive.ItemIndicator>
     </SelectPrimitive.Item>
   );

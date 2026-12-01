@@ -759,12 +759,21 @@ test("a task's model, effort and permissions, at start and mid-task", async () =
     await page.getByRole("option", { name: option, exact: true }).click();
     await expect(page.getByRole("listbox")).toBeHidden();
   };
+  // Effort and the account are in the model's selector, beside the model they're for: the one in use, as it opens.
+  const inSelector = async (group: string, act: (radios: ReturnType<typeof page.getByRole>) => Promise<void>) => {
+    await page.getByRole("combobox", { name: /^Model/ }).click();
+    await act(page.getByRole("radiogroup", { name: group }));
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("listbox")).toBeHidden();
+  };
+  const effort = (name: string) => inSelector("Effort", (g) => g.getByRole("radio", { name, exact: true }).click());
+  const effortIs = (name: string) => inSelector("Effort", (g) => expect(g.getByRole("radio", { name, exact: true })).toBeChecked());
   // From the Inbox (the last test's place), back to a workspace's tasks: the Inbox's sidebar is its own.
   await page.getByRole("navigation", { name: "Places" }).getByRole("button", { name: "Zero", exact: true }).click();
   await page.getByRole("navigation", { name: "Tasks" }).getByRole("link", { name: "New task" }).click();
   // The Claude Code list's models by place, whatever their names (the real list is Claude Code's own).
   const nth = async (n: number) => {
-    await page.getByRole("combobox", { name: "Model" }).click();
+    await page.getByRole("combobox", { name: /^Model/ }).click();
     const row = page.getByRole("group", { name: "Claude Code" }).getByRole("option").nth(n);
     const name = (await row.textContent())!.trim();
     await row.click();
@@ -772,7 +781,7 @@ test("a task's model, effort and permissions, at start and mid-task", async () =
     return name;
   };
   const model = await nth(1);
-  await choose("Effort", "High");
+  await effort("High");
   await choose("Permissions", /^Unrestricted/);
   await expect(page.getByRole("combobox", { name: "Permissions" })).toHaveText("Unrestricted");
   await page.getByLabel("First message").fill("Start me unrestricted");
@@ -782,21 +791,21 @@ test("a task's model, effort and permissions, at start and mid-task", async () =
   // zerod's, not this page's: after a reload too.
   await page.reload();
   const permissions = page.getByRole("combobox", { name: "Permissions" });
-  const [modelPick, effortPick] = [page.getByRole("combobox", { name: "Model" }), page.getByRole("combobox", { name: "Effort" })];
+  const modelPick = page.getByRole("combobox", { name: /^Model/ });
   await expect(permissions).toHaveText("Unrestricted");
-  await expect(effortPick).toHaveText("High");
+  await effortIs("High");
   // zero-beta's fake agent reports a model of its own ("fake") as it starts: the one picked shows on the mock only.
   if (!process.env.ZERO_URL) await expect(modelPick).toHaveText(model);
   await shot(page, "run-as");
 
-  // Between turns: at once.
-  const third = await nth(2);
+  // Between turns: at once (the first row: the third is Haiku, which has no effort).
+  const third = await nth(0);
   await expect(modelPick).toHaveText(third);
-  await choose("Effort", "Low");
-  await expect(effortPick).toHaveText("Low");
+  await effort("Low");
+  await effortIs("Low");
   await page.reload();
   await expect(modelPick).toHaveText(third);
-  await expect(effortPick).toHaveText("Low");
+  await effortIs("Low");
 
   // During a turn: for the next turn, marked so, then in use once it ends.
   const box = page.getByLabel("Message");
@@ -810,16 +819,18 @@ test("a task's model, effort and permissions, at start and mid-task", async () =
   await expect(modelPick).toHaveAttribute("title", "From the next turn");
   await expect(page.getByRole("combobox", { name: "Model, from the next turn" })).toBeVisible();
   await expect(modelPick).toHaveText(model);
-  await choose("Effort", "Medium");
-  await expect(effortPick).toHaveText("Medium");
+  await effort("Medium");
+  await effortIs("Medium");
   await shot(page, "run-as-next");
   await expect(page.getByRole("main").getByText(/A slow reply: .* the end\./)).toBeVisible({ timeout: 20_000 });
-  for (const [pick, value] of [[permissions, "Auto"], [modelPick, model], [effortPick, "Medium"]] as const) {
+  for (const [pick, value] of [[permissions, "Auto"], [modelPick, model]] as const) {
     await expect(pick).not.toHaveAttribute("title", "From the next turn");
     await expect(pick).toHaveText(value);
   }
+  await effortIs("Medium");
   await page.reload();
-  for (const [pick, value] of [[permissions, "Auto"], [modelPick, model], [effortPick, "Medium"]] as const) await expect(pick).toHaveText(value);
+  for (const [pick, value] of [[permissions, "Auto"], [modelPick, model]] as const) await expect(pick).toHaveText(value);
+  await effortIs("Medium");
   // New task's picks, kept in this browser, back to none for the tests after this one.
   await page.evaluate(() => ["permissions", "model.claude", "effort.claude"].forEach((name) => localStorage.removeItem(`zero.${name}`)));
 });
@@ -855,25 +866,49 @@ test("a task's account, between turns only", async () => {
   }
   await start("Which account am I on");
   await expect(page.getByRole("main").getByText("Fake reply to: Which account am I on")).toBeVisible();
-  const account = page.getByRole("combobox", { name: "Account" });
-  await account.click();
-  await expect(page.getByRole("option", { name: first })).toBeVisible();
+  // In the model's selector, under its effort: a radio each.
+  const selector = page.getByRole("combobox", { name: /^Model/ });
+  const account = (name: string) => page.getByRole("radiogroup", { name: /^Account/ }).getByRole("radio", { name: new RegExp(`^${name.replace(".", "\\.")}`) });
+  const close = async () => {
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("listbox")).toBeHidden();
+  };
+  await selector.click();
+  await expect(account(first)).toBeVisible();
   await shot(page, "account");
-  await page.getByRole("option", { name: second }).click();
-  await expect(account).toHaveText(second);
+  await account(second).click();
+  await expect(account(second)).toBeChecked();
+  await close();
   await page.reload();
-  await expect(account).toHaveText(second);
+  await selector.click();
+  await expect(account(second)).toBeChecked();
+  await close();
   const box = page.getByLabel("Message");
   await box.fill("A slow one on the second account");
   await box.press("Enter");
   await expect(page.getByRole("button", { name: "Stop" })).toBeVisible();
-  await expect(account).toBeDisabled();
-  await expect(account).toHaveAttribute("title", "Stop its turn to change the account");
+  await selector.click();
+  await expect(account(first)).toBeDisabled();
+  const off = page.getByRole("radiogroup", { name: "Account, off until its turn ends" });
+  await expect(off).toHaveAttribute("title", "Stop its turn to change the account");
+  await close();
   await page.getByRole("button", { name: "Stop" }).click();
-  await expect(account).toBeEnabled({ timeout: 15_000 });
-  await account.click();
-  await page.getByRole("option", { name: first }).click();
-  await expect(account).toHaveText(first);
+  await expect(page.getByRole("button", { name: "Stop" })).toBeHidden({ timeout: 15_000 });
+  await selector.click();
+  await expect(account(first)).toBeEnabled();
+  await account(first).click();
+  await expect(account(first)).toBeChecked();
+  await close();
+});
+
+// A worker's model picked mid-turn: kept for its next turn, and its page shows the clock as a lead's does (zerod gives
+// a worker's member on the board its next). The mock's Web UI worker is mid-turn.
+test("a worker's model, for its next turn", async () => {
+  test.skip(!!process.env.ZERO_URL, "the mock's worker mid-turn");
+  await page.goto("/t/s-w-ui");
+  await page.getByRole("combobox", { name: "Model", exact: true }).click();
+  await page.getByRole("group", { name: "Claude Code" }).getByRole("option").nth(2).click();
+  await expect(page.getByRole("combobox", { name: "Model, from the next turn" })).toHaveAttribute("title", "From the next turn");
 });
 
 // The folder a task starts in: a project folder zerod keeps, or one added from the user's home a level at a time. On

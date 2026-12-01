@@ -4,7 +4,8 @@ import { levelsOf, type Permissions } from "../lib/models";
 import { type Provider, useZero, zero } from "../lib/zero";
 import { Composer } from "./Composer";
 import { ProjectPick } from "./Folders";
-import { EffortPick, ModelPick, PermissionsPick } from "./RunAs";
+import { ModelSelector } from "./ModelSelector";
+import { PermissionsPick } from "./RunAs";
 import { Logo } from "./Logo";
 import { PhoneBar } from "./PhoneBar";
 import { NoAccount } from "./SignIns";
@@ -33,9 +34,13 @@ export function NewTask({ home }: { home?: boolean }) {
   const [provider, setProvider] = useState<Provider>(() => kept("provider") ?? "claude");
   const [model, setModel] = useState(() => kept(`model.${provider}`));
   const [effort, setEffort] = useState(() => kept(`effort.${provider}`));
+  // The account each agent starts as, when it has more than one; none: its default.
+  const [signins, setSignins] = useState(() => Object.fromEntries(providers.map((p) => [p, kept(`signin.${p}`)])));
+  const signin = signins[provider];
   const [permissions, setPermissions] = useState<Permissions>(() => (kept("permissions") === "unrestricted" ? "unrestricted" : "auto"));
   // An effort the model doesn't have goes unsent: the agent takes its own. The levels are the ones its pick shows.
   const levels = levelsOf(provider, useZero((s) => s.models[provider]) ?? [], model);
+  const accounts = useZero((s) => s.accounts);
   const chosen = workspaces.find((w) => w.id === workspace) ?? workspaces[0];
 
   return (
@@ -47,69 +52,82 @@ export function NewTask({ home }: { home?: boolean }) {
             <Logo className="size-8" />
             Zero
           </h1>
-          <NoAccount />
-          <Composer
-            label="First message"
-            placeholder="Do anything"
-            autoFocus
-            draft={draft}
-            upload={(file) => zero.upload(file)}
-            onSend={async (text, images, previews) => {
-              // A folder no longer listed is none: the task gets a new one in ~/Zero.
-              const cwd = projects?.some((p) => p.path === project) ? project! : undefined;
-              const as = { cwd, model: model ?? undefined, effort: levels.some((l) => l.id === effort) ? effort! : undefined, permissions };
-              const id = await zero.startTask(text, chosen?.id ?? null, provider, as, images, previews);
-              navigate({ to: "/t/$id", params: { id } });
-            }}
-          >
-            <ProjectPick
-              value={project}
-              onChange={(path) => {
-                setProject(path);
-                keep("project", path);
+          {/* Out of the flow, so the composer stays where it is whether it shows or not: under it, or above it on a phone, where the composer sits low. */}
+          <div className="relative">
+            <div className="absolute inset-x-0 top-full z-10 mt-3 max-md:top-auto max-md:bottom-full max-md:mt-0 max-md:mb-3">
+              <NoAccount />
+            </div>
+            <Composer
+              label="First message"
+              placeholder="Do anything"
+              autoFocus
+              draft={draft}
+              upload={(file) => zero.upload(file)}
+              onSend={async (text, images, previews) => {
+                // A folder no longer listed is none: the task gets a new one in ~/Zero.
+                const cwd = projects?.some((p) => p.path === project) ? project! : undefined;
+                // An account no longer listed is none: the agent's default.
+                const account = signin && accounts?.signins.some((a) => a.id === signin && a.cli === provider && !a.pending) ? signin : undefined;
+                const as = { cwd, model: model ?? undefined, effort: levels.some((l) => l.id === effort) ? effort! : undefined, permissions, signin: account };
+                const id = await zero.startTask(text, chosen?.id ?? null, provider, as, images, previews);
+                navigate({ to: "/t/$id", params: { id } });
               }}
-            />
-            {workspaces.length > 0 && (
-              <Pick
-                label="Workspace"
-                value={chosen?.id ?? ""}
-                options={workspaces.map((w) => [w.id, w.name])}
-                onChange={(id) => {
-                  setWorkspace(id);
-                  localStorage.setItem("zero.workspace", id);
+            >
+              <ProjectPick
+                value={project}
+                onChange={(path) => {
+                  setProject(path);
+                  keep("project", path);
                 }}
               />
-            )}
-            <ModelPick
-              providers={providers}
-              provider={provider}
-              model={model}
-              onChange={(p, m) => {
-                setProvider(p);
-                setModel(m);
-                keep("provider", p);
-                keep(`model.${p}`, m);
-                if (p !== provider) setEffort(kept(`effort.${p}`));
-              }}
-            />
-            <EffortPick
-              provider={provider}
-              model={model}
-              effort={effort}
-              onChange={(e) => {
-                setEffort(e);
-                keep(`effort.${provider}`, e);
-              }}
-            />
-            <PermissionsPick
-              provider={provider}
-              value={permissions}
-              onChange={(p) => {
-                setPermissions(p);
-                keep("permissions", p);
-              }}
-            />
-          </Composer>
+              {workspaces.length > 0 && (
+                <Pick
+                  label="Workspace"
+                  value={chosen?.id ?? ""}
+                  options={workspaces.map((w) => [w.id, w.name])}
+                  onChange={(id) => {
+                    setWorkspace(id);
+                    localStorage.setItem("zero.workspace", id);
+                  }}
+                />
+              )}
+              <ModelSelector
+                providers={providers}
+                provider={provider}
+                model={model}
+                effort={effort}
+                account={{
+                  signin,
+                  others: (p) => signins[p] ?? null,
+                  onChange: (id, p) => {
+                    setSignins((all) => ({ ...all, [p]: id }));
+                    keep(`signin.${p}`, id);
+                  },
+                }}
+                onModel={(p, m, e) => {
+                  setProvider(p);
+                  setModel(m);
+                  keep("provider", p);
+                  keep(`model.${p}`, m);
+                  const level = e ?? (p !== provider ? kept(`effort.${p}`) : effort);
+                  setEffort(level);
+                  if (e) keep(`effort.${p}`, e);
+                }}
+                onEffort={(e) => {
+                  setEffort(e);
+                  keep(`effort.${provider}`, e);
+                }}
+              />
+              <PermissionsPick
+                provider={provider}
+                value={permissions}
+                onChange={(p) => {
+                  setPermissions(p);
+                  keep("permissions", p);
+                }}
+              />
+            </Composer>
+          </div>
         </div>
       </div>
     </div>

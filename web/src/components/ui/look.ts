@@ -5,3 +5,6 @@ export const card =
 export const row =
   "relative flex h-8 w-full pointer-coarse:h-11 pointer-coarse:text-[15px] cursor-default items-center gap-2 rounded-lg pr-3 pl-2 text-[13px] font-[450] whitespace-nowrap outline-none select-none data-disabled:opacity-40 data-highlighted:bg-menu-hover data-highlighted:text-menu-hot [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-menu-icon";
 export const line = "-mx-1.5 mt-1.5 mb-[5px] h-px bg-menu-line";
+// A selector's button in a toolbar (the composer's row): a quiet pill, its value and a chevron.
+export const pill =
+  "flex h-11 min-w-0 items-center gap-1 rounded-full px-3 text-sm text-muted transition-colors duration-150 select-none hover:bg-hover hover:text-ink data-popup-open:bg-hover data-popup-open:text-ink md:h-9";
