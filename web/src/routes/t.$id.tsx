@@ -185,7 +185,7 @@ function TaskPage() {
                   aria-pressed={files}
                   aria-label="The task's files"
                   title="Changes and files"
-                  className="flex size-11 shrink-0 items-center justify-center rounded-lg text-muted hover:bg-hover aria-pressed:text-ink disabled:opacity-40 disabled:hover:bg-transparent md:size-7"
+                  className="flex size-11 max-md:hidden shrink-0 items-center justify-center rounded-lg text-muted hover:bg-hover aria-pressed:text-ink disabled:opacity-40 disabled:hover:bg-transparent md:size-7"
                 >
                   <Icon name="code-branch" className="size-4" />
                 </button>
@@ -196,13 +196,21 @@ function TaskPage() {
                   aria-pressed={details}
                   aria-label="The task's details"
                   title="Details"
-                  className="flex size-11 shrink-0 items-center justify-center rounded-lg text-muted hover:bg-hover aria-pressed:text-ink md:size-7"
+                  className="flex size-11 max-md:hidden shrink-0 items-center justify-center rounded-lg text-muted hover:bg-hover aria-pressed:text-ink md:size-7"
                 >
                   <Icon name="circle-info" className="size-4" />
                 </button>
               )}
               {row && <Workers lead={row} />}
-              {conversation && <TaskMenu id={id} name={name} workers={teamOf(tasks, id).length} />}
+              {conversation && (
+                <TaskMenu
+                  id={id}
+                  name={name}
+                  workers={teamOf(tasks, id).length}
+                  files={() => (setFiles(true), setOpened(true), setDetails(false))}
+                  details={() => (setDetails(true), setFiles(false))}
+                />
+              )}
             </>
           }
         >

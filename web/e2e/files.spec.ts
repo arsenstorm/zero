@@ -18,13 +18,20 @@ const code = process.env.ZERO_CODE ?? "483920";
 const dir = process.env.SHOTS ?? "../build-dev/web/shots";
 const shot = (page: Page, name: string) => page.screenshot({ animations: "disabled", path: `${dir}/files-${name}-${test.info().project.name}.png` });
 
+// On a phone the files open from the task's ⋯ menu; wider, from the bar's button.
+async function filesButton(page: Page) {
+  if (!test.info().project.name.endsWith("phone")) return page.getByRole("button", { name: "The task's files" }).click();
+  await page.locator("header").getByRole("button", { name: "More" }).click();
+  await page.getByRole("menuitem", { name: "Changes and files" }).click();
+}
+
 async function openFiles(page: Page, task = "s-readme") {
   await page.goto("/");
   await page.getByLabel("Pairing code").fill(code);
   await page.getByRole("button", { name: "Pair" }).click();
   await expect(page.getByRole("navigation", { name: "Tasks" }).or(page.getByRole("link", { name: "Tasks" })).first()).toBeVisible();
   await page.goto(`/t/${task}`);
-  await page.getByRole("button", { name: "The task's files" }).click();
+  await filesButton(page);
   const panel = page.getByRole("complementary", { name: "The task's files" });
   await expect(panel.getByRole("button", { name: /store\.ts/ })).toBeVisible();
   return panel;
@@ -73,7 +80,7 @@ test("changes, a diff, lines to the composer, live", async ({ page }) => {
   if (!phone) await scroller.evaluate((el) => (el.scrollTop = 600));
   await box.fill("Go on");
   await page.getByRole("button", { name: "Send", exact: true }).click();
-  if (phone) await page.getByRole("button", { name: "The task's files" }).click();
+  if (phone) await filesButton(page);
   await expect(page.locator("diffs-container").getByText(/\(edit \d+\)/)).toBeVisible({ timeout: 10_000 });
   if (!phone) expect(await scroller.evaluate((el) => el.scrollTop)).toBe(600);
 
@@ -127,7 +134,7 @@ test("the folder: a tree, a file, ignored files on demand", async ({ page }) => 
   await page.getByRole("button", { name: "Send", exact: true }).click();
   await page.waitForTimeout(2500);
   if (phone) {
-    await page.getByRole("button", { name: "The task's files" }).click();
+    await filesButton(page);
     await expect(codeLines(page).first()).toBeVisible();
   } else expect(await scroller.evaluate((el) => el.scrollTop)).toBe(3000);
   await scroller.evaluate((el) => (el.scrollTop = 0));

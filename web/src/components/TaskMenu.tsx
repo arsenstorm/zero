@@ -28,7 +28,8 @@ type Asking = "archive" | "rename" | "restart" | "pair" | null;
 
 // A task's menu in its title bar, as the Mac's (TasksSidebar.swift TaskMenu): the task itself, then what its agent does,
 // then copying it, then putting it away. A worker's has no Later of its own, and leaves its lead instead of moving.
-export function TaskMenu({ id, name, workers }: { id: string; name: string; workers: number }) {
+// `files`, `details`: on a phone, the bar's two buttons at the menu's top, as the Mac's toolbar overflow; wider, the bar has them.
+export function TaskMenu({ id, name, workers, files, details }: { id: string; name: string; workers: number; files?: () => void; details?: () => void }) {
   const [asking, setAsking] = useState<Asking>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -86,6 +87,19 @@ export function TaskMenu({ id, name, workers }: { id: string; name: string; work
           <Icon name="dots" className="size-[18px] md:size-4" />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
+          {files && (
+            <DropdownMenuItem onClick={files} className="md:hidden">
+              <Icon name="code-branch" />
+              Changes and files
+            </DropdownMenuItem>
+          )}
+          {details && (
+            <DropdownMenuItem onClick={details} className="md:hidden">
+              <Icon name="circle-info" />
+              Details
+            </DropdownMenuItem>
+          )}
+          {(files || details) && <DropdownMenuSeparator className="md:hidden" />}
           <DropdownMenuItem onClick={() => setAsking("rename")}>
             <Icon name="pen" />
             Rename task
