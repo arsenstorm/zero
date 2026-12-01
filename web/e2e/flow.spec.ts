@@ -518,6 +518,31 @@ test("an ask's About goes to its words", async () => {
   await page.getByRole("region", { name: "Ask" }).getByRole("button", { name: /Wait/ }).click();
 });
 
+// Archived from its menu, asked first: out of the list, then back from Archived tasks.
+test("archive a task and bring it back", async () => {
+  await start("Archive me afterwards");
+  const id = page.url().split("/t/")[1];
+  await expect(page.getByRole("main").getByText("Fake reply to: Archive me afterwards")).toBeVisible();
+  const name = (await page.locator("header h1").getAttribute("title"))!;
+  const row = page.getByRole("navigation", { name: "Tasks" }).locator(`a[href="/t/${id}"]`);
+  await expect(row).toBeVisible();
+
+  await page.getByRole("button", { name: "More" }).click();
+  await page.getByRole("menuitem", { name: "Archive…" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText(`Archive “${name}”?`);
+  await dialog.getByRole("button", { name: "Archive" }).click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(row).toHaveCount(0);
+
+  await page.getByRole("link", { name: "Archived tasks" }).click();
+  await page.getByLabel("Search archived tasks").fill(name);
+  const list = page.getByRole("list", { name: "Archived tasks" });
+  await list.getByRole("button", { name: `Unarchive ${name}` }).first().click();
+  await expect(row).toBeVisible();
+  await expect(list.getByRole("button", { name: `Unarchive ${name}` })).toHaveCount(0);
+});
+
 test("Stop ends the turn mid-reply", async () => {
   await start("Answer this slow please");
   const stop = page.getByRole("button", { name: "Stop" });

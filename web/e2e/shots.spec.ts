@@ -110,6 +110,12 @@ test("screens", async ({ page }) => {
   await expect(page.getByRole("region", { name: "Workers" }).getByRole("link")).toHaveCount(3);
   await shot(page, "workers-panel");
   await page.keyboard.press("Escape");
+  // The archive: newest first, a lead's own closed workers folded under it, the rest together.
+  await page.goto("/archived");
+  await page.getByRole("button", { name: "1 closed worker of tasks still here" }).click();
+  await expect(page.getByRole("list", { name: "Archived tasks" })).toContainText("Spike: relay over QUIC");
+  await shot(page, "archived");
+  await page.goto("/t/s-lead");
   // Its issues' board over the conversation: the strip, then opened with a row's steps.
   const issues = page.getByRole("region", { name: "Issues" });
   await expect(issues).toContainText("1 of 5 done");
@@ -136,6 +142,13 @@ test("screens", async ({ page }) => {
   await expect(page.getByRole("main").getByText(/install steps are three lines/)).toBeVisible();
   await expect(page.locator("[data-user] img")).toBeVisible();
   await shot(page, "task-done");
+  // Archive, from the task's menu: asked first.
+  await page.getByRole("button", { name: "More" }).click();
+  await page.getByRole("menuitem", { name: "Archive…" }).click();
+  await expect(page.getByRole("dialog")).toContainText("Archive “Tidy the README”?");
+  await shot(page, "archive-ask");
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByRole("dialog")).toBeHidden();
   // An image attached, kept on the Mac: its thumbnail above the words.
   await page.locator("input[type=file]").setInputFiles({ name: "sketch.png", mimeType: "image/png", buffer: png(400, 300) });
   await expect(page.getByRole("list", { name: "Attached" }).getByRole("img", { name: "sketch.png" })).toBeVisible();
