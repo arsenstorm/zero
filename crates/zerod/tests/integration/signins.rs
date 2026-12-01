@@ -855,4 +855,22 @@ mod beta {
         let said = String::from_utf8_lossy(&child.stdout).to_string() + &String::from_utf8_lossy(&child.stderr);
         assert!(child.status.success() && said.contains("1 passed"), "{said}");
     }
+
+    /// A beta build (or a zerod off macOS) keeps a sign-in's value in a file of its home, the user's alone.
+    #[test]
+    fn a_beta_keeps_sign_in_values_in_its_own_file() {
+        use std::os::unix::fs::PermissionsExt;
+        let home = temp_dir("signins-beta-values");
+        let store = SignIns::open(&home);
+        assert!(store.values_in_file());
+        let token = store.save(signin(Provider::Claude, Kind::Token, "a@example.com")).unwrap();
+        store.keep_value(&token.id, Some("value-for-the-test")).unwrap();
+        let file = home.join(VALUES);
+        assert_eq!(std::fs::metadata(&file).unwrap().permissions().mode() & 0o777, 0o600);
+        let expected = [("CLAUDE_CODE_OAUTH_TOKEN".to_string(), "value-for-the-test".to_string())];
+        assert_eq!(SignIns::open(&home).environment(&token).unwrap(), expected, "kept across restarts");
+        assert!(store.keep_value("x", None).is_ok());
+        store.delete(&token.id).unwrap();
+        assert!(!std::fs::read_to_string(&file).unwrap().contains("value-for-the-test"), "gone with its sign-in");
+    }
 }
