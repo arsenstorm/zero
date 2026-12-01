@@ -20,6 +20,7 @@ import {
   type ZeroSettings,
 } from "../lib/settings";
 import { type Workspace, useZero, zero } from "../lib/zero";
+import linearMark from "../assets/linear.png";
 import { primary } from "./Later";
 import { PhoneBar } from "./PhoneBar";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "./ui/dialog";
@@ -34,18 +35,26 @@ import { WorkspaceGlyph, WorkspaceMark, workspaceColors, workspaceIcons } from "
 // its MCP servers, its workspaces and its connections. The Mac's own (the bar, the hot key, notifications) aren't
 // zerod's; devices are this machine's to manage (devices.rs: Never).
 
+// In the Mac's groups and order (its General, Browsers, Desktop and Devices aren't a paired browser's).
 export const pages = [
-  { to: "/settings/inbox", title: "Inbox", icon: "inbox" },
   { to: "/settings/agents", title: "Agents", icon: "robot" },
-  { to: "/settings/accounts", title: "Accounts", icon: "circle-user" },
-  { to: "/settings/mcp", title: "MCP servers", icon: "puzzle-piece" },
   { to: "/settings/workspaces", title: "Workspaces", icon: "suitcase" },
+  { to: "/settings/inbox", title: "Inbox", icon: "inbox" },
+] as const;
+export const tools = [
+  { to: "/settings/accounts", title: "Accounts", icon: "circle-user" },
+  { to: "/settings/mcp", title: "MCP servers", icon: "plug" },
 ] as const;
 export const connections = [
-  { to: "/settings/github", title: "GitHub" },
-  { to: "/settings/linear", title: "Linear" },
-  { to: "/settings/slack", title: "Slack" },
+  { to: "/settings/github", title: "GitHub", icon: "github" },
+  { to: "/settings/linear", title: "Linear", icon: null },
+  { to: "/settings/slack", title: "Slack", icon: "slack" },
 ] as const;
+
+// Linear isn't in Nucleo: its mark, cut from the Mac's tile (as IntegrationsView does), drawn in the text's colour.
+function LinearMark() {
+  return <span aria-hidden className="size-4 shrink-0 bg-current [mask-size:contain] [mask-repeat:no-repeat] [mask-position:center]" style={{ maskImage: `url(${linearMark})` }} />;
+}
 
 export const button = "h-9 rounded-lg px-3.5 text-sm font-medium transition-colors duration-150 hover:bg-hover md:h-8";
 export const ghost =
@@ -58,10 +67,10 @@ export const more =
 // Settings' own sidebar (as the Inbox has its own): its pages, then the connections.
 export function SettingsSidebar() {
   const path = useRouterState({ select: (s) => s.location.pathname });
-  const item = (to: string, title: string, icon?: IconName) => (
+  const item = (to: string, title: string, icon: IconName | null) => (
     <SidebarMenuItem key={to}>
       <SidebarMenuButton isActive={path === to} render={<Link to={to} />}>
-        {icon && <Icon name={icon} className="size-4" />}
+        {icon ? <Icon name={icon} fill={icon === "github" || icon === "slack" ? "glyph" : "outline"} className="size-4" /> : <LinearMark />}
         {title}
       </SidebarMenuButton>
     </SidebarMenuItem>
@@ -74,9 +83,13 @@ export function SettingsSidebar() {
       <SidebarGroup>
         <SidebarMenu>{pages.map((p) => item(p.to, p.title, p.icon))}</SidebarMenu>
       </SidebarGroup>
-      <SidebarGroup>
+      <SidebarGroup className="mt-3">
+        <SidebarGroupLabel>Tools</SidebarGroupLabel>
+        <SidebarMenu>{tools.map((p) => item(p.to, p.title, p.icon))}</SidebarMenu>
+      </SidebarGroup>
+      <SidebarGroup className="mt-3">
         <SidebarGroupLabel>Connections</SidebarGroupLabel>
-        <SidebarMenu>{connections.map((p) => item(p.to, p.title))}</SidebarMenu>
+        <SidebarMenu>{connections.map((p) => item(p.to, p.title, p.icon))}</SidebarMenu>
       </SidebarGroup>
     </Sidebar>
   );
@@ -97,6 +110,7 @@ export function SettingsList() {
       <ul aria-label="Settings" className="divide-y divide-stroke rounded-2xl border border-stroke">
         {pages.map((p) => link(p.to, p.title))}
       </ul>
+      <Section title="Tools">{tools.map((p) => link(p.to, p.title))}</Section>
       <Section title="Connections">{connections.map((p) => link(p.to, p.title))}</Section>
     </Frame>
   );

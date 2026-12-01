@@ -1,6 +1,9 @@
 import { Icon } from "./ui/icon";
 import { type FormEvent, useEffect, useRef, useState } from "react";
+import { accountsOf } from "../lib/rail";
 import { type Provider, type SignIn, useZero, zero } from "../lib/zero";
+import { Mark } from "./ModelSelector";
+import { Skeleton } from "./ui/skeleton";
 import { primary } from "./Later";
 import { PhoneBar } from "./PhoneBar";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "./ui/dialog";
@@ -16,8 +19,11 @@ const ghost =
 const field = "w-full rounded-xl border border-stroke bg-composer px-3.5 text-base outline-none placeholder:text-faint focus-visible:border-muted md:text-sm h-11 md:h-9";
 const link = "font-medium underline decoration-dashed decoration-faint underline-offset-4 hover:decoration-muted";
 
+// One account an agent, for the skeleton's shape.
+const sample = accountsOf({ signins: ["claude", "codex", "opencode"].map((cli) => ({ id: cli, cli, kind: "", label: "you@example.com", plan: "Pro plan" })) });
+
 const agents: { cli: Provider; title: string }[] = [
-  { cli: "claude", title: "Claude" },
+  { cli: "claude", title: "Claude Code" },
   { cli: "codex", title: "Codex" },
   { cli: "opencode", title: "OpenCode" },
 ];
@@ -88,34 +94,40 @@ export function AccountsPage() {
               {error}
             </p>
           )}
-          {!accounts && !error ? (
-            <Icon name="loader" label="Loading" className="mx-auto mt-6 size-4 animate-spin text-muted" />
-          ) : (
-            agents.map(({ cli, title }) => {
-              const mine = accounts?.signins.filter((s) => s.cli === cli) ?? [];
-              return (
-                <section key={cli} aria-label={title} className="flex flex-col gap-2">
-                  <div className="flex items-center justify-between gap-3 pl-1">
-                    <h2 className="text-[15px] font-semibold">{title}</h2>
-                    <AddMenu cli={cli} pick={setAdding} />
-                  </div>
-                  <ul aria-label={`${title} accounts`} className="divide-y divide-stroke rounded-2xl border border-stroke">
-                    {mine.map((signin) => (
-                      <Row
-                        key={signin.id}
-                        signin={signin}
-                        isDefault={accounts?.defaults[cli] === signin.id}
-                        makeDefault={() => makeDefault(signin)}
-                        remove={() => setRemoving(signin)}
-                      />
-                    ))}
-                    {/* A row's height, so the first account to arrive moves nothing. */}
-                    {!mine.length && <li className="flex h-[60px] items-center px-4 text-sm text-muted md:h-[52px]">None yet</li>}
-                  </ul>
-                </section>
-              );
-            })
-          )}
+          {/* Until zerod lists them, Skullet draws each agent's section with an account row in its shape. */}
+          <Skeleton data={accounts ?? (error ? accountsOf(null) : null)} sample={sample} label="Loading accounts">
+            {(listed) => (
+              <div className="flex flex-col gap-8">
+                {agents.map(({ cli, title }) => {
+                  const mine = listed.signins.filter((s) => s.cli === cli);
+                  return (
+                    <section key={cli} aria-label={title} className="flex flex-col gap-2">
+                      <div className="flex items-center justify-between gap-3 pl-1">
+                        <h2 className="flex items-center gap-2 text-[15px] font-semibold">
+                          <Mark provider={cli} className="size-4" />
+                          {title}
+                        </h2>
+                        <AddMenu cli={cli} pick={setAdding} />
+                      </div>
+                      <ul aria-label={`${title} accounts`} className="divide-y divide-stroke rounded-2xl border border-stroke">
+                        {mine.map((signin) => (
+                          <Row
+                            key={signin.id}
+                            signin={signin}
+                            isDefault={listed.defaults[cli] === signin.id}
+                            makeDefault={() => makeDefault(signin)}
+                            remove={() => setRemoving(signin)}
+                          />
+                        ))}
+                        {/* A row's height, so the first account to arrive moves nothing. */}
+                        {!mine.length && <li className="flex h-[60px] items-center px-4 text-sm text-muted md:h-[52px]">None yet</li>}
+                      </ul>
+                    </section>
+                  );
+                })}
+              </div>
+            )}
+          </Skeleton>
         </div>
       </div>
       {adding && <AddAccount way={adding} onClose={() => setAdding(null)} />}

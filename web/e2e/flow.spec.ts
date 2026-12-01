@@ -1228,7 +1228,7 @@ test("Accounts: sign in by the CLIs' own flows, a key, the default, Remove", asy
   }
   // By their markup: while a dialog is open, the page behind it is hidden from roles.
   const accountList = (agent: string) => page.locator(`ul[aria-label="${agent} accounts"]`);
-  const [claude, codex, openCode] = [accountList("Claude"), accountList("Codex"), accountList("OpenCode")];
+  const [claude, codex, openCode] = [accountList("Claude Code"), accountList("Codex"), accountList("OpenCode")];
   await expect(claude).toBeVisible();
   const empty = (await page.getByText("None yet").count()) === 3;
 
@@ -1380,8 +1380,9 @@ test("Settings: zerod's own, MCP servers, workspaces, connections", async () => 
     await pairWithCode(tasks);
     await page.goto("/settings");
   }
-  // Wide, Settings opens on its first page.
-  await expect(page).toHaveURL(/\/settings\/inbox$/);
+  // Wide, Settings opens on its first page, Agents (the Mac's order).
+  await expect(page).toHaveURL(/\/settings\/agents$/);
+  await page.getByRole("navigation", { name: "Settings" }).getByRole("link", { name: "Inbox" }).click();
   const pick = async (label: string, option: string) => {
     await page.getByRole("combobox", { name: label }).click();
     await page.getByRole("option", { name: option, exact: true }).click();
