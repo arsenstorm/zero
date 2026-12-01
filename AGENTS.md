@@ -33,6 +33,8 @@ is their UI and the inbox where agents reach the user. `docs/workspace.md` has t
   (background QoS keeps it on the efficiency cores), targeted tests unless a full run is asked
   for: parallel builds run the fan loud. Never Playwright or any headless Chromium (the user, 2026-12-01): check with
   unit tests, type checks and builds; a check that needs a browser uses Zero's browser_ tools or is left to the user.
+- Zero's browser_ tools work in the one Chrome the user has open: browser_tabs first, reuse the task's tab, open a tab
+  only if it has none, close the tabs it opened; never a new window, another Chrome instance or profile.
 - Before installing: `cargo test -p zerod`, `cargo clippy -p zerod --all-targets` (clean), `swift test --package-path apps/macos`.
 - `make install` builds, installs `/Applications/Zero.app` and reopens it where the user was (their drafts are kept).
   When zerod changed, it restarts zerod gracefully: turns under way finish their running command, pause, and carry on
