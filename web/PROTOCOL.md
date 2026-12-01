@@ -211,11 +211,12 @@ As a phone sends and reads them (device_ops.rs). A message's images are paths on
 
 ## A task's files
 
-A task's folder (its cwd or worktree), read only (files.rs). zero-beta and Zero Dev only, for a device at Work or
+A task's folder (its cwd or worktree), read only (files.rs). zero-beta and Zero Dev only, for a browser at Work or
 above, on the loopback bridge and over a relay; Zero itself refuses them all. Every `path` is relative to the
 task's folder (`""` is the folder). Paths are resolved, links followed, and must stay inside the folder: never
-`..`, an absolute path, `.git`, a Zero folder, or a folder of credentials (`.ssh`, `.aws`, `.gnupg`, …). When the
-folder is the home or holds it, the home's hidden files and its `Library` are refused too. A refused path is
+`..`, an absolute path, `.git`, a Zero folder, or a folder of credentials (`.ssh`, `.aws`, `.gnupg`, …), in any
+case. Nothing in the home's hidden folders or its `Library` is read either. The rule holds for the task's folder
+too: a task working in `~/.ssh`, `~/.config/gh` or `~/.codex/worktrees/…` has every op refused. A refused path is
 answered `{"ok": false, "error": "Not a file a device may read"}`.
 
 | Op | Fields | Result |
