@@ -85,3 +85,33 @@ fn without_one_a_beta_codex_or_opencode_agent_reaches_no_zero() {
     let (said, ran) = codex_agents_zero(&home, &home.join("bin"));
     assert!(!ran && !said.contains("installed"), "refused, never the installed one: {said}");
 }
+
+/// scripts/install-beta.sh from `make beta`'s build-beta, in a HOME of the test's own: zero-beta and bin/zero go to
+/// ~/.local/share/zero-beta, and only zero-beta is linked from ~/.local/bin; the user's own `zero` there stays theirs.
+#[test]
+fn the_beta_install_links_zero_beta_only() {
+    let home = temp_dir("beta-install");
+    let built = home.join("build-beta");
+    program(&built.join("zero-beta"), "beta");
+    program(&built.join("bin/zero"), "source");
+    program(&home.join(".local/bin/zero"), "installed");
+    let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts/install-beta.sh");
+    let output = std::process::Command::new("/bin/sh")
+        .arg(&script)
+        .arg(&built)
+        .env_clear()
+        .env("HOME", &home)
+        .env("PATH", "/usr/bin:/bin")
+        .env("SYSTEMCTL", "true")
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+    let share = home.join(".local/share/zero-beta");
+    let run = |path: &Path| String::from_utf8_lossy(&std::process::Command::new(path).output().unwrap().stdout).trim().to_string();
+    assert_eq!((run(&share.join("zero-beta")), run(&share.join("bin/zero"))), ("beta".into(), "source".into()));
+    assert_eq!(std::fs::read_link(home.join(".local/bin/zero-beta")).unwrap(), share.join("zero-beta"));
+    let zero = home.join(".local/bin/zero");
+    assert!(!zero.is_symlink() && run(&zero) == "installed", "the user's zero is left as it was");
+    let linked: Vec<_> = std::fs::read_dir(home.join(".local/bin")).unwrap().flatten().map(|e| e.file_name()).collect();
+    assert_eq!(linked.len(), 2, "{linked:?}");
+}
