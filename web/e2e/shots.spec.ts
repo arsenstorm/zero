@@ -513,6 +513,27 @@ test("pads", async ({ page, isMobile }) => {
   await shot(page, "pads-search-none");
 });
 
+// A task's menu (TaskMenu.tsx): open, its Status beside it with the current one marked, and Rename.
+test("task menu", async ({ page }) => {
+  await page.clock.setFixedTime((await (await fetch(`${mock}/now`)).json()).epoch);
+  await page.goto("/t/s-lead");
+  await page.getByLabel("Pairing code").fill(code);
+  await page.getByRole("button", { name: "Pair" }).click();
+  await expect(page.getByRole("main").getByText("Three workers are on it")).toBeVisible();
+  await page.getByRole("button", { name: "More" }).click();
+  await expect(page.getByRole("menuitem", { name: "Archive…" })).toBeVisible();
+  await shot(page, "task-menu");
+  await page.getByRole("menuitem", { name: "Status", exact: true }).click();
+  await expect(page.getByRole("menuitem", { name: "Blocked", exact: true })).toBeVisible();
+  await shot(page, "task-menu-status");
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "More" }).click();
+  await page.getByRole("menuitem", { name: "Rename task" }).click();
+  await expect(page.getByRole("dialog").getByLabel("Name")).toBeFocused();
+  await shot(page, "task-menu-rename");
+});
+
 // A long pad scrolled, then Edit: the text stays where it was. Wider, the sidebar as its icons, a pad's name beside it.
 test("pads long", async ({ page, isMobile }) => {
   await page.clock.setFixedTime((await (await fetch(`${mock}/now`)).json()).epoch);

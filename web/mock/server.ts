@@ -165,7 +165,7 @@ function own(s: Session) {
   const answer = s.items.findLast((i) => i.kind.type === "agent")?.kind.text.split("\n")[0];
   const last = s.items.findLast((i) => i.kind.type === "agent")?.id;
   const replied = last && s.seen === last ? "read" : "answered";
-  const state = waiting.length || s.approvals.length ? "needsYou" : note?.needs ? "handed" : s.status === "working" ? "working" : s.done ? "done" : replied;
+  const state = waiting.length || s.approvals.length ? "needsYou" : note?.needs ? "handed" : s.paused ? "paused" : s.status === "working" ? "working" : (s.mark ?? (s.done ? "done" : replied));
   const asked = waiting.map((a) => ({ id: a.id, title: a.title, kind: a.kind, command: a.command }));
   return { state, asks: asked, now: note?.body ?? answer ?? null, needs: note?.needs ?? null };
 }
@@ -250,8 +250,14 @@ function drain(s: Session) {
 // A message of the user's into the conversation, under the app's id for it, and the agent's answer.
 function post(s: Session, text: string, images: string[] | undefined, sent?: string) {
   const kind = { type: "user", text, sent, ...(images?.length && { images }) };
+  s.mark = undefined;
   change(s, { type: "item", item: { id: `u-${now()}`, kind, status: "done", at: now() } });
   respond(s, text);
+}
+function task(id: string) {
+  const s = sessions.get(id);
+  if (!s) throw new Error("No such task");
+  return s;
 }
 const leads = () => [...sessions.values()].filter((s) => !s.parent && !s.savedForLater && !s.device);
 // A task as `list` gives it: no items.
@@ -747,6 +753,34 @@ let joinAsk: { id: string; state: "waiting" | "admitted" | "refused" } | null = 
 
 const ops: Record<string, (ws: any, r: Json) => unknown> = {
   // The user saw a task's reply (its answer's item): Replied settles to read for every device (daemon mark_seen).
+  // The task's menu (TaskMenu.tsx): renamed, the user's word on where it stands (until their next message), paused,
+  // its agent restarted, moved under a lead or let go of one, introduced to another task, asked for a status update.
+  label: (_ws, r) => {
+    const s = task(r.session);
+    s.label = r.label;
+    s.ticket = r.ticket ?? null;
+    change(s, { type: "named", label: s.label, ticket: s.ticket });
+    board();
+    return null;
+  },
+  setStatus: (_ws, r) => {
+    if (!["done", "waiting", "blocked"].includes(r.state)) throw new Error("A task's status is one of done, waiting or blocked");
+    task(r.session).mark = r.state;
+    board();
+    return null;
+  },
+  pause: (_ws, r) => (r.sessions.forEach((id: string) => (task(id).paused = true)), board(), r.sessions),
+  unpause: (_ws, r) => (r.sessions.forEach((id: string) => (task(id).paused = false)), board(), r.sessions),
+  restartAgent: (_ws, r) => (task(r.session), null),
+  setParent: (_ws, r) => {
+    const s = task(r.session);
+    s.parent = r.args?.parent ? task(r.args.parent).id : undefined;
+    board();
+    return null;
+  },
+  introduce: (_ws, r) => (task(r.session), task(r.args?.other), null),
+  // Zero's words to it, as zerod gives them to the agent (`<!-- from: zero -->` first).
+  notify: (_ws, r) => (post(task(r.session), `<!-- from: ${r.from ?? "zero"} -->\n${r.text}`, undefined), null),
   seen: (_ws, r) => {
     const s = sessions.get(r.session);
     if (!s) throw new Error("No such task");

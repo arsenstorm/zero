@@ -1,30 +1,75 @@
 import { useNavigate } from "@tanstack/react-router";
 import { Icon } from "./ui/icon";
 import { useRef, useState } from "react";
-import { zero } from "../lib/zero";
+import { type BoardState, placeOf, useZero, zero } from "../lib/zero";
+import { NameDialog } from "./Pads";
+import { StateIcon } from "./StateIcon";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "./ui/dialog";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "./ui/dropdown-menu";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubTrigger,
+  DropdownMenuTrigger,
+} from "./ui/dropdown-menu";
 
-// A task's menu in its title bar, as its row's menu on the Mac: Archive…, asked first, its workers going with it.
+// What the agent is asked when the user wants to know where it is: sent as Zero's (TasksSidebar.swift statusCheck).
+const statusCheck = `The user asked for a status update.
+
+Where is this task now? Answer in two or three lines, then post the same as a Zero note: \`zero note "<where it is>"\`, with --blocked and --needs "<what you need from the user>" if you're waiting on them, --waiting if on something else, --done if it's finished, --merged once it's merged. Keep the task's state pad current too. Then carry on with what you were doing.`;
+
+// The states the user may set when its agent can't know (the last of it was the user's own work).
+const settable: BoardState[] = ["done", "waiting", "blocked"];
+
+type Asking = "archive" | "rename" | "restart" | "pair" | null;
+
+// A task's menu in its title bar, as the Mac's (TasksSidebar.swift TaskMenu): the task itself, then what its agent does,
+// then copying it, then putting it away. A worker's has no Later of its own, and leaves its lead instead of moving.
 export function TaskMenu({ id, name, workers }: { id: string; name: string; workers: number }) {
-  const [asking, setAsking] = useState(false);
+  const [asking, setAsking] = useState<Asking>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
   const navigate = useNavigate();
   const more = useRef<HTMLButtonElement>(null);
-  async function archive() {
+  const rows = useZero((s) => s.rows);
+  const tasks = useZero((s) => s.tasks);
+  const conversation = useZero((s) => s.conversations[id]);
+  const status = conversation?.status;
+  const own = tasks.find((t) => t.id === id);
+  const worker = !!own?.parent;
+  const lead = rows.find((r) => r.session === (placeOf(tasks, id)?.lead ?? id));
+  const row = rows.find((r) => r.session === id);
+  // Paused by the user: its own state on its row, or a worker's on its lead's.
+  const paused = row ? row.own === "paused" : lead?.team?.find((m) => m.session === id)?.state === "paused";
+  const state = row ? (row.own ?? row.state) : lead?.team?.find((m) => m.session === id)?.state;
+  const turn = status === "working" || status === "waiting" || status === "starting";
+  // Leads it could go under: the other leads of its machine and workspace (a task joins a tree at its lead).
+  const leads = worker ? [] : rows.filter((r) => r.session !== id && (r.device ?? null) === (row?.device ?? null) && (r.workspace ?? "zero") === (row?.workspace ?? "zero"));
+  const others = rows.filter((r) => r.session !== id);
+
+  // An op from the menu: its failure said in a dialog, as nothing else on the page shows it.
+  const act = (what: string, op: string, fields: Record<string, unknown> = {}) => () =>
+    zero.call(op, { session: id, ...fields }).catch((e) => setFailed(`Zero couldn't ${what}: ${e instanceof Error ? e.message : String(e)}`));
+  const copy = (text: string) => navigator.clipboard?.writeText(text).catch(() => {});
+
+  async function confirm(run: () => Promise<unknown>, then?: () => void) {
     setBusy(true);
     setError(null);
     try {
-      await zero.archive(id);
-      setAsking(false);
-      navigate({ to: "/" });
+      await run();
+      setAsking(null);
+      then?.();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
       setBusy(false);
     }
   }
+  const close = (open: boolean) => !open && !busy && (setAsking(null), setError(null));
+
   return (
     <>
       <DropdownMenu>
@@ -36,42 +81,229 @@ export function TaskMenu({ id, name, workers }: { id: string; name: string; work
           <Icon name="dots" className="size-[18px] md:size-4" />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
-          <DropdownMenuItem onClick={() => setAsking(true)}>
-            <Icon name="archive" className="size-4" />
+          <DropdownMenuItem onClick={() => setAsking("rename")}>
+            <Icon name="pen" />
+            Rename task
+          </DropdownMenuItem>
+          <DropdownMenuSub>
+            <DropdownMenuSubTrigger>
+              <Icon name="circle-check" />
+              Status
+            </DropdownMenuSubTrigger>
+            <DropdownMenuContent side="right" align="start" sideOffset={4}>
+              {settable.map((s) => (
+                <DropdownMenuItem key={s} data-current={state === s || undefined} className="[&_svg]:text-current!" onClick={act("set its status", "setStatus", { state: s })}>
+                  <span aria-hidden className="contents">
+                    <StateIcon state={s} />
+                  </span>
+                  {s[0].toUpperCase() + s.slice(1)}
+                  {state === s && <Icon name="check" className="ml-auto" />}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenuSub>
+          {worker ? (
+            <DropdownMenuItem onClick={act("detach it", "setParent", { args: { parent: null } })}>
+              <Icon name="link-slash" />
+              Detach from lead
+            </DropdownMenuItem>
+          ) : (
+            leads.length > 0 && (
+              <DropdownMenuSub>
+                <DropdownMenuSubTrigger>
+                  <Icon name="unordered-list" />
+                  Move under…
+                </DropdownMenuSubTrigger>
+                <DropdownMenuContent side="right" align="start" sideOffset={4} className="max-h-80 max-w-72 overflow-y-auto">
+                  {leads.map((r) => (
+                    <DropdownMenuItem key={r.session} onClick={act("move it", "setParent", { args: { parent: r.session } })}>
+                      <span className="truncate">{r.task}</span>
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuContent>
+              </DropdownMenuSub>
+            )
+          )}
+          {others.length > 0 && (
+            <DropdownMenuItem onClick={() => setAsking("pair")}>
+              <Icon name="link" />
+              Work with…
+            </DropdownMenuItem>
+          )}
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onClick={act("ask it", "notify", { text: statusCheck, from: "zero" })}>
+            <Icon name="message-check" />
+            Ask for a status update
+          </DropdownMenuItem>
+          {paused ? (
+            <DropdownMenuItem onClick={act("resume it", "unpause", { sessions: [id] })}>
+              <Icon name="media-play" />
+              Resume
+            </DropdownMenuItem>
+          ) : (
+            <>
+              <DropdownMenuItem onClick={act("pause it", "pause", { sessions: [id] })}>
+                <Icon name="circle-pause" />
+                Pause
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={turn ? () => setAsking("restart") : act("restart its agent", "restartAgent")}>
+                <Icon name="arrow-rotate-clockwise" />
+                Restart agent
+              </DropdownMenuItem>
+            </>
+          )}
+          <DropdownMenuSeparator />
+          <DropdownMenuSub>
+            <DropdownMenuSubTrigger>
+              <Icon name="copy" />
+              Copy
+            </DropdownMenuSubTrigger>
+            <DropdownMenuContent side="right" align="start" sideOffset={4}>
+              <DropdownMenuItem onClick={() => copy(`${location.origin}/t/${id}`)}>
+                <Icon name="link" />
+                Copy link
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => copy(id)}>
+                <Icon name="hashtag" />
+                Copy ID
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenuSub>
+          <DropdownMenuSeparator />
+          {!worker && (
+            <DropdownMenuItem
+              onClick={() =>
+                zero.call("saveForLater", { session: id }).then(
+                  () => navigate({ to: "/" }),
+                  (e) => setFailed(`Zero couldn't save it for later: ${e instanceof Error ? e.message : String(e)}`),
+                )
+              }
+            >
+              <Icon name="bookmark" />
+              Save for later
+            </DropdownMenuItem>
+          )}
+          <DropdownMenuItem onClick={() => setAsking("archive")}>
+            <Icon name="archive" />
             Archive…
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-      <Dialog open={asking} onOpenChange={(open) => !busy && setAsking(open)}>
+
+      {asking === "rename" && <NameDialog title="Rename" label="Rename" value={name} onClose={() => setAsking(null)} save={(label) => zero.call("label", { session: id, label, ticket: (conversation as { ticket?: string | null } | undefined)?.ticket ?? null })} />}
+
+      <Dialog open={asking === "archive" || asking === "restart"} onOpenChange={close}>
         {/* Closed, the focus goes back to More: the menu item that opened it is gone. */}
         <DialogContent finalFocus={more} className="w-[min(340px,calc(100vw-2rem))]">
           <div className="flex flex-col gap-1.5">
-            <DialogTitle className="line-clamp-2">Archive “{name}”?</DialogTitle>
-            <DialogDescription>
-              {workers === 0 ? "" : workers === 1 ? "Its worker goes with it. " : `Its ${workers} workers go with it. `}
-              Bring {workers ? "them" : "it"} back from Archived tasks.
-            </DialogDescription>
+            {asking === "restart" ? (
+              <>
+                <DialogTitle>Restart agent?</DialogTitle>
+                <DialogDescription>Its current turn stops.</DialogDescription>
+              </>
+            ) : (
+              <>
+                <DialogTitle className="line-clamp-2">Archive “{name}”?</DialogTitle>
+                <DialogDescription>
+                  {workers === 0 ? "" : workers === 1 ? "Its worker goes with it. " : `Its ${workers} workers go with it. `}
+                  Bring {workers ? "them" : "it"} back from Archived tasks.
+                </DialogDescription>
+              </>
+            )}
           </div>
           {error && (
             <p role="alert" className="text-sm text-red">
-              Zero couldn't archive it: {error}
+              Zero couldn't {asking === "restart" ? "restart it" : "archive it"}: {error}
             </p>
           )}
           <div className="flex justify-end gap-2">
-            <DialogClose disabled={busy} className="h-9 rounded-lg px-3.5 text-sm font-medium transition-colors duration-150 hover:bg-hover md:h-8">
+            <DialogClose disabled={busy} className={button}>
               Cancel
             </DialogClose>
             <button
               type="button"
               disabled={busy}
-              onClick={archive}
-              className="h-9 rounded-lg bg-knob px-3.5 text-sm font-medium text-on-knob transition-[scale] duration-150 active:scale-[0.96] disabled:opacity-60 md:h-8"
+              onClick={() => (asking === "restart" ? confirm(() => zero.call("restartAgent", { session: id })) : confirm(() => zero.archive(id), () => navigate({ to: "/" })))}
+              className={primary}
             >
-              Archive
+              {asking === "restart" ? "Restart" : "Archive"}
             </button>
           </div>
         </DialogContent>
       </Dialog>
+
+      {asking === "pair" && <PairDialog name={name} others={others} onClose={() => setAsking(null)} pick={(other) => zero.call("introduce", { session: id, args: { other } })} />}
+
+      <Dialog open={!!failed} onOpenChange={(open) => !open && setFailed(null)}>
+        <DialogContent finalFocus={more} className="w-[min(340px,calc(100vw-2rem))]">
+          <DialogTitle>Something went wrong</DialogTitle>
+          <p role="alert" className="text-sm text-muted">
+            {failed}
+          </p>
+          <div className="flex justify-end">
+            <DialogClose className={primary}>OK</DialogClose>
+          </div>
+        </DialogContent>
+      </Dialog>
     </>
+  );
+}
+
+const button = "h-9 rounded-lg px-3.5 text-sm font-medium transition-colors duration-150 hover:bg-hover md:h-8";
+const primary = "h-9 rounded-lg bg-knob px-3.5 text-sm font-medium text-on-knob transition-[scale] duration-150 active:scale-[0.96] disabled:opacity-60 md:h-8";
+
+// Two tasks to work together: the other picked, and both told about each other and how to reach it (PairSheet).
+function PairDialog({ name, others, onClose, pick }: { name: string; others: { session: string; task: string }[]; onClose: () => void; pick: (other: string) => Promise<unknown> }) {
+  const [chosen, setChosen] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  async function go() {
+    if (!chosen) return;
+    setBusy(true);
+    try {
+      await pick(chosen);
+      onClose();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+      setBusy(false);
+    }
+  }
+  return (
+    <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
+      <DialogContent className="w-[min(400px,calc(100vw-2rem))]">
+        <div className="flex flex-col gap-1.5">
+          <DialogTitle>Work with another task</DialogTitle>
+          <DialogDescription>{name} and the task you pick each hear about the other and how to reach it, and settle between them what they can.</DialogDescription>
+        </div>
+        <div role="listbox" aria-label="Tasks" className="-mx-1 flex max-h-64 flex-col gap-0.5 overflow-y-auto px-1">
+          {others.map((r) => (
+            <button
+              key={r.session}
+              type="button"
+              role="option"
+              aria-selected={chosen === r.session}
+              onClick={() => setChosen(r.session)}
+              className="flex h-9 shrink-0 items-center gap-2 rounded-lg px-2.5 text-left text-sm hover:bg-hover aria-selected:bg-selected md:h-[30px]"
+            >
+              <span className="min-w-0 flex-1 truncate">{r.task}</span>
+              {chosen === r.session && <Icon name="check" className="size-3.5" />}
+            </button>
+          ))}
+        </div>
+        {error && (
+          <p role="alert" className="text-sm text-red">
+            Zero couldn't introduce them: {error}
+          </p>
+        )}
+        <div className="flex justify-end gap-2">
+          <DialogClose disabled={busy} className={button}>
+            Cancel
+          </DialogClose>
+          <button type="button" disabled={!chosen || busy} onClick={go} className={primary}>
+            Work together
+          </button>
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }

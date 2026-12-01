@@ -1,4 +1,4 @@
-import { Archive, FileText, FolderDown, FolderPlus, Link, Undo, ArrowUp, BadgeCheck, Ban, BookOpen, Bookmark, Bot, Brain, Briefcase, Building2, Check, ChevronDown, ChevronRight, ChevronsUpDown, CircleCheck, CircleMinus, CirclePause, CircleQuestionMark, CircleUser, CircleX, Clock, Code, Copy, CornerRightUp, Crown, Ellipsis, Eye, Flame, Folder, GitBranch, GitPullRequest, Globe, GraduationCap, Hash, Hand, HandPlatter, Heart, Hourglass, House, Image, Inbox, KeyRound, Layers, LoaderCircle, Lock, MessageSquareCheck, Monitor, Moon, NotepadText, Pen, Plug, Plus, Power, Puzzle, Rocket, Search, Send, Server, Settings, Shield, SlidersHorizontal, Smartphone, Sparkles, Square, SquarePen, Terminal, Trash2, TriangleAlert, WandSparkles, X, Zap, type LucideIcon } from "lucide-react";
+import { Archive, FileText, FolderDown, FolderPlus, Link, Undo, ArrowUp, BadgeCheck, Link2Off, List, Play, RotateCw, Ban, BookOpen, Bookmark, Bot, Brain, Briefcase, Building2, Check, ChevronDown, ChevronRight, ChevronsUpDown, CircleCheck, CircleMinus, CirclePause, CircleQuestionMark, CircleUser, CircleX, Clock, Code, Copy, CornerRightUp, Crown, Ellipsis, Eye, Flame, Folder, GitBranch, GitPullRequest, Globe, GraduationCap, Hash, Hand, HandPlatter, Heart, Hourglass, House, Image, Inbox, KeyRound, Layers, LoaderCircle, Lock, MessageSquareCheck, Monitor, Moon, NotepadText, Pen, Plug, Plus, Power, Puzzle, Rocket, Search, Send, Server, Settings, Shield, SlidersHorizontal, Smartphone, Sparkles, Square, SquarePen, Terminal, Trash2, TriangleAlert, WandSparkles, X, Zap, type LucideIcon } from "lucide-react";
 import archive from "virtual:nucleo/archive-outline";
 import boxArchive from "virtual:nucleo/box-archive-outline";
 import arrowTurnUp2 from "virtual:nucleo/arrow-turn-up-2-outline";
@@ -122,6 +122,11 @@ import folderDownload from "virtual:nucleo/folder-download-outline";
 import folderPlus from "virtual:nucleo/folder-plus-outline";
 import link from "virtual:nucleo/link-outline";
 import undo from "virtual:nucleo/undo-outline";
+import mediaPlay from "virtual:nucleo/media-play-outline";
+import mediaPlayGlyph from "virtual:nucleo/media-play-glyph";
+import arrowRotateClockwise from "virtual:nucleo/arrow-rotate-clockwise-outline";
+import unorderedList from "virtual:nucleo/unordered-list-outline";
+import hashtag from "virtual:nucleo/hashtag-outline";
 
 // Zero's icons by the names the Mac app gives them (apps/macos/scripts/lucide.txt): Nucleo's, from zero-private through
 // vite.config.ts's plugin, or in a build without it the closest of Lucide's. Each: [Lucide's, Nucleo outline, glyph].
@@ -132,6 +137,11 @@ const icons = {
   "folder-plus": [FolderPlus, folderPlus, null],
   "link": [Link, link, null],
   "undo": [Undo, undo, null],
+  "media-play": [Play, mediaPlay, mediaPlayGlyph],
+  "arrow-rotate-clockwise": [RotateCw, arrowRotateClockwise, null],
+  "link-slash": [Link2Off, null, null],
+  "unordered-list": [List, unorderedList, null],
+  "hashtag": [Hash, hashtag, null],
   "box-archive": [Archive, boxArchive, null],
   "arrow-turn-up-2": [CornerRightUp, arrowTurnUp2, null],
   "arrow-up": [ArrowUp, arrowUp, null],

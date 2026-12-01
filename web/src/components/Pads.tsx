@@ -444,7 +444,7 @@ function Trashed({ pad }: { pad: PadSummary }) {
   );
 }
 
-function NameDialog({ title, label, value, onClose, save }: { title: string; label: string; value: string; onClose: () => void; save: (name: string) => Promise<unknown> }) {
+export function NameDialog({ title, label, value, onClose, save }: { title: string; label: string; value: string; onClose: () => void; save: (name: string) => Promise<unknown> }) {
   const [name, setName] = useState(value);
   const [error, setError] = useState<string | null>(null);
   async function submit(e: FormEvent) {

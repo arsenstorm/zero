@@ -2036,6 +2036,101 @@ test("notifications: told while away, a click opens the task, read settles Repli
   await expect.poll(() => page.evaluate(() => (window as any).notes.at(-1).closed)).toBe(true);
 });
 
+// The task's menu, as the Mac's (TaskMenu.tsx): renamed, its status set, paused and resumed, its agent restarted, put
+// under another lead and let go, asked where it is, introduced to another task, copied, and saved for later.
+test("the task's menu: rename, status, pause, a lead, a status update, copy, save for later", async () => {
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await start("Menu me");
+  const id = page.url().split("/t/")[1];
+  const main = page.getByRole("main");
+  await expect(main.getByText("Fake reply to: Menu me")).toBeVisible();
+  const more = page.getByRole("button", { name: "More" });
+  const item = (name: string) => page.getByRole("menuitem", { name, exact: true });
+  const title = page.locator("header h1");
+
+  // Renamed: the page's name and its row's.
+  await more.click();
+  await item("Rename task").click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Name").fill("Renamed from the menu");
+  await shot(page, "task-menu-rename");
+  await dialog.getByRole("button", { name: "Rename" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(title).toHaveAttribute("title", "Renamed from the menu");
+  const row = page.getByRole("navigation", { name: "Tasks" }).locator(`a[href="/t/${id}"]`);
+  await expect(row).toContainText("Renamed from the menu");
+  // Its state as its row draws it (the page's title bar shows it on a phone only).
+  const header = row;
+
+  // The user's word on where it stands, ticked in the menu once it holds.
+  await more.click();
+  await item("Status").click();
+  await item("Waiting").click();
+  await expect(header.getByTitle("Waiting")).toBeVisible();
+  await more.click();
+  await item("Status").hover();
+  await expect(item("Waiting")).toHaveAttribute("data-current", "true");
+  await shot(page, "task-menu-status");
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+
+  // Paused, then Resume in Pause's place; idle, Restart agent asks nothing.
+  await more.click();
+  await item("Pause").click();
+  await expect(header.getByTitle("Paused")).toBeVisible();
+  await more.click();
+  await expect(item("Restart agent")).toHaveCount(0);
+  await item("Resume").click();
+  await expect(header.getByTitle("Paused")).toHaveCount(0);
+  await more.click();
+  await item("Restart agent").click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  // Under another lead: its name before the task's, and Detach from lead in Move under's place.
+  await more.click();
+  await item("Move under…").click();
+  const lead = page.getByRole("menu").filter({ hasNot: item("Rename task") }).getByRole("menuitem").first();
+  const leadName = (await lead.textContent())!.trim();
+  await lead.click();
+  await expect(title).toHaveAttribute("title", `${leadName} › Renamed from the menu`);
+  await more.click();
+  await expect(item("Save for later")).toHaveCount(0);
+  await item("Detach from lead").click();
+  await expect(title).toHaveAttribute("title", "Renamed from the menu");
+
+  // Asked where it is: Zero's words go to the agent, a line of the conversation.
+  await more.click();
+  await item("Ask for a status update").click();
+  await expect(main.getByText(/^Zero: The user asked for a status update/)).toBeVisible();
+
+  // Work with another: picked from the other tasks, both told.
+  await more.click();
+  await item("Work with…").click();
+  await expect(dialog.getByRole("heading", { name: "Work with another task" })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Work together" })).toBeDisabled();
+  await dialog.getByRole("option").first().click();
+  await dialog.getByRole("button", { name: "Work together" }).click();
+  await expect(dialog).toBeHidden();
+
+  // Copied: its id, and its link on this page.
+  await more.click();
+  await item("Copy").click();
+  await item("Copy ID").click();
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(id);
+  await more.click();
+  await item("Copy").click();
+  await item("Copy link").click();
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(new URL(`/t/${id}`, page.url()).href);
+
+  // Saved for later: out of the list, home, and in Later.
+  await more.click();
+  await item("Save for later").click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(row).toHaveCount(0);
+  await page.goto("/later");
+  await expect(page.getByRole("main").getByText("Renamed from the menu").first()).toBeVisible();
+});
+
 test("Settings › Devices: this browser removed", async () => {
   await page.goto("/settings/devices");
   const rows = page.locator('ul[aria-label="In this network"] li');
