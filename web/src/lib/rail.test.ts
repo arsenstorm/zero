@@ -58,7 +58,7 @@ test("the accounts shown: the last used first, then the most used, those at a li
 });
 
 test("an older zero-beta's answer, without usage, reads as none", () => {
-  expect(accountsOf({ signins: [], defaults: {} })).toEqual({ signins: [], defaults: {}, usage: {}, refused: {}, lastTurn: {} });
+  expect(accountsOf({ signins: [], defaults: {} })).toEqual({ signins: [], defaults: {}, usage: {}, refused: {}, lastTurn: {}, failed: {} });
 });
 
 test("a workspace's dot: a task in it, or one of its workers, needs the user", () => {

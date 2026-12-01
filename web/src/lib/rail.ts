@@ -19,14 +19,15 @@ export type UsageWindow = {
 // An account's usage (model.rs Usage): `limited` until `resetsAt`; `noLimits` for a plan without windows (an API key's).
 export type Usage = { limited: boolean; resetsAt?: number | null; windows: UsageWindow[]; noLimits?: boolean };
 
-// signIns' answer whole (server/signins.rs `list`): by sign-in id, its usage, the models its provider refused it, and
-// when a turn last ended on it.
+// signIns' answer whole (server/signins.rs `list`): by sign-in id, its usage, the models its provider refused it, when a
+// turn last ended on it, and why one that went without signing in failed (kept ten minutes; `at` in seconds).
 export type Accounts = {
   signins: SignIn[];
   defaults: Partial<Record<string, string>>;
   usage: Record<string, Usage>;
   refused: Record<string, string[]>;
   lastTurn: Record<string, number>;
+  failed: Record<string, { cli: string; reason: string; at: number }>;
 };
 
 // signIns' answer with what an older zero-beta leaves out filled in empty.
@@ -36,6 +37,7 @@ export const accountsOf = (answer: Partial<Accounts> | null | undefined): Accoun
   usage: answer?.usage ?? {},
   refused: answer?.refused ?? {},
   lastTurn: answer?.lastTurn ?? {},
+  failed: answer?.failed ?? {},
 });
 
 // How full, for its colour: grey below 70%, orange from 70%, red from 90%.

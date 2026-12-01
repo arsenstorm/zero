@@ -1137,11 +1137,15 @@ test("Accounts: sign in by the CLIs' own flows, a key, the default, Remove", asy
   }
   await expect(page).toHaveURL(/\/settings\/accounts$/);
 
-  const add = async (section: string, way: string) => {
+  const dialog = page.getByRole("dialog");
+  // A sign-in asks its name first (none: Claude or Codex), then starts.
+  const add = async (section: string, way: string, name?: string) => {
     await page.getByRole("region", { name: section }).getByRole("button", { name: "Add account" }).click();
     await page.getByRole("menuitem", { name: way }).click();
+    if (!way.startsWith("Sign in")) return;
+    if (name) await dialog.getByLabel("Name").fill(name);
+    await dialog.getByRole("button", { name: "Continue" }).click();
   };
-  const dialog = page.getByRole("dialog");
 
   // Claude: its page in a new tab, the code it shows typed here. A code that isn't one line is refused in place and the
   // sign-in still waits; a wrong code ends it, and Try again starts a new one.
@@ -1156,7 +1160,8 @@ test("Accounts: sign in by the CLIs' own flows, a key, the default, Remove", asy
   const field = dialog.getByLabel("2. Paste the code Claude shows.");
   await field.fill("wrong-code");
   await dialog.getByRole("button", { name: "Send" }).click();
-  await expect(dialog.getByRole("alert")).toHaveText("The sign-in ended without an account. Try again for a new page and code.");
+  // Why, in zero-beta's words.
+  await expect(dialog.getByRole("alert")).toHaveText(process.env.ZERO_URL ? /\. Try again for a new page and code\.$/ : "Claude Code's sign-in ended without a token. Try again for a new page and code.");
   await expect(claude.getByText("Signing in…")).toHaveCount(0);
   await dialog.getByRole("button", { name: "Try again" }).click();
   await expect(open).toBeVisible();
@@ -1178,7 +1183,7 @@ test("Accounts: sign in by the CLIs' own flows, a key, the default, Remove", asy
   await expect(claude.getByText("Signing in…")).toHaveCount(0);
 
   // Codex: its page and the code to type there, until Codex says it signed in.
-  await add("Codex", "Sign in with ChatGPT");
+  await add("Codex", "Sign in with ChatGPT", "Team ChatGPT");
   await expect(dialog.getByRole("link", { name: "Open ChatGPT's sign-in page" })).toHaveAttribute("href", "https://auth.example/codex/device");
   await expect(dialog.getByLabel("Code to type")).toHaveText("WXYZ-12345");
   await expect(dialog.getByText("Waiting for you to sign in…")).toBeVisible();
@@ -1186,7 +1191,8 @@ test("Accounts: sign in by the CLIs' own flows, a key, the default, Remove", asy
   if (!process.env.ZERO_URL) await op({ op: "finishCodex" });
   await expect(dialog.getByRole("status")).toHaveText("Signed in. New Codex tasks can run as it.", { timeout: 15_000 });
   await dialog.getByRole("button", { name: "Done" }).click();
-  const login = codex.locator("li").filter({ hasText: "ChatGPT" }).last();
+  // The name given stays, rather than its email.
+  const login = codex.locator("li").filter({ hasText: "Team ChatGPT" }).last();
   await expect(login).not.toContainText("Signing in…");
 
   // Keys, typed here over zero-beta's own bridge: Claude's, and OpenCode's for a provider.

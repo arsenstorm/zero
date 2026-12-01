@@ -166,7 +166,7 @@ const team = (lead: string): Session[] => [...sessions.values()].filter((w) => w
 // A lead's row: its own state, raised by a worker that needs the user (board.rs's `state` against `own`).
 function row(s: Session) {
   const mine = own(s);
-  const members = team(s.id).map((w) => ({ session: w.id, place: "", ...own(w), ...queueOn(w) }));
+  const members = team(s.id).map((w) => ({ session: w.id, place: "", ...own(w), ...queueOn(w), ...(w.next && { next: w.next }) }));
   const state = members.some((m) => m.state === "needsYou") ? "needsYou" : mine.state;
   const all = [...mine.asks, ...members.flatMap((m) => m.asks)];
   return { session: s.id, task: s.label, workspace: s.workspace ?? "zero", provider: s.provider, at: s.items.at(-1)?.at ?? now(), place: "", online: true, state, own: mine.state, now: mine.now, needs: mine.needs, asks: all, workers: members.length, team: members, ...queueOn(s), ...(s.next && { next: s.next }) };
@@ -187,6 +187,34 @@ const workspaces: Json[] = [
 for (const [id, workspace] of Object.entries({ "s-dark": "acme", "s-spec": "acme", "s-migrate": "billing", "s-held": "billing", "s-index": "infra", "s-readme": "home", "s-notes": "writing" }))
   if (sessions.has(id)) sessions.get(id)!.workspace = workspace;
 const workspacesChanged = () => everyone({ event: "workspaces" });
+
+// MOCK_STRESS=1, for the rail's and the selector's stress shots: thirteen workspaces (one with neither glyph nor colour),
+// forty more tasks over them, a few needing the user, and OpenCode with two dozen models, one with a very long name.
+const stress = !!process.env.MOCK_STRESS;
+if (stress) {
+  workspaces.push(
+    { id: "ops", name: "Ops", glyph: "", color: "" },
+    { id: "design", name: "Design system", glyph: "palette", color: "pink" },
+    { id: "support", name: "Support", glyph: "chat", color: "yellow" },
+    { id: "data", name: "Data", glyph: "chart", color: "red" },
+    { id: "legal", name: "Legal", glyph: "📜", color: "gray" },
+  );
+  const verbs = ["Fix", "Add", "Tidy", "Rename", "Test", "Document", "Speed up", "Remove"];
+  const things = ["the login form", "the billing page", "the CSV export", "search", "the onboarding mail", "rate limits", "the status page", "dark mode in Settings"];
+  for (let n = 0; n < 40; n++) {
+    const id = `s-many-${n}`;
+    const s = session(id, `${verbs[n % 8]} ${things[(n * 3) % 8]}`, n % 7 === 0 ? "working" : "idle", [
+      user(`${id}-1`, "Have a look at it.", minutes(300 - n * 7)),
+      agent(`${id}-2`, "Done: it's in.", minutes(299 - n * 7)),
+    ]);
+    s.workspace = workspaces[n % workspaces.length].id as string;
+    if (n % 9 === 4)
+      asks.push({
+        id: `ask-many-${n}`, kind: "choice", title: "Ship it?", body: "", options: ["Ship", "Not yet"], state: "waiting", output: "",
+        agent: { name: `zerod-${id}`, host: "mac" }, createdAt: iso(minutes(30 - n / 2)),
+      });
+  }
+}
 
 // What the user answered today, for the Inbox's Answered list: zerod keeps an answered ask a day (inbox.rs `window`).
 asks.push(
@@ -327,7 +355,7 @@ let started = 0;
 function start(r: Json, parent?: string) {
   const id = `s-${now()}-${started++}`;
   const s = session(id, r.label ?? r.prompt.split(" ").slice(0, 5).join(" "), "starting", []);
-  Object.assign(s, { cwd: r.cwd ?? s.cwd, workspace: r.workspace || "zero", provider: r.provider ?? "claude", permissions: r.permissions ?? "auto", model: r.model ?? null, effort: r.effort ?? null });
+  Object.assign(s, { cwd: r.cwd ?? s.cwd, workspace: r.workspace || "zero", provider: r.provider ?? "claude", permissions: r.permissions ?? "auto", model: r.model ?? null, effort: r.effort ?? null, ...(r.signin && { signin: r.signin }) });
   if (parent) s.parent = parent;
   board();
   setTimeout(() => {
@@ -432,6 +460,8 @@ const lastTurn: Record<string, number> = { "c-work": secs(minutes(3)), "c-home":
 const refused: Record<string, string[]> = { "c-home": ["claude-fable-5-2"] };
 // Sign-ins waiting for the code their page shows (Claude's), and Codex's waiting to be finished on its page.
 const awaitingCode = new Set<string>();
+// Those that went without signing in, for ten minutes, in zero-beta's words (signins.rs `failed`): never a cancelled one.
+const failed: Record<string, Json> = {};
 const signins = () => everyone({ event: "signins" });
 let signinIds = 0;
 // A pending sign-in, as signins.rs's `pending` saves one.
@@ -441,12 +471,12 @@ function pendingSignIn(cli: string, kind: string, label: string) {
   signins();
   return signin;
 }
-// Its end: signed in as `as`, or gone (zero-beta lets a sign-in go when its CLI ends without one).
-function endSignIn(id: string, as?: Partial<Account>) {
+// Its end: signed in as `as`, or gone, saying why (zero-beta lets a sign-in go when its CLI ends without one).
+function endSignIn(id: string, as?: Partial<Account>, reason = "the sign-in wasn't finished") {
   const at = accounts.findIndex((a) => a.id === id);
   if (at < 0) return;
   if (as) accounts[at] = { ...accounts[at], ...as, pending: false };
-  else accounts.splice(at, 1);
+  else failed[id] = { cli: accounts.splice(at, 1)[0].cli, reason, at: secs(now()) };
   signins();
 }
 
@@ -721,7 +751,15 @@ const ops: Record<string, (ws: any, r: Json) => unknown> = {
   agentModels: (_ws, r) =>
     r.provider === "codex"
       ? [{ id: "gpt-6.1", name: "GPT-6.1", levels: ["low", "medium", "high"].map((id) => ({ id, name: id[0].toUpperCase() + id.slice(1) })), defaultLevel: "medium" }]
-      : [{ id: "opencode-go/glm-5.3", name: "glm-5.3", provider: "opencode-go" }],
+      : [
+          { id: "opencode-go/glm-5.3", name: "glm-5.3", provider: "opencode-go" },
+          ...(stress
+            ? [
+                { id: "openrouter/an-unusually-long-model-name-from-a-provider-preview-2026-11-30", name: "an-unusually-long-model-name-from-a-provider-preview-2026-11-30", provider: "openrouter" },
+                ...Array.from({ length: 22 }, (_, n) => ({ id: `openrouter/model-${n + 1}`, name: `model-${n + 1}`, provider: "openrouter" })),
+              ]
+            : []),
+        ],
   // As send.rs: mid-turn, kept for the next turn (what it has already, dropped); between turns, now.
   switch: (_ws, r) => {
     const s = sessions.get(r.session);
@@ -747,11 +785,14 @@ const ops: Record<string, (ws: any, r: Json) => unknown> = {
     return null;
   },
   // Two Claude accounts, the first the default; a Codex one still signing in (no task may take it).
-  signIns: () => ({ signins: accounts, defaults, usage, refused, lastTurn }),
+  signIns: () => {
+    for (const [id, f] of Object.entries(failed)) if (secs(now()) - f.at >= 600) delete failed[id];
+    return { signins: accounts, defaults, usage, refused, lastTurn, failed };
+  },
   // As server/signins.rs, with stand-in values: Claude's setup-token takes "good-code"; Codex's device code is finished
   // by the checks (finishCodex, as the user on ChatGPT's page). No token is ever in an answer or event.
-  claudeToken: () => {
-    const { id } = pendingSignIn("claude", "token", "Claude");
+  claudeToken: (_ws, r) => {
+    const { id } = pendingSignIn("claude", "token", String(r.signin?.label ?? "").trim() || "Claude");
     awaitingCode.add(id);
     return { id, page: "https://claude.example/oauth/authorize?code=true" };
   },
@@ -760,16 +801,18 @@ const ops: Record<string, (ws: any, r: Json) => unknown> = {
     const typed = String(code ?? "").trim();
     if (!typed || typed.length > 2048 || /[\u0000-\u001f\u007f]/.test(typed)) throw new Error("That isn't a sign-in code: paste the one line the page shows");
     if (!awaitingCode.delete(id)) throw new Error("No sign-in is waiting for a code");
-    setTimeout(() => endSignIn(id, typed === "good-code" ? {} : undefined), 400);
+    setTimeout(() => endSignIn(id, typed === "good-code" ? {} : undefined, "Claude Code's sign-in ended without a token"), 400);
     return null;
   },
   codexSignIn: (_ws, r) => {
     if (!r.signin?.device) throw new Error("codexSignIn isn't open to this device: only its device code is");
-    const { id } = pendingSignIn("codex", "codexHome", "Codex");
+    const { id } = pendingSignIn("codex", "codexHome", String(r.signin.label ?? "").trim() || "Codex");
     return { id, page: "https://auth.example/codex/device", code: "WXYZ-12345" };
   },
   finishCodex: () => {
-    for (const a of accounts.filter((a) => a.cli === "codex" && a.pending && a.id !== "x-new")) endSignIn(a.id, { label: "you@chatgpt.example", plan: "plus" });
+    // A label given at the start stays; one still called Codex takes its email (signins.rs name_accounts).
+    for (const a of accounts.filter((a) => a.cli === "codex" && a.pending && a.id !== "x-new"))
+      endSignIn(a.id, { ...(a.label === "Codex" && { label: "you@chatgpt.example" }), plan: "plus" });
     return null;
   },
   saveSignIn: (_ws, r) => {

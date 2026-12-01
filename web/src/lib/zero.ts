@@ -96,7 +96,7 @@ export type BoardRow = {
 };
 
 // A worker on its lead's row (board.rs Member): its own state, where it is and what it needs.
-export type Member = { session: string; state: BoardState; now?: string | null; needs?: string | null; asks?: Waiting[]; queued?: Queued[]; held?: boolean };
+export type Member = { session: string; state: BoardState; now?: string | null; needs?: string | null; asks?: Waiting[]; queued?: Queued[]; held?: boolean; next?: BoardRow["next"] };
 // A message of the user's queued for after the current turn (model.rs Queued): sent on, its item keeps the id.
 export type Queued = { id: string; text: string; images?: string[] };
 // An open ask on a row: a run named by its command.
@@ -614,7 +614,7 @@ class Zero {
     prompt: string,
     workspace: string | null,
     provider: Provider,
-    as: { cwd?: string; model?: string; effort?: string; permissions: Permissions },
+    as: { cwd?: string; model?: string; effort?: string; permissions: Permissions; signin?: string },
     images: string[] = [],
     previews: string[] = [],
   ) {
@@ -725,8 +725,10 @@ class Zero {
   // Signing an account in by its CLI's own flow, run by zero-beta: Claude's setup-token (its page; the code it shows,
   // typed here, goes to the CLI) or Codex's device code (its page and the code to type there). The token stays with
   // zero-beta: none of these answers carries it.
-  claudeToken = async () => (await this.call("claudeToken")) as { id: string; page: string | null };
-  codexDevice = async () => (await this.call("codexSignIn", { signin: { device: true } })) as { id: string; page: string | null; code: string | null };
+  // `label` names the account as it starts; none, zero-beta calls it Claude or Codex.
+  claudeToken = async (label?: string) => (await this.call("claudeToken", { signin: { label } })) as { id: string; page: string | null };
+  codexDevice = async (label?: string) =>
+    (await this.call("codexSignIn", { signin: { device: true, label } })) as { id: string; page: string | null; code: string | null };
   signInCode = (id: string, code: string) => this.call("signInCode", { signin: { id, code } });
   // An API key typed here, over the loopback bridge only (a relay refuses it).
   saveKey = (signin: { cli: Provider; label: string; variable?: string; value: string }) => this.call("saveSignIn", { signin: { ...signin, kind: "apiKey" } });
