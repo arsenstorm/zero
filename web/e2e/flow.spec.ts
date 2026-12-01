@@ -1303,7 +1303,8 @@ test("Accounts: sign in by the CLIs' own flows, a key, the default, Remove", asy
   if (!process.env.ZERO_URL) await op({ op: "finishCodex" });
   await expect(dialog.getByRole("status")).toHaveText("Signed in. New Codex tasks can run as it.", { timeout: 15_000 });
   await dialog.getByRole("button", { name: "Done" }).click();
-  const login = codex.locator("li").filter({ hasText: process.env.ZERO_URL ? /@/ : "you@chatgpt.example" }).last();
+  // Named by the email Codex reports (the fake agent reports none: there it stays Codex, the newest row).
+  const login = process.env.ZERO_URL ? codex.locator("li").last() : codex.locator("li").filter({ hasText: "you@chatgpt.example" });
   await expect(login).not.toContainText("Signing in…");
 
   // Keys, typed here over zero-beta's own bridge: Claude's, and OpenCode's for a provider.
@@ -1452,12 +1453,17 @@ test("Settings: zerod's own, MCP servers, workspaces, connections", async () => 
   // Workspaces: one renamed, moved and deleted; a project folder removed from Zero.
   // Named for this run, so a run cut short leaves nothing the next one trips on.
   const [space, room] = ["space", "room"].map((n) => `Web check ${n} ${Date.now() % 100_000}`);
-  await op({ op: "saveWorkspace", workspace: { id: "", name: space, glyph: "", color: "" } });
   // On zero-beta a throwaway folder; on the mock, one of its canned home's.
   const dir = process.env.ZERO_URL ? mkdtempSync(`${tmpdir()}/web-check-`) : "/Users/you/Desktop";
   const folder = dir.slice(dir.lastIndexOf("/") + 1);
   await op({ op: "addProjectFolder", cwd: dir });
   await nav.getByRole("link", { name: "Workspaces" }).click();
+  // Added as the user adds one (only the app or a page may: an agent's socket may not).
+  await page.getByRole("link", { name: "Add workspace…" }).click();
+  await page.getByLabel("Name").fill(space);
+  await page.getByRole("button", { name: "Create workspace" }).click();
+  await expect(page).not.toHaveURL(/\/workspaces\/new$/);
+  await page.goto("/settings/workspaces");
   const rail = page.locator('ul[aria-label="In the rail"]');
   await rail.locator("li").filter({ hasText: space }).getByRole("button", { name: `More for ${space}` }).click();
   await page.getByRole("menuitem", { name: "Edit…" }).click();
