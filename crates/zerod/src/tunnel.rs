@@ -90,6 +90,11 @@ impl Codes {
         code
     }
 
+    /// The codes on offer for `kind` taken back: none of them pairs from now on.
+    pub fn withdraw(&mut self, kind: Kind) {
+        self.offers.retain(|_, (_, _, meant)| *meant != Some(kind));
+    }
+
     /// The code's level, spending it; none for one expired, spent or never offered.
     pub fn take(&mut self, code: &str, now: i64) -> Option<Level> {
         self.take_for(code, now).map(|(level, _)| level)
@@ -491,7 +496,12 @@ pub async fn macs_pairing(zerod: &Zerod, op: &str, args: &Value, sealed: bool) -
     };
     match op {
         "pairCode" if args["kind"] != "mac" => Err("zero-beta's page makes a code for a Mac only: Add a browser makes a browser's".into()),
-        "pairCode" => self::op(zerod, op, json!({"kind": "mac", "level": level()?})).await,
+        // One Mac code at a time: a new one (another level picked) withdraws the link shown before it.
+        "pairCode" => {
+            let level = level()?;
+            zerod.integrations.tunnel.codes.lock().unwrap().withdraw(Kind::Mac);
+            self::op(zerod, op, json!({"kind": "mac", "level": level})).await
+        }
         "pairWith" => self::op(zerod, op, json!({"link": args["link"], "level": level()?})).await,
         "pairConfirm" => self::op(zerod, op, json!({"pairing": args["pairing"], "ok": args["ok"] == true})).await,
         "tunnel" => Ok(json!({"pairings": zerod.integrations.tunnel.status()["pairings"]})),

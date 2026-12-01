@@ -2578,12 +2578,22 @@ pub(crate) mod isolated {
         let started = page_b.call("start", json!({"provider": "claude", "prompt": "hi", "workspace": "zero", "cwd": folder})).await;
         let session = started["result"]["session"].as_str().unwrap_or_else(|| panic!("{started}")).to_string();
 
+        // A new Mac code withdraws the one before: a link copied at Watch is taken no more once the page makes another.
+        let first = page_a.call("pairCode", json!({"args": {"kind": "mac", "level": "watch"}})).await;
+        let first = first["result"]["link"].as_str().unwrap_or_else(|| panic!("{first}")).to_string();
         let made = page_a.call("pairCode", json!({"args": {"kind": "mac", "level": "work"}})).await;
         let link = made["result"]["link"].as_str().unwrap_or_else(|| panic!("{made}")).to_string();
+        let refused = page_b.call("pairWith", json!({"args": {"link": first, "level": "work"}})).await;
+        assert!(refused["error"].as_str().unwrap_or_default().contains("refused the code"), "{refused}");
         let entered = page_b.call("pairWith", json!({"args": {"link": link, "level": "work"}})).await;
         let on_b = entered["result"].clone();
         let on_a = pending(&mut page_a).await;
         assert_eq!(on_a["check"], on_b["check"], "the same check code on both pages: {on_a} {on_b}");
+        // Each page's tunnel: its own pairing, by the id it confirms with, and nothing but id, name and check.
+        let shown = |pairing: &Value| json!({"pairings": [{"id": pairing["id"], "name": pairing["name"], "check": pairing["check"]}]});
+        assert_eq!(page_a.call("tunnel", json!({})).await["result"], shown(&on_a));
+        let on_b_shown = json!({"id": on_b["pairing"], "name": on_b["name"], "check": on_b["check"]});
+        assert_eq!(page_b.call("tunnel", json!({})).await["result"], shown(&on_b_shown));
         assert!(a.integrations.devices.list().iter().all(|d| d.kind != zerod::devices::Kind::Mac), "nothing saved before both say Pair");
         page_a.say(json!({"id": 900, "op": "pairConfirm", "args": {"pairing": on_a["id"], "ok": true}}));
         let confirmed = page_b.call("pairConfirm", json!({"args": {"pairing": on_b["pairing"], "ok": true}})).await;
