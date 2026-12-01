@@ -5,6 +5,7 @@ import {
   archiveOf,
   compactSizes,
   duration,
+  type Integrations,
   type SettingsChange,
   slackAppUrl,
   type Stuck,
@@ -24,6 +25,7 @@ import { PhoneBar } from "./PhoneBar";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "./ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "./ui/dropdown-menu";
 import { Icon, type IconName } from "./ui/icon";
+import { Skeleton } from "./ui/skeleton";
 import { picked, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select";
 import { Sidebar, SidebarGroup, SidebarGroupLabel, SidebarHeader, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "./ui/sidebar";
 import { WorkspaceGlyph, WorkspaceMark, workspaceColors, workspaceIcons } from "./WorkspaceMark";
@@ -219,16 +221,17 @@ function useSettings() {
   return { settings, error, change };
 }
 
-export const loading = <Icon name="loader" label="Loading" className="mx-auto mt-6 size-4 animate-spin text-muted" />;
+// Until zerod answers, Skullet draws a page's own rows in their shape: unset settings read as zerod's defaults, and a
+// connection as one made.
+const connectionsSample: Integrations = { github: "someone", linear: "A workspace", slack: [{ team: { id: "T", name: "A workspace", domain: "a-workspace" } }] };
 
 // Settings › Inbox: how long an answer can be taken back, and when an ask with no expiry of its own expires.
 export function InboxSettings() {
   const { settings, error, change } = useSettings();
   return (
     <Frame title="Inbox" error={error}>
-      {!settings ? (
-        loading
-      ) : (
+      <Skeleton data={settings} sample={{}} label="Loading the settings">
+      {(settings) => (
         <Section title="Answers">
           <Row title="Undo an answer" detail="Esc takes it back within this time.">
             <Choice
@@ -248,6 +251,7 @@ export function InboxSettings() {
           </Row>
         </Section>
       )}
+      </Skeleton>
     </Frame>
   );
 }
@@ -255,18 +259,22 @@ export function InboxSettings() {
 // Settings › Agents: tasks, stuck commands, and what few change (folded, as the Mac's Advanced).
 export function AgentsSettings() {
   const { settings, error, change } = useSettings();
+  return (
+    <Frame title="Agents" error={error}>
+      <Skeleton data={settings} sample={{}} label="Loading the settings">
+        {(settings) => <Agents settings={settings} change={change} />}
+      </Skeleton>
+    </Frame>
+  );
+}
+
+function Agents({ settings, change }: { settings: ZeroSettings; change: (given: SettingsChange) => Promise<void> }) {
   const [advanced, setAdvanced] = useState(false);
   const [thresholds, setThresholds] = useState(false);
-  if (!settings)
-    return (
-      <Frame title="Agents" error={error}>
-        {loading}
-      </Frame>
-    );
   const stuck = stuckOf(settings);
   const missing = (settings.buildCacheTools ?? []).filter((t) => !t.found);
   return (
-    <Frame title="Agents" error={error}>
+    <div className="flex flex-col gap-8">
       <Section title="Tasks">
         <Row title="Archive done tasks">
           <Choice label="Archive done tasks" value={archiveOf(settings)} choices={archiveChoices} onChange={(archiveCompleted) => change({ archiveCompleted })} />
@@ -321,7 +329,7 @@ export function AgentsSettings() {
         )}
       </section>
       {thresholds && <Thresholds kept={stuck} onClose={() => setThresholds(false)} save={(given) => change({ stuck: given })} />}
-    </Frame>
+    </div>
   );
 }
 
@@ -692,9 +700,8 @@ export function GitHubSettings() {
   const [checking, setChecking] = useState(false);
   return (
     <Frame title="GitHub" error={error}>
-      {!integrations ? (
-        loading
-      ) : integrations.github ? (
+      <Skeleton data={integrations} sample={connectionsSample} label="Loading the connection">
+      {(integrations) => integrations.github ? (
         <Section title="Connection">
           <Row title={`Connected as ${integrations.github}`} detail="Through the GitHub CLI on zero‑beta's machine, signed in as it already is." />
         </Section>
@@ -716,6 +723,7 @@ export function GitHubSettings() {
           </button>
         </ConnectCard>
       )}
+      </Skeleton>
     </Frame>
   );
 }
@@ -737,9 +745,8 @@ export function LinearSettings() {
   }
   return (
     <Frame title="Linear" error={error}>
-      {!integrations ? (
-        loading
-      ) : integrations.linear ? (
+      <Skeleton data={integrations} sample={connectionsSample} label="Loading the connection">
+      {(integrations) => integrations.linear ? (
         <Section title="Connection">
           <Row title={`Connected to ${integrations.linear}`} detail="Kept on zero‑beta's machine.">
             <button type="button" onClick={() => run("disconnect Linear", zero.disconnectLinear())} className={button}>
@@ -754,6 +761,7 @@ export function LinearSettings() {
           </button>
         </ConnectCard>
       )}
+      </Skeleton>
       <AgentWrites
         setting="linearChanges"
         title="Let agents make changes"
@@ -779,9 +787,8 @@ export function SlackSettings() {
   );
   return (
     <Frame title="Slack" error={error}>
-      {!integrations ? (
-        loading
-      ) : integrations.slack.length ? (
+      <Skeleton data={integrations} sample={connectionsSample} label="Loading the connection">
+      {(integrations) => integrations.slack.length ? (
         <Section
           title="Workspaces"
           accessory={
@@ -804,6 +811,7 @@ export function SlackSettings() {
           {connect}
         </ConnectCard>
       )}
+      </Skeleton>
       <AgentWrites
         setting="slackPosts"
         title="Let agents post"

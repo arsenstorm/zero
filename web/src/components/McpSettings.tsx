@@ -2,14 +2,18 @@ import { type FormEvent, useEffect, useState } from "react";
 import { argsOf, blankServer, invoked, type McpServer, type McpValue, toSave, typesValues } from "../lib/settings";
 import { useZero, zero } from "../lib/zero";
 import { primary } from "./Later";
-import { button, Choice, Confirm, Frame, field, ghost, loading, more, Section, Switch } from "./Settings";
+import { button, Choice, Confirm, Frame, field, ghost, more, Section, Switch } from "./Settings";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "./ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "./ui/dropdown-menu";
 import { Icon } from "./ui/icon";
+import { Skeleton } from "./ui/skeleton";
 
 // A value typed here goes to zerod with the server. Through a relay it would leave this machine's own bridge, so it
 // isn't typed there.
 const relayedValue = "Type a value in zero-beta's page on its own machine: a value isn't sent through the relay";
+
+// Until the list comes, Skullet draws two rows in its shape.
+const sample: McpServer[] = [1, 2].map((n) => ({ ...blankServer(), id: `${n}`, name: "A server", command: "npx", args: ["-y", "an-mcp-server"] }));
 
 // Settings › MCP servers: Zero's own servers, given to every agent it starts (or a workspace's), each on or off.
 export function McpSettings() {
@@ -31,9 +35,8 @@ export function McpSettings() {
     server.workspaces.length ? server.workspaces.map((id) => workspaces.find((w) => w.id === id)?.name ?? id).join(", ") : "Every workspace";
   return (
     <Frame title="MCP servers" error={error}>
-      {!servers ? (
-        loading
-      ) : (
+      <Skeleton data={servers} sample={sample} label="Loading the servers">
+      {(servers) => (
         <Section
           title="Zero's servers"
           accessory={
@@ -77,6 +80,7 @@ export function McpSettings() {
           {!servers.length && <li className="flex h-[60px] items-center px-4 text-sm text-muted md:h-[52px]">None yet</li>}
         </Section>
       )}
+      </Skeleton>
       {editing && <EditServer kept={editing} onClose={() => setEditing(null)} saved={() => zero.loadMcpServers().catch(() => {})} />}
       {deleting && (
         <Confirm

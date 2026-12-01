@@ -1373,7 +1373,7 @@ test("Settings: zerod's own, MCP servers, workspaces, connections", async () => 
   const choice = (label: string) => page.getByRole("combobox", { name: label });
   const again = async () => {
     await page.reload();
-    await expect(page.getByRole("img", { name: "Loading" })).toHaveCount(0);
+    await expect(page.locator("[aria-busy=true]")).toHaveCount(0);
   };
 
   // Inbox: how long an answer can be taken back, and when an ask expires.

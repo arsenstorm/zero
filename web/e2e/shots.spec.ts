@@ -417,7 +417,7 @@ test("settings", async ({ page, isMobile }) => {
   const dialog = page.getByRole("dialog");
   for (const name of ["inbox", "agents", "mcp", "workspaces", "github", "linear", "slack"]) {
     await page.goto(`/settings/${name}`);
-    await expect(page.getByRole("img", { name: "Loading" })).toHaveCount(0);
+    await expect(page.locator("[aria-busy=true]")).toHaveCount(0);
     await expect(page.getByRole("main").getByRole("list").first()).toBeVisible();
     if (name === "agents") await page.getByRole("button", { name: "Show" }).click();
     await shot(page, `settings-${name}`);
