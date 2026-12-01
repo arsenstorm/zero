@@ -3,12 +3,13 @@ import { encode } from "uqr";
 import { type DeviceRow, deviceRows } from "../lib/network";
 import { type Device, type DeviceNotice, type MacLevel, type MacLink, type MacPairing, type PairLink } from "../lib/settings";
 import { useZero, zero } from "../lib/zero";
-import { primary } from "./Later";
-import { button, Confirm, Frame, field, ghost, more, Section } from "./Settings";
+
+import { Confirm, Frame, Section } from "./Settings";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "./ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "./ui/dropdown-menu";
 import { Icon } from "./ui/icon";
 import { Skeleton } from "./ui/skeleton";
+import { button, field, ghost, more, primary } from "./ui/look";
 
 // Over a relay, a browser adds no device and removes only itself (devices.rs): that's for zero-beta's own machine.
 const relayedAdd = "Add a device in Zero on the Mac itself: not through the relay";

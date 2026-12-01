@@ -5,20 +5,17 @@ import { accountsOf, type Usage } from "../lib/rail";
 import { type Provider, type SignIn, useZero, zero } from "../lib/zero";
 import { Mark } from "./ModelSelector";
 import { Skeleton } from "./ui/skeleton";
-import { primary } from "./Later";
+
 import { PhoneBar } from "./PhoneBar";
 import { AccountUsage, ActivityCard } from "./Usage";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "./ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "./ui/dropdown-menu";
+import { button, danger, field, ghost, primary } from "./ui/look";
 
 // Settings › Accounts, as the Mac's: the accounts each agent runs as (zerod's signins.rs, never their values), each
 // agent's default, Add and Remove. An account is signed in by its CLI's own flow, run by zero-beta on its machine: this
 // page shows the page to open and the code to type, and the token stays with zero-beta.
 
-const button = "h-9 rounded-lg px-3.5 text-sm font-medium transition-colors duration-150 hover:bg-hover md:h-8";
-const ghost =
-  "flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium text-muted transition-colors duration-150 hover:bg-hover hover:text-ink data-[popup-open]:bg-hover data-[popup-open]:text-ink md:h-8";
-const field = "w-full rounded-xl border border-stroke bg-composer px-3.5 text-base outline-none placeholder:text-faint focus-visible:border-muted md:text-sm h-11 md:h-9";
 const link = "font-medium underline decoration-dashed decoration-faint underline-offset-4 hover:decoration-muted";
 
 // One account an agent, for the skeleton's shape.
@@ -256,7 +253,7 @@ function RemoveAccount({ signin, onClose }: { signin: SignIn; onClose: () => voi
           <DialogClose disabled={busy} className={button}>
             Cancel
           </DialogClose>
-          <button type="button" disabled={busy} onClick={remove} className={`${primary} bg-red! text-white!`}>
+          <button type="button" disabled={busy} onClick={remove} className={danger}>
             {signin.pending ? "Stop" : "Remove"}
           </button>
         </div>

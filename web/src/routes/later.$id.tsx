@@ -1,16 +1,16 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { Icon } from "../components/ui/icon";
 import { useEffect, useState } from "react";
-import { DeleteNote, primary } from "../components/Later";
+import { DeleteNote } from "../components/Later";
 import { startFrom } from "../components/NewTask";
 import { Prose } from "../components/Prose";
 import { PhoneBar } from "../components/PhoneBar";
 import { stamp } from "../lib/timeline";
 import { type LaterItem, useZero, zero } from "../lib/zero";
+import { ghost, primary } from "../components/ui/look";
 
 export const Route = createFileRoute("/later/$id")({ component: LaterItemPage });
 
-const ghost = "h-9 rounded-lg px-3 text-sm font-medium text-muted transition-colors duration-150 hover:bg-hover hover:text-ink disabled:opacity-60 md:h-8";
 const pill = "inline-flex h-[22px] items-center rounded-full bg-selected px-2 text-[11.5px] font-medium text-muted";
 
 // One item in full, as the Mac's: its note, the task it came from and when, its one main action (Resume task for a task

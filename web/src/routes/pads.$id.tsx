@@ -1,16 +1,17 @@
 import { createFileRoute, useNavigate, useRouterState } from "@tanstack/react-router";
 import { type KeyboardEvent, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { primary } from "../components/Later";
+
 import { takeWriteNext } from "../components/Pads";
 import { PhoneBar } from "../components/PhoneBar";
 import { Prose } from "../components/Prose";
-import { button } from "../components/Settings";
+
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSub, DropdownMenuSubTrigger, DropdownMenuTrigger } from "../components/ui/dropdown-menu";
 import { Icon } from "../components/ui/icon";
 import { Skeleton } from "../components/ui/skeleton";
 import type { Pad } from "../lib/pads";
 import { stamp } from "../lib/timeline";
 import { useZero, zero } from "../lib/zero";
+import { button, primary } from "../components/ui/look";
 
 export const Route = createFileRoute("/pads/$id")({ component: PadPage });
 

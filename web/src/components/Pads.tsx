@@ -2,8 +2,8 @@ import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { type CSSProperties, createContext, type FormEvent, type ReactElement, useContext, useEffect, useRef, useState } from "react";
 import type { Pad, PadSummary } from "../lib/pads";
 import { useZero, zero } from "../lib/zero";
-import { primary } from "./Later";
-import { button, Confirm, field } from "./Settings";
+
+import { Confirm } from "./Settings";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "./ui/dialog";
 import {
   DropdownMenu,
@@ -18,6 +18,7 @@ import { Icon } from "./ui/icon";
 import { Sidebar, SidebarHeader, useSidebar } from "./ui/sidebar";
 import { Skeleton } from "./ui/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip";
+import { button, field, primary } from "./ui/look";
 
 // Scratchpads, as the Mac's page (ScratchpadsView): folders and pads in a tree, the pads of the workspace shown, folders
 // shared by all; a search over titles and folders; the Trash at the foot. Every change is one `pad` tool (PROTOCOL.md).

@@ -23,7 +23,7 @@ import { allow, type Permission, turn, usePermission } from "../lib/notify";
 import { type Workspace, useZero, zero } from "../lib/zero";
 import linearMark from "../assets/linear.png";
 import { GitSection } from "./GitSettings";
-import { primary } from "./Later";
+
 import { PhoneBar } from "./PhoneBar";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "./ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "./ui/dropdown-menu";
@@ -33,6 +33,7 @@ import { picked, Select, SelectContent, SelectItem, SelectTrigger, SelectValue }
 import { Sidebar, SidebarGroup, SidebarGroupLabel, SidebarHeader, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "./ui/sidebar";
 import { WorkspaceGlyph, WorkspaceMark, workspaceColors, workspaceIcons } from "./WorkspaceMark";
 import { accountPage, useAccountServed } from "./ZeroAccount";
+import { button, danger, field, ghost, more, primary } from "./ui/look";
 
 // Settings, as the Mac's pages have them, for what zero-beta lets a paired browser read and set: zerod's own settings,
 // its devices, its MCP servers, its workspaces and its connections. The Mac's own (the bar, the hot key, notifications)
@@ -59,14 +60,6 @@ export const connections = [
 function LinearMark() {
   return <span aria-hidden className="size-4 shrink-0 bg-current [mask-size:contain] [mask-repeat:no-repeat] [mask-position:center]" style={{ maskImage: `url(${linearMark})` }} />;
 }
-
-export const button = "h-9 rounded-lg px-3.5 text-sm font-medium transition-colors duration-150 hover:bg-hover md:h-8";
-export const ghost =
-  "flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium text-muted transition-colors duration-150 hover:bg-hover hover:text-ink disabled:opacity-40 data-[popup-open]:bg-hover data-[popup-open]:text-ink md:h-8";
-export const field =
-  "w-full rounded-xl border border-stroke bg-composer px-3.5 text-base outline-none placeholder:text-faint focus-visible:border-muted disabled:opacity-50 md:text-sm h-11 md:h-9";
-export const more =
-  "flex size-11 shrink-0 items-center justify-center rounded-lg text-muted transition-colors duration-150 hover:bg-hover hover:text-ink data-[popup-open]:bg-hover md:size-8";
 
 // A page's icon, the same in the sidebar and the phone's list: the services' marks filled, as theirs are.
 function PageIcon({ icon }: { icon: IconName | null }) {
@@ -704,7 +697,7 @@ export function Confirm({ title, detail, action, run, onClose }: { title: string
           <DialogClose disabled={busy} className={button}>
             Cancel
           </DialogClose>
-          <button type="button" disabled={busy} onClick={go} className={`${primary} bg-red! text-white!`}>
+          <button type="button" disabled={busy} onClick={go} className={danger}>
             {action}
           </button>
         </div>

@@ -1,11 +1,7 @@
 import { useState } from "react";
 import { type LaterItem, zero } from "../lib/zero";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "./ui/dialog";
-
-const button = "h-9 rounded-lg px-3.5 text-sm font-medium transition-colors duration-150 hover:bg-hover md:h-8";
-const solid = "h-9 rounded-lg px-3.5 text-sm font-medium transition-[scale] duration-150 active:scale-[0.96] disabled:opacity-60 md:h-8";
-export const primary = `${solid} bg-knob text-on-knob`;
-const field = "w-full rounded-xl border border-stroke bg-composer px-3.5 py-2 text-base outline-none placeholder:text-faint focus-visible:border-muted md:text-sm";
+import { area, button, danger, field, primary } from "./ui/look";
 
 // A note the user writes: what's to be done in a sentence, and what's behind it in Markdown, as the Mac's New note.
 export function NewNote({ open, onOpenChange, onSaved }: { open: boolean; onOpenChange: (open: boolean) => void; onSaved: (item: LaterItem) => void }) {
@@ -36,7 +32,7 @@ export function NewNote({ open, onOpenChange, onSaved }: { open: boolean; onOpen
           <DialogTitle>New note</DialogTitle>
           <label className="flex flex-col gap-1.5 text-sm font-medium">
             Note
-            <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Rework the invoices export" className={`${field} h-11 md:h-9`} />
+            <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Rework the invoices export" className={field} />
           </label>
           <label className="flex flex-col gap-1.5 text-sm font-medium">
             Details
@@ -46,7 +42,7 @@ export function NewNote({ open, onOpenChange, onSaved }: { open: boolean; onOpen
               onKeyDown={(e) => (e.metaKey || e.ctrlKey) && e.key === "Enter" && note.trim() && !busy && e.currentTarget.form?.requestSubmit()}
               placeholder="In Markdown (optional)"
               rows={6}
-              className={`${field} resize-none font-normal`}
+              className={`${area} resize-none font-normal`}
             />
           </label>
           {error && (
@@ -101,7 +97,7 @@ export function DeleteNote({ item, open, onOpenChange, onDeleted }: { item: Late
           <DialogClose disabled={busy} className={button}>
             Cancel
           </DialogClose>
-          <button type="button" disabled={busy} onClick={remove} className={`${solid} bg-red text-white`}>
+          <button type="button" disabled={busy} onClick={remove} className={danger}>
             Delete
           </button>
         </div>

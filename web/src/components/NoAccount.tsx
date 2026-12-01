@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { useZero, zero } from "../lib/zero";
-import { primary } from "./Later";
+import { primary } from "./ui/look";
 
 // New task's pointer while no agent has an account yet (the Mac's Set up Zero step): where to add one. A card in the
 // selector's look, placed beside the composer by New task without moving it.

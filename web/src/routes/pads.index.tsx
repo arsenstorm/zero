@@ -2,9 +2,10 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { newPad, PadsList, usePads } from "../components/Pads";
 import { PhoneBar } from "../components/PhoneBar";
-import { primary } from "../components/Later";
+
 import { Icon } from "../components/ui/icon";
 import type { PadList } from "../lib/pads";
+import { primary } from "../components/ui/look";
 
 export const Route = createFileRoute("/pads/")({ component: PadsIndex });
 

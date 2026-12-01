@@ -3,10 +3,7 @@ import { type Choice, choicesOf, firstChoice, goesBack, ready, type RewindPrevie
 import { zero } from "../lib/zero";
 import { Icon } from "./ui/icon";
 import { picked, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select";
-
-const button = "h-9 rounded-lg px-3.5 text-sm font-medium transition-colors duration-150 hover:bg-hover md:h-8";
-const ghost = "flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium text-muted transition-colors duration-150 hover:bg-hover hover:text-ink disabled:opacity-40 md:h-8";
-const primary = "h-9 rounded-lg bg-knob px-3.5 text-sm font-medium text-on-knob transition-[scale,opacity] duration-150 active:scale-[0.96] disabled:opacity-40 md:h-8";
+import { button, ghost, primary } from "./ui/look";
 
 // Under a message of yours being gone back to, as the Mac's RewindBar: what goes (the files a list that opens), how far
 // on a pick, Branch from here, Cancel and Rewind. ↑↓ move to your message before or after, Return rewinds, Esc leaves.

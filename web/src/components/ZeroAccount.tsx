@@ -37,13 +37,14 @@ import { pairing } from "../lib/remote-link";
 import { makeSecretKey, symbolsOf } from "../lib/secret-key";
 import { useZero } from "../lib/zero";
 import "./emergency-kit.css";
-import { primary } from "./Later";
+
 import { Logo } from "./Logo";
-import { button, Confirm, Frame, field, ghost, Row, Section } from "./Settings";
+import { Confirm, Frame, Row, Section } from "./Settings";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "./ui/dialog";
 import { Join } from "./Join";
 import { Icon } from "./ui/icon";
 import { Skeleton } from "./ui/skeleton";
+import { button, field, ghost, primary } from "./ui/look";
 
 // Settings › Zero account, and /account on its own (the mail's links open it in any browser, paired or not): only where
 // the page has an account server beside it (build-dev/web/accounts-plan.md, section 0). A website account: e-mail and

@@ -1,9 +1,10 @@
 import { type FormEvent, useEffect, useState } from "react";
 import { type AgentGit, gitOf, type SettingsChange, type ZeroSettings } from "../lib/settings";
 import { zero } from "../lib/zero";
-import { primary } from "./Later";
-import { button, field, ghost, Row, Section, Switch } from "./Settings";
+
+import { Row, Section, Switch } from "./Settings";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "./ui/dialog";
+import { button, field, ghost, primary } from "./ui/look";
 
 // Settings › Agents › Git, as the Mac's: who agents commit as, and whether their key is on that account. A browser can't
 // choose the key (gitKey is the Mac's only): without one, agents commit as the user, and the row says so.

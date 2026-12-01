@@ -14,6 +14,7 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "./ui/dropdown-menu";
+import { button, primary } from "./ui/look";
 
 // What the agent is asked when the user wants to know where it is: sent as Zero's (TasksSidebar.swift statusCheck).
 const statusCheck = `The user asked for a status update.
@@ -252,9 +253,6 @@ export function TaskMenu({ id, name, workers }: { id: string; name: string; work
     </>
   );
 }
-
-const button = "h-9 rounded-lg px-3.5 text-sm font-medium transition-colors duration-150 hover:bg-hover md:h-8";
-const primary = "h-9 rounded-lg bg-knob px-3.5 text-sm font-medium text-on-knob transition-[scale] duration-150 active:scale-[0.96] disabled:opacity-60 md:h-8";
 
 // Two tasks to work together: the other picked, and both told about each other and how to reach it (PairSheet).
 function PairDialog({ name, others, onClose, pick }: { name: string; others: { session: string; task: string }[]; onClose: () => void; pick: (other: string) => Promise<unknown> }) {

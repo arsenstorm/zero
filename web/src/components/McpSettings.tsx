@@ -1,12 +1,13 @@
 import { type FormEvent, useEffect, useState } from "react";
 import { argsOf, blankServer, invoked, type McpServer, type McpValue, toSave } from "../lib/settings";
 import { useZero, zero } from "../lib/zero";
-import { primary } from "./Later";
-import { button, Choice, Confirm, Frame, field, ghost, more, Section, Switch } from "./Settings";
+
+import { Choice, Confirm, Frame, Section, Switch } from "./Settings";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "./ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "./ui/dropdown-menu";
 import { Icon } from "./ui/icon";
 import { Skeleton } from "./ui/skeleton";
+import { button, field, ghost, more, primary } from "./ui/look";
 
 // zerod takes a server saved or deleted only from its own machine's bridge (a value typed here would otherwise cross the
 // relay): through a relay the list is read-only.

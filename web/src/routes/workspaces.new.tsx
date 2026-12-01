@@ -1,10 +1,11 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
-import { primary } from "../components/Later";
+
 import { PhoneBar } from "../components/PhoneBar";
 import { Icon } from "../components/ui/icon";
 import { WorkspaceGlyph, workspaceColors, workspaceIcons } from "../components/WorkspaceMark";
 import { zero } from "../lib/zero";
+import { primary } from "../components/ui/look";
 
 export const Route = createFileRoute("/workspaces/new")({ component: NewWorkspace });
 

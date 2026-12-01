@@ -8,3 +8,23 @@ export const line = "-mx-1.5 mt-1.5 mb-[5px] h-px bg-menu-line";
 // A selector's button in a toolbar (the composer's row): a quiet pill, its value and a chevron.
 export const pill =
   "flex h-11 min-w-0 items-center gap-1 rounded-full px-3 text-sm text-muted transition-colors duration-150 select-none hover:bg-hover hover:text-ink data-popup-open:bg-hover data-popup-open:text-ink md:h-9";
+
+// Buttons and fields, one of each role, for every page and dialog.
+// A plain button (a dialog's Cancel): ink words, a fill on hover.
+export const button = "h-9 rounded-lg px-3.5 text-sm font-medium transition-colors duration-150 hover:bg-hover md:h-8";
+// The one main action of a view: filled.
+export const primary =
+  "h-9 rounded-lg bg-knob px-3.5 text-sm font-medium text-on-knob transition-[scale] duration-150 active:scale-[0.96] disabled:opacity-60 md:h-8";
+// A destructive dialog's confirm: filled red.
+export const danger =
+  "h-9 rounded-lg bg-red px-3.5 text-sm font-medium text-white transition-[scale] duration-150 active:scale-[0.96] disabled:opacity-60 md:h-8";
+// A secondary action in a row or a heading: muted words, a fill on hover.
+export const ghost =
+  "flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium text-muted transition-colors duration-150 hover:bg-hover hover:text-ink disabled:opacity-40 data-[popup-open]:bg-hover data-[popup-open]:text-ink md:h-8";
+// A row's ⋯ menu button.
+export const more =
+  "flex size-11 shrink-0 items-center justify-center rounded-lg text-muted transition-colors duration-150 hover:bg-hover hover:text-ink data-[popup-open]:bg-hover md:size-8";
+// A text field: 16 px on a phone, so iOS doesn't zoom; `area` for several lines.
+const well = "w-full rounded-xl border border-stroke bg-composer px-3.5 text-base outline-none placeholder:text-faint focus-visible:border-muted disabled:opacity-50 md:text-sm";
+export const field = `${well} h-11 md:h-9`;
+export const area = `${well} py-2`;

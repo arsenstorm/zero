@@ -1,9 +1,9 @@
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import type { Machine } from "../lib/account";
 import { joinByAsk, joinByKey, keyProblem } from "../lib/join";
-import { primary } from "./Later";
-import { button, field } from "./Settings";
+
 import { Icon } from "./ui/icon";
+import { button, field, primary } from "./ui/look";
 
 // Join one of the account's machines from this browser (accounts-plan.md, section 3): the account lists it, but only
 // the network's Secret Key or an approval on a machine already in lets this browser in. Two ways on one screen; in,
