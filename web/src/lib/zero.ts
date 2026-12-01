@@ -92,7 +92,45 @@ type State = {
   sending: Sending[];
 };
 
-const SECRET = "zero.secret";
+// This browser's key, made at pairing and kept in IndexedDB: WebCrypto ECDSA P-256, its private half not
+// extractable, so no script on the page (or anything that reads the profile's storage as data) can send it elsewhere.
+// Every connection signs zerod's fresh challenge with it (web/PROTOCOL.md).
+type Key = { privateKey: CryptoKey; publicKey: string };
+
+const keys = {
+  open(): Promise<IDBDatabase> {
+    return new Promise((resolve, reject) => {
+      const request = indexedDB.open("zero", 1);
+      request.onupgradeneeded = () => request.result.createObjectStore("keys");
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+  },
+  async run<T>(mode: IDBTransactionMode, act: (store: IDBObjectStore) => IDBRequest): Promise<T> {
+    const db = await this.open();
+    return new Promise<T>((resolve, reject) => {
+      const request = act(db.transaction("keys", mode).objectStore("keys"));
+      request.onsuccess = () => resolve(request.result as T);
+      request.onerror = () => reject(request.error);
+    }).finally(() => db.close());
+  },
+  get: () => keys.run<Key | undefined>("readonly", (store) => store.get("browser")).catch(() => undefined),
+  put: (key: Key) => keys.run<void>("readwrite", (store) => store.put(key, "browser")),
+  remove: () => keys.run<void>("readwrite", (store) => store.delete("browser")).catch(() => {}),
+};
+
+const base64 = (bytes: ArrayBuffer) => btoa(String.fromCharCode(...new Uint8Array(bytes)));
+
+async function newKey(): Promise<Key> {
+  const pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]);
+  return { privateKey: pair.privateKey, publicKey: base64(await crypto.subtle.exportKey("raw", pair.publicKey)) };
+}
+
+// The challenge, bound to this use and this page's origin, as zerod checks it.
+async function sign(key: Key, challenge: string) {
+  const message = new TextEncoder().encode(`zero web auth v1\n${location.origin}\n${challenge}`);
+  return base64(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key.privateKey, message));
+}
 
 const states: Record<BoardState, string> = {
   needsYou: "Needs you",
@@ -143,38 +181,47 @@ class Zero {
     return `${scheme}//${location.host}/ws`;
   }
 
-  // Opens the socket and proves the secret kept from pairing; with none kept, waits for the code.
+  private key: Key | undefined;
+
+  // Opens the socket and proves the key kept from pairing; with none kept, waits for the code.
   connect() {
     if (this.socket) return;
-    const secret = localStorage.getItem(SECRET);
-    if (!secret) return this.set({ status: "pairing" });
-    this.open(secret).catch(() => {});
+    // A secret from before keys: no longer proof of anything. That browser pairs again.
+    localStorage.removeItem("zero.secret");
+    void keys.get().then((key) => {
+      if (this.socket) return;
+      if (!key) return this.set({ status: "pairing" });
+      this.key = key;
+      this.open().catch(() => {});
+    });
   }
 
-  // The code `zero-beta serve` printed, traded for the secret this browser proves itself with from now on.
+  // The code `zero-beta serve` printed, given with this browser's new public key: from now on it proves that key.
   async pair(code: string) {
+    const key = await newKey();
     const response = await fetch("/pair", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ code }),
+      body: JSON.stringify({ code, key: key.publicKey }),
     });
-    const body = (await response.json().catch(() => ({}))) as { secret?: string; error?: string };
-    if (!response.ok || !body.secret) throw new Error(body.error ?? "Zero didn't take that code.");
-    localStorage.setItem(SECRET, body.secret);
-    await this.open(body.secret);
+    const body = (await response.json().catch(() => ({}))) as { error?: string };
+    if (!response.ok) throw new Error(body.error ?? "Zero didn't take that code.");
+    await keys.put(key);
+    this.key = key;
+    await this.open();
   }
 
   private authed: { resolve: () => void; reject: (e: Error) => void } | null = null;
 
-  // The socket, its first message the secret: answered `authed`, or `refused` (unknown here now: pair again).
-  private open(secret: string): Promise<void> {
+  // The socket: zerod's challenge first, signed with the key; answered `authed`, or `refused` (unknown here now: pair
+  // again).
+  private open(): Promise<void> {
     this.close();
     if (this.state.status !== "pairing") this.set({ status: "connecting" });
     const socket = new WebSocket(this.url());
     this.socket = socket;
     socket.onmessage = (message) => this.receive(String(message.data));
     socket.onclose = () => this.closed(socket);
-    socket.onopen = () => socket.send(JSON.stringify({ op: "auth", secret }));
     return new Promise<void>((resolve, reject) => {
       this.authed = { resolve, reject };
     }).then(() => this.load().catch(() => socket.close()));
@@ -228,12 +275,21 @@ class Zero {
     } catch {
       return;
     }
+    if (message.event === "challenge") return void this.prove(message.challenge);
     if (typeof message.event === "string") return this.event(message);
     const waiting = this.waiting.get(message.id);
     if (!waiting) return;
     this.waiting.delete(message.id);
     if (message.ok) waiting.resolve(message.result ?? null);
     else waiting.reject(new Error(message.error ?? "Zero refused the request"));
+  }
+
+  private async prove(challenge: string) {
+    const socket = this.socket;
+    const key = this.key;
+    if (!socket || !key) return socket?.close();
+    const signature = await sign(key, String(challenge));
+    if (this.socket === socket) socket.send(JSON.stringify({ op: "auth", key: key.publicKey, signature }));
   }
 
   private event(message: Record<string, any>) {
@@ -243,7 +299,8 @@ class Zero {
         this.authed = null;
         return;
       case "refused": {
-        localStorage.removeItem(SECRET);
+        this.key = undefined;
+        void keys.remove();
         this.authed?.reject(new Error(message.error ?? "This browser isn't paired"));
         this.authed = null;
         this.close();
