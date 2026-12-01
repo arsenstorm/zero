@@ -1628,11 +1628,16 @@ test("Settings › Devices: the list, Remove, Add", async () => {
   const dialog = page.getByRole("dialog");
   const add = page.getByRole("button", { name: "Add device…" });
   if (process.env.ZERO_URL) {
-    // Started without --relay: the link is refused, and Add is off with zero-beta's words.
-    await add.click();
-    await expect(page.getByRole("alert")).toContainText("isn't on a relay");
+    // Started without --relay: hello says so, and Add is off from the start with zero-beta's words.
     await expect(add).toBeDisabled();
     await expect(add).toHaveAttribute("title", /isn't on a relay/);
+    // Paired with its browser's name; renamed here, zero-beta keeps the new one and its devices event shows it.
+    await expect(rows.first()).toContainText(/\S+ on \S+/);
+    await rows.first().getByRole("button", { name: /^More for / }).click();
+    await page.getByRole("menuitem", { name: "Rename…" }).click();
+    await dialog.getByLabel("Name").fill("Work  laptop");
+    await dialog.getByRole("button", { name: "Save" }).click();
+    await expect(rows.first()).toContainText("Work laptop");
     await shot(page, "settings-devices");
     // Another browser removed: zero-beta's devices event lists one fewer.
     const before = await rows.count();
@@ -1704,6 +1709,11 @@ test("Settings › Devices: the list, Remove, Add", async () => {
   await expect(page.getByRole("alert")).toContainText("isn't on a relay");
   await expect(add).toBeDisabled();
   await expect(add).toHaveAttribute("title", /isn't on a relay/);
+  // Known from hello at once: Add is off from the start, before any link is asked for.
+  await page.reload();
+  await expect(rows.first()).toContainText("This browser");
+  await expect(add).toBeDisabled();
+  await expect(add).toHaveAttribute("title", "zero-beta isn't on a relay: start it with --relay to add a browser elsewhere");
   await op({ op: "mockRelay", on: true });
 });
 
@@ -1789,6 +1799,7 @@ test("the Inbox: an account change allowed only on this machine", async () => {
   const rows = page.locator('ul[aria-label="In this network"] li');
   await rows.nth(1).getByRole("button", { name: /^More for / }).click();
   await expect(page.getByRole("menuitem", { name: "Remove…" })).toHaveAttribute("aria-disabled", "true");
+  await expect(page.getByRole("menuitem", { name: "Rename…" })).toHaveAttribute("aria-disabled", "true");
   await page.keyboard.press("Escape");
   await page.goto("/settings/mcp");
   await expect(page.getByRole("button", { name: "Add server…" })).toBeDisabled();

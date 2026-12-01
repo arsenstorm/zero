@@ -568,11 +568,11 @@ const devicesFor = (ws: any) => [
 const ops: Record<string, (ws: any, r: Json) => unknown> = {
   ...accountOps,
   devices: (ws) => devicesFor(ws),
-  // A guess at job 19's rename until Beta daemon 2 gives its shape: a name, then a devices event.
+  // As zerod's (PROTOCOL.md): the name kept as plain text, then a devices event.
   renameDevice: (_ws, r) => {
     const key = String(r.key ?? "");
-    const name = String(r.name ?? "").trim();
-    if (!name) throw new Error("A device needs a name");
+    const name = String(r.name ?? "").replace(/[\p{Cc}\p{Cf}]/gu, "").split(/\s+/).filter(Boolean).join(" ");
+    if (!name || name.length > 64) throw new Error("A device's name is plain text, up to 64 characters");
     const seeded = seededDevices.find((d) => d.key === key);
     if (seeded) seeded.name = name;
     else if (keys.has(key)) names.set(key, name);
@@ -705,7 +705,7 @@ const ops: Record<string, (ws: any, r: Json) => unknown> = {
     if (!data) throw new Error("Not a file a device may read");
     return data;
   },
-  hello: () => ({ version: 1 }),
+  hello: () => ({ version: 1, relay: relayed, bridge: true }),
   board: () => leads().map(row),
   list: () => [...sessions.values()].map(summary),
   spawn: (_ws, r) => spawn(r.session, r.prompt, r.label),

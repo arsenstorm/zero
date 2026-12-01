@@ -182,6 +182,8 @@ type State = {
   refused?: string;
   // Reached through a relay, not zero-beta's loopback bridge: a key typed here isn't sent (PROTOCOL.md).
   relayed?: boolean;
+  // Whether zero-beta is on a relay (hello's `relay`), so Add device can work; unknown from a zerod that doesn't say.
+  onRelay?: boolean;
   // Each agent's models, once asked for.
   models: Partial<Record<Provider, Model[]>>;
   // The agents' accounts (never their values), each agent's default, each account's usage, the models its provider
@@ -381,6 +383,9 @@ class Zero {
   }
 
   private async load() {
+    // hello's flags first, so what is off over a relay (or without one) shows from the start.
+    const hello = (await this.call("hello").catch(() => null)) as { relay?: boolean; bridge?: boolean } | null;
+    this.set({ relayed: this.relay || hello?.bridge === false || checksRelayed(), onRelay: hello?.relay });
     const rows = await this.call("board");
     const tasks = await this.call("list");
     this.teams = teamsOf((rows as BoardRow[]) ?? []);
@@ -831,7 +836,7 @@ class Zero {
   // more browser, at Work, for 5 minutes (only through a relay).
   loadDevices = async () => this.set({ devices: ((await this.call("devices")) as Device[]) ?? [] });
   removeDevice = (key: string) => this.call("removeDevice", { key });
-  // ponytail: the op's shape is the mock's until Beta daemon 2's job 19 says zerod's.
+  // Over a relay, only this browser (`you`); on the loopback bridge, any browser or phone.
   renameDevice = (key: string, name: string) => this.call("renameDevice", { key, name });
   pairBrowser = async () => (await this.call("pairBrowser")) as PairLink;
   // Git: who a login is on GitHub, and whether it can push (a check's title).

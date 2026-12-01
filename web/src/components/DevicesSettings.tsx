@@ -12,6 +12,8 @@ import { Skeleton } from "./ui/skeleton";
 // Over a relay, a browser adds no device and removes only itself (devices.rs): that's for zero-beta's own machine.
 const relayedAdd = "Add a device in Zero on the Mac itself: not through the relay";
 const relayedRemove = "Remove other devices in Zero on the Mac itself: through the relay, only this browser";
+const relayedRename = "Rename other devices in Zero on the Mac itself: through the relay, only this browser";
+const noRelayAdd = "zero-beta isn't on a relay: start it with --relay to add a browser elsewhere";
 
 // Until the list comes, Skullet draws two rows in its shape.
 const sample: Device[] = ["This browser", "A phone"].map((name, n) => ({ key: `${n}`, name, kind: n ? "phone" : "browser", level: "work", addedAt: 0, state: "online", you: !n }));
@@ -21,6 +23,7 @@ export function DevicesSettings() {
   const status = useZero((s) => s.status);
   const devices = useZero((s) => s.devices);
   const relayed = useZero((s) => s.relayed) ?? false;
+  const onRelay = useZero((s) => s.onRelay);
   const [error, setError] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   // zero-beta's refusal when it isn't on a relay: Add stays off with it.
@@ -30,7 +33,7 @@ export function DevicesSettings() {
   useEffect(() => {
     if (status === "ready") zero.loadDevices().catch((e: Error) => setError(`Zero couldn't list the devices: ${e.message}`));
   }, [status]);
-  const off = relayed ? relayedAdd : noRelay;
+  const off = relayed ? relayedAdd : onRelay === false ? noRelayAdd : noRelay;
   const listed = devices && [...devices].sort((a, b) => Number(b.you) - Number(a.you));
   return (
     <Frame title="Devices" error={error}>
@@ -60,7 +63,9 @@ export function DevicesSettings() {
                     <Icon name="dots" className="size-4" />
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end">
-                    <DropdownMenuItem onClick={() => setRenaming(d)}>Rename…</DropdownMenuItem>
+                    <DropdownMenuItem disabled={relayed && !d.you} title={relayed && !d.you ? relayedRename : undefined} onClick={() => setRenaming(d)}>
+                      Rename…
+                    </DropdownMenuItem>
                     <DropdownMenuItem disabled={relayed && !d.you} title={relayed && !d.you ? relayedRemove : undefined} onClick={() => setRemoving(d)}>
                       Remove…
                     </DropdownMenuItem>
@@ -238,7 +243,7 @@ function Rename({ device, onClose }: { device: Device; onClose: () => void }) {
       <DialogContent className="w-[min(400px,calc(100vw-2rem))]">
         <form onSubmit={submit} className="flex flex-col gap-4">
           <DialogTitle>Rename {device.you ? "this browser" : device.name}</DialogTitle>
-          <input aria-label="Name" value={name} onChange={(e) => setName(e.target.value)} maxLength={60} autoComplete="off" className={field} />
+          <input aria-label="Name" value={name} onChange={(e) => setName(e.target.value)} maxLength={64} autoComplete="off" className={field} />
           {error && (
             <p role="alert" className="text-sm text-red">
               {error}

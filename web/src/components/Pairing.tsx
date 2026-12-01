@@ -33,9 +33,12 @@ function WithLink() {
 }
 
 function WithCode() {
+  // A pair link opened here and not taken: why, until a code is tried.
+  const refused = useZero((s) => s.refused);
   const [code, setCode] = useState("");
   const [pairing, setPairing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [tried, setError] = useState<string | null>(null);
+  const error = tried ?? (refused ? refused.replace(/\.?$/, ".") : null);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
