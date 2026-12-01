@@ -453,6 +453,17 @@ async fn a_browser_sends_an_image_and_reads_it_back() {
     }
     assert!(daemon.get(&session).is_some_and(|c| with_image(&c)), "the message carries the image");
 
+    // New task with an image: its first message carries it, as `send`'s does.
+    let started = socket.call("start", json!({"provider": "claude", "prompt": "", "workspace": "zero", "images": [path]})).await;
+    let first = started["result"]["session"].as_str().unwrap_or_else(|| panic!("{started}")).to_string();
+    for _ in 0..100 {
+        if daemon.get(&first).is_some_and(|c| with_image(&c)) {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert!(daemon.get(&first).is_some_and(|c| with_image(&c)), "the first message carries the image");
+
     // Read back in parts.
     let down = socket.call("downloadPart", json!({"path": path, "at": 0})).await;
     assert_eq!(down["result"]["size"], png.len(), "{down}");
@@ -1120,6 +1131,82 @@ mod isolated {
             "localhost only: {open}"
         );
         child.kill().await.unwrap();
+    }
+
+    /// A key typed in the page, through the real zero-beta: kept in signins-secrets.json and in no other file of its
+    /// home (logs, transcripts, state), not in what it printed (stdout, stderr: its log as `serve` runs), and in no
+    /// frame either browser was sent, a task started as that account included.
+    #[tokio::test]
+    async fn a_typed_key_is_in_no_log_nor_any_browsers_frame() {
+        let home = temp_dir("beta-typed-log");
+        let (code, printed) = (home.join("code"), home.join("printed.txt"));
+        let output = std::fs::File::create(&printed).unwrap();
+        let mut child = tokio::process::Command::new(env!("CARGO_BIN_EXE_zerod"))
+            .args(["serve", "--port", "0", "--fake-agent", "--code-file"])
+            .arg(&code)
+            .arg("--home")
+            .arg(home.join("zerod"))
+            .arg("--socket")
+            .arg(home.join("zerod.sock"))
+            .arg("--cli-socket")
+            .arg(home.join("zero.sock"))
+            .stdout(output.try_clone().unwrap())
+            .stderr(output)
+            .kill_on_drop(true)
+            .spawn()
+            .unwrap();
+        let mut port = 0;
+        for _ in 0..400 {
+            let said = std::fs::read_to_string(&printed).unwrap_or_default();
+            if let Some(rest) = said.split("http://127.0.0.1:").nth(1)
+                && code.exists()
+            {
+                port = rest.split_whitespace().next().unwrap().parse().unwrap();
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(25)).await
+        }
+        let browser = Browser::new();
+        assert_eq!(pair(port, std::fs::read_to_string(&code).unwrap().trim(), &browser).await.0, 200);
+        let (mut typing, mut watching) = (proved(port, &browser).await, proved(port, &browser).await);
+        for op in ["subscribe", "inbox"] {
+            watching.call(op, json!({})).await;
+        }
+        let key = "sk-ant-api03-LOGMARKER-51c2";
+        let mut sent = vec![];
+        let signin = json!({"cli": "claude", "kind": "apiKey", "label": "Typed", "value": key});
+        let saved = typing.call("saveSignIn", json!({"signin": signin})).await;
+        let id = saved["result"]["id"].as_str().unwrap_or_else(|| panic!("{saved}")).to_string();
+        sent.push(saved);
+        sent.push(typing.call("saveSignIn", json!({"signin": {"cli": "claude", "kind": "token", "label": "T", "value": key}})).await);
+        sent.push(typing.call("signIns", json!({})).await);
+        let started = typing.call("start", json!({"provider": "claude", "prompt": "hello", "workspace": "zero", "signin": id})).await;
+        assert_eq!(started["ok"], true, "{started}");
+        sent.push(watching.until(|m| m.to_string().contains("Fake reply to: hello")).await);
+        while let Ok(Some(message)) = tokio::time::timeout(Duration::from_millis(500), watching.receive.recv()).await {
+            if let zerod::websocket::Message::Text(text) = message {
+                sent.push(Value::String(text))
+            }
+        }
+        let _ = tokio::process::Command::new("kill").arg(child.id().unwrap().to_string()).status().await;
+        let _ = tokio::time::timeout(Duration::from_secs(5), child.wait()).await;
+        for message in &sent {
+            assert!(!message.to_string().contains("LOGMARKER"), "sent to a browser: {message}");
+        }
+        let mut kept_in = vec![];
+        let mut folders = vec![home.clone()];
+        while let Some(folder) = folders.pop() {
+            for entry in std::fs::read_dir(&folder).unwrap().flatten() {
+                let path = entry.path();
+                if entry.file_type().unwrap().is_dir() {
+                    folders.push(path)
+                } else if std::fs::read(&path).is_ok_and(|bytes| bytes.windows(9).any(|w| w == b"LOGMARKER")) {
+                    kept_in.push(path.file_name().unwrap().to_string_lossy().into_owned())
+                }
+            }
+        }
+        assert_eq!(kept_in, [zerod::signins::VALUES], "only the values' file holds it");
+        assert!(std::fs::read_to_string(&printed).unwrap().contains("open http://127.0.0.1:"), "its output was read");
     }
 
     /// The fake value a stand-in CLI makes: it must reach the sign-ins' store and nothing the browser is sent.
