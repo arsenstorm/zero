@@ -234,3 +234,38 @@ pub fn temp_dir(name: &str) -> std::path::PathBuf {
     std::fs::create_dir_all(&dir).unwrap();
     dir
 }
+
+/// The fake value a stand-in CLI makes: it must reach the sign-ins' store and nothing the browser is sent.
+pub const FAKE_TOKEN: &str = "sk-ant-oat01-FAKEFAKEFAKEFAKEFAKEFAKEFAKEFAKEFAKEFAKEFAKEFAKE0000";
+
+/// Stand-ins for `claude setup-token` (its page, then the code typed in, then the token) and `codex login
+/// --device-auth` (its page and code, then auth.json in CODEX_HOME), as zerod runs them, in a terminal.
+pub fn stand_ins() {
+    static WRITTEN: std::sync::Once = std::sync::Once::new();
+    WRITTEN.call_once(|| {
+        let dir = std::env::temp_dir().join(format!("zerod-test-sign-in-clis-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let script = |name: &str, body: String| {
+            let path = dir.join(name);
+            std::fs::write(&path, body).unwrap();
+            vec!["/bin/sh".to_string(), path.to_string_lossy().into_owned()]
+        };
+        let setup_token = script(
+            "setup-token",
+            format!(
+                "printf 'Browser didn'\"'\"'t open? \\033[1mhttps://claude.example/oauth/authorize?code=true\\033[0m\\n'\n\
+             printf 'Paste code here if prompted > '\nread code\n\
+             [ \"$code\" = good-code ] || {{ echo 'Invalid code'; exit 1; }}\n\
+             printf '\\nYour OAuth token: \\033[32m{FAKE_TOKEN}\\033[0m\\n'\n"
+            ),
+        );
+        let device = script(
+            "device",
+            format!(
+                "printf 'Open \\033[4mhttps://auth.example/codex/device\\033[0m and enter \\033[1mWXYZ-12345\\033[0m\\n'\n\
+             sleep 0.3\nprintf '{{\"tokens\":\"{FAKE_TOKEN}\"}}' > \"$CODEX_HOME/auth.json\"\necho 'Successfully logged in'\n"
+            ),
+        );
+        zerod::cli_sign_in::stand_in(zerod::cli_sign_in::Commands { setup_token, device });
+    })
+}

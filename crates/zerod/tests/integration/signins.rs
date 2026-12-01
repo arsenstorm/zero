@@ -923,9 +923,11 @@ fn an_id_that_could_name_another_folder_is_refused() {
 }
 
 /// Signing an account in is the user's: an agent's `zero` (any peer on the local socket that isn't Zero.app) is
-/// refused every sign-in op that makes, changes or removes one, `claude setup-token`'s and its code's too.
+/// refused every sign-in op that makes, changes or removes one, `claude setup-token`'s and its code's too. Were one
+/// let through, it would reach a stand-in or stop before starting a CLI, never the provider.
 #[tokio::test]
 async fn an_agent_on_the_socket_signs_no_account_in() {
+    crate::common::stand_ins();
     let home = temp_dir("signins-app-only");
     let mut zerod = crate::tunnel::zerod_in(&home);
     zerod.peers = Arc::new(|_| false);
@@ -938,8 +940,8 @@ async fn an_agent_on_the_socket_signs_no_account_in() {
     for (op, signin) in [
         ("claudeToken", serde_json::Value::Null),
         ("signInCode", serde_json::json!({"id": "abc123", "code": "123456"})),
-        ("codexSignIn", serde_json::Value::Null),
-        ("claudeSignIn", serde_json::Value::Null),
+        ("codexSignIn", serde_json::json!({"device": true})),
+        ("claudeSignIn", serde_json::json!("abc123")),
         ("saveSignIn", signin),
         ("deleteSignIn", serde_json::json!("abc123")),
     ] {

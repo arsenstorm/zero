@@ -1042,6 +1042,7 @@ async fn fragments_past_the_cap_after_the_proof_close_the_socket() {
 #[cfg(feature = "beta")]
 mod isolated {
     use super::*;
+    use crate::common::{FAKE_TOKEN, stand_ins};
     use std::path::PathBuf;
     use tokio::io::AsyncBufReadExt;
 
@@ -1253,38 +1254,6 @@ mod isolated {
         }
         assert_eq!(kept_in, [zerod::signins::VALUES], "only the values' file holds it");
         assert!(std::fs::read_to_string(&printed).unwrap().contains("open http://127.0.0.1:"), "its output was read");
-    }
-
-    /// The fake value a stand-in CLI makes: it must reach the sign-ins' store and nothing the browser is sent.
-    const FAKE_TOKEN: &str = "sk-ant-oat01-FAKEFAKEFAKEFAKEFAKEFAKEFAKEFAKEFAKEFAKEFAKEFAKE0000";
-
-    /// Stand-ins for `claude setup-token` (its page, then the code typed in, then the token) and `codex login
-    /// --device-auth` (its page and code, then auth.json in CODEX_HOME), as zerod runs them, in a terminal.
-    fn stand_ins() {
-        let dir = std::env::temp_dir().join(format!("zerod-test-sign-in-clis-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let script = |name: &str, body: String| {
-            let path = dir.join(name);
-            std::fs::write(&path, body).unwrap();
-            vec!["/bin/sh".to_string(), path.to_string_lossy().into_owned()]
-        };
-        let setup_token = script(
-            "setup-token",
-            format!(
-                "printf 'Browser didn'\"'\"'t open? \\033[1mhttps://claude.example/oauth/authorize?code=true\\033[0m\\n'\n\
-                 printf 'Paste code here if prompted > '\nread code\n\
-                 [ \"$code\" = good-code ] || {{ echo 'Invalid code'; exit 1; }}\n\
-                 printf '\\nYour OAuth token: \\033[32m{FAKE_TOKEN}\\033[0m\\n'\n"
-            ),
-        );
-        let device = script(
-            "device",
-            format!(
-                "printf 'Open \\033[4mhttps://auth.example/codex/device\\033[0m and enter \\033[1mWXYZ-12345\\033[0m\\n'\n\
-                 sleep 0.3\nprintf '{{\"tokens\":\"{FAKE_TOKEN}\"}}' > \"$CODEX_HOME/auth.json\"\necho 'Successfully logged in'\n"
-            ),
-        );
-        zerod::cli_sign_in::stand_in(zerod::cli_sign_in::Commands { setup_token, device });
     }
 
     /// A call, every message that came before its answer kept in `seen`.
