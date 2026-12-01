@@ -380,7 +380,11 @@ function SignInFlow({ flow, onClose }: { flow: Flow; onClose: () => void }) {
         {waiting && (
           <ol className="flex flex-col gap-4 text-sm">
             <li className="flex flex-col gap-1.5">
-              <span className="text-muted">1. Sign in on {name}'s page, in a new tab.</span>
+              <span className="text-muted">
+                {flow === "login"
+                  ? "1. Sign in on Claude's page. Claude Code opens it on zero‑beta's machine; if it didn't open, open it here."
+                  : `1. Sign in on ${name}'s page, in a new tab.`}
+              </span>
               <a href={started.page!} target="_blank" rel="noreferrer" className={`self-start ${link}`}>
                 Open {name}'s sign-in page
               </a>
