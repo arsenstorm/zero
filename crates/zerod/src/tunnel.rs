@@ -392,7 +392,9 @@ pub async fn run(zerod: Zerod) {
     }
     loop {
         changed.borrow_and_update();
-        let Some(keys) = tunnel.keys().filter(|k| !k.relay.is_empty()) else {
+        // zero-beta's, only a relay beta_relay allows, however it was set.
+        let allowed = |k: &Keys| !k.relay.is_empty() && (!crate::beta::isolated() || beta_relay(&k.relay).is_ok());
+        let Some(keys) = tunnel.keys().filter(allowed) else {
             tunnel.say("off");
             if changed.changed().await.is_err() {
                 return;

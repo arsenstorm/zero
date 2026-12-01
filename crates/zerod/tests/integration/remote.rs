@@ -182,7 +182,7 @@ async fn a_browser_over_the_relay_is_refused_what_the_bridge_refuses_and_any_typ
         let refused = answer.as_ref().is_err_and(|e| e.contains("isn't open to this device"));
         assert_eq!(refused, !own, "{op}: {answer:?}");
     }
-    for op in ["claudeSignIn", "removeDevice", "pairCode", "adoptTunnel"] {
+    for op in ["claudeSignIn", "removeDevice", "pairCode", "adoptTunnel", "setRelay"] {
         let answer = browser.call(json!({"op": op})).await;
         assert!(answer.as_ref().is_err_and(|e| e.contains("isn't open to this device")), "{op}: {answer:?}");
     }
@@ -311,6 +311,14 @@ async fn zero_beta_serve_opens_its_relay_only_with_the_flag() {
     let mut child = start(None, std::process::Stdio::null());
     let said = link(&mut child).await.expect_err("no pair link without --relay");
     assert!(said.iter().any(|l| l.contains("http://127.0.0.1:")), "{said:?}");
+    // Once it serves its socket (the tunnel would have started by then), and a moment more.
+    for _ in 0..400 {
+        if tokio::net::UnixStream::connect(home.join("zerod.sock")).await.is_ok() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await
+    }
+    tokio::time::sleep(Duration::from_secs(1)).await;
     let (_send, mut frames) = relay_conn(&relay, &invite.mac).await.unwrap();
     let nothing = tokio::time::timeout(Duration::from_secs(3), frames.recv()).await;
     assert!(matches!(nothing, Ok(None)), "the relay has no zero-beta for that id: {nothing:?}");
@@ -324,4 +332,18 @@ async fn zero_beta_serve_opens_its_relay_only_with_the_flag() {
     let refused = start(Some("wss://relay.withzero.dev"), std::process::Stdio::piped()).wait_with_output().await.unwrap();
     assert!(!refused.status.success());
     assert!(String::from_utf8_lossy(&refused.stderr).contains("zero-beta reaches only"), "{refused:?}");
+}
+
+/// However its relay is changed (setRelay, adoptTunnel: the app's, never a device's), zero-beta dials only a relay
+/// `beta_relay` allows.
+#[cfg(feature = "beta")]
+#[tokio::test]
+async fn zero_beta_dials_no_relay_but_its_own_whatever_sets_it() {
+    let relay = relay().await;
+    let (socket, _zerod, _, _) = remote("remote-dial", &relay).await;
+    call(&socket, json!({"op": "setRelay", "args": {"relay": "wss://relay.withzero.dev"}})).await.unwrap();
+    let status = until(&socket, |s| s["status"] != "connected").await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let status = call(&socket, json!({"op": "tunnel"})).await.unwrap_or(status);
+    assert_eq!(status["status"], "off", "{status}");
 }
