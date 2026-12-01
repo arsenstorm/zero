@@ -117,6 +117,7 @@ pub(crate) fn bmp(width: u32, height: u32) -> Vec<u8> {
 }
 
 /// A JPEG's width, as sips reads it.
+#[cfg(target_os = "macos")]
 fn width_of(jpeg: &[u8], dir: &Path) -> u32 {
     let file = dir.join("got.jpg");
     std::fs::write(&file, jpeg).unwrap();
@@ -125,6 +126,8 @@ fn width_of(jpeg: &[u8], dir: &Path) -> u32 {
     printed.split_whitespace().last().unwrap().parse().unwrap()
 }
 
+// macOS makes the picture (qlmanage, sips).
+#[cfg(target_os = "macos")]
 #[tokio::test]
 async fn an_image_comes_back_as_a_jpeg_no_wider_than_asked() {
     let (zero, _socket, mut device, _relay) = mac_and_phone("device-ops-4", "watch").await;
@@ -143,6 +146,8 @@ async fn an_image_comes_back_as_a_jpeg_no_wider_than_asked() {
     }
 }
 
+// macOS makes the picture (qlmanage, sips).
+#[cfg(target_os = "macos")]
 #[tokio::test]
 async fn a_videos_frame_comes_back_as_a_jpeg() {
     let (zero, _socket, mut device, _relay) = mac_and_phone("device-ops-5", "watch").await;
@@ -152,6 +157,15 @@ async fn a_videos_frame_comes_back_as_a_jpeg() {
     let frame = unbase64(frame.as_str().unwrap()).unwrap();
     assert_eq!(&frame[..2], [0xff, 0xd8], "a JPEG");
     assert!(width_of(&frame, &zero) <= 80);
+}
+
+/// Off macOS there is no qlmanage or sips to make a picture with: the phone is told so, never sent the file itself.
+#[cfg(not(target_os = "macos"))]
+#[tokio::test]
+async fn off_macos_a_phone_asking_for_a_picture_is_refused() {
+    let (zero, _socket, mut device, _relay) = mac_and_phone("device-ops-4-linux", "watch").await;
+    std::fs::write(zero.join("wide.bmp"), bmp(30, 30)).unwrap();
+    assert!(device.call(json!({"op": "image", "path": zero.join("wide.bmp"), "side": 40})).await.is_err());
 }
 
 /// What a phone asks that the app's state answers: a provider's models, the sidebar's order, the projects.
