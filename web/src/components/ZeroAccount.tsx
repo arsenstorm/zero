@@ -45,6 +45,7 @@ import { Join } from "./Join";
 import { Icon } from "./ui/icon";
 import { Skeleton } from "./ui/skeleton";
 import { button, field, ghost, primary } from "./ui/look";
+import { stamp } from "../lib/timeline";
 
 // Settings › Zero account, and /account on its own (the mail's links open it in any browser, paired or not): only where
 // the page has an account server beside it (build-dev/web/accounts-plan.md, section 0). A website account: e-mail and
@@ -499,7 +500,7 @@ function ShownOnce({
           Copy
         </button>
         <button type="button" onClick={save} className={ghost}>
-          Save {file.replace(/\.txt$/, "")}
+          Save as file
         </button>
         <button type="button" onClick={() => (window.print(), setKept(true))} className={ghost}>
           Print
@@ -745,22 +746,22 @@ function SignedIn({
       <Section title="Account">
         <Row title={email} detail="Signed in">
           <span className="flex shrink-0 gap-2">
-            <button type="button" onClick={() => setAsk("email")} className={button}>
+            <button type="button" onClick={() => setAsk("email")} className={ghost}>
               Change e-mail…
             </button>
-            <button type="button" onClick={() => signOut().then(out, (e: Error) => setError(e.message))} className={button}>
+            <button type="button" onClick={() => signOut().then(out, (e: Error) => setError(e.message))} className={ghost}>
               Sign out
             </button>
           </span>
         </Row>
         <Row title="Password" detail={strongIn ? "Set a new one: you signed in with a passkey or backup code." : "Change it with your current one."}>
-          <button type="button" onClick={() => setAsk("password")} className={button}>
+          <button type="button" onClick={() => setAsk("password")} className={ghost}>
             Change password…
           </button>
         </Row>
         {keysCount > 0 && (
           <Row title="Backup code" detail="Signs you in once if you lose your passkeys.">
-            <button type="button" onClick={() => setAsk("code")} className={button}>
+            <button type="button" onClick={() => setAsk("code")} className={ghost}>
               New backup code…
             </button>
           </Row>
@@ -772,7 +773,7 @@ function SignedIn({
               disabled={!network || allow.pending}
               title={network ? undefined : "Open this page through the relay pairing of a Mac in this account"}
               onClick={() => setAsk("key")}
-              className={button}
+              className={ghost}
             >
               New Secret Key…
             </button>
@@ -821,7 +822,7 @@ function SignedIn({
               }
             >
               {listed.keys.map((k) => (
-                <Row key={k.id} title={k.deviceType === "multiDevice" ? "Passkey" : "Security key"} detail={`Added ${new Date(k.createdAt).toLocaleDateString()}`}>
+                <Row key={k.id} title={k.deviceType === "multiDevice" ? "Passkey" : "Security key"} detail={`Added ${stamp(Date.parse(k.createdAt))}`}>
                   <button type="button" onClick={() => setAsk({ remove: k })} aria-label="Remove" className={ghost}>
                     <Icon name="trash" className="size-4" />
                   </button>

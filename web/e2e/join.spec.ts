@@ -63,7 +63,7 @@ test("the first browser pairs by the link, signs up, adds the Mac and makes the 
   const shown = account(member).getByLabel("Secret Key");
   await expect(shown).toHaveText(/^Z1-/, { timeout: 20_000 });
   secretKey = (await shown.textContent())!;
-  await Promise.all([member.waitForEvent("download"), account(member).getByRole("button", { name: "Save Zero Emergency Kit" }).click()]);
+  await Promise.all([member.waitForEvent("download"), account(member).getByRole("button", { name: "Save as file" }).click()]);
   await account(member).getByRole("button", { name: "I kept it" }).click();
 });
 
