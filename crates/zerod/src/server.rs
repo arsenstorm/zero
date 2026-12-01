@@ -390,14 +390,16 @@ pub(crate) const APP_ONLY: &[&str] = &[
     "deviceAnswer",
 ];
 
+/// The board `shared_board` keeps, by daemon: when it was worked out, and its rows.
+static KEPT: std::sync::Mutex<Option<(usize, std::time::Instant, Vec<crate::board::Row>)>> = std::sync::Mutex::new(None);
+
 impl Zerod {
     /// The board as every client sees it: each session as a summary (its latest answer for Now, not its whole
     /// conversation), paused tasks shown so.
     pub(crate) fn shared_board(&self) -> Vec<crate::board::Row> {
         // Worked out once for every client: each connection's feed asked for it after the same settle (6 ms each, up
         // to four times a second while a session streams). Kept 200 ms, under the feed's 250 ms settle, so a feed
-        // that heard a change never gets a board from before it. By daemon: tests run several in one process. Asked for directly (`zero board`), it's worked out fresh.
-        static KEPT: std::sync::Mutex<Option<(usize, std::time::Instant, Vec<crate::board::Row>)>> = std::sync::Mutex::new(None);
+        // that heard a change and settled never gets a board from before it (one woken with no settle asks `fresh_board`). By daemon: tests run several in one process. Asked for directly (`zero board`), it's worked out fresh.
         let key = Arc::as_ptr(&self.daemon) as usize;
         if let Some((kept, at, rows)) = KEPT.lock().unwrap().as_ref()
             && *kept == key
@@ -405,8 +407,14 @@ impl Zerod {
         {
             return rows.clone();
         }
+        self.fresh_board()
+    }
+
+    /// The board worked out now, and kept for `shared_board`: for a feed woken with no settle (a queue, a notice),
+    /// which a board kept from just before the change would show nothing of.
+    pub(crate) fn fresh_board(&self) -> Vec<crate::board::Row> {
         let rows = self.board();
-        *KEPT.lock().unwrap() = Some((key, std::time::Instant::now(), rows.clone()));
+        *KEPT.lock().unwrap() = Some((Arc::as_ptr(&self.daemon) as usize, std::time::Instant::now(), rows.clone()));
         rows
     }
 

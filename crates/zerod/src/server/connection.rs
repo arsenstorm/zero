@@ -402,8 +402,10 @@ async fn feed(zerod: Zerod, out: mpsc::UnboundedSender<Value>, macs: bool) {
     }
     let mut tick = tokio::time::interval(std::time::Duration::from_secs(30));
     let mut last: Option<Value> = None;
+    // Woken with no settle (a queue, a notice): the board kept from just before may not have the change yet.
+    let mut fresh = false;
     loop {
-        let mut rows = json!(zerod.shared_board());
+        let mut rows = json!(if std::mem::take(&mut fresh) { zerod.fresh_board() } else { zerod.shared_board() });
         if macs {
             rows.as_array_mut().into_iter().for_each(|rows| rows.extend(crate::federation::board(&zerod)))
         }
@@ -418,11 +420,11 @@ async fn feed(zerod: Zerod, out: mpsc::UnboundedSender<Value>, macs: bool) {
             heard = asks.recv() => if matches!(heard, Err(broadcast::error::RecvError::Closed)) { return },
             heard = mirrored.recv(), if macs => if matches!(heard, Err(broadcast::error::RecvError::Closed)) { return },
             // A queue changed by the user's hand (queued, taken out, sent): shown at once, not after the settle.
-            heard = queues.recv() => match heard { Err(broadcast::error::RecvError::Closed) => return, _ => continue },
+            heard = queues.recv() => match heard { Err(broadcast::error::RecvError::Closed) => return, _ => { fresh = true; continue } },
             notice = notices.recv() => match notice {
-                Ok(notice) => { if out.send(json!({"event": notice})).is_err() { return } continue }
+                Ok(notice) => { if out.send(json!({"event": notice})).is_err() { return } fresh = true; continue }
                 Err(broadcast::error::RecvError::Closed) => return,
-                Err(broadcast::error::RecvError::Lagged(_)) => { let _ = out.send(json!({"event": "pads"})); continue }
+                Err(broadcast::error::RecvError::Lagged(_)) => { let _ = out.send(json!({"event": "pads"})); fresh = true; continue }
             },
             changed = uses.changed() => {
                 if changed.is_err() || out.send(json!({"event": "uses", "tasks": *uses.borrow_and_update()})).is_err() { return }

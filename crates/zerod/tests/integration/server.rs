@@ -730,6 +730,40 @@ async fn a_task_saved_for_later_leaves_the_board_paused_and_comes_back_from_late
     assert_eq!(client.call(json!({"op": "later", "tool": "view", "args": {"item": item}})).await["result"]["done"], true);
 }
 
+/// Brought back from Later just after a board was worked out without it, a subscriber's board has it again at once,
+/// not at the half-minute tick: a queue's or a notice's wake works the board out afresh.
+#[tokio::test]
+async fn a_task_brought_back_from_later_is_on_a_subscribers_board_at_once() {
+    let h = harness("server-later-feed").await;
+    let mut client = Client::connect(&h.socket).await;
+    let mut watcher = Client::connect(&h.socket).await;
+    watcher.call(json!({"op": "subscribe"})).await;
+    let started = client.call(json!({"op": "start", "provider": "codex", "cwd": h.project, "prompt": "ls"})).await;
+    let session = started["result"]["session"].as_str().unwrap().to_string();
+    let has =
+        |event: &Value| event["event"] == "board" && event["rows"].as_array().unwrap().iter().any(|r| r["session"] == session.as_str());
+    // Its turn over: nothing of its own moves the board after this.
+    client.call(json!({"op": "wait", "sessions": [session], "timeout": 5})).await;
+    while !has(&watcher.event().await) {}
+    let saved = client.call(json!({"op": "saveForLater", "session": session})).await;
+    // The board without it, just worked out: kept for the next feed that asks.
+    loop {
+        let event = watcher.event().await;
+        if event["event"] == "board" && !has(&event) {
+            break;
+        }
+    }
+    client.call(json!({"op": "resumeLater", "args": {"item": saved["result"]["id"]}})).await;
+    let back = tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        loop {
+            if has(&watcher.event().await) {
+                break;
+            }
+        }
+    });
+    assert!(back.await.is_ok(), "on the board again within seconds");
+}
+
 #[tokio::test]
 async fn a_task_brought_back_from_the_archive_is_sent_afresh_to_a_subscribed_app() {
     // The app follows sessions over one subscription. A task archived and brought back starts again at the change
