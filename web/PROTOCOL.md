@@ -181,7 +181,7 @@ As a phone sends and reads them (device_ops.rs). A message's images are paths on
 `limited`, `stuck`, `failed`, `blocked`, `working`, `answer` (a reply to read), `idle`. The name to show is `label`,
 else `title`, else the folder's last part.
 
-A Summary's `parent` is its lead's session id when it's a worker (absent for a top-level task): the sidebar nests a
+A Summary's `parent` is its lead's session id when it's a worker (`null` for a top-level task): the sidebar nests a
 worker under its lead. A `board` event's rows (board.rs `Row`) are top-level tasks; each row's `team` lists its
 workers as `Member`s: `session`, `state`, `now` (what it's doing), `needs` (what it waits on), plus `place`, `path`,
 `asks` and `queued`. A row's `workers` is how many it has.
