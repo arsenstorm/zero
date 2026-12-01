@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remend from "remend";
-import { type Block, blocks, from, spoken, took } from "../lib/timeline";
+import { type Block, blocks, from, spoken, stamp, took } from "../lib/timeline";
 import { type Conversation as Held, type Item, type Sending, useZero, zero } from "../lib/zero";
 
 export function Conversation({ conversation, sending }: { conversation: Held; sending: Sending[] }) {
@@ -65,8 +65,8 @@ export function Conversation({ conversation, sending }: { conversation: Held; se
       }}
       className="min-h-0 flex-1 overflow-y-auto [overflow-anchor:none]"
     >
-      {/* An answer sits close under the "Worked for" line it ends, as on the Mac. */}
-      <div className="mx-auto flex max-w-[832px] flex-col gap-7 px-5 pt-6 pb-10 md:px-9 [&>[data-work]+[data-answer]]:-mt-4">
+      {/* As on the Mac: more room after the user's message, and an answer close under the "Worked for" line it ends. */}
+      <div className="mx-auto flex max-w-[832px] flex-col gap-7 px-5 pt-6 pb-10 md:px-9 [&>[data-user]+*]:mt-4 [&>[data-work]+[data-answer]]:-mt-6">
         {earlier > 0 && (
           <div ref={top} aria-hidden className="flex h-6 items-center justify-center">
             <LoaderCircle className="size-4 animate-spin text-faint" />
@@ -112,7 +112,7 @@ function Given({ item }: { item: Item }) {
 
 function Bubble({ text, fresh }: { text: string; fresh?: boolean }) {
   return (
-    <div className={`${fresh ? "arrive " : ""}max-w-[85%] self-end rounded-2xl bg-bubble px-4 py-2.5 text-[15px] leading-normal whitespace-pre-wrap [overflow-wrap:anywhere]`}>
+    <div data-user className={`${fresh ? "arrive " : ""}max-w-[85%] self-end rounded-2xl bg-bubble px-4 py-2.5 text-[15px] leading-normal whitespace-pre-wrap [overflow-wrap:anywhere]`}>
       {text}
     </div>
   );
@@ -121,8 +121,6 @@ function Bubble({ text, fresh }: { text: string; fresh?: boolean }) {
 // While it streams, its open ** or ` is closed for it (remend), so the marks never show and then vanish; a link
 // still coming is its words alone, an image still coming nothing, until each is whole.
 const streaming = (text: string) => remend(text, { linkMode: "text-only" }).replace(/!\[[^\]]*\]\(streamdown:incomplete-image\)/g, "");
-
-const clock = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" });
 
 // Its time under it once written; the line is kept while it streams, so nothing moves when the time comes.
 function Answer({ text, running, at }: { text: string; running: boolean; at?: number | null }) {
@@ -133,7 +131,7 @@ function Answer({ text, running, at }: { text: string; running: boolean; at?: nu
       </div>
       {at != null && (
         <time dateTime={new Date(at).toISOString()} className="h-5 text-[13px] text-muted tabular-nums">
-          {running ? null : clock.format(at)}
+          {running ? null : stamp(at)}
         </time>
       )}
     </div>
@@ -175,7 +173,7 @@ function Work({ block }: { block: Extract<Block, { type: "work" }> }) {
   const live = block.live && !open ? [words, last !== words ? last : undefined].filter((i): i is Item => !!i) : [];
 
   return (
-    <div data-work className="flex flex-col gap-3">
+    <div data-work className="flex flex-col gap-1">
       <button
         type="button"
         onClick={() => setOpen(!open)}

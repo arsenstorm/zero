@@ -81,3 +81,17 @@ function gistOf(prompt: string) {
   const kept = words.slice(0, 5).join(" ");
   return kept[0].toUpperCase() + kept.slice(1) + (words.length > 5 ? "…" : "");
 }
+
+// When something happened, as the Mac's `When.stamp` says it: the time today, the day too before, the year once it
+// isn't this one; in the user's own clock and words.
+export function stamp(at: number, now = Date.now(), locale?: string) {
+  const day = new Date(at);
+  const today = new Date(now);
+  const options: Intl.DateTimeFormatOptions = { hour: "numeric", minute: "2-digit" };
+  if (day.toDateString() !== today.toDateString()) {
+    options.month = "short";
+    options.day = "numeric";
+    if (day.getFullYear() !== today.getFullYear()) options.year = "numeric";
+  }
+  return day.toLocaleString(locale, options);
+}
