@@ -68,11 +68,14 @@ test("changes, a diff, lines to the composer, live", async ({ page }) => {
   const box = page.getByRole("textbox", { name: "Message" });
   await expect(box).toHaveValue(/^`src\/lib\/store\.ts` lines? \d+(–\d+)?( \(removed\))?:\n```\n.*state = reduce/s);
 
-  // Live: the agent edits store.ts mid-turn; the open diff reads it again in place.
+  // Live: the agent edits store.ts mid-turn; the open diff reads it again in place, its scroll where the user left it.
+  const scroller = panel.locator(".overflow-auto").first();
+  if (!phone) await scroller.evaluate((el) => (el.scrollTop = 600));
   await box.fill("Go on");
   await page.getByRole("button", { name: "Send", exact: true }).click();
   if (phone) await page.getByRole("button", { name: "The task's files" }).click();
   await expect(page.locator("diffs-container").getByText(/\(edit \d+\)/)).toBeVisible({ timeout: 10_000 });
+  if (!phone) expect(await scroller.evaluate((el) => el.scrollTop)).toBe(600);
 
   // A binary file and one too large to diff say so; the large one opens as a file.
   await panel.getByRole("button", { name: "All changes" }).click();
@@ -135,6 +138,8 @@ test("the conversation's changes, drawn by the same diff view", async ({ page })
   await page.getByRole("button", { name: "Edited Theme.tsx, tokens.css, theme.test.ts" }).click();
   await expect(page.locator("main diffs-container, [data-work] diffs-container")).toHaveCount(3);
   await expect(page.locator("[data-work] diffs-container").nth(1).locator("[data-line]").first()).toBeVisible();
+  // Named from the task's folder, not by the absolute path the CLI gave.
+  await expect(page.locator("[data-work] diffs-container").first().getByText("src/settings/Theme.tsx", { exact: true })).toBeVisible();
   await page.locator("[data-work] diffs-container").first().scrollIntoViewIfNeeded();
   await shot(page, "step");
   // An approval's changes: each file's diff in the card, its question and choices still in view.

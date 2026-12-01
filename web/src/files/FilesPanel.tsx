@@ -280,7 +280,7 @@ function FileView({ session, path, fresh, select }: { session: string; path: str
     let got = await readFile(session, path);
     while (got.more !== undefined && got.more < upTo) {
       const next = await readFile(session, path, got.more);
-      got = { ...next, from: 0, text: (got.text ?? "") + (next.text ?? "") };
+      got = { ...next, at: 0, text: (got.text ?? "") + (next.text ?? "") };
     }
     return got;
   }
@@ -305,7 +305,7 @@ function FileView({ session, path, fresh, select }: { session: string; path: str
       />
       {text.more !== undefined && (
         <button
-          onClick={() => readFile(session, path, text.more).then((next) => setText({ ...next, from: 0, text: contents + (next.text ?? "") }))}
+          onClick={() => readFile(session, path, text.more).then((next) => setText({ ...next, at: 0, text: contents + (next.text ?? "") }))}
           className="m-3 text-[13px] font-medium text-muted hover:text-ink"
         >
           Read more ({size(text.size - text.more)} left)

@@ -6,7 +6,7 @@ import remarkGfm from "remark-gfm";
 import remend from "remend";
 import { type Block, blocks, from, spoken, stamp, took } from "../lib/timeline";
 import { type Conversation as Held, type Item, MESSAGE_SIDE, type Sending, useZero, zero } from "../lib/zero";
-import { ChangeStep } from "../files/ChangeStep";
+import { ChangeStep, Folder } from "../files/ChangeStep";
 
 export function Conversation({ conversation, sending }: { conversation: Held; sending: Sending[] }) {
   const working = conversation.status === "working" || conversation.status === "starting";
@@ -96,9 +96,11 @@ export function Conversation({ conversation, sending }: { conversation: Held; se
             <Icon name="loader" className="size-4 animate-spin text-faint" />
           </div>
         )}
-        {shown.map((block) => (
-          <BlockView key={block.type === "work" ? block.id : block.item.id} block={block} target={target} />
-        ))}
+        <Folder value={conversation.cwd}>
+          {shown.map((block) => (
+            <BlockView key={block.type === "work" ? block.id : block.item.id} block={block} target={target} />
+          ))}
+        </Folder>
         {sending.map((s) => (
           <Bubble key={s.id} text={s.text} previews={s.previews} fresh />
         ))}

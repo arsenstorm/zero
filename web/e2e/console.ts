@@ -3,9 +3,10 @@
 //   bun e2e/console.ts <dist> [port]   (MOCK_PORT: where the mock is)
 // Run by e2e/console.sh, which builds the console into a folder of its own first.
 import { existsSync, readFileSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 
-const [dist, port = "5293"] = process.argv.slice(2);
+const [given, port = "5293"] = process.argv.slice(2);
+const dist = resolve(given);
 const mock = `127.0.0.1:${process.env.MOCK_PORT ?? 5198}`;
 // ACCOUNT_URL: where an account server answers /api/* (e2e/account.sh), else the console has none, as zero-beta's page.
 const account = process.env.ACCOUNT_URL;

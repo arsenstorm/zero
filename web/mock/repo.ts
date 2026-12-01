@@ -39,7 +39,9 @@ for (let i = 0; i < 12; i++) head.set(`docs/guide/page-${i}.md`, `# Page ${i}\n\
 const work = new Map(head);
 work.set("src/lib/store.ts", store.replace('reduce(state, "3", input); // 3', 'reduce(state, "3", input.trim()); // 3')
   .replace('reduce(state, "700", input); // 700', 'reduce(state, "700", input); // 700\n  if (!state.ok) throw new Error("bad state");')
-  .replace('  state = reduce(state, "1390", input); // 1390\n', ""));
+  .replace('  state = reduce(state, "1390", input); // 1390\n', "")
+  // A hunk every hundred lines: the diff is longer than the panel, so its scroll can be checked as the agent edits.
+  .replace(/input\); \/\/ ([1-9]|1[0-3])00\n/g, (line) => line.replace("input)", "input ?? \"\")")));
 work.set("src/files/Panel.tsx", `import { useState } from "react";\n\nexport function Panel() {\n  const [open, setOpen] = useState(false);\n  return <button onClick={() => setOpen(!open)}>{open ? "Close" : "Open"}</button>;\n}\n`);
 work.delete("docs/old.md");
 work.delete("src/util.ts");
@@ -135,19 +137,19 @@ export const fileOps: Record<string, (ws: any, r: Json) => unknown> = {
     if (r.ignored) for (const [file, value] of ignored) add(file, value, true);
     if (path && !all.size && !work.has(path)) throw new Error("No such folder.");
     const entries = [...all.values()].sort((x, y) => (x.kind === y.kind ? x.name.localeCompare(y.name, undefined, { sensitivity: "base" }) : x.kind === "dir" ? -1 : 1));
-    const from = Number(r.from ?? 0);
-    return { path, entries: entries.slice(from, from + 1000), ...(entries.length > from + 1000 && { more: from + 1000 }) };
+    const at = Number(r.at ?? 0);
+    return { path, entries: entries.slice(at, at + 1000), ...(entries.length > at + 1000 && { more: at + 1000 }) };
   },
   file: (_ws, r) => {
     const path = inside(r.path);
     const value = work.get(path) ?? ignored.get(path);
     if (value === undefined) throw new Error("No such file.");
-    if (isBinary(value)) return { path, size: value.length, from: 0, binary: true };
+    if (isBinary(value)) return { path, size: value.length, at: 0, binary: true };
     const bytes = new TextEncoder().encode(value);
-    const from = Number(r.from ?? 0);
-    let to = Math.min(bytes.length, from + CHUNK);
+    const at = Number(r.at ?? 0);
+    let to = Math.min(bytes.length, at + CHUNK);
     if (to < bytes.length) to = bytes.lastIndexOf(10, to - 1) + 1 || to;
-    return { path, size: bytes.length, from, text: new TextDecoder().decode(bytes.slice(from, to)), ...(to < bytes.length && { more: to }) };
+    return { path, size: bytes.length, at, text: new TextDecoder().decode(bytes.slice(at, to)), ...(to < bytes.length && { more: to }) };
   },
   watchFiles: (ws, r) => {
     watchers.set(ws, (watchers.get(ws) ?? new Set()).add(r.session));

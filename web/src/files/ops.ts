@@ -12,13 +12,13 @@ export type Base = "head" | "turn";
 export type FileDiff = { path: string; from?: string; status: Status; oldText?: string; newText?: string; patch?: string; binary?: true; tooLarge?: true };
 export type Entry = { name: string; kind: "dir" | "file" | "link"; size: number; ignored?: true; status?: Status };
 export type Folder = { path: string; entries: Entry[]; more?: number };
-export type FileText = { path: string; size: number; from: number; text?: string; more?: number; binary?: true };
+export type FileText = { path: string; size: number; at: number; text?: string; more?: number; binary?: true };
 
 export const taskChanges = (session: string) => zero.call("taskChanges", { session }) as Promise<Changes>;
 export const fileDiff = (session: string, path: string, base: Base) => zero.call("fileDiff", { session, path, base }) as Promise<FileDiff>;
-export const folder = (session: string, path: string, ignored = false, from?: number) =>
-  zero.call("folder", { session, path, ignored, ...(from && { from }) }) as Promise<Folder>;
-export const file = (session: string, path: string, from?: number) => zero.call("file", { session, path, ...(from && { from }) }) as Promise<FileText>;
+export const folder = (session: string, path: string, ignored = false, at?: number) =>
+  zero.call("folder", { session, path, ignored, ...(at && { at }) }) as Promise<Folder>;
+export const file = (session: string, path: string, at?: number) => zero.call("file", { session, path, ...(at && { at }) }) as Promise<FileText>;
 
 // The task's files as they change: `changed(paths)` on each `files` event (paths [] when HEAD or the turn moved), and
 // once on every connection, as what changed while away was missed.

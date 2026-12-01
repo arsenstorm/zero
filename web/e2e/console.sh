@@ -4,11 +4,12 @@
 # Any CSP violation fails a check. Ports: MOCK_PORT (5294), CONSOLE_PORT (5295).
 set -e
 cd "$(dirname "$0")/.."
-out="${CONSOLE_OUT:-$PWD/test-results/console-dist}"
+# Not under test-results: Playwright empties that folder as it starts.
+out="${CONSOLE_OUT:-${TMPDIR:-/tmp}/zero-web-console-dist}"
 mock="${MOCK_PORT:-5294}" port="${CONSOLE_PORT:-5295}"
 sh ../apps/console/build.sh "$out"
 MOCK_PORT=$mock bun mock/server.ts > /dev/null & mock_pid=$!
 MOCK_PORT=$mock bun e2e/console.ts "$out" "$port" > /dev/null & console_pid=$!
 trap 'kill $mock_pid $console_pid' EXIT
 sleep 1
-ZERO_URL="http://127.0.0.1:$port" MOCK_PORT=$mock bunx playwright test --project files ${PW_OUTPUT:+--output "$PW_OUTPUT"}
+ZERO_URL="http://127.0.0.1:$port" MOCK_PORT=$mock bunx playwright test --project files --output "${PW_OUTPUT:-${TMPDIR:-/tmp}/zero-web-console-results}"

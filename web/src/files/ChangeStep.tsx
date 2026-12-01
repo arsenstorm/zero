@@ -1,14 +1,18 @@
 // A change in the conversation, drawn by the app's one diff view: a step's (folded under its line until opened) and an
 // approval's (each file in a box that scrolls, so the card's question and choices stay in view).
-import { useState } from "react";
+import { createContext, useContext, useState } from "react";
 import { Icon } from "../components/ui/icon";
 import { Diff } from "./Diff";
 import { type Change, diffInput } from "./patch";
 
 const name = (path: string) => path.split("/").pop();
 
-export function ChangeStep({ changes, running, cwd }: { changes: Change[]; running: boolean; cwd?: string | null }) {
+// The task's folder, which a step's paths are named from (the conversation gives it).
+export const Folder = createContext<string | null>(null);
+
+export function ChangeStep({ changes, running }: { changes: Change[]; running: boolean }) {
   const [open, setOpen] = useState(false);
+  const cwd = useContext(Folder);
   return (
     <div className="flex flex-col gap-2">
       <button
