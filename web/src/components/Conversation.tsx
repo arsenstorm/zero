@@ -66,9 +66,8 @@ export function Conversation({ conversation, sending }: { conversation: Held; se
     >
       <div className="mx-auto flex max-w-3xl flex-col gap-6 px-5 pt-6 pb-10 md:px-10">
         {earlier > 0 && (
-          <div ref={top} role="status" className="flex h-6 items-center justify-center">
-            <LoaderCircle aria-hidden className="size-4 animate-spin text-faint" />
-            <span className="sr-only">Loading earlier messages</span>
+          <div ref={top} aria-hidden className="flex h-6 items-center justify-center">
+            <LoaderCircle className="size-4 animate-spin text-faint" />
           </div>
         )}
         {shown.map((block) => (
