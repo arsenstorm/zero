@@ -1,11 +1,14 @@
 import { useRouterState } from "@tanstack/react-router";
 import { Icon } from "./ui/icon";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import remend from "remend";
 import { type Block, blocks, from, spoken, stamp, took } from "../lib/timeline";
 import { type Conversation as Held, type Item, MESSAGE_SIDE, type Sending, useZero, zero } from "../lib/zero";
 import { ChangeStep, Folder } from "../files/ChangeStep";
 import { Prose } from "./Prose";
+
+// Another Mac's task: that Mac's key, which its pictures are fetched from.
+const Machine = createContext<string | null | undefined>(undefined);
 
 export function Conversation({ conversation, sending }: { conversation: Held; sending: Sending[] }) {
   const working = conversation.status === "working" || conversation.status === "starting";
@@ -95,11 +98,13 @@ export function Conversation({ conversation, sending }: { conversation: Held; se
             <Icon name="loader" className="size-4 animate-spin text-faint" />
           </div>
         )}
+        <Machine.Provider value={conversation.device}>
         <Folder value={conversation.cwd}>
           {shown.map((block) => (
             <BlockView key={block.type === "work" ? block.id : block.item.id} block={block} target={target} />
           ))}
         </Folder>
+        </Machine.Provider>
         {sending.map((s) => (
           <Bubble key={s.id} text={s.text} previews={s.previews} fresh />
         ))}
@@ -150,11 +155,12 @@ function Bubble({ text, images, previews, fresh }: { text: string; images?: stri
 // 200 px high and up to 1.6 times as wide, as the Mac draws a message's image; its square keeps the place until it
 // comes. A video shows its first frame.
 function Picture({ path, src }: { path?: string; src?: string }) {
+  const device = useContext(Machine);
   const [shown, setShown] = useState(() => (path && zero.seen.get(`${MESSAGE_SIDE} ${path}`)) || src || null);
   const [failed, setFailed] = useState(false);
   // From the preview it was sent with, until zerod's JPEG comes (a HEIC or TIFF this browser can't draw, it can).
   useEffect(() => {
-    if (path && !shown?.startsWith("data:")) zero.image(path, MESSAGE_SIDE).then(setShown, () => setFailed(true));
+    if (path && !shown?.startsWith("data:")) zero.image(path, MESSAGE_SIDE, device).then(setShown, () => setFailed(true));
   }, [path]);
   const name = path?.split("/").pop() ?? "Image";
   return shown ? (

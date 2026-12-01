@@ -251,13 +251,15 @@ function post(s: Session, text: string, images: string[] | undefined, sent?: str
   change(s, { type: "item", item: { id: `u-${now()}`, kind, status: "done", at: now() } });
   respond(s, text);
 }
-const leads = () => [...sessions.values()].filter((s) => !s.parent && !s.savedForLater);
+const leads = () => [...sessions.values()].filter((s) => !s.parent && !s.savedForLater && !s.device);
 // A task as `list` gives it: no items.
 const summary = ({ items, ...s }: Session) => s;
 
 const send = (ws: any, message: Json) => ws.send(JSON.stringify(message));
 const everyone = (message: Json) => sockets.forEach((ws) => ws.data.subscribed && send(ws, message));
-const board = () => everyone({ event: "board", rows: leads().map(row) });
+// To each subscriber: with `macs`, the other Macs' rows too (federation.rs's board: an away Mac has none).
+const rowsFor = (ws: any) => [...leads().map(row), ...(ws.data.macs ? macRows() : [])];
+const board = () => sockets.forEach((ws) => ws.data.subscribed && send(ws, { event: "board", rows: rowsFor(ws) }));
 
 // An issue's row as `zero issue` sets it, its steps from one before it (model.rs Issue::set, shortened).
 function issue(ticket: string, state: string, text: string, since: number, more: Json = {}, before?: Json): Json {
@@ -671,9 +673,108 @@ const devicesFor = (ws: any) => [
     you: ws.data.key === key,
   })),
   ...seededDevices.map((d) => ({ ...d, you: false })),
+  ...macDevices(),
 ];
 
+// The other Macs, as zerod's federation mirrors them (federation.rs): off until a check links them (`mockMacs`), as a
+// fresh zerod has none. "Mac mini" streams here: its tasks, rows and an ask, ids ending "@<its short id>", `device` its
+// key. "Studio" is away: only its tasks as last seen, "offline" since then; anything asked of it is refused.
+const macs = [
+  { key: "a1b2c3d4mini", short: "a1b2c3d4", mac: "mac-mini-0001", machine: "9a1b2c3d4e5f", name: "Mac mini", online: true, workspaces: [{ id: "zero", name: "Zero" }, { id: "site", name: "Website" }] },
+  { key: "e5f60718studio", short: "e5f60718", mac: "mac-studio-02", machine: "7e5f60718aa0", name: "Studio", online: false, workspaces: [{ id: "zero", name: "Zero" }] },
+];
+let macsLinked = false;
+const studioSeen = Math.round(minutes(140) / 1000);
+const macTask = (mac: (typeof macs)[number], id: string, label: string, workspace: string, items: Json[], status = "idle") => {
+  const s = session(`${id}@${mac.short}`, label, status, items);
+  Object.assign(s, { device: mac.key, workspace, cwd: "/Users/them/Zero" });
+};
+macTask(macs[0], "m-build", "Build the release candidate", "zero", [user("mb1", "Build 4.3 and run the smoke checks.", minutes(30)), agent("mb2", "Building now; the smoke checks run after.", minutes(29), false)], "working");
+macTask(macs[0], "m-copy", "Rewrite the pricing page copy", "site", [user("mc1", "Make the pricing page shorter.", minutes(55)), agent("mc2", "Shorter now: three plans, one line each.", minutes(50))]);
+macTask(macs[0], "m-img", "Compress the hero images", "site", [user("mi1", "Compress the hero images under 200 KB.", minutes(80)), agent("mi2", "All five are under 200 KB.", minutes(75))]);
+macTask(macs[1], "s-render", "Render the launch video", "zero", [user("sr1", "Render the launch video at 4K.", minutes(200)), agent("sr2", "Rendering: 40% when it was last seen.", minutes(150), false)]);
+macTask(macs[1], "s-notes", "Sort the interview notes", "zero", [user("sn1", "Sort the interview notes by theme.", minutes(300)), agent("sn2", "Sorted into five themes.", minutes(290))]);
+const macOf = (id: unknown) => macs.find((m) => String(id ?? "").endsWith(`@${m.short}`));
+const mirrored = () => [...sessions.values()].filter((s) => s.device && macsLinked);
+const macSummaries = () =>
+  mirrored().map((s) => {
+    const mac = macs.find((m) => m.key === s.device)!;
+    return { ...summary(s), ...(!mac.online && { status: "offline", since: studioSeen }) };
+  });
+const macRows = () => (macsLinked ? mirrored().filter((s) => macs.find((m) => m.key === s.device)?.online && !s.parent).map((s) => ({ ...row(s), device: s.device })) : []);
+const macAsks = () =>
+  macsLinked
+    ? [{ id: `ask-m1@${macs[0].short}`, kind: "choice", title: "Ship 4.3 to the beta channel?", body: "The smoke checks passed.", options: ["Ship it", "Not yet"], state: "waiting", output: "", agent: { name: "zerod-m-build", host: "mac", session: `m-build@${macs[0].short}` }, createdAt: iso(minutes(3)), device: macs[0].key }]
+    : [];
+const clockOf = (seconds: number) => new Date(seconds * 1000).toTimeString().slice(0, 5);
+// zerod's own words (federation.rs offline_now) for what's asked of an away Mac.
+const awayFor = (r: Json) => {
+  const mac = macOf(r.session) ?? macOf(r.ask) ?? macs.find((m) => m.key === r.device);
+  return mac && !mac.online ? `${mac.name} is offline since ${clockOf(studioSeen)}` : null;
+};
+const macWorkspaces = (device: string) => {
+  const mac = macs.find((m) => m.key === device);
+  if (!mac) throw new Error(`Mac ${device} isn't paired with this one`);
+  return mac.workspaces;
+};
+const macDevices = () =>
+  macsLinked
+    ? macs.map((m) => ({ key: m.key, mac: m.mac, name: m.name, kind: "mac", level: "work", addedAt: (epoch - 20 * 86_400_000) / 1000, state: m.online ? "online" : "offline", lastSeen: m.online ? null : studioSeen, you: false }))
+    : [];
+
+// This network's machines (server/machines.rs), only while the other Macs are linked: zerod refuses them to a browser
+// until job 24 opens them. A pairing waits for the user's word on both Macs (machineConfirm), then the Mac joins.
+type MockPairing = { pairing: string; check: string; machine: string };
+let pairings: MockPairing[] = [];
+const joined: { machine: string; name: string; mac: string }[] = [];
+const notice = (event: string) => sockets.forEach((ws) => ws.data.subscribed && send(ws, { event }));
+const machinesStatus = () => {
+  if (!macsLinked) throw new Error("machines isn't open to this device");
+  const me = { machine: "1f00aa55c0de", name: "zero-beta", me: true, linked: true, mac: "mac-self-0000", kind: "mac" };
+  const others = [...macs.map((m) => ({ machine: m.machine, name: m.name, linked: m.online, mac: m.mac })), ...joined.map((j) => ({ ...j, linked: true }))];
+  return { members: [me, ...others.map((m) => ({ ...m, me: false, kind: "mac" }))], pairings };
+};
+const pairingFrom = (machine: string) => {
+  const pairing = { pairing: `p${pairings.length + 1}${Date.now().toString(36).slice(-3)}`, check: "482913", machine };
+  pairings.push(pairing);
+  notice("machines");
+  return pairing;
+};
+
 const ops: Record<string, (ws: any, r: Json) => unknown> = {
+  // The mock's own: the other Macs linked, or not (a check sets it, and sets it back); another Mac taking this one's
+  // link (its pairing waits for the user here too).
+  mockMacs: (_ws, r) => ((macsLinked = r.on === true), r.on || ((pairings = []), joined.splice(0)), board(), notice("machines"), null),
+  mockPairing: () => pairingFrom("c0ffee123456"),
+  machines: () => machinesStatus(),
+  machineInvite: () => (machinesStatus(), { link: `zero://pair?relay=wss%3A%2F%2Frelay.example&mac=mac-self-0000&key=AAAA&code=${CODE}&kind=machine`, code: CODE, until: Math.round(now() / 1000) + 300 }),
+  machineTake: (_ws, r) => {
+    machinesStatus();
+    const link = String(r.args?.link ?? "").trim();
+    if (!link.startsWith("zero://pair?") || !link.split("&").includes("kind=machine")) throw new Error("That isn't an Add machine link: copy it from the other Mac's Add machine");
+    if (link.includes("mac=mac-self-0000")) throw new Error("That's this Mac's own invite");
+    return pairingFrom("ab12cd34ef56");
+  },
+  machineConfirm: async (_ws, r) => {
+    const at = pairings.findIndex((p) => p.pairing === r.args?.pairing);
+    if (at < 0) throw new Error("That pairing has ended: it was cancelled, or took longer than five minutes");
+    const [p] = pairings.splice(at, 1);
+    notice("machines");
+    if (r.args?.ok !== true) throw new Error("Not added: the other side said no");
+    await new Promise((done) => setTimeout(done, 300));
+    joined.push({ machine: p.machine, name: "MacBook Air", mac: `mac-${p.machine}` });
+    notice("machines");
+    return machinesStatus();
+  },
+  machineRemove: (_ws, r) => {
+    const machine = String(r.args?.machine ?? "");
+    if (machine === "1f00aa55c0de") throw new Error("This Mac can't remove itself: remove it from another");
+    const at = joined.findIndex((j) => j.machine === machine);
+    if (at < 0) throw new Error("That machine isn't in this Mac's network");
+    joined.splice(at, 1);
+    notice("machines");
+    return machinesStatus();
+  },
   ...accountOps,
   devices: (ws) => devicesFor(ws),
   // As zerod's (PROTOCOL.md): the name kept as plain text, then a devices event.
@@ -815,7 +916,7 @@ const ops: Record<string, (ws: any, r: Json) => unknown> = {
   },
   hello: () => ({ version: 1, relay: relayed, bridge: true }),
   board: () => leads().map(row),
-  list: () => [...sessions.values()].map(summary),
+  list: (_ws, r) => [...sessions.values()].filter((s) => !s.device).map(summary).concat(r.macs ? macSummaries() : []),
   spawn: (_ws, r) => spawn(r.session, r.prompt, r.label),
   // An agent's ask or note, as the CLI's socket takes it (`zero note`, `zero ask`).
   create: (_ws, r) => {
@@ -875,7 +976,7 @@ const ops: Record<string, (ws: any, r: Json) => unknown> = {
     return lead(r.thread, r.session);
   },
   detach: (_ws, r) => lead(r.thread, undefined),
-  workspaces: () => workspaces,
+  workspaces: (_ws, r) => (r.device ? macWorkspaces(r.device) : workspaces),
   // As workspaces.rs: a new one's id from its name, Zero keeps its name and stays; a removed one's tasks go to Zero.
   saveWorkspace: (_ws, r) => {
     const w = { glyph: "", color: "", ...r.workspace, name: String(r.workspace?.name ?? "").trim() };
@@ -898,7 +999,7 @@ const ops: Record<string, (ws: any, r: Json) => unknown> = {
     const at = workspaces.findIndex((x) => x.id === r.workspace);
     if (at < 0) throw new Error(`No workspace ${r.workspace}`);
     workspaces.splice(at, 1);
-    for (const t of sessions.values()) if (t.workspace === r.workspace) t.workspace = "zero";
+    for (const t of sessions.values()) if (t.workspace === r.workspace && !t.device) t.workspace = "zero";
     workspacesChanged();
     board();
     return null;
@@ -920,8 +1021,9 @@ const ops: Record<string, (ws: any, r: Json) => unknown> = {
     board();
     return null;
   },
-  subscribe: (ws) => ((ws.data.subscribed = true), null),
-  inbox: (ws) => (send(ws, { event: "asks", asks, offline: [], reachable: [] }), null),
+  // As zerod's feed: the board at once, then on each change.
+  subscribe: (ws, r) => ((ws.data.subscribed = true), (ws.data.macs = r.macs === true), send(ws, { event: "board", rows: rowsFor(ws) }), null),
+  inbox: (ws, r) => (send(ws, { event: "asks", asks: [...asks, ...(r.macs ? macAsks() : [])], offline: [], reachable: [] }), null),
   recent: (_ws, r) => {
     const s = sessions.get(r.session);
     if (!s) throw new Error("No such task");
@@ -1349,6 +1451,8 @@ Bun.serve<Socket>({
       const refuse = (error: string) => send(ws, { id: r.id, ok: false, error });
       const op = ops[r.op];
       if (!op) return refuse(`${r.op} isn't open to this device`);
+      const away = awayFor(r);
+      if (away) return refuse(away);
       // Some ops answer later (the account's, which sign): each is answered once it has.
       Promise.resolve()
         .then(() => op(ws, r))

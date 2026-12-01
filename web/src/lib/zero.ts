@@ -5,8 +5,9 @@ import { catalogue, type Model, type Permissions } from "./models";
 import { type Accounts, accountsOf } from "./rail";
 import type { ActivityAnswer } from "./activity";
 import { browserName } from "./browser-name";
+import type { Mirrored } from "./network";
 import type { PadList, PadSummary } from "./pads";
-import type { CustomModel, Device, DeviceNotice, Integrations, McpServer, PairLink, SettingsChange, ZeroSettings } from "./settings";
+import type { CustomModel, Device, DeviceNotice, Machines, Integrations, McpServer, PairLink, SettingsChange, ZeroSettings } from "./settings";
 import { RemoteSocket, relayPaired } from "./remote";
 
 export type Provider = "codex" | "claude" | "opencode" | (string & {});
@@ -27,6 +28,8 @@ export type Item = { id: string; turn?: string | null; kind: ItemKind; status: "
 
 export type Conversation = {
   id: string;
+  // Another Mac's task: that Mac's key; its pictures and uploads are made there (lib/network.ts).
+  device?: string | null;
   provider: Provider;
   cwd: string;
   label?: string | null;
@@ -79,6 +82,8 @@ export type BoardState =
 
 export type BoardRow = {
   session: string;
+  // Another Mac's row: that Mac's key (federation.rs).
+  device?: string | null;
   task: string;
   workspace?: string;
   provider?: Provider;
@@ -108,11 +113,14 @@ export type Queued = { id: string; text: string; images?: string[] };
 export type Waiting = { id: string; title: string; kind?: string; command?: string | null };
 
 // A task as `list` gives it, without its items: `parent` is its lead, for a worker.
-export type Summary = { id: string; provider: Provider; cwd: string; label?: string | null; title?: string | null; parent?: string | null; workspace?: string | null };
+// Another Mac's (`macs: true`) also carries its `device`, and away, `status` "offline" and `since` (lib/network.ts).
+export type Summary = { id: string; provider: Provider; cwd: string; label?: string | null; title?: string | null; parent?: string | null; workspace?: string | null } & Mirrored;
 
 export type AskState = "waiting" | "pending" | "running" | "answered" | "declined" | "expired";
 export type Ask = {
   id: string;
+  // Another Mac's ask: that Mac's key (lib/network.ts).
+  device?: string | null;
   kind: string;
   title: string;
   body: string;
@@ -130,7 +138,7 @@ export type Ask = {
   // A run's end: its exit code, and `status` "lost" when Zero lost track of it (as across a restart).
   exitCode?: number | null;
   status?: string | null;
-  agent: { name: string; label?: string };
+  agent: { name: string; label?: string; session?: string | null };
   createdAt?: string;
   // When the user answered it (ISO 8601, to the second), on an answered one.
   answeredAt?: string | null;
@@ -200,6 +208,11 @@ type State = {
   integrations?: Integrations;
   // The browsers and phones paired with zero-beta (again on each `devices` event), once Settings › Devices asks.
   devices?: Device[];
+  // This network's machines (`machines`), once Settings › Devices asks; null when zerod refuses them, with why.
+  machines?: Machines | null;
+  machinesOff?: string;
+  // Each other Mac's workspaces as it said them (`workspaces` made there), by its key: its tasks' groups.
+  macSpaces?: Record<string, Workspace[]>;
   // Scratchpads' list and folders, once the page asks (again on each `pads` event); `padsSeen` counts those events, so an
   // open pad reads itself again.
   pads?: PadList;
@@ -393,12 +406,14 @@ class Zero {
     const hello = (await this.call("hello").catch(() => null)) as { relay?: boolean; bridge?: boolean } | null;
     this.set({ relayed: this.relay || hello?.bridge === false || checksRelayed(), onRelay: hello?.relay });
     const rows = await this.call("board");
-    const tasks = await this.call("list");
+    // `macs`: the other Macs' tasks too, their ids ending "@<that Mac>" (federation.rs; lib/network.ts).
+    const tasks = await this.call("list", { macs: true });
     this.teams = teamsOf((rows as BoardRow[]) ?? []);
     const workspaces = await this.call("workspaces");
     this.set({ rows: (rows as BoardRow[]) ?? [], tasks: (tasks as Summary[]) ?? [], workspaces: (workspaces as Workspace[]) ?? [] });
-    await this.call("subscribe", { lazy: true });
-    await this.call("inbox");
+    this.network();
+    await this.call("subscribe", { lazy: true, macs: true });
+    await this.call("inbox", { macs: true });
     // The tasks open here may have moved on while away.
     for (const id of Object.keys(this.state.conversations)) await this.recent(id);
     if (this.state.later) await this.laterList();
@@ -509,6 +524,8 @@ class Zero {
         return void (this.state.mcpServers && this.loadMcpServers().catch(() => {}));
       case "devices":
         return void (this.state.devices && this.loadDevices().catch(() => {}));
+      case "machines":
+        return void (this.state.machines !== undefined && this.loadMachines());
       case "pads":
         this.set({ padsSeen: (this.state.padsSeen ?? 0) + 1 });
         return void (this.state.pads && this.padsList().catch(() => {}));
@@ -674,20 +691,23 @@ class Zero {
 
   // A file kept on the Mac for a message, its path back: whole up to about 10 MB, past that in parts, as one socket
   // message holds 16 MB at most (web/PROTOCOL.md).
-  async upload(file: File): Promise<string> {
+  // For another Mac's task (`device`, its key), kept on that Mac.
+  async upload(file: File, device?: string | null): Promise<string> {
     const bytes = async (from = 0, to = file.size) => base64(await file.slice(from, to).arrayBuffer());
-    if (file.size <= 10_000_000) return (await this.call("upload", { name: file.name, data: await bytes() })) as string;
+    const there = device ? { device } : {};
+    if (file.size <= 10_000_000) return (await this.call("upload", { name: file.name, data: await bytes(), ...there })) as string;
     const upload = crypto.randomUUID();
-    for (let at = 0; at < file.size; at += PART) await this.call("uploadPart", { upload, at, data: await bytes(at, at + PART) });
-    return (await this.call("uploadDone", { upload, size: file.size, name: file.name })) as string;
+    for (let at = 0; at < file.size; at += PART) await this.call("uploadPart", { upload, at, data: await bytes(at, at + PART), ...there });
+    return (await this.call("uploadDone", { upload, size: file.size, name: file.name, ...there })) as string;
   }
 
   // An image, or a video's frame, as a JPEG no larger than `side`: fetched once a path and side.
-  image(path: string, side: number) {
+  // Another Mac's (`device`, its key): fetched from that Mac.
+  image(path: string, side: number, device?: string | null) {
     const key = `${side} ${path}`;
     let got = this.pictures.get(key);
     if (!got) {
-      got = (this.call("image", { path, side }) as Promise<string>).then((data) => {
+      got = (this.call("image", { path, side, ...(device && { device }) }) as Promise<string>).then((data) => {
         const url = `data:image/jpeg;base64,${data}`;
         this.seen.set(key, url);
         return url;
@@ -702,10 +722,22 @@ class Zero {
   private teams = "";
   private listing: Promise<unknown> | null = null;
   private again = false;
+  // Other Macs' tasks listed: their names (the devices list) and each one's workspaces, asked once a Mac shows. An
+  // away Mac refuses: its groups keep their ids until it's back (a relist then).
+  private network() {
+    const keys = [...new Set(this.state.tasks.map((t) => t.device).filter((k): k is string => !!k))];
+    if (!keys.length) return;
+    if (!this.state.devices) this.loadDevices().catch(() => {});
+    for (const key of keys.filter((k) => !this.state.macSpaces?.[k]))
+      this.call("workspaces", { device: key }).then(
+        (got) => this.set({ macSpaces: { ...this.state.macSpaces, [key]: (got as Workspace[]) ?? [] } }),
+        () => {},
+      );
+  }
   private relist() {
     if (this.listing) return void (this.again = true);
-    this.listing = this.call("list")
-      .then((tasks) => this.set({ tasks: (tasks as Summary[]) ?? [] }))
+    this.listing = this.call("list", { macs: true })
+      .then((tasks) => (this.set({ tasks: (tasks as Summary[]) ?? [] }), this.network()))
       .catch(() => {})
       .finally(() => {
         this.listing = null;
@@ -851,6 +883,13 @@ class Zero {
 
   // Devices: the browsers and phones paired, one removed (this browser's own pairing ends with it), and a link for one
   // more browser, at Work, for 5 minutes (only through a relay).
+  loadMachines = () =>
+    this.call("machines").then(
+      (got) => this.set({ machines: got as Machines, machinesOff: undefined }),
+      (e: Error) => this.set({ machines: null, machinesOff: e.message }),
+    );
+  // Another Mac's ops (server/machines.rs), their words under `args`.
+  machine = (op: "machineInvite" | "machineTake" | "machineConfirm" | "machineRemove", args: Record<string, unknown> = {}) => this.call(op, { args });
   loadDevices = async () => this.set({ devices: ((await this.call("devices")) as Device[]) ?? [] });
   removeDevice = (key: string) => this.call("removeDevice", { key });
   // Over a relay, only this browser (`you`); on the loopback bridge, any browser or phone.
@@ -925,7 +964,12 @@ const PART = 192_512;
 export const MESSAGE_SIDE = 640;
 
 // The task an ask belongs to: the id after `zerod-` in its agent's name.
-export const askTask = (ask: Ask) => ask.agent.name.replace(/^zerod-/, "");
+// Another Mac's ask: its agent's session as federation suffixed it, else its name's with the ask's "@<that Mac>".
+export const askTask = (ask: Ask) => {
+  const id = ask.agent.session ?? ask.agent.name.replace(/^zerod-/, "");
+  const mac = ask.device && ask.id.includes("@") ? ask.id.slice(ask.id.lastIndexOf("@")) : "";
+  return id && mac && !id.includes("@") ? `${id}${mac}` : id;
+};
 // An ask that waits on the user's answer: not a note or a message, which only tell.
 // A run under way, or one picked here and not yet put away: its card shows its output (declined, it has none).
 export const showsRun = (ask: Ask, ran: string[]) =>

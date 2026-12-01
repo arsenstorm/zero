@@ -158,7 +158,9 @@ export function slackAppUrl(posts: boolean) {
 export type Device = {
   key: string;
   name: string;
-  kind: "browser" | "phone";
+  kind: "browser" | "phone" | "mac";
+  // A Mac's: its tunnel Mac id, which its member in `machines` has too (one row for both).
+  mac?: string | null;
   level: string;
   addedAt: number;
   state: "online" | "offline";
@@ -169,4 +171,10 @@ export type Device = {
 // A pair link for one more browser (`pairBrowser`): once, until `until` (seconds); `console`, the console's URL for it.
 // A `device` event: one paired or removed, said to every device (`at` in seconds).
 export type DeviceNotice = { change: "added" | "removed"; name: string; kind: "browser" | "phone" | "mac"; at: number };
+// This network's machines (`machines`, server/machines.rs): its members, and pairings waiting for the user to check
+// their code. A Mac's link for another Mac (`machineInvite`); a pairing taken (`machineTake`) or offered by the other.
+export type Member = { machine: string; name?: string | null; me: boolean; linked: boolean; mac?: string | null; kind: "mac" | "phone"; device?: string | null };
+export type Pairing = { pairing: string; check: string; machine: string };
+export type Machines = { members: Member[]; pairings: Pairing[] };
+export type MacLink = { link: string; code: string; until: number };
 export type PairLink = { link: string; code: string; until: number; console?: string | null };

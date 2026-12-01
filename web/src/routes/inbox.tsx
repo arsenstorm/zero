@@ -6,6 +6,7 @@ import { plain } from "../components/plain";
 import { Icon } from "../components/ui/icon";
 import { answered } from "../lib/rail";
 import { stamp } from "../lib/timeline";
+import { onMac } from "../lib/network";
 import { type Ask, askTask, nameOf, showsRun, useZero, waiting } from "../lib/zero";
 
 // Which of the inbox's lists: what waits on the user (all, or one agent's), or what they answered.
@@ -51,7 +52,8 @@ function InboxPage() {
     const listed = tasks.find((t) => t.id === id);
     return rows.find((r) => r.session === id)?.task ?? (listed ? nameOf(listed) : (ask?.agent.label ?? ""));
   };
-  const task = (ask: Ask) => name(askTask(ask), ask);
+  const devices = useZero((s) => s.devices);
+  const task = (ask: Ask) => onMac(name(askTask(ask), ask), ask.device, devices);
 
   if (search.show === "answered") {
     const done = answered(all);

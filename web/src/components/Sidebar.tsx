@@ -1,6 +1,8 @@
 import { Link, useRouterState } from "@tanstack/react-router";
 import { Icon } from "./ui/icon";
 import { type FocusEvent, type PointerEvent, useEffect, useRef, useState } from "react";
+import { machines, mirrored } from "../lib/network";
+import { stamp } from "../lib/timeline";
 import { type BoardRow, type BoardState, nameOf, placeOf, stateTitle, type Summary, useZero, waiting, workersOf, zero } from "../lib/zero";
 import { fades } from "./fades";
 import { Peek, type Seen } from "./Peek";
@@ -68,7 +70,12 @@ export function Sidebar() {
   const current = useZero((s) => s.workspace);
   const status = useZero((s) => s.status);
   const asks = useZero((s) => s.asks).filter(waiting).length;
-  const sorted = [...rows].sort((a, b) => rank(a) - rank(b) || (b.at ?? 0) - (a.at ?? 0));
+  const devices = useZero((s) => s.devices);
+  const spaces = useZero((s) => s.macSpaces);
+  const byUrgency = (a: BoardRow, b: BoardRow) => rank(a) - rank(b) || (b.at ?? 0) - (a.at ?? 0);
+  // This Mac's tasks; then each other Mac's, under its own workspaces (lib/network.ts).
+  const sorted = rows.filter((row) => !row.device).sort(byUrgency);
+  const others = machines(rows, tasks, devices, spaces);
   // With the rail (a wider screen), the workspace shown and only its tasks; a phone has no rail, and lists them all.
   const name = workspaces.find((w) => w.id === current)?.name ?? "Zero";
   const elsewhere = (row: BoardRow) => (row.workspace ?? "zero") !== current;
@@ -85,7 +92,8 @@ export function Sidebar() {
   const at = open ? placeOf(tasks, open) : null;
   // A task opened from elsewhere (the inbox, a link, a worker's page): its workspace is the one shown.
   const lead = at?.lead ?? open;
-  const placed = rows.find((r) => r.session === lead)?.workspace ?? null;
+  // Another Mac's workspace isn't one here: its task leaves the workspace shown as it is.
+  const placed = (lead && !mirrored(lead) && rows.find((r) => r.session === lead)?.workspace) || null;
   useEffect(() => {
     if (placed && placed !== zero.state.workspace) zero.showWorkspace(placed);
   }, [lead, placed]);
@@ -118,6 +126,20 @@ export function Sidebar() {
   };
   const seen = (id: string) => seenOf(id, rows, tasks);
   const peeked = peek && seen(peek.id);
+  const leadRow = (row: BoardRow, elsewhere: boolean) => (
+    <Lead
+      key={row.session}
+      elsewhere={elsewhere}
+      lead={row}
+      workers={workersOf(tasks, row.session)}
+      shown={opened.has(row.session) || at?.lead === row.session}
+      holder={at?.lead === row.session && at.holder !== open ? at.holder : null}
+      holding={at?.lead === row.session && open !== row.session}
+      toggle={() => toggle(row.session)}
+      hover={hover}
+      seen={seen}
+    />
+  );
 
   return (
     <Column
@@ -167,24 +189,32 @@ export function Sidebar() {
         </SidebarGroupAction>
       </SidebarGroup>
       <SidebarMenu ref={fades} aria-label="Tasks" className="fades min-h-0 flex-1 overflow-y-auto px-2.5 pb-3">
-        {sorted.map((lead) => (
-          <Lead
-            key={lead.session}
-            elsewhere={elsewhere(lead)}
-            lead={lead}
-            workers={workersOf(tasks, lead.session)}
-            shown={opened.has(lead.session) || at?.lead === lead.session}
-            holder={at?.lead === lead.session && at.holder !== open ? at.holder : null}
-            holding={at?.lead === lead.session && open !== lead.session}
-            toggle={() => toggle(lead.session)}
-            hover={hover}
-            seen={seen}
-          />
-        ))}
-        {status === "ready" && !rows.length && (
+        {others.length > 0 && <SidebarGroupLabel render={<li />}>This Mac</SidebarGroupLabel>}
+        {sorted.map((lead) => leadRow(lead, elsewhere(lead)))}
+        {status === "ready" && !rows.length && !others.length && (
           <li className="px-3 py-2 text-sm text-muted icons:hidden">No tasks yet. Each task is an agent at work on one thing you asked.</li>
         )}
-        {status === "ready" && rows.length > 0 && !here && <li className="px-2.5 py-2 text-sm text-muted max-md:hidden icons:hidden">No tasks in {name} yet.</li>}
+        {status === "ready" && sorted.length > 0 && !here && <li className="px-2.5 py-2 text-sm text-muted max-md:hidden icons:hidden">No tasks in {name} yet.</li>}
+        {/* Another Mac: its name (away, since when; over its day's budget, until when), its workspaces, its tasks. */}
+        {others.map((mac) => (
+          <li key={mac.key}>
+            <SidebarGroupLabel className="mt-3 gap-1.5">
+              <span className="min-w-0 truncate">{mac.name}</span>
+              {mac.away && <span className="shrink-0 text-faint">{mac.since ? `Offline since ${stamp(mac.since * 1000)}` : "Offline"}</span>}
+              {mac.limitedUntil && <span className="shrink-0 text-faint">Paused until {stamp(mac.limitedUntil * 1000)}</span>}
+            </SidebarGroupLabel>
+            <SidebarMenu aria-label={mac.name}>
+              {mac.places.map((place) => (
+                <li key={place.workspace}>
+                  <SidebarGroupLabel render={<h3 />} className="h-7 text-xs text-faint icons:hidden">
+                    {place.name}
+                  </SidebarGroupLabel>
+                  <SidebarMenu aria-label={`${mac.name} › ${place.name}`}>{[...place.leads].sort(byUrgency).map((row) => leadRow(row, false))}</SidebarMenu>
+                </li>
+              ))}
+            </SidebarMenu>
+          </li>
+        ))}
       </SidebarMenu>
       {/* Settings lives in the rail; a phone, without one, keeps it at the list's foot. */}
       <SidebarFooter className="px-2.5 pt-1 pb-[max(8px,env(safe-area-inset-bottom))] md:hidden">

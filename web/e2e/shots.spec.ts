@@ -563,3 +563,68 @@ test("pads loading", async ({ page }) => {
   await expect(page.getByText("Loading the scratchpad", { exact: true })).toBeAttached();
   await shot(page, "pads-loading");
 });
+
+// The whole network: this Mac's tasks, then each other Mac's under its own workspaces. The mock links two (off
+// otherwise): Mac mini streams here, Studio is away. Then a task of each, and Mac mini's ask in the Inbox.
+test("network", async ({ page, isMobile }) => {
+  const macs = (on: boolean) => fetch(`${mock}/op`, { method: "POST", body: JSON.stringify({ op: "mockMacs", on }) });
+  await page.clock.setFixedTime((await (await fetch(`${mock}/now`)).json()).epoch);
+  await page.goto("/");
+  await page.getByLabel("Pairing code").fill(code);
+  await page.getByRole("button", { name: "Pair" }).click();
+  try {
+    await macs(true);
+    const tasks = page.getByRole("navigation", { name: "Tasks" });
+    const mini = tasks.getByRole("list", { name: "Mac mini", exact: true });
+    await expect(mini.getByRole("link", { name: /Build the release candidate/ })).toBeVisible();
+    await expect(tasks.getByRole("list", { name: "Mac mini › Website" }).getByRole("link")).toHaveCount(2);
+    await expect(tasks.getByText(/^Offline since/)).toBeVisible();
+    await shot(page, "network");
+    await mini.getByRole("link", { name: /Build the release candidate/ }).click();
+    await expect(page.getByText("Building now; the smoke checks run after.")).toBeVisible();
+    await shot(page, "network-task");
+    if (isMobile) await page.goBack();
+    await tasks.getByRole("list", { name: "Studio", exact: true }).getByRole("link", { name: /Render the launch video/ }).click();
+    await expect(page.getByText(/Zero can't open this task: Studio is offline since/)).toBeVisible();
+    await shot(page, "network-away");
+    await page.goto("/inbox");
+    await expect(page.getByText("Mac mini › Build the release candidate").filter({ visible: true }).first()).toBeVisible();
+    await shot(page, "network-inbox");
+
+    // Settings › Devices: one list, the Macs in it; Add a Mac inside Add device.
+    await page.goto("/settings/devices");
+    const rows = page.locator('ul[aria-label="In this network"] > li');
+    await expect(rows.filter({ hasText: "Mac mini" })).toContainText("Connected");
+    await expect(rows.filter({ hasText: "Studio" })).toContainText("Not connected");
+    await expect(rows.first()).toContainText("This Mac");
+    await shot(page, "network-devices");
+    await page.getByRole("button", { name: "Add device…" }).click();
+    const dialog = page.getByRole("dialog");
+    const mac = dialog.getByRole("region", { name: "Add a Mac" });
+    await expect(mac.getByRole("button", { name: "Copy link" })).toBeEnabled();
+    await mac.getByLabel("Another Mac's link").fill("zero://pair?relay=wss%3A%2F%2Fr&mac=mac-air&key=K&code=1&kind=machine");
+    await shot(page, "network-add");
+    await mac.getByRole("button", { name: "Next" }).click();
+    await expect(dialog.getByRole("heading", { name: "Check the code" })).toBeVisible();
+    await expect(dialog.getByLabel("The code")).toHaveText("482 913");
+    await shot(page, "network-check");
+    await dialog.getByRole("button", { name: "Add", exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(rows.filter({ hasText: "MacBook Air" })).toContainText("Connected");
+    // The other Mac took this one's link: its pairing waits here too.
+    await fetch(`${mock}/op`, { method: "POST", body: JSON.stringify({ op: "mockPairing" }) });
+    const waiting = rows.filter({ hasText: "Waiting for you to check its code" });
+    await expect(waiting).toBeVisible();
+    await shot(page, "network-waiting");
+    await waiting.getByRole("button", { name: "Check…" }).click();
+    await expect(dialog.getByLabel("The code")).toHaveText("482 913");
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await expect(waiting).toHaveCount(0);
+    await rows.filter({ hasText: "MacBook Air" }).getByRole("button", { name: "More for MacBook Air" }).click();
+    await page.getByRole("menuitem", { name: "Remove…" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Remove" }).click();
+    await expect(rows.filter({ hasText: "MacBook Air" })).toHaveCount(0);
+  } finally {
+    await macs(false);
+  }
+});

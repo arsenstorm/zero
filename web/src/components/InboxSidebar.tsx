@@ -1,5 +1,6 @@
 import { Link, useRouterState } from "@tanstack/react-router";
 import { answered } from "../lib/rail";
+import { onMac } from "../lib/network";
 import { askTask, nameOf, useZero, waiting } from "../lib/zero";
 import { fades } from "./fades";
 import { plain } from "./plain";
@@ -12,6 +13,7 @@ export function InboxSidebar() {
   const asks = useZero((s) => s.asks);
   const rows = useZero((s) => s.rows);
   const tasks = useZero((s) => s.tasks);
+  const devices = useZero((s) => s.devices);
   const open = useRouterState({ select: (s) => s.location.search as { show?: string; agent?: string } });
 
   const pending = asks.filter(waiting);
@@ -22,7 +24,8 @@ export function InboxSidebar() {
   }
   const name = (id: string) => {
     const listed = tasks.find((t) => t.id === id);
-    return rows.find((r) => r.session === id)?.task ?? (listed ? nameOf(listed) : "A task");
+    const named = rows.find((r) => r.session === id)?.task ?? (listed ? nameOf(listed) : "A task");
+    return onMac(named, listed?.device, devices);
   };
   const state = (id: string) => {
     for (const lead of rows) {

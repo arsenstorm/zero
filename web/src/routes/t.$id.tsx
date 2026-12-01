@@ -12,7 +12,8 @@ import { PermissionsPick } from "../components/RunAs";
 import { StateIcon } from "../components/StateIcon";
 import { TaskMenu } from "../components/TaskMenu";
 import { Workers } from "../components/Workers";
-import { taskName } from "../lib/timeline";
+import { machineName } from "../lib/network";
+import { stamp, taskName } from "../lib/timeline";
 import {
   askTask,
   type BoardRow,
@@ -78,7 +79,7 @@ function TaskPage() {
   async function edit(item: Queued) {
     if (!(await zero.unqueue(id, item.id))) return;
     const images = await Promise.all(
-      (item.images ?? []).map(async (path) => ({ path, preview: zero.seen.get(`${MESSAGE_SIDE} ${path}`) ?? (await zero.image(path, MESSAGE_SIDE).catch(() => undefined)) })),
+      (item.images ?? []).map(async (path) => ({ path, preview: zero.seen.get(`${MESSAGE_SIDE} ${path}`) ?? (await zero.image(path, MESSAGE_SIDE, conversation?.device).catch(() => undefined)) })),
     );
     composer.current?.put(item.text, images);
   }
@@ -107,6 +108,11 @@ function TaskPage() {
   }, [id, status, !conversation]);
 
   const own = tasks.find((t) => t.id === id);
+  // Another Mac's task: that Mac's name before its own; away, nothing goes to it (zerod's words, federation.rs).
+  const devices = useZero((s) => s.devices);
+  const machine = own?.device ?? conversation?.device;
+  const macName = machine ? machineName(machine, devices) : null;
+  const away = own?.status === "offline" ? `${macName} is offline since ${own.since ? stamp(own.since * 1000) : "a while"}` : null;
   const name = row?.task ?? (conversation ? taskName(conversation) : own ? nameOf(own) : "");
   // A worker: its member on its lead's row, with its state and what's kept for its next turn, as a lead's row has them.
   const member = lead?.team?.find((m) => m.session === id);
@@ -121,16 +127,17 @@ function TaskPage() {
       <div className="flex min-w-0 flex-1 flex-col">
         <PhoneBar
           title={name}
-          lead={lead?.task}
+          lead={[macName, lead?.task].filter(Boolean).join(" › ") || undefined}
           actions={
             <>
               {conversation && (
                 <button
+                  disabled={!!machine}
                   onClick={() => (setFiles(!files), setOpened(true))}
                   aria-pressed={files}
                   aria-label="The task's files"
-                  title="Changes and files"
-                  className="flex size-11 items-center justify-center rounded-lg text-muted hover:bg-hover aria-pressed:text-ink md:size-7"
+                  title={machine ? `Open its changes and files on ${macName}` : "Changes and files"}
+                  className="flex size-11 items-center justify-center rounded-lg text-muted hover:bg-hover aria-pressed:text-ink disabled:opacity-40 disabled:hover:bg-transparent md:size-7"
                 >
                   <Icon name="code-branch" className="size-4" />
                 </button>
@@ -179,6 +186,11 @@ function TaskPage() {
                   }}
                 />
               )}
+              {away ? (
+                <p role="status" className="rounded-2xl bg-well px-4 py-3 text-center text-sm text-muted">
+                  {away}: its task is steered from here once it's back.
+                </p>
+              ) : (
               <Composer
                 ref={composer}
                 key={id}
@@ -186,11 +198,12 @@ function TaskPage() {
                 placeholder={working ? "Steer it while it works" : "Reply"}
                 onSend={(text, images, previews) => zero.send(id, text, images, previews)}
                 onQueue={busy ? queue : undefined}
-                upload={(file) => zero.upload(file)}
+                upload={(file) => zero.upload(file, conversation?.device)}
                 onStop={busy ? () => zero.interrupt(id) : undefined}
               >
                 {conversation && <RunAs conversation={conversation} busy={busy} next={busy ? (row ?? member)?.next : undefined} failed={setQueueError} />}
               </Composer>
+              )}
             </div>
           </div>
         )}
