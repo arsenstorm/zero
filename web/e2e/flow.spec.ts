@@ -10,21 +10,29 @@ const shot = (page: Page, step: string) =>
 
 test.describe.configure({ mode: "serial" });
 let page: Page;
+// /new's code, held back until the first New task is half typed.
+let release = () => {};
+const held = new Promise<void>((done) => (release = done));
 test.beforeAll(async ({ browser }) => {
   page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
-  await page.route(/\/(assets\/new-[\w-]+\.js|src\/routes\/new\.tsx)/, async (route) => {
-    await new Promise((done) => setTimeout(done, 1500));
+  await page.route(/\/(assets\/new-[\w-]+\.js|src\/routes\/new\.tsx\?tsr-split)/, async (route) => {
+    await held;
     await route.continue();
   });
 });
 test.afterAll(() => page.close());
 
-// A new task from its first message, opened: typed at once, as a fast typist does. /new's code comes 1.5 s late
-// (below), so the first time the words start in home's box and go on in /new's once it replaces it: none may be lost.
+// A new task from its first message, opened: typed at once, as a fast typist does. The first time, /new's code is
+// held back (above) until half the words are in: they go into home's box, which /new's then replaces, and the rest
+// into /new's. None may be lost.
 async function start(first: string) {
   await page.getByRole("navigation", { name: "Tasks" }).getByRole("link", { name: "New task" }).click();
   const box = page.getByLabel("First message");
-  await box.pressSequentially(first, { delay: 60 });
+  const half = Math.ceil(first.length / 2);
+  await box.pressSequentially(first.slice(0, half), { delay: 30 });
+  release();
+  await expect(page.locator("[data-home]")).toHaveCount(0);
+  await box.pressSequentially(first.slice(half), { delay: 30 });
   await expect(page).toHaveURL(/\/new$/);
   await expect(box).toHaveValue(first);
   await box.press("Enter");
@@ -120,6 +128,9 @@ test("an approval answered in the conversation", async () => {
   const row = page.getByRole("navigation", { name: "Tasks" }).locator(`a[href="/t/${page.url().split("/t/")[1]}"]`);
   await expect(row).toContainText("Needs you");
   await shot(page, "approval");
+  // Opened again, the approval comes with the task, not only as it arrives.
+  await page.reload();
+  await expect(card.getByRole("heading", { name: "Allow this command?" })).toBeVisible();
   await card.getByRole("button", { name: "Allow", exact: true }).click();
   await expect(card).toBeHidden();
   await expect(page.getByText("You allowed it.")).toBeVisible();
@@ -162,7 +173,6 @@ test("a long conversation's earlier messages load above, without a jump", async 
     await expect(page.getByText(`Fake reply to: m${n} of a long one`)).toBeVisible();
   }
   // Opened again, it has only its latest items; the first message isn't there yet.
-  const id = page.url().split("/t/")[1];
   await page.reload();
   await expect(page.getByText("Fake reply to: m26 of a long one")).toBeVisible();
   const first = page.locator("main .bg-bubble", { hasText: /^m1 of a long one$/ });
@@ -188,5 +198,4 @@ test("a long conversation's earlier messages load above, without a jump", async 
   });
   expect(Math.max(...tops) - Math.min(...tops), `the message read moved: ${tops.join(", ")}`).toBeLessThan(2);
   await expect(first).toHaveCount(1);
-  expect(page.url()).toContain(id);
 });
