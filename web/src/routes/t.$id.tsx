@@ -6,7 +6,7 @@ import { Conversation } from "../components/Conversation";
 import { PhoneBar } from "../components/PhoneBar";
 import { StateIcon } from "../components/StateIcon";
 import { taskName } from "../lib/timeline";
-import { askTask, useZero, waiting, zero } from "../lib/zero";
+import { askTask, nameOf, placeOf, useZero, waiting, zero } from "../lib/zero";
 
 export const Route = createFileRoute("/t/$id")({ component: TaskPage });
 
@@ -15,6 +15,12 @@ function TaskPage() {
   const status = useZero((s) => s.status);
   const conversation = useZero((s) => s.conversations[id]);
   const row = useZero((s) => s.rows.find((r) => r.session === id));
+  const tasks = useZero((s) => s.tasks);
+  // A worker: its lead's row, for its name and the worker's own state there.
+  const lead = useZero((s) => {
+    const at = placeOf(s.tasks, id);
+    return at ? s.rows.find((r) => r.session === at.lead) : undefined;
+  });
   const asks = useZero((s) => s.asks);
   const sending = useZero((s) => s.sending);
   // As the Mac's dock, but an approval's copy in the inbox shows here as the approval itself; a provider question's
@@ -32,12 +38,16 @@ function TaskPage() {
     if (status === "ready") zero.recent(id).catch((e: Error) => setMissing(e.message));
   }, [id, status]);
 
-  const title = row?.task ?? (conversation ? taskName(conversation) : "");
+  const own = tasks.find((t) => t.id === id);
+  const name = row?.task ?? (conversation ? taskName(conversation) : own ? nameOf(own) : "");
+  // As the Mac's title on a worker's page: its lead's name, quieter, then its own.
+  const title = lead ? `${lead.task} › ${name}` : name;
+  const state = row ? (row.own ?? row.state) : lead?.team?.find((m) => m.session === id)?.state;
   const working = conversation?.status === "working" || conversation?.status === "starting";
   const busy = working || conversation?.status === "waiting";
   return (
     <div className="flex h-full flex-col">
-      <PhoneBar title={title}>{row && <StateIcon state={row.own ?? row.state} />}</PhoneBar>
+      <PhoneBar title={title}>{state && <StateIcon state={state} />}</PhoneBar>
       {conversation ? (
         <Conversation conversation={conversation} sending={mine} />
       ) : missing ? (

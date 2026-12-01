@@ -4,7 +4,7 @@ import { useState } from "react";
 import { One } from "../components/AskCard";
 import { PhoneBar } from "../components/PhoneBar";
 import { stamp } from "../lib/timeline";
-import { type Ask, askTask, useZero, waiting } from "../lib/zero";
+import { type Ask, askTask, nameOf, useZero, waiting } from "../lib/zero";
 
 export const Route = createFileRoute("/inbox")({ component: InboxPage });
 
@@ -16,7 +16,12 @@ function InboxPage() {
   const status = useZero((s) => s.status);
   const [picked, setPicked] = useState<string | null>(null);
   const open = asks.find((a) => a.id === picked) ?? asks[0];
-  const task = (ask: Ask) => rows.find((r) => r.session === askTask(ask))?.task ?? ask.agent.label ?? "";
+  const tasks = useZero((s) => s.tasks);
+  const task = (ask: Ask) => {
+    const id = askTask(ask);
+    const listed = tasks.find((t) => t.id === id);
+    return rows.find((r) => r.session === id)?.task ?? (listed ? nameOf(listed) : (ask.agent.label ?? ""));
+  };
 
   return (
     <div className="flex h-full flex-col">

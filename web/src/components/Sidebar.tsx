@@ -1,19 +1,44 @@
-import { Link } from "@tanstack/react-router";
-import { Inbox, SquarePen } from "lucide-react";
-import { type BoardRow, type BoardState, useZero, waiting } from "../lib/zero";
+import { Link, useRouterState } from "@tanstack/react-router";
+import { ChevronDown, Inbox, SquarePen } from "lucide-react";
+import { useState } from "react";
+import { type BoardRow, type BoardState, nameOf, placeOf, type Summary, useZero, waiting, workersOf } from "../lib/zero";
 import { StateIcon } from "./StateIcon";
 
 // How urgently each state wants the user (BoardRow.State.urgency): the list's order, newest first within one.
 const urgency: Partial<Record<BoardState, number>> = { needsYou: 0, trouble: 1, blocked: 1, working: 2, inTerminal: 2, handed: 3, answered: 4, waiting: 5, done: 9 };
-const rank = (row: BoardRow) => urgency[row.own ?? row.state] ?? 8;
+// By the team's state: a lead whose worker needs the user rises, though its own icon shows its own (board.rs `state`).
+const rank = (row: BoardRow) => urgency[row.state] ?? 8;
+
+const row = "flex h-11 items-center rounded-lg text-[15px] transition-colors duration-150 hover:bg-hover active:bg-selected data-[status=active]:bg-selected md:h-[31px] md:text-sm";
+
+// Leads whose workers the user opened, kept in this browser; the rest stay folded, new ones included.
+const OPENED = "zero.opened";
+const readOpened = () => {
+  try {
+    return new Set<string>(JSON.parse(localStorage.getItem(OPENED) ?? "[]"));
+  } catch {
+    return new Set<string>();
+  }
+};
 
 export function Sidebar() {
   const rows = useZero((s) => s.rows);
+  const tasks = useZero((s) => s.tasks);
   const workspaces = useZero((s) => s.workspaces);
   const status = useZero((s) => s.status);
   const asks = useZero((s) => s.asks).filter(waiting).length;
   const sorted = [...rows].sort((a, b) => rank(a) - rank(b) || (b.at ?? 0) - (a.at ?? 0));
   const name = workspaces.length === 1 ? workspaces[0].name : "Zero";
+  const [opened, setOpened] = useState(readOpened);
+  const toggle = (lead: string) => {
+    const next = new Set(opened);
+    if (!next.delete(lead)) next.add(lead);
+    localStorage.setItem(OPENED, JSON.stringify([...next]));
+    setOpened(next);
+  };
+  // The task open: a worker's lead shows its workers while it is, without opening the lead for good.
+  const open = useRouterState({ select: (s) => s.location.pathname.match(/^\/t\/([^/]+)/)?.[1] });
+  const at = open ? placeOf(tasks, open) : null;
 
   return (
     <nav
@@ -32,10 +57,7 @@ export function Sidebar() {
           <SquarePen aria-hidden className="size-[17px]" />
           New task
         </Link>
-        <Link
-          to="/inbox"
-          className="flex h-11 items-center gap-3 rounded-lg px-2.5 text-[15px] transition-colors duration-150 hover:bg-hover active:bg-selected data-[status=active]:bg-selected md:h-[31px] md:text-sm"
-        >
+        <Link to="/inbox" className={`${row} gap-3 px-2.5`}>
           <Inbox aria-hidden className="size-[17px]" />
           <span className="flex-1">Inbox</span>
           {asks > 0 && <span className="text-[13px] text-muted tabular-nums">{asks}</span>}
@@ -43,22 +65,81 @@ export function Sidebar() {
       </div>
       <h2 className="px-5 pt-5 pb-1.5 text-[13px] text-muted">Tasks</h2>
       <ul className="min-h-0 flex-1 overflow-y-auto px-2.5 pb-[max(12px,env(safe-area-inset-bottom))]">
-        {sorted.map((row) => (
-          <li key={row.session}>
-            <Link
-              to="/t/$id"
-              params={{ id: row.session }}
-              className="flex h-11 items-center gap-3 rounded-lg px-2.5 text-[15px] transition-colors duration-150 hover:bg-hover active:bg-selected data-[status=active]:bg-selected md:h-[31px] md:text-sm"
-            >
-              <span className="min-w-0 flex-1 truncate" title={row.task}>{row.task}</span>
-              <StateIcon state={row.own ?? row.state} />
-            </Link>
-          </li>
+        {sorted.map((lead) => (
+          <Lead
+            key={lead.session}
+            lead={lead}
+            workers={workersOf(tasks, lead.session)}
+            shown={opened.has(lead.session) || at?.lead === lead.session}
+            holder={at?.lead === lead.session && at.holder !== open ? at.holder : null}
+            toggle={() => toggle(lead.session)}
+          />
         ))}
         {status === "ready" && !rows.length && (
           <li className="px-3 py-2 text-sm text-muted">No tasks yet. Each task is an agent at work on one thing you asked.</li>
         )}
       </ul>
     </nav>
+  );
+}
+
+// A lead and, shown, its workers, a row each on a branch from under its title. `holder`: the worker row that holds a
+// worker's worker open (it has no row of its own).
+function Lead({ lead, workers, shown, holder, toggle }: { lead: BoardRow; workers: Summary[]; shown: boolean; holder: string | null; toggle: () => void }) {
+  return (
+    <li>
+      <div className="relative">
+        <Link to="/t/$id" params={{ id: lead.session }} className={`${row} gap-3 px-2.5`}>
+          <span className="min-w-0 flex-1 truncate" title={lead.task}>
+            {lead.task}
+          </span>
+          {workers.length > 0 && <span aria-hidden className="w-5 shrink-0" />}
+          <StateIcon state={lead.own ?? lead.state} />
+        </Link>
+        {workers.length > 0 && (
+          // In its room before the state, outside the row's link so its click is its own.
+          <button
+            type="button"
+            aria-expanded={shown}
+            aria-label={shown ? `Hide ${lead.task}'s workers` : `Show ${lead.task}'s workers`}
+            title={shown ? "Hide its workers" : "Show its workers"}
+            onClick={toggle}
+            className="absolute top-1/2 right-[42px] flex size-5 -translate-y-1/2 items-center justify-center rounded-[5px] text-muted transition-colors duration-150 before:absolute before:-inset-3 hover:bg-hover md:before:-inset-1"
+          >
+            <ChevronDown aria-hidden className={`size-3 transition-transform duration-150 ${shown ? "" : "-rotate-90"}`} strokeWidth={2.25} />
+          </button>
+        )}
+      </div>
+      {shown && workers.length > 0 && (
+        <ul aria-label={`${lead.task}'s workers`}>
+          {workers.map((worker, n) => (
+            <li key={worker.id}>
+              <Link
+                to="/t/$id"
+                params={{ id: worker.id }}
+                aria-current={holder === worker.id ? "true" : undefined}
+                className={`${row} gap-1.5 pr-2.5 aria-[current=true]:bg-selected`}
+              >
+                <Branch last={n === workers.length - 1} />
+                <span className="min-w-0 flex-1 truncate" title={nameOf(worker)}>
+                  {nameOf(worker)}
+                </span>
+                <StateIcon state={lead.team?.find((m) => m.session === worker.id)?.state ?? "idle"} />
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </li>
+  );
+}
+
+// The line from under the lead's title down to this worker and across to its title; it runs on past one not last.
+function Branch({ last }: { last: boolean }) {
+  return (
+    <span aria-hidden className="relative h-full w-7 shrink-0">
+      <span className={`absolute left-3.5 top-0 w-px bg-muted/35 ${last ? "h-1/2" : "h-full"}`} />
+      <span className="absolute top-1/2 left-3.5 h-px w-2.5 bg-muted/35" />
+    </span>
   );
 }

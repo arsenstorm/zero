@@ -55,7 +55,15 @@ export type BoardRow = {
   state: BoardState;
   own?: BoardState | null;
   asks: { id: string; title: string; kind?: string }[];
+  // Each of its workers (theirs too) as it is itself.
+  team?: Member[];
 };
+
+// A worker on its lead's row (board.rs Member): its own state, where it is and what it needs.
+export type Member = { session: string; state: BoardState; now?: string | null; needs?: string | null };
+
+// A task as `list` gives it, without its items: `parent` is its lead, for a worker.
+export type Summary = { id: string; provider: Provider; cwd: string; label?: string | null; title?: string | null; parent?: string | null };
 
 export type AskState = "waiting" | "pending" | "running" | "answered" | "declined" | "expired";
 export type Ask = {
@@ -89,6 +97,7 @@ export type Status = "pairing" | "connecting" | "ready" | "offline";
 type State = {
   status: Status;
   rows: BoardRow[];
+  tasks: Summary[];
   conversations: Record<string, Conversation>;
   earlier: Record<string, number>;
   asks: Ask[];
@@ -163,6 +172,7 @@ class Zero {
   state: State = {
     status: "connecting",
     rows: [],
+    tasks: [],
     conversations: {},
     earlier: {},
     asks: [],
@@ -239,8 +249,9 @@ class Zero {
 
   private async load() {
     const rows = await this.call("board");
+    const tasks = await this.call("list");
     const workspaces = await this.call("workspaces");
-    this.set({ rows: (rows as BoardRow[]) ?? [], workspaces: (workspaces as Workspace[]) ?? [] });
+    this.set({ rows: (rows as BoardRow[]) ?? [], tasks: (tasks as Summary[]) ?? [], workspaces: (workspaces as Workspace[]) ?? [] });
     await this.call("subscribe", { lazy: true });
     await this.call("inbox");
     // The tasks open here may have moved on while away.
@@ -316,8 +327,14 @@ class Zero {
         this.close();
         return this.set({ status: "pairing" });
       }
-      case "board":
-        return this.set({ rows: message.rows ?? [] });
+      case "board": {
+        const rows: BoardRow[] = message.rows ?? [];
+        this.set({ rows });
+        // A worker the list hasn't got yet (just started): the list again, for its name and lead.
+        const known = new Set(this.state.tasks.map((t) => t.id));
+        if (rows.some((r) => (r.team ?? []).some((m) => !known.has(m.session)))) this.relist();
+        return;
+      }
       case "workspaces":
         return void this.call("workspaces").then((w) => this.set({ workspaces: (w as Workspace[]) ?? [] }));
       case "session":
@@ -439,6 +456,13 @@ class Zero {
     return got;
   }
   private pictures = new Map<string, Promise<string>>();
+  // ponytail: a worker renamed after it's listed keeps its old name here until the next new worker or reconnect.
+  private listing: Promise<unknown> | null = null;
+  private relist() {
+    this.listing ??= this.call("list")
+      .then((tasks) => this.set({ tasks: (tasks as Summary[]) ?? [] }))
+      .finally(() => (this.listing = null));
+  }
   // A message's images as this browser has them, before it's sent: zerod's copy can come before the call's answer.
   private remember(images: string[], previews: string[]) {
     images.forEach((path, n) => previews[n] && this.seen.set(`${MESSAGE_SIDE} ${path}`, previews[n]));
@@ -507,3 +531,21 @@ export const zero = new Zero();
 export function useZero<T>(pick: (state: State) => T): T {
   return useSyncExternalStore(zero.subscribe, () => pick(zero.state), () => pick(zero.state));
 }
+
+// A lead's workers, a row each under it, oldest first (an id starts with its start time).
+export const workersOf = (tasks: Summary[], lead: string) => tasks.filter((t) => t.parent === lead).sort((a, b) => (a.id < b.id ? -1 : 1));
+
+// Where a task sits in the sidebar: the lead whose row it's under, and the worker row that holds it (itself, or for a
+// worker's worker, the direct worker it's under). None for a lead.
+export function placeOf(tasks: Summary[], id: string): { lead: string; holder: string } | null {
+  const parent = (of: string) => tasks.find((t) => t.id === of)?.parent;
+  let holder = id;
+  for (let lead = parent(id), steps = 0; lead && steps < 50; lead = parent(lead), steps++) {
+    if (!parent(lead)) return { lead, holder };
+    holder = lead;
+  }
+  return null;
+}
+
+// A task's name without its items: its label, else its title, else its folder's last part (PROTOCOL.md, Shapes).
+export const nameOf = (task: Summary) => task.label || task.title || task.cwd.split("/").filter(Boolean).pop() || "";
