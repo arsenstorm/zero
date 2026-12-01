@@ -3,6 +3,7 @@ import { useState } from "react";
 import { levelsOf, type Permissions } from "../lib/models";
 import { type Provider, useZero, zero } from "../lib/zero";
 import { Composer } from "./Composer";
+import { ProjectPick } from "./Folders";
 import { EffortPick, ModelPick, PermissionsPick } from "./RunAs";
 import { Logo } from "./Logo";
 import { PhoneBar } from "./PhoneBar";
@@ -23,6 +24,8 @@ const draft = { get: () => first, set: (text: string) => void (first = text) };
 export function NewTask({ home }: { home?: boolean }) {
   const workspaces = useZero((s) => s.workspaces);
   const navigate = useNavigate();
+  const [project, setProject] = useState(() => kept("project"));
+  const projects = useZero((s) => s.projects);
   const [workspace, setWorkspace] = useState(() => localStorage.getItem("zero.workspace") ?? "");
   const [provider, setProvider] = useState<Provider>(() => kept("provider") ?? "claude");
   const [model, setModel] = useState(() => kept(`model.${provider}`));
@@ -48,11 +51,20 @@ export function NewTask({ home }: { home?: boolean }) {
             draft={draft}
             upload={(file) => zero.upload(file)}
             onSend={async (text, images, previews) => {
-              const as = { model: model ?? undefined, effort: levels.some((l) => l.id === effort) ? effort! : undefined, permissions };
+              // A folder no longer listed is none: the task gets a new one in ~/Zero.
+              const cwd = projects?.some((p) => p.path === project) ? project! : undefined;
+              const as = { cwd, model: model ?? undefined, effort: levels.some((l) => l.id === effort) ? effort! : undefined, permissions };
               const id = await zero.startTask(text, chosen?.id ?? null, provider, as, images, previews);
               navigate({ to: "/t/$id", params: { id } });
             }}
           >
+            <ProjectPick
+              value={project}
+              onChange={(path) => {
+                setProject(path);
+                keep("project", path);
+              }}
+            />
             {workspaces.length > 0 && (
               <Pick
                 label="Workspace"

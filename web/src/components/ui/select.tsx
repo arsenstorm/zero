@@ -2,7 +2,7 @@ import { Select as SelectPrimitive } from "@base-ui/react/select";
 import { cn } from "cn";
 import { Check, ChevronDown } from "lucide-react";
 import type React from "react";
-import { card, row } from "./look";
+import { card, line, row } from "./look";
 
 const Select = SelectPrimitive.Root;
 
@@ -60,6 +60,10 @@ function SelectGroup({ label, children }: { label: string; children: React.React
   );
 }
 
+function SelectSeparator({ className, ...props }: SelectPrimitive.Separator.Props) {
+  return <SelectPrimitive.Separator className={cn(line, className)} {...props} />;
+}
+
 // What the user picked, alone: Base UI also reports a change with no reason (its hidden input's, as a controlled value
 // moves under it), which for a task's model sent the model it had a moment before.
 const picked =
@@ -68,4 +72,4 @@ const picked =
     if (value !== null && details.reason !== "none") pick(value);
   };
 
-export { picked, Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue };
+export { picked, Select, SelectContent, SelectGroup, SelectItem, SelectSeparator, SelectTrigger, SelectValue };

@@ -165,7 +165,11 @@ type State = {
   ran: string[];
   // Each agent's models, once asked for.
   models: Partial<Record<Provider, Model[]>>;
+  // New task's project folders, once asked for.
+  projects?: Project[];
 };
+
+export type Project = { path: string; name: string };
 
 // This browser's key, made at pairing and kept in IndexedDB: WebCrypto ECDSA P-256, its private half not
 // extractable, so no script on the page (or anything that reads the profile's storage as data) can send it elsewhere.
@@ -562,7 +566,7 @@ class Zero {
     prompt: string,
     workspace: string | null,
     provider: Provider,
-    as: { model?: string; effort?: string; permissions: Permissions },
+    as: { cwd?: string; model?: string; effort?: string; permissions: Permissions },
     images: string[] = [],
     previews: string[] = [],
   ) {
@@ -649,6 +653,15 @@ class Zero {
       () => this.set({ models: { ...this.state.models, [provider]: undefined } }),
     );
   }
+  // New task's project folders, kept by zerod; a folder added, the list it answers with.
+  projectFolders = async () => this.set({ projects: ((await this.call("projectFolders")) as Project[]) ?? [] });
+  addProjectFolder = async (cwd: string) => {
+    const projects = ((await this.call("addProjectFolder", { cwd })) as Project[]) ?? [];
+    this.set({ projects });
+    return projects;
+  };
+  // The folders in `cwd` (none: the user's home), to add a project from.
+  browseFolders = async (cwd?: string) => (await this.call("browseFolders", cwd ? { cwd } : {})) as { path: string; folders: string[] };
   // Another model or effort: now between turns, from the next turn during one.
   switchModel = (session: string, provider: Provider, model: string | null, effort: string | null) =>
     this.call("switch", { session, provider, model, effort });

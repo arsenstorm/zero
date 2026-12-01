@@ -292,7 +292,7 @@ let started = 0;
 function start(r: Json, parent?: string) {
   const id = `s-${now()}-${started++}`;
   const s = session(id, r.label ?? r.prompt.split(" ").slice(0, 5).join(" "), "starting", []);
-  Object.assign(s, { provider: r.provider ?? "claude", permissions: r.permissions ?? "auto", model: r.model ?? null, effort: r.effort ?? null });
+  Object.assign(s, { cwd: r.cwd ?? s.cwd, provider: r.provider ?? "claude", permissions: r.permissions ?? "auto", model: r.model ?? null, effort: r.effort ?? null });
   if (parent) s.parent = parent;
   board();
   setTimeout(() => {
@@ -310,6 +310,27 @@ function lead(id: string, parent: string | undefined) {
   return parent ? { session: id } : null;
 }
 const spawn = (lead: string, prompt: string, label?: string) => start({ prompt, label }, lead);
+
+// The user's home as browseFolders sees it: each folder's folders, A to Z (".zero" hidden, as Zero's own are).
+const home = "/Users/you";
+const disk: Record<string, string[]> = {
+  "/": ["Users"],
+  "/Users": ["you"],
+  [home]: [".zero", "Code", "Desktop", "Documents", "Zero"],
+  [`${home}/.zero`]: [],
+  [`${home}/Code`]: ["acme-web", "billing-service", "zero-site"],
+  [`${home}/Code/acme-web`]: ["src"],
+  [`${home}/Code/acme-web/src`]: [],
+  [`${home}/Code/billing-service`]: [],
+  [`${home}/Code/zero-site`]: [],
+  [`${home}/Desktop`]: [],
+  [`${home}/Documents`]: [],
+  [`${home}/Zero`]: [],
+};
+const projects = [
+  { path: `${home}/Code/acme-web`, name: "acme-web" },
+  { path: `${home}/Code/billing-service`, name: "billing-service" },
+];
 
 const ops: Record<string, (ws: any, r: Json) => unknown> = {
   upload: (_ws, r) => keep(r.name, r.data),
@@ -453,6 +474,29 @@ const ops: Record<string, (ws: any, r: Json) => unknown> = {
     return null;
   },
   start: (_ws, r) => start(r),
+  // New task's project folders, over a canned home: no disk read, zerod's refusals (projects.rs).
+  projectFolders: () => projects,
+  addProjectFolder: (_ws, r) => {
+    const path = String(r.cwd ?? "").replace(/(.)\/+$/, "$1");
+    if (!path.startsWith("/")) throw new Error("A project is a folder by its full path");
+    if (!(path in disk)) throw new Error(`No folder at ${r.cwd}`);
+    if (path === "/") throw new Error("Not the whole disk: a project is a folder in it");
+    if (path.split("/").includes(".zero")) throw new Error("Zero's own folder isn't a project");
+    const name = String(r.name ?? "").trim() || path.split("/").pop()!;
+    const kept = projects.find((p) => p.path === path);
+    if (kept) kept.name = name;
+    else projects.push({ path, name });
+    return projects;
+  },
+  browseFolders: (_ws, r) => {
+    const path = r.cwd === undefined ? home : String(r.cwd).replace(/(.)\/+$/, "$1");
+    if (!path.startsWith("/")) throw new Error("A folder by its full path");
+    if (path.split("/").includes("..")) throw new Error("A path without ..");
+    if (!(path in disk)) throw new Error(`Not a folder: ${r.cwd}`);
+    if (path !== home && !path.startsWith(`${home}/`)) throw new Error("Only folders in your home folder");
+    if (path.slice(home.length).split("/").some((part) => part.startsWith("."))) throw new Error("A hidden folder isn't listed");
+    return { path, folders: disk[path].filter((name) => !name.startsWith(".")) };
+  },
   claudeModels: () => [
     { value: "default", displayName: "Default (recommended)", description: "Opus 5.5", supportedEffortLevels: ["low", "medium", "high", "xhigh", "max"] },
     { value: "opus", displayName: "Opus 5.5", description: "For complex work", supportedEffortLevels: ["low", "medium", "high", "xhigh", "max"] },
