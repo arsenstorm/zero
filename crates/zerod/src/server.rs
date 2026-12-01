@@ -697,6 +697,11 @@ async fn handle(zerod: &Zerod, request: Request) -> Result<Value, String> {
         "addProjectFolder" => {
             crate::projects::add(zerod.daemon.home(), request.cwd.as_deref().unwrap_or(""), request.name.as_deref()).map(|p| json!(p))
         }
+        "switchAccount" => {
+            let signin = request.signin.as_ref().and_then(Value::as_str).ok_or("Which account?")?;
+            zerod.daemon.move_to_account(&request.session()?, signin).await.map(|_| Value::Null)
+        }
+        "browseFolders" => crate::projects::folders(&crate::projects::user_home(), request.cwd.as_deref()),
         "removeProjectFolder" => crate::projects::remove(zerod.daemon.home(), request.cwd.as_deref().unwrap_or("")).map(|p| json!(p)),
         "agentModels" => crate::agent_models::list(&zerod.daemon, request.provider).await,
         "browserCall"
