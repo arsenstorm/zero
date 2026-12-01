@@ -1,5 +1,6 @@
 import { Menu as MenuPrimitive } from "@base-ui/react/menu";
 import { cn } from "cn";
+import { Icon } from "./icon";
 import { card, line, row } from "./look";
 
 const DropdownMenu = MenuPrimitive.Root;
@@ -34,4 +35,15 @@ function DropdownMenuSeparator({ className, ...props }: MenuPrimitive.Separator.
   return <MenuPrimitive.Separator className={cn(line, className)} {...props} />;
 }
 
-export { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger };
+// A row that opens a menu of its own beside it ("Move to folder ▸").
+const DropdownMenuSub = MenuPrimitive.SubmenuRoot;
+function DropdownMenuSubTrigger({ className, children, ...props }: MenuPrimitive.SubmenuTrigger.Props) {
+  return (
+    <MenuPrimitive.SubmenuTrigger className={cn(row, "data-popup-open:bg-menu-hover", className)} {...props}>
+      {children}
+      <Icon name="chevron-right" className="ml-auto size-3.5!" />
+    </MenuPrimitive.SubmenuTrigger>
+  );
+}
+
+export { DropdownMenuSub, DropdownMenuSubTrigger, DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger };

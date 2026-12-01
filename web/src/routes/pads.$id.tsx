@@ -1,0 +1,297 @@
+import { createFileRoute, useNavigate, useRouterState } from "@tanstack/react-router";
+import { type KeyboardEvent, useEffect, useRef, useState } from "react";
+import { primary } from "../components/Later";
+import { takeWriteNext } from "../components/Pads";
+import { PhoneBar } from "../components/PhoneBar";
+import { Prose } from "../components/Prose";
+import { button } from "../components/Settings";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSub, DropdownMenuSubTrigger, DropdownMenuTrigger } from "../components/ui/dropdown-menu";
+import { Icon } from "../components/ui/icon";
+import { Skeleton } from "../components/ui/skeleton";
+import type { Pad } from "../lib/pads";
+import { stamp } from "../lib/timeline";
+import { useZero, zero } from "../lib/zero";
+
+export const Route = createFileRoute("/pads/$id")({ component: PadPage });
+
+// A page of its own per pad: nothing of the last one's (its text, a write late for it) carries over.
+function PadPage() {
+  const { id } = Route.useParams();
+  return <PadView key={id} id={id} />;
+}
+
+const sample: Pad = { id: "", title: "A scratchpad's title", folder: "", link: "", updated: 0, workspace: "", content: "", revision: "", sections: [] };
+const copy = (text: string) => navigator.clipboard?.writeText(text).catch(() => {});
+
+// One pad, read as Markdown, written as Markdown (Edit). A write passes the revision this page last had, one at a time,
+// 600 ms after the last keystroke (the Mac's); refused because it changed elsewhere, the page says so and the user
+// picks: Keep mine (written over theirs) or Take theirs. A `pads` event reads it again, never over unsaved text.
+function PadView({ id }: { id: string }) {
+  const status = useZero((s) => s.status);
+  const seen = useZero((s) => s.padsSeen);
+  const workspace = useZero((s) => s.workspace);
+  const hash = useRouterState({ select: (s) => s.location.hash });
+  const navigate = useNavigate();
+  const [pad, setPad] = useState<Pad | null>(null);
+  const [missing, setMissing] = useState<string | null>(null);
+  const [editing, setEditing] = useState(() => takeWriteNext(id));
+  const [text, setText] = useState("");
+  const [theirs, setTheirs] = useState<Pad | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  // What zerod has (its revision and text), what waits to be written, and whether a write is out: kept beside the
+  // state, as a write's answer and a timer read them after renders.
+  const revision = useRef("");
+  const saved = useRef("");
+  const typed = useRef("");
+  const writing = useRef(false);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const held = useRef(false);
+  held.current = !!theirs;
+
+  const took = (got: Pad) => {
+    revision.current = got.revision;
+    saved.current = got.content;
+    typed.current = got.content;
+    setText(got.content);
+    setPad(got);
+  };
+  const read = () => zero.pad("read", { pad: id }) as Promise<Pad>;
+
+  useEffect(() => {
+    if (status !== "ready") return;
+    read().then(
+      (got) => (revision.current ? undefined : took(got)),
+      (e: Error) => setMissing(e.message),
+    );
+  }, [status]);
+
+  // Changed elsewhere (a `pads` event): taken when nothing here is unsaved; else said, and kept.
+  useEffect(() => {
+    if (!seen || !revision.current || writing.current) return;
+    read().then(
+      (got) => {
+        if (got.revision === revision.current || got.content === typed.current) return void ((revision.current = got.revision), (saved.current = got.content), setPad(got));
+        if (typed.current !== saved.current) return setTheirs(got);
+        took(got);
+      },
+      (e: Error) => setMissing(e.message),
+    );
+  }, [seen]);
+
+  async function write(force = false) {
+    clearTimeout(timer.current);
+    if (writing.current || (held.current && !force) || typed.current === saved.current) return;
+    writing.current = true;
+    const content = typed.current;
+    let failed = false;
+    try {
+      const got = (await zero.pad("write", { pad: id, content, ...(force ? {} : { revision: revision.current }) })) as Pad;
+      revision.current = got.revision;
+      saved.current = content;
+      setPad(got);
+      setTheirs(null);
+      setProblem(null);
+    } catch (e) {
+      // Refused: a conflict when it is at another revision now; anything else is said, and the text kept.
+      failed = true;
+      const now = await read().catch(() => null);
+      if (now && now.revision !== revision.current && now.content !== content) setTheirs(now);
+      else setProblem((e as Error).message);
+    } finally {
+      writing.current = false;
+    }
+    // Typed while it was out: written next, with the revision it answered.
+    if (!failed && typed.current !== saved.current) write();
+  }
+
+  const change = (value: string) => {
+    typed.current = value;
+    setText(value);
+    setProblem(null);
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => write(), 600);
+  };
+  const keepMine = () => write(true);
+  const takeTheirs = () => theirs && (took(theirs), setTheirs(null));
+
+  // Leaving it (another pad, another page, the tab closed) writes what waits at once.
+  useEffect(() => {
+    const flush = () => {
+      if (typed.current === saved.current || held.current || !revision.current) return;
+      clearTimeout(timer.current);
+      zero.pad("write", { pad: id, content: typed.current, revision: revision.current }).catch(() => {});
+      saved.current = typed.current;
+    };
+    addEventListener("pagehide", flush);
+    return () => (removeEventListener("pagehide", flush), flush());
+  }, [id]);
+
+  // Another workspace picked while a pad is open: its list, as the Mac goes back to its Scratchpads.
+  const shownIn = useRef(workspace);
+  useEffect(() => {
+    if (shownIn.current !== workspace) navigate({ to: "/pads" });
+  }, [workspace, navigate]);
+
+  // A section's link: its heading at the top once the text is drawn.
+  useEffect(() => {
+    if (!hash || !pad || editing) return;
+    document.getElementById(decodeURIComponent(hash))?.scrollIntoView({ block: "start" });
+  }, [hash, pad?.revision, editing]);
+
+  if (missing && !pad)
+    return (
+      <div className="flex h-full flex-col">
+        <PhoneBar title="Scratchpad" back={{ to: "/pads", label: "Scratchpads" }} />
+        <p className="flex flex-1 items-center justify-center text-[15px] text-muted">No such scratchpad</p>
+      </div>
+    );
+  return (
+    <div className="flex h-full flex-col">
+      <PhoneBar title={pad?.title || "Untitled"} back={{ to: "/pads", label: "Scratchpads" }} />
+      <div className="relative min-h-0 flex-1 overflow-y-auto">
+        <Skeleton data={pad} sample={sample} label="Loading the scratchpad">
+          {(p) => (
+            <article className="mx-auto flex max-w-[760px] flex-col gap-4 px-4 pt-5 pb-40 md:px-6 md:pt-9">
+              <header className="flex flex-col gap-1.5">
+                <div className="flex items-start gap-3">
+                  <Title pad={p} renamed={setPad} fail={setProblem} />
+                  <div className="flex shrink-0 items-center gap-1 pt-0.5">
+                    <button type="button" onClick={() => (editing ? (write(), setEditing(false)) : setEditing(true))} className={editing ? primary : button}>
+                      {editing ? "Done" : "Edit"}
+                    </button>
+                    <Links pad={p} />
+                  </div>
+                </div>
+                <p className="h-[22px] truncate text-[13px] text-muted">
+                  {p.folder ? `${p.folder} · ` : ""}Edited {stamp(p.updated * 1000)}
+                </p>
+              </header>
+              {problem && (
+                <p role="alert" className="text-sm text-red">
+                  {problem}
+                </p>
+              )}
+              {editing ? (
+                <textarea
+                  aria-label="Markdown"
+                  value={text}
+                  onChange={(e) => change(e.target.value)}
+                  onBlur={() => write()}
+                  placeholder="Write in Markdown…"
+                  autoFocus
+                  spellCheck
+                  className="field-sizing-content min-h-[50vh] w-full resize-none rounded-xl border border-stroke bg-composer p-4 font-mono text-base leading-relaxed outline-none placeholder:text-faint focus-visible:border-muted md:text-[13px]"
+                />
+              ) : text.trim() ? (
+                <div className="prose-zero text-[15px]">
+                  <Prose text={text} sections={p.sections} fold={p.title} />
+                </div>
+              ) : (
+                <button type="button" onClick={() => setEditing(true)} className="h-24 rounded-xl text-left text-[15px] text-faint">
+                  Write in Markdown…
+                </button>
+              )}
+            </article>
+          )}
+        </Skeleton>
+        {theirs && (
+          <div role="alert" title={problem ?? undefined} className="sticky bottom-4 mx-auto flex w-[min(760px,calc(100%-2rem))] items-center gap-3 rounded-xl border border-stroke bg-raised px-4 py-3 shadow-float">
+            <span className="min-w-0 flex-1 text-sm">Changed elsewhere while you were typing.</span>
+            <button type="button" onClick={keepMine} className={button}>
+              Keep mine
+            </button>
+            <button type="button" onClick={takeTheirs} className={primary}>
+              Take theirs
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// The title, renamed in place: a click makes it a field, Return or leaving it renames; blank or unchanged, it stays.
+function Title({ pad, renamed, fail }: { pad: Pad; renamed: (pad: Pad) => void; fail: (said: string) => void }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const done = () => {
+    const title = draft?.replace(/\s+/g, " ").trim();
+    setDraft(null);
+    if (!title || title === pad.title) return;
+    (zero.pad("rename", { pad: pad.id, title }) as Promise<Pad>).then((got) => renamed({ ...pad, title: got.title }), (e: Error) => fail(e.message));
+  };
+  const key = (e: KeyboardEvent) => {
+    if (e.key === "Enter") (e.preventDefault(), done());
+    if (e.key === "Escape") setDraft(null);
+  };
+  if (draft !== null)
+    return (
+      <input
+        aria-label="Title"
+        value={draft}
+        placeholder="Untitled"
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={done}
+        onKeyDown={key}
+        autoFocus
+        className="min-w-0 flex-1 bg-transparent text-[26px] leading-tight font-semibold outline-none placeholder:text-faint"
+      />
+    );
+  return (
+    <h1 className="line-clamp-2 min-w-0 flex-1 cursor-text text-[26px] leading-tight font-semibold" onClick={() => setDraft(pad.title)}>
+      {pad.title || <span className="text-faint">Untitled</span>}
+    </h1>
+  );
+}
+
+// Copy link, and beside it a Markdown link or a section's: the Mac's header.
+function Links({ pad }: { pad: Pad }) {
+  const link = `zero://pad/${pad.id}`;
+  return (
+    <>
+      <button
+        type="button"
+        title="Copy this pad's link"
+        onClick={() => copy(link)}
+        className="flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium text-muted hover:bg-hover hover:text-ink max-md:hidden md:h-8"
+      >
+        <Icon name="link" className="size-4" />
+        Copy link
+      </button>
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          aria-label="More links"
+          title="A Markdown link, or a section's"
+          className="flex size-9 items-center justify-center rounded-lg text-muted hover:bg-hover hover:text-ink data-popup-open:bg-hover md:size-[26px]"
+        >
+          <Icon name="chevron-down" className="size-3.5" />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <DropdownMenuItem onClick={() => copy(link)} className="md:hidden">
+            <Icon name="link" />
+            Copy link
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={() => copy(`[${pad.title}](${link})`)}>
+            <Icon name="copy" />
+            Copy Markdown link
+          </DropdownMenuItem>
+          {pad.sections.length > 0 && (
+            <DropdownMenuSub>
+              <DropdownMenuSubTrigger>
+                <Icon name="link" />
+                Link to a section
+              </DropdownMenuSubTrigger>
+              <DropdownMenuContent side="right" align="start" sideOffset={4}>
+                {pad.sections.map((s) => (
+                  <DropdownMenuItem key={s.slug} onClick={() => copy(`[${pad.title} › ${s.title}](${link}#${s.slug})`)}>
+                    {" ".repeat(3 * Math.max(0, s.level - 1))}
+                    {s.title}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenuSub>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </>
+  );
+}

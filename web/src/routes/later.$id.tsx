@@ -1,10 +1,9 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { Icon } from "../components/ui/icon";
 import { useEffect, useState } from "react";
-import Markdown from "react-markdown";
-import remarkGfm from "remark-gfm";
 import { DeleteNote, primary } from "../components/Later";
 import { startFrom } from "../components/NewTask";
+import { Prose } from "../components/Prose";
 import { PhoneBar } from "../components/PhoneBar";
 import { stamp } from "../lib/timeline";
 import { type LaterItem, useZero, zero } from "../lib/zero";
@@ -173,7 +172,7 @@ function Item({ id }: { id: string }) {
               )}
               {item.artifact?.trim() && (
                 <div className="prose-zero border-t border-stroke pt-4 text-[15px]">
-                  <Markdown remarkPlugins={[remarkGfm]}>{item.artifact}</Markdown>
+                  <Prose text={item.artifact} />
                 </div>
               )}
             </article>

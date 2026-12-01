@@ -5,6 +5,7 @@ import { catalogue, type Model, type Permissions } from "./models";
 import { type Accounts, accountsOf } from "./rail";
 import type { ActivityAnswer } from "./activity";
 import { browserName } from "./browser-name";
+import type { PadList, PadSummary } from "./pads";
 import type { CustomModel, Device, DeviceNotice, Integrations, McpServer, PairLink, SettingsChange, ZeroSettings } from "./settings";
 import { RemoteSocket, relayPaired } from "./remote";
 
@@ -199,6 +200,11 @@ type State = {
   integrations?: Integrations;
   // The browsers and phones paired with zero-beta (again on each `devices` event), once Settings › Devices asks.
   devices?: Device[];
+  // Scratchpads' list and folders, once the page asks (again on each `pads` event); `padsSeen` counts those events, so an
+  // open pad reads itself again.
+  pads?: PadList;
+  padTrash?: PadSummary[];
+  padsSeen?: number;
   // The devices paired or removed lately (`device` events), the newest last.
   deviceNotices?: DeviceNotice[];
   // Later's items, once asked for: newest first, open before done, no artifacts.
@@ -396,6 +402,8 @@ class Zero {
     // The tasks open here may have moved on while away.
     for (const id of Object.keys(this.state.conversations)) await this.recent(id);
     if (this.state.later) await this.laterList();
+    // Pads changed while away: the list again, and the open pad reads itself again.
+    if (this.state.pads) await this.padsList().then(() => this.set({ padsSeen: (this.state.padsSeen ?? 0) + 1 }));
     this.retries = 0;
     this.set({ status: "ready" });
   }
@@ -501,6 +509,9 @@ class Zero {
         return void (this.state.mcpServers && this.loadMcpServers().catch(() => {}));
       case "devices":
         return void (this.state.devices && this.loadDevices().catch(() => {}));
+      case "pads":
+        this.set({ padsSeen: (this.state.padsSeen ?? 0) + 1 });
+        return void (this.state.pads && this.padsList().catch(() => {}));
       // A device paired or removed, told to every device: a line in Devices for a minute, and its list again.
       case "device": {
         const notice = { change: message.change, name: message.name, kind: message.kind, at: message.at } as DeviceNotice;
@@ -736,6 +747,12 @@ class Zero {
       () => this.set({ models: { ...this.state.models, [provider]: undefined } }),
     );
   }
+  // Scratchpads: a tool of pads.rs's (PROTOCOL.md), and the list kept here.
+  pad = (tool: string, args: Record<string, unknown> = {}) => this.call("pad", { tool, args });
+  padsList = async () => {
+    const [pads, trash] = await Promise.all([this.pad("list"), this.pad("trash")]);
+    this.set({ pads: pads as PadList, padTrash: (trash as { pads: PadSummary[] }).pads });
+  };
   // Later: its list, kept here and asked again as zerod says it changed; an item in full; a tool of later.rs's.
   laterList = async () => this.set({ later: ((await this.later("list")) as LaterItem[]) ?? [] });
   laterItem = async (item: string) => (await this.later("view", { item })) as LaterItem;

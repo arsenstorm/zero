@@ -1,0 +1,39 @@
+// Scratchpads, as zerod keeps them (pads.rs): Markdown notes in folders, shared with every agent, read and changed by
+// the `pad` op's tools (PROTOCOL.md).
+
+export type PadSummary = { id: string; title: string; folder: string; link: string; updated: number; workspace: string };
+export type PadSection = { slug: string; title: string; level: number; line: number };
+export type Pad = PadSummary & { content: string; revision: string; sections: PadSection[] };
+export type PadMatch = { id: string; title: string; section?: string; line: number; text: string };
+export type PadList = { pads: PadSummary[]; folders: string[] };
+
+// A heading's anchor, as pads.rs makes them (GitHub's): lower case, spaces to dashes, only letters, digits, _ and -.
+export function slugOf(title: string) {
+  return [...title.toLowerCase()]
+    .flatMap((c) => (c === " " ? ["-"] : /[\p{L}\p{N}_-]/u.test(c) ? [c] : []))
+    .join("");
+}
+
+// A text's headings, as pads.rs reads them (zerod sends these; the mock makes them here): ATX headings outside fenced
+// code, their anchors in order with repeats numbered ("plan", "plan-1"), each with its line from 1.
+export function sectionsOf(text: string): PadSection[] {
+  const found: PadSection[] = [];
+  let fenced = false;
+  text.split("\n").forEach((line, index) => {
+    const trimmed = line.trimStart();
+    if (trimmed.startsWith("```") || trimmed.startsWith("~~~")) return void (fenced = !fenced);
+    const level = /^#{1,6} /.exec(line)?.[0].length;
+    if (fenced || !level) return;
+    const title = line.slice(level).trim().replace(/#+$/, "").trim();
+    const base = slugOf(title);
+    const repeats = found.filter((s) => s.slug === base || (s.slug.startsWith(`${base}-`) && /^\d+$/.test(s.slug.slice(base.length + 1)))).length;
+    found.push({ slug: repeats ? `${base}-${repeats}` : base, title, level: level - 1, line: index + 1 });
+  });
+  return found;
+}
+
+// zero://pad/<id>#<section> as the page's own address; anything else as it was.
+export function padHref(href: string) {
+  const m = /^zero:\/\/pad\/([^#/?\s]+)(?:#(.+))?$/.exec(href);
+  return m ? `/pads/${m[1]}${m[2] ? `#${m[2]}` : ""}` : href;
+}

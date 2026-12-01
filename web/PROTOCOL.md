@@ -307,6 +307,22 @@ An `Item`: `id`, `note`, `artifact` (Markdown), `from` (the task that saved it),
 `versions`, `link`, `resume` (a task saved whole: its session). A `later` event, no fields, says the list changed:
 ask `list` again.
 
+## Scratchpads
+
+Markdown notes in folders, shared with every agent (pads.rs), as the Mac's Scratchpads page. One op, the MCP server's
+tools by name. `pad` and `padPurge` need Work.
+
+| Op | Fields | Result |
+|---|---|---|
+| `pad` | `tool`, `args` | By `tool`: `list` (`query`?, `folder`?, `workspace`?): `{"pads": [PadSummary], "folders": ["Work", "Work/2026"]}`, every workspace's pads unless `workspace`, the newest first; folders are every workspace's. `trash`: `{"pads": [PadSummary]}`. `read` (`pad`: an id or its `zero://pad/<id>` link; `section`?): a `Pad`. `create` (`title`, `folder`, `content`?, `workspace`: an id or name; Zero's if none): the `Pad` made; a title already in the folder gets a number. `write` (`pad`, `content`, `revision`?): the `Pad` after; with `revision`, refused if it changed since: "<title> changed since revision <r>; read it again (it's at <r2> now)". `rename` (`pad`, `title`), `move` (`pad`, `folder`: `""` is the top), `place` (`pad`, `workspace`), `restore` (`pad`): the `Pad` after. `delete` (`pad`): to the trash, `{"deleted": true}`. `folder` (`folder`: `"Parent/Name"`): `{"folders"}`. `find` (`query`): `[{"id", "title", "section"?, "line", "text"}]` |
+| `padPurge` | `args`: `{"pad"}` | `{"purged": true}`: a trashed pad deleted for good |
+
+A `PadSummary`: `id`, `title`, `folder` (`""` at the top), `link` (`zero://pad/<id>`), `updated` (seconds),
+`workspace` (an id). A `Pad` adds `content` (Markdown), `revision` (a hash of the text) and `sections`:
+`[{"slug", "title", "level", "line"}]`, its ATX headings outside fenced code, `slug` as GitHub makes anchors (repeats
+numbered: `plan`, `plan-1`), `line` from 1. `zero://pad/<id>#<slug>` is one section's link. Every change (not `list`,
+`read`, `find`) sends a `pads` event.
+
 ## Shapes
 
 `Conversation` (model.rs): `id`, `provider`, `cwd`, `title`, `label`, `workspace`, `model`, `effort`, `status`
@@ -371,12 +387,13 @@ the copy or the original settles both.
 | `removed` | `ask` | Drop that ask |
 | `output` | `ask`, `chunk` | Append to a `run` ask's output |
 | `later` | | Later's items changed: ask `list` again |
+| `pads` | | A scratchpad changed (by anyone, this page too): ask `list` and `trash` again, and `read` the open pad; keep text not yet written, and compare revisions |
 | `devices` | | A device was paired or removed: ask `devices` again (after `subscribe`) |
 | `device` | `change` (`added` or `removed`), `name`, `kind` (`browser` or `phone`), `at` (seconds) | A device was paired or removed: show it. Only what `devices` lists to this device: sent to a paired browser's connection (subscribed or not), never about a Mac; zero-beta only |
 | `signins` | | The accounts changed: one was added, removed, renamed, signed in or failed. Ask `signIns` again |
 | `files` | `session`, `paths` | Files in that watched task's folder changed (relative paths, at most 1000): ask `taskChanges`, and again for an open file or diff. `paths: []`: HEAD moved (a commit, a checkout) or a new message's snapshot was kept, so `taskChanges` (`head` and `turn`) changed |
 
-Anything else (`uses`, `left`, `pads`, …): ignore it.
+Anything else (`uses`, `left`, …): ignore it.
 
 `change.type`, and what it does to the conversation (`Conversation::apply` in model.rs is the reference):
 

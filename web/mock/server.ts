@@ -3,6 +3,7 @@
 import { png } from "./png";
 import { edit, fileOps, sampleChanges } from "./repo";
 import { accountOps } from "./account";
+import { sectionsOf } from "../src/lib/pads";
 
 type Json = Record<string, any>;
 
@@ -395,6 +396,99 @@ const spawn = (lead: string, prompt: string, label?: string) => start({ prompt, 
 type LaterItem = Json & { id: string; note: string; artifact: string; created: number; done: boolean; suggested: boolean };
 const seconds = (ms: number) => Math.floor(ms / 1000);
 let laterId = 0;
+// Scratchpads, as pads.rs keeps them: by id, in folders ("Work/2026"; "" at the top), a revision the hash of the text,
+// deleted ones in a trash. Every change tells subscribers `pads`.
+type MockPad = { id: string; title: string; folder: string; content: string; updated: number; workspace: string };
+const padFolders = new Set(["Research", "Work", "Work/2026"]);
+const pads: MockPad[] = [
+  { id: "p1plan", title: "Launch plan", folder: "Work", workspace: "zero", updated: 0, content: "# Launch plan\n\nWhat ships first, and in which order.\n\n## Steps\n\n1. The page\n2. The relay\n3. **The phones**\n\n## Open questions\n\n- [ ] Who reviews the copy?\n- [x] Which relay?\n\nSee [the notes](zero://pad/p2notes#findings).\n" },
+  { id: "p2notes", title: "Research notes", folder: "Research", workspace: "zero", updated: 0, content: "# Research notes\n\n## Findings\n\nPads are read more than they are written.\n\n```ts\nconst pad = await zero.pad(\"read\", { pad: \"p2notes\" });\n```\n\n| Kind | Count |\n| --- | --- |\n| Pads | 582 |\n" },
+  { id: "p3week", title: "Week 48", folder: "Work/2026", workspace: "zero", updated: 0, content: "# Week 48\n\nShipped Devices.\n" },
+  { id: "p4inbox", title: "Inbox zero", folder: "", workspace: "zero", updated: 0, content: "Things to look at.\n" },
+  { id: "p5other", title: "Billing ideas", folder: "", workspace: "billing", updated: 0, content: "# Billing ideas\n" },
+];
+pads.forEach((p, i) => (p.updated = seconds(now()) - (i + 1) * 3600));
+const trashed: MockPad[] = [];
+const revisionOf = (text: string) => Bun.hash(text).toString(16).padStart(12, "0").slice(0, 12);
+const summaryOf = ({ content, ...p }: MockPad) => ({ ...p, link: `zero://pad/${p.id}` });
+const padOf = (p: MockPad) => ({ ...summaryOf(p), content: p.content, revision: revisionOf(p.content), sections: sectionsOf(p.content) });
+const findPad = (id: unknown) => {
+  const bare = String(id ?? "").replace(/^zero:\/\/pad\//, "").split("#")[0];
+  const found = pads.find((p) => p.id === bare);
+  if (!found) throw new Error(`No scratchpad ${bare}`);
+  return found;
+};
+const changedPad = (p: MockPad) => ((p.updated = seconds(now())), everyone({ event: "pads" }), padOf(p));
+function padTool(tool: string, args: Json) {
+  switch (tool) {
+    case "list":
+      return { pads: [...pads].sort((a, b) => b.updated - a.updated || a.title.localeCompare(b.title)).map(summaryOf), folders: [...padFolders].sort() };
+    case "read":
+      return padOf(findPad(args.pad));
+    case "create": {
+      const folder = String(args.folder ?? "").replace(/^\/+|\/+$/g, "");
+      const base = String(args.title ?? "").trim() || "Untitled";
+      let title = base;
+      for (let n = 2; pads.some((p) => p.folder === folder && p.title === title); n++) title = `${base} ${n}`;
+      const workspace = workspaces.find((w) => w.id === args.workspace || String(w.name).toLowerCase() === String(args.workspace ?? "").toLowerCase())?.id ?? "zero";
+      const made = { id: `p${now().toString(36)}`, title, folder, content: String(args.content ?? ""), updated: 0, workspace };
+      pads.push(made);
+      if (folder) padFolders.add(folder);
+      return changedPad(made);
+    }
+    case "write": {
+      const p = findPad(args.pad);
+      const at = revisionOf(p.content);
+      if (args.revision && args.revision !== at) throw new Error(`${p.title} changed since revision ${args.revision}; read it again (it's at ${at} now)`);
+      p.content = String(args.content);
+      return changedPad(p);
+    }
+    case "rename": {
+      const p = findPad(args.pad);
+      const title = String(args.title ?? "").trim();
+      if (!title || /[/\\]/.test(title)) throw new Error("A title can't be empty or have a slash");
+      p.title = title;
+      return changedPad(p);
+    }
+    case "move": {
+      const p = findPad(args.pad);
+      p.folder = String(args.folder ?? "").replace(/^\/+|\/+$/g, "");
+      if (p.folder) padFolders.add(p.folder);
+      return changedPad(p);
+    }
+    case "delete": {
+      const p = findPad(args.pad);
+      pads.splice(pads.indexOf(p), 1);
+      trashed.push(p);
+      everyone({ event: "pads" });
+      return { deleted: true };
+    }
+    case "trash":
+      return { pads: trashed.map(summaryOf) };
+    case "restore": {
+      const p = trashed.find((t) => t.id === args.pad);
+      if (!p) throw new Error("Not in the trash");
+      trashed.splice(trashed.indexOf(p), 1);
+      pads.push(p);
+      return changedPad(p);
+    }
+    case "find": {
+      const q = String(args.query ?? "").toLowerCase();
+      return pads.flatMap((p) =>
+        p.content.split("\n").flatMap((text, i) => (text.toLowerCase().includes(q) ? [{ id: p.id, title: p.title, line: i + 1, text }] : [])),
+      );
+    }
+    case "folder": {
+      const folder = String(args.folder ?? "").replace(/^\/+|\/+$/g, "");
+      if (!folder) throw new Error("folder needs folder");
+      folder.split("/").forEach((_, i, all) => padFolders.add(all.slice(0, i + 1).join("/")));
+      everyone({ event: "pads" });
+      return { folders: [...padFolders].sort() };
+    }
+  }
+  throw new Error(`No scratchpad tool ${tool}`);
+}
+
 const shelved: LaterItem[] = [];
 function saveLater(r: Json): LaterItem {
   const note = String(r.note ?? "").trim();
@@ -874,6 +968,7 @@ const ops: Record<string, (ws: any, r: Json) => unknown> = {
     return null;
   },
   start: (_ws, r) => start(r),
+  pad: (_ws, r) => padTool(String(r.tool), r.args ?? {}),
   later: (_ws, r) => {
     const args = r.args ?? {};
     const result = (() => {

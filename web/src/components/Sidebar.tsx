@@ -152,6 +152,12 @@ export function Sidebar() {
               Later
             </SidebarMenuButton>
           </SidebarMenuItem>
+          <SidebarMenuItem>
+            <SidebarMenuButton tooltip="Scratchpads" render={<Link to="/pads" />} className="data-[status=active]:bg-selected">
+              <Icon name="note-3" className="size-[17px]" />
+              Scratchpads
+            </SidebarMenuButton>
+          </SidebarMenuItem>
         </SidebarMenu>
       </SidebarGroup>
       <SidebarGroup className="mt-3 mb-0.5">

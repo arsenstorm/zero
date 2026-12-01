@@ -15,6 +15,8 @@ import { Route as InboxRouteImport } from './routes/inbox'
 import { Route as NewRouteImport } from './routes/new'
 import { Route as LaterIndexRouteImport } from './routes/later.index'
 import { Route as LaterIdRouteImport } from './routes/later.$id'
+import { Route as PadsIndexRouteImport } from './routes/pads.index'
+import { Route as PadsIdRouteImport } from './routes/pads.$id'
 import { Route as SettingsIndexRouteImport } from './routes/settings.index'
 import { Route as SettingsAccountRouteImport } from './routes/settings.account'
 import { Route as SettingsAccountsRouteImport } from './routes/settings.accounts'
@@ -57,6 +59,16 @@ const LaterIndexRoute = LaterIndexRouteImport.update({
 const LaterIdRoute = LaterIdRouteImport.update({
   id: '/later/$id',
   path: '/later/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PadsIndexRoute = PadsIndexRouteImport.update({
+  id: '/pads/',
+  path: '/pads/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PadsIdRoute = PadsIdRouteImport.update({
+  id: '/pads/$id',
+  path: '/pads/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SettingsIndexRoute = SettingsIndexRouteImport.update({
@@ -131,6 +143,7 @@ export interface FileRoutesByFullPath {
   '/inbox': typeof InboxRoute
   '/new': typeof NewRoute
   '/later/$id': typeof LaterIdRoute
+  '/pads/$id': typeof PadsIdRoute
   '/settings/account': typeof SettingsAccountRoute
   '/settings/accounts': typeof SettingsAccountsRoute
   '/settings/agents': typeof SettingsAgentsRoute
@@ -144,6 +157,7 @@ export interface FileRoutesByFullPath {
   '/t/$id': typeof TIdRoute
   '/workspaces/new': typeof WorkspacesNewRoute
   '/later/': typeof LaterIndexRoute
+  '/pads/': typeof PadsIndexRoute
   '/settings/': typeof SettingsIndexRoute
 }
 export interface FileRoutesByTo {
@@ -152,6 +166,7 @@ export interface FileRoutesByTo {
   '/inbox': typeof InboxRoute
   '/new': typeof NewRoute
   '/later/$id': typeof LaterIdRoute
+  '/pads/$id': typeof PadsIdRoute
   '/settings/account': typeof SettingsAccountRoute
   '/settings/accounts': typeof SettingsAccountsRoute
   '/settings/agents': typeof SettingsAgentsRoute
@@ -165,6 +180,7 @@ export interface FileRoutesByTo {
   '/t/$id': typeof TIdRoute
   '/workspaces/new': typeof WorkspacesNewRoute
   '/later': typeof LaterIndexRoute
+  '/pads': typeof PadsIndexRoute
   '/settings': typeof SettingsIndexRoute
 }
 export interface FileRoutesById {
@@ -174,6 +190,7 @@ export interface FileRoutesById {
   '/inbox': typeof InboxRoute
   '/new': typeof NewRoute
   '/later/$id': typeof LaterIdRoute
+  '/pads/$id': typeof PadsIdRoute
   '/settings/account': typeof SettingsAccountRoute
   '/settings/accounts': typeof SettingsAccountsRoute
   '/settings/agents': typeof SettingsAgentsRoute
@@ -187,6 +204,7 @@ export interface FileRoutesById {
   '/t/$id': typeof TIdRoute
   '/workspaces/new': typeof WorkspacesNewRoute
   '/later/': typeof LaterIndexRoute
+  '/pads/': typeof PadsIndexRoute
   '/settings/': typeof SettingsIndexRoute
 }
 export interface FileRouteTypes {
@@ -197,6 +215,7 @@ export interface FileRouteTypes {
     | '/inbox'
     | '/new'
     | '/later/$id'
+    | '/pads/$id'
     | '/settings/account'
     | '/settings/accounts'
     | '/settings/agents'
@@ -210,6 +229,7 @@ export interface FileRouteTypes {
     | '/t/$id'
     | '/workspaces/new'
     | '/later/'
+    | '/pads/'
     | '/settings/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -218,6 +238,7 @@ export interface FileRouteTypes {
     | '/inbox'
     | '/new'
     | '/later/$id'
+    | '/pads/$id'
     | '/settings/account'
     | '/settings/accounts'
     | '/settings/agents'
@@ -231,6 +252,7 @@ export interface FileRouteTypes {
     | '/t/$id'
     | '/workspaces/new'
     | '/later'
+    | '/pads'
     | '/settings'
   id:
     | '__root__'
@@ -239,6 +261,7 @@ export interface FileRouteTypes {
     | '/inbox'
     | '/new'
     | '/later/$id'
+    | '/pads/$id'
     | '/settings/account'
     | '/settings/accounts'
     | '/settings/agents'
@@ -252,6 +275,7 @@ export interface FileRouteTypes {
     | '/t/$id'
     | '/workspaces/new'
     | '/later/'
+    | '/pads/'
     | '/settings/'
   fileRoutesById: FileRoutesById
 }
@@ -261,6 +285,7 @@ export interface RootRouteChildren {
   InboxRoute: typeof InboxRoute
   NewRoute: typeof NewRoute
   LaterIdRoute: typeof LaterIdRoute
+  PadsIdRoute: typeof PadsIdRoute
   SettingsAccountRoute: typeof SettingsAccountRoute
   SettingsAccountsRoute: typeof SettingsAccountsRoute
   SettingsAgentsRoute: typeof SettingsAgentsRoute
@@ -274,6 +299,7 @@ export interface RootRouteChildren {
   TIdRoute: typeof TIdRoute
   WorkspacesNewRoute: typeof WorkspacesNewRoute
   LaterIndexRoute: typeof LaterIndexRoute
+  PadsIndexRoute: typeof PadsIndexRoute
   SettingsIndexRoute: typeof SettingsIndexRoute
 }
 
@@ -319,6 +345,20 @@ declare module '@tanstack/react-router' {
       path: '/later/$id'
       fullPath: '/later/$id'
       preLoaderRoute: typeof LaterIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/pads/': {
+      id: '/pads/'
+      path: '/pads'
+      fullPath: '/pads/'
+      preLoaderRoute: typeof PadsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/pads/$id': {
+      id: '/pads/$id'
+      path: '/pads/$id'
+      fullPath: '/pads/$id'
+      preLoaderRoute: typeof PadsIdRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/settings/': {
@@ -421,6 +461,7 @@ const rootRouteChildren: RootRouteChildren = {
   InboxRoute: InboxRoute,
   NewRoute: NewRoute,
   LaterIdRoute: LaterIdRoute,
+  PadsIdRoute: PadsIdRoute,
   SettingsAccountRoute: SettingsAccountRoute,
   SettingsAccountsRoute: SettingsAccountsRoute,
   SettingsAgentsRoute: SettingsAgentsRoute,
@@ -434,6 +475,7 @@ const rootRouteChildren: RootRouteChildren = {
   TIdRoute: TIdRoute,
   WorkspacesNewRoute: WorkspacesNewRoute,
   LaterIndexRoute: LaterIndexRoute,
+  PadsIndexRoute: PadsIndexRoute,
   SettingsIndexRoute: SettingsIndexRoute,
 }
 export const routeTree = rootRouteImport

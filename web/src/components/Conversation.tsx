@@ -1,12 +1,11 @@
 import { useRouterState } from "@tanstack/react-router";
 import { Icon } from "./ui/icon";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import Markdown from "react-markdown";
-import remarkGfm from "remark-gfm";
 import remend from "remend";
 import { type Block, blocks, from, spoken, stamp, took } from "../lib/timeline";
 import { type Conversation as Held, type Item, MESSAGE_SIDE, type Sending, useZero, zero } from "../lib/zero";
 import { ChangeStep, Folder } from "../files/ChangeStep";
+import { Prose } from "./Prose";
 
 export function Conversation({ conversation, sending }: { conversation: Held; sending: Sending[] }) {
   const working = conversation.status === "working" || conversation.status === "starting";
@@ -174,7 +173,7 @@ function Answer({ id, text, running, at }: { id?: string; text: string; running:
   return (
     <div id={id} data-answer className="-mx-2 flex scroll-my-24 flex-col gap-2 rounded-lg px-2">
       <div className="prose-zero text-[15px]">
-        <Markdown remarkPlugins={[remarkGfm]}>{running ? streaming(text) : text}</Markdown>
+        <Prose text={running ? streaming(text) : text} />
       </div>
       {at != null && (
         <time dateTime={new Date(at).toISOString()} className="h-5 text-[13px] text-muted tabular-nums">
