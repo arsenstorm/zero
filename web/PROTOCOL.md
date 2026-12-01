@@ -123,6 +123,9 @@ one. A bridge bound to any other address, or a browser reached any other way, is
 | `decide` | `session`, `approval`, `choice` (a choice's `id`) | `null`: an approval in a conversation |
 | `seen` | `session`, `answer` (the item id), `at` (seconds) | `null`: the user read the reply |
 | `switchAccount` | `session`, `signin` (an account's `id` from `signIns`, of the task's agent) | `null`: the next message resumes the task as that account. Refused mid-turn (stop it first), for another agent's account or one still signing in |
+| `queue` | `session`, `text`, `images` (optional, as `send`), `item` (your id, optional) | `Queued` `{"id", "text", "images"?}`: sent between turns by zerod. Queueing releases a hold. A device needs Work |
+| `unqueue` | `session`, `item` (the queued `id`) | that `Queued`. Refused once it has been sent. A device needs Work |
+| `release` | `session` | `null`: a held queue goes on. A device needs Work |
 | `archive` | `session` | `null`: the task and its workers leave the list (an `archived` change). A device needs Work |
 | `unarchive` | `session` | `[id]`: the task back, and the workers that went with it, offline. A device needs Work |
 | `archived` | `limit` (optional, 1000) | `[{"id", "task", "at" (ms), "workspace", "workers" (how many went with it), "parent", "quiet", "quietAt"}]`: archived tasks, newest first, not their workers. A device needs Watch |
@@ -187,7 +190,8 @@ else `title`, else the folder's last part.
 A Summary's `parent` is its lead's session id when it's a worker (`null` for a top-level task): the sidebar nests a
 worker under its lead. A `board` event's rows (board.rs `Row`) are top-level tasks; each row's `team` lists its
 workers as `Member`s: `session`, `state`, `now` (what it's doing), `needs` (what it waits on), plus `place`, `path`,
-`asks` and `queued`. A row's `workers` is how many it has.
+`asks` and `queued`. A row's `workers` is how many it has. A row's own `queued` is its `[Queued]`, in order, and `held`
+(true when Stop met a queue that wasn't empty) says they wait for `release`; both are left out when empty or false.
 
 `Item`: `{"id", "turn", "status": "running" | "done" | "failed" | "declined", "at": ms, "kind": {"type": …}}`:
 
