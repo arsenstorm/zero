@@ -25,6 +25,7 @@ import "./emergency-kit.css";
 import { primary } from "./Later";
 import { button, Confirm, Frame, field, ghost, Row, Section } from "./Settings";
 import { Icon } from "./ui/icon";
+import { Skeleton } from "./ui/skeleton";
 
 // Settings › Zero account (build-dev/web/accounts-plan.md): only where the page has an account server beside it.
 // Sign-up names this Mac as the account's first machine; the Secret Key is made here, shown once, and never sent.
@@ -48,6 +49,7 @@ function Statement() {
   );
 }
 
+const out = { kind: "out" } as const;
 type Step = { kind: "out" } | { kind: "key"; key: string; email: string } | { kind: "passkey" } | { kind: "in"; who: Session };
 
 export function ZeroAccount() {
@@ -70,10 +72,17 @@ export function ZeroAccount() {
     );
   return (
     <Frame title={accountPage.title} error={error}>
-      {step?.kind === "out" && <SignedOut done={(key, email) => (setError(null), setStep({ kind: "key", key, email }))} signedIn={refresh} />}
-      {step?.kind === "key" && <ShowKey secretKey={step.key} email={step.email} done={() => setStep({ kind: "passkey" })} />}
-      {step?.kind === "passkey" && <OfferPasskey done={refresh} />}
-      {step?.kind === "in" && <SignedIn who={step.who} out={() => setStep({ kind: "out" })} />}
+      {/* Until the session is known, Skullet draws the sign-up form's shape, so the page doesn't jump when it lands. */}
+      <Skeleton data={step ?? (error ? out : null)} sample={out} label="Loading your account">
+        {(step) => (
+          <div className="flex flex-col gap-8">
+            {step.kind === "out" && <SignedOut done={(key, email) => (setError(null), setStep({ kind: "key", key, email }))} signedIn={refresh} />}
+            {step.kind === "key" && <ShowKey secretKey={step.key} email={step.email} done={() => setStep({ kind: "passkey" })} />}
+            {step.kind === "passkey" && <OfferPasskey done={refresh} />}
+            {step.kind === "in" && <SignedIn who={step.who} out={() => setStep({ kind: "out" })} />}
+          </div>
+        )}
+      </Skeleton>
     </Frame>
   );
 }
@@ -129,15 +138,15 @@ function SignedOut({ done, signedIn }: { done: (key: string, email: string) => v
         </p>
       )}
       <div className="flex flex-wrap items-center gap-2">
-        <button type="submit" disabled={busy || !ready} title={ready ? undefined : "Waiting for zero-beta"} className={primary}>
-          {mode === "up" ? "Sign up" : "Sign in"}
-        </button>
         {mode === "in" && (
-          <button type="button" disabled={busy} onClick={() => run(async () => (await signInWithPasskey(), signedIn()))} className={ghost}>
+          <button type="button" disabled={busy} onClick={() => run(async () => (await signInWithPasskey(), signedIn()))} className={primary}>
             <Icon name="key" className="size-4" />
             Use a passkey
           </button>
         )}
+        <button type="submit" disabled={busy || !ready} title={ready ? undefined : "Waiting for zero-beta"} className={mode === "in" ? button : primary}>
+          {mode === "up" ? "Sign up" : "Sign in"}
+        </button>
         <button type="button" disabled={busy || !!made} onClick={() => (setMode(mode === "up" ? "in" : "up"), setError(null))} className={`${ghost} ml-auto`}>
           {mode === "up" ? "I have an account" : "Make an account"}
         </button>
@@ -239,6 +248,11 @@ function OfferPasskey({ done }: { done: () => void }) {
   );
 }
 
+const sampleLists: { machines: Machine[]; keys: Passkey[] } = {
+  machines: [{ signing: "sample", noise: "", mac: "00000000", relay: "https://relay.example" }],
+  keys: [{ id: "sample", deviceType: "multiDevice", createdAt: "2026-01-01", backedUp: true }],
+};
+
 function SignedIn({ who, out }: { who: Session; out: () => void }) {
   const [listed, setListed] = useState<{ machines: Machine[]; keys: Passkey[] } | null>(null);
   const [mac, setMac] = useState<string | null>(null);
@@ -269,29 +283,36 @@ function SignedIn({ who, out }: { who: Session; out: () => void }) {
           </button>
         </Row>
       </Section>
-      <Section title="Machines">
-        {listed?.machines.map((m) => (
-          <Row key={m.signing} title={m.mac === mac ? "This Mac" : "A Mac"} detail={`${m.mac.slice(0, 8)} · ${new URL(m.relay).host}`} />
-        ))}
-      </Section>
-      <Section
-        title="Passkeys and security keys"
-        accessory={
-          <button type="button" onClick={add} className={ghost}>
-            <Icon name="plus" className="size-4" />
-            Add…
-          </button>
-        }
-      >
-        {listed?.keys.map((k) => (
-          <Row key={k.id} title={k.deviceType === "multiDevice" ? "Passkey" : "Security key"} detail={`Added ${new Date(k.createdAt).toLocaleDateString()}`}>
-            <button type="button" onClick={() => setRemoving(k)} aria-label="Remove" className={ghost}>
-              <Icon name="trash" className="size-4" />
-            </button>
-          </Row>
-        ))}
-        {listed && !listed.keys.length && <Row title="None yet" detail="Your password and this Mac are the only way in." />}
-      </Section>
+      {/* Until both lists land, Skullet draws one row of each. */}
+      <Skeleton data={listed ?? (error ? { machines: [], keys: [] } : null)} sample={sampleLists} label="Loading machines and passkeys">
+        {(listed) => (
+          <div className="flex flex-col gap-8">
+            <Section title="Machines">
+              {listed.machines.map((m) => (
+                <Row key={m.signing} title={m.mac === mac ? "This Mac" : "A Mac"} detail={`${m.mac.slice(0, 8)} · ${new URL(m.relay).host}`} />
+              ))}
+            </Section>
+            <Section
+              title="Passkeys and security keys"
+              accessory={
+                <button type="button" onClick={add} className={ghost}>
+                  <Icon name="plus" className="size-4" />
+                  Add…
+                </button>
+              }
+            >
+              {listed.keys.map((k) => (
+                <Row key={k.id} title={k.deviceType === "multiDevice" ? "Passkey" : "Security key"} detail={`Added ${new Date(k.createdAt).toLocaleDateString()}`}>
+                  <button type="button" onClick={() => setRemoving(k)} aria-label="Remove" className={ghost}>
+                    <Icon name="trash" className="size-4" />
+                  </button>
+                </Row>
+              ))}
+              {!listed.keys.length && <Row title="None yet" detail="Your password and this Mac are the only way in." />}
+            </Section>
+          </div>
+        )}
+      </Skeleton>
       <Statement />
       {removing && (
         <Confirm
@@ -307,19 +328,27 @@ function SignedIn({ who, out }: { who: Session; out: () => void }) {
 }
 
 // New task's pointer while this page has an account server and no one is signed in.
+const later = "zero.accountCard";
+
 export function AccountCard() {
   const served = useAccountServed();
+  // After NoAccount: an agent signed in comes first, so the two cards never stack.
+  const agent = useZero((s) => s.accounts?.signins.some((x) => !x.pending));
   const [out, setOut] = useState(false);
+  const [hidden, setHidden] = useState(() => localStorage.getItem(later) === "hidden");
   useEffect(() => {
-    if (served) session().then((who) => setOut(!who), () => {});
-  }, [served]);
-  if (!out) return null;
+    if (served && !hidden) session().then((who) => setOut(!who), () => {});
+  }, [served, hidden]);
+  if (!out || !agent || hidden) return null;
   return (
     <div className="flex items-center gap-3 rounded-[14px] border border-menu-stroke bg-menu py-2.5 pr-2.5 pl-4 text-menu-text shadow-float">
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="text-[15px] font-medium text-menu-hot md:text-[13px]">A Zero account</span>
         <span className="text-[13px] text-muted text-pretty md:text-xs">Your machines in one account, signed in from any browser.</span>
       </div>
+      <button type="button" onClick={() => (localStorage.setItem(later, "hidden"), setHidden(true))} className={`${ghost} shrink-0`}>
+        Not now
+      </button>
       <Link to={accountPage.to} className={`${primary} flex shrink-0 items-center`}>
         Sign up
       </Link>
