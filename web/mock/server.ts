@@ -52,6 +52,13 @@ session("s-migrate", "Add the appearance column", "waiting", [
   reason: "Add the appearance column before the deploy", changes: [],
   choices: [{ id: "allow", label: "Allow", kind: "allow" }, { id: "deny", label: "Deny", kind: "deny" }, { id: "stop", label: "Deny and stop", kind: "stop" }],
 });
+session("s-index", "Rebuild the search index", "waiting", [
+  user("x1", "Rebuild the search index for the archive.", minutes(8)),
+]).approvals.push({
+  id: "ap-wide", item: null, kind: "command", title: "Run the reindex", cwd: "/Users/you/Zero", reason: "", changes: [],
+  command: `bin/rails runner 'Search::Index.rebuild!(scope: Archive.where(created_at: 2.years.ago..), batch_size: 500, concurrency: 4, dry_run: false, notify: "ops@example.com", skip_callbacks: true)' --environment=production`,
+  choices: [{ id: "allow", label: "Allow", kind: "allow" }, { id: "deny", label: "Deny", kind: "deny" }, { id: "stop", label: "Deny and stop", kind: "stop" }],
+});
 session("s-readme", "Tidy the README", "idle", [
   user("r1", "Tidy the README: shorter install steps, and a section on the CLI.", minutes(90)),
   command("r2", "wc -l README.md", minutes(89)),

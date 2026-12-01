@@ -28,10 +28,23 @@ test("screens", async ({ page }) => {
   await page.getByRole("link", { name: /Add the appearance/ }).click();
   await expect(page.getByText("Allow this command?")).toBeVisible();
   await shot(page, "task-approval");
-  // A long command shows 8 lines until opened.
+  // Every choice in view as the card opens, whatever the command's length: only the command folds or scrolls.
+  await choicesSeen(page);
+  // A long command shows its first lines until opened; opened, its lines scroll in their box, the choices stay.
   await page.getByRole("button", { name: "Show all 10 lines" }).click();
-  await expect(page.getByText(/echo done/)).toBeVisible();
+  await expect(page.getByText(/echo done/)).toBeAttached();
   await expect(page.getByRole("button", { name: "Show less" })).toBeVisible();
+  await choicesSeen(page);
+
+  // A command's line is shown as it runs: one line, scrolled sideways, never wrapped into what reads as two.
+  await page.goto("/");
+  await page.getByRole("link", { name: /Rebuild the search/ }).click();
+  const block = page.locator("section[aria-label=Ask] pre");
+  await expect(block).toContainText("Search::Index.rebuild!");
+  const shape = await block.evaluate((el) => ({ wide: el.scrollWidth > el.clientWidth, height: el.clientHeight, line: parseFloat(getComputedStyle(el).lineHeight) }));
+  expect(shape.wide, "the line scrolls sideways").toBe(true);
+  expect(shape.height, "one line high").toBeLessThan(shape.line * 1.5);
+  await shot(page, "task-approval-wide");
 
   await page.goto("/");
   await page.getByRole("link", { name: /Fix the flaky/ }).click();
@@ -43,3 +56,20 @@ test("screens", async ({ page }) => {
   await expect(page.getByText(/install steps are three lines/)).toBeVisible();
   await shot(page, "task-done");
 });
+
+// Allow, Deny and Deny and stop each whole on screen: inside the viewport, and seen there (their top and bottom
+// edges not clipped by the card's scroll or covered by the composer).
+async function choicesSeen(page: Page) {
+  const viewport = page.viewportSize()!;
+  for (const name of ["Allow", "Deny", "Deny and stop"]) {
+    const button = page.getByRole("button", { name, exact: true });
+    const box = (await button.boundingBox())!;
+    expect(box.y, `${name} below the top`).toBeGreaterThanOrEqual(0);
+    expect(box.y + box.height, `${name} above the bottom`).toBeLessThanOrEqual(viewport.height);
+    const seen = await button.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return [r.top + 2, r.bottom - 2].every((y) => el.contains(document.elementFromPoint(r.left + r.width / 2, y)));
+    });
+    expect(seen, `${name} in view`).toBe(true);
+  }
+}
