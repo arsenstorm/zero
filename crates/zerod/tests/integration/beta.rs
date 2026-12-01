@@ -610,7 +610,7 @@ async fn a_browser_moves_a_task_to_another_account() {
         let signin = serde_json::from_value(json!({"cli": cli, "kind": "apiKey", "label": label, "variable": "X"})).unwrap();
         daemon.signins.save(signin).unwrap().id
     };
-    let (first, second, opencode) = (account("claude", "First"), account("claude", "Second"), account("opencode", "Other"));
+    let (first, opencode) = (account("claude", "First"), account("opencode", "Other"));
     let mut socket = paired(port).await;
     assert_eq!(socket.call("subscribe", json!({"lazy": true})).await["ok"], true);
     let started = socket.call("start", json!({"provider": "claude", "prompt": "hi", "workspace": "zero", "signin": first})).await;
@@ -626,6 +626,16 @@ async fn a_browser_moves_a_task_to_another_account() {
     socket.until(replied("Fake reply to: hi")).await;
     assert_eq!(daemon.get(&session).unwrap().signin.as_deref(), Some(first.as_str()));
 
+    // Stopped at its account's limit, the main reason to move it, its agent gone: the limit isn't carried to the
+    // account moved to.
+    assert_eq!(socket.call("stop", json!({"session": session})).await["ok"], true);
+    while daemon.get(&session).unwrap().status != zerod::model::Status::Offline {
+        tokio::time::sleep(Duration::from_millis(10)).await
+    }
+    let limit = zerod::model::Failure { kind: zerod::model::FailureKind::Limit, message: "limit".into(), again: None };
+    daemon.session(&session).unwrap().change(zerod::model::Change::Failed { failure: Some(limit) });
+    // Added once the limit was heard, so zerod had no account to move it to itself.
+    let second = account("claude", "Second");
     for (signin, error) in [(opencode.as_str(), "OpenCode"), ("nobody", "No sign-in")] {
         let refused = socket.call("switchAccount", json!({"session": session, "signin": signin})).await;
         assert!(refused["error"].as_str().unwrap_or_default().contains(error), "{signin}: {refused}");
@@ -633,11 +643,13 @@ async fn a_browser_moves_a_task_to_another_account() {
     let moved = socket.call("switchAccount", json!({"session": session, "signin": second})).await;
     assert_eq!(moved["ok"], true, "{moved}");
     assert_eq!(daemon.get(&session).unwrap().signin.as_deref(), Some(second.as_str()));
+    assert!(daemon.get(&session).unwrap().failure.is_none(), "its limit was the account's it left");
     assert_eq!(socket.call("send", json!({"session": session, "text": "go on slow"})).await["ok"], true);
     socket.until(|m| m["change"]["type"] == "delta").await;
     let busy = socket.call("switchAccount", json!({"session": session, "signin": first})).await;
     assert!(busy["error"].as_str().unwrap_or_default().contains("stop its turn"), "{busy}");
     assert_eq!(daemon.get(&session).unwrap().signin.as_deref(), Some(second.as_str()), "resumed as the account moved to");
+    assert!(!daemon.signins.usage(&second).is_some_and(|u| u.limited), "nor marked limited");
 }
 
 /// Codex's and OpenCode's models for the pickers, as the Mac reads them: Codex's catalogue from its cache (listed
@@ -787,17 +799,24 @@ async fn a_browser_types_a_key_and_a_slack_token_over_the_loopback_bridge() {
     let account = serde_json::from_value(json!({"cli": "claude", "kind": "claudeHome", "label": "me@x"})).unwrap();
     let folder = zerod.daemon.signins.save(account).unwrap().id;
     std::fs::create_dir_all(zerod.daemon.home().join("claude-homes").join(&folder)).unwrap();
+    let chosen = zerod.daemon.home().parent().unwrap().join("keep-me");
+    std::fs::create_dir_all(&chosen).unwrap();
+    std::fs::write(chosen.join("file"), "x").unwrap();
     let mut refusals = vec![];
     for signin in [
         json!({"cli": "claude", "kind": "token", "label": "T", "value": key}),
         json!({"cli": "codex", "kind": "apiKey", "label": "C", "value": key}),
         json!({"id": folder, "cli": "claude", "kind": "apiKey", "label": "Mine now", "value": key}),
+        // An id of its own choosing: a sign-in's id names its folders, which deleteSignIn removes.
+        json!({"id": chosen.display().to_string(), "cli": "claude", "kind": "apiKey", "label": "Path", "value": key}),
+        json!({"id": "mcp:server", "cli": "claude", "kind": "apiKey", "label": "Theirs", "value": key}),
     ] {
         let refused = typing.call("saveSignIn", json!({"signin": signin})).await;
         assert_eq!(refused["ok"], false, "{signin}: {refused}");
         refusals.push(refused);
     }
     assert!(zerod.daemon.home().join("claude-homes").join(&folder).exists(), "the account's folder stays");
+    assert!(chosen.join("file").exists());
     assert_eq!(zerod.daemon.signins.list().len(), 2, "nothing refused was kept");
     let refused = typing.call("connectSlack", json!({"token": "xoxp-TYPED-bad"})).await;
     assert!(refused["error"].as_str().unwrap_or_default().contains("invalid_auth"), "{refused}");
@@ -878,6 +897,11 @@ async fn a_typed_value_is_refused_off_the_loopback_bridge() {
     let refused = call(json!({"id": 2, "op": "saveSignIn", "signin": signin})).await;
     assert_eq!(refused["ok"], false, "{refused}");
     let refused = call(json!({"id": 3, "op": "connectSlack", "token": "xoxp-OFF"})).await;
+    assert_eq!(refused["ok"], false, "{refused}");
+    // Nor from another Mac at Owner, through the relay: a typed value goes only the loopback bridge's way.
+    let owner = |d: &mut zerod::devices::Device| Ok((d.kind, d.level) = (zerod::devices::Kind::Mac, zerod::devices::Level::Owner));
+    zerod.integrations.devices.change(key, owner, |_| Ok(())).unwrap();
+    let refused = call(json!({"id": 4, "op": "saveSignIn", "signin": signin})).await;
     assert_eq!(refused["ok"], false, "{refused}");
     assert!(zerod.daemon.signins.list().is_empty() && zerod.integrations.slack_state() == json!([]));
 }
