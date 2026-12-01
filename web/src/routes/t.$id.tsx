@@ -14,6 +14,7 @@ import { StateIcon } from "../components/StateIcon";
 import { TaskMenu } from "../components/TaskMenu";
 import { Workers } from "../components/Workers";
 import { EmptyState } from "../components/EmptyState";
+import { fills, Skeleton } from "../components/ui/skeleton";
 import { away as awayWith, machineName } from "../lib/network";
 import { branched } from "../lib/rewind";
 import { stamp, taskName } from "../lib/timeline";
@@ -34,6 +35,24 @@ import {
 } from "../lib/zero";
 
 export const Route = createFileRoute("/t/$id")({ component: TaskPage });
+
+// Until a task's items come, Skullet draws two turns in its shape: a message of the user's, an answer's lines.
+const said = (id: string, text: string): TaskConversation["items"][number] => ({ id, kind: { type: "user", text }, status: "done" });
+const answer = (id: string, text: string): TaskConversation["items"][number] => ({ id, kind: { type: "agent", text, finalAnswer: true }, status: "done" });
+const sampleConversation: TaskConversation = {
+  id: "",
+  provider: "claude",
+  cwd: "",
+  status: "idle",
+  approvals: [],
+  seq: 0,
+  items: [
+    said("s1", "A message of the user's, a line or so long."),
+    answer("s2", "An answer's first line, which runs on for a while.\n\nA second paragraph, about as long as the first one is, with a few more words."),
+    said("s3", "A shorter message."),
+    answer("s4", "Another answer, a line and a half long, before it ends."),
+  ],
+};
 
 // The task's folder (its changes and files): loaded when first opened.
 const FilesPanel = lazy(() => import("../files/FilesPanel"));
@@ -216,12 +235,16 @@ function TaskPage() {
         >
           {state && <StateIcon state={state} />}
         </PhoneBar>
-        {conversation && !(away && !conversation.items.length) ? (
+        {(conversation ? !(away && !conversation.items.length) : !away && !missing) ? (
           <div className="relative flex min-h-0 flex-1 flex-col">
-            <Quoting.Provider value={(text) => composer.current?.put(text, [])}>
-              <Conversation conversation={conversation} sending={mine} rewinds={away ? undefined : rewinds} />
-            </Quoting.Provider>
-            {conversation.issues?.length ? <IssueStrip key={id} issues={conversation.issues} /> : null}
+            <Skeleton data={conversation ?? null} sample={sampleConversation} label="Loading the conversation" className={fills}>
+              {(shown) => (
+                <Quoting.Provider value={(text) => composer.current?.put(text, [])}>
+                  <Conversation conversation={shown} sending={mine} rewinds={away ? undefined : rewinds} />
+                </Quoting.Provider>
+              )}
+            </Skeleton>
+            {conversation?.issues?.length ? <IssueStrip key={id} issues={conversation.issues} /> : null}
           </div>
         ) : away ? (
           <EmptyState icon="power-off" title={`${macName} is offline`} detail={`${since ? `Since ${since}. ` : ""}Its tasks open again when it's back.`} />
@@ -229,9 +252,7 @@ function TaskPage() {
           <p role="alert" className="flex-1 px-6 pt-10 text-center text-[15px] text-muted">
             Zero can't open this task: {missing}
           </p>
-        ) : (
-          <div className="flex-1" aria-busy="true" />
-        )}
+        ) : null}
         {(!missing || away) && (
           <div className="mx-auto flex w-full max-w-[832px] flex-col gap-3 px-3 pb-[max(12px,env(safe-area-inset-bottom))] md:px-9 md:pb-6">
             <AskCard asks={open} approvals={approvals} session={id} said={conversation?.items.findLast((i) => i.kind.type === "agent")?.id}
