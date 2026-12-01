@@ -36,6 +36,8 @@ export const Route = createFileRoute("/t/$id")({ component: TaskPage });
 
 // The task's folder (its changes and files): loaded when first opened.
 const FilesPanel = lazy(() => import("../files/FilesPanel"));
+// The task's details (Details.tsx): loaded when first opened. One panel at a time: opening it closes the files.
+const Details = lazy(() => import("../components/Details"));
 
 function TaskPage() {
   const { id } = Route.useParams();
@@ -166,6 +168,7 @@ function TaskPage() {
   // Once opened, kept (hidden when closed): what it had open is there when it opens again.
   const [files, setFiles] = useState(false);
   const [opened, setOpened] = useState(false);
+  const [details, setDetails] = useState(false);
   return (
     <div className="flex h-full">
       <div className="flex min-w-0 flex-1 flex-col">
@@ -177,13 +180,24 @@ function TaskPage() {
             <>
               {conversation && (
                 <button
-                  onClick={() => (setFiles(!files), setOpened(true))}
+                  onClick={() => (setFiles(!files), setOpened(true), setDetails(false))}
                   aria-pressed={files}
                   aria-label="The task's files"
                   title="Changes and files"
                   className="flex size-11 shrink-0 items-center justify-center rounded-lg text-muted hover:bg-hover aria-pressed:text-ink disabled:opacity-40 disabled:hover:bg-transparent md:size-7"
                 >
                   <Icon name="code-branch" className="size-4" />
+                </button>
+              )}
+              {conversation && (
+                <button
+                  onClick={() => (setDetails(!details), setFiles(false))}
+                  aria-pressed={details}
+                  aria-label="The task's details"
+                  title="Details"
+                  className="flex size-11 shrink-0 items-center justify-center rounded-lg text-muted hover:bg-hover aria-pressed:text-ink md:size-7"
+                >
+                  <Icon name="circle-info" className="size-4" />
                 </button>
               )}
               {row && <Workers lead={row} />}
@@ -270,6 +284,11 @@ function TaskPage() {
       {opened && (
         <Suspense fallback={null}>
           <FilesPanel key={id} session={id} hidden={!files} onQuote={(text) => composer.current?.put(text, [])} onClose={() => setFiles(false)} />
+        </Suspense>
+      )}
+      {details && conversation && (
+        <Suspense fallback={null}>
+          <Details key={id} conversation={conversation} row={row ?? undefined} member={member} onClose={() => setDetails(false)} />
         </Suspense>
       )}
     </div>

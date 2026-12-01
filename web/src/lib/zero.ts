@@ -5,6 +5,7 @@ import { catalogue, type Model, type Permissions } from "./models";
 import { type Accounts, accountsOf } from "./rail";
 import type { ActivityAnswer } from "./activity";
 import type { RewindPreview, Rewound } from "./rewind";
+import type { Left, Uses } from "./details";
 import { browserName } from "./browser-name";
 import type { Mirrored } from "./network";
 import type { PadList, PadSummary } from "./pads";
@@ -49,6 +50,11 @@ export type Conversation = {
   approvals: Approval[];
   // The issues it drives, a row each, as its agent keeps them (`zero issue`).
   issues?: Issue[];
+  // Its ticket, where it runs by name, the branch its folder was on at start, what its agent says of it (`zero attr`).
+  ticket?: string | null;
+  place?: string | null;
+  branch?: string | null;
+  attributes?: Record<string, string>;
   seq: number;
 };
 
@@ -110,10 +116,14 @@ export type BoardRow = {
   quiet?: boolean;
   // The issues it drives, those on the user first (`zero issue`).
   issues?: Issue[];
+  // Where it runs by name and on disk, and when it next wakes itself (`zero schedule`, seconds).
+  place?: string;
+  path?: string | null;
+  wakes?: number | null;
 };
 
 // A worker on its lead's row (board.rs Member): its own state, where it is and what it needs.
-export type Member = { session: string; state: BoardState; now?: string | null; needs?: string | null; asks?: Waiting[]; queued?: Queued[]; held?: boolean; next?: BoardRow["next"] };
+export type Member = { session: string; state: BoardState; place?: string; now?: string | null; needs?: string | null; asks?: Waiting[]; queued?: Queued[]; held?: boolean; next?: BoardRow["next"] };
 // A message of the user's queued for after the current turn (model.rs Queued): sent on, its item keeps the id.
 export type Queued = { id: string; text: string; images?: string[] };
 // An open ask on a row: a run named by its command.
@@ -225,6 +235,11 @@ type State = {
   pads?: PadList;
   padTrash?: PadSummary[];
   padsSeen?: number;
+  // What each task's processes use and what each left running (uses.rs, left.rs), as zerod pushes them; `followingSeen`
+  // counts `following` events, so a list of follows reads itself again.
+  uses?: Record<string, Uses>;
+  left?: Record<string, Left>;
+  followingSeen?: number;
   // The devices paired or removed lately (`device` events), the newest last.
   deviceNotices?: DeviceNotice[];
   // Later's items, once asked for: newest first, open before done, no artifacts.
@@ -533,6 +548,12 @@ class Zero {
       case "devices":
         if (this.state.tasks.some((t) => t.device)) this.relist();
         return void (this.state.devices && this.loadDevices().catch(() => {}));
+      case "uses":
+        return this.set({ uses: message.tasks ?? {} });
+      case "left":
+        return this.set({ left: message.tasks ?? {} });
+      case "following":
+        return this.set({ followingSeen: (this.state.followingSeen ?? 0) + 1 });
       case "pads":
         this.set({ padsSeen: (this.state.padsSeen ?? 0) + 1 });
         return void (this.state.pads && this.padsList().catch(() => {}));
@@ -943,7 +964,13 @@ function apply(c: Conversation, change: Record<string, any>): Conversation {
     case "title":
       return { ...c, title: change.title };
     case "named":
-      return { ...c, label: change.label };
+      return { ...c, label: change.label, ticket: change.ticket };
+    case "place":
+      return { ...c, place: change.place };
+    case "attribute": {
+      const { [change.name]: _, ...rest } = c.attributes ?? {};
+      return { ...c, attributes: change.value == null ? rest : { ...rest, [change.name]: change.value } };
+    }
     case "placed":
       return { ...c, workspace: change.workspace };
     // The model and effort only when the thread says which.

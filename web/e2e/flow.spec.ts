@@ -2317,6 +2317,47 @@ test("a message held behind a running command, and Stop it", async () => {
   await expect(main.getByText("Fake reply to: Look at the logs instead")).toBeVisible();
 });
 
+test("the task's details: status, properties, links grouped by issue, unfollow, left running, the agent", async () => {
+  test.skip(!!process.env.ZERO_URL, "the mock's lead has the follows, attributes and processes to show");
+  await page.goto("/t/s-lead");
+  await page.getByRole("button", { name: "The task's details" }).click();
+  const pane = page.getByRole("complementary", { name: "The task's details" });
+  await expect(pane.getByText(/^Wakes at /)).toBeVisible();
+  // A fact is a property; an address and the ticket's own issue are links; one change in two repos is one line.
+  await expect(pane.getByRole("definition").filter({ hasText: "blue-fox" })).toBeVisible();
+  await expect(pane.getByRole("link", { name: "withzero.dev/docs/guide" })).toBeVisible();
+  await expect(pane.getByRole("link", { name: "WEB-12", exact: true })).toHaveAttribute("href", "https://linear.app/you/issue/WEB-12");
+  await expect(pane.getByRole("link", { name: "zero#412" })).toBeVisible();
+  await expect(pane.getByRole("link", { name: "site#40" })).toBeVisible();
+  await expect(pane.getByText("Write the grant table", { exact: true })).toBeVisible();
+  await expect(pane.getByRole("link", { name: "Release thread in #zero" })).toBeVisible();
+  await expect(pane.getByRole("link", { name: "#zero", exact: true })).toBeVisible();
+  // The merged one is behind its count; unfolded, it says its reading fails, and it unfollows.
+  await pane.getByRole("button", { name: "1 more, done or closed" }).click();
+  const merged = pane.getByRole("link", { name: "zero#398" });
+  await expect(pane.getByText("Can't reach GitHub · retrying")).toBeVisible();
+  await merged.hover();
+  await merged.locator("xpath=ancestor::div[contains(@class,'group/link')][1]").getByRole("button", { name: "Unfollow" }).click();
+  await expect(merged).toHaveCount(0);
+  await expect(pane.getByRole("button", { name: /more, done or closed/ })).toHaveCount(0);
+
+  // Left running: Stop one, then Stop all goes with the second-to-last.
+  await expect(pane.getByText("bun run dev --port 5173")).toBeVisible();
+  await expect(pane.getByRole("button", { name: "Stop all" })).toBeVisible();
+  await pane.getByRole("listitem").filter({ hasText: "bun run dev" }).getByRole("button", { name: "Stop" }).click();
+  await expect(pane.getByText("bun run dev --port 5173")).toHaveCount(0);
+  await expect(pane.getByRole("button", { name: "Stop all" })).toHaveCount(0);
+  await pane.getByRole("listitem").filter({ hasText: "iPhone 17 Pro" }).getByRole("button", { name: "Stop" }).click();
+  await expect(pane.getByRole("heading", { name: "Left running" })).toHaveCount(0);
+
+  // The agent and its folder.
+  await expect(pane.getByText("642 MB · 43% CPU")).toBeVisible();
+  await expect(pane.getByText("web-slice")).toBeVisible();
+  // One panel at a time: the files close it.
+  await page.getByRole("button", { name: "The task's files" }).click();
+  await expect(pane).toHaveCount(0);
+});
+
 test("Settings › Devices: this browser removed", async () => {
   await page.goto("/settings/devices");
   const rows = page.locator('ul[aria-label="In this network"] li');

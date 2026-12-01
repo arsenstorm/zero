@@ -135,6 +135,37 @@ Object.assign(
     ],
   },
 );
+// The lead's details pane (Details.tsx): its ticket, branch and attributes, when it wakes, what it follows (an issue with
+// a change in two repos, a merged one, a thread and a channel), what it left running and what its processes use.
+Object.assign(sessions.get("s-lead")!, {
+  ticket: "WEB-12",
+  branch: "web-slice",
+  attributes: { Bench: "blue-fox", Docs: "https://withzero.dev/docs/guide" },
+  wakes: Math.floor(minutes(-45) / 1000),
+});
+const followed = (topic: string, summary: string, name = "", state = "", closed = false, more: Json = {}) => ({ session: "s-lead", topic, mine: false, about: [], at: minutes(200) / 1000, summary, name, state, closed, lastPoll: minutes(1) / 1000, nextPoll: 0, new: false, detail: "", ...more });
+const follows: Json[] = [
+  followed("linear/WEB-12", "WEB-12 Grant table · In Progress https://linear.app/you/issue/WEB-12", "Grant table", "In Progress"),
+  followed("github/you/zero#412", "WEB-12: Write the grant table · open https://github.com/you/zero/pull/412", "WEB-12: Write the grant table", "open"),
+  followed("github/you/site#40", "WEB-12 Write the grant table · open https://github.com/you/site/pull/40", "WEB-12 Write the grant table", "open"),
+  followed("github/you/zero#398", "Bump Vite · merged https://github.com/you/zero/pull/398", "Bump Vite", "merged", true, { error: "GitHub answered 502" }),
+  followed("slack/C0TEAM/1764590000.000100", "Release thread in #zero https://you.slack.com/archives/C0TEAM/p1764590000000100"),
+  followed("slack/C0TEAM", "#zero https://you.slack.com/archives/C0TEAM"),
+];
+const left: Record<string, Json> = {
+  "s-lead": {
+    task: "s-lead",
+    archived: false,
+    settled: false,
+    things: [
+      { id: "p1", kind: "process", name: "bun run dev --port 5173", since: minutes(40), memory: 210 * 1024 ** 2, cpu: 1.5 },
+      { id: "sim1", kind: "simulator", name: "iPhone 17 Pro", since: minutes(190), memory: 1.2 * 1024 ** 3, cpu: 0 },
+    ],
+  },
+};
+const uses: Record<string, Json> = {
+  "s-lead": { cli: { memory: 412 * 1024 ** 2, cpu: 12 }, mcp: { memory: 80 * 1024 ** 2, cpu: 1 }, commands: { memory: 150 * 1024 ** 2, cpu: 30 } },
+};
 Object.assign(session("s-w-ui", "Web UI", "working", [user("wu1", "Build the browser UI.", minutes(230))]), { parent: "s-lead" });
 Object.assign(session("s-w-beta", "Beta daemon", "idle", [user("wb1", "Build zero-beta's device ops.", minutes(229))]), { parent: "s-lead" });
 Object.assign(session("s-w-linux", "Linux track", "idle", [user("wl1", "Build zerod on Linux.", minutes(228))]), { parent: "s-lead", done: true });
@@ -177,7 +208,7 @@ function row(s: Session) {
   const members = team(s.id).map((w) => ({ session: w.id, place: "", ...own(w), ...queueOn(w), ...(w.next && { next: w.next }) }));
   const state = members.some((m) => m.state === "needsYou") ? "needsYou" : mine.state;
   const all = [...mine.asks, ...members.flatMap((m) => m.asks)];
-  return { session: s.id, task: s.label, workspace: s.workspace ?? "zero", provider: s.provider, at: s.items.at(-1)?.at ?? now(), place: "", online: true, state, own: mine.state, now: mine.now, needs: mine.needs, asks: all, workers: members.length, team: members, ...queueOn(s), ...(s.next && { next: s.next }) };
+  return { session: s.id, task: s.label, workspace: s.workspace ?? "zero", provider: s.provider, at: s.items.at(-1)?.at ?? now(), place: "", online: true, state, own: mine.state, now: mine.now, needs: mine.needs, asks: all, workers: members.length, team: members, ...queueOn(s), ...(s.next && { next: s.next }), ...(s.wakes && { wakes: s.wakes }) };
 }
 // The workspaces, in the user's order (workspaces.rs): Zero always first and always there, one with a very long name,
 // one with an emoji, a couple with none of their tasks.
@@ -1168,7 +1199,32 @@ const ops: Record<string, (ws: any, r: Json) => unknown> = {
     return null;
   },
   // As zerod's feed: the board at once, then on each change.
-  subscribe: (ws, r) => ((ws.data.subscribed = true), (ws.data.macs = r.macs === true), send(ws, { event: "board", rows: rowsFor(ws) }), null),
+  subscribe: (ws, r) => {
+    ws.data.subscribed = true;
+    ws.data.macs = r.macs === true;
+    send(ws, { event: "uses", tasks: uses });
+    send(ws, { event: "left", tasks: left });
+    send(ws, { event: "board", rows: rowsFor(ws) });
+    return null;
+  },
+  // The details pane: what a task follows, unfollowed (some, or all); what it left running, stopped (some, or all).
+  following: (_ws, r) => follows.filter((f) => !r.session || f.session === r.session),
+  unfollow: (_ws, r) => {
+    const gone = follows.filter((f) => f.session === r.session && (r.all === true || r.topics?.includes(f.topic)));
+    gone.forEach((f) => follows.splice(follows.indexOf(f), 1));
+    everyone({ event: "following" });
+    return { removed: gone.length };
+  },
+  stopLeft: (_ws, r) => {
+    const mine = left[r.session];
+    if (!mine) return { stopped: 0 };
+    const things: string[] | undefined = r.args?.things;
+    const stopped = mine.things.filter((t: Json) => !things || things.includes(t.id));
+    mine.things = mine.things.filter((t: Json) => !stopped.includes(t));
+    if (!mine.things.length) delete left[r.session];
+    everyone({ event: "left", tasks: left });
+    return { stopped: stopped.length };
+  },
   inbox: (ws, r) => (send(ws, { event: "asks", asks: [...asks, ...(r.macs ? macAsks() : [])], offline: [], reachable: [] }), null),
   recent: (_ws, r) => {
     const s = sessions.get(r.session);
