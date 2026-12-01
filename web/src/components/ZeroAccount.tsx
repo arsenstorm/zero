@@ -38,6 +38,7 @@ import { makeSecretKey, symbolsOf } from "../lib/secret-key";
 import { useZero } from "../lib/zero";
 import "./emergency-kit.css";
 import { primary } from "./Later";
+import { Logo } from "./Logo";
 import { button, Confirm, Frame, field, ghost, Row, Section } from "./Settings";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "./ui/dialog";
 import { Icon } from "./ui/icon";
@@ -155,6 +156,26 @@ function fromLink(hash: string): Step | null {
   return verify ? { kind: "verify", token: verify } : reset ? { kind: "reset", token: reset } : null;
 }
 
+// /account opened from a mail, outside the app's frame (no rail, no sidebar): one centred column under Zero's mark.
+function Alone({ title, error, children }: { title: string; error?: string | null; back?: unknown; children: ReactNode }) {
+  return (
+    <div className="h-full overflow-y-auto">
+      <div className="mx-auto flex max-w-[560px] flex-col gap-8 px-4 pt-[max(24px,12vh)] pb-10">
+        <h1 className="flex items-center gap-3 text-[28px] leading-tight font-semibold">
+          <Logo className="size-7" />
+          {title}
+        </h1>
+        {error && (
+          <p role="alert" className="text-sm text-red">
+            {error}
+          </p>
+        )}
+        {children}
+      </div>
+    </div>
+  );
+}
+
 export function ZeroAccount({ standalone = false }: { standalone?: boolean }) {
   const served = useAccountServed();
   const [step, setStep] = useState<Step | null>(null);
@@ -178,15 +199,16 @@ export function ZeroAccount({ standalone = false }: { standalone?: boolean }) {
     navigate({ to: ".", hash: "", replace: true });
   }, [served, hash]);
   const back = standalone ? { to: "/", label: "Zero" } : undefined;
+  const Shell = standalone ? Alone : Frame;
   if (served === false)
     return (
-      <Frame title={accountPage.title} back={back}>
+      <Shell title={accountPage.title} back={back}>
         <p className="text-sm text-muted">This page has no account server: open Zero's console to sign up.</p>
-      </Frame>
+      </Shell>
     );
   const signedIn = () => refresh();
   return (
-    <Frame title={accountPage.title} error={error} back={back}>
+    <Shell title={accountPage.title} error={error} back={back}>
       {/* Until the session is known, Skullet draws the sign-up form's shape, so the page doesn't jump when it lands. */}
       <Skeleton data={step ?? (error ? out : null)} sample={out} label="Loading your account">
         {(step) => (
@@ -223,7 +245,7 @@ export function ZeroAccount({ standalone = false }: { standalone?: boolean }) {
           </div>
         )}
       </Skeleton>
-    </Frame>
+    </Shell>
   );
 }
 
@@ -235,6 +257,8 @@ const intro: Record<Mode, string> = {
 };
 
 // Sign up, sign in (a password or a passkey), ask for a reset link, or sign in with the backup code. None needs a Mac.
+const quiet = "h-9 text-sm text-muted transition-colors duration-150 hover:text-ink disabled:opacity-40 md:h-7 md:text-[13px]";
+
 function SignedOut({
   first,
   note,
@@ -299,29 +323,28 @@ function SignedOut({
         <button type="submit" disabled={busy} className={mode === "in" ? button : primary}>
           {{ up: "Sign up", in: "Sign in", forgot: "Send link", backup: "Sign in with code" }[mode]}
         </button>
-        <button type="button" disabled={busy} onClick={() => to(mode === "up" ? "in" : "up")} className={`${ghost} ml-auto`}>
+      </div>
+      {/* The other ways in, one quiet line under the form's own buttons. */}
+      <div className="flex flex-wrap gap-x-4 pt-1">
+        {mode !== "in" && mode !== "up" && (
+          <button type="button" disabled={busy} onClick={() => to("in")} className={quiet}>
+            Sign in
+          </button>
+        )}
+        {mode !== "up" && mode !== "forgot" && (
+          <button type="button" disabled={busy} onClick={() => to("forgot")} className={quiet}>
+            Forgot password
+          </button>
+        )}
+        {mode !== "up" && mode !== "backup" && (
+          <button type="button" disabled={busy} onClick={() => to("backup")} className={quiet}>
+            Use a backup code
+          </button>
+        )}
+        <button type="button" disabled={busy} onClick={() => to(mode === "up" ? "in" : "up")} className={quiet}>
           {mode === "up" ? "I have an account" : "Make an account"}
         </button>
       </div>
-      {mode !== "up" && (
-        <div className="flex flex-wrap gap-2">
-          {mode !== "forgot" && (
-            <button type="button" disabled={busy} onClick={() => to("forgot")} className={ghost}>
-              Forgot password
-            </button>
-          )}
-          {mode !== "backup" && (
-            <button type="button" disabled={busy} onClick={() => to("backup")} className={ghost}>
-              Use a backup code
-            </button>
-          )}
-          {mode !== "in" && (
-            <button type="button" disabled={busy} onClick={() => to("in")} className={ghost}>
-              Sign in
-            </button>
-          )}
-        </div>
-      )}
     </form>
   );
 }
@@ -784,7 +807,7 @@ function SignedIn({
             </Section>
             <Section title="Delete account">
               <Row title="Delete your Zero account" detail="Your machines keep their data and their Secret Key.">
-                <button type="button" onClick={() => setAsk("delete")} className={button}>
+                <button type="button" onClick={() => setAsk("delete")} className={`${button} text-red`}>
                   Delete…
                 </button>
               </Row>
