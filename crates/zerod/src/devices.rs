@@ -335,6 +335,8 @@ pub const LEVELS: &[(&str, Level)] = &[
     ("browsers", Watch),
     ("browserState", Watch),
     ("browserSettings", Watch),
+    ("projectFolders", Watch),
+    ("agentModels", Watch),
     // Seeing a task's reply on the device is the user seeing it.
     ("seen", Watch),
     // Work: answering asks, approvals and questions; speaking to and steering tasks; starting, stopping, pausing,
@@ -405,6 +407,8 @@ pub const LEVELS: &[(&str, Level)] = &[
     ("later", Work),
     ("saveLoop", Work),
     ("deleteLoop", Work),
+    ("addProjectFolder", Work),
+    ("removeProjectFolder", Work),
     // Stopping an agent at the Mac's desktop is a safety stop, not driving it.
     ("desktopStop", Work),
     // Owner: Zero's setup. Settings, workspaces, task permissions, MCP servers (listed without their values),
