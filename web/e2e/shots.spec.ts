@@ -18,6 +18,27 @@ test("screens", async ({ page }) => {
   await page.goto("/new");
   await expect(page.getByLabel("First message")).toBeVisible();
   await shot(page, "new-task");
+  // The agent picker is Zero's selector: it opens at once (nothing animates in), beside its button and never over it
+  // (above it on a phone, where the box sits low), the current agent ticked; picked with the keyboard, the button
+  // shows the new one.
+  const agent = page.getByRole("combobox", { name: "Agent" });
+  await agent.click();
+  const list = page.getByRole("listbox");
+  await expect(list).toBeVisible();
+  expect(await list.evaluate((el) => el.getAnimations({ subtree: true }).length), "no entrance animation").toBe(0);
+  const [button, popup] = [await agent.boundingBox(), await list.boundingBox()];
+  const clear = popup!.y >= button!.y + button!.height || popup!.y + popup!.height <= button!.y;
+  expect(clear, "clear of its button").toBe(true);
+  await expect(page.getByRole("option", { name: "Claude Code", selected: true })).toBeVisible();
+  await shot(page, "selector-agent");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await expect(list).toBeHidden();
+  await expect(agent).toHaveText("Codex");
+  expect(await agent.evaluate((el) => getComputedStyle(el).outlineStyle), "focus ring back on its button").toBe("solid");
+  await agent.click();
+  await page.getByRole("option", { name: "Claude Code" }).click();
+  await expect(agent).toHaveText("Claude Code");
 
   await page.goto("/");
   await page.getByRole("link", { name: /Add dark mode/ }).click();
@@ -61,6 +82,29 @@ test("screens", async ({ page }) => {
   await page.getByRole("link", { name: /Tidy the README/ }).click();
   await expect(page.getByText(/install steps are three lines/)).toBeVisible();
   await shot(page, "task-done");
+
+  // A reply's Markdown as it streams in: an opened ** or ` reads as bold or code at once, never as the marks
+  // themselves, which would vanish when closed and shift the line.
+  // Replies from earlier runs (the mock keeps them) are skipped: only the one this message gets is read.
+  const earlier = await page.locator(".prose-zero", { hasText: /^Here is/ }).count();
+  await page.getByLabel("Message").fill("markdown please");
+  await page.getByRole("button", { name: "Send" }).click();
+  const seen = await page.evaluate(
+    (earlier) =>
+      new Promise<string[]>((done) => {
+        const texts: string[] = [];
+        const look = () => {
+          const replies = [...document.querySelectorAll(".prose-zero")].filter((el) => el.textContent?.startsWith("Here is"));
+          const text = replies[earlier]?.textContent;
+          if (text) texts.push(text);
+          text?.endsWith("run it.") ? done(texts) : requestAnimationFrame(look);
+        };
+        look();
+      }),
+    earlier,
+  );
+  expect(seen.length, "seen while streaming").toBeGreaterThan(3);
+  expect(seen.filter((t) => /\*|`/.test(t)), "marks shown as text").toEqual([]);
 });
 
 // Allow, Deny and Deny and stop each whole on screen: inside the viewport, and seen there (their top and bottom

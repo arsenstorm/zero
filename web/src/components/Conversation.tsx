@@ -2,6 +2,7 @@ import { ChevronRight, LoaderCircle } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import remend from "remend";
 import { type Block, blocks, from, spoken, took } from "../lib/timeline";
 import { type Conversation as Held, type Item, type Sending, useZero, zero } from "../lib/zero";
 
@@ -86,7 +87,7 @@ function BlockView({ block }: { block: Block }) {
     case "user":
       return <Given item={block.item} />;
     case "answer":
-      return block.item.kind.type === "agent" ? <Answer text={spoken(block.item.kind.text)} /> : null;
+      return block.item.kind.type === "agent" ? <Answer text={spoken(block.item.kind.text)} running={block.item.status === "running"} /> : null;
     case "step":
       return <Step item={block.item} />;
     case "work":
@@ -116,10 +117,11 @@ function Bubble({ text, fresh }: { text: string; fresh?: boolean }) {
   );
 }
 
-function Answer({ text }: { text: string }) {
+// While it streams, its open ** or ` is closed for it (remend), so the marks never show and then vanish.
+function Answer({ text, running }: { text: string; running: boolean }) {
   return (
     <div className="prose-zero max-w-[68ch] text-[15px]">
-      <Markdown remarkPlugins={[remarkGfm]}>{text}</Markdown>
+      <Markdown remarkPlugins={[remarkGfm]}>{running ? remend(text) : text}</Markdown>
     </div>
   );
 }
@@ -193,7 +195,7 @@ function StepLine({ item }: { item: Item }) {
   const running = item.status === "running";
   switch (kind.type) {
     case "agent":
-      return <Answer text={kind.text} />;
+      return <Answer text={kind.text} running={running} />;
     case "reasoning":
     case "plan":
       return <p className="line-clamp-3 text-sm text-muted whitespace-pre-wrap">{kind.text}</p>;

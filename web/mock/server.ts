@@ -105,7 +105,8 @@ async function turn(s: Session, reply: string, pace = 40) {
   await sleep(500);
   change(s, { type: "item", item: { ...step, status: "done", kind: { ...step.kind, exitCode: 0 } } });
   const id = `a-${now()}`;
-  change(s, { type: "item", item: agent(id, "", now()) });
+  // Running while it streams, as zerod's adapters send a reply, then done with all it said.
+  change(s, { type: "item", item: { ...agent(id, "", now()), status: "running" } });
   for (const word of reply.split(/(?<= )/)) {
     await sleep(pace);
     if (stopped.has(s.id)) {
@@ -114,12 +115,15 @@ async function turn(s: Session, reply: string, pace = 40) {
     }
     change(s, { type: "delta", item: id, text: word });
   }
+  const said = s.items.find((i) => i.id === id);
+  change(s, { type: "item", item: { ...said, status: "done" } });
   change(s, { type: "status", status: "idle" });
   board();
 }
 
 // As zero-beta's fake agent: "ask me" asks Yes or No first, "approve me" asks to run a command, "slow" answers at
-// length and slowly (for Stop); anything else is answered "Fake reply to: <words>".
+// length and slowly (for Stop); anything else is answered "Fake reply to: <words>". The mock's own: "markdown"
+// streams a reply with bold and code in it.
 function respond(s: Session, text: string) {
   if (/approve me/i.test(text)) {
     change(s, { type: "status", status: "waiting" });
@@ -130,6 +134,7 @@ function respond(s: Session, text: string) {
     } });
     return void board();
   }
+  if (/markdown/i.test(text)) return void turn(s, "Here is **the plan** and `bun test` to run it.", 150);
   if (/slow/i.test(text)) return void turn(s, `A slow reply: ${Array.from({ length: 38 }, (_, n) => `word${n + 1}`).join(" ")} the end.`, 250);
   if (!/ask me/i.test(text)) return void turn(s, `Fake reply to: ${text}`);
   const ask = { id: `ask-${now()}`, kind: "choice", title: "Which one?", body: "", options: ["Yes", "No"], state: "waiting", output: "", agent: { name: `zerod-${s.id}`, host: "mac" } };
