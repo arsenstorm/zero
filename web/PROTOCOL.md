@@ -12,28 +12,58 @@ The browser talks to `zero-beta serve` the way a paired phone talks to zerod: th
 - Every request must say `Host: 127.0.0.1:<port>` or `localhost:<port>`. `POST /pair` and `/ws` must also say
   `Origin: http://127.0.0.1:<port>` or `http://localhost:<port>` (the page's own origin). Anything else gets 403.
 
+## The browser's key
+
+At pairing, the browser makes a key pair with WebCrypto: ECDSA, curve P-256, the private key **not extractable**
+(`generateKey({name: "ECDSA", namedCurve: "P-256"}, false, ["sign"])`). It keeps the `CryptoKey` in IndexedDB
+(database `zero`, store `keys`, key `browser`). The private key never leaves the browser, and nothing secret is sent
+or stored anywhere else. zero-beta keeps only the public key, as the browser's device.
+
+- The public key goes as base64 of `exportKey("raw", publicKey)`: the uncompressed point, 65 bytes.
+- A signature is base64 of what `sign({name: "ECDSA", hash: "SHA-256"}, privateKey, message)` returns: r and s, 64
+  bytes.
+
 ## Pairing, once per browser
 
 ```
-POST /pair            {"code": "483 920"}        (spaces and dashes are ignored)
-200                   {"secret": "<64 hex chars>"}
+POST /pair            {"code": "483 920", "key": "<public key>"}     (spaces and dashes in the code are ignored)
+200                   {"paired": true}
+400                   {"error": "That isn't a P-256 public key."}   (no try used)
 403                   {"error": "That code isn't right."}          (a try used; 5 wrong tries burn the code)
 410                   {"error": "That code was used or has expired. Start zero-beta serve again for a new one."}
 ```
 
-The code is 6 digits, works once, and expires 10 minutes after `serve` printed it. Keep the secret in
-`localStorage`: it is this browser's proof from now on. zero-beta keeps only its SHA-256.
+The code is 6 digits, works once, and expires 10 minutes after `serve` printed it. Keep the key only once the answer
+is 200.
 
 ## The connection
 
-Open `ws://<same host>/ws`. The first message must be:
+Open `ws://<same host>/ws`. zero-beta sends a fresh challenge first, one per connection:
 
 ```json
-{"op": "auth", "secret": "<the secret>"}
+{"event": "challenge", "challenge": "<64 hex chars>"}
 ```
 
-Answered `{"event": "authed"}`, or `{"event": "refused", "error": "…"}` and the socket closes (a missing or
-unknown secret: pair again). Nothing else is answered before it.
+The browser signs this message, UTF-8, three lines joined by `\n`, no newline at the end:
+
+```
+zero web auth v1
+<location.origin, as the page's Origin header says it: http://127.0.0.1:47300>
+<the challenge>
+```
+
+and sends, as its first message:
+
+```json
+{"op": "auth", "key": "<public key>", "signature": "<signature>"}
+```
+
+Answered `{"event": "authed"}`, or `{"event": "refused", "error": "…"}` and the socket closes. Refused: no
+signature, a signature over another challenge or for another origin, a key never paired (or removed), a malformed key
+or signature. On a refusal, drop the kept key and pair again. Nothing else is answered before `authed`.
+
+The origin is in the signed message, so `127.0.0.1` and `localhost` are different origins, each with its own
+IndexedDB: each pairs once. A browser paired with a secret (before keys) pairs again.
 
 After that, every message is one JSON object, as a text frame.
 
