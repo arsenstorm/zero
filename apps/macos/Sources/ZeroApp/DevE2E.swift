@@ -2823,15 +2823,18 @@
         func memory(_ workspace: Workspace, _ window: NSWindow) async {
             let full = CommandLine.arguments.contains("--memory")
             var md =
-                "| Step | Footprint MB | IOSurface | CoreAnimation | Malloc Small | Kept pages (+ the e2e task's) | Switch ms |\n|---|---|---|---|---|---|---|\n"
+                "| Step | Footprint MB | IOSurface | CoreAnimation | Malloc Small | Kept pages | Switch ms |\n|---|---|---|---|---|---|---|\n"
             func mb() -> Double { Double(MemoryWatch.footprint()) / 1_048_576 }
-            /// The kept task pages' hosts (PageHost's), by identity, with the one other view hosting AnyView.
-            func hosts() -> Set<ObjectIdentifier> {
-                Set(
-                    views(NSView.self, in: window.contentView).filter { "\(type(of: $0))".hasPrefix("NSHostingView<AnyView>") }.map(
-                        ObjectIdentifier.init))
+            /// The kept task pages' hosts (PageHost's, named for their tasks), by task, each by identity.
+            func hosts() -> [String: ObjectIdentifier] {
+                var found: [String: ObjectIdentifier] = [:]
+                for view in views(NSView.self, in: window.contentView) {
+                    guard let name = view.identifier?.rawValue, name.hasPrefix("page ") else { continue }
+                    found[String(name.dropFirst(5))] = ObjectIdentifier(view)
+                }
+                return found
             }
-            func pages() -> Int { hosts().count - 1 }
+            func pages() -> Int { hosts().keys.filter { $0 != task }.count }
             func read(_ step: String, _ ms: String = "") async {
                 guard full else { return }
                 await pause(2)
@@ -2903,13 +2906,16 @@
                 await read("last 4, round \(round)", String(format: "median %.0f, min %.0f", round_[round_.count / 2], round_[0]))
             }
             times.sort()
-            let (now, kept, held) = (mb(), pages(), hand.count >= 5 && hand.isSubset(of: hosts()))
+            // Each of the last four still on the very host it had once opened: none let go and built again.
+            let last = hosts()
+            let held = ids.suffix(4).allSatisfy { hand[$0] != nil && hand[$0] == last[$0] }
+            let (now, kept) = (mb(), pages())
             // A page let go over the budget, built again: its messages from the pool, a view with the same words back
             // as it was, its drawing let go on the page it left.
             let before = hosts()
             _ = open(ids[ids.count - 6])
             await pause(1.2)
-            let rebuilt = !hosts().subtracting(before).isEmpty
+            let rebuilt = !Set(hosts().values).subtracting(before.values).isEmpty
             let words = messagesHeld(window)
             check(
                 "A page built again holds its messages' drawing", words.ok,

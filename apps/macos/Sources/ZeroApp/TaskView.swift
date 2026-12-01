@@ -42,7 +42,7 @@ struct TaskPages: View {
         ZStack {
             ForEach(shown, id: \.self) { id in
                 let active = id == current
-                PageHost(active: active) {
+                PageHost(id: id, active: active) {
                     TaskView(
                         workspace: workspace, inbox: inbox, lead: id, navigation: navigation, active: active,
                         shown: active && navigation.windowShown
@@ -74,6 +74,8 @@ struct TaskPages: View {
 
 /// A page in a view graph of its own, hidden (no clicks, keys or drawing) while another is shown.
 private struct PageHost<Content: View>: NSViewRepresentable {
+    /// Its task: the host is named for it, so Zero Dev's checks tell a page's host from any other.
+    let id: String
     let active: Bool
     @ViewBuilder let content: () -> Content
 
@@ -81,6 +83,7 @@ private struct PageHost<Content: View>: NSViewRepresentable {
         let host = NSHostingView(rootView: AnyView(content().environment(\.self, context.environment)))
         // Sized by the page's frame, never the other way round.
         host.sizingOptions = []
+        host.identifier = NSUserInterfaceItemIdentifier("page \(id)")
         host.isHidden = !active
         return host
     }
