@@ -10,6 +10,7 @@ import { plain } from "./plain";
 import { StateIcon } from "./StateIcon";
 import { readSort, TasksMenu } from "./TasksMenu";
 import { WorkspaceGlyph } from "./WorkspaceMark";
+import { fills, Skeleton } from "./ui/skeleton";
 import {
   Sidebar as Column,
   SidebarFooter,
@@ -27,6 +28,9 @@ import {
 const urgency: Partial<Record<BoardState, number>> = { needsYou: 0, trouble: 1, blocked: 1, working: 2, inTerminal: 2, handed: 3, answered: 4, waiting: 5, done: 9 };
 // By the team's state: a lead whose worker needs the user rises, though its own icon shows its own (board.rs `state`).
 const rank = (row: BoardRow) => urgency[row.state] ?? 8;
+// Until the board comes, Skullet draws four rows' bars in its shape, in the workspace shown (others' rows are hidden).
+const sampleIn = (workspace: string): BoardRow[] =>
+  [1, 2, 3, 4].map((n) => ({ session: `sample-${n}`, task: n % 2 ? "A task's name" : "A longer task's name", workspace, state: "idle", asks: [] }));
 
 // What a lead's workers call for, beyond what the lead itself shows: "1 worker needs you" (the Mac's `calling`).
 function calling(lead: BoardRow) {
@@ -227,36 +231,40 @@ export function Sidebar() {
           className="absolute top-1.5 right-5 flex size-5 items-center justify-center rounded-[5px] text-muted transition-colors duration-150 before:absolute before:-inset-2.5 hover:bg-hover hover:text-ink data-popup-open:bg-hover data-popup-open:text-ink icons:hidden"
         />
       </SidebarGroup>
-      <SidebarMenu ref={fades} aria-label="Tasks" className="fades min-h-0 flex-1 overflow-y-auto px-2.5 pb-3">
-        {/* With the sidebar's icons, under Tasks' own line: one line for each other Mac. */}
-        {others.length > 0 && <li className="icons:hidden">{machineLabel("here", "This Mac")}</li>}
-        {sorted.map((lead) => leadRow(lead, elsewhere(lead), others.length > 0 && folded.has("here")))}
-        {status === "ready" && !rows.length && !others.length && (
-          <li className="px-3 py-2 text-sm text-muted icons:hidden">No tasks yet. Each task is an agent at work on one thing you asked.</li>
+      <Skeleton data={status === "ready" || rows.length ? sorted : null} sample={sampleIn(current)} label="Loading the tasks" className={fills}>
+        {(list) => (
+        <SidebarMenu ref={fades} aria-label="Tasks" className="fades min-h-0 flex-1 overflow-y-auto px-2.5 pb-3">
+          {/* With the sidebar's icons, under Tasks' own line: one line for each other Mac. */}
+          {others.length > 0 && <li className="icons:hidden">{machineLabel("here", "This Mac")}</li>}
+          {list.map((lead) => leadRow(lead, elsewhere(lead), others.length > 0 && folded.has("here")))}
+          {status === "ready" && !rows.length && !others.length && (
+            <li className="px-3 py-2 text-sm text-muted icons:hidden">No tasks yet. Each task is an agent at work on one thing you asked.</li>
+          )}
+          {status === "ready" && sorted.length > 0 && !here && !folded.has("here") && <li className="px-2.5 py-2 text-sm text-muted max-md:hidden icons:hidden">No tasks in {name} yet.</li>}
+          {/* Another Mac: its name (away, since when; over its day's budget, until when), its workspaces, its tasks. */}
+          {others.map((mac) => (
+            <li key={mac.key}>
+              {machineLabel(mac.key, mac.name, awayLine(mac))}
+              <SidebarMenu aria-label={mac.name} className={folded.has(mac.key) ? "hidden icons:flex" : undefined}>
+                {mac.places.map((place) =>
+                  place.name ? (
+                    <li key={place.workspace}>
+                      <SidebarGroupLabel render={<h3 />} className="h-7 gap-1.5 pl-5 text-xs icons:hidden">
+                        {place.space?.glyph && <WorkspaceGlyph glyph={place.space.glyph} fill="outline" className="size-3.5" />}
+                        {place.name}
+                      </SidebarGroupLabel>
+                      <SidebarMenu aria-label={`${mac.name} › ${place.name}`}>{[...place.leads].sort(byUrgency).map((row) => leadRow(row, false, false, mac.away))}</SidebarMenu>
+                    </li>
+                  ) : (
+                    [...place.leads].sort(byUrgency).map((row) => leadRow(row, false, false, mac.away))
+                  ),
+                )}
+              </SidebarMenu>
+            </li>
+          ))}
+        </SidebarMenu>
         )}
-        {status === "ready" && sorted.length > 0 && !here && !folded.has("here") && <li className="px-2.5 py-2 text-sm text-muted max-md:hidden icons:hidden">No tasks in {name} yet.</li>}
-        {/* Another Mac: its name (away, since when; over its day's budget, until when), its workspaces, its tasks. */}
-        {others.map((mac) => (
-          <li key={mac.key}>
-            {machineLabel(mac.key, mac.name, awayLine(mac))}
-            <SidebarMenu aria-label={mac.name} className={folded.has(mac.key) ? "hidden icons:flex" : undefined}>
-              {mac.places.map((place) =>
-                place.name ? (
-                  <li key={place.workspace}>
-                    <SidebarGroupLabel render={<h3 />} className="h-7 gap-1.5 pl-5 text-xs icons:hidden">
-                      {place.space?.glyph && <WorkspaceGlyph glyph={place.space.glyph} fill="outline" className="size-3.5" />}
-                      {place.name}
-                    </SidebarGroupLabel>
-                    <SidebarMenu aria-label={`${mac.name} › ${place.name}`}>{[...place.leads].sort(byUrgency).map((row) => leadRow(row, false, false, mac.away))}</SidebarMenu>
-                  </li>
-                ) : (
-                  [...place.leads].sort(byUrgency).map((row) => leadRow(row, false, false, mac.away))
-                ),
-              )}
-            </SidebarMenu>
-          </li>
-        ))}
-      </SidebarMenu>
+      </Skeleton>
       {/* Settings lives in the rail; a phone, without one, keeps it at the list's foot. */}
       <SidebarFooter className="px-2.5 pt-1 pb-[max(8px,env(safe-area-inset-bottom))] md:hidden">
         <SidebarMenuButton render={<Link to="/settings/accounts" />}>
