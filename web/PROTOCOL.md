@@ -85,7 +85,8 @@ The browser has Work: it reads, speaks to, starts and stops tasks, and answers a
 - `mcpSignIn` (`args: {"server", "cwd"?}` → `{"page"}`): the server's sign-in page as a link to open. Claude Code
   hears the page's answer on this Mac, so the sign-in finishes only in a browser on this Mac;
 - `restart` (`{"restarting": true}`): zero-beta starts again as it was started, on the same port, and prints a new
-  code. The page's connection closes: connect again. `args: {"fresh": true}` is refused;
+  code. The page's connection closes: connect again. Paired browsers and phones stay paired, as they do when
+  zero-beta is stopped and started. `args: {"fresh": true}` is refused;
 - a task's files (below);
 - adding a browser and the devices paired (below).
 
@@ -100,9 +101,9 @@ these: their `zero` reaches a socket that refuses them.
 
 | Op | Fields | Result |
 |---|---|---|
-| `pairBrowser` | | `{"link", "code", "until" (seconds), "console"}`: a new pair link for another browser, at Work, once, for 5 minutes, as `serve --relay` prints (`console`: the console's URL for it, `null` off Zero's relay). Without `--relay` it is refused: "zero-beta isn't on a relay: …" |
+| `pairBrowser` | | `{"link", "code", "until" (seconds), "console"}`: a new pair link for another browser, at Work, once, for 5 minutes, as `serve --relay` prints (`console`: the console's URL for it, `null` off Zero's relay). Only in zero-beta's page on its own machine (the loopback bridge): over a relay it is refused, "Add a device in zero-beta's page on its own machine". Without `--relay` it is refused: "zero-beta isn't on a relay: …" |
 | `devices` | | `[{"key", "name", "kind": "browser" \| "phone", "level", "addedAt" (seconds), "state": "online" \| "offline", "via"?, "lastSeen"?, "you"}]`: the browsers and phones paired with zero-beta; `you` is the one asking. Never a Mac |
-| `removeDevice` | `key` | `null`, and a `devices` event. A browser or phone only; removed, its connection closes. Removing `you` ends this page's pairing |
+| `removeDevice` | `key` | `null`, and a `devices` event. A browser or phone only; removed, its connection closes. Over a relay a browser removes only itself (`you`); another is refused as `pairBrowser` is. Removing `you` ends this page's pairing: the connection closes, and the answer may not arrive |
 
 ## Values typed in the page
 
@@ -340,7 +341,8 @@ the copy or the original settles both.
 | `removed` | `ask` | Drop that ask |
 | `output` | `ask`, `chunk` | Append to a `run` ask's output |
 | `later` | | Later's items changed: ask `list` again |
-| `devices` | | A device was paired or removed: ask `devices` again |
+| `devices` | | A device was paired or removed: ask `devices` again (after `subscribe`) |
+| `device` | `change` (`added` or `removed`), `name`, `kind` (`browser`, `phone`, `mac`), `at` (seconds) | A device was paired or removed: show it. Sent to every paired device's connection, subscribed or not; zero-beta only |
 | `signins` | | The accounts changed: one was added, removed, renamed, signed in or failed. Ask `signIns` again |
 | `files` | `session`, `paths` | Files in that watched task's folder changed (relative paths, at most 1000): ask `taskChanges`, and again for an open file or diff. `paths: []`: HEAD moved (a commit, a checkout) or a new message's snapshot was kept, so `taskChanges` (`head` and `turn`) changed |
 
