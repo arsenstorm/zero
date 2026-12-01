@@ -25,7 +25,7 @@ function WithLink() {
       <div className="flex w-full max-w-sm flex-col gap-3">
         <Logo className="size-9" />
         <h1 className="text-[28px] leading-tight font-semibold text-balance">Pair this browser with Zero</h1>
-        <p className="text-[15px] leading-relaxed text-muted text-pretty">On the Mac where Zero runs, start it on the relay:</p>
+        <p className="text-[15px] leading-relaxed text-muted text-pretty">On the machine where Zero runs, start it on the relay:</p>
         <Command text="zero-beta serve --relay wss://beta-relay.withzero.dev" label="Copy the command" />
         <p className="text-[15px] leading-relaxed text-muted text-pretty">
           It prints two links. Open the one to console.withzero.dev in this browser. It works once, for 5 minutes.
@@ -106,7 +106,7 @@ function WithCode() {
             className="h-12 rounded-xl bg-raised px-4 font-mono text-lg tabular-nums tracking-[0.12em] outline-none ring-1 ring-line transition-shadow duration-150 placeholder:text-faint focus-visible:ring-2 focus-visible:ring-[var(--focus)] aria-[invalid=true]:ring-red"
           />
           {/* Its line kept: the button below doesn't move when an error shows. */}
-          <p id="code-error" role={error ? "alert" : undefined} className="min-h-5 text-sm text-red">
+          <p id="code-error" role="alert" className="min-h-5 text-sm text-red">
             {error}
           </p>
         </div>
