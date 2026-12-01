@@ -58,6 +58,7 @@ pub async fn sign_in(
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .kill_on_drop(true);
+    without_inherited(&mut login);
     let mut child = login.spawn().map_err(|e| format!("Couldn't start Claude Code: {e}"))?;
     let mut lines = tokio::io::BufReader::new(child.stdout.take().ok_or("Claude Code has no output")?).lines();
     let mut input = child.stdin.take();
@@ -93,7 +94,7 @@ pub async fn sign_in(
         let _ = page.send(None);
     }
     let _ = child.wait().await;
-    let status = tokio::process::Command::new(&commands.status[0])
+    let status = without_inherited(&mut tokio::process::Command::new(&commands.status[0]))
         .args(&commands.status[1..])
         .envs(env.iter().cloned())
         .stdin(Stdio::null())
@@ -106,6 +107,14 @@ pub async fn sign_in(
         return Err("Claude Code didn't sign in".into());
     }
     Ok(Account { email: said["email"].as_str().map(String::from), plan: said["subscriptionType"].as_str().map(String::from) })
+}
+
+/// zerod's own variables that would sign Claude Code in elsewhere: another folder's Keychain item
+/// (CLAUDE_SECURESTORAGE_CONFIG_DIR; empty, the user's own), or a token or key that `auth status` takes for signed in.
+const INHERITED: [&str; 4] = ["CLAUDE_SECURESTORAGE_CONFIG_DIR", "CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"];
+
+fn without_inherited(command: &mut tokio::process::Command) -> &mut tokio::process::Command {
+    INHERITED.iter().fold(command, |command, name| command.env_remove(name))
 }
 
 /// Claude Code waiting on stream-json, with none of the user's settings, plugins or MCP servers: asked only for usage and

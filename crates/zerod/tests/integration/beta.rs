@@ -1453,6 +1453,11 @@ mod isolated {
     async fn a_browser_signs_claude_in_by_its_own_login() {
         stand_ins();
         let (port, daemon, _) = beta("web-claude-login").await;
+        // The user's own Claude folder, as signed in on a machine with no Keychain: its login is never the account's.
+        let user = daemon.home().parent().unwrap().join("dot-claude");
+        std::fs::create_dir_all(&user).unwrap();
+        std::fs::write(user.join(".credentials.json"), "the user's own login").unwrap();
+        std::fs::write(user.join("history.jsonl"), "{}").unwrap();
         let mut socket = paired(port).await;
         assert_eq!(socket.call("subscribe", json!({"lazy": true})).await["ok"], true);
         let mut seen = vec![];
@@ -1466,6 +1471,8 @@ mod isolated {
         let folder = daemon.home().join("claude-homes").join(&id);
         let login = folder.join(".credentials.json").symlink_metadata().expect("Claude Code wrote its login");
         assert!(login.is_file(), "its own file, not a link to the user's");
+        assert!(std::fs::read_to_string(folder.join(".credentials.json")).unwrap().contains("FAKEFAKE"), "Claude Code's, not the user's");
+        assert!(folder.join("history.jsonl").symlink_metadata().unwrap().is_symlink(), "the user's history shared, as on the Mac");
         let started = call_seen(&mut socket, "claudeSignIn", json!({}), &mut seen).await;
         let unnamed = started["result"]["id"].as_str().unwrap().to_string();
         call_seen(&mut socket, "signInCode", json!({"signin": {"id": unnamed, "code": "good-code"}}), &mut seen).await;

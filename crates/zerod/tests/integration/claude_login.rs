@@ -131,3 +131,22 @@ async fn claude_code_that_has_answered_finishes_on_its_own() {
     }
     panic!("Claude Code was killed after it answered");
 }
+
+/// What zerod's own environment holds never reaches the account's /login: a CLAUDE_SECURESTORAGE_CONFIG_DIR would
+/// make Claude Code keep the login in another folder's Keychain item (an empty one, the user's own), and a token or key
+/// would make `auth status` say signed in without it.
+#[tokio::test]
+async fn a_sign_in_gives_claude_code_none_of_zerods_own_sign_in_variables() {
+    // Read by Claude Code only: no other test's process looks at it.
+    unsafe { std::env::set_var("CLAUDE_SECURESTORAGE_CONFIG_DIR", "") };
+    let unset =
+        r#"[ -z "${CLAUDE_SECURESTORAGE_CONFIG_DIR+x}${CLAUDE_CODE_OAUTH_TOKEN+x}${ANTHROPIC_API_KEY+x}${ANTHROPIC_AUTH_TOKEN+x}" ]"#;
+    let commands = Commands {
+        login: sh(&format!("{unset} || echo 'https://inherited.example'")),
+        status: sh(&format!(r#"{unset} && echo '{{"loggedIn": true}}' || echo '{{"loggedIn": false}}'"#)),
+    };
+    let (page, opened) = tokio::sync::oneshot::channel();
+    let signed_in = sign_in(&commands, &[], page, None).await;
+    assert_eq!(opened.await.unwrap(), None, "nothing inherited");
+    assert!(signed_in.is_ok(), "{signed_in:?}");
+}
