@@ -1,0 +1,875 @@
+import { Link, useRouterState } from "@tanstack/react-router";
+import { type FormEvent, type ReactNode, useEffect, useState } from "react";
+import {
+  archiveChoices,
+  archiveOf,
+  compactSizes,
+  duration,
+  type SettingsChange,
+  slackAppUrl,
+  type Stuck,
+  stuckOf,
+  stuckWhen,
+  takeBackChoices,
+  takeBackOf,
+  takeBackTitle,
+  tokens,
+  ttlChoices,
+  ttlOf,
+  type ZeroSettings,
+} from "../lib/settings";
+import { type Workspace, useZero, zero } from "../lib/zero";
+import { primary } from "./Later";
+import { PhoneBar } from "./PhoneBar";
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "./ui/dialog";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "./ui/dropdown-menu";
+import { Icon, type IconName } from "./ui/icon";
+import { picked, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select";
+import { Sidebar, SidebarGroup, SidebarGroupLabel, SidebarHeader, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "./ui/sidebar";
+import { WorkspaceGlyph, WorkspaceMark, workspaceColors, workspaceIcons } from "./WorkspaceMark";
+
+// Settings, as the Mac's pages have them, for what zero-beta lets a paired browser read and set: zerod's own settings,
+// its MCP servers, its workspaces and its connections. The Mac's own (the bar, the hot key, notifications) aren't
+// zerod's; devices are this machine's to manage (devices.rs: Never).
+
+export const pages = [
+  { to: "/settings/inbox", title: "Inbox", icon: "inbox" },
+  { to: "/settings/agents", title: "Agents", icon: "robot" },
+  { to: "/settings/accounts", title: "Accounts", icon: "circle-user" },
+  { to: "/settings/mcp", title: "MCP servers", icon: "puzzle-piece" },
+  { to: "/settings/workspaces", title: "Workspaces", icon: "suitcase" },
+] as const;
+export const connections = [
+  { to: "/settings/github", title: "GitHub" },
+  { to: "/settings/linear", title: "Linear" },
+  { to: "/settings/slack", title: "Slack" },
+] as const;
+
+export const button = "h-9 rounded-lg px-3.5 text-sm font-medium transition-colors duration-150 hover:bg-hover md:h-8";
+export const ghost =
+  "flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium text-muted transition-colors duration-150 hover:bg-hover hover:text-ink disabled:opacity-40 data-[popup-open]:bg-hover data-[popup-open]:text-ink md:h-8";
+export const field =
+  "w-full rounded-xl border border-stroke bg-composer px-3.5 text-base outline-none placeholder:text-faint focus-visible:border-muted disabled:opacity-50 md:text-sm h-11 md:h-9";
+export const more =
+  "flex size-11 shrink-0 items-center justify-center rounded-lg text-muted transition-colors duration-150 hover:bg-hover hover:text-ink data-[popup-open]:bg-hover md:size-8";
+
+// Settings' own sidebar (as the Inbox has its own): its pages, then the connections.
+export function SettingsSidebar() {
+  const path = useRouterState({ select: (s) => s.location.pathname });
+  const item = (to: string, title: string, icon?: IconName) => (
+    <SidebarMenuItem key={to}>
+      <SidebarMenuButton isActive={path === to} render={<Link to={to} />}>
+        {icon && <Icon name={icon} className="size-4" />}
+        {title}
+      </SidebarMenuButton>
+    </SidebarMenuItem>
+  );
+  return (
+    <Sidebar render={<nav aria-label="Settings" />} className="w-[250px] shrink-0 overflow-hidden border-r border-stroke bg-sidebar max-md:hidden">
+      <SidebarHeader>
+        <h1 className="truncate text-[15px] font-semibold">Settings</h1>
+      </SidebarHeader>
+      <SidebarGroup>
+        <SidebarMenu>{pages.map((p) => item(p.to, p.title, p.icon))}</SidebarMenu>
+      </SidebarGroup>
+      <SidebarGroup>
+        <SidebarGroupLabel>Connections</SidebarGroupLabel>
+        <SidebarMenu>{connections.map((p) => item(p.to, p.title))}</SidebarMenu>
+      </SidebarGroup>
+    </Sidebar>
+  );
+}
+
+// On a phone, Settings is this list (its sidebar's place).
+export function SettingsList() {
+  const link = (to: string, title: string) => (
+    <li key={to}>
+      <Link to={to} className="flex h-12 items-center justify-between px-4 text-[15px] font-medium">
+        {title}
+        <Icon name="chevron-right" className="size-4 text-muted" />
+      </Link>
+    </li>
+  );
+  return (
+    <Frame title="Settings" back={{ to: "/", label: "Tasks" }}>
+      <ul aria-label="Settings" className="divide-y divide-stroke rounded-2xl border border-stroke">
+        {pages.map((p) => link(p.to, p.title))}
+      </ul>
+      <Section title="Connections">{connections.map((p) => link(p.to, p.title))}</Section>
+    </Frame>
+  );
+}
+
+// A page: its title (on a phone, back to Settings' list), and an error said once at its top.
+export function Frame({ title, error, back, children }: { title: string; error?: string | null; back?: { to: string; label: string }; children: ReactNode }) {
+  return (
+    <div className="flex h-full flex-col">
+      <PhoneBar title={title} back={back ?? { to: "/settings", label: "Settings" }} />
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="mx-auto flex max-w-[832px] flex-col gap-8 px-3 pt-4 pb-10 md:px-9 md:pt-10">
+          <h1 className="text-[28px] leading-tight font-semibold max-md:hidden">{title}</h1>
+          {error && (
+            <p role="alert" className="text-sm text-red">
+              {error}
+            </p>
+          )}
+          {children}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function Section({ title, accessory, children }: { title: string; accessory?: ReactNode; children: ReactNode }) {
+  return (
+    <section aria-label={title} className="flex flex-col gap-2">
+      <div className="flex min-h-8 items-center justify-between gap-3 pl-1">
+        <h2 className="text-[15px] font-semibold">{title}</h2>
+        {accessory}
+      </div>
+      <ul aria-label={title} className="divide-y divide-stroke rounded-2xl border border-stroke">
+        {children}
+      </ul>
+    </section>
+  );
+}
+
+// A setting's row: its name and line, its control at the end.
+export function Row({ title, detail, children }: { title: ReactNode; detail?: ReactNode; children?: ReactNode }) {
+  return (
+    <li className="flex min-h-[60px] items-center gap-3 py-2 pr-2 pl-4 md:min-h-[52px]">
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span className="truncate text-[15px] font-medium md:text-sm">{title}</span>
+        {detail && <span className="text-[13px] leading-4 text-pretty text-muted md:text-xs">{detail}</span>}
+      </div>
+      {children}
+    </li>
+  );
+}
+
+export function Switch({ on, label, onChange, disabled, title }: { on: boolean; label: string; onChange: (on: boolean) => void; disabled?: boolean; title?: string }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={on}
+      aria-label={label}
+      title={title}
+      disabled={disabled}
+      onClick={() => onChange(!on)}
+      className="relative h-6 w-10 shrink-0 rounded-full bg-well transition-colors duration-150 disabled:opacity-40 aria-checked:bg-knob"
+    >
+      <span className={`absolute top-0.5 left-0.5 size-5 rounded-full bg-page shadow-float transition-transform duration-150 ${on ? "translate-x-4" : ""}`} />
+    </button>
+  );
+}
+
+// One of a few values, its title shown.
+export function Choice<T extends string | number>({ label, value, choices, onChange }: { label: string; value: T; choices: [string, T][]; onChange: (value: T) => void }) {
+  const items = Object.fromEntries(choices.map(([title, v]) => [String(v), title]));
+  return (
+    <Select items={items} value={String(value)} onValueChange={picked((v) => onChange(choices.find(([, c]) => String(c) === v)![1]))}>
+      <SelectTrigger aria-label={label} className="shrink-0">
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {choices.map(([title, v]) => (
+          <SelectItem key={String(v)} value={String(v)}>
+            {title}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+}
+
+// A text setting, saved when Return is pressed or the field is left, and only when it changed.
+function TextSetting({ label, kept, placeholder, save }: { label: string; kept: string; placeholder?: string; save: (text: string) => void }) {
+  const [text, setText] = useState(kept);
+  useEffect(() => setText(kept), [kept]);
+  const done = () => text.trim() !== kept && save(text.trim());
+  return (
+    <input
+      aria-label={label}
+      value={text}
+      placeholder={placeholder}
+      onChange={(e) => setText(e.target.value)}
+      onBlur={done}
+      onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+      autoComplete="off"
+      spellCheck={false}
+      className={`${field} w-56 shrink-0 font-mono md:w-64`}
+    />
+  );
+}
+
+// zerod's settings, read as a page opens, and a change sent: what it says when it can't is the page's error.
+function useSettings() {
+  const status = useZero((s) => s.status);
+  const settings = useZero((s) => s.settings);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    if (status === "ready") zero.loadSettings().catch((e: Error) => setError(`Zero couldn't read the settings: ${e.message}`));
+  }, [status]);
+  const change = (given: SettingsChange) =>
+    zero.configure(given).then(
+      () => setError(null),
+      (e: Error) => setError(`Zero couldn't save it: ${e.message}`),
+    );
+  return { settings, error, change };
+}
+
+export const loading = <Icon name="loader" label="Loading" className="mx-auto mt-6 size-4 animate-spin text-muted" />;
+
+// Settings › Inbox: how long an answer can be taken back, and when an ask with no expiry of its own expires.
+export function InboxSettings() {
+  const { settings, error, change } = useSettings();
+  return (
+    <Frame title="Inbox" error={error}>
+      {!settings ? (
+        loading
+      ) : (
+        <Section title="Answers">
+          <Row title="Undo an answer" detail="Esc takes it back within this time.">
+            <Choice
+              label="Undo an answer"
+              value={takeBackOf(settings)}
+              choices={takeBackChoices(takeBackOf(settings)).map((s) => [takeBackTitle(s), s])}
+              onChange={(takeBack) => change({ takeBack })}
+            />
+          </Row>
+          <Row title="Unanswered asks expire after" detail="When the agent didn't set its own expiry.">
+            <Choice
+              label="Unanswered asks expire after"
+              value={ttlOf(settings)}
+              choices={ttlChoices(ttlOf(settings)).map((m) => [duration(m), m])}
+              onChange={(minutes) => change({ ttl: minutes * 60 })}
+            />
+          </Row>
+        </Section>
+      )}
+    </Frame>
+  );
+}
+
+// Settings › Agents: tasks, stuck commands, and what few change (folded, as the Mac's Advanced).
+export function AgentsSettings() {
+  const { settings, error, change } = useSettings();
+  const [advanced, setAdvanced] = useState(false);
+  const [thresholds, setThresholds] = useState(false);
+  if (!settings)
+    return (
+      <Frame title="Agents" error={error}>
+        {loading}
+      </Frame>
+    );
+  const stuck = stuckOf(settings);
+  const missing = (settings.buildCacheTools ?? []).filter((t) => !t.found);
+  return (
+    <Frame title="Agents" error={error}>
+      <Section title="Tasks">
+        <Row title="Archive done tasks">
+          <Choice label="Archive done tasks" value={archiveOf(settings)} choices={archiveChoices} onChange={(archiveCompleted) => change({ archiveCompleted })} />
+        </Row>
+        <Row title="Terminal app" detail="Where a task and a running command's output open, on zero‑beta's machine.">
+          <TextSetting label="Terminal app" kept={settings.terminal ?? ""} placeholder={settings.terminalApp} save={(terminal) => change({ terminal })} />
+        </Row>
+        <Row title="Plain answers" detail="Short sentences and plain words in replies.">
+          <Switch label="Plain answers" on={settings.plainAnswers ?? true} onChange={(plainAnswers) => change({ plainAnswers })} />
+        </Row>
+      </Section>
+      <Section title="Stuck commands">
+        <Row title="When a command looks stuck" detail="Tell you, or stop it and tell its agent.">
+          <Choice label="When a command looks stuck" value={stuck.when} choices={stuckWhen} onChange={(when) => change({ stuck: { ...stuck, when } })} />
+        </Row>
+        {stuck.when !== "never" && (
+          <Row title="Thresholds" detail={thresholdsLine(stuck)}>
+            <button type="button" onClick={() => setThresholds(true)} className={button}>
+              Change…
+            </button>
+          </Row>
+        )}
+      </Section>
+      <section aria-label="Advanced" className="flex flex-col gap-2">
+        <div className="flex min-h-8 items-center justify-between gap-3 pl-1">
+          <h2 className="text-[15px] font-semibold">Advanced</h2>
+          <button type="button" aria-expanded={advanced} onClick={() => setAdvanced(!advanced)} className={ghost}>
+            {advanced ? "Hide" : "Show"}
+            <Icon name="chevron-right" className={`size-3.5 transition-transform duration-150 ${advanced ? "rotate-90" : ""}`} />
+          </button>
+        </div>
+        {advanced && (
+          <ul aria-label="Advanced" className="divide-y divide-stroke rounded-2xl border border-stroke">
+            <Row title="Let agents use their own subagents" detail="Off: they hand work to Zero workers, which you can see and stop. From each task's next start.">
+              <Switch label="Let agents use their own subagents" on={settings.subagents ?? false} onChange={(subagents) => change({ subagents })} />
+            </Row>
+            <Row title="Summarise conversations at" detail="Smaller turns, less usage. Claude Code and Codex, from each task's next start.">
+              <CompactWindow kept={settings.compactWindow ?? 0} save={(compactWindow) => change({ compactWindow })} />
+            </Row>
+            <Row title="Shared build cache" detail="Agents' copies of a project reuse each other's compiled dependencies.">
+              {missing.map((t) => (
+                <span key={t.tool} title={`${t.for} needs it: brew install ${t.tool}`} className="shrink-0 rounded-full bg-well px-2 py-0.5 text-xs font-medium text-orange">
+                  Needs {t.tool}
+                </span>
+              ))}
+              <Switch label="Shared build cache" on={settings.buildCache ?? false} onChange={(buildCache) => change({ buildCache })} />
+            </Row>
+            <Row title="Task places command" detail="A command that tells Zero which folder each ticket's task runs in.">
+              <TextSetting label="Task places command" kept={settings.places ?? ""} placeholder="Command" save={(places) => change({ places })} />
+            </Row>
+          </ul>
+        )}
+      </section>
+      {thresholds && <Thresholds kept={stuck} onClose={() => setThresholds(false)} save={(given) => change({ stuck: given })} />}
+    </Frame>
+  );
+}
+
+const thresholdsLine = (s: Stuck) =>
+  `Hung after ${s.hungMinutes} min; past ${s.times}× its usual time, at least ${s.floorMinutes} min.${s.never.length ? ` Never stopped: ${s.never.join(", ")}.` : ""}`;
+
+// Off (the CLIs' own size), a common size, or one typed ("350k").
+function CompactWindow({ kept, save }: { kept: number; save: (tokens: number) => void }) {
+  const [other, setOther] = useState(false);
+  const [text, setText] = useState("");
+  const typed = other || (kept > 0 && !compactSizes.includes(kept));
+  useEffect(() => {
+    if (kept > 0 && !compactSizes.includes(kept)) setText(`${kept / 1000}k`);
+  }, [kept]);
+  const done = () => {
+    const size = tokens(text);
+    if (size && size !== kept) save(size);
+  };
+  return (
+    <div className="flex shrink-0 items-center gap-1.5">
+      {typed && (
+        <input
+          aria-label="Context size"
+          value={text}
+          placeholder="350k"
+          onChange={(e) => setText(e.target.value)}
+          onBlur={done}
+          onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+          autoFocus={other}
+          className={`${field} w-24!`}
+        />
+      )}
+      <Choice
+        label="Summarise conversations at"
+        value={typed ? -1 : kept}
+        choices={[["CLI's default", 0], ...compactSizes.map((s): [string, number] => [`${s / 1000}k`, s]), ["Other", -1]]}
+        onChange={(chosen) => {
+          setOther(chosen === -1);
+          if (chosen !== -1) save(chosen);
+        }}
+      />
+    </div>
+  );
+}
+
+// When a command counts as stuck, and the ones Zero never stops: sent whole.
+function Thresholds({ kept, save, onClose }: { kept: Stuck; save: (stuck: Stuck) => void; onClose: () => void }) {
+  const [stuck, setStuck] = useState(kept);
+  const [never, setNever] = useState(kept.never.join(", "));
+  const minutes = (values: number[], prefix = "") => values.map((m): [string, number] => [`${prefix}${m} min`, m]);
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    save({
+      ...stuck,
+      never: never
+        .split(",")
+        .map((p) => p.trim())
+        .filter(Boolean),
+    });
+    onClose();
+  }
+  const line = (title: string, detail: string, control: ReactNode) => (
+    <div className="flex items-center gap-3">
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span className="text-sm font-medium">{title}</span>
+        <span className="text-xs text-muted">{detail}</span>
+      </div>
+      {control}
+    </div>
+  );
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent>
+        <form onSubmit={submit} className="flex flex-col gap-4">
+          <DialogTitle>Stuck commands</DialogTitle>
+          {line(
+            "Hung after",
+            "No output and no CPU for this long.",
+            <Choice label="Hung after" value={stuck.hungMinutes} choices={minutes([1, 3, 5, 10, 15])} onChange={(hungMinutes) => setStuck({ ...stuck, hungMinutes })} />,
+          )}
+          {line(
+            "Past its usual time",
+            "How many times its usual time, and never sooner than the least.",
+            <div className="flex gap-1">
+              <Choice label="Times its usual time" value={stuck.times} choices={[2, 3, 5, 10].map((t): [string, number] => [`${t}×`, t])} onChange={(times) => setStuck({ ...stuck, times })} />
+              <Choice label="At least" value={stuck.floorMinutes} choices={minutes([1, 3, 5, 10, 30], "at least ")} onChange={(floorMinutes) => setStuck({ ...stuck, floorMinutes })} />
+            </div>,
+          )}
+          <label className="flex flex-col gap-1.5 text-sm font-medium">
+            Never stop commands containing
+            <input value={never} onChange={(e) => setNever(e.target.value)} placeholder="migrate, deploy" className={field} />
+          </label>
+          <div className="flex justify-end gap-2">
+            <DialogClose type="button" className={button}>
+              Cancel
+            </DialogClose>
+            <button type="submit" className={primary}>
+              Save
+            </button>
+          </div>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// Settings › Workspaces: the rail's workspaces in their order, each edited, moved or deleted (Zero stays), and the
+// project folders New task offers.
+export function WorkspacesSettings() {
+  const status = useZero((s) => s.status);
+  const workspaces = useZero((s) => s.workspaces);
+  const projects = useZero((s) => s.projects);
+  const [error, setError] = useState<string | null>(null);
+  const [editing, setEditing] = useState<Workspace | null>(null);
+  const [deleting, setDeleting] = useState<Workspace | null>(null);
+  useEffect(() => {
+    if (status === "ready") zero.projectFolders().catch(() => {});
+  }, [status]);
+  const run = (what: string, work: Promise<unknown>) =>
+    work.then(
+      () => setError(null),
+      (e: Error) => setError(`Zero couldn't ${what}: ${e.message}`),
+    );
+  const move = (at: number, by: number) => {
+    const order = workspaces.map((w) => w.id);
+    [order[at], order[at + by]] = [order[at + by], order[at]];
+    run("move it", zero.reorderWorkspaces(order));
+  };
+  return (
+    <Frame title="Workspaces" error={error}>
+      <Section
+        title="In the rail"
+        accessory={
+          <Link to="/workspaces/new" className={ghost}>
+            <Icon name="plus" className="size-4" />
+            Add workspace…
+          </Link>
+        }
+      >
+        {workspaces.map((w, at) => (
+          <li key={w.id} className="flex h-[60px] items-center gap-3 pr-2 pl-3 md:h-[52px]">
+            <WorkspaceMark workspace={w} selected={false} />
+            <span className="min-w-0 flex-1 truncate text-[15px] font-medium md:text-sm" title={w.name}>
+              {w.name}
+            </span>
+            <DropdownMenu>
+              <DropdownMenuTrigger aria-label={`More for ${w.name}`} className={more}>
+                <Icon name="dots" className="size-4" />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem onClick={() => setEditing(w)}>Edit…</DropdownMenuItem>
+                <DropdownMenuItem disabled={at === 0} onClick={() => move(at, -1)}>
+                  Move up
+                </DropdownMenuItem>
+                <DropdownMenuItem disabled={at === workspaces.length - 1} onClick={() => move(at, 1)}>
+                  Move down
+                </DropdownMenuItem>
+                {w.id !== "zero" && (
+                  <>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem onClick={() => setDeleting(w)}>Delete…</DropdownMenuItem>
+                  </>
+                )}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </li>
+        ))}
+      </Section>
+      <Section title="Projects">
+        {projects?.map((p) => (
+          <li key={p.path} className="flex h-[60px] items-center gap-3 pr-2 pl-4 md:h-[52px]">
+            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <span className="truncate text-[15px] font-medium md:text-sm">{p.name}</span>
+              <span className="truncate font-mono text-[13px] text-muted md:text-xs" title={p.path}>
+                {p.path}
+              </span>
+            </div>
+            <DropdownMenu>
+              <DropdownMenuTrigger aria-label={`More for ${p.name}`} className={more}>
+                <Icon name="dots" className="size-4" />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem title="The folder itself stays" onClick={() => run("remove it", zero.removeProjectFolder(p.path))}>
+                  Remove from Zero
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </li>
+        ))}
+        {!projects?.length && <li className="flex h-[60px] items-center px-4 text-sm text-muted md:h-[52px]">None yet: add one in New task's folder pick</li>}
+      </Section>
+      {editing && <EditWorkspace workspace={editing} onClose={() => setEditing(null)} />}
+      {deleting && (
+        <Confirm
+          title={`Delete ${deleting.name}?`}
+          detail="Its tasks are Zero's again."
+          action="Delete"
+          onClose={() => setDeleting(null)}
+          run={() => zero.deleteWorkspace(deleting.id)}
+        />
+      )}
+    </Frame>
+  );
+}
+
+// A workspace's name, icon and colour, as New workspace picks them.
+function EditWorkspace({ workspace, onClose }: { workspace: Workspace; onClose: () => void }) {
+  const [name, setName] = useState(workspace.name);
+  const [glyph, setGlyph] = useState(workspace.glyph);
+  const [color, setColor] = useState(workspace.color);
+  const [error, setError] = useState<string | null>(null);
+  const cell = "flex size-11 items-center justify-center rounded-lg transition-colors duration-150 hover:bg-hover aria-pressed:bg-page aria-pressed:shadow-float md:size-9";
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    try {
+      await zero.saveWorkspace({ ...workspace, name: name.trim(), glyph, color });
+      onClose();
+    } catch (e) {
+      setError(`Zero couldn't save it: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent>
+        <form onSubmit={save} className="flex flex-col gap-4">
+          <DialogTitle className="line-clamp-2">Edit {workspace.name}</DialogTitle>
+          <label className="flex flex-col gap-1.5 text-sm font-medium">
+            Name
+            <input value={name} onChange={(e) => setName(e.target.value)} autoFocus disabled={workspace.id === "zero"} className={field} />
+          </label>
+          {workspace.id !== "zero" && (
+            <>
+              <div role="group" aria-label="Icon" className="flex flex-wrap gap-1 rounded-xl bg-well p-1.5">
+                {workspaceIcons.map((icon) => (
+                  <button key={icon} type="button" aria-label={icon} aria-pressed={glyph === icon} onClick={() => setGlyph(icon)} className={cell}>
+                    <WorkspaceGlyph glyph={icon} fill="outline" className="size-4" />
+                  </button>
+                ))}
+              </div>
+              <div role="group" aria-label="Colour" className="flex flex-wrap gap-1 rounded-xl bg-well p-1.5">
+                {["", ...Object.keys(workspaceColors)].map((c) => (
+                  <button key={c || "none"} type="button" aria-label={c || "No colour"} aria-pressed={color === c} onClick={() => setColor(c)} className={cell}>
+                    <span className="size-4 rounded-full border border-stroke" style={{ background: workspaceColors[c] }} />
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+          {error && (
+            <p role="alert" className="text-sm text-red">
+              {error}
+            </p>
+          )}
+          <div className="flex justify-end gap-2">
+            <DialogClose type="button" className={button}>
+              Cancel
+            </DialogClose>
+            <button type="submit" disabled={!name.trim()} className={primary}>
+              Save
+            </button>
+          </div>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// Asked first, a destructive step; its error said in the dialog.
+export function Confirm({ title, detail, action, run, onClose }: { title: string; detail: string; action: string; run: () => Promise<unknown>; onClose: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  async function go() {
+    setBusy(true);
+    try {
+      await run();
+      onClose();
+    } catch (e) {
+      setError(`Zero couldn't: ${e instanceof Error ? e.message : String(e)}`);
+      setBusy(false);
+    }
+  }
+  return (
+    <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
+      <DialogContent className="w-[min(360px,calc(100vw-2rem))]">
+        <div className="flex flex-col gap-1.5">
+          <DialogTitle className="line-clamp-2">{title}</DialogTitle>
+          <DialogDescription>{detail}</DialogDescription>
+        </div>
+        {error && (
+          <p role="alert" className="text-sm text-red">
+            {error}
+          </p>
+        )}
+        <div className="flex justify-end gap-2">
+          <DialogClose disabled={busy} className={button}>
+            Cancel
+          </DialogClose>
+          <button type="button" disabled={busy} onClick={go} className={`${primary} bg-red! text-white!`}>
+            {action}
+          </button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// Connections: who each is connected as (never a token), read as its page opens.
+function useConnections() {
+  const status = useZero((s) => s.status);
+  const integrations = useZero((s) => s.integrations);
+  const [error, setError] = useState<string | null>(null);
+  const run = <T,>(what: string, work: Promise<T>) =>
+    work.then(
+      (v) => (setError(null), v),
+      (e: Error) => void setError(`Zero couldn't ${what}: ${e.message}`),
+    );
+  useEffect(() => {
+    if (status === "ready") run("read the connections", zero.loadIntegrations());
+  }, [status]);
+  return { integrations, error, run };
+}
+
+// The card of a service not connected yet: what it's for, and how to connect it.
+function ConnectCard({ title, pitch, children }: { title: string; pitch: string; children: ReactNode }) {
+  return (
+    <section aria-label={`Connect ${title}`} className="flex flex-col items-center gap-3 rounded-2xl border border-stroke px-6 py-8 text-center">
+      <h2 className="text-[17px] font-semibold">Connect {title}</h2>
+      <p className="max-w-[380px] text-sm text-pretty text-muted">{pitch}</p>
+      {children}
+    </section>
+  );
+}
+
+// Whether agents may write through a connection, each write still the user's to approve. Changed while connected, the
+// service needs a step of its own, said once.
+function AgentWrites({ setting, title, after, service, connected }: { setting: "slackPosts" | "linearChanges"; title: string; after: string; service: string; connected: boolean }) {
+  const { settings, change } = useSettings();
+  const [told, setTold] = useState(false);
+  return (
+    <Section title="Agents">
+      <Row title={title} detail="Each needs your approval.">
+        <Switch
+          label={title}
+          on={settings?.[setting] ?? false}
+          disabled={!settings}
+          onChange={(on) => change({ [setting]: on }).then(() => connected && setTold(true))}
+        />
+      </Row>
+      {told && (
+        <Dialog open onOpenChange={(open) => !open && setTold(false)}>
+          <DialogContent className="w-[min(380px,calc(100vw-2rem))]">
+            <div className="flex flex-col gap-1.5">
+              <DialogTitle>Connect {service} again</DialogTitle>
+              <DialogDescription>{after}</DialogDescription>
+            </div>
+            <div className="flex justify-end">
+              <DialogClose className={primary}>OK</DialogClose>
+            </div>
+          </DialogContent>
+        </Dialog>
+      )}
+    </Section>
+  );
+}
+
+export function GitHubSettings() {
+  const { integrations, error, run } = useConnections();
+  const [checking, setChecking] = useState(false);
+  return (
+    <Frame title="GitHub" error={error}>
+      {!integrations ? (
+        loading
+      ) : integrations.github ? (
+        <Section title="Connection">
+          <Row title={`Connected as ${integrations.github}`} detail="Through the GitHub CLI on zero‑beta's machine, signed in as it already is." />
+        </Section>
+      ) : (
+        <ConnectCard title="GitHub" pitch="Agents follow pull requests through the GitHub CLI: reviews, comments, CI and merges reach them between turns.">
+          <p className="text-sm">
+            Run <code className="rounded bg-well px-1.5 py-0.5 font-mono text-[13px]">gh auth login</code> in a terminal on zero‑beta's machine.
+          </p>
+          <button
+            type="button"
+            disabled={checking}
+            onClick={() => {
+              setChecking(true);
+              run("check", zero.loadIntegrations()).finally(() => setChecking(false));
+            }}
+            className={primary}
+          >
+            {checking ? "Checking…" : "Check again"}
+          </button>
+        </ConnectCard>
+      )}
+    </Frame>
+  );
+}
+
+export function LinearSettings() {
+  const { integrations, error, run } = useConnections();
+  const [waiting, setWaiting] = useState(false);
+  // While Linear's page is open in another tab: its connection read again every two seconds until it's there.
+  useEffect(() => {
+    if (!waiting || integrations?.linear) return setWaiting(false);
+    const again = setInterval(() => zero.loadIntegrations().catch(() => {}), 2000);
+    return () => clearInterval(again);
+  }, [waiting, integrations?.linear]);
+  async function connect() {
+    const url = await run("connect Linear", zero.connectLinear());
+    if (!url) return;
+    window.open(url, "_blank", "noopener");
+    setWaiting(true);
+  }
+  return (
+    <Frame title="Linear" error={error}>
+      {!integrations ? (
+        loading
+      ) : integrations.linear ? (
+        <Section title="Connection">
+          <Row title={`Connected to ${integrations.linear}`} detail="Kept on zero‑beta's machine.">
+            <button type="button" onClick={() => run("disconnect Linear", zero.disconnectLinear())} className={button}>
+              Disconnect
+            </button>
+          </Row>
+        </Section>
+      ) : (
+        <ConnectCard title="Linear" pitch="Issue ids in messages open in Linear, and agents can follow an issue or one of its threads to hear its changes.">
+          <button type="button" disabled={waiting} onClick={connect} className={primary}>
+            {waiting ? "Waiting for Linear…" : "Connect"}
+          </button>
+        </ConnectCard>
+      )}
+      <AgentWrites
+        setting="linearChanges"
+        title="Let agents make changes"
+        service="Linear"
+        connected={!!integrations?.linear}
+        after="Zero asks Linear for write access only while this is on. Disconnect Linear, then connect it again."
+      />
+    </Frame>
+  );
+}
+
+// Why a token can't be pasted here: off zero-beta's own machine, a value typed in the page isn't sent (PROTOCOL.md).
+const relayedToken = "Paste a token in zero-beta's page on its own machine: a token isn't sent through the relay";
+
+export function SlackSettings() {
+  const { integrations, error, run } = useConnections();
+  const relayed = useZero((s) => s.relayed);
+  const [connecting, setConnecting] = useState(false);
+  const connect = (
+    <button type="button" disabled={relayed} title={relayed ? relayedToken : undefined} onClick={() => setConnecting(true)} className={primary}>
+      Connect…
+    </button>
+  );
+  return (
+    <Frame title="Slack" error={error}>
+      {!integrations ? (
+        loading
+      ) : integrations.slack.length ? (
+        <Section
+          title="Workspaces"
+          accessory={
+            <button type="button" disabled={relayed} title={relayed ? relayedToken : undefined} onClick={() => setConnecting(true)} className={ghost}>
+              <Icon name="plus" className="size-4" />
+              Connect Slack…
+            </button>
+          }
+        >
+          {integrations.slack.map(({ team }) => (
+            <Row key={team.id} title={team.name} detail={`${team.domain}.slack.com: its #channels and message links open in Slack.`}>
+              <button type="button" onClick={() => run("disconnect it", zero.disconnectSlack(team.id))} className={button}>
+                Disconnect
+              </button>
+            </Row>
+          ))}
+        </Section>
+      ) : (
+        <ConnectCard title="Slack" pitch="Channels and threads in messages open in Slack, and agents can follow them to hear replies.">
+          {connect}
+        </ConnectCard>
+      )}
+      <AgentWrites
+        setting="slackPosts"
+        title="Let agents post"
+        service="Slack"
+        connected={!!integrations?.slack.length}
+        after="Zero's Slack app has chat:write only while this is on. In Slack, add or remove chat:write in the app's User Token Scopes, reinstall the app, then connect Slack again with the new token."
+      />
+      {connecting && <SlackConnect onClose={() => setConnecting(false)} />}
+    </Frame>
+  );
+}
+
+// Zero's Slack app made in the workspace from its manifest (Slack's page, filled in), then its user token pasted here:
+// sent over zero-beta's own bridge only, kept on its machine, never shown again.
+function SlackConnect({ onClose }: { onClose: () => void }) {
+  const posts = useZero((s) => s.settings?.slackPosts ?? false);
+  const [token, setToken] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  async function connect(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      await zero.connectSlack(token.trim());
+      onClose();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+      setBusy(false);
+    }
+  }
+  return (
+    <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
+      <DialogContent>
+        <form onSubmit={connect} className="flex flex-col gap-4">
+          <div className="flex flex-col gap-1.5">
+            <DialogTitle>Connect Slack</DialogTitle>
+            <DialogDescription>
+              Zero reads channels, messages and names, and posts only if you let agents. Each workspace gets Zero's own Slack app.
+            </DialogDescription>
+          </div>
+          <div className="flex flex-col gap-1.5 text-sm">
+            <span className="text-muted">1. Make Zero's app in the workspace: Create, then Install to Workspace.</span>
+            <a href={slackAppUrl(posts)} target="_blank" rel="noreferrer" className="self-start font-medium underline decoration-dashed decoration-faint underline-offset-4 hover:decoration-muted">
+              Open Slack
+            </a>
+          </div>
+          <label className="flex flex-col gap-1.5 text-sm">
+            <span className="text-muted">2. Paste its User OAuth Token.</span>
+            <input type="password" value={token} onChange={(e) => setToken(e.target.value)} placeholder="xoxp-…" autoComplete="off" spellCheck={false} autoFocus className={`${field} font-mono`} />
+          </label>
+          {error && (
+            <p role="alert" className="text-sm text-red">
+              {error}
+            </p>
+          )}
+          <div className="flex justify-end gap-2">
+            <DialogClose type="button" disabled={busy} className={button}>
+              Cancel
+            </DialogClose>
+            <button type="submit" disabled={busy || !token.trim()} className={primary}>
+              Connect
+            </button>
+          </div>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}

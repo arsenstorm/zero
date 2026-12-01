@@ -402,3 +402,35 @@ test("model selector under stress", async ({ page }) => {
   await expect(page.getByLabel(/an-unusually-long-model-name.* details/)).toBeVisible();
   await shot(page, "selector-long");
 });
+
+// Settings' pages, as the mock seeds them; on a phone, Settings opens on its list. Dialogs are opened and cancelled, so
+// the shared mock is left as it was.
+test("settings", async ({ page, isMobile }) => {
+  await page.clock.setFixedTime((await (await fetch(`${mock}/now`)).json()).epoch);
+  await page.goto("/settings");
+  await page.getByLabel("Pairing code").fill(code);
+  await page.getByRole("button", { name: "Pair" }).click();
+  if (isMobile) {
+    await expect(page.getByRole("list", { name: "Settings" })).toBeVisible();
+    await shot(page, "settings");
+  } else await expect(page.getByRole("navigation", { name: "Settings" })).toBeVisible();
+  const dialog = page.getByRole("dialog");
+  for (const name of ["inbox", "agents", "mcp", "workspaces", "github", "linear", "slack"]) {
+    await page.goto(`/settings/${name}`);
+    await expect(page.getByRole("img", { name: "Loading" })).toHaveCount(0);
+    await expect(page.getByRole("main").getByRole("list").first()).toBeVisible();
+    if (name === "agents") await page.getByRole("button", { name: "Show" }).click();
+    await shot(page, `settings-${name}`);
+  }
+  await page.goto("/settings/mcp");
+  await page.getByRole("button", { name: "More for CVE lookup" }).click();
+  await page.getByRole("menuitem", { name: "Edit…" }).click();
+  await expect(dialog.getByLabel("Command")).toBeVisible();
+  await shot(page, "settings-mcp-edit");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await page.goto("/settings/slack");
+  await page.getByRole("button", { name: "Connect Slack…" }).click();
+  await expect(dialog.getByRole("link", { name: "Open Slack" })).toBeVisible();
+  await shot(page, "settings-slack-connect");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+});

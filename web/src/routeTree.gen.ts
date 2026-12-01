@@ -17,6 +17,13 @@ import { Route as LaterIndexRouteImport } from './routes/later.index'
 import { Route as LaterIdRouteImport } from './routes/later.$id'
 import { Route as SettingsIndexRouteImport } from './routes/settings.index'
 import { Route as SettingsAccountsRouteImport } from './routes/settings.accounts'
+import { Route as SettingsAgentsRouteImport } from './routes/settings.agents'
+import { Route as SettingsGithubRouteImport } from './routes/settings.github'
+import { Route as SettingsInboxRouteImport } from './routes/settings.inbox'
+import { Route as SettingsLinearRouteImport } from './routes/settings.linear'
+import { Route as SettingsMcpRouteImport } from './routes/settings.mcp'
+import { Route as SettingsSlackRouteImport } from './routes/settings.slack'
+import { Route as SettingsWorkspacesRouteImport } from './routes/settings.workspaces'
 import { Route as TIdRouteImport } from './routes/t.$id'
 import { Route as WorkspacesNewRouteImport } from './routes/workspaces.new'
 
@@ -60,6 +67,41 @@ const SettingsAccountsRoute = SettingsAccountsRouteImport.update({
   path: '/settings/accounts',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SettingsAgentsRoute = SettingsAgentsRouteImport.update({
+  id: '/settings/agents',
+  path: '/settings/agents',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SettingsGithubRoute = SettingsGithubRouteImport.update({
+  id: '/settings/github',
+  path: '/settings/github',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SettingsInboxRoute = SettingsInboxRouteImport.update({
+  id: '/settings/inbox',
+  path: '/settings/inbox',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SettingsLinearRoute = SettingsLinearRouteImport.update({
+  id: '/settings/linear',
+  path: '/settings/linear',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SettingsMcpRoute = SettingsMcpRouteImport.update({
+  id: '/settings/mcp',
+  path: '/settings/mcp',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SettingsSlackRoute = SettingsSlackRouteImport.update({
+  id: '/settings/slack',
+  path: '/settings/slack',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SettingsWorkspacesRoute = SettingsWorkspacesRouteImport.update({
+  id: '/settings/workspaces',
+  path: '/settings/workspaces',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const TIdRoute = TIdRouteImport.update({
   id: '/t/$id',
   path: '/t/$id',
@@ -78,6 +120,13 @@ export interface FileRoutesByFullPath {
   '/new': typeof NewRoute
   '/later/$id': typeof LaterIdRoute
   '/settings/accounts': typeof SettingsAccountsRoute
+  '/settings/agents': typeof SettingsAgentsRoute
+  '/settings/github': typeof SettingsGithubRoute
+  '/settings/inbox': typeof SettingsInboxRoute
+  '/settings/linear': typeof SettingsLinearRoute
+  '/settings/mcp': typeof SettingsMcpRoute
+  '/settings/slack': typeof SettingsSlackRoute
+  '/settings/workspaces': typeof SettingsWorkspacesRoute
   '/t/$id': typeof TIdRoute
   '/workspaces/new': typeof WorkspacesNewRoute
   '/later/': typeof LaterIndexRoute
@@ -90,6 +139,13 @@ export interface FileRoutesByTo {
   '/new': typeof NewRoute
   '/later/$id': typeof LaterIdRoute
   '/settings/accounts': typeof SettingsAccountsRoute
+  '/settings/agents': typeof SettingsAgentsRoute
+  '/settings/github': typeof SettingsGithubRoute
+  '/settings/inbox': typeof SettingsInboxRoute
+  '/settings/linear': typeof SettingsLinearRoute
+  '/settings/mcp': typeof SettingsMcpRoute
+  '/settings/slack': typeof SettingsSlackRoute
+  '/settings/workspaces': typeof SettingsWorkspacesRoute
   '/t/$id': typeof TIdRoute
   '/workspaces/new': typeof WorkspacesNewRoute
   '/later': typeof LaterIndexRoute
@@ -103,6 +159,13 @@ export interface FileRoutesById {
   '/new': typeof NewRoute
   '/later/$id': typeof LaterIdRoute
   '/settings/accounts': typeof SettingsAccountsRoute
+  '/settings/agents': typeof SettingsAgentsRoute
+  '/settings/github': typeof SettingsGithubRoute
+  '/settings/inbox': typeof SettingsInboxRoute
+  '/settings/linear': typeof SettingsLinearRoute
+  '/settings/mcp': typeof SettingsMcpRoute
+  '/settings/slack': typeof SettingsSlackRoute
+  '/settings/workspaces': typeof SettingsWorkspacesRoute
   '/t/$id': typeof TIdRoute
   '/workspaces/new': typeof WorkspacesNewRoute
   '/later/': typeof LaterIndexRoute
@@ -117,6 +180,13 @@ export interface FileRouteTypes {
     | '/new'
     | '/later/$id'
     | '/settings/accounts'
+    | '/settings/agents'
+    | '/settings/github'
+    | '/settings/inbox'
+    | '/settings/linear'
+    | '/settings/mcp'
+    | '/settings/slack'
+    | '/settings/workspaces'
     | '/t/$id'
     | '/workspaces/new'
     | '/later/'
@@ -129,6 +199,13 @@ export interface FileRouteTypes {
     | '/new'
     | '/later/$id'
     | '/settings/accounts'
+    | '/settings/agents'
+    | '/settings/github'
+    | '/settings/inbox'
+    | '/settings/linear'
+    | '/settings/mcp'
+    | '/settings/slack'
+    | '/settings/workspaces'
     | '/t/$id'
     | '/workspaces/new'
     | '/later'
@@ -141,6 +218,13 @@ export interface FileRouteTypes {
     | '/new'
     | '/later/$id'
     | '/settings/accounts'
+    | '/settings/agents'
+    | '/settings/github'
+    | '/settings/inbox'
+    | '/settings/linear'
+    | '/settings/mcp'
+    | '/settings/slack'
+    | '/settings/workspaces'
     | '/t/$id'
     | '/workspaces/new'
     | '/later/'
@@ -154,6 +238,13 @@ export interface RootRouteChildren {
   NewRoute: typeof NewRoute
   LaterIdRoute: typeof LaterIdRoute
   SettingsAccountsRoute: typeof SettingsAccountsRoute
+  SettingsAgentsRoute: typeof SettingsAgentsRoute
+  SettingsGithubRoute: typeof SettingsGithubRoute
+  SettingsInboxRoute: typeof SettingsInboxRoute
+  SettingsLinearRoute: typeof SettingsLinearRoute
+  SettingsMcpRoute: typeof SettingsMcpRoute
+  SettingsSlackRoute: typeof SettingsSlackRoute
+  SettingsWorkspacesRoute: typeof SettingsWorkspacesRoute
   TIdRoute: typeof TIdRoute
   WorkspacesNewRoute: typeof WorkspacesNewRoute
   LaterIndexRoute: typeof LaterIndexRoute
@@ -218,6 +309,55 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SettingsAccountsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/settings/agents': {
+      id: '/settings/agents'
+      path: '/settings/agents'
+      fullPath: '/settings/agents'
+      preLoaderRoute: typeof SettingsAgentsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/settings/github': {
+      id: '/settings/github'
+      path: '/settings/github'
+      fullPath: '/settings/github'
+      preLoaderRoute: typeof SettingsGithubRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/settings/inbox': {
+      id: '/settings/inbox'
+      path: '/settings/inbox'
+      fullPath: '/settings/inbox'
+      preLoaderRoute: typeof SettingsInboxRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/settings/linear': {
+      id: '/settings/linear'
+      path: '/settings/linear'
+      fullPath: '/settings/linear'
+      preLoaderRoute: typeof SettingsLinearRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/settings/mcp': {
+      id: '/settings/mcp'
+      path: '/settings/mcp'
+      fullPath: '/settings/mcp'
+      preLoaderRoute: typeof SettingsMcpRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/settings/slack': {
+      id: '/settings/slack'
+      path: '/settings/slack'
+      fullPath: '/settings/slack'
+      preLoaderRoute: typeof SettingsSlackRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/settings/workspaces': {
+      id: '/settings/workspaces'
+      path: '/settings/workspaces'
+      fullPath: '/settings/workspaces'
+      preLoaderRoute: typeof SettingsWorkspacesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/t/$id': {
       id: '/t/$id'
       path: '/t/$id'
@@ -242,6 +382,13 @@ const rootRouteChildren: RootRouteChildren = {
   NewRoute: NewRoute,
   LaterIdRoute: LaterIdRoute,
   SettingsAccountsRoute: SettingsAccountsRoute,
+  SettingsAgentsRoute: SettingsAgentsRoute,
+  SettingsGithubRoute: SettingsGithubRoute,
+  SettingsInboxRoute: SettingsInboxRoute,
+  SettingsLinearRoute: SettingsLinearRoute,
+  SettingsMcpRoute: SettingsMcpRoute,
+  SettingsSlackRoute: SettingsSlackRoute,
+  SettingsWorkspacesRoute: SettingsWorkspacesRoute,
   TIdRoute: TIdRoute,
   WorkspacesNewRoute: WorkspacesNewRoute,
   LaterIndexRoute: LaterIndexRoute,

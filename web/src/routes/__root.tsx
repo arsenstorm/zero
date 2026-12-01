@@ -4,6 +4,7 @@ import { type ReactNode, useEffect, useState } from "react";
 import { InboxSidebar } from "../components/InboxSidebar";
 import { Pairing } from "../components/Pairing";
 import { Rail } from "../components/Rail";
+import { SettingsSidebar } from "../components/Settings";
 import { Sidebar } from "../components/Sidebar";
 import { TooltipProvider } from "../components/ui/tooltip";
 import { useZero, zero } from "../lib/zero";
@@ -43,6 +44,7 @@ function App() {
   const [mounted, setMounted] = useState(false);
   const router = useRouter();
   const inbox = useRouterState({ select: (s) => s.location.pathname.startsWith("/inbox") });
+  const settings = useRouterState({ select: (s) => s.location.pathname.startsWith("/settings") });
   useEffect(() => {
     setMounted(true);
     zero.connect();
@@ -55,11 +57,11 @@ function App() {
   return (
     <TooltipProvider>
       {/* On a wider screen, the Mac's window: the outer rail, then the sidebar and the page in one card under a 38 px
-          strip (a task's title shows there, PhoneBar), 4 px from the other edges. The Inbox has a sidebar of its own. */}
+          strip (a task's title shows there, PhoneBar), 4 px from the other edges. The Inbox and Settings have sidebars of their own. */}
       <div className="group/app flex h-dvh md:pr-1 md:pb-1">
         <Rail />
         <div className="flex min-w-0 flex-1 md:mt-[38px] md:overflow-hidden md:rounded-xl md:border md:border-stroke">
-          {inbox ? <InboxSidebar /> : <Sidebar />}
+          {settings ? <SettingsSidebar /> : inbox ? <InboxSidebar /> : <Sidebar />}
           <main className="min-w-0 flex-1 bg-page max-md:group-has-[[data-home]]/app:hidden">
             <Outlet />
           </main>

@@ -1204,7 +1204,8 @@ test("Accounts: sign in by the CLIs' own flows, a key, the default, Remove", asy
   page.on("websocket", (socket) => socket.on("framereceived", (frame) => frames.push(String(frame.payload))));
   await page.goto("/settings/accounts");
   const tasks = page.getByRole("navigation", { name: "Tasks" });
-  await expect(tasks.or(page.getByLabel("Pairing code"))).toBeVisible();
+  // Settings has its own sidebar, in the tasks' place.
+  await expect(page.getByRole("navigation", { name: "Settings" }).or(page.getByLabel("Pairing code"))).toBeVisible();
   if (await page.getByLabel("Pairing code").isVisible()) {
     await pairWithCode(tasks);
     await page.goto("/settings/accounts");
@@ -1216,6 +1217,7 @@ test("Accounts: sign in by the CLIs' own flows, a key, the default, Remove", asy
   const empty = (await page.getByText("None yet").count()) === 3;
 
   // First run: New task points to Accounts while no agent has one; never once one has.
+  await page.goto("/");
   await tasks.getByRole("link", { name: "New task" }).click();
   await expect(page.getByLabel("First message")).toBeVisible();
   const pointer = page.getByText("An account for an agent");
@@ -1230,11 +1232,11 @@ test("Accounts: sign in by the CLIs' own flows, a key, the default, Remove", asy
   await expect(page).toHaveURL(/\/settings\/accounts$/);
 
   const dialog = page.getByRole("dialog");
-  // A token or Codex's sign-in asks its name first (none: Claude or Codex), then starts; Claude's /login starts at once.
+  // A token asks its name first (none: Claude), then starts; Claude's /login and Codex's sign-in start at once.
   const add = async (section: string, way: string, name?: string) => {
     await page.getByRole("region", { name: section }).getByRole("button", { name: "Add account" }).click();
     await page.getByRole("menuitem", { name: way }).click();
-    if (way.endsWith(" key") || way === "Sign in with Claude") return;
+    if (way !== "Use a long-lived token…") return;
     if (name) await dialog.getByLabel("Name").fill(name);
     await dialog.getByRole("button", { name: "Continue" }).click();
   };
@@ -1291,8 +1293,9 @@ test("Accounts: sign in by the CLIs' own flows, a key, the default, Remove", asy
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await expect(claude.getByText("Signing in…")).toHaveCount(0);
 
-  // Codex: its page and the code to type there, until Codex says it signed in.
-  await add("Codex", "Sign in with ChatGPT", "Team ChatGPT");
+  // Codex: its page and the code to type there, until Codex says it signed in. No name asked: it takes its email.
+  await add("Codex", "Sign in with ChatGPT");
+  await expect(dialog.getByLabel("Name")).toHaveCount(0);
   await expect(dialog.getByRole("link", { name: "Open ChatGPT's sign-in page" })).toHaveAttribute("href", "https://auth.example/codex/device");
   await expect(dialog.getByLabel("Code to type")).toHaveText("WXYZ-12345");
   await expect(dialog.getByText("Waiting for you to sign in…")).toBeVisible();
@@ -1300,8 +1303,7 @@ test("Accounts: sign in by the CLIs' own flows, a key, the default, Remove", asy
   if (!process.env.ZERO_URL) await op({ op: "finishCodex" });
   await expect(dialog.getByRole("status")).toHaveText("Signed in. New Codex tasks can run as it.", { timeout: 15_000 });
   await dialog.getByRole("button", { name: "Done" }).click();
-  // The name given stays, rather than its email.
-  const login = codex.locator("li").filter({ hasText: "Team ChatGPT" }).last();
+  const login = codex.locator("li").filter({ hasText: process.env.ZERO_URL ? /@/ : "you@chatgpt.example" }).last();
   await expect(login).not.toContainText("Signing in…");
 
   // Keys, typed here over zero-beta's own bridge: Claude's, and OpenCode's for a provider.
@@ -1345,4 +1347,179 @@ test("Accounts: sign in by the CLIs' own flows, a key, the default, Remove", asy
   expect(frames.length).toBeGreaterThan(0);
   expect(frames.filter((f) => f.includes("FAKEFAKE") || f.includes("sk-ant-oat"))).toEqual([]);
   expect(await page.content()).not.toContain("FAKEFAKE");
+});
+
+// Settings' pages a paired browser may read and set: zerod's own settings, its MCP servers, its workspaces and its
+// connections. Each change is read back from zerod by opening the page again.
+test("Settings: zerod's own, MCP servers, workspaces, connections", async () => {
+  release();
+  const frames: string[] = [];
+  page.on("websocket", (socket) => socket.on("framereceived", (frame) => frames.push(String(frame.payload))));
+  await page.goto("/settings");
+  const tasks = page.getByRole("navigation", { name: "Tasks" });
+  const nav = page.getByRole("navigation", { name: "Settings" });
+  await expect(nav.or(page.getByLabel("Pairing code"))).toBeVisible();
+  if (await page.getByLabel("Pairing code").isVisible()) {
+    await pairWithCode(tasks);
+    await page.goto("/settings");
+  }
+  // Wide, Settings opens on its first page.
+  await expect(page).toHaveURL(/\/settings\/inbox$/);
+  const pick = async (label: string, option: string) => {
+    await page.getByRole("combobox", { name: label }).click();
+    await page.getByRole("option", { name: option, exact: true }).click();
+  };
+  const choice = (label: string) => page.getByRole("combobox", { name: label });
+  const again = async () => {
+    await page.reload();
+    await expect(page.getByRole("img", { name: "Loading" })).toHaveCount(0);
+  };
+
+  // Inbox: how long an answer can be taken back, and when an ask expires.
+  await pick("Undo an answer", "5 s");
+  await pick("Unanswered asks expire after", "4 h");
+  await again();
+  await expect(choice("Undo an answer")).toHaveText("5 s");
+  await expect(choice("Unanswered asks expire after")).toHaveText("4 h");
+  await shot(page, "settings-inbox");
+  await pick("Undo an answer", "2 s");
+  await pick("Unanswered asks expire after", "1 h");
+
+  // Agents: a switch, stuck commands (sent whole: a threshold changed keeps the rest), and a context size typed.
+  await nav.getByRole("link", { name: "Agents" }).click();
+  const plain = page.getByRole("switch", { name: "Plain answers" });
+  await expect(plain).toHaveAttribute("aria-checked", "true");
+  await plain.click();
+  await expect(plain).toHaveAttribute("aria-checked", "false");
+  await pick("When a command looks stuck", "Stop it");
+  await page.getByRole("button", { name: "Change…" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Never stop commands containing").fill("migrate, deploy");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("Never stopped: migrate, deploy.")).toBeVisible();
+  await page.getByRole("button", { name: "Show" }).click();
+  await pick("Summarise conversations at", "Other");
+  await page.getByLabel("Context size").fill("350k");
+  await page.getByLabel("Context size").press("Enter");
+  await again();
+  await expect(plain).toHaveAttribute("aria-checked", "false");
+  await expect(choice("When a command looks stuck")).toHaveText("Stop it");
+  await expect(page.getByText("Hung after 3 min; past 3× its usual time, at least 3 min. Never stopped: migrate, deploy.")).toBeVisible();
+  await page.getByRole("button", { name: "Show" }).click();
+  await expect(page.getByLabel("Context size")).toHaveValue("350k");
+  await shot(page, "settings-agents");
+  await plain.click();
+  await pick("When a command looks stuck", "Tell me");
+  await pick("Summarise conversations at", "CLI's default");
+  await expect(page.getByLabel("Context size")).toHaveCount(0);
+
+  // MCP servers: one added with a value kept in Zero's file, turned off, edited (its value kept), deleted.
+  await nav.getByRole("link", { name: "MCP servers" }).click();
+  const servers = page.locator('ul[aria-label="Zero\'s servers"]');
+  await expect(servers).toBeVisible();
+  await page.getByRole("button", { name: "Add server…" }).click();
+  await dialog.getByLabel("Name").fill("Web check");
+  await dialog.getByLabel("Command").fill("node");
+  await dialog.getByLabel("Arguments").fill("server.js --quiet");
+  await dialog.getByRole("button", { name: "Add" }).click();
+  await dialog.getByLabel("Name").nth(1).fill("WEB_TOKEN");
+  await dialog.getByLabel("Value of WEB_TOKEN").fill("web-check-value");
+  await shot(page, "settings-mcp-add");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toBeHidden();
+  const row = servers.locator("li").filter({ hasText: "Web check" });
+  await expect(row).toContainText("node server.js --quiet");
+  await expect(row).toContainText("Every workspace");
+  const on = row.getByRole("switch", { name: "Web check on" });
+  await on.click();
+  await expect(on).toHaveAttribute("aria-checked", "false");
+  await row.getByRole("button", { name: "More for Web check" }).click();
+  await page.getByRole("menuitem", { name: "Edit…" }).click();
+  await expect(dialog.getByLabel("Value of WEB_TOKEN")).toHaveAttribute("placeholder", "Kept (type to change)");
+  await expect(dialog.getByLabel("Value of WEB_TOKEN")).toHaveValue("");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toBeHidden();
+  await again();
+  await expect(on).toHaveAttribute("aria-checked", "false");
+  await shot(page, "settings-mcp");
+  await row.getByRole("button", { name: "More for Web check" }).click();
+  await page.getByRole("menuitem", { name: "Delete…" }).click();
+  await dialog.getByRole("button", { name: "Delete" }).click();
+  await expect(row).toHaveCount(0);
+  // The value went to zerod and stays there: no frame to the page carried it back.
+  expect(frames.filter((f) => f.includes("web-check-value"))).toEqual([]);
+
+  // Workspaces: one renamed, moved and deleted; a project folder removed from Zero.
+  // Named for this run, so a run cut short leaves nothing the next one trips on.
+  const [space, room] = ["space", "room"].map((n) => `Web check ${n} ${Date.now() % 100_000}`);
+  await op({ op: "saveWorkspace", workspace: { id: "", name: space, glyph: "", color: "" } });
+  // On zero-beta a throwaway folder; on the mock, one of its canned home's.
+  const dir = process.env.ZERO_URL ? mkdtempSync(`${tmpdir()}/web-check-`) : "/Users/you/Desktop";
+  const folder = dir.slice(dir.lastIndexOf("/") + 1);
+  await op({ op: "addProjectFolder", cwd: dir });
+  await nav.getByRole("link", { name: "Workspaces" }).click();
+  const rail = page.locator('ul[aria-label="In the rail"]');
+  await rail.locator("li").filter({ hasText: space }).getByRole("button", { name: `More for ${space}` }).click();
+  await page.getByRole("menuitem", { name: "Edit…" }).click();
+  await dialog.getByLabel("Name").fill(room);
+  await dialog.getByRole("button", { name: "Save" }).click();
+  const roomRow = rail.locator("li").filter({ hasText: room });
+  await expect(roomRow).toBeVisible();
+  const at = async () => (await rail.locator("li").allTextContents()).findIndex((t) => t.includes(room));
+  const before = await at();
+  await roomRow.getByRole("button", { name: `More for ${room}` }).click();
+  await page.getByRole("menuitem", { name: "Move up" }).click();
+  await expect.poll(at).toBe(before - 1);
+  await shot(page, "settings-workspaces");
+  await roomRow.getByRole("button", { name: `More for ${room}` }).click();
+  await page.getByRole("menuitem", { name: "Delete…" }).click();
+  await dialog.getByRole("button", { name: "Delete" }).click();
+  await expect(roomRow).toHaveCount(0);
+  const project = page.locator('ul[aria-label="Projects"] li').filter({ hasText: folder });
+  await project.getByRole("button", { name: /^More for / }).click();
+  await page.getByRole("menuitem", { name: "Remove from Zero" }).click();
+  await expect(project).toHaveCount(0);
+  if (process.env.ZERO_URL) rmSync(dir, { recursive: true, force: true });
+
+  // Connections ask GitHub, Linear and Slack themselves: the mock's only.
+  if (process.env.ZERO_URL) return;
+  await nav.getByRole("link", { name: "GitHub" }).click();
+  await expect(page.getByText("Connected as you")).toBeVisible();
+
+  // Linear: its page in a new tab; once the user allows Zero there, connected.
+  await page.context().route(/linear\.example/, (route) => route.fulfill({ body: "Linear" }));
+  await nav.getByRole("link", { name: "Linear" }).click();
+  const tab = page.waitForEvent("popup");
+  await page.getByRole("button", { name: "Connect" }).click();
+  await (await tab).close();
+  await expect(page.getByRole("button", { name: "Waiting for Linear…" })).toBeVisible();
+  await op({ op: "finishLinear" });
+  await expect(page.getByText("Connected to Acme")).toBeVisible({ timeout: 10_000 });
+  await page.getByRole("button", { name: "Disconnect" }).click();
+  await expect(page.getByRole("button", { name: "Connect" })).toBeVisible();
+
+  // Slack: a token Slack refuses, said in the dialog; a good one adds its workspace. Letting agents post, once
+  // connected, says what Slack needs.
+  await nav.getByRole("link", { name: "Slack" }).click();
+  const teams = page.locator('ul[aria-label="Workspaces"]');
+  await expect(teams.getByText("Acme", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Connect Slack…" }).click();
+  await expect(dialog.getByRole("link", { name: "Open Slack" })).toHaveAttribute("href", /manifest_json=/);
+  await dialog.getByPlaceholder("xoxp-…").fill("xoxp-bad");
+  await dialog.getByRole("button", { name: "Connect" }).click();
+  await expect(dialog.getByRole("alert")).toHaveText("Slack auth.test: invalid_auth");
+  await dialog.getByPlaceholder("xoxp-…").fill("xoxp-good");
+  await dialog.getByRole("button", { name: "Connect" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(teams.getByText("Side project", { exact: true })).toBeVisible();
+  await page.getByRole("switch", { name: "Let agents post" }).click();
+  await expect(dialog).toContainText("reinstall the app");
+  await shot(page, "settings-slack");
+  await dialog.getByRole("button", { name: "OK" }).click();
+  await page.getByRole("switch", { name: "Let agents post" }).click();
+  await dialog.getByRole("button", { name: "OK" }).click();
+  await expect(dialog).toBeHidden();
+  await teams.locator("li").filter({ hasText: "Side project" }).getByRole("button", { name: "Disconnect" }).click();
+  await expect(teams.getByText("Side project", { exact: true })).toHaveCount(0);
+  expect(frames.filter((f) => f.includes("xoxp-"))).toEqual([]);
 });

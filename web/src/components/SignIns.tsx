@@ -264,9 +264,9 @@ function SignInFlow({ flow, onClose }: { flow: Flow; onClose: () => void }) {
   const [copied, setCopied] = useState(false);
   // A code zero-beta didn't take (not one line): the CLI still waits, so it's said under the field.
   const [refused, setRefused] = useState<string | null>(null);
-  // Attempt 0 asks the name: a token's or Codex's, which zero-beta can't name. Claude Code's /login starts at once,
-  // its account named by its email.
-  const [attempt, setAttempt] = useState(flow === "login" ? 1 : 0);
+  // Attempt 0 asks the name: a token's, which zero-beta can't name. Claude Code's /login and Codex's sign-in start at
+  // once, each account named by its email.
+  const [attempt, setAttempt] = useState(flow === "token" ? 0 : 1);
   const listed = useZero((s) => s.accounts?.signins.find((a) => a.id === started?.id));
   const done = !!started && !!listed && !listed.pending;
   const gone = !!started && !listed;

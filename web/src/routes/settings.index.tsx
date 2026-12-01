@@ -1,8 +1,14 @@
-import { createFileRoute, redirect } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { useEffect } from "react";
+import { SettingsList } from "../components/Settings";
 
-// Settings has one page so far: its accounts.
-export const Route = createFileRoute("/settings/")({
-  beforeLoad: () => {
-    throw redirect({ to: "/settings/accounts" });
-  },
-});
+// On a phone, Settings is its list of pages; wider, the sidebar lists them, so it opens on the first.
+function SettingsIndex() {
+  const navigate = useNavigate();
+  useEffect(() => {
+    if (matchMedia("(min-width: 768px)").matches) navigate({ to: "/settings/inbox", replace: true });
+  }, [navigate]);
+  return <SettingsList />;
+}
+
+export const Route = createFileRoute("/settings/")({ component: SettingsIndex });
