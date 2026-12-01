@@ -400,6 +400,11 @@ function push(list, entry) {
   if (list.length > LOG_LIMIT) list.shift();
 }
 
+/** Drops what a tab's page logged: what Zero's own pages logged is no agent's to read. */
+export function forget(tabId) {
+  logs.delete(tabId);
+}
+
 export function consoleOf(tabId) {
   return log(tabId).console;
 }
