@@ -107,6 +107,16 @@ test("screens", async ({ page }) => {
   await page.getByRole("button", { name: "4 workers" }).click();
   await expect(page.getByRole("region", { name: "Workers" }).getByRole("link")).toHaveCount(3);
   await shot(page, "workers-panel");
+  await page.keyboard.press("Escape");
+  // Its issues' board over the conversation: the strip, then opened with a row's steps.
+  const issues = page.getByRole("region", { name: "Issues" });
+  await expect(issues).toContainText("1 of 4 done");
+  await shot(page, "issues");
+  await issues.getByRole("button", { name: /Show the issues/ }).click();
+  await issues.getByRole("button", { name: "WEB-12", exact: true }).click();
+  await expect(issues.getByRole("listitem")).toHaveCount(1);
+  await shot(page, "issues-board");
+  await issues.getByRole("button", { name: /Hide the issues/ }).click();
   await page.evaluate(() => localStorage.removeItem("zero.opened"));
 
   // Every task's asks on one page: the first opened, the rest in rows; a run ask, opened, shows its command.

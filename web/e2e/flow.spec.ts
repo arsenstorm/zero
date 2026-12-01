@@ -461,6 +461,32 @@ test("a task's note in its row's card", async () => {
   await expect(card).not.toContainText("Done with the grant table");
 });
 
+// A lead's issues as one board over its conversation, live as the lead sets each row (`zero issue`).
+test("a lead's issues board", async () => {
+  await start("Drive two issues");
+  const id = page.url().split("/t/")[1];
+  await expect(page.getByRole("main").getByText("Fake reply to: Drive two issues")).toBeVisible();
+  const issues = page.getByRole("region", { name: "Issues" });
+  await op({ op: "issue", session: id, ticket: "WEB-1", state: "working", text: "Writing the strip" });
+  // One issue: the strip is its row.
+  await expect(issues).toContainText("WEB-1");
+  await expect(issues).toContainText("Writing the strip");
+  await op({ op: "issue", session: id, ticket: "WEB-2", state: "you", text: "Ready for a look", needs: "Pick a colour", fields: ["Merge risk=Low"] });
+  await expect(issues).toContainText("0 of 2 done");
+  await expect(issues).toContainText("Pick a colour");
+
+  await issues.getByRole("button", { name: /Show the issues/ }).click();
+  await expect(issues.getByRole("button", { name: /^WEB-/ })).toHaveText(["WEB-2", "WEB-1"]);
+  // A row changed while open keeps its place.
+  await op({ op: "issue", session: id, ticket: "WEB-1", state: "done", text: "Merged" });
+  await expect(issues).toContainText("1 of 2 done");
+  await expect(issues.getByRole("button", { name: /^WEB-/ })).toHaveText(["WEB-2", "WEB-1"]);
+  await issues.getByRole("button", { name: "WEB-1", exact: true }).click();
+  await expect(issues.getByRole("listitem")).toHaveText([/Writing the strip/, /Merged/]);
+  await page.keyboard.press("Escape");
+  await expect(issues.getByRole("listitem")).toHaveCount(0);
+});
+
 test("Stop ends the turn mid-reply", async () => {
   await start("Answer this slow please");
   const stop = page.getByRole("button", { name: "Stop" });
