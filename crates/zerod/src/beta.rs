@@ -51,3 +51,33 @@ pub fn set_sockets(cli: &Path, daemon: &Path) {
 pub fn sockets() -> Vec<(String, String)> {
     SOCKETS.get().map(|s| s.to_vec()).unwrap_or_default()
 }
+
+static AGENT_ENV: OnceLock<String> = OnceLock::new();
+
+/// The script a zero-beta's Claude agents are given as CLAUDE_ENV_FILE, written into `folder`. Claude Code runs it
+/// ahead of every Bash command, after the user's shell set-up, which puts the installed `zero` first (~/.local/bin):
+/// that one writes into ~/.zero. So `bin`, where the `zero` built from source beside zero-beta is, goes first; with
+/// none there, `zero` refuses.
+// ponytail: refused only as an agent's command; a script it runs that calls `zero` still finds the installed one.
+pub fn agent_env(folder: &Path, bin: &Path) -> std::io::Result<PathBuf> {
+    let quoted = format!("'{}'", bin.to_string_lossy().replace('\'', r"'\''"));
+    let script = if bin.join("zero").is_file() {
+        format!("export PATH={quoted}:\"$PATH\"\n")
+    } else {
+        format!("zero() {{ echo \"zero-beta: no zero built from source in \"{quoted} >&2; return 127; }}\n")
+    };
+    std::fs::create_dir_all(folder)?;
+    let file = folder.join("agent-env.sh");
+    std::fs::write(&file, script)?;
+    Ok(file)
+}
+
+/// The script `agent_env` wrote, for every session's environment. Set once, at start.
+pub fn set_agent_env(file: &Path) {
+    let _ = AGENT_ENV.set(file.to_string_lossy().into_owned());
+}
+
+/// What `set_agent_env` set, for a session's environment (process.rs).
+pub fn agent_env_variable() -> Option<(String, String)> {
+    AGENT_ENV.get().map(|file| ("CLAUDE_ENV_FILE".into(), file.clone()))
+}
