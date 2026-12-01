@@ -1666,6 +1666,26 @@ test("Settings › Devices: the list, Remove, Add", async () => {
   await dialog.getByRole("button", { name: "Done" }).click();
   await expect(dialog).toBeHidden();
 
+  // This browser paired under its browser and system, from its user agent (Playwright's Desktop Chrome: Windows).
+  await expect(rows.first()).toContainText("Chrome on Windows");
+  // A device paired elsewhere: told to every device, a line here for a minute, and the list again.
+  const lately = page.getByRole("status");
+  await op({ op: "mockDeviceAdded", name: "Safari on macOS" });
+  await expect(lately).toHaveText("Safari on macOS was added");
+  const safari = list.locator("li").filter({ hasText: "Safari on macOS" });
+  await expect(safari).toBeVisible();
+  // Renamed.
+  await safari.getByRole("button", { name: "More for Safari on macOS" }).click();
+  await page.getByRole("menuitem", { name: "Rename…" }).click();
+  await dialog.getByLabel("Name").fill("Work laptop");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(list.locator("li").filter({ hasText: "Work laptop" })).toBeVisible();
+  await shot(page, "settings-devices-added");
+  await page.clock.fastForward("01:01");
+  await op({ op: "mockClock", ms: 61_000 });
+  await expect(lately).toHaveCount(0);
+
   // Removing this browser would sign this page out: asked, and said so; kept here.
   await rows.first().getByRole("button", { name: /^More for / }).click();
   await page.getByRole("menuitem", { name: "Remove…" }).click();
@@ -1677,6 +1697,7 @@ test("Settings › Devices: the list, Remove, Add", async () => {
   await expect(dialog).toContainText("It can't reach zero-beta any more");
   await dialog.getByRole("button", { name: "Remove" }).click();
   await expect(firefox).toHaveCount(0);
+  await expect(page.getByRole("status")).toHaveText("Firefox on Linux was removed");
 
   await op({ op: "mockRelay", on: false });
   await add.click();

@@ -548,10 +548,14 @@ const seededDevices = [
   { key: "browser-2", name: "Firefox on Linux", kind: "browser", level: "work", addedAt: (epoch - 2 * 86_400_000) / 1000, state: "online", via: "relay" },
 ];
 const pairedAt = new Map<string, number>();
+// Each paired browser's name: the one its page sent as it paired ("Chrome on macOS"), or one the user gave it.
+const names = new Map<string, string>();
+// A device paired or removed, told to every connection (job 19's `device` event).
+const told = (change: "added" | "removed", name: string, kind = "browser") => everyone({ event: "device", change, name, kind, at: Math.round(now() / 1000) });
 const devicesFor = (ws: any) => [
-  ...[...keys].map((key, n) => ({
+  ...[...keys].map((key) => ({
     key,
-    name: n ? `Chrome on macOS (${n + 1})` : "Chrome on macOS",
+    name: names.get(key) ?? "Browser",
     kind: "browser",
     level: "work",
     addedAt: (pairedAt.get(key) ?? now()) / 1000,
@@ -564,12 +568,31 @@ const devicesFor = (ws: any) => [
 const ops: Record<string, (ws: any, r: Json) => unknown> = {
   ...accountOps,
   devices: (ws) => devicesFor(ws),
+  // A guess at job 19's rename until Beta daemon 2 gives its shape: a name, then a devices event.
+  renameDevice: (_ws, r) => {
+    const key = String(r.key ?? "");
+    const name = String(r.name ?? "").trim();
+    if (!name) throw new Error("A device needs a name");
+    const seeded = seededDevices.find((d) => d.key === key);
+    if (seeded) seeded.name = name;
+    else if (keys.has(key)) names.set(key, name);
+    else throw new Error("No device with that key");
+    everyone({ event: "devices" });
+    return null;
+  },
+  // A check's: another device paired elsewhere, as zero-beta tells it.
+  mockDeviceAdded: (_ws, r) => {
+    seededDevices.push({ key: `added-${seededDevices.length}`, name: String(r.name), kind: String(r.kind ?? "browser"), level: "work", addedAt: now() / 1000, state: "online", via: "direct" } as any);
+    everyone({ event: "devices" });
+    return told("added", String(r.name), String(r.kind ?? "browser")), null;
+  },
   removeDevice: (_ws, r) => {
     const key = String(r.key ?? "");
     const seeded = seededDevices.findIndex((d) => d.key === key);
-    if (seeded >= 0) seededDevices.splice(seeded, 1);
-    else if (!keys.delete(key)) throw new Error("No device with that key");
+    const gone = seeded >= 0 ? seededDevices.splice(seeded, 1)[0] : keys.delete(key) ? { name: names.get(key) ?? "Browser", kind: "browser" } : null;
+    if (!gone) throw new Error("No device with that key");
     everyone({ event: "devices" });
+    told("removed", gone.name, gone.kind);
     // Removed, its connection closes.
     for (const s of sockets) if (s.data.key === key) s.close();
     return null;
@@ -1147,7 +1170,7 @@ Bun.serve<Socket>({
   async fetch(req, server) {
     const path = new URL(req.url).pathname;
     if (path === "/pair" && req.method === "POST") {
-      const { code, key } = (await req.json()) as { code: string; key: string };
+      const { code, key, name } = (await req.json()) as { code: string; key: string; name?: string };
       const valid = await crypto.subtle.importKey("raw", bytes(String(key ?? "")), { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]).then(
         () => true,
         () => false,
@@ -1160,6 +1183,8 @@ Bun.serve<Socket>({
       }
       keys.add(key);
       pairedAt.set(key, now());
+      if (name) names.set(key, String(name).slice(0, 60));
+      told("added", names.get(key) ?? "Browser");
       return Response.json({ paired: true });
     }
     const challenge = Array.from(crypto.getRandomValues(new Uint8Array(32)), (b) => b.toString(16).padStart(2, "0")).join("");
