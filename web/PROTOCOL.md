@@ -124,6 +124,8 @@ one. A bridge bound to any other address, or a browser reached any other way, is
 | `decide` | `session`, `approval`, `choice` (a choice's `id`) | `null`: an approval in a conversation |
 | `seen` | `session`, `answer` (the item id), `at` (seconds) | `null`: the user read the reply |
 | `switchAccount` | `session`, `signin` (an account's `id` from `signIns`, of the task's agent) | `null`: the next message resumes the task as that account. Refused mid-turn (stop it first), for another agent's account or one still signing in |
+| `switch` | `session`, `provider`, `model` (optional), `effort` (optional) | `null`: between turns, at once; during one, kept for the next turn (a row's `next`). A device needs Work. (`switchModel {agent}` answers `Zero doesn't know zerod-<id>` for these tasks: use `switch`) |
+| `setPermissions` | `session`, `permissions` (`"auto"` or `"unrestricted"`) | `null`: from the agent's next start; during a turn, a row's `next`. zerod's grants say Owner: a browser paired through a relay (Work) is refused it |
 | `queue` | `session`, `text`, `images` (optional, as `send`), `item` (your id, optional) | `Queued` `{"id", "text", "images"?}`: sent between turns by zerod. Queueing releases a hold. A device needs Work |
 | `unqueue` | `session`, `item` (the queued `id`) | that `Queued`. Refused once it has been sent. A device needs Work |
 | `release` | `session` | `null`: a held queue goes on. A device needs Work |
@@ -192,7 +194,9 @@ A Summary's `parent` is its lead's session id when it's a worker (`null` for a t
 worker under its lead. A `board` event's rows (board.rs `Row`) are top-level tasks; each row's `team` lists its
 workers as `Member`s: `session`, `state`, `now` (what it's doing), `needs` (what it waits on), plus `place`, `path`,
 `asks` and `queued`. A row's `workers` is how many it has. A row's own `queued` is its `[Queued]`, in order, and `held`
-(true when Stop met a queue that wasn't empty) says they wait for `release`; both are left out when empty or false.
+(true when Stop met a queue that wasn't empty) says they wait for `release`; both are left out when empty or false. A
+row's `next` `{"provider"?, "model"?, "effort"?, "permissions"?}` is what was picked during a turn, for the turns
+after it. A Conversation's `permissions` is what its agent may do without asking (`auto`, `unrestricted`).
 
 `Item`: `{"id", "turn", "status": "running" | "done" | "failed" | "declined", "at": ms, "kind": {"type": …}}`:
 
@@ -258,6 +262,9 @@ Anything else (`uses`, `left`, `pads`, …): ignore it.
 | `placed` | `workspace` | Set it |
 | `issue` | `issue` | Replace the row in `issues` with its `ticket`, or add it at the end |
 | `archived` | | Drop the task |
+| `thread` | `thread`, `model`, `effort` | Set them |
+| `switched` | `provider`, `model`, `effort` | Set them: the task goes on with that agent |
+| `permitted` | `permissions` | Set it |
 
 Every change raises `seq` by one, including ones you ignore. The agent's reply streams as one `item` (an `agent`
 item, `running`), then `delta`s, then the same `item` again `done`.
