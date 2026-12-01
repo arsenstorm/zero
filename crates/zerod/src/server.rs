@@ -444,7 +444,8 @@ impl Zerod {
             row.wakes = daemon.wakes(&row.session);
             row.paused_held = daemon.held_while_paused(&row.session);
             for member in row.team.iter_mut() {
-                member.paused_held = daemon.held_while_paused(&member.session)
+                member.paused_held = daemon.held_while_paused(&member.session);
+                member.next = daemon.next(&member.session)
             }
             row.next = daemon.next(&row.session)
         }

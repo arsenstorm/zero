@@ -128,6 +128,9 @@ pub struct Member {
     /// Paused by the user: the events waiting for their Resume.
     #[serde(skip_serializing_if = "is_zero")]
     pub paused_held: usize,
+    /// A change picked mid-turn, for its next turn (model, permissions), as a row's.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub next: Option<crate::model::Next>,
 }
 
 /// A session's standing, with its workers counted in: what a row and a member say.
@@ -227,6 +230,7 @@ pub fn board_in(
                         queued,
                         held,
                         paused_held: 0,
+                        next: None,
                     }
                 })
                 .collect();

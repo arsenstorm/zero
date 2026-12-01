@@ -730,6 +730,31 @@ async fn a_task_saved_for_later_leaves_the_board_paused_and_comes_back_from_late
     assert_eq!(client.call(json!({"op": "later", "tool": "view", "args": {"item": item}})).await["result"]["done"], true);
 }
 
+/// A model picked for a worker mid-turn shows on its lead's row as its member's `next`, as a lead's own does.
+#[tokio::test]
+async fn a_workers_pick_for_its_next_turn_is_on_the_board() {
+    let h = harness("server-member-next").await;
+    let mut client = Client::connect(&h.socket).await;
+    let lead =
+        client.call(json!({"op": "start", "provider": "claude", "cwd": h.project, "prompt": "lead", "permissions": "unrestricted"})).await;
+    let lead = lead["result"]["session"].as_str().unwrap().to_string();
+    let worker = client.call(json!({"op": "spawn", "session": lead, "provider": "codex", "prompt": "ls"})).await;
+    let worker = worker["result"]["session"].as_str().unwrap().to_string();
+    client.call(json!({"op": "wait", "sessions": [worker], "timeout": 5})).await;
+    h.daemon.session(&worker).unwrap().change(zerod::model::Change::Status {
+        status: Status::Working,
+        turn: Some("t2".into()),
+        error: None,
+    });
+    let switched = client.call(json!({"op": "switch", "session": worker, "provider": "codex", "model": "gpt-next"})).await;
+    assert_eq!(switched["ok"], true, "{switched}");
+    let board = client.call(json!({"op": "board"})).await;
+    let row = board["result"].as_array().unwrap().iter().find(|r| r["session"] == lead.as_str()).cloned().unwrap();
+    let member = row["team"].as_array().unwrap().iter().find(|m| m["session"] == worker.as_str()).cloned().unwrap();
+    assert_eq!(member["next"], json!({"model": "gpt-next"}), "{member}");
+    assert!(row["next"].is_null(), "the lead's own picks are its row's: {row}");
+}
+
 /// Brought back from Later just after a board was worked out without it, a subscriber's board has it again at once,
 /// not at the half-minute tick: a queue's or a notice's wake works the board out afresh.
 #[tokio::test]
