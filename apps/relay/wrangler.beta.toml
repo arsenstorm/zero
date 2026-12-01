@@ -1,0 +1,19 @@
+# zero-beta's relay (build-dev/web/remote.md): relay.js as it is, a Worker of its own beside Zero's, so zero-beta and
+# the browsers paired with it never use relay.withzero.dev. Its own name, so its own Durable Objects (the class is
+# relay.js's Mac, in this Worker's namespace) and migrations. Deploy: `npx wrangler deploy -c wrangler.beta.toml`.
+name = "zero-relay-beta"
+main = "relay.js"
+compatibility_date = "2026-10-01"
+account_id = "8dd0864e5cce87fba700990f062744f0"
+routes = [{ pattern = "beta-relay.withzero.dev", custom_domain = true }]
+# Only its custom domain: zerod's beta_relay allows that name alone.
+workers_dev = false
+preview_urls = false
+
+[[durable_objects.bindings]]
+name = "MACS"
+class_name = "Mac"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Mac"]
