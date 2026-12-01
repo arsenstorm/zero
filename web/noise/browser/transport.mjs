@@ -69,7 +69,7 @@ const link = await start(
 );
 await start(
   join(root, "web/node_modules/.bin/vite"),
-  ["dev", "--host", "127.0.0.1", "--port", `${vitePort}`, "--strictPort"],
+  ["serve", "--bypass-lock", "--host", "127.0.0.1", "--port", `${vitePort}`, "--strictPort"],
   { cwd: join(root, "web"), env: { ...process.env, ZERO_URL: "http://127.0.0.1:9" } },
   (line) => line.includes(`${vitePort}`),
 );
