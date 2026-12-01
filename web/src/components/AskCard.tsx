@@ -156,13 +156,13 @@ function Folded({ title, text }: { title?: string; text: string }) {
 }
 
 // A numbered row, as the question card's options.
-function Row({ number, picked, onClick, children }: { number: number; picked: number | null; onClick: () => void; children: ReactNode }) {
+function Row({ number, picked, off, onClick, children }: { number: number; picked: number | null; off?: boolean; onClick: () => void; children: ReactNode }) {
   return (
     <button
       type="button"
       onClick={onClick}
-      disabled={picked !== null}
-      className="flex w-full items-start gap-3 rounded-xl bg-selected px-3 py-2.5 text-left transition-[background-color,scale] duration-150 ease-out hover:bg-[color-mix(in_oklch,var(--selected),var(--ink)_5%)] active:scale-[0.99] disabled:cursor-default"
+      disabled={picked !== null || off}
+      className={`flex w-full items-start gap-3 rounded-xl bg-selected px-3 py-2.5 text-left transition-[background-color,scale] duration-150 ease-out hover:bg-[color-mix(in_oklch,var(--selected),var(--ink)_5%)] active:scale-[0.99] disabled:cursor-default ${off ? "opacity-50" : ""}`}
     >
       <Key number={number} chosen={picked === number - 1} />
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">{children}</span>
@@ -179,16 +179,19 @@ export function One({ ask, task, said }: { ask: Ask; task?: string; said?: strin
   // An account change asked for through the relay is answered only on zero-beta's own machine: read-only elsewhere.
   const relayed = useZero((s) => s.relayed) ?? false;
   const here = !ask.onThisMachine || !relayed;
+  // Closed by its time: its rows go off until zerod takes it away, so a live Allow never shows after it ended.
+  const left = useLeft(ask.onThisMachine && ask.state === "waiting" ? ask.expiresAt : undefined);
+  const ended = left === 0;
   // zerod's body ends with the sentence the card says in its place (below).
   const body = ask.onThisMachine ? ask.body.replace(/\s*Answer it in zero-beta's page on its own machine\.?\s*$/, "") : ask.body;
 
   const pick = (index: number) => {
-    if (picked !== null) return;
+    if (picked !== null || ended) return;
     if (wantsWords(ask.options[index])) return setTyping(index);
     act(index, () => zero.choose(ask.id, index));
   };
 
-  useNumberKeys(here ? ask.options.length : 0, pick);
+  useNumberKeys(here && !ended ? ask.options.length : 0, pick);
 
   const notes = (index: number) =>
     [ask.consequences?.[index], index === 0 && ask.why ? `Recommended: ${ask.why}` : null].filter((n): n is string => !!n);
@@ -199,7 +202,11 @@ export function One({ ask, task, said }: { ask: Ask; task?: string; said?: strin
         <div className="flex items-start justify-between gap-3">
           <h2 className="text-[15px] font-semibold text-balance">{ask.title}</h2>
           {ask.kind === "run" && ask.state !== "waiting" && <RunPill ask={ask} />}
-          {ask.onThisMachine && ask.state === "waiting" && ask.expiresAt && <Ends at={ask.expiresAt} />}
+          {left !== null && (
+            <span role="timer" className="w-[86px] shrink-0 pt-0.5 text-right text-[13px] text-muted tabular-nums">
+              {ended ? "Ended" : `Ends in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`}
+            </span>
+          )}
         </div>
         {task && <p className="truncate text-sm text-muted">{task}</p>}
         {/* What it's about, as on the Mac: a link to those words in its conversation, unless they're just above. */}
@@ -227,9 +234,11 @@ export function One({ ask, task, said }: { ask: Ask; task?: string; said?: strin
         </>
       )}
       {ask.state !== "waiting" ? null : !here ? (
-        <p className="flex items-center gap-3 rounded-xl bg-well px-3 py-2.5 text-[15px] text-muted">
-          <Icon name="lock" className="size-4 shrink-0" />
-          Answer it in zero‑beta's page on its own machine
+        <p className="flex items-start gap-3 rounded-xl bg-well px-3 py-2.5 text-[15px] text-muted">
+          <span aria-hidden className="mt-px flex size-5 shrink-0 items-center justify-center">
+            <Icon name="lock" className="size-4" />
+          </span>
+          Answer this in Zero on the Mac itself.
         </p>
       ) : ask.options.length > 0 ? (
         <ol className="flex flex-col gap-2">
@@ -245,7 +254,7 @@ export function One({ ask, task, said }: { ask: Ask; task?: string; said?: strin
               </li>
             ) : (
               <li key={option}>
-                <Row number={index + 1} picked={picked} onClick={() => pick(index)}>
+                <Row number={index + 1} picked={picked} off={ended} onClick={() => pick(index)}>
                   <span className={`text-[15px] ${wantsWords(option) ? "text-muted" : ""}`}>{option}</span>
                   {notes(index).map((note) => (
                     <span key={note} className="text-[13px] text-muted">
@@ -269,19 +278,18 @@ export function One({ ask, task, said }: { ask: Ask; task?: string; said?: strin
   );
 }
 
-// How long an ask that closes on its own has left: "Ends in 4:59".
-function Ends({ at }: { at: string }) {
-  const until = Date.parse(at);
-  const [left, setLeft] = useState(() => Math.max(0, Math.round((until - Date.now()) / 1000)));
+// The seconds an ask that closes on its own has left, each second; null for one that doesn't.
+function useLeft(at: string | undefined) {
+  const until = at ? Date.parse(at) : Number.NaN;
+  const count = () => (Number.isNaN(until) ? null : Math.max(0, Math.round((until - Date.now()) / 1000)));
+  const [left, setLeft] = useState(count);
   useEffect(() => {
-    const every = setInterval(() => setLeft(Math.max(0, Math.round((until - Date.now()) / 1000))), 1000);
+    setLeft(count());
+    if (Number.isNaN(until)) return;
+    const every = setInterval(() => setLeft(count()), 1000);
     return () => clearInterval(every);
   }, [until]);
-  return (
-    <span role="timer" className="shrink-0 pt-0.5 text-[13px] text-muted tabular-nums">
-      {left ? `Ends in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}` : "Ended"}
-    </span>
-  );
+  return left;
 }
 
 // Once it runs, the command's box becomes a small terminal of one height, running and ran: the command on the first

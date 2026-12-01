@@ -10,8 +10,8 @@ import { Icon } from "./ui/icon";
 import { Skeleton } from "./ui/skeleton";
 
 // Over a relay, a browser adds no device and removes only itself (devices.rs): that's for zero-beta's own machine.
-const relayedAdd = "Add a device in zero-beta's page on its own machine: not through the relay";
-const relayedRemove = "Remove other devices in zero-beta's page on its own machine: through the relay, only this browser";
+const relayedAdd = "Add a device in Zero on the Mac itself: not through the relay";
+const relayedRemove = "Remove other devices in Zero on the Mac itself: through the relay, only this browser";
 
 // Until the list comes, Skullet draws two rows in its shape.
 const sample: Device[] = ["This browser", "A phone"].map((name, n) => ({ key: `${n}`, name, kind: n ? "phone" : "browser", level: "work", addedAt: 0, state: "online", you: !n }));
@@ -35,7 +35,7 @@ export function DevicesSettings() {
   return (
     <Frame title="Devices" error={error}>
       <Lately />
-      <Skeleton data={listed} sample={sample} label="Loading the devices">
+      <Skeleton data={listed ?? (error ? [] : null)} sample={sample} label="Loading the devices">
         {(list) => (
           <Section
             title="In this network"

@@ -10,7 +10,7 @@ import { Skeleton } from "./ui/skeleton";
 
 // zerod takes a server saved or deleted only from its own machine's bridge (a value typed here would otherwise cross the
 // relay): through a relay the list is read-only.
-const relayedEdit = "Change servers in zero-beta's page on its own machine: they aren't changed through the relay";
+const relayedEdit = "Change servers in Zero on the Mac itself: they aren't changed through the relay";
 
 // Until the list comes, Skullet draws two rows in its shape.
 const sample: McpServer[] = [1, 2].map((n) => ({ ...blankServer(), id: `${n}`, name: "A server", command: "npx", args: ["-y", "an-mcp-server"] }));

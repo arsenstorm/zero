@@ -456,9 +456,17 @@ test("inbox-allow", async ({ page }) => {
   await page.evaluate(() => localStorage.setItem("zero.checks.relayed", "1"));
   await page.reload();
   if (!(await heading.isVisible().catch(() => false))) await inbox.getByRole("button", { name: title }).last().click();
-  await expect(inbox.getByText("Answer it in zero‑beta's page on its own machine")).toBeVisible();
+  await expect(inbox.getByText("Answer this in Zero on the Mac itself.")).toBeVisible();
   await shot(page, "inbox-allow-relayed");
   await page.evaluate(() => localStorage.removeItem("zero.checks.relayed"));
+  // Its time run out, before zerod takes it away: "Ended", its rows off.
+  const now = (await (await fetch(`${mock}/now`)).json()).now;
+  await page.clock.setFixedTime(now + 301_000);
+  await page.reload();
+  if (!(await heading.isVisible().catch(() => false))) await inbox.getByRole("button", { name: title }).last().click();
+  await expect(inbox.getByRole("timer")).toHaveText("Ended");
+  await shot(page, "inbox-allow-ended");
+  await page.clock.setFixedTime(now);
   await page.reload();
   if (!(await heading.isVisible().catch(() => false))) await inbox.getByRole("button", { name: title }).last().click();
   await inbox.getByRole("button", { name: "Don't allow" }).click();
