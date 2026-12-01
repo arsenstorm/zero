@@ -22,7 +22,7 @@ export function PhoneBar({
     <header
       className={`${strip ? "" : "md:hidden "}flex h-14 shrink-0 items-center gap-1 border-b border-line px-2 pt-[env(safe-area-inset-top)] md:fixed md:top-0 md:z-20 md:right-1 md:left-[calc(var(--sidebar-width)+70px)] md:h-[38px] md:border-0 md:p-0 md:transition-[left] md:duration-200 md:ease-[cubic-bezier(0.215,0.61,0.355,1)] motion-reduce:transition-none md:group-data-resizing/sidebar-wrapper:transition-none`}
     >
-      <Link to={back?.to ?? "/"} aria-label={back?.label ?? "Tasks"} className="flex size-11 items-center justify-center rounded-lg hover:bg-hover md:hidden">
+      <Link to={back?.to ?? "/"} aria-label={back?.label ?? "Tasks"} className="flex size-11 items-center justify-center rounded-lg transition-colors duration-150 hover:bg-hover md:hidden">
         <Icon name="chevron-right" className="rotate-180 size-5" />
       </Link>
       <h1 className="flex min-w-0 flex-1 text-[15px] font-semibold md:text-[13px] md:font-medium" title={lead ? `${lead} › ${title}` : title}>

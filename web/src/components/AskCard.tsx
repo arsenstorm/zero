@@ -23,11 +23,11 @@ export function AskCard({ asks, approvals, session, said, strip }: { asks: Ask[]
     <section aria-label="Ask" className={`${strip ? "mx-6 md:mx-7" : "mx-3"} -mb-9 flex max-h-[70dvh] flex-col overflow-hidden rounded-2xl border border-stroke bg-sidebar pb-9`}>
       {cards.length > 1 && (
         <div className="flex shrink-0 items-center justify-end gap-1 border-b border-stroke px-2 py-1 text-[13px] text-muted tabular-nums">
-          <button type="button" aria-label="Previous ask" disabled={at === 0} onClick={() => setIndex(at - 1)} className="relative flex size-8 items-center justify-center rounded-md before:absolute before:-inset-1.5 hover:bg-hover disabled:opacity-30">
+          <button type="button" aria-label="Previous ask" disabled={at === 0} onClick={() => setIndex(at - 1)} className="relative flex size-8 items-center justify-center rounded-md transition-colors duration-150 before:absolute before:-inset-1.5 hover:bg-hover disabled:opacity-30">
             <Icon name="chevron-right" className="rotate-180 size-4" />
           </button>
           {at + 1} of {cards.length}
-          <button type="button" aria-label="Next ask" disabled={at === cards.length - 1} onClick={() => setIndex(at + 1)} className="relative flex size-8 items-center justify-center rounded-md before:absolute before:-inset-1.5 hover:bg-hover disabled:opacity-30">
+          <button type="button" aria-label="Next ask" disabled={at === cards.length - 1} onClick={() => setIndex(at + 1)} className="relative flex size-8 items-center justify-center rounded-md transition-colors duration-150 before:absolute before:-inset-1.5 hover:bg-hover disabled:opacity-30">
             <Icon name="chevron-right" className="size-4" />
           </button>
         </div>
@@ -146,7 +146,7 @@ function Folded({ title, text }: { title?: string; text: string }) {
         <button
           type="button"
           onClick={() => setAll(!all)}
-          className="relative mx-3 shrink-0 self-start text-xs font-medium text-muted before:absolute before:-inset-x-2 before:-inset-y-2 pointer-coarse:before:-inset-y-3.5 hover:text-ink"
+          className="relative mx-3 shrink-0 self-start text-xs font-medium text-muted transition-colors duration-150 before:absolute before:-inset-x-2 before:-inset-y-2 pointer-coarse:before:-inset-y-3.5 hover:text-ink"
         >
           {all ? "Show less" : `Show all ${lines.length} lines`}
         </button>

@@ -257,7 +257,7 @@ function Queued({ waiting, session, provider }: { waiting: Waiting; session: str
           type="button"
           title="Stop this command so the model reads your message. The turn goes on."
           onClick={() => zero.call("stopCommand", { session, item: waiting.command }).catch((e) => setError(`Zero couldn't stop it: ${e instanceof Error ? e.message : String(e)}`))}
-          className="shrink-0 font-medium hover:text-ink"
+          className="shrink-0 font-medium transition-colors duration-150 hover:text-ink"
         >
           Stop it
         </button>

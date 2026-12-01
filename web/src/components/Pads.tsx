@@ -117,7 +117,7 @@ export function PadsList() {
               type="button"
               aria-label="Search"
               onClick={() => (toggleSidebar(), setTimeout(() => searchField.current?.focus(), 250))}
-              className="hidden size-8 items-center justify-center rounded-lg text-muted hover:bg-hover hover:text-ink icons:flex"
+              className="hidden size-8 items-center justify-center rounded-lg text-muted transition-colors duration-150 hover:bg-hover hover:text-ink icons:flex"
             >
               <Icon name="magnifier" className="size-4" />
             </button>
@@ -136,7 +136,7 @@ export function PadsList() {
               className="min-w-0 flex-1 bg-transparent text-base text-ink outline-none placeholder:text-muted md:text-[13px] [&::-webkit-search-cancel-button]:hidden"
             />
             {search && (
-              <button type="button" aria-label="Clear" title="Clear" onClick={() => setSearch("")} className="flex size-5 items-center justify-center rounded text-muted hover:text-ink">
+              <button type="button" aria-label="Clear" title="Clear" onClick={() => setSearch("")} className="flex size-5 items-center justify-center rounded text-muted transition-colors duration-150 hover:text-ink">
                 <Icon name="xmark" className="size-3" />
               </button>
             )}
@@ -146,7 +146,7 @@ export function PadsList() {
         {problem && (
           <p role="alert" className="mx-3 mb-2 flex icons:hidden items-start gap-2 rounded-lg bg-well px-2.5 py-2 text-[13px] text-red">
             <span className="min-w-0 flex-1">{problem}</span>
-            <button type="button" aria-label="Dismiss" onClick={() => setProblem(null)} className="text-muted hover:text-ink">
+            <button type="button" aria-label="Dismiss" onClick={() => setProblem(null)} className="text-muted transition-colors duration-150 hover:text-ink">
               <Icon name="xmark" className="size-3" />
             </button>
           </p>
@@ -220,7 +220,7 @@ function PadsActions({ onFolder, onPad }: { onFolder: () => void; onPad: () => v
 
 // With the sidebar's icons, a row is its 32 px icon alone, its name beside it (Tip), as the tasks sidebar's rows.
 const rowClass =
-  "group/row relative flex h-11 w-full min-w-0 items-center gap-1.5 rounded-lg pr-1 pl-(--indent) text-left text-[15px] hover:bg-hover md:h-[30px] md:text-[13px] icons:size-8 icons:justify-center icons:gap-0 icons:p-0";
+  "group/row relative flex h-11 w-full min-w-0 items-center gap-1.5 rounded-lg pr-1 pl-(--indent) text-left text-[15px] transition-colors duration-150 hover:bg-hover md:h-[30px] md:text-[13px] icons:size-8 icons:justify-center icons:gap-0 icons:p-0";
 const inner = "flex min-w-0 flex-1 items-center gap-1.5 self-stretch text-left icons:justify-center";
 const dots =
   "flex size-8 shrink-0 items-center justify-center rounded-md text-muted opacity-0 transition-opacity duration-150 group-hover/row:opacity-100 hover:text-ink focus-visible:opacity-100 data-popup-open:opacity-100 pointer-coarse:opacity-100 md:size-6 icons:hidden";

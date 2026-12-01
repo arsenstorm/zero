@@ -925,7 +925,7 @@ function SlackConnect({ onClose }: { onClose: () => void }) {
           </div>
           <div className="flex flex-col gap-1.5 text-sm">
             <span className="text-muted">1. Make Zero's app in the workspace: Create, then Install to Workspace.</span>
-            <a href={slackAppUrl(posts)} target="_blank" rel="noreferrer" className="self-start font-medium underline decoration-dashed decoration-faint underline-offset-4 hover:decoration-muted">
+            <a href={slackAppUrl(posts)} target="_blank" rel="noreferrer" className="self-start font-medium underline decoration-dashed decoration-faint underline-offset-4 transition-colors duration-150 hover:decoration-muted">
               Open Slack
             </a>
           </div>

@@ -11,7 +11,7 @@ export const pill =
 
 // Buttons and fields, one of each role, for every page and dialog.
 // A plain button (a dialog's Cancel): ink words, a fill on hover.
-export const button = "h-9 rounded-lg px-3.5 text-sm font-medium transition-colors duration-150 hover:bg-hover md:h-8";
+export const button = "h-9 rounded-lg px-3.5 text-sm font-medium transition-[background-color,scale] duration-150 hover:bg-hover active:scale-[0.96] md:h-8";
 // The one main action of a view: filled.
 export const primary =
   "h-9 rounded-lg bg-knob px-3.5 text-sm font-medium text-on-knob transition-[scale] duration-150 active:scale-[0.96] disabled:opacity-60 md:h-8";
@@ -21,10 +21,10 @@ export const danger =
 // A secondary action in a row or a heading: muted words, a fill on hover; on a phone, 44 px to hit, as often the row's
 // only target, around the same 36 px look.
 export const ghost =
-  "relative after:absolute after:-inset-y-1 after:inset-x-0 md:after:hidden flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium text-muted transition-colors duration-150 hover:bg-hover hover:text-ink disabled:opacity-40 data-[popup-open]:bg-hover data-[popup-open]:text-ink md:h-8";
+  "relative after:absolute after:-inset-y-1 after:inset-x-0 md:after:hidden flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium text-muted transition-[color,background-color,scale] duration-150 hover:bg-hover hover:text-ink active:scale-[0.96] disabled:opacity-40 data-[popup-open]:bg-hover data-[popup-open]:text-ink md:h-8";
 // A row's ⋯ menu button.
 export const more =
-  "flex size-11 shrink-0 items-center justify-center rounded-lg text-muted transition-colors duration-150 hover:bg-hover hover:text-ink data-[popup-open]:bg-hover md:size-8";
+  "flex size-11 shrink-0 items-center justify-center rounded-lg text-muted transition-[color,background-color,scale] duration-150 hover:bg-hover hover:text-ink active:scale-[0.96] data-[popup-open]:bg-hover md:size-8";
 // A text field: 16 px on a phone, so iOS doesn't zoom; `area` for several lines.
 const well = "w-full rounded-xl border border-stroke bg-composer px-3.5 text-base outline-none placeholder:text-faint focus-visible:border-muted disabled:opacity-50 md:text-sm";
 export const field = `${well} h-11 md:h-9`;

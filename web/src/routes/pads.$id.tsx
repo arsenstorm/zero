@@ -288,7 +288,7 @@ function Links({ pad }: { pad: Pad }) {
         type="button"
         title="Copy this pad's link"
         onClick={() => copy(link)}
-        className="flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium text-muted hover:bg-hover hover:text-ink max-md:hidden md:h-8"
+        className="flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium text-muted transition-colors duration-150 hover:bg-hover hover:text-ink max-md:hidden md:h-8"
       >
         <Icon name="link" className="size-4" />
         Copy link
@@ -297,7 +297,7 @@ function Links({ pad }: { pad: Pad }) {
         <DropdownMenuTrigger
           aria-label="More links"
           title="A Markdown link, or a section's"
-          className="flex size-9 items-center justify-center rounded-lg text-muted hover:bg-hover hover:text-ink data-popup-open:bg-hover md:size-[26px]"
+          className="flex size-9 items-center justify-center rounded-lg text-muted transition-colors duration-150 hover:bg-hover hover:text-ink data-popup-open:bg-hover md:size-[26px]"
         >
           <Icon name="chevron-down" className="size-3.5" />
         </DropdownMenuTrigger>

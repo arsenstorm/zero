@@ -70,7 +70,7 @@ export function Rail() {
         size="rail"
         tooltip="New workspace"
         render={<Link to="/workspaces/new" data-mark="new" aria-label="New workspace" />}
-        className="text-muted hover:text-ink data-[status=active]:text-ink"
+        className="text-muted transition-colors duration-150 hover:text-ink data-[status=active]:text-ink"
       >
         <Icon name="plus" className="size-[15px]" />
       </SidebarMenuButton>

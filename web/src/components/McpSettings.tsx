@@ -293,7 +293,7 @@ function SignIn({ name, page, relayed, onClose }: { name: string; page: string; 
               : "The page answers Zero on this machine, so the sign-in finishes only in a browser here. Agents get it from their next start."}
           </DialogDescription>
         </div>
-        <a href={page} target="_blank" rel="noreferrer" className="self-start text-sm font-medium underline decoration-dashed decoration-faint underline-offset-4 hover:decoration-muted">
+        <a href={page} target="_blank" rel="noreferrer" className="self-start text-sm font-medium underline decoration-dashed decoration-faint underline-offset-4 transition-colors duration-150 hover:decoration-muted">
           Open the sign-in page
         </a>
         <div className="flex justify-end">

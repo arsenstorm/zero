@@ -111,7 +111,7 @@ export default function RewindBar({
             <span>{told.messages}</span>
             <span className="text-faint">·</span>
             {told.list ? (
-              <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="-mx-1.5 flex h-6 items-center gap-1 rounded-full px-1.5 font-medium hover:bg-hover aria-expanded:bg-hover">
+              <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="-mx-1.5 flex h-6 items-center gap-1 rounded-full px-1.5 font-medium transition-colors duration-150 hover:bg-hover aria-expanded:bg-hover">
                 {told.files}
                 <Icon name="chevron-down" className={`size-2.5 text-muted transition-transform duration-150 ${open ? "rotate-180" : ""}`} />
               </button>
