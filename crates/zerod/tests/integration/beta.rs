@@ -1816,6 +1816,9 @@ pub(crate) mod isolated {
         let mut local = paired(port).await;
         let mut asker = through_relay(&mut local, &relay, &mac, theirs, "Laptop").await;
         let mut other = through_relay(&mut local, &relay, &mac, theirs, "Elsewhere").await;
+        // zero-beta's socket, as serve runs it: no app, so nothing on it is the user.
+        let socket = zerod.daemon.home().join("zerod.sock");
+        tokio::spawn(zerod::server::serve(zerod.clone(), socket.clone()));
         let change = |path: &str| json!({"op": "signAccountChange", "origin": ACCOUNT_ORIGIN, "path": path, "challenge": CHALLENGE, "digest": DIGEST, "email": "User@Example.com"});
         let waits = [
             "/change-password",
@@ -1837,7 +1840,18 @@ pub(crate) mod isolated {
             let refusing = async {
                 let ask = asked_here(&zerod).await;
                 assert!(ask.body.starts_with("Laptop, through the relay,"), "{}", ask.body);
-                assert!(ask.body.contains("for the Zero account user@example.com at https://console.withzero.dev"), "{}", ask.body);
+                // Nothing kept yet: the page's word for the account, said as such.
+                assert!(
+                    ask.body.contains("for the Zero account user@example.com at https://console.withzero.dev (as the page says)."),
+                    "{}",
+                    ask.body
+                );
+                // A device through the relay sees it, open, as one only this machine answers.
+                let listed = other.call(json!({"op": "asks"})).await.unwrap();
+                let seen = listed.as_array().unwrap().iter().find(|a| a["id"] == ask.id.as_str()).cloned().unwrap_or_default();
+                assert_eq!((&seen["onThisMachine"], &seen["state"]), (&json!(true), &json!("waiting")), "{seen}");
+                let answer = crate::tunnel::call(&socket, json!({"op": "choose", "ask": ask.id, "option": 0})).await;
+                assert!(answer.is_err_and(|e| e.contains("only Zero.app does it")), "zero-beta's socket");
                 assert_eq!(ask.options, ["Allow", "Don't allow"]);
                 for op in ["choose", "answerAsk", "reply", "deliver", "takeBack"] {
                     let answer = other.call(json!({"op": op, "ask": ask.id, "option": 0, "text": "Allow"})).await;
@@ -1849,7 +1863,7 @@ pub(crate) mod isolated {
                 assert_eq!(local.call("choose", json!({"ask": ask.id, "option": 1})).await["ok"], true);
             };
             let (answer, ()) = tokio::join!(asker.call(change(path)), refusing);
-            assert!(answer.as_ref().is_err_and(|e| e.contains("wasn't allowed on this Mac")), "{path}: {answer:?}");
+            assert!(answer.as_ref().is_err_and(|e| e.ends_with(": not allowed on this Mac")), "{path}: {answer:?}");
         }
 
         let allowing = async {
@@ -1889,7 +1903,10 @@ pub(crate) mod isolated {
         assert_eq!(zerod::account::kept_secret_key(&home), kept(&pair(1)));
         let (answer, ask) = tokio::join!(asker.call(pair(2)), answering(&zerod, &mut local, 1));
         assert_eq!(ask.title, "Allow a new Secret Key?");
-        assert!(answer.as_ref().is_err_and(|e| e.contains("wasn't allowed on this Mac")), "{answer:?}");
+        assert_eq!(answer, Err("A new Secret Key: not allowed on this Mac".into()));
+        assert!(
+            ask.body.contains("a new Secret Key for the Zero account user@example.com. The one before it will no longer admit anyone.")
+        );
         assert_eq!(zerod::account::kept_secret_key(&home), kept(&pair(1)), "the first stays");
         let (answer, _) = tokio::join!(asker.call(pair(2)), answering(&zerod, &mut local, 0));
         assert_eq!(answer, Ok(Value::Null));
@@ -1901,11 +1918,26 @@ pub(crate) mod isolated {
         asker.call(statement("USER@example.com")).await.expect("this Mac's own account, at once");
         let (answer, ask) = tokio::join!(asker.call(statement("other@example.com")), answering(&zerod, &mut local, 1));
         assert_eq!(ask.title, "Allow this Mac into another Zero account?");
-        assert!(ask.body.contains("other@example.com"), "{}", ask.body);
-        assert!(answer.as_ref().is_err_and(|e| e.starts_with("This Mac is in another Zero account")), "{answer:?}");
+        assert!(
+            ask.body.contains("up for the Zero account other@example.com. This Mac is in the Zero account user@example.com."),
+            "{}",
+            ask.body
+        );
+        assert_eq!(answer, Err("This Mac is in another Zero account: not allowed on this Mac".into()));
         let (answer, _) = tokio::join!(asker.call(statement("other@example.com")), answering(&zerod, &mut local, 0));
         assert!(answer.is_ok_and(|s| s["signature"].is_string()));
         assert_eq!(local.call("accountStatement", statement("third@example.com")).await["ok"], true, "on the loopback bridge, at once");
+
+        // A change names the account this Mac is in, never the page's word for another.
+        let change = json!({"op": "signAccountChange", "origin": ACCOUNT_ORIGIN, "path": "/change-email", "challenge": CHALLENGE, "digest": DIGEST, "email": "page@example.com"});
+        let (answer, ask) = tokio::join!(asker.call(change), answering(&zerod, &mut local, 1));
+        assert!(
+            ask.body.contains("sign a new e-mail for the Zero account user@example.com at https://console.withzero.dev."),
+            "{}",
+            ask.body
+        );
+        assert!(!ask.body.contains("page@example.com"), "{}", ask.body);
+        assert_eq!(answer, Err("A new e-mail: not allowed on this Mac".into()));
     }
 
     /// Paired browsers and phones stay paired when zero-beta restarts (gracefully, by `restart`) and when it's stopped

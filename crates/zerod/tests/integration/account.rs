@@ -309,9 +309,10 @@ async fn an_endorsement_for_another_network_is_refused_and_keeps_nothing() {
 #[tokio::test(start_paused = true)]
 async fn a_change_no_one_allows_expires_in_five_minutes() {
     let zerod = zerod_in(&temp_dir("account-expires"));
-    let waiting = zerod::account::allowed(&zerod, "phone-key", "deleting the account", "user@example.com at https://console.withzero.dev");
+    let waiting =
+        zerod::account::allowed(&zerod, "phone-key", "Allow deleting the account?", "asks this Mac to sign deleting the account.");
     let answer = waiting.await;
-    assert!(answer.as_ref().is_err_and(|e| e.contains("No one allowed deleting the account on this Mac within 5 minutes")), "{answer:?}");
+    assert_eq!(answer, Err("no one allowed it on this Mac within 5 minutes".into()));
     let ask = zerod.inbox.asks().into_iter().find(|a| a.kind == zerod::ask::AskKind::Approve).unwrap();
     assert_eq!(ask.expires_at.0 - ask.created_at.0, zerod::account::ALLOW_WITHIN);
     assert_eq!(ALLOW_WITHIN_IS, zerod::account::ALLOW_WITHIN);

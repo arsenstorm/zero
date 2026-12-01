@@ -115,8 +115,8 @@ vectors). A paired browser at Work, on the bridge and over a relay; refused on e
 
 | Op | Fields | Result |
 |---|---|---|
-| `accountStatement` | `origin`, `email` (3 to 254 characters, one `@`, no space; lowercased), `challenge` | `{"signing", "noise", "relay", "mac", "challenge", "signature"}`: send it unchanged as `X-Zero-Machine` (JSON). Refused without `--relay`: "zero-beta isn't on a relay". Over the relay, for another e-mail than the account this Mac keeps a Secret Key for: only with the user's Allow (below), else "This Mac is in another Zero account: …" |
-| `signAccountChange` | `origin`, `path` (`/change-password`, `/change-email`, `/delete-user`, `/passkey/verify-registration`, `/passkey/delete-passkey`, `/zero/devices/add`, `/zero/devices/remove`, `/zero/replace-password`), `challenge`, `digest`, `email`? (the account's: names it in the ask, never signed) | `{"signer", "challenge", "signature"}`: send it unchanged as `X-Zero-Signature` (JSON). The inbox gets a notice: "Your Zero account: <what> was signed by this Mac." Over the relay, every path but `/passkey/verify-registration` only with the user's Allow (below) |
+| `accountStatement` | `origin`, `email` (3 to 254 characters, one `@`, no space; lowercased), `challenge` | `{"signing", "noise", "relay", "mac", "challenge", "signature"}`: send it unchanged as `X-Zero-Machine` (JSON). Refused without `--relay`: "zero-beta isn't on a relay". Over the relay, for another e-mail than the account this Mac keeps a Secret Key for: only with the user's Allow (below), else "This Mac is in another Zero account: not allowed on this Mac" |
+| `signAccountChange` | `origin`, `path` (`/change-password`, `/change-email`, `/delete-user`, `/passkey/verify-registration`, `/passkey/delete-passkey`, `/zero/devices/add`, `/zero/devices/remove`, `/zero/replace-password`), `challenge`, `digest`, `email`? (the account's, never signed: the ask names it, as the page's word, only while this Mac keeps no account) | `{"signer", "challenge", "signature"}`: send it unchanged as `X-Zero-Signature` (JSON). The inbox gets a notice: "Your Zero account: <what> was signed by this Mac." Over the relay, every path but `/passkey/verify-registration` only with the user's Allow (below) |
 | `accountSecretKey` | `admit` (base64, 32 bytes), `endorsement` (base64, 64 bytes), `email` (the account's, as for `accountStatement`) | `null`: kept with `email` (replacing any before) when the endorsement checks under `admit` for this Mac's network (its `signing` key). The inbox gets a notice. One that doesn't check is refused and nothing is kept. Over the relay, the first at once; a replacing one only with the user's Allow (below) |
 
 `signing` is the same key on every start (the mesh's own, kept in zero-beta's home); it is never the tunnel's key.
@@ -126,12 +126,12 @@ the same vector (account.rs `the_vectors_sign_as_the_account_worker_checks`).
 
 **The user's Allow.** What gives a network or takes a way in away is signed through the relay only once the user
 allows it on this machine. The op stays open while zerod puts an ask in the inbox: kind `approve`, title `Allow
-<what>?`, the device, the account and the change in its body, options `Allow` and `Don't allow`, and
-`onThisMachine: true`. It closes in 5 minutes. Only zero-beta's page on the loopback bridge (or Zero.app) answers
+<what>?`, the device, the account (the one this Mac is in) and the change in its body, options `Allow` and `Don't
+allow`, and `onThisMachine: true`. It closes in 5 minutes. Only zero-beta's page on the loopback bridge (or Zero.app) answers
 it: `choose`, `answerAsk`, `reply`, `deliver` and `takeBack` on it through the relay answer "Answer it in zero-beta's
 page on its own machine". Show it there read-only with that sentence. Allow signs, and the op answers as above.
-Don't allow answers "<what> wasn't allowed on this Mac"; no answer in 5 minutes, "No one allowed <what> on this Mac
-within 5 minutes". On the loopback bridge every op signs at once.
+Don't allow answers "<What>: not allowed on this Mac" (such as "A new password: …", "A new Secret Key: …", "This Mac
+is in another Zero account: …"); no answer in 5 minutes, "<What>: no one allowed it on this Mac within 5 minutes". On the loopback bridge every op signs at once.
 
 ## Values typed in the page
 
