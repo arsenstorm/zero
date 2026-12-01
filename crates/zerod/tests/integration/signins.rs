@@ -908,7 +908,7 @@ mod beta {
 /// (a path, `..`, a separator) is refused, from any caller, and nothing outside is touched.
 #[test]
 fn an_id_that_could_name_another_folder_is_refused() {
-    let home = temp_dir("signins-ids");
+    let home = temp_dir("signins-id-refused");
     let outside = home.join("outside");
     std::fs::create_dir_all(&outside).unwrap();
     let store = SignIns::open(&home.join("zerod"));
