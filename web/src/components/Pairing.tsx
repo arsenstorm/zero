@@ -15,12 +15,12 @@ function WithLink() {
       <div className="flex w-full max-w-sm flex-col gap-3">
         <Logo className="size-9" />
         <h1 className="text-2xl font-semibold tracking-[-0.01em] text-balance">Pair this browser with Zero</h1>
-        <p className="text-[15px] leading-relaxed text-muted text-pretty">On your Mac, start zero-beta on the relay:</p>
+        <p className="text-[15px] leading-relaxed text-muted text-pretty">Where zero-beta runs, start it on the relay:</p>
         <code className="select-all rounded-lg bg-raised px-3 py-2 font-mono text-[13px] leading-relaxed text-ink ring-1 ring-line">
           zero-beta serve --relay <span className="whitespace-nowrap">wss://beta-relay.withzero.dev</span>
         </code>
         <p className="text-[15px] leading-relaxed text-muted text-pretty">
-          Open the link it prints in this browser. The link works once, for 5 minutes.
+          It prints two links. Open the one to console.withzero.dev in this browser. It works once, for 5 minutes.
         </p>
         {refused && (
           <p role="alert" className="text-sm text-red">

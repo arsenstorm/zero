@@ -275,7 +275,7 @@ test("the console's pairing", async ({ page, baseURL }) => {
   await page.route("http://console.test/**", async (route) => route.fulfill({ response: await route.fetch({ url: route.request().url().replace("http://console.test", baseURL!) }) }));
   await page.goto("http://console.test/");
   await expect(page.getByRole("heading", { name: "Pair this browser with Zero" })).toBeVisible();
-  await expect(page.getByText("Open the link it prints in this browser. The link works once, for 5 minutes.")).toBeVisible();
+  await expect(page.getByText("It prints two links. Open the one to console.withzero.dev in this browser. It works once, for 5 minutes.")).toBeVisible();
   await expect(page.getByLabel("Pairing code")).toHaveCount(0);
   await shot(page, "pairing-console");
 });
