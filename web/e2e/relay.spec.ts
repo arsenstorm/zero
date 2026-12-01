@@ -163,6 +163,13 @@ test("a link cut after zerod took the code pairs by the key", async ({ browser }
 test("through the relay, what is done on zero-beta's machine is off, and says why", async () => {
   await answered(page);
   await off(page.getByRole("button", { name: "Add device…" }), "Add a device in Zero on the Mac itself: not through the relay");
+  // Another browser (paired earlier in this run): neither removed nor renamed from here.
+  const rows = page.locator('ul[aria-label="In this network"] li');
+  await expect(rows).not.toHaveCount(1);
+  await rows.nth(1).getByRole("button", { name: /^More for / }).click();
+  await off(page.getByRole("menuitem", { name: "Remove…" }), "Remove other devices in Zero on the Mac itself: through the relay, only this browser");
+  await off(page.getByRole("menuitem", { name: "Rename…" }), "Rename other devices in Zero on the Mac itself: through the relay, only this browser");
+  await page.keyboard.press("Escape");
 
   await page.goto("/settings/mcp");
   await off(page.getByRole("button", { name: "Add server…" }), "Change servers in Zero on the Mac itself: they aren't changed through the relay");
