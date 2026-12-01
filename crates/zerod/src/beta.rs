@@ -62,27 +62,41 @@ pub fn sockets() -> Vec<(String, String)> {
 
 static AGENT_ENV: OnceLock<String> = OnceLock::new();
 
-/// The script a zero-beta's Claude agents are given as CLAUDE_ENV_FILE, written into `folder`. Claude Code runs it
-/// ahead of every Bash command, after the user's shell set-up, which puts the installed `zero` first (~/.local/bin):
-/// that one writes into ~/.zero. So `bin`, where the `zero` built from source beside zero-beta is, goes first; with
-/// none there, `zero` refuses.
-// ponytail: refused only as an agent's command; a script it runs that calls `zero` still finds the installed one.
+/// The script a zero-beta's agents run after the user's shell set-up, which puts the installed `zero` first
+/// (~/.local/bin): that one writes into ~/.zero. Claude Code is given it as CLAUDE_ENV_FILE and runs it ahead of every
+/// Bash command; every agent's login shell runs it before the CLI starts (adapter::login_shell). It puts `bin`, where
+/// the `zero` built from source beside zero-beta is, first on PATH; with none there, a `zero` that refuses.
 pub fn agent_env(folder: &Path, bin: &Path) -> std::io::Result<PathBuf> {
-    let quoted = format!("'{}'", bin.to_string_lossy().replace('\'', r"'\''"));
-    let script = if bin.join("zero").is_file() {
-        format!("export PATH={quoted}:\"$PATH\"\n")
+    let first = if bin.join("zero").is_file() {
+        bin.to_path_buf()
     } else {
-        format!("zero() {{ echo \"zero-beta: no zero built from source in \"{quoted} >&2; return 127; }}\n")
+        let refusing = folder.join("no-zero");
+        std::fs::create_dir_all(&refusing)?;
+        let says = format!("#!/bin/sh\necho \"zero-beta: no zero built from source in \"{} >&2\nexit 127\n", quoted(bin));
+        std::fs::write(refusing.join("zero"), says)?;
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(refusing.join("zero"), std::fs::Permissions::from_mode(0o755))?;
+        refusing
     };
     std::fs::create_dir_all(folder)?;
     let file = folder.join("agent-env.sh");
-    std::fs::write(&file, script)?;
+    std::fs::write(&file, format!("export PATH={}:\"$PATH\"\n", quoted(&first)))?;
     Ok(file)
+}
+
+/// `path` as one word in sh.
+pub fn quoted(path: &Path) -> String {
+    format!("'{}'", path.to_string_lossy().replace('\'', r"'\''"))
 }
 
 /// The script `agent_env` wrote, for every session's environment. Set once, at start.
 pub fn set_agent_env(file: &Path) {
     let _ = AGENT_ENV.set(file.to_string_lossy().into_owned());
+}
+
+/// What `set_agent_env` set, for every agent's login shell (adapter::login_shell).
+pub fn agent_env_file() -> Option<PathBuf> {
+    AGENT_ENV.get().map(PathBuf::from)
 }
 
 /// What `set_agent_env` set, for a session's environment (process.rs).

@@ -233,9 +233,19 @@ const CODEX_NO_BROWSER: &[&str] =
 
 /// `args` run through the user's login shell, so their PATH (nvm, ~/.local/bin, Homebrew) finds the provider's CLI.
 pub fn login_shell(args: &[&str]) -> Vec<String> {
+    login_shell_with(crate::beta::agent_env_file().as_deref(), args)
+}
+
+/// As `login_shell`, `env_file` run after the user's set-up: a zero-beta's (beta::agent_env), so its agents' `zero` is
+/// the one built beside it whichever CLI they are.
+pub fn login_shell_with(env_file: Option<&std::path::Path>, args: &[&str]) -> Vec<String> {
     let (shell, flags) = shell();
     let name = shell.rsplit('/').next().unwrap_or(shell);
-    [shell, flags, "exec \"$@\"", name].iter().chain(args).map(|s| s.to_string()).collect()
+    let run = match env_file {
+        Some(file) => format!(". {}; exec \"$@\"", crate::beta::quoted(file)),
+        None => "exec \"$@\"".into(),
+    };
+    [shell, flags, &run, name].iter().chain(args).map(|s| s.to_string()).collect()
 }
 
 /// The user's login shell, and the flags that give a command their whole environment. macOS: zsh, its default, started
