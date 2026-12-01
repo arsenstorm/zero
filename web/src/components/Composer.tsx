@@ -1,14 +1,17 @@
 import { LoaderCircle, Plus, Send, Square, X } from "lucide-react";
-import { type FormEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type FormEvent, type ReactNode, type Ref, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip";
 
 // The box a message is written in: Enter sends (Shift+Enter for a new line, and on touch the return key is a
 // new line, the button sends), the box emptied at once and given back if it couldn't go. While the agent works
-// (`onStop`), an empty box's button stops it, as does ⌘. (Ctrl+. elsewhere); words typed are sent to steer it.
+// (`onStop`), an empty box's button stops it, as does ⌘. (Ctrl+. elsewhere). Where it queues (`onQueue`), Enter and
+// the button queue the words for after the turn, and ⌘Enter (Ctrl+Enter elsewhere) sends them now, to steer it.
 export function Composer({
   placeholder,
   onSend,
+  onQueue,
   onStop,
+  ref,
   autoFocus,
   children,
   label,
@@ -18,7 +21,10 @@ export function Composer({
   placeholder: string;
   // With the paths of its images and their previews in this browser, where `upload` is given.
   onSend: (text: string, images: string[], previews: string[]) => Promise<unknown>;
+  onQueue?: (text: string, images: string[], previews: string[]) => Promise<unknown>;
   onStop?: () => Promise<unknown>;
+  // `put`: words (and kept images, by path and preview) back into the box, before what's written there.
+  ref?: Ref<{ put: (text: string, images: { path: string; preview?: string }[]) => void }>;
   autoFocus?: boolean;
   children?: ReactNode;
   label: string;
@@ -97,8 +103,21 @@ export function Composer({
     return () => removeEventListener("keydown", key);
   }, [stoppable]);
 
-  async function submit(event?: FormEvent) {
+  useImperativeHandle(ref, () => ({
+    put(words, images) {
+      setText(text ? `${words}\n\n${text}` : words);
+      const back = images.map(({ path, preview }) => {
+        const name = path.split("/").pop() ?? "image";
+        return { id: crypto.randomUUID(), file: new File([], name, { type: "image/png" }), preview: preview ?? "", kept: Promise.resolve(path), path };
+      });
+      setFiles((all) => [...back, ...all]);
+      box.current?.focus();
+    },
+  }));
+
+  async function submit(event?: FormEvent, now = false) {
     event?.preventDefault();
+    const go = onQueue && !now ? onQueue : onSend;
     const words = text.trim();
     if ((!words && !files.length) || sending) return;
     setSending(true);
@@ -110,7 +129,7 @@ export function Composer({
       setText("");
       setFiles([]);
       // ponytail: a sent image's preview stays in memory until the page goes; revoke it once zerod's copy shows.
-      await onSend(words, paths, sent.map((a) => (a.file.type.startsWith("image/") ? a.preview : "")));
+      await go(words, paths, sent.map((a) => (a.file.type.startsWith("image/") ? a.preview : "")));
     } catch (e) {
       setText(words);
       setFiles(sent);
@@ -176,7 +195,7 @@ export function Composer({
         onKeyDown={(e) => {
           if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && !touch) {
             e.preventDefault();
-            submit();
+            submit(undefined, e.metaKey || e.ctrlKey);
           }
         }}
         placeholder={placeholder}
@@ -232,7 +251,8 @@ export function Composer({
         ) : (
           <button
             type="submit"
-            aria-label="Send"
+            aria-label={onQueue ? "Queue" : "Send"}
+            title={onQueue ? (/Mac|iPhone|iPad/.test(navigator.userAgent) ? "Queue it for after this turn; ⌘↩ sends it now" : "Queue it for after this turn; Ctrl+Enter sends it now") : undefined}
             disabled={(!text.trim() && !files.length) || sending}
             className="relative flex size-9 shrink-0 items-center justify-center rounded-full bg-knob text-on-knob transition-[scale] duration-150 ease-out before:absolute before:-inset-1 active:scale-[0.96] disabled:bg-send-idle disabled:text-white md:size-7 md:before:-inset-2"
           >

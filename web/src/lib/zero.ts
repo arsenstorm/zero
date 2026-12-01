@@ -79,10 +79,15 @@ export type BoardRow = {
   trouble?: string | null;
   // Each of its workers (theirs too) as it is itself.
   team?: Member[];
+  // The user's messages waiting for after its turn, in order; `held`, since the user stopped it, until they say.
+  queued?: Queued[];
+  held?: boolean;
 };
 
 // A worker on its lead's row (board.rs Member): its own state, where it is and what it needs.
-export type Member = { session: string; state: BoardState; now?: string | null; needs?: string | null; asks?: Waiting[] };
+export type Member = { session: string; state: BoardState; now?: string | null; needs?: string | null; asks?: Waiting[]; queued?: Queued[]; held?: boolean };
+// A message of the user's queued for after the current turn (model.rs Queued): sent on, its item keeps the id.
+export type Queued = { id: string; text: string; images?: string[] };
 // An open ask on a row: a run named by its command.
 export type Waiting = { id: string; title: string; kind?: string; command?: string | null };
 
@@ -142,6 +147,9 @@ type State = {
   asks: Ask[];
   workspaces: Workspace[];
   sending: Sending[];
+  // Queued from here, shown until the board has them; and those being steered in, out of the queue from the click.
+  queuing: (Queued & { session: string })[];
+  steering: string[];
 };
 
 // This browser's key, made at pairing and kept in IndexedDB: WebCrypto ECDSA P-256, its private half not
@@ -217,6 +225,8 @@ class Zero {
     asks: [],
     workspaces: [],
     sending: [],
+    queuing: [],
+    steering: [],
   };
   private listeners = new Set<() => void>();
   private socket: WebSocket | null = null;
@@ -458,8 +468,7 @@ class Zero {
     });
   }
 
-  async send(session: string, text: string, images: string[] = [], previews: string[] = []) {
-    const id = `web-${crypto.randomUUID()}`;
+  async send(session: string, text: string, images: string[] = [], previews: string[] = [], id = `web-${crypto.randomUUID()}`) {
     this.set({ sending: [...this.state.sending, { id, session, text, at: Date.now(), previews }] });
     this.remember(images, previews);
     try {
@@ -468,6 +477,42 @@ class Zero {
       this.set({ sending: this.state.sending.filter((s) => s.id !== id) });
       throw error;
     }
+  }
+
+  // For after the current turn (between turns zerod sends it now), under an id its strip row and its item keep. Shown
+  // at once, until the board has had a moment to show zerod's copy.
+  async queue(session: string, text: string, images: string[] = [], previews: string[] = []) {
+    const id = `queuing-${crypto.randomUUID()}`;
+    this.set({ queuing: [...this.state.queuing, { id, session, text, images }] });
+    this.remember(images, previews);
+    const gone = () => this.set({ queuing: this.state.queuing.filter((q) => q.id !== id) });
+    try {
+      await this.call("queue", { session, text, images, item: id });
+    } catch (error) {
+      gone();
+      throw error;
+    }
+    setTimeout(gone, 3000);
+  }
+  // Taken back; false when zerod has sent it on already.
+  async unqueue(session: string, item: string) {
+    return this.call("unqueue", { session, item }).then(() => true, () => false);
+  }
+  // A queued message sent now, into the turn under way: out of the queue from the click, back in it if it can't go.
+  async steer(session: string, item: Queued) {
+    this.set({ steering: [...this.state.steering, item.id] });
+    const done = () => this.set({ steering: this.state.steering.filter((id) => id !== item.id) });
+    if (!(await this.unqueue(session, item.id))) return done();
+    try {
+      await this.send(session, item.text, item.images, [], item.id);
+    } finally {
+      // Once the board has had a moment to drop it too.
+      setTimeout(done, 3000);
+    }
+  }
+  // A held queue let go on.
+  async release(session: string) {
+    await this.call("release", { session });
   }
 
   async startTask(prompt: string, workspace: string | null, provider: Provider, images: string[] = [], previews: string[] = []) {
@@ -598,6 +643,14 @@ export function useZero<T>(pick: (state: State) => T): T {
 }
 
 // A lead's workers, a row each under it, oldest first (an id starts with its start time).
+// A task's queue as its strip shows it: zerod's (on its row, or its lead's), then what was queued here since.
+export function queueOf(state: Pick<State, "rows" | "queuing" | "steering">, session: string) {
+  const row = state.rows.find((r) => r.session === session) ?? state.rows.flatMap((r) => r.team ?? []).find((m) => m.session === session);
+  const board = row?.queued ?? [];
+  const echoes = state.queuing.filter((q) => q.session === session && !board.some((b) => b.id === q.id));
+  return { queued: [...board, ...echoes].filter((q) => !state.steering.includes(q.id)), held: !!row?.held };
+}
+
 // Its workers and theirs: what goes with it when it's archived.
 export const teamOf = (tasks: Summary[], lead: string): Summary[] => tasks.filter((t) => t.parent === lead).flatMap((t) => [t, ...teamOf(tasks, t.id)]);
 

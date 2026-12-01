@@ -5,11 +5,12 @@ import { Composer } from "../components/Composer";
 import { Conversation } from "../components/Conversation";
 import { IssueStrip } from "../components/IssueStrip";
 import { PhoneBar } from "../components/PhoneBar";
+import { QueueStrip } from "../components/QueueStrip";
 import { StateIcon } from "../components/StateIcon";
 import { TaskMenu } from "../components/TaskMenu";
 import { Workers } from "../components/Workers";
 import { taskName } from "../lib/timeline";
-import { askTask, nameOf, placeOf, teamOf, useZero, waiting, zero } from "../lib/zero";
+import { askTask, MESSAGE_SIDE, nameOf, placeOf, type Queued, queueOf, teamOf, useZero, waiting, zero } from "../lib/zero";
 
 export const Route = createFileRoute("/t/$id")({ component: TaskPage });
 
@@ -33,6 +34,19 @@ function TaskPage() {
     (a) => askTask(a) === id && waiting(a) && !approvals.some((p) => p.id === a.request),
   );
   const mine = sending.filter((s) => s.session === id);
+  const rows = useZero((s) => s.rows);
+  const queuing = useZero((s) => s.queuing);
+  const steering = useZero((s) => s.steering);
+  const { queued, held } = queueOf({ rows, queuing, steering }, id);
+  const composer = useRef<{ put: (text: string, images: { path: string; preview?: string }[]) => void }>(null);
+  // Back into the box, its images with it, once zerod has let it go (it may have sent it on already).
+  async function edit(item: Queued) {
+    if (!(await zero.unqueue(id, item.id))) return;
+    const images = await Promise.all(
+      (item.images ?? []).map(async (path) => ({ path, preview: zero.seen.get(`${MESSAGE_SIDE} ${path}`) ?? (await zero.image(path, MESSAGE_SIDE).catch(() => undefined)) })),
+    );
+    composer.current?.put(item.text, images);
+  }
 
   // Opened: its latest items fetched, once connected.
   const [missing, setMissing] = useState<string | null>(null);
@@ -81,14 +95,29 @@ function TaskPage() {
       {!missing && (
         <div className="mx-auto flex w-full max-w-[832px] flex-col gap-3 px-3 pb-[max(12px,env(safe-area-inset-bottom))] md:px-9 md:pb-6">
           <AskCard asks={open} approvals={approvals} session={id} said={conversation?.items.findLast((i) => i.kind.type === "agent")?.id} />
-          <Composer
-            key={id}
-            label="Message"
-            placeholder={working ? "Steer it while it works" : "Reply"}
-            onSend={(text, images, previews) => zero.send(id, text, images, previews)}
-            upload={(file) => zero.upload(file)}
-            onStop={busy ? () => zero.interrupt(id) : undefined}
-          />
+          <div>
+            {(queued.length > 0 || held) && (
+              <QueueStrip
+                queued={queued}
+                held={held}
+                working={busy}
+                steer={(item) => zero.steer(id, item)}
+                edit={edit}
+                remove={(item) => zero.unqueue(id, item.id)}
+                release={() => zero.release(id)}
+              />
+            )}
+            <Composer
+              ref={composer}
+              key={id}
+              label="Message"
+              placeholder={working ? "Steer it while it works" : "Reply"}
+              onSend={(text, images, previews) => zero.send(id, text, images, previews)}
+              onQueue={busy ? (text, images, previews) => zero.queue(id, text, images, previews) : undefined}
+              upload={(file) => zero.upload(file)}
+              onStop={busy ? () => zero.interrupt(id) : undefined}
+            />
+          </div>
         </div>
       )}
     </div>

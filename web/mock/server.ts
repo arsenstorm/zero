@@ -58,6 +58,8 @@ session("s-spec", "Fix the flaky checkout spec", "working", [
   agent("f5", "Running the whole suite now; it takes about four minutes.", minutes(1), false),
   command("f6", "bin/rspec", minutes(1), "running"),
 ]);
+// Written while it works: for after its turn.
+sessions.get("s-spec")!.queue = [{ id: "q-pr", text: "Then open a PR against main,\nand link it in the ticket." }];
 session("s-migrate", "Add the appearance column", "waiting", [
   user("m1", "Add an appearance column to users, and migrate.", minutes(6)),
   command("m2", "rg -n appearance db/schema.rb", minutes(5)),
@@ -149,10 +151,23 @@ const team = (lead: string): Session[] => [...sessions.values()].filter((w) => w
 // A lead's row: its own state, raised by a worker that needs the user (board.rs's `state` against `own`).
 function row(s: Session) {
   const mine = own(s);
-  const members = team(s.id).map((w) => ({ session: w.id, place: "", ...own(w) }));
+  const members = team(s.id).map((w) => ({ session: w.id, place: "", ...own(w), ...queueOn(w) }));
   const state = members.some((m) => m.state === "needsYou") ? "needsYou" : mine.state;
   const all = [...mine.asks, ...members.flatMap((m) => m.asks)];
-  return { session: s.id, task: s.label, workspace: "zero", provider: s.provider, at: s.items.at(-1)?.at ?? now(), place: "", online: true, state, own: mine.state, now: mine.now, needs: mine.needs, asks: all, workers: members.length, team: members };
+  return { session: s.id, task: s.label, workspace: "zero", provider: s.provider, at: s.items.at(-1)?.at ?? now(), place: "", online: true, state, own: mine.state, now: mine.now, needs: mine.needs, asks: all, workers: members.length, team: members, ...queueOn(s) };
+}
+// Its queue as board.rs puts it on a row: left out when empty, `held` only when held.
+const queueOn = (s: Session) => ({ ...(s.queue?.length && { queued: s.queue }), ...(s.held && { held: true }) });
+// The next queued message, as zerod sends it on as a turn ends: one turn each, none while held.
+function drain(s: Session) {
+  const next = !s.held && s.queue?.shift();
+  if (next) post(s, next.text, next.images, next.id);
+}
+// A message of the user's into the conversation, under the app's id for it, and the agent's answer.
+function post(s: Session, text: string, images: string[] | undefined, sent?: string) {
+  const kind = { type: "user", text, sent, ...(images?.length && { images }) };
+  change(s, { type: "item", item: { id: `u-${now()}`, kind, status: "done", at: now() } });
+  respond(s, text);
 }
 const leads = () => [...sessions.values()].filter((s) => !s.parent);
 // A task as `list` gives it: no items.
@@ -211,6 +226,7 @@ async function turn(s: Session, reply: string, pace = 40) {
   change(s, { type: "item", item: { ...said, status: "done" } });
   change(s, { type: "status", status: "idle" });
   board();
+  drain(s);
 }
 
 // As zero-beta's fake agent: "ask me" asks Yes or No first, "approve me" asks to run a command, "slow" answers at
@@ -363,7 +379,41 @@ const ops: Record<string, (ws: any, r: Json) => unknown> = {
     const end = s.items.findIndex((i) => i.id === r.before);
     return s.items.slice(Math.max(0, end - (r.limit ?? 60)), end);
   },
-  interrupt: (_ws, r) => (stopped.add(r.session), null),
+  // Stopped: what's queued is held until the user says (queueing again, or Send).
+  interrupt: (_ws, r) => {
+    const s = sessions.get(r.session);
+    if (s?.queue?.length) (s.held = true), board();
+    stopped.add(r.session);
+    return null;
+  },
+  // For after the current turn; between turns it goes now. Queueing lets a held queue go on.
+  queue: (_ws, r) => {
+    const s = sessions.get(r.session);
+    if (!s) throw new Error("No such task");
+    const queued = { id: r.item ?? `q-${now()}`, text: r.text, ...(r.images?.length && { images: r.images }) };
+    s.held = false;
+    if (!["working", "waiting", "starting"].includes(s.status)) post(s, r.text, r.images, queued.id);
+    else s.queue = [...(s.queue ?? []), queued];
+    board();
+    return queued;
+  },
+  unqueue: (_ws, r) => {
+    const s = sessions.get(r.session);
+    const gone = s?.queue?.find((q: Json) => q.id === r.item);
+    if (!s || !gone) throw new Error("It isn't queued: Zero sent it on already");
+    s.queue = s.queue.filter((q: Json) => q !== gone);
+    if (!s.queue.length) s.held = false;
+    board();
+    return gone;
+  },
+  release: (_ws, r) => {
+    const s = sessions.get(r.session);
+    if (!s) throw new Error("No such task");
+    s.held = false;
+    board();
+    if (s.status !== "working" && s.status !== "waiting") drain(s);
+    return null;
+  },
   decide: (_ws, r) => {
     const s = sessions.get(r.session);
     const approval = s?.approvals.find((a: Json) => a.id === r.approval);
@@ -374,9 +424,7 @@ const ops: Record<string, (ws: any, r: Json) => unknown> = {
   send: (_ws, r) => {
     const s = sessions.get(r.session);
     if (!s) throw new Error("No such task");
-    const kind = { type: "user", text: r.text, sent: r.item, ...(r.images?.length && { images: r.images }) };
-    change(s, { type: "item", item: { id: `u-${now()}`, kind, status: "done", at: now() } });
-    respond(s, r.text);
+    post(s, r.text, r.images, r.item);
     return null;
   },
   start: (_ws, r) => start(r),
