@@ -141,7 +141,10 @@ async fn main() {
         counting.signins.count_earlier_turns(&[home.join("sessions"), home.join("archive")])
     });
     // Zero writes to the Keychain (MCP servers' sign-ins shared between Claude folders) only as the real zerod.
-    daemon.signins.set_store(std::sync::Arc::new(zerod::mcp_servers::keychain_write));
+    // A zerod with no Keychain to use keeps sign-ins' values in its own file instead (signins::VALUES).
+    if !daemon.signins.values_in_file() {
+        daemon.signins.set_store(std::sync::Arc::new(zerod::mcp_servers::keychain_write));
+    }
     tokio::spawn(zerod::server::follow_usage(daemon.clone(), notices.clone()));
     tokio::spawn(async move { zerod::server::name_accounts(&named, &notices).await });
     let mesh = zerod.mesh.clone();
