@@ -1,5 +1,5 @@
 import { Link, useRouterState } from "@tanstack/react-router";
-import { ChevronDown, Inbox, SquarePen } from "lucide-react";
+import { Archive, ChevronDown, Inbox, SquarePen } from "lucide-react";
 import { type FocusEvent, type PointerEvent, useRef, useState } from "react";
 import { type BoardRow, type BoardState, nameOf, placeOf, stateTitle, type Summary, useZero, waiting, workersOf } from "../lib/zero";
 import { Peek, type Seen } from "./Peek";
@@ -122,7 +122,17 @@ export function Sidebar() {
           {asks > 0 && <span className="text-[13px] text-muted tabular-nums">{asks}</span>}
         </Link>
       </div>
-      <h2 className="px-5 pt-5 pb-1.5 text-[13px] text-muted">Tasks</h2>
+      <div className="flex items-center justify-between pt-5 pr-3.5 pb-1.5 pl-5">
+        <h2 className="text-[13px] text-muted">Tasks</h2>
+        <Link
+          to="/archived"
+          aria-label="Archived tasks"
+          title="Archived tasks"
+          className="relative flex size-6 items-center justify-center rounded-md text-muted transition-colors duration-150 before:absolute before:-inset-2.5 hover:bg-hover hover:text-ink data-[status=active]:text-ink"
+        >
+          <Archive aria-hidden className="size-[15px]" />
+        </Link>
+      </div>
       <ul className="min-h-0 flex-1 overflow-y-auto px-2.5 pb-[max(12px,env(safe-area-inset-bottom))]">
         {sorted.map((lead) => (
           <Lead

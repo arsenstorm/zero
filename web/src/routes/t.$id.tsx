@@ -6,6 +6,7 @@ import { Conversation } from "../components/Conversation";
 import { IssueStrip } from "../components/IssueStrip";
 import { PhoneBar } from "../components/PhoneBar";
 import { StateIcon } from "../components/StateIcon";
+import { TaskMenu } from "../components/TaskMenu";
 import { Workers } from "../components/Workers";
 import { taskName } from "../lib/timeline";
 import { askTask, nameOf, placeOf, useZero, waiting, zero } from "../lib/zero";
@@ -47,7 +48,16 @@ function TaskPage() {
   const busy = working || conversation?.status === "waiting";
   return (
     <div className="flex h-full flex-col">
-      <PhoneBar title={name} lead={lead?.task} actions={row && <Workers lead={row} />}>
+      <PhoneBar
+        title={name}
+        lead={lead?.task}
+        actions={
+          <>
+            {row && <Workers lead={row} />}
+            <TaskMenu id={id} name={name} workers={row?.team?.length ?? 0} />
+          </>
+        }
+      >
         {state && <StateIcon state={state} />}
       </PhoneBar>
       {conversation ? (

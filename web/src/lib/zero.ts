@@ -112,6 +112,19 @@ export type Ask = {
   about?: { item: string; title: string } | null;
 };
 
+// An archived task (archive.rs): when it went, its workers that went with it, its lead for a worker archived on its
+// own, and what it last heard while archived.
+export type Archived = {
+  id: string;
+  task: string;
+  at: number;
+  workspace?: string | null;
+  workers: number;
+  parent?: string | null;
+  quiet?: string | null;
+  quietAt?: number | null;
+};
+
 export type Workspace = { id: string; name: string; glyph?: string; color?: string };
 
 // A message sent from here, shown at once until the conversation has zerod's copy (it keeps our id as `sent`).
@@ -515,6 +528,10 @@ class Zero {
   reply = (ask: string, text: string) => this.call("reply", { ask, text });
   decide = (session: string, approval: string, choice: string) => this.call("decide", { session, approval, choice });
   interrupt = (session: string) => this.call("interrupt", { session });
+  // Out of the list, its workers with it; back from the archive with them.
+  archive = (session: string) => this.call("archive", { session });
+  unarchive = (session: string) => this.call("unarchive", { session });
+  archived = async () => ((await this.call("archived")) as Archived[]) ?? [];
 }
 
 // A change as zerod's model applies it (ZeroCore's Conversation.apply), for what the web shows.

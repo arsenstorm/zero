@@ -83,6 +83,18 @@ session("s-readme", "Tidy the README", "idle", [
 
 sessions.get("s-readme")!.done = true;
 
+// The archive: each task put away, when, and the task it went with (a worker archived with its lead).
+let shelf: { session: Session; at: number; with: string | null }[] = [];
+const shelve = (s: Session, at: number, with_: string | null = null) => {
+  sessions.delete(s.id);
+  shelf.push({ session: s, at, with: with_ });
+};
+shelve(session("s-old-billing", "Move billing to the new page", "idle", [user("ob1", "Move billing to the new page.", minutes(3000))]), minutes(2880));
+shelve(Object.assign(session("s-old-billing-1", "Billing form", "idle", []), { parent: "s-old-billing" }), minutes(2880), "s-old-billing");
+shelve(Object.assign(session("s-old-billing-2", "Billing tests", "idle", []), { parent: "s-old-billing" }), minutes(2880), "s-old-billing");
+shelve(session("s-old-parser", "Try the new Markdown parser", "idle", [user("op1", "Try the new Markdown parser.", minutes(1500))]), minutes(1440));
+shelve(Object.assign(session("s-old-spike", "Spike: relay over QUIC", "idle", []), { parent: "s-lead" }), minutes(600));
+
 // A lead and its team: workers in each state, one leading a worker of its own (no row of its own in the sidebar).
 Object.assign(
   session("s-lead", "Ship the web slice", "working", [
@@ -291,14 +303,31 @@ const ops: Record<string, (ws: any, r: Json) => unknown> = {
     board();
     return { id: r.ask.id };
   },
+  // Archived with its workers (archive.rs): they go `with` it, and come back with it.
   archive: (_ws, r) => {
     const s = sessions.get(r.session);
     if (!s) throw new Error(`No session ${r.session}`);
-    change(s, { type: "archived" });
-    sessions.delete(s.id);
+    for (const gone of [s, ...team(s.id)]) {
+      change(gone, { type: "archived" });
+      sessions.delete(gone.id);
+      shelf.push({ session: gone, at: now(), with: gone === s ? null : s.id });
+    }
     board();
     return null;
   },
+  unarchive: (_ws, r) => {
+    const back = shelf.filter((a) => a.session.id === r.session || a.with === r.session);
+    if (!back.length) throw new Error(`Nothing archived as ${r.session}`);
+    for (const a of back) sessions.set(a.session.id, a.session);
+    shelf = shelf.filter((a) => !back.includes(a));
+    board();
+    return back.map((a) => a.session.id);
+  },
+  archived: () =>
+    shelf
+      .filter((a) => !a.with)
+      .sort((a, b) => b.at - a.at)
+      .map((a) => ({ id: a.session.id, task: a.session.label, at: a.at, workspace: a.session.workspace, workers: shelf.filter((w) => w.with === a.session.id).length, parent: a.session.parent ?? null })),
   // A lead's issue row set (`zero issue TICKET state "…" --needs --pr --field`).
   issue: (_ws, r) => {
     const s = sessions.get(r.session);
