@@ -8,16 +8,18 @@ const wantsWords = (option: string) => option.endsWith("…") || option.endsWith
 
 // What the task waits on, one at a time ("1 of 3"), answered in place: the provider's approvals first (the agent is
 // held on them), then its asks: an option, the words an option asks for, or a reply where there are no options.
-// `said`: the conversation's last words from the agent, which an ask about them needn't link back to.
-export function AskCard({ asks, approvals, session, said }: { asks: Ask[]; approvals: Approval[]; session: string; said?: string }) {
+// `said`: the conversation's last words from the agent, which an ask about them needn't link back to. `strip`: the
+// queue's strip sits between it and the composer.
+export function AskCard({ asks, approvals, session, said, strip }: { asks: Ask[]; approvals: Approval[]; session: string; said?: string; strip?: boolean }) {
   const [index, setIndex] = useState(0);
   const cards = [...approvals.map((a) => ({ id: a.id, approval: a })), ...asks.map((a) => ({ id: a.id, ask: a }))];
   const at = Math.min(index, cards.length - 1);
   const card = cards[at];
   if (!card) return null;
   return (
-    // Docked under the composer, as on the Mac: inset from its sides, its foot tucked behind it.
-    <section aria-label="Ask" className="mx-3 -mb-9 flex max-h-[70dvh] flex-col overflow-hidden rounded-2xl border border-stroke bg-sidebar pb-9">
+    // Docked under the composer, as on the Mac: inset from its sides, its foot tucked behind it. Over the queue's strip,
+    // inset within the strip's sides, so none of its foot shows beside the strip's.
+    <section aria-label="Ask" className={`${strip ? "mx-6 md:mx-7" : "mx-3"} -mb-9 flex max-h-[70dvh] flex-col overflow-hidden rounded-2xl border border-stroke bg-sidebar pb-9`}>
       {cards.length > 1 && (
         <div className="flex shrink-0 items-center justify-end gap-1 border-b border-stroke px-2 py-1 text-[13px] text-muted tabular-nums">
           <button type="button" aria-label="Previous ask" disabled={at === 0} onClick={() => setIndex(at - 1)} className="relative flex size-8 items-center justify-center rounded-md before:absolute before:-inset-1.5 hover:bg-hover disabled:opacity-30">

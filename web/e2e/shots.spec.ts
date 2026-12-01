@@ -54,6 +54,16 @@ test("screens", async ({ page }) => {
   await shot(page, "new-task-unrestricted");
   await permissions.click();
   await page.getByRole("option", { name: /^Auto/ }).click();
+  // On a phone the picks row fades only at an end that hides a pick: the far end at first, the near one scrolled through.
+  if (test.info().project.name === "phone") {
+    const row = permissions.locator("..");
+    const mask = () => row.evaluate((el) => getComputedStyle(el).maskImage);
+    expect(await mask()).toContain("to left");
+    await row.evaluate((el) => el.scrollTo({ left: el.scrollWidth }));
+    await expect.poll(mask).toContain("to right");
+    await expect.poll(mask).not.toContain("transparent)");
+    await row.evaluate((el) => el.scrollTo({ left: 0 }));
+  }
   // A project folder added from the home's folders, a level at a time.
   await page.getByRole("combobox", { name: "Project" }).click();
   await page.getByRole("option", { name: "Add folder…" }).click();
@@ -149,6 +159,10 @@ test("screens", async ({ page }) => {
     const hit = await held.getByRole("button", { name: "Send", exact: true }).evaluate((el) => el.getBoundingClientRect().height);
     expect(hit, "Send's tap area").toBeGreaterThanOrEqual(44);
   }
+  // The ask card's foot tucks behind the strip, inside its sides: none of the card shows beside it.
+  const [card, below] = [await page.getByRole("region", { name: "Ask" }).boundingBox(), await held.boundingBox()];
+  expect(card!.x, "the card's left side inside the strip's").toBeGreaterThan(below!.x);
+  expect(card!.x + card!.width, "the card's right side inside the strip's").toBeLessThan(below!.x + below!.width);
   await shot(page, "queue-held");
   // A command it asked the user to run, running: a small terminal of its output so far, with Stop.
   await expect(page.getByRole("region", { name: "Ask" }).getByLabel("Output")).toContainText("rename_table");

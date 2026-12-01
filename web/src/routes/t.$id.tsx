@@ -134,7 +134,9 @@ function TaskPage() {
       )}
       {!missing && (
         <div className="mx-auto flex w-full max-w-[832px] flex-col gap-3 px-3 pb-[max(12px,env(safe-area-inset-bottom))] md:px-9 md:pb-6">
-          <AskCard asks={open} approvals={approvals} session={id} said={conversation?.items.findLast((i) => i.kind.type === "agent")?.id} />
+          <AskCard asks={open} approvals={approvals} session={id} said={conversation?.items.findLast((i) => i.kind.type === "agent")?.id}
+            strip={queued.length > 0 || held}
+          />
           <div>
             {queueError && (
               <p role="alert" className="px-4 pb-2 text-sm text-red">

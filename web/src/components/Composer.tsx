@@ -43,6 +43,18 @@ export function Composer({
   const [files, setFiles] = useState<Attached[]>([]);
   const box = useRef<HTMLTextAreaElement>(null);
   const picker = useRef<HTMLInputElement>(null);
+  const picks = useRef<HTMLDivElement>(null);
+  const [cut, setCut] = useState<Cut>("none");
+  // As the row or what's in it changes size (a longer model name, a turned phone).
+  useEffect(() => {
+    const row = picks.current;
+    if (!row) return;
+    const measure = () => setCut(cutOf(row));
+    const watch = new ResizeObserver(measure);
+    watch.observe(row);
+    for (const pick of row.children) watch.observe(pick);
+    return () => watch.disconnect();
+  }, [children]);
 
   // Whether any were images or videos to take.
   function attach(list: Iterable<File>) {
@@ -210,8 +222,12 @@ export function Composer({
         </p>
       )}
       <div className="flex items-center gap-2 px-3 pt-1 pb-3">
-        {/* On a phone the picks keep their words and scroll sideways, rather than cut to a letter. */}
-        <div className="flex min-w-0 flex-1 items-center gap-1 max-md:overflow-x-auto max-md:[scrollbar-width:none] max-md:*:shrink-0 max-md:[mask-image:linear-gradient(to_left,transparent,black_24px)]">
+        {/* On a phone the picks keep their words and scroll sideways, rather than cut to a letter, faded where they're cut. */}
+        <div
+          ref={picks}
+          onScroll={(e) => setCut(cutOf(e.currentTarget))}
+          className={`flex min-w-0 flex-1 items-center gap-1 max-md:overflow-x-auto max-md:[scrollbar-width:none] max-md:*:shrink-0 ${fades[cut]}`}
+        >
           {upload && (
             <>
               <button
@@ -268,3 +284,17 @@ export function Composer({
 
 // An image or video taken for the message: its preview at once, its path once kept on the Mac.
 type Attached = { id: string; file: File; preview: string; kept: Promise<string>; path?: string; error?: string };
+
+// Which ends of the picks row hide a pick: those fade.
+type Cut = "none" | "start" | "end" | "both";
+function cutOf(row: HTMLElement): Cut {
+  const start = row.scrollLeft > 1;
+  const end = row.scrollLeft + row.clientWidth < row.scrollWidth - 1;
+  return start && end ? "both" : start ? "start" : end ? "end" : "none";
+}
+const fades: Record<Cut, string> = {
+  none: "",
+  start: "max-md:[mask-image:linear-gradient(to_right,transparent,black_24px)]",
+  end: "max-md:[mask-image:linear-gradient(to_left,transparent,black_24px)]",
+  both: "max-md:[mask-image:linear-gradient(to_right,transparent,black_24px,black_calc(100%-24px),transparent)]",
+};
