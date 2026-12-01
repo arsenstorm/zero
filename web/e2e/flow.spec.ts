@@ -1910,7 +1910,10 @@ test("Scratchpads: read, write, a conflict, rename, move, the Trash", async () =
   await expect(list.getByRole("button", { name: ideas, exact: true })).toBeVisible();
   await page.getByRole("button", { name: "New scratchpad" }).click();
   await expect(main.getByLabel("Markdown")).toBeFocused();
-  await expect(main.locator("header").getByRole("heading", { level: 1 })).toHaveText("Untitled");
+  // "Untitled", or "Untitled 2" where an earlier run left one (zerod numbers a taken name).
+  const heading = main.locator("header").getByRole("heading", { level: 1 });
+  await expect(heading).toHaveText(/^Untitled( \d+)?$/);
+  const untitled = await heading.innerText();
   const made = page.url().split("/pads/")[1];
   // Typed into: what was typed, after its title line if it has one, never blank lines before it.
   const blank = (await tool("read", { pad: made })).content;
@@ -1918,7 +1921,7 @@ test("Scratchpads: read, write, a conflict, rename, move, the Trash", async () =
   await expect.poll(async () => (await tool("read", { pad: made })).content).toBe(
     !blank ? "First words.\n" : blank.endsWith("\n") ? `${blank}First words.\n` : `${blank}\n\nFirst words.\n`,
   );
-  await list.getByRole("button", { name: "More for Untitled" , exact: true }).click();
+  await list.getByRole("button", { name: `More for ${untitled}`, exact: true }).click();
   await page.getByRole("menuitem", { name: "Move to folder" }).click();
   await page.getByRole("menuitem", { name: ideas }).click();
   await expect.poll(async () => (await tool("read", { pad: made })).folder).toBe(ideas);
