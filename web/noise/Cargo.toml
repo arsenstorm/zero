@@ -1,0 +1,26 @@
+# zerod's Noise (crates/zerod/src/noise.rs, the same file) built for a browser: wasm32, no wasm-bindgen, a few C-ABI
+# exports the page calls through WebAssembly.instantiate. build-dev/web/remote.md has the plan it is the first step of.
+[package]
+name = "zero-noise"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+# Its own workspace: not one of crates/*, so zerod's Cargo.lock and builds stay as they are.
+[workspace]
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+x25519-dalek = { version = "2", features = ["static_secrets"] }
+chacha20poly1305 = { version = "0.10", default-features = false, features = ["alloc"] }
+sha2 = "0.10"
+hkdf = "0.12"
+ed25519-dalek = "2"
+hpke = { version = "0.13", default-features = false, features = ["alloc", "x25519"] }
+serde_json = "1"
+
+[profile.release]
+opt-level = "s"
+lto = true
