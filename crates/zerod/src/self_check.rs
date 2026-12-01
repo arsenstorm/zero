@@ -7,10 +7,6 @@ use std::time::SystemTime;
 
 use serde_json::{Value, json};
 
-unsafe extern "C" {
-    fn getrlimit(resource: i32, limits: *mut [u64; 2]) -> i32;
-}
-
 #[cfg(target_os = "macos")]
 unsafe extern "C" {
     fn proc_pidpath(pid: i32, buffer: *mut u8, size: u32) -> i32;
@@ -109,9 +105,9 @@ pub fn quarantined(_: &Path) -> bool {
 }
 
 fn descriptor_limit() -> u64 {
-    let mut limits = [0u64; 2];
-    // Safety: reads the two u64s of an rlimit, which `limits` is.
-    if unsafe { getrlimit(libc::RLIMIT_NOFILE as _, &mut limits) } == 0 { limits[0] } else { 0 }
+    let mut limits = libc::rlimit { rlim_cur: 0, rlim_max: 0 };
+    // Safety: reads the rlimit it's given.
+    if unsafe { libc::getrlimit(libc::RLIMIT_NOFILE, &mut limits) } == 0 { limits.rlim_cur } else { 0 }
 }
 
 /// A process's program, or none when it's gone or not ours to see.

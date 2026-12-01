@@ -14,20 +14,18 @@ use zerod::inbox::Runtime;
 unsafe extern "C" {
     safe fn setsid() -> i32;
     fn dup2(from: i32, to: i32) -> i32;
-    fn getrlimit(resource: i32, limits: *mut [u64; 2]) -> i32;
-    fn setrlimit(resource: i32, limits: *const [u64; 2]) -> i32;
 }
 
 /// Descriptors up to the hard limit (macOS takes no more than OPEN_MAX): started by the app, zerod has its 256, and
 /// two pipes an agent, their transcripts and every client's connection ran it out, failing accepts and spawns.
 fn more_descriptors() {
     const OPEN_MAX: u64 = 10240;
-    let mut limits = [0u64; 2];
-    // Safety: both read or write the two u64s of an rlimit, which `limits` is.
+    let mut limits = libc::rlimit { rlim_cur: 0, rlim_max: 0 };
+    // Safety: both read or write the rlimit they're given.
     unsafe {
-        if getrlimit(libc::RLIMIT_NOFILE as _, &mut limits) == 0 {
-            limits[0] = limits[0].max(limits[1].min(OPEN_MAX));
-            setrlimit(libc::RLIMIT_NOFILE as _, &limits);
+        if libc::getrlimit(libc::RLIMIT_NOFILE, &mut limits) == 0 {
+            limits.rlim_cur = limits.rlim_cur.max(limits.rlim_max.min(OPEN_MAX));
+            libc::setrlimit(libc::RLIMIT_NOFILE, &limits);
         }
     }
 }
