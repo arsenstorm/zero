@@ -83,3 +83,13 @@ fn an_image_goes_to_the_agent_as_it_is_with_no_sips_to_make_it_smaller() {
     std::fs::write(&path, [0u8; 64]).unwrap();
     assert_eq!(zerod::images::sent(path.to_str().unwrap()), path.to_str().unwrap());
 }
+
+#[cfg(not(target_os = "macos"))]
+#[test]
+fn no_zerod_is_the_launch_agents_and_no_zero_browser_starts() {
+    let home = std::path::PathBuf::from(std::env::var("HOME").unwrap());
+    assert!(!zerod::launchd::is_default_home(&home.join(".zero/zerod")), "launchd is macOS's");
+    let dir = temp_dir("linux-zero-browser");
+    let browser = zerod::zero_browser::ZeroBrowser::new(dir.join("Zero Browser.app"), dir.join("log"), false);
+    assert_eq!(browser.ensure(|_| panic!("nothing to serve")), Err("Zero Browser runs only on macOS".to_string()));
+}
