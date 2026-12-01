@@ -180,6 +180,12 @@ export function Sidebar() {
               New task
             </SidebarMenuButton>
           </SidebarMenuItem>
+          <SidebarMenuItem>
+            <SidebarMenuButton tooltip="All tasks" render={<Link to="/board" />} className="data-[status=active]:bg-selected">
+              <Icon name="list-checkbox" className="size-[17px]" />
+              All tasks
+            </SidebarMenuButton>
+          </SidebarMenuItem>
           {/* On a phone, which has no rail: the Inbox among the places. */}
           <SidebarMenuItem className="md:hidden">
             <SidebarMenuButton render={<Link to="/inbox" />}>

@@ -208,7 +208,7 @@ function row(s: Session) {
   const members = team(s.id).map((w) => ({ session: w.id, place: "", ...own(w), ...queueOn(w), ...(w.next && { next: w.next }) }));
   const state = members.some((m) => m.state === "needsYou") ? "needsYou" : mine.state;
   const all = [...mine.asks, ...members.flatMap((m) => m.asks)];
-  return { session: s.id, task: s.label, workspace: s.workspace ?? "zero", provider: s.provider, at: s.items.at(-1)?.at ?? now(), place: "", online: true, state, own: mine.state, now: mine.now, needs: mine.needs, asks: all, workers: members.length, team: members, ...queueOn(s), ...(s.next && { next: s.next }), ...(s.wakes && { wakes: s.wakes }) };
+  return { session: s.id, task: s.label, workspace: s.workspace ?? "zero", provider: s.provider, at: s.items.at(-1)?.at ?? now(), place: "", online: s.status !== "offline", state, own: mine.state, now: mine.now, needs: mine.needs, asks: all, workers: members.length, team: members, ...queueOn(s), ...(s.next && { next: s.next }), ...(s.wakes && { wakes: s.wakes }) };
 }
 // The workspaces, in the user's order (workspaces.rs): Zero always first and always there, one with a very long name,
 // one with an emoji, a couple with none of their tasks.

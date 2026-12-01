@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AccountRouteImport } from './routes/account'
 import { Route as ArchivedRouteImport } from './routes/archived'
+import { Route as BoardRouteImport } from './routes/board'
 import { Route as InboxRouteImport } from './routes/inbox'
 import { Route as NewRouteImport } from './routes/new'
 import { Route as LaterIndexRouteImport } from './routes/later.index'
@@ -47,6 +48,11 @@ const AccountRoute = AccountRouteImport.update({
 const ArchivedRoute = ArchivedRouteImport.update({
   id: '/archived',
   path: '/archived',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const BoardRoute = BoardRouteImport.update({
+  id: '/board',
+  path: '/board',
   getParentRoute: () => rootRouteImport,
 } as any)
 const InboxRoute = InboxRouteImport.update({
@@ -159,6 +165,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/account': typeof AccountRoute
   '/archived': typeof ArchivedRoute
+  '/board': typeof BoardRoute
   '/inbox': typeof InboxRoute
   '/new': typeof NewRoute
   '/later/$id': typeof LaterIdRoute
@@ -185,6 +192,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/account': typeof AccountRoute
   '/archived': typeof ArchivedRoute
+  '/board': typeof BoardRoute
   '/inbox': typeof InboxRoute
   '/new': typeof NewRoute
   '/later/$id': typeof LaterIdRoute
@@ -212,6 +220,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/account': typeof AccountRoute
   '/archived': typeof ArchivedRoute
+  '/board': typeof BoardRoute
   '/inbox': typeof InboxRoute
   '/new': typeof NewRoute
   '/later/$id': typeof LaterIdRoute
@@ -240,6 +249,7 @@ export interface FileRouteTypes {
     | '/'
     | '/account'
     | '/archived'
+    | '/board'
     | '/inbox'
     | '/new'
     | '/later/$id'
@@ -266,6 +276,7 @@ export interface FileRouteTypes {
     | '/'
     | '/account'
     | '/archived'
+    | '/board'
     | '/inbox'
     | '/new'
     | '/later/$id'
@@ -292,6 +303,7 @@ export interface FileRouteTypes {
     | '/'
     | '/account'
     | '/archived'
+    | '/board'
     | '/inbox'
     | '/new'
     | '/later/$id'
@@ -319,6 +331,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AccountRoute: typeof AccountRoute
   ArchivedRoute: typeof ArchivedRoute
+  BoardRoute: typeof BoardRoute
   InboxRoute: typeof InboxRoute
   NewRoute: typeof NewRoute
   LaterIdRoute: typeof LaterIdRoute
@@ -363,6 +376,13 @@ declare module '@tanstack/react-router' {
       path: '/archived'
       fullPath: '/archived'
       preLoaderRoute: typeof ArchivedRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/board': {
+      id: '/board'
+      path: '/board'
+      fullPath: '/board'
+      preLoaderRoute: typeof BoardRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/inbox': {
@@ -519,6 +539,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AccountRoute: AccountRoute,
   ArchivedRoute: ArchivedRoute,
+  BoardRoute: BoardRoute,
   InboxRoute: InboxRoute,
   NewRoute: NewRoute,
   LaterIdRoute: LaterIdRoute,

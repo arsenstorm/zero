@@ -1,4 +1,4 @@
-import { Archive, FileText, FolderDown, FolderPlus, Link, Undo, ArrowUp, BadgeCheck, Link2Off, TextQuote, List, Play, RotateCw, Ban, BookOpen, Bookmark, Bot, Brain, Briefcase, Building2, Check, ChevronDown, ChevronRight, ChevronsUpDown, CircleCheck, Info, CircleMinus, CirclePause, CircleQuestionMark, CircleUser, CircleX, Clock, Code, Copy, CornerRightUp, Crown, Ellipsis, Eye, Flame, Folder, GitBranch, GitPullRequest, Globe, GraduationCap, Hash, Hand, HandPlatter, Heart, Hourglass, House, Image, Inbox, KeyRound, Layers, LoaderCircle, Lock, MessageSquareCheck, Monitor, Moon, NotepadText, Pen, Plug, Plus, Power, Puzzle, Repeat, Rocket, Search, Send, Server, Settings, Shield, SlidersHorizontal, Smartphone, Sparkles, Square, SquarePen, Terminal, Trash2, TriangleAlert, WandSparkles, X, Zap, type LucideIcon } from "lucide-react";
+import { Archive, FileText, FolderDown, FolderPlus, Link, Undo, ArrowUp, BadgeCheck, Link2Off, TextQuote, List, ListChecks, Play, RotateCw, Ban, BookOpen, Bookmark, Bot, Brain, Briefcase, Building2, Check, ChevronDown, ChevronRight, ChevronsUpDown, CircleCheck, Info, CircleMinus, CirclePause, CircleQuestionMark, CircleUser, CircleX, Clock, Code, Copy, CornerRightUp, Crown, Ellipsis, Eye, Flame, Folder, GitBranch, GitPullRequest, Globe, GraduationCap, Hash, Hand, HandPlatter, Heart, Hourglass, House, Image, Inbox, KeyRound, Layers, LoaderCircle, Lock, MessageSquareCheck, Monitor, Moon, NotepadText, Pen, Plug, Plus, Power, Puzzle, Repeat, Rocket, Search, Send, Server, Settings, Shield, SlidersHorizontal, Smartphone, Sparkles, Square, SquarePen, ArrowDownAZ, Terminal, Trash2, TriangleAlert, WandSparkles, X, Zap, type LucideIcon } from "lucide-react";
 import archive from "virtual:nucleo/archive-outline";
 import boxArchive from "virtual:nucleo/box-archive-outline";
 import arrowTurnUp2 from "virtual:nucleo/arrow-turn-up-2-outline";
@@ -24,6 +24,7 @@ import circleMinusGlyph from "virtual:nucleo/circle-minus-glyph";
 import circlePause from "virtual:nucleo/circle-pause-outline";
 import circlePauseGlyph from "virtual:nucleo/circle-pause-glyph";
 import circleInfo from "virtual:nucleo/circle-info-outline";
+import sortAlphaAscending from "virtual:nucleo/sort-alpha-ascending-outline";
 import circleQuestion from "virtual:nucleo/circle-question-outline";
 import circleQuestionGlyph from "virtual:nucleo/circle-question-glyph";
 import circleUser from "virtual:nucleo/circle-user-outline";
@@ -127,6 +128,7 @@ import mediaPlay from "virtual:nucleo/media-play-outline";
 import mediaPlayGlyph from "virtual:nucleo/media-play-glyph";
 import arrowRotateClockwise from "virtual:nucleo/arrow-rotate-clockwise-outline";
 import repeat from "virtual:nucleo/repeat-outline";
+import listCheckbox from "virtual:nucleo/list-checkbox-outline";
 import unorderedList from "virtual:nucleo/unordered-list-outline";
 import hashtag from "virtual:nucleo/hashtag-outline";
 import quote from "virtual:nucleo/quote-outline";
@@ -143,6 +145,7 @@ const icons = {
   "media-play": [Play, mediaPlay, mediaPlayGlyph],
   "arrow-rotate-clockwise": [RotateCw, arrowRotateClockwise, null],
   "repeat": [Repeat, repeat, null],
+  "list-checkbox": [ListChecks, listCheckbox, null],
   "link-slash": [Link2Off, null, null],
   "unordered-list": [List, unorderedList, null],
   "hashtag": [Hash, hashtag, null],
@@ -164,6 +167,7 @@ const icons = {
   "circle-minus": [CircleMinus, null, circleMinusGlyph],
   "circle-pause": [CirclePause, circlePause, circlePauseGlyph],
   "circle-info": [Info, circleInfo, null],
+  "sort-alpha-ascending": [ArrowDownAZ, sortAlphaAscending, null],
   "circle-question": [CircleQuestionMark, circleQuestion, circleQuestionGlyph],
   "circle-user": [CircleUser, circleUser, null],
   "circle-xmark": [CircleX, circleXmark, circleXmarkGlyph],

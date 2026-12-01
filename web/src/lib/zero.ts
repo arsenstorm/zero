@@ -100,6 +100,9 @@ export type BoardRow = {
   at?: number | null;
   state: BoardState;
   own?: BoardState | null;
+  // Whether its agent runs; and how many workers it has.
+  online?: boolean;
+  workers?: number;
   asks: Waiting[];
   // Where the agent is (its latest note, else its last answer's first line), what it handed the user, and why the
   // lead itself is in trouble.

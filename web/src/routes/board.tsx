@@ -1,0 +1,111 @@
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { plain } from "../components/plain";
+import { PhoneBar } from "../components/PhoneBar";
+import { StatePill } from "../components/StateIcon";
+import { TaskMenu } from "../components/TaskMenu";
+import { Icon } from "../components/ui/icon";
+import { primary } from "../components/ui/look";
+import { Skeleton } from "../components/ui/skeleton";
+import { firstLine, needsOf, placeLine, sections, shownState, workersLine } from "../lib/board";
+import { type BoardRow, useZero } from "../lib/zero";
+
+export const Route = createFileRoute("/board")({ component: Board });
+
+const sample: BoardRow[] = [1, 2, 3, 4].map((n) => ({ session: `s${n}`, task: n % 2 ? "A task's title" : "A longer task's title", state: "idle", asks: [], now: "Where the agent is now, in a line" }));
+
+// Every task of the workspace at once, as the Mac's BoardView: Running, then Not running, each a table on a card (its
+// columns headed once, on the first card); a row opens its task, its ⋯ is the task's menu.
+function Board() {
+  const status = useZero((s) => s.status);
+  const rows = useZero((s) => s.rows);
+  const workspace = useZero((s) => s.workspace);
+  const { running, offline, places } = sections(rows, workspace);
+  const ready = status === "ready" || rows.length > 0;
+  const empty = ready && !running.length && !offline.length;
+  return (
+    <div className="flex h-full flex-col">
+      <PhoneBar title="All tasks" />
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="mx-auto flex max-w-[1040px] flex-col gap-8 px-3 pt-4 pb-10 md:px-9 md:pt-10">
+          <h1 className="text-[28px] leading-tight font-semibold max-md:hidden">All tasks</h1>
+          {!empty && (
+            <Skeleton data={ready ? running : null} sample={sample} label="Loading the tasks">
+              {(shown) => <Table title="Running" rows={shown} places={places} head />}
+            </Skeleton>
+          )}
+          {offline.length > 0 && <Table title="Not running" rows={offline} places={places} head={!running.length} />}
+        </div>
+        {empty && (
+          <div className="flex flex-col items-center justify-center gap-3 px-6 pt-[18vh] text-center">
+            <Icon name="list-checkbox" className="size-7 text-faint" />
+            <h2 className="text-[17px] font-semibold">No tasks yet</h2>
+            <p className="max-w-sm text-sm text-pretty text-muted">Each task is an agent at work on one thing you asked.</p>
+            <Link to="/new" className={`${primary} flex items-center`}>
+              New task
+            </Link>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// The columns: the task (never under 180), its state's fixed column, what it does now (not on a phone), the ⋯.
+const columns = "grid grid-cols-[minmax(0,1fr)_auto_44px] items-center gap-x-4 md:grid-cols-[minmax(180px,1fr)_150px_minmax(0,1fr)_28px]";
+
+function Table({ title, rows, places, head }: { title: string; rows: BoardRow[]; places: boolean; head: boolean }) {
+  return (
+    <section aria-label={title} className="flex flex-col gap-2">
+      <h2 className="pl-1 text-[15px] font-semibold">{title}</h2>
+      <div className="overflow-hidden rounded-2xl border border-stroke">
+        {head && rows.length > 0 && (
+          <div className={`${columns} border-b border-stroke px-4 py-[7px] text-[12px] font-medium text-muted`}>
+            <span>Task</span>
+            <span>State</span>
+            <span className="max-md:hidden">Latest</span>
+            <span />
+          </div>
+        )}
+        {rows.length ? (
+          <ul aria-label={title} className="divide-y divide-stroke">
+            {rows.map((row) => (
+              <Row key={row.session} row={row} places={places} />
+            ))}
+          </ul>
+        ) : (
+          <p className="flex h-10 items-center px-4 text-[13px] text-muted">Nothing is running</p>
+        )}
+      </div>
+    </section>
+  );
+}
+
+// One task: its title's first line (its folder and workers under it when the tasks run in several places, so the rows
+// keep one height), its state (what it waits on in the pill's tip), what it does now, and its ⋯ over the row's end.
+function Row({ row, places }: { row: BoardRow; places: boolean }) {
+  const state = shownState(row);
+  const needs = needsOf(row);
+  return (
+    <li className="group/row relative">
+      <Link to="/t/$id" params={{ id: row.session }} className={`${columns} min-h-[60px] px-4 py-2.5 text-[13px] hover:bg-hover md:min-h-10`}>
+        <span className="flex min-w-0 flex-col gap-px">
+          <span className="flex min-w-0 items-baseline gap-1.5">
+            <span className="truncate text-[15px] font-medium md:text-[13px]" title={row.task.includes("\n") ? row.task : undefined}>
+              {plain(firstLine(row.task))}
+            </span>
+            {!places && row.workers ? <span className="shrink-0 text-muted">{workersLine(row)}</span> : null}
+          </span>
+          {places && <span className="truncate text-[12px] text-muted">{placeLine(row) || " "}</span>}
+        </span>
+        <span title={needs ?? undefined} className="flex">
+          <StatePill state={state} />
+        </span>
+        <span className="truncate text-muted max-md:hidden">{plain(row.now ?? "")}</span>
+        <span />
+      </Link>
+      <span className="absolute top-1/2 right-2 -translate-y-1/2 md:right-3">
+        <TaskMenu id={row.session} name={row.task} workers={row.workers ?? 0} />
+      </span>
+    </li>
+  );
+}
