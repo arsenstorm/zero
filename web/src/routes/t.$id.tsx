@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { AskCard } from "../components/AskCard";
+import { Icon } from "../components/ui/icon";
 import { Composer } from "../components/Composer";
 import { Conversation } from "../components/Conversation";
 import { IssueStrip } from "../components/IssueStrip";
@@ -29,6 +30,9 @@ import {
 } from "../lib/zero";
 
 export const Route = createFileRoute("/t/$id")({ component: TaskPage });
+
+// The task's folder (its changes and files): loaded when first opened.
+const FilesPanel = lazy(() => import("../files/FilesPanel"));
 
 function TaskPage() {
   const { id } = Route.useParams();
@@ -109,71 +113,92 @@ function TaskPage() {
   const state = row ? (row.own ?? row.state) : member?.state;
   const working = conversation?.status === "working" || conversation?.status === "starting";
   const busy = working || conversation?.status === "waiting";
+  // Once opened, kept (hidden when closed): what it had open is there when it opens again.
+  const [files, setFiles] = useState(false);
+  const [opened, setOpened] = useState(false);
   return (
-    <div className="flex h-full flex-col">
-      <PhoneBar
-        title={name}
-        lead={lead?.task}
-        actions={
-          <>
-            {row && <Workers lead={row} />}
-            {conversation && <TaskMenu id={id} name={name} workers={teamOf(tasks, id).length} />}
-          </>
-        }
-      >
-        {state && <StateIcon state={state} />}
-      </PhoneBar>
-      {conversation ? (
-        <div className="relative flex min-h-0 flex-1 flex-col">
-          <Conversation conversation={conversation} sending={mine} />
-          {conversation.issues?.length ? <IssueStrip key={id} issues={conversation.issues} /> : null}
-        </div>
-      ) : missing ? (
-        <p role="alert" className="flex-1 px-6 pt-10 text-center text-[15px] text-muted">
-          Zero can't open this task: {missing}
-        </p>
-      ) : (
-        <div className="flex-1" aria-busy="true" />
-      )}
-      {!missing && (
-        <div className="mx-auto flex w-full max-w-[832px] flex-col gap-3 px-3 pb-[max(12px,env(safe-area-inset-bottom))] md:px-9 md:pb-6">
-          <AskCard asks={open} approvals={approvals} session={id} said={conversation?.items.findLast((i) => i.kind.type === "agent")?.id}
-            strip={queued.length > 0 || held}
-          />
-          <div>
-            {queueError && (
-              <p role="alert" className="px-4 pb-2 text-sm text-red">
-                {queueError}
-              </p>
-            )}
-            {(queued.length > 0 || held) && (
-              <QueueStrip
-                queued={queued}
-                held={held}
-                working={busy}
-                steer={steer}
-                edit={edit}
-                remove={(item) => zero.unqueue(id, item.id)}
-                release={() => {
-                  setQueueError(null);
-                  zero.release(id).catch(said("send"));
-                }}
-              />
-            )}
-            <Composer
-              ref={composer}
-              key={id}
-              label="Message"
-              placeholder={working ? "Steer it while it works" : "Reply"}
-              onSend={(text, images, previews) => zero.send(id, text, images, previews)}
-              onQueue={busy ? queue : undefined}
-              upload={(file) => zero.upload(file)}
-              onStop={busy ? () => zero.interrupt(id) : undefined}
-            >
-              {conversation && <RunAs conversation={conversation} busy={busy} next={busy ? (row ?? member)?.next : undefined} failed={setQueueError} />}
-            </Composer>
+    <div className="flex h-full">
+      <div className="flex min-w-0 flex-1 flex-col">
+        <PhoneBar
+          title={name}
+          lead={lead?.task}
+          actions={
+            <>
+              {conversation && (
+                <button
+                  onClick={() => (setFiles(!files), setOpened(true))}
+                  aria-pressed={files}
+                  aria-label="The task's files"
+                  title="Changes and files"
+                  className="flex size-11 items-center justify-center rounded-lg text-muted hover:bg-hover aria-pressed:text-ink md:size-7"
+                >
+                  <Icon name="code-branch" className="size-4" />
+                </button>
+              )}
+              {row && <Workers lead={row} />}
+              {conversation && <TaskMenu id={id} name={name} workers={teamOf(tasks, id).length} />}
+            </>
+          }
+        >
+          {state && <StateIcon state={state} />}
+        </PhoneBar>
+        {conversation ? (
+          <div className="relative flex min-h-0 flex-1 flex-col">
+            <Conversation conversation={conversation} sending={mine} />
+            {conversation.issues?.length ? <IssueStrip key={id} issues={conversation.issues} /> : null}
           </div>
-        </div>
+        ) : missing ? (
+          <p role="alert" className="flex-1 px-6 pt-10 text-center text-[15px] text-muted">
+            Zero can't open this task: {missing}
+          </p>
+        ) : (
+          <div className="flex-1" aria-busy="true" />
+        )}
+        {!missing && (
+          <div className="mx-auto flex w-full max-w-[832px] flex-col gap-3 px-3 pb-[max(12px,env(safe-area-inset-bottom))] md:px-9 md:pb-6">
+            <AskCard asks={open} approvals={approvals} session={id} said={conversation?.items.findLast((i) => i.kind.type === "agent")?.id}
+              strip={queued.length > 0 || held}
+            />
+            <div>
+              {queueError && (
+                <p role="alert" className="px-4 pb-2 text-sm text-red">
+                  {queueError}
+                </p>
+              )}
+              {(queued.length > 0 || held) && (
+                <QueueStrip
+                  queued={queued}
+                  held={held}
+                  working={busy}
+                  steer={steer}
+                  edit={edit}
+                  remove={(item) => zero.unqueue(id, item.id)}
+                  release={() => {
+                    setQueueError(null);
+                    zero.release(id).catch(said("send"));
+                  }}
+                />
+              )}
+              <Composer
+                ref={composer}
+                key={id}
+                label="Message"
+                placeholder={working ? "Steer it while it works" : "Reply"}
+                onSend={(text, images, previews) => zero.send(id, text, images, previews)}
+                onQueue={busy ? queue : undefined}
+                upload={(file) => zero.upload(file)}
+                onStop={busy ? () => zero.interrupt(id) : undefined}
+              >
+                {conversation && <RunAs conversation={conversation} busy={busy} next={busy ? (row ?? member)?.next : undefined} failed={setQueueError} />}
+              </Composer>
+            </div>
+          </div>
+        )}
+      </div>
+      {opened && (
+        <Suspense fallback={null}>
+          <FilesPanel key={id} session={id} hidden={!files} onQuote={(text) => composer.current?.put(text, [])} onClose={() => setFiles(false)} />
+        </Suspense>
       )}
     </div>
   );

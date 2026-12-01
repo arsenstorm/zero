@@ -33,6 +33,14 @@ export default defineConfig({
     // a reload mid-check from their saves reads as the check failing.
     ...(process.env.ZERO_CHECKS && { watch: null, hmr: false }),
   },
-  resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
+  // Found late (it's lazy), it would be bundled with a React of its own in dev: two Reacts break hooks.
+  optimizeDeps: { include: ["@pierre/diffs/react"] },
+  resolve: {
+    alias: {
+      "@": fileURLToPath(new URL("./src", import.meta.url)),
+      // The diffs' languages: a subset of Shiki's 240 (src/files/shiki-langs.ts), else the build carries them all.
+      "shiki/langs": fileURLToPath(new URL("./src/files/shiki-langs.ts", import.meta.url)),
+    },
+  },
   plugins: [nucleo, tailwindcss(), tanstackStart({ spa: { enabled: true, prerender: { outputPath: "/index.html" } } }), react()],
 });

@@ -6,6 +6,7 @@ import remarkGfm from "remark-gfm";
 import remend from "remend";
 import { type Block, blocks, from, spoken, stamp, took } from "../lib/timeline";
 import { type Conversation as Held, type Item, MESSAGE_SIDE, type Sending, useZero, zero } from "../lib/zero";
+import { ChangeStep } from "../files/ChangeStep";
 
 export function Conversation({ conversation, sending }: { conversation: Held; sending: Sending[] }) {
   const working = conversation.status === "working" || conversation.status === "starting";
@@ -278,11 +279,7 @@ function StepLine({ item }: { item: Item }) {
         </p>
       );
     case "fileChange":
-      return (
-        <p className="truncate text-sm text-muted">
-          Edited {kind.changes.map((c) => c.path.split("/").pop()).join(", ")}
-        </p>
-      );
+      return <ChangeStep changes={kind.changes} running={running} />;
     case "notice":
       return <p className={`text-sm ${kind.error ? "text-red" : "text-muted"}`}>{kind.text}</p>;
     default:

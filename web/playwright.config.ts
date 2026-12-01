@@ -19,6 +19,9 @@ export default defineConfig({
     { name: "light", testMatch: "shots.spec.ts", use: { viewport: { width: 1280, height: 800 }, colorScheme: "light", locale: "en-GB", deviceScaleFactor: 2 } },
     { name: "dark", testMatch: "shots.spec.ts", use: { viewport: { width: 1280, height: 800 }, colorScheme: "dark", locale: "en-GB", deviceScaleFactor: 2 } },
     { name: "phone", testMatch: "shots.spec.ts", use: { ...devices["iPhone 15"], browserName: "chromium", colorScheme: "light", locale: "en-GB" } },
+    { name: "files", testMatch: "files.spec.ts", use: { viewport: { width: 1280, height: 800 }, colorScheme: "light", locale: "en-GB", deviceScaleFactor: 2 } },
+    { name: "files-dark", testMatch: "files.spec.ts", use: { viewport: { width: 1280, height: 800 }, colorScheme: "dark", locale: "en-GB", deviceScaleFactor: 2 } },
+    { name: "files-phone", testMatch: "files.spec.ts", use: { ...devices["iPhone 15"], browserName: "chromium", colorScheme: "light", locale: "en-GB" } },
   ],
   webServer: mock
     ? [

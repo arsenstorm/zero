@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { Icon } from "./ui/icon";
 import { type FormEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { type Approval, type Ask, askTask, zero } from "../lib/zero";
+import { ApprovalChanges } from "../files/ChangeStep";
 
 // An option that asks for words ("Something else…"): picked, it opens into a box with the same wording.
 const wantsWords = (option: string) => option.endsWith("…") || option.endsWith("...");
@@ -90,9 +91,7 @@ function Allow({ approval, session }: { approval: Approval; session: string }) {
       </div>
       <div className="flex min-h-0 flex-col gap-2 empty:hidden">
         {approval.command && <Folded text={approval.command} />}
-        {approval.changes.map((c) => (
-          <Folded key={c.path} title={c.path} text={c.diff} />
-        ))}
+        <ApprovalChanges changes={approval.changes} cwd={approval.cwd} />
       </div>
       <ol className="flex shrink-0 flex-col gap-2">
         {approval.choices.map((choice, index) => (

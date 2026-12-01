@@ -64,6 +64,7 @@ export type Approval = {
   kind: "command" | "fileChange" | "tool";
   title: string;
   command?: string | null;
+  cwd?: string | null;
   reason?: string | null;
   changes: { path: string; kind: string; diff: string }[];
   choices: { id: string; label: string; kind: "allow" | "allowSession" | "allowAlways" | "deny" | "stop" }[];
@@ -292,6 +293,8 @@ class Zero {
     models: {},
   };
   private listeners = new Set<() => void>();
+  // Events a page follows itself, not kept in the state: `files` (a task folder's files changed; src/files/ops.ts).
+  readonly events = new EventTarget();
   private socket: WebSocket | null = null;
   private next = 0;
   private waiting = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void }>();
@@ -505,6 +508,8 @@ class Zero {
       }
       case "removed":
         return this.set({ asks: this.state.asks.filter((a) => a.id !== message.ask) });
+      case "files":
+        return void this.events.dispatchEvent(new CustomEvent("files", { detail: message }));
       case "output":
         return this.set({
           asks: this.state.asks.map((a) => (a.id === message.ask ? { ...a, output: (a.output ?? "") + message.chunk } : a)),

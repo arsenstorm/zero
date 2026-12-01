@@ -1,6 +1,7 @@
 // A stand-in for zero-beta while it's built: the ops the web UI uses, answered as zerod answers a device, and an agent
 // that streams a reply to every message. `bun mock` (port 5198); the dev server proxies /ws here.
 import { png } from "./png";
+import { edit, fileOps, sampleChanges } from "./repo";
 
 type Json = Record<string, any>;
 
@@ -38,6 +39,7 @@ session("s-dark", "Add dark mode to Settings", "idle", [
   user("d1", "Add a dark mode switch to Settings.", minutes(12)),
   { id: "d2", kind: { type: "reasoning", text: "Looking at how Settings stores its preferences." }, status: "done", at: minutes(11) },
   command("d3", "rg -n theme src/settings", minutes(10)),
+  { id: "d3e", kind: { type: "fileChange", changes: sampleChanges }, status: "done", at: minutes(6) },
   agent("d4", "The switch is in. One thing first: should the old toggle in the header stay as well?", minutes(4)),
 ]);
 asks.push({
@@ -292,6 +294,7 @@ async function turn(s: Session, reply: string, pace = 40) {
   const step = command(`c-${now()}`, "rg -n TODO", now(), "running");
   change(s, { type: "item", item: step });
   await sleep(500);
+  edit(s.id, send);
   change(s, { type: "item", item: { ...step, status: "done", kind: { ...step.kind, exitCode: 0 } } });
   const id = `a-${now()}`;
   // Running while it streams, as zerod's adapters send a reply, then done with all it said.
@@ -321,6 +324,17 @@ async function turn(s: Session, reply: string, pace = 40) {
 // length and slowly (for Stop); anything else is answered "Fake reply to: <words>". The mock's own: "markdown"
 // streams a reply with bold, code, a link and an image in it.
 function respond(s: Session, text: string) {
+  // The mock's own: "approve my edit" asks to change three files.
+  if (/approve my edit/i.test(text)) {
+    const approval = {
+      id: `ap-${now()}`, item: null, kind: "fileChange", title: "Edit the theme", command: null, cwd: s.cwd, reason: "Settings gets its theme switch",
+      changes: sampleChanges, choices: [{ id: "allow", label: "Allow", kind: "allow" }, { id: "deny", label: "Deny", kind: "deny" }],
+    };
+    change(s, { type: "status", status: "waiting" });
+    change(s, { type: "approval", approval });
+    everyone({ event: "ask", ask: copy(s, approval) });
+    return void board();
+  }
   if (/approve me/i.test(text)) {
     const approval = {
       id: `ap-${now()}`, item: null, kind: "command", title: "Run rm -rf build", command: "rm -rf build", cwd: s.cwd,
@@ -503,6 +517,7 @@ const mcpChanged = () => everyone({ event: "mcp" });
 const integrations: Json = { github: "you", linear: null, linearTeams: [], slack: [{ team: { id: "T1", name: "Acme", domain: "acme" }, channels: [] }] };
 
 const ops: Record<string, (ws: any, r: Json) => unknown> = {
+  ...fileOps,
   settings: () => ({
     ...settings, ...writes, terminalApp: settings.terminal || "Terminal",
     buildCacheTools: [{ tool: "sccache", for: "Rust", found: true }, { tool: "ccache", for: "C and C++", found: false }],

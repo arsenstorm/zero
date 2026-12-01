@@ -1,0 +1,29 @@
+// diffs.com's components, drawn as the app's one diff and file view (Diff.tsx loads this module when it's needed).
+// Under the console's CSP through our patch of the package (patches/, build-dev/web/diffs-eval.md).
+import "./diffs.css";
+import { File, MultiFileDiff, PatchDiff } from "@pierre/diffs/react";
+import { useMemo, useRef } from "react";
+import type { ViewProps } from "./Diff";
+
+export default function Pierre({ shown, split = false, onSelect, selected }: ViewProps) {
+  const select = useRef(onSelect);
+  select.current = onSelect;
+  const selecting = !!onSelect;
+  const snippet = "snippet" in shown && shown.snippet;
+  const options = useMemo(
+    () =>
+      ({
+        themeType: "system",
+        diffStyle: split ? "split" : "unified",
+        overflow: "scroll",
+        // A snippet's lines (Claude's edit: the text taken out and put in) aren't numbered as in the file.
+        disableLineNumbers: snippet,
+        enableLineSelection: selecting,
+        onLineSelected: (range: Parameters<NonNullable<ViewProps["onSelect"]>>[0]) => select.current?.(range),
+      }) as const,
+    [split, snippet, selecting],
+  );
+  if ("file" in shown) return <File file={shown.file} options={options} selectedLines={selected} />;
+  if ("patch" in shown) return <PatchDiff patch={shown.patch} options={options} selectedLines={selected} />;
+  return <MultiFileDiff oldFile={shown.old} newFile={shown.new} options={options} selectedLines={selected} />;
+}

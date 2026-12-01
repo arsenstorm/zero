@@ -1,0 +1,10 @@
+/* diffs.com's view in the app's type and surfaces: its CSS variables, set on its element (they reach into its shadow
+   root, and a host's own rules win over its :host ones). */
+diffs-container {
+  --diffs-font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  --diffs-header-font-family: inherit;
+  --diffs-font-size: 12.5px;
+  --diffs-line-height: 20px;
+  --diffs-bg: var(--page);
+  display: block;
+}

@@ -1,0 +1,150 @@
+import { expect, type Page, test } from "@playwright/test";
+
+// No CSP violation anywhere (e2e/console.sh runs these on the console's build, its CSP on).
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    (window as any).__csp = [];
+    document.addEventListener("securitypolicyviolation", (e) => (window as any).__csp.push(`${e.violatedDirective} ${e.blockedURI} ${e.sample}`));
+  });
+});
+test.afterEach(async ({ page }) => {
+  expect(await page.evaluate(() => (window as any).__csp)).toEqual([]);
+});
+
+// A task's folder beside its conversation, on the mock's repo (mock/repo.ts): its changes, a diff, the tree and a
+// file, lines sent to the composer, and the views kept in place while the agent edits. Shots for review:
+// build-dev/web/shots/files-<screen>-<project>.png.
+const code = process.env.ZERO_CODE ?? "483920";
+const dir = process.env.SHOTS ?? "../build-dev/web/shots";
+const shot = (page: Page, name: string) => page.screenshot({ animations: "disabled", path: `${dir}/files-${name}-${test.info().project.name}.png` });
+
+async function openFiles(page: Page, task = "s-readme") {
+  await page.goto("/");
+  await page.getByLabel("Pairing code").fill(code);
+  await page.getByRole("button", { name: "Pair" }).click();
+  await expect(page.getByRole("navigation", { name: "Tasks" }).or(page.getByRole("link", { name: "Tasks" })).first()).toBeVisible();
+  await page.goto(`/t/${task}`);
+  await page.getByRole("button", { name: "The task's files" }).click();
+  const panel = page.getByRole("complementary", { name: "The task's files" });
+  await expect(panel.getByRole("button", { name: /store\.ts/ })).toBeVisible();
+  return panel;
+}
+
+// The diff view's code lines, inside its shadow root (Playwright's locators go through open ones).
+const codeLines = (page: Page) => page.locator("diffs-container [data-line]");
+
+test("changes, a diff, lines to the composer, live", async ({ page }) => {
+  const panel = await openFiles(page);
+  // Every kind: modified, added, deleted, renamed (with where from), binary, and the counts.
+  await expect(panel.getByRole("tab", { name: /Changes/ })).toContainText("7");
+  await expect(panel.getByTitle("src/util.ts → src/lib/util.ts")).toBeVisible();
+  await expect(panel.getByRole("button", { name: /logo\.png/ })).toContainText("binary");
+  await shot(page, "changes");
+
+  // A long file's diff (a patch, as it's over 48 KB): highlighted, its unchanged lines folded.
+  await panel.getByRole("button", { name: /store\.ts/ }).click();
+  await expect(codeLines(page).first()).toBeVisible();
+  await expect(page.locator("diffs-container [data-line] span[data-ps]").first()).toBeVisible();
+  await shot(page, "diff");
+  await panel.getByRole("button", { name: "Unified" }).click();
+  await expect(page.locator("diffs-container [data-additions]").first()).toBeVisible();
+  await shot(page, "split");
+  await panel.getByRole("button", { name: "Split" }).click();
+
+  // Lines selected by their numbers go to the composer as a quote: the path, the lines, their text.
+  const numbers = page.locator("diffs-container [data-column-number]");
+  const [a, b] = [await numbers.nth(1).boundingBox(), await numbers.nth(2).boundingBox()];
+  await page.mouse.move(a!.x + 4, a!.y + 4);
+  await page.mouse.down();
+  await page.mouse.move(b!.x + 4, b!.y + 4, { steps: 3 });
+  await page.mouse.up();
+  const send = panel.getByRole("button", { name: /Send lines? .* to the task/ });
+  await expect(send).toBeVisible();
+  await shot(page, "selected");
+  await send.click();
+  // On a phone the panel steps aside for the composer, and comes back as it was left.
+  const phone = test.info().project.name.endsWith("phone");
+  await expect(panel).toBeVisible({ visible: !phone });
+  const box = page.getByRole("textbox", { name: "Message" });
+  await expect(box).toHaveValue(/^`src\/lib\/store\.ts` lines? \d+(–\d+)?( \(removed\))?:\n```\n.*state = reduce/s);
+
+  // Live: the agent edits store.ts mid-turn; the open diff reads it again in place.
+  await box.fill("Go on");
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  if (phone) await page.getByRole("button", { name: "The task's files" }).click();
+  await expect(page.locator("diffs-container").getByText(/\(edit \d+\)/)).toBeVisible({ timeout: 10_000 });
+
+  // A binary file and one too large to diff say so; the large one opens as a file.
+  await panel.getByRole("button", { name: "All changes" }).click();
+  await panel.getByRole("button", { name: /logo\.png/ }).click();
+  await expect(panel).toContainText("A binary file");
+  await panel.getByRole("button", { name: "All changes" }).click();
+  await panel.getByRole("button", { name: /fixtures\.json/ }).click();
+  await expect(panel).toContainText("too large to show");
+  await panel.getByRole("button", { name: "Read the file" }).click();
+  await expect(panel.getByRole("button", { name: /Read more/ })).toBeVisible();
+});
+
+test("the folder: a tree, a file, ignored files on demand", async ({ page }) => {
+  const panel = await openFiles(page);
+  await panel.getByRole("tab", { name: "Files" }).click();
+  await expect(panel.getByRole("button", { name: "README.md" })).toBeVisible();
+  await expect(panel.getByRole("button", { name: "node_modules" })).toHaveCount(0);
+  await panel.getByRole("button", { name: "src" }).click();
+  await panel.getByRole("button", { name: "components" }).click();
+  await expect(panel.getByRole("button", { name: "Widget47.tsx" })).toBeVisible();
+  await shot(page, "tree");
+  await panel.getByRole("button", { name: "Widget07.tsx" }).click();
+  await expect(codeLines(page).first()).toContainText("export function Widget7");
+  await shot(page, "file");
+
+  // Live, with nothing moving: the long file read again as the agent edits it, its scroll where the user left it.
+  await panel.getByRole("button", { name: "All files" }).click();
+  await panel.getByRole("button", { name: "lib" }).click();
+  await panel.getByRole("button", { name: "store.ts" }).click();
+  await expect(codeLines(page).first()).toBeVisible();
+  const scroller = panel.locator(".overflow-auto");
+  await scroller.evaluate((el) => (el.scrollTop = 3000));
+  await page.waitForTimeout(300);
+  // The turn is sent from the composer under the panel (on a phone, the panel closed and opened again around it).
+  const phone = test.info().project.name.endsWith("phone");
+  if (phone) await page.getByRole("button", { name: "Close the files" }).click();
+  const box = page.getByRole("textbox", { name: "Message" });
+  await box.fill("Go on");
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await page.waitForTimeout(2500);
+  if (phone) {
+    await page.getByRole("button", { name: "The task's files" }).click();
+    await expect(codeLines(page).first()).toBeVisible();
+  } else expect(await scroller.evaluate((el) => el.scrollTop)).toBe(3000);
+  await scroller.evaluate((el) => (el.scrollTop = 0));
+  await expect(page.locator("diffs-container").getByText("(edit")).toBeVisible();
+
+  await panel.getByRole("button", { name: "All files" }).click();
+  await panel.getByLabel("Show ignored files").check();
+  await expect(panel.getByRole("button", { name: "node_modules" })).toBeVisible();
+  // Out of the folder is refused, as zerod refuses it.
+  await expect(panel.getByRole("button", { name: ".git", exact: true })).toHaveCount(0);
+});
+
+test("the conversation's changes, drawn by the same diff view", async ({ page }) => {
+  await openFiles(page, "s-dark");
+  await page.getByRole("button", { name: "Close the files" }).click();
+  // A step's three changes as the CLIs say them (Claude's edit, Codex's hunks, a new file), folded until opened.
+  await page.getByRole("button", { name: /^Worked for/ }).first().click();
+  await page.getByRole("button", { name: "Edited Theme.tsx, tokens.css, theme.test.ts" }).click();
+  await expect(page.locator("main diffs-container, [data-work] diffs-container")).toHaveCount(3);
+  await expect(page.locator("[data-work] diffs-container").nth(1).locator("[data-line]").first()).toBeVisible();
+  await page.locator("[data-work] diffs-container").first().scrollIntoViewIfNeeded();
+  await shot(page, "step");
+  // An approval's changes: each file's diff in the card, its question and choices still in view.
+  const box = page.getByRole("textbox", { name: /Message|Reply/ });
+  await box.fill("approve my edit");
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(page.getByText("Allow these changes?")).toBeVisible();
+  await expect(page.getByRole("button", { name: /Allow/ }).first()).toBeInViewport();
+  // Named from the task's folder, as the Changes view names them.
+  await expect(page.locator("diffs-container").getByText("src/settings/Theme.tsx", { exact: true }).first()).toBeVisible();
+  await shot(page, "approval");
+  await page.getByRole("button", { name: /Deny/ }).first().click();
+});

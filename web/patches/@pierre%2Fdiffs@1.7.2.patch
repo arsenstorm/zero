@@ -1,0 +1,131 @@
+diff --git a/dist/components/web-components.js b/dist/components/web-components.js
+index 6e7b486a02a0f9f9d2c57ea3d9e95b706925e72a..b994a79a231d9817f4bc1b752e9c0c1819f8857e 100644
+--- a/dist/components/web-components.js
++++ b/dist/components/web-components.js
+@@ -1,5 +1,6 @@
+ import { DIFFS_TAG_NAME } from "../constants.js";
+ import style_default from "../style.js";
++import { cspSheet } from "../utils/cspStyles.js";
+ import { getMeasuredScrollbarGutter } from "../utils/scrollbarGutter.js";
+ //#region src/components/web-components.ts
+ if (typeof HTMLElement !== "undefined" && customElements.get("diffs-container") == null) {
+@@ -13,7 +14,7 @@ if (typeof HTMLElement !== "undefined" && customElements.get("diffs-container")
+ 				sheet = new CSSStyleSheet();
+ 				sheet.replaceSync(style_default);
+ 			}
+-			shadowRoot.adoptedStyleSheets = [sheet];
++			shadowRoot.adoptedStyleSheets = [sheet, cspSheet];
+ 		}
+ 		connectedCallback() {
+ 			const shadowRoot = this.shadowRoot ?? this.attachShadow({ mode: "open" });
+diff --git a/dist/node_modules/.pnpm/@types_hast@3.0.4/node_modules/@types/hast/index.d.ts b/Users/arsen/.bun/install/cache/@pierre/diffs@1.7.2@@socket-firewall.betterstack.dev@@@1/dist/node_modules/.pnpm/@types_hast@3.0.4/node_modules/@types/hast/index.d.ts
+deleted file mode 100644
+index d99b3ce18e57495cbaf2626622aa696114fd46fa..0000000000000000000000000000000000000000
+diff --git a/dist/node_modules/.pnpm/@types_hast@3.0.4/node_modules/@types/hast/index.d.ts.map b/Users/arsen/.bun/install/cache/@pierre/diffs@1.7.2@@socket-firewall.betterstack.dev@@@1/dist/node_modules/.pnpm/@types_hast@3.0.4/node_modules/@types/hast/index.d.ts.map
+deleted file mode 100644
+index c0b98a75bef293f66bc28269b866eda288db3371..0000000000000000000000000000000000000000
+diff --git a/dist/node_modules/.pnpm/@types_unist@3.0.3/node_modules/@types/unist/index.d.ts b/Users/arsen/.bun/install/cache/@pierre/diffs@1.7.2@@socket-firewall.betterstack.dev@@@1/dist/node_modules/.pnpm/@types_unist@3.0.3/node_modules/@types/unist/index.d.ts
+deleted file mode 100644
+index 2585a93cda92ee9cd970e141061914ce25d62890..0000000000000000000000000000000000000000
+diff --git a/dist/node_modules/.pnpm/@types_unist@3.0.3/node_modules/@types/unist/index.d.ts.map b/Users/arsen/.bun/install/cache/@pierre/diffs@1.7.2@@socket-firewall.betterstack.dev@@@1/dist/node_modules/.pnpm/@types_unist@3.0.3/node_modules/@types/unist/index.d.ts.map
+deleted file mode 100644
+index ed62f9a073e6c6911b7b8d35adfc8eaaebb345e9..0000000000000000000000000000000000000000
+diff --git a/dist/utils/createSpanNodeFromToken.js b/dist/utils/createSpanNodeFromToken.js
+index 2d1e77cd745519ee143016127dae20f35da1b32e..e4762df9306a480a34759b44b4b56602aa03b891 100644
+--- a/dist/utils/createSpanNodeFromToken.js
++++ b/dist/utils/createSpanNodeFromToken.js
+@@ -2,7 +2,7 @@ import { tokenStyle } from "./tokenStyle.js";
+ //#region src/utils/createSpanNodeFromToken.ts
+ function createSpanFromToken(token, cacheHtmlStyle) {
+ 	const element = document.createElement("span");
+-	element.setAttribute("style", tokenStyle(token, cacheHtmlStyle));
++	element.style.cssText = tokenStyle(token, cacheHtmlStyle);
+ 	element.textContent = token.content === "\r" ? "" : token.content;
+ 	return element;
+ }
+diff --git a/node_modules/@pierre/diffs/dist/utils/cspStyles.js b/dist/utils/cspStyles.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..623f1ef1b06547c6bc0c67f9076e28ea394f413f
+--- /dev/null
++++ b/dist/utils/cspStyles.js
+@@ -0,0 +1,31 @@
++//#region zero: Pierre's inline styles under a CSP without 'unsafe-inline' (style-src 'self')
++// A style="" from an HTML string or a <style> element is refused by such a CSP; rules in a constructed sheet and
++// CSSOM writes are not. So each distinct inline style Pierre makes becomes one rule of a shared sheet, matched by a
++// data-ps attribute (unlayered, it wins over Pierre's CSS, all in layers, and loses to its later CSSOM writes as the
++// inline style did); and theme CSS goes to a sheet of each shadow root. Values come from Pierre (theme colours, row spans), never from a file's text.
++const sheet = typeof CSSStyleSheet === "undefined" ? undefined : new CSSStyleSheet();
++const ids = new Map();
++function cspStyleAttribute(value) {
++	let id = ids.get(value);
++	if (id == null) {
++		if (/[{}<>@\\]/.test(value)) return "";
++		id = ids.size.toString(36);
++		ids.set(value, id);
++		sheet?.insertRule(`[data-ps="${id}"]{${value}}`, sheet.cssRules.length);
++	}
++	return `data-ps="${id}"`;
++}
++const themeSheets = new WeakMap();
++function adoptCSS(shadowRoot, css) {
++	let own = themeSheets.get(shadowRoot);
++	if (own?.css === css) return;
++	if (own == null) {
++		own = new CSSStyleSheet();
++		themeSheets.set(shadowRoot, own);
++		shadowRoot.adoptedStyleSheets = [...shadowRoot.adoptedStyleSheets, own];
++	}
++	own.replaceSync(css);
++	own.css = css;
++}
++//#endregion
++export { adoptCSS, cspStyleAttribute, sheet as cspSheet };
+diff --git a/dist/utils/hastToHtml.js b/dist/utils/hastToHtml.js
+index eb17bc4a027c7324cd20dea5200d117ba68d73e6..f595bd1af5beea23d52fd0d61573c6bc2e2c950d 100644
+--- a/dist/utils/hastToHtml.js
++++ b/dist/utils/hastToHtml.js
+@@ -1,4 +1,5 @@
+ import { toHtml } from "hast-util-to-html";
++import { cspStyleAttribute } from "./cspStyles.js";
+ //#region src/utils/hastToHtml.ts
+ const VOID_ELEMENTS = /* @__PURE__ */ new Set([
+ 	"area",
+@@ -94,7 +95,7 @@ function serializeElement(node, styles) {
+ function serializeStyle(value, styles) {
+ 	let attribute = styles.get(value);
+ 	if (attribute == null) {
+-		attribute = `style="${escapeAttribute(value)}"`;
++		attribute = cspStyleAttribute(value);
+ 		if (styles.size < MAX_CACHED_STYLES) styles.set(value, attribute);
+ 	}
+ 	return attribute;
+diff --git a/dist/utils/hostTheme.js b/dist/utils/hostTheme.js
+index 1cbc5759923c9004f461c66b03e225a1b07de975..9e09bd01d245875150423aa0ebbd99c43f4046cc 100644
+--- a/dist/utils/hostTheme.js
++++ b/dist/utils/hostTheme.js
+@@ -1,13 +1,13 @@
+ import { THEME_CSS_ATTRIBUTE } from "../constants.js";
++import { adoptCSS } from "./cspStyles.js";
+ //#region src/utils/hostTheme.ts
++// zero: the theme's CSS goes to an adopted sheet; the <style> keeps its text but is never put in the shadow root, as
++// a CSP without 'unsafe-inline' refuses it there.
+ function upsertHostThemeStyle({ shadowRoot, currentNode, themeCSS }) {
+-	if (themeCSS.trim() === "") {
+-		currentNode?.remove();
+-		return;
+-	}
++	adoptCSS(shadowRoot, themeCSS);
++	if (themeCSS.trim() === "") return;
+ 	currentNode ??= createHostThemeStyleNode();
+ 	currentNode.textContent = themeCSS;
+-	if (currentNode.parentNode !== shadowRoot) shadowRoot.appendChild(currentNode);
+ 	return currentNode;
+ }
+ function createHostThemeStyleNode() {
+@@ -17,5 +17,3 @@ function createHostThemeStyleNode() {
+ }
+ //#endregion
+ export { createHostThemeStyleNode, upsertHostThemeStyle };
+-
+-//# sourceMappingURL=hostTheme.js.map
+\ No newline at end of file
