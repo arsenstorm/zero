@@ -740,6 +740,8 @@ const pairingFrom = (name: string) => {
   return pairing;
 };
 let lastLevel = "";
+const JOIN_KEY = "ABCDEFGHJKLMNPQRSTVWXYZ234";
+let joinAsk: { id: string; state: "waiting" | "admitted" | "refused" } | null = null;
 
 const ops: Record<string, (ws: any, r: Json) => unknown> = {
   // The mock's own: the other Macs linked, or not (a check sets it, and sets it back); another Mac taking this one's
@@ -747,6 +749,24 @@ const ops: Record<string, (ws: any, r: Json) => unknown> = {
   mockMacs: (_ws, r) => ((macsLinked = r.on === true), r.on || ((pairings = []), joined.splice(0), macs.forEach((m) => delete m.removed)), board(), everyone({ event: "devices" }), null),
   mockPairing: () => pairingFrom("MacBook Air"),
   mockLevel: () => lastLevel,
+  // A signed-in browser joining (lib/join.ts, under zero.checks.join): by the network's Secret Key, the mock's own
+  // (Z1-ABCDEF-GHJKL-MNPQR-STVWX-YZ234), or by a request a check admits or refuses (`mockJoinAnswer`). In, it pairs by
+  // the mock's code, as a joined browser is paired.
+  mockJoin: (_ws, r) => {
+    if (r.way === "key") {
+      if (r.symbols !== JOIN_KEY) throw new Error("That Secret Key doesn't open this machine's network");
+      return { code: CODE };
+    }
+    if (joinAsk?.state === "waiting") throw new Error("This machine has a request open already: try again in a minute");
+    joinAsk = { id: `j${Date.now().toString(36)}`, state: "waiting" };
+    return { ask: joinAsk.id, check: "482913" };
+  },
+  mockJoinState: (_ws, r) => {
+    if (joinAsk?.id !== r.ask) return { state: "refused" };
+    if (r.cancel) joinAsk = null;
+    return joinAsk?.state === "admitted" ? { state: "admitted", code: CODE } : { state: joinAsk?.state ?? "refused" };
+  },
+  mockJoinAnswer: (_ws, r) => (joinAsk && (joinAsk.state = r.ok ? "admitted" : "refused"), null),
   pairCode: (_ws, r) => {
     if (r.args?.kind !== "mac") throw new Error("zero-beta's page makes a code for a Mac only: add a browser with Add device");
     lastLevel = levelOf(r);

@@ -1,4 +1,6 @@
+import { Link } from "@tanstack/react-router";
 import { type FormEvent, useEffect, useState } from "react";
+import { accountServed } from "../lib/account";
 import { useZero, zero } from "../lib/zero";
 import { Logo } from "./Logo";
 import { Icon } from "./ui/icon";
@@ -15,6 +17,9 @@ type Again = { restart: string; code: string | null };
 
 function WithLink() {
   const refused = useZero((s) => s.refused);
+  // With an account server beside the page (the console): a signed-in browser joins a machine of its account.
+  const [served, setServed] = useState(false);
+  useEffect(() => void accountServed().then(setServed), []);
   return (
     <main className="flex min-h-dvh items-center justify-center bg-page px-6">
       <div className="flex w-full max-w-sm flex-col gap-3">
@@ -30,6 +35,14 @@ function WithLink() {
         {refused && (
           <p role="alert" className="text-sm text-red">
             {refused.replace(/\.?$/, ".")}
+          </p>
+        )}
+        {served && (
+          <p className="border-t border-line pt-4 text-[15px] leading-relaxed text-muted text-pretty">
+            Have a Zero account?{" "}
+            <Link to="/account" className="font-medium text-ink underline decoration-dashed decoration-1 underline-offset-4">
+              Sign in to join your machines
+            </Link>
           </p>
         )}
       </div>

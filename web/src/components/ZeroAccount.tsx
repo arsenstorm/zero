@@ -41,6 +41,7 @@ import { primary } from "./Later";
 import { Logo } from "./Logo";
 import { button, Confirm, Frame, field, ghost, Row, Section } from "./Settings";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "./ui/dialog";
+import { Join } from "./Join";
 import { Icon } from "./ui/icon";
 import { Skeleton } from "./ui/skeleton";
 
@@ -145,7 +146,8 @@ type Step =
   | { kind: "code"; code: string; email: string }
   | { kind: "key"; key: string; email: string; after: "passkey" | "in" }
   | { kind: "passkey"; email: string }
-  | { kind: "in"; who: Session; note?: string };
+  | { kind: "in"; who: Session; note?: string }
+  | { kind: "join"; who: Session; machine: Machine };
 const out: Step = { kind: "out" };
 
 /** A link from the mail: its token is in the fragment, so it reaches no server log. */
@@ -239,8 +241,10 @@ export function ZeroAccount({ standalone = false }: { standalone?: boolean }) {
                 out={() => setStep({ kind: "out", mode: "in" })}
                 newKey={(key, after) => setStep({ kind: "key", key, email: step.who.user.email, after })}
                 newCode={(code) => setStep({ kind: "code", code, email: step.who.user.email })}
+                join={(machine) => setStep({ kind: "join", who: step.who, machine })}
               />
             )}
+            {step.kind === "join" && <Join machine={step.machine} statement={<Statement />} back={() => setStep({ kind: "in", who: step.who })} />}
           </div>
         )}
       </Skeleton>
@@ -639,16 +643,20 @@ function SignedIn({
   out,
   newKey,
   newCode,
+  join,
 }: {
   who: Session;
   note?: string;
   out: () => void;
   newKey: (key: string, after: "passkey" | "in") => void;
   newCode: (code: string) => void;
+  join: (machine: Machine) => void;
 }) {
   const ready = useZero((s) => s.status) === "ready";
   const [listed, setListed] = useState<{ machines: Machine[]; keys: Passkey[] } | null>(null);
   const [mac, setMac] = useState<string | null>(null);
+  // Whether this browser is paired with a machine at all: by a relay pairing, or connected (paired by code).
+  const [kept, setKept] = useState<boolean | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [said, setSaid] = useState<string | null>(note ?? null);
   const [ask, setAsk] = useState<Ask | null>(null);
@@ -666,7 +674,7 @@ function SignedIn({
   useEffect(() => {
     load();
     // The Mac this browser is paired with through the relay: the one it has joined.
-    pairing.get().then((p) => setMac(p?.mac ?? null));
+    pairing.get().then((p) => (setMac(p?.mac ?? null), setKept(!!p)));
   }, []);
   // From the click to the server's answer: Zero's own dialog says what goes on, under the browser's or the manager's.
   const [adding, setAdding] = useState<AbortController | null>(null);
@@ -683,7 +691,10 @@ function SignedIn({
   const keysCount = listed?.keys.length ?? 0;
   // The Mac this browser is paired with: by its Mac id through the relay; paired by code (no id), the account's only
   // machine. A wrong guess is safe: the server keeps one account per Mac, and zero-beta checks E under its own key.
-  const thisMac = mac ? listed?.machines.find((m) => m.mac === mac) : listed?.machines.length === 1 ? listed.machines[0] : undefined;
+  const paired = kept === null ? null : kept || ready;
+  const thisMac = !paired ? undefined : mac ? listed?.machines.find((m) => m.mac === mac) : listed?.machines.length === 1 ? listed.machines[0] : undefined;
+  // Join only from a browser paired with none of them: a browser keeps one machine's pairing.
+  const joinable = paired === false;
   const canAttach = ready && !thisMac && (!!mac || listed?.machines.length === 0);
   // This Mac's network: its signing key, from its row. A wrong one is safe: zero-beta checks E under its own key.
   const network = thisMac?.signing;
@@ -771,7 +782,13 @@ function SignedIn({
                   title={m === thisMac ? "This Mac" : "A Mac"}
                   // Listed only: this browser reaches a machine once it joins it (its Secret Key or a member's approval).
                   detail={`${m.mac.slice(0, 8)} · ${m === thisMac ? new URL(m.relay).host : "Not joined from this browser"}`}
-                />
+                >
+                  {joinable && (
+                    <button type="button" onClick={() => join(m)} className={primary}>
+                      Join
+                    </button>
+                  )}
+                </Row>
               ))}
               {canAttach && (
                 <Row title="This Mac" detail="Paired with this browser, not in your account yet.">

@@ -28,7 +28,8 @@ export default defineConfig({
   server: {
     port: Number(process.env.WEB_PORT ?? 5199),
     strictPort: true,
-    proxy: { "/ws": { target, ws: true }, "/pair": { target } },
+    // /op for the checks only: the mock's own ops (a join, under zero.checks.join), never in a build.
+    proxy: { "/ws": { target, ws: true }, "/pair": { target }, ...(process.env.ZERO_CHECKS && { "/op": { target } }) },
     // For the checks (playwright.config.ts): the code as it was when they started. Other tasks edit this tree too, and
     // a reload mid-check from their saves reads as the check failing.
     ...(process.env.ZERO_CHECKS && { watch: null, hmr: false }),

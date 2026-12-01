@@ -688,3 +688,78 @@ test("network", async ({ page, isMobile }) => {
     await macs(false);
   }
 });
+
+// A signed-in browser joins a machine of its account (lib/join.ts, the mock's join under zero.checks.join): the account
+// server's answers routed here (the dev mock has none), one machine listed. The console's pairing page links to the
+// sign-in; the account page offers Join; a wrong Secret Key is refused in place, the right one opens the tasks; then a
+// request admitted on the machine, and one refused.
+test("join", async ({ browser, baseURL }) => {
+  const machine = { signing: "c2lnbmluZw==", noise: "bm9pc2U=", relay: "https://relay.example", mac: "a1b2c3d4e5f60718" };
+  const answers: Record<string, unknown> = {
+    ok: { ok: true },
+    "get-session": { user: { id: "u1", email: "you@home.example" }, session: { expiresAt: "2026-12-31T00:00:00Z", method: "password" } },
+    "zero/devices": [machine],
+    "passkey/list-user-passkeys": [],
+  };
+  const op = (body: object) => fetch(`${mock}/op`, { method: "POST", body: JSON.stringify(body) });
+  const fresh = async () => {
+    const { viewport, colorScheme, locale, deviceScaleFactor, isMobile, hasTouch, userAgent } = test.info().project.use;
+    const context = await browser.newContext({ viewport, colorScheme, locale, deviceScaleFactor, isMobile, hasTouch, userAgent, baseURL });
+    await context.addInitScript(() => localStorage.setItem("zero.checks.join", "1"));
+    await context.route(/\/api\/auth\/(.*)$/, (route) => {
+      const path = new URL(route.request().url()).pathname.replace("/api/auth/", "");
+      return path in answers ? route.fulfill({ json: answers[path] }) : route.fulfill({ status: 404, json: {} });
+    });
+    return [context, await context.newPage()] as const;
+  };
+
+  // The console (not this machine): its pairing page links to the sign-in that joins.
+  const [first, page] = await fresh();
+  await page.route("http://console.test/**", async (route) =>
+    route.request().url().includes("/api/auth/") ? route.fallback() : route.fulfill({ response: await route.fetch({ url: route.request().url().replace("http://console.test", baseURL!) }) }),
+  );
+  await page.goto("http://console.test/");
+  await expect(page.getByRole("link", { name: "Sign in to join your machines" })).toBeVisible();
+  await shot(page, "join-pairing");
+  await page.getByRole("link", { name: "Sign in to join your machines" }).click();
+  await expect(page).toHaveURL("http://console.test/account");
+
+  // Signed in, paired with none: the machine's row offers Join.
+  await page.goto("/account");
+  const row = page.getByRole("main").locator("li").filter({ hasText: "a1b2c3d4" });
+  await expect(row).toContainText("Not joined from this browser");
+  await shot(page, "join-list");
+  await row.getByRole("button", { name: "Join" }).click();
+  await expect(page.getByRole("heading", { name: "Join a Mac" })).toBeVisible();
+  await expect(page.getByText(/This page's code can read your Secret Key/)).toBeVisible();
+  await shot(page, "join");
+  const key = page.getByRole("textbox", { name: "Secret Key" });
+  await key.fill("Z1-ABC");
+  await page.getByRole("button", { name: "Join", exact: true }).click();
+  await expect(page.getByRole("alert")).toHaveText(/That isn't a Secret Key/);
+  await key.fill("Z1-222222-22222-22222-22222-22222");
+  await page.getByRole("button", { name: "Join", exact: true }).click();
+  await expect(page.getByRole("alert")).toHaveText("That Secret Key doesn't open this machine's network");
+  await shot(page, "join-refused");
+  await key.fill("z1-abcdef ghjkl mnpqr stvwx yz234");
+  await page.getByRole("button", { name: "Join", exact: true }).click();
+  await expect(page.getByRole("navigation", { name: "Tasks" })).toBeVisible();
+  await first.close();
+
+  // By a request: the code shown large while the machine's user answers; admitted, in.
+  const [second, asker] = await fresh();
+  await asker.goto("/account");
+  await asker.getByRole("main").locator("li").filter({ hasText: "a1b2c3d4" }).getByRole("button", { name: "Join" }).click();
+  await asker.getByRole("button", { name: "Ask…" }).click();
+  await expect(asker.getByLabel("The code")).toHaveText("482 913");
+  await expect(asker.getByRole("status")).toHaveText("Waiting for an answer…");
+  await shot(asker, "join-asking");
+  await op({ op: "mockJoinAnswer", ok: false });
+  await expect(asker.getByRole("alert")).toHaveText("The machine refused this browser");
+  await expect(asker.getByLabel("The code")).toHaveCount(0);
+  await asker.getByRole("button", { name: "Ask…" }).click();
+  await expect(asker.getByLabel("The code")).toBeVisible();
+  await op({ op: "mockJoinAnswer", ok: true });
+  await expect(asker.getByRole("navigation", { name: "Tasks" })).toBeVisible();
+  await second.close();
+});
