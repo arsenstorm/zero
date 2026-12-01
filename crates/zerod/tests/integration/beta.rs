@@ -1378,6 +1378,72 @@ mod isolated {
         assert!(daemon.home().join("codex-homes").join(&id).join("auth.json").exists(), "Codex kept it in its home");
     }
 
+    /// A sign-in that fails says why, in the browser's list (`failed`), in zerod's words: never what its CLI showed.
+    #[tokio::test]
+    async fn a_failed_sign_in_says_why_in_zerods_words() {
+        stand_ins();
+        let (port, _, _) = beta("web-sign-in-failed").await;
+        let mut socket = paired(port).await;
+        let id = socket.call("claudeToken", json!({})).await["result"]["id"].as_str().unwrap().to_string();
+        assert_eq!(socket.call("signInCode", json!({"signin": {"id": id, "code": "wrong-code"}})).await["ok"], true);
+        let mut failed = Value::Null;
+        for _ in 0..50 {
+            failed = socket.call("signIns", json!({})).await["result"]["failed"][&id].clone();
+            if !failed.is_null() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        assert_eq!(failed["cli"], "claude", "{failed}");
+        assert_eq!(failed["reason"], "Claude Code's sign-in ended without a token", "{failed}");
+        assert!(failed["at"].is_i64());
+        let listed = socket.call("signIns", json!({})).await;
+        assert!(listed["result"]["signins"].as_array().unwrap().iter().all(|s| s["id"] != id.as_str()), "gone from the list");
+        assert!(!listed.to_string().contains("Invalid code"), "nothing its CLI showed: {listed}");
+    }
+
+    /// A pending sign-in removed (the browser's Cancel) stops its CLI at once, and leaves no folder of it.
+    #[tokio::test]
+    async fn cancelling_a_pending_sign_in_stops_its_cli() {
+        stand_ins();
+        let (port, daemon, _) = beta("web-sign-in-cancel").await;
+        let mut socket = paired(port).await;
+        let id = socket.call("claudeToken", json!({})).await["result"]["id"].as_str().unwrap().to_string();
+        let scratch = daemon.home().join("sign-ins").join(&id);
+        let pid = std::fs::read_to_string(scratch.with_extension("pid")).unwrap().trim().to_string();
+        let alive = || std::process::Command::new("kill").args(["-0", &pid]).status().unwrap().success();
+        assert!(alive(), "its CLI waits for a code");
+        assert_eq!(socket.call("deleteSignIn", json!({"signin": id})).await["ok"], true);
+        for _ in 0..30 {
+            if !alive() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        assert!(!alive(), "stopped at once, not after the sign-in's time");
+        assert!(!scratch.exists(), "its folder gone");
+        let code = socket.call("signInCode", json!({"signin": {"id": id, "code": "good-code"}})).await;
+        assert_eq!(code["ok"], false, "nothing waits for a code: {code}");
+        let listed = socket.call("signIns", json!({})).await;
+        assert!(listed["result"]["failed"][&id].is_null(), "cancelled isn't failed: {listed}");
+    }
+
+    /// A Claude token or a Codex device sign-in takes the name the user gives as it starts, so two accounts differ.
+    #[tokio::test]
+    async fn a_token_or_device_sign_in_takes_its_name_at_start() {
+        stand_ins();
+        let (port, _, _) = beta("web-sign-in-label").await;
+        let mut socket = paired(port).await;
+        let mut seen = vec![];
+        let started = call_seen(&mut socket, "claudeToken", json!({"signin": {"label": "Work Claude"}}), &mut seen).await;
+        let id = started["result"]["id"].as_str().unwrap().to_string();
+        call_seen(&mut socket, "signInCode", json!({"signin": {"id": id, "code": "good-code"}}), &mut seen).await;
+        assert_eq!(settled(&mut socket, &id, &mut seen).await.expect("signed in")["label"], "Work Claude");
+        let started = call_seen(&mut socket, "codexSignIn", json!({"signin": {"device": true, "label": "Home Codex"}}), &mut seen).await;
+        let id = started["result"]["id"].as_str().unwrap().to_string();
+        assert_eq!(settled(&mut socket, &id, &mut seen).await.expect("signed in")["label"], "Home Codex");
+    }
+
     /// In a beta build a browser has the sign-in ops, but gives no value but an API key over the loopback bridge
     /// (a_browser_types_a_key_and_a_slack_token_over_the_loopback_bridge): saveSignIn takes nothing else, codexSignIn
     /// no key. Nor Claude's /login (it writes the Keychain on the Mac: the user's to decide).

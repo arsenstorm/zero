@@ -253,7 +253,8 @@ pub fn stand_ins() {
         let setup_token = script(
             "setup-token",
             format!(
-                "printf 'Browser didn'\"'\"'t open? \\033[1mhttps://claude.example/oauth/authorize?code=true\\033[0m\\n'\n\
+                "echo $$ > \"$CLAUDE_CONFIG_DIR.pid\"\n\
+             printf 'Browser didn'\"'\"'t open? \\033[1mhttps://claude.example/oauth/authorize?code=true\\033[0m\\n'\n\
              printf 'Paste code here if prompted > '\nread code\n\
              [ \"$code\" = good-code ] || {{ echo 'Invalid code'; exit 1; }}\n\
              printf '\\nYour OAuth token: \\033[32m{FAKE_TOKEN}\\033[0m\\n'\n"

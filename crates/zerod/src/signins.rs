@@ -116,6 +116,9 @@ pub struct SignIns {
     /// gives their plan's figures, which only a signed-in account has.
     // ponytail: in memory; after a restart a task finds it signed out again, once, and moves on.
     signed_out: Mutex<std::collections::HashSet<String>>,
+    /// Sign-ins that failed, by id: their CLI and why, in zerod's words, and when. Kept ten minutes, for the client
+    /// that started one to say why it went.
+    failed: Mutex<std::collections::HashMap<String, (Provider, String, i64)>>,
 }
 
 /// An account's turns by hour, by its id.
@@ -154,7 +157,25 @@ impl SignIns {
             activity: Mutex::new(activity),
             read_now: tokio::sync::Notify::new(),
             signed_out: Mutex::default(),
+            failed: Mutex::default(),
         }
+    }
+
+    /// Sign-in `id`, of `cli`, failed: `reason` is zerod's own words, a CLI's screen never.
+    pub fn failed(&self, id: &str, cli: Provider, reason: &str) {
+        let mut failed = self.failed.lock().unwrap();
+        failed.retain(|_, (_, _, at)| crate::now() - *at < 600);
+        failed.insert(id.into(), (cli, reason.into(), crate::now()));
+    }
+
+    /// The sign-ins that failed in the last ten minutes, by id: {cli, reason, at}.
+    pub fn failures(&self) -> serde_json::Map<String, serde_json::Value> {
+        let failed = self.failed.lock().unwrap();
+        failed
+            .iter()
+            .filter(|(_, (_, _, at))| crate::now() - at < 600)
+            .map(|(id, (cli, reason, at))| (id.clone(), serde_json::json!({"cli": cli, "reason": reason, "at": at})))
+            .collect()
     }
 
     /// A turn the account's task finished at `at` (Unix seconds), counted in its hour; what's over a year old let go.
