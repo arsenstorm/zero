@@ -105,12 +105,13 @@ The browser has Work: it reads, speaks to, starts and stops tasks, and answers a
   zero-beta is stopped and started. `args: {"fresh": true}` is refused;
 - a task's files (below);
 - adding a browser and the devices paired (below);
+- linking another zero-beta as a Mac (below), on the loopback bridge only;
 - the Zero account's signatures: `accountStatement` and `accountSecretKey` (below).
 
 - values typed in the page: `saveSignIn` with an API key, `connectSlack` with a pasted token, `claudeSignIn` (below).
 
 None of these carries a value typed in or answers one, except the typed ones, which cross only the loopback bridge.
-Still refused: a key in `codexSignIn`, a Mac's devices and the mesh (`pairCode`, `mesh`, `machines`, …). A refusal is
+Still refused: a key in `codexSignIn`, and the mesh (`mesh`, `machines`, …). A refusal is
 answered `{"ok": false, "error": "<op> isn't open to this device: …"}`. Zero-beta's own agents never make any of
 these: their `zero` reaches a socket that refuses them.
 
@@ -119,9 +120,26 @@ these: their `zero` reaches a socket that refuses them.
 | Op | Fields | Result |
 |---|---|---|
 | `pairBrowser` | | `{"link", "code", "until" (seconds), "console"}`: a new pair link for another browser, at Work, once, for 5 minutes, as `serve --relay` prints (`console`: the console's URL for it, `null` off Zero's relay). Only in zero-beta's page on its own machine (the loopback bridge): over a relay it is refused, "Add a device in zero-beta's page on its own machine". Without `--relay` it is refused: "zero-beta isn't on a relay: …" |
-| `devices` | | `[{"key", "name", "kind": "browser" \| "phone", "level", "addedAt" (seconds), "state": "online" \| "offline", "via"?, "lastSeen"?, "you"}]`: the browsers and phones paired with zero-beta; `you` is the one asking. Never a Mac |
-| `renameDevice` | `key`, `name` | `null`, and a `devices` event. A browser or phone only. Over a relay a browser renames only itself (`you`); another is refused, "Rename another device in zero-beta's page on its own machine". On the loopback bridge, any. The name is kept as plain text: words one space apart, no control or invisible format characters, at most 64 characters; nothing left is refused, "A device's name is plain text, up to 64 characters" |
-| `removeDevice` | `key` | `null`, and a `devices` event. A browser or phone only; removed, its connection closes. Over a relay a browser removes only itself (`you`); another is refused as `pairBrowser` is. Removing `you` ends this page's pairing: the connection closes, and the answer may not arrive |
+| `devices` | | `[{"key", "name", "kind": "browser" \| "phone", "level", "addedAt" (seconds), "state": "online" \| "offline", "via"?, "lastSeen"?, "you"}]`: the browsers and phones paired with zero-beta; `you` is the one asking. On the loopback bridge, the linked Macs too (`"kind": "mac"`, below); through a relay, never a Mac |
+| `renameDevice` | `key`, `name` | `null`, and a `devices` event. A browser or phone only, never a Mac. Over a relay a browser renames only itself (`you`); another is refused, "Rename another device in zero-beta's page on its own machine". On the loopback bridge, any. The name is kept as plain text: words one space apart, no control or invisible format characters, at most 64 characters; nothing left is refused, "A device's name is plain text, up to 64 characters" |
+| `removeDevice` | `key` | `null`, and a `devices` event. A browser or phone; on the loopback bridge a linked Mac too, and that Mac forgets this one as well (both can link again). Removed, its connection closes. Over a relay a browser removes only itself (`you`); another is refused as `pairBrowser` is. Removing `you` ends this page's pairing: the connection closes, and the answer may not arrive |
+
+### Linking another zero-beta (a Mac)
+
+Two zero-betas link as two Macs in Zero do: each then lists the other's tasks (Other Macs, below). Only in zero-beta's
+page on its own machine, on both machines: the loopback bridge. Through a relay each op is refused, "<op> isn't open
+to this device: …", and an agent's `zero` makes none. The fields are under `args`, as Zero.app sends them. Both
+zero-betas must be on a relay zero-beta reaches (`--relay`): one on this machine, or `wss://beta-relay.withzero.dev`.
+
+| Op | Fields (`args`) | Result |
+|---|---|---|
+| `pairCode` | `kind: "mac"`, `level` (`"watch"` or `"work"`, else `"work"`) | `{"link", "code", "until" (seconds)}`: a link for the other zero-beta, once, for 5 minutes. `level` is what the other Mac may do here. Another `kind`, or none, is refused: "zero-beta's page makes a code for a Mac only: …". `"owner"` is refused: "A Mac linked in zero-beta's page is at Watch or Work, never Owner" |
+| `pairWith` | `link` (the other's `pairCode` link), `level` (as `pairCode`) | `{"pairing", "check", "name"}`: linked to the other zero-beta, nothing kept yet. `level` is what that Mac may do here. A link on a relay zero-beta doesn't reach is refused ("zero-beta reaches only a relay on this machine …"); a used or expired code, "The other Mac refused the code: …" |
+| `tunnel` | | `{"pairings": [{"id", "name", "check"}]}`: the pairings waiting on this page's user. The side that made the code finds its pairing here (poll it while the code is shown) |
+| `pairConfirm` | `pairing` (`pairing` or `id` above), `ok` (`true` Pair, `false` Cancel) | The other Mac, as kept here (`{"key", "name", "kind": "mac", "level", …}`), once both pages said Pair; a `devices` event. Show the check code on both pages and ask the user to compare them before Pair. Either Cancel, or 5 minutes: refused, and neither keeps the other. The answer waits for the other page's user |
+
+The check code is the pairing's proof: the same on both pages only if no one is between the two zero-betas. Nothing
+says Pair for the user.
 
 ### The Zero account
 
@@ -358,7 +376,10 @@ The Macs in this one's network mirror their tasks here (federation.rs). The page
 - A Mac that is away: its board rows and asks leave; `list` keeps its tasks as last seen, with `"status": "offline"`
   and `"since"` (seconds). One over its day's budget: `"limitedUntil"` (seconds).
 - An op on its task or ask (by its suffixed id, or `device`) goes to that Mac. Away, it is refused: "<name> is
-  offline since HH:MM". The file ops aren't made on another Mac from here yet.
+  offline since HH:MM". A task's files (`taskChanges`, `fileDiff`, `folder`, `file`) go to that Mac by the suffixed
+  `session`, read there if it grants them (a linked zero-beta at Work does; Zero never). `watchFiles` doesn't go:
+  read another Mac's task's changes again instead. What this Mac's user may do there is at most what that Mac gives
+  this one (`pairCode`'s `level` there): at Watch it is read only.
 - `machines`, `machineInvite`, `machineTake`, `machineConfirm` and `machineRemove` (the Devices page's Add a Mac, as
   server/machines.rs, fields under `args`) are refused to a browser today. The page shows the network part of
   Devices only where `machines` answers, and never through a relay.
@@ -429,7 +450,7 @@ the copy or the original settles both.
 | `later` | | Later's items changed: ask `list` again |
 | `pads` | | A scratchpad changed (by anyone, this page too): ask `list` and `trash` again, and `read` the open pad; keep text not yet written, and compare revisions |
 | `devices` | | A device was paired or removed: ask `devices` again (after `subscribe`) |
-| `device` | `change` (`added` or `removed`), `name`, `kind` (`browser` or `phone`), `at` (seconds) | A device was paired or removed: show it. Only what `devices` lists to this device: sent to a paired browser's connection (subscribed or not), never about a Mac; zero-beta only |
+| `device` | `change` (`added` or `removed`), `name`, `kind` (`browser`, `phone` or `mac`), `at` (seconds) | A device was paired or removed: show it. Only what `devices` lists to this device: sent to a paired browser's connection (subscribed or not); about a Mac (`"kind": "mac"`) only on the loopback bridge; zero-beta only |
 | `signins` | | The accounts changed: one was added, removed, renamed, signed in or failed. Ask `signIns` again |
 | `files` | `session`, `paths` | Files in that watched task's folder changed (relative paths, at most 1000): ask `taskChanges`, and again for an open file or diff. `paths: []`: HEAD moved (a commit, a checkout) or a new message's snapshot was kept, so `taskChanges` (`head` and `turn`) changed |
 
