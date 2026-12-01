@@ -94,8 +94,12 @@ export const words = {
     subject: "Reset your Zero password",
     text: `Someone asked to reset your Zero password. Reset by e-mail is off for your account, because it has a passkey.\n\nSign in at ${origin} with your passkey, or with your e-mail and your backup code. Then you can set a new password.\n\n${IGNORE}`,
   }),
+  newEmail: (url: string) => ({
+    subject: "Confirm your new e-mail for Zero",
+    text: `To make this your Zero account's e-mail, open this link within an hour:\n\n${url}\n\n${IGNORE}`,
+  }),
   verify: (url: string) => ({
     subject: "Confirm your e-mail for Zero",
-    text: `To confirm this e-mail for your Zero account, open this link within an hour:\n\n${url}\n\n${IGNORE}`,
+    text: `To confirm this e-mail for your Zero account, open this link within an hour. The page asks for the password you signed up with.\n\n${url}\n\nIf you didn't sign up, ignore this e-mail: without that password, the link confirms nothing.`,
   }),
 };

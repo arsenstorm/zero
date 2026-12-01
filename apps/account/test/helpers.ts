@@ -167,9 +167,16 @@ export const link = (text: string) =>
   (text.match(/https?:\/\/\S+/u) ?? [""])[0];
 
 /** Opens the newest confirm link mailed to `address` as the page does: the token from its fragment, then the API. */
-export async function verify(browser: Browser, address: string, subject = "Confirm your e-mail") {
+export async function verify(
+  browser: Browser,
+  address: string,
+  subject = "Confirm your e-mail",
+  password: string | null = PASSWORD
+) {
   const token = link((await mail(address, subject)).text).split("#verify=")[1];
-  return browser.fetch(`/verify-email?token=${token}`);
+  return browser.fetch(`/verify-email?token=${token}`, {
+    headers: password === null ? {} : { "x-zero-password": password },
+  });
 }
 
 /** Signs up with `address` and follows the verify link: the browser is then signed in (method "email"). */

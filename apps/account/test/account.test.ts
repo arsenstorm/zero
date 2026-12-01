@@ -163,6 +163,26 @@ describe("sign-up", () => {
     expect((await signedIn(address)).cookies.size).toBeGreaterThan(0);
   });
 
+  test("the confirm link verifies only with the sign-up's password: a squatter's account stays unverified", async () => {
+    const address = email();
+    await new Browser().json("/sign-up/email", {
+      body: { email: address, name: "", password: "the squatter's password" },
+    });
+    expect((await mail(address, "Confirm")).text).toContain(
+      "If you didn't sign up, ignore this"
+    );
+    // The owner opens the link and can't give the password: refused, and nothing is verified or signed in.
+    for (const password of [null, PASSWORD]) {
+      const owner = new Browser();
+      const response = await verify(owner, address, "Confirm", password);
+      expect(response.status, String(password)).toBe(403);
+      expect((await owner.json("/get-session")).body).toBeNull();
+    }
+    const user = (await rows("user")).find((u) => u.email === address);
+    expect(user?.emailVerified).toBe(0);
+    // The owner's way in is a reset, which proves the mailbox (below).
+  });
+
   test("a name, an image or another field is refused", async () => {
     for (const extra of [
       { name: "Ann" },
@@ -286,8 +306,8 @@ describe("fresh sign-in", () => {
       body: { callbackURL: "/", newEmail: next },
     });
     expect(asked.status).toBe(200);
-    await verify(browser, address, "Confirm the change");
-    await verify(browser, next);
+    await verify(browser, address, "Confirm the change", null);
+    await verify(browser, next, "Confirm your new e-mail", null);
     const session = await browser.json("/get-session");
     expect(session.body.user.email).toBe(next);
   });

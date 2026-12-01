@@ -173,6 +173,35 @@ async function checkFresh(ctx: Ctx, path: string) {
   }
 }
 
+/** A sign-up's confirm link verifies only with the password it was made with (the X-Zero-Password header): an owner
+ *  who opens a link for a sign-up someone else made can't give it, so a squatted account is never verified. A link
+ *  for an e-mail change (it has `updateTo`) needs none: it was asked for from a strong sign-in. better-auth then checks
+ *  the token's signature itself, so a payload read here unchecked can't verify anything. */
+async function checkSignUpPassword(ctx: Ctx) {
+  let payload: { email?: string; updateTo?: string } = {};
+  try {
+    const part = text((ctx.query as Body | undefined)?.token).split(".")[1] ?? "";
+    payload = JSON.parse(atob(part.replace(/-/gu, "+").replace(/_/gu, "/")));
+  } catch {
+    // Not a token: better-auth refuses it.
+  }
+  if (payload.updateTo) {
+    return;
+  }
+  const no = () => refuse("Type the password you signed up with.", "PASSWORD_NEEDED");
+  const password = ctx.headers?.get("x-zero-password") ?? "";
+  const found = password && (await ctx.context.internalAdapter.findUserByEmail(normalEmail(text(payload.email))));
+  if (!found) {
+    throw no();
+  }
+  const hash = (await ctx.context.internalAdapter.findAccounts(found.user.id)).find(
+    (a) => a.providerId === "credential"
+  )?.password;
+  if (!(hash && (await ctx.context.password.verify({ hash, password })))) {
+    throw no();
+  }
+}
+
 async function listed(ctx: Ctx, userId: string): Promise<string[]> {
   const rows = await ctx.context.adapter.findMany<{ signing: string }>({
     model: "device",
@@ -214,6 +243,9 @@ export function gate() {
     }
     if (path === "/passkey/verify-registration" && ("name" in body || body.createSession)) {
       throw refuse("a passkey takes no name here");
+    }
+    if (path === "/verify-email") {
+      await checkSignUpPassword(ctx);
     }
     if (path === "/reset-password") {
       // A passkey added after the mail turns its link off too.

@@ -26,6 +26,13 @@ type Background = { waitUntil(promise: Promise<unknown>): void };
 export function account(env: Omit<Env, "DB" | "LIMIT" | "MAIL_LIMIT"> & { DB: any }, background?: Background) {
   const mail = (to: string, m: { subject: string; text: string }) => send(env, { to, ...m });
   const page = (token: string) => `${env.ORIGIN}/account#verify=${token}`;
+  const changing = (token: string) => {
+    try {
+      return Boolean(JSON.parse(atob((token.split(".")[1] ?? "").replace(/-/gu, "+").replace(/_/gu, "/"))).updateTo);
+    } catch {
+      return false;
+    }
+  };
   return betterAuth({
     account: { accountLinking: { enabled: false } },
     advanced: {
@@ -68,7 +75,9 @@ export function account(env: Omit<Env, "DB" | "LIMIT" | "MAIL_LIMIT"> & { DB: an
       sendOnSignIn: false,
       sendOnSignUp: true,
       // The links open the page, which then calls the API: a mail scanner that fetches a link verifies nothing.
-      sendVerificationEmail: ({ user, token }) => mail(user.email, words.verify(page(token))),
+      // A sign-up's link asks for its password on the page; a new address's link (an e-mail change) doesn't.
+      sendVerificationEmail: ({ user, token }) =>
+        mail(user.email, (changing(token) ? words.newEmail : words.verify)(page(token))),
     },
     hooks: { after: after(env), before: gate() },
     plugins: [
