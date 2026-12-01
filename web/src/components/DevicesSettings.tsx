@@ -75,7 +75,7 @@ export function DevicesSettings() {
                   <span className="truncate text-[13px] text-muted md:text-xs">{row.detail ?? (row.device ? detail(row.device) : "")}</span>
                 </div>
                 {row.pairing ? (
-                  <button type="button" onClick={() => (setChecking({ ...row.pairing!, listed: true }), setAdding(true))} className={button}>
+                  <button type="button" onClick={() => (setChecking({ ...row.pairing!, listed: true }), setAdding(true))} className={ghost}>
                     Check…
                   </button>
                 ) : (

@@ -299,7 +299,7 @@ function NotificationsSection() {
               setAsking(true);
               allow().finally(() => setAsking(false));
             }}
-            className={button}
+            className={ghost}
           >
             Allow…
           </button>
@@ -348,7 +348,7 @@ function Agents({ settings, change }: { settings: ZeroSettings; change: (given: 
         </Row>
         {stuck.when !== "never" && (
           <Row title="Thresholds" detail={thresholdsLine(stuck)}>
-            <button type="button" onClick={() => setThresholds(true)} className={button}>
+            <button type="button" onClick={() => setThresholds(true)} className={ghost}>
               Change…
             </button>
           </Row>
@@ -393,7 +393,7 @@ function Agents({ settings, change }: { settings: ZeroSettings; change: (given: 
             disabled={restarting}
             title="Running agents pause between steps, then carry on once Zero is back"
             onClick={() => (setRestarting(true), zero.restart().finally(() => setRestarting(false)))}
-            className={button}
+            className={ghost}
           >
             Restart Zero
           </button>
@@ -820,7 +820,7 @@ export function LinearSettings() {
       {(integrations) => integrations.linear ? (
         <Section title="Connection">
           <Row title={`Connected to ${integrations.linear}`} detail="Kept on Zero's machine.">
-            <button type="button" onClick={() => run("disconnect Linear", zero.disconnectLinear())} className={button}>
+            <button type="button" onClick={() => run("disconnect Linear", zero.disconnectLinear())} className={ghost}>
               Disconnect
             </button>
           </Row>
@@ -871,7 +871,7 @@ export function SlackSettings() {
         >
           {integrations.slack.map(({ team }) => (
             <Row key={team.id} title={team.name} detail={`${team.domain}.slack.com: its #channels and message links open in Slack.`}>
-              <button type="button" onClick={() => run("disconnect it", zero.disconnectSlack(team.id))} className={button}>
+              <button type="button" onClick={() => run("disconnect it", zero.disconnectSlack(team.id))} className={ghost}>
                 Disconnect
               </button>
             </Row>

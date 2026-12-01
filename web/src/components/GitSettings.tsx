@@ -2,7 +2,7 @@ import { type FormEvent, useEffect, useState } from "react";
 import { type AgentGit, gitOf, type SettingsChange, type ZeroSettings } from "../lib/settings";
 import { zero } from "../lib/zero";
 import { primary } from "./Later";
-import { button, field, Row, Section, Switch } from "./Settings";
+import { button, field, ghost, Row, Section, Switch } from "./Settings";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "./ui/dialog";
 
 // Settings › Agents › Git, as the Mac's: who agents commit as, and whether their key is on that account. A browser can't
@@ -37,7 +37,7 @@ export function GitSection({ settings, change }: { settings: ZeroSettings; chang
       </Row>
       {git.enabled && (
         <Row title={git.login || "Account"} detail={problem ?? (git.email ? `${git.name} · ${git.email}` : "The GitHub account that commits and signs.")}>
-          <button type="button" onClick={() => setChoosing(true)} className={button}>
+          <button type="button" onClick={() => setChoosing(true)} className={ghost}>
             {git.login ? "Change…" : "Choose…"}
           </button>
         </Row>
