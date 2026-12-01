@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AskCard } from "../components/AskCard";
 import { Composer } from "../components/Composer";
 import { Conversation } from "../components/Conversation";
@@ -40,6 +40,12 @@ function TaskPage() {
     setMissing(null);
     if (status === "ready") zero.recent(id).catch((e: Error) => setMissing(e.message));
   }, [id, status]);
+  // Archived while open (from the Mac, or another tab): its conversation leaves the store, and so does the page.
+  const loaded = useRef<string | null>(null);
+  useEffect(() => {
+    if (conversation) loaded.current = id;
+    else if (loaded.current === id && status === "ready") setMissing("it was archived.");
+  }, [id, status, !conversation]);
 
   const own = tasks.find((t) => t.id === id);
   const name = row?.task ?? (conversation ? taskName(conversation) : own ? nameOf(own) : "");
@@ -72,17 +78,19 @@ function TaskPage() {
       ) : (
         <div className="flex-1" aria-busy="true" />
       )}
-      <div className="mx-auto flex w-full max-w-[832px] flex-col gap-3 px-3 pb-[max(12px,env(safe-area-inset-bottom))] md:px-9 md:pb-6">
-        <AskCard asks={open} approvals={approvals} session={id} said={conversation?.items.findLast((i) => i.kind.type === "agent")?.id} />
-        <Composer
-          key={id}
-          label="Message"
-          placeholder={working ? "Steer it while it works" : "Reply"}
-          onSend={(text, images, previews) => zero.send(id, text, images, previews)}
-          upload={(file) => zero.upload(file)}
-          onStop={busy ? () => zero.interrupt(id) : undefined}
-        />
-      </div>
+      {!missing && (
+        <div className="mx-auto flex w-full max-w-[832px] flex-col gap-3 px-3 pb-[max(12px,env(safe-area-inset-bottom))] md:px-9 md:pb-6">
+          <AskCard asks={open} approvals={approvals} session={id} said={conversation?.items.findLast((i) => i.kind.type === "agent")?.id} />
+          <Composer
+            key={id}
+            label="Message"
+            placeholder={working ? "Steer it while it works" : "Reply"}
+            onSend={(text, images, previews) => zero.send(id, text, images, previews)}
+            upload={(file) => zero.upload(file)}
+            onStop={busy ? () => zero.interrupt(id) : undefined}
+          />
+        </div>
+      )}
     </div>
   );
 }
