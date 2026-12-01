@@ -8,12 +8,12 @@ import { fades } from "./fades";
 import { Peek, type Seen } from "./Peek";
 import { plain } from "./plain";
 import { StateIcon } from "./StateIcon";
+import { readSort, TasksMenu } from "./TasksMenu";
 import { WorkspaceGlyph } from "./WorkspaceMark";
 import {
   Sidebar as Column,
   SidebarFooter,
   SidebarGroup,
-  SidebarGroupAction,
   SidebarGroupLabel,
   SidebarHeader,
   SidebarMenu,
@@ -75,7 +75,10 @@ export function Sidebar() {
   const asks = useZero((s) => s.asks).filter(waiting).length;
   const devices = useZero((s) => s.devices);
   const spaces = useZero((s) => s.macSpaces);
-  const byUrgency = (a: BoardRow, b: BoardRow) => rank(a) - rank(b) || (b.at ?? 0) - (a.at ?? 0);
+  // By state (the most urgent first, the newest within one), or by name: the Tasks menu's pick, kept in this browser.
+  const [sort, setSort] = useState(readSort);
+  const byUrgency = (a: BoardRow, b: BoardRow) =>
+    sort === "name" ? a.task.localeCompare(b.task) : rank(a) - rank(b) || (b.at ?? 0) - (a.at ?? 0);
   // This Mac's tasks; then each other Mac's, under its own workspaces (lib/network.ts).
   const sorted = rows.filter((row) => !row.device).sort(byUrgency);
   const others = machines(rows, tasks, devices, spaces);
@@ -216,9 +219,13 @@ export function Sidebar() {
       </SidebarGroup>
       <SidebarGroup className="mt-3 mb-0.5">
         <SidebarGroupLabel>Tasks</SidebarGroupLabel>
-        <SidebarGroupAction render={<Link to="/archived" aria-label="Archived tasks" title="Archived tasks" />} className="data-[status=active]:text-ink">
-          <Icon name="box-archive" className="size-4" />
-        </SidebarGroupAction>
+        {/* The tasks it lists: on a phone, every one of this Mac's; with the rail, the workspace shown. */}
+        <TasksMenu
+          rows={sorted.filter((row) => !elsewhere(row) || (typeof matchMedia !== "undefined" && !matchMedia("(min-width: 768px)").matches))}
+          sort={sort}
+          setSort={setSort}
+          className="absolute top-1.5 right-5 flex size-5 items-center justify-center rounded-[5px] text-muted transition-colors duration-150 before:absolute before:-inset-2.5 hover:bg-hover hover:text-ink data-popup-open:bg-hover data-popup-open:text-ink icons:hidden"
+        />
       </SidebarGroup>
       <SidebarMenu ref={fades} aria-label="Tasks" className="fades min-h-0 flex-1 overflow-y-auto px-2.5 pb-3">
         {/* With the sidebar's icons, under Tasks' own line: one line for each other Mac. */}

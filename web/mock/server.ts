@@ -163,6 +163,16 @@ const left: Record<string, Json> = {
     ],
   },
 };
+// A settled task's (done) left: what the sidebar's Tasks menu lists under Left running.
+left["s-readme"] = {
+  task: "Tidy the README",
+  archived: false,
+  settled: true,
+  things: [
+    { id: "c1", kind: "container", name: "readme-preview (compose)", since: minutes(300), memory: 380 * 1024 ** 2, cpu: 0 },
+    { id: "p2", kind: "process", name: "python3 -m http.server 8000", since: minutes(290), memory: 24 * 1024 ** 2, cpu: 0 },
+  ],
+};
 const uses: Record<string, Json> = {
   "s-lead": { cli: { memory: 412 * 1024 ** 2, cpu: 12 }, mcp: { memory: 80 * 1024 ** 2, cpu: 1 }, commands: { memory: 150 * 1024 ** 2, cpu: 30 } },
 };
@@ -196,7 +206,8 @@ function own(s: Session) {
   const answer = s.items.findLast((i) => i.kind.type === "agent")?.kind.text.split("\n")[0];
   const last = s.items.findLast((i) => i.kind.type === "agent")?.id;
   const replied = last && s.seen === last ? "read" : "answered";
-  const state = waiting.length || s.approvals.length ? "needsYou" : note?.needs ? "handed" : s.paused ? "paused" : s.status === "working" ? "working" : (s.mark ?? (s.done ? "done" : replied));
+  // Paused shows whatever it was doing (board.rs `paused`).
+  const state = s.paused ? "paused" : waiting.length || s.approvals.length ? "needsYou" : note?.needs ? "handed" : s.status === "working" ? "working" : (s.mark ?? (s.done ? "done" : replied));
   const asked = waiting.map((a) => ({ id: a.id, title: a.title, kind: a.kind, command: a.command }));
   return { state, asks: asked, now: note?.body ?? answer ?? null, needs: note?.needs ?? null };
 }
@@ -206,7 +217,7 @@ const team = (lead: string): Session[] => [...sessions.values()].filter((w) => w
 function row(s: Session) {
   const mine = own(s);
   const members = team(s.id).map((w) => ({ session: w.id, place: "", ...own(w), ...queueOn(w), ...(w.next && { next: w.next }) }));
-  const state = members.some((m) => m.state === "needsYou") ? "needsYou" : mine.state;
+  const state = !s.paused && members.some((m) => m.state === "needsYou") ? "needsYou" : mine.state;
   const all = [...mine.asks, ...members.flatMap((m) => m.asks)];
   return { session: s.id, task: s.label, workspace: s.workspace ?? "zero", provider: s.provider, at: s.items.at(-1)?.at ?? now(), place: "", online: s.status !== "offline", state, own: mine.state, now: mine.now, needs: mine.needs, asks: all, workers: members.length, team: members, ...queueOn(s), ...(s.next && { next: s.next }), ...(s.wakes && { wakes: s.wakes }) };
 }

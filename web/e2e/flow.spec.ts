@@ -2388,6 +2388,51 @@ test("the task's details: status, properties, links grouped by issue, unfollow, 
   await expect(pane).toHaveCount(0);
 });
 
+test("the Tasks menu: sort by name, pause and resume all, what settled tasks left running", async () => {
+  test.skip(!!process.env.ZERO_URL, "the mock's done task has things left running");
+  await page.goto("/");
+  const menu = page.getByRole("button", { name: "Sort, pause or unarchive tasks" });
+  const item = (name: string) => page.getByRole("menuitem", { name, exact: true });
+  const list = page.getByRole("list", { name: "Tasks" });
+  type Row = { session: string; task: string; workspace?: string; device?: string; own?: string; state: string };
+  const shown = async () => ((await op({ op: "board" })) as Row[]).filter((r) => !r.device && (r.workspace ?? "zero") === "zero");
+
+  // By name: the first row is the first name.
+  await menu.click();
+  await item("Name").click();
+  const first = (await shown()).map((r) => r.task).sort((a, b) => a.localeCompare(b))[0];
+  await expect(list.getByRole("link").first()).toContainText(first);
+
+  // Pause all of them, then resume them.
+  await menu.click();
+  await item("Pause all tasks").click();
+  await expect.poll(async () => (await shown()).every((r) => r.own === "paused")).toBe(true);
+  await menu.click();
+  await expect(item("Pause all tasks")).toHaveCount(0);
+  await item("Resume paused tasks").click();
+  await expect.poll(async () => (await shown()).some((r) => r.own === "paused")).toBe(false);
+
+  // What settled tasks left running: Stop one, then Stop all of the task's.
+  await menu.click();
+  await item("Left running").click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("heading", { name: "2 left running · 404 MB" })).toBeVisible();
+  const readme = dialog.getByRole("region", { name: "Tidy the README" });
+  await readme.getByRole("listitem").filter({ hasText: "http.server" }).getByRole("button", { name: "Stop" }).click();
+  await expect(dialog.getByRole("heading", { name: "1 left running · 380 MB" })).toBeVisible();
+  await readme.getByRole("button", { name: "Stop all" }).click();
+  await expect(dialog.getByRole("heading", { name: "Nothing left running" })).toBeVisible();
+  await dialog.getByRole("button", { name: "Done" }).click();
+  await menu.click();
+  await expect(item("Left running")).toHaveCount(0);
+
+  // Back to by state, as the other checks expect; the archive from the same menu.
+  await item("State").click();
+  await menu.click();
+  await item("Archived tasks…").click();
+  await expect(page).toHaveURL(/\/archived$/);
+});
+
 test("Settings › Devices: this browser removed", async () => {
   await page.goto("/settings/devices");
   const rows = page.locator('ul[aria-label="In this network"] li');
