@@ -19,6 +19,11 @@ const pill = "inline-flex h-[22px] items-center rounded-full bg-selected px-2 te
 // a task (on the board again, paused), Delete a note (asked first); then its links and everything behind it.
 function LaterItemPage() {
   const { id } = Route.useParams();
+  // A page of its own per item: nothing of the last one's (its item, an answer late for it) carries over.
+  return <Item key={id} id={id} />;
+}
+
+function Item({ id }: { id: string }) {
   const status = useZero((s) => s.status);
   // Read again whenever the list is: zerod says Later changed.
   const listed = useZero((s) => s.later);

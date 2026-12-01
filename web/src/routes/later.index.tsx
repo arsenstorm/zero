@@ -19,7 +19,11 @@ function LaterPage() {
   const [writing, setWriting] = useState(false);
   const navigate = useNavigate();
   useEffect(() => {
-    if (status === "ready") zero.laterList().catch((e: Error) => setError(e.message));
+    if (status === "ready")
+      zero.laterList().then(
+        () => setError(null),
+        (e: Error) => setError(e.message),
+      );
   }, [status]);
 
   const words = search.trim().toLowerCase();
