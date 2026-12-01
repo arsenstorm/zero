@@ -185,6 +185,12 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
                 let _ = out.send(json!({"id": request.id, "ok": false, "error": error}));
                 continue;
             }
+            // A value typed in goes only the loopback bridge's way (devices::TYPED), from any device.
+            if request.op == "saveSignIn" && !sealed && request.signin.as_ref().is_some_and(|s| !s["value"].is_null()) {
+                let error = "A key is typed only in zero-beta's page on this machine";
+                let _ = out.send(json!({"id": request.id, "ok": false, "error": error}));
+                continue;
+            }
             // A browser types a value for an API key only, never over another kind of account (one's folder goes
             // when its kind changes).
             if kind == crate::devices::Kind::Browser && request.op == "saveSignIn" && !typed_key(&zerod, request.signin.as_ref()) {
@@ -572,11 +578,11 @@ async fn follow_inbox(zerod: Zerod, out: mpsc::UnboundedSender<Value>, macs: boo
     }
 }
 
-/// Whether `signin` is an API key, new or replacing one.
+/// Whether `signin` is an API key: new (zerod gives its id: a sign-in's id names its folders), or one kept.
 fn typed_key(zerod: &Zerod, signin: Option<&Value>) -> bool {
     let Some(signin) = signin else { return false };
     let id = signin["id"].as_str().unwrap_or_default();
     let api_key = |kind: crate::signins::Kind| kind == crate::signins::Kind::ApiKey;
     serde_json::from_value(signin["kind"].clone()).is_ok_and(api_key)
-        && (id.is_empty() || zerod.daemon.signins.get(id).is_none_or(|kept| api_key(kept.kind)))
+        && (id.is_empty() || zerod.daemon.signins.get(id).is_some_and(|kept| api_key(kept.kind)))
 }
