@@ -78,14 +78,14 @@ test("pair, start, list, open, send, answer", async () => {
   // Start: a first message in New task opens the task, and the agent answers it.
   await start("Say hello to the web");
   const id = page.url().split("/t/")[1];
-  await expect(page.getByText("Fake reply to: Say hello to the web")).toBeVisible();
+  await expect(page.getByRole("main").getByText("Fake reply to: Say hello to the web")).toBeVisible();
 
   // List: the new task is in the sidebar; open it from there, after leaving it.
   const row = tasks.locator(`a[href="/t/${id}"]`);
   await expect(row).toBeVisible();
   await tasks.getByRole("link", { name: "New task" }).click();
   await row.click();
-  await expect(page.getByText("Fake reply to: Say hello to the web")).toBeVisible();
+  await expect(page.getByRole("main").getByText("Fake reply to: Say hello to the web")).toBeVisible();
 
   // Send: the message shows at once, and the reply streams in, word by word, before it is whole. Every length the
   // reply's text has is recorded in the page as it changes, so no step is missed between samples.
@@ -119,8 +119,8 @@ test("pair, start, list, open, send, answer", async () => {
 
   await message.fill("How is the weather in there");
   await message.press("Enter");
-  await expect(page.getByText("How is the weather in there", { exact: true })).toBeVisible();
-  await expect(page.getByText("Fake reply to: How is the weather in there")).toBeVisible();
+  await expect(page.getByRole("main").getByText("How is the weather in there", { exact: true })).toBeVisible();
+  await expect(page.getByRole("main").getByText("Fake reply to: How is the weather in there")).toBeVisible();
   const lengths = await page.evaluate(() => (window as any).lengths as number[]);
   expect(lengths.length, `the reply grew in steps: ${lengths.join(", ")}`).toBeGreaterThan(1);
 
@@ -133,12 +133,12 @@ test("pair, start, list, open, send, answer", async () => {
   await shot(page, "ask");
   await ask.getByRole("button", { name: /Yes/ }).click();
   await expect(ask).toBeHidden();
-  await expect(page.getByText("You chose Yes.")).toBeVisible();
+  await expect(page.getByRole("main").getByText("You chose Yes.")).toBeVisible();
   await shot(page, "answered");
 
   // Reloaded: the kept key proves this browser again, and the task's page comes back from its own address.
   await page.reload();
-  await expect(page.getByText("You chose Yes.")).toBeVisible();
+  await expect(page.getByRole("main").getByText("You chose Yes.")).toBeVisible();
   await expect(row).toBeVisible();
 });
 
@@ -156,7 +156,7 @@ test("an approval answered in the conversation", async () => {
   await expect(card.getByRole("heading", { name: "Allow this command?" })).toBeVisible();
   await card.getByRole("button", { name: "Allow", exact: true }).click();
   await expect(card).toBeHidden();
-  await expect(page.getByText("You allowed it.")).toBeVisible();
+  await expect(page.getByRole("main").getByText("You allowed it.")).toBeVisible();
 
   // Denied, the agent hears that too.
   const message = page.getByLabel("Message");
@@ -165,7 +165,7 @@ test("an approval answered in the conversation", async () => {
   await expect(card.getByRole("heading", { name: "Allow this command?" })).toBeVisible();
   await card.getByRole("button", { name: "Deny", exact: true }).click();
   await expect(card).toBeHidden();
-  await expect(page.getByText("You denied it.")).toBeVisible();
+  await expect(page.getByRole("main").getByText("You denied it.")).toBeVisible();
 });
 
 // Every task's asks in one place: a choice and an approval from two tasks, each answered from the Inbox; the
@@ -189,10 +189,10 @@ test("the Inbox answers any task's asks in place", async () => {
   await inbox.getByRole("button", { name: "Yes", exact: true }).click();
 
   await page.goto(allowed);
-  await expect(page.getByText("You allowed it.")).toBeVisible();
+  await expect(page.getByRole("main").getByText("You allowed it.")).toBeVisible();
   await expect(page.getByRole("region", { name: "Ask" })).toBeHidden();
   await page.goto(chose);
-  await expect(page.getByText("You chose Yes.")).toBeVisible();
+  await expect(page.getByRole("main").getByText("You chose Yes.")).toBeVisible();
 });
 
 // Opens the newest ask with this title, unless it is already the one open.
@@ -240,7 +240,7 @@ test("images sent with a message", async () => {
   const sent = page.locator("[data-user]", { hasText: "What do you see" });
   await expect(sent.locator("img")).toHaveCount(3, { timeout: 30_000 });
   await expect(attached).toBeHidden();
-  await expect(page.getByText("Fake reply to: What do you see")).toBeVisible();
+  await expect(page.getByRole("main").getByText("Fake reply to: What do you see")).toBeVisible();
   const seen = await page.evaluate(() => ({ lost: (window as any).lost, placeheld: (window as any).placeheld }));
   expect(seen, "the words never gone, no placeholder").toEqual({ lost: false, placeheld: false });
   await shot(page, "images");
@@ -316,7 +316,7 @@ test("workers under their lead", async () => {
   await workers.first().click();
   await expect(page).toHaveURL(new RegExp(`/t/${one}$`));
   await expect(page.getByRole("heading", { name: /› Part one$/ })).toBeVisible();
-  await expect(page.getByText("Fake reply to: Do part one")).toBeVisible();
+  await expect(page.getByRole("main").getByText("Fake reply to: Do part one")).toBeVisible();
   await page.reload();
   await expect(fold).toHaveAttribute("aria-expanded", "true");
 
@@ -327,7 +327,7 @@ test("workers under their lead", async () => {
   await expect(fold).toHaveAttribute("aria-expanded", "false");
   const deep = await spawn(one, "Do a small piece", "Small piece");
   await page.goto(`/t/${deep}`);
-  await expect(page.getByText("Fake reply to: Do a small piece")).toBeVisible();
+  await expect(page.getByRole("main").getByText("Fake reply to: Do a small piece")).toBeVisible();
   await expect(tasks.locator(`a[href="/t/${one}"]`)).toHaveAttribute("aria-current", "true");
   await expect(tasks.locator(`a[href="/t/${deep}"]`)).toHaveCount(0);
 
@@ -357,7 +357,7 @@ test("workers under their lead", async () => {
   await expect(inbox.getByRole("listitem").filter({ has: page.getByRole("heading") })).toContainText("Part two");
   await inbox.getByRole("button", { name: "Yes", exact: true }).click();
   await page.goto(`/t/${two}`);
-  await expect(page.getByText("You chose Yes.")).toBeVisible();
+  await expect(page.getByRole("main").getByText("You chose Yes.")).toBeVisible();
 });
 
 // A worker started under a task, as an agent's `zero spawn` does.
@@ -366,21 +366,41 @@ const spawn = async (lead: string, prompt: string, label: string) =>
 
 // An op as an agent or the Mac makes it, never the page: on zero-beta's own socket, or the mock's door for the checks.
 async function op(request: Record<string, unknown>): Promise<unknown> {
-  const reply = process.env.ZERO_URL
-    ? await new Promise<string>((resolve, reject) => {
-        const socket = connect(process.env.ZERO_SOCKET ?? "../build-beta/e2e/zerod.sock");
-        let got = "";
-        socket.on("data", (chunk) => {
-          got += chunk;
-          if (got.endsWith("\n")) resolve(got), socket.end();
-        });
-        socket.on("error", reject);
-        socket.write(`${JSON.stringify(request)}\n`);
-      })
-    : await (await fetch("http://127.0.0.1:5198/op", { method: "POST", body: JSON.stringify(request) })).text();
-  const answer = JSON.parse(reply) as { ok: boolean; result?: unknown; error?: string };
-  if (!answer.ok) throw new Error(answer.error ?? reply);
+  const answer = (
+    process.env.ZERO_URL
+      ? await talk(process.env.ZERO_SOCKET ?? "../build-beta/e2e/zerod.sock", request)
+      : await (await fetch("http://127.0.0.1:5198/op", { method: "POST", body: JSON.stringify(request) })).json()
+  ) as { ok: boolean; result?: unknown; error?: string };
+  if (!answer.ok) throw new Error(answer.error ?? JSON.stringify(answer));
   return answer.result;
+}
+
+// A note from a task's agent, as `zero note "…" [--needs "…"]` posts it on zero-beta's CLI socket.
+async function note(session: string, body: string, needs?: string) {
+  const at = Date.now();
+  const iso = (ms: number) => new Date(ms).toISOString().replace(/\.\d+Z$/, "Z");
+  const ask = {
+    id: crypto.randomUUID(), kind: "note", title: "Update", body, options: [], state: "waiting", output: "", needs,
+    agent: { name: `zerod-${session}`, host: "mac", cwd: "", runtime: "zerod", ref: session },
+    createdAt: iso(at), expiresAt: iso(at + 3_600_000),
+  };
+  if (!process.env.ZERO_URL) return op({ op: "create", ask });
+  const reply = (await talk(process.env.ZERO_CLI_SOCKET ?? "../build-beta/e2e/zero.sock", { op: "create", ask, wait: false })) as { op: string };
+  if (reply.op !== "created") throw new Error(JSON.stringify(reply));
+}
+
+// One request on a socket of zero-beta's, its one-line answer.
+function talk(path: string, request: unknown): Promise<unknown> {
+  return new Promise((resolve, reject) => {
+    const socket = connect(path);
+    let got = "";
+    socket.on("data", (chunk) => {
+      got += chunk;
+      if (got.endsWith("\n")) resolve(JSON.parse(got)), socket.end();
+    });
+    socket.on("error", reject);
+    socket.write(`${JSON.stringify(request)}\n`);
+  });
 }
 
 // An image put in as the user would: pasted into the message's box (with these words beside it), or dropped on its
@@ -404,17 +424,41 @@ async function give(how: "paste" | "drop", name: string, words = "") {
   );
 }
 
+// Where a task stands: its agent's latest note, in the card its sidebar row shows while the pointer rests on it, with
+// what it handed the user (the row then says "Over to you").
+test("a task's note in its row's card", async () => {
+  await start("Tell me where you are");
+  const id = page.url().split("/t/")[1];
+  await expect(page.getByRole("main").getByText("Fake reply to: Tell me where you are")).toBeVisible();
+  const row = page.getByRole("navigation", { name: "Tasks" }).locator(`a[href="/t/${id}"]`);
+  await note(id, "Halfway through the grant table", "Pick the token's lifetime");
+  await expect(row).toContainText("Over to you");
+
+  await row.hover();
+  const card = page.locator("[data-peek]");
+  await expect(card).toContainText("Over to you");
+  await expect(card).toContainText("For you: Pick the token's lifetime");
+  await shot(page, "peek");
+  // Away from the row, it goes; another note, and the card says it.
+  await page.mouse.move(700, 400);
+  await expect(card).toBeHidden();
+  await note(id, "Done with the grant table");
+  await row.hover();
+  await expect(card).toContainText("Done with the grant table");
+  await page.mouse.move(700, 400);
+});
+
 test("Stop ends the turn mid-reply", async () => {
   await start("Answer this slow please");
   const stop = page.getByRole("button", { name: "Stop" });
-  const reply = page.getByText(/A slow reply: word1/);
+  const reply = page.getByRole("main").getByText(/A slow reply: word1/);
   await expect(reply).toBeVisible();
   await expect(stop).toBeVisible();
   // Inside the message's form, so it must never submit it.
   await expect(stop).toHaveAttribute("type", "button");
   await shot(page, "working");
   await stop.click();
-  await expect(page.getByText("Interrupted")).toBeVisible();
+  await expect(page.getByRole("main").getByText("Interrupted")).toBeVisible();
   await expect(page.getByRole("button", { name: "Send" })).toBeVisible();
   // Stopped is stopped: the reply keeps the words it had, and no more come.
   const said = await reply.textContent();
@@ -436,16 +480,16 @@ test("a reply's Markdown streams in without its marks", async () => {
 test("a long conversation's earlier messages load above, without a jump", async () => {
   await start("m1 of a long one");
   const message = page.getByLabel("Message");
-  await expect(page.getByText("Fake reply to: m1 of a long one")).toBeVisible();
+  await expect(page.getByRole("main").getByText("Fake reply to: m1 of a long one")).toBeVisible();
   // Past the 40 items a task opens with: two each, a message and its reply.
   for (let n = 2; n <= 26; n++) {
     await message.fill(`m${n} of a long one`);
     await message.press("Enter");
-    await expect(page.getByText(`Fake reply to: m${n} of a long one`)).toBeVisible();
+    await expect(page.getByRole("main").getByText(`Fake reply to: m${n} of a long one`)).toBeVisible();
   }
   // Opened again, it has only its latest items; the first message isn't there yet.
   await page.reload();
-  await expect(page.getByText("Fake reply to: m26 of a long one")).toBeVisible();
+  await expect(page.getByRole("main").getByText("Fake reply to: m26 of a long one")).toBeVisible();
   const first = page.locator("main .bg-bubble", { hasText: /^m1 of a long one$/ });
   await expect(first).toHaveCount(0);
 

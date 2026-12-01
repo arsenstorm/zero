@@ -44,12 +44,12 @@ test("screens", async ({ page }) => {
 
   await page.goto("/");
   await page.getByRole("link", { name: /Add dark mode/ }).click();
-  await expect(page.getByText("Keep the old toggle in the header?")).toBeVisible();
+  await expect(page.getByRole("main").getByText("Keep the old toggle in the header?")).toBeVisible();
   await shot(page, "task-ask");
 
   await page.goto("/");
   await page.getByRole("link", { name: /Add the appearance/ }).click();
-  await expect(page.getByText("Allow this command?")).toBeVisible();
+  await expect(page.getByRole("main").getByText("Allow this command?")).toBeVisible();
   await shot(page, "task-approval");
   // Every choice in view as the card opens, whatever the command's length: only the command folds or scrolls.
   await choicesSeen(page);
@@ -61,7 +61,7 @@ test("screens", async ({ page }) => {
     expect(hit, "the tap area").toBeGreaterThanOrEqual(44);
   }
   await fold.click();
-  await expect(page.getByText(/echo done/)).toBeAttached();
+  await expect(page.getByRole("main").getByText(/echo done/)).toBeAttached();
   await expect(page.getByRole("button", { name: "Show less" })).toBeVisible();
   await choicesSeen(page);
 
@@ -77,7 +77,7 @@ test("screens", async ({ page }) => {
 
   await page.goto("/");
   await page.getByRole("link", { name: /Fix the flaky/ }).click();
-  await expect(page.getByText(/Running the whole suite/)).toBeVisible();
+  await expect(page.getByRole("main").getByText(/Running the whole suite/)).toBeVisible();
   await shot(page, "task-working");
   // Stop's key, on hover (a pointer's only: touch has no hover).
   if (test.info().project.name !== "phone") {
@@ -92,6 +92,13 @@ test("screens", async ({ page }) => {
   await page.getByRole("button", { name: "Show Ship the web slice's workers" }).click();
   await expect(page.getByRole("list", { name: "Ship the web slice's workers" }).getByRole("link")).toHaveCount(3);
   await shot(page, "workers");
+  // Where the lead stands, in the card its row shows while the pointer rests on it.
+  if (test.info().project.name !== "phone") {
+    await page.getByRole("navigation", { name: "Tasks" }).locator('a[href="/t/s-lead"]').hover();
+    await expect(page.locator("[data-peek]")).toContainText("Waiting on the Beta daemon");
+    await shot(page, "peek");
+    await page.mouse.move(700, 400);
+  }
   await page.getByRole("link", { name: /^Beta daemon/ }).click();
   await expect(page.getByRole("heading", { name: "Ship the web slice › Beta daemon" })).toBeVisible();
   await shot(page, "worker");
@@ -113,7 +120,7 @@ test("screens", async ({ page }) => {
 
   await page.goto("/");
   await page.getByRole("link", { name: /Tidy the README/ }).click();
-  await expect(page.getByText(/install steps are three lines/)).toBeVisible();
+  await expect(page.getByRole("main").getByText(/install steps are three lines/)).toBeVisible();
   await expect(page.locator("[data-user] img")).toBeVisible();
   await shot(page, "task-done");
   // An image attached, kept on the Mac: its thumbnail above the words.
@@ -128,7 +135,7 @@ test("screens", async ({ page }) => {
   // Replies from earlier runs (the mock keeps them) are skipped: only the one this message gets is read.
   await page.goto("/");
   await page.getByRole("link", { name: /Write the release notes/ }).click();
-  await expect(page.getByText("Written in CHANGES.md.")).toBeVisible();
+  await expect(page.getByRole("main").getByText("Written in CHANGES.md.")).toBeVisible();
   const earlier = await page.locator(".prose-zero", { hasText: /^Here is/ }).count();
   await page.getByLabel("Message").fill("markdown please");
   await page.getByRole("button", { name: "Send" }).click();
