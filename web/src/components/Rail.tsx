@@ -86,7 +86,7 @@ export function Rail() {
         <span
           aria-hidden
           data-bar
-          className={`pointer-events-none absolute top-0 left-0 h-5 w-[3px] rounded-full bg-ink ${bar.animate ? "transition-[translate,background-color] duration-200 ease-[cubic-bezier(0.215,0.61,0.355,1)]" : ""}`}
+          className={`pointer-events-none absolute top-0 left-0 h-5 w-[3px] rounded-full bg-ink ${bar.animate ? "transition-[translate,background-color] duration-200 ease-[cubic-bezier(0.215,0.61,0.355,1)] motion-reduce:transition-none" : ""}`}
           style={{ translate: `0 ${bar.y - 10}px`, ...(color && { backgroundColor: color }) }}
         />
       )}

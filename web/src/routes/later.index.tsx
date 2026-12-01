@@ -1,7 +1,7 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { Icon } from "../components/ui/icon";
 import { useEffect, useState } from "react";
-import { Skeleton } from "skullet/react";
+import { Skeleton } from "../components/ui/skeleton";
 import { NewNote } from "../components/Later";
 import { PhoneBar } from "../components/PhoneBar";
 import { stamp } from "../lib/timeline";
@@ -72,7 +72,7 @@ function LaterPage() {
               Zero couldn't list them: {error}
             </p>
           ) : (
-            <Skeleton id="later" data={items} sample={sample} label="Loading Later">
+            <Skeleton data={items} sample={sample} label="Loading Later">
               {(list) => <Listed items={list} words={words} unfolded={unfolded} onUnfold={() => setUnfolded(!unfolded)} />}
             </Skeleton>
           )}

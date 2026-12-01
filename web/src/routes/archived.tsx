@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { Icon } from "../components/ui/icon";
 import { useEffect, useState } from "react";
-import { Skeleton } from "skullet/react";
+import { Skeleton } from "../components/ui/skeleton";
 import { PhoneBar } from "../components/PhoneBar";
 import { stamp } from "../lib/timeline";
 import { type Archived, useZero, zero } from "../lib/zero";
@@ -42,7 +42,7 @@ function ArchivedPage() {
               Zero couldn't list them: {error}
             </p>
           ) : (
-            <Skeleton id="archived" data={archived} sample={sample} label="Loading archived tasks">
+            <Skeleton data={archived} sample={sample} label="Loading archived tasks">
               {(list) => <List archived={list} search={search} gone={gone} />}
             </Skeleton>
           )}
