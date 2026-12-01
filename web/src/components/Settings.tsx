@@ -68,6 +68,11 @@ export const field =
 export const more =
   "flex size-11 shrink-0 items-center justify-center rounded-lg text-muted transition-colors duration-150 hover:bg-hover hover:text-ink data-[popup-open]:bg-hover md:size-8";
 
+// A page's icon, the same in the sidebar and the phone's list: the services' marks filled, as theirs are.
+function PageIcon({ icon }: { icon: IconName | null }) {
+  return icon ? <Icon name={icon} fill={icon === "github" || icon === "slack" ? "glyph" : "outline"} className="size-4 shrink-0" /> : <LinearMark />;
+}
+
 // Settings' own sidebar (as the Inbox has its own): its pages, then the connections.
 export function SettingsSidebar() {
   const path = useRouterState({ select: (s) => s.location.pathname });
@@ -75,7 +80,7 @@ export function SettingsSidebar() {
   const item = (to: string, title: string, icon: IconName | null) => (
     <SidebarMenuItem key={to}>
       <SidebarMenuButton tooltip={title} isActive={path === to} render={<Link to={to} />}>
-        {icon ? <Icon name={icon} fill={icon === "github" || icon === "slack" ? "glyph" : "outline"} className="size-4" /> : <LinearMark />}
+        <PageIcon icon={icon} />
         {title}
       </SidebarMenuButton>
     </SidebarMenuItem>
@@ -103,10 +108,11 @@ export function SettingsSidebar() {
 // On a phone, Settings is this list (its sidebar's place).
 export function SettingsList() {
   const account = useAccountServed() ? [accountPage] : [];
-  const link = (to: string, title: string) => (
+  const link = (to: string, title: string, icon: IconName | null) => (
     <li key={to}>
-      <Link to={to} className="flex h-12 items-center justify-between px-4 text-[15px] font-medium">
-        {title}
+      <Link to={to} className="flex h-12 items-center gap-3 px-4 text-[15px] font-medium">
+        <PageIcon icon={icon} />
+        <span className="flex-1">{title}</span>
         <Icon name="chevron-right" className="size-4 text-muted" />
       </Link>
     </li>
@@ -114,10 +120,10 @@ export function SettingsList() {
   return (
     <Frame title="Settings" back={{ to: "/", label: "Tasks" }}>
       <ul aria-label="Settings" className="divide-y divide-stroke rounded-2xl border border-stroke">
-        {[...pages, ...account].map((p) => link(p.to, p.title))}
+        {[...pages, ...account].map((p) => link(p.to, p.title, p.icon))}
       </ul>
-      <Section title="Tools">{tools.map((p) => link(p.to, p.title))}</Section>
-      <Section title="Connections">{connections.map((p) => link(p.to, p.title))}</Section>
+      <Section title="Tools">{tools.map((p) => link(p.to, p.title, p.icon))}</Section>
+      <Section title="Connections">{connections.map((p) => link(p.to, p.title, p.icon))}</Section>
     </Frame>
   );
 }
