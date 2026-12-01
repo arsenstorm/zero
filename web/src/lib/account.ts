@@ -193,4 +193,4 @@ export async function signInWithPasskey() {
 }
 
 /** This build's id, for the line that says whose code the page is (set by apps/console/build.sh). */
-export const BUILD: string = import.meta.env.VITE_ZERO_BUILD ?? "a development build";
+export const BUILD: string | undefined = import.meta.env.VITE_ZERO_BUILD;

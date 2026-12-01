@@ -63,8 +63,14 @@ export function useAccountServed() {
 function Statement() {
   return (
     <p className="text-[13px] text-pretty text-muted md:text-xs">
-      This page's code can read your Secret Key while it shows it or you type it. This page is build{" "}
-      <span className="font-mono text-ink">{BUILD}</span>.
+      This page's code can read your Secret Key while it shows it or you type it.{" "}
+      {BUILD ? (
+        <>
+          This page is build <span className="font-mono text-ink">{BUILD}</span>.
+        </>
+      ) : (
+        "This page is a development build."
+      )}
     </p>
   );
 }
