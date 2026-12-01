@@ -29,12 +29,14 @@ const AT_ONCE = ["/passkey/verify-registration"];
 
 // The Allows open on the Mac, oldest first, each answered by accountAllow in zero-beta's words.
 const open: { what: string; answer: (choice: string) => void }[] = [];
+const What = (what: string) => what[0].toUpperCase() + what.slice(1);
+// In PROTOCOL.md's words: "<What>: not allowed on this Mac", "<What>: no one allowed it on this Mac within 5 minutes".
 const allowed = (what: string) =>
   new Promise<void>((yes, no) =>
     open.push({
       what,
       answer: (choice) =>
-        choice === "allow" ? yes() : no(new Error(choice === "expire" ? `No one allowed ${what} on this Mac within 5 minutes` : `${what} wasn't allowed on this Mac`)),
+        choice === "allow" ? yes() : no(new Error(`${What(what)}: ${choice === "expire" ? "no one allowed it on this Mac within 5 minutes" : "not allowed on this Mac"}`)),
     }),
   );
 
@@ -68,9 +70,7 @@ export const accountOps: Record<string, (ws: unknown, r: Json) => Promise<unknow
     const challenge = hex64(r.challenge, "the challenge");
     // One account per Mac: another one's sign-up only with the user's Allow.
     if (kept.email && kept.email !== email) {
-      await allowed("this Mac into another Zero account").catch((e: Error) => {
-        throw new Error(`This Mac is in another Zero account: ${e.message}`);
-      });
+      await allowed("this Mac is in another Zero account");
     }
     const signature = await sign("zero account device", await scopeOf(o), [email, challenge, signing, noise, relay, mac]);
     return { signing, noise, relay, mac, challenge, signature };

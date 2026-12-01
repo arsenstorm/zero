@@ -71,7 +71,8 @@ async function mac<T>(op: string, fields: Record<string, unknown>, hold?: Hold, 
 export function notAllowed(said: string): string | null {
   if (otherAccount(said)) return null;
   if (said.endsWith("on this Mac within 5 minutes")) return "No one allowed it on the Mac within 5 minutes.";
-  if (said.endsWith("wasn't allowed on this Mac")) return "It wasn't allowed on the Mac.";
+  // PROTOCOL.md's "<What>: not allowed on this Mac", and zero-beta's first words, "<what> wasn't allowed on this Mac".
+  if (/(not|wasn't) allowed on this Mac$/.test(said)) return "It wasn't allowed on the Mac.";
   return null;
 }
 
