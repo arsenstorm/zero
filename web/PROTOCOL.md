@@ -88,7 +88,8 @@ The browser has Work: it reads, speaks to, starts and stops tasks, and answers a
   code. The page's connection closes: connect again. Paired browsers and phones stay paired, as they do when
   zero-beta is stopped and started. `args: {"fresh": true}` is refused;
 - a task's files (below);
-- adding a browser and the devices paired (below).
+- adding a browser and the devices paired (below);
+- the Zero account's signatures: `accountStatement`, `signAccountChange` and `accountSecretKey` (below).
 
 - values typed in the page: `saveSignIn` with an API key, `connectSlack` with a pasted token, `claudeSignIn` (below).
 
@@ -104,6 +105,21 @@ these: their `zero` reaches a socket that refuses them.
 | `pairBrowser` | | `{"link", "code", "until" (seconds), "console"}`: a new pair link for another browser, at Work, once, for 5 minutes, as `serve --relay` prints (`console`: the console's URL for it, `null` off Zero's relay). Only in zero-beta's page on its own machine (the loopback bridge): over a relay it is refused, "Add a device in zero-beta's page on its own machine". Without `--relay` it is refused: "zero-beta isn't on a relay: …" |
 | `devices` | | `[{"key", "name", "kind": "browser" \| "phone", "level", "addedAt" (seconds), "state": "online" \| "offline", "via"?, "lastSeen"?, "you"}]`: the browsers and phones paired with zero-beta; `you` is the one asking. Never a Mac |
 | `removeDevice` | `key` | `null`, and a `devices` event. A browser or phone only; removed, its connection closes. Over a relay a browser removes only itself (`you`); another is refused as `pairBrowser` is. Removing `you` ends this page's pairing: the connection closes, and the answer may not arrive |
+
+### The Zero account
+
+What only this Mac signs for the account server (account.rs; build-dev/web/accounts-1b.md has the bytes and the
+vectors). A paired browser at Work, on the bridge and over a relay; refused on every socket, agents' included.
+`origin` is `https://local.console.withzero.dev`, `https://console.withzero.dev`, or `http://localhost:<port>` or
+`http://127.0.0.1:<port>` (1 to 65535, nothing after it). A challenge or digest is 64 lowercase hex characters.
+
+| Op | Fields | Result |
+|---|---|---|
+| `accountStatement` | `origin`, `email` (3 to 254 characters, one `@`, no space; lowercased), `challenge` | `{"signing", "noise", "relay", "mac", "challenge", "signature"}`: send it unchanged as `X-Zero-Machine` (JSON). Refused without `--relay`: "zero-beta isn't on a relay" |
+| `signAccountChange` | `origin`, `path` (`/change-password`, `/change-email`, `/delete-user`, `/passkey/verify-registration`, `/passkey/delete-passkey`, `/zero/devices/add`, `/zero/devices/remove`, `/zero/replace-password`), `challenge`, `digest` | `{"signer", "challenge", "signature"}`: send it unchanged as `X-Zero-Signature` (JSON). The inbox gets a notice: "Your Zero account: <what> was signed by this Mac." |
+| `accountSecretKey` | `admit` (base64, 32 bytes), `endorsement` (base64, 64 bytes) | `null`: kept (replacing any before) when the endorsement checks under `admit` for this Mac's network (its `signing` key). The inbox gets a notice. One that doesn't check is refused and nothing is kept |
+
+`signing` is the same key on every start (the mesh's own, kept in zero-beta's home); it is never the tunnel's key.
 
 ## Values typed in the page
 
