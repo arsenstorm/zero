@@ -432,3 +432,45 @@ async fn a_browser_over_the_relay_reads_and_watches_a_tasks_files() {
     let refused = browser.call(json!({"op": "file", "session": session, "path": "../../etc/hosts"})).await;
     assert_eq!(refused, Err("Not a file a device may read".into()));
 }
+
+/// An MCP server's value typed in a page (an env var's, a header's) goes only the loopback bridge's way. Over the
+/// relay, the tunnel refuses MCP servers' saves and deletes whole (tunnel::MAC_ONLY), with or without a value: nothing
+/// typed is kept, and a value kept before stays.
+#[cfg(feature = "beta")]
+#[tokio::test]
+async fn a_browser_over_the_relay_saves_no_mcp_server_nor_a_value_typed_in() {
+    let relay = relay().await;
+    let (socket, zerod, mac, theirs) = remote("remote-mcp", &relay).await;
+    let invite = browser_code(&socket).await;
+    let mut browser = phone(&relay, &mac, theirs, &Key::random(), hello(Some(&invite.code))).await.unwrap();
+    let kept =
+        zerod::mcp_servers::Value { name: "TOKEN".into(), value: Some("kept-on-the-mac".into()), from: zerod::mcp_servers::Source::File };
+    let server = zerod.daemon.mcp_servers.save(zerod::mcp_servers::McpServer {
+        id: String::new(),
+        name: "Tools".into(),
+        command: Some("tools".into()),
+        args: vec![],
+        url: None,
+        env: vec![kept],
+        headers: vec![],
+        workspaces: vec![],
+        enabled: true,
+        lazy: false,
+    });
+    let id = server.unwrap().id;
+    let file = zerod.daemon.home().join("mcp-servers.json");
+    for (field, typed) in [("env", "remote-env-marker"), ("headers", "remote-header-marker")] {
+        let mut server = json!({"id": id, "name": "Tools", "command": "tools"});
+        server[field] = json!([{"name": "TOKEN", "value": typed, "from": "file"}]);
+        let answer = browser.call(json!({"op": "saveMcpServer", "server": server})).await;
+        assert!(answer.as_ref().is_err_and(|e| e.contains("Only on the Mac")), "{field}: {answer:?}");
+        assert!(!std::fs::read_to_string(&file).unwrap().contains(typed), "{field}: nothing typed is kept");
+    }
+    let edit = json!({"id": id, "name": "Tools renamed", "command": "tools", "env": [{"name": "TOKEN", "from": "file"}]});
+    let answer = browser.call(json!({"op": "saveMcpServer", "server": edit})).await;
+    assert!(answer.as_ref().is_err_and(|e| e.contains("Only on the Mac")), "nor one without a value: {answer:?}");
+    let answer = browser.call(json!({"op": "deleteMcpServer", "server": id})).await;
+    assert!(answer.as_ref().is_err_and(|e| e.contains("Only on the Mac")), "{answer:?}");
+    let servers = zerod.daemon.mcp_servers.list();
+    assert_eq!((servers[0].name.as_str(), servers[0].env[0].value.as_deref()), ("Tools", Some("kept-on-the-mac")));
+}
