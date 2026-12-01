@@ -48,6 +48,10 @@ pub fn install_firefox(zerod: &Path) -> Result<PathBuf, String> {
     write_host(&home()?.join("Library/Application Support/Mozilla/NativeMessagingHosts"), &firefox_host_manifest(zerod))
 }
 
+fn user_home() -> PathBuf {
+    std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default()
+}
+
 fn home() -> Result<PathBuf, String> {
     std::env::var("HOME").map(PathBuf::from).map_err(|_| "No home folder".into())
 }
@@ -555,6 +559,10 @@ impl Browsers {
     /// sites go with it. browser_list and browser_select are answered here; files to upload are read here, so the
     /// extension gets their bytes.
     pub async fn call(&self, session: Option<&str>, task: Value, tool: &str, args: Value) -> Result<Value, String> {
+        let consoles = consoles(&user_home());
+        for url in urls(&args) {
+            zero_console(url, &consoles)?;
+        }
         if tool == "browser_compare" {
             return self.compare(session, &task, &args).await;
         }
@@ -599,6 +607,8 @@ impl Browsers {
         let settings = self.settings();
         task["blocked"] = settings["blocked"].clone();
         task["dialogs"] = settings["dialogs"].clone();
+        // Zero's own consoles: the extension refuses a tab on one, however it got there.
+        task["zero"] = json!(consoles(&user_home()));
         // Chrome closed: opened, and given a moment to connect, before the call is refused.
         self.opening().await;
         let (call, waiting) = {
@@ -796,11 +806,16 @@ async fn write_frame<W: AsyncWrite + Unpin>(to: &mut W, message: &Value) -> std:
 }
 
 /// Whether the user blocked this URL's site, as Zero's extension matches it: "bank.com" and "*.bank.com" both cover
-/// bank.com and its subdomains; a pattern's scheme and path are ignored. Not a URL: not blocked.
+/// bank.com and its subdomains; a pattern's scheme and path are ignored, and its port, if it names one, must be the
+/// URL's (a scheme's own when the URL names none). Not a URL: not blocked.
 pub fn blocked(url: &str, patterns: &[String]) -> bool {
-    let Some((_, rest)) = url.split_once("://") else { return false };
+    let Some((scheme, rest)) = url.split_once("://") else { return false };
     let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
-    let host = authority.rsplit('@').next().unwrap_or("").split(':').next().unwrap_or("").to_lowercase();
+    let authority = authority.rsplit('@').next().unwrap_or("").to_lowercase();
+    let (host, port) = match authority.split_once(':') {
+        Some((host, port)) => (host.to_string(), port.to_string()),
+        None => (authority.clone(), default_port(&scheme.to_lowercase()).to_string()),
+    };
     if host.is_empty() {
         return false;
     }
@@ -809,6 +824,51 @@ pub fn blocked(url: &str, patterns: &[String]) -> bool {
         let site = site.strip_prefix("*.").unwrap_or(&site);
         let site = site.split_once("://").map_or(site, |(_, s)| s);
         let site = site.split('/').next().unwrap_or("");
-        !site.is_empty() && (host == site || host.ends_with(&format!(".{site}")))
+        let (site, wanted) = match site.split_once(':') {
+            Some((site, wanted)) => (site, Some(wanted)),
+            None => (site, None),
+        };
+        !site.is_empty() && (host == site || host.ends_with(&format!(".{site}"))) && wanted.is_none_or(|w| w == port)
     })
+}
+
+fn default_port(scheme: &str) -> &'static str {
+    match scheme {
+        "http" | "ws" => "80",
+        "https" | "wss" => "443",
+        _ => "",
+    }
+}
+
+/// Zero's own consoles, which no browser tool opens, reads or acts on (DIRECTION.md: the user's own ops stay theirs):
+/// zero-beta's on 127.0.0.1 and localhost (its default port always, and the one `serve` wrote in ~/.zero-beta), and
+/// Zero's hosted ones, subdomains too. `home` is the user's HOME.
+// ponytail: one port file, so two zero-betas on other ports at once protect only the last; a registry if that happens.
+pub fn consoles(home: &Path) -> Vec<String> {
+    let mut ports = vec![crate::beta::WEB_PORT];
+    let written = std::fs::read_to_string(home.join(".zero-beta").join(crate::beta::WEB_PORT_FILE)).unwrap_or_default();
+    ports.extend(written.trim().parse::<u16>().ok().filter(|p| *p != crate::beta::WEB_PORT));
+    let mut consoles = vec!["console.withzero.dev".to_string()];
+    for port in ports {
+        consoles.extend([format!("127.0.0.1:{port}"), format!("localhost:{port}")]);
+    }
+    consoles
+}
+
+/// The refusal of a tool sent to a Zero console, in the words the extension uses too.
+fn zero_console(url: &str, consoles: &[String]) -> Result<(), String> {
+    let url = if url.contains("://") { url.to_string() } else { format!("https://{url}") };
+    if !blocked(&url, consoles) {
+        return Ok(());
+    }
+    let place = url.split_once("://").map_or("", |(_, r)| r.split(['/', '?', '#']).next().unwrap_or(""));
+    Err(format!(
+        "{place} is a Zero console: Zero's browser tools never open, read or act on Zero's own pages, so what only the user may do there stays theirs"
+    ))
+}
+
+/// Every URL a call would open: its own, and its batch's steps'.
+fn urls(args: &Value) -> Vec<&str> {
+    let steps = args["actions"].as_array().into_iter().flatten().map(|a| &a["input"]);
+    std::iter::once(args).chain(steps).filter_map(|a| a["url"].as_str()).filter(|u| *u != "back" && *u != "forward").collect()
 }
