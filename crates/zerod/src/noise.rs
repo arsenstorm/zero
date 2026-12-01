@@ -91,9 +91,34 @@ pub struct Transport {
     pub receive: Cipher,
 }
 
+/// A handshake's static key: its own, or one kept outside (a browser's non-extractable WebCrypto key, remote.md),
+/// known here by its public half and the one DH it is used in as the initiator (`se`, message 3), given from outside.
+#[derive(Clone)]
+enum Static {
+    Own(Key),
+    Outside([u8; 32], Option<[u8; 32]>),
+}
+
+impl Static {
+    fn public(&self) -> [u8; 32] {
+        match self {
+            Static::Own(key) => key.public(),
+            Static::Outside(public, _) => *public,
+        }
+    }
+
+    fn dh(&self, theirs: &[u8; 32]) -> Result<[u8; 32], String> {
+        match self {
+            Static::Own(key) => Ok(key.dh(theirs)),
+            Static::Outside(_, Some(se)) => Ok(*se),
+            Static::Outside(_, None) => Err("The key kept outside hasn't given its DH".into()),
+        }
+    }
+}
+
 pub struct Handshake {
     initiator: bool,
-    key: Key,
+    key: Static,
     ephemeral: Key,
     remote_ephemeral: Option<[u8; 32]>,
     remote: Option<[u8; 32]>,
@@ -132,7 +157,33 @@ impl Handshake {
         Handshake::started(initiator, key, Key::random(), prologue)
     }
 
+    /// An initiator whose static key is kept outside: `public` is its public half, and `give_se` its DH with the
+    /// responder's ephemeral key (`remote_ephemeral`, once message 2 is read) before message 3 is written.
+    pub fn outside(public: [u8; 32], ephemeral: Key) -> Handshake {
+        Handshake::from_static(true, Static::Outside(public, None), ephemeral, &[])
+    }
+
+    /// The outside key's DH with `remote_ephemeral`, for message 3.
+    pub fn give_se(&mut self, se: [u8; 32]) -> Result<(), String> {
+        match &mut self.key {
+            Static::Outside(_, given) if self.initiator && self.step == 2 => {
+                *given = Some(se);
+                Ok(())
+            }
+            _ => Self::out_of_turn(),
+        }
+    }
+
+    /// The other side's ephemeral key, once it has been sent.
+    pub fn remote_ephemeral(&self) -> Option<[u8; 32]> {
+        self.remote_ephemeral
+    }
+
     fn started(initiator: bool, key: Key, ephemeral: Key, prologue: &[u8]) -> Handshake {
+        Handshake::from_static(initiator, Static::Own(key), ephemeral, prologue)
+    }
+
+    fn from_static(initiator: bool, key: Static, ephemeral: Key, prologue: &[u8]) -> Handshake {
         // The protocol's name is exactly 32 bytes: it is the hash's starting value as it is.
         let h: [u8; 32] = *b"Noise_XX_25519_ChaChaPoly_SHA256";
         let mut handshake =
@@ -205,13 +256,14 @@ impl Handshake {
                 self.mix_hash(&e);
                 self.mix_key(&self.ephemeral.dh(&re));
                 out.extend(self.encrypt_and_hash(&self.key.public())?);
-                self.mix_key(&self.key.dh(&re));
+                self.mix_key(&self.key.dh(&re)?);
             }
             // -> s, se
             _ => {
                 let Some(re) = self.remote_ephemeral else { return Self::out_of_turn() };
+                let se = self.key.dh(&re)?;
                 out.extend(self.encrypt_and_hash(&self.key.public())?);
-                self.mix_key(&self.key.dh(&re));
+                self.mix_key(&se);
             }
         }
         out.extend(self.encrypt_and_hash(payload)?);

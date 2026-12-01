@@ -61,6 +61,33 @@ fn the_handshake_is_the_apps_byte_for_byte_from_either_side() {
     assert_eq!(joiner.add(&long[1], &mut to_phone.receive).unwrap().unwrap(), vec![0x61; 70_000]);
 }
 
+/// A browser's static key stays in WebCrypto, never in the wasm (build-dev/web/remote.md): the handshake knows its
+/// public half, and is given its one DH (`se`, message 3) from outside. Its messages are the app's all the same; with
+/// no DH given, or before message 2, nothing is written.
+#[test]
+fn an_initiator_whose_key_is_kept_outside_makes_the_apps_handshake() {
+    let f = fixture();
+    let messages = frames(&f["messages"]);
+    let hello = f["hello"].as_str().unwrap().as_bytes();
+    let phone = key(&f, "phone");
+    let mut outside = Handshake::outside(phone.public(), key(&f, "phoneEphemeral"));
+    assert!(outside.give_se([0; 32]).is_err(), "before message 2 there is nothing to agree on");
+    assert_eq!(outside.write(&[]).unwrap(), messages[0]);
+    outside.read(&messages[1]).unwrap();
+    assert_eq!(outside.remote(), Some(key(&f, "mac").public()));
+    let re = outside.remote_ephemeral().expect("the Mac's ephemeral key, for the page's DH");
+    assert_eq!(re, key(&f, "macEphemeral").public());
+    let mut untold = Handshake::outside(phone.public(), key(&f, "phoneEphemeral"));
+    untold.write(&[]).unwrap();
+    untold.read(&messages[1]).unwrap();
+    assert!(untold.write(hello).is_err(), "message 3 needs the DH");
+    let se = x25519_dalek::StaticSecret::from(phone.bytes()).diffie_hellman(&x25519_dalek::PublicKey::from(re)).to_bytes();
+    outside.give_se(se).unwrap();
+    assert_eq!(outside.write(hello).unwrap(), messages[2]);
+    let mut to_mac = outside.split().unwrap();
+    assert_eq!(pieces(f["up"]["plain"].as_str().unwrap().as_bytes(), &mut to_mac.send).unwrap(), frames(&f["up"]["frames"]));
+}
+
 #[test]
 fn a_tampered_or_replayed_frame_is_refused() {
     let f = fixture();
