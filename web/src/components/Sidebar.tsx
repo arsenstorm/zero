@@ -96,7 +96,7 @@ export function Sidebar() {
   const machineLabel = (key: string, name: string, state?: string | null) => (
     <SidebarGroupLabel
       render={<button type="button" aria-expanded={!folded.has(key)} onClick={() => setFolded(flip(folded, key, FOLDED))} />}
-      className="mt-3 w-full gap-1.5 rounded-md font-medium text-ink transition-colors duration-150 hover:bg-hover icons:pointer-events-none"
+      className="mt-3 h-11 w-full gap-1.5 rounded-md font-medium text-ink md:h-8 transition-colors duration-150 hover:bg-hover icons:pointer-events-none"
     >
       <span className="min-w-0 truncate">{name}</span>
       {state && <span className="shrink-0 font-normal text-muted">{state}</span>}

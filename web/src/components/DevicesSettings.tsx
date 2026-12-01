@@ -344,7 +344,7 @@ function AddMac({ took }: { took: (pairing: Check) => void }) {
                 aria-checked={l.id === level}
                 tabIndex={l.id === level ? 0 : -1}
                 onClick={() => l.id !== level && pick(l.id)}
-                className="h-7 rounded-md px-3 text-[13px] whitespace-nowrap text-muted transition-colors duration-150 hover:text-ink aria-checked:bg-page aria-checked:text-ink aria-checked:shadow-[0_0_0_0.5px_var(--menu-stroke),0_1px_2px_rgb(0_0_0/0.08)] pointer-coarse:h-10 pointer-coarse:text-[14px]"
+                className="h-10 rounded-md px-3 text-[13px] whitespace-nowrap md:h-7 text-muted transition-colors duration-150 hover:text-ink aria-checked:bg-page aria-checked:text-ink aria-checked:shadow-[0_0_0_0.5px_var(--menu-stroke),0_1px_2px_rgb(0_0_0/0.08)] pointer-coarse:h-10 pointer-coarse:text-[14px]"
               >
                 {l.name}
               </button>

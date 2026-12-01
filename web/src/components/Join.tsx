@@ -89,7 +89,7 @@ export function Join({ machine, statement, back }: { machine: Machine; statement
         {code ? (
           <>
             <p className="text-sm text-pretty text-muted">On your Mac, or in a browser already in, open the request in Zero's inbox and type this code to admit it.</p>
-            <p aria-label="The code" className="font-mono text-[32px] leading-none font-semibold tracking-[0.08em] tabular-nums">
+            <p aria-label="The code" className="font-mono text-[28px] leading-none font-medium tracking-wide tabular-nums">
               {`${code.slice(0, 3)} ${code.slice(3)}`}
             </p>
             <p role="status" className="text-sm text-muted">
@@ -117,7 +117,7 @@ export function Join({ machine, statement, back }: { machine: Machine; statement
   );
 }
 
-const quietLink = "h-9 items-center gap-1 text-[13px] text-muted transition-colors duration-150 hover:text-ink disabled:opacity-40 md:h-7";
+const quietLink = "h-11 items-center gap-1 text-[13px] text-muted transition-colors duration-150 hover:text-ink disabled:opacity-40 md:h-7";
 
 const host = (relay: string) => {
   try {

@@ -273,7 +273,7 @@ const intro: Record<Mode, string> = {
 };
 
 // Sign up, sign in (a password or a passkey), ask for a reset link, or sign in with the backup code. None needs a Mac.
-const quiet = "h-9 text-sm text-muted transition-colors duration-150 hover:text-ink disabled:opacity-40 md:h-7 md:text-[13px]";
+const quiet = "h-11 text-sm text-muted transition-colors duration-150 hover:text-ink disabled:opacity-40 md:h-7 md:text-[13px]";
 
 function SignedOut({
   first,
@@ -337,7 +337,7 @@ function SignedOut({
           </button>
         )}
         <button type="submit" disabled={busy} className={mode === "in" ? button : primary}>
-          {{ up: "Sign up", in: "Sign in", forgot: "Send link", backup: "Sign in with code" }[mode]}
+          {busy ? { up: "Signing up…", in: "Signing in…", forgot: "Sending…", backup: "Signing in…" }[mode] : { up: "Sign up", in: "Sign in", forgot: "Send link", backup: "Sign in with code" }[mode]}
         </button>
       </div>
       {/* The other ways in, one quiet line under the form's own buttons. */}
