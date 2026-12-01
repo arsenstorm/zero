@@ -1,3 +1,5 @@
+import { COLOR, NAME } from "./flavour.js";
+
 // Each task's tabs: a tab group of its own, in a window its team shares, and any tab the user gave it from the popup.
 // A tool may act only on those. Which group and window each task has is kept for the browser's session.
 
@@ -14,14 +16,14 @@ async function kept() {
   return { groups, windows, titles, shared };
 }
 
-/** A task's group title: Zero, with the task's own name ("Zero: WEB-22340 verify"), else its work's reference, so two
+/** A task's group title: flavour.js's name, with the task's own name ("Zero: WEB-22340 verify"), else its work's reference, so two
  * tasks on one ticket (a worker and its verify) don't share a title. One another task has already gets a number. */
 const title = (task, taken = []) => {
   const ticket = String(task.ticket || "").trim();
   const name = String(task.name || "").trim();
   const words = name && name !== "Zero" ? name : ticket;
-  if (!words) return "Zero";
-  const named = `Zero: ${words}`;
+  if (!words) return NAME;
+  const named = `${NAME}: ${words}`;
   const base = named.length > 26 ? named.slice(0, 25) + "…" : named;
   let unique = base;
   for (let n = 2; taken.includes(unique); n++) unique = `${base} ${n}`;
@@ -72,9 +74,9 @@ export async function setLight(key, light) {
       ? "needs"
       : lights.get(key);
     const wanted = lit(state.titles[key], shown);
-    if (group.title !== wanted || group.color !== "grey")
+    if (group.title !== wanted || group.color !== COLOR)
       await chrome.tabGroups
-        .update(group.id, { title: wanted, color: "grey" })
+        .update(group.id, { title: wanted, color: COLOR })
         .catch(() => {});
   }
 }
@@ -192,10 +194,10 @@ async function grouped(task, state, tab, group) {
         .filter(([key]) => key !== task.group)
         .map(([, shown]) => shown)
     );
-    // Grey: Chrome's neutral colour, white on grey in a dark window. The light says the rest.
+    // Grey (the work Zero's): Chrome's neutral colour, white on grey in a dark window. The light says the rest.
     await chrome.tabGroups.update(groupId, {
       title: lit(state.titles[task.group], lights.get(task.group)),
-      color: "grey",
+      color: COLOR,
     });
     state.groups[task.group] = []
       .concat(state.groups[task.group] ?? [])

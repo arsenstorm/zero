@@ -17,6 +17,8 @@ use tokio::sync::{mpsc, oneshot};
 pub const HOST: &str = "dev.zero.browser";
 /// Zero for Chrome's id: fixed by the key in its manifest, so the host manifest can name it.
 pub const EXTENSION: &str = "giejnhcegjmbeifdjmgonopallmoahje";
+/// Zero for Chrome's beta build's id (apps/chrome-beta/manifest.json's key): the one origin zero-beta's `/link` takes.
+pub const BETA_EXTENSION: &str = "jodbblimebolpomichflhefciboopife";
 /// How long a call may take: a page that loads slowly, a wait of ten seconds, a batch of several.
 const CALL_TIMEOUT: Duration = Duration::from_secs(120);
 /// The most the files of one upload may weigh.
@@ -141,6 +143,9 @@ struct State {
     allowed: HashMap<String, std::collections::HashSet<String>>,
     /// Sessions whose call found no Chrome connected: told when one connects.
     waiting: std::collections::BTreeSet<String>,
+    /// Which browser drives which session (a call sent to it, or a tab of the user's given): Stop from that browser
+    /// interrupts only these.
+    driven: std::collections::HashSet<(String, String)>,
 }
 
 /// The Chromes connected, and the calls on their way to them.
@@ -471,6 +476,15 @@ impl Browsers {
         id
     }
 
+    /// Browser `id` drives `session` from now on: its Stop may interrupt it.
+    pub fn drive(&self, id: &str, session: &str) {
+        self.state.lock().unwrap().driven.insert((id.into(), session.into()));
+    }
+
+    pub fn drives(&self, id: &str, session: &str) -> bool {
+        self.state.lock().unwrap().driven.contains(&(id.to_string(), session.to_string()))
+    }
+
     /// The sessions waiting for a Chrome to connect, to be told one has: taken, so each is told once.
     pub fn take_waiting(&self) -> Vec<String> {
         std::mem::take(&mut self.state.lock().unwrap().waiting).into_iter().collect()
@@ -485,6 +499,7 @@ impl Browsers {
             firefox.set_extension(None)
         }
         state.browsers.retain(|b| b.id != id);
+        state.driven.retain(|(browser, _)| browser != id);
         let gone: Vec<u64> = state.pending.iter().filter(|(_, (to, _))| to == id).map(|(call, _)| *call).collect();
         for call in gone {
             if let Some((_, waiting)) = state.pending.remove(&call) {
@@ -644,9 +659,16 @@ impl Browsers {
                 if let Some(session) = session.filter(|s| !s.is_empty()) {
                     state.waiting.insert(session.to_string());
                 }
+                // zero-beta opens no Chrome: one pairs its extension with it.
+                if crate::beta::ON {
+                    return Err("Zero for Chrome isn't connected to zero-beta. End your turn rather than retrying: Zero tells this task when it connects. If it's needed now, ask the user to open Chrome with the Zero beta extension paired (zero-beta's Settings › Devices › Add a browser extension).".into());
+                }
                 return Err("Zero for Chrome isn't connected, though Zero opened Chrome (its extension may be off, or Chrome hasn't finished starting). End your turn rather than retrying: Zero tells this task when it connects. If it's needed now, ask the user to check Chrome has the Zero extension on (Zero's Settings › Browsers).".into());
             };
             let (send, to) = (browser.send.clone(), browser.id.clone());
+            if let Some(session) = session.filter(|s| !s.is_empty()) {
+                state.driven.insert((to.clone(), session.to_string()));
+            }
             state.next += 1;
             let call = state.next;
             let (tell, waiting) = oneshot::channel();

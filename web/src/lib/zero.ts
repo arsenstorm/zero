@@ -968,6 +968,12 @@ class Zero {
   // Over a relay, only this browser (`you`); on the loopback bridge, any browser or phone.
   renameDevice = (key: string, name: string) => this.call("renameDevice", { key, name });
   pairBrowser = async () => (await this.call("pairBrowser")) as PairLink;
+  // A link for Chrome's Zero beta extension, made only on the page on zero-beta's own machine: it finds zero-beta at
+  // this page's port (`local`), on loopback.
+  extensionLink = async () => {
+    const made = (await this.call("pairExtension")) as MacLink;
+    return { ...made, link: `${made.link}&local=${location.port}` };
+  };
   // Git: who a login is on GitHub, and whether it can push (a check's title).
   gitAccount = async (login: string) => (await this.call("gitAccount", { args: { login } })) as { login: string; name?: string | null; email?: string | null };
   gitCheck = async (login: string) => ((await this.call("gitCheck", { args: { login } })) as { title: string }).title;

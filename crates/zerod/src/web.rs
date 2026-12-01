@@ -238,6 +238,11 @@ async fn request(web: Arc<Web>, mut stream: TcpStream, port: u16, sealed: bool) 
         ("POST", "/pair") => pair(&web, &mut stream, &head, early).await,
         ("GET", "/pair") => respond(&mut stream, "200 OK", "application/json", web.again.to_string().as_bytes()).await,
         ("GET", "/ws") => socket(web, stream, &head, early, sealed).await,
+        // Zero for Chrome's beta build on this Mac, and nothing else: no page, no other extension.
+        ("GET", "/link") if head.header("origin") != Some(format!("chrome-extension://{}", crate::browser::BETA_EXTENSION).as_str()) => {
+            refuse(&mut stream, "403 Forbidden", "Not Zero for Chrome's origin").await
+        }
+        ("GET", "/link") => link(web, stream, &head, early).await,
         ("GET", _) if !named(head.header("host")) => redirect(&mut stream, port, &head.path).await,
         ("GET", _) => file(&web, &mut stream, &path).await,
         _ => refuse(&mut stream, "405 Method Not Allowed", "No such request").await,
@@ -427,6 +432,61 @@ async fn socket(web: Arc<Web>, mut stream: TcpStream, head: &Head, early: Vec<u8
     let _ = frames.send((8, vec![]));
     lines.abort();
     let _ = writer.await;
+}
+
+/// Zero for Chrome's beta build (build-dev/web/remote-browser.md): Noise over a WebSocket, each binary message one of
+/// the tunnel's frames, answered as a device's straight here (tunnel::answer_link). The origin keeps pages out; the
+/// handshake, with the key the extension paired by, is the proof.
+async fn link(web: Arc<Web>, mut stream: TcpStream, head: &Head, early: Vec<u8>) {
+    let upgrade = head.header("upgrade").is_some_and(|u| u.eq_ignore_ascii_case("websocket"));
+    let Some(key) = head.header("sec-websocket-key").filter(|_| upgrade) else {
+        return refuse(&mut stream, "400 Bad Request", "Not a WebSocket").await;
+    };
+    let answer = format!(
+        "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: {}\r\n\r\n",
+        accept_key(key)
+    );
+    if stream.write_all(answer.as_bytes()).await.is_err() {
+        return;
+    }
+    let (read, mut write) = stream.into_split();
+    let mut read = std::io::Cursor::new(early).chain(read);
+    // The tunnel's side: frames to it, and its frames back as binary messages. Bounded as the relay's conns are.
+    let (to_tunnel, frames) = mpsc::channel::<Vec<u8>>(1024);
+    let (from_tunnel, mut outgoing) = mpsc::channel::<Vec<u8>>(1024);
+    let tunnel = tokio::spawn(crate::tunnel::answer_link(web.zerod.clone(), from_tunnel, frames));
+    let (pongs, mut ponged) = mpsc::unbounded_channel::<Vec<u8>>();
+    let writer = tokio::spawn(async move {
+        loop {
+            let frame = tokio::select! {
+                frame = outgoing.recv() => match frame { Some(frame) => server_frame(2, &frame), None => break },
+                pong = ponged.recv() => match pong { Some(data) => server_frame(10, &data), None => break },
+            };
+            if write.write_all(&frame).await.is_err() {
+                break;
+            }
+        }
+        let _ = write.write_all(&server_frame(8, &[])).await;
+    });
+    // A Noise message is at most 65535 bytes: none of the tunnel's frames is longer, and nothing longer is read.
+    while let Some((last, opcode, data)) = read_frame(&mut read, 65535).await {
+        match opcode {
+            2 if last => {
+                if to_tunnel.send(data).await.is_err() {
+                    break;
+                }
+            }
+            9 => {
+                let _ = pongs.send(data);
+            }
+            10 => {}
+            _ => break,
+        }
+    }
+    // Closed: the tunnel's side hears its frames end and lets the device go as it does any.
+    drop(to_tunnel);
+    let _ = tunnel.await;
+    writer.abort();
 }
 
 /// The tunnel's ops (tunnel.rs DEVICE_OPS) a browser makes too, at the level each needs: an image or a video up, whole

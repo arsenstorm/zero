@@ -29,6 +29,7 @@ mod device_ops;
 mod device_state;
 mod devices;
 mod e2e;
+mod extension;
 mod endings;
 mod events;
 mod federation;

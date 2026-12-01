@@ -287,7 +287,7 @@ impl Tunnel {
         self.changed.send_modify(|_| {});
     }
 
-    pub(crate) fn key(&self) -> Option<Key> {
+    pub fn key(&self) -> Option<Key> {
         self.keys()?.key()
     }
 
@@ -436,7 +436,7 @@ pub fn browsers_pairing(zerod: &Zerod, own: &str, op: &str, key: Option<&str>, n
     let shown = |d: &Device| sealed || d.kind != Kind::Mac;
     let elsewhere = || Err("Add a device in zero-beta's page on its own machine".to_string());
     match op {
-        "pairBrowser" if !sealed => elsewhere(),
+        "pairBrowser" | "pairExtension" if !sealed => elsewhere(),
         "removeDevice" if !sealed && key != Some(own) => elsewhere(),
         "pairBrowser" => {
             let tunnel = &zerod.integrations.tunnel;
@@ -445,6 +445,27 @@ pub fn browsers_pairing(zerod: &Zerod, own: &str, op: &str, key: Option<&str>, n
             let code = tunnel.codes.lock().unwrap().offer_for(Level::Work, Some(Kind::Browser), crate::now());
             let link = Invite { relay: keys.relay, mac: keys.mac, key: public, code: code.clone() }.link();
             Ok(json!({"link": link, "code": code, "until": crate::now() + CODE_LIFE, "console": console_link(&link)}))
+        }
+        // Zero for Chrome's beta build, on this Mac: a link it takes pasted into its own page (never from a web page),
+        // at Work, once, five minutes. No relay needed: zero-beta's key is made here if it has none, and the page adds
+        // its own port (`local`), where the extension finds zero-beta's /link.
+        "pairExtension" => {
+            let tunnel = &zerod.integrations.tunnel;
+            if tunnel.keys().is_none() {
+                let hex = |bytes: &[u8]| bytes.iter().map(|b| format!("{b:02x}")).collect::<String>();
+                let keys = Keys {
+                    key: base64(&Key::random().bytes()),
+                    token: hex(&crate::noise::random::<32>()),
+                    mac: hex(&crate::noise::random::<16>()),
+                    relay: String::new(),
+                };
+                zerod.integrations.adopt_tunnel(keys, vec![])?;
+            }
+            let keys = tunnel.keys().ok_or("This Mac's tunnel has no key")?;
+            let public = keys.key().ok_or("This Mac's tunnel has no key")?.public();
+            let code = tunnel.codes.lock().unwrap().offer_for(Level::Work, Some(Kind::Extension), crate::now());
+            let link = Invite { relay: keys.relay, mac: keys.mac, key: public, code: code.clone() }.link();
+            Ok(json!({"link": link, "code": code, "until": crate::now() + CODE_LIFE}))
         }
         "devices" => {
             let devices = zerod.integrations.devices.list();
@@ -1095,16 +1116,19 @@ async fn answer(zerod: Zerod, send: mpsc::Sender<Vec<u8>>, mut frames: mpsc::Rec
     let kind = match (hello.mac.is_some(), meant) {
         (true, _) => Kind::Mac,
         (false, Some(Kind::Browser)) => Kind::Browser,
+        (false, Some(Kind::Extension)) => Kind::Extension,
         _ => Kind::Phone,
     };
     let says_mac = hello.kind == Some(Kind::Mac) && kind != Kind::Mac;
     let says_browser = (hello.kind == Some(Kind::Browser)) != (kind == Kind::Browser);
-    if says_mac || says_browser || meant.is_some_and(|meant| meant != kind) || !allowed(kind) {
+    let says_extension = (hello.kind == Some(Kind::Extension)) != (kind == Kind::Extension);
+    if says_mac || says_browser || says_extension || meant.is_some_and(|meant| meant != kind) || !allowed(kind) {
         return;
     }
-    // A browser's name is its page's (its browser and system): kept as plain text.
+    // A browser's name is its page's (its browser and system), an extension's what the user named it: plain text.
     let name = match kind {
         Kind::Browser => crate::devices::plain_name(&hello.name).unwrap_or_else(|| "Browser".into()),
+        Kind::Extension => crate::devices::plain_name(&hello.name).unwrap_or_else(|| "Chrome".into()),
         _ => hello.name.clone(),
     };
     let saving = Device {
@@ -1135,6 +1159,11 @@ async fn answer(zerod: Zerod, send: mpsc::Sender<Vec<u8>>, mut frames: mpsc::Rec
     }
     let _ = zerod.notices.send("devices");
     serve(zerod, reader, writer, device, kind, via(direct)).await
+}
+
+/// Zero for Chrome's beta build on this Mac (web.rs's `/link`): its frames, as a device's straight here.
+pub async fn answer_link(zerod: Zerod, send: mpsc::Sender<Vec<u8>>, frames: mpsc::Receiver<Vec<u8>>) {
+    answer(zerod, send, frames, true).await
 }
 
 fn via(direct: bool) -> &'static str {
@@ -1242,6 +1271,10 @@ fn screen(line: &[u8], kind: Kind) -> Screened {
     let Some(op) = request["op"].as_str() else { return Screened::Zerod };
     if op == "unpaired" && kind == Kind::Mac {
         return Screened::Unpaired;
+    }
+    // An extension's ops are zerod's, under its grant (devices::EXTENSION): attaching and answering are what it's for.
+    if kind == Kind::Extension {
+        return Screened::Zerod;
     }
     if MAC_ONLY.contains(&op) {
         return Screened::Refused(json!({"id": request["id"], "ok": false, "error": format!("Only on the Mac: {op}")}));

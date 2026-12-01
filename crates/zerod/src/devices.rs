@@ -29,6 +29,9 @@ pub enum Kind {
     Phone,
     /// A browser paired with zero-beta's web UI (web.rs): a phone's grant, and in an isolated build SIGN_INS.
     Browser,
+    /// Zero for Chrome's beta build, paired with zero-beta (tunnel.rs, its link on loopback): EXTENSION's ops alone,
+    /// whatever its level.
+    Extension,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -123,7 +126,11 @@ impl Devices {
             return self.member_phone(key).then_some(Level::Work);
         };
         let device = Some(device).filter(|d| d.level != Level::Never)?;
-        Some(if matches!(device.kind, Kind::Phone | Kind::Browser) { device.level.min(Level::Work) } else { device.level })
+        Some(if matches!(device.kind, Kind::Phone | Kind::Browser | Kind::Extension) {
+            device.level.min(Level::Work)
+        } else {
+            device.level
+        })
     }
 
     pub fn kind(&self, key: &str) -> Option<Kind> {
@@ -235,7 +242,7 @@ pub const SIGN_INS: [&str; 5] = ["claudeToken", "codexSignIn", "signInCode", "de
 /// started (`refused_args`); none carries a value typed in, nor answers one. And another browser added without a
 /// restart, the browsers and phones paired, removing one (tunnel::browsers_pairing): never a Mac, nor the mesh. And
 /// what only this Mac signs for the Zero account (account.rs): over the relay too, as nothing in them is typed.
-pub const OWN_OPS: [&str; 24] = [
+pub const OWN_OPS: [&str; 25] = [
     "configure",
     "saveWorkspace",
     "deleteWorkspace",
@@ -255,6 +262,7 @@ pub const OWN_OPS: [&str; 24] = [
     "mcpSignIn",
     "restart",
     "pairBrowser",
+    "pairExtension",
     "devices",
     "removeDevice",
     "renameDevice",
@@ -274,10 +282,20 @@ pub fn refused_args(op: &str, args: Option<&Value>) -> Option<&'static str> {
 /// task, 2026-12-01); LEVELS has them at Never, so no other build gives them.
 pub const FILES: [&str; 6] = ["taskChanges", "fileDiff", "folder", "file", "watchFiles", "unwatchFiles"];
 
+/// What Zero for Chrome's beta build makes (build-dev/web/remote-browser.md), and nothing else: attaching as the
+/// browser tasks call and answering their calls, `hello` (its keepalive), the open tasks a tab can be given to (their
+/// session and name alone), a tab given to one, and Stop on a task it drives. The last three are typed: zerod writes
+/// the words a task is told. A copied Chrome profile is this device: it reads what tasks do in this browser and can
+/// answer them falsely, but reads no conversation, answers no ask and changes nothing of the user's.
+pub const EXTENSION: [&str; 6] = ["browserAttach", "browserAnswer", "hello", "browserTasks", "browserGiveTab", "browserStop"];
+
 /// `allows`, for a device of `kind`: a phone or a browser at Work or above has PHONE's ops too, a browser in an
 /// isolated build SIGN_INS, OWN_OPS and FILES, and a linked zero-beta the FILES another Mac's are asked by (FORWARD:
 /// its page reads this Mac's tasks' folders; it watches none).
 pub fn grants(kind: Kind, level: Level, op: &str) -> bool {
+    if kind == Kind::Extension {
+        return level != Never && EXTENSION.contains(&op);
+    }
     let beyond_work = level >= Work && level != Never;
     allows(level, op)
         || (matches!(kind, Kind::Phone | Kind::Browser) && beyond_work && PHONE.contains(&op))
@@ -559,6 +577,11 @@ pub const LEVELS: &[(&str, Level)] = &[
     ("pairCode", Never),
     // A browser's link for another browser (tunnel::browsers_pairing): OWN_OPS's, in an isolated build only.
     ("pairBrowser", Never),
+    // An extension's link (tunnel::browsers_pairing), and the extension's own ops (EXTENSION): no level's.
+    ("pairExtension", Never),
+    ("browserTasks", Never),
+    ("browserGiveTab", Never),
+    ("browserStop", Never),
     // The Zero account's signatures (account.rs): OWN_OPS's, in an isolated build only; no socket's.
     ("accountStatement", Never),
     ("accountSecretKey", Never),

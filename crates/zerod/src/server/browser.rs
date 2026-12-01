@@ -157,3 +157,36 @@ async fn review(zerod: &Zerod, conversation: &crate::model::Conversation, tool: 
         )),
     }
 }
+
+/// A browser's own ops, for the browser `id` attached on the connection (connection.rs): the open tasks a tab can be
+/// given to, a tab of the user's given to one, and Stop on one it drives. zerod writes every word a task is told: the
+/// page's title and address are only quoted, on one line each.
+pub(super) async fn own_op(zerod: &Zerod, id: &str, op: &str, asked: &Value) -> Result<Value, String> {
+    match op {
+        "browserTasks" => {
+            let open = zerod.board().into_iter().filter(|row| row.online || json!(row.state) != json!("offline"));
+            Ok(json!(open.map(|row| json!({"session": row.session, "name": row.task})).collect::<Vec<_>>()))
+        }
+        "browserGiveTab" => {
+            let session = zerod.daemon.resolve(asked["session"].as_str().ok_or("Which task?")?)?;
+            let tab = asked["tab"].as_i64().ok_or("Which tab?")?;
+            let url = asked["url"].as_str().filter(|u| u.starts_with("https://") || u.starts_with("http://")).ok_or("A web page's tab")?;
+            let url: String = url.chars().filter(|c| !c.is_whitespace() && !c.is_control()).take(2000).collect();
+            let title = asked["title"].as_str().and_then(crate::devices::plain_name).unwrap_or_else(|| "Untitled".into());
+            let text = format!(
+                "The user gave you a Chrome tab to use: tab {tab}, \"{title}\" ({url}). Use it with the browser_ tools; browser_tab_close gives it back."
+            );
+            zerod.daemon.notify_from(&session, "zero", &text)?;
+            zerod.browsers.drive(id, &session);
+            Ok(Value::Null)
+        }
+        "browserStop" => {
+            let session = asked["session"].as_str().ok_or("Which task?")?;
+            if !zerod.browsers.drives(id, session) {
+                return Err("This browser doesn't drive that task".into());
+            }
+            zerod.daemon.interrupt(session).await.map(|_| Value::Null)
+        }
+        other => unknown(other),
+    }
+}

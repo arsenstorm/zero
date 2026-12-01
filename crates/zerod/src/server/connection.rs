@@ -217,7 +217,11 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
             }
             // A browser's pairing is its own: browsers and phones, and Macs on the page on this machine.
             if kind == crate::devices::Kind::Browser
-                && (request.op == "pairBrowser" || request.op == "devices" || request.op == "removeDevice" || request.op == "renameDevice")
+                && (request.op == "pairBrowser"
+                    || request.op == "pairExtension"
+                    || request.op == "devices"
+                    || request.op == "removeDevice"
+                    || request.op == "renameDevice")
             {
                 let (asked, name) = (request.key.as_deref(), request.name.as_deref());
                 let answer = crate::tunnel::browsers_pairing(&zerod, key, &request.op, asked, name, sealed);
@@ -378,7 +382,8 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
             let _ = out.send(json!({"id": request.id, "ok": true, "result": null}));
             continue;
         }
-        // The native host of a Chrome with Zero for Chrome: calls for it go down this connection, its answers come up it.
+        // The native host of a Chrome with Zero for Chrome, or the beta build's link: calls for it go down this
+        // connection, its answers come up it. An extension is named and known by its device, whatever it says.
         if request.op == "browserAttach" {
             // A socket's peer attaches only if the gate says it's a browser's (peer::may_attach_browser); a bound
             // device's link is held to its level instead.
@@ -389,10 +394,17 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
                 let _ = out.send(json!({"id": request.id, "ok": false, "error": "Only a browser Zero set up may attach"}));
                 continue;
             }
-            browser = Some(zerod.browsers.attach(request.browser.as_ref().unwrap_or(&Value::Null), out.clone()));
+            let mut hello = request.browser.clone().unwrap_or(Value::Null);
+            if let Some(device) = bound.get().and_then(|key| zerod.integrations.devices.list().into_iter().find(|d| &d.key == key)) {
+                hello = json!({"id": device.key, "name": device.name, "version": hello["version"]});
+            }
+            browser = Some(zerod.browsers.attach(&hello, out.clone()));
             // Tasks whose browser call found Chrome gone are told it's back, as Zero's word between their turns.
             for session in zerod.browsers.take_waiting() {
                 zerod.daemon.tell_from_zero(&session, "Zero for Chrome is connected again: carry on with the browser work.");
+            }
+            if request.id.is_some() {
+                let _ = out.send(json!({"id": request.id, "ok": true, "result": null}));
             }
             continue;
         }
@@ -401,6 +413,22 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
             if let (Some(from), Some(answer)) = (&browser, &request.browser) {
                 zerod.browsers.answer(from, answer)
             }
+            if request.id.is_some() {
+                let _ = out.send(json!({"id": request.id, "ok": true, "result": null}));
+            }
+            continue;
+        }
+        // The popup's list, a tab given, and the page's Stop: for the browser attached here, worded by zerod.
+        if request.op == "browserTasks" || request.op == "browserGiveTab" || request.op == "browserStop" {
+            let asked: Value = serde_json::from_str(&line).unwrap_or_default();
+            let answer = match browser.as_deref() {
+                Some(id) => super::browser::own_op(&zerod, id, &request.op, &asked).await,
+                None => Err("Attach the browser first (browserAttach)".into()),
+            };
+            let _ = out.send(match answer {
+                Ok(result) => json!({"id": request.id, "ok": true, "result": result}),
+                Err(error) => json!({"id": request.id, "ok": false, "error": error}),
+            });
             continue;
         }
         // Zero.app as the desktop: the desktop_ tools' calls go down this connection, its answers come up it.

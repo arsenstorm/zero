@@ -91,6 +91,7 @@ export function DevicesSettings() {
       {adding && (
         <AddDevice
           macs={!relayed && onRelay === true}
+          here={!relayed}
           checking={checking}
           setChecking={setChecking}
           onClose={() => (setAdding(false), setChecking(null))}
@@ -161,10 +162,11 @@ function ago(seconds: number) {
 // copy, and the code it asks for. Made again in place once it ends.
 // With `macs` (zero-beta's page on its own machine), Add a Mac too, as the Mac's Add device: a link for the other Mac
 // to paste, or the other Mac's link pasted here; then both pages show one code, and the user compares them.
-function AddDevice({ onClose, refused, macs, checking, setChecking }: {
+function AddDevice({ onClose, refused, macs, here, checking, setChecking }: {
   onClose: () => void;
   refused: (why: string) => void;
   macs: boolean;
+  here: boolean;
   checking: Check | null;
   setChecking: (pairing: Check | null) => void;
 }) {
@@ -174,10 +176,16 @@ function AddDevice({ onClose, refused, macs, checking, setChecking }: {
     if (macs && !checking && pairings?.length) setChecking({ ...pairings[0], listed: true });
   }, [pairings?.length]);
   if (checking) return <CheckCode pairing={checking} onClose={onClose} again={() => setChecking(null)} />;
-  return <Offer onClose={onClose} refused={refused} macs={macs} took={setChecking} />;
+  return <Offer onClose={onClose} refused={refused} macs={macs} here={here} took={setChecking} />;
 }
 
-function Offer({ onClose, refused, macs, took }: { onClose: () => void; refused: (why: string) => void; macs: boolean; took: (pairing: Check) => void }) {
+function Offer({ onClose, refused, macs, here, took }: {
+  onClose: () => void;
+  refused: (why: string) => void;
+  macs: boolean;
+  here: boolean;
+  took: (pairing: Check) => void;
+}) {
   const [pair, setPair] = useState<PairLink | null>(null);
   const [left, setLeft] = useState(0);
   const [copied, setCopied] = useState(false);
@@ -243,6 +251,7 @@ function Offer({ onClose, refused, macs, took }: { onClose: () => void; refused:
               )}
             </div>
             {macs && <AddMac took={took} />}
+            {here && <AddExtension />}
           </div>
         </div>
         <div className="flex justify-end p-5 pt-4">
@@ -250,6 +259,33 @@ function Offer({ onClose, refused, macs, took }: { onClose: () => void; refused:
         </div>
       </DialogContent>
     </Dialog>
+  );
+}
+
+// Chrome's Zero beta extension: a link copied here, pasted into the extension's Pair page. It links on this machine
+// alone, at Work, and makes only a browser's own ops.
+function AddExtension() {
+  const [copied, setCopied] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  async function copy() {
+    setError(null);
+    try {
+      await navigator.clipboard.writeText((await zero.extensionLink()).link);
+      setCopied(true);
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
+  return (
+    <section aria-label="Add a browser extension" className="flex flex-col gap-2 border-t border-line pt-4">
+      <h3 className="text-sm font-semibold">Add a browser extension</h3>
+      <span className="text-[13px] text-muted text-pretty">Copy this link, then paste it in the Zero beta extension's Pair page in Chrome on this Mac.</span>
+      <button type="button" onClick={copy} className={`${ghost} -ml-2.5 self-start`}>
+        <Icon name={copied ? "check" : "copy"} className="size-4" />
+        {copied ? "Copied" : "Copy link"}
+      </button>
+      {error && <span role="alert" className="text-[13px] text-red">{error}</span>}
+    </section>
   );
 }
 

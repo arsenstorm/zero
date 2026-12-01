@@ -1,5 +1,6 @@
 // The toolbar's popup: whether Zero is connected, and the user's tab given to a task (or taken back). The task is told.
 
+import { NOT_CONNECTED, PAIR_PAGE } from "./flavour.js";
 import { share, sharedWith } from "./tabs.js";
 
 const ask = (op, fields = {}) =>
@@ -16,9 +17,14 @@ async function draw() {
   state.textContent = connected ? "Connected" : "Not connected";
   state.className = "state " + (connected ? "on" : "off");
   const about = document.getElementById("about");
+  if (PAIR_PAGE) {
+    const pair = document.getElementById("pair");
+    pair.hidden = false;
+    pair.textContent = connected ? "Pairing…" : "Pair with Zero…";
+    pair.onclick = () => chrome.tabs.create({ url: PAIR_PAGE });
+  }
   if (!connected) {
-    about.textContent =
-      "Open Zero, and turn the browser on in Settings › Agents.";
+    about.textContent = NOT_CONNECTED;
     return;
   }
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
@@ -28,9 +34,8 @@ async function draw() {
     return;
   }
   const given = await sharedWith(tab.id);
-  const rows = (await ask("board")).filter(
-    (row) => row.online || row.state !== "offline"
-  );
+  // The open tasks, each its session and name: zerod says nothing more to the extension.
+  const rows = await ask("browserTasks");
   about.textContent = given
     ? "A task can use this tab. Pick it again to take the tab back."
     : "A task you pick can use this tab, and is told so.";
@@ -41,15 +46,18 @@ async function draw() {
       const button = document.createElement("button");
       button.className = "task";
       button.innerHTML = `<span class="title"></span>${row.session === given ? '<span class="tick">✓</span>' : ""}`;
-      button.querySelector(".title").textContent = row.task;
+      button.querySelector(".title").textContent = row.name;
       button.addEventListener("click", async () => {
         if (row.session === given) {
           await share(tab.id, null);
         } else {
           await share(tab.id, row.session);
-          await ask("notify", {
+          // zerod words it for the task: the page's title and address are only shown, never taken as words to it.
+          await ask("browserGiveTab", {
             session: row.session,
-            text: `The user gave you a Chrome tab to use: ${tab.title} (${tab.url}), tab ${tab.id}. Use it with the browser_ tools; browser_tab_close gives it back.`,
+            tab: tab.id,
+            title: tab.title,
+            url: tab.url,
           }).catch(() => {});
         }
         window.close();

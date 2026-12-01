@@ -1,15 +1,18 @@
-// Zero for Chrome's service worker: the connection to Zero (through the native host, which is zerod), and each call
-// a task makes, run by tools.js. An open native port keeps the worker alive; an alarm reconnects it if it ever drops.
+// Zero for Chrome's service worker: the connection to Zero (flavour.js: the native host, which is zerod, or the beta
+// build's link), and each call a task makes, run by tools.js. An open port keeps the worker alive; an alarm reconnects
+// it if it ever drops.
 
 import { run, stopped } from "./tools.js";
 import { setLight } from "./tabs.js";
 import { event, useZero } from "./cdp.js";
+import { open } from "./flavour.js";
 
 /** Which browser this is: Firefox has the extension too, its debugger commands done by Zero. */
 const BROWSER = navigator.userAgent.includes("Firefox/") ? "Firefox" : "Chrome";
 
-const HOST = "dev.zero.browser";
 let port = null;
+// Why the port last ended, as the beta build's link says it (the native port says nothing).
+let lastError = null;
 let wait = 1000;
 let asked = 0;
 const replies = new Map();
@@ -25,7 +28,7 @@ async function deviceId() {
 async function connect() {
   if (port) return;
   try {
-    port = chrome.runtime.connectNative(HOST);
+    port = open();
   } catch (error) {
     port = null;
     return retry();
@@ -34,6 +37,7 @@ async function connect() {
   port.onDisconnect.addListener(() => {
     // Read, so Chrome doesn't report it as unchecked: the host ending is expected (Zero restarting, Chrome reloading us).
     void chrome.runtime.lastError;
+    lastError = port?.error || null;
     port = null;
     for (const [, { fail }] of replies) fail(new Error("Zero went away"));
     replies.clear();
@@ -97,7 +101,17 @@ useZero(ask);
 // From the popup and the page's Stop button.
 chrome.runtime.onMessage.addListener((message, sender, answer) => {
   if (message.type === "zero-status") {
-    answer({ connected: !!port });
+    // A link still shaking hands isn't connected yet (`up`); Chrome's native port has no such state.
+    answer({ connected: !!port && port.up !== false, error: lastError });
+    return;
+  }
+  // The beta build's pairing page: paired (or unpaired) just now, so the link starts again at once.
+  if (message.type === "zero-reconnect") {
+    port?.disconnect();
+    port = null;
+    wait = 1000;
+    connect();
+    answer(true);
     return;
   }
   if (message.type === "zero-ask") {
@@ -109,7 +123,7 @@ chrome.runtime.onMessage.addListener((message, sender, answer) => {
   }
   if (message.type === "zero-stop" && sender.tab) {
     stopped(sender.tab.id).then(
-      (session) => session && ask("interrupt", { session }).catch(() => {})
+      (session) => session && ask("browserStop", { session }).catch(() => {})
     );
   }
 });

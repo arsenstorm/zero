@@ -1,0 +1,65 @@
+{
+  "manifest_version": 3,
+  "name": "Zero beta",
+  "description": "Lets zero-beta's agents use this Chrome: each task in tabs of its own.",
+  "version": "0.6.3",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAukGcFNog6P4yvCfRGRkDoPZgAJRDBSKsMRPqo7lPec4CEshNYHr6ysW1QRVnsEgkZLqHSg8YXX0rYeKvrStVnOJM13o47PHzdjEt4wi7T6SzcN2tU7QGMfTFqL6BIDATiSyJ0u8gJCTfIREClCi7gWCFXQ0cWNzzGrRiAU2ACTmpuOOezDaQHRccrlZAg70pN/plO2YQRrIXcYBIL9AWa7e/VYbqcjJo9PW8G++DLEpFt4NGG0IJkqCyxTRlqvbuQev/ryN5kfQx00kSOb2/fSISopy821a+YYSbTqnL39gKCuHYjJdKa54oQBqvz49Xfi4F92iTKiQr989psaCuDQIDAQAB",
+  "minimum_chrome_version": "133",
+  "permissions": [
+    "debugger",
+    "tabs",
+    "tabGroups",
+    "scripting",
+    "storage",
+    "alarms",
+    "webNavigation",
+    "offscreen"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "background": {
+    "service_worker": "worker.js",
+    "type": "module"
+  },
+  "action": {
+    "default_title": "Zero beta",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/16.png",
+      "32": "icons/32.png"
+    }
+  },
+  "icons": {
+    "16": "icons/16.png",
+    "32": "icons/32.png",
+    "48": "icons/48.png",
+    "128": "icons/128.png"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "page.js"
+      ],
+      "run_at": "document_start",
+      "all_frames": false
+    },
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "indicator.js"
+      ],
+      "run_at": "document_idle",
+      "all_frames": false
+    }
+  ],
+  "incognito": "spanning",
+  "content_security_policy": {
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'"
+  }
+}

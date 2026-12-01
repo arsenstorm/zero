@@ -1,0 +1,14 @@
+// Which Zero this build of the extension serves: the work Zero, through its native host (zerod itself). The beta
+// build (apps/chrome-beta) puts its own file here: zero-beta over its link, its own name and colour for tab groups, so
+// the two Zeros' tabs are told apart and neither build can reach the other's daemon.
+
+/** The tab groups' name ("Zero: <task>") and colour. */
+export const NAME = "Zero";
+export const COLOR = "grey";
+
+/** The port to Zero: Chrome's own to the native host, which relays to zerod's socket. */
+export const open = () => chrome.runtime.connectNative("dev.zero.browser");
+
+/** The popup's words while Zero isn't connected, and its page for pairing (none: Zero sets the host up). */
+export const NOT_CONNECTED = "Open Zero, and turn the browser on in Settings › Agents.";
+export const PAIR_PAGE = null;

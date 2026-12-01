@@ -1,0 +1,43 @@
+// This Chrome's pairing with zero-beta, kept in the extension's IndexedDB (zero / keys / "link"): zero-beta's port on
+// this Mac and its key (pinned), this Chrome's X25519 key (its private half not extractable: the wasm is given only its
+// public half and one DH), the name it pairs as, and the link's code until zero-beta has taken it.
+
+function db() {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open("zero", 1);
+    request.onupgradeneeded = () => request.result.createObjectStore("keys");
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+async function run(mode, act) {
+  const open = await db();
+  return new Promise((resolve, reject) => {
+    const request = act(open.transaction("keys", mode).objectStore("keys"));
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  }).finally(() => open.close());
+}
+
+export const pairing = {
+  get: () => run("readonly", (store) => store.get("link")).catch(() => undefined),
+  put: (value) => run("readwrite", (store) => store.put(value, "link")),
+  remove: () => run("readwrite", (store) => store.delete("link")).catch(() => {}),
+};
+
+/** A pair link from zero-beta's page: `zero://pair?relay=…&mac=…&key=…&code=…&local=<port>`. Null if it isn't one
+ * this build can use (job 1: zero-beta on this Mac, so `local` is needed). */
+export function parseLink(text) {
+  const query = String(text || "").trim().replace(/^zero:\/\/pair\?/, "");
+  if (query === String(text || "").trim()) return null;
+  const fields = new URLSearchParams(query.replace(/\+/g, "%2B"));
+  const [key, code, local] = ["key", "code", "local"].map((name) => fields.get(name));
+  if (!key || !code || !/^\d{1,5}$/.test(local || "") || +local < 1 || +local > 65535) return null;
+  try {
+    if (atob(key).length !== 32) return null;
+  } catch {
+    return null;
+  }
+  return { macKey: key, code, local: +local, relay: fields.get("relay") || "", mac: fields.get("mac") || "" };
+}
