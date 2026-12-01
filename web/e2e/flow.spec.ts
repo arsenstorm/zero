@@ -201,41 +201,85 @@ async function openAsk(inbox: Locator, title: string | RegExp) {
   await expect(heading).toBeVisible();
 }
 
-// Images go with a message: a small one whole, one over 10 MB in parts (a WebSocket message holds 16 MB). Each is
-// kept on the Mac as it's attached, shown at once from this browser, and after a reload from the Mac's copy.
+// Images go with a message: pasted, dropped and picked, a small one whole and one over 10 MB in parts (a WebSocket
+// message holds 16 MB). Each is kept on the Mac as it's attached and shown at once from this browser; sent before
+// the big one is kept, the words and images wait in the box, never gone from the screen. After a reload they come
+// from the Mac's copy. A message may be an image alone.
 test("images sent with a message", async () => {
   await start("Look at what I send next");
-  await page.locator("input[type=file]").setInputFiles([
-    { name: "small.png", mimeType: "image/png", buffer: png(320, 200) },
-    { name: "large.png", mimeType: "image/png", buffer: png(1900, 1900, true) },
-  ]);
+  await give("paste", "pasted.png");
   const attached = page.getByRole("list", { name: "Attached" });
+  await expect(attached.getByRole("listitem")).toHaveCount(1);
+  // As the Mac: an image beside other words (a spreadsheet's cells) pastes the words, and isn't attached.
+  await give("paste", "cells.png", "A1\tB1");
+  await give("drop", "dropped.png");
   await expect(attached.getByRole("listitem")).toHaveCount(2);
-  await expect(attached.getByLabel("Uploading")).toHaveCount(0, { timeout: 30_000 });
-  // Nothing jumps as zerod's copy of the message replaces the one shown at once: no placeholder ever comes back.
-  await page.evaluate(() => {
-    new MutationObserver(() => {
-      if (document.querySelector("[data-user] span[role=img]")) (window as any).placeheld = true;
-    }).observe(document.body, { subtree: true, childList: true });
-  });
+  await page.locator("input[type=file]").setInputFiles({ name: "large.png", mimeType: "image/png", buffer: png(1900, 1900, true) });
+  await expect(attached.getByRole("listitem")).toHaveCount(3);
+
   const message = page.getByLabel("Message");
   await message.fill("What do you see");
+  // Every frame until the reply: the words are in the box or in the message, and no picture is ever a placeholder
+  // (nothing jumps as zerod's copy of the message replaces the one shown at once).
+  await page.evaluate(() => {
+    const w = window as any;
+    w.lost = w.placeheld = false;
+    const look = () => {
+      const box = document.querySelector<HTMLTextAreaElement>("textarea[aria-label=Message]");
+      const said = [...document.querySelectorAll("[data-user]")].some((el) => el.textContent?.includes("What do you see"));
+      if (!said && !box?.value.includes("What do you see")) w.lost = true;
+      if (document.querySelector("[data-user] span[role=img]")) w.placeheld = true;
+      if (!document.body.textContent?.includes("Fake reply to: What do you see")) requestAnimationFrame(look);
+    };
+    requestAnimationFrame(look);
+  });
   await message.press("Enter");
-  await expect(attached).toBeHidden();
   const sent = page.locator("[data-user]", { hasText: "What do you see" });
-  await expect(sent.locator("img")).toHaveCount(2);
+  await expect(sent.locator("img")).toHaveCount(3, { timeout: 30_000 });
+  await expect(attached).toBeHidden();
   await expect(page.getByText("Fake reply to: What do you see")).toBeVisible();
-  expect(await page.evaluate(() => (window as any).placeheld ?? false), "a placeholder while sent").toBe(false);
+  const seen = await page.evaluate(() => ({ lost: (window as any).lost, placeheld: (window as any).placeheld }));
+  expect(seen, "the words never gone, no placeholder").toEqual({ lost: false, placeheld: false });
   await shot(page, "images");
 
+  // An image alone, no words.
+  await page.locator("input[type=file]").setInputFiles({ name: "alone.png", mimeType: "image/png", buffer: png(200, 300) });
+  await expect(attached.getByLabel("Uploading")).toHaveCount(0);
+  await message.press("Enter");
+  await expect(attached).toBeHidden();
+  const alone = page.locator("[data-user]").last();
+  await expect(alone.locator("img")).toHaveCount(1);
+  await expect(alone).toHaveText("");
+
   await page.reload();
-  const kept = sent.locator("img");
-  await expect(kept).toHaveCount(2);
+  const kept = page.locator("[data-user] img");
+  await expect(kept).toHaveCount(4);
   for (const img of await kept.all()) {
     await expect(img).toHaveAttribute("src", /^data:image\/jpeg;base64,/);
     expect(await img.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0), "drawn").toBe(true);
   }
 });
+
+// An image put in as the user would: pasted into the message's box (with these words beside it), or dropped on its
+// composer.
+async function give(how: "paste" | "drop", name: string, words = "") {
+  await page.evaluate(
+    async ({ how, name, words }) => {
+      const canvas = Object.assign(document.createElement("canvas"), { width: 320, height: 200 });
+      const pen = canvas.getContext("2d")!;
+      pen.fillStyle = how === "paste" ? "#7a9" : "#a79";
+      pen.fillRect(0, 0, 320, 200);
+      const blob = await new Promise<Blob>((done) => canvas.toBlob((b) => done(b!), "image/png"));
+      const data = new DataTransfer();
+      data.items.add(new File([blob], name, { type: "image/png" }));
+      if (words) data.setData("text/plain", words);
+      const box = document.querySelector<HTMLTextAreaElement>("textarea[aria-label=Message]")!;
+      if (how === "paste") box.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+      else for (const type of ["dragover", "drop"]) box.form!.dispatchEvent(new DragEvent(type, { dataTransfer: data, bubbles: true, cancelable: true }));
+    },
+    { how, name, words },
+  );
+}
 
 test("Stop ends the turn mid-reply", async () => {
   await start("Answer this slow please");
