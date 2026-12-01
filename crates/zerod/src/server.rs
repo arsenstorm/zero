@@ -341,6 +341,8 @@ pub(crate) const APP_ONLY: &[&str] = &[
     "answer",
     "configure",
     "setPermissions",
+    // Another account for a task: which one bills it is the user's to say.
+    "switchAccount",
     "saveMcpServer",
     "deleteMcpServer",
     "reloadMcpServer",
