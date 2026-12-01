@@ -3,6 +3,7 @@ import { type ComponentProps, createContext, type ElementType, useContext, useMe
 import Markdown, { type Components, defaultUrlTransform } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { type PadSection, padHref } from "../lib/pads";
+import { Icon } from "./ui/icon";
 
 type Node = { node?: { position?: { start: { line: number } } } };
 
@@ -34,8 +35,23 @@ const heading = (Tag: ElementType) =>
     if (line === 1 && Tag === "h1" && anchors?.fold && rest.children === anchors.fold) return null;
     return <Tag id={line ? anchors?.slugs.get(line) : undefined} {...rest} />;
   };
+// A task list's box: Zero's own, read-only for now, at full contrast (not the browser's greyed disabled one).
+function TaskBox({ node: _, type, checked, ...rest }: ComponentProps<"input"> & Node) {
+  if (type !== "checkbox") return <input type={type} checked={checked} {...rest} />;
+  return (
+    <span
+      role="checkbox"
+      aria-checked={!!checked}
+      aria-readonly
+      className={`mr-2 inline-flex size-4 items-center justify-center rounded-[5px] border align-[-3px] ${checked ? "border-ink bg-ink text-on-knob" : "border-stroke"}`}
+    >
+      {checked && <Icon name="check" className="size-3" />}
+    </span>
+  );
+}
 const components: Components = {
   a: PadLink,
+  input: TaskBox,
   h1: heading("h1"),
   h2: heading("h2"),
   h3: heading("h3"),

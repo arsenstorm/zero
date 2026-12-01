@@ -193,6 +193,10 @@ textarea {
   text-wrap: balance;
   margin-top: 1.2em;
 }
+/* The text's first line at its top, a heading's too: a pad's Edit puts its Markdown's first line in the same place. */
+.prose-zero > :first-child {
+  margin-top: 0;
+}
 .prose-zero h1 {
   font-size: 1.2em;
 }
@@ -205,6 +209,13 @@ textarea {
 }
 .prose-zero ol {
   list-style: decimal;
+  padding-inline-start: 1.5em;
+}
+.prose-zero ul.contains-task-list {
+  list-style: none;
+  padding-inline-start: 0;
+}
+.prose-zero li ul.contains-task-list {
   padding-inline-start: 1.5em;
 }
 .prose-zero li + li {

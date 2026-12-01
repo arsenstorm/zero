@@ -1,5 +1,5 @@
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
-import { createContext, type FormEvent, useContext, useEffect, useState } from "react";
+import { type CSSProperties, createContext, type FormEvent, type ReactElement, useContext, useEffect, useRef, useState } from "react";
 import type { Pad, PadSummary } from "../lib/pads";
 import { useZero, zero } from "../lib/zero";
 import { primary } from "./Later";
@@ -15,8 +15,9 @@ import {
   DropdownMenuTrigger,
 } from "./ui/dropdown-menu";
 import { Icon } from "./ui/icon";
-import { Sidebar, SidebarHeader } from "./ui/sidebar";
+import { Sidebar, SidebarHeader, useSidebar } from "./ui/sidebar";
 import { Skeleton } from "./ui/skeleton";
+import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip";
 
 // Scratchpads, as the Mac's page (ScratchpadsView): folders and pads in a tree, the pads of the workspace shown, folders
 // shared by all; a search over titles and folders; the Trash at the foot. Every change is one `pad` tool (PROTOCOL.md).
@@ -27,6 +28,20 @@ const within = (folder: string, outer: string) => folder === outer || folder.sta
 const byTitle = (a: PadSummary, b: PadSummary) => a.title.localeCompare(b.title, undefined, { numeric: true });
 const link = (pad: { id: string }) => `zero://pad/${pad.id}`;
 const copy = (text: string) => navigator.clipboard?.writeText(text).catch(() => {});
+
+// A row's name beside it while the sidebar shows its icons, as SidebarMenuButton's tooltip.
+function Tip({ name, children }: { name: string; children: ReactElement }) {
+  const { collapsed } = useSidebar();
+  return (
+    <Tooltip disabled={!collapsed}>
+      <TooltipTrigger render={children} />
+      <TooltipContent side="right" sideOffset={8}>
+        {name}
+      </TooltipContent>
+    </Tooltip>
+  );
+}
+const indent = (px: number) => ({ "--indent": `${px}px` }) as CSSProperties;
 
 // Asks the list once Zero is there; its `pads` events keep it current after.
 export function usePads() {
@@ -79,6 +94,8 @@ export function PadsList() {
   const [problem, setProblem] = useState<string | null>(null);
   const [naming, setNaming] = useState<{ parent: string } | null>(null);
   const [trashOpen, setTrashOpen] = useState(false);
+  const searchField = useRef<HTMLInputElement>(null);
+  const { toggleSidebar } = useSidebar();
   const go = (id: string) => navigate({ to: "/pads/$id", params: { id } });
   const create = (folder: string) => (setProblem(null), tried(setProblem, newPad(folder, workspace, go)));
   // The open pad's folders open with it.
@@ -88,13 +105,26 @@ export function PadsList() {
   }, [openFolder]);
 
   const words = search.trim().toLowerCase();
+  // Every pad in the Trash: it stays open, as the Mac holds it.
+  const allTrashed = !!here && !here.pads.length && trash.length > 0;
   return (
     <Problem.Provider value={setProblem}>
       <div className="flex min-h-0 flex-1 flex-col">
-        <div className="flex items-center gap-1 px-3 pb-2">
-          <label className="flex h-11 min-w-0 flex-1 items-center gap-2 rounded-lg bg-well px-2.5 text-muted has-disabled:opacity-50 md:h-[30px]">
+        <div className="flex items-center gap-1 px-3 pb-2 icons:flex-col icons:px-2.5">
+          <Tip name="Search">
+            <button
+              type="button"
+              aria-label="Search"
+              onClick={() => (toggleSidebar(), setTimeout(() => searchField.current?.focus(), 250))}
+              className="hidden size-8 items-center justify-center rounded-lg text-muted hover:bg-hover hover:text-ink icons:flex"
+            >
+              <Icon name="magnifier" className="size-4" />
+            </button>
+          </Tip>
+          <label className="flex h-11 min-w-0 flex-1 items-center gap-2 rounded-lg bg-well px-2.5 text-muted has-disabled:opacity-50 md:h-[30px] icons:hidden">
             <Icon name="magnifier" className="size-[13px] shrink-0" />
             <input
+              ref={searchField}
               type="search"
               aria-label="Search"
               placeholder="Search"
@@ -113,16 +143,16 @@ export function PadsList() {
           <PadsActions onFolder={() => setNaming({ parent: "" })} onPad={() => create("")} />
         </div>
         {problem && (
-          <p role="alert" className="mx-3 mb-2 flex items-start gap-2 rounded-lg bg-well px-2.5 py-2 text-[13px] text-red">
+          <p role="alert" className="mx-3 mb-2 flex icons:hidden items-start gap-2 rounded-lg bg-well px-2.5 py-2 text-[13px] text-red">
             <span className="min-w-0 flex-1">{problem}</span>
             <button type="button" aria-label="Dismiss" onClick={() => setProblem(null)} className="text-muted hover:text-ink">
               <Icon name="xmark" className="size-3" />
             </button>
           </p>
         )}
-        <Skeleton data={here ?? null} sample={{ pads: [], folders: [] }} label="Loading the scratchpads">
+        <Skeleton data={here ?? null} sample={sampleList} label="Loading the scratchpads">
           {(list) => (
-            <ul aria-label="Scratchpads" className="fades min-h-0 flex-1 overflow-y-auto px-2 pb-3">
+            <ul aria-label="Scratchpads" className="fades min-h-0 flex-1 overflow-y-auto px-2 pb-3 icons:px-2.5">
               {words ? (
                 <Found pads={list.pads.filter((p) => `${p.title}\n${p.folder}`.toLowerCase().includes(words))} shown={shown} folders={list.folders} />
               ) : (
@@ -140,20 +170,24 @@ export function PadsList() {
               {!words && trash.length > 0 && (
                 <>
                   <li>
-                    <button
-                      type="button"
-                      aria-label="Trash"
-                      aria-expanded={trashOpen}
-                      onClick={() => setTrashOpen(!trashOpen)}
-                      className="flex h-11 w-full items-center gap-1.5 rounded-lg pr-2 pl-2.5 text-left text-[15px] hover:bg-hover md:h-[30px] md:text-[13px]"
-                    >
-                      <Icon name="chevron-down" className={`size-2.5 shrink-0 text-muted transition-transform duration-150 ${trashOpen ? "" : "-rotate-90"}`} />
-                      <Icon name="trash" className="size-[15px] shrink-0 text-muted" />
-                      <span className="flex-1">Trash</span>
-                      <span className="text-xs text-muted tabular-nums">{trash.length}</span>
-                    </button>
+                    <Tip name="Trash">
+                      <button
+                        type="button"
+                        aria-label="Trash"
+                        aria-expanded={trashOpen || allTrashed}
+                        disabled={allTrashed}
+                        onClick={() => setTrashOpen(!trashOpen)}
+                        style={indent(10)}
+                        className={`${rowClass} disabled:pointer-events-none`}
+                      >
+                        <Icon name="chevron-down" className={`size-2.5 shrink-0 text-muted transition-transform duration-150 icons:hidden ${trashOpen || allTrashed ? "" : "-rotate-90"}`} />
+                        <Icon name="trash" className="size-[15px] shrink-0 text-muted" />
+                        <span className="flex-1 icons:sr-only">Trash</span>
+                        <span className="text-xs text-muted tabular-nums icons:hidden">{trash.length}</span>
+                      </button>
+                    </Tip>
                   </li>
-                  {trashOpen && trash.map((p) => <Trashed key={p.id} pad={p} />)}
+                  {(trashOpen || allTrashed) && trash.map((p) => <Trashed key={p.id} pad={p} />)}
                 </>
               )}
             </ul>
@@ -166,24 +200,33 @@ export function PadsList() {
 }
 
 function PadsActions({ onFolder, onPad }: { onFolder: () => void; onPad: () => void }) {
-  const icon = "flex size-11 shrink-0 items-center justify-center rounded-lg text-muted transition-colors duration-150 hover:bg-hover hover:text-ink md:size-[30px]";
+  const icon = "flex size-11 shrink-0 items-center justify-center rounded-lg text-muted transition-colors duration-150 hover:bg-hover hover:text-ink md:size-[30px] icons:size-8";
   return (
     <>
-      <button type="button" aria-label="New folder" title="New folder" onClick={onFolder} className={icon}>
-        <Icon name="folder-plus" className="size-4" />
-      </button>
-      <button type="button" aria-label="New scratchpad" title="New scratchpad" onClick={onPad} className={icon}>
-        <Icon name="compose" className="size-4" />
-      </button>
+      <Tip name="New folder">
+        <button type="button" aria-label="New folder" title="New folder" onClick={onFolder} className={icon}>
+          <Icon name="folder-plus" className="size-4" />
+        </button>
+      </Tip>
+      <Tip name="New scratchpad">
+        <button type="button" aria-label="New scratchpad" title="New scratchpad" onClick={onPad} className={icon}>
+          <Icon name="compose" className="size-4" />
+        </button>
+      </Tip>
     </>
   );
 }
 
-const rowClass = "group/row relative flex h-11 w-full min-w-0 items-center gap-1.5 rounded-lg pr-1 text-left text-[15px] hover:bg-hover md:h-[30px] md:text-[13px]";
+// With the sidebar's icons, a row is its 32 px icon alone, its name beside it (Tip), as the tasks sidebar's rows.
+const rowClass =
+  "group/row relative flex h-11 w-full min-w-0 items-center gap-1.5 rounded-lg pr-1 pl-(--indent) text-left text-[15px] hover:bg-hover md:h-[30px] md:text-[13px] icons:size-8 icons:justify-center icons:gap-0 icons:p-0";
+const inner = "flex min-w-0 flex-1 items-center gap-1.5 self-stretch text-left icons:justify-center";
 const dots =
-  "flex size-8 shrink-0 items-center justify-center rounded-md text-muted opacity-0 transition-opacity duration-150 group-hover/row:opacity-100 hover:text-ink focus-visible:opacity-100 data-popup-open:opacity-100 pointer-coarse:opacity-100 md:size-6";
+  "flex size-8 shrink-0 items-center justify-center rounded-md text-muted opacity-0 transition-opacity duration-150 group-hover/row:opacity-100 hover:text-ink focus-visible:opacity-100 data-popup-open:opacity-100 pointer-coarse:opacity-100 md:size-6 icons:hidden";
 
 type Tree = { pads: PadSummary[]; folders: string[] };
+const samplePad = (n: number): PadSummary => ({ id: `s${n}`, title: n % 2 ? "A scratchpad" : "A scratchpad's title", folder: "", link: "", updated: 0, workspace: "" });
+const sampleList: Tree = { pads: [1, 2, 3, 4].map(samplePad), folders: ["A folder", "Another"] };
 type FolderProps = {
   folder: string;
   depth: number;
@@ -207,13 +250,15 @@ function Folder({ folder, depth, list, ...rest }: FolderProps) {
         const count = list.pads.filter((p) => within(p.folder, f)).length;
         return (
           <li key={f}>
-            <div className={rowClass} style={{ paddingLeft: 10 + depth * 14 }}>
-              <button type="button" aria-label={nameOf(f)} aria-expanded={isOpen} onClick={() => setOpen(f, !isOpen)} className="flex min-w-0 flex-1 items-center gap-1.5 self-stretch text-left">
-                <Icon name="chevron-down" className={`size-2.5 shrink-0 text-muted transition-transform duration-150 ${isOpen ? "" : "-rotate-90"}`} />
-                <Icon name="folder" className="size-[15px] shrink-0 text-muted" />
-                <span className="min-w-0 flex-1 truncate">{nameOf(f)}</span>
-                <span className="min-w-[15px] text-right text-xs text-muted tabular-nums group-hover/row:hidden group-has-data-popup-open/row:hidden pointer-coarse:hidden">{count}</span>
-              </button>
+            <div className={rowClass} style={indent(10 + depth * 14)}>
+              <Tip name={nameOf(f)}>
+                <button type="button" aria-label={nameOf(f)} aria-expanded={isOpen} onClick={() => setOpen(f, !isOpen)} className={inner}>
+                  <Icon name="chevron-down" className={`size-2.5 shrink-0 text-muted transition-transform duration-150 icons:hidden ${isOpen ? "" : "-rotate-90"}`} />
+                  <Icon name="folder" className="size-[15px] shrink-0 text-muted" />
+                  <span className="min-w-0 flex-1 truncate icons:sr-only">{nameOf(f)}</span>
+                  <span className="min-w-[15px] text-right text-xs text-muted tabular-nums group-hover/row:hidden group-has-data-popup-open/row:hidden pointer-coarse:hidden icons:hidden">{count}</span>
+                </button>
+              </Tip>
               <DropdownMenu>
                 <DropdownMenuTrigger aria-label={`More for ${nameOf(f)}`} className={`${dots} -ml-6 md:ml-0`}>
                   <Icon name="dots" className="size-4" />
@@ -239,7 +284,7 @@ function Folder({ folder, depth, list, ...rest }: FolderProps) {
         );
       })}
       {pads.map((p) => (
-        <PadRow key={p.id} pad={p} indent={10 + depth * 14 + 17} shown={shown === p.id} folders={list.folders} />
+        <PadRow key={p.id} pad={p} left={10 + depth * 14 + 17} shown={shown === p.id} folders={list.folders} />
       ))}
     </>
   );
@@ -247,27 +292,29 @@ function Folder({ folder, depth, list, ...rest }: FolderProps) {
 
 // Search's answer: a flat list, each pad with its folder after its title.
 function Found({ pads, shown, folders }: { pads: PadSummary[]; shown: string | null; folders: string[] }) {
-  if (!pads.length) return <li className="flex h-11 items-center px-2.5 text-[13px] text-muted md:h-[30px]">No matches</li>;
-  return pads.sort(byTitle).map((p) => <PadRow key={p.id} pad={p} indent={10} shown={shown === p.id} folders={folders} withFolder />);
+  if (!pads.length) return <li className="flex h-11 items-center px-2.5 text-[13px] text-muted md:h-[30px] icons:hidden">No matches</li>;
+  return pads.sort(byTitle).map((p) => <PadRow key={p.id} pad={p} left={10} shown={shown === p.id} folders={folders} withFolder />);
 }
 
-function PadRow({ pad, indent, shown, folders, withFolder }: { pad: PadSummary; indent: number; shown: boolean; folders: string[]; withFolder?: boolean }) {
+function PadRow({ pad, left, shown, folders, withFolder }: { pad: PadSummary; left: number; shown: boolean; folders: string[]; withFolder?: boolean }) {
   return (
     <li>
-      <div className={`${rowClass} ${shown ? "bg-selected hover:bg-selected" : ""}`} style={{ paddingLeft: indent }}>
-        <Link
-          to="/pads/$id"
-          params={{ id: pad.id }}
-          aria-current={shown ? "page" : undefined}
-          onMouseEnter={() => zero.pad("read", { pad: pad.id }).catch(() => {})}
-          className="flex min-w-0 flex-1 items-center gap-1.5 self-stretch"
-        >
-          <Icon name="file-content" className="size-[15px] shrink-0 text-muted" />
-          <span className="min-w-0 truncate" title={pad.title}>
-            {pad.title || "Untitled"}
-          </span>
-          {withFolder && pad.folder && <span className="min-w-0 shrink-[2] truncate text-xs text-muted">{pad.folder}</span>}
-        </Link>
+      <div className={`${rowClass} ${shown ? "bg-selected hover:bg-selected" : ""}`} style={indent(left)}>
+        <Tip name={pad.title || "Untitled"}>
+          <Link
+            to="/pads/$id"
+            params={{ id: pad.id }}
+            aria-current={shown ? "page" : undefined}
+            onMouseEnter={() => zero.pad("read", { pad: pad.id }).catch(() => {})}
+            className={inner}
+          >
+            <Icon name="file-content" className="size-[15px] shrink-0 text-muted" />
+            <span className="min-w-0 truncate icons:sr-only" title={pad.title}>
+              {pad.title || "Untitled"}
+            </span>
+            {withFolder && pad.folder && <span className="min-w-0 shrink-[2] truncate text-xs text-muted icons:hidden">{pad.folder}</span>}
+          </Link>
+        </Tip>
         <PadMenu pad={pad} folders={folders} className={`${dots} ${shown ? "opacity-100" : ""}`} />
       </div>
     </li>
@@ -362,8 +409,8 @@ function Trashed({ pad }: { pad: PadSummary }) {
   const navigate = useNavigate();
   const [purging, setPurging] = useState(false);
   return (
-    <li>
-      <div className={rowClass} style={{ paddingLeft: 41 }}>
+    <li className="icons:hidden">
+      <div className={rowClass} style={indent(41)}>
         <Icon name="file-content" className="size-[15px] shrink-0 text-faint" />
         <span className="min-w-0 flex-1 truncate text-muted" title={pad.title}>
           {pad.title || "Untitled"}
@@ -457,9 +504,7 @@ export function PadsSidebar() {
         </Link>
         <h1 className="truncate text-[15px] font-semibold">Scratchpads</h1>
       </SidebarHeader>
-      <div className="flex min-h-0 flex-1 flex-col icons:hidden">
-        <PadsList />
-      </div>
+      <PadsList />
     </Sidebar>
   );
 }

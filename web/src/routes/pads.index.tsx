@@ -30,15 +30,20 @@ function PadsIndex() {
   useEffect(() => {
     if (top && matchMedia("(min-width: 768px)").matches) navigate({ to: "/pads/$id", params: { id: top }, replace: true });
   }, [top, navigate]);
+  // Nothing at all (no pad, folder or Trash): on a phone too, the empty page rather than an empty list.
+  const empty = here && !here.pads.length;
+  const bare = empty && !trash.length && !here.folders.length;
   const create = () => newPad("", workspace, (id) => navigate({ to: "/pads/$id", params: { id } })).catch(() => {});
   return (
     <div className="flex h-full flex-col">
       <PhoneBar title="Scratchpads" />
-      <div className="flex min-h-0 flex-1 flex-col pt-3 md:hidden">
-        <PadsList />
-      </div>
-      {here && !here.pads.length && (
-        <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center max-md:hidden">
+      {!bare && (
+        <div className="flex min-h-0 flex-1 flex-col pt-3 md:hidden">
+          <PadsList />
+        </div>
+      )}
+      {empty && (
+        <div className={`flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center ${bare ? "" : "max-md:hidden"}`}>
           <Icon name="note-3" className="size-7 text-faint" />
           <h1 className="text-[17px] font-semibold">{trash.length ? "No scratchpads" : "No scratchpads yet"}</h1>
           {!trash.length && <p className="max-w-sm text-sm text-pretty text-muted">Notes you and your agents share: copy a pad's link to hand it to one.</p>}

@@ -1,5 +1,5 @@
 import { createFileRoute, useNavigate, useRouterState } from "@tanstack/react-router";
-import { type KeyboardEvent, useEffect, useRef, useState } from "react";
+import { type KeyboardEvent, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { primary } from "../components/Later";
 import { takeWriteNext } from "../components/Pads";
 import { PhoneBar } from "../components/PhoneBar";
@@ -20,8 +20,15 @@ function PadPage() {
   return <PadView key={id} id={id} />;
 }
 
-const sample: Pad = { id: "", title: "A scratchpad's title", folder: "", link: "", updated: 0, workspace: "", content: "", revision: "", sections: [] };
+const sampleText = "A line of a scratchpad, about as long as one is.\n\n## A section\n\nA longer line of a scratchpad's text, which runs on for a while before it ends.\n\n- An item\n- Another item\n";
+const sample: Pad = { id: "", title: "A scratchpad's title", folder: "", link: "", updated: 0, workspace: "", content: sampleText, revision: "", sections: [] };
 const copy = (text: string) => navigator.clipboard?.writeText(text).catch(() => {});
+// The first line "# <title>" (and the blank line after it): folded away when read, so left out of the text being
+// edited too (the header edits the title), and put back on each write.
+const headOf = (text: string, title: string) => {
+  const line = text.match(/^# (.*)(\n\n?|$)/);
+  return line && line[1].trim() === title.trim() ? line[0] : "";
+};
 
 // One pad, read as Markdown, written as Markdown (Edit). A write passes the revision this page last had, one at a time,
 // 600 ms after the last keystroke (the Mac's); refused because it changed elsewhere, the page says so and the user
@@ -47,6 +54,23 @@ function PadView({ id }: { id: string }) {
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const held = useRef(false);
   held.current = !!theirs;
+  // Edit and Done swap in place: the page stays where it was scrolled to.
+  const scroller = useRef<HTMLDivElement>(null);
+  const scrolled = useRef(0);
+  const field = useRef<HTMLTextAreaElement>(null);
+  const toggle = () => {
+    scrolled.current = scroller.current?.scrollTop ?? 0;
+    if (editing) write();
+    setEditing(!editing);
+  };
+  useLayoutEffect(() => {
+    if (scroller.current) scroller.current.scrollTop = scrolled.current;
+  }, [editing]);
+  // A new pad opens in Edit: the field takes the keys once it's there.
+  const loaded = !!pad;
+  useLayoutEffect(() => {
+    if (editing && loaded) field.current?.focus({ preventScroll: true });
+  }, [editing, loaded]);
 
   const took = (got: Pad) => {
     revision.current = got.revision;
@@ -147,8 +171,8 @@ function PadView({ id }: { id: string }) {
     );
   return (
     <div className="flex h-full flex-col">
-      <PhoneBar title={pad?.title || "Untitled"} back={{ to: "/pads", label: "Scratchpads" }} />
-      <div className="relative min-h-0 flex-1 overflow-y-auto">
+      <PhoneBar title={pad ? pad.title || "Untitled" : "Scratchpad"} back={{ to: "/pads", label: "Scratchpads" }} />
+      <div ref={scroller} className="relative min-h-0 flex-1 overflow-y-auto">
         <Skeleton data={pad} sample={sample} label="Loading the scratchpad">
           {(p) => (
             <article className="mx-auto flex max-w-[760px] flex-col gap-4 px-4 pt-5 pb-40 md:px-6 md:pt-9">
@@ -156,7 +180,7 @@ function PadView({ id }: { id: string }) {
                 <div className="flex items-start gap-3">
                   <Title pad={p} renamed={setPad} fail={setProblem} />
                   <div className="flex shrink-0 items-center gap-1 pt-0.5">
-                    <button type="button" onClick={() => (editing ? (write(), setEditing(false)) : setEditing(true))} className={editing ? primary : button}>
+                    <button type="button" onClick={toggle} className={`min-w-16 ${editing ? primary : button}`}>
                       {editing ? "Done" : "Edit"}
                     </button>
                     <Links pad={p} />
@@ -172,22 +196,13 @@ function PadView({ id }: { id: string }) {
                 </p>
               )}
               {editing ? (
-                <textarea
-                  aria-label="Markdown"
-                  value={text}
-                  onChange={(e) => change(e.target.value)}
-                  onBlur={() => write()}
-                  placeholder="Write in Markdown…"
-                  autoFocus
-                  spellCheck
-                  className="field-sizing-content min-h-[50vh] w-full resize-none rounded-xl border border-stroke bg-composer p-4 font-mono text-base leading-relaxed outline-none placeholder:text-faint focus-visible:border-muted md:text-[13px]"
-                />
-              ) : text.trim() ? (
+                <Editor text={text} title={p.title} field={field} change={change} write={() => write()} />
+              ) : (pad ? text : p.content).trim() ? (
                 <div className="prose-zero text-[15px]">
-                  <Prose text={text} sections={p.sections} fold={p.title} />
+                  <Prose text={pad ? text : p.content} sections={p.sections} fold={p.title} />
                 </div>
               ) : (
-                <button type="button" onClick={() => setEditing(true)} className="h-24 rounded-xl text-left text-[15px] text-faint">
+                <button type="button" onClick={toggle} className="h-24 rounded-xl text-left text-[15px] text-faint">
                   Write in Markdown…
                 </button>
               )}
@@ -207,6 +222,24 @@ function PadView({ id }: { id: string }) {
         )}
       </div>
     </div>
+  );
+}
+
+// The Markdown, borderless where the rendered text was (its first line where the text's first line was); the caret
+// says it's being written in.
+function Editor({ text, title, field, change, write }: { text: string; title: string; field: RefObject<HTMLTextAreaElement | null>; change: (value: string) => void; write: () => void }) {
+  const head = headOf(text, title);
+  return (
+    <textarea
+      ref={field}
+      aria-label="Markdown"
+      value={text.slice(head.length)}
+      onChange={(e) => change(!e.target.value || head.endsWith("\n") ? head + e.target.value : `${head}\n\n${e.target.value}`)}
+      onBlur={write}
+      placeholder="Write in Markdown…"
+      spellCheck
+      className="field-sizing-content min-h-[50vh] w-full resize-none bg-transparent p-0 font-mono text-base leading-relaxed outline-none placeholder:text-faint md:text-[13px]"
+    />
   );
 }
 
