@@ -436,7 +436,10 @@ async function give(how: "paste" | "drop", name: string, words = "") {
       data.items.add(new File([blob], name, { type: "image/png" }));
       if (words) data.setData("text/plain", words);
       const box = document.querySelector<HTMLTextAreaElement>("textarea[aria-label=Message]")!;
-      if (how === "paste") box.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+      // Firefox's ClipboardEvent takes no clipboardData from a script (it makes an empty one): given on the event.
+      const paste = new ClipboardEvent("paste", { bubbles: true, cancelable: true });
+      Object.defineProperty(paste, "clipboardData", { value: data });
+      if (how === "paste") box.dispatchEvent(paste);
       else for (const type of ["dragover", "drop"]) box.form!.dispatchEvent(new DragEvent(type, { dataTransfer: data, bubbles: true, cancelable: true }));
     },
     { how, name, words },
