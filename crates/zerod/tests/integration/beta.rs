@@ -340,7 +340,8 @@ async fn a_browser_has_a_phones_grant_and_never_the_apps() {
     assert_eq!(socket.call("signIns", json!({})).await["ok"], true, "a phone's: its accounts' use");
     // The app's own ops above Work, and what no device makes. In zero-beta the day's own ops are the browser's too
     // (a_browser_in_zero_beta_makes_the_users_own_ops_a_day_needs).
-    for op in ["configure", "saveSignIn", "saveWorkspace", "restart", "devices", "saveDevice", "asDevice", "agentAsk", "create", "gitKey"] {
+    // Not restart: made, it would restart the test (a_device_restarts_zero_beta_only_as_it_was_started has its grant).
+    for op in ["configure", "saveSignIn", "saveWorkspace", "devices", "saveDevice", "asDevice", "agentAsk", "create", "gitKey"] {
         let answer = socket.call(op, json!({})).await;
         let own = (zerod::devices::OWN_OPS.contains(&op) || zerod::devices::TYPED.contains(&op)) && zerod::beta::isolated();
         let refused = answer["error"].as_str().unwrap_or_default().contains("isn't open to this device");
@@ -755,6 +756,14 @@ fn a_browser_in_zero_beta_makes_the_users_own_ops_a_day_needs() {
         "refreshSlack",
         "connectLinear",
         "disconnectLinear",
+        // The Mac's Settings and Accounts (job 16): none carries a value typed in, nor answers one.
+        "readUsage",
+        "accountActivity",
+        "gitAccount",
+        "gitCheck",
+        "gitTokenStatus",
+        "mcpSignIn",
+        "restart",
     ];
     // A task's files (files.rs) as well: a browser's alone, for now; no phone, no other Mac.
     for op in day.into_iter().chain(zerod::devices::FILES) {
@@ -1013,6 +1022,17 @@ async fn the_users_own_ops_stay_refused_to_the_agents_sockets() {
         let refused = ask(cli.clone(), json!({"op": op}).to_string()).await;
         assert!(!refused.contains("\"ok\":true"), "{op} on the asks' socket: {refused}");
     }
+}
+
+/// A device restarts zero-beta as it was started, never "fresh": that leaves for launchd, which has no zero-beta, so
+/// zero-beta would end. The Mac's app still may.
+#[test]
+fn a_device_restarts_zero_beta_only_as_it_was_started() {
+    use zerod::devices::refused_args;
+    assert_eq!(refused_args("restart", Some(&json!({}))), None);
+    assert_eq!(refused_args("restart", None), None);
+    assert!(refused_args("restart", Some(&json!({"fresh": true}))).is_some());
+    assert_eq!(refused_args("list", Some(&json!({"fresh": true}))), None);
 }
 
 async fn raw_socket(port: u16) -> TcpStream {

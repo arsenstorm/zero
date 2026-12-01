@@ -230,8 +230,10 @@ pub const SIGN_INS: [&str; 5] = ["claudeToken", "codexSignIn", "signInCode", "de
 /// The user's own ops a day of work needs, which a browser makes too in an isolated build (DIRECTION.md: there its
 /// non-extractable key meets the bar): settings, workspaces, MCP servers, connections. Still refused to every
 /// connection not bound to a device (agents' `zero`, the local socket: APP_ONLY), and to phones. Not a value typed in
-/// the browser (a key in `saveSignIn`, a Slack token in `connectSlack`): those wait for sealing.
-pub const OWN_OPS: [&str; 11] = [
+/// the browser (a key in `saveSignIn`, a Slack token in `connectSlack`): those wait for sealing. With the Mac's
+/// Settings and Accounts (job 16): usage, Git's lookups, an MCP server's sign-in link, a restart as zero-beta was
+/// started (`refused_args`); none carries a value typed in, nor answers one.
+pub const OWN_OPS: [&str; 18] = [
     "configure",
     "saveWorkspace",
     "deleteWorkspace",
@@ -243,7 +245,20 @@ pub const OWN_OPS: [&str; 11] = [
     "refreshSlack",
     "connectLinear",
     "disconnectLinear",
+    "readUsage",
+    "accountActivity",
+    "gitAccount",
+    "gitCheck",
+    "gitTokenStatus",
+    "mcpSignIn",
+    "restart",
 ];
+
+/// Why a device's op is refused for what it asks, whatever its grant: a restart "fresh" leaves for launchd, which
+/// has no zero-beta, so zero-beta would end and no page could start it again. The app's own restart may.
+pub fn refused_args(op: &str, args: Option<&Value>) -> Option<&'static str> {
+    (op == "restart" && args.is_some_and(|a| a["fresh"] == true)).then_some("A device restarts zerod as it was started, never fresh")
+}
 
 /// A task's folder read (files.rs): a browser at Work or above, in an isolated build only for now (the direction
 /// task, 2026-12-01); LEVELS has them at Never, so no other build gives them.

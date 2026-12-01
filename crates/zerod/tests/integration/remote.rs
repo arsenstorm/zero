@@ -192,7 +192,20 @@ async fn a_browser_over_the_relay_is_refused_what_the_bridge_refuses_and_any_typ
     assert!(browser.call(json!({"op": "list"})).await.is_ok());
     assert!(browser.call(json!({"op": "workspaces"})).await.is_ok());
     // A task's files too (devices::FILES): read in isolated builds only, refused to every device in Zero itself.
-    let ops = ["configure", "saveWorkspace", "restart", "devices", "saveDevice", "asDevice", "agentAsk", "create", "gitKey"];
+    // Not restart: made, it would restart the test (beta::a_device_restarts_zero_beta_only_as_it_was_started).
+    let ops = [
+        "configure",
+        "saveWorkspace",
+        "devices",
+        "saveDevice",
+        "asDevice",
+        "agentAsk",
+        "create",
+        "gitKey",
+        "accountActivity",
+        "readUsage",
+        "gitTokenStatus",
+    ];
     for op in ops.into_iter().chain(zerod::devices::FILES) {
         let answer = browser.call(json!({"op": op})).await;
         let own = (zerod::devices::OWN_OPS.contains(&op) || zerod::devices::FILES.contains(&op)) && zerod::beta::isolated();

@@ -177,6 +177,10 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
                 let _ = out.send(json!({"id": request.id, "ok": false, "error": error}));
                 continue;
             }
+            if let Some(error) = crate::devices::refused_args(&request.op, request.args.as_ref()) {
+                let _ = out.send(json!({"id": request.id, "ok": false, "error": error}));
+                continue;
+            }
             // Below owner, a sign-in's value isn't given from a device: a key typed in waits for sealing (signin-web.md).
             if level < crate::devices::Level::Owner
                 && request.op == "codexSignIn"
