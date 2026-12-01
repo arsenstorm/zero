@@ -67,3 +67,35 @@ pub fn remove(home: &Path, path: &str) -> Result<Vec<Project>, String> {
     write(home, &projects)?;
     Ok(projects)
 }
+
+/// The user's home folder, whose folders `folders` lists.
+pub fn user_home() -> PathBuf {
+    PathBuf::from(std::env::var_os("HOME").unwrap_or_default())
+}
+
+/// The folders in `path` (none: `home`), by name, for New task's picker to add a project from: directories only (not
+/// links), under `home` only, none hidden (Zero's own folders, ~/.zero and its kind, are hidden ones). Refused: a path
+/// outside home, one with `..` in it, a hidden folder, a file. `{path, folders}`, path as resolved.
+pub fn folders(home: &Path, path: Option<&str>) -> Result<serde_json::Value, String> {
+    let home = home.canonicalize().map_err(|e| format!("No home folder: {e}"))?;
+    let given = Path::new(path.unwrap_or_default());
+    let folder = match path {
+        None => home.clone(),
+        Some(_) if !given.is_absolute() => return Err("A folder by its full path".into()),
+        Some(_) if given.components().any(|c| c == std::path::Component::ParentDir) => return Err("A path without ..".into()),
+        Some(path) => given.canonicalize().ok().filter(|f| f.is_dir()).ok_or_else(|| format!("Not a folder: {path}"))?,
+    };
+    let inside = folder.strip_prefix(&home).map_err(|_| "Only folders in your home folder")?;
+    if inside.components().any(|c| c.as_os_str().to_string_lossy().starts_with('.')) {
+        return Err("A hidden folder isn't listed".into());
+    }
+    let mut names: Vec<String> = std::fs::read_dir(&folder)
+        .map_err(|e| format!("Can't read {}: {e}", folder.display()))?
+        .flatten()
+        .filter(|entry| entry.file_type().is_ok_and(|t| t.is_dir()))
+        .filter_map(|entry| entry.file_name().into_string().ok())
+        .filter(|name| !name.starts_with('.'))
+        .collect();
+    names.sort_by_key(|name| name.to_lowercase());
+    Ok(serde_json::json!({"path": folder.to_string_lossy(), "folders": names}))
+}
