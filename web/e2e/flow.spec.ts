@@ -378,11 +378,14 @@ async function op(request: Record<string, unknown>): Promise<unknown> {
 }
 
 // A note from a task's agent, as `zero note "…" [--needs "…"]` posts it on zero-beta's CLI socket.
-async function note(session: string, body: string, needs?: string) {
+const note = (session: string, body: string, needs?: string) => create(session, { kind: "note", title: "Update", body, options: [], needs });
+
+// An ask or note from a task's agent, as the CLI posts it on zero-beta's own socket.
+async function create(session: string, fields: Record<string, unknown>) {
   const at = Date.now();
   const iso = (ms: number) => new Date(ms).toISOString().replace(/\.\d+Z$/, "Z");
   const ask = {
-    id: crypto.randomUUID(), kind: "note", title: "Update", body, options: [], state: "waiting", output: "", needs,
+    id: crypto.randomUUID(), body: "", state: "waiting", output: "", ...fields,
     agent: { name: `zerod-${session}`, host: "mac", cwd: "", runtime: "zerod", ref: session },
     createdAt: iso(at), expiresAt: iso(at + 3_600_000),
   };
@@ -493,6 +496,26 @@ test("a lead's issues board", async () => {
   await page.keyboard.press("Escape");
   await expect(issues.getByRole("listitem")).toHaveCount(0);
   await expect(issues.getByRole("button", { name: /Show the issues/ })).toBeFocused();
+});
+
+// An ask is about the agent's words just before it: the Inbox's card links to them, and they're found in the task.
+test("an ask's About goes to its words", async () => {
+  await start("Say something, then ask");
+  const id = page.url().split("/t/")[1];
+  await expect(page.getByRole("main").getByText("Fake reply to: Say something, then ask")).toBeVisible();
+  // Docked under those very words, the card doesn't link back to them.
+  await create(id, { kind: "choice", title: "Ship it now?", options: ["Ship it", "Wait"] });
+  await expect(page.getByRole("region", { name: "Ask" })).toContainText("Ship it now?");
+  await expect(page.getByRole("region", { name: "Ask" })).not.toContainText("About");
+
+  await page.getByRole("link", { name: /^Inbox/ }).click();
+  const inbox = page.getByRole("region", { name: "Waiting on you" });
+  await openAsk(inbox, "Ship it now?");
+  const about = inbox.getByRole("link", { name: "Fake reply to: Say something, then ask" });
+  await about.click();
+  await expect(page).toHaveURL(new RegExp(`/t/${id}#`));
+  await expect(page.getByRole("main").getByText("Fake reply to: Say something, then ask")).toBeInViewport();
+  await page.getByRole("region", { name: "Ask" }).getByRole("button", { name: /Wait/ }).click();
 });
 
 test("Stop ends the turn mid-reply", async () => {
