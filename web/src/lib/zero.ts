@@ -1,8 +1,8 @@
 // zerod's side, as the browser has it: one WebSocket carrying the same JSON lines as a device's connection
 // (requests {id, op, ...} answered {id, ok, result | error}; events {event, ...}), and the state they build.
 import { useSyncExternalStore } from "react";
-import { RemoteSocket, relayPaired } from "./remote";
 import { catalogue, type Model, type Permissions } from "./models";
+import { RemoteSocket, relayPaired } from "./remote";
 
 export type Provider = "codex" | "claude" | "opencode" | (string & {});
 export type SessionStatus = "starting" | "idle" | "working" | "waiting" | "offline" | "failed";
