@@ -1,6 +1,6 @@
 import { Link, useRouterState } from "@tanstack/react-router";
 import { ChevronDown, Inbox, SquarePen } from "lucide-react";
-import { type PointerEvent, useRef, useState } from "react";
+import { type FocusEvent, type PointerEvent, useRef, useState } from "react";
 import { type BoardRow, type BoardState, nameOf, placeOf, stateTitle, type Summary, useZero, waiting, workersOf } from "../lib/zero";
 import { Peek, type Seen } from "./Peek";
 import { StateIcon } from "./StateIcon";
@@ -71,7 +71,7 @@ export function Sidebar() {
   const at = open ? placeOf(tasks, open) : null;
 
   // The card beside a row the pointer rests on: after 450 ms, at once while one shows; gone 200 ms after it leaves
-  // (time to reach the next row warm), and as a row is pressed.
+  // (time to reach the next row warm), and as a row is pressed. A row reached by the keyboard shows it at once.
   const [peek, setPeek] = useState<{ id: string; top: number } | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const hover = {
@@ -89,6 +89,11 @@ export function Sidebar() {
     press: () => {
       clearTimeout(timer.current);
       setPeek(null);
+    },
+    focus: (e: FocusEvent<HTMLElement>, id: string) => {
+      if (!(e.target as HTMLElement).matches(":focus-visible")) return;
+      clearTimeout(timer.current);
+      setPeek({ id, top: e.currentTarget.getBoundingClientRect().top });
     },
   };
   const seen = (id: string) => seenOf(id, rows, tasks);
@@ -142,7 +147,12 @@ export function Sidebar() {
 
 // A lead and, shown, its workers, a row each on a branch from under its title. `holder`: the worker row that holds a
 // worker's worker open (it has no row of its own).
-type Hover = { enter: (e: PointerEvent<HTMLElement>, id: string) => void; leave: () => void; press: () => void };
+type Hover = {
+  enter: (e: PointerEvent<HTMLElement>, id: string) => void;
+  leave: () => void;
+  press: () => void;
+  focus: (e: FocusEvent<HTMLElement>, id: string) => void;
+};
 
 function Lead({ lead, workers, shown, holder, toggle, hover, seen }: {
   lead: BoardRow;
@@ -157,11 +167,13 @@ function Lead({ lead, workers, shown, holder, toggle, hover, seen }: {
     onPointerEnter: (e: PointerEvent<HTMLElement>) => hover.enter(e, id),
     onPointerLeave: hover.leave,
     onPointerDown: hover.press,
+    onFocus: (e: FocusEvent<HTMLElement>) => hover.focus(e, id),
+    onBlur: hover.leave,
   });
   return (
     <li>
-      <div className="relative">
-        <Link to="/t/$id" params={{ id: lead.session }} className={`${taskRow} gap-3 px-2.5`} {...on(lead.session)}>
+      <div className="relative" {...on(lead.session)}>
+        <Link to="/t/$id" params={{ id: lead.session }} className={`${taskRow} gap-3 px-2.5`}>
           <Name name={lead.task} said={said(seen(lead.session))} />
           {workers.length > 0 && <span aria-hidden className="w-5 shrink-0" />}
           <StateIcon state={lead.own ?? lead.state} />
@@ -203,12 +215,12 @@ function Lead({ lead, workers, shown, holder, toggle, hover, seen }: {
   );
 }
 
-// A row's name; on a phone, what it says under it.
+// A row's name; under it, what it says: shown on a phone, read out elsewhere (the card beside it is for the eye).
 function Name({ name, said }: { name: string; said: string }) {
   return (
     <span className="flex min-w-0 flex-1 flex-col">
       <span className="truncate">{name}</span>
-      <span className="truncate text-[13px] text-muted md:hidden">{said}</span>
+      <span className="truncate text-[13px] text-muted md:sr-only">{said}</span>
     </span>
   );
 }
