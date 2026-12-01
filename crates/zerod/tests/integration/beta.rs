@@ -536,6 +536,9 @@ mod isolated {
                 break;
             }
         }
+        // The port, noted in its Zero folder (its zerod home's parent) where the user's Zero reads it, so their
+        // browser tools keep off this console.
+        assert_eq!(std::fs::read_to_string(zerod::beta::web_port_file(&home)).unwrap(), port.to_string());
         // Its own socket answers no one as the user: there's no app.
         let (read, mut write) = tokio::net::UnixStream::connect(home.join("zerod.sock")).await.unwrap().into_split();
         write.write_all(b"{\"id\":1,\"op\":\"choose\",\"ask\":\"x\",\"option\":0}\n").await.unwrap();
