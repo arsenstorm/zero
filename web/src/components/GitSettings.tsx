@@ -43,7 +43,7 @@ export function GitSection({ settings, change }: { settings: ZeroSettings; chang
         </Row>
       )}
       {git.enabled && (
-        <Row title="Signing key" detail={key ? (keyTitle ?? short(key)) : "None yet: until zero‑beta has one, agents commit as you."}>
+        <Row title="Signing key" detail={key ? (keyTitle ?? short(key)) : "None yet: until Zero has one, agents commit as you."}>
           {key && git.login && keyTitle !== undefined && (
             <span
               title={keyTitle ? "One of the account's signing keys: its commits show as Verified" : "Add it to the account as a signing key, or its commits show as Unverified"}

@@ -249,7 +249,6 @@ function Details({
       {(levels.length > 0 || advisors.length > 0 || showAccounts) && (
         <>
           <div className={`${line} mx-[-16px] mt-3`} />
-          <p className="mt-1 text-[11px] font-medium tracking-[0.04em] text-muted uppercase">Configuration</p>
         </>
       )}
       {levels.length > 0 && (

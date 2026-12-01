@@ -26,7 +26,7 @@ export function QueueStrip({ queued, held, working, steer, edit, remove, release
             title="You stopped the agent; let the queue go on"
             className="relative -mr-1.5 ml-auto h-11 rounded-md px-2.5 text-ink transition-colors duration-150 hover:bg-hover md:h-6 md:px-1.5 md:before:absolute md:before:-inset-y-0.5"
           >
-            Send
+            Send all
           </button>
         )}
       </div>

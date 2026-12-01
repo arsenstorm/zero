@@ -693,7 +693,7 @@ test("a queue goes after the turn, held by Stop", async () => {
   await expect(strip.getByRole("heading", { name: "Held" })).toBeVisible();
   await page.waitForTimeout(1000);
   await expect(said("Held back")).toHaveCount(0);
-  await strip.getByRole("button", { name: "Send", exact: true }).click();
+  await strip.getByRole("button", { name: "Send all", exact: true }).click();
   await expect(said("Held back")).toBeVisible();
   await expect(strip).toHaveCount(0);
 });
@@ -1513,7 +1513,7 @@ test("Settings: zerod's own, MCP servers, workspaces, connections", async () => 
     await expect(own).toHaveAttribute("aria-checked", String(!was));
     await again();
     await expect(own).toHaveAttribute("aria-checked", String(!was));
-    if (!was) await expect(git).toContainText("None yet: until zero‑beta has one, agents commit as you.");
+    if (!was) await expect(git).toContainText("None yet: until Zero has one, agents commit as you.");
     await own.click();
     await expect(own).toHaveAttribute("aria-checked", String(was));
   } else {
@@ -1747,12 +1747,12 @@ test("Settings › Devices: the list, Remove, Add", async () => {
   // Removing this browser would sign this page out: asked, and said so; kept here.
   await rows.first().getByRole("button", { name: /^More for / }).click();
   await page.getByRole("menuitem", { name: "Remove…" }).click();
-  await expect(dialog).toContainText("This page signs out of zero-beta");
+  await expect(dialog).toContainText("This page signs out of Zero");
   await dialog.getByRole("button", { name: "Cancel" }).click();
   const firefox = list.locator("li").filter({ hasText: "Firefox on Linux" });
   await firefox.getByRole("button", { name: "More for Firefox on Linux" }).click();
   await page.getByRole("menuitem", { name: "Remove…" }).click();
-  await expect(dialog).toContainText("It can't reach zero-beta any more");
+  await expect(dialog).toContainText("It can't reach Zero any more");
   await dialog.getByRole("button", { name: "Remove" }).click();
   await expect(firefox).toHaveCount(0);
   await expect(page.getByRole("status")).toHaveText("Firefox on Linux was removed");
@@ -1766,7 +1766,7 @@ test("Settings › Devices: the list, Remove, Add", async () => {
   await page.reload();
   await expect(rows.first()).toContainText("This browser");
   await expect(add).toBeDisabled();
-  await expect(add).toHaveAttribute("title", "zero-beta isn't on a relay: start it with --relay to add a browser elsewhere");
+  await expect(add).toHaveAttribute("title", "Zero isn't on a relay: start it with --relay to add a browser elsewhere");
   await op({ op: "mockRelay", on: true });
 });
 
@@ -1780,7 +1780,7 @@ test("Settings › Agents: Restart zero-beta", async () => {
   await page.getByRole("region", { name: "Health" }).scrollIntoViewIfNeeded();
   await shot(page, "settings-restart");
   authed = 0;
-  await page.getByRole("region", { name: "Health" }).getByRole("button", { name: "Restart zero‑beta" }).click();
+  await page.getByRole("region", { name: "Health" }).getByRole("button", { name: "Restart Zero" }).click();
   await expect.poll(() => authed, { timeout: 30_000 }).toBeGreaterThan(0);
   // Back: the page reads zerod again (a change saved and read back).
   await expect(page.locator("[aria-busy=true]")).toHaveCount(0);

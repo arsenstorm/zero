@@ -288,8 +288,8 @@ function SignIn({ name, page, relayed, onClose }: { name: string; page: string; 
           <DialogTitle className="line-clamp-2">Sign in to {name}</DialogTitle>
           <DialogDescription>
             {relayed
-              ? "Open the page in a browser on zero‑beta's machine: the page answers zero‑beta there, so the sign-in finishes only there."
-              : "The page answers zero‑beta on this machine, so the sign-in finishes only in a browser here. Agents get it from their next start."}
+              ? "Open the page in a browser on Zero's machine: the page answers Zero there, so the sign-in finishes only there."
+              : "The page answers Zero on this machine, so the sign-in finishes only in a browser here. Agents get it from their next start."}
           </DialogDescription>
         </div>
         <a href={page} target="_blank" rel="noreferrer" className="self-start text-sm font-medium underline decoration-dashed decoration-faint underline-offset-4 hover:decoration-muted">

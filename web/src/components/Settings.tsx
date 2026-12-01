@@ -335,7 +335,7 @@ function Agents({ settings, change }: { settings: ZeroSettings; change: (given: 
         <Row title="Archive done tasks">
           <Choice label="Archive done tasks" value={archiveOf(settings)} choices={archiveChoices} onChange={(archiveCompleted) => change({ archiveCompleted })} />
         </Row>
-        <Row title="Terminal app" detail="Where a task and a running command's output open, on zero‑beta's machine.">
+        <Row title="Terminal app" detail="Where a task and a running command's output open, on Zero's machine.">
           <TextSetting label="Terminal app" kept={settings.terminal ?? ""} placeholder={settings.terminalApp} save={(terminal) => change({ terminal })} />
         </Row>
         <Row title="Plain answers" detail="Short sentences and plain words in replies.">
@@ -387,15 +387,15 @@ function Agents({ settings, change }: { settings: ZeroSettings; change: (given: 
       </section>
       {/* The Mac restarts zerod from Settings › General's Health, at once: here, zero-beta, on the same port. */}
       <Section title="Health">
-        <Row title="zero‑beta" detail="Restarted, it starts again as it was started, and this page connects again.">
+        <Row title="Zero" detail="Restarted, it starts again as it was started, and this page connects again.">
           <button
             type="button"
             disabled={restarting}
-            title="Running agents pause between steps, then carry on under the zero‑beta that starts"
+            title="Running agents pause between steps, then carry on once Zero is back"
             onClick={() => (setRestarting(true), zero.restart().finally(() => setRestarting(false)))}
             className={button}
           >
-            Restart zero‑beta
+            Restart Zero
           </button>
         </Row>
       </Section>
@@ -774,12 +774,12 @@ export function GitHubSettings() {
       <Skeleton data={integrations} sample={connectionsSample} label="Loading the connection">
       {(integrations) => integrations.github ? (
         <Section title="Connection">
-          <Row title={`Connected as ${integrations.github}`} detail="Through the GitHub CLI on zero‑beta's machine, signed in as it already is." />
+          <Row title={`Connected as ${integrations.github}`} detail="Through the GitHub CLI on Zero's machine, signed in as it already is." />
         </Section>
       ) : (
         <ConnectCard title="GitHub" pitch="Agents follow pull requests through the GitHub CLI: reviews, comments, CI and merges reach them between turns.">
           <p className="text-sm">
-            Run <code className="rounded bg-well px-1.5 py-0.5 font-mono text-[13px]">gh auth login</code> in a terminal on zero‑beta's machine.
+            Run <code className="rounded bg-well px-1.5 py-0.5 font-mono text-[13px]">gh auth login</code> in a terminal on Zero's machine.
           </p>
           <button
             type="button"
@@ -819,7 +819,7 @@ export function LinearSettings() {
       <Skeleton data={integrations} sample={connectionsSample} label="Loading the connection">
       {(integrations) => integrations.linear ? (
         <Section title="Connection">
-          <Row title={`Connected to ${integrations.linear}`} detail="Kept on zero‑beta's machine.">
+          <Row title={`Connected to ${integrations.linear}`} detail="Kept on Zero's machine.">
             <button type="button" onClick={() => run("disconnect Linear", zero.disconnectLinear())} className={button}>
               Disconnect
             </button>

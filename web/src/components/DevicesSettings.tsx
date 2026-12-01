@@ -14,7 +14,7 @@ import { Skeleton } from "./ui/skeleton";
 const relayedAdd = "Add a device in Zero on the Mac itself: not through the relay";
 const relayedRemove = "Remove other devices in Zero on the Mac itself: through the relay, only this browser";
 const relayedRename = "Rename other devices in Zero on the Mac itself: through the relay, only this browser";
-const noRelayAdd = "zero-beta isn't on a relay: start it with --relay to add a browser elsewhere";
+const noRelayAdd = "Zero isn't on a relay: start it with --relay to add a browser elsewhere";
 
 // Until the list comes, Skullet draws two rows in its shape.
 const sample: Device[] = ["This browser", "A phone"].map((name, n) => ({ key: `${n}`, name, kind: n ? "phone" : "browser", level: "work", addedAt: 0, state: "online", you: !n }));
@@ -102,12 +102,12 @@ export function DevicesSettings() {
           title={removing.you ? "Remove this browser?" : `Remove ${removing.name}?`}
           detail={
             removing.you
-              ? "This page signs out of zero-beta. To come back, pair this browser again."
+              ? "This page signs out of Zero. To come back, pair this browser again."
               : removing.kind === "mac"
                 ? "Both Macs forget each other, and its tasks leave this list. To link them again, use a new link."
                 : removing.kind === "phone"
-                ? "It can't reach zero-beta until you add it again."
-                : "It can't reach zero-beta any more. To add it again, use a new link."
+                ? "It can't reach Zero until you add it again."
+                : "It can't reach Zero any more. To add it again, use a new link."
           }
           action="Remove"
           onClose={() => setRemoving(null)}

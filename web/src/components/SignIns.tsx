@@ -369,10 +369,10 @@ function SignInFlow({ flow, onClose }: { flow: Flow; onClose: () => void }) {
           <DialogTitle>{flow === "token" ? "Use a long-lived token" : `Sign in with ${name}`}</DialogTitle>
           <DialogDescription>
             {flow === "login"
-              ? "Claude Code signs in on zero‑beta's machine and keeps the login there: this page never sees it."
+              ? "Claude Code signs in on Zero's machine and keeps the login there: this page never sees it."
               : flow === "token"
-                ? "Claude Code makes a year-long token for your tasks. zero‑beta keeps it on its machine: this page never sees it."
-                : "Codex signs in with a code you type on ChatGPT's page. It keeps the sign-in on zero‑beta's machine: this page never sees it."}
+                ? "Claude Code makes a year-long token for your tasks. Zero keeps it on its machine: this page never sees it."
+                : "Codex signs in with a code you type on ChatGPT's page. It keeps the sign-in on Zero's machine: this page never sees it."}
           </DialogDescription>
         </div>
         {naming ? (
@@ -408,7 +408,7 @@ function SignInFlow({ flow, onClose }: { flow: Flow; onClose: () => void }) {
             <li className="flex flex-col gap-1.5">
               <span className="text-muted">
                 {flow === "login"
-                  ? "1. Sign in on Claude's page. Claude Code opens it on zero‑beta's machine; if it didn't open, open it here."
+                  ? "1. Sign in on Claude's page. Claude Code opens it on Zero's machine; if it didn't open, open it here."
                   : `1. Sign in on ${name}'s page, in a new tab.`}
               </span>
               <a href={started.page!} target="_blank" rel="noreferrer" className={`self-start ${link}`}>
@@ -530,7 +530,7 @@ function KeyForm({ cli, provider, onClose }: { cli: Provider; provider?: (typeof
           <div className="flex flex-col gap-1.5">
             <DialogTitle>{title}</DialogTitle>
             <DialogDescription>
-              {provider ? `Given to OpenCode as ${provider.variable}.` : "Billed per use."} zero‑beta keeps it on its machine and never shows it again.
+              {provider ? `Given to OpenCode as ${provider.variable}.` : "Billed per use."} Zero keeps it on its machine and never shows it again.
             </DialogDescription>
           </div>
           <label className="flex flex-col gap-1.5 text-sm font-medium">

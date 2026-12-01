@@ -82,7 +82,7 @@ function List({ archived, search, gone }: { archived: Archived[]; search: string
             })}
       {!search && orphans.length > 0 && (
         <li>
-          <Folded title={`${orphans.length} closed ${orphans.length === 1 ? "worker" : "workers"} of tasks still here`} workers={orphans} gone={gone} />
+          <Folded title={orphans.length === 1 ? "1 worker of an open task" : `${orphans.length} workers of open tasks`} workers={orphans} gone={gone} />
         </li>
       )}
     </ul>
