@@ -137,7 +137,7 @@ export function ModelSelector({
         <Combobox.Positioner side="bottom" align="start" sideOffset={6} collisionPadding={8} className="z-50">
           <Combobox.Popup
             initialFocus={!coarse}
-            className={`${card} flex max-h-none w-[560px] max-w-[calc(100vw-16px)] gap-0 overflow-hidden p-0 pointer-coarse:w-[calc(100vw-16px)] pointer-coarse:flex-col`}
+            className={`${card} flex max-h-none w-[560px] pointer-fine:max-h-(--available-height) max-w-[calc(100vw-16px)] gap-0 overflow-hidden p-0 pointer-coarse:w-[calc(100vw-16px)] pointer-coarse:flex-col`}
           >
             <div className="flex min-w-0 flex-1 flex-col md:w-[256px] md:flex-none pointer-coarse:w-auto pointer-coarse:flex-1">
               <label className="flex h-10 shrink-0 items-center gap-2 border-b border-menu-line px-3 text-menu-icon pointer-coarse:h-12">
@@ -148,13 +148,13 @@ export function ModelSelector({
                   className="min-w-0 flex-1 bg-transparent text-base text-menu-text outline-none placeholder:text-faint md:text-[13px] pointer-coarse:text-base"
                 />
               </label>
-              <Combobox.Empty className="flex h-[264px] items-center justify-center px-4 text-center text-[13px] text-muted empty:hidden pointer-coarse:h-[200px]">
+              <Combobox.Empty className="flex h-[264px] items-center justify-center px-4 text-center text-[13px] text-muted empty:hidden pointer-fine:h-auto pointer-fine:min-h-[264px] pointer-fine:grow pointer-fine:basis-0 pointer-coarse:h-[200px]">
                 No model matches
               </Combobox.Empty>
               <Combobox.List
                 onPointerMove={aim.move}
                 onPointerLeave={aim.leave}
-                className="h-[264px] overflow-y-auto overscroll-contain p-1.5 [scrollbar-width:thin] empty:hidden pointer-coarse:h-[200px]"
+                className="h-[264px] overflow-y-auto overscroll-contain p-1.5 empty:hidden pointer-fine:h-auto pointer-fine:min-h-[264px] pointer-fine:grow pointer-fine:basis-0 pointer-coarse:h-[200px]"
               >
                 {(group: Group) => (
                   <Combobox.Group key={group.value} items={group.items} className="[&+&]:mt-1.5">
@@ -229,7 +229,7 @@ function Details({
     <div
       ref={ref}
       aria-label={`${row.name} details`}
-      className="flex h-[304px] min-w-0 flex-1 flex-col gap-1 overflow-y-auto *:shrink-0 overscroll-contain border-l border-menu-line px-4 py-3.5 pointer-coarse:h-[min(40vh,320px)] pointer-coarse:flex-none pointer-coarse:border-t pointer-coarse:border-l-0"
+      className="flex h-[304px] min-w-0 flex-1 flex-col gap-1 overflow-y-auto pointer-fine:h-auto pointer-fine:min-h-[304px] *:shrink-0 overscroll-contain border-l border-menu-line px-4 py-3.5 pointer-coarse:h-[min(40vh,320px)] pointer-coarse:flex-none pointer-coarse:border-t pointer-coarse:border-l-0"
     >
       <p className="line-clamp-2 text-[14px] leading-5 font-medium text-menu-hot [overflow-wrap:anywhere]" title={row.name}>
         {row.name}
