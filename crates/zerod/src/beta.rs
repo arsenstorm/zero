@@ -25,6 +25,12 @@ pub fn zero_dir(home: &Path) -> PathBuf {
     })
 }
 
+/// Whether `path` is in a Zero folder of any build (~/.zero, ~/.zero-dev, ~/.zero-beta): what an agent's shell sets
+/// CLAUDE_CONFIG_DIR or CODEX_HOME to, its account's folder there.
+pub fn in_a_zero_folder(path: &Path) -> bool {
+    path.components().any(|c| [".zero", ".zero-dev", ".zero-beta"].iter().any(|name| c.as_os_str() == *name))
+}
+
 /// Zero's folder in the account's HOME.
 pub fn zero_home() -> PathBuf {
     zero_dir(Path::new(&std::env::var_os("HOME").unwrap_or_else(|| ".".into())))
