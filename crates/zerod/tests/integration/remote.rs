@@ -227,6 +227,24 @@ async fn a_browser_over_the_relay_gets_the_bridges_device_ops_only() {
     }
 }
 
+/// A paired browser is the user: over the relay too it sets a task's permissions (beta::a_browser_sets_a_tasks_…
+/// has the bridge, and an agent's `zero` refused).
+#[tokio::test]
+async fn a_browser_over_the_relay_sets_a_tasks_permissions() {
+    let relay = relay().await;
+    let (socket, zerod, mac, theirs) = remote("remote-permissions", &relay).await;
+    let invite = browser_code(&socket).await;
+    let mut browser = phone(&relay, &mac, theirs, &Key::random(), hello(Some(&invite.code))).await.unwrap();
+    let started = browser.call(json!({"op": "start", "provider": "claude", "prompt": "hello", "workspace": "zero"})).await.unwrap();
+    let session = started["session"].as_str().expect("a session").to_string();
+    let set = browser.call(json!({"op": "setPermissions", "session": session, "permissions": "unrestricted"})).await;
+    assert!(set.is_ok(), "{set:?}");
+    // Its first turn still runs here (nothing ends it): kept for the next turn, as the picker shows it.
+    let taken = zerod.daemon.get(&session).is_some_and(|c| c.permissions == zerod::model::Permissions::Unrestricted)
+        || zerod.daemon.next(&session).and_then(|n| n.permissions) == Some(zerod::model::Permissions::Unrestricted);
+    assert!(taken, "the browser's pick is the task's");
+}
+
 #[cfg(feature = "beta")]
 #[tokio::test]
 async fn zero_beta_pairs_browsers_only() {

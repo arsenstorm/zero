@@ -1365,3 +1365,41 @@ mod isolated {
         }
     }
 }
+
+/// A paired browser is the user (DIRECTION.md's bar for the user's own ops): on the loopback bridge it sets a task's
+/// permissions, as 62% of the user's tasks start Unrestricted. An agent's `zero` never does: not on the CLI socket,
+/// nor on zerod's socket unbound (only Zero.app makes it there).
+#[tokio::test]
+async fn a_browser_sets_a_tasks_permissions_and_an_agents_zero_never_does() {
+    let (port, zerod) = beta_with("web-permissions", Arc::new(zerod::integrations::Commands::default())).await;
+    let home = std::env::temp_dir().join(format!("zerod-test-web-permissions-{}", std::process::id()));
+    let mut socket = paired(port).await;
+    assert_eq!(socket.call("subscribe", json!({"lazy": true})).await["ok"], true);
+    let started = socket.call("start", json!({"provider": "claude", "prompt": "hello there", "workspace": "zero"})).await;
+    let session = started["result"]["session"].as_str().expect("a session").to_string();
+    socket.until(|m| m["session"] == session.as_str() && m["change"]["type"] == "status" && m["change"]["status"] == "idle").await;
+    let set = socket.call("setPermissions", json!({"session": session, "permissions": "unrestricted"})).await;
+    assert_eq!(set["ok"], true, "{set}");
+    let permissions = || zerod.daemon.get(&session).map(|c| serde_json::to_value(c.permissions).unwrap());
+    assert_eq!(permissions(), Some(json!("unrestricted")));
+
+    // zerod's own socket, unbound, as an agent's `zero` reaches it.
+    let local = home.join("zerod.sock");
+    tokio::spawn(zerod::server::serve(zerod.clone(), local.clone()));
+    let request = json!({"op": "setPermissions", "session": session, "permissions": "auto"});
+    for _ in 0..200 {
+        if tokio::net::UnixStream::connect(&local).await.is_ok() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await
+    }
+    let refused = crate::tunnel::call(&local, request.clone()).await.unwrap_err();
+    assert!(refused.contains("only Zero.app"), "{refused}");
+    // The CLI socket (zero.sock), the agents' own: no such op.
+    let mut cli = tokio::net::UnixStream::connect(home.join("zero.sock")).await.unwrap();
+    cli.write_all(format!("{request}\n").as_bytes()).await.unwrap();
+    let mut line = vec![0; 512];
+    let n = cli.read(&mut line).await.unwrap();
+    assert!(String::from_utf8_lossy(&line[..n]).contains("unknown op"), "{}", String::from_utf8_lossy(&line[..n]));
+    assert_eq!(permissions(), Some(json!("unrestricted")), "neither changed it");
+}
