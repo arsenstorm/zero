@@ -31,7 +31,17 @@ function LaterItemPage() {
   useEffect(() => {
     if (status !== "ready") return;
     if (!listed) zero.laterList().catch(() => {});
-    zero.laterItem(id).then(setItem, (e: Error) => setMissing(e.message));
+    zero.laterItem(id).then(
+      (got) => {
+        setItem(got);
+        setMissing(null);
+      },
+      // Gone (deleted elsewhere, or never was): said so, not the item as it was.
+      (e: Error) => {
+        setItem(null);
+        setMissing(e.message);
+      },
+    );
   }, [status, id, listed]);
 
   async function act(what: string, run: () => Promise<unknown>) {
@@ -54,7 +64,7 @@ function LaterItemPage() {
       <PhoneBar title="Later" back={{ to: "/later", label: "Later" }} />
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto flex max-w-[832px] flex-col gap-4 px-4 pt-5 pb-10 md:px-9 md:pt-10">
-          {missing && !item ? (
+          {missing ? (
             <p role="alert" className="pt-10 text-center text-[15px] text-muted">
               No such note: {missing}
             </p>

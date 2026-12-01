@@ -43,6 +43,7 @@ export function NewNote({ open, onOpenChange, onSaved }: { open: boolean; onOpen
             <textarea
               value={artifact}
               onChange={(e) => setArtifact(e.target.value)}
+              onKeyDown={(e) => (e.metaKey || e.ctrlKey) && e.key === "Enter" && note.trim() && !busy && e.currentTarget.form?.requestSubmit()}
               placeholder="In Markdown (optional)"
               rows={6}
               className={`${field} resize-none font-normal`}

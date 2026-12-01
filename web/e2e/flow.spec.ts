@@ -967,13 +967,21 @@ test("Later: notes, a suggestion and a task saved whole", async () => {
   await asking.getByRole("button", { name: "Delete", exact: true }).click();
   await expect(page).toHaveURL(/\/later$/);
   await expect(list.getByRole("link", { name: /Read the relay's logs/ })).toHaveCount(0);
+  // One deleted elsewhere while it's open: said gone, not shown as it was.
+  const elsewhere = await save({ note: "Gone from another window", asked: true });
+  await list.getByRole("link", { name: /Gone from another window/ }).click();
+  await expect(page.getByRole("heading", { name: "Gone from another window" })).toBeVisible();
+  await op({ op: "later", tool: "delete", args: { item: elsewhere } });
+  await expect(page.getByRole("alert")).toContainText("No such note");
+  await expect(page.getByRole("heading", { name: "Gone from another window" })).toHaveCount(0);
+  await page.getByRole("navigation", { name: "Tasks" }).getByRole("link", { name: "Later" }).click();
 
   // A note of the user's own, then a task started from it.
   await page.getByRole("button", { name: "New note" }).click();
   const writing = page.getByRole("dialog", { name: "New note" });
   await writing.getByLabel("Note").fill("Write the relay's runbook");
   await writing.getByLabel("Details").fill("Start from the **logs**.");
-  await writing.getByRole("button", { name: "Create" }).click();
+  await writing.getByLabel("Details").press("ControlOrMeta+Enter");
   await expect(page.getByRole("heading", { name: "Write the relay's runbook" })).toBeVisible();
   await page.getByRole("button", { name: "Start a task from this" }).click();
   await expect(page).toHaveURL(/\/new$/);
