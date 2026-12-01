@@ -18,6 +18,9 @@ pub const KEYCHAIN: &str = "Zero Dev sign-ins";
 
 const ACTIVITY: &str = "activity.json";
 
+/// Where a zerod with no Keychain to use (an isolated build, or off macOS) keeps sign-ins' values, in its home.
+pub const VALUES: &str = "signins-secrets.json";
+
 /// Reads a value from the Keychain (service, account); a stand-in in tests.
 pub type Secrets = Arc<dyn Fn(&str, &str) -> Option<String> + Send + Sync>;
 
@@ -97,6 +100,8 @@ pub struct SignIns {
     secrets: Mutex<Secrets>,
     /// Writes to the Keychain: none, Zero writes nothing there (tests not given one, so they never touch the user's).
     store: Mutex<Option<Store>>,
+    /// Values kept in VALUES, not the Keychain: `secrets` and `store` are that file's.
+    values_in_file: bool,
     in_use: Mutex<InUse>,
     /// The user's own Codex home and Claude Code folder, whose config and history every account's folder shares.
     codex: Mutex<PathBuf>,
@@ -129,12 +134,20 @@ impl SignIns {
         let codex = shared("CODEX_HOME").unwrap_or_else(|| user.join(".codex"));
         let claude = shared("CLAUDE_CONFIG_DIR").unwrap_or_else(|| user.join(".claude"));
         let activity = std::fs::read(home.join(ACTIVITY)).ok().and_then(|data| serde_json::from_slice(&data).ok()).unwrap_or_default();
+        let values_in_file = crate::beta::isolated() || !cfg!(target_os = "macos");
+        let (secrets, store): (Secrets, Option<Store>) = if values_in_file {
+            let (read, write) = values_in(home.join(VALUES));
+            (read, Some(write))
+        } else {
+            (Arc::new(crate::mcp_servers::keychain), None)
+        };
         SignIns {
             file,
             home: home.into(),
             kept: Mutex::new(kept),
-            secrets: Mutex::new(Arc::new(crate::mcp_servers::keychain)),
-            store: Mutex::new(None),
+            secrets: Mutex::new(secrets),
+            store: Mutex::new(store),
+            values_in_file,
             in_use: Mutex::new(Arc::new(folder_in_use)),
             codex: Mutex::new(codex),
             claude: Mutex::new(claude),
@@ -278,6 +291,16 @@ impl SignIns {
     pub fn set_store(&self, store: Store) {
         *self.store.lock().unwrap() = Some(store)
     }
+    /// Whether values are kept in VALUES (no Keychain): then no other store is to be set.
+    pub fn values_in_file(&self) -> bool {
+        self.values_in_file
+    }
+
+    /// Keeps a sign-in's value (a token, a key) where `environment` reads it; none removes it.
+    pub fn keep_value(&self, id: &str, value: Option<&str>) -> Result<(), String> {
+        let store = self.store.lock().unwrap().clone().ok_or("This zerod keeps no sign-in's value")?;
+        store(KEYCHAIN, id, value)
+    }
     pub fn set_in_use(&self, in_use: InUse) {
         *self.in_use.lock().unwrap() = in_use
     }
@@ -332,6 +355,12 @@ impl SignIns {
         let removed = kept.signins.remove(at);
         kept.former.insert(removed.id.clone(), removed.clone());
         kept.defaults.retain(|_, chosen| chosen != id);
+        // A value in the file goes with its sign-in (Zero.app removes the Keychain's).
+        if self.values_in_file
+            && let Some(store) = self.store.lock().unwrap().clone()
+        {
+            let _ = store(KEYCHAIN, id, None);
+        }
         // Claude Code's item for its folder (its account's sign-in and MCP servers') goes with the folder.
         if removed.kind == Kind::ClaudeHome
             && let Some(store) = self.store.lock().unwrap().clone()
@@ -672,6 +701,34 @@ impl SignIns {
         }
         write_private(&self.file, &data)
     }
+}
+
+/// Sign-ins' values in `file` (0600) by account, as the Keychain would keep them under KEYCHAIN: reading and writing
+/// Zero's own; any other item (a Claude folder's) is none, and refused.
+fn values_in(file: PathBuf) -> (Secrets, Store) {
+    let file = Arc::new((file, Mutex::new(())));
+    let all = |file: &Path| -> serde_json::Map<String, serde_json::Value> {
+        std::fs::read(file).ok().and_then(|data| serde_json::from_slice(&data).ok()).unwrap_or_default()
+    };
+    let reading = file.clone();
+    let read: Secrets = Arc::new(move |service, account| {
+        let _held = reading.1.lock().unwrap();
+        (service == KEYCHAIN).then(|| all(&reading.0)[account].as_str().map(String::from)).flatten()
+    });
+    let write: Store = Arc::new(move |service, account, value| {
+        if service != KEYCHAIN {
+            return Err(format!("{service} isn't kept here: this zerod has no Keychain"));
+        }
+        let _held = file.1.lock().unwrap();
+        let mut values = all(&file.0);
+        match value {
+            Some(value) => values.insert(account.into(), value.into()),
+            None => values.remove(account),
+        };
+        // Made 0600 as it's created, never readable by others for a moment.
+        crate::integrations::write_private(&file.0, &serde_json::to_vec(&values).map_err(|e| e.to_string())?)
+    });
+    (read, write)
 }
 
 /// When to read an account's usage again, after a read at `now`: `read` what it gave, or None when it failed, the
