@@ -1,0 +1,254 @@
+import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { byCli, limited, level, needsYouIn, shown, stale, type Usage, windowUsed } from "../lib/rail";
+import { stamp } from "../lib/timeline";
+import { type SignIn, useZero, waiting, zero } from "../lib/zero";
+import { fades } from "./fades";
+import { Icon, type IconName } from "./ui/icon";
+import { Sidebar, SidebarFooter, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarSeparator } from "./ui/sidebar";
+import { WorkspaceMark, workspaceColors } from "./WorkspaceMark";
+
+// The outer rail, as the Mac's: the Inbox (every workspace's) at the top, the workspaces, a + for a new one; at the foot
+// the accounts' usage and Settings. One bar at its edge marks where the window is, sliding from item to item.
+export function Rail() {
+  const path = useRouterState({ select: (s) => s.location.pathname });
+  const workspaces = useZero((s) => s.workspaces);
+  const current = useZero((s) => s.workspace);
+  const rows = useZero((s) => s.rows);
+  const asks = useZero((s) => s.asks).some(waiting);
+  const navigate = useNavigate();
+  const marked = path.startsWith("/inbox") ? "inbox" : path.startsWith("/settings") ? "settings" : path === "/workspaces/new" ? "new" : `workspace:${current}`;
+
+  // Another workspace: its tasks, leaving a page of no workspace (the inbox, Settings); the one shown: back to its tasks.
+  const show = (id: string) => {
+    if (id !== current) zero.showWorkspace(id);
+    if (marked !== `workspace:${current}` || (id === current && !(path === "/" || path.startsWith("/t/")))) navigate({ to: "/" });
+  };
+
+  const rail = useRef<HTMLDivElement>(null);
+  const list = useRef<HTMLUListElement>(null);
+  const bar = useBar(rail, list, marked);
+  const color = marked.startsWith("workspace:") ? workspaceColors[workspaces.find((w) => `workspace:${w.id}` === marked)?.color ?? ""] : undefined;
+
+  return (
+    <Sidebar ref={rail} render={<nav aria-label="Places" />} className="relative w-12 shrink-0 items-center gap-1.5 pt-[50px] pb-3 max-md:hidden">
+      <SidebarMenuButton size="rail" tooltip="Inbox" render={<Link to="/inbox" data-mark="inbox" aria-label="Inbox" />}>
+        <Icon name="inbox" fill={marked === "inbox" ? "glyph" : "outline"} className={`size-[17px] ${marked === "inbox" ? "text-ink" : "text-muted"}`} />
+        {asks && <Dot />}
+      </SidebarMenuButton>
+      <SidebarSeparator className="my-0.5 w-[18px]" />
+      {/* In the rail's own column, scrolling when there are more than fit; the + always under the last. */}
+      <SidebarMenu
+        ref={(el) => {
+          list.current = el;
+          return fades(el);
+        }}
+        aria-label="Workspaces"
+        className="fades -my-1 min-h-0 items-center gap-1.5 overflow-y-auto py-1 [scrollbar-width:none]"
+      >
+        {workspaces.map((w) => {
+          const shown = marked === `workspace:${w.id}`;
+          return (
+            <SidebarMenuItem key={w.id} className="shrink-0">
+              <SidebarMenuButton
+                size="rail"
+                tooltip={w.name}
+                data-mark={`workspace:${w.id}`}
+                aria-label={w.name}
+                aria-current={shown ? "page" : undefined}
+                onClick={() => show(w.id)}
+                className={w.color ? "hover:bg-transparent" : undefined}
+              >
+                <WorkspaceMark workspace={w} selected={shown} />
+                {needsYouIn(rows, w.id) && <Dot />}
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+          );
+        })}
+      </SidebarMenu>
+      <SidebarMenuButton
+        size="rail"
+        tooltip="New workspace"
+        render={<Link to="/workspaces/new" data-mark="new" aria-label="New workspace" />}
+        className="text-muted hover:text-ink data-[status=active]:text-ink"
+      >
+        <Icon name="plus" className="size-[15px]" />
+      </SidebarMenuButton>
+      <span className="flex-1" />
+      <SidebarFooter className="items-center gap-1.5">
+        <RailUsage />
+        <SidebarMenuButton size="rail" tooltip="Settings" render={<Link to="/settings/accounts" data-mark="settings" aria-label="Settings" />}>
+          <Icon name="gear" fill={marked === "settings" ? "glyph" : "outline"} className={`size-[17px] ${marked === "settings" ? "text-ink" : "text-muted"}`} />
+        </SidebarMenuButton>
+      </SidebarFooter>
+      {bar && (
+        <span
+          aria-hidden
+          data-bar
+          className={`pointer-events-none absolute top-0 left-0 h-5 w-[3px] rounded-full bg-ink ${bar.animate ? "transition-[translate,background-color] duration-200 ease-[cubic-bezier(0.215,0.61,0.355,1)]" : ""}`}
+          style={{ translate: `0 ${bar.y - 10}px`, ...(color && { backgroundColor: color }) }}
+        />
+      )}
+    </Sidebar>
+  );
+}
+
+// Something waits on the user: a blue dot cut out of the rail, as the Dock's badges.
+function Dot() {
+  return <span aria-hidden className="absolute -top-px -right-px size-3 rounded-full border-2 border-shell bg-blue" />;
+}
+
+// Where the bar sits: beside the marked item's middle; none while that workspace is scrolled out of the column. It slides
+// only when the place changes, never as the column scrolls (it rides along).
+function useBar(rail: React.RefObject<HTMLElement | null>, list: React.RefObject<HTMLElement | null>, marked: string) {
+  const [bar, setBar] = useState<{ y: number; animate: boolean } | null>(null);
+  const last = useRef<string | null>(null);
+  const workspaces = useZero((s) => s.workspaces);
+  const place = useCallback(
+    (animate: boolean) => {
+      const at = rail.current?.querySelector<HTMLElement>(`[data-mark="${CSS.escape(marked)}"]`);
+      if (!rail.current || !at) return setBar(null);
+      const box = at.getBoundingClientRect();
+      const mid = box.top + box.height / 2;
+      const column = list.current?.getBoundingClientRect();
+      if (column && list.current?.contains(at) && (mid < column.top || mid > column.bottom)) return setBar(null);
+      setBar({ y: mid - rail.current.getBoundingClientRect().top, animate });
+    },
+    [rail, list, marked],
+  );
+  useLayoutEffect(() => {
+    place(last.current !== null && last.current !== marked);
+    last.current = marked;
+  }, [place, marked, workspaces]);
+  useEffect(() => {
+    const scrolled = () => place(false);
+    const column = list.current;
+    column?.addEventListener("scroll", scrolled, { passive: true });
+    window.addEventListener("resize", scrolled);
+    return () => {
+      column?.removeEventListener("scroll", scrolled);
+      window.removeEventListener("resize", scrolled);
+    };
+  }, [place, list]);
+  return bar;
+}
+
+// The time, to the minute: the usage's figures and resets read against it.
+function useNow() {
+  const [now, setNow] = useState(() => Math.floor(Date.now() / 1000));
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Math.floor(Date.now() / 1000)), 60_000);
+    return () => clearInterval(timer);
+  }, []);
+  return now;
+}
+
+// Above Settings (the Mac's RailUsage): the account a turn last ended on, unless it's at its limit, as its ring; its card
+// every account's, by agent; a click, Settings › Accounts. Its place kept while nothing's known yet.
+function RailUsage() {
+  const accounts = useZero((s) => s.accounts);
+  const status = useZero((s) => s.status);
+  const now = useNow();
+  const [open, setOpen] = useState(false);
+  const closing = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => {
+    if (status === "ready") zero.signIns().catch(() => {});
+  }, [status]);
+  const rows = accounts ? shown(accounts, now) : [];
+  const hover = (on: boolean) => {
+    clearTimeout(closing.current);
+    if (on) setOpen(true);
+    else closing.current = setTimeout(() => setOpen(false), 120);
+  };
+  if (!rows.length) return <span aria-hidden className="size-8 shrink-0" />;
+  const first = rows[0];
+  return (
+    <div className="relative size-8 shrink-0" onPointerEnter={() => hover(true)} onPointerLeave={() => hover(false)}>
+      <Link
+        to="/settings/accounts"
+        aria-label="Accounts and models"
+        onClick={() => setOpen(false)}
+        onFocus={(e) => e.currentTarget.matches(":focus-visible") && setOpen(true)}
+        onBlur={() => setOpen(false)}
+        className={`flex size-8 items-center justify-center rounded-lg transition-colors duration-150 ${open ? "bg-rail-hover" : ""}`}
+      >
+        <UsageRing cli={first.signin.cli} usage={first.usage} now={now} />
+      </Link>
+      {open && (
+        // Across the sidebar, 8 in from its edge, its foot on the mark's: the pointer goes straight across onto it.
+        <div className="absolute bottom-0 left-8 z-40 pl-4">
+          <div className="flex w-[234px] flex-col gap-2.5 rounded-xl border border-menu-stroke bg-menu p-3 text-menu-text shadow-float">
+            {byCli(rows).map((group) => (
+              <section key={group[0].signin.cli} aria-label={cliName(group[0].signin.cli)} className="flex flex-col gap-1">
+                <h3 className="text-[11px] font-medium text-muted">{cliName(group[0].signin.cli)}</h3>
+                {group.map(({ signin, usage }) => (
+                  <UsageAccount key={signin.id} signin={signin} usage={usage} now={now} />
+                ))}
+              </section>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+const cliName = (cli: string) => ({ claude: "Claude Code", codex: "Codex", opencode: "OpenCode" })[cli] ?? cli;
+
+// An account in the usage card: its ring and name; its windows, their resets and how old the figures are, on hover.
+function UsageAccount({ signin, usage, now }: { signin: SignIn; usage: Usage; now: number }) {
+  const clock = (at: number) => stamp(at * 1000, now * 1000);
+  const details = usage.noLimits
+    ? "No plan limits"
+    : [
+        ...(limited(usage, now) ? [`At its limit${usage.resetsAt ? ` until ${clock(usage.resetsAt)}` : ""}`] : []),
+        ...["5 hours", "7 days"].flatMap((name) => {
+          const w = usage.windows.find((x) => x.name === name);
+          if (!w) return [];
+          const live = w.resetsAt && w.resetsAt > now ? ` · resets ${clock(w.resetsAt)}` : "";
+          return [`${name === "7 days" ? "Week" : "5 h"} · ${Math.round(windowUsed(w, now) * 100)}% used${live}`];
+        }),
+        ...[stale(usage, now)].filter((s) => s !== null),
+      ].join("\n");
+  return (
+    <div title={details} className="flex h-8 items-center gap-2">
+      <UsageRing cli={signin.cli} usage={usage} now={now} />
+      <span className="truncate text-[12px] font-medium">{signin.label}</span>
+      <span className="sr-only">{details}</span>
+    </div>
+  );
+}
+
+// An account's use as rings (the Mac's UsageRing): the inner its week, the outer its 5 hours where the plan has them,
+// each coloured by its own use on a faint track of that colour; its agent's mark inside.
+function UsageRing({ cli, usage, now }: { cli: string; usage: Usage; now: number }) {
+  const window = (name: string) => {
+    const w = usage.windows.find((x) => x.name === name);
+    return w ? windowUsed(w, now) : null;
+  };
+  const stopped = limited(usage, now) && !usage.windows.some((w) => windowUsed(w, now) >= 1);
+  const five = window("5 hours");
+  return (
+    <span aria-hidden className="relative flex size-8 shrink-0 items-center justify-center">
+      <svg viewBox="0 0 32 32" className="absolute inset-0 size-8 -rotate-90">
+        {five !== null && <Ring used={five} r={13} />}
+        <Ring used={stopped ? 1 : (window("7 days") ?? 0)} r={9} />
+      </svg>
+      <Icon name={glyphs[cli] ?? "terminal"} className="size-[11px] text-ink" />
+    </span>
+  );
+}
+
+// Until the agents' own marks are shared (ModelSelector's), a glyph each.
+const glyphs: Record<string, IconName> = { claude: "sparkle", codex: "terminal", opencode: "code" };
+
+const tones = { normal: "text-ink/50", high: "text-orange", critical: "text-red" };
+
+function Ring({ used, r }: { used: number; r: number }) {
+  return (
+    <g className={tones[level(used)]} fill="none" stroke="currentColor" strokeWidth={2.25}>
+      <circle cx={16} cy={16} r={r} className="opacity-40 dark:opacity-25" />
+      {used > 0 && <circle cx={16} cy={16} r={r} pathLength={1} strokeDasharray={`${used} 1`} strokeLinecap="round" />}
+    </g>
+  );
+}

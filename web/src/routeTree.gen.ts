@@ -18,6 +18,7 @@ import { Route as LaterIdRouteImport } from './routes/later.$id'
 import { Route as SettingsIndexRouteImport } from './routes/settings.index'
 import { Route as SettingsAccountsRouteImport } from './routes/settings.accounts'
 import { Route as TIdRouteImport } from './routes/t.$id'
+import { Route as WorkspacesNewRouteImport } from './routes/workspaces.new'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -64,6 +65,11 @@ const TIdRoute = TIdRouteImport.update({
   path: '/t/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
+const WorkspacesNewRoute = WorkspacesNewRouteImport.update({
+  id: '/workspaces/new',
+  path: '/workspaces/new',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -73,6 +79,7 @@ export interface FileRoutesByFullPath {
   '/later/$id': typeof LaterIdRoute
   '/settings/accounts': typeof SettingsAccountsRoute
   '/t/$id': typeof TIdRoute
+  '/workspaces/new': typeof WorkspacesNewRoute
   '/later/': typeof LaterIndexRoute
   '/settings/': typeof SettingsIndexRoute
 }
@@ -84,6 +91,7 @@ export interface FileRoutesByTo {
   '/later/$id': typeof LaterIdRoute
   '/settings/accounts': typeof SettingsAccountsRoute
   '/t/$id': typeof TIdRoute
+  '/workspaces/new': typeof WorkspacesNewRoute
   '/later': typeof LaterIndexRoute
   '/settings': typeof SettingsIndexRoute
 }
@@ -96,6 +104,7 @@ export interface FileRoutesById {
   '/later/$id': typeof LaterIdRoute
   '/settings/accounts': typeof SettingsAccountsRoute
   '/t/$id': typeof TIdRoute
+  '/workspaces/new': typeof WorkspacesNewRoute
   '/later/': typeof LaterIndexRoute
   '/settings/': typeof SettingsIndexRoute
 }
@@ -109,6 +118,7 @@ export interface FileRouteTypes {
     | '/later/$id'
     | '/settings/accounts'
     | '/t/$id'
+    | '/workspaces/new'
     | '/later/'
     | '/settings/'
   fileRoutesByTo: FileRoutesByTo
@@ -120,6 +130,7 @@ export interface FileRouteTypes {
     | '/later/$id'
     | '/settings/accounts'
     | '/t/$id'
+    | '/workspaces/new'
     | '/later'
     | '/settings'
   id:
@@ -131,6 +142,7 @@ export interface FileRouteTypes {
     | '/later/$id'
     | '/settings/accounts'
     | '/t/$id'
+    | '/workspaces/new'
     | '/later/'
     | '/settings/'
   fileRoutesById: FileRoutesById
@@ -143,6 +155,7 @@ export interface RootRouteChildren {
   LaterIdRoute: typeof LaterIdRoute
   SettingsAccountsRoute: typeof SettingsAccountsRoute
   TIdRoute: typeof TIdRoute
+  WorkspacesNewRoute: typeof WorkspacesNewRoute
   LaterIndexRoute: typeof LaterIndexRoute
   SettingsIndexRoute: typeof SettingsIndexRoute
 }
@@ -212,6 +225,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/workspaces/new': {
+      id: '/workspaces/new'
+      path: '/workspaces/new'
+      fullPath: '/workspaces/new'
+      preLoaderRoute: typeof WorkspacesNewRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -223,6 +243,7 @@ const rootRouteChildren: RootRouteChildren = {
   LaterIdRoute: LaterIdRoute,
   SettingsAccountsRoute: SettingsAccountsRoute,
   TIdRoute: TIdRoute,
+  WorkspacesNewRoute: WorkspacesNewRoute,
   LaterIndexRoute: LaterIndexRoute,
   SettingsIndexRoute: SettingsIndexRoute,
 }

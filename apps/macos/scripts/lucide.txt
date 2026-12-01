@@ -4,6 +4,7 @@
 # Zero's label           Lucide's name             The iPhone's fills (apps/ios/icons.sh makes an imageset for each)
 animation-repeat         repeat-2
 archive                  archive                   glyph
+box-archive              archive
 arrow-down               arrow-down                outline
 arrow-left               arrow-left
 arrow-right              arrow-right

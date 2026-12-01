@@ -1,20 +1,29 @@
 import { Link, useRouterState } from "@tanstack/react-router";
 import { Icon } from "./ui/icon";
-import { type FocusEvent, type PointerEvent, useRef, useState } from "react";
-import { type BoardRow, type BoardState, nameOf, placeOf, stateTitle, type Summary, useZero, waiting, workersOf } from "../lib/zero";
+import { type FocusEvent, type PointerEvent, useEffect, useRef, useState } from "react";
+import { type BoardRow, type BoardState, nameOf, placeOf, stateTitle, type Summary, useZero, waiting, workersOf, zero } from "../lib/zero";
+import { fades } from "./fades";
 import { Peek, type Seen } from "./Peek";
 import { plain } from "./plain";
 import { StateIcon } from "./StateIcon";
+import {
+  Sidebar as Column,
+  SidebarFooter,
+  SidebarGroup,
+  SidebarGroupAction,
+  SidebarGroupLabel,
+  SidebarHeader,
+  SidebarMenu,
+  SidebarMenuAction,
+  SidebarMenuBadge,
+  SidebarMenuButton,
+  SidebarMenuItem,
+} from "./ui/sidebar";
 
 // How urgently each state wants the user (BoardRow.State.urgency): the list's order, newest first within one.
 const urgency: Partial<Record<BoardState, number>> = { needsYou: 0, trouble: 1, blocked: 1, working: 2, inTerminal: 2, handed: 3, answered: 4, waiting: 5, done: 9 };
 // By the team's state: a lead whose worker needs the user rises, though its own icon shows its own (board.rs `state`).
 const rank = (row: BoardRow) => urgency[row.state] ?? 8;
-
-const row = "flex h-11 items-center rounded-lg text-[15px] transition-colors duration-150 hover:bg-hover active:bg-selected data-[status=active]:bg-selected md:h-[31px] md:text-sm";
-// A task's row: on a phone, two lines (its name, and where it is), every row the same height so none moves as a note
-// comes or goes.
-const taskRow = row.replace("h-11", "h-[60px]");
 
 // What a lead's workers call for, beyond what the lead itself shows: "1 worker needs you" (the Mac's `calling`).
 function calling(lead: BoardRow) {
@@ -56,10 +65,14 @@ export function Sidebar() {
   const rows = useZero((s) => s.rows);
   const tasks = useZero((s) => s.tasks);
   const workspaces = useZero((s) => s.workspaces);
+  const current = useZero((s) => s.workspace);
   const status = useZero((s) => s.status);
   const asks = useZero((s) => s.asks).filter(waiting).length;
   const sorted = [...rows].sort((a, b) => rank(a) - rank(b) || (b.at ?? 0) - (a.at ?? 0));
-  const name = workspaces.length === 1 ? workspaces[0].name : "Zero";
+  // With the rail (a wider screen), the workspace shown and only its tasks; a phone has no rail, and lists them all.
+  const name = workspaces.find((w) => w.id === current)?.name ?? "Zero";
+  const elsewhere = (row: BoardRow) => (row.workspace ?? "zero") !== current;
+  const here = sorted.filter((row) => !elsewhere(row)).length;
   const [opened, setOpened] = useState(readOpened);
   const toggle = (lead: string) => {
     const next = new Set(opened);
@@ -70,6 +83,12 @@ export function Sidebar() {
   // The task open: a worker's lead shows its workers while it is, without opening the lead for good.
   const open = useRouterState({ select: (s) => s.location.pathname.match(/^\/t\/([^/]+)/)?.[1] });
   const at = open ? placeOf(tasks, open) : null;
+  // A task opened from elsewhere (the inbox, a link, a worker's page): its workspace is the one shown.
+  const lead = at?.lead ?? open;
+  const placed = rows.find((r) => r.session === lead)?.workspace ?? null;
+  useEffect(() => {
+    if (placed && placed !== zero.state.workspace) zero.showWorkspace(placed);
+  }, [lead, placed]);
 
   // The card beside a row the pointer rests on: after 450 ms, at once while one shows; gone 200 ms after it leaves
   // (time to reach the next row warm), and as a row is pressed. A row reached by the keyboard shows it at once.
@@ -101,47 +120,50 @@ export function Sidebar() {
   const peeked = peek && seen(peek.id);
 
   return (
-    <nav
-      aria-label="Tasks"
-      className="flex w-full shrink-0 flex-col overflow-hidden bg-sidebar pt-[env(safe-area-inset-top)] md:w-[250px] md:border-r md:border-stroke max-md:group-not-has-[[data-home]]/app:hidden"
+    <Column
+      render={<nav aria-label="Tasks" />}
+      className="w-full shrink-0 overflow-hidden bg-sidebar pt-[env(safe-area-inset-top)] md:w-[250px] md:border-r md:border-stroke max-md:group-not-has-[[data-home]]/app:hidden"
     >
-      <div className="flex h-14 items-center gap-2 px-5">
-        <h1 className="truncate text-[15px] font-semibold">{name}</h1>
+      <SidebarHeader>
+        <h1 className="truncate text-[15px] font-semibold max-md:hidden">{name}</h1>
+        <h1 className="truncate text-[15px] font-semibold md:hidden">Zero</h1>
         {status === "offline" && <span className="ml-auto text-[13px] text-muted">Reconnecting…</span>}
-      </div>
-      <div className="px-2.5">
-        <Link
-          to="/new"
-          className="flex h-11 items-center gap-3 rounded-lg px-2.5 text-[15px] transition-colors duration-150 hover:bg-hover active:bg-selected md:h-[31px] md:text-sm md:data-[status=active]:bg-selected md:group-has-[[data-home]]/app:bg-selected"
-        >
-          <Icon name="compose" className="size-[17px]" />
-          New task
-        </Link>
-        <Link to="/inbox" className={`${row} gap-3 px-2.5`}>
-          <Icon name="inbox" className="size-[17px]" />
-          <span className="flex-1">Inbox</span>
-          {asks > 0 && <span className="text-[13px] text-muted tabular-nums">{asks}</span>}
-        </Link>
-        <Link to="/later" className={`${row} gap-3 px-2.5`}>
-          <Icon name="bookmark" className="size-[17px]" />
-          Later
-        </Link>
-      </div>
-      <div className="flex items-center justify-between pt-5 pr-3.5 pb-1.5 pl-5">
-        <h2 className="text-[13px] text-muted">Tasks</h2>
-        <Link
-          to="/archived"
-          aria-label="Archived tasks"
-          title="Archived tasks"
-          className="relative flex size-6 items-center justify-center rounded-md text-muted transition-colors duration-150 before:absolute before:-inset-2.5 hover:bg-hover hover:text-ink data-[status=active]:text-ink"
-        >
-          <Icon name="archive" className="size-[15px]" />
-        </Link>
-      </div>
-      <ul className="min-h-0 flex-1 overflow-y-auto px-2.5 pb-3">
+      </SidebarHeader>
+      <SidebarGroup>
+        <SidebarMenu>
+          <SidebarMenuItem>
+            <SidebarMenuButton render={<Link to="/new" />} className="data-[status=active]:bg-transparent md:data-[status=active]:bg-selected md:group-has-[[data-home]]/app:bg-selected">
+              <Icon name="compose" className="size-[17px]" />
+              New task
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+          {/* On a phone, which has no rail: the Inbox among the places. */}
+          <SidebarMenuItem className="md:hidden">
+            <SidebarMenuButton render={<Link to="/inbox" />}>
+              <Icon name="inbox" className="size-[17px]" />
+              Inbox
+            </SidebarMenuButton>
+            {asks > 0 && <SidebarMenuBadge>{asks}</SidebarMenuBadge>}
+          </SidebarMenuItem>
+          <SidebarMenuItem>
+            <SidebarMenuButton render={<Link to="/later" />} className="data-[status=active]:bg-selected">
+              <Icon name="bookmark" className="size-[17px]" />
+              Later
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+        </SidebarMenu>
+      </SidebarGroup>
+      <SidebarGroup className="mt-3 mb-0.5">
+        <SidebarGroupLabel>Tasks</SidebarGroupLabel>
+        <SidebarGroupAction render={<Link to="/archived" aria-label="Archived tasks" title="Archived tasks" />} className="data-[status=active]:text-ink">
+          <Icon name="box-archive" className="size-4" />
+        </SidebarGroupAction>
+      </SidebarGroup>
+      <SidebarMenu ref={fades} aria-label="Tasks" className="fades min-h-0 flex-1 overflow-y-auto px-2.5 pb-3">
         {sorted.map((lead) => (
           <Lead
             key={lead.session}
+            elsewhere={elsewhere(lead)}
             lead={lead}
             workers={workersOf(tasks, lead.session)}
             shown={opened.has(lead.session) || at?.lead === lead.session}
@@ -154,15 +176,17 @@ export function Sidebar() {
         {status === "ready" && !rows.length && (
           <li className="px-3 py-2 text-sm text-muted">No tasks yet. Each task is an agent at work on one thing you asked.</li>
         )}
-      </ul>
-      <div className="px-2.5 pt-1 pb-[max(8px,env(safe-area-inset-bottom))]">
-        <Link to="/settings/accounts" className={`${row} gap-3 px-2.5`}>
+        {status === "ready" && rows.length > 0 && !here && <li className="px-2.5 py-2 text-sm text-muted max-md:hidden">No tasks in {name} yet.</li>}
+      </SidebarMenu>
+      {/* Settings lives in the rail; a phone, without one, keeps it at the list's foot. */}
+      <SidebarFooter className="px-2.5 pt-1 pb-[max(8px,env(safe-area-inset-bottom))] md:hidden">
+        <SidebarMenuButton render={<Link to="/settings/accounts" />}>
           <Icon name="gear" className="size-[17px]" />
           Settings
-        </Link>
-      </div>
+        </SidebarMenuButton>
+      </SidebarFooter>
       {peek && peeked && <Peek seen={peeked} top={peek.top} />}
-    </nav>
+    </Column>
   );
 }
 
@@ -175,8 +199,9 @@ type Hover = {
   focus: (e: FocusEvent<HTMLElement>, id: string) => void;
 };
 
-function Lead({ lead, workers, shown, holder, toggle, hover, seen }: {
+function Lead({ lead, elsewhere, workers, shown, holder, toggle, hover, seen }: {
   lead: BoardRow;
+  elsewhere: boolean;
   workers: Summary[];
   shown: boolean;
   holder: string | null;
@@ -192,47 +217,46 @@ function Lead({ lead, workers, shown, holder, toggle, hover, seen }: {
     onBlur: hover.leave,
   });
   return (
-    <li>
+    <SidebarMenuItem className={elsewhere ? "md:hidden" : undefined}>
       <div className="relative" {...on(lead.session)}>
-        <Link to="/t/$id" params={{ id: lead.session }} className={`${taskRow} gap-3 px-2.5`}>
+        <SidebarMenuButton size="task" render={<Link to="/t/$id" params={{ id: lead.session }} />} className="data-[status=active]:bg-selected">
           <Name name={lead.task} said={said(seen(lead.session))} />
           {workers.length > 0 && <span aria-hidden className="w-5 shrink-0" />}
           <StateIcon state={lead.own ?? lead.state} />
-        </Link>
+        </SidebarMenuButton>
         {workers.length > 0 && (
           // In its room before the state, outside the row's link so its click is its own.
-          <button
-            type="button"
+          <SidebarMenuAction
             aria-expanded={shown}
             aria-label={shown ? `Hide ${lead.task}'s workers` : `Show ${lead.task}'s workers`}
             title={shown ? "Hide its workers" : "Show its workers"}
             onClick={toggle}
-            className="absolute top-1/2 right-[42px] flex size-5 -translate-y-1/2 items-center justify-center rounded-[5px] text-muted transition-colors duration-150 before:absolute before:-inset-3 hover:bg-hover md:before:-inset-2"
+            className="right-[42px]"
           >
             <Icon name="chevron-down" className={`size-3 transition-transform duration-150 ${shown ? "" : "-rotate-90"}`} />
-          </button>
+          </SidebarMenuAction>
         )}
       </div>
       {shown && workers.length > 0 && (
-        <ul aria-label={`${lead.task}'s workers`}>
+        <SidebarMenu aria-label={`${lead.task}'s workers`}>
           {workers.map((worker, n) => (
-            <li key={worker.id}>
-              <Link
-                to="/t/$id"
-                params={{ id: worker.id }}
+            <SidebarMenuItem key={worker.id}>
+              <SidebarMenuButton
+                size="task"
+                render={<Link to="/t/$id" params={{ id: worker.id }} />}
                 aria-current={holder === worker.id ? "true" : undefined}
-                className={`${taskRow} gap-1.5 pr-2.5 aria-[current=true]:bg-selected`}
+                className="gap-1.5 pl-0 data-[status=active]:bg-selected aria-[current=true]:bg-selected"
                 {...on(worker.id)}
               >
                 <Branch last={n === workers.length - 1} />
                 <Name name={nameOf(worker)} said={said(seen(worker.id))} />
                 <StateIcon state={lead.team?.find((m) => m.session === worker.id)?.state ?? "idle"} />
-              </Link>
-            </li>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
           ))}
-        </ul>
+        </SidebarMenu>
       )}
-    </li>
+    </SidebarMenuItem>
   );
 }
 

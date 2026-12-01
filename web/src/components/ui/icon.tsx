@@ -1,5 +1,6 @@
 import { Archive, ArrowUp, BadgeCheck, Ban, BookOpen, Bookmark, Bot, Brain, Briefcase, Building2, Check, ChevronDown, ChevronRight, ChevronsUpDown, CircleCheck, CircleMinus, CirclePause, CircleQuestionMark, CircleUser, CircleX, Clock, Code, Copy, CornerRightUp, Crown, Ellipsis, Eye, Flame, Folder, GitBranch, Globe, GraduationCap, Hand, HandPlatter, Heart, Hourglass, House, Image, Inbox, KeyRound, Layers, LoaderCircle, Lock, MessageSquareCheck, Monitor, Moon, NotepadText, Pen, Plus, Power, Puzzle, Rocket, Search, Send, Server, Settings, Shield, SlidersHorizontal, Smartphone, Sparkles, Square, SquarePen, Terminal, Trash2, TriangleAlert, WandSparkles, X, Zap, type LucideIcon } from "lucide-react";
 import archive from "virtual:nucleo/archive-outline";
+import boxArchive from "virtual:nucleo/box-archive-outline";
 import arrowTurnUp2 from "virtual:nucleo/arrow-turn-up-2-outline";
 import arrowUp from "virtual:nucleo/arrow-up-outline";
 import badgeCheck from "virtual:nucleo/badge-check-outline";
@@ -117,6 +118,7 @@ import xmark from "virtual:nucleo/xmark-outline";
 // vite.config.ts's plugin, or in a build without it the closest of Lucide's. Each: [Lucide's, Nucleo outline, glyph].
 const icons = {
   "archive": [Archive, archive, null],
+  "box-archive": [Archive, boxArchive, null],
   "arrow-turn-up-2": [CornerRightUp, arrowTurnUp2, null],
   "arrow-up": [ArrowUp, arrowUp, null],
   "badge-check": [BadgeCheck, badgeCheck, badgeCheckGlyph],

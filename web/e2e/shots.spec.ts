@@ -27,7 +27,7 @@ test("screens", async ({ page }) => {
   // The model picker is Zero's selector: it opens at once (nothing animates in), beside its button and never over it
   // (above it on a phone, where the box sits low), each agent's models under its name, the current one ticked; picked
   // with the keyboard, the button shows the new one.
-  const agent = page.getByRole("combobox", { name: "Model" });
+  const agent = page.getByRole("combobox", { name: "Model", exact: true });
   await agent.click();
   const list = page.getByRole("listbox");
   await expect(list).toBeVisible();
@@ -76,12 +76,12 @@ test("screens", async ({ page }) => {
   await dialog.getByRole("button", { name: "Cancel" }).click();
 
   await page.goto("/");
-  await page.getByRole("link", { name: /Add dark mode/ }).click();
+  await openTask(page, /Add dark mode/, "Acme Web");
   await expect(page.getByRole("main").getByText("Keep the old toggle in the header?")).toBeVisible();
   await shot(page, "task-ask");
 
   await page.goto("/");
-  await page.getByRole("link", { name: /Add the appearance/ }).click();
+  await openTask(page, /Add the appearance/, "Billing");
   await expect(page.getByRole("main").getByText("Allow this command?")).toBeVisible();
   await shot(page, "task-approval");
   // Every choice in view as the card opens, whatever the command's length: only the command folds or scrolls.
@@ -100,7 +100,7 @@ test("screens", async ({ page }) => {
 
   // A command's line is shown as it runs: one line, scrolled sideways, never wrapped into what reads as two.
   await page.goto("/");
-  await page.getByRole("link", { name: /Rebuild the search/ }).click();
+  await openTask(page, /Rebuild the search/, "Quarterly infrastructure migration and the observability rewrite");
   const block = page.locator("section[aria-label=Ask] pre");
   await expect(block).toContainText("Search::Index.rebuild!");
   const shape = await block.evaluate((el) => ({ wide: el.scrollWidth > el.clientWidth, height: el.clientHeight, line: parseFloat(getComputedStyle(el).lineHeight) }));
@@ -109,7 +109,7 @@ test("screens", async ({ page }) => {
   await shot(page, "task-approval-wide");
 
   await page.goto("/");
-  await page.getByRole("link", { name: /Fix the flaky/ }).click();
+  await openTask(page, /Fix the flaky/, "Acme Web");
   await expect(page.getByRole("main").getByText(/Running the whole suite/)).toBeVisible();
   // What the user wrote meanwhile, queued for after its turn, in the tab behind the box.
   await expect(page.getByRole("region", { name: "Queued" })).toContainText("Then open a PR against main, and link it in the ticket.");
@@ -132,6 +132,7 @@ test("screens", async ({ page }) => {
 
   // A lead's workers, opened under it on their branch; a worker's page names its lead.
   await page.goto("/");
+  await showWorkspace(page, "Zero");
   await page.getByRole("button", { name: "Show Ship the web slice's workers" }).click();
   await expect(page.getByRole("list", { name: "Ship the web slice's workers" }).getByRole("link")).toHaveCount(3);
   await shot(page, "workers");
@@ -153,7 +154,7 @@ test("screens", async ({ page }) => {
   await page.keyboard.press("Escape");
   // Stopped with a message queued: held, with Send to let it go on.
   await page.goto("/");
-  await page.getByRole("link", { name: /Rename the billing/ }).click();
+  await openTask(page, /Rename the billing/, "Billing");
   const held = page.getByRole("region", { name: "Queued" });
   await expect(held.getByRole("heading", { name: "Held" })).toBeVisible();
   await expect(held).toContainText("Keep the old names as views");
@@ -193,7 +194,7 @@ test("screens", async ({ page }) => {
 
   // Every task's asks on one page: the first opened, the rest in rows; a run ask, opened, shows its command.
   await page.goto("/");
-  await page.getByRole("navigation", { name: "Tasks" }).getByRole("link", { name: /^Inbox/ }).click();
+  await page.getByRole("link", { name: /^Inbox/ }).click();
   const inbox = page.getByRole("region", { name: "Waiting on you" });
   await expect(inbox.getByRole("heading", { name: "Keep the old toggle in the header?" })).toBeVisible();
   await shot(page, "inbox");
@@ -202,7 +203,7 @@ test("screens", async ({ page }) => {
   await shot(page, "inbox-run");
 
   await page.goto("/");
-  await page.getByRole("link", { name: /Tidy the README/ }).click();
+  await openTask(page, /Tidy the README/, "Home");
   await expect(page.getByRole("main").getByText(/install steps are three lines/)).toBeVisible();
   await expect(page.locator("[data-user] img")).toBeVisible();
   await shot(page, "task-done");
@@ -224,7 +225,7 @@ test("screens", async ({ page }) => {
   // alone, never a link to nowhere or a broken image.
   // Replies from earlier runs (the mock keeps them) are skipped: only the one this message gets is read.
   await page.goto("/");
-  await page.getByRole("link", { name: /Write the release notes/ }).click();
+  await openTask(page, /Write the release notes/, "Writing");
   await expect(page.getByRole("main").getByText("Written in CHANGES.md.")).toBeVisible();
   // One issue: the strip is its row, and it leaves the first message clear.
   const solo = page.getByRole("region", { name: "Issues" });
@@ -252,6 +253,17 @@ test("screens", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Rework the invoices export" })).toBeVisible();
   await shot(page, "later-item");
 });
+
+// The workspace a task is in, shown from the rail on a wider screen (its sidebar lists that workspace's tasks only); a
+// phone has no rail and lists them all.
+async function showWorkspace(page: Page, name: string) {
+  if (test.info().project.name !== "phone") await page.getByRole("navigation", { name: "Places" }).getByRole("button", { name, exact: true }).click();
+}
+
+async function openTask(page: Page, name: RegExp, workspace: string) {
+  await showWorkspace(page, workspace);
+  await page.getByRole("link", { name }).click();
+}
 
 // Allow, Deny and Deny and stop each whole on screen: inside the viewport, and seen there (their top and bottom
 // edges not clipped by the card's scroll or covered by the composer).

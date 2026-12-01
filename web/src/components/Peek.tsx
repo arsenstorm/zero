@@ -24,7 +24,7 @@ export function Peek({ seen, top }: { seen: Seen; top: number }) {
       data-peek
       aria-hidden
       style={below ? { bottom: Math.max(8, innerHeight - top - 31) } : { top }}
-      className="pointer-events-none fixed left-[262px] z-30 flex w-[300px] flex-col gap-2 rounded-xl border border-stroke bg-composer px-3.5 py-3 shadow-card max-md:hidden"
+      className="pointer-events-none fixed left-[306px] z-30 flex w-[300px] flex-col gap-2 rounded-xl border border-stroke bg-composer px-3.5 py-3 shadow-card max-md:hidden"
     >
       <div className="flex items-start gap-2">
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">

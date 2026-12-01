@@ -193,7 +193,7 @@ test("the Inbox answers any task's asks in place", async () => {
   const allowed = page.url();
   await expect(page.getByRole("region", { name: "Ask" }).getByRole("heading", { name: "Allow this command?" })).toBeVisible();
 
-  await page.getByRole("navigation", { name: "Tasks" }).getByRole("link", { name: /^Inbox/ }).click();
+  await page.getByRole("navigation", { name: "Places" }).getByRole("link", { name: "Inbox" }).click();
   const inbox = page.getByRole("region", { name: "Waiting on you" });
   await openAsk(inbox, "Allow this command?");
   await expect(inbox).toContainText("rm -rf build");
@@ -369,7 +369,7 @@ test("workers under their lead", async () => {
   await expect(tasks.locator(`a[href="/t/${one}"]`)).toHaveCount(0);
   await expect(fold).toHaveCount(0);
 
-  await tasks.getByRole("link", { name: /^Inbox/ }).click();
+  await page.getByRole("navigation", { name: "Places" }).getByRole("link", { name: "Inbox" }).click();
   const inbox = page.getByRole("region", { name: "Waiting on you" });
   await openAsk(inbox, /Shall I go on\?|Which one\?/);
   await expect(inbox.getByRole("listitem").filter({ has: page.getByRole("heading") })).toContainText("Part two");
@@ -735,7 +735,7 @@ test("a command to run shows its output", async () => {
 
   // From the Inbox, failing: how it ended under its output.
   await create(id, { kind: "run", title: "Try the broken one", command: "printf 'oops\\n'; exit 3", cwd: "/tmp", options });
-  await page.getByRole("navigation", { name: "Tasks" }).getByRole("link", { name: /^Inbox/ }).click();
+  await page.getByRole("navigation", { name: "Places" }).getByRole("link", { name: "Inbox" }).click();
   const inbox = page.getByRole("region", { name: "Waiting on you" });
   // A run's row there is its command.
   const heading = inbox.getByRole("heading", { name: "Try the broken one" });
@@ -759,6 +759,8 @@ test("a task's model, effort and permissions, at start and mid-task", async () =
     await page.getByRole("option", { name: option, exact: true }).click();
     await expect(page.getByRole("listbox")).toBeHidden();
   };
+  // From the Inbox (the last test's place), back to a workspace's tasks: the Inbox's sidebar is its own.
+  await page.getByRole("navigation", { name: "Places" }).getByRole("button", { name: "Zero", exact: true }).click();
   await page.getByRole("navigation", { name: "Tasks" }).getByRole("link", { name: "New task" }).click();
   // The Claude Code list's models by place, whatever their names (the real list is Claude Code's own).
   const nth = async (n: number) => {
@@ -1101,6 +1103,61 @@ test("Later: notes, a suggestion and a task saved whole", async () => {
   }
 });
 
+// The outer rail: a workspace shows its own tasks under its name, the bar beside it; the workspaces scroll in their
+// column with a fade at an end that hides more; a workspace made on its page is shown at once; the Inbox has its own
+// sidebar, Answered among its lists. The sidebar's trailing icons share one column.
+test("the rail: workspaces, the bar, the fades, a new one, the inbox", async () => {
+  const places = page.getByRole("navigation", { name: "Places" });
+  const tasks = page.getByRole("navigation", { name: "Tasks" });
+  const bar = places.locator("[data-bar]");
+  const middle = async (item: Locator, axis: "x" | "y") => {
+    const box = (await item.boundingBox())!;
+    return axis === "y" ? box.y + box.height / 2 : box.x + box.width / 2;
+  };
+  const beside = async (item: Locator) => Math.abs((await middle(bar, "y")) - (await middle(item, "y")));
+  await page.goto("/");
+  const acme = places.getByRole("button", { name: "Acme Web", exact: true });
+  await acme.click();
+  await expect(acme).toHaveAttribute("aria-current", "page");
+  await expect(tasks.getByRole("heading", { name: "Acme Web" })).toBeVisible();
+  await expect(tasks.getByRole("link", { name: /Add dark mode/ })).toBeVisible();
+  await expect(tasks.getByRole("link", { name: /Tidy the README/ })).toHaveCount(0);
+  await expect(tasks.getByRole("link", { name: "Settings", exact: true })).toHaveCount(0);
+  await expect.poll(() => beside(acme)).toBeLessThan(1);
+  // Archived's button over the rows' states: one column.
+  const archived = await middle(tasks.getByRole("link", { name: "Archived tasks" }), "x");
+  const state = await middle(tasks.locator('a[href^="/t/"] [title]').first(), "x");
+  expect(Math.abs(archived - state), "one trailing column").toBeLessThan(0.5);
+  const inbox = places.getByRole("link", { name: "Inbox" });
+  await inbox.click();
+  await expect.poll(() => beside(inbox)).toBeLessThan(1);
+  await page.getByRole("navigation", { name: "Inbox" }).getByRole("link", { name: "Answered" }).click();
+  await expect(page.getByRole("region", { name: "Answered" })).toContainText("Retry the flaky spec on CI?");
+  await shot(page, "inbox-answered");
+
+  // Too short for every workspace: they scroll, faded at the end that hides more.
+  await page.setViewportSize({ width: 1280, height: 420 });
+  const column = places.getByRole("list", { name: "Workspaces" });
+  await expect(column).toHaveAttribute("data-below", "");
+  await expect(column).not.toHaveAttribute("data-above", "");
+  await column.evaluate((el) => el.scrollTo(0, el.scrollHeight));
+  await expect(column).toHaveAttribute("data-above", "");
+  await expect(column).not.toHaveAttribute("data-below", "");
+  await page.setViewportSize({ width: 1280, height: 800 });
+
+  await places.getByRole("link", { name: "New workspace" }).click();
+  await page.getByLabel("Name").fill("Rail check");
+  await page.getByRole("button", { name: "rocket" }).click();
+  await page.getByRole("button", { name: "pink" }).click();
+  await page.getByRole("button", { name: "Create workspace" }).click();
+  const made = places.getByRole("button", { name: "Rail check" }).last();
+  await expect(made).toHaveAttribute("aria-current", "page");
+  await expect(tasks.getByRole("heading", { name: "Rail check" })).toBeVisible();
+  await expect(tasks.getByText("No tasks in Rail check yet.")).toBeVisible();
+  await expect.poll(() => beside(made)).toBeLessThan(1);
+  await places.getByRole("button", { name: "Zero", exact: true }).click();
+});
+
 // Settings › Accounts: a Claude token and a Codex login made by their CLIs' own flows (zero-beta's stand-ins, or the
 // mock's), a key typed in, the default, Remove asked first. The browser shows the page to open and the code to type;
 // the token never reaches it: in no frame it receives, nowhere on the page. On a zero-beta with no account yet, New
@@ -1133,7 +1190,7 @@ test("Accounts: sign in by the CLIs' own flows, a key, the default, Remove", asy
     await page.getByRole("link", { name: "Add account" }).click();
   } else {
     await expect(pointer).toHaveCount(0);
-    await tasks.getByRole("link", { name: "Settings", exact: true }).click();
+    await page.getByRole("navigation", { name: "Places" }).getByRole("link", { name: "Settings" }).click();
   }
   await expect(page).toHaveURL(/\/settings\/accounts$/);
 

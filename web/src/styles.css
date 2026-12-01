@@ -38,6 +38,8 @@
   --menu-icon: rgb(91 92 94);
   --menu-hot: rgb(27 27 27);
   --float: 0 6px 18px rgb(0 0 0 / 0.02), 0 3px 9px rgb(0 0 0 / 0.04), 0 1px 1px rgb(0 0 0 / 0.04);
+  --rail-hover: rgb(226 226 226);
+  --chip: rgb(237 237 237);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -74,6 +76,8 @@
     --menu-text: rgb(229 230 233);
     --menu-icon: rgb(156 157 160);
     --menu-hot: rgb(255 255 255);
+    --rail-hover: rgb(38 38 38);
+    --chip: rgb(56 56 56);
   }
 }
 
@@ -112,6 +116,8 @@
   --color-menu-icon: var(--menu-icon);
   --color-menu-hot: var(--menu-hot);
   --shadow-float: var(--float);
+  --color-rail-hover: var(--rail-hover);
+  --color-chip: var(--chip);
   --ease-out-soft: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
@@ -236,6 +242,32 @@ textarea {
   border-inline-start: 2px solid var(--line);
   padding-inline-start: 12px;
   color: var(--muted);
+}
+
+/* A list's soft edge where more is beyond it (fades.ts sets the attributes; the Mac's 16 pt). */
+@property --fade-above {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --fade-below {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+.fades {
+  mask-image: linear-gradient(to bottom, transparent, #000 var(--fade-above), #000 calc(100% - var(--fade-below)), transparent);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .fades {
+    transition: --fade-above 150ms ease-out, --fade-below 150ms ease-out;
+  }
+}
+.fades[data-above] {
+  --fade-above: 16px;
+}
+.fades[data-below] {
+  --fade-below: 16px;
 }
 
 /* Words arriving: each new piece fades in, as the Mac's reply does. */
