@@ -571,4 +571,144 @@ mod isolated {
         );
         child.kill().await.unwrap();
     }
+
+    /// The fake value a stand-in CLI makes: it must reach the sign-ins' store and nothing the browser is sent.
+    const FAKE_TOKEN: &str = "sk-ant-oat01-FAKEFAKEFAKEFAKEFAKEFAKEFAKEFAKEFAKEFAKEFAKEFAKE0000";
+
+    /// Stand-ins for `claude setup-token` (its page, then the code typed in, then the token) and `codex login
+    /// --device-auth` (its page and code, then auth.json in CODEX_HOME), as zerod runs them, in a terminal.
+    fn stand_ins() {
+        let dir = std::env::temp_dir().join(format!("zerod-test-sign-in-clis-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let script = |name: &str, body: String| {
+            let path = dir.join(name);
+            std::fs::write(&path, body).unwrap();
+            vec!["/bin/sh".to_string(), path.to_string_lossy().into_owned()]
+        };
+        let setup_token = script(
+            "setup-token",
+            format!(
+                "printf 'Browser didn'\"'\"'t open? \\033[1mhttps://claude.example/oauth/authorize?code=true\\033[0m\\n'\n\
+                 printf 'Paste code here if prompted > '\nread code\n\
+                 [ \"$code\" = good-code ] || {{ echo 'Invalid code'; exit 1; }}\n\
+                 printf '\\nYour OAuth token: \\033[32m{FAKE_TOKEN}\\033[0m\\n'\n"
+            ),
+        );
+        let device = script(
+            "device",
+            format!(
+                "printf 'Open \\033[4mhttps://auth.example/codex/device\\033[0m and enter \\033[1mWXYZ-12345\\033[0m\\n'\n\
+                 sleep 0.3\nprintf '{{\"tokens\":\"{FAKE_TOKEN}\"}}' > \"$CODEX_HOME/auth.json\"\necho 'Successfully logged in'\n"
+            ),
+        );
+        zerod::cli_sign_in::stand_in(zerod::cli_sign_in::Commands { setup_token, device });
+    }
+
+    /// A call, every message that came before its answer kept in `seen`.
+    async fn call_seen(socket: &mut Socket, op: &str, fields: Value, seen: &mut Vec<String>) -> Value {
+        socket.next += 1;
+        let mut request = json!({"id": socket.next, "op": op});
+        request.as_object_mut().unwrap().extend(fields.as_object().cloned().unwrap_or_default());
+        socket.say(request);
+        loop {
+            let message = socket.next().await;
+            seen.push(message.to_string());
+            if message["id"] == socket.next || message.is_null() {
+                return message;
+            }
+        }
+    }
+
+    /// The sign-in `id` as the browser lists it, once it isn't pending (or None after a few seconds).
+    async fn settled(socket: &mut Socket, id: &str, seen: &mut Vec<String>) -> Option<Value> {
+        for _ in 0..50 {
+            let listed = call_seen(socket, "signIns", json!({}), seen).await;
+            let found = listed["result"]["signins"].as_array().into_iter().flatten().find(|s| s["id"] == id).cloned();
+            match found {
+                Some(signin) if signin["pending"] != true => return Some(signin),
+                None if listed["ok"] == true => return None,
+                _ => tokio::time::sleep(Duration::from_millis(100)).await,
+            }
+        }
+        None
+    }
+
+    /// The main refusal: a browser makes a Claude token with the CLI's own flow, and the token reaches the sign-ins'
+    /// file alone (0600), never a frame the browser is sent.
+    #[tokio::test]
+    async fn a_browser_makes_a_claude_token_that_never_reaches_it() {
+        stand_ins();
+        let (port, daemon, _) = beta("web-claude-token").await;
+        let mut socket = paired(port).await;
+        let mut seen = vec![];
+        let started = call_seen(&mut socket, "claudeToken", json!({}), &mut seen).await;
+        assert_eq!(started["ok"], true, "{started}");
+        assert_eq!(started["result"]["page"], "https://claude.example/oauth/authorize?code=true", "its page, plain");
+        let id = started["result"]["id"].as_str().unwrap().to_string();
+        let typed = call_seen(&mut socket, "signInCode", json!({"signin": {"id": id, "code": "good-code"}}), &mut seen).await;
+        assert_eq!(typed["ok"], true, "{typed}");
+        let signin = settled(&mut socket, &id, &mut seen).await.expect("signed in");
+        assert_eq!(signin["kind"], "token");
+        assert!(seen.iter().all(|frame| !frame.contains("FAKEFAKE")), "the token in a frame: {seen:?}");
+        let file = daemon.home().join("signins-secrets.json");
+        assert!(std::fs::read_to_string(&file).unwrap().contains(FAKE_TOKEN), "kept in the file");
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(std::fs::metadata(&file).unwrap().permissions().mode() & 0o777, 0o600);
+        let kept = daemon.signins.get(&id).unwrap();
+        assert_eq!(daemon.signins.environment(&kept).unwrap(), [("CLAUDE_CODE_OAUTH_TOKEN".to_string(), FAKE_TOKEN.to_string())]);
+    }
+
+    /// A code goes to a pending sign-in's CLI once, as one line: none for an id that isn't pending, none with a line
+    /// break or a control character in it, no second one.
+    #[tokio::test]
+    async fn a_sign_in_code_goes_once_to_a_pending_sign_in() {
+        stand_ins();
+        let (port, _, _) = beta("web-sign-in-code").await;
+        let mut socket = paired(port).await;
+        let code = |id: &str, code: &str| json!({"signin": {"id": id, "code": code}});
+        assert_eq!(socket.call("signInCode", code("nope", "good-code")).await["ok"], false, "no such sign-in");
+        let started = socket.call("claudeToken", json!({})).await;
+        let id = started["result"]["id"].as_str().unwrap().to_string();
+        for bad in ["good-code\nmore", "good\u{1b}[A", "", &"x".repeat(2049)] {
+            assert_eq!(socket.call("signInCode", code(&id, bad)).await["ok"], false, "{bad:?}");
+        }
+        assert_eq!(socket.call("signInCode", code(&id, "good-code")).await["ok"], true);
+        assert_eq!(socket.call("signInCode", code(&id, "good-code")).await["ok"], false, "once");
+    }
+
+    /// Codex by device code: the browser is given its page and code, Codex keeps its login in the account's home.
+    #[tokio::test]
+    async fn a_browser_signs_codex_in_by_device_code() {
+        stand_ins();
+        let (port, daemon, _) = beta("web-codex-device").await;
+        let mut socket = paired(port).await;
+        let mut seen = vec![];
+        let started = call_seen(&mut socket, "codexSignIn", json!({"signin": {"device": true}}), &mut seen).await;
+        assert_eq!(started["ok"], true, "{started}");
+        assert_eq!(started["result"]["page"], "https://auth.example/codex/device");
+        assert_eq!(started["result"]["code"], "WXYZ-12345");
+        let id = started["result"]["id"].as_str().unwrap().to_string();
+        let signin = settled(&mut socket, &id, &mut seen).await.expect("signed in");
+        assert_eq!(signin["kind"], "codexHome");
+        assert!(seen.iter().all(|frame| !frame.contains("FAKEFAKE")), "the login in a frame: {seen:?}");
+        assert!(daemon.home().join("codex-homes").join(&id).join("auth.json").exists(), "Codex kept it in its home");
+    }
+
+    /// In a beta build a browser has the sign-in ops, but never a value it gives (no key typed in, nothing saved),
+    /// nor Claude's /login (it writes the Keychain on the Mac: the user's to decide).
+    #[tokio::test]
+    async fn a_browser_signs_in_but_gives_no_value() {
+        let (port, _, _) = beta("web-sign-in-grant").await;
+        let mut socket = paired(port).await;
+        for op in ["claudeSignIn", "saveSignIn"] {
+            let answer = socket.call(op, json!({})).await;
+            assert!(answer["error"].as_str().unwrap_or_default().contains("isn't open to this device"), "{op}: {answer}");
+        }
+        let key = socket.call("codexSignIn", json!({"signin": {"apiKey": "sk-proj-typed"}})).await;
+        assert_eq!(key["ok"], false, "a key typed in the browser waits for sealing: {key}");
+        for op in ["deleteSignIn", "defaultSignIn", "signInCode"] {
+            let answer = socket.call(op, json!({})).await;
+            assert!(!answer["error"].as_str().unwrap_or_default().contains("isn't open to this device"), "{op}: {answer}");
+        }
+    }
 }
