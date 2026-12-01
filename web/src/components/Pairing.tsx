@@ -26,9 +26,7 @@ function WithLink() {
         <Logo className="size-9" />
         <h1 className="text-2xl font-semibold tracking-[-0.01em] text-balance">Pair this browser with Zero</h1>
         <p className="text-[15px] leading-relaxed text-muted text-pretty">Where zero-beta runs, start it on the relay:</p>
-        <code className="select-all rounded-lg bg-raised px-3 py-2 font-mono text-[13px] leading-relaxed text-ink ring-1 ring-line">
-          zero-beta serve --relay <span className="whitespace-nowrap">wss://beta-relay.withzero.dev</span>
-        </code>
+        <Command text="zero-beta serve --relay wss://beta-relay.withzero.dev" label="Copy the command" />
         <p className="text-[15px] leading-relaxed text-muted text-pretty">
           It prints two links. Open the one to console.withzero.dev in this browser. It works once, for 5 minutes.
         </p>
@@ -143,8 +141,9 @@ function WithCode() {
 function Command({ text, label }: { text: string; label: string }) {
   const [copied, setCopied] = useState(false);
   return (
-    <div className="flex items-start gap-1 rounded-lg bg-raised py-1 pr-1 pl-3 ring-1 ring-line">
-      <code className="min-w-0 flex-1 py-1 font-mono text-[12.5px] leading-relaxed break-all text-ink select-all">{text}</code>
+    <div className="flex items-center gap-1 rounded-lg bg-raised py-1 pr-1 pl-3 ring-1 ring-line">
+      {/* One line, as typed: it scrolls sideways rather than breaking mid-word on a phone. */}
+      <code className="min-w-0 flex-1 overflow-x-auto py-1 font-mono text-[12.5px] leading-relaxed whitespace-pre text-ink select-all [scrollbar-width:thin]">{text}</code>
       <button
         type="button"
         aria-label={label}

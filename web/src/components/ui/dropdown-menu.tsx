@@ -1,5 +1,7 @@
 import { Menu as MenuPrimitive } from "@base-ui/react/menu";
 import { cn } from "cn";
+import { Children, createContext, type ReactNode, useContext, useEffect, useId, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Icon } from "./icon";
 import { card, line, row } from "./look";
 
@@ -7,7 +9,7 @@ const DropdownMenu = MenuPrimitive.Root;
 const DropdownMenuTrigger = MenuPrimitive.Trigger;
 const DropdownMenuGroup = MenuPrimitive.Group;
 
-function DropdownMenuContent({
+function MenuContent({
   className,
   side = "bottom",
   align = "start",
@@ -17,7 +19,9 @@ function DropdownMenuContent({
   return (
     <MenuPrimitive.Portal>
       <MenuPrimitive.Positioner side={side} align={align} sideOffset={sideOffset} className="z-50">
-        <MenuPrimitive.Popup className={cn(card, className)} {...props} />
+        <MenuPrimitive.Popup className={cn(card, className)} {...props}>
+          <Drill>{props.children as ReactNode}</Drill>
+        </MenuPrimitive.Popup>
       </MenuPrimitive.Positioner>
     </MenuPrimitive.Portal>
   );
@@ -35,14 +39,87 @@ function DropdownMenuSeparator({ className, ...props }: MenuPrimitive.Separator.
   return <MenuPrimitive.Separator className={cn(line, className)} {...props} />;
 }
 
-// A row that opens a menu of its own beside it ("Move to folder ▸").
-const DropdownMenuSub = MenuPrimitive.SubmenuRoot;
+// A row that opens a menu of its own beside it ("Move to folder ▸"). On a touch screen it drills in instead: the
+// submenu takes the menu's place, at its width and where it was, under a "‹ Move to folder" row back; the menu opens
+// at its top again next time.
+const coarse = () => typeof window !== "undefined" && matchMedia("(pointer: coarse)").matches;
+
+// The menu's drill state, inside its popup, so it goes when the menu closes: the open submenu, and where it shows.
+type Drilled = { open: string | null; into: (id: string | null) => void; slot: HTMLElement | null };
+const Drilling = createContext<Drilled | null>(null);
+// A submenu's id and its trigger's words, for the row back.
+const Sub = createContext<{ id: string; label: string; setLabel: (label: string) => void } | null>(null);
+
+function Drill({ children }: { children: ReactNode }) {
+  const [open, setOpen] = useState<string | null>(null);
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
+  const [width, setWidth] = useState<number>();
+  const here = useRef<HTMLDivElement>(null);
+  const into = (id: string | null) => {
+    // The menu keeps the width it had at its top.
+    setWidth(id ? here.current?.parentElement?.getBoundingClientRect().width : undefined);
+    setOpen(id);
+  };
+  useEffect(() => {
+    const popup = here.current?.parentElement;
+    if (popup) popup.style.width = width ? `${width}px` : "";
+  }, [width]);
+  return (
+    <Drilling.Provider value={{ open, into, slot }}>
+      <div ref={here} className={open ? "hidden" : "contents"}>
+        {children}
+      </div>
+      <div ref={setSlot} className="contents" />
+    </Drilling.Provider>
+  );
+}
+
+function DropdownMenuSub({ children, ...props }: MenuPrimitive.SubmenuRoot.Props) {
+  const id = useId();
+  const [label, setLabel] = useState("");
+  if (!coarse()) return <MenuPrimitive.SubmenuRoot {...props}>{children}</MenuPrimitive.SubmenuRoot>;
+  return <Sub.Provider value={{ id, label, setLabel }}>{children}</Sub.Provider>;
+}
+
 function DropdownMenuSubTrigger({ className, children, ...props }: MenuPrimitive.SubmenuTrigger.Props) {
+  const sub = useContext(Sub);
+  const drill = useContext(Drilling);
+  const words = Children.toArray(children as ReactNode)
+    .filter((c) => typeof c === "string")
+    .join("")
+    .trim();
+  useEffect(() => sub?.setLabel(words), [sub, words]);
+  const chevron = <Icon name="chevron-right" className="ml-auto size-3.5!" />;
+  if (sub && drill)
+    return (
+      <MenuPrimitive.Item closeOnClick={false} onClick={() => drill.into(sub.id)} className={cn(row, className)}>
+        {children as ReactNode}
+        {chevron}
+      </MenuPrimitive.Item>
+    );
   return (
     <MenuPrimitive.SubmenuTrigger className={cn(row, "data-popup-open:bg-menu-hover", className)} {...props}>
       {children}
-      <Icon name="chevron-right" className="ml-auto size-3.5!" />
+      {chevron}
     </MenuPrimitive.SubmenuTrigger>
+  );
+}
+
+// A submenu's rows: beside its row, or drilled in on a touch screen, where the menu's own card holds them (and scrolls).
+function DropdownMenuContent(props: Parameters<typeof MenuContent>[0]) {
+  const sub = useContext(Sub);
+  const drill = useContext(Drilling);
+  if (!sub || !drill) return <MenuContent {...props} />;
+  if (drill.open !== sub.id || !drill.slot) return null;
+  return createPortal(
+    <>
+      <MenuPrimitive.Item closeOnClick={false} onClick={() => drill.into(null)} className={cn(row, "text-menu-icon")}>
+        <Icon name="chevron-right" className="size-3.5! rotate-180" />
+        {sub.label.replace(/…$/, "")}
+      </MenuPrimitive.Item>
+      {props.children as ReactNode}
+    </>,
+    drill.slot,
   );
 }
 
