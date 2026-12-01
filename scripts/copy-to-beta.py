@@ -172,14 +172,20 @@ def main():
         partial = f"{d}.copying"
         if os.path.lexists(partial):  # a run before that failed midway
             shutil.rmtree(partial) if os.path.isdir(partial) else os.remove(partial)
-        if kind == "tree":
-            if os.path.isdir(d):
-                os.rmdir(d)  # empty: a zerod made it
-            shutil.copytree(s, partial, symlinks=True)
-        elif kind == "lead":
-            copy_lead(s, partial)
-        else:
-            shutil.copy2(s, partial)
+        try:
+            if kind == "tree":
+                if os.path.isdir(d):
+                    os.rmdir(d)  # empty: a zerod made it
+                shutil.copytree(s, partial, symlinks=True)
+            elif kind == "lead":
+                copy_lead(s, partial)
+            else:
+                shutil.copy2(s, partial)
+        except (OSError, shutil.Error) as error:
+            # Its message names files (a pad's title): the kind of error only. The partial copy stays for a look.
+            print(f"{line}  FAILED ({type(error).__name__}): run it again; {partial} holds what was copied")
+            mismatches += 1
+            continue
         os.rename(partial, d)
         got = count(name, d)
         ok = got in (n, count(name, s))  # a pad the work Zero made or removed during the copy
