@@ -594,7 +594,6 @@ fn a_browser_in_zero_beta_makes_the_users_own_ops_a_day_needs() {
         "saveMcpServer",
         "deleteMcpServer",
         "reloadMcpServer",
-        "connectSlack",
         "disconnectSlack",
         "refreshSlack",
         "connectLinear",
@@ -605,10 +604,21 @@ fn a_browser_in_zero_beta_makes_the_users_own_ops_a_day_needs() {
         assert!(!grants(Kind::Browser, Level::Watch, op), "{op} at watch");
         assert!(!grants(Kind::Phone, Level::Work, op), "{op} for a phone");
     }
-    // Nor a value typed in the browser (saveSignIn: it waits for sealing), nor Claude's /login.
-    for op in
-        ["devices", "saveDevice", "removeDevice", "asDevice", "mesh", "setRelay", "gitKey", "browserCall", "claudeSignIn", "saveSignIn"]
-    {
+    // Nor a value typed in the browser (a key in saveSignIn, a Slack token in connectSlack: they wait for sealing), nor
+    // Claude's /login.
+    for op in [
+        "devices",
+        "saveDevice",
+        "removeDevice",
+        "asDevice",
+        "mesh",
+        "setRelay",
+        "gitKey",
+        "browserCall",
+        "claudeSignIn",
+        "saveSignIn",
+        "connectSlack",
+    ] {
         assert!(!grants(Kind::Browser, Level::Work, op), "{op} stays no device's");
     }
 }
