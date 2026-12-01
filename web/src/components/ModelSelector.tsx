@@ -229,7 +229,7 @@ function Details({
     <div
       ref={ref}
       aria-label={`${row.name} details`}
-      className="flex h-[304px] min-w-0 flex-1 flex-col gap-1 overflow-y-auto pointer-fine:h-auto pointer-fine:min-h-[304px] *:shrink-0 overscroll-contain border-l border-menu-line px-4 py-3.5 pointer-coarse:h-[min(40vh,320px)] pointer-coarse:flex-none pointer-coarse:border-t pointer-coarse:border-l-0"
+      className="flex h-[304px] min-w-0 flex-1 flex-col gap-1 overflow-y-auto pointer-fine:h-[368px] *:shrink-0 overscroll-contain border-l border-menu-line px-4 py-3.5 pointer-coarse:h-[min(40vh,320px)] pointer-coarse:flex-none pointer-coarse:border-t pointer-coarse:border-l-0"
     >
       <p className="line-clamp-2 text-[14px] leading-5 font-medium text-menu-hot [overflow-wrap:anywhere]" title={row.name}>
         {row.name}
