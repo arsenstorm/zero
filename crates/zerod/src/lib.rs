@@ -4,6 +4,7 @@
 pub mod about;
 pub mod acp;
 pub mod adapter;
+pub mod agent_models;
 pub mod alerts;
 pub mod ask;
 pub mod beta;
@@ -47,6 +48,7 @@ pub mod noise;
 pub mod pads;
 pub mod peer;
 pub mod process;
+pub mod projects;
 pub mod recap;
 pub mod runs;
 pub mod safari;
