@@ -6,11 +6,26 @@ import { Conversation } from "../components/Conversation";
 import { IssueStrip } from "../components/IssueStrip";
 import { PhoneBar } from "../components/PhoneBar";
 import { QueueStrip } from "../components/QueueStrip";
+import { EffortPick, ModelPick, PermissionsPick } from "../components/RunAs";
 import { StateIcon } from "../components/StateIcon";
 import { TaskMenu } from "../components/TaskMenu";
 import { Workers } from "../components/Workers";
 import { taskName } from "../lib/timeline";
-import { askTask, MESSAGE_SIDE, nameOf, placeOf, type Queued, queueOf, showsRun, teamOf, useZero, waiting, zero } from "../lib/zero";
+import {
+  askTask,
+  type BoardRow,
+  type Conversation as TaskConversation,
+  MESSAGE_SIDE,
+  nameOf,
+  placeOf,
+  type Queued,
+  queueOf,
+  showsRun,
+  teamOf,
+  useZero,
+  waiting,
+  zero,
+} from "../lib/zero";
 
 export const Route = createFileRoute("/t/$id")({ component: TaskPage });
 
@@ -149,10 +164,28 @@ function TaskPage() {
               onQueue={busy ? queue : undefined}
               upload={(file) => zero.upload(file)}
               onStop={busy ? () => zero.interrupt(id) : undefined}
-            />
+            >
+              {conversation && <RunAs conversation={conversation} next={busy ? row?.next : undefined} failed={setQueueError} />}
+            </Composer>
           </div>
         </div>
       )}
     </div>
+  );
+}
+
+// Its model, effort and permissions: changed now between turns; during one, kept for the next turn and shown so.
+function RunAs({ conversation: c, next, failed }: { conversation: TaskConversation; next?: BoardRow["next"]; failed: (problem: string) => void }) {
+  const keptModel = next?.model !== undefined || next?.effort !== undefined;
+  const model = next?.model ?? c.model;
+  const effort = next?.effort ?? (next?.model === undefined ? c.effort : undefined);
+  const permissions = next?.permissions ?? c.permissions ?? "auto";
+  const said = (e: unknown) => failed(`Zero couldn't change that: ${e instanceof Error ? e.message : String(e)}`);
+  return (
+    <>
+      <ModelPick providers={[c.provider]} provider={c.provider} model={model} pending={keptModel} onChange={(p, m) => zero.switchModel(c.id, p, m, null).catch(said)} />
+      <EffortPick provider={c.provider} model={model} effort={effort} pending={keptModel} onChange={(e) => zero.switchModel(c.id, c.provider, model ?? null, e).catch(said)} />
+      <PermissionsPick provider={c.provider} value={permissions} pending={next?.permissions !== undefined} onChange={(p) => zero.setPermissions(c.id, p).catch(said)} />
+    </>
   );
 }

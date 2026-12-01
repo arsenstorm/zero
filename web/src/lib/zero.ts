@@ -1,6 +1,7 @@
 // zerod's side, as the browser has it: one WebSocket carrying the same JSON lines as a device's connection
 // (requests {id, op, ...} answered {id, ok, result | error}; events {event, ...}), and the state they build.
 import { useSyncExternalStore } from "react";
+import { catalogue, type Model, type Permissions } from "./models";
 
 export type Provider = "codex" | "claude" | "opencode" | (string & {});
 export type SessionStatus = "starting" | "idle" | "working" | "waiting" | "offline" | "failed";
@@ -25,6 +26,10 @@ export type Conversation = {
   label?: string | null;
   title?: string | null;
   workspace?: string | null;
+  // What it runs as: its model and effort (the agent's own default when none), what it may do without asking.
+  model?: string | null;
+  effort?: string | null;
+  permissions?: Permissions;
   status: SessionStatus;
   items: Item[];
   approvals: Approval[];
@@ -82,6 +87,8 @@ export type BoardRow = {
   // The user's messages waiting for after its turn, in order; `held`, since the user stopped it, until they say.
   queued?: Queued[];
   held?: boolean;
+  // Picked while a turn ran, for the turns after it (model.rs Next).
+  next?: { provider?: Provider; model?: string; effort?: string; permissions?: Permissions };
 };
 
 // A worker on its lead's row (board.rs Member): its own state, where it is and what it needs.
@@ -155,6 +162,8 @@ type State = {
   steering: string[];
   // Runs picked here: their card stays, a small terminal, until the user puts it away.
   ran: string[];
+  // Each agent's models, once asked for.
+  models: Partial<Record<Provider, Model[]>>;
 };
 
 // This browser's key, made at pairing and kept in IndexedDB: WebCrypto ECDSA P-256, its private half not
@@ -233,6 +242,7 @@ class Zero {
     queuing: [],
     steering: [],
     ran: [],
+    models: {},
   };
   private listeners = new Set<() => void>();
   private socket: WebSocket | null = null;
@@ -535,9 +545,16 @@ class Zero {
     await this.call("release", { session });
   }
 
-  async startTask(prompt: string, workspace: string | null, provider: Provider, images: string[] = [], previews: string[] = []) {
+  async startTask(
+    prompt: string,
+    workspace: string | null,
+    provider: Provider,
+    as: { model?: string; effort?: string; permissions: Permissions },
+    images: string[] = [],
+    previews: string[] = [],
+  ) {
     this.remember(images, previews);
-    const result = (await this.call("start", { provider, prompt, workspace: workspace ?? undefined, permissions: "auto", images })) as {
+    const result = (await this.call("start", { provider, prompt, workspace: workspace ?? undefined, ...as, images })) as {
       session?: string;
     };
     if (!result?.session) throw new Error("Zero started no task");
@@ -609,6 +626,20 @@ class Zero {
   reply = (ask: string, text: string) => this.call("reply", { ask, text });
   decide = (session: string, approval: string, choice: string) => this.call("decide", { session, approval, choice });
   interrupt = (session: string) => this.call("interrupt", { session });
+  // An agent's models, asked for once (again after a failure).
+  models(provider: Provider) {
+    if (this.state.models[provider]) return;
+    this.set({ models: { ...this.state.models, [provider]: [] } });
+    const op = provider === "claude" ? this.call("claudeModels") : this.call("agentModels", { provider });
+    op.then(
+      (list) => this.set({ models: { ...this.state.models, [provider]: catalogue(provider, list) } }),
+      () => this.set({ models: { ...this.state.models, [provider]: undefined } }),
+    );
+  }
+  // Another model or effort: now between turns, from the next turn during one.
+  switchModel = (session: string, provider: Provider, model: string | null, effort: string | null) =>
+    this.call("switch", { session, provider, model, effort });
+  setPermissions = (session: string, permissions: Permissions) => this.call("setPermissions", { session, permissions });
   // Out of the list, its workers with it; back from the archive with them.
   archive = (session: string) => this.call("archive", { session });
   unarchive = (session: string) => this.call("unarchive", { session });
@@ -624,6 +655,13 @@ function apply(c: Conversation, change: Record<string, any>): Conversation {
       return { ...c, label: change.label };
     case "placed":
       return { ...c, workspace: change.workspace };
+    // The model and effort only when the thread says which.
+    case "thread":
+      return { ...c, model: change.model ?? c.model, effort: change.effort ?? c.effort };
+    case "switched":
+      return { ...c, provider: change.provider, model: change.model, effort: change.effort };
+    case "permitted":
+      return { ...c, permissions: change.permissions };
     case "status":
       return { ...c, status: change.status };
     case "approval": {

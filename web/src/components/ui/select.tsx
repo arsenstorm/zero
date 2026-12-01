@@ -1,6 +1,7 @@
 import { Select as SelectPrimitive } from "@base-ui/react/select";
 import { cn } from "cn";
 import { Check, ChevronDown } from "lucide-react";
+import type React from "react";
 import { card, row } from "./look";
 
 const Select = SelectPrimitive.Root;
@@ -49,4 +50,14 @@ function SelectItem({ className, children, ...props }: SelectPrimitive.Item.Prop
   );
 }
 
-export { Select, SelectContent, SelectItem, SelectTrigger, SelectValue };
+// A section of the list under its title, as the Mac's selector has them ("Claude Code", "Codex").
+function SelectGroup({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <SelectPrimitive.Group className="[&+&]:mt-1.5">
+      <SelectPrimitive.GroupLabel className="flex h-7 items-center px-2 text-[11.5px] font-medium text-muted select-none">{label}</SelectPrimitive.GroupLabel>
+      {children}
+    </SelectPrimitive.Group>
+  );
+}
+
+export { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue };

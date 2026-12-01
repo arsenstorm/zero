@@ -169,7 +169,7 @@ function row(s: Session) {
   const members = team(s.id).map((w) => ({ session: w.id, place: "", ...own(w), ...queueOn(w) }));
   const state = members.some((m) => m.state === "needsYou") ? "needsYou" : mine.state;
   const all = [...mine.asks, ...members.flatMap((m) => m.asks)];
-  return { session: s.id, task: s.label, workspace: "zero", provider: s.provider, at: s.items.at(-1)?.at ?? now(), place: "", online: true, state, own: mine.state, now: mine.now, needs: mine.needs, asks: all, workers: members.length, team: members, ...queueOn(s) };
+  return { session: s.id, task: s.label, workspace: "zero", provider: s.provider, at: s.items.at(-1)?.at ?? now(), place: "", online: true, state, own: mine.state, now: mine.now, needs: mine.needs, asks: all, workers: members.length, team: members, ...queueOn(s), ...(s.next && { next: s.next }) };
 }
 // Its queue as board.rs puts it on a row: left out when empty, `held` only when held.
 const queueOn = (s: Session) => ({ ...(s.queue?.length && { queued: s.queue }), ...(s.held && { held: true }) });
@@ -208,6 +208,8 @@ function change(s: Session, change: Json) {
     if (item) item.kind.text += change.text;
   } else if (change.type === "status") s.status = change.status;
   else if (change.type === "approval") s.approvals.push(change.approval);
+  else if (change.type === "thread") Object.assign(s, { model: change.model ?? s.model, effort: change.effort ?? s.effort });
+  else if (change.type === "permitted") s.permissions = change.permissions;
   else if (change.type === "issue") s.issues = [...(s.issues ?? []).filter((i: Json) => i.ticket !== change.issue.ticket), change.issue];
   everyone({ event: "change", session: s.id, seq: s.seq, change });
 }
@@ -242,6 +244,11 @@ async function turn(s: Session, reply: string, pace = 40) {
   const said = s.items.find((i) => i.id === id);
   change(s, { type: "item", item: { ...said, status: "done" } });
   if (--s.turns > 0) return;
+  // What was picked during the turn, as zerod applies it as the turn ends.
+  const next = s.next;
+  s.next = undefined;
+  if (next?.model || next?.effort) change(s, { type: "thread", thread: s.id, model: next.model, effort: next.effort });
+  if (next?.permissions) change(s, { type: "permitted", permissions: next.permissions });
   change(s, { type: "status", status: "idle" });
   board();
   drain(s);
@@ -285,7 +292,7 @@ let started = 0;
 function start(r: Json, parent?: string) {
   const id = `s-${now()}-${started++}`;
   const s = session(id, r.label ?? r.prompt.split(" ").slice(0, 5).join(" "), "starting", []);
-  s.provider = r.provider ?? "claude";
+  Object.assign(s, { provider: r.provider ?? "claude", permissions: r.permissions ?? "auto", model: r.model ?? null, effort: r.effort ?? null });
   if (parent) s.parent = parent;
   board();
   setTimeout(() => {
@@ -446,6 +453,36 @@ const ops: Record<string, (ws: any, r: Json) => unknown> = {
     return null;
   },
   start: (_ws, r) => start(r),
+  claudeModels: () => [
+    { value: "default", displayName: "Default (recommended)", description: "Opus 5.5", supportedEffortLevels: ["low", "medium", "high", "xhigh", "max"] },
+    { value: "opus", displayName: "Opus 5.5", description: "For complex work", supportedEffortLevels: ["low", "medium", "high", "xhigh", "max"] },
+    { value: "sonnet", displayName: "Sonnet 5.5", description: "For everyday tasks", supportedEffortLevels: ["low", "medium", "high"] },
+    { value: "haiku", displayName: "Haiku 5.5", description: "Fastest", supportedEffortLevels: [] },
+  ],
+  agentModels: (_ws, r) =>
+    r.provider === "codex"
+      ? [{ id: "gpt-6.1", name: "GPT-6.1", levels: ["low", "medium", "high"].map((id) => ({ id, name: id[0].toUpperCase() + id.slice(1) })), defaultLevel: "medium" }]
+      : [{ id: "opencode-go/glm-5.3", name: "glm-5.3", provider: "opencode-go" }],
+  // As send.rs: mid-turn, kept for the next turn (what it has already, dropped); between turns, now.
+  switch: (_ws, r) => {
+    const s = sessions.get(r.session);
+    if (!s) throw new Error("No such session");
+    if (s.status === "working") {
+      s.next = { ...s.next, ...(r.model && r.model !== s.model && { model: r.model }), ...(r.effort && r.effort !== s.effort && { effort: r.effort }) };
+      board();
+    } else change(s, { type: "thread", thread: s.id, model: r.model, effort: r.effort });
+    return null;
+  },
+  setPermissions: (_ws, r) => {
+    const s = sessions.get(r.session);
+    if (!s) throw new Error("No such session");
+    if (s.status === "working") {
+      const { permissions, ...rest } = s.next ?? {};
+      s.next = r.permissions === s.permissions ? rest : { ...rest, permissions: r.permissions };
+      board();
+    } else if (r.permissions !== s.permissions) change(s, { type: "permitted", permissions: r.permissions });
+    return null;
+  },
   choose: (_ws, r) => {
     const ask = asks.find((a) => a.id === r.ask);
     const s = ask?.request && sessions.get(askTask(ask));

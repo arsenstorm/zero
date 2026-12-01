@@ -210,14 +210,15 @@ export function Composer({
         </p>
       )}
       <div className="flex items-center gap-2 px-3 pt-1 pb-3">
-        <div className="flex min-w-0 flex-1 items-center gap-1">
+        {/* On a phone the picks keep their words and scroll sideways, rather than cut to a letter. */}
+        <div className="flex min-w-0 flex-1 items-center gap-1 max-md:overflow-x-auto max-md:[scrollbar-width:none] max-md:*:shrink-0 max-md:[mask-image:linear-gradient(to_left,transparent,black_24px)]">
           {upload && (
             <>
               <button
                 type="button"
                 aria-label="Attach images"
                 onClick={() => picker.current?.click()}
-                className="relative flex size-9 shrink-0 items-center justify-center rounded-full text-muted transition-colors duration-150 before:absolute before:-inset-1 hover:bg-hover hover:text-ink md:size-7 md:before:-inset-2"
+                className="relative flex max-md:order-first size-9 shrink-0 items-center justify-center rounded-full text-muted transition-colors duration-150 before:absolute before:-inset-1 hover:bg-hover hover:text-ink md:size-7 md:before:-inset-2"
               >
                 <Plus aria-hidden className="size-[18px]" />
               </button>
