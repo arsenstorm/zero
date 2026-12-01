@@ -1429,7 +1429,7 @@ test("Settings: zerod's own, MCP servers, workspaces, connections", async () => 
   await plain.click();
   await expect(plain).toHaveAttribute("aria-checked", "false");
   await pick("When a command looks stuck", "Stop it");
-  await page.getByRole("button", { name: "Change…" }).click();
+  await page.getByRole("region", { name: "Stuck commands" }).getByRole("button", { name: "Change…" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Never stop commands containing").fill("migrate, deploy");
   await dialog.getByRole("button", { name: "Save" }).click();
@@ -1450,9 +1450,33 @@ test("Settings: zerod's own, MCP servers, workspaces, connections", async () => 
   await pick("Summarise conversations at", "CLI's default");
   await expect(page.getByLabel("Context size")).toHaveCount(0);
 
+  // Git: who agents commit as, looked up on GitHub, and whether their key is on that account (GitHub: the mock's only).
+  if (!process.env.ZERO_URL) {
+    const git = page.getByRole("region", { name: "Git" });
+    await expect(git.getByRole("switch", { name: "Agents commit as their own account" })).toHaveAttribute("aria-checked", "true");
+    await expect(git).toContainText("Zero Agent · 1234+zero-agent@users.noreply.github.com");
+    await expect(git.getByText("On zero-agent")).toBeVisible();
+    await git.getByRole("button", { name: "Change…" }).click();
+    await dialog.getByLabel("GitHub account").fill("nobody");
+    await dialog.getByRole("button", { name: "Use" }).click();
+    await expect(git).toContainText("GitHub has no account nobody");
+    await git.getByRole("button", { name: "Change…" }).click();
+    await dialog.getByLabel("GitHub account").fill("@octo");
+    await dialog.getByRole("button", { name: "Use" }).click();
+    await expect(git).toContainText("octo · 99+octo@users.noreply.github.com");
+    await expect(git.getByText("Not on octo")).toBeVisible();
+    await again();
+    await expect(git.getByText("Not on octo")).toBeVisible();
+    await shot(page, "settings-agents-git");
+    await git.getByRole("button", { name: "Change…" }).click();
+    await dialog.getByLabel("GitHub account").fill("zero-agent");
+    await dialog.getByRole("button", { name: "Use" }).click();
+    await expect(git.getByText("On zero-agent")).toBeVisible();
+  }
+
   // MCP servers: one added with a value kept in Zero's file, turned off, edited (its value kept), deleted.
   await nav.getByRole("link", { name: "MCP servers" }).click();
-  const servers = page.locator('ul[aria-label="Zero\'s servers"]');
+  const servers = page.getByRole("list", { name: "Zero's servers" });
   await expect(servers).toBeVisible();
   await page.getByRole("button", { name: "Add server…" }).click();
   await dialog.getByLabel("Name").fill("Web check");
@@ -1484,6 +1508,17 @@ test("Settings: zerod's own, MCP servers, workspaces, connections", async () => 
     expect(kept?.env.find((v) => v.name === "WEB_TOKEN")?.value).toBe("web-check-value");
   }
   await shot(page, "settings-mcp");
+  // A URL server's sign-in: its page as a link, finished only in a browser on zero-beta's machine (Claude's: the mock's).
+  if (!process.env.ZERO_URL) {
+    await servers.locator("li").filter({ hasText: "Linear" }).getByRole("button", { name: "More for Linear" }).click();
+    await page.getByRole("menuitem", { name: "Sign in…" }).click();
+    await expect(dialog.getByRole("heading", { name: "Sign in to Linear" })).toBeVisible();
+    await expect(dialog.getByRole("link", { name: "Open the sign-in page" })).toHaveAttribute("href", "https://mcp.example/authorize?server=linear");
+    await expect(dialog).toContainText("finishes only in a browser here");
+    await shot(page, "settings-mcp-signin");
+    await dialog.getByRole("button", { name: "Done" }).click();
+    await expect(dialog).toBeHidden();
+  }
   await row.getByRole("button", { name: "More for Web check" }).click();
   await page.getByRole("menuitem", { name: "Delete…" }).click();
   await dialog.getByRole("button", { name: "Delete" }).click();
@@ -1569,4 +1604,107 @@ test("Settings: zerod's own, MCP servers, workspaces, connections", async () => 
   await teams.locator("li").filter({ hasText: "Side project" }).getByRole("button", { name: "Disconnect" }).click();
   await expect(teams.getByText("Side project", { exact: true })).toHaveCount(0);
   expect(frames.filter((f) => f.includes("xoxp-"))).toEqual([]);
+});
+
+// Devices: one list (this browser first), another removed, and one Add: a link for 5 minutes, its QR code and code. A
+// zero-beta not on a relay refuses a link, and Add stays off with its reason.
+test("Settings › Devices: the list, Remove, Add", async () => {
+  await page.goto("/settings/devices");
+  const list = page.locator('ul[aria-label="In this network"]');
+  const rows = list.locator("li");
+  await expect(rows.first()).toContainText("This browser");
+  const dialog = page.getByRole("dialog");
+  const add = page.getByRole("button", { name: "Add device…" });
+  if (process.env.ZERO_URL) {
+    // Started without --relay: the link is refused, and Add is off with zero-beta's words.
+    await add.click();
+    await expect(page.getByRole("alert")).toContainText("isn't on a relay");
+    await expect(add).toBeDisabled();
+    await expect(add).toHaveAttribute("title", /isn't on a relay/);
+    await shot(page, "settings-devices");
+    return;
+  }
+  await expect(list.locator("li").filter({ hasText: "iPhone" })).toContainText("Not connected · seen 3 h ago");
+  await expect(list.locator("li").filter({ hasText: "Firefox on Linux" })).toContainText("Connected through the relay");
+  await shot(page, "settings-devices");
+
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await add.click();
+  await expect(dialog.getByRole("img", { name: "QR code of the link" })).toBeVisible();
+  await expect(dialog).toContainText("Code 731 204");
+  await expect(dialog.getByRole("timer")).toHaveText("Ends in 5:00");
+  await dialog.getByRole("button", { name: "Copy link" }).click();
+  await expect(dialog.getByRole("button", { name: "Copied" })).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("https://withzero.dev/pair#k=mock-pair-link-0f3a9c");
+  await shot(page, "settings-devices-add");
+  await page.clock.fastForward("05:01");
+  await op({ op: "mockClock", ms: 301_000 });
+  await expect(dialog.getByRole("timer")).toHaveText("This link ended.");
+  await expect(dialog.getByRole("img", { name: "QR code of the link" })).toHaveCount(0);
+  await dialog.getByRole("button", { name: "New link" }).click();
+  await expect(dialog.getByRole("timer")).toHaveText("Ends in 5:00");
+  await dialog.getByRole("button", { name: "Done" }).click();
+  await expect(dialog).toBeHidden();
+
+  // Removing this browser would sign this page out: asked, and said so; kept here.
+  await rows.first().getByRole("button", { name: /^More for / }).click();
+  await page.getByRole("menuitem", { name: "Remove…" }).click();
+  await expect(dialog).toContainText("This page signs out of zero-beta");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  const firefox = list.locator("li").filter({ hasText: "Firefox on Linux" });
+  await firefox.getByRole("button", { name: "More for Firefox on Linux" }).click();
+  await page.getByRole("menuitem", { name: "Remove…" }).click();
+  await expect(dialog).toContainText("It can't reach zero-beta any more");
+  await dialog.getByRole("button", { name: "Remove" }).click();
+  await expect(firefox).toHaveCount(0);
+
+  await op({ op: "mockRelay", on: false });
+  await add.click();
+  await expect(page.getByRole("alert")).toContainText("isn't on a relay");
+  await expect(add).toBeDisabled();
+  await expect(add).toHaveAttribute("title", /isn't on a relay/);
+  await op({ op: "mockRelay", on: true });
+});
+
+// Restart zero-beta, at once as the Mac does: the page's connection closes and it connects again by itself.
+test("Settings › Agents: Restart zero-beta", async () => {
+  await page.goto("/settings/agents");
+  // Connected again: a new socket proved this browser's key.
+  let authed = 0;
+  page.on("websocket", (socket) => socket.on("framereceived", (f) => void (String(f.payload).includes('"authed"') && authed++)));
+  // The Mac's: at once, no confirm.
+  await page.getByRole("region", { name: "Health" }).scrollIntoViewIfNeeded();
+  await shot(page, "settings-restart");
+  authed = 0;
+  await page.getByRole("region", { name: "Health" }).getByRole("button", { name: "Restart zero‑beta" }).click();
+  await expect.poll(() => authed, { timeout: 30_000 }).toBeGreaterThan(0);
+  // Back: the page reads zerod again (a change saved and read back).
+  await expect(page.locator("[aria-busy=true]")).toHaveCount(0);
+  const plain = page.getByRole("switch", { name: "Plain answers" });
+  await plain.click();
+  await expect(plain).toHaveAttribute("aria-checked", "false");
+  await plain.click();
+  await expect(plain).toHaveAttribute("aria-checked", "true");
+});
+
+// Accounts: the turns by day above the agents (each day's by account on hover), and each account's usage as its rings,
+// its figures in words on hover. zero-beta's fake agents have no usage: its turns only.
+test("Settings › Accounts: activity and usage", async () => {
+  await page.goto("/settings/accounts");
+  const graph = page.getByRole("img", { name: /^Turns by day: / });
+  await expect(graph).toBeVisible();
+  if (process.env.ZERO_URL) {
+    await expect(graph).toHaveAttribute("aria-label", /turns? since|Counted from today/);
+    await shot(page, "settings-accounts-activity");
+    return;
+  }
+  await expect(graph).toHaveAttribute("aria-label", /^Turns by day: \d+ turns since /);
+  // A day's turns, then each account's by name.
+  const day = graph.locator("rect").filter({ has: page.locator("title", { hasText: "you@work.example: " }) }).first();
+  await expect(day.locator("title")).toHaveText(/^\d+ turns? · .+\n(.+\n)?you@work\.example: \d+/);
+  const work = page.locator('ul[aria-label="Claude Code accounts"] li').filter({ hasText: "you@work.example" });
+  await expect(work.locator('span[title^="5 h"]')).toHaveAttribute("title", /^5 h · 31% used · resets .+\nWeek · 86% used · resets .+$/);
+  const home = page.locator('ul[aria-label="Claude Code accounts"] li').filter({ hasText: "you@home.example" });
+  await expect(home.locator('span[title^="At its limit until "]')).toHaveCount(1);
+  await shot(page, "settings-accounts-activity");
 });

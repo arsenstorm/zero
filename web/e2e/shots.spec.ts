@@ -414,7 +414,7 @@ test("settings", async ({ page, isMobile }) => {
     await shot(page, "settings");
   } else await expect(page.getByRole("navigation", { name: "Settings" })).toBeVisible();
   const dialog = page.getByRole("dialog");
-  for (const name of ["inbox", "agents", "mcp", "workspaces", "github", "linear", "slack"]) {
+  for (const name of ["inbox", "agents", "devices", "mcp", "workspaces", "github", "linear", "slack"]) {
     await page.goto(`/settings/${name}`);
     await expect(page.locator("[aria-busy=true]")).toHaveCount(0);
     await expect(page.getByRole("main").getByRole("list").first()).toBeVisible();
@@ -432,4 +432,9 @@ test("settings", async ({ page, isMobile }) => {
   await expect(dialog.getByRole("link", { name: "Open Slack" })).toBeVisible();
   await shot(page, "settings-slack-connect");
   await dialog.getByRole("button", { name: "Cancel" }).click();
+  await page.goto("/settings/devices");
+  await page.getByRole("button", { name: "Add device…" }).click();
+  await expect(dialog.getByRole("img", { name: "QR code of the link" })).toBeVisible();
+  await shot(page, "settings-devices-add");
+  await dialog.getByRole("button", { name: "Done" }).click();
 });

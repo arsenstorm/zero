@@ -16,7 +16,9 @@ let tries = 0;
 // test's browser takes its clock from here (GET /now): the flow's runs on from `now`, the shots' stays at `epoch`.
 const epoch = Date.parse("2026-11-30T15:00:00Z");
 const booted = Date.now();
-const now = () => epoch + (Date.now() - booted);
+// `ahead`: how far a check moved the clock on (mockClock), as it moves the page's.
+let ahead = 0;
+const now = () => epoch + (Date.now() - booted) + ahead;
 const minutes = (n: number) => now() - n * 60_000;
 // An ask's createdAt, as zerod writes it (ISO 8601, to the second).
 const iso = (ms: number) => new Date(ms).toISOString().replace(/\.\d+Z$/, "Z");
@@ -471,6 +473,22 @@ const usage: Record<string, Json> = {
     ],
   },
 };
+// Turns ended by the hour since 1970 (signins.rs Activity), for 20 weeks: weekdays busier, a quiet run of days, and some
+// under a CLI's own name from before accounts were counted. Seeded, so shots stay the same.
+const activity: Record<string, Record<number, number>> = { "c-work": {}, "c-home": {}, codex: {} };
+{
+  const today = Math.floor(epoch / 86_400_000);
+  for (let d = 0; d < 140; d++) {
+    const day = today - d;
+    const weekday = (day + 4) % 7 < 5;
+    if (d > 30 && d < 38) continue;
+    const turns = ((day * 7919) % 13) + (weekday ? 6 : 0) - 4;
+    if (turns <= 0) continue;
+    const id = d > 110 ? "codex" : (day % 3 ? "c-work" : "c-home");
+    activity[id][day * 24 + 10] = turns;
+    if (weekday && turns > 8) activity["c-work"][day * 24 + 15] = turns - 6;
+  }
+}
 const lastTurn: Record<string, number> = { "c-work": secs(minutes(3)), "c-home": secs(minutes(52)) };
 const refused: Record<string, string[]> = { "c-home": ["claude-fable-5-2"] };
 // Sign-ins waiting for the code their page shows (Claude's), and Codex's waiting to be finished on its page.
@@ -499,9 +517,14 @@ function endSignIn(id: string, as?: Partial<Account>, reason = "the sign-in wasn
 
 // zerod's settings (server.rs Settings): a few set, the rest unset (zerod's defaults). configure keeps each field not
 // given; the write switches are kept apart (vault.rs), and stuck is taken whole (a field left out is its default).
-const settings: Json = { takeBack: 2, ttl: 3600, plainAnswers: true, models: [{ cli: "claude", id: "claude-fable-5-2[1m]", name: "Fable 5.2 (1M)" }] };
+const settings: Json = {
+  takeBack: 2, ttl: 3600, plainAnswers: true, models: [{ cli: "claude", id: "claude-fable-5-2[1m]", name: "Fable 5.2 (1M)" }],
+  git: { enabled: true, login: "zero-agent", name: "Zero Agent", email: "1234+zero-agent@users.noreply.github.com", httpsPush: false, folders: [] },
+};
+// The agents' signing key (git.rs public_key): on GitHub's zero-agent, not on anyone else.
+const gitPublicKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMockKeyForTheChecksOnly0123456789abcdefgh zero-agents";
 const writes = { slackPosts: false, linearChanges: false };
-const settingKeys = ["takeBack", "ttl", "places", "archiveCompleted", "subagents", "models", "compactWindow", "buildCache", "stuck", "terminal", "plainAnswers"];
+const settingKeys = ["takeBack", "ttl", "places", "archiveCompleted", "subagents", "models", "compactWindow", "buildCache", "stuck", "terminal", "plainAnswers", "git"];
 const stuckDefaults = { when: "tell", hungMinutes: 3, times: 3, floorMinutes: 3, never: [] };
 // MCP servers (mcp_servers.rs), listed without their values (devices.rs hide_values); one in two workspaces, one off.
 const mcpServers: Json[] = [
@@ -517,11 +540,55 @@ const mcpChanged = () => everyone({ event: "mcp" });
 // Connections (server/integrations.rs state_of): GitHub through gh, one Slack workspace, Linear not connected.
 const integrations: Json = { github: "you", linear: null, linearTeams: [], slack: [{ team: { id: "T1", name: "Acme", domain: "acme" }, channels: [] }] };
 
+// Settings › Devices: the browsers and phones paired (each browser paired here, and two seeded), as devices.rs lists
+// them; never a Mac. `relayed`: whether this zero-beta is on a relay, so pairBrowser gives a link (the checks switch it).
+let relayed = true;
+const seededDevices = [
+  { key: "phone-1", name: "iPhone", kind: "phone", level: "work", addedAt: (epoch - 9 * 86_400_000) / 1000, state: "offline", lastSeen: (epoch - 3 * 3_600_000) / 1000 },
+  { key: "browser-2", name: "Firefox on Linux", kind: "browser", level: "work", addedAt: (epoch - 2 * 86_400_000) / 1000, state: "online", via: "relay" },
+];
+const pairedAt = new Map<string, number>();
+const devicesFor = (ws: any) => [
+  ...[...keys].map((key, n) => ({
+    key,
+    name: n ? `Chrome on macOS (${n + 1})` : "Chrome on macOS",
+    kind: "browser",
+    level: "work",
+    addedAt: (pairedAt.get(key) ?? now()) / 1000,
+    state: [...sockets].some((s) => s.data.key === key) ? "online" : "offline",
+    you: ws.data.key === key,
+  })),
+  ...seededDevices.map((d) => ({ ...d, you: false })),
+];
+
 const ops: Record<string, (ws: any, r: Json) => unknown> = {
   ...accountOps,
+  devices: (ws) => devicesFor(ws),
+  removeDevice: (_ws, r) => {
+    const key = String(r.key ?? "");
+    const seeded = seededDevices.findIndex((d) => d.key === key);
+    if (seeded >= 0) seededDevices.splice(seeded, 1);
+    else if (!keys.delete(key)) throw new Error("No device with that key");
+    everyone({ event: "devices" });
+    // Removed, its connection closes.
+    for (const s of sockets) if (s.data.key === key) s.close();
+    return null;
+  },
+  pairBrowser: () => {
+    if (!relayed) throw new Error("zero-beta isn't on a relay: start it with --relay to pair a browser elsewhere");
+    return { link: "https://withzero.dev/pair#k=mock-pair-link-0f3a9c", code: "731 204", until: Math.round(now() / 1000) + 300, console: null };
+  },
+  // A check's switch (not zero-beta's): whether this zero-beta is on a relay.
+  mockRelay: (_ws, r) => ((relayed = !!r.on), null),
+  mockClock: (_ws, r) => ((ahead += Number(r.ms ?? 0)), null),
+  // zero-beta starts again on the same port: every connection closes, and the page connects again.
+  restart: () => {
+    setTimeout(() => sockets.forEach((s) => s.close()), 50);
+    return { restarting: true };
+  },
   ...fileOps,
   settings: () => ({
-    ...settings, ...writes, terminalApp: settings.terminal || "Terminal",
+    ...settings, ...writes, gitPublicKey, terminalApp: settings.terminal || "Terminal",
     buildCacheTools: [{ tool: "sccache", for: "Rust", found: true }, { tool: "ccache", for: "C and C++", found: false }],
   }),
   configure: (_ws, r) => {
@@ -530,6 +597,23 @@ const ops: Record<string, (ws: any, r: Json) => unknown> = {
     return null;
   },
   mcpServers: () => mcpServers.map(hidden),
+  // Settings › Agents › Git's lookups on GitHub (server.rs git): "nobody" isn't an account.
+  gitAccount: (_ws, r) => {
+    const login = String(r.args?.login ?? "").trim().replace(/^@/, "");
+    if (!login || login === "nobody") throw new Error(`GitHub has no account ${login}`);
+    return { login, name: login === "zero-agent" ? "Zero Agent" : login, email: `99+${login}@users.noreply.github.com` };
+  },
+  gitCheck: (_ws, r) => ({ title: r.args?.login === "zero-agent" ? "Zero agents (signing)" : null }),
+  gitTokenStatus: () => ({ configured: false }),
+  // Each account's usage read again (signins.rs read_now), then a signins event.
+  readUsage: () => (setTimeout(signins, 30), null),
+  accountActivity: () => ({ hours: activity, accounts: Object.fromEntries(accounts.map((a) => [a.id, a])) }),
+  // A URL server's sign-in page (server.rs mcp_sign_in): it finishes in a browser on zero-beta's machine.
+  mcpSignIn: (_ws, r) => {
+    const server = mcpServers.find((s) => s.id === r.args?.server);
+    if (!server?.url) throw new Error("Which server?");
+    return { page: `https://mcp.example/authorize?server=${server.id}` };
+  },
   // As mcp_servers.rs save: a name, a command or a URL; a Keychain or command value never kept; a file value left out
   // keeps the one it had.
   saveMcpServer: (_ws, r) => {
@@ -1041,7 +1125,7 @@ async function run(ask: Json) {
   everyone({ event: "ask", ask });
 }
 
-type Socket = { proved: boolean; subscribed: boolean; origin: string; challenge: string };
+type Socket = { proved: boolean; subscribed: boolean; origin: string; challenge: string; key?: string };
 
 const bytes = (base64: string) => Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
 
@@ -1075,6 +1159,7 @@ Bun.serve<Socket>({
         return Response.json({ error: "That code isn't right." }, { status: 403 });
       }
       keys.add(key);
+      pairedAt.set(key, now());
       return Response.json({ paired: true });
     }
     const challenge = Array.from(crypto.getRandomValues(new Uint8Array(32)), (b) => b.toString(16).padStart(2, "0")).join("");
@@ -1106,7 +1191,7 @@ Bun.serve<Socket>({
     async message(ws, raw) {
       const r = JSON.parse(String(raw));
       if (!ws.data.proved) {
-        if (await proves(r, ws.data)) return (ws.data.proved = true), send(ws, { event: "authed" });
+        if (await proves(r, ws.data)) return (ws.data.proved = true), (ws.data.key = r.key), send(ws, { event: "authed" });
         send(ws, { event: "refused", error: "This browser isn't paired." });
         return ws.close();
       }
