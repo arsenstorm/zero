@@ -5,7 +5,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use crate::common::temp_dir;
-use crate::tunnel::{code, device, devices_until, direct_over, host, phone, relay, zerod_in};
+use crate::tunnel::{code, device, devices_until, direct_over, hello, host, phone, relay, zerod_in};
 use serde_json::{Value, json};
 use zerod::images::base64;
 use zerod::noise::Key;
@@ -22,7 +22,8 @@ async fn a_phone_through_the_relay_is_online_then_offline_since_it_dropped() {
     let (socket, zerod, mac) = host(&dir, &relay, "mac-state-1").await;
     let invite = code(&socket, "work").await;
     let key = Key::random();
-    let mut paired = phone(&relay, "mac-state-1", mac.public(), &key, json!({"name": "iPhone", "code": invite.code})).await.unwrap();
+    // A browser in zero-beta, which serves no phone: its state is kept the same way.
+    let mut paired = phone(&relay, "mac-state-1", mac.public(), &key, hello("iPhone", &invite.code)).await.unwrap();
     paired.call(json!({"op": "list"})).await.unwrap();
     let online = devices_until(&socket, |d| device(d, &key).is_some_and(|d| d["state"] == "online")).await;
     assert_eq!(device(&online, &key).unwrap()["via"], "relay");

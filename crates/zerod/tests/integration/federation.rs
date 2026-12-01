@@ -473,13 +473,14 @@ async fn an_ask_on_b_answered_on_a_closes_on_both_and_only_once() {
 #[tokio::test]
 async fn whoever_asks_on_a_steers_b_at_no_more_than_their_own_level() {
     let (a, b, _plug, _, theirs) = steered("federation-22").await;
-    // A phone of A's at Watch: refused on A, before anything goes to B.
+    // A phone of A's at Watch (a browser in zero-beta, which serves no phone): refused on A, before anything goes to B.
     let watch = Key::random();
-    let phone = json!({"key": base64(&watch.public()), "name": "iPhone", "kind": "phone", "level": "watch"});
+    let phone = json!({"key": base64(&watch.public()), "name": "iPhone", "kind": crate::tunnel::kind(), "level": "watch"});
     a.zerod.integrations.save_device(serde_json::from_value(phone).unwrap()).unwrap();
     let (ours, them) = tokio::io::duplex(1 << 16);
     tokio::spawn(zerod::tunnel::accept(a.zerod.clone(), them, "192.168.1.62".parse().unwrap()));
-    let mut iphone = crate::tunnel::direct_over(ours, a.key.public(), &watch, json!({"name": "iPhone"})).await.unwrap();
+    let hello = json!({"name": "iPhone", "kind": crate::tunnel::kind()});
+    let mut iphone = crate::tunnel::direct_over(ours, a.key.public(), &watch, hello).await.unwrap();
     let refused = iphone.call(json!({"op": "send", "session": theirs, "text": "hi"})).await.unwrap_err();
     assert!(refused.contains("isn't open to this device"), "{refused}");
     // An agent on A (not Zero.app): Work there, so B refuses it the owner's ops and takes its messages.
@@ -689,6 +690,8 @@ async fn a_mac_that_sent_its_days_budget_through_the_relay_streams_no_more_that_
     listed(&a.socket, |l| find(l, &theirs).is_some_and(|s| s["title"] == "Asked")).await;
 }
 
+// Fakes an older Zero by B keeping A as a phone, which zero-beta never serves.
+#[cfg(not(feature = "beta"))]
 #[tokio::test]
 async fn a_mac_that_doesnt_say_it_honours_cap_is_never_forwarded_to() {
     let (a, b) = (mac("federation-36").await, mac("federation-37").await);

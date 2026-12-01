@@ -1,6 +1,9 @@
 //! Add machine (wiring phase 3, server/machines.rs): two zerods, each a network of one, join over the relay as their
 //! users would: an invite on one, taken on the other, the check code confirmed on both, then linked on their own.
 //! What fails leaves both networks as they were. Only fake secrets.
+// Its tests of what zero-beta lacks (phones, the direct path, the mesh, alerts) are left out of a beta build, and
+// the helpers only they use with them.
+#![cfg_attr(feature = "beta", allow(unused_imports, dead_code))]
 
 use std::time::Duration;
 
@@ -61,6 +64,8 @@ pub(crate) async fn confirm(socket: &std::path::Path, pairing: &Value, ok: bool)
     call(socket, json!({"op": "machineConfirm", "args": {"pairing": pairing, "ok": ok}})).await
 }
 
+// The mesh's Add machine: zero-beta runs no mesh.
+#[cfg(not(feature = "beta"))]
 #[tokio::test]
 async fn two_macs_add_each_other_and_link() {
     let relay = relay().await;
@@ -80,6 +85,8 @@ async fn two_macs_add_each_other_and_link() {
 
 /// A Mac both in the network and paired the old way is one Mac to the app: the member's tunnel Mac id (its reach's)
 /// is the paired device's. One that hasn't said where it's reached has none.
+// The mesh's Add machine: zero-beta runs no mesh.
+#[cfg(not(feature = "beta"))]
 #[tokio::test]
 async fn a_member_paired_the_old_way_too_has_the_devices_mac_id() {
     let relay = relay().await;
@@ -100,6 +107,8 @@ async fn a_member_paired_the_old_way_too_has_the_devices_mac_id() {
 }
 
 /// A wrong code, or one user's no: neither network changes, and nothing is left waiting.
+// The mesh's Add machine: zero-beta runs no mesh.
+#[cfg(not(feature = "beta"))]
 #[tokio::test]
 async fn a_wrong_code_or_a_no_leaves_both_networks_as_they_were() {
     let relay = relay().await;
@@ -118,6 +127,8 @@ async fn a_wrong_code_or_a_no_leaves_both_networks_as_they_were() {
 }
 
 /// Remove machine: the link closes at once on both, and the removed one is told.
+// The mesh's Add machine: zero-beta runs no mesh.
+#[cfg(not(feature = "beta"))]
 #[tokio::test]
 async fn a_removed_machine_is_unlinked_at_once_on_both() {
     let relay = relay().await;
@@ -136,6 +147,8 @@ async fn a_removed_machine_is_unlinked_at_once_on_both() {
 }
 
 /// What Add machine refuses, each leaving both networks as they were.
+// The mesh's Add machine: zero-beta runs no mesh.
+#[cfg(not(feature = "beta"))]
 #[tokio::test]
 async fn add_machine_refuses_what_isnt_a_new_machines_invite() {
     let relay = relay().await;
@@ -164,6 +177,8 @@ async fn add_machine_refuses_what_isnt_a_new_machines_invite() {
 
 /// Two members not linked (as a pairing cut at its last frame leaves them, one side joined) pair again: nothing is
 /// joined twice, and both are one network of two.
+// The mesh's Add machine: zero-beta runs no mesh.
+#[cfg(not(feature = "beta"))]
 #[tokio::test]
 async fn two_members_pairing_again_change_nothing() {
     let relay = relay().await;
@@ -186,6 +201,8 @@ async fn two_members_pairing_again_change_nothing() {
 
 /// A pairing's first message, with no code on offer: closed at once, the giver's record never said. With one on
 /// offer, it's answered.
+// The mesh's Add machine: zero-beta runs no mesh.
+#[cfg(not(feature = "beta"))]
 #[tokio::test]
 async fn a_pairing_with_no_code_on_offer_is_closed_at_once() {
     let relay = relay().await;
@@ -202,6 +219,8 @@ async fn a_pairing_with_no_code_on_offer_is_closed_at_once() {
 }
 
 /// A pairing waiting on its users has said its handshake: a flood of silent conns on the socket doesn't close it.
+// The mesh's Add machine: zero-beta runs no mesh.
+#[cfg(not(feature = "beta"))]
 #[tokio::test]
 async fn a_pairing_waiting_on_its_users_outlives_a_flood() {
     let relay = relay().await;
