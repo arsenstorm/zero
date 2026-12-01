@@ -64,10 +64,10 @@ test("paired by a link, the page comes back paired, with no code", async () => {
   // started again, as its LaunchAgent does.
   const pid = (JSON.parse(await talk({ id: 1, op: "hello" })) as { result: { pid: number } }).result.pid;
   process.kill(pid, "SIGTERM");
+  await expect(page.getByText("Reconnecting…")).toBeVisible();
   const now = () => talk({ id: 2, op: "hello" }).then((said) => (JSON.parse(said) as { result: { pid: number } }).result.pid, () => pid);
   await expect.poll(now, { timeout: 30_000 }).not.toBe(pid);
   // Back by itself, the tab untouched (no reload): connected again, the same key.
-  await expect(page.getByText("Reconnecting…")).toBeVisible();
   await expect(page.getByText("Reconnecting…")).toHaveCount(0, { timeout: 30_000 });
   await expect(page.getByRole("heading", { name: "Pair this browser with Zero" })).toHaveCount(0);
   expect(await kept(page)).toEqual({ publicKey: key, code: null });

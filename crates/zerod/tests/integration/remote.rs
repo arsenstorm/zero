@@ -78,6 +78,10 @@ async fn a_browser_pairs_through_the_relay_with_a_code_made_for_a_browser() {
     let key = Key::random();
     let mut browser = phone(&relay, &mac, theirs, &key, hello(Some(&invite.code))).await.unwrap();
     browser.call(json!({"op": "list"})).await.expect("a paired browser lists tasks");
+    // hello's relay and bridge are zero-beta's alone: Zero itself answers as it did.
+    let said = browser.call(json!({"op": "hello"})).await.unwrap();
+    let flags = (said.get("relay").is_some(), said.get("bridge").is_some());
+    assert_eq!(flags, (zerod::beta::isolated(), zerod::beta::isolated()), "{said}");
     let devices = call(&socket, json!({"op": "devices"})).await.unwrap();
     let saved = device(&devices, &key).expect("saved as one of zerod's devices");
     assert_eq!((saved["kind"].as_str(), saved["level"].as_str()), (Some("browser"), Some("work")));

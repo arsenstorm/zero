@@ -1977,7 +1977,9 @@ pub(crate) mod isolated {
         assert_eq!(answer, Err("Rename another device in zero-beta's page on its own machine".into()));
         let answer = unnamed.call(rename(&mine, "Mine now")).await;
         assert!(answer.is_err(), "{answer:?}");
+        let mut told = zerod.notices.subscribe();
         assert_eq!(local.call("renameDevice", json!({"key": theirs_key, "name": "Desk"})).await["ok"], true);
+        assert_eq!(told.try_recv().ok(), Some("devices"), "every page reads the devices again");
         let studio = zerod::devices::Device {
             key: "mac-key".into(),
             name: "Studio".into(),
@@ -2015,8 +2017,8 @@ pub(crate) mod isolated {
             (json!({"op": "pairBrowser"}), "Add a device in zero-beta's page on its own machine"),
             (json!({"op": "removeDevice", "key": page}), "Add a device in zero-beta's page on its own machine"),
             (json!({"op": "renameDevice", "key": page, "name": "Mine"}), "Rename another device in zero-beta's page on its own machine"),
-            (json!({"op": "saveMcpServer", "server": server}), "saveMcpServer"),
-            (json!({"op": "deleteMcpServer", "id": "docs"}), "deleteMcpServer"),
+            (json!({"op": "saveMcpServer", "server": server}), "Only on the Mac: saveMcpServer"),
+            (json!({"op": "deleteMcpServer", "id": "docs"}), "Only on the Mac: deleteMcpServer"),
             (json!({"op": "claudeSignIn", "signin": {"label": "Work"}}), "claudeSignIn isn't open to this device"),
             (
                 json!({"op": "saveSignIn", "signin": {"cli": "claude", "kind": "apiKey", "label": "Key", "value": "sk-ant-x"}}),
