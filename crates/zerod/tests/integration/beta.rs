@@ -1306,6 +1306,20 @@ mod isolated {
     }
 
     /// The sign-in `id` as the browser lists it, once it isn't pending (or None after a few seconds).
+    /// Sign-in `id` once its plan is known (named by its CLI), or as it is after 5 s.
+    async fn named(socket: &mut Socket, id: &str, seen: &mut Vec<String>) -> Value {
+        let mut signin = Value::Null;
+        for _ in 0..50 {
+            let listed = call_seen(socket, "signIns", json!({}), seen).await;
+            signin = listed["result"]["signins"].as_array().into_iter().flatten().find(|s| s["id"] == id).cloned().unwrap_or_default();
+            if !signin["plan"].is_null() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        signin
+    }
+
     async fn settled(socket: &mut Socket, id: &str, seen: &mut Vec<String>) -> Option<Value> {
         for _ in 0..50 {
             let listed = call_seen(socket, "signIns", json!({}), seen).await;
@@ -1376,6 +1390,9 @@ mod isolated {
         let id = started["result"]["id"].as_str().unwrap().to_string();
         let signin = settled(&mut socket, &id, &mut seen).await.expect("signed in");
         assert_eq!(signin["kind"], "codexHome");
+        // Named by Codex once signed in, as an app-server sign-in is: its email (no name was given) and plan.
+        let named = named(&mut socket, &id, &mut seen).await;
+        assert_eq!((&named["label"], &named["plan"]), (&json!("device@example.com"), &json!("plus")), "{named}");
         assert!(seen.iter().all(|frame| !frame.contains("FAKEFAKE")), "the login in a frame: {seen:?}");
         assert!(daemon.home().join("codex-homes").join(&id).join("auth.json").exists(), "Codex kept it in its home");
     }
@@ -1443,7 +1460,9 @@ mod isolated {
         assert_eq!(settled(&mut socket, &id, &mut seen).await.expect("signed in")["label"], "Work Claude");
         let started = call_seen(&mut socket, "codexSignIn", json!({"signin": {"device": true, "label": "Home Codex"}}), &mut seen).await;
         let id = started["result"]["id"].as_str().unwrap().to_string();
-        assert_eq!(settled(&mut socket, &id, &mut seen).await.expect("signed in")["label"], "Home Codex");
+        settled(&mut socket, &id, &mut seen).await.expect("signed in");
+        let named = named(&mut socket, &id, &mut seen).await;
+        assert_eq!((&named["label"], &named["plan"]), (&json!("Home Codex"), &json!("plus")), "the name given stays: {named}");
     }
 
     /// Claude's own /login from the browser on the loopback bridge: a folder of the account's own under the beta's

@@ -16,6 +16,8 @@ pub struct Commands {
     pub setup_token: Vec<String>,
     /// `codex login --device-auth`: its page and code; Codex keeps the login in CODEX_HOME.
     pub device: Vec<String>,
+    /// Codex's app-server in an account's home: who signed in, its usage, a ChatGPT or key sign-in.
+    pub app_server: Vec<String>,
 }
 
 impl Commands {
@@ -25,6 +27,12 @@ impl Commands {
             setup_token: crate::adapter::login_shell(&["sh", "-c", "stty cols 400 rows 50 2>/dev/null; exec claude setup-token"]),
             // In a file in its home, never a keyring.
             device: crate::adapter::login_shell(&["codex", "-c", "cli_auth_credentials_store=\"file\"", "login", "--device-auth"]),
+            app_server: crate::model::Provider::Codex.command(
+                &crate::model::Conversation::new("", crate::model::Provider::Codex, ""),
+                false,
+                None,
+                None,
+            ),
         }
     }
 }
@@ -38,6 +46,11 @@ pub fn stand_in(commands: Commands) {
 
 fn commands() -> Commands {
     STAND_IN.lock().unwrap().clone().unwrap_or_else(Commands::real)
+}
+
+/// Codex's app-server as an account's home runs it: the real one, or the tests' stand-in.
+pub fn app_server() -> Vec<String> {
+    commands().app_server
 }
 
 /// `argv` in a terminal of its own (`script`): the CLIs' sign-in screens expect one.

@@ -274,7 +274,16 @@ pub fn stand_ins() {
              sleep 0.3\nprintf '{{\"tokens\":\"{FAKE_TOKEN}\"}}' > \"$CODEX_HOME/auth.json\"\necho 'Successfully logged in'\n"
             ),
         );
-        zerod::cli_sign_in::stand_in(zerod::cli_sign_in::Commands { setup_token, device });
+        // Codex's app-server, as asked who an account is: its email and plan.
+        let app_server = script(
+            "app-server",
+            "while read line; do case \"$line\" in\n\
+             *'\"initialize\"'*) echo '{\"id\":1,\"result\":{\"userAgent\":\"codex\"}}' ;;\n\
+             *'account/read'*) echo '{\"id\":3,\"result\":{\"account\":{\"type\":\"chatgpt\",\"email\":\"device@example.com\",\"planType\":\"plus\"}}}'; exit 0 ;;\n\
+             esac; done\n"
+                .into(),
+        );
+        zerod::cli_sign_in::stand_in(zerod::cli_sign_in::Commands { setup_token, device, app_server });
         // `claude auth login`: its page as an OSC 8 link, the code typed in if asked, the login written in its folder
         // (and shown, so a frame holding it is seen); `claude auth status` says who signed in once it's there.
         let login = script(

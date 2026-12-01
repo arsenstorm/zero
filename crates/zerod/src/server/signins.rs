@@ -279,8 +279,9 @@ async fn codex_device_sign_in(zerod: &Zerod, label: String) -> Result<Value, Str
         let outcome = tokio::time::timeout(SIGN_IN_TIME, crate::cli_sign_in::codex_device(&env, shown))
             .await
             .unwrap_or_else(|_| Err("the sign-in wasn't finished".into()));
-        // Whose it is comes from Codex later (name_accounts), as for any account.
         signed_in(&daemon, &notices, &id, label, outcome.map(|_| Default::default()));
+        // Whose it is, asked of Codex now, as for an app-server sign-in: its email names it unless it was given a name.
+        name_accounts(&daemon, &notices).await;
     });
     let shown = tokio::time::timeout(std::time::Duration::from_secs(30), opened).await.ok().and_then(Result::ok).flatten();
     let (page, code) = shown.unzip();
@@ -326,7 +327,7 @@ fn pending(zerod: &Zerod, cli: Provider, kind: crate::signins::Kind, label: &str
 
 /// Codex's app-server, run in a sign-in's home.
 fn codex_in(home: &std::path::Path) -> Result<(tokio::process::Child, tokio::process::ChildStdin, tokio::process::ChildStdout), String> {
-    let argv = Provider::Codex.command(&crate::model::Conversation::new("", Provider::Codex, ""), false, None, None);
+    let argv = crate::cli_sign_in::app_server();
     let mut child = tokio::process::Command::new(&argv[0])
         .args(&argv[1..])
         .env("CODEX_HOME", home)
