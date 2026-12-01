@@ -40,7 +40,7 @@ function WithLink() {
         {served && (
           <p className="border-t border-line pt-4 text-[15px] leading-relaxed text-muted text-pretty">
             Have a Zero account?{" "}
-            <Link to="/account" className="font-medium text-ink underline decoration-dashed decoration-1 underline-offset-4">
+            <Link to="/account" hash="in" className="font-medium text-ink underline decoration-dashed decoration-1 underline-offset-4">
               Sign in to join your machines
             </Link>
           </p>

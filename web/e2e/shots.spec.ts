@@ -756,8 +756,10 @@ test("join", async ({ browser, baseURL }) => {
   await page.goto("http://console.test/");
   await expect(page.getByRole("link", { name: "Sign in to join your machines" })).toBeVisible();
   await shot(page, "join-pairing");
+  // It opens the account's sign-in form, not its sign-up (join.spec.ts opens /account#in on the real account server).
+  await expect(page.getByRole("link", { name: "Sign in to join your machines" })).toHaveAttribute("href", "/account#in");
   await page.getByRole("link", { name: "Sign in to join your machines" }).click();
-  await expect(page).toHaveURL("http://console.test/account");
+  await expect(page).toHaveURL(/^http:\/\/console\.test\/account(#in)?$/);
 
   // Signed in, paired with none: the machine's row offers Join.
   await page.goto("/account");

@@ -182,10 +182,11 @@ export function ZeroAccount({ standalone = false }: { standalone?: boolean }) {
   const served = useAccountServed();
   const [step, setStep] = useState<Step | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const refresh = (note?: string) =>
+  const refresh = (note?: string, first?: Mode) =>
     session().then(
-      // No one signed in: sign-up first, unless there is something to say (then it was a sign-in that ended).
-      (who) => setStep(who ? { kind: "in", who, note } : { kind: "out", mode: note ? "in" : "up", note }),
+      // No one signed in: sign-up first, unless there is something to say (then it was a sign-in that ended), or the
+      // link asked for sign-in (#in: the pairing page's "Sign in to join your machines").
+      (who) => setStep(who ? { kind: "in", who, note } : { kind: "out", mode: first ?? (note ? "in" : "up"), note }),
       (e: Error) => setError(e.message),
     );
   // From the router's location, so a link opened in a tab already on this page (only its fragment changes) counts too.
@@ -194,7 +195,7 @@ export function ZeroAccount({ standalone = false }: { standalone?: boolean }) {
   useEffect(() => {
     if (!served) return;
     const link = fromLink(hash);
-    if (!link) return void (step ?? refresh());
+    if (!link) return void (step ?? refresh(undefined, hash === "in" || hash === "#in" ? "in" : undefined));
     setStep(link);
     // Read once, then taken off the address.
     navigate({ to: ".", hash: "", replace: true });

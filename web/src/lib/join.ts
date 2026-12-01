@@ -34,8 +34,9 @@ export async function joinByKey(machine: Machine, typed: string): Promise<void> 
   }
   await dial(machine, 0, symbols, {
     refused: "The machine didn't take that Secret Key: check it against your Emergency Kit",
-    // Closed after message 1: zerod keeps no Secret Key on a Mac until a page sets it there (PROTOCOL.md).
-    early: "That Mac didn't answer: it is off, or keeps no Secret Key yet. Ask on it instead, or set your Secret Key on it from a browser already paired with it",
+    // Closed after message 1: zerod keeps no Secret Key on a Mac until a page sets it there, or 10 asks and failed
+    // proofs were made there in the past hour (PROTOCOL.md).
+    early: "That Mac didn't answer: it is off, keeps no Secret Key yet, or had too many tries in the past hour. Ask on it instead, or try again later",
   });
 }
 
