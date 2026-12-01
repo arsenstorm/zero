@@ -80,9 +80,28 @@ The browser has Work: it reads, speaks to, starts and stops tasks, and answers a
 - MCP servers: `saveMcpServer`, `deleteMcpServer` and `reloadMcpServer`;
 - connections: `connectLinear` (its OAuth page's URL back), `disconnectLinear`, `disconnectSlack` and `refreshSlack`.
 
-Still refused: a value typed in the browser, `saveSignIn`'s key or `connectSlack`'s token (they wait for sealing), Claude's `/login` (`claudeSignIn`), `restart`,
-devices and the mesh. A refusal is answered `{"ok": false, "error": "<op> isn't open to this device: …"}`. Zero-beta's
-own agents never make any of these: their `zero` reaches a socket that refuses them.
+- values typed in the page: `saveSignIn` with an API key, `connectSlack` with a pasted token (below).
+
+Still refused: Claude's `/login` (`claudeSignIn`), a key in `codexSignIn`, `restart`, devices and the mesh. A refusal
+is answered `{"ok": false, "error": "<op> isn't open to this device: …"}`. Zero-beta's own agents never make any of
+these: their `zero` reaches a socket that refuses them.
+
+## Values typed in the page
+
+"Sealed to the machine" is the path a value travels: zero-beta's bridge listens on 127.0.0.1 only and checks Host
+and Origin, so a value typed in its page never leaves the machine. Only over that bridge does a paired browser send
+one. A bridge bound to any other address, or a browser reached any other way, is refused both ops.
+
+| Op | Fields | Result |
+|---|---|---|
+| `saveSignIn` | `signin`: `{"cli": "claude" \| "opencode", "kind": "apiKey", "label", "variable"? (OpenCode: the variable its provider reads, such as `ANTHROPIC_API_KEY`), "value": the key, "id"? (to replace an API key's)}` | the sign-in, without its value |
+| `connectSlack` | `token`: Slack's user token (`xoxp-…`) | `{"github", "linear", "linearTeams", "slack": [{"team": {"id", "name", "domain"}, "channels"}]}` |
+
+- The value is kept in a file only the user reads (`signins-secrets.json`, `slack.json`), and is in no answer, event,
+  list or error.
+- `saveSignIn` from a browser takes `kind: "apiKey"` only, and never replaces another kind of account. A Codex key
+  isn't taken (sign Codex in by `codexSignIn`'s device code).
+- Refusals: `{"ok": false, "error": "…"}`, such as Slack's own (`Slack auth.test: invalid_auth`).
 
 ## Ops for tonight's screens
 
