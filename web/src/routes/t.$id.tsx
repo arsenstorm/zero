@@ -17,8 +17,12 @@ function TaskPage() {
   const row = useZero((s) => s.rows.find((r) => r.session === id));
   const asks = useZero((s) => s.asks);
   const sending = useZero((s) => s.sending);
-  // As the Mac's dock: the agent's own asks; an approval's copy in the inbox shows here as the approval itself.
-  const open = asks.filter((a) => askTask(a) === id && a.state === "waiting" && !a.request && a.kind !== "note" && a.kind !== "message");
+  // As the Mac's dock, but an approval's copy in the inbox shows here as the approval itself; a provider question's
+  // copy stays, as the web draws no card of its own for those.
+  const approvals = conversation?.approvals ?? [];
+  const open = asks.filter(
+    (a) => askTask(a) === id && a.state === "waiting" && a.kind !== "note" && a.kind !== "message" && !approvals.some((p) => p.id === a.request),
+  );
   const mine = sending.filter((s) => s.session === id);
 
   // Opened: its latest items fetched, once connected.
@@ -44,7 +48,7 @@ function TaskPage() {
         <div className="flex-1" aria-busy="true" />
       )}
       <div className="mx-auto flex w-full max-w-3xl flex-col gap-3 px-3 pb-[max(12px,env(safe-area-inset-bottom))] md:px-10 md:pb-6">
-        <AskCard asks={open} approvals={conversation?.approvals ?? []} session={id} />
+        <AskCard asks={open} approvals={approvals} session={id} />
         <Composer
           key={id}
           label="Message"

@@ -69,7 +69,7 @@ export type Ask = {
   choice?: number | null;
   consequences?: (string | null)[] | null;
   why?: string | null;
-  // Set on the inbox's copy of an approval or question in a conversation: that conversation shows the original.
+  // Set on the inbox's copy of an approval or a provider question: the id of the original in its conversation.
   request?: string | null;
   agent: { name: string };
   createdAt?: unknown;
