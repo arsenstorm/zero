@@ -1,5 +1,5 @@
 import { useRouterState } from "@tanstack/react-router";
-import { ChevronRight, LoaderCircle } from "lucide-react";
+import { Icon } from "./ui/icon";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -92,7 +92,7 @@ export function Conversation({ conversation, sending }: { conversation: Held; se
       <div className={`mx-auto flex max-w-[832px] flex-col gap-7 px-5 pb-10 md:px-9 ${conversation.issues?.length ? "pt-[84px] md:pt-[76px]" : "pt-6"} [&>[data-user]+*]:mt-4 [&>[data-work]+[data-answer]]:-mt-6`}>
         {earlier > 0 && (
           <div ref={top} aria-hidden className="flex h-6 items-center justify-center">
-            <LoaderCircle className="size-4 animate-spin text-faint" />
+            <Icon name="loader" className="size-4 animate-spin text-faint" />
           </div>
         )}
         {shown.map((block) => (
@@ -232,7 +232,7 @@ function Work({ block, target }: { block: Extract<Block, { type: "work" }>; targ
       >
         {label}
         {steps.length > 0 && (
-          <ChevronRight aria-hidden className={`size-4 transition-transform duration-200 ease-out ${open ? "rotate-90" : ""}`} />
+          <Icon name="chevron-right" className={`size-4 transition-transform duration-200 ease-out ${open ? "rotate-90" : ""}`} />
         )}
       </button>
       {open && (
@@ -263,7 +263,7 @@ function StepLine({ item }: { item: Item }) {
     case "command":
       return (
         <p className={`flex items-center gap-2 font-mono text-[13px] ${kind.exitCode ? "text-red" : "text-muted"}`}>
-          {running && <LoaderCircle aria-label="Running" className="size-3.5 shrink-0 animate-spin" />}
+          {running && <Icon name="loader" label="Running" className="size-3.5 shrink-0 animate-spin" />}
           <span className="truncate" title={kind.command}>
             $ {kind.description || kind.command}
           </span>
@@ -272,7 +272,7 @@ function StepLine({ item }: { item: Item }) {
     case "tool":
       return (
         <p className="flex items-center gap-2 truncate text-sm text-muted">
-          {running && <LoaderCircle aria-label="Running" className="size-3.5 shrink-0 animate-spin" />}
+          {running && <Icon name="loader" label="Running" className="size-3.5 shrink-0 animate-spin" />}
           {kind.name}
           {kind.detail && <span className="truncate text-faint"> · {kind.detail}</span>}
         </p>

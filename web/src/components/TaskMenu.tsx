@@ -1,5 +1,5 @@
 import { useNavigate } from "@tanstack/react-router";
-import { Archive, Ellipsis } from "lucide-react";
+import { Icon } from "./ui/icon";
 import { useRef, useState } from "react";
 import { zero } from "../lib/zero";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "./ui/dialog";
@@ -33,11 +33,11 @@ export function TaskMenu({ id, name, workers }: { id: string; name: string; work
           aria-label="More"
           className="relative flex size-11 shrink-0 items-center justify-center rounded-lg text-muted transition-colors duration-150 hover:bg-hover hover:text-ink md:size-7 md:before:absolute md:before:-inset-1.5"
         >
-          <Ellipsis aria-hidden className="size-[18px] md:size-4" />
+          <Icon name="dots" className="size-[18px] md:size-4" />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
           <DropdownMenuItem onClick={() => setAsking(true)}>
-            <Archive aria-hidden />
+            <Icon name="archive" className="size-4" />
             Archive…
           </DropdownMenuItem>
         </DropdownMenuContent>

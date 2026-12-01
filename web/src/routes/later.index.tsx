@@ -1,5 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { Bookmark, ChevronDown, LoaderCircle, SquarePen } from "lucide-react";
+import { Icon } from "../components/ui/icon";
 import { useEffect, useState } from "react";
 import { NewNote } from "../components/Later";
 import { PhoneBar } from "../components/PhoneBar";
@@ -42,7 +42,7 @@ function LaterPage() {
             onClick={() => setWriting(true)}
             className="relative flex size-11 items-center justify-center rounded-lg text-muted transition-colors duration-150 hover:bg-hover hover:text-ink md:hidden"
           >
-            <SquarePen aria-hidden className="size-[18px]" />
+            <Icon name="compose" className="size-[18px]" />
           </button>
         }
       />
@@ -55,7 +55,7 @@ function LaterPage() {
               onClick={() => setWriting(true)}
               className="flex h-8 items-center gap-1.5 rounded-lg px-3 text-sm font-medium text-muted transition-colors duration-150 hover:bg-hover hover:text-ink"
             >
-              <SquarePen aria-hidden className="size-4" />
+              <Icon name="compose" className="size-4" />
               New note
             </button>
           </div>
@@ -74,10 +74,10 @@ function LaterPage() {
               Zero couldn't list them: {error}
             </p>
           ) : !items ? (
-            <LoaderCircle aria-label="Loading" className="mx-auto mt-6 size-4 animate-spin text-muted" />
+            <Icon name="loader" label="Loading" className="mx-auto mt-6 size-4 animate-spin text-muted" />
           ) : !items.length ? (
             <div className="flex flex-col items-center gap-2 pt-10 text-center">
-              <Bookmark aria-hidden className="size-6 text-faint" />
+              <Icon name="bookmark" className="size-6 text-faint" />
               <p className="text-[15px] font-medium">No notes yet</p>
               <p className="max-w-[40ch] text-sm text-pretty text-muted">Tasks you save for later wait here, paused, with the notes agents save for you.</p>
             </div>
@@ -95,7 +95,7 @@ function LaterPage() {
                     title="Saved without you asking: keep the ones you want, the rest go a week after they were saved"
                     className="flex h-11 items-center gap-2 rounded-lg px-1 text-[13px] text-muted transition-colors duration-150 hover:text-ink md:h-8"
                   >
-                    <ChevronDown aria-hidden className={`size-3.5 transition-transform duration-150 ${unfolded ? "" : "-rotate-90"}`} />
+                    <Icon name="chevron-down" className={`size-3.5 transition-transform duration-150 ${unfolded ? "" : "-rotate-90"}`} />
                     <span className="flex-1 text-left">Suggested by agents</span>
                     <span className="tabular-nums">{suggested.length}</span>
                   </button>

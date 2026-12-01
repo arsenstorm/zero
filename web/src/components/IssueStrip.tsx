@@ -1,4 +1,4 @@
-import { ChevronDown, CircleHelp } from "lucide-react";
+import { Icon } from "./ui/icon";
 import { type CSSProperties, type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 import { age, boardState, counts, kept, sorted } from "../lib/issues";
 import { type Issue, stateTitle } from "../lib/zero";
@@ -89,12 +89,12 @@ function Strip({ issues, opened, toggle, button }: { issues: Issue[]; opened: bo
       {first && (
         <>
           <span aria-hidden className="mx-0.5 h-4 w-px shrink-0 bg-stroke" />
-          {first.state === "you" && <CircleHelp aria-hidden className="size-3.5 shrink-0 text-blue" />}
+          {first.state === "you" && <Icon name="circle-question" className="size-3.5 shrink-0 text-blue" />}
           <span className="shrink-0 text-muted">{first.ticket}</span>
           <span className="min-w-0 truncate font-medium">{first.needs || first.text}</span>
         </>
       )}
-      <ChevronDown aria-hidden className={`ml-auto size-3.5 shrink-0 text-muted transition-transform duration-150 ${opened ? "rotate-180" : ""}`} />
+      <Icon name="chevron-down" className={`ml-auto size-3.5 shrink-0 text-muted transition-transform duration-150 ${opened ? "rotate-180" : ""}`} />
       <span className="sr-only">{opened ? "Hide the issues" : "Show the issues"}</span>
     </button>
   );

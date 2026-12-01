@@ -1,5 +1,6 @@
-import { CircleHelp, HandHelping, SquareTerminal } from "lucide-react";
 import type { ReactNode } from "react";
+import { plain } from "./plain";
+import { Icon, type IconName } from "./ui/icon";
 import type { BoardState, Waiting } from "../lib/zero";
 import { StatePill } from "./StateIcon";
 
@@ -27,24 +28,24 @@ export function Peek({ seen, top }: { seen: Seen; top: number }) {
     >
       <div className="flex items-start gap-2">
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span className="truncate text-[13.5px] font-semibold">{seen.title}</span>
+          <span className="truncate text-[13.5px] font-semibold">{plain(seen.title)}</span>
           {seen.calling && <span className="text-[11.5px] text-muted">{seen.calling}</span>}
         </div>
         <StatePill state={seen.state} />
       </div>
       {seen.state === "handed" && seen.needs ? (
-        <p className="line-clamp-3 text-[12.5px] text-muted">For you: {seen.needs}</p>
+        <p className="line-clamp-3 text-[12.5px] text-muted">For you: {plain(seen.needs)}</p>
       ) : (
         <>
-          {seen.now && <p className="line-clamp-3 text-[12.5px] text-muted">{seen.now}</p>}
+          {seen.now && <p className="line-clamp-3 text-[12.5px] text-muted">{plain(seen.now)}</p>}
           {seen.needs && (
-            <Line icon={HandHelping}>For you: {seen.needs}</Line>
+            <Line icon="hand-3">For you: {plain(seen.needs)}</Line>
           )}
         </>
       )}
       {seen.asks.slice(0, 3).map((ask) => (
-        <Line key={ask.id} icon={ask.kind === "run" ? SquareTerminal : CircleHelp} mono={ask.kind === "run" && !!ask.command}>
-          {ask.kind === "run" && ask.command ? ask.command : ask.title}
+        <Line key={ask.id} icon={ask.kind === "run" ? "terminal" : "circle-question"} mono={ask.kind === "run" && !!ask.command}>
+          {ask.kind === "run" && ask.command ? ask.command : plain(ask.title)}
         </Line>
       ))}
       {seen.asks.length > 3 && <span className="text-[11.5px] text-faint">and {seen.asks.length - 3} more asks</span>}
@@ -52,10 +53,10 @@ export function Peek({ seen, top }: { seen: Seen; top: number }) {
   );
 }
 
-function Line({ icon: Icon, mono, children }: { icon: typeof CircleHelp; mono?: boolean; children: ReactNode }) {
+function Line({ icon, mono, children }: { icon: IconName; mono?: boolean; children: ReactNode }) {
   return (
     <span className="flex items-center gap-1.5 text-[12.5px] text-muted">
-      <Icon aria-hidden className="size-3.5 shrink-0" />
+      <Icon name={icon} className="size-3.5" />
       <span className={`truncate ${mono ? "font-mono text-[12px]" : ""}`}>{children}</span>
     </span>
   );

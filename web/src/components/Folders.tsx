@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, Folder, Plus } from "lucide-react";
+import { Icon } from "./ui/icon";
 import { type RefObject, useEffect, useRef, useState } from "react";
 import { useZero, zero } from "../lib/zero";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "./ui/dialog";
@@ -24,7 +24,7 @@ export function ProjectPick({ value, onChange }: { value: string | null; onChang
     <>
       <Select items={items} value={chosen?.path ?? NEW} onValueChange={picked((v) => (v === ADD ? setAdding(true) : onChange(v === NEW ? null : v)))}>
         <SelectTrigger ref={trigger} aria-label="Project" title={chosen?.path}>
-          <Folder aria-hidden className="size-3.5 shrink-0" />
+          <Icon name="folder" className="size-3.5 shrink-0" />
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
@@ -37,7 +37,7 @@ export function ProjectPick({ value, onChange }: { value: string | null; onChang
           <SelectSeparator />
           <SelectItem value={ADD}>
             <span className="flex items-center gap-2">
-              <Plus aria-hidden />
+              <Icon name="plus" className="size-4" />
               Add folder…
             </span>
           </SelectItem>
@@ -129,7 +129,7 @@ function AddFolder({
                 onClick={() => go(at.path.slice(0, at.path.lastIndexOf("/")))}
                 className="relative flex size-11 shrink-0 items-center justify-center rounded-lg text-muted transition-colors duration-150 hover:bg-hover hover:text-ink md:size-8"
               >
-                <ChevronLeft aria-hidden className="size-4" />
+                <Icon name="chevron-right" className="rotate-180 size-4" />
               </button>
             )}
             <span className="truncate px-1 text-sm font-medium" title={at?.path}>
@@ -144,9 +144,9 @@ function AddFolder({
                   onClick={() => go(`${at.path}/${folder}`)}
                   className="flex h-8 w-full items-center gap-2 rounded-lg px-2 text-left text-[13px] transition-colors duration-150 hover:bg-hover pointer-coarse:h-11 pointer-coarse:text-[15px]"
                 >
-                  <Folder aria-hidden className="size-4 shrink-0 text-muted" />
+                  <Icon name="folder" className="size-4 shrink-0 text-muted" />
                   <span className="flex-1 truncate">{folder}</span>
-                  <ChevronRight aria-hidden className="size-3.5 shrink-0 text-muted" />
+                  <Icon name="chevron-right" className="size-3.5 shrink-0 text-muted" />
                 </button>
               </li>
             ))}

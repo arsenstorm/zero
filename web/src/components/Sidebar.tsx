@@ -1,8 +1,9 @@
 import { Link, useRouterState } from "@tanstack/react-router";
-import { Archive, Bookmark, ChevronDown, Inbox, Settings, SquarePen } from "lucide-react";
+import { Icon } from "./ui/icon";
 import { type FocusEvent, type PointerEvent, useRef, useState } from "react";
 import { type BoardRow, type BoardState, nameOf, placeOf, stateTitle, type Summary, useZero, waiting, workersOf } from "../lib/zero";
 import { Peek, type Seen } from "./Peek";
+import { plain } from "./plain";
 import { StateIcon } from "./StateIcon";
 
 // How urgently each state wants the user (BoardRow.State.urgency): the list's order, newest first within one.
@@ -113,16 +114,16 @@ export function Sidebar() {
           to="/new"
           className="flex h-11 items-center gap-3 rounded-lg px-2.5 text-[15px] transition-colors duration-150 hover:bg-hover active:bg-selected md:h-[31px] md:text-sm md:data-[status=active]:bg-selected md:group-has-[[data-home]]/app:bg-selected"
         >
-          <SquarePen aria-hidden className="size-[17px]" />
+          <Icon name="compose" className="size-[17px]" />
           New task
         </Link>
         <Link to="/inbox" className={`${row} gap-3 px-2.5`}>
-          <Inbox aria-hidden className="size-[17px]" />
+          <Icon name="inbox" className="size-[17px]" />
           <span className="flex-1">Inbox</span>
           {asks > 0 && <span className="text-[13px] text-muted tabular-nums">{asks}</span>}
         </Link>
         <Link to="/later" className={`${row} gap-3 px-2.5`}>
-          <Bookmark aria-hidden className="size-[17px]" />
+          <Icon name="bookmark" className="size-[17px]" />
           Later
         </Link>
       </div>
@@ -134,7 +135,7 @@ export function Sidebar() {
           title="Archived tasks"
           className="relative flex size-6 items-center justify-center rounded-md text-muted transition-colors duration-150 before:absolute before:-inset-2.5 hover:bg-hover hover:text-ink data-[status=active]:text-ink"
         >
-          <Archive aria-hidden className="size-[15px]" />
+          <Icon name="archive" className="size-[15px]" />
         </Link>
       </div>
       <ul className="min-h-0 flex-1 overflow-y-auto px-2.5 pb-3">
@@ -156,7 +157,7 @@ export function Sidebar() {
       </ul>
       <div className="px-2.5 pt-1 pb-[max(8px,env(safe-area-inset-bottom))]">
         <Link to="/settings/accounts" className={`${row} gap-3 px-2.5`}>
-          <Settings aria-hidden className="size-[17px]" />
+          <Icon name="gear" className="size-[17px]" />
           Settings
         </Link>
       </div>
@@ -208,7 +209,7 @@ function Lead({ lead, workers, shown, holder, toggle, hover, seen }: {
             onClick={toggle}
             className="absolute top-1/2 right-[42px] flex size-5 -translate-y-1/2 items-center justify-center rounded-[5px] text-muted transition-colors duration-150 before:absolute before:-inset-3 hover:bg-hover md:before:-inset-2"
           >
-            <ChevronDown aria-hidden className={`size-3 transition-transform duration-150 ${shown ? "" : "-rotate-90"}`} strokeWidth={2.25} />
+            <Icon name="chevron-down" className={`size-3 transition-transform duration-150 ${shown ? "" : "-rotate-90"}`} />
           </button>
         )}
       </div>
@@ -239,8 +240,8 @@ function Lead({ lead, workers, shown, holder, toggle, hover, seen }: {
 function Name({ name, said }: { name: string; said: string }) {
   return (
     <span className="flex min-w-0 flex-1 flex-col">
-      <span className="truncate">{name}</span>
-      <span className="truncate text-[13px] text-muted md:sr-only">{said}</span>
+      <span className="truncate">{plain(name)}</span>
+      <span className="truncate text-[13px] text-muted md:sr-only">{plain(said)}</span>
     </span>
   );
 }

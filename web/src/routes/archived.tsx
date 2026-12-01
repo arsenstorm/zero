@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { ChevronRight, LoaderCircle } from "lucide-react";
+import { Icon } from "../components/ui/icon";
 import { useEffect, useState } from "react";
 import { PhoneBar } from "../components/PhoneBar";
 import { stamp } from "../lib/timeline";
@@ -44,7 +44,7 @@ function ArchivedPage() {
               Zero couldn't list them: {error}
             </p>
           ) : !archived ? (
-            <LoaderCircle aria-label="Loading" className="mx-auto mt-6 size-4 animate-spin text-muted" />
+            <Icon name="loader" label="Loading" className="mx-auto mt-6 size-4 animate-spin text-muted" />
           ) : !shown.length ? (
             <p className="pt-6 text-center text-sm text-faint">{archived.length ? "No archived task matches" : "Nothing archived"}</p>
           ) : (
@@ -85,7 +85,7 @@ function Folded({ title, workers, gone }: { title: string; workers: Archived[]; 
   return (
     <div>
       <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex h-11 w-full items-center gap-1.5 px-4 text-[13px] text-muted transition-colors duration-150 hover:bg-hover md:h-8">
-        <ChevronRight aria-hidden className={`size-3.5 transition-transform duration-150 ${open ? "rotate-90" : ""}`} />
+        <Icon name="chevron-right" className={`size-3.5 transition-transform duration-150 ${open ? "rotate-90" : ""}`} />
         {title}
       </button>
       {open && (
@@ -142,7 +142,7 @@ function Row({ task, gone, bare }: { task: Archived; gone: (id: string) => void;
         aria-label={`Unarchive ${task.task}`}
         className="relative flex h-9 shrink-0 items-center justify-center rounded-lg border border-stroke px-3 text-[13px] font-medium transition-colors duration-150 before:absolute before:-inset-1.5 hover:bg-hover disabled:opacity-60 md:h-7 md:before:-inset-2"
       >
-        {busy ? <LoaderCircle aria-label="Unarchiving" className="size-3.5 animate-spin" /> : "Unarchive"}
+        {busy ? <Icon name="loader" label="Unarchiving" className="size-3.5 animate-spin" /> : "Unarchive"}
       </button>
     </Tag>
   );

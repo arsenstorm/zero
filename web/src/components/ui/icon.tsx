@@ -191,11 +191,13 @@ export const isIcon = (name: string): name is IconName => name in icons;
 
 // Nucleo's 18 px grid and Lucide's 24 both drawn at the size given, a 1.5 stroke on one and 2 on the other: they draw as
 // heavy. `fill`: "glyph" for the filled form where Nucleo has one; either form stands in for a missing other. `className`
-// sizes and colours it (size-[17px], text-muted); without a size it takes 1em.
-export function Icon({ name, fill = "outline", className = "" }: { name: IconName; fill?: "outline" | "glyph"; className?: string }) {
+// sizes and colours it (size-[17px], text-muted); without a size it takes 1em. `label`: what it says to a screen reader,
+// when nothing beside it does (a spinner's "Loading").
+export function Icon({ name, fill = "outline", className = "", label }: { name: IconName; fill?: "outline" | "glyph"; className?: string; label?: string }) {
   const [Lucide, outline, glyph] = icons[name];
   const svg = fill === "glyph" ? (glyph ?? outline) : (outline ?? glyph);
-  const size = /(^|\s)size-/.test(className) ? "" : "size-[1em]";
-  if (svg) return <span aria-hidden className={`inline-block shrink-0 [&>svg]:size-full ${size} ${className}`} dangerouslySetInnerHTML={{ __html: svg }} />;
-  return <Lucide aria-hidden className={`shrink-0 ${size} ${className}`} />;
+  const size = /(^|\s|:)size-/.test(className) ? "" : "size-[1em]";
+  const said = label ? { role: "img", "aria-label": label } : { "aria-hidden": true };
+  if (svg) return <span {...said} className={`inline-block shrink-0 [&>svg]:size-full ${size} ${className}`} dangerouslySetInnerHTML={{ __html: svg }} />;
+  return <Lucide {...said} className={`shrink-0 ${size} ${className}`} />;
 }

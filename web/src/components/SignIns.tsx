@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { Check, Copy, Ellipsis, LoaderCircle, Plus } from "lucide-react";
+import { Icon } from "./ui/icon";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { type Provider, type SignIn, useZero, zero } from "../lib/zero";
 import { primary } from "./Later";
@@ -86,7 +86,7 @@ export function AccountsPage() {
             </p>
           )}
           {!accounts && !error ? (
-            <LoaderCircle aria-label="Loading" className="mx-auto mt-6 size-4 animate-spin text-muted" />
+            <Icon name="loader" label="Loading" className="mx-auto mt-6 size-4 animate-spin text-muted" />
           ) : (
             agents.map(({ cli, title }) => {
               const mine = accounts?.signins.filter((s) => s.cli === cli) ?? [];
@@ -133,7 +133,7 @@ function AddMenu({ cli, pick }: { cli: Provider; pick: (way: Way) => void }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger className={ghost}>
-        <Plus aria-hidden className="size-4" />
+        <Icon name="plus" className="size-4" />
         Add account
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
@@ -160,7 +160,7 @@ function Row({ signin, isDefault, makeDefault, remove }: { signin: SignIn; isDef
         <span className="flex items-center gap-1.5 truncate text-[13px] leading-4 text-muted md:text-xs">
           {signin.pending ? (
             <>
-              <LoaderCircle aria-hidden className="size-3 shrink-0 animate-spin" />
+              <Icon name="loader" className="size-3 shrink-0 animate-spin" />
               Signing in…
             </>
           ) : (
@@ -178,7 +178,7 @@ function Row({ signin, isDefault, makeDefault, remove }: { signin: SignIn; isDef
           aria-label={`More for ${signin.label}`}
           className="flex size-11 items-center justify-center rounded-lg text-muted transition-colors duration-150 hover:bg-hover hover:text-ink data-[popup-open]:bg-hover md:size-8"
         >
-          <Ellipsis aria-hidden className="size-4" />
+          <Icon name="dots" className="size-4" />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
           {!signin.pending && !isDefault && (
@@ -337,7 +337,7 @@ function SignInFlow({ flow, onClose }: { flow: "claude" | "codex"; onClose: () =
         </div>
         {done ? (
           <p role="status" className="flex items-center gap-2 text-sm">
-            <Check aria-hidden className="size-4 text-green" />
+            <Icon name="check" className="size-4 text-green" />
             Signed in. New {flow === "claude" ? "Claude" : "Codex"} tasks can run as it.
           </p>
         ) : failed ? (
@@ -346,7 +346,7 @@ function SignInFlow({ flow, onClose }: { flow: "claude" | "codex"; onClose: () =
           </p>
         ) : !started ? (
           <p role="status" className="flex items-center gap-2 text-sm text-muted">
-            <LoaderCircle aria-hidden className="size-4 animate-spin" />
+            <Icon name="loader" className="size-4 animate-spin" />
             Starting {flow === "claude" ? "Claude Code" : "Codex"}…
           </p>
         ) : null}
@@ -366,11 +366,11 @@ function SignInFlow({ flow, onClose }: { flow: "claude" | "codex"; onClose: () =
                     {started.code}
                   </code>
                   <button type="button" onClick={copy} aria-label={copied ? "Copied" : "Copy the code"} title="Copy the code" className="flex size-11 items-center justify-center rounded-lg text-muted transition-colors duration-150 hover:bg-hover hover:text-ink md:size-8">
-                    {copied ? <Check aria-hidden className="size-4" /> : <Copy aria-hidden className="size-4" />}
+                    {copied ? <Icon name="check" className="size-4" /> : <Icon name="copy" className="size-4" />}
                   </button>
                 </div>
                 <span role="status" className="flex items-center gap-2 text-muted">
-                  <LoaderCircle aria-hidden className="size-3.5 animate-spin" />
+                  <Icon name="loader" className="size-3.5 animate-spin" />
                   Waiting for you to sign in…
                 </span>
               </li>
@@ -402,7 +402,7 @@ function SignInFlow({ flow, onClose }: { flow: "claude" | "codex"; onClose: () =
                   )}
                   {sent && (
                     <span role="status" className="flex items-center gap-2 text-muted">
-                      <LoaderCircle aria-hidden className="size-3.5 animate-spin" />
+                      <Icon name="loader" className="size-3.5 animate-spin" />
                       Checking the code…
                     </span>
                   )}

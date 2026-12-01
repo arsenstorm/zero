@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { ChevronDown } from "lucide-react";
+import { Icon } from "./ui/icon";
 import { useEffect, useRef, useState } from "react";
 import { type BoardRow, type BoardState, nameOf, useZero } from "../lib/zero";
 import { StateIcon } from "./StateIcon";
@@ -53,7 +53,7 @@ export function Workers({ lead }: { lead: BoardRow }) {
         className="flex h-11 items-center gap-1 rounded-lg px-2.5 text-[15px] text-muted tabular-nums transition-colors duration-150 hover:bg-hover hover:text-ink md:h-7 md:px-2 md:text-[13px]"
       >
         {members.length === 1 ? "1 worker" : `${members.length} workers`}
-        <ChevronDown aria-hidden className={`size-3.5 ${open ? "rotate-180" : ""}`} />
+        <Icon name="chevron-down" className={`size-3.5 ${open ? "rotate-180" : ""}`} />
       </button>
       {open && (
         <section

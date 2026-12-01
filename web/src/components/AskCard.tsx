@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { Check, ChevronLeft, ChevronRight, LoaderCircle } from "lucide-react";
+import { Icon } from "./ui/icon";
 import { type FormEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { type Approval, type Ask, askTask, zero } from "../lib/zero";
 
@@ -23,11 +23,11 @@ export function AskCard({ asks, approvals, session, said, strip }: { asks: Ask[]
       {cards.length > 1 && (
         <div className="flex shrink-0 items-center justify-end gap-1 border-b border-stroke px-2 py-1 text-[13px] text-muted tabular-nums">
           <button type="button" aria-label="Previous ask" disabled={at === 0} onClick={() => setIndex(at - 1)} className="relative flex size-8 items-center justify-center rounded-md before:absolute before:-inset-1.5 hover:bg-hover disabled:opacity-30">
-            <ChevronLeft aria-hidden className="size-4" />
+            <Icon name="chevron-right" className="rotate-180 size-4" />
           </button>
           {at + 1} of {cards.length}
           <button type="button" aria-label="Next ask" disabled={at === cards.length - 1} onClick={() => setIndex(at + 1)} className="relative flex size-8 items-center justify-center rounded-md before:absolute before:-inset-1.5 hover:bg-hover disabled:opacity-30">
-            <ChevronRight aria-hidden className="size-4" />
+            <Icon name="chevron-right" className="size-4" />
           </button>
         </div>
       )}
@@ -167,7 +167,7 @@ function Row({ number, picked, onClick, children }: { number: number; picked: nu
     >
       <Key number={number} chosen={picked === number - 1} />
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">{children}</span>
-      {picked === number - 1 && <LoaderCircle aria-label="Sending" className="mt-0.5 size-4 shrink-0 animate-spin text-muted" />}
+      {picked === number - 1 && <Icon name="loader" label="Sending" className="mt-0.5 size-4 shrink-0 animate-spin text-muted" />}
     </button>
   );
 }
@@ -337,7 +337,7 @@ function RunPill({ ask }: { ask: Ask }) {
           : "Starting";
   return (
     <span className={`inline-flex h-[22px] shrink-0 items-center gap-1 rounded-full px-2 text-[11.5px] font-medium ${lost ? "bg-orange/12 text-orange" : "bg-selected text-muted"}`}>
-      {(words === "Running" || words === "Starting") && <LoaderCircle aria-hidden className="size-3 animate-spin" />}
+      {(words === "Running" || words === "Starting") && <Icon name="loader" className="size-3 animate-spin" />}
       {words}
     </span>
   );
@@ -351,7 +351,7 @@ function Key({ number, chosen }: { number: number; chosen: boolean }) {
         chosen ? "bg-knob text-on-knob" : "bg-black/8 text-ink dark:bg-white/10"
       }`}
     >
-      {chosen ? <Check className="size-3" strokeWidth={3} /> : number}
+      {chosen ? <Icon name="check" className="size-3" /> : number}
     </span>
   );
 }

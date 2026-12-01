@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
-import { ChevronLeft } from "lucide-react";
+import { Icon } from "./ui/icon";
 import type { ReactNode } from "react";
+import { plain } from "./plain";
 
 // A page's top line: on a phone, back to the list, the title and its state; on a wider screen, the title alone in the
 // strip above the card, 20 px into the page as the Mac's title bar has it (the card's 4 px, its edge, the sidebar's
@@ -21,15 +22,15 @@ export function PhoneBar({
       className={`${phoneOnly ? "md:hidden " : ""}flex h-14 shrink-0 items-center gap-1 border-b border-line px-2 pt-[env(safe-area-inset-top)] md:fixed md:top-0 md:z-20 md:right-1 md:left-[276px] md:h-[38px] md:border-0 md:p-0`}
     >
       <Link to={back?.to ?? "/"} aria-label={back?.label ?? "Tasks"} className="flex size-11 items-center justify-center rounded-lg hover:bg-hover md:hidden">
-        <ChevronLeft aria-hidden className="size-5" />
+        <Icon name="chevron-right" className="rotate-180 size-5" />
       </Link>
       <h1 className="flex min-w-0 flex-1 text-[15px] font-semibold md:text-[13px] md:font-medium" title={lead ? `${lead} › ${title}` : title}>
         {lead && (
           <span className="min-w-[4ch] truncate font-normal text-muted">
-            {`${lead}\u00a0›\u00a0`}
+            {`${plain(lead)}\u00a0›\u00a0`}
           </span>
         )}
-        <span className="min-w-0 shrink-[0.01] truncate">{title}</span>
+        <span className="min-w-0 shrink-[0.01] truncate">{plain(title)}</span>
       </h1>
       {actions}
       <span className="contents md:hidden">{children}</span>

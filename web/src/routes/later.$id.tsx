@@ -1,5 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { LoaderCircle } from "lucide-react";
+import { Icon } from "../components/ui/icon";
 import { useEffect, useState } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -74,7 +74,7 @@ function Item({ id }: { id: string }) {
               No such note: {missing}
             </p>
           ) : !item ? (
-            <LoaderCircle aria-label="Loading" className="mx-auto mt-6 size-4 animate-spin text-muted" />
+            <Icon name="loader" label="Loading" className="mx-auto mt-6 size-4 animate-spin text-muted" />
           ) : (
             <article aria-label={item.note} className="flex flex-col gap-4">
               <div className="flex flex-col gap-2">

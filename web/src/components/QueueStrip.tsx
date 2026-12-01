@@ -1,4 +1,4 @@
-import { Clock, CornerRightUp, Pen, Square, Trash2 } from "lucide-react";
+import { Icon } from "./ui/icon";
 import type { ReactNode } from "react";
 import type { Queued } from "../lib/zero";
 
@@ -14,11 +14,10 @@ export function QueueStrip({ queued, held, working, steer, edit, remove, release
   remove: (item: Queued) => void;
   release: () => void;
 }) {
-  const Icon = held ? Square : Clock;
   return (
     <section aria-label="Queued" className="relative -mb-3 mx-3 rounded-t-[18px] bg-well px-0.5 md:mx-4">
       <div className={`flex ${held ? "h-11" : "h-7"} items-center gap-1.5 px-3.5 text-[12px] font-medium text-muted md:h-7 ${queued.length ? "" : "box-content pb-3"}`}>
-        <Icon aria-hidden className="size-3" strokeWidth={2.25} />
+        <Icon name={held ? "media-stop" : "clock"} fill={held ? "glyph" : "outline"} className="size-3" />
         <h2>{held ? "Held" : "Queued"}</h2>
         {held && (
           <button
@@ -39,10 +38,10 @@ export function QueueStrip({ queued, held, working, steer, edit, remove, release
                 {gist(item)}
               </button>
               <RowButton label={`Edit “${gist(item)}”`} title="Edit in the composer" onClick={() => edit(item)}>
-                <Pen aria-hidden className="size-3.5" />
+                <Icon name="pen" className="size-3.5" />
               </RowButton>
               <RowButton label={`Delete “${gist(item)}”`} title="Delete" onClick={() => remove(item)}>
-                <Trash2 aria-hidden className="size-3.5" />
+                <Icon name="trash" className="size-3.5" />
               </RowButton>
               <button
                 type="button"
@@ -52,7 +51,7 @@ export function QueueStrip({ queued, held, working, steer, edit, remove, release
                 className="relative ml-1 flex h-8 items-center gap-1 rounded-full border border-stroke bg-composer pr-2 pl-2.5 text-[13px] font-medium transition-[scale,background-color,color] duration-150 ease-out before:absolute before:-inset-y-[7px] hover:border-transparent hover:bg-knob hover:text-on-knob active:scale-[0.96] md:h-6 md:text-[12px] md:before:-inset-y-[5px]"
               >
                 {working ? "Steer" : "Send"}
-                <CornerRightUp aria-hidden className="size-3" strokeWidth={2.25} />
+                <Icon name="arrow-turn-up-2" className="size-3" />
               </button>
             </li>
           ))}

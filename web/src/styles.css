@@ -115,6 +115,14 @@
   --ease-out-soft: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
+/* With a mouse, the Mac's sizes: its 13 pt body and 11 pt small. A finger keeps Tailwind's (and inputs their 16 px). */
+@media (pointer: fine) {
+  :root {
+    --text-sm: 0.8125rem;
+    --text-xs: 0.6875rem;
+  }
+}
+
 html,
 body {
   height: 100%;

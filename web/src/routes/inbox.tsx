@@ -1,8 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { Inbox as InboxIcon } from "lucide-react";
+import { Icon } from "../components/ui/icon";
 import { useState } from "react";
 import { One } from "../components/AskCard";
 import { PhoneBar } from "../components/PhoneBar";
+import { plain } from "../components/plain";
 import { stamp } from "../lib/timeline";
 import { type Ask, askTask, nameOf, showsRun, useZero, waiting } from "../lib/zero";
 
@@ -53,9 +54,9 @@ function InboxPage() {
                         className="grid w-full grid-cols-1 items-center gap-x-4 px-4 py-3 text-left transition-colors duration-150 hover:bg-hover md:h-[41px] md:grid-cols-[1fr_200px_64px] md:py-0"
                       >
                         <span className={`truncate text-[15px] ${ask.kind === "run" ? "font-mono text-sm" : ""}`}>
-                          {ask.kind === "run" && ask.command ? ask.command.split("\n")[0] : ask.title}
+                          {ask.kind === "run" && ask.command ? ask.command.split("\n")[0] : plain(ask.title)}
                         </span>
-                        <span className="truncate text-sm text-muted">{task(ask)}</span>
+                        <span className="truncate text-sm text-muted">{plain(task(ask))}</span>
                         {ask.createdAt && <span className="text-sm text-muted tabular-nums max-md:hidden">{stamp(Date.parse(ask.createdAt))}</span>}
                       </button>
                     </li>
@@ -66,7 +67,7 @@ function InboxPage() {
           ) : status === "ready" && (
             <div className="flex flex-1 flex-col items-center justify-center gap-1 pb-16 text-center">
               <span className="mb-3 flex size-16 items-center justify-center rounded-full bg-selected text-muted">
-                <InboxIcon aria-hidden className="size-6" strokeWidth={1.5} />
+                <Icon name="inbox" className="size-6" />
               </span>
               <p className="text-[17px] font-semibold">You're all caught up</p>
               <p className="text-sm text-muted">Agents' questions and approvals land here.</p>
