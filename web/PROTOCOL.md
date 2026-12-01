@@ -125,7 +125,7 @@ one. A bridge bound to any other address, or a browser reached any other way, is
 | `seen` | `session`, `answer` (the item id), `at` (seconds) | `null`: the user read the reply |
 | `switchAccount` | `session`, `signin` (an account's `id` from `signIns`, of the task's agent) | `null`: the next message resumes the task as that account. Refused mid-turn (stop it first), for another agent's account or one still signing in |
 | `switch` | `session`, `provider`, `model` (optional), `effort` (optional) | `null`: between turns, at once; during one, kept for the next turn (a row's `next`). A device needs Work. (`switchModel {agent}` answers `Zero doesn't know zerod-<id>` for these tasks: use `switch`) |
-| `setPermissions` | `session`, `permissions` (`"auto"` or `"unrestricted"`) | `null`: from the agent's next start; during a turn, a row's `next`. Needs Owner (devices.rs LEVELS): a browser, paired at Work on either path, is refused it |
+| `setPermissions` | `session`, `permissions` (`"auto"` or `"unrestricted"`) | `null`: from the agent's next start; during a turn, a row's `next`. A paired browser makes it at Work (a phone's grant, devices.rs PHONE), on the bridge and through a relay; an agent's `zero` never |
 | `queue` | `session`, `text`, `images` (optional, as `send`), `item` (your id, optional) | `Queued` `{"id", "text", "images"?}`: sent between turns by zerod. Queueing releases a hold. A device needs Work |
 | `unqueue` | `session`, `item` (the queued `id`) | that `Queued`. Refused once it has been sent. A device needs Work |
 | `release` | `session` | `null`: a held queue goes on. A device needs Work |
