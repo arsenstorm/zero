@@ -749,6 +749,35 @@ async fn a_browser_walks_the_users_folders_for_a_project() {
     assert!(refused["ok"] == false && refused["error"].as_str().unwrap_or_default().contains("home"), "{refused}");
 }
 
+/// zero-beta's agents run on Claude: a worker on Codex or OpenCode with no sign-in in this Zero is refused at once, in
+/// words the agent acts on, never started to fail later. With a sign-in it starts. Zero's own build spawns as before.
+#[tokio::test]
+async fn a_worker_on_an_agent_with_no_sign_in_is_refused_at_once() {
+    use zerod::model::Provider;
+    let (_, daemon, _) = beta("beta-spawn-signin").await;
+    let cwd = daemon.home().to_string_lossy().into_owned();
+    let options = || zerod::daemon::Options { cwd: Some(cwd.clone()), ..Default::default() };
+    let lead = daemon.start(Provider::Claude, "lead them", options()).unwrap();
+    for (provider, name) in [(Provider::Codex, "Codex"), (Provider::Opencode, "OpenCode")] {
+        for own in [false, true] {
+            let before = daemon.list().len();
+            let spawned = daemon.spawn_as(&lead, provider, "fix it", options(), own);
+            if zerod::beta::isolated() {
+                assert_eq!(spawned, Err(format!("{name} isn't set up in this Zero: start the worker with Claude")));
+                assert_eq!(daemon.list().len(), before, "no {name} task made");
+            } else {
+                assert!(spawned.is_ok(), "Zero's build: {spawned:?}");
+            }
+        }
+    }
+    // Claude needs no sign-in of Zero's to be spawned; Codex with one starts.
+    daemon.spawn_as(&lead, Provider::Claude, "fix it", options(), false).unwrap();
+    daemon.signins.set_secrets(Arc::new(|_, _| Some("a stand-in key".into())));
+    let codex = serde_json::from_value(json!({"cli": "codex", "kind": "apiKey", "label": "Codex", "variable": "X"})).unwrap();
+    daemon.signins.save(codex).unwrap();
+    daemon.spawn_as(&lead, Provider::Codex, "fix it", options(), false).unwrap();
+}
+
 /// A task moved to another account of its agent between turns, as a usage limit moves it: the next message resumes
 /// it as that account. Never to another agent's account, an unknown one, nor mid-turn; at Work, not Watch.
 #[tokio::test]
@@ -2557,6 +2586,77 @@ pub(crate) mod isolated {
             assert!(answer.as_ref().is_err_and(|e| e.contains(refused)), "{request}: {answer:?}");
         }
         assert_eq!(zerod.integrations.devices.list().len(), 2, "nothing added or removed");
+    }
+
+    /// An agent's proposed MCP server (`zero mcp add`): zero-beta has no Zero.app, so a browser at Work approves it in
+    /// zero-beta's page on its own machine (sealed), as it pairs a browser there. Through the relay it's refused, and
+    /// an agent on zero-beta's socket answers no ask at all (APP_ONLY).
+    #[tokio::test]
+    async fn a_proposed_mcp_server_is_approved_only_in_the_page_on_this_machine() {
+        let relay = crate::tunnel::relay().await;
+        let (port, zerod) = beta_with("web-mcp-approve", Arc::new(zerod::integrations::Commands::default())).await;
+        let (mac, theirs) = on_relay(&zerod, &relay).await;
+        let mut local = paired(port).await;
+        let mut elsewhere = through_relay(&mut local, &relay, &mac, theirs, "Elsewhere").await;
+        let socket = zerod.daemon.home().join("zerod.sock");
+        tokio::spawn(zerod::server::serve(zerod.clone(), socket.clone()));
+        let propose = || {
+            let agent = zerod::ask::AgentIdentity { name: "claude-1".into(), host: "mac".into(), ..Default::default() };
+            let mut proposal = zerod::ask::Ask::new(zerod::ask::AskKind::Approve, "Add docs?", agent, 3600);
+            proposal.options = vec!["Add".into(), "Don't".into()];
+            proposal.mcp = Some(serde_json::from_value(json!({"name": "docs", "command": "/bin/echo"})).unwrap());
+            zerod.inbox.create_mcp(proposal).id
+        };
+        // What an approval does, recorded: the server named (zerod's own adds it to the MCP servers).
+        let added = Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+        let adding = added.clone();
+        zerod.inbox.on_mcp(Arc::new(move |ask: zerod::ask::Ask| {
+            adding.lock().unwrap().push(ask.mcp.map(|s| s.name).unwrap_or_default());
+            Box::pin(async { Ok("Added".to_string()) })
+        }));
+        let id = propose();
+        let waiting = |id: &str| zerod.inbox.ask(id).unwrap().state == zerod::ask::AskState::Waiting;
+        // Refusals first: through the relay, by any answer, and an agent on the socket.
+        for op in ["choose", "answerAsk", "reply", "deliver"] {
+            let answer = elsewhere.call(json!({"op": op, "ask": id, "option": 0, "text": ""})).await;
+            assert!(answer.as_ref().is_err_and(|e| e.contains("zero-beta's page on its own machine")), "{op}: {answer:?}");
+            assert!(waiting(&id), "{op} through the relay left it open");
+        }
+        for _ in 0..200 {
+            if socket.exists() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await
+        }
+        for op in ["choose", "answerAsk"] {
+            let answer = crate::tunnel::call(&socket, json!({"op": op, "ask": id, "option": 0, "text": ""})).await;
+            assert!(answer.as_ref().is_err_and(|e| e.contains("only Zero.app does it")), "an agent's {op}: {answer:?}");
+            assert!(waiting(&id), "an agent's {op} left it open");
+        }
+        // Nor the page on this machine at Watch.
+        let mut page = zerod.integrations.devices.list()[0].clone();
+        page.level = zerod::devices::Level::Watch;
+        zerod.integrations.save_device(page.clone()).unwrap();
+        let answer = local.call("choose", json!({"ask": id, "option": 0})).await;
+        assert!(answer["error"].as_str().unwrap_or_default().contains("its level is Watch"), "at Watch: {answer}");
+        assert!(waiting(&id), "at Watch it stays open");
+        page.level = zerod::devices::Level::Work;
+        zerod.integrations.save_device(page).unwrap();
+        // The page on this machine, at Work, approves it, and declines another.
+        assert_eq!(local.call("choose", json!({"ask": id, "option": 0})).await["ok"], true);
+        assert!(!waiting(&id), "approved on this machine");
+        let other = propose();
+        assert_eq!(local.call("answerAsk", json!({"ask": other, "option": 1, "text": ""})).await["ok"], true);
+        for (id, state) in [(&id, zerod::ask::AskState::Answered), (&other, zerod::ask::AskState::Declined)] {
+            for _ in 0..200 {
+                if zerod.inbox.ask(id).unwrap().state == state {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(10)).await
+            }
+            assert_eq!(zerod.inbox.ask(id).unwrap().state, state);
+        }
+        assert_eq!(*added.lock().unwrap(), ["docs"], "the approved one added, nothing refused or declined");
     }
 
     /// `hello` tells a page from the start whether zero-beta is on a relay and whether its connection is the loopback
