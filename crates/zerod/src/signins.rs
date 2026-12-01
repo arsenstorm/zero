@@ -121,8 +121,13 @@ impl SignIns {
         let file = home.join("signins.json");
         let kept = std::fs::read(&file).ok().and_then(|data| serde_json::from_slice(&data).ok()).unwrap_or_default();
         let user = PathBuf::from(std::env::var_os("HOME").unwrap_or_default());
-        let codex = std::env::var_os("CODEX_HOME").map(PathBuf::from).unwrap_or_else(|| user.join(".codex"));
-        let claude = std::env::var_os("CLAUDE_CONFIG_DIR").map(PathBuf::from).unwrap_or_else(|| user.join(".claude"));
+        // An isolated build started from an agent's shell has that agent's account folder in Zero's: never shared with
+        // its own accounts, whose CLIs would write through the links into it.
+        let shared = |variable: &str| {
+            std::env::var_os(variable).map(PathBuf::from).filter(|dir| !(crate::beta::isolated() && crate::beta::in_a_zero_folder(dir)))
+        };
+        let codex = shared("CODEX_HOME").unwrap_or_else(|| user.join(".codex"));
+        let claude = shared("CLAUDE_CONFIG_DIR").unwrap_or_else(|| user.join(".claude"));
         let activity = std::fs::read(home.join(ACTIVITY)).ok().and_then(|data| serde_json::from_slice(&data).ok()).unwrap_or_default();
         SignIns {
             file,
