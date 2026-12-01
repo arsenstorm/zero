@@ -693,6 +693,12 @@ async fn handle(zerod: &Zerod, request: Request) -> Result<Value, String> {
         | "stopCommand" => sessions::properties(zerod, request).await,
         "hello" | "selfCheck" | "list" | "get" | "workers" | "result" | "wait" | "usage" | "board" | "recent" | "items" | "window"
         | "outline" | "anchor" => sessions::reads(zerod, request).await,
+        "projectFolders" => Ok(json!(crate::projects::list(zerod.daemon.home()))),
+        "addProjectFolder" => {
+            crate::projects::add(zerod.daemon.home(), request.cwd.as_deref().unwrap_or(""), request.name.as_deref()).map(|p| json!(p))
+        }
+        "removeProjectFolder" => crate::projects::remove(zerod.daemon.home(), request.cwd.as_deref().unwrap_or("")).map(|p| json!(p)),
+        "agentModels" => crate::agent_models::list(&zerod.daemon, request.provider).await,
         "browserCall"
         | "browsers"
         | "browserState"
