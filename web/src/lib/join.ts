@@ -4,7 +4,10 @@
 // link leaves it (remote-link.ts), and the page opens the machine's tasks.
 
 import type { Machine } from "./account";
+import { browserName } from "./browser-name";
+import { pairing, session } from "./remote-link";
 import { symbolsOf } from "./secret-key";
+import { fromBase64, toBase64 } from "./signing";
 import { zero } from "./zero";
 
 /** The Secret Key as typed, checked for its shape before anything is dialled. */
@@ -29,11 +32,15 @@ export async function joinByKey(machine: Machine, typed: string): Promise<void> 
     const { code } = await mock<{ code: string }>("mockJoin", { way: "key", mac: machine.mac, symbols });
     return zero.pair(code);
   }
-  throw new Error("This zero-beta doesn't take a join yet");
+  await dial(machine, 0, symbols, {
+    refused: "The machine didn't take that Secret Key: check it against your Emergency Kit",
+    // Closed after message 1: zerod keeps no Secret Key on a Mac until a page sets it there (PROTOCOL.md).
+    early: "That Mac didn't answer: it is off, or keeps no Secret Key yet. Ask on it instead, or set your Secret Key on it from a browser already paired with it",
+  });
 }
 
 /**
- * 3b: the request shown on the machine with a code; `shown` gets the code this page shows, for the user to compare.
+ * 3b: a request in the machine's inbox; `shown` gets the code this page shows, which the member types there to admit.
  * In once a member admits it; refused, or the signal aborted, it ends.
  */
 export async function joinByAsk(machine: Machine, shown: (code: string) => void, signal: AbortSignal): Promise<void> {
@@ -49,5 +56,104 @@ export async function joinByAsk(machine: Machine, shown: (code: string) => void,
     await mock("mockJoinState", { ask, cancel: true });
     throw new DOMException("Cancelled", "AbortError");
   }
-  throw new Error("This zero-beta doesn't take a join yet");
+  await dial(machine, 1, "", {
+    shown,
+    refused: "The machine refused this browser, or no one answered in 5 minutes",
+    // Closed after message 1: one request is open on it already, or 10 were made in the past hour.
+    early: "That Mac didn't answer: it is off, or has a request open already, or had too many. Try again later",
+    signal,
+  });
+}
+
+type Way = {
+  // 3b: the six digits, once message 3 is sent.
+  shown?: (code: string) => void;
+  refused: string;
+  // Closed after message 1, with no message 2: the machine is off, or won't take this way now.
+  early: string;
+  signal?: AbortSignal;
+};
+
+/**
+ * The join's Noise XX to the machine through its relay (web/PROTOCOL.md, "Joining by the Secret Key or a member's
+ * approval"). The wasm (web/noise) pins the machine's Noise key and network from the list and checks its record in
+ * message 2; by the Secret Key it derives the admit key, signs P and checks E, so neither the key nor the handshake
+ * hash leaves it. In once the first line says so; kept as a pair link's pairing (no code), then the page reaches it
+ * as any paired browser does.
+ */
+async function dial(machine: Machine, way: 0 | 1, symbols: string, then: Way): Promise<void> {
+  let pair: CryptoKeyPair;
+  try {
+    pair = (await crypto.subtle.generateKey({ name: "X25519" }, false, ["deriveBits"])) as CryptoKeyPair;
+  } catch {
+    throw new Error("This browser can't keep a key Zero needs (X25519): open the page in a current Chrome, Firefox or Safari.");
+  }
+  const publicKey = toBase64(new Uint8Array(await crypto.subtle.exportKey("raw", pair.publicKey)));
+  const x = await session();
+  const relay = machine.relay.replace(/^http/, "ws").replace(/\/$/, "");
+  const put = (data: Uint8Array) => {
+    const at = x.alloc(Math.max(data.length, 1));
+    new Uint8Array(x.memory.buffer, at, data.length).set(data);
+    return [at, data.length] as const;
+  };
+  const out = (len: number) => (len < 0 ? null : new Uint8Array(x.memory.buffer, x.noise_out(), len).slice());
+  const notListed = () => new Error("That machine isn't the one your account lists");
+  return new Promise<void>((resolve, reject) => {
+    const socket = new WebSocket(`${relay}/phone/${machine.mac}`);
+    socket.binaryType = "arraybuffer";
+    let step = 0;
+    let ended = false;
+    const end = (error?: Error) => {
+      if (ended) return;
+      ended = true;
+      socket.close();
+      error ? reject(error) : resolve();
+    };
+    then.signal?.addEventListener("abort", () => end(new DOMException("Cancelled", "AbortError")));
+    socket.onopen = () => {
+      const [mine] = put(fromBase64(publicKey));
+      const [ephemeral] = put(crypto.getRandomValues(new Uint8Array(32)));
+      const [pinned] = put(fromBase64(machine.noise));
+      const [network] = put(fromBase64(machine.signing));
+      const first = out(x.noise_join_start(mine, ephemeral, pinned, network, way));
+      if (!first) return end(notListed());
+      step = 1;
+      socket.send(first);
+    };
+    socket.onmessage = async (event) => {
+      const frame = new Uint8Array(event.data as ArrayBuffer);
+      try {
+        if (step === 1) {
+          step = 2;
+          const re = out(x.noise_join_second(...put(frame)));
+          if (!re) return end(notListed());
+          const theirs = await crypto.subtle.importKey("raw", re, { name: "X25519" }, false, []);
+          const se = new Uint8Array(await crypto.subtle.deriveBits({ name: "X25519", public: theirs }, pair.privateKey, 256));
+          const third = out(x.noise_join_third(put(se)[0], ...put(new TextEncoder().encode(browserName(navigator.userAgent))), ...put(new TextEncoder().encode(symbols))));
+          if (!third) return end(new Error(then.refused));
+          socket.send(third);
+          step = 3;
+          if (then.shown) then.shown(new TextDecoder().decode(out(x.noise_join_code())!));
+          return;
+        }
+        if (!frame.length) return;
+        const n = x.noise_open(...put(frame));
+        if (n === -2) return;
+        const line = out(n);
+        if (!line) return end(new Error(then.refused));
+        const joined = (JSON.parse(new TextDecoder().decode(line)) as { joined?: { endorsement?: unknown } }).joined;
+        if (!joined) return end(new Error(then.refused));
+        if (way === 0) {
+          const endorsed = typeof joined.endorsement === "string" && x.noise_join_endorsed(...put(fromBase64(joined.endorsement))) === 0;
+          if (!endorsed) return end(new Error("That machine isn't in the network your Secret Key opens"));
+        }
+        await pairing.put({ relay, mac: machine.mac, macKey: machine.noise, privateKey: pair.privateKey, publicKey });
+        end();
+      } catch (error) {
+        end(error instanceof Error ? error : new Error(String(error)));
+      }
+    };
+    socket.onerror = () => end(new Error("Zero couldn't reach that machine's relay"));
+    socket.onclose = () => end(new Error(step === 0 ? "Zero couldn't reach that machine's relay" : step === 1 ? then.early : then.refused));
+  });
 }

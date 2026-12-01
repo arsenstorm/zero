@@ -59,7 +59,7 @@ const bytes = (text: string) => Uint8Array.from(atob(text), (c) => c.charCodeAt(
 const wasm = new URL("../../noise/out/zero_noise.wasm", import.meta.url);
 let module: Promise<WebAssembly.Module> | null = null;
 
-type Exports = {
+export type Exports = {
   memory: WebAssembly.Memory;
   alloc(len: number): number;
   noise_out(): number;
@@ -68,9 +68,15 @@ type Exports = {
   noise_third(se: number, at: number, len: number): number;
   noise_seal(at: number, len: number): number;
   noise_open(at: number, len: number): number;
+  // A join (join.ts): the admit key, P and the code stay inside the wasm.
+  noise_join_start(publicKey: number, ephemeral: number, pinned: number, network: number, way: number): number;
+  noise_join_second(at: number, len: number): number;
+  noise_join_third(se: number, name: number, nameLen: number, symbols: number, symbolsLen: number): number;
+  noise_join_code(): number;
+  noise_join_endorsed(at: number, len: number): number;
 };
 
-async function session(): Promise<Exports> {
+export async function session(): Promise<Exports> {
   module ??= fetch(wasm)
     .then((response) => (response.ok ? response.arrayBuffer() : Promise.reject(new Error("No Noise wasm here"))))
     .then((buffer) => WebAssembly.compile(buffer));

@@ -78,7 +78,7 @@ export function Join({ machine, statement, back }: { machine: Machine; statement
         <h3 className="text-[15px] font-semibold">Ask on a machine</h3>
         {code ? (
           <>
-            <p className="text-sm text-pretty text-muted">On your Mac, or a browser already in, admit the request that shows this code. Refuse it if the code differs.</p>
+            <p className="text-sm text-pretty text-muted">On your Mac, or in a browser already in, open the request in Zero's inbox and type this code to admit it.</p>
             <p aria-label="The code" className="font-mono text-[32px] leading-none font-semibold tracking-[0.08em] tabular-nums">
               {`${code.slice(0, 3)} ${code.slice(3)}`}
             </p>

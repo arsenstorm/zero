@@ -15,6 +15,8 @@ for (const line of readFileSync(join(dist, "_headers"), "utf8").split("\n").slic
   const header = line.match(/^\s+([\w-]+):\s*(.*)$/);
   if (header) headers[header[1]] = header[2];
 }
+// RELAY_URL: a relay on this machine (e2e/join.sh), allowed beside withzero.dev's in the CSP, as a deploy names its own.
+if (process.env.RELAY_URL) headers["Content-Security-Policy"] = headers["Content-Security-Policy"].replace("connect-src 'self'", `connect-src 'self' ${process.env.RELAY_URL}`);
 
 type Pipe = { origin: string; upstream?: WebSocket; held: string[] };
 Bun.serve<Pipe, never>({
