@@ -1,0 +1,85 @@
+//! zerod off macOS (Linux): what has no form there is off, not faked, and the user's own zerod keeps to the rules an
+//! isolated build has on the Mac (its secrets in files in its home, nothing on its socket the user).
+
+use crate::common::temp_dir;
+use zerod::vault::Vault;
+
+/// The account's shell, as its passwd entry has it.
+#[cfg(not(target_os = "macos"))]
+fn accounts_shell() -> String {
+    let user = std::process::Command::new("id").arg("-un").output().unwrap();
+    let entry = std::process::Command::new("getent").arg("passwd").arg(String::from_utf8(user.stdout).unwrap().trim()).output().unwrap();
+    String::from_utf8(entry.stdout).unwrap().trim().rsplit(':').next().unwrap().to_string()
+}
+
+#[cfg(not(target_os = "macos"))]
+#[test]
+fn the_users_own_zerod_keeps_its_secrets_in_files_and_never_calls_a_keychain() {
+    let home = temp_dir("linux-vault");
+    assert!(
+        matches!(zerod::vault::for_home(&home, true), (Vault::File(tokens), Vault::File(mesh)) if tokens == home.join("secrets.json") && mesh == home.join("mesh.json"))
+    );
+    assert!(Vault::Keychain(None, zerod::vault::TOKENS).read().is_err(), "no Keychain to read");
+    assert!(zerod::mcp_servers::keychain_write("Zero sign-ins", "a", Some("v")).is_err());
+    assert_eq!(zerod::mcp_servers::keychain("Zero sign-ins", "a"), None);
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn the_users_own_zerod_keeps_its_secrets_in_its_keychain_items_and_any_other_in_files() {
+    let home = temp_dir("mac-vault");
+    let expected_own = !zerod::beta::isolated();
+    assert_eq!(matches!(zerod::vault::for_home(&home, true), (Vault::Keychain(None, _), Vault::Keychain(None, _))), expected_own);
+    assert!(matches!(zerod::vault::for_home(&home, false), (Vault::File(_), Vault::File(_))));
+}
+
+#[cfg(not(target_os = "macos"))]
+#[test]
+fn nothing_on_the_socket_is_zero_app_and_no_bundle_is_signed() {
+    let (a, _b) = std::os::unix::net::UnixStream::pair().unwrap();
+    assert_eq!(zerod::peer::audit_token(std::os::fd::AsRawFd::as_raw_fd(&a)), None);
+    assert!(!zerod::peer::is_zero_app(Some([0; 8])));
+    assert!(!zerod::peer::is_signed_app(std::path::Path::new("/"), "com.arsen.zero.browser"));
+    assert!(!zerod::self_check::quarantined(&temp_dir("linux-quarantine")), "only macOS quarantines");
+}
+
+#[cfg(not(target_os = "macos"))]
+#[test]
+fn agents_and_commands_start_in_the_accounts_own_login_shell() {
+    let shell = accounts_shell();
+    let name = shell.rsplit('/').next().unwrap().to_string();
+    assert_eq!(zerod::adapter::login_shell(&["claude"]), [shell.as_str(), "-lc", "exec \"$@\"", &name, "claude"]);
+}
+
+#[cfg(not(target_os = "macos"))]
+#[tokio::test]
+async fn a_command_run_for_a_task_gives_its_own_output_and_exit_code_only() {
+    let dir = temp_dir("linux-run");
+    assert_eq!(zerod::process::run("echo hi; exit 3", &dir, "s1").await, (Some(3), "hi".to_string()));
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn agents_and_commands_start_in_zsh_interactive_so_zshrc_is_read() {
+    assert_eq!(zerod::adapter::login_shell(&["claude"]), ["/bin/zsh", "-lic", "exec \"$@\"", "zsh", "claude"]);
+}
+
+#[cfg(not(target_os = "macos"))]
+#[test]
+fn claude_signs_in_in_a_terminal_util_linux_script_makes() {
+    let login = zerod::claude_login::Commands::claude().login;
+    assert_eq!(login[..2], ["/usr/bin/script", "-qec"]);
+    assert_eq!(login[3], "/dev/null");
+    // The line script gives the shell is the login shell's words, each quoted.
+    let words = zerod::adapter::login_shell(&["claude", "auth", "login", "--claudeai"]);
+    let echoed = std::process::Command::new("/bin/sh").args(["-c", &format!("printf '%s\\n' {}", &login[2][..])]).output().unwrap();
+    assert_eq!(String::from_utf8(echoed.stdout).unwrap().lines().collect::<Vec<_>>(), words);
+}
+
+#[cfg(not(target_os = "macos"))]
+#[test]
+fn an_image_goes_to_the_agent_as_it_is_with_no_sips_to_make_it_smaller() {
+    let path = temp_dir("linux-image").join("shot.png");
+    std::fs::write(&path, [0u8; 64]).unwrap();
+    assert_eq!(zerod::images::sent(path.to_str().unwrap()), path.to_str().unwrap());
+}

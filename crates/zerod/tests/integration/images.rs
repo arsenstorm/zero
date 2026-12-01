@@ -77,6 +77,7 @@ fn each_provider_gets_images_its_own_way() {
     );
 }
 
+#[cfg(target_os = "macos")]
 /// A tiny PNG made `width`×`height` by sips, as a screenshot would be.
 fn picture(dir: &std::path::Path, name: &str, width: u32, height: u32) -> String {
     const ONE: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
@@ -88,12 +89,14 @@ fn picture(dir: &std::path::Path, name: &str, width: u32, height: u32) -> String
     path.to_str().unwrap().to_string()
 }
 
+#[cfg(target_os = "macos")]
 fn size(path: &str) -> (u32, u32) {
     let out = std::process::Command::new("/usr/bin/sips").args(["-g", "pixelWidth", "-g", "pixelHeight", path]).output().unwrap();
     let words: Vec<u32> = String::from_utf8_lossy(&out.stdout).split_whitespace().filter_map(|w| w.parse().ok()).collect();
     (words[0], words[1])
 }
 
+#[cfg(target_os = "macos")]
 #[test]
 fn a_big_image_goes_to_the_agent_at_most_1600_a_side_its_file_kept_as_it_was() {
     // Claude Code keeps recent messages word for word through compacting, images too: full-size screenshots fill a

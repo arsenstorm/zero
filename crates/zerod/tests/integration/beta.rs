@@ -233,6 +233,29 @@ async fn the_ui_is_served_to_its_own_host_only() {
     assert_eq!(http(port, "GET", "/", &[], "").await.0, 403, "no Host, nothing");
 }
 
+/// No page may frame the console (a page an agent serves on another port of 127.0.0.1 would be same-site with it,
+/// where a check of the tab's address can't see it): every answer forbids it, the old way and the new.
+#[tokio::test]
+async fn no_page_may_frame_the_console() {
+    let (port, _, _) = beta("web-frames").await;
+    for (method, path, headers, body) in [
+        ("GET", "/", vec![host(port)], ""),
+        ("GET", "/t/abc", vec![host(port)], ""),
+        ("GET", "/", vec!["Host: evil.example".to_string()], ""),
+        ("POST", "/pair", vec![host(port), origin(port)], r#"{"code": "000000"}"#),
+    ] {
+        let mut stream = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+        let headers: String = headers.iter().map(|h| format!("{h}\r\n")).collect();
+        let request = format!("{method} {path} HTTP/1.1\r\n{headers}Content-Length: {}\r\n\r\n{body}", body.len());
+        stream.write_all(request.as_bytes()).await.unwrap();
+        let mut answer = String::new();
+        stream.read_to_string(&mut answer).await.unwrap();
+        let head = answer.split_once("\r\n\r\n").map(|(h, _)| h.to_lowercase()).unwrap_or_default();
+        assert!(head.contains("\r\nx-frame-options: deny"), "{method} {path}: {head}");
+        assert!(head.contains("\r\ncontent-security-policy: frame-ancestors 'none'"), "{method} {path}: {head}");
+    }
+}
+
 #[tokio::test]
 async fn pairing_refuses_a_wrong_code_a_burnt_one_and_a_foreign_page() {
     let (port, _, _) = beta("web-pair").await;
@@ -534,12 +557,18 @@ mod isolated {
         socket.call("choose", json!({"ask": ask["ask"]["id"], "option": 0})).await;
         socket.until(said("You chose Yes.")).await;
         let pid = child.id().unwrap().to_string();
-        let open = std::process::Command::new("/usr/sbin/lsof").args(["-n", "-P", "-p", &pid]).output().unwrap();
+        let open = std::process::Command::new(if cfg!(target_os = "macos") { "/usr/sbin/lsof" } else { "lsof" })
+            .args(["-n", "-P", "-p", &pid])
+            .output()
+            .unwrap();
         let open = String::from_utf8_lossy(&open.stdout);
         let user = PathBuf::from(std::env::var("HOME").unwrap());
         assert!(!open.contains(&format!("{}/", user.join(".zero").display())), "{open}");
         assert!(!open.contains(":47120"), "{open}");
-        assert!(open.lines().filter(|l| l.contains("LISTEN")).all(|l| l.contains("127.0.0.1:")), "localhost only: {open}");
+        assert!(
+            open.lines().filter(|l| l.contains("TCP") && l.contains("LISTEN")).all(|l| l.contains("127.0.0.1:")),
+            "localhost only: {open}"
+        );
         child.kill().await.unwrap();
     }
 }

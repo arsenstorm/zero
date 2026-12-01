@@ -83,6 +83,7 @@ async fn zerod(name: &str, peers: zerod::server::Peers) -> (std::path::PathBuf, 
     (home, socket)
 }
 
+#[cfg(target_os = "macos")]
 async fn listed(client: &mut Client) -> Vec<String> {
     let mut names = vec![];
     for _ in 0..100 {
@@ -96,6 +97,7 @@ async fn listed(client: &mut Client) -> Vec<String> {
     names
 }
 
+#[cfg(target_os = "macos")]
 #[tokio::test]
 async fn zerod_starts_zero_browser_once_and_its_socket_is_a_browser_connection() {
     let (_home, socket) = zerod("zero-browser", Arc::new(|_| true)).await;
@@ -131,6 +133,7 @@ async fn only_zero_app_starts_zero_browser() {
     assert_eq!(refused["ok"], false, "{refused}");
 }
 
+#[cfg(target_os = "macos")]
 #[tokio::test]
 async fn agents_use_zero_browser_when_they_pick_it_and_chrome_otherwise() {
     let (_home, socket) = zerod("zero-browser-select", Arc::new(|_| true)).await;

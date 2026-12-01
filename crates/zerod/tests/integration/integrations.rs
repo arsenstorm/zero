@@ -631,6 +631,7 @@ async fn tokens_move_out_of_slack_json_and_linear_json_into_zerods_vault() {
     assert!(!std::fs::read_to_string(home.join("slack.json")).unwrap().contains("xoxp"));
 }
 
+#[cfg(target_os = "macos")]
 #[tokio::test]
 async fn only_zero_app_answers_asks_changes_settings_and_connects() {
     let seen = Arc::new(Mutex::new(vec![]));

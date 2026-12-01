@@ -256,7 +256,7 @@ fn claude_runs_unmodified_in_auto_mode_with_zeros_rules_appended() {
     let mut conversation = Conversation::new("s1", Provider::Claude, "/work/project");
     conversation.thread = Some("3f1c2b8a-0000-4000-8000-000000000001".into());
     let fresh = Provider::Claude.command(&conversation, false, Some("haiku"), Some("low"));
-    assert_eq!(fresh[..4], ["/bin/zsh", "-lic", "exec \"$@\"", "zsh"]);
+    assert_eq!(fresh[..4], zerod::adapter::login_shell(&[])[..]);
     let args = &fresh[4..];
     let at = |flag: &str| args.iter().position(|a| a == flag).map(|i| args[i + 1].as_str());
     assert_eq!(

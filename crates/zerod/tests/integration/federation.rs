@@ -496,6 +496,7 @@ async fn whoever_asks_on_a_steers_b_at_no_more_than_their_own_level() {
     let _ = b;
 }
 
+#[cfg(target_os = "macos")]
 #[tokio::test]
 async fn a_picture_of_a_file_on_b_opens_on_a() {
     let (a, b, _plug, _, _) = steered("federation-23").await;

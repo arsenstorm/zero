@@ -93,7 +93,7 @@ async fn what_the_runtime_prints_as_errors_is_kept() {
 fn every_runtime_starts_through_the_login_shell_so_its_path_is_arsens() {
     for provider in [Provider::Codex, Provider::Claude, Provider::Opencode] {
         let argv = provider.command(&Conversation::new("s1", provider, "/"), false, None, None);
-        assert_eq!(argv[..4], ["/bin/zsh", "-lic", "exec \"$@\"", "zsh"]);
+        assert_eq!(argv[..4], zerod::adapter::login_shell(&[])[..]);
     }
     assert_eq!(Provider::Codex.command(&Conversation::new("s1", Provider::Codex, "/"), false, None, None)[4..6], ["codex", "app-server"]);
 }

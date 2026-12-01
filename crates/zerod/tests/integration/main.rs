@@ -44,6 +44,7 @@ mod launchd;
 mod leads;
 mod left;
 mod lifecycle;
+mod linux;
 mod loops;
 mod mcp;
 mod mcp_auth;
