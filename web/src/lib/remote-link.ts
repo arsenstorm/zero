@@ -99,7 +99,8 @@ class Link {
     return new Uint8Array(this.x!.memory.buffer, this.x!.noise_out(), len).slice();
   }
 
-  async open() {
+  // `bare`: the hello without the code, by the key alone (a second try, below).
+  async open(bare = false) {
     const kept = await pairing.get();
     if (!kept) return this.down("This browser has no relay pairing");
     try {
@@ -111,7 +112,7 @@ class Link {
     socket.binaryType = "arraybuffer";
     this.socket = socket;
     let step = 0;
-    const hello = new TextEncoder().encode(JSON.stringify({ name: browserName(navigator.userAgent), kind: "browser", ...(kept.code ? { code: kept.code } : {}) }));
+    const hello = new TextEncoder().encode(JSON.stringify({ name: browserName(navigator.userAgent), kind: "browser", ...(kept.code && !bare ? { code: kept.code } : {}) }));
     socket.onopen = () => {
       const [publicKey] = this.put(bytes(kept.publicKey));
       const [ephemeral] = this.put(crypto.getRandomValues(new Uint8Array(32)));
@@ -138,9 +139,15 @@ class Link {
       if (!line) return socket.close();
       this.heard(new TextDecoder().decode(line), kept);
     };
-    // Closed before zero-beta answered, a code offered: the code wasn't taken. Closed once up: the link just ended
-    // (the relay's idle close, sleep, zero-beta stopping), and comes back by the key.
-    socket.onclose = () => this.down(!this.up && step === 2 && kept.code ? "Zero didn't take that pair link: it was used, or has expired" : undefined, kept);
+    // Closed once up: the link just ended (the relay's idle close, sleep, zero-beta stopping), and comes back by the
+    // key. Closed before zero-beta answered, a code offered: either the code wasn't taken, or the link ended after
+    // zero-beta took it. One more try by the key alone tells which; only then is the code refused.
+    socket.onclose = () => {
+      if (this.ended || this.socket !== socket) return;
+      const pairing = !this.up && step === 2 && !!kept.code;
+      if (pairing && !bare) return void this.open(true);
+      this.down(pairing ? "Zero didn't take that pair link: it was used, or has expired" : undefined, kept);
+    };
   }
 
   private async heard(text: string, kept: Pairing) {

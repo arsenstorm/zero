@@ -95,8 +95,7 @@ test("paired by a link, the page comes back paired, with no code", async () => {
   await answered(page);
 
   // A new link from the same zero-beta (it printed one as it started again): taken, a new key paired by it.
-  const links = readFileSync(process.env.ZERO_LOG!, "utf8").match(/zero:\/\/pair\?\S+/g)!;
-  const fresh = links[links.length - 1];
+  const fresh = links()[links().length - 1];
   expect(fresh).not.toBe(process.env.ZERO_PAIR_LINK);
   await page.goto(`/#${fresh.split("?")[1]}`);
   await expect.poll(() => kept(page).then((k) => k?.code)).toBeNull();
@@ -108,6 +107,58 @@ const off = async (control: Locator, why: string) => {
   await expect(control).toHaveAttribute("title", why);
   expect((await control.getAttribute("aria-disabled")) === "true" || (await control.isDisabled())).toBe(true);
 };
+
+// The pair links zero-beta printed, one as it started each time.
+const links = () => readFileSync(process.env.ZERO_LOG!, "utf8").match(/zero:\/\/pair\?\S+/g) ?? [];
+
+// zero-beta stopped and started again: the link it prints then.
+async function nextLink() {
+  const seen = links().length;
+  const pid = (JSON.parse(await talk({ id: 1, op: "hello" })) as { result: { pid: number } }).result.pid;
+  process.kill(pid, "SIGTERM");
+  await expect.poll(() => links().length, { timeout: 30_000 }).toBeGreaterThan(seen);
+  return links()[links().length - 1];
+}
+
+// The link ends after zerod took the code but before its answer reached the page: the page tries once more by its key
+// alone, and is paired. (The link in the tab, not a SharedWorker, so the check can cut its socket.)
+test("a link cut after zerod took the code pairs by the key", async ({ browser }) => {
+  const fresh = await nextLink();
+  const other = await browser.newContext();
+  await other.addInitScript(() => Object.defineProperty(window, "SharedWorker", { value: undefined }));
+  const tab = await other.newPage();
+  let cut = false;
+  await tab.routeWebSocket(/\/phone\//, (ws) => {
+    const server = ws.connectToServer();
+    let frames = 0;
+    ws.onMessage((message) => server.send(message));
+    ws.onClose(() => server.close());
+    server.onClose(() => ws.close());
+    // zerod's handshake frame, the relay's empty one, then its first line: by then it has taken the code.
+    server.onMessage((message) => {
+      frames++;
+      const line = frames > 1 && (typeof message === "string" ? message.length : message.byteLength) > 0;
+      if (!cut && line) {
+        cut = true;
+        return ws.close();
+      }
+      ws.send(message);
+    });
+  });
+  await tab.goto(`/#${fresh.split("?")[1]}`);
+  await expect.poll(() => cut).toBe(true);
+  await expect.poll(() => kept(tab).then((k) => (k ? k.code : "forgotten")), { timeout: 20_000 }).toBeNull();
+  await answered(tab);
+  await other.close();
+
+  // A used code in a browser that never paired: still refused, after the one more try.
+  const stranger = await browser.newContext();
+  const page = await stranger.newPage();
+  await page.goto(link());
+  await expect(page.getByRole("heading", { name: "Pair this browser with Zero" })).toBeVisible({ timeout: 20_000 });
+  expect(await kept(page)).toBeNull();
+  await stranger.close();
+});
 
 test("through the relay, what is done on zero-beta's machine is off, and says why", async () => {
   await answered(page);
