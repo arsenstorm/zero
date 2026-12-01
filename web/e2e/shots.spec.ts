@@ -83,6 +83,14 @@ test("screens", async ({ page }) => {
   // What the user wrote meanwhile, queued for after its turn, in the tab behind the box.
   await expect(page.getByRole("region", { name: "Queued" })).toContainText("Then open a PR against main, and link it in the ticket.");
   await shot(page, "task-working");
+  // On touch, a finger's 44 px for each of a row's buttons.
+  if (test.info().project.name === "phone") {
+    const queue = page.getByRole("region", { name: "Queued" });
+    for (const button of await queue.getByRole("button").all()) {
+      const hit = await button.evaluate((el) => Math.max(el.getBoundingClientRect().height, parseFloat(getComputedStyle(el, "::before").height) || 0));
+      expect(hit, `${await button.getAttribute("aria-label") ?? await button.textContent()}'s tap area`).toBeGreaterThanOrEqual(44);
+    }
+  }
   // Stop's key, on hover (a pointer's only: touch has no hover).
   if (test.info().project.name !== "phone") {
     await page.getByRole("button", { name: "Stop" }).hover();
@@ -112,6 +120,17 @@ test("screens", async ({ page }) => {
   await expect(page.getByRole("region", { name: "Workers" }).getByRole("link")).toHaveCount(3);
   await shot(page, "workers-panel");
   await page.keyboard.press("Escape");
+  // Stopped with a message queued: held, with Send to let it go on.
+  await page.goto("/");
+  await page.getByRole("link", { name: /Rename the billing/ }).click();
+  const held = page.getByRole("region", { name: "Queued" });
+  await expect(held.getByRole("heading", { name: "Held" })).toBeVisible();
+  await expect(held).toContainText("Keep the old names as views");
+  if (test.info().project.name === "phone") {
+    const hit = await held.getByRole("button", { name: "Send", exact: true }).evaluate((el) => el.getBoundingClientRect().height);
+    expect(hit, "Send's tap area").toBeGreaterThanOrEqual(44);
+  }
+  await shot(page, "queue-held");
   // The archive: newest first, a lead's own closed workers folded under it, the rest together.
   await page.goto("/archived");
   await page.getByRole("button", { name: "1 closed worker of tasks still here" }).click();
