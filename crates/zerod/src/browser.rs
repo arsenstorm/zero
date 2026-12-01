@@ -476,10 +476,16 @@ impl Browsers {
         }
     }
 
-    /// The extension's answer to a call: `{call, result}` or `{call, error}`.
-    pub fn answer(&self, message: &Value) {
+    /// The extension's answer to a call: `{call, result}` or `{call, error}`, from the browser `from` (its id). Only the
+    /// browser the call went to answers it: call ids are sequential, so another's answer is dropped and the call waits on.
+    pub fn answer(&self, from: &str, message: &Value) {
         let Some(call) = message["call"].as_u64() else { return };
-        let Some((_, waiting)) = self.state.lock().unwrap().pending.remove(&call) else { return };
+        let mut state = self.state.lock().unwrap();
+        if state.pending.get(&call).is_none_or(|(to, _)| to != from) {
+            return;
+        }
+        let Some((_, waiting)) = state.pending.remove(&call) else { return };
+        drop(state);
         let _ = waiting.send(match message["error"].as_str() {
             Some(error) => Err(error.to_string()),
             None => Ok(message["result"].clone()),

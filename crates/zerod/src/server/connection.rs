@@ -370,9 +370,10 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
             }
             continue;
         }
+        // Only on a connection that attached, for its own browser's calls (Browsers::answer).
         if request.op == "browserAnswer" {
-            if let Some(answer) = &request.browser {
-                zerod.browsers.answer(answer)
+            if let (Some(from), Some(answer)) = (&browser, &request.browser) {
+                zerod.browsers.answer(from, answer)
             }
             continue;
         }

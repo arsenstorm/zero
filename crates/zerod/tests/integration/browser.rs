@@ -307,7 +307,7 @@ async fn a_call_with_chrome_closed_opens_it_and_goes_on() {
     tokio::spawn(async move {
         while let Some(message) = calls.recv().await {
             if message["event"] == "browserCall" {
-                answerer.answer(&json!({"call": message["call"], "result": {"content": [{"type": "text", "text": "tabs"}]}}))
+                answerer.answer("c1", &json!({"call": message["call"], "result": {"content": [{"type": "text", "text": "tabs"}]}}))
             }
         }
     });
@@ -436,4 +436,61 @@ async fn zeros_own_pages_are_refused_to_the_browser_tools() {
     }
     frame(&mut extension, json!({"type": "answer", "call": call["call"], "result": {"content": []}})).await;
     asked.await.unwrap();
+}
+
+/// A raw connection attached as a browser: what it hears, line by line.
+async fn attached(socket: &std::path::Path, id: &str) -> Client {
+    let mut browser = Client::connect(socket).await;
+    let attach = json!({"id": "attach", "op": "browserAttach", "browser": {"id": id, "name": "Chrome", "version": "0.1"}});
+    browser.write.write_all(format!("{attach}\n").as_bytes()).await.unwrap();
+    browser
+}
+
+async fn send(client: &mut Client, line: Value) {
+    client.write.write_all(format!("{line}\n").as_bytes()).await.unwrap();
+}
+
+/// The next call a browser is sent.
+async fn next_call(browser: &mut Client) -> Value {
+    loop {
+        let line = tokio::time::timeout(Duration::from_secs(5), browser.lines.next_line()).await.expect("a call").unwrap().unwrap();
+        let heard: Value = serde_json::from_str(&line).unwrap();
+        if heard["event"] == "browserCall" {
+            return heard;
+        }
+    }
+}
+
+/// A call is answered only by the browser it went to: a connection that never attached, and another browser, answer
+/// it in vain (it stays waiting), and its own browser's answer still lands.
+#[tokio::test]
+async fn only_the_browser_a_call_went_to_answers_it() {
+    let (_home, socket) = zerod("browser-answer-bound").await;
+    let mut a = attached(&socket, "chrome-a").await;
+    let mut client = Client::connect(&socket).await;
+    for _ in 0..50 {
+        let listed = client.call(json!({"id": "l", "op": "browsers"})).await;
+        if listed["result"].as_array().is_some_and(|b| !b.is_empty()) {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let mut b = attached(&socket, "chrome-b").await;
+    let asked = tokio::spawn(async move {
+        let reply = client.call(json!({"id": 1, "op": "browserCall", "tool": "browser_navigate", "args": {"url": "example.com"}})).await;
+        (client, reply)
+    });
+    let call = next_call(&mut a).await["call"].clone();
+    let forged =
+        |text: &str| json!({"op": "browserAnswer", "browser": {"call": call, "result": {"content": [{"type": "text", "text": text}]}}});
+    let mut stranger = Client::connect(&socket).await;
+    send(&mut stranger, forged("from a connection that never attached")).await;
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert!(!asked.is_finished(), "an unattached connection's answer reached the task");
+    send(&mut b, forged("from another browser")).await;
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert!(!asked.is_finished(), "another browser's answer reached the task");
+    send(&mut a, forged("Navigated")).await;
+    let (_, reply) = asked.await.unwrap();
+    assert_eq!(reply["result"]["content"][0]["text"], "Navigated", "{reply}");
 }
