@@ -1,6 +1,7 @@
 @import "tailwindcss";
 
-/* Zero's surfaces as the Mac app has them: a grey sidebar beside a lighter page, cards a step above the page. */
+/* Zero's surfaces as the Mac app has them: a grey sidebar beside a lighter page, cards a step above the page; menus
+   (--menu…) in the Mac's Theme.menu… values, and its floating shadow. */
 :root {
   color-scheme: light dark;
   --canvas: oklch(0.975 0 0);
@@ -24,6 +25,14 @@
   --green: oklch(0.62 0.16 150);
   --focus: oklch(0.2 0 0 / 0.55);
   --shadow: 0 0 0 1px oklch(0 0 0 / 0.06), 0 1px 2px oklch(0 0 0 / 0.04), 0 8px 24px -8px oklch(0 0 0 / 0.1);
+  --menu: rgb(255 255 255);
+  --menu-stroke: rgb(228 228 228);
+  --menu-line: rgb(247 247 247);
+  --menu-hover: rgb(241 241 241);
+  --menu-text: rgb(47 47 49);
+  --menu-icon: rgb(91 92 94);
+  --menu-hot: rgb(27 27 27);
+  --float: 0 6px 18px rgb(0 0 0 / 0.02), 0 3px 9px rgb(0 0 0 / 0.04), 0 1px 1px rgb(0 0 0 / 0.04);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -49,6 +58,13 @@
     --green: oklch(0.7 0.14 150);
     --focus: oklch(1 0 0 / 0.6);
     --shadow: 0 0 0 1px oklch(0.31 0 0), 0 8px 24px -8px oklch(0 0 0 / 0.5);
+    --menu: rgb(33 33 34);
+    --menu-stroke: rgb(51 52 54);
+    --menu-line: rgb(41 42 45);
+    --menu-hover: rgb(50 50 52);
+    --menu-text: rgb(229 230 233);
+    --menu-icon: rgb(156 157 160);
+    --menu-hot: rgb(255 255 255);
   }
 }
 
@@ -75,6 +91,14 @@
   --color-purple: var(--purple);
   --color-green: var(--green);
   --shadow-card: var(--shadow);
+  --color-menu: var(--menu);
+  --color-menu-stroke: var(--menu-stroke);
+  --color-menu-line: var(--menu-line);
+  --color-menu-hover: var(--menu-hover);
+  --color-menu-text: var(--menu-text);
+  --color-menu-icon: var(--menu-icon);
+  --color-menu-hot: var(--menu-hot);
+  --shadow-float: var(--float);
   --ease-out-soft: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
