@@ -491,4 +491,75 @@ test("pads", async ({ page, isMobile }) => {
   await expect(article.getByLabel("Markdown")).toBeFocused();
   await shot(page, "pads-edit");
   await article.getByRole("button", { name: "Done" }).click();
+  // Search with nothing found.
+  if (isMobile) await page.goto("/pads");
+  await page.getByRole("searchbox", { name: "Search" }).fill("zzz");
+  await expect(list.getByText("No matches")).toBeVisible();
+  await shot(page, "pads-search-none");
+});
+
+// A long pad scrolled, then Edit: the text stays where it was. Wider, the sidebar as its icons, a pad's name beside it.
+test("pads long", async ({ page, isMobile }) => {
+  await page.clock.setFixedTime((await (await fetch(`${mock}/now`)).json()).epoch);
+  await page.goto("/pads/p6long");
+  await page.getByLabel("Pairing code").fill(code);
+  await page.getByRole("button", { name: "Pair" }).click();
+  const article = page.getByRole("main").locator("article");
+  await expect(article.getByRole("heading", { name: "Wednesday" })).toBeAttached();
+  await article.evaluate((el) => ((el.parentElement as HTMLElement).closest(".overflow-y-auto") as HTMLElement).scrollTo(0, 700));
+  await shot(page, "pads-long");
+  // Clicked where it is, scrolled away (a click would scroll it into view first).
+  await article.getByRole("button", { name: "Edit" }).dispatchEvent("click");
+  await expect(article.getByLabel("Markdown")).toBeFocused();
+  await shot(page, "pads-long-edit");
+  await article.getByRole("button", { name: "Done" }).click();
+  if (isMobile) return;
+  const edge = page.getByRole("separator", { name: "Sidebar width" });
+  await edge.press("Enter");
+  await edge.blur();
+  const list = page.getByRole("list", { name: "Scratchpads" });
+  await list.getByRole("link", { name: "Field notes" }).hover();
+  // Its name beside it: a fourth "Field notes" (the row's, the page's two titles, the tooltip's).
+  await expect(page.getByText("Field notes", { exact: true })).toHaveCount(4);
+  await shot(page, "pads-icons");
+});
+
+// What Zero answers, changed on its way to the page: the pad list and the Trash given, or held back.
+async function answers(page: Page, change: (result: Record<string, unknown>) => Record<string, unknown> | null) {
+  await page.routeWebSocket(/\/ws$/, (ws) => {
+    const server = ws.connectToServer();
+    server.onMessage((message) => {
+      const reply = JSON.parse(String(message)) as { result?: unknown };
+      const result = reply.result && typeof reply.result === "object" ? (reply.result as Record<string, unknown>) : null;
+      if (!result || !("pads" in result || "sections" in result)) return ws.send(message);
+      const changed = change(result);
+      if (changed) ws.send(JSON.stringify({ ...reply, result: changed }));
+    });
+  });
+}
+
+// No scratchpads; only the Trash's (held open); and the skeletons while the list and a pad are on their way.
+test("pads empty", async ({ page, isMobile }) => {
+  const trashed = { id: "t1", title: "Old plan", folder: "Work", workspace: "zero", updated: 0, link: "zero://pad/t1" };
+  let trash: unknown[] = [];
+  await answers(page, (r) => ("folders" in r ? { pads: [], folders: [] } : "pads" in r ? { pads: trash } : r));
+  await page.goto("/pads");
+  await page.getByLabel("Pairing code").fill(code);
+  await page.getByRole("button", { name: "Pair" }).click();
+  await expect(page.getByRole("heading", { name: "No scratchpads yet" })).toBeVisible();
+  await shot(page, "pads-empty");
+  trash = [trashed];
+  await page.reload();
+  if (isMobile) await expect(page.getByRole("button", { name: "Trash" })).toBeDisabled();
+  else await expect(page.getByRole("heading", { name: "No scratchpads", exact: true })).toBeVisible();
+  await shot(page, "pads-trash-only");
+});
+
+test("pads loading", async ({ page }) => {
+  await answers(page, () => null);
+  await page.goto("/pads/p1plan");
+  await page.getByLabel("Pairing code").fill(code);
+  await page.getByRole("button", { name: "Pair" }).click();
+  await expect(page.getByText("Loading the scratchpad", { exact: true })).toBeAttached();
+  await shot(page, "pads-loading");
 });

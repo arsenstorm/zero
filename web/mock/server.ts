@@ -406,6 +406,20 @@ const pads: MockPad[] = [
   { id: "p3week", title: "Week 48", folder: "Work/2026", workspace: "zero", updated: 0, content: "# Week 48\n\nShipped Devices.\n" },
   { id: "p4inbox", title: "Inbox zero", folder: "", workspace: "zero", updated: 0, content: "Things to look at.\n" },
   { id: "p5other", title: "Billing ideas", folder: "", workspace: "billing", updated: 0, content: "# Billing ideas\n" },
+  // A long one, to scroll: every kind of block a pad holds.
+  {
+    id: "p6long",
+    title: "Field notes",
+    folder: "Research",
+    workspace: "zero",
+    updated: 0,
+    content: `# Field notes\n\n${["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"]
+      .map(
+        (day, n) =>
+          `## ${day}\n\nRead ${n + 3} pads before writing one. Most of the time went to finding the right section, not to the writing itself, so links to sections matter more than search.\n\n- [x] Read the notes from the day before\n- [${n % 2 ? "x" : " "}] Write down what changed\n- [ ] Hand the open questions to an agent\n\n> An agent reads the whole pad each time; a person reads the part they were sent to.\n\n\`\`\`sh\nzero pad read ${day.toLowerCase()} --section findings\n\`\`\`\n`,
+      )
+      .join("\n")}`,
+  },
 ];
 pads.forEach((p, i) => (p.updated = seconds(now()) - (i + 1) * 3600));
 const trashed: MockPad[] = [];

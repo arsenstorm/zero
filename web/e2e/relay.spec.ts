@@ -184,3 +184,19 @@ test("through the relay, what is done on zero-beta's machine is off, and says wh
   await page.goto("/settings/slack");
   await off(page.getByRole("button", { name: "Connect…" }), "Paste a token in Zero on the Mac itself: a token isn't sent through the relay");
 });
+
+// Scratchpads through the relay: nothing is off. A pad zero-beta's agent made opens, and a write by revision lands.
+test("through the relay, a pad opens and is written", async () => {
+  const pad = async (id: number, tool: string, args: Record<string, unknown>) =>
+    (JSON.parse(await talk({ id, op: "pad", tool, args })) as { result: { id: string; content: string } }).result;
+  const title = `Relay ${Date.now().toString(36)}`;
+  const made = await pad(3, "create", { title, content: `# ${title}\n\nRead through the relay.\n` });
+  await page.goto(`/pads/${made.id}`);
+  const article = page.getByRole("main").locator("article");
+  await expect(article.getByText("Read through the relay.")).toBeVisible({ timeout: 20_000 });
+  await article.getByRole("button", { name: "Edit" }).click();
+  const area = article.getByLabel("Markdown");
+  await area.fill(`${await area.inputValue()}Written through it.\n`);
+  await expect.poll(async () => (await pad(4, "read", { pad: made.id })).content).toBe(`# ${title}\n\nRead through the relay.\nWritten through it.\n`);
+  await pad(5, "delete", { pad: made.id });
+});

@@ -1850,7 +1850,7 @@ test("Scratchpads: read, write, a conflict, rename, move, the Trash", async () =
   await unfold("Inner", ours);
   await ours.getByRole("link", { name: "Check plan", exact: true }).click();
   const main = page.getByRole("main").locator("article");
-  await expect(main.locator("header h1")).toHaveText("Check plan");
+  await expect(main.locator("header").getByRole("heading", { level: 1 })).toHaveText("Check plan");
   await expect(main.getByText("Bold step")).toBeVisible();
   await shot(page, "pads");
 
@@ -1861,9 +1861,11 @@ test("Scratchpads: read, write, a conflict, rename, move, the Trash", async () =
 
   // Written as Markdown, with the revision read.
   await main.getByRole("button", { name: "Edit" }).click();
+  // Its "# <title>" line left out (the header has the title) and put back on each write.
   const area = main.getByLabel("Markdown");
+  await expect(area).toHaveValue(/^Intro\./);
   await area.fill(`${await area.inputValue()}\nMore.\n`);
-  await expect.poll(async () => (await tool("read", { pad: notes.id })).content).toContain("More.");
+  await expect.poll(async () => (await tool("read", { pad: notes.id })).content).toMatch(/^# Check notes\n\nIntro\.[\s\S]*More\.\n$/);
 
   // Changed by an agent while unsaved text waits: said, never written over; the user picks.
   await area.fill(`${await area.inputValue()}Mine.\n`);
@@ -1877,15 +1879,15 @@ test("Scratchpads: read, write, a conflict, rename, move, the Trash", async () =
   await area.fill(`${await area.inputValue()}Again.\n`);
   await tool("write", { pad: notes.id, content: "# Check notes\n\nTheirs again.\n" });
   await banner.getByRole("button", { name: "Take theirs" }).click();
-  await expect(area).toHaveValue("# Check notes\n\nTheirs again.\n");
+  await expect(area).toHaveValue("Theirs again.\n");
   await main.getByRole("button", { name: "Done" }).click();
   await expect(main.getByText("Theirs again.")).toBeVisible();
 
   // Renamed in place; found by its title or folder.
-  await main.locator("header h1").click();
+  await main.locator("header").getByRole("heading", { level: 1 }).click();
   await main.getByLabel("Title").fill("Check notes renamed");
   await main.getByLabel("Title").press("Enter");
-  await expect(main.locator("header h1")).toHaveText("Check notes renamed");
+  await expect(main.locator("header").getByRole("heading", { level: 1 })).toHaveText("Check notes renamed");
   await expect(ours.getByRole("link", { name: "Check notes renamed", exact: true })).toBeVisible();
   const search = page.getByRole("searchbox", { name: "Search" });
   await search.fill("renamed");
@@ -1902,7 +1904,7 @@ test("Scratchpads: read, write, a conflict, rename, move, the Trash", async () =
   await expect(list.getByRole("button", { name: ideas, exact: true })).toBeVisible();
   await page.getByRole("button", { name: "New scratchpad" }).click();
   await expect(main.getByLabel("Markdown")).toBeFocused();
-  await expect(main.locator("header h1")).toHaveText("Untitled");
+  await expect(main.locator("header").getByRole("heading", { level: 1 })).toHaveText("Untitled");
   const made = page.url().split("/pads/")[1];
   await list.getByRole("button", { name: "More for Untitled" , exact: true }).click();
   await page.getByRole("menuitem", { name: "Move to folder" }).click();
