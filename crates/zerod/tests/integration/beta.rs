@@ -330,11 +330,13 @@ async fn a_browser_has_a_phones_grant_and_never_the_apps() {
     assert_eq!(socket.call("list", json!({})).await["ok"], true);
     assert_eq!(socket.call("workspaces", json!({})).await["ok"], true);
     assert_eq!(socket.call("signIns", json!({})).await["ok"], true, "a phone's: its accounts' use");
-    // The app's own ops above Work, and what no device makes.
+    // The app's own ops above Work, and what no device makes. In zero-beta the day's own ops are the browser's too
+    // (a_browser_in_zero_beta_makes_the_users_own_ops_a_day_needs).
     for op in ["configure", "saveSignIn", "saveWorkspace", "restart", "devices", "saveDevice", "asDevice", "agentAsk", "create", "gitKey"] {
         let answer = socket.call(op, json!({})).await;
-        assert_eq!(answer["ok"], false, "{op}: {answer}");
-        assert!(answer["error"].as_str().unwrap().contains("isn't open to this device"), "{op}: {answer}");
+        let own = zerod::devices::OWN_OPS.contains(&op) && zerod::beta::isolated();
+        let refused = answer["error"].as_str().unwrap_or_default().contains("isn't open to this device");
+        assert_eq!(refused, !own, "{op}: {answer}");
     }
 }
 
@@ -576,6 +578,108 @@ async fn a_browser_asks_for_an_agents_models() {
     assert!(claude["error"].as_str().unwrap_or_default().contains("claudeModels"), "{claude}");
     let nonsense = socket.call("agentModels", json!({"provider": "nonsense"})).await;
     assert_eq!(nonsense["ok"], false, "{nonsense}");
+}
+
+/// The ops a day of work needs that are the user's own (DIRECTION.md: in an isolated build the browser's key meets
+/// the bar): a paired browser makes them in zero-beta, a phone never, and the user's own Zero keeps a browser to a
+/// phone's grant. What no device makes stays so.
+#[test]
+fn a_browser_in_zero_beta_makes_the_users_own_ops_a_day_needs() {
+    use zerod::devices::{Kind, Level, grants};
+    let day = [
+        "configure",
+        "saveWorkspace",
+        "deleteWorkspace",
+        "reorderWorkspaces",
+        "saveMcpServer",
+        "deleteMcpServer",
+        "reloadMcpServer",
+        "connectSlack",
+        "disconnectSlack",
+        "refreshSlack",
+        "connectLinear",
+        "disconnectLinear",
+    ];
+    for op in day {
+        assert_eq!(grants(Kind::Browser, Level::Work, op), zerod::beta::isolated(), "{op}");
+        assert!(!grants(Kind::Browser, Level::Watch, op), "{op} at watch");
+        assert!(!grants(Kind::Phone, Level::Work, op), "{op} for a phone");
+    }
+    // Nor a value typed in the browser (saveSignIn: it waits for sealing), nor Claude's /login.
+    for op in
+        ["devices", "saveDevice", "removeDevice", "asDevice", "mesh", "setRelay", "gitKey", "browserCall", "claudeSignIn", "saveSignIn"]
+    {
+        assert!(!grants(Kind::Browser, Level::Work, op), "{op} stays no device's");
+    }
+}
+
+/// Over the socket: the workspaces and the settings, made by the browser.
+#[cfg(feature = "beta")]
+#[tokio::test]
+async fn a_browser_changes_workspaces_and_settings_in_zero_beta() {
+    let (port, daemon, _) = beta("web-owner").await;
+    let mut socket = paired(port).await;
+    let workspace = json!({"id": "", "name": "Site", "glyph": "globe", "color": "teal"});
+    let saved = socket.call("saveWorkspace", json!({"workspace": workspace})).await;
+    let id = saved["result"]["id"].as_str().unwrap_or_else(|| panic!("{saved}")).to_string();
+    let order: Vec<String> = daemon.workspaces.list().iter().rev().map(|w| w.id.clone()).collect();
+    assert_eq!(socket.call("reorderWorkspaces", json!({"order": order})).await["ok"], true);
+    assert_eq!(socket.call("deleteWorkspace", json!({"workspace": id})).await["ok"], true);
+    assert!(daemon.workspaces.list().iter().all(|w| w.id != id));
+    let configured = socket.call("configure", json!({"models": [{"cli": "codex", "id": "gpt-x", "name": "X"}]})).await;
+    assert_eq!(configured["ok"], true, "{configured}");
+    assert_eq!(socket.call("settings", json!({})).await["result"]["models"][0]["id"], "gpt-x");
+}
+
+/// And never to what else reaches zero-beta: its zerod socket (where its agents' `zero` goes), nor the asks' socket.
+#[tokio::test]
+async fn the_users_own_ops_stay_refused_to_the_agents_sockets() {
+    use std::path::PathBuf;
+    use tokio::io::AsyncBufReadExt;
+    let home = temp_dir("web-owner-agents-sockets");
+    let socket = home.join("zerod.sock");
+    let runtime: zerod::daemon::Runtime = Arc::new(|_, _, _| Err(std::io::Error::other("no runtime here")));
+    let daemon = zerod::daemon::Daemon::open(&home.join("zerod"), runtime).unwrap();
+    let commands = || Arc::new(zerod::integrations::Commands::default());
+    let integrations = zerod::integrations::Integrations::open(&home, commands());
+    let inbox = zerod::inbox::Inbox::open(None, vec![]);
+    tokio::spawn(zerod::server::serve(
+        zerod::server::Zerod {
+            daemon,
+            inbox: inbox.clone(),
+            integrations: integrations.clone(),
+            following: zerod::following::Following::open(&home, commands(), integrations),
+            pads: Arc::new(zerod::pads::Pads::open(&home.join("scratchpads"))),
+            later: Arc::new(zerod::later::Later::open(&home.join("later"))),
+            loops: Arc::new(zerod::loops::Loops::open(&home.join("loops"))),
+            browsers: zerod::browser::Browsers::open(&home),
+            desktop: Default::default(),
+            places: Default::default(),
+            notices: tokio::sync::broadcast::channel(64).0,
+            peers: Arc::new(|_| false),
+            mesh: Default::default(),
+        },
+        socket.clone(),
+    ));
+    let cli = home.join("zero.sock");
+    tokio::spawn(zerod::cli::serve(inbox, cli.clone()));
+    for _ in 0..100 {
+        if socket.exists() && cli.exists() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await
+    }
+    let ask = |path: PathBuf, line: String| async move {
+        let (read, mut write) = tokio::net::UnixStream::connect(path).await.unwrap().into_split();
+        write.write_all(format!("{line}\n").as_bytes()).await.unwrap();
+        tokio::io::BufReader::new(read).lines().next_line().await.unwrap().unwrap_or_default()
+    };
+    for op in ["configure", "saveWorkspace", "deleteWorkspace", "reorderWorkspaces", "saveMcpServer", "connectSlack", "saveSignIn"] {
+        let refused = ask(socket.clone(), json!({"id": 1, "op": op}).to_string()).await;
+        assert!(refused.contains("only Zero.app does it"), "{op}: {refused}");
+        let refused = ask(cli.clone(), json!({"op": op}).to_string()).await;
+        assert!(!refused.contains("\"ok\":true"), "{op} on the asks' socket: {refused}");
+    }
 }
 
 async fn raw_socket(port: u16) -> TcpStream {
