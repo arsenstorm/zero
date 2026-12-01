@@ -269,6 +269,18 @@ function AddMac({ took }: { took: (pairing: Check) => void }) {
       setError((e as Error).message);
     }
   }
+  // A link already made is withdrawn at once for one at the new level: never a link that grants more than shown.
+  async function pick(next: MacLevel) {
+    setLevel(next);
+    setCopied(false);
+    if (!link) return;
+    try {
+      setLink({ ...(await zero.macLink(next)), level: next });
+    } catch (e) {
+      setLink(null);
+      setError((e as Error).message);
+    }
+  }
   const takes = /^zero:\/\/pair\?\S+/.test(pasted.trim());
   async function take(e: FormEvent) {
     e.preventDefault();
@@ -291,7 +303,7 @@ function AddMac({ took }: { took: (pairing: Check) => void }) {
         <span className="text-muted">It may:</span>
         {(["work", "watch"] as const).map((l) => (
           <label key={l} className="flex items-center gap-1.5">
-            <input type="radio" name="mac-level" value={l} checked={level === l} onChange={() => (setLevel(macLevel(l)), setCopied(false))} className="accent-ink" />
+            <input type="radio" name="mac-level" value={l} checked={level === l} onChange={() => pick(macLevel(l))} className="accent-ink" />
             {l === "work" ? "Work" : "Watch"}
             <span className="text-muted">{l === "work" ? "read and run tasks" : "read only"}</span>
           </label>

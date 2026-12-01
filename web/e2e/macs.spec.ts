@@ -128,7 +128,24 @@ test("A removes B: both forget each other, and B's tasks leave A's list", async 
   await expect(theirs()).toHaveCount(0);
 });
 
-test("B links A at Watch: A reads B's task, and its message is refused with zerod's words", async () => {
+test("a link copied, then another level picked: the first is withdrawn, and B is refused it", async () => {
+  for (const page of [a, b]) {
+    await page.goto("/settings/devices");
+    await page.getByRole("button", { name: "Add device…" }).click();
+  }
+  const mac = (page: Page) => page.getByRole("dialog").getByRole("region", { name: "Add a Mac" });
+  await mac(a).getByRole("button", { name: "Copy link" }).click();
+  const first = await a.evaluate(() => navigator.clipboard.readText());
+  await mac(a).getByRole("radio", { name: /Watch/ }).check();
+  await expect(mac(a).getByRole("button", { name: "Copy link" })).toBeVisible();
+  await a.waitForTimeout(1000);
+  await mac(b).getByLabel("Another Mac's link").fill(first);
+  await mac(b).getByRole("button", { name: "Next" }).click();
+  await expect(mac(b).getByRole("alert")).toContainText("The other Mac refused the code", { timeout: 20_000 });
+  for (const page of [a, b]) await page.keyboard.press("Escape");
+});
+
+test("B links A at Watch: A reads B's task; its message and its files are refused with zerod's words", async () => {
   await link("Watch");
   await a.goto("/");
   await theirs().getByRole("link", { name: /Hello from B/ }).click({ timeout: 20_000 });
@@ -136,6 +153,8 @@ test("B links A at Watch: A reads B's task, and its message is refused with zero
   await a.getByLabel("Message").fill("Not at Watch");
   await a.getByLabel("Message").press("Enter");
   await expect(a.getByText(/send isn't open to this device: its level is Watch/)).toBeVisible({ timeout: 20_000 });
+  await a.getByRole("button", { name: "The task's files" }).click();
+  await expect(a.getByRole("complementary", { name: "The task's files" })).toContainText(/isn't open to this device: its level is Watch/, { timeout: 20_000 });
 });
 
 test("through the relay, A's page adds no Mac, and says why", async ({ browser }) => {
