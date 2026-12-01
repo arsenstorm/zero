@@ -35,8 +35,12 @@ async function api<T>(path: string, init: { body?: unknown; headers?: Record<str
   return body as T;
 }
 
+/** The server's no to a new passkey from a sign-in older than 10 minutes (its freshAge): the page asks who it is again. */
+export const STALE = "Sign in again first: you signed in more than 10 minutes ago.";
+
 // The server's refusals, in the page's words.
 function words(status: number, said?: string) {
+  if (said === "Session is not fresh") return STALE;
   if (status === 429) return "Too many tries. Wait a minute, then try again.";
   if (status === 503) return "The account server isn't set up yet.";
   if (said === "Invalid email or password") return "That e-mail and password don't match an account.";

@@ -19,6 +19,7 @@ import {
   signInWithPasskey,
   signOut,
   signUp,
+  STALE,
   type Hold,
 } from "../lib/account";
 import { pairing } from "../lib/remote-link";
@@ -27,6 +28,7 @@ import { useZero } from "../lib/zero";
 import "./emergency-kit.css";
 import { primary } from "./Later";
 import { button, Confirm, Frame, field, ghost, Row, Section } from "./Settings";
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "./ui/dialog";
 import { Icon } from "./ui/icon";
 import { Skeleton } from "./ui/skeleton";
 
@@ -366,7 +368,9 @@ function SignedIn({ who, out, newKey }: { who: Session; out: () => void; newKey:
     // This Mac is the one this browser is paired with through the relay; over the loopback page every row is a Mac.
     pairing.get().then((p) => setMac(p?.mac ?? null));
   }, []);
-  const add = () => addPasskey().then(load, (e: Error) => setError(e.message));
+  // A sign-in older than 10 minutes can't add a passkey: the page asks who it is, then adds it.
+  const [stale, setStale] = useState(false);
+  const add = () => (setError(null), addPasskey().then(load, (e: Error) => (e.message === STALE ? setStale(true) : setError(e.message))));
   // The network E names: this Mac's signing key, from its row (the relay pairing's mac), or the account's only machine.
   // A wrong guess is safe: zero-beta checks E under its own key and refuses.
   const network = listed && (listed.machines.find((m) => m.mac === mac) ?? (listed.machines.length === 1 ? listed.machines[0] : null))?.signing;
@@ -441,6 +445,7 @@ function SignedIn({ who, out, newKey }: { who: Session; out: () => void; newKey:
         )}
       </Skeleton>
       <Statement />
+      {stale && <Again email={who.user.email} passkey={!!listed?.keys.length} onClose={() => setStale(false)} done={() => (setStale(false), add())} />}
       {removing && (
         <Confirm
           title="Remove this key?"
@@ -460,6 +465,45 @@ function SignedIn({ who, out, newKey }: { who: Session; out: () => void; newKey:
         />
       )}
     </>
+  );
+}
+
+// Who it is, again: the account server takes a new passkey only from a sign-in under 10 minutes old.
+function Again({ email, passkey, onClose, done }: { email: string; passkey: boolean; onClose: () => void; done: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const run = (work: Promise<unknown>) => (setBusy(true), setError(null), work.then(done, (e: Error) => (setError(e.message), setBusy(false))));
+  return (
+    <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
+      <DialogContent className="w-[min(400px,calc(100vw-2rem))]">
+        <form onSubmit={(e) => (e.preventDefault(), run(signIn(email, String(new FormData(e.currentTarget).get("password")))))} className="flex flex-col gap-4">
+          <div className="flex flex-col gap-1.5">
+            <DialogTitle>Confirm it's you</DialogTitle>
+            <DialogDescription>You signed in more than 10 minutes ago. Sign in again to add a passkey.</DialogDescription>
+          </div>
+          <input type="email" name="email" value={email} readOnly hidden autoComplete="username" />
+          <input name="password" type="password" required autoFocus autoComplete="current-password" placeholder="Password" aria-label="Password" className={field} />
+          {error && (
+            <p role="alert" className="text-sm text-red">
+              {error}
+            </p>
+          )}
+          <div className="flex justify-end gap-2">
+            <DialogClose type="button" disabled={busy} className={button}>
+              Cancel
+            </DialogClose>
+            {passkey && (
+              <button type="button" disabled={busy} onClick={() => run(signInWithPasskey())} className={button}>
+                Use a passkey
+              </button>
+            )}
+            <button type="submit" disabled={busy} className={primary}>
+              Continue
+            </button>
+          </div>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }
 

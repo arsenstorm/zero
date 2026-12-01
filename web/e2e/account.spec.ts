@@ -211,6 +211,27 @@ test("remove the passkey: it waits for the Mac's Allow", async () => {
   await shots("signed-in-no-keys");
 });
 
+// The account server takes a new passkey only from a sign-in under 10 minutes old (its freshAge): the page asks for the
+// password again, then adds the passkey, instead of leaving the server's words on the page.
+test("a passkey from an old sign-in: the page asks who it is, then adds it", async () => {
+  const keys = account().getByRole("list", { name: "Passkeys and security keys" });
+  // The server's own answer to an old sign-in, once: ten minutes can't pass in a test.
+  await page.route("**/api/auth/passkey/generate-register-options", (route) => route.fulfill({ status: 403, json: { code: "SESSION_NOT_FRESH", message: "Session is not fresh" } }), { times: 1 });
+  await account().getByRole("button", { name: "Add…" }).click();
+  const again = page.getByRole("dialog");
+  await expect(again).toContainText("Confirm it's you");
+  await expect(account().getByRole("alert")).toHaveCount(0);
+  await shots("confirm-again");
+  await again.getByLabel("Password").fill("not the password");
+  await again.getByRole("button", { name: "Continue" }).click();
+  await expect(again.getByRole("alert")).toHaveText("That e-mail and password don't match an account.");
+  await again.getByLabel("Password").fill(password);
+  await again.getByRole("button", { name: "Continue" }).click();
+  await expect(again).toHaveCount(0);
+  await expect(keys.getByRole("listitem")).toHaveCount(1);
+  await expect(keys).not.toContainText("None yet");
+});
+
 test("sign-up on a Mac in another account says so, refused on the Mac or by the server", async () => {
   const other = `other-${email}`;
   await account().getByRole("button", { name: "Sign out" }).click();
