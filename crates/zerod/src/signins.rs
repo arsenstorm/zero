@@ -334,11 +334,6 @@ impl SignIns {
         if signin.label.is_empty() {
             return Err("A sign-in needs a name".into());
         }
-        // An id names the account's folders, which delete removes: never one that could name a folder elsewhere.
-        let named = |id: &str| id.len() <= 64 && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
-        if !named(&signin.id) {
-            return Err("A sign-in's id is letters, digits, - and _ only".into());
-        }
         let mut kept = self.kept.lock().unwrap();
         if signin.id.is_empty() {
             signin.id = crate::ask::new_id()
@@ -712,17 +707,17 @@ impl SignIns {
     }
 }
 
-/// Sign-ins' values in `file` (0600) by account, as the Keychain would keep them under KEYCHAIN: reading and writing
-/// Zero's own; any other item (a Claude folder's) is none, and refused.
 /// A sign-in's id as zerod makes one (`ask::new_id`) or Zero.app did (a UUID): letters, digits, - and _. It names the
 /// account's folders, which `delete` removes, so no other id is taken: none reaches a folder elsewhere.
 fn own_id(id: &str) -> Result<(), String> {
-    match !id.is_empty() && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
+    match !id.is_empty() && id.len() <= 64 && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
         true => Ok(()),
         false => Err(format!("Not a sign-in's id: {id:?}")),
     }
 }
 
+/// Sign-ins' values in `file` (0600) by account, as the Keychain would keep them under KEYCHAIN: reading and writing
+/// Zero's own; any other item (a Claude folder's) is none, and refused.
 fn values_in(file: PathBuf) -> (Secrets, Store) {
     let file = Arc::new((file, Mutex::new(())));
     let all = |file: &Path| -> serde_json::Map<String, serde_json::Value> {
