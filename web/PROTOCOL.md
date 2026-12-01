@@ -78,13 +78,31 @@ The browser has Work: it reads, speaks to, starts and stops tasks, and answers a
 - settings: `configure`;
 - workspaces: `saveWorkspace`, `deleteWorkspace` and `reorderWorkspaces`;
 - MCP servers: `saveMcpServer`, `deleteMcpServer` and `reloadMcpServer`;
-- connections: `connectLinear` (its OAuth page's URL back), `disconnectLinear`, `disconnectSlack` and `refreshSlack`.
+- connections: `connectLinear` (its OAuth page's URL back), `disconnectLinear`, `disconnectSlack` and `refreshSlack`;
+- Accounts and Git: `readUsage` (`null`: each account's usage is read again, then a `signins` event), `accountActivity`
+  (`{"hours", "accounts"}`), `gitAccount` (`args: {"login"}` → `{"login", "name", "email"}`), `gitCheck`
+  (`args: {"login"}` → `{"title"}`), `gitTokenStatus` (`{"configured": false}` in zero-beta: it keeps no token);
+- `mcpSignIn` (`args: {"server", "cwd"?}` → `{"page"}`): the server's sign-in page as a link to open. Claude Code
+  hears the page's answer on this Mac, so the sign-in finishes only in a browser on this Mac;
+- `restart` (`{"restarting": true}`): zero-beta starts again as it was started (a new code is printed; paired
+  browsers stay paired). `args: {"fresh": true}` is refused;
+- a task's files (below);
+- adding a browser and the devices paired (below).
 
-- values typed in the page: `saveSignIn` with an API key, `connectSlack` with a pasted token (below).
+- values typed in the page: `saveSignIn` with an API key, `connectSlack` with a pasted token, `claudeSignIn` (below).
 
-Still refused: Claude's `/login` (`claudeSignIn`), a key in `codexSignIn`, `restart`, devices and the mesh. A refusal
-is answered `{"ok": false, "error": "<op> isn't open to this device: …"}`. Zero-beta's own agents never make any of
+None of these carries a value typed in or answers one, except the typed ones, which cross only the loopback bridge.
+Still refused: a key in `codexSignIn`, a Mac's devices and the mesh (`pairCode`, `mesh`, `machines`, …). A refusal is
+answered `{"ok": false, "error": "<op> isn't open to this device: …"}`. Zero-beta's own agents never make any of
 these: their `zero` reaches a socket that refuses them.
+
+### Adding a browser, and the devices paired
+
+| Op | Fields | Result |
+|---|---|---|
+| `pairBrowser` | | `{"link", "code", "until" (seconds), "console"}`: a new pair link for another browser, at Work, once, for 5 minutes, as `serve --relay` prints (`console`: the console's URL for it, `null` off Zero's relay). Without `--relay` it is refused: "zero-beta isn't on a relay: …" |
+| `devices` | | `[{"key", "name", "kind": "browser" \| "phone", "level", "addedAt" (seconds), "state": "online" \| "offline", "via"?, "lastSeen"?, "you"}]`: the browsers and phones paired with zero-beta; `you` is the one asking. Never a Mac |
+| `removeDevice` | `key` | `null`, and a `devices` event. A browser or phone only; removed, its connection closes. Removing `you` ends this page's pairing |
 
 ## Values typed in the page
 
@@ -322,6 +340,7 @@ the copy or the original settles both.
 | `removed` | `ask` | Drop that ask |
 | `output` | `ask`, `chunk` | Append to a `run` ask's output |
 | `later` | | Later's items changed: ask `list` again |
+| `devices` | | A device was paired or removed: ask `devices` again |
 | `signins` | | The accounts changed: one was added, removed, renamed, signed in or failed. Ask `signIns` again |
 | `files` | `session`, `paths` | Files in that watched task's folder changed (relative paths, at most 1000): ask `taskChanges`, and again for an open file or diff |
 
@@ -383,8 +402,10 @@ URL-escaped. Without `--relay` there is no relay socket; its id and key are kept
      `noise_seal(ptr, len)` gives the frames to send, each a 4-byte big-endian length then the frame; send each as
      its own WebSocket message. `noise_open(ptr, len)` on each frame back: the whole line, -2 while more pieces
      follow, -1 if it doesn't open. Skip empty frames.
-- **Refused on this path**, whatever the level: a value typed in the page (`saveSignIn` with a key, `connectSlack`):
-  those cross only the loopback bridge (above). The rest is as on `/ws`.
+- **Refused on this path**, whatever the level: a value typed in the page (`saveSignIn` with a key, `connectSlack`,
+  `claudeSignIn` and its code): those cross only the loopback bridge (above). MCP servers' `saveMcpServer` and
+  `deleteMcpServer` are refused whole, with or without a value: "Only on the Mac: saveMcpServer". The rest is as on
+  `/ws`.
 - `web/noise/browser/remote.mjs` does all of this in headless Chromium, Firefox and WebKit against a local relay.
 
 ## The fake agent (for the checks)
