@@ -113,13 +113,12 @@ gallery:
 # it from web/dist. Built in build-beta/ only, never the shared folders. Run: build-beta/zero-beta serve [--fake-agent]
 BETA_CARGO = CARGO_TARGET_DIR=$(CURDIR)/build-beta/cargo cargo
 # Its agents' `zero`, built from source into build-beta/bin (beta::agent_env): the installed one writes into ~/.zero.
+# The Rust one (crates/zero), so it builds wherever zero-beta does.
 beta:
-	$(BETA_CARGO) build --release -p zerod --features beta
+	$(BETA_CARGO) build --release -p zerod -p zero --features zerod/beta
 	cp build-beta/cargo/release/zerod build-beta/zero-beta
-	swift build -c release --package-path $(MACOS) --scratch-path build-beta/swift --product zero
-	swift build -c release --package-path $(MACOS) --scratch-path build-beta/swift --product zero-full
 	mkdir -p build-beta/bin
-	cp build-beta/swift/release/zero build-beta/swift/release/zero-full build-beta/bin/
+	cp build-beta/cargo/release/zero build-beta/bin/
 
 beta-test:
 	$(BETA_CARGO) test -p zerod --features beta --test integration beta::
