@@ -21,7 +21,7 @@ export default defineConfig({
   webServer: mock
     ? [
         { command: "bun mock/server.ts", port: 5198, reuseExistingServer: true },
-        { command: "bunx vite dev", url: "http://localhost:5199", reuseExistingServer: true },
+        { command: "ZERO_CHECKS=1 bunx vite dev", url: "http://localhost:5199", reuseExistingServer: true },
       ]
     : undefined,
 });

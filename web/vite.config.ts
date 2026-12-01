@@ -24,7 +24,14 @@ const nucleo: Plugin = {
 };
 
 export default defineConfig({
-  server: { port: 5199, strictPort: true, proxy: { "/ws": { target, ws: true }, "/pair": { target } } },
+  server: {
+    port: 5199,
+    strictPort: true,
+    proxy: { "/ws": { target, ws: true }, "/pair": { target } },
+    // For the checks (playwright.config.ts): the code as it was when they started. Other tasks edit this tree too, and
+    // a reload mid-check from their saves reads as the check failing.
+    ...(process.env.ZERO_CHECKS && { watch: null, hmr: false }),
+  },
   resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
   plugins: [nucleo, tailwindcss(), tanstackStart({ spa: { enabled: true, prerender: { outputPath: "/index.html" } } }), react()],
 });
