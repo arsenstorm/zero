@@ -54,13 +54,20 @@ export type BoardRow = {
   at?: number | null;
   state: BoardState;
   own?: BoardState | null;
-  asks: { id: string; title: string; kind?: string }[];
+  asks: Waiting[];
+  // Where the agent is (its latest note, else its last answer's first line), what it handed the user, and why the
+  // lead itself is in trouble.
+  now?: string | null;
+  needs?: string | null;
+  trouble?: string | null;
   // Each of its workers (theirs too) as it is itself.
   team?: Member[];
 };
 
 // A worker on its lead's row (board.rs Member): its own state, where it is and what it needs.
-export type Member = { session: string; state: BoardState; now?: string | null; needs?: string | null };
+export type Member = { session: string; state: BoardState; now?: string | null; needs?: string | null; asks?: Waiting[] };
+// An open ask on a row: a run named by its command.
+export type Waiting = { id: string; title: string; kind?: string; command?: string | null };
 
 // A task as `list` gives it, without its items: `parent` is its lead, for a worker.
 export type Summary = { id: string; provider: Provider; cwd: string; label?: string | null; title?: string | null; parent?: string | null };

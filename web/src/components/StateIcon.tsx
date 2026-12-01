@@ -27,3 +27,14 @@ export function StateIcon({ state }: { state: BoardState }) {
     </span>
   );
 }
+
+// A state in words, as a pill in its colour (the Mac's StatePill): its icon, then its name.
+export function StatePill({ state }: { state: BoardState }) {
+  const [Icon, tint] = icons[state] ?? icons.idle;
+  return (
+    <span className={`inline-flex h-[22px] shrink-0 items-center gap-1 rounded-full pr-2 pl-[5px] text-[11.5px] font-medium ${tint.split(" ")[0]} bg-current/12`}>
+      <Icon aria-hidden className={`size-3.5 ${tint}`} strokeWidth={2} />
+      <span className="text-ink">{stateTitle(state)}</span>
+    </span>
+  );
+}

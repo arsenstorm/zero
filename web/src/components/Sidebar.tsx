@@ -1,7 +1,8 @@
 import { Link, useRouterState } from "@tanstack/react-router";
 import { ChevronDown, Inbox, SquarePen } from "lucide-react";
-import { useState } from "react";
-import { type BoardRow, type BoardState, nameOf, placeOf, type Summary, useZero, waiting, workersOf } from "../lib/zero";
+import { type PointerEvent, useRef, useState } from "react";
+import { type BoardRow, type BoardState, nameOf, placeOf, stateTitle, type Summary, useZero, waiting, workersOf } from "../lib/zero";
+import { Peek, type Seen } from "./Peek";
 import { StateIcon } from "./StateIcon";
 
 // How urgently each state wants the user (BoardRow.State.urgency): the list's order, newest first within one.
@@ -10,6 +11,35 @@ const urgency: Partial<Record<BoardState, number>> = { needsYou: 0, trouble: 1, 
 const rank = (row: BoardRow) => urgency[row.state] ?? 8;
 
 const row = "flex h-11 items-center rounded-lg text-[15px] transition-colors duration-150 hover:bg-hover active:bg-selected data-[status=active]:bg-selected md:h-[31px] md:text-sm";
+// A task's row: on a phone, two lines (its name, and where it is), every row the same height so none moves as a note
+// comes or goes.
+const taskRow = row.replace("h-11", "h-[60px]");
+
+// What a lead's workers call for, beyond what the lead itself shows: "1 worker needs you" (the Mac's `calling`).
+function calling(lead: BoardRow) {
+  if (lead.state === lead.own || !(lead.state === "needsYou" || lead.state === "trouble")) return null;
+  const count = (lead.team ?? []).filter((m) => m.state === lead.state).length;
+  if (!count) return null;
+  const what = lead.state === "needsYou" ? (count === 1 ? "needs you" : "need you") : "in trouble";
+  return `${count} worker${count === 1 ? "" : "s"} ${what}`;
+}
+
+// A row's card: a lead's, or a worker's from its lead's team.
+function seenOf(id: string, rows: BoardRow[], tasks: Summary[]): Seen | null {
+  for (const lead of rows) {
+    if (lead.session === id)
+      return { title: lead.task, state: lead.own ?? lead.state, calling: calling(lead), now: lead.trouble ?? lead.now, needs: lead.needs, asks: lead.asks };
+    const member = lead.team?.find((m) => m.session === id);
+    if (member) {
+      const task = tasks.find((t) => t.id === id);
+      return { title: task ? nameOf(task) : "A worker", state: member.state, now: member.now, needs: member.needs, asks: member.asks ?? [] };
+    }
+  }
+  return null;
+}
+
+// What a row says under its name on a phone: what it handed the user, else where it is, else its state.
+const said = (seen: Seen | null) => seen?.needs || seen?.now || (seen ? stateTitle(seen.state) : "");
 
 // Leads whose workers the user opened, kept in this browser; the rest stay folded, new ones included.
 const OPENED = "zero.opened";
@@ -39,6 +69,30 @@ export function Sidebar() {
   // The task open: a worker's lead shows its workers while it is, without opening the lead for good.
   const open = useRouterState({ select: (s) => s.location.pathname.match(/^\/t\/([^/]+)/)?.[1] });
   const at = open ? placeOf(tasks, open) : null;
+
+  // The card beside a row the pointer rests on: after 450 ms, at once while one shows; gone 200 ms after it leaves
+  // (time to reach the next row warm), and as a row is pressed.
+  const [peek, setPeek] = useState<{ id: string; top: number } | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const hover = {
+    enter: (e: PointerEvent<HTMLElement>, id: string) => {
+      if (e.pointerType !== "mouse") return;
+      clearTimeout(timer.current);
+      const top = e.currentTarget.getBoundingClientRect().top;
+      if (peek) setPeek({ id, top });
+      else timer.current = setTimeout(() => setPeek({ id, top }), 450);
+    },
+    leave: () => {
+      clearTimeout(timer.current);
+      timer.current = setTimeout(() => setPeek(null), 200);
+    },
+    press: () => {
+      clearTimeout(timer.current);
+      setPeek(null);
+    },
+  };
+  const seen = (id: string) => seenOf(id, rows, tasks);
+  const peeked = peek && seen(peek.id);
 
   return (
     <nav
@@ -73,26 +127,42 @@ export function Sidebar() {
             shown={opened.has(lead.session) || at?.lead === lead.session}
             holder={at?.lead === lead.session && at.holder !== open ? at.holder : null}
             toggle={() => toggle(lead.session)}
+            hover={hover}
+            seen={seen}
           />
         ))}
         {status === "ready" && !rows.length && (
           <li className="px-3 py-2 text-sm text-muted">No tasks yet. Each task is an agent at work on one thing you asked.</li>
         )}
       </ul>
+      {peek && peeked && <Peek seen={peeked} top={peek.top} />}
     </nav>
   );
 }
 
 // A lead and, shown, its workers, a row each on a branch from under its title. `holder`: the worker row that holds a
 // worker's worker open (it has no row of its own).
-function Lead({ lead, workers, shown, holder, toggle }: { lead: BoardRow; workers: Summary[]; shown: boolean; holder: string | null; toggle: () => void }) {
+type Hover = { enter: (e: PointerEvent<HTMLElement>, id: string) => void; leave: () => void; press: () => void };
+
+function Lead({ lead, workers, shown, holder, toggle, hover, seen }: {
+  lead: BoardRow;
+  workers: Summary[];
+  shown: boolean;
+  holder: string | null;
+  toggle: () => void;
+  hover: Hover;
+  seen: (id: string) => Seen | null;
+}) {
+  const on = (id: string) => ({
+    onPointerEnter: (e: PointerEvent<HTMLElement>) => hover.enter(e, id),
+    onPointerLeave: hover.leave,
+    onPointerDown: hover.press,
+  });
   return (
     <li>
       <div className="relative">
-        <Link to="/t/$id" params={{ id: lead.session }} className={`${row} gap-3 px-2.5`}>
-          <span className="min-w-0 flex-1 truncate" title={lead.task}>
-            {lead.task}
-          </span>
+        <Link to="/t/$id" params={{ id: lead.session }} className={`${taskRow} gap-3 px-2.5`} {...on(lead.session)}>
+          <Name name={lead.task} said={said(seen(lead.session))} />
           {workers.length > 0 && <span aria-hidden className="w-5 shrink-0" />}
           <StateIcon state={lead.own ?? lead.state} />
         </Link>
@@ -118,12 +188,11 @@ function Lead({ lead, workers, shown, holder, toggle }: { lead: BoardRow; worker
                 to="/t/$id"
                 params={{ id: worker.id }}
                 aria-current={holder === worker.id ? "true" : undefined}
-                className={`${row} gap-1.5 pr-2.5 aria-[current=true]:bg-selected`}
+                className={`${taskRow} gap-1.5 pr-2.5 aria-[current=true]:bg-selected`}
+                {...on(worker.id)}
               >
                 <Branch last={n === workers.length - 1} />
-                <span className="min-w-0 flex-1 truncate" title={nameOf(worker)}>
-                  {nameOf(worker)}
-                </span>
+                <Name name={nameOf(worker)} said={said(seen(worker.id))} />
                 <StateIcon state={lead.team?.find((m) => m.session === worker.id)?.state ?? "idle"} />
               </Link>
             </li>
@@ -131,6 +200,16 @@ function Lead({ lead, workers, shown, holder, toggle }: { lead: BoardRow; worker
         </ul>
       )}
     </li>
+  );
+}
+
+// A row's name; on a phone, what it says under it.
+function Name({ name, said }: { name: string; said: string }) {
+  return (
+    <span className="flex min-w-0 flex-1 flex-col">
+      <span className="truncate">{name}</span>
+      <span className="truncate text-[13px] text-muted md:hidden">{said}</span>
+    </span>
   );
 }
 

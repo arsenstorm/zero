@@ -88,6 +88,10 @@ Object.assign(session("s-w-beta", "Beta daemon", "idle", [user("wb1", "Build zer
 Object.assign(session("s-w-linux", "Linux track", "idle", [user("wl1", "Build zerod on Linux.", minutes(228))]), { parent: "s-lead", done: true });
 Object.assign(session("s-w-grant", "Grant table", "working", [user("wg1", "Write grant.md.", minutes(100))]), { parent: "s-w-beta" });
 asks.push({
+  id: "note-lead", kind: "note", title: "Update", body: "Waiting on the Beta daemon's grant table; the UI and Linux build are on track.", options: [],
+  state: "waiting", output: "", agent: { name: "zerod-s-lead", host: "mac" }, createdAt: iso(minutes(12)),
+});
+asks.push({
   id: "ask-worker", kind: "choice", title: "Refuse saveSignIn for browsers?", body: "A browser could replace a sign-in it can't read.",
   options: ["Refuse it", "Allow it"], state: "waiting", output: "", agent: { name: "zerod-s-w-beta", label: "Beta daemon", host: "mac" }, createdAt: iso(minutes(10)),
 });
@@ -98,20 +102,24 @@ session("s-notes", "Write the release notes", "idle", [
   agent("n2", "Written in CHANGES.md.", minutes(199)),
 ]);
 
+// Where it is: its latest note, else its last answer's first line (board.rs `now`); a note's `needs` hands it over.
 function own(s: Session) {
-  const waiting = asks.filter((a) => a.agent.name === `zerod-${s.id}` && a.state === "waiting");
-  const state = waiting.length || s.approvals.length ? "needsYou" : s.status === "working" ? "working" : s.done ? "done" : "answered";
-  return { state, asks: waiting.map((a) => ({ id: a.id, title: a.title, kind: a.kind })) };
+  const waiting = asks.filter((a) => a.agent.name === `zerod-${s.id}` && a.state === "waiting" && a.kind !== "note");
+  const note = asks.findLast((a) => a.agent.name === `zerod-${s.id}` && a.kind === "note");
+  const answer = s.items.findLast((i) => i.kind.type === "agent")?.kind.text.split("\n")[0];
+  const state = waiting.length || s.approvals.length ? "needsYou" : note?.needs ? "handed" : s.status === "working" ? "working" : s.done ? "done" : "answered";
+  const asked = waiting.map((a) => ({ id: a.id, title: a.title, kind: a.kind, command: a.command }));
+  return { state, asks: asked, now: note?.body ?? answer ?? null, needs: note?.needs ?? null };
 }
 // Its workers and theirs, as board.rs gathers a lead's team.
 const team = (lead: string): Session[] => [...sessions.values()].filter((w) => w.parent === lead).flatMap((w) => [w, ...team(w.id)]);
 // A lead's row: its own state, raised by a worker that needs the user (board.rs's `state` against `own`).
 function row(s: Session) {
   const mine = own(s);
-  const members = team(s.id).map((w) => ({ session: w.id, place: "", now: null, needs: null, ...own(w) }));
+  const members = team(s.id).map((w) => ({ session: w.id, place: "", ...own(w) }));
   const state = members.some((m) => m.state === "needsYou") ? "needsYou" : mine.state;
   const all = [...mine.asks, ...members.flatMap((m) => m.asks)];
-  return { session: s.id, task: s.label, workspace: "zero", provider: s.provider, at: s.items.at(-1)?.at ?? now(), place: "", online: true, state, own: mine.state, asks: all, workers: members.length, team: members };
+  return { session: s.id, task: s.label, workspace: "zero", provider: s.provider, at: s.items.at(-1)?.at ?? now(), place: "", online: true, state, own: mine.state, now: mine.now, needs: mine.needs, asks: all, workers: members.length, team: members };
 }
 const leads = () => [...sessions.values()].filter((s) => !s.parent);
 // A task as `list` gives it: no items.
@@ -244,6 +252,13 @@ const ops: Record<string, (ws: any, r: Json) => unknown> = {
   board: () => leads().map(row),
   list: () => [...sessions.values()].map(summary),
   spawn: (_ws, r) => spawn(r.session, r.prompt, r.label),
+  // An agent's ask or note, as the CLI's socket takes it (`zero note`, `zero ask`).
+  create: (_ws, r) => {
+    asks.push(r.ask);
+    everyone({ event: "ask", ask: r.ask });
+    board();
+    return { id: r.ask.id };
+  },
   archive: (_ws, r) => {
     const s = sessions.get(r.session);
     if (!s) throw new Error(`No session ${r.session}`);
