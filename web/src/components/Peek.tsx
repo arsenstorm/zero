@@ -28,16 +28,16 @@ export function Peek({ seen, top }: { seen: Seen; top: number }) {
     >
       <div className="flex items-start gap-2">
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span className="truncate text-[13.5px] font-semibold">{plain(seen.title)}</span>
-          {seen.calling && <span className="text-[11.5px] text-muted">{seen.calling}</span>}
+          <span className="truncate text-[13px] font-semibold">{plain(seen.title)}</span>
+          {seen.calling && <span className="text-[12px] text-muted">{seen.calling}</span>}
         </div>
         <StatePill state={seen.state} />
       </div>
       {seen.state === "handed" && seen.needs ? (
-        <p className="line-clamp-3 text-[12.5px] text-muted">For you: {plain(seen.needs)}</p>
+        <p className="line-clamp-3 text-[13px] text-muted">For you: {plain(seen.needs)}</p>
       ) : (
         <>
-          {seen.now && <p className="line-clamp-3 text-[12.5px] text-muted">{plain(seen.now)}</p>}
+          {seen.now && <p className="line-clamp-3 text-[13px] text-muted">{plain(seen.now)}</p>}
           {seen.needs && (
             <Line icon="hand-3">For you: {plain(seen.needs)}</Line>
           )}
@@ -48,14 +48,14 @@ export function Peek({ seen, top }: { seen: Seen; top: number }) {
           {ask.kind === "run" && ask.command ? ask.command : plain(ask.title)}
         </Line>
       ))}
-      {seen.asks.length > 3 && <span className="text-[11.5px] text-faint">and {seen.asks.length - 3} more asks</span>}
+      {seen.asks.length > 3 && <span className="text-[12px] text-faint">and {seen.asks.length - 3} more asks</span>}
     </div>
   );
 }
 
 function Line({ icon, mono, children }: { icon: IconName; mono?: boolean; children: ReactNode }) {
   return (
-    <span className="flex items-center gap-1.5 text-[12.5px] text-muted">
+    <span className="flex items-center gap-1.5 text-[13px] text-muted">
       <Icon name={icon} className="size-3.5" />
       <span className={`truncate ${mono ? "font-mono text-[12px]" : ""}`}>{children}</span>
     </span>

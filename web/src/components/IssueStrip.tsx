@@ -76,7 +76,7 @@ function Strip({ issues, opened, toggle, button }: { issues: Issue[]; opened: bo
   const all = counts(issues);
   const done = all.find((c) => c.state === "done")?.count ?? 0;
   return (
-    <button ref={button} type="button" aria-expanded={opened} onClick={toggle} className="flex h-11 w-full items-center gap-2.5 px-3.5 md:h-9 text-left text-[12.5px] transition-colors duration-150 hover:bg-hover">
+    <button ref={button} type="button" aria-expanded={opened} onClick={toggle} className="flex h-11 w-full items-center gap-2.5 px-3.5 md:h-9 text-left text-[13px] transition-colors duration-150 hover:bg-hover">
       {/* How far they've come: a segment per state, done first, each as wide as its share. */}
       <span aria-hidden title={all.map((c) => `${c.count} ${stateTitle(boardState(c.state)).toLowerCase()}`).join(" · ")} className="flex h-[5px] w-[120px] shrink-0 gap-[1.5px] overflow-hidden rounded-full max-md:hidden">
         {[...all].reverse().map((c) => (
@@ -172,7 +172,7 @@ function Row({ issue, now, names = [], open, expand, solo }: { issue: Issue; now
 function Steps({ issue, solo }: { issue: Issue; solo?: boolean }) {
   const steps = issue.history?.length ? issue.history : [{ state: issue.state, text: issue.text, at: issue.since }];
   return (
-    <ol className={`flex flex-col gap-[7px] pt-1 pr-4 pb-3.5 pl-4 text-[12.5px] ${solo ? "md:pl-[116px]" : "md:pl-[262px]"}`}>
+    <ol className={`flex flex-col gap-[7px] pt-1 pr-4 pb-3.5 pl-4 text-[13px] ${solo ? "md:pl-[116px]" : "md:pl-[262px]"}`}>
       {steps.map((step, n) => (
         <li key={n} className="flex items-center gap-2">
           <time dateTime={new Date(step.at).toISOString()} className="w-[52px] shrink-0 text-faint tabular-nums">
@@ -214,7 +214,7 @@ function Pr({ url }: { url: string }) {
 function Field({ value }: { value?: string }) {
   const risk = { low: "text-green", medium: "text-orange", high: "text-red" }[value?.toLowerCase() ?? ""];
   if (risk)
-    return <span className={`inline-flex h-5 items-center rounded-full bg-current/12 px-2 text-[11.5px] font-medium ${risk}`}><span className="text-ink">{value}</span></span>;
+    return <span className={`inline-flex h-5 items-center rounded-full bg-current/12 px-2 text-[12px] font-medium ${risk}`}><span className="text-ink">{value}</span></span>;
   return value ? <span className="line-clamp-3">{value}</span> : <None />;
 }
 

@@ -25,13 +25,13 @@ export function PermissionsPick({ provider, value, pending, onChange }: { provid
         <SelectItem value="auto" className={described}>
           <span className="flex flex-col">
             Auto
-            <span className="text-[11.5px] text-muted">{providerName[provider] ?? provider} decides what's safe, and asks you the rest</span>
+            <span className="text-[12px] text-muted">{providerName[provider] ?? provider} decides what's safe, and asks you the rest</span>
           </span>
         </SelectItem>
         <SelectItem value="unrestricted" className={described}>
           <span className="flex flex-col">
             Unrestricted
-            <span className="text-[11.5px] text-muted">Anything, without asking</span>
+            <span className="text-[12px] text-muted">Anything, without asking</span>
           </span>
         </SelectItem>
       </SelectContent>

@@ -158,7 +158,7 @@ export function ModelSelector({
               >
                 {(group: Group) => (
                   <Combobox.Group key={group.value} items={group.items} className="[&+&]:mt-1.5">
-                    <Combobox.GroupLabel className="flex h-7 items-center gap-1.5 px-2 text-[11.5px] font-medium text-muted select-none">
+                    <Combobox.GroupLabel className="flex h-7 items-center gap-1.5 px-2 text-[12px] font-medium text-muted select-none">
                       <Mark provider={group.provider} className="size-3" />
                       {group.value}
                     </Combobox.GroupLabel>
@@ -172,7 +172,7 @@ export function ModelSelector({
                           className="relative flex h-8 w-full cursor-default items-center gap-2 rounded-lg pr-2 pl-2 text-[13px] font-[450] whitespace-nowrap outline-none select-none data-shown:bg-menu-hover data-shown:text-menu-hot pointer-coarse:h-11 pointer-coarse:text-[15px]"
                         >
                           <span className="min-w-0 flex-1 truncate">{row.name}</span>
-                          {row.model?.provider && <span className="shrink-0 text-[11.5px] text-muted">{row.model.provider}</span>}
+                          {row.model?.provider && <span className="shrink-0 text-[12px] text-muted">{row.model.provider}</span>}
                           <Combobox.ItemIndicator className="ml-2 shrink-0 text-menu-icon">
                             <Icon name="check" className="size-4" />
                           </Combobox.ItemIndicator>
@@ -244,8 +244,8 @@ function Details({
           </>
         )}
       </p>
-      {row.model?.detail && <p className="mt-1.5 line-clamp-3 text-[12.5px] leading-[18px] text-menu-text text-pretty">{row.model.detail}</p>}
-      {row.model?.context && <p className="text-[11.5px] text-muted">{row.model.context}</p>}
+      {row.model?.detail && <p className="mt-1.5 line-clamp-3 text-[13px] leading-[18px] text-menu-text text-pretty">{row.model.detail}</p>}
+      {row.model?.context && <p className="text-[12px] text-muted">{row.model.context}</p>}
       {(levels.length > 0 || advisors.length > 0 || showAccounts) && (
         <>
           <div className={`${line} mx-[-16px] mt-3`} />
@@ -253,7 +253,7 @@ function Details({
       )}
       {levels.length > 0 && (
         <div className="mt-1.5 flex flex-col gap-1.5">
-          <span aria-hidden className="text-[12.5px] text-menu-text">
+          <span aria-hidden className="text-[13px] text-menu-text">
             Effort
           </span>
           <div role="radiogroup" aria-label="Effort" className="flex rounded-lg bg-menu-hover p-0.5">
@@ -276,7 +276,7 @@ function Details({
       )}
       {advisors.length > 0 && (
         <div className="mt-2.5 flex flex-col gap-1.5">
-          <span aria-hidden className="text-[12.5px] text-menu-text">
+          <span aria-hidden className="text-[13px] text-menu-text">
             Advisor
           </span>
           <div role="radiogroup" aria-label="Advisor" title="A stronger model it consults mid-turn" className="flex rounded-lg bg-menu-hover p-0.5">
@@ -297,7 +297,7 @@ function Details({
       )}
       {showAccounts && (
         <div className="mt-2.5 flex flex-col gap-1">
-          <span aria-hidden className="text-[12.5px] text-menu-text">
+          <span aria-hidden className="text-[13px] text-menu-text">
             Account
           </span>
           <div
@@ -315,7 +315,7 @@ function Details({
                 aria-checked={a.id === signin}
                 disabled={account.busy}
                 onClick={() => a.id !== signin && account.onChange(a.id, row.provider)}
-                className="-mx-2 flex h-8 items-center gap-2 rounded-lg px-2 text-left text-[12.5px] text-menu-text transition-colors duration-150 not-disabled:hover:bg-menu-hover disabled:opacity-50 pointer-coarse:h-11 pointer-coarse:text-[14px]"
+                className="-mx-2 flex h-8 items-center gap-2 rounded-lg px-2 text-left text-[13px] text-menu-text transition-colors duration-150 not-disabled:hover:bg-menu-hover disabled:opacity-50 pointer-coarse:h-11 pointer-coarse:text-[14px]"
               >
                 <span className="min-w-0 flex-1 truncate">
                   {a.label}

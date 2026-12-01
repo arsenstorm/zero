@@ -51,7 +51,7 @@ function SelectItem({ className, children, ...props }: SelectPrimitive.Item.Prop
 function SelectGroup({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <SelectPrimitive.Group className="[&+&]:mt-1.5">
-      <SelectPrimitive.GroupLabel className="flex h-7 items-center px-2 text-[11.5px] font-medium text-muted select-none">{label}</SelectPrimitive.GroupLabel>
+      <SelectPrimitive.GroupLabel className="flex h-7 items-center px-2 text-[12px] font-medium text-muted select-none">{label}</SelectPrimitive.GroupLabel>
       {children}
     </SelectPrimitive.Group>
   );

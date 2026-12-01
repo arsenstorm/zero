@@ -269,11 +269,11 @@ function Title({ pad, renamed, fail }: { pad: Pad; renamed: (pad: Pad) => void; 
         onBlur={done}
         onKeyDown={key}
         autoFocus
-        className="min-w-0 flex-1 bg-transparent text-[26px] leading-tight font-semibold outline-none placeholder:text-faint"
+        className="min-w-0 flex-1 bg-transparent text-[28px] leading-tight font-semibold outline-none placeholder:text-faint"
       />
     );
   return (
-    <h1 className="line-clamp-2 min-w-0 flex-1 cursor-text text-[26px] leading-tight font-semibold" onClick={() => setDraft(pad.title)}>
+    <h1 className="line-clamp-2 min-w-0 flex-1 cursor-text text-[28px] leading-tight font-semibold" onClick={() => setDraft(pad.title)}>
       {pad.title || <span className="text-faint">Untitled</span>}
     </h1>
   );

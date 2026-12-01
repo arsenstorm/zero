@@ -37,7 +37,7 @@ export function StateIcon({ state }: { state: BoardState }) {
 export function StatePill({ state }: { state: BoardState }) {
   const tint = (icons[state] ?? icons.idle)[1];
   return (
-    <span className={`inline-flex h-[22px] shrink-0 items-center gap-1 rounded-full pr-2 pl-[5px] text-[11.5px] font-medium ${tint.split(" ")[0]} bg-current/12`}>
+    <span className={`inline-flex h-[22px] shrink-0 items-center gap-1 rounded-full pr-2 pl-[5px] text-[12px] font-medium ${tint.split(" ")[0]} bg-current/12`}>
       <Glyph state={state} size="pill" />
       <span className="text-ink">{stateTitle(state)}</span>
     </span>

@@ -91,7 +91,7 @@ function Graph({ activity }: { activity: Activity }) {
           }),
         )}
       </svg>
-      <div className="flex items-center gap-1 text-[10.5px] text-muted tabular-nums">
+      <div className="flex items-center gap-1 text-[11px] text-muted tabular-nums">
         <span className="flex-1">{summary}</span>
         <span>Less</span>
         {swatches.map((s) => (

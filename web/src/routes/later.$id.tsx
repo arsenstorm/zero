@@ -11,7 +11,7 @@ import { ghost, primary } from "../components/ui/look";
 
 export const Route = createFileRoute("/later/$id")({ component: LaterItemPage });
 
-const pill = "inline-flex h-[22px] items-center rounded-full bg-selected px-2 text-[11.5px] font-medium text-muted";
+const pill = "inline-flex h-[22px] items-center rounded-full bg-selected px-2 text-[12px] font-medium text-muted";
 
 // One item in full, as the Mac's: its note, the task it came from and when, its one main action (Resume task for a task
 // saved whole, else Start a task from this), Keep for a suggestion, Done, and its removal: Dismiss a suggestion, Put back
@@ -77,7 +77,7 @@ function Item({ id }: { id: string }) {
           ) : (
             <article aria-label={item.note} className="flex flex-col gap-4">
               <div className="flex flex-col gap-2">
-                <h1 className={`text-[22px] leading-tight font-semibold text-balance ${item.done ? "text-muted line-through decoration-faint" : ""}`}>{item.note}</h1>
+                <h1 className={`text-[28px] leading-tight font-semibold text-balance ${item.done ? "text-muted line-through decoration-faint" : ""}`}>{item.note}</h1>
                 <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted">
                   {item.from && item.task && !waiting && (
                     <>

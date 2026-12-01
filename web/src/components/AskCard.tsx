@@ -369,7 +369,7 @@ function RunPill({ ask }: { ask: Ask }) {
           ? "Running"
           : "Starting";
   return (
-    <span className={`inline-flex h-[22px] shrink-0 items-center gap-1 rounded-full px-2 text-[11.5px] font-medium ${lost ? "bg-orange/12 text-orange" : "bg-selected text-muted"}`}>
+    <span className={`inline-flex h-[22px] shrink-0 items-center gap-1 rounded-full px-2 text-[12px] font-medium ${lost ? "bg-orange/12 text-orange" : "bg-selected text-muted"}`}>
       {(words === "Running" || words === "Starting") && <Icon name="loader" className="size-3 animate-spin" />}
       {words}
     </span>

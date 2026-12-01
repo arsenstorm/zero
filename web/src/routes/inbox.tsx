@@ -25,7 +25,7 @@ const columns = "md:grid-cols-[1fr_200px_104px]";
 // A row's ask: a command in mono at the size of the others, as the Mac's.
 const what = (ask: Ask) =>
   ask.kind === "run" && ask.command ? (
-    <span className="truncate font-mono text-[14px] md:text-[12.5px]">{ask.command.split("\n")[0]}</span>
+    <span className="truncate font-mono text-[14px] md:text-[13px]">{ask.command.split("\n")[0]}</span>
   ) : (
     <span className="truncate">{plain(ask.title)}</span>
   );
