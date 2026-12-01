@@ -1,20 +1,25 @@
 @import "tailwindcss";
 
-/* Zero's surfaces as the Mac app has them: a grey sidebar beside a lighter page, cards a step above the page; menus
+/* Zero's surfaces as the Mac app has them (measured from its gallery): a grey shell around one card, the sidebar and
+   the page side by side in it, an opaque stroke at its edge and between them; cards a step above the page; menus
    (--menu…) in the Mac's Theme.menu… values, and its floating shadow. */
 :root {
   color-scheme: light dark;
-  --canvas: oklch(0.975 0 0);
-  --page: oklch(1 0 0);
+  --shell: rgb(238 238 238);
+  --sidebar: rgb(249 249 249);
+  --page: rgb(255 255 255);
+  --stroke: rgb(227 227 227);
+  --composer: rgb(255 255 255);
+  --send-idle: rgb(143 143 143);
   --raised: oklch(0.965 0 0);
   --well: oklch(0.945 0 0);
   --hover: oklch(0 0 0 / 0.045);
-  --selected: oklch(0 0 0 / 0.07);
+  --selected: rgb(237 237 237);
   --line: oklch(0 0 0 / 0.08);
   --ink: oklch(0.2 0 0);
   --muted: oklch(0.5 0 0);
   --faint: oklch(0.62 0 0);
-  --bubble: oklch(0.94 0 0);
+  --bubble: rgb(239 239 239);
   --knob: oklch(0.2 0 0);
   --on-knob: oklch(1 0 0);
   --blue: oklch(0.6 0.2 255);
@@ -37,17 +42,21 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --canvas: oklch(0.215 0 0);
-    --page: oklch(0.235 0 0);
+    --shell: rgb(28 28 28);
+    --sidebar: rgb(41 41 41);
+    --page: rgb(28 28 28);
+    --stroke: rgb(61 61 61);
+    --composer: rgb(43 43 43);
+    --send-idle: rgb(92 92 92);
     --raised: oklch(0.27 0 0);
     --well: oklch(0.31 0 0);
     --hover: oklch(1 0 0 / 0.05);
-    --selected: oklch(1 0 0 / 0.08);
+    --selected: rgb(56 56 56);
     --line: oklch(0.31 0 0);
     --ink: oklch(0.94 0 0);
     --muted: oklch(0.7 0 0);
     --faint: oklch(0.58 0 0);
-    --bubble: oklch(0.31 0 0);
+    --bubble: rgb(53 53 53);
     --knob: oklch(0.94 0 0);
     --on-knob: oklch(0.2 0 0);
     --blue: oklch(0.68 0.16 250);
@@ -71,7 +80,11 @@
 @theme inline {
   --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
   --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
-  --color-canvas: var(--canvas);
+  --color-shell: var(--shell);
+  --color-sidebar: var(--sidebar);
+  --color-stroke: var(--stroke);
+  --color-composer: var(--composer);
+  --color-send-idle: var(--send-idle);
   --color-page: var(--page);
   --color-raised: var(--raised);
   --color-well: var(--well);
@@ -105,13 +118,21 @@
 html,
 body {
   height: 100%;
-  background: var(--canvas);
+  background: var(--sidebar);
   color: var(--ink);
   font-family: var(--font-sans);
   font-synthesis: none;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   -webkit-tap-highlight-color: transparent;
+}
+
+/* A phone shows the list or a page edge to edge; a wider screen, the shell around the card. */
+@media (min-width: 48rem) {
+  html,
+  body {
+    background: var(--shell);
+  }
 }
 
 button,

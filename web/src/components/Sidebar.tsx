@@ -17,29 +17,29 @@ export function Sidebar() {
   return (
     <nav
       aria-label="Tasks"
-      className="flex w-full shrink-0 flex-col overflow-hidden pt-[env(safe-area-inset-top)] md:w-72 max-md:group-not-has-[[data-home]]/app:hidden"
+      className="flex w-full shrink-0 flex-col overflow-hidden bg-sidebar pt-[env(safe-area-inset-top)] md:w-[250px] md:border-r md:border-stroke max-md:group-not-has-[[data-home]]/app:hidden"
     >
       <div className="flex h-14 items-center gap-2 px-5">
         <h1 className="truncate text-[15px] font-semibold">{name}</h1>
         {status === "offline" && <span className="ml-auto text-[13px] text-muted">Reconnecting…</span>}
       </div>
-      <div className="px-3">
+      <div className="px-2.5">
         <Link
           to="/new"
-          className="flex h-11 items-center gap-3 rounded-lg px-3 text-[15px] transition-colors duration-150 hover:bg-hover active:bg-selected md:h-9 md:text-sm md:data-[status=active]:bg-selected md:group-has-[[data-home]]/app:bg-selected"
+          className="flex h-11 items-center gap-3 rounded-lg px-2.5 text-[15px] transition-colors duration-150 hover:bg-hover active:bg-selected md:h-[31px] md:text-sm md:data-[status=active]:bg-selected md:group-has-[[data-home]]/app:bg-selected"
         >
           <SquarePen aria-hidden className="size-[17px]" />
           New task
         </Link>
       </div>
-      <h2 className="px-6 pt-5 pb-1.5 text-[13px] text-muted">Tasks</h2>
-      <ul className="min-h-0 flex-1 overflow-y-auto px-3 pb-[max(12px,env(safe-area-inset-bottom))]">
+      <h2 className="px-5 pt-5 pb-1.5 text-[13px] text-muted">Tasks</h2>
+      <ul className="min-h-0 flex-1 overflow-y-auto px-2.5 pb-[max(12px,env(safe-area-inset-bottom))]">
         {sorted.map((row) => (
           <li key={row.session}>
             <Link
               to="/t/$id"
               params={{ id: row.session }}
-              className="flex h-11 items-center gap-3 rounded-lg px-3 text-[15px] transition-colors duration-150 hover:bg-hover active:bg-selected data-[status=active]:bg-selected md:h-9 md:text-sm"
+              className="flex h-11 items-center gap-3 rounded-lg px-2.5 text-[15px] transition-colors duration-150 hover:bg-hover active:bg-selected data-[status=active]:bg-selected md:h-[31px] md:text-sm"
             >
               <span className="min-w-0 flex-1 truncate" title={row.task}>{row.task}</span>
               <StateIcon state={row.own ?? row.state} />

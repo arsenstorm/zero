@@ -47,7 +47,7 @@ function TaskPage() {
       ) : (
         <div className="flex-1" aria-busy="true" />
       )}
-      <div className="mx-auto flex w-full max-w-3xl flex-col gap-3 px-3 pb-[max(12px,env(safe-area-inset-bottom))] md:px-10 md:pb-6">
+      <div className="mx-auto flex w-full max-w-[832px] flex-col gap-3 px-3 pb-[max(12px,env(safe-area-inset-bottom))] md:px-9 md:pb-6">
         <AskCard asks={open} approvals={approvals} session={id} />
         <Composer
           key={id}

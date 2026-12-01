@@ -51,11 +51,15 @@ function App() {
   // On a phone one pane at a time: the list at home (its page marks itself `data-home`), else the page open.
   return (
     <TooltipProvider>
-      <div className="group/app flex h-dvh">
-        <Sidebar />
-        <main className="min-w-0 flex-1 bg-page md:my-2 md:mr-2 md:rounded-xl md:shadow-card max-md:group-has-[[data-home]]/app:hidden">
-          <Outlet />
-        </main>
+      {/* On a wider screen, the Mac's window: the sidebar and the page in one card under a 38 px strip (a task's title
+          shows there, PhoneBar), 4 px from the edges. */}
+      <div className="group/app flex h-dvh md:px-1 md:pt-[38px] md:pb-1">
+        <div className="flex min-w-0 flex-1 md:overflow-hidden md:rounded-xl md:border md:border-stroke">
+          <Sidebar />
+          <main className="min-w-0 flex-1 bg-page max-md:group-has-[[data-home]]/app:hidden">
+            <Outlet />
+          </main>
+        </div>
       </div>
     </TooltipProvider>
   );
