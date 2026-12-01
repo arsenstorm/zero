@@ -7,3 +7,28 @@ export function padTitle(text: string) {
   const first = (text.split("\n").find((line) => line.trim()) ?? "").slice(0, 60).replaceAll("/", "∕");
   return first.replace(/^[#>\s]+|[#>\s]+$/g, "") || "Saved";
 }
+
+// A message of the user's own that its CLI holds, written but not yet read by the model (zerod's `delivery`), and
+// what it waits behind: the step running now, a command's item to stop (Delivery.swift `waiting`).
+type Delivery = { written: number; received?: number; lost?: number };
+type Step = { id: string; status: string; at?: number | null; kind: { type: string; command?: string; text?: string; delivery?: Delivery } };
+export type Held = { written: number; behind: string; command?: string; since?: number };
+
+export function held(item: Step, items: Step[]): Held | null {
+  const delivery = item.kind.type === "user" ? item.kind.delivery : undefined;
+  if (!delivery || delivery.received != null || delivery.lost != null || item.kind.text?.startsWith("<!-- from: ")) return null;
+  const running = items.findLast((i) => i.status === "running" && i.kind.type !== "user");
+  const since = running?.at ?? undefined;
+  switch (running?.kind.type) {
+    case "command": {
+      const line = (running.kind.command ?? "").split("\n")[0];
+      return { written: delivery.written, behind: `“${line.length > 48 ? `${line.slice(0, 47)}…` : line}”`, command: running.id, since };
+    }
+    case "tool":
+      return { written: delivery.written, behind: "a tool", since };
+    case "fileChange":
+      return { written: delivery.written, behind: "a file change", since };
+    default:
+      return { written: delivery.written, behind: "the model" };
+  }
+}

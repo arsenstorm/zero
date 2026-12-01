@@ -3,6 +3,8 @@ import { Icon } from "./ui/icon";
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import remend from "remend";
 import { type Block, blocks, from, spoken, stamp, took } from "../lib/timeline";
+import { type Held as Waiting, held } from "../lib/message";
+import { providerName } from "../lib/models";
 import { MessageActions } from "./MessageMenu";
 import { type Conversation as Held, type Item, MESSAGE_SIDE, type Sending, useZero, zero } from "../lib/zero";
 import { ChangeStep, Folder } from "../files/ChangeStep";
@@ -10,6 +12,8 @@ import { Prose } from "./Prose";
 
 // Another Mac's task: that Mac's key, which its pictures are fetched from.
 const Machine = createContext<string | null | undefined>(undefined);
+// The task's items, for what a message the CLI holds waits behind (Queued).
+const Turn = createContext<Held | null>(null);
 
 export function Conversation({ conversation, sending }: { conversation: Held; sending: Sending[] }) {
   const working = conversation.status === "working" || conversation.status === "starting";
@@ -122,11 +126,13 @@ export function Conversation({ conversation, sending }: { conversation: Held; se
           </div>
         )}
         <Machine.Provider value={conversation.device}>
+        <Turn.Provider value={conversation}>
         <Folder value={conversation.cwd}>
           {shown.map((block) => (
             <BlockView key={block.type === "work" ? block.id : block.item.id} block={block} target={target} />
           ))}
         </Folder>
+        </Turn.Provider>
         </Machine.Provider>
         {sending.map((s) => (
           <Bubble key={s.id} text={s.text} previews={s.previews} fresh />
@@ -160,23 +166,52 @@ function Given({ item }: { item: Item }) {
       </p>
     );
   }
-  return <Bubble text={item.kind.text} images={item.kind.images} />;
+  return <Bubble text={item.kind.text} images={item.kind.images} item={item} />;
 }
 
 // The user's message: its images above its words, as on the Mac. While it is sent, `previews` are its images as this
 // browser has them; zerod's copy brings their paths (`images`).
-function Bubble({ text, images, previews, fresh }: { text: string; images?: string[]; previews?: string[]; fresh?: boolean }) {
+function Bubble({ text, images, previews, fresh, item }: { text: string; images?: string[]; previews?: string[]; fresh?: boolean; item?: Item }) {
+  const turn = useContext(Turn);
+  const waiting = item && turn ? held(item, turn.items) : null;
   const pictures = images?.length ? images.map((path) => <Picture key={path} path={path} />) : previews?.map((src, n) => <Picture key={n} src={src} />);
   return (
     <div data-user className={`${fresh ? "arrive " : ""}group/message flex max-w-[85%] flex-col items-end gap-2 self-end`}>
       {pictures?.length ? <div className="flex flex-wrap justify-end gap-2">{pictures}</div> : null}
       {text && <div className="rounded-2xl bg-bubble px-4 py-2.5 text-[15px] leading-normal whitespace-pre-wrap [overflow-wrap:anywhere]">{text}</div>}
       {text && (
-        <div className="-mt-1 flex h-7 items-center justify-end gap-1.5 md:h-5">
+        <div className="-mt-1 flex h-7 max-w-full items-center justify-end gap-1.5 md:h-5">
+          {waiting && turn && <Queued waiting={waiting} session={turn.id} provider={turn.provider} />}
           <MessageActions text={text} />
         </div>
       )}
     </div>
+  );
+}
+
+// Held by its CLI behind what runs (ConversationView's DeliveryMark): for how long, behind what, and for a command,
+// Stop it, so the model reads the message now. The turn goes on.
+function Queued({ waiting, session, provider }: { waiting: Waiting; session: string; provider: string }) {
+  const now = useNow(true);
+  const [error, setError] = useState<string | null>(null);
+  const seconds = (at: number) => Math.max(0, (now - at) / 1000);
+  const words = `${took("Waiting", seconds(waiting.written), true)} in ${providerName[provider] ?? "the agent"}’s queue, behind ${waiting.behind}${waiting.since ? ` (${took("running", seconds(waiting.since), true)})` : ""}`;
+  return (
+    <span className="flex min-w-0 items-center gap-2 text-[13px] text-muted">
+      <span className="truncate" title={error ?? words}>
+        {error ?? words}
+      </span>
+      {waiting.command && (
+        <button
+          type="button"
+          title="Stop this command so the model reads your message. The turn goes on."
+          onClick={() => zero.call("stopCommand", { session, item: waiting.command }).catch((e) => setError(`Zero couldn't stop it: ${e instanceof Error ? e.message : String(e)}`))}
+          className="shrink-0 font-medium hover:text-ink"
+        >
+          Stop it
+        </button>
+      )}
+    </span>
   );
 }
 

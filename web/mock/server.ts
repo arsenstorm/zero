@@ -249,8 +249,11 @@ function drain(s: Session) {
 }
 // A message of the user's into the conversation, under the app's id for it, and the agent's answer.
 function post(s: Session, text: string, images: string[] | undefined, sent?: string) {
-  const kind = { type: "user", text, sent, ...(images?.length && { images }) };
+  // Behind a long command, the CLI holds it: written, not yet read by the model (zerod's `delivery`).
+  const held = s.stuck && !text.startsWith("<!-- from: ");
+  const kind = { type: "user", text, sent, ...(images?.length && { images }), ...(held && { delivery: { written: now() } }) };
   s.mark = undefined;
+  if (held) return void change(s, { type: "item", item: { id: `u-${now()}`, kind, status: "done", at: now() } });
   change(s, { type: "item", item: { id: `u-${now()}`, kind, status: "done", at: now() } });
   respond(s, text);
 }
@@ -363,6 +366,15 @@ function respond(s: Session, text: string) {
     return void board();
   }
   if (/markdown/i.test(text)) return void turn(s, "Here is **the plan** and `bun test` to run it, as [the guide](https://example.com/guide) says. ![The plan](https://example.com/plan.png) Done.", 150);
+  // A step that runs until stopped (stopCommand): a message sent meanwhile waits behind it.
+  if (/long command/i.test(text)) {
+    s.turns = (s.turns ?? 0) + 1;
+    change(s, { type: "status", status: "working" });
+    const step = command(`c-${now()}`, "bun test --watch", now(), "running");
+    s.stuck = step.id;
+    change(s, { type: "item", item: step });
+    return void board();
+  }
   if (/slow/i.test(text)) return void turn(s, `A slow reply: ${Array.from({ length: 38 }, (_, n) => `word${n + 1}`).join(" ")} the end.`, 250);
   if (!/ask me/i.test(text)) return void turn(s, `Fake reply to: ${text}`);
   const ask = { id: `ask-${now()}`, kind: "choice", title: "Which one?", body: "", options: ["Yes", "No"], state: "waiting", output: "", agent: { name: `zerod-${s.id}`, host: "mac" }, createdAt: iso(now()) };
@@ -781,6 +793,19 @@ const ops: Record<string, (ws: any, r: Json) => unknown> = {
     return null;
   },
   introduce: (_ws, r) => (task(r.session), task(r.args?.other), null),
+  // The command a message waits behind, stopped: the model reads the held message, and the turn goes on.
+  stopCommand: (_ws, r) => {
+    const s = task(r.session);
+    const step = s.items.find((i) => i.id === r.item && i.status === "running");
+    if (!step || s.stuck !== step.id) throw new Error("That command isn't running");
+    s.stuck = undefined;
+    change(s, { type: "item", item: { ...step, status: "failed", kind: { ...step.kind, exitCode: 143 } } });
+    const held = s.items.filter((i) => i.kind.type === "user" && i.kind.delivery && i.kind.delivery.received == null);
+    for (const i of held) change(s, { type: "item", item: { ...i, kind: { ...i.kind, delivery: { ...i.kind.delivery, received: now() } } } });
+    s.turns -= 1;
+    respond(s, held.at(-1)?.kind.text ?? "");
+    return null;
+  },
   // Zero's words to it, as zerod gives them to the agent (`<!-- from: zero -->` first).
   notify: (_ws, r) => (post(task(r.session), `<!-- from: ${r.from ?? "zero"} -->\n${r.text}`, undefined), null),
   seen: (_ws, r) => {
