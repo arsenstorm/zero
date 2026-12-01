@@ -1,13 +1,15 @@
+import { Link } from "@tanstack/react-router";
 import { Check, ChevronLeft, ChevronRight, LoaderCircle } from "lucide-react";
 import { type FormEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { type Approval, type Ask, zero } from "../lib/zero";
+import { type Approval, type Ask, askTask, zero } from "../lib/zero";
 
 // An option that asks for words ("Something else…"): picked, it opens into a box with the same wording.
 const wantsWords = (option: string) => option.endsWith("…") || option.endsWith("...");
 
 // What the task waits on, one at a time ("1 of 3"), answered in place: the provider's approvals first (the agent is
 // held on them), then its asks: an option, the words an option asks for, or a reply where there are no options.
-export function AskCard({ asks, approvals, session }: { asks: Ask[]; approvals: Approval[]; session: string }) {
+// `said`: the conversation's last words from the agent, which an ask about them needn't link back to.
+export function AskCard({ asks, approvals, session, said }: { asks: Ask[]; approvals: Approval[]; session: string; said?: string }) {
   const [index, setIndex] = useState(0);
   const cards = [...approvals.map((a) => ({ id: a.id, approval: a })), ...asks.map((a) => ({ id: a.id, ask: a }))];
   const at = Math.min(index, cards.length - 1);
@@ -27,7 +29,7 @@ export function AskCard({ asks, approvals, session }: { asks: Ask[]; approvals: 
           </button>
         </div>
       )}
-      {"ask" in card ? <One key={card.id} ask={card.ask} /> : <Allow key={card.id} approval={card.approval} session={session} />}
+      {"ask" in card ? <One key={card.id} ask={card.ask} said={said} /> : <Allow key={card.id} approval={card.approval} session={session} />}
     </section>
   );
 }
@@ -170,7 +172,7 @@ function Row({ number, picked, onClick, children }: { number: number; picked: nu
 
 // An ask answered in place: its question, what it would run (and a run's output so far), its options or a reply box.
 // In the inbox, `task` names the task it came from.
-export function One({ ask, task }: { ask: Ask; task?: string }) {
+export function One({ ask, task, said }: { ask: Ask; task?: string; said?: string }) {
   const { picked, error, act } = usePick();
   const [typing, setTyping] = useState<number | null>(null);
 
@@ -190,6 +192,20 @@ export function One({ ask, task }: { ask: Ask; task?: string }) {
       <div className="flex flex-col gap-1.5">
         <h2 className="text-[15px] font-semibold text-balance">{ask.title}</h2>
         {task && <p className="truncate text-sm text-muted">{task}</p>}
+        {/* What it's about, as on the Mac: a link to those words in its conversation, unless they're just above. */}
+        {ask.about && ask.about.item !== said && (
+          <p className="flex min-w-0 items-baseline gap-1.5 text-[13px] text-muted">
+            About
+            <Link
+              to="/t/$id"
+              params={{ id: askTask(ask) }}
+              hash={ask.about.item}
+              className="truncate font-medium text-ink underline decoration-muted decoration-dashed underline-offset-[3px]"
+            >
+              {ask.about.title}
+            </Link>
+          </p>
+        )}
         {ask.body && <p className="text-sm leading-relaxed text-muted text-pretty whitespace-pre-wrap">{ask.body}</p>}
       </div>
       {ask.command && <Folded text={ask.command} />}

@@ -108,6 +108,8 @@ export type Ask = {
   output?: string;
   agent: { name: string; label?: string };
   createdAt?: string;
+  // The words in its task's conversation it's about (about.rs): the agent's just before it, or a heading it named.
+  about?: { item: string; title: string } | null;
 };
 
 export type Workspace = { id: string; name: string; glyph?: string; color?: string };

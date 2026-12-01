@@ -1,3 +1,4 @@
+import { useRouterState } from "@tanstack/react-router";
 import { ChevronRight, LoaderCircle } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Markdown from "react-markdown";
@@ -55,6 +56,18 @@ export function Conversation({ conversation, sending }: { conversation: Held; se
     const el = scroller.current;
     if (el) el.scrollTop = el.scrollHeight;
   }, [conversation.id]);
+  // Gone to from an ask's About (#its item): those words in the middle of the view, lit a moment, once they're here.
+  const target = useRouterState({ select: (s) => s.location.hash });
+  const reached = useRef<string | null>(null);
+  useEffect(() => {
+    const words = target && target !== reached.current ? document.getElementById(target) : null;
+    if (!words) return;
+    reached.current = target;
+    pinned.current = false;
+    words.scrollIntoView({ block: "center" });
+    if (!matchMedia("(prefers-reduced-motion: reduce)").matches)
+      words.animate([{ backgroundColor: "var(--selected)" }, { backgroundColor: "transparent" }], { duration: 2000, easing: "ease-out" });
+  });
   // The view shrinking as the composer grows (an image attached, words wrapping) keeps the end in it.
   useEffect(() => {
     const el = scroller.current;
@@ -83,7 +96,7 @@ export function Conversation({ conversation, sending }: { conversation: Held; se
           </div>
         )}
         {shown.map((block) => (
-          <BlockView key={block.type === "work" ? block.id : block.item.id} block={block} />
+          <BlockView key={block.type === "work" ? block.id : block.item.id} block={block} target={target} />
         ))}
         {sending.map((s) => (
           <Bubble key={s.id} text={s.text} previews={s.previews} fresh />
@@ -93,16 +106,16 @@ export function Conversation({ conversation, sending }: { conversation: Held; se
   );
 }
 
-function BlockView({ block }: { block: Block }) {
+function BlockView({ block, target }: { block: Block; target: string }) {
   switch (block.type) {
     case "user":
       return <Given item={block.item} />;
     case "answer":
-      return block.item.kind.type === "agent" ? <Answer text={spoken(block.item.kind.text)} running={block.item.status === "running"} at={block.item.at} /> : null;
+      return block.item.kind.type === "agent" ? <Answer id={block.item.id} text={spoken(block.item.kind.text)} running={block.item.status === "running"} at={block.item.at} /> : null;
     case "step":
       return <Step item={block.item} />;
     case "work":
-      return <Work block={block} />;
+      return <Work block={block} target={target} />;
   }
 }
 
@@ -154,9 +167,9 @@ function Picture({ path, src }: { path?: string; src?: string }) {
 const streaming = (text: string) => remend(text, { linkMode: "text-only" }).replace(/!\[[^\]]*\]\(streamdown:incomplete-image\)/g, "");
 
 // Its time under it once written; the line is kept while it streams, so nothing moves when the time comes.
-function Answer({ text, running, at }: { text: string; running: boolean; at?: number | null }) {
+function Answer({ id, text, running, at }: { id?: string; text: string; running: boolean; at?: number | null }) {
   return (
-    <div data-answer className="flex flex-col gap-2">
+    <div id={id} data-answer className="-mx-2 flex scroll-my-24 flex-col gap-2 rounded-lg px-2">
       <div className="prose-zero text-[15px]">
         <Markdown remarkPlugins={[remarkGfm]}>{running ? streaming(text) : text}</Markdown>
       </div>
@@ -192,8 +205,13 @@ function Step({ item }: { item: Item }) {
 }
 
 // A turn's work under one line: "Worked for 8m", opened for its steps; while live, its latest words and step show.
-function Work({ block }: { block: Extract<Block, { type: "work" }> }) {
-  const [open, setOpen] = useState(false);
+// Opened by itself when the words gone to are among its steps.
+function Work({ block, target }: { block: Extract<Block, { type: "work" }>; target: string }) {
+  const holds = !!target && block.items.some((i) => i.id === target);
+  const [open, setOpen] = useState(holds);
+  useEffect(() => {
+    if (holds) setOpen(true);
+  }, [holds]);
   const now = useNow(block.live);
   const seconds = block.start ? ((block.live ? now : (block.end ?? now)) - block.start) / 1000 : undefined;
   const label = took(block.live ? "Working" : "Worked", seconds, block.live);
@@ -220,7 +238,7 @@ function Work({ block }: { block: Extract<Block, { type: "work" }> }) {
       {open && (
         <ol className="flex flex-col gap-2.5 border-l border-line pl-4">
           {steps.map((item) => (
-            <li key={item.id}>
+            <li key={item.id} id={item.id} className="-mx-2 rounded-lg px-2">
               <StepLine item={item} />
             </li>
           ))}

@@ -44,6 +44,7 @@ asks.push({
   id: "ask-1", kind: "choice", title: "Keep the old toggle in the header?", body: "Settings has the new switch. The header's toggle does the same thing.",
   options: ["Keep it", "Remove it", "Something else…"], consequences: ["Both stay; Settings' switch comes first", "One switch, in Settings"],
   why: "People have it in muscle memory", state: "waiting", output: "", agent: { name: "zerod-s-dark", host: "mac" }, createdAt: iso(minutes(4)),
+  about: { item: "d4", title: "The switch is in. One thing first: should the old toggle in…" },
 });
 asks.push({
   id: "ask-run", kind: "run", title: "Check the pull request", body: "To see whether its checks pass before the merge.", command: "gh pr checks 151",
@@ -280,6 +281,11 @@ const ops: Record<string, (ws: any, r: Json) => unknown> = {
   spawn: (_ws, r) => spawn(r.session, r.prompt, r.label),
   // An agent's ask or note, as the CLI's socket takes it (`zero note`, `zero ask`).
   create: (_ws, r) => {
+    // An ask is about the agent's words just before it in this turn (about.rs `automatic`).
+    const items: Json[] = sessions.get(r.ask.agent.name.replace(/^zerod-/, ""))?.items ?? [];
+    const turn = items.slice(items.findLastIndex((i) => i.kind.type === "user") + 1);
+    const words = turn.findLast((i) => i.kind.type === "agent" && i.kind.text.trim());
+    if (r.ask.kind !== "note" && words) r.ask.about ??= { item: words.id, title: words.kind.text.split("\n")[0].slice(0, 60) };
     asks.push(r.ask);
     everyone({ event: "ask", ask: r.ask });
     board();
