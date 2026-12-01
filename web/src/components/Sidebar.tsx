@@ -121,9 +121,9 @@ export function Sidebar() {
 
   return (
     <Column
-      collapsible="offcanvas"
+      collapsible="icon"
       render={<nav aria-label="Tasks" />}
-      className="w-full shrink-0 overflow-hidden bg-sidebar pt-[env(safe-area-inset-top)] md:w-[250px] md:border-r md:border-stroke max-md:group-not-has-[[data-home]]/app:hidden"
+      className="w-full shrink-0 overflow-hidden bg-sidebar pt-[env(safe-area-inset-top)] md:border-r md:border-stroke max-md:group-not-has-[[data-home]]/app:hidden"
     >
       <SidebarHeader>
         <h1 className="truncate text-[15px] font-semibold max-md:hidden">{name}</h1>
@@ -133,7 +133,7 @@ export function Sidebar() {
       <SidebarGroup>
         <SidebarMenu>
           <SidebarMenuItem>
-            <SidebarMenuButton render={<Link to="/new" />} className="data-[status=active]:bg-transparent md:data-[status=active]:bg-selected md:group-has-[[data-home]]/app:bg-selected">
+            <SidebarMenuButton tooltip="New task" render={<Link to="/new" />} className="data-[status=active]:bg-transparent md:data-[status=active]:bg-selected md:group-has-[[data-home]]/app:bg-selected">
               <Icon name="compose" className="size-[17px]" />
               New task
             </SidebarMenuButton>
@@ -147,7 +147,7 @@ export function Sidebar() {
             {asks > 0 && <SidebarMenuBadge>{asks}</SidebarMenuBadge>}
           </SidebarMenuItem>
           <SidebarMenuItem>
-            <SidebarMenuButton render={<Link to="/later" />} className="data-[status=active]:bg-selected">
+            <SidebarMenuButton tooltip="Later" render={<Link to="/later" />} className="data-[status=active]:bg-selected">
               <Icon name="bookmark" className="size-[17px]" />
               Later
             </SidebarMenuButton>
@@ -169,15 +169,16 @@ export function Sidebar() {
             workers={workersOf(tasks, lead.session)}
             shown={opened.has(lead.session) || at?.lead === lead.session}
             holder={at?.lead === lead.session && at.holder !== open ? at.holder : null}
+            holding={at?.lead === lead.session && open !== lead.session}
             toggle={() => toggle(lead.session)}
             hover={hover}
             seen={seen}
           />
         ))}
         {status === "ready" && !rows.length && (
-          <li className="px-3 py-2 text-sm text-muted">No tasks yet. Each task is an agent at work on one thing you asked.</li>
+          <li className="px-3 py-2 text-sm text-muted icons:hidden">No tasks yet. Each task is an agent at work on one thing you asked.</li>
         )}
-        {status === "ready" && rows.length > 0 && !here && <li className="px-2.5 py-2 text-sm text-muted max-md:hidden">No tasks in {name} yet.</li>}
+        {status === "ready" && rows.length > 0 && !here && <li className="px-2.5 py-2 text-sm text-muted max-md:hidden icons:hidden">No tasks in {name} yet.</li>}
       </SidebarMenu>
       {/* Settings lives in the rail; a phone, without one, keeps it at the list's foot. */}
       <SidebarFooter className="px-2.5 pt-1 pb-[max(8px,env(safe-area-inset-bottom))] md:hidden">
@@ -200,12 +201,14 @@ type Hover = {
   focus: (e: FocusEvent<HTMLElement>, id: string) => void;
 };
 
-function Lead({ lead, elsewhere, workers, shown, holder, toggle, hover, seen }: {
+function Lead({ lead, elsewhere, workers, shown, holder, holding, toggle, hover, seen }: {
   lead: BoardRow;
   elsewhere: boolean;
   workers: Summary[];
   shown: boolean;
   holder: string | null;
+  // One of its workers is open: with the sidebar's icons (workers hidden), the lead shows it.
+  holding: boolean;
   toggle: () => void;
   hover: Hover;
   seen: (id: string) => Seen | null;
@@ -220,9 +223,13 @@ function Lead({ lead, elsewhere, workers, shown, holder, toggle, hover, seen }: 
   return (
     <SidebarMenuItem className={elsewhere ? "md:hidden" : undefined}>
       <div className="relative" {...on(lead.session)}>
-        <SidebarMenuButton size="task" render={<Link to="/t/$id" params={{ id: lead.session }} />} className="data-[status=active]:bg-selected">
+        <SidebarMenuButton
+          size="task"
+          render={<Link to="/t/$id" params={{ id: lead.session }} />}
+          className={`data-[status=active]:bg-selected ${holding ? "icons:bg-selected" : ""}`}
+        >
           <Name name={lead.task} said={said(seen(lead.session))} />
-          {workers.length > 0 && <span aria-hidden className="w-5 shrink-0" />}
+          {workers.length > 0 && <span aria-hidden className="w-5 shrink-0 icons:hidden" />}
           <StateIcon state={lead.own ?? lead.state} />
         </SidebarMenuButton>
         {workers.length > 0 && (
@@ -238,8 +245,9 @@ function Lead({ lead, elsewhere, workers, shown, holder, toggle, hover, seen }: 
           </SidebarMenuAction>
         )}
       </div>
+      {/* With the sidebar's icons, leads alone: a worker shows on its lead's page. */}
       {shown && workers.length > 0 && (
-        <SidebarMenu aria-label={`${lead.task}'s workers`}>
+        <SidebarMenu aria-label={`${lead.task}'s workers`} className="icons:hidden">
           {workers.map((worker, n) => (
             <SidebarMenuItem key={worker.id}>
               <SidebarMenuButton
@@ -264,7 +272,7 @@ function Lead({ lead, elsewhere, workers, shown, holder, toggle, hover, seen }: 
 // A row's name; under it, what it says: shown on a phone, read out elsewhere (the card beside it is for the eye).
 function Name({ name, said }: { name: string; said: string }) {
   return (
-    <span className="flex min-w-0 flex-1 flex-col">
+    <span className="flex min-w-0 flex-1 flex-col icons:sr-only">
       <span className="truncate">{plain(name)}</span>
       <span className="truncate text-[13px] text-muted md:sr-only">{plain(said)}</span>
     </span>

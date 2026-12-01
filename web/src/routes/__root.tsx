@@ -6,7 +6,7 @@ import { Pairing } from "../components/Pairing";
 import { Rail } from "../components/Rail";
 import { SettingsSidebar } from "../components/Settings";
 import { Sidebar } from "../components/Sidebar";
-import { SidebarProvider, SidebarTrigger } from "../components/ui/sidebar";
+import { SidebarProvider } from "../components/ui/sidebar";
 import { TooltipProvider } from "../components/ui/tooltip";
 import { useZero, zero } from "../lib/zero";
 import css from "../styles.css?url";
@@ -61,8 +61,6 @@ function App() {
           strip (a task's title shows there, PhoneBar), 4 px from the other edges. The Inbox and Settings have sidebars of their own. */}
       <SidebarProvider className="group/app flex h-dvh md:pr-1 md:pb-1">
         <Rail />
-        {/* In the strip, at the card's left: the sidebar's trigger, as Codex's title bar has it. */}
-        <SidebarTrigger className="fixed top-[5px] left-[54px] z-30 max-md:hidden" />
         <div className="flex min-w-0 flex-1 md:mt-[38px] md:overflow-hidden md:rounded-xl md:border md:border-stroke">
           {settings ? <SettingsSidebar /> : inbox ? <InboxSidebar /> : <Sidebar />}
           <main className="min-w-0 flex-1 bg-page max-md:group-has-[[data-home]]/app:hidden">

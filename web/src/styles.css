@@ -3,6 +3,15 @@
    drawn if a new Skullet's hash isn't in yet. */
 @import "skullet/styles.css";
 
+/* The sidebar showing its icons (ui/sidebar.tsx's data-sidebar="icons"), on a wider screen: a phone has no icon sidebar. */
+@custom-variant icons {
+  @media (width >= 48rem) {
+    &:where([data-sidebar="icons"] *) {
+      @slot;
+    }
+  }
+}
+
 /* Zero's surfaces as the Mac app has them (measured from its gallery): a grey shell around one card, the sidebar and
    the page side by side in it, an opaque stroke at its edge and between them; cards a step above the page; menus
    (--menu…) in the Mac's Theme.menu… values, and its floating shadow. */

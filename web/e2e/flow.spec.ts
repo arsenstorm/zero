@@ -1193,20 +1193,38 @@ test("the rail: workspaces, the bar, the fades, a new one, the inbox", async () 
   await places.getByRole("button", { name: "Zero", exact: true }).click();
 });
 
-// The sidebar, as shadcn's: its trigger in the strip hides it (its links out of reach), the browser keeps that, and ⌘B
-// (Ctrl+B) shows it again.
-test("the sidebar hides and shows", async () => {
+// The sidebar, as shadcn's: its edge dragged wider widens it; dragged in, it holds at its minimum, then snaps to its
+// icons (never hidden), which the browser keeps; ⌘B (Ctrl+B) brings its width back, and the keyboard steps it.
+test("the sidebar resizes and snaps to its icons", async () => {
   await page.goto("/");
   const tasks = page.getByRole("navigation", { name: "Tasks" });
+  const edge = page.getByRole("separator", { name: "Sidebar width" });
+  const width = async () => (await tasks.boundingBox())!.width;
+  const drag = async (by: number) => {
+    const box = (await edge.boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, 400);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2 + by, 400, { steps: 8 });
+    await page.mouse.up();
+  };
+  const start = await width();
+  await drag(60);
+  await expect.poll(width).toBeCloseTo(start + 60, 0);
+  await drag(-start);
+  await expect(edge).toHaveAttribute("aria-valuenow", "52");
   await expect(tasks).toBeVisible();
-  await page.getByRole("button", { name: "Hide sidebar" }).click();
-  await expect(tasks).toBeHidden();
+  await expect(tasks.getByRole("link", { name: "Later", exact: true })).toBeVisible();
   await page.reload();
-  await expect(page.getByRole("button", { name: "Show sidebar" })).toBeVisible();
-  await expect(tasks).toBeHidden();
+  await expect(edge).toHaveAttribute("aria-valuenow", "52");
   await page.keyboard.press("ControlOrMeta+b");
-  await expect(tasks).toBeVisible();
-  await expect(page.getByRole("button", { name: "Hide sidebar" })).toBeVisible();
+  await expect(edge).toHaveAttribute("aria-valuenow", "200");
+  await edge.focus();
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowRight");
+  await expect(edge).toHaveAttribute("aria-valuenow", "240");
+  // The checks after this one share the page: back to 250.
+  await page.evaluate(() => localStorage.removeItem("zero.sidebar"));
+  await page.reload();
 });
 
 // Settings › Accounts: a Claude token and a Codex login made by their CLIs' own flows (zero-beta's stand-ins, or the
@@ -1226,8 +1244,9 @@ test("Accounts: sign in by the CLIs' own flows, a key, the default, Remove", asy
     await pairWithCode(tasks);
     await page.goto("/settings/accounts");
   }
-  // By their markup: while a dialog is open, the page behind it is hidden from roles.
-  const accountList = (agent: string) => page.locator(`ul[aria-label="${agent} accounts"]`);
+  // By their markup: while a dialog is open, the page behind it is hidden from roles. Not the skeleton's sample, inert
+  // as it fades out.
+  const accountList = (agent: string) => page.locator(`ul[aria-label="${agent} accounts"]:not([inert] *)`);
   const [claude, codex, openCode] = [accountList("Claude Code"), accountList("Codex"), accountList("OpenCode")];
   await expect(claude).toBeVisible();
   const empty = (await page.getByText("None yet").count()) === 3;

@@ -5,7 +5,7 @@ import { plain } from "./plain";
 
 // A page's top line: on a phone, back to the list, the title and its state; on a wider screen, the title alone in the
 // strip above the card, 20 px into the page as the Mac's title bar has it (the rail's 48 px, the card's edge, the
-// sidebar's 250 and its edge); with the sidebar hidden, after its trigger.
+// sidebar's width and its edge), sliding with the sidebar as it snaps, never behind the pointer.
 // `lead`: on a worker's page, its lead's name, before its own, quieter and cut first. `actions`: at its end, on every
 // screen.
 // `back`: where the phone's back arrow goes, when not to the tasks.
@@ -19,7 +19,7 @@ export function PhoneBar({
 }: { title: string; lead?: string; children?: ReactNode; actions?: ReactNode; phoneOnly?: boolean; back?: { to: string; label: string } }) {
   return (
     <header
-      className={`${phoneOnly ? "md:hidden " : ""}flex h-14 shrink-0 items-center gap-1 border-b border-line px-2 pt-[env(safe-area-inset-top)] md:fixed md:top-0 md:z-20 md:right-1 md:left-[320px] md:h-[38px] md:border-0 md:p-0 md:transition-[left] md:duration-200 md:ease-[cubic-bezier(0.215,0.61,0.355,1)] motion-reduce:transition-none md:group-data-[state=collapsed]/sidebar-wrapper:left-[96px]`}
+      className={`${phoneOnly ? "md:hidden " : ""}flex h-14 shrink-0 items-center gap-1 border-b border-line px-2 pt-[env(safe-area-inset-top)] md:fixed md:top-0 md:z-20 md:right-1 md:left-[calc(var(--sidebar-width)+70px)] md:h-[38px] md:border-0 md:p-0 md:transition-[left] md:duration-200 md:ease-[cubic-bezier(0.215,0.61,0.355,1)] motion-reduce:transition-none md:group-data-resizing/sidebar-wrapper:transition-none`}
     >
       <Link to={back?.to ?? "/"} aria-label={back?.label ?? "Tasks"} className="flex size-11 items-center justify-center rounded-lg hover:bg-hover md:hidden">
         <Icon name="chevron-right" className="rotate-180 size-5" />

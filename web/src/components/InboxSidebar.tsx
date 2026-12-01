@@ -35,14 +35,14 @@ export function InboxSidebar() {
   const place = open.agent ? "agent" : open.show === "answered" ? "answered" : "waiting";
 
   return (
-    <Sidebar collapsible="offcanvas" render={<nav aria-label="Inbox" />} className="w-[250px] shrink-0 overflow-hidden border-r border-stroke bg-sidebar max-md:hidden">
+    <Sidebar collapsible="icon" render={<nav aria-label="Inbox" />} className="w-full shrink-0 overflow-hidden border-r border-stroke bg-sidebar max-md:hidden">
       <SidebarHeader>
         <h1 className="truncate text-[15px] font-semibold">Inbox</h1>
       </SidebarHeader>
       <SidebarGroup>
         <SidebarMenu>
           <SidebarMenuItem>
-            <SidebarMenuButton isActive={place === "waiting"} render={<Link to="/inbox" search={{}} aria-current={place === "waiting" ? "page" : undefined} />}>
+            <SidebarMenuButton tooltip="Waiting on you" isActive={place === "waiting"} render={<Link to="/inbox" search={{}} aria-current={place === "waiting" ? "page" : undefined} />}>
               <Icon name="hand-3" className="size-[17px]" />
               Waiting on you
             </SidebarMenuButton>
@@ -50,7 +50,7 @@ export function InboxSidebar() {
           </SidebarMenuItem>
           {answered(asks).length > 0 && (
             <SidebarMenuItem>
-              <SidebarMenuButton isActive={place === "answered"} render={<Link to="/inbox" search={{ show: "answered" }} aria-current={place === "answered" ? "page" : undefined} />}>
+              <SidebarMenuButton tooltip="Answered" isActive={place === "answered"} render={<Link to="/inbox" search={{ show: "answered" }} aria-current={place === "answered" ? "page" : undefined} />}>
                 <Icon name="circle-check" className="size-[17px]" />
                 Answered
               </SidebarMenuButton>
@@ -67,11 +67,12 @@ export function InboxSidebar() {
             {[...agents].map(([id, count]) => (
               <SidebarMenuItem key={id}>
                 <SidebarMenuButton
+                  tooltip={plain(name(id))}
                   isActive={open.agent === id}
                   render={<Link to="/inbox" search={{ agent: id }} aria-current={open.agent === id ? "page" : undefined} />}
                   className="pr-[42px] pl-[39px]"
                 >
-                  <span className="min-w-0 flex-1 truncate">{plain(name(id))}</span>
+                  <span className="min-w-0 flex-1 truncate icons:sr-only">{plain(name(id))}</span>
                   <StateIcon state={state(id)} />
                 </SidebarMenuButton>
                 <SidebarMenuBadge>{count}</SidebarMenuBadge>
