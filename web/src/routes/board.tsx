@@ -93,7 +93,7 @@ function Row({ row, places }: { row: BoardRow; places: boolean }) {
             <span className="truncate text-[15px] font-medium md:text-[13px]" title={row.task.includes("\n") ? row.task : undefined}>
               {plain(firstLine(row.task))}
             </span>
-            {!places && row.workers ? <span className="shrink-0 text-muted">{workersLine(row)}</span> : null}
+            {!places && row.workers ? <span className="shrink-0 text-muted max-md:hidden">{workersLine(row)}</span> : null}
           </span>
           {places && <span className="truncate text-[12px] text-muted">{placeLine(row) || " "}</span>}
         </span>
