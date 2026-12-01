@@ -2025,6 +2025,8 @@ pub(crate) mod isolated {
         away.call(pad("write", json!({"pad": id, "content": "## Steps\n\nShipped.", "revision": stale}))).await.unwrap();
         let conflict = local.call("pad", json!({"tool": "write", "args": {"pad": id, "content": "Mine", "revision": stale}})).await;
         assert!(conflict["error"].as_str().unwrap_or_default().contains("changed since revision"), "{conflict}");
+        // With no revision, the page's "Keep mine" after a conflict: written over whatever is there.
+        away.call(pad("write", json!({"pad": id, "content": "## Steps\n\nShipped."}))).await.unwrap();
         let section = away.call(pad("read", json!({"pad": id, "section": "steps"}))).await.unwrap();
         assert!(section["content"].as_str().unwrap().contains("Shipped."), "{section}");
         let revision = section["revision"].clone();
