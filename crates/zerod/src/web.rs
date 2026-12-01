@@ -89,11 +89,18 @@ pub struct Web {
 
 /// Serves on `listener` (127.0.0.1) until it fails.
 pub async fn serve(listener: TcpListener, web: Arc<Web>) -> std::io::Result<()> {
-    let port = listener.local_addr()?.port();
+    let address = listener.local_addr()?;
+    let (port, sealed) = (address.port(), sealed(&address));
     loop {
         let (stream, _) = listener.accept().await?;
-        tokio::spawn(request(web.clone(), stream, port));
+        tokio::spawn(request(web.clone(), stream, port, sealed));
     }
+}
+
+/// Whether a bridge listening on `address` keeps what a browser types on this machine: loopback only. A bridge bound
+/// anywhere else takes no typed value (devices::TYPED).
+pub fn sealed(address: &std::net::SocketAddr) -> bool {
+    address.ip().is_loopback()
 }
 
 /// A browser's public key, as WebCrypto exports it (base64 of the point, SEC1), if it is a P-256 point.
@@ -176,7 +183,7 @@ fn ours(value: Option<&str>, port: u16) -> bool {
     value.is_some_and(|v| v == format!("127.0.0.1:{port}") || v == format!("localhost:{port}"))
 }
 
-async fn request(web: Arc<Web>, mut stream: TcpStream, port: u16) {
+async fn request(web: Arc<Web>, mut stream: TcpStream, port: u16, sealed: bool) {
     let mut read = BufReader::new(&mut stream);
     let Some(head) = read_head(&mut read).await else { return };
     // What the head's reader read beyond it: a request's body, or a socket's first frame.
@@ -189,7 +196,7 @@ async fn request(web: Arc<Web>, mut stream: TcpStream, port: u16) {
     match (head.method.as_str(), path.as_str()) {
         ("POST", "/pair") | ("GET", "/ws") if !ours(origin, port) => refuse(&mut stream, "403 Forbidden", "Not this page's origin").await,
         ("POST", "/pair") => pair(&web, &mut stream, &head, early).await,
-        ("GET", "/ws") => socket(web, stream, &head, early).await,
+        ("GET", "/ws") => socket(web, stream, &head, early, sealed).await,
         ("GET", _) => file(&web, &mut stream, &path).await,
         _ => refuse(&mut stream, "405 Method Not Allowed", "No such request").await,
     }
@@ -280,7 +287,7 @@ pub fn accept_key(key: &str) -> String {
     crate::images::base64(&sha1::Sha1::digest(format!("{key}258EAFA5-E914-47DA-95CA-C5AB0DC85B11").as_bytes()))
 }
 
-async fn socket(web: Arc<Web>, mut stream: TcpStream, head: &Head, early: Vec<u8>) {
+async fn socket(web: Arc<Web>, mut stream: TcpStream, head: &Head, early: Vec<u8>, sealed: bool) {
     let upgrade = head.header("upgrade").is_some_and(|u| u.eq_ignore_ascii_case("websocket"));
     let Some(key) = head.header("sec-websocket-key").filter(|_| upgrade) else {
         return refuse(&mut stream, "400 Bad Request", "Not a WebSocket").await;
@@ -316,7 +323,7 @@ async fn socket(web: Arc<Web>, mut stream: TcpStream, head: &Head, early: Vec<u8
     }
     // The device's connection on one end of a pipe; frames to lines on the other.
     let (ours, theirs) = tokio::io::duplex(1 << 20);
-    tokio::spawn(crate::server::serve_device(web.zerod.clone(), theirs, key.clone()));
+    tokio::spawn(crate::server::serve_browser(web.zerod.clone(), theirs, key.clone(), sealed));
     let (lines_in, mut lines_out) = tokio::io::split(ours);
     let (frames, mut outgoing) = mpsc::unbounded_channel::<(u8, Vec<u8>)>();
     let writer = tokio::spawn(async move {
