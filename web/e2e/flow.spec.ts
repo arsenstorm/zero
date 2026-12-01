@@ -939,6 +939,75 @@ test("a task started in a project folder", async () => {
   if (made) rmSync(made, { recursive: true, force: true });
 });
 
+// Later: a note read in full, marked done and deleted; one saved while the list is open shows at once; New note; Start a
+// task from this; an agent's suggestion kept; a task saved whole, gone from the tasks until it's resumed. The page's own
+// `later` and `resumeLater` calls are the ones a browser's grant has to allow.
+test("Later: notes, a suggestion and a task saved whole", async () => {
+  const save = async (args: Record<string, unknown>) => ((await op({ op: "later", tool: "save", args })) as { id: string }).id;
+  await save({ note: "Read the relay's logs", artifact: "## What to look for\n\nA **dropped** link at night.", links: ["https://example.com/relay"], asked: true });
+  const tasks = page.getByRole("navigation", { name: "Tasks" });
+  await tasks.getByRole("link", { name: "Later" }).click();
+  const list = page.getByRole("list", { name: "Later" });
+  await expect(list.getByRole("link", { name: /Read the relay's logs/ })).toBeVisible();
+  // Saved while the list is open: there with no reload.
+  await save({ note: "Answer the relay question", asked: true });
+  await expect(list.getByRole("link", { name: /Answer the relay question/ })).toBeVisible();
+  await shot(page, "later");
+
+  await list.getByRole("link", { name: /Read the relay's logs/ }).click();
+  const item = page.getByRole("article", { name: "Read the relay's logs" });
+  await expect(item.getByRole("heading", { name: "Read the relay's logs" })).toBeVisible();
+  await expect(item.locator("strong")).toHaveText("dropped");
+  await expect(item.getByRole("link", { name: "https://example.com/relay" })).toHaveAttribute("target", "_blank");
+  await shot(page, "later-item");
+  await item.getByRole("button", { name: "Done", exact: true }).click();
+  await expect(item.getByRole("button", { name: "Not done" })).toBeVisible();
+  await item.getByRole("button", { name: "Delete…" }).click();
+  const asking = page.getByRole("dialog", { name: "Delete “Read the relay's logs”?" });
+  await asking.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(page).toHaveURL(/\/later$/);
+  await expect(list.getByRole("link", { name: /Read the relay's logs/ })).toHaveCount(0);
+
+  // A note of the user's own, then a task started from it.
+  await page.getByRole("button", { name: "New note" }).click();
+  const writing = page.getByRole("dialog", { name: "New note" });
+  await writing.getByLabel("Note").fill("Write the relay's runbook");
+  await writing.getByLabel("Details").fill("Start from the **logs**.");
+  await writing.getByRole("button", { name: "Create" }).click();
+  await expect(page.getByRole("heading", { name: "Write the relay's runbook" })).toBeVisible();
+  await page.getByRole("button", { name: "Start a task from this" }).click();
+  await expect(page).toHaveURL(/\/new$/);
+  const box = page.getByLabel("First message");
+  await expect(box).toHaveValue(/^Pick up zero:\/\/later\/\w+: Write the relay's runbook/);
+  await box.fill("");
+
+  // An agent's suggestion: folded at the foot until kept.
+  await save({ note: "Look at the relay's reconnects", from: "s-an-agent", task: "An agent's task" });
+  await tasks.getByRole("link", { name: "Later" }).click();
+  const suggestions = page.getByRole("region", { name: "Suggested by agents" });
+  await suggestions.getByRole("button", { name: /Suggested by agents/ }).click();
+  await suggestions.getByRole("link", { name: /Look at the relay's reconnects/ }).click();
+  await expect(page.getByText(/^Suggested /)).toBeVisible();
+  await page.getByRole("button", { name: "Keep" }).click();
+  await expect(page.getByRole("button", { name: "Keep" })).toBeHidden();
+  await expect(page.getByText(/^Saved /)).toBeVisible();
+
+  // A task saved whole: out of the tasks, in Later as a Task, and back where it was once resumed.
+  const made = mkdtempSync(`${tmpdir()}/zero-web-later-`);
+  const session = ((await op({ op: "start", provider: "claude", prompt: "Wait here for later", label: "Wait here for later", cwd: made })) as { session: string }).session;
+  await expect(tasks.getByRole("link", { name: /Wait here for later/ })).toBeVisible();
+  await op({ op: "saveForLater", session });
+  await expect(tasks.getByRole("link", { name: /Wait here for later/ })).toHaveCount(0);
+  await tasks.getByRole("link", { name: "Later" }).click();
+  const saved = list.getByRole("link", { name: /Wait here for later/ });
+  await expect(saved).toContainText("Task");
+  await saved.click();
+  await page.getByRole("button", { name: "Resume task" }).click();
+  await expect(page).toHaveURL(new RegExp(`/t/${session}$`));
+  await expect(tasks.getByRole("link", { name: /Wait here for later/ })).toBeVisible();
+  rmSync(made, { recursive: true, force: true });
+});
+
 // The fake agent says the message back a word at a time, so its ** and ` arrive open: they never show as text.
 test("a reply's Markdown streams in without its marks", async () => {
   await start("Say **the plan** and `bun test` back");

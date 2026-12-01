@@ -241,6 +241,16 @@ test("screens", async ({ page }) => {
   expect(seen.length, "seen while streaming").toBeGreaterThan(3);
   expect(marks(seen), "marks shown as text").toEqual([]);
   expect(seen.filter((t) => / <(?!https:\/\/example\.com\/(guide|plan\.png)>)/.test(t)), "a link or image to nowhere").toEqual([]);
+
+  // Later: open notes first, a done one faded at the foot, an agent's suggestions folded under theirs; then one in full.
+  await page.goto("/later");
+  const later = page.getByRole("list", { name: "Later" });
+  await expect(later.getByRole("link", { name: /Rework the invoices export/ })).toBeVisible();
+  await page.getByRole("button", { name: /Suggested by agents/ }).click();
+  await shot(page, "later");
+  await later.getByRole("link", { name: /Rework the invoices export/ }).click();
+  await expect(page.getByRole("heading", { name: "Rework the invoices export" })).toBeVisible();
+  await shot(page, "later-item");
 });
 
 // Allow, Deny and Deny and stop each whole on screen: inside the viewport, and seen there (their top and bottom
