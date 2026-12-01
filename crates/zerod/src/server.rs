@@ -381,6 +381,7 @@ pub(crate) const APP_ONLY: &[&str] = &[
     "tunnel",
     "setRelay",
     "pairCode",
+    "pairBrowser",
     "machineInvite",
     "machineTake",
     "machineConfirm",

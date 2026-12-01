@@ -764,6 +764,10 @@ fn a_browser_in_zero_beta_makes_the_users_own_ops_a_day_needs() {
         "gitTokenStatus",
         "mcpSignIn",
         "restart",
+        // Adding a browser without a restart, and the beta's browsers and phones (job 16).
+        "pairBrowser",
+        "devices",
+        "removeDevice",
     ];
     // A task's files (files.rs) as well: a browser's alone, for now; no phone, no other Mac.
     for op in day.into_iter().chain(zerod::devices::FILES) {
@@ -775,11 +779,11 @@ fn a_browser_in_zero_beta_makes_the_users_own_ops_a_day_needs() {
     // Nor, by the grant alone, a value typed in the browser (a key in saveSignIn, a Slack token in connectSlack): only
     // over the loopback bridge (a_browser_types_a_key_and_a_slack_token_over_the_loopback_bridge). Nor Claude's /login.
     for op in [
-        "devices",
         "saveDevice",
-        "removeDevice",
         "asDevice",
         "mesh",
+        "machines",
+        "pairCode",
         "setRelay",
         "gitKey",
         "browserCall",
@@ -1016,6 +1020,9 @@ async fn the_users_own_ops_stay_refused_to_the_agents_sockets() {
         "connectSlack",
         "saveSignIn",
         "switchAccount",
+        "pairBrowser",
+        "devices",
+        "removeDevice",
     ] {
         let refused = ask(socket.clone(), json!({"id": 1, "op": op}).to_string()).await;
         assert!(refused.contains("only Zero.app does it"), "{op}: {refused}");

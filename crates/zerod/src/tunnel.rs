@@ -418,6 +418,45 @@ pub fn console_link(link: &str) -> Option<String> {
     (Invite::parse(link)?.relay == format!("wss://{BETA_RELAY}")).then(|| format!("https://console.withzero.dev/#{query}"))
 }
 
+/// A paired browser's own pairing, in zero-beta (devices::OWN_OPS): `pairBrowser` a link for another browser (at
+/// Work, once, five minutes, as serve prints; no mesh code in it), `devices` the browsers and phones paired (their
+/// name, kind, level and state, nothing they told this Mac; `you` the asking one), `removeDevice` one of them.
+/// Never a Mac: neither listed nor removed.
+pub fn browsers_pairing(zerod: &Zerod, own: &str, op: &str, key: Option<&str>) -> Result<Value, String> {
+    let shown = |d: &Device| d.kind != Kind::Mac;
+    match op {
+        "pairBrowser" => {
+            let tunnel = &zerod.integrations.tunnel;
+            let keys = tunnel.keys().ok_or("zero-beta isn't on a relay: start it with --relay to add a browser elsewhere")?;
+            let public = keys.key().ok_or("This Mac's tunnel has no key")?.public();
+            let code = tunnel.codes.lock().unwrap().offer_for(Level::Work, Some(Kind::Browser), crate::now());
+            let link = Invite { relay: keys.relay, mac: keys.mac, key: public, code: code.clone() }.link();
+            Ok(json!({"link": link, "code": code, "until": crate::now() + CODE_LIFE, "console": console_link(&link)}))
+        }
+        "devices" => {
+            let devices = zerod.integrations.devices.list();
+            let rows = devices.iter().filter(|d| shown(d)).map(|d| {
+                let mut row =
+                    json!({"key": d.key, "name": d.name, "kind": d.kind, "level": d.level, "addedAt": d.added_at, "you": d.key == own});
+                for (field, value) in crate::device_state::of(zerod, &d.key).as_object().into_iter().flatten() {
+                    row[field] = value.clone()
+                }
+                row
+            });
+            Ok(json!(rows.collect::<Vec<_>>()))
+        }
+        _ => {
+            let key = key.ok_or("Which device?")?;
+            if !zerod.integrations.devices.list().iter().any(|d| d.key == key && shown(d)) {
+                return Err("Not a browser or phone paired with zero-beta".into());
+            }
+            zerod.integrations.remove_device(key)?;
+            let _ = zerod.notices.send("devices");
+            Ok(Value::Null)
+        }
+    }
+}
+
 /// Whether zero-beta may use `relay`: ws:// to this machine, or wss:// to BETA_RELAY, nothing else. An allow-list, as
 /// Zero's own relay has more than one name (its workers.dev one too).
 pub fn beta_relay(relay: &str) -> Result<(), String> {

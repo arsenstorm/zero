@@ -181,6 +181,17 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
                 let _ = out.send(json!({"id": request.id, "ok": false, "error": error}));
                 continue;
             }
+            // A browser's pairing is its own: browsers and phones, never a Mac (the app's devices and removeDevice).
+            if kind == crate::devices::Kind::Browser
+                && (request.op == "pairBrowser" || request.op == "devices" || request.op == "removeDevice")
+            {
+                let answer = crate::tunnel::browsers_pairing(&zerod, key, &request.op, request.key.as_deref());
+                let _ = out.send(match answer {
+                    Ok(result) => json!({"id": request.id, "ok": true, "result": result}),
+                    Err(error) => json!({"id": request.id, "ok": false, "error": error}),
+                });
+                continue;
+            }
             // Below owner, a sign-in's value isn't given from a device: a key typed in waits for sealing (signin-web.md).
             if level < crate::devices::Level::Owner
                 && request.op == "codexSignIn"

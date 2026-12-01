@@ -232,8 +232,9 @@ pub const SIGN_INS: [&str; 5] = ["claudeToken", "codexSignIn", "signInCode", "de
 /// connection not bound to a device (agents' `zero`, the local socket: APP_ONLY), and to phones. Not a value typed in
 /// the browser (a key in `saveSignIn`, a Slack token in `connectSlack`): those wait for sealing. With the Mac's
 /// Settings and Accounts (job 16): usage, Git's lookups, an MCP server's sign-in link, a restart as zero-beta was
-/// started (`refused_args`); none carries a value typed in, nor answers one.
-pub const OWN_OPS: [&str; 18] = [
+/// started (`refused_args`); none carries a value typed in, nor answers one. And another browser added without a
+/// restart, the browsers and phones paired, removing one (tunnel::browsers_pairing): never a Mac, nor the mesh.
+pub const OWN_OPS: [&str; 21] = [
     "configure",
     "saveWorkspace",
     "deleteWorkspace",
@@ -252,6 +253,9 @@ pub const OWN_OPS: [&str; 18] = [
     "gitTokenStatus",
     "mcpSignIn",
     "restart",
+    "pairBrowser",
+    "devices",
+    "removeDevice",
 ];
 
 /// Why a device's op is refused for what it asks, whatever its grant: a restart "fresh" leaves for launchd, which
@@ -538,6 +542,8 @@ pub const LEVELS: &[(&str, Level)] = &[
     ("machineRemove", Never),
     ("setRelay", Never),
     ("pairCode", Never),
+    // A browser's link for another browser (tunnel::browsers_pairing): OWN_OPS's, in an isolated build only.
+    ("pairBrowser", Never),
     ("pairWith", Never),
     ("pairConfirm", Never),
     ("push", Never),
