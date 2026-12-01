@@ -518,28 +518,48 @@ test("an ask's About goes to its words", async () => {
   await page.getByRole("region", { name: "Ask" }).getByRole("button", { name: /Wait/ }).click();
 });
 
-// Archived from its menu, asked first: out of the list, then back from Archived tasks.
+// Archived from its menu, asked first, its worker going with it: out of the list, then back from Archived tasks with
+// its worker under it again.
 test("archive a task and bring it back", async () => {
   await start("Archive me afterwards");
   const id = page.url().split("/t/")[1];
   await expect(page.getByRole("main").getByText("Fake reply to: Archive me afterwards")).toBeVisible();
+  await spawn(id, "Help with the archive", "Archive helper");
   const name = (await page.locator("header h1").getAttribute("title"))!;
   const row = page.getByRole("navigation", { name: "Tasks" }).locator(`a[href="/t/${id}"]`);
-  await expect(row).toBeVisible();
+  const fold = page.getByRole("button", { name: `Show ${name}'s workers` }).or(page.getByRole("button", { name: `Hide ${name}'s workers` }));
+  await expect(fold).toBeVisible();
 
-  await page.getByRole("button", { name: "More" }).click();
+  // Cancelled, the focus is back on More.
+  const more = page.getByRole("button", { name: "More" });
+  await more.click();
   await page.getByRole("menuitem", { name: "Archive…" }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog).toContainText(`Archive “${name}”?`);
+  await expect(dialog).toContainText("Its worker goes with it.");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(more).toBeFocused();
+
+  await more.click();
+  await page.getByRole("menuitem", { name: "Archive…" }).click();
   await dialog.getByRole("button", { name: "Archive" }).click();
   await expect(page).toHaveURL(/\/$/);
   await expect(row).toHaveCount(0);
+  // Back to it: it's gone, not a page still to write in.
+  await page.goBack();
+  await expect(page.getByRole("main").getByRole("alert")).toContainText("Zero can't open this task");
+  await expect(page.getByRole("button", { name: "More" })).toHaveCount(0);
 
   await page.getByRole("link", { name: "Archived tasks" }).click();
   await page.getByLabel("Search archived tasks").fill(name);
   const list = page.getByRole("list", { name: "Archived tasks" });
-  await list.getByRole("button", { name: `Unarchive ${name}` }).first().click();
+  const archived = list.getByRole("listitem").filter({ hasText: name }).first();
+  // When it went, today's time (zerod's milliseconds read as such), and the worker that went with it.
+  await expect(archived).toContainText(/\d{1,2}:\d{2}( [AP]M)? · 1 worker/);
+  await archived.getByRole("button", { name: `Unarchive ${name}` }).click();
   await expect(row).toBeVisible();
+  await expect(fold).toBeVisible();
   await expect(list.getByRole("button", { name: `Unarchive ${name}` })).toHaveCount(0);
 });
 
