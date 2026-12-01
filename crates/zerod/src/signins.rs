@@ -331,6 +331,11 @@ impl SignIns {
         if signin.label.is_empty() {
             return Err("A sign-in needs a name".into());
         }
+        // An id names the account's folders, which delete removes: never one that could name a folder elsewhere.
+        let named = |id: &str| id.len() <= 64 && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
+        if !named(&signin.id) {
+            return Err("A sign-in's id is letters, digits, - and _ only".into());
+        }
         let mut kept = self.kept.lock().unwrap();
         if signin.id.is_empty() {
             signin.id = crate::ask::new_id()
