@@ -725,7 +725,9 @@ class Zero {
   // Signing an account in by its CLI's own flow, run by zero-beta: Claude's setup-token (its page; the code it shows,
   // typed here, goes to the CLI) or Codex's device code (its page and the code to type there). The token stays with
   // zero-beta: none of these answers carries it.
-  // `label` names the account as it starts; none, zero-beta calls it Claude or Codex.
+  // `label` names the account as it starts; none, zero-beta calls it Claude or Codex. claudeSignIn is Claude Code's
+  // /login, run on zero-beta's machine (the login stays there); claudeToken its year-long setup-token.
+  claudeSignIn = async (label?: string) => (await this.call("claudeSignIn", { signin: { label } })) as { id: string; page: string | null };
   claudeToken = async (label?: string) => (await this.call("claudeToken", { signin: { label } })) as { id: string; page: string | null };
   codexDevice = async (label?: string) =>
     (await this.call("codexSignIn", { signin: { device: true, label } })) as { id: string; page: string | null; code: string | null };

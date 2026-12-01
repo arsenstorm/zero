@@ -30,8 +30,10 @@ const openCode = [
   { name: "OpenRouter", variable: "OPENROUTER_API_KEY" },
 ];
 
-// How an account is added: Claude's setup-token, Codex's device code, or a key (for OpenCode, which provider's).
-type Way = { flow: "claude" } | { flow: "codex" } | { flow: "key"; cli: Provider; provider?: (typeof openCode)[number] };
+// How an account is added: Claude Code's /login (as the Mac's Sign in with Claude), its year-long setup-token, Codex's
+// device code, or a key (for OpenCode, which provider's).
+type Flow = "login" | "token" | "codex";
+type Way = { flow: Flow } | { flow: "key"; cli: Provider; provider?: (typeof openCode)[number] };
 
 // Why a key can't be typed here: off zero-beta's own machine, a value typed in the page isn't sent (PROTOCOL.md).
 const relayedKey = "Type a key in zero-beta's page on its own machine: a key isn't sent through the relay";
@@ -138,7 +140,8 @@ function AddMenu({ cli, pick }: { cli: Provider; pick: (way: Way) => void }) {
       <DropdownMenuContent align="end">
         {cli === "claude" && (
           <>
-            <DropdownMenuItem onClick={() => pick({ flow: "claude" })}>Sign in with Claude</DropdownMenuItem>
+            <DropdownMenuItem onClick={() => pick({ flow: "login" })}>Sign in with Claude</DropdownMenuItem>
+            <DropdownMenuItem onClick={() => pick({ flow: "token" })}>Use a long-lived token…</DropdownMenuItem>
             {key("Anthropic API key", { flow: "key", cli })}
           </>
         )}
@@ -243,9 +246,10 @@ function AddAccount({ way, onClose }: { way: Way; onClose: () => void }) {
   return <SignInFlow flow={way.flow} onClose={onClose} />;
 }
 
-// Claude's setup-token or Codex's device code, run by zero-beta, under the name typed first. Done when its sign-in is no
+// Claude Code's /login or setup-token, or Codex's device code, run by zero-beta, under the name typed first. Done when its sign-in is no
 // longer pending; failed when it's gone from the list, saying why as zero-beta does (signIns' `failed`).
-function SignInFlow({ flow, onClose }: { flow: "claude" | "codex"; onClose: () => void }) {
+function SignInFlow({ flow, onClose }: { flow: Flow; onClose: () => void }) {
+  const claude = flow !== "codex";
   const [label, setLabel] = useState("");
   const [started, setStarted] = useState<Started | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -283,13 +287,13 @@ function SignInFlow({ flow, onClose }: { flow: "claude" | "codex"; onClose: () =
     setRefused(null);
     const stale = () => closed.current || begun.current !== attempt;
     const name = label.trim() || undefined;
-    (flow === "claude" ? zero.claudeToken(name) : zero.codexDevice(name))
+    (flow === "login" ? zero.claudeSignIn(name) : flow === "token" ? zero.claudeToken(name) : zero.codexDevice(name))
       .then(async (answer) => {
         if (stale()) return void zero.deleteSignIn(answer.id).catch(() => {});
         // Listed before it's watched: gone from a list read after this answer is a sign-in that ended.
         await zero.signIns();
         setStarted(answer);
-        if (!answer.page) setProblem(flow === "claude" ? "Claude Code didn't show its sign-in page." : "Codex didn't show its sign-in page and code.");
+        if (!answer.page) setProblem(claude ? "Claude Code didn't show its sign-in page." : "Codex didn't show its sign-in page and code.");
       })
       .catch((e: Error) => !stale() && setProblem(e.message));
   }, [flow, attempt]);
@@ -325,18 +329,20 @@ function SignInFlow({ flow, onClose }: { flow: "claude" | "codex"; onClose: () =
     setTimeout(() => setCopied(false), 1500);
   }
 
-  const name = flow === "claude" ? "Claude" : "ChatGPT";
+  const name = claude ? "Claude" : "ChatGPT";
   const waiting = started?.page && !failed && !done;
   const naming = attempt === 0;
   return (
     <Dialog open onOpenChange={(open) => !open && close()}>
       <DialogContent>
         <div className="flex flex-col gap-1.5">
-          <DialogTitle>Sign in with {name}</DialogTitle>
+          <DialogTitle>{flow === "token" ? "Use a long-lived token" : `Sign in with ${name}`}</DialogTitle>
           <DialogDescription>
-            {flow === "claude"
-              ? "Claude Code makes a year-long token for your tasks. zero‑beta keeps it on its machine: this page never sees it."
-              : "Codex signs in with a code you type on ChatGPT's page. It keeps the sign-in on zero‑beta's machine: this page never sees it."}
+            {flow === "login"
+              ? "Claude Code signs in on zero‑beta's machine and keeps the login there: this page never sees it."
+              : flow === "token"
+                ? "Claude Code makes a year-long token for your tasks. zero‑beta keeps it on its machine: this page never sees it."
+                : "Codex signs in with a code you type on ChatGPT's page. It keeps the sign-in on zero‑beta's machine: this page never sees it."}
           </DialogDescription>
         </div>
         {naming ? (
@@ -349,13 +355,13 @@ function SignInFlow({ flow, onClose }: { flow: "claude" | "codex"; onClose: () =
           >
             <label className="flex flex-col gap-1.5 text-sm font-medium">
               Name
-              <input value={label} onChange={(e) => setLabel(e.target.value)} placeholder={flow === "claude" ? "Claude" : "Codex"} autoFocus className={field} />
+              <input value={label} onChange={(e) => setLabel(e.target.value)} placeholder={claude ? "Claude" : "Codex"} autoFocus className={field} />
             </label>
           </form>
         ) : done ? (
           <p role="status" className="flex items-center gap-2 text-sm">
             <Icon name="check" className="size-4 text-green" />
-            Signed in. New {flow === "claude" ? "Claude" : "Codex"} tasks can run as it.
+            Signed in. New {claude ? "Claude" : "Codex"} tasks can run as it.
           </p>
         ) : failed ? (
           <p role="alert" className="text-sm text-red">
@@ -364,7 +370,7 @@ function SignInFlow({ flow, onClose }: { flow: "claude" | "codex"; onClose: () =
         ) : !started ? (
           <p role="status" className="flex items-center gap-2 text-sm text-muted">
             <Icon name="loader" className="size-4 animate-spin" />
-            Starting {flow === "claude" ? "Claude Code" : "Codex"}…
+            Starting {claude ? "Claude Code" : "Codex"}…
           </p>
         ) : null}
         {waiting && (
@@ -395,7 +401,7 @@ function SignInFlow({ flow, onClose }: { flow: "claude" | "codex"; onClose: () =
               <li>
                 <form onSubmit={send} className="flex flex-col gap-1.5">
                   <label htmlFor="sign-in-code" className="text-muted">
-                    2. Paste the code Claude shows.
+                    {flow === "login" ? "2. If Claude's page shows a code, paste it here." : "2. Paste the code Claude shows."}
                   </label>
                   <div className="flex gap-2">
                     <input
@@ -417,10 +423,10 @@ function SignInFlow({ flow, onClose }: { flow: "claude" | "codex"; onClose: () =
                       {refused}
                     </span>
                   )}
-                  {sent && (
+                  {(sent || flow === "login") && (
                     <span role="status" className="flex items-center gap-2 text-muted">
                       <Icon name="loader" className="size-3.5 animate-spin" />
-                      Checking the code…
+                      {sent ? "Checking the code…" : "Waiting for you to sign in…"}
                     </span>
                   )}
                 </form>

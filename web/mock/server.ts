@@ -471,6 +471,8 @@ function pendingSignIn(cli: string, kind: string, label: string) {
   signins();
   return signin;
 }
+// A /login's account as Claude Code reports it: its email (unless named at the start) and plan.
+const loggedIn = (a: Account) => ({ ...(a.label === "Claude" && { label: "you@login.example" }), plan: "max" });
 // Its end: signed in as `as`, or gone, saying why (zero-beta lets a sign-in go when its CLI ends without one).
 function endSignIn(id: string, as?: Partial<Account>, reason = "the sign-in wasn't finished") {
   const at = accounts.findIndex((a) => a.id === id);
@@ -796,12 +798,26 @@ const ops: Record<string, (ws: any, r: Json) => unknown> = {
     awaitingCode.add(id);
     return { id, page: "https://claude.example/oauth/authorize?code=true" };
   },
+  // Claude Code's /login: done once the user signs in on its page (finishClaude, as when the page is on zero-beta's own
+  // machine), or by the code the page shows elsewhere. Its account takes the email Claude Code reports, unless named.
+  claudeSignIn: (_ws, r) => {
+    const { id } = pendingSignIn("claude", "claudeHome", String(r.signin?.label ?? "").trim() || "Claude");
+    awaitingCode.add(id);
+    return { id, page: "https://claude.example/oauth/authorize?login=true" };
+  },
+  finishClaude: () => {
+    for (const a of accounts.filter((a) => a.kind === "claudeHome" && a.pending)) awaitingCode.delete(a.id), endSignIn(a.id, loggedIn(a));
+    return null;
+  },
   signInCode: (_ws, r) => {
     const { id, code } = r.signin ?? {};
     const typed = String(code ?? "").trim();
     if (!typed || typed.length > 2048 || /[\u0000-\u001f\u007f]/.test(typed)) throw new Error("That isn't a sign-in code: paste the one line the page shows");
     if (!awaitingCode.delete(id)) throw new Error("No sign-in is waiting for a code");
-    setTimeout(() => endSignIn(id, typed === "good-code" ? {} : undefined, "Claude Code's sign-in ended without a token"), 400);
+    const a = accounts.find((a) => a.id === id);
+    const login = a?.kind === "claudeHome";
+    const reason = login ? "Claude Code didn't sign in" : "Claude Code's sign-in ended without a token";
+    setTimeout(() => endSignIn(id, typed !== "good-code" ? undefined : login && a ? loggedIn(a) : {}, reason), 400);
     return null;
   },
   codexSignIn: (_ws, r) => {

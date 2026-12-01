@@ -302,6 +302,12 @@ test("accounts", async ({ page }) => {
   await expect(dialog.getByRole("link", { name: "Open Claude's sign-in page" })).toBeVisible();
   await shot(page, "sign-in-claude");
   await dialog.getByRole("button", { name: "Cancel" }).click();
+  await claude.getByRole("button", { name: "Add account" }).click();
+  await page.getByRole("menuitem", { name: "Use a long-lived token…" }).click();
+  await dialog.getByRole("button", { name: "Continue" }).click();
+  await expect(dialog.getByLabel("2. Paste the code Claude shows.")).toBeVisible();
+  await shot(page, "sign-in-token");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
   await page.getByRole("region", { name: "Codex" }).getByRole("button", { name: "Add account" }).click();
   await page.getByRole("menuitem", { name: "Sign in with ChatGPT" }).click();
   await dialog.getByRole("button", { name: "Continue" }).click();

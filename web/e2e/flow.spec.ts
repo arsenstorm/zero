@@ -1142,16 +1142,32 @@ test("Accounts: sign in by the CLIs' own flows, a key, the default, Remove", asy
   const add = async (section: string, way: string, name?: string) => {
     await page.getByRole("region", { name: section }).getByRole("button", { name: "Add account" }).click();
     await page.getByRole("menuitem", { name: way }).click();
-    if (!way.startsWith("Sign in")) return;
+    if (way.endsWith(" key")) return;
     if (name) await dialog.getByLabel("Name").fill(name);
     await dialog.getByRole("button", { name: "Continue" }).click();
   };
 
-  // Claude: its page in a new tab, the code it shows typed here. A code that isn't one line is refused in place and the
-  // sign-in still waits; a wrong code ends it, and Try again starts a new one.
+  // Claude's /login: its page in a new tab; signed in there on zero-beta's machine, or by the code the page shows
+  // elsewhere, typed here. The login stays with Claude Code; the account takes the name given.
+  await add("Claude", "Sign in with Claude", "Personal");
+  await expect(dialog.getByRole("heading", { name: "Sign in with Claude" })).toBeVisible();
+  await expect(dialog.getByText("keeps the login there: this page never sees it")).toBeVisible();
+  const loginPage = dialog.getByRole("link", { name: "Open Claude's sign-in page" });
+  await expect(loginPage).toHaveAttribute("target", "_blank");
+  await expect(dialog.getByText("Waiting for you to sign in…")).toBeVisible();
+  await expect(claude.getByText("Signing in…")).toBeVisible();
+  await shot(page, "sign-in-login");
+  await dialog.getByLabel("2. If Claude's page shows a code, paste it here.").fill("good-code");
+  await dialog.getByRole("button", { name: "Send" }).click();
+  await expect(dialog.getByRole("status")).toHaveText("Signed in. New Claude tasks can run as it.", { timeout: 15_000 });
+  await dialog.getByRole("button", { name: "Done" }).click();
+  await expect(claude.locator("li").filter({ hasText: "Personal" })).not.toContainText("Signing in…");
+
+  // Claude's long-lived token: its page in a new tab, the code it shows typed here. A code that isn't one line is
+  // refused in place and the sign-in still waits; a wrong code ends it, and Try again starts a new one.
   const accountsIn = (list: Locator) => list.locator("li").filter({ hasNotText: "None yet" });
   const claudeRows = await accountsIn(claude).count();
-  await add("Claude", "Sign in with Claude");
+  await add("Claude", "Use a long-lived token…");
   const open = dialog.getByRole("link", { name: "Open Claude's sign-in page" });
   await expect(open).toHaveAttribute("href", "https://claude.example/oauth/authorize?code=true");
   await expect(open).toHaveAttribute("target", "_blank");
