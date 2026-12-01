@@ -86,6 +86,16 @@ test("screens", async ({ page }) => {
     await page.mouse.move(0, 0);
   }
 
+  // Every task's asks on one page: the first opened, the rest in rows; a run ask, opened, shows its command.
+  await page.goto("/");
+  await page.getByRole("navigation", { name: "Tasks" }).getByRole("link", { name: /^Inbox/ }).click();
+  const inbox = page.getByRole("region", { name: "Waiting on you" });
+  await expect(inbox.getByRole("heading", { name: "Keep the old toggle in the header?" })).toBeVisible();
+  await shot(page, "inbox");
+  await inbox.getByRole("button", { name: /gh pr checks 151/ }).click();
+  await expect(inbox.locator("pre", { hasText: "gh pr checks 151" })).toBeVisible();
+  await shot(page, "inbox-run");
+
   await page.goto("/");
   await page.getByRole("link", { name: /Tidy the README/ }).click();
   await expect(page.getByText(/install steps are three lines/)).toBeVisible();

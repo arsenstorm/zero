@@ -1,4 +1,4 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 import { marks, streamed } from "./streamed";
 
 // The slice end to end, as the user does it: pair, start a task, find it in the list, open it, send it a message and
@@ -165,6 +165,40 @@ test("an approval answered in the conversation", async () => {
   await expect(card).toBeHidden();
   await expect(page.getByText("You denied it.")).toBeVisible();
 });
+
+// Every task's asks in one place: a choice and an approval from two tasks, each answered from the Inbox; the
+// approval's inbox copy settles the approval itself, and each agent goes on with its answer.
+test("the Inbox answers any task's asks in place", async () => {
+  await start("Please ask me from the inbox");
+  const chose = page.url();
+  await expect(page.getByRole("region", { name: "Ask" })).toBeVisible();
+  await start("Please approve me from the inbox");
+  const allowed = page.url();
+  await expect(page.getByRole("region", { name: "Ask" }).getByRole("heading", { name: "Allow this command?" })).toBeVisible();
+
+  await page.getByRole("navigation", { name: "Tasks" }).getByRole("link", { name: /^Inbox/ }).click();
+  const inbox = page.getByRole("region", { name: "Waiting on you" });
+  await openAsk(inbox, "Allow this command?");
+  await expect(inbox).toContainText("rm -rf build");
+  await shot(page, "inbox");
+  await inbox.getByRole("button", { name: "Allow", exact: true }).click();
+  await expect(inbox.getByText("rm -rf build")).toHaveCount(0);
+  await openAsk(inbox, /Shall I go on\?|Which one\?/);
+  await inbox.getByRole("button", { name: "Yes", exact: true }).click();
+
+  await page.goto(allowed);
+  await expect(page.getByText("You allowed it.")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Ask" })).toBeHidden();
+  await page.goto(chose);
+  await expect(page.getByText("You chose Yes.")).toBeVisible();
+});
+
+// Opens the newest ask with this title, unless it is already the one open.
+async function openAsk(inbox: Locator, title: string | RegExp) {
+  const heading = inbox.getByRole("heading", { name: title });
+  if (!(await heading.count())) await inbox.getByRole("button", { name: title }).last().click();
+  await expect(heading).toBeVisible();
+}
 
 test("Stop ends the turn mid-reply", async () => {
   await start("Answer this slow please");

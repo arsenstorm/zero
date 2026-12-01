@@ -10,6 +10,8 @@ let tries = 0;
 
 const now = () => Date.now();
 const minutes = (n: number) => now() - n * 60_000;
+// An ask's createdAt, as zerod writes it (ISO 8601, to the second).
+const iso = (ms: number) => new Date(ms).toISOString().replace(/\.\d+Z$/, "Z");
 
 type Session = Json & { id: string; items: Json[]; seq: number; status: string };
 const sessions = new Map<string, Session>();
@@ -34,7 +36,11 @@ session("s-dark", "Add dark mode to Settings", "idle", [
 asks.push({
   id: "ask-1", kind: "choice", title: "Keep the old toggle in the header?", body: "Settings has the new switch. The header's toggle does the same thing.",
   options: ["Keep it", "Remove it", "Something else…"], consequences: ["Both stay; Settings' switch comes first", "One switch, in Settings"],
-  why: "People have it in muscle memory", state: "waiting", output: "", agent: { name: "zerod-s-dark", host: "mac" },
+  why: "People have it in muscle memory", state: "waiting", output: "", agent: { name: "zerod-s-dark", host: "mac" }, createdAt: iso(minutes(4)),
+});
+asks.push({
+  id: "ask-run", kind: "run", title: "Check the pull request", body: "To see whether its checks pass before the merge.", command: "gh pr checks 151",
+  options: ["Run", "Reject", "Something else…"], state: "waiting", output: "", agent: { name: "zerod-s-dark", host: "mac" }, createdAt: iso(minutes(3)),
 });
 session("s-spec", "Fix the flaky checkout spec", "working", [
   user("f1", "The checkout spec fails one run in five. Find out why and fix it.", minutes(17)),
@@ -53,6 +59,7 @@ session("s-migrate", "Add the appearance column", "waiting", [
   reason: "Add the appearance column before the deploy", changes: [],
   choices: [{ id: "allow", label: "Allow", kind: "allow" }, { id: "deny", label: "Deny", kind: "deny" }, { id: "stop", label: "Deny and stop", kind: "stop" }],
 });
+copy(sessions.get("s-migrate")!, sessions.get("s-migrate")!.approvals[0], minutes(5));
 session("s-index", "Rebuild the search index", "waiting", [
   user("x1", "Rebuild the search index for the archive.", minutes(8)),
 ]).approvals.push({
@@ -132,18 +139,20 @@ async function turn(s: Session, reply: string, pace = 40) {
 // streams a reply with bold, code, a link and an image in it.
 function respond(s: Session, text: string) {
   if (/approve me/i.test(text)) {
-    change(s, { type: "status", status: "waiting" });
-    change(s, { type: "approval", approval: {
+    const approval = {
       id: `ap-${now()}`, item: null, kind: "command", title: "Run rm -rf build", command: "rm -rf build", cwd: s.cwd,
       reason: "Clear the old build first", changes: [],
       choices: [{ id: "allow", label: "Allow", kind: "allow" }, { id: "deny", label: "Deny", kind: "deny" }, { id: "stop", label: "Deny and stop", kind: "stop" }],
-    } });
+    };
+    change(s, { type: "status", status: "waiting" });
+    change(s, { type: "approval", approval });
+    everyone({ event: "ask", ask: copy(s, approval) });
     return void board();
   }
   if (/markdown/i.test(text)) return void turn(s, "Here is **the plan** and `bun test` to run it, as [the guide](https://example.com/guide) says. ![The plan](https://example.com/plan.png) Done.", 150);
   if (/slow/i.test(text)) return void turn(s, `A slow reply: ${Array.from({ length: 38 }, (_, n) => `word${n + 1}`).join(" ")} the end.`, 250);
   if (!/ask me/i.test(text)) return void turn(s, `Fake reply to: ${text}`);
-  const ask = { id: `ask-${now()}`, kind: "choice", title: "Which one?", body: "", options: ["Yes", "No"], state: "waiting", output: "", agent: { name: `zerod-${s.id}`, host: "mac" } };
+  const ask = { id: `ask-${now()}`, kind: "choice", title: "Which one?", body: "", options: ["Yes", "No"], state: "waiting", output: "", agent: { name: `zerod-${s.id}`, host: "mac" }, createdAt: iso(now()) };
   asks.push(ask);
   everyone({ event: "ask", ask });
   change(s, { type: "status", status: "waiting" });
@@ -172,9 +181,7 @@ const ops: Record<string, (ws: any, r: Json) => unknown> = {
     const s = sessions.get(r.session);
     const approval = s?.approvals.find((a: Json) => a.id === r.approval);
     if (!s || !approval) throw new Error("That approval isn't waiting");
-    s.approvals = s.approvals.filter((a: Json) => a !== approval);
-    change(s, { type: "resolved", approval: approval.id });
-    turn(s, r.choice === "allow" ? "You allowed it." : "You denied it.");
+    settle(s, approval, r.choice);
     return null;
   },
   send: (_ws, r) => {
@@ -195,10 +202,41 @@ const ops: Record<string, (ws: any, r: Json) => unknown> = {
     }, 200);
     return { session: id };
   },
-  choose: (_ws, r) => answer(r.ask, r.ask && asks.find((a) => a.id === r.ask)?.options[r.option]),
+  choose: (_ws, r) => {
+    const ask = asks.find((a) => a.id === r.ask);
+    const s = ask?.request && sessions.get(askTask(ask));
+    const approval = s && s.approvals.find((a: Json) => a.id === ask.request);
+    if (!approval) return answer(r.ask, ask?.options[r.option]);
+    settle(s, approval, approval.choices[r.option].id);
+    return null;
+  },
   answerAsk: (_ws, r) => answer(r.ask, r.text),
   reply: (_ws, r) => answer(r.ask, r.text),
 };
+
+const askTask = (ask: Json) => ask.agent.name.replace("zerod-", "");
+
+// The inbox's copy of a task's approval, as bridge.rs makes it: answering either settles both.
+function copy(s: Session, approval: Json, at = now()) {
+  const ask = {
+    id: `perm-${approval.id}`, kind: "permission", title: approval.command ? "Allow this command?" : approval.title, body: approval.reason ?? "",
+    options: approval.choices.map((c: Json) => c.label), command: approval.command, request: approval.id, state: "waiting", output: "",
+    agent: { name: `zerod-${s.id}`, host: "mac" }, createdAt: iso(at),
+  };
+  asks.push(ask);
+  return ask;
+}
+
+function settle(s: Session, approval: Json, choice: string) {
+  s.approvals = s.approvals.filter((a: Json) => a !== approval);
+  change(s, { type: "resolved", approval: approval.id });
+  const copied = asks.find((a) => a.request === approval.id && a.state === "waiting");
+  if (copied) {
+    asks.splice(asks.indexOf(copied), 1);
+    everyone({ event: "removed", ask: copied.id });
+  }
+  turn(s, choice === "allow" ? "You allowed it." : "You denied it.");
+}
 
 function answer(id: string, said: string) {
   const ask = asks.find((a) => a.id === id);
@@ -206,7 +244,7 @@ function answer(id: string, said: string) {
   ask.state = "answered";
   ask.answer = said;
   everyone({ event: "ask", ask });
-  const s = sessions.get(ask.agent.name.replace("zerod-", ""))!;
+  const s = sessions.get(askTask(ask))!;
   change(s, { type: "item", item: user(`g-${now()}`, `<!-- from: zero -->\nThe user answered your ask ${id} ("${ask.title}"): ${said}`, now()) });
   turn(s, `You chose ${said}.`);
   return null;
