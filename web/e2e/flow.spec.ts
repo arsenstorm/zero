@@ -668,6 +668,35 @@ test("a queue goes after the turn, held by Stop", async () => {
   await expect(strip).toHaveCount(0);
 });
 
+// A command an agent asked the user to run: once Run is picked, its card is a small terminal with the output as it
+// comes, then how it ended, until Close puts it away.
+test("a command to run shows its output", async () => {
+  await start("Run something for me");
+  const id = page.url().split("/t/")[1];
+  await expect(page.getByRole("main").getByText("Fake reply to: Run something for me")).toBeVisible();
+  const card = page.getByRole("region", { name: "Ask" });
+  const options = ["Run", "Reject", "Something else…"];
+
+  await create(id, { kind: "run", title: "Count to three", command: "printf 'one\\ntwo\\nthree\\n'", cwd: "/tmp", options });
+  await expect(card).toContainText("Count to three");
+  await card.getByRole("button", { name: "Run", exact: true }).click();
+  const output = card.getByLabel("Output");
+  await expect(output).toContainText("$ printf");
+  await expect(output).toContainText(/one\s+two\s+three/, { timeout: 15_000 });
+  await expect(card.getByText("Ran", { exact: true })).toBeVisible();
+  await expect(card).not.toContainText("Exited");
+  await shot(page, "run-output");
+  await card.getByRole("button", { name: "Close" }).click();
+  await expect(card).toHaveCount(0);
+
+  await create(id, { kind: "run", title: "Try the broken one", command: "printf 'oops\\n'; exit 3", cwd: "/tmp", options });
+  await card.getByRole("button", { name: "Run", exact: true }).click();
+  await expect(card).toContainText("Exited 3", { timeout: 15_000 });
+  await expect(output).toContainText("oops");
+  await card.getByRole("button", { name: "Close" }).click();
+  await expect(card).toHaveCount(0);
+});
+
 // The fake agent says the message back a word at a time, so its ** and ` arrive open: they never show as text.
 test("a reply's Markdown streams in without its marks", async () => {
   await start("Say **the plan** and `bun test` back");
