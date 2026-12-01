@@ -36,6 +36,11 @@ pub fn zero_home() -> PathBuf {
     zero_dir(Path::new(&std::env::var_os("HOME").unwrap_or_else(|| ".".into())))
 }
 
+/// The port `zero-beta serve` listens on unless told another.
+pub const WEB_PORT: u16 = 47300;
+/// Where `serve` writes the port it listens on, in its Zero folder: the browser tools keep off it (browser::consoles).
+pub const WEB_PORT_FILE: &str = "web-port";
+
 static SOCKETS: OnceLock<[(String, String); 2]> = OnceLock::new();
 
 /// The sockets this zerod serves, for its agents' `zero` (ZERO_SOCKET, ZERO_DAEMON): an isolated build's agents
