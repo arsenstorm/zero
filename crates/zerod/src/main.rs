@@ -184,8 +184,9 @@ fn open_daemon(args: &Args) -> Arc<zerod::daemon::Daemon> {
     zerod::adapter::set_compact_window(zerod::server::Settings::load(home).compact_window());
     daemon.take_over();
     if fake {
-        // The fake's tasks get folders beside its home, and no name from a model.
+        // The fake's tasks get folders beside its home, no name from a model, and Claude's models from the fake.
         daemon.place(&args.beside);
+        daemon.plays_fake();
         return daemon;
     }
     // Every task's turns end on Zero's ending, whichever agent runs it: one that doesn't is sent back once.

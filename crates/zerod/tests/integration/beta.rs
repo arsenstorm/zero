@@ -54,6 +54,7 @@ async fn beta_with(name: &str, fetcher: Arc<dyn zerod::integrations::Fetcher>) -
     let daemon =
         zerod::daemon::Daemon::open(&home.join("zerod"), zerod::fake_agent::runtime(cli.clone(), Duration::from_millis(1))).unwrap();
     daemon.place(&home);
+    daemon.plays_fake();
     zerod::bridge::Bridge::start(daemon.clone(), inbox.clone());
     tokio::spawn(zerod::cli::serve(inbox.clone(), cli));
     let integrations = zerod::integrations::Integrations::open(&home, fetcher.clone());
@@ -704,6 +705,36 @@ async fn a_browser_asks_for_an_agents_models() {
     assert_eq!(nonsense["ok"], false, "{nonsense}");
 }
 
+/// With the fake agent, Claude's models are a fixed list of Claude Code's shape: no Claude Code is started for them.
+#[tokio::test]
+async fn the_fake_agents_claude_models_are_a_fixed_list() {
+    let (port, _, _) = beta("web-claude-models").await;
+    let mut socket = paired(port).await;
+    let models = socket.call("claudeModels", json!({})).await;
+    assert_eq!(models["ok"], true, "{models}");
+    let values: Vec<&str> = models["result"].as_array().unwrap().iter().filter_map(|m| m["value"].as_str()).collect();
+    assert_eq!(values, ["default", "opus", "sonnet", "haiku"], "{models}");
+    assert!(models["result"][1]["supportedEffortLevels"].as_array().unwrap().contains(&json!("high")), "{models}");
+}
+
+/// With no sign-in, an isolated build asks a Claude Code of its own, signed out, as a fresh install has it: never the
+/// user's own (their ~/.claude, their login in the Keychain). The user's Zero asks the CLI's own; a sign-in, its own.
+#[test]
+fn with_no_sign_in_an_isolated_build_lists_a_fresh_claude_codes_models() {
+    let home = temp_dir("claude-models-fresh");
+    let env = zerod::claude_login::models_environment(None, &home);
+    let value = |name: &str| env.iter().find(|(n, _)| n == name).map(|(_, v)| v.clone());
+    if zerod::beta::isolated() {
+        let folder = value("CLAUDE_CONFIG_DIR").expect("a folder of its own");
+        assert!(std::path::Path::new(&folder).starts_with(&home), "{folder}");
+        assert_eq!(value("CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC").as_deref(), Some("1"));
+    } else {
+        assert!(env.is_empty(), "{env:?}");
+    }
+    let account = vec![("CLAUDE_CONFIG_DIR".to_string(), "/an/account".to_string())];
+    assert_eq!(zerod::claude_login::models_environment(Some(account.clone()), &home), account);
+}
+
 /// The ops a day of work needs that are the user's own (DIRECTION.md: in an isolated build the browser's key meets
 /// the bar): a paired browser makes them in zero-beta, a phone never, and the user's own Zero keeps a browser to a
 /// phone's grant. What no device makes stays so.
@@ -1173,7 +1204,8 @@ mod isolated {
             }
             tokio::time::sleep(Duration::from_millis(25)).await
         }
-        let script = std::fs::read_to_string(&env).unwrap();
+        // With no `zero` built there, the one put first refuses, naming that `bin`.
+        let script = std::fs::read_to_string(&env).unwrap() + &std::fs::read_to_string(home.join("no-zero/zero")).unwrap_or_default();
         let real = PathBuf::from(env!("CARGO_BIN_EXE_zerod")).canonicalize().unwrap();
         assert!(script.contains(&*real.parent().unwrap().join("bin").to_string_lossy()), "{script}");
         assert!(!script.contains("/link/"), "{script}");

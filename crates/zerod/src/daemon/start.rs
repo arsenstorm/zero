@@ -111,6 +111,15 @@ impl Daemon {
         self.naming.store(true, Ordering::Relaxed)
     }
 
+    /// Its agents are the fake (`zero-beta serve --fake-agent`, the checks'): see `fake`.
+    pub fn plays_fake(&self) {
+        self.fake.store(true, Ordering::Relaxed)
+    }
+
+    pub fn fake(&self) -> bool {
+        self.fake.load(Ordering::Relaxed)
+    }
+
     /// Why a task can't start as asked: not in a folder, its provider at its usage limit (unless forced), nothing to
     /// do, or a workspace or sign-in that isn't there.
     fn check_start(&self, provider: Provider, prompt: &str, options: &Options, new_folder: bool) -> Result<(), String> {

@@ -102,6 +102,20 @@ pub async fn usage(command: &[String], env: &[(String, String)]) -> Result<crate
     Ok(plan_usage(&response["rate_limits"]))
 }
 
+/// Who Claude Code is asked for its models as: `signin`'s environment (the default sign-in's), else the CLI's own, but
+/// for an isolated build, whose `home` keeps a Claude Code of its own, signed out, as a fresh install has it: the
+/// user's own folder and login (in the Keychain) aren't an isolated build's to read.
+pub fn models_environment(signin: Option<Vec<(String, String)>>, home: &std::path::Path) -> Vec<(String, String)> {
+    match signin {
+        Some(env) => env,
+        None if crate::beta::isolated() => vec![
+            ("CLAUDE_CONFIG_DIR".into(), home.join("claude-signed-out").to_string_lossy().into_owned()),
+            ("CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC".into(), "1".into()),
+        ],
+        None => vec![],
+    }
+}
+
 /// The models Claude Code offers the account `env` signs in as, as its `/model` picker lists them (`initialize`'s
 /// `models`: each its value, display name, description and effort levels): no turn, nothing spent.
 pub async fn models(command: &[String], env: &[(String, String)]) -> Result<Vec<serde_json::Value>, String> {

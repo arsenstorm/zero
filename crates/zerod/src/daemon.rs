@@ -109,6 +109,8 @@ pub struct Daemon {
     counted: Mutex<HashMap<String, String>>,
     /// New Claude tasks without a name get one from a small model (naming.rs): zerod's, not the tests', which would spend.
     naming: std::sync::atomic::AtomicBool,
+    /// Its agents are the fake (fake_agent.rs): Claude's models are its fixed list, no Claude Code started for them.
+    fake: std::sync::atomic::AtomicBool,
     /// Messages between two tasks (neither the other's lead) since the user last wrote to either, by the pair.
     crossed: Mutex<HashMap<(String, String), u32>>,
     /// Whether a task has a blocking ask open (Ask::blocks), as the inbox says: its events and reports wait then.
@@ -424,6 +426,7 @@ impl Daemon {
             crossed: Mutex::default(),
             crossing: Mutex::default(),
             naming: Default::default(),
+            fake: Default::default(),
             signed_out: Mutex::default(),
             endings: Default::default(),
             workspaces: crate::workspaces::Workspaces::open(home),

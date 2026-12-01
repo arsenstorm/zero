@@ -29,6 +29,18 @@ pub fn runtime(cli: PathBuf, pace: Duration) -> Runtime {
     })
 }
 
+/// Claude's models with the fake agent, in Claude Code's shape (`initialize`'s `models`), as web/mock/server.ts lists
+/// them: the checks pick by place, a model and its effort levels.
+pub fn claude_models() -> Value {
+    let all = ["low", "medium", "high", "xhigh", "max"];
+    json!([
+        {"value": "default", "displayName": "Default (recommended)", "description": "Opus 5.5", "supportedEffortLevels": all},
+        {"value": "opus", "displayName": "Opus 5.5", "description": "For complex work", "supportedEffortLevels": all},
+        {"value": "sonnet", "displayName": "Sonnet 5.5", "description": "For everyday tasks", "supportedEffortLevels": ["low", "medium", "high"]},
+        {"value": "haiku", "displayName": "Haiku 5.5", "description": "Fastest", "supportedEffortLevels": []},
+    ])
+}
+
 /// What a turn shares with the reader: where its lines go, the interrupt, and its approvals waiting for zerod's answer.
 #[derive(Clone)]
 struct Turn {

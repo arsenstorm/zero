@@ -82,6 +82,9 @@ type KeptModels = std::collections::HashMap<String, (i64, Vec<Value>)>;
 static CLAUDE_MODELS: std::sync::Mutex<Option<KeptModels>> = std::sync::Mutex::new(None);
 
 async fn claude_models(daemon: &Daemon) -> Result<Value, String> {
+    if daemon.fake() {
+        return Ok(crate::fake_agent::claude_models());
+    }
     let signin = daemon.signins.default_for(Provider::Claude);
     let key = signin.as_ref().map_or(String::new(), |s| s.id.clone());
     let kept = CLAUDE_MODELS.lock().unwrap().get_or_insert_default().get(&key).cloned();
@@ -90,10 +93,8 @@ async fn claude_models(daemon: &Daemon) -> Result<Value, String> {
     {
         return Ok(json!(list));
     }
-    let env = match &signin {
-        Some(signin) => daemon.signins.environment(signin)?,
-        None => vec![],
-    };
+    let env = signin.as_ref().map(|s| daemon.signins.environment(s)).transpose()?;
+    let env = crate::claude_login::models_environment(env, daemon.home());
     let read =
         tokio::time::timeout(std::time::Duration::from_secs(30), crate::claude_login::models(&crate::claude_login::usage_command(), &env))
             .await
