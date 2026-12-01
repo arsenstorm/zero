@@ -10,7 +10,11 @@ const keys = new Set<string>();
 const sockets = new Set<any>();
 let tries = 0;
 
-const now = () => Date.now();
+// The mock's clock: from a fixed moment, running on as it runs, so its seeds read the same in every run's shots. A
+// test's browser takes its clock from here (GET /now): the flow's runs on from `now`, the shots' stays at `epoch`.
+const epoch = Date.parse("2026-11-30T15:00:00Z");
+const booted = Date.now();
+const now = () => epoch + (Date.now() - booted);
 const minutes = (n: number) => now() - n * 60_000;
 // An ask's createdAt, as zerod writes it (ISO 8601, to the second).
 const iso = (ms: number) => new Date(ms).toISOString().replace(/\.\d+Z$/, "Z");
@@ -428,6 +432,7 @@ Bun.serve<Socket>({
     const challenge = Array.from(crypto.getRandomValues(new Uint8Array(32)), (b) => b.toString(16).padStart(2, "0")).join("");
     // For the checks: an op as an agent or the Mac makes it (`zero spawn`, a worker put away), which zero-beta takes on
     // its own socket. Answered as that socket answers.
+    if (path === "/now") return Response.json({ now: now(), epoch });
     if (path === "/op" && req.method === "POST") {
       const r = (await req.json()) as Json;
       try {

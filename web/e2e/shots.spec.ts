@@ -8,6 +8,8 @@ const dir = process.env.SHOTS ?? "../build-dev/web/shots";
 const shot = (page: Page, name: string) => page.screenshot({ animations: "disabled", path: `${dir}/${name}-${test.info().project.name}.png` });
 
 test("screens", async ({ page }) => {
+  // The moment the mock's clock starts at, held: the shots' times and timers read the same in every run.
+  await page.clock.setFixedTime((await (await fetch("http://127.0.0.1:5198/now")).json()).epoch);
   await page.goto("/");
   await expect(page.getByLabel("Pairing code")).toBeVisible();
   await shot(page, "pairing");

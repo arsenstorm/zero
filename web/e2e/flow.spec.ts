@@ -18,6 +18,8 @@ let release = () => {};
 const held = new Promise<void>((done) => (release = done));
 test.beforeAll(async ({ browser }) => {
   page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  // On the mock, the page's clock is the mock's.
+  if (!process.env.ZERO_URL) await page.clock.install({ time: (await (await fetch("http://127.0.0.1:5198/now")).json()).now });
   await page.route(/\/(assets\/new-[\w-]+\.js|src\/routes\/new\.tsx\?tsr-split)/, async (route) => {
     await held;
     await route.continue();
