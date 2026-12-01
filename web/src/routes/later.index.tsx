@@ -99,8 +99,9 @@ function Listed({ items, words, unfolded, onUnfold }: { items: LaterItem[]; word
       </div>
     );
   if (!found.length) return <p className="pt-6 text-center text-sm text-faint">Nothing in Later matches</p>;
+  // Its own gap: inside Skullet's wrapper the page's doesn't reach these.
   return (
-    <>
+    <div className="flex flex-col gap-4">
       {kept.length > 0 && <Items label="Later" items={kept} />}
       {suggested.length > 0 && (
         <section aria-label="Suggested by agents" className="flex flex-col gap-2">
@@ -118,7 +119,7 @@ function Listed({ items, words, unfolded, onUnfold }: { items: LaterItem[]; word
           {unfolded && <Items label="Suggested by agents" items={suggested} />}
         </section>
       )}
-    </>
+    </div>
   );
 }
 
