@@ -1,7 +1,7 @@
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { encode } from "uqr";
 import { type DeviceRow, deviceRows } from "../lib/network";
-import type { Device, DeviceNotice, MacLink, Pairing, PairLink } from "../lib/settings";
+import { type Device, type DeviceNotice, type MacLevel, type MacLink, type MacPairing, macLevel, type PairLink } from "../lib/settings";
 import { useZero, zero } from "../lib/zero";
 import { primary } from "./Later";
 import { button, Confirm, Frame, field, ghost, more, Section } from "./Settings";
@@ -14,20 +14,22 @@ import { Skeleton } from "./ui/skeleton";
 const relayedAdd = "Add a device in Zero on the Mac itself: not through the relay";
 const relayedRemove = "Remove other devices in Zero on the Mac itself: through the relay, only this browser";
 const relayedRename = "Rename other devices in Zero on the Mac itself: through the relay, only this browser";
-const relayedRemoveMac = "Remove a Mac in Zero on the Mac itself: not through the relay";
 const noRelayAdd = "zero-beta isn't on a relay: start it with --relay to add a browser elsewhere";
 
 // Until the list comes, Skullet draws two rows in its shape.
 const sample: Device[] = ["This browser", "A phone"].map((name, n) => ({ key: `${n}`, name, kind: n ? "phone" : "browser", level: "work", addedAt: 0, state: "online", you: !n }));
 
-// Settings › Devices: one list of the browsers and phones paired with zero-beta (this browser first), one Add.
+// A pairing with another Mac to check: `listed` once `tunnel` has shown it, so its leaving there means it ended.
+type Check = MacPairing & { listed?: boolean };
+
+// Settings › Devices: one list of what's linked to zero-beta: This Mac and the other Macs (on its own page), then the
+// browsers and phones paired with it (this browser first); one Add.
 export function DevicesSettings() {
   const status = useZero((s) => s.status);
   const devices = useZero((s) => s.devices);
-  const network = useZero((s) => s.machines);
-  // A pairing to check, opened from its row (Check…) or as the other Mac starts one while Add is open.
-  const [checking, setChecking] = useState<Pairing | null>(null);
-  const [removingMac, setRemovingMac] = useState<DeviceRow | null>(null);
+  const pairings = useZero((s) => s.macPairings);
+  // A pairing to check, opened from its row (Check…) or as the other Mac takes this one's link while Add is open.
+  const [checking, setChecking] = useState<Check | null>(null);
   const relayed = useZero((s) => s.relayed) ?? false;
   const onRelay = useZero((s) => s.onRelay);
   const [error, setError] = useState<string | null>(null);
@@ -39,11 +41,16 @@ export function DevicesSettings() {
   useEffect(() => {
     if (status !== "ready") return;
     zero.loadDevices().catch((e: Error) => setError(`Zero couldn't list the devices: ${e.message}`));
-    // The network's Macs, where zerod gives them to this browser (the page on zero-beta's own machine).
-    if (!zero.state.relayed) zero.loadMachines();
-  }, [status]);
+    // A Mac's pairing waits on this page's user (it took this one's link, maybe in another tab): read every 3 s, as
+    // the Mac's page does. Only zero-beta's page on its own machine links Macs.
+    if (zero.state.relayed) return;
+    const read = () => zero.loadMacPairings().catch(() => {});
+    read();
+    const every = setInterval(read, 3000);
+    return () => clearInterval(every);
+  }, [status, relayed]);
   const off = relayed ? relayedAdd : onRelay === false ? noRelayAdd : noRelay;
-  const listed = devices && deviceRows(devices, relayed ? null : network);
+  const listed = devices && deviceRows(devices, !relayed, relayed ? [] : pairings);
   return (
     <Frame title="Devices" error={error}>
       <Lately />
@@ -68,33 +75,11 @@ export function DevicesSettings() {
                   <span className="truncate text-[13px] text-muted md:text-xs">{row.detail ?? (row.device ? detail(row.device) : "")}</span>
                 </div>
                 {row.pairing ? (
-                  <button type="button" onClick={() => (setChecking(row.pairing!), setAdding(true))} className={button}>
+                  <button type="button" onClick={() => (setChecking({ ...row.pairing!, listed: true }), setAdding(true))} className={button}>
                     Check…
                   </button>
-                ) : row.member ? (
-                  !row.member.me && (
-                    <DropdownMenu>
-                      <DropdownMenuTrigger aria-label={`More for ${row.name}`} className={more}>
-                        <Icon name="dots" className="size-4" />
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end">
-                        <DropdownMenuItem disabled={relayed} title={relayed ? relayedRemoveMac : undefined} onClick={() => setRemovingMac(row)}>
-                          Remove…
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  )
                 ) : (
-                  row.device && (
-                    <>
-                      {row.detail === "Not in this network yet" && !relayed && !!network && (
-                        <button type="button" disabled={!!off} onClick={() => setAdding(true)} className={button}>
-                          Add…
-                        </button>
-                      )}
-                      <DeviceMenu d={row.device} relayed={relayed} rename={setRenaming} remove={setRemoving} />
-                    </>
-                  )
+                  row.device && <DeviceMenu d={row.device} relayed={relayed} rename={setRenaming} remove={setRemoving} />
                 )}
               </li>
             ))}
@@ -104,20 +89,11 @@ export function DevicesSettings() {
       </Skeleton>
       {adding && (
         <AddDevice
-          macs={!relayed && !!network}
+          macs={!relayed}
           checking={checking}
           setChecking={setChecking}
           onClose={() => (setAdding(false), setChecking(null))}
           refused={(why) => (setNoRelay(why), setAdding(false), setError(why))}
-        />
-      )}
-      {removingMac?.member && (
-        <Confirm
-          title={`Remove ${removingMac.name}?`}
-          detail="It leaves the network. To add it again, use a new link."
-          action="Remove"
-          onClose={() => setRemovingMac(null)}
-          run={() => zero.machine("machineRemove", { machine: removingMac.member!.machine })}
         />
       )}
       {renaming && <Rename device={renaming} onClose={() => setRenaming(null)} />}
@@ -127,7 +103,9 @@ export function DevicesSettings() {
           detail={
             removing.you
               ? "This page signs out of zero-beta. To come back, pair this browser again."
-              : removing.kind === "phone"
+              : removing.kind === "mac"
+                ? "Both Macs forget each other, and its tasks leave this list. To link them again, use a new link."
+                : removing.kind === "phone"
                 ? "It can't reach zero-beta until you add it again."
                 : "It can't reach zero-beta any more. To add it again, use a new link."
           }
@@ -148,9 +126,11 @@ function DeviceMenu({ d, relayed, rename, remove }: { d: Device; relayed: boolea
         <Icon name="dots" className="size-4" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
-        <DropdownMenuItem disabled={relayed && !d.you} title={relayed && !d.you ? relayedRename : undefined} onClick={() => rename(d)}>
-          Rename…
-        </DropdownMenuItem>
+        {d.kind !== "mac" && (
+          <DropdownMenuItem disabled={relayed && !d.you} title={relayed && !d.you ? relayedRename : undefined} onClick={() => rename(d)}>
+            Rename…
+          </DropdownMenuItem>
+        )}
         <DropdownMenuItem disabled={relayed && !d.you} title={relayed && !d.you ? relayedRemove : undefined} onClick={() => remove(d)}>
           Remove…
         </DropdownMenuItem>
@@ -162,7 +142,7 @@ function DeviceMenu({ d, relayed, rename, remove }: { d: Device; relayed: boolea
 // What a row says under its name: this browser, or whether it's connected now (and when it last was).
 function detail(d: Device) {
   if (d.you) return "This browser";
-  if (d.state === "online" || d.online) return d.via === "relay" ? "Connected through the relay" : "Connected";
+  if (d.state === "online") return d.via === "relay" ? "Connected through the relay" : "Connected";
   // zero-beta names every browser "Browser": when it was added tells them apart.
   return d.lastSeen ? `Not connected · seen ${ago(d.lastSeen)}` : `Not connected · added ${ago(d.addedAt)}`;
 }
@@ -178,25 +158,25 @@ function ago(seconds: number) {
 
 // Add device: a link for one more browser, at Work, once, for 5 minutes: its QR code for a phone's camera, the link to
 // copy, and the code it asks for. Made again in place once it ends.
-// With `macs` (the page on zero-beta's own machine, zerod giving it the network), Add a Mac too, as the Mac's Add
-// device: a link for the other Mac to paste, or the other Mac's link pasted here; then both check one code.
+// With `macs` (zero-beta's page on its own machine), Add a Mac too, as the Mac's Add device: a link for the other Mac
+// to paste, or the other Mac's link pasted here; then both pages show one code, and the user compares them.
 function AddDevice({ onClose, refused, macs, checking, setChecking }: {
   onClose: () => void;
   refused: (why: string) => void;
   macs: boolean;
-  checking: Pairing | null;
-  setChecking: (pairing: Pairing | null) => void;
+  checking: Check | null;
+  setChecking: (pairing: Check | null) => void;
 }) {
-  // The other Mac took this one's link (a pairing, said by the `machines` notice): its code to check.
-  const pairings = useZero((s) => s.machines?.pairings);
+  // The other Mac took this one's link (its pairing, in `tunnel`): its code to check.
+  const pairings = useZero((s) => s.macPairings);
   useEffect(() => {
-    if (macs && !checking && pairings?.length) setChecking(pairings[0]);
+    if (macs && !checking && pairings?.length) setChecking({ ...pairings[0], listed: true });
   }, [pairings?.length]);
   if (checking) return <CheckCode pairing={checking} onClose={onClose} again={() => setChecking(null)} />;
   return <Offer onClose={onClose} refused={refused} macs={macs} took={setChecking} />;
 }
 
-function Offer({ onClose, refused, macs, took }: { onClose: () => void; refused: (why: string) => void; macs: boolean; took: (pairing: Pairing) => void }) {
+function Offer({ onClose, refused, macs, took }: { onClose: () => void; refused: (why: string) => void; macs: boolean; took: (pairing: Check) => void }) {
   const [pair, setPair] = useState<PairLink | null>(null);
   const [left, setLeft] = useState(0);
   const [copied, setCopied] = useState(false);
@@ -267,36 +247,37 @@ function Offer({ onClose, refused, macs, took }: { onClose: () => void; refused:
   );
 }
 
-// Add a Mac: this Mac's link for the other to paste (made again as it ends), or the other's link pasted here.
-function AddMac({ took }: { took: (pairing: Pairing) => void }) {
-  const [link, setLink] = useState<MacLink | null>(null);
-  const [off, setOff] = useState<string | null>(null);
+// Add a Mac: what the other Mac may do on this one (Work or Watch, never Owner), this Mac's link for it to paste (made
+// as it's copied, at that level), or its link pasted here (taken at that level).
+function AddMac({ took }: { took: (pairing: Check) => void }) {
+  const [level, setLevel] = useState<MacLevel>("work");
+  const [link, setLink] = useState<(MacLink & { level: MacLevel }) | null>(null);
   const [copied, setCopied] = useState(false);
   const [pasted, setPasted] = useState("");
   const [taking, setTaking] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const make = () =>
-    (zero.machine("machineInvite") as Promise<MacLink>).then(
-      (got) => (setLink(got), setCopied(false)),
-      (e: Error) => setOff(e.message),
-    );
-  const asked = useRef(false);
-  useEffect(() => {
-    if (!asked.current) (asked.current = true), make();
-  });
-  useEffect(() => {
-    if (!link) return;
-    const again = setTimeout(make, Math.max(1000, link.until * 1000 - Date.now()));
-    return () => clearTimeout(again);
-  }, [link]);
-  const takes = /^zero:\/\/pair\?\S*kind=machine/.test(pasted.trim());
+  // One link until it ends or the level changes: a new one withdraws the link before it (only the last pairs).
+  const live = link && link.level === level && link.until * 1000 > Date.now() + 5000 ? link : null;
+  async function copy() {
+    setError(null);
+    try {
+      const made = live ?? { ...(await zero.macLink(level)), level };
+      setLink(made);
+      await navigator.clipboard.writeText(made.link);
+      setCopied(true);
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
+  const takes = /^zero:\/\/pair\?\S+/.test(pasted.trim());
   async function take(e: FormEvent) {
     e.preventDefault();
     if (!takes) return;
     setTaking(true);
     setError(null);
     try {
-      took((await zero.machine("machineTake", { link: pasted.trim() })) as Pairing);
+      const got = await zero.takeMacLink(pasted.trim(), level);
+      took({ id: got.pairing, check: got.check, name: got.name });
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -306,15 +287,19 @@ function AddMac({ took }: { took: (pairing: Pairing) => void }) {
   return (
     <section aria-label="Add a Mac" className="flex flex-col gap-3 border-t border-line pt-4">
       <h3 className="text-sm font-semibold">Add a Mac</h3>
+      <div role="radiogroup" aria-label="What it may do on this Mac" className="flex items-center gap-3 text-[13px]">
+        <span className="text-muted">It may:</span>
+        {(["work", "watch"] as const).map((l) => (
+          <label key={l} className="flex items-center gap-1.5">
+            <input type="radio" name="mac-level" value={l} checked={level === l} onChange={() => (setLevel(macLevel(l)), setCopied(false))} className="accent-ink" />
+            {l === "work" ? "Work" : "Watch"}
+            <span className="text-muted">{l === "work" ? "read and run tasks" : "read only"}</span>
+          </label>
+        ))}
+      </div>
       <div className="flex items-center gap-3 text-[13px] text-pretty">
-        <span className="min-w-0 flex-1">On the other Mac: open Zero › Settings › Devices › Add device, then paste this link.</span>
-        <button
-          type="button"
-          disabled={!link}
-          title={off ?? undefined}
-          onClick={() => navigator.clipboard.writeText(link!.link).then(() => setCopied(true))}
-          className={`${ghost} shrink-0`}
-        >
+        <span className="min-w-0 flex-1">On the other Mac: open its page's Settings › Devices › Add device, then paste this link.</span>
+        <button type="button" onClick={copy} className={`${ghost} shrink-0`}>
           <Icon name={copied ? "check" : "copy"} className="size-4" />
           {copied ? "Copied" : "Copy link"}
         </button>
@@ -346,18 +331,23 @@ function AddMac({ took }: { took: (pairing: Pairing) => void }) {
   );
 }
 
-// Both Macs show one code; the user checks it and chooses Add on both. Add answers once the pairing ends (joined, or
-// not); Cancel says no, its error not shown (the pairing ends unjoined, as asked). Gone from under it: said, and back.
-function CheckCode({ pairing, onClose, again }: { pairing: Pairing; onClose: () => void; again: () => void }) {
-  const pairings = useZero((s) => s.machines?.pairings);
+// Both pages show one code; the user compares them and chooses Add on both. Add answers once both said (linked), or
+// refused; Cancel says no, its error not shown (the pairing ends, as asked). Gone from `tunnel` once listed: said.
+function CheckCode({ pairing, onClose, again }: { pairing: Check; onClose: () => void; again: () => void }) {
+  const pairings = useZero((s) => s.macPairings);
   const [adding, setAdding] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const gone = !adding && pairings !== undefined && !pairings.some((p) => p.pairing === pairing.pairing);
+  const [listed, setListed] = useState(!!pairing.listed);
+  const there = pairings?.some((p) => p.id === pairing.id) ?? false;
+  useEffect(() => {
+    if (there) setListed(true);
+  }, [there]);
+  const gone = !adding && listed && !there;
   async function add() {
     setAdding(true);
     setError(null);
     try {
-      await zero.machine("machineConfirm", { pairing: pairing.pairing, ok: true });
+      await zero.confirmMac(pairing.id, true);
       onClose();
     } catch (e) {
       setError((e as Error).message);
@@ -365,7 +355,7 @@ function CheckCode({ pairing, onClose, again }: { pairing: Pairing; onClose: () 
     }
   }
   const cancel = () => {
-    if (!gone) zero.machine("machineConfirm", { pairing: pairing.pairing, ok: false }).catch(() => {});
+    if (!gone) zero.confirmMac(pairing.id, false).catch(() => {});
     onClose();
   };
   return (
@@ -373,7 +363,7 @@ function CheckCode({ pairing, onClose, again }: { pairing: Pairing; onClose: () 
       <DialogContent className="w-[min(440px,calc(100vw-2rem))]">
         <div className="flex flex-col gap-1.5">
           <DialogTitle>Check the code</DialogTitle>
-          <DialogDescription>Check that the other Mac shows the same code, then choose Add on both Macs.</DialogDescription>
+          <DialogDescription>Check that {pairing.name || "the other Mac"} shows the same code, then choose Add on both Macs.</DialogDescription>
         </div>
         <p aria-label="The code" className="py-3 text-center font-mono text-[28px] font-medium tracking-wide tabular-nums">
           {`${pairing.check.slice(0, 3)} ${pairing.check.slice(3)}`}

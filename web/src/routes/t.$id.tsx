@@ -12,7 +12,7 @@ import { PermissionsPick } from "../components/RunAs";
 import { StateIcon } from "../components/StateIcon";
 import { TaskMenu } from "../components/TaskMenu";
 import { Workers } from "../components/Workers";
-import { machineName } from "../lib/network";
+import { away as awayWith, machineName } from "../lib/network";
 import { stamp, taskName } from "../lib/timeline";
 import {
   askTask,
@@ -112,7 +112,7 @@ function TaskPage() {
   const devices = useZero((s) => s.devices);
   const machine = own?.device ?? conversation?.device;
   const macName = machine ? machineName(machine, devices) : null;
-  const away = !!machine && own?.status === "offline";
+  const away = awayWith(own);
   const since = own?.since ? stamp(own.since * 1000) : null;
   const name = row?.task ?? (conversation ? taskName(conversation) : own ? nameOf(own) : "");
   // A worker: its member on its lead's row, with its state and what's kept for its next turn, as a lead's row has them.
@@ -133,11 +133,10 @@ function TaskPage() {
             <>
               {conversation && (
                 <button
-                  disabled={!!machine}
                   onClick={() => (setFiles(!files), setOpened(true))}
                   aria-pressed={files}
                   aria-label="The task's files"
-                  title={machine ? `Open its changes and files on ${macName}` : "Changes and files"}
+                  title="Changes and files"
                   className="flex size-11 items-center justify-center rounded-lg text-muted hover:bg-hover aria-pressed:text-ink disabled:opacity-40 disabled:hover:bg-transparent md:size-7"
                 >
                   <Icon name="code-branch" className="size-4" />
@@ -150,7 +149,7 @@ function TaskPage() {
         >
           {state && <StateIcon state={state} />}
         </PhoneBar>
-        {conversation ? (
+        {conversation && !(away && !conversation.items.length) ? (
           <div className="relative flex min-h-0 flex-1 flex-col">
             <Conversation conversation={conversation} sending={mine} />
             {conversation.issues?.length ? <IssueStrip key={id} issues={conversation.issues} /> : null}

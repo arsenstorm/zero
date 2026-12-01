@@ -374,15 +374,16 @@ The Macs in this one's network mirror their tasks here (federation.rs). The page
   own: `workspaces {"device": key}` lists them.
 - Its board rows come only in the `board` event (`subscribe` sends one at once), not from the `board` op.
 - A Mac that is away: its board rows and asks leave; `list` keeps its tasks as last seen, with `"status": "offline"`
-  and `"since"` (seconds). One over its day's budget: `"limitedUntil"` (seconds).
+  and `"since"` (seconds; `null` for a Mac linked but not yet seen). A task `"offline"` with no `"since"` is offline
+  on its own Mac (its agent isn't running there): its Mac isn't away. One over its day's budget: `"limitedUntil"`
+  (seconds). A Mac back sends only a `devices` event, no `board`: list again then.
 - An op on its task or ask (by its suffixed id, or `device`) goes to that Mac. Away, it is refused: "<name> is
   offline since HH:MM". A task's files (`taskChanges`, `fileDiff`, `folder`, `file`) go to that Mac by the suffixed
   `session`, read there if it grants them (a linked zero-beta at Work does; Zero never). `watchFiles` doesn't go:
   read another Mac's task's changes again instead. What this Mac's user may do there is at most what that Mac gives
   this one (`pairCode`'s `level` there): at Watch it is read only.
-- `machines`, `machineInvite`, `machineTake`, `machineConfirm` and `machineRemove` (the Devices page's Add a Mac, as
-  server/machines.rs, fields under `args`) are refused to a browser today. The page shows the network part of
-  Devices only where `machines` answers, and never through a relay.
+- The Devices page's Add a Mac is `pairCode`, `pairWith`, `tunnel` and `pairConfirm` (Linking another zero-beta,
+  above), on the loopback bridge only. Its Macs come from `devices` (`"kind": "mac"`); Remove is `removeDevice`.
 
 ## Shapes
 

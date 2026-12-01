@@ -7,7 +7,7 @@ import type { ActivityAnswer } from "./activity";
 import { browserName } from "./browser-name";
 import type { Mirrored } from "./network";
 import type { PadList, PadSummary } from "./pads";
-import type { CustomModel, Device, DeviceNotice, Machines, Integrations, McpServer, PairLink, SettingsChange, ZeroSettings } from "./settings";
+import { type CustomModel, type Device, type DeviceNotice, type Integrations, type MacLevel, type MacLink, type MacPairing, macLevel, type McpServer, type PairLink, type SettingsChange, type ZeroSettings } from "./settings";
 import { RemoteSocket, relayPaired } from "./remote";
 
 export type Provider = "codex" | "claude" | "opencode" | (string & {});
@@ -208,9 +208,8 @@ type State = {
   integrations?: Integrations;
   // The browsers and phones paired with zero-beta (again on each `devices` event), once Settings › Devices asks.
   devices?: Device[];
-  // This network's machines (`machines`), once Settings › Devices asks; null when zerod refuses them, with why.
-  machines?: Machines | null;
-  machinesOff?: string;
+  // Pairings with another Mac waiting on this page's user (`tunnel`), read while Settings › Devices shows.
+  macPairings?: MacPairing[];
   // Each other Mac's workspaces as it said them (`workspaces` made there), by its key: its tasks' groups.
   macSpaces?: Record<string, Workspace[]>;
   // Scratchpads' list and folders, once the page asks (again on each `pads` event); `padsSeen` counts those events, so an
@@ -522,10 +521,10 @@ class Zero {
         return void (this.state.later && this.laterList().catch(() => {}));
       case "mcp":
         return void (this.state.mcpServers && this.loadMcpServers().catch(() => {}));
+      // A Mac linked, gone or back is told only here: its tasks' states are read again.
       case "devices":
+        if (this.state.tasks.some((t) => t.device)) this.relist();
         return void (this.state.devices && this.loadDevices().catch(() => {}));
-      case "machines":
-        return void (this.state.machines !== undefined && this.loadMachines());
       case "pads":
         this.set({ padsSeen: (this.state.padsSeen ?? 0) + 1 });
         return void (this.state.pads && this.padsList().catch(() => {}));
@@ -883,13 +882,13 @@ class Zero {
 
   // Devices: the browsers and phones paired, one removed (this browser's own pairing ends with it), and a link for one
   // more browser, at Work, for 5 minutes (only through a relay).
-  loadMachines = () =>
-    this.call("machines").then(
-      (got) => this.set({ machines: got as Machines, machinesOff: undefined }),
-      (e: Error) => this.set({ machines: null, machinesOff: e.message }),
-    );
-  // Another Mac's ops (server/machines.rs), their words under `args`.
-  machine = (op: "machineInvite" | "machineTake" | "machineConfirm" | "machineRemove", args: Record<string, unknown> = {}) => this.call(op, { args });
+  // Linking another zero-beta as a Mac (PROTOCOL.md), on the loopback bridge only, its fields under `args`. `level`:
+  // what the other Mac may do on this one, never Owner.
+  macLink = (level: MacLevel) => this.call("pairCode", { args: { kind: "mac", level: macLevel(level) } }) as Promise<MacLink>;
+  takeMacLink = (link: string, level: MacLevel) => this.call("pairWith", { args: { link, level: macLevel(level) } }) as Promise<{ pairing: string; check: string; name: string }>;
+  // Answers once both pages said, or refused (either cancelled, or 5 minutes).
+  confirmMac = (pairing: string, ok: boolean) => this.call("pairConfirm", { args: { pairing, ok } });
+  loadMacPairings = async () => this.set({ macPairings: (((await this.call("tunnel")) as { pairings?: MacPairing[] })?.pairings ?? []) });
   loadDevices = async () => this.set({ devices: ((await this.call("devices")) as Device[]) ?? [] });
   removeDevice = (key: string) => this.call("removeDevice", { key });
   // Over a relay, only this browser (`you`); on the loopback bridge, any browser or phone.

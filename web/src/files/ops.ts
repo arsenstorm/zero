@@ -1,6 +1,7 @@
 // zerod's read-only ops on a task's folder (PROTOCOL.md: taskChanges, fileDiff, folder, file) and its `files` event.
 // Every path is relative to the task's folder.
 import { useEffect, useRef } from "react";
+import { mirrored } from "../lib/network";
 import { useZero, zero } from "../lib/zero";
 
 export type Status = "added" | "modified" | "deleted" | "renamed" | "copied" | "typechange";
@@ -21,13 +22,21 @@ export const folder = (session: string, path: string, ignored = false, at?: numb
 export const file = (session: string, path: string, at?: number) => zero.call("file", { session, path, ...(at && { at }) }) as Promise<FileText>;
 
 // The task's files as they change: `changed(paths)` on each `files` event (paths [] when HEAD or the turn moved), and
-// once on every connection, as what changed while away was missed.
+// once on every connection, as what changed while away was missed. Another Mac's task isn't watched from here (zerod
+// forwards no watch): read as it opens and again as each of its turns ends, not on a timer, as each read writes the
+// changed files into that repository's objects.
 export function useFiles(session: string, changed: (paths: string[]) => void) {
   const status = useZero((s) => s.status);
   const latest = useRef(changed);
   latest.current = changed;
+  const theirs = mirrored(session);
+  const turn = useZero((s) => (theirs ? s.conversations[session]?.status : undefined));
+  const busy = turn === "working" || turn === "starting";
   useEffect(() => {
-    if (status !== "ready") return;
+    if (theirs && status === "ready" && !busy) latest.current([]);
+  }, [session, status, busy]);
+  useEffect(() => {
+    if (status !== "ready" || theirs) return;
     const heard = (e: Event) => {
       const { session: of, paths } = (e as CustomEvent).detail;
       if (of === session) latest.current(paths ?? []);

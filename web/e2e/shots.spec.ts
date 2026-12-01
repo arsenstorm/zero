@@ -628,13 +628,24 @@ test("network", async ({ page, isMobile }) => {
     await page.getByRole("button", { name: "Add device…" }).click();
     const dialog = page.getByRole("dialog");
     const mac = dialog.getByRole("region", { name: "Add a Mac" });
-    await expect(mac.getByRole("button", { name: "Copy link" })).toBeEnabled();
-    await mac.getByLabel("Another Mac's link").fill("zero://pair?relay=wss%3A%2F%2Fr&mac=mac-air&key=K&code=1&kind=machine");
+    const level = async () => (await (await fetch(`${mock}/op`, { method: "POST", body: JSON.stringify({ op: "mockLevel" }) })).json()).result;
+    // The link is made on Copy, at the level picked: Watch here, then Work for the link pasted.
+    await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+    await expect(mac.getByRole("radio", { name: /Work/ })).toBeChecked();
+    await mac.getByRole("radio", { name: /Watch/ }).check();
+    await mac.getByRole("button", { name: "Copy link" }).click();
+    await expect(mac.getByRole("button", { name: "Copied" })).toBeVisible();
+    expect(await level()).toBe("watch");
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(/^zero:\/\/pair\?/);
+    await mac.getByRole("radio", { name: /Work/ }).check();
+    await expect(mac.getByRole("button", { name: "Copy link" })).toBeVisible();
+    await mac.getByLabel("Another Mac's link").fill("zero://pair?relay=wss%3A%2F%2Fr&mac=mac-air&key=K&code=1");
     await shot(page, "network-add");
     await mac.getByRole("button", { name: "Next" }).click();
     await expect(dialog.getByRole("heading", { name: "Check the code" })).toBeVisible();
     await expect(dialog.getByLabel("The code")).toHaveText("482 913");
     await shot(page, "network-check");
+    expect(await level()).toBe("work");
     await dialog.getByRole("button", { name: "Add", exact: true }).click();
     await expect(dialog).toHaveCount(0);
     await expect(rows.filter({ hasText: "MacBook Air" })).toContainText("Connected");
@@ -648,9 +659,18 @@ test("network", async ({ page, isMobile }) => {
     await dialog.getByRole("button", { name: "Cancel" }).click();
     await expect(waiting).toHaveCount(0);
     await rows.filter({ hasText: "MacBook Air" }).getByRole("button", { name: "More for MacBook Air" }).click();
+    await expect(page.getByRole("menuitem", { name: "Rename…" })).toHaveCount(0);
     await page.getByRole("menuitem", { name: "Remove…" }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Remove" }).click();
     await expect(rows.filter({ hasText: "MacBook Air" })).toHaveCount(0);
+    // A Mac removed: its tasks leave the list.
+    await rows.filter({ hasText: "Mac mini" }).getByRole("button", { name: "More for Mac mini" }).click();
+    await page.getByRole("menuitem", { name: "Remove…" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Remove" }).click();
+    await expect(rows.filter({ hasText: "Mac mini" })).toHaveCount(0);
+    await page.goto("/");
+    await expect(tasks.getByRole("link", { name: /Build the release candidate/ })).toHaveCount(0);
+    await expect(mini).toHaveCount(0);
   } finally {
     await macs(false);
   }

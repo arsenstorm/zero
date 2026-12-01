@@ -1,10 +1,16 @@
-import type { Device, Machines, Member, Pairing } from "./settings";
+import type { Device, MacPairing } from "./settings";
 import type { BoardRow, Summary, Workspace } from "./zero";
 
 // The other Macs' tasks, as zerod's federation mirrors them to a client that asks with `macs: true` (federation.rs):
 // each id ends "@<that Mac's short id>", `device` is that Mac's key. An away Mac keeps its tasks as last seen (status
 // "offline", `since` its last seen) but sends no board rows or asks; one over its day's budget says until when.
 export type Mirrored = { device?: string | null; status?: string | null; since?: number | null; limitedUntil?: number | null };
+
+/**
+ * Whether another Mac's task is away with its Mac (federation.rs `offline`): "offline" with `since`, its last seen (null
+ * before it was ever seen). A task offline on its own Mac, its agent not running there, has no `since`.
+ */
+export const away = (t: Mirrored | undefined) => !!t?.device && t.status === "offline" && t.since !== undefined;
 
 /** Whether a task or ask is another Mac's: its id ends "@<that Mac>". */
 export const mirrored = (id: string) => id.includes("@");
@@ -32,7 +38,7 @@ export function machines(rows: BoardRow[], tasks: (Summary & Mirrored)[], device
       const leads: BoardRow[] = streamed.length
         ? streamed
         : own.filter((t) => !t.parent).map((t) => ({ session: t.id, task: t.label || t.title || "Untitled", workspace: t.workspace ?? "zero", provider: t.provider, state: "offline", asks: [], device: key }));
-      const away = own.some((t) => t.status === "offline");
+      const gone = own.some(away);
       const since = Math.max(0, ...own.map((t) => t.since ?? 0)) || null;
       const limitedUntil = own.find((t) => t.limitedUntil)?.limitedUntil ?? null;
       // Its workspaces by the names that Mac gives (`workspaces {device}`); until it does, its tasks flat, no label.
@@ -48,36 +54,23 @@ export function machines(rows: BoardRow[], tasks: (Summary & Mirrored)[], device
           const space = listed?.find((w) => w.id === workspace);
           return { workspace, name: space?.name ?? null, space, leads: listed ? leads.filter((l) => (l.workspace ?? "zero") === workspace) : leads };
         });
-      return { key, name: machineName(key, devices), away, since: away ? since : null, limitedUntil: away ? null : limitedUntil, places };
+      return { key, name: machineName(key, devices), away: gone, since: gone ? since : null, limitedUntil: gone ? null : limitedUntil, places };
     })
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
-// Settings › Devices' one list, as the Mac's (DeviceRows.swift): This Mac, the other Macs (a member and its paired
-// device are one row, by their tunnel Mac id), pairings waiting for the user, then the browsers and phones as listed.
-export type DeviceRow = { id: string; name: string; kind: "browser" | "phone" | "mac"; detail?: string; device?: Device; member?: Member; pairing?: Pairing };
+// Settings › Devices' one list, as the Mac's (DeviceRows.swift): This Mac (on its own page, once another Mac is in the
+// list), the linked Macs by name,
+// pairings waiting for the user to check their code, then the browsers and phones, this browser first.
+export type DeviceRow = { id: string; name: string; kind: "browser" | "phone" | "mac"; detail?: string; device?: Device; pairing?: MacPairing };
 
-export function deviceRows(devices: Device[], network?: Machines | null): DeviceRow[] {
-  const members = network?.members.filter((m) => m.kind === "mac") ?? [];
-  const merged = new Set<string>();
-  const macs: DeviceRow[] = members.map((member) => {
-    const device = devices.find((d) => d.kind === "mac" && !!d.mac && d.mac === member.mac);
-    if (device) merged.add(device.key);
-    const name = member.name || device?.name || (member.me ? "This Mac" : `Mac ${member.machine.slice(0, 6)}`);
-    return { id: `member:${member.machine}`, name, kind: "mac", detail: member.me ? "This Mac" : member.linked ? "Connected" : "Not connected", device, member };
-  });
-  if (network && !members.some((m) => m.me)) macs.push({ id: "me", name: "This Mac", kind: "mac", detail: "This Mac" });
-  const old: DeviceRow[] = devices
-    .filter((d) => d.kind === "mac" && !merged.has(d.key))
-    .map((device) => ({ id: `device:${device.key}`, name: device.name || "A Mac", kind: "mac", detail: network ? "Not in this network yet" : undefined, device }));
-  const byName = (a: DeviceRow, b: DeviceRow) => Number(b.detail === "This Mac") - Number(a.detail === "This Mac") || a.name.toLowerCase().localeCompare(b.name.toLowerCase());
-  const waiting: DeviceRow[] = (network?.pairings ?? []).map((pairing) => ({
-    id: `waiting:${pairing.pairing}`,
-    name: `Mac ${pairing.machine.slice(0, 6)}`,
-    kind: "mac",
-    detail: "Waiting for you to check its code",
-    pairing,
-  }));
+export function deviceRows(devices: Device[], local: boolean, pairings: MacPairing[] = []): DeviceRow[] {
+  const macs: DeviceRow[] = devices
+    .filter((d) => d.kind === "mac")
+    .sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()))
+    .map((device) => ({ id: `device:${device.key}`, name: device.name || "A Mac", kind: "mac", device }));
+  const waiting: DeviceRow[] = pairings.map((pairing) => ({ id: `waiting:${pairing.id}`, name: pairing.name || "A Mac", kind: "mac", detail: "Waiting for you to check its code", pairing }));
+  const me: DeviceRow[] = local && (macs.length || waiting.length) ? [{ id: "me", name: "This Mac", kind: "mac", detail: "Where this page runs" }] : [];
   const rest = devices.filter((d) => d.kind !== "mac").sort((a, b) => Number(b.you) - Number(a.you));
-  return [...[...macs, ...old].sort(byName), ...waiting, ...rest.map((device) => ({ id: `device:${device.key}`, name: device.name, kind: device.kind, device }))];
+  return [...me, ...macs, ...waiting, ...rest.map((device) => ({ id: `device:${device.key}`, name: device.name, kind: device.kind, device }))];
 }

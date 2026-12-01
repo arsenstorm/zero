@@ -1671,7 +1671,7 @@ test("Settings › Devices: the list, Remove, Add", async () => {
   await expect(dialog.getByRole("img", { name: "QR code of the link" })).toBeVisible();
   await expect(dialog).toContainText("Code 731 204");
   await expect(dialog.getByRole("timer")).toHaveText("Ends in 5:00");
-  await dialog.getByRole("button", { name: "Copy link" }).click();
+  await dialog.getByRole("button", { name: "Copy link" }).first().click(); // the browser's, above Add a Mac's
   await expect(dialog.getByRole("button", { name: "Copied" })).toBeVisible();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("https://withzero.dev/pair#k=mock-pair-link-0f3a9c");
   await shot(page, "settings-devices-add");

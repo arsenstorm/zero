@@ -680,9 +680,9 @@ const devicesFor = (ws: any) => [
 // fresh zerod has none. "Mac mini" streams here: its tasks, rows and an ask, ids ending "@<its short id>", `device` its
 // key. "Studio" is away: only its tasks as last seen, "offline" since then; anything asked of it is refused.
 const macs = [
-  { key: "a1b2c3d4mini", short: "a1b2c3d4", mac: "mac-mini-0001", machine: "9a1b2c3d4e5f", name: "Mac mini", online: true, workspaces: [{ id: "zero", name: "Zero" }, { id: "site", name: "Website" }] },
-  { key: "e5f60718studio", short: "e5f60718", mac: "mac-studio-02", machine: "7e5f60718aa0", name: "Studio", online: false, workspaces: [{ id: "zero", name: "Zero" }] },
-];
+  { key: "a1b2c3d4mini", short: "a1b2c3d4", name: "Mac mini", online: true, workspaces: [{ id: "zero", name: "Zero" }, { id: "site", name: "Website" }] },
+  { key: "e5f60718studio", short: "e5f60718", name: "Studio", online: false, workspaces: [{ id: "zero", name: "Zero" }] },
+] as { key: string; short: string; name: string; online: boolean; workspaces: { id: string; name: string }[]; removed?: boolean }[];
 let macsLinked = false;
 const studioSeen = Math.round(minutes(140) / 1000);
 const macTask = (mac: (typeof macs)[number], id: string, label: string, workspace: string, items: Json[], status = "idle") => {
@@ -695,7 +695,7 @@ macTask(macs[0], "m-img", "Compress the hero images", "site", [user("mi1", "Comp
 macTask(macs[1], "s-render", "Render the launch video", "zero", [user("sr1", "Render the launch video at 4K.", minutes(200)), agent("sr2", "Rendering: 40% when it was last seen.", minutes(150), false)]);
 macTask(macs[1], "s-notes", "Sort the interview notes", "zero", [user("sn1", "Sort the interview notes by theme.", minutes(300)), agent("sn2", "Sorted into five themes.", minutes(290))]);
 const macOf = (id: unknown) => macs.find((m) => String(id ?? "").endsWith(`@${m.short}`));
-const mirrored = () => [...sessions.values()].filter((s) => s.device && macsLinked);
+const mirrored = () => [...sessions.values()].filter((s) => s.device && macsLinked && !macs.find((m) => m.key === s.device)?.removed);
 const macSummaries = () =>
   mirrored().map((s) => {
     const mac = macs.find((m) => m.key === s.device)!;
@@ -717,63 +717,59 @@ const macWorkspaces = (device: string) => {
   if (!mac) throw new Error(`Mac ${device} isn't paired with this one`);
   return mac.workspaces;
 };
+// The linked Macs in `devices`, as zerod lists them to zero-beta's page on its own machine (never through a relay).
 const macDevices = () =>
   macsLinked
-    ? macs.map((m) => ({ key: m.key, mac: m.mac, name: m.name, kind: "mac", level: "work", addedAt: (epoch - 20 * 86_400_000) / 1000, state: m.online ? "online" : "offline", lastSeen: m.online ? null : studioSeen, you: false }))
+    ? [...macs, ...joined].filter((m) => !m.removed).map((m) => ({ key: m.key, name: m.name, kind: "mac", level: "work", addedAt: (epoch - 20 * 86_400_000) / 1000, state: m.online ? "online" : "offline", ...(m.online ? { via: "relay" } : { lastSeen: studioSeen }), you: false }))
     : [];
 
-// This network's machines (server/machines.rs), only while the other Macs are linked: zerod refuses them to a browser
-// until job 24 opens them. A pairing waits for the user's word on both Macs (machineConfirm), then the Mac joins.
-type MockPairing = { pairing: string; check: string; machine: string };
+// Linking another Mac (PROTOCOL.md, "Linking another zero-beta"), as two real zero-betas answered it: a link at a level
+// (`pairCode`), the other's link taken (`pairWith`), the pairing waiting in `tunnel` on both sides, then each page's
+// `pairConfirm`. Here the other page says Pair at once; "MacBook Air" joins.
+type MockPairing = { id: string; name: string; check: string };
 let pairings: MockPairing[] = [];
-const joined: { machine: string; name: string; mac: string }[] = [];
-const notice = (event: string) => sockets.forEach((ws) => ws.data.subscribed && send(ws, { event }));
-const machinesStatus = () => {
-  if (!macsLinked) throw new Error("machines isn't open to this device");
-  const me = { machine: "1f00aa55c0de", name: "zero-beta", me: true, linked: true, mac: "mac-self-0000", kind: "mac" };
-  const others = [...macs.map((m) => ({ machine: m.machine, name: m.name, linked: m.online, mac: m.mac })), ...joined.map((j) => ({ ...j, linked: true }))];
-  return { members: [me, ...others.map((m) => ({ ...m, me: false, kind: "mac" }))], pairings };
+const joined: { key: string; name: string; online: boolean; removed?: boolean }[] = [];
+const levelOf = (r: Json) => {
+  const level = String(r.args?.level ?? "work");
+  if (level === "owner") throw new Error("A Mac linked in zero-beta's page is at Watch or Work, never Owner");
+  return level;
 };
-const pairingFrom = (machine: string) => {
-  const pairing = { pairing: `p${pairings.length + 1}${Date.now().toString(36).slice(-3)}`, check: "482913", machine };
+const pairingFrom = (name: string) => {
+  const pairing = { id: `p${pairings.length + 1}${Date.now().toString(36).slice(-4)}`, name, check: "482913" };
   pairings.push(pairing);
-  notice("machines");
   return pairing;
 };
+let lastLevel = "";
 
 const ops: Record<string, (ws: any, r: Json) => unknown> = {
   // The mock's own: the other Macs linked, or not (a check sets it, and sets it back); another Mac taking this one's
-  // link (its pairing waits for the user here too).
-  mockMacs: (_ws, r) => ((macsLinked = r.on === true), r.on || ((pairings = []), joined.splice(0)), board(), notice("machines"), null),
-  mockPairing: () => pairingFrom("c0ffee123456"),
-  machines: () => machinesStatus(),
-  machineInvite: () => (machinesStatus(), { link: `zero://pair?relay=wss%3A%2F%2Frelay.example&mac=mac-self-0000&key=AAAA&code=${CODE}&kind=machine`, code: CODE, until: Math.round(now() / 1000) + 300 }),
-  machineTake: (_ws, r) => {
-    machinesStatus();
-    const link = String(r.args?.link ?? "").trim();
-    if (!link.startsWith("zero://pair?") || !link.split("&").includes("kind=machine")) throw new Error("That isn't an Add machine link: copy it from the other Mac's Add machine");
-    if (link.includes("mac=mac-self-0000")) throw new Error("That's this Mac's own invite");
-    return pairingFrom("ab12cd34ef56");
+  // link (its pairing waits for the user here).
+  mockMacs: (_ws, r) => ((macsLinked = r.on === true), r.on || ((pairings = []), joined.splice(0), macs.forEach((m) => delete m.removed)), board(), everyone({ event: "devices" }), null),
+  mockPairing: () => pairingFrom("MacBook Air"),
+  mockLevel: () => lastLevel,
+  pairCode: (_ws, r) => {
+    if (r.args?.kind !== "mac") throw new Error("zero-beta's page makes a code for a Mac only: add a browser with Add device");
+    lastLevel = levelOf(r);
+    return { link: `zero://pair?relay=ws%3A%2F%2F127.0.0.1%3A48821&mac=mac-self-0000&key=AAAA&code=${CODE}`, code: CODE, until: Math.round(now() / 1000) + 300 };
   },
-  machineConfirm: async (_ws, r) => {
-    const at = pairings.findIndex((p) => p.pairing === r.args?.pairing);
+  pairWith: (_ws, r) => {
+    lastLevel = levelOf(r);
+    const link = String(r.args?.link ?? "").trim();
+    if (!link.startsWith("zero://pair?")) throw new Error("That isn't a pair link: copy it from the other Mac's Add device");
+    const { id, check, name } = pairingFrom("MacBook Air");
+    return { pairing: id, check, name };
+  },
+  tunnel: () => ({ pairings }),
+  pairConfirm: async (_ws, r) => {
+    const at = pairings.findIndex((p) => p.id === r.args?.pairing);
     if (at < 0) throw new Error("That pairing has ended: it was cancelled, or took longer than five minutes");
     const [p] = pairings.splice(at, 1);
-    notice("machines");
-    if (r.args?.ok !== true) throw new Error("Not added: the other side said no");
+    if (r.args?.ok !== true) throw new Error("Cancelled: neither Mac keeps the other");
     await new Promise((done) => setTimeout(done, 300));
-    joined.push({ machine: p.machine, name: "MacBook Air", mac: `mac-${p.machine}` });
-    notice("machines");
-    return machinesStatus();
-  },
-  machineRemove: (_ws, r) => {
-    const machine = String(r.args?.machine ?? "");
-    if (machine === "1f00aa55c0de") throw new Error("This Mac can't remove itself: remove it from another");
-    const at = joined.findIndex((j) => j.machine === machine);
-    if (at < 0) throw new Error("That machine isn't in this Mac's network");
-    joined.splice(at, 1);
-    notice("machines");
-    return machinesStatus();
+    const mac = { key: `joined-${joined.length}`, name: p.name, online: true };
+    joined.push(mac);
+    everyone({ event: "devices" });
+    return { key: mac.key, name: mac.name, kind: "mac", level: lastLevel, addedAt: now() / 1000 };
   },
   ...accountOps,
   devices: (ws) => devicesFor(ws),
@@ -797,6 +793,13 @@ const ops: Record<string, (ws: any, r: Json) => unknown> = {
   },
   removeDevice: (_ws, r) => {
     const key = String(r.key ?? "");
+    const mac = [...macs, ...joined].find((m) => m.key === key && !m.removed);
+    if (mac && macsLinked) {
+      mac.removed = true;
+      board();
+      everyone({ event: "devices" });
+      return told("removed", mac.name, "mac"), null;
+    }
     const seeded = seededDevices.findIndex((d) => d.key === key);
     const gone = seeded >= 0 ? seededDevices.splice(seeded, 1)[0] : keys.delete(key) ? { name: names.get(key) ?? "Browser", kind: "browser" } : null;
     if (!gone) throw new Error("No device with that key");
@@ -819,6 +822,8 @@ const ops: Record<string, (ws: any, r: Json) => unknown> = {
     return { restarting: true };
   },
   ...fileOps,
+  // zerod forwards no watch to another Mac: its task isn't one here.
+  watchFiles: (ws, r) => (macOf(r.session) ? Promise.reject(new Error("No such task")) : fileOps.watchFiles(ws, r)),
   settings: () => ({
     ...settings, ...writes, gitPublicKey, terminalApp: settings.terminal || "Terminal",
     buildCacheTools: [{ tool: "sccache", for: "Rust", found: true }, { tool: "ccache", for: "C and C++", found: false }],

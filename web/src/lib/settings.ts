@@ -159,10 +159,6 @@ export type Device = {
   key: string;
   name: string;
   kind: "browser" | "phone" | "mac";
-  // A Mac's: its tunnel Mac id, which its member in `machines` has too (one row for both).
-  mac?: string | null;
-  // A Mac's, as job 24 lists them to a browser: whether it's linked now (in place of `state`).
-  online?: boolean;
   level: string;
   addedAt: number;
   state: "online" | "offline";
@@ -173,10 +169,11 @@ export type Device = {
 // A pair link for one more browser (`pairBrowser`): once, until `until` (seconds); `console`, the console's URL for it.
 // A `device` event: one paired or removed, said to every device (`at` in seconds).
 export type DeviceNotice = { change: "added" | "removed"; name: string; kind: "browser" | "phone" | "mac"; at: number };
-// This network's machines (`machines`, server/machines.rs): its members, and pairings waiting for the user to check
-// their code. A Mac's link for another Mac (`machineInvite`); a pairing taken (`machineTake`) or offered by the other.
-export type Member = { machine: string; name?: string | null; me: boolean; linked: boolean; mac?: string | null; kind: "mac" | "phone"; device?: string | null };
-export type Pairing = { pairing: string; check: string; machine: string };
-export type Machines = { members: Member[]; pairings: Pairing[] };
+// Linking another zero-beta as a Mac: a link for it (`pairCode`), and a pairing waiting on the user to compare its
+// check code (`tunnel`; `pairWith` gives the same, as `pairing`).
 export type MacLink = { link: string; code: string; until: number };
+export type MacPairing = { id: string; name: string; check: string };
+// What the other Mac may do on this one. A page grants at most Work: anything else is sent as Work.
+export type MacLevel = "watch" | "work";
+export const macLevel = (level: string): MacLevel => (level === "watch" ? "watch" : "work");
 export type PairLink = { link: string; code: string; until: number; console?: string | null };

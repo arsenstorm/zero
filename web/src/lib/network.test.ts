@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import { deviceRows, machineName, machines, mirrored } from "./network";
-import type { Device } from "./settings";
+import { away, deviceRows, machineName, machines, mirrored } from "./network";
+import { type Device, macLevel } from "./settings";
 import type { BoardRow, Summary } from "./zero";
 
 const device = (key: string, name: string): Device => ({ key, name, kind: "mac", level: "work", addedAt: 0, state: "online", you: false });
@@ -35,32 +35,42 @@ test("an away Mac: its leads from the list, offline, since its last seen; its wo
   expect(studio.places[0].name).toBe(null);
 });
 
+test("away is the Mac's, never a task offline on its own Mac; a Mac linked but not yet seen is away", () => {
+  expect(away({ device: "k2", status: "offline" })).toBe(false);
+  expect(away({ device: "k2", status: "offline", since: null })).toBe(true);
+  expect(away({ status: "offline", since: 100 })).toBe(false);
+  const [mini] = machines([row("a@k1", "zero", "k1")], [task("a@k1", "zero", "k1", { status: "offline" })]);
+  expect(mini.away).toBe(false);
+});
+
 test("a Mac over its day's budget says until when; before it names its workspaces, its tasks flat with no label", () => {
   const [mini] = machines([row("a@k1", "docs", "k1"), row("b@k1", "zero", "k1")], [task("a@k1", "docs", "k1", { limitedUntil: 500 })]);
   expect(mini).toMatchObject({ name: "The other Mac", away: false, limitedUntil: 500 });
   expect(mini.places.map((p) => [p.name, p.leads.length])).toEqual([[null, 2]]);
 });
 
-test("Devices' one list: This Mac, a member and its device as one row, the old way's Mac, a pairing, then browsers", () => {
+test("Devices' one list: This Mac on its own page, the Macs by name, a pairing, then the browsers, this one first", () => {
   const devices: Device[] = [
-    { ...device("k-mini", "Mac mini"), mac: "m1" },
-    { ...device("k-old", "Old iMac"), mac: "m9" },
-    { key: "b1", name: "Browser", kind: "browser", level: "work", addedAt: 0, state: "online", you: true },
+    { key: "b1", name: "Browser", kind: "browser", level: "work", addedAt: 0, state: "online", you: false },
+    device("k-studio", "Studio"),
+    { key: "b2", name: "Chrome", kind: "browser", level: "work", addedAt: 0, state: "online", you: true },
+    device("k-mini", "Mac mini"),
   ];
-  const network = {
-    members: [
-      { machine: "aaaaaaaa11", name: "Studio", me: true, linked: true, mac: "m0", kind: "mac" as const },
-      { machine: "bbbbbbbb22", name: null, me: false, linked: false, mac: "m1", kind: "mac" as const },
-    ],
-    pairings: [{ pairing: "p1", check: "482913", machine: "cccccc33" }],
-  };
-  expect(deviceRows(devices, network).map((r) => [r.name, r.detail])).toEqual([
-    ["Studio", "This Mac"],
-    ["Mac mini", "Not connected"],
-    ["Old iMac", "Not in this network yet"],
-    ["Mac cccccc", "Waiting for you to check its code"],
+  const pairings = [{ id: "p1", name: "MacBook Air", check: "482913" }];
+  expect(deviceRows(devices, true, pairings).map((r) => [r.name, r.detail])).toEqual([
+    ["This Mac", "Where this page runs"],
+    ["Mac mini", undefined],
+    ["Studio", undefined],
+    ["MacBook Air", "Waiting for you to check its code"],
+    ["Chrome", undefined],
     ["Browser", undefined],
   ]);
-  // No network (zerod refuses `machines`): the list as before, a paired Mac with no word on the network.
-  expect(deviceRows(devices, null).map((r) => r.name)).toEqual(["Mac mini", "Old iMac", "Browser"]);
+  // Through a relay zerod lists no Mac, and the page links none: no This Mac.
+  expect(deviceRows(devices.filter((d) => d.kind !== "mac"), false).map((r) => r.name)).toEqual(["Chrome", "Browser"]);
+  // On its own page with no other Mac, no This Mac row: the browsers only.
+  expect(deviceRows(devices.filter((d) => d.kind !== "mac"), true).map((r) => r.name)).toEqual(["Chrome", "Browser"]);
+});
+
+test("a page grants another Mac Watch or Work, never more", () => {
+  expect(["watch", "work", "owner", "", "WATCH"].map(macLevel)).toEqual(["watch", "work", "work", "work", "work"]);
 });
