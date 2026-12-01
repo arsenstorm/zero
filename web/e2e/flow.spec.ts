@@ -1,3 +1,4 @@
+import { connect } from "node:net";
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { png } from "../mock/png";
 import { marks, streamed } from "./streamed";
@@ -197,7 +198,9 @@ test("the Inbox answers any task's asks in place", async () => {
 // Opens the newest ask with this title, unless it is already the one open.
 async function openAsk(inbox: Locator, title: string | RegExp) {
   const heading = inbox.getByRole("heading", { name: title });
-  if (!(await heading.count())) await inbox.getByRole("button", { name: title }).last().click();
+  const row = inbox.getByRole("button", { name: title }).last();
+  await expect(heading.or(row).first()).toBeVisible();
+  if (!(await heading.count())) await row.click();
   await expect(heading).toBeVisible();
 }
 
@@ -273,6 +276,77 @@ test("a task started with an image", async () => {
   await page.reload();
   await expect(first.locator("img")).toHaveAttribute("src", /^data:image\/jpeg;base64,/);
 });
+
+// Workers under their lead, as an agent starts them: folded under it until opened (and kept so), each with its own
+// state; a worker open shows its lead's workers; a worker's worker is held by its direct worker's row; a worker's page
+// names its lead; the Inbox names the worker an ask is from.
+test("workers under their lead", async () => {
+  await start("Lead some workers");
+  const lead = page.url().split("/t/")[1];
+  const one = await spawn(lead, "Do part one", "Part one");
+  const two = await spawn(lead, "Do part two, but ask me first", "Part two");
+  const tasks = page.getByRole("navigation", { name: "Tasks" });
+  const group = tasks.locator("li").filter({ has: page.locator(`a[href="/t/${lead}"]`) }).first();
+  const fold = group.getByRole("button", { name: /workers$/ });
+  await expect(fold).toHaveAttribute("aria-expanded", "false");
+  await expect(tasks.locator(`a[href="/t/${one}"]`)).toHaveCount(0);
+
+  await fold.click();
+  await expect(fold).toHaveAttribute("aria-expanded", "true");
+  const workers = group.getByRole("list", { name: /workers$/ }).getByRole("link");
+  await expect(workers).toHaveText([/Part one/, /Part two/]);
+  await expect(workers.nth(1)).toContainText("Needs you");
+  await shot(page, "workers");
+
+  await workers.first().click();
+  await expect(page).toHaveURL(new RegExp(`/t/${one}$`));
+  await expect(page.getByRole("heading", { name: /› Part one$/ })).toBeVisible();
+  await expect(page.getByText("Fake reply to: Do part one")).toBeVisible();
+  await page.reload();
+  await expect(fold).toHaveAttribute("aria-expanded", "true");
+
+  // Folded again, a worker open still shows its lead's workers; a worker's worker is held by its worker's row.
+  await fold.click();
+  await expect(fold).toHaveAttribute("aria-expanded", "true");
+  await page.goto(`/t/${lead}`);
+  await expect(fold).toHaveAttribute("aria-expanded", "false");
+  const deep = await spawn(one, "Do a small piece", "Small piece");
+  await page.goto(`/t/${deep}`);
+  await expect(page.getByText("Fake reply to: Do a small piece")).toBeVisible();
+  await expect(tasks.locator(`a[href="/t/${one}"]`)).toHaveAttribute("aria-current", "true");
+  await expect(tasks.locator(`a[href="/t/${deep}"]`)).toHaveCount(0);
+
+  await tasks.getByRole("link", { name: /^Inbox/ }).click();
+  const inbox = page.getByRole("region", { name: "Waiting on you" });
+  await openAsk(inbox, /Shall I go on\?|Which one\?/);
+  await expect(inbox.getByRole("listitem").filter({ has: page.getByRole("heading") })).toContainText("Part two");
+  await inbox.getByRole("button", { name: "Yes", exact: true }).click();
+  await page.goto(`/t/${two}`);
+  await expect(page.getByText("You chose Yes.")).toBeVisible();
+});
+
+// A worker started under a task, as an agent's `zero spawn` does: through zero-beta's own socket, or the mock's door
+// for the checks. The browser never starts one.
+async function spawn(lead: string, prompt: string, label: string): Promise<string> {
+  const request = { op: "spawn", session: lead, prompt, label };
+  if (!process.env.ZERO_URL) {
+    const response = await fetch("http://127.0.0.1:5198/spawn", { method: "POST", body: JSON.stringify(request) });
+    return ((await response.json()) as { session: string }).session;
+  }
+  const reply = await new Promise<string>((resolve, reject) => {
+    const socket = connect(process.env.ZERO_SOCKET ?? "../build-beta/e2e/zerod.sock");
+    let got = "";
+    socket.on("data", (chunk) => {
+      got += chunk;
+      if (got.endsWith("\n")) resolve(got), socket.end();
+    });
+    socket.on("error", reject);
+    socket.write(`${JSON.stringify(request)}\n`);
+  });
+  const answer = JSON.parse(reply) as { ok: boolean; result?: { session: string }; error?: string };
+  if (!answer.ok || !answer.result) throw new Error(answer.error ?? reply);
+  return answer.result.session;
+}
 
 // An image put in as the user would: pasted into the message's box (with these words beside it), or dropped on its
 // composer.

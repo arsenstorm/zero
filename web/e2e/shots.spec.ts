@@ -87,6 +87,16 @@ test("screens", async ({ page }) => {
     await page.mouse.move(0, 0);
   }
 
+  // A lead's workers, opened under it on their branch; a worker's page names its lead.
+  await page.goto("/");
+  await page.getByRole("button", { name: "Show Ship the web slice's workers" }).click();
+  await expect(page.getByRole("list", { name: "Ship the web slice's workers" }).getByRole("link")).toHaveCount(3);
+  await shot(page, "workers");
+  await page.getByRole("link", { name: /^Beta daemon/ }).click();
+  await expect(page.getByRole("heading", { name: "Ship the web slice › Beta daemon" })).toBeVisible();
+  await shot(page, "worker");
+  await page.evaluate(() => localStorage.removeItem("zero.opened"));
+
   // Every task's asks on one page: the first opened, the rest in rows; a run ask, opened, shows its command.
   await page.goto("/");
   await page.getByRole("navigation", { name: "Tasks" }).getByRole("link", { name: /^Inbox/ }).click();

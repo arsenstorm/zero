@@ -76,21 +76,50 @@ session("s-readme", "Tidy the README", "idle", [
   agent("r3", "Done. The install steps are three lines now, and **The CLI** lists every command with one example each:\n\n| Command | What it does |\n|---|---|\n| `zero ask` | Asks the user |\n| `zero note` | Says where the task stands |\n\nNothing else changed.\n\n[zero: done]", minutes(80)),
 ]);
 
+sessions.get("s-readme")!.done = true;
+
+// A lead and its team: workers in each state, one leading a worker of its own (no row of its own in the sidebar).
+session("s-lead", "Ship the web slice", "working", [
+  user("l1", "Ship the web slice: the browser UI, the daemon's side, and the Linux build.", minutes(240)),
+  agent("l2", "Three workers are on it: the UI, the daemon and the Linux build.", minutes(30), false),
+]);
+Object.assign(session("s-w-ui", "Web UI", "working", [user("wu1", "Build the browser UI.", minutes(230))]), { parent: "s-lead" });
+Object.assign(session("s-w-beta", "Beta daemon", "idle", [user("wb1", "Build zero-beta's device ops.", minutes(229))]), { parent: "s-lead" });
+Object.assign(session("s-w-linux", "Linux track", "idle", [user("wl1", "Build zerod on Linux.", minutes(228))]), { parent: "s-lead", done: true });
+Object.assign(session("s-w-grant", "Grant table", "working", [user("wg1", "Write grant.md.", minutes(100))]), { parent: "s-w-beta" });
+asks.push({
+  id: "ask-worker", kind: "choice", title: "Refuse saveSignIn for browsers?", body: "A browser could replace a sign-in it can't read.",
+  options: ["Refuse it", "Allow it"], state: "waiting", output: "", agent: { name: "zerod-s-w-beta", label: "Beta daemon", host: "mac" }, createdAt: iso(minutes(10)),
+});
+
 // For the streamed-Markdown check (shots.spec.ts), which never shoots it: its replies pile up run after run.
 session("s-notes", "Write the release notes", "idle", [
   user("n1", "Write the release notes for 4.2.", minutes(200)),
   agent("n2", "Written in CHANGES.md.", minutes(199)),
 ]);
 
-function row(s: Session) {
+function own(s: Session) {
   const waiting = asks.filter((a) => a.agent.name === `zerod-${s.id}` && a.state === "waiting");
-  const state = waiting.length || s.approvals.length ? "needsYou" : s.status === "working" ? "working" : s.label === "Tidy the README" ? "done" : "answered";
-  return { session: s.id, task: s.label, workspace: "zero", provider: s.provider, at: s.items.at(-1)?.at ?? now(), place: "", online: true, state, own: state, asks: waiting.map((a) => ({ id: a.id, title: a.title, kind: a.kind })), workers: 0 };
+  const state = waiting.length || s.approvals.length ? "needsYou" : s.status === "working" ? "working" : s.done ? "done" : "answered";
+  return { state, asks: waiting.map((a) => ({ id: a.id, title: a.title, kind: a.kind })) };
 }
+// Its workers and theirs, as board.rs gathers a lead's team.
+const team = (lead: string): Session[] => [...sessions.values()].filter((w) => w.parent === lead).flatMap((w) => [w, ...team(w.id)]);
+// A lead's row: its own state, raised by a worker that needs the user (board.rs's `state` against `own`).
+function row(s: Session) {
+  const mine = own(s);
+  const members = team(s.id).map((w) => ({ session: w.id, place: "", now: null, needs: null, ...own(w) }));
+  const state = members.some((m) => m.state === "needsYou") ? "needsYou" : mine.state;
+  const all = [...mine.asks, ...members.flatMap((m) => m.asks)];
+  return { session: s.id, task: s.label, workspace: "zero", provider: s.provider, at: s.items.at(-1)?.at ?? now(), place: "", online: true, state, own: mine.state, asks: all, workers: members.length, team: members };
+}
+const leads = () => [...sessions.values()].filter((s) => !s.parent);
+// A task as `list` gives it: no items.
+const summary = ({ items, ...s }: Session) => s;
 
 const send = (ws: any, message: Json) => ws.send(JSON.stringify(message));
 const everyone = (message: Json) => sockets.forEach((ws) => ws.data.subscribed && send(ws, message));
-const board = () => everyone({ event: "board", rows: [...sessions.values()].map(row) });
+const board = () => everyone({ event: "board", rows: leads().map(row) });
 
 function change(s: Session, change: Json) {
   s.seq += 1;
@@ -171,6 +200,22 @@ const keep = (name: string, data: string) => {
   return path;
 };
 
+let started = 0;
+function start(r: Json, parent?: string) {
+  const id = `s-${now()}-${started++}`;
+  const s = session(id, r.label ?? r.prompt.split(" ").slice(0, 5).join(" "), "starting", []);
+  s.provider = r.provider ?? "claude";
+  if (parent) s.parent = parent;
+  board();
+  setTimeout(() => {
+    const first = user(`u-${now()}`, r.prompt, now());
+    change(s, { type: "item", item: r.images?.length ? { ...first, kind: { ...first.kind, images: r.images } } : first });
+    respond(s, r.prompt);
+  }, 200);
+  return { session: id };
+}
+const spawn = (lead: string, prompt: string, label?: string) => start({ prompt, label }, lead).session;
+
 const ops: Record<string, (ws: any, r: Json) => unknown> = {
   upload: (_ws, r) => keep(r.name, r.data),
   uploadPart: (_ws, r) => {
@@ -189,7 +234,9 @@ const ops: Record<string, (ws: any, r: Json) => unknown> = {
     return data;
   },
   hello: () => ({ version: 1 }),
-  board: () => [...sessions.values()].map(row),
+  board: () => leads().map(row),
+  list: () => [...sessions.values()].map(summary),
+  spawn: (_ws, r) => spawn(r.session, r.prompt, r.label),
   workspaces: () => [{ id: "zero", name: "Zero" }, { id: "acme", name: "Acme Web" }],
   subscribe: (ws) => ((ws.data.subscribed = true), null),
   inbox: (ws) => (send(ws, { event: "asks", asks, offline: [], reachable: [] }), null),
@@ -220,18 +267,7 @@ const ops: Record<string, (ws: any, r: Json) => unknown> = {
     respond(s, r.text);
     return null;
   },
-  start: (_ws, r) => {
-    const id = `s-${now()}`;
-    const s = session(id, r.prompt.split(" ").slice(0, 5).join(" "), "starting", []);
-    s.provider = r.provider;
-    board();
-    setTimeout(() => {
-      const first = user(`u-${now()}`, r.prompt, now());
-      change(s, { type: "item", item: r.images?.length ? { ...first, kind: { ...first.kind, images: r.images } } : first });
-      respond(s, r.prompt);
-    }, 200);
-    return { session: id };
-  },
+  start: (_ws, r) => start(r),
   choose: (_ws, r) => {
     const ask = asks.find((a) => a.id === r.ask);
     const s = ask?.request && sessions.get(askTask(ask));
@@ -317,6 +353,11 @@ Bun.serve<Socket>({
       return Response.json({ paired: true });
     }
     const challenge = Array.from(crypto.getRandomValues(new Uint8Array(32)), (b) => b.toString(16).padStart(2, "0")).join("");
+    // For the checks: a worker started under a task, as an agent's `zero spawn` does (zero-beta's own socket takes it).
+    if (path === "/spawn" && req.method === "POST") {
+      const r = (await req.json()) as Json;
+      return Response.json({ session: spawn(r.session, r.prompt, r.label) });
+    }
     const origin = req.headers.get("origin") ?? "";
     if (path === "/ws" && server.upgrade(req, { data: { proved: false, subscribed: false, origin, challenge } })) return;
     // The built UI, as zero-beta serves it: a file if there is one, else index.html for the app's own routes.
