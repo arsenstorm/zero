@@ -756,10 +756,12 @@ fn a_browser_in_zero_beta_makes_the_users_own_ops_a_day_needs() {
         "connectLinear",
         "disconnectLinear",
     ];
-    for op in day {
+    // A task's files (files.rs) as well: a browser's alone, for now; no phone, no other Mac.
+    for op in day.into_iter().chain(zerod::devices::FILES) {
         assert_eq!(grants(Kind::Browser, Level::Work, op), zerod::beta::isolated(), "{op}");
         assert!(!grants(Kind::Browser, Level::Watch, op), "{op} at watch");
         assert!(!grants(Kind::Phone, Level::Work, op), "{op} for a phone");
+        assert!(!grants(Kind::Mac, Level::Work, op), "{op} for a Mac");
     }
     // Nor, by the grant alone, a value typed in the browser (a key in saveSignIn, a Slack token in connectSlack): only
     // over the loopback bridge (a_browser_types_a_key_and_a_slack_token_over_the_loopback_bridge). Nor Claude's /login.
@@ -1597,6 +1599,27 @@ pub(crate) mod isolated {
         assert_eq!(changes["result"]["repo"], false, "{changes}");
         let folder = socket.call("folder", json!({"session": session, "path": ""})).await;
         assert_eq!(folder["result"]["entries"][0]["name"], "notes.md", "{folder}");
+    }
+
+    /// A task the browser started in a folder of credentials reads none of it: the task's folder is held to the rule.
+    #[tokio::test]
+    async fn a_task_working_in_a_folder_of_credentials_shows_the_browser_none_of_it() {
+        let (port, _, _) = beta("web-task-keys").await;
+        let keys = crate::common::temp_dir("web-task-keys-folder").join("project/.ssh");
+        std::fs::create_dir_all(&keys).unwrap();
+        std::fs::write(keys.join("id_ed25519"), "private key").unwrap();
+        let mut socket = paired(port).await;
+        let started = socket.call("start", json!({"provider": "claude", "prompt": "hi", "workspace": "zero", "cwd": keys})).await;
+        let session = started["result"]["session"].as_str().unwrap().to_string();
+        for (op, request) in [
+            ("file", json!({"session": session, "path": "id_ed25519"})),
+            ("folder", json!({"session": session, "path": ""})),
+            ("taskChanges", json!({"session": session})),
+            ("watchFiles", json!({"session": session})),
+        ] {
+            let refused = socket.call(op, request).await;
+            assert_eq!(refused["error"], "Not a file a device may read", "{op}: {refused}");
+        }
     }
 
     /// A browser watching a task's folder hears which files changed, without asking again; until it stops watching.

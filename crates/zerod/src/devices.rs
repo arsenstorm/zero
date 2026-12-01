@@ -245,18 +245,20 @@ pub const OWN_OPS: [&str; 11] = [
     "disconnectLinear",
 ];
 
-/// A task's folder read (files.rs): any device at Work or above, in an isolated build only for now (the direction
+/// A task's folder read (files.rs): a browser at Work or above, in an isolated build only for now (the direction
 /// task, 2026-12-01); LEVELS has them at Never, so no other build gives them.
 pub const FILES: [&str; 6] = ["taskChanges", "fileDiff", "folder", "file", "watchFiles", "unwatchFiles"];
 
 /// `allows`, for a device of `kind`: a phone or a browser at Work or above has PHONE's ops too, a browser in an
-/// isolated build SIGN_INS and OWN_OPS, and any device in an isolated build FILES.
+/// isolated build SIGN_INS, OWN_OPS and FILES.
 pub fn grants(kind: Kind, level: Level, op: &str) -> bool {
     let beyond_work = level >= Work && level != Never;
     allows(level, op)
         || (matches!(kind, Kind::Phone | Kind::Browser) && beyond_work && PHONE.contains(&op))
-        || (kind == Kind::Browser && beyond_work && crate::beta::isolated() && (SIGN_INS.contains(&op) || OWN_OPS.contains(&op)))
-        || (beyond_work && crate::beta::isolated() && FILES.contains(&op))
+        || (kind == Kind::Browser
+            && beyond_work
+            && crate::beta::isolated()
+            && (SIGN_INS.contains(&op) || OWN_OPS.contains(&op) || FILES.contains(&op)))
 }
 
 /// The ops that carry a value typed in a browser's page: an API key (`saveSignIn`), a Slack token (`connectSlack`),

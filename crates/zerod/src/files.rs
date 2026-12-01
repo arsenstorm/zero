@@ -58,21 +58,24 @@ fn root(folder: &Path) -> Option<PathBuf> {
     (root.parent().is_some() && !crate::beta::in_a_zero_folder(&root)).then_some(root)
 }
 
-/// Whether `inside` (a path in `root`, as git or the disk names it) is a device's to read.
+/// Whether `inside` (a path in `root`, as git or the disk names it) is a device's to read. The whole path is judged,
+/// the task's folder too (a task may work in ~/.ssh), and names in any case: the disk ignores it.
 fn allowed(root: &Path, home: &Path, inside: &Path) -> bool {
     let full = root.join(inside);
-    let named = |c: Component| c.as_os_str().to_str().is_some_and(|name| name == ".git" || CREDENTIALS.contains(&name));
-    if crate::beta::in_a_zero_folder(&full) || inside.components().any(named) {
+    let named = |c: Component| {
+        c.as_os_str()
+            .to_str()
+            .is_none_or(|name| name.eq_ignore_ascii_case(".git") || CREDENTIALS.iter().any(|n| name.eq_ignore_ascii_case(n)))
+    };
+    if crate::beta::in_a_zero_folder(&full) || full.components().any(named) {
         return false;
     }
+    // In the home: none of its hidden folders, nor its Library (a task in ~/.codex/worktrees too, for now).
     let home = home.canonicalize().unwrap_or_else(|_| home.to_path_buf());
-    match full.strip_prefix(&home) {
-        Ok(under) if home.starts_with(root) => under.components().next().is_none_or(|first| {
-            let name = first.as_os_str().to_string_lossy();
-            !name.starts_with('.') && name != "Library"
-        }),
-        _ => true,
-    }
+    full.strip_prefix(&home).ok().and_then(|under| under.components().next()).is_none_or(|first| {
+        let name = first.as_os_str().to_string_lossy();
+        !name.starts_with('.') && !name.eq_ignore_ascii_case("Library")
+    })
 }
 
 /// The task's folder, and the snapshot of its last message that has one (its id and commit).
@@ -81,7 +84,8 @@ fn task(zerod: &Zerod, session: Option<&str>) -> Result<(PathBuf, Option<(String
         return Err("A task's files are read in zero-beta only, for now".into());
     }
     let conversation = zerod.daemon.get(session.ok_or("Which session?")?).ok_or("No such task")?;
-    let folder = root(Path::new(&conversation.cwd)).ok_or(REFUSED)?;
+    // The folder held to the rule as a whole: a task may work in one no device may read.
+    let folder = resolve(Path::new(&conversation.cwd), &crate::projects::user_home(), "").ok_or(REFUSED)?;
     let snapshot = conversation
         .items
         .iter()

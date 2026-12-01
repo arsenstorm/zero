@@ -82,3 +82,37 @@ fn no_task_folder_is_the_whole_disk_or_a_zero_folder() {
     assert_eq!(resolve(&home.join(".zero-beta/zerod"), &home, "signins.json"), None);
     assert_eq!(resolve(&home.join("missing"), &home, "a.txt"), None);
 }
+
+/// A task may work in a folder no device may read: its folder is held to the rule as a whole, not only what's in it.
+#[test]
+fn a_task_working_in_a_folder_of_credentials_reads_none_of_it() {
+    let home = home("files-cwd");
+    std::fs::create_dir_all(home.join(".config/gh")).unwrap();
+    std::fs::write(home.join(".config/gh/hosts.yml"), "oauth_token: x").unwrap();
+    for (folder, path) in [
+        (".ssh", "id_ed25519"),
+        ("Library", "Keychains/login.keychain-db"),
+        ("Library/Keychains", "login.keychain-db"),
+        (".config/gh", "hosts.yml"),
+        ("project/.git", "config"),
+        ("project/.aws", "credentials"),
+        ("project/deep/.ssh", "key"),
+    ] {
+        assert_eq!(resolve(&home.join(folder), &home, path), None, "{folder}/{path}");
+        assert_eq!(resolve(&home.join(folder), &home, ""), None, "{folder} itself");
+    }
+}
+
+/// The disk ignores case: a name in another case is still the folder it names.
+#[test]
+fn a_path_in_another_case_is_refused_as_its_own() {
+    let home = home("files-case");
+    let project = home.join("project");
+    for refused in [".GIT/config", ".Git", ".AWS/credentials", "deep/.SSH/key"] {
+        assert_eq!(resolve(&project, &home, refused), None, "{refused}");
+    }
+    for refused in [".SSH/id_ed25519", "LIBRARY/Keychains/login.keychain-db", ".Zero-Beta/zerod/signins.json"] {
+        assert_eq!(resolve(&home, &home, refused), None, "{refused}");
+    }
+    assert_eq!(resolve(&home.join(".SSH"), &home, "id_ed25519"), None);
+}
