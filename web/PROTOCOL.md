@@ -189,21 +189,27 @@ the context, the 32-byte `network`, then each field as its UTF-8 length (4 bytes
   key (the handshake's remote static) is the list's `noise`. Any check fails: close, send nothing more.
 - `name`: the page's name for itself (its browser and system), kept as plain text, as a pair link's hello.
 - `proof` (P): the admit key's signature (base64, 64 bytes), context `zero secret key join`, over three fields:
-  SHA-256 of `zero join proof` and the handshake hash after message 2 is read (base64), the browser's own Noise key
+  SHA-256 of `zero join proof v1` and the handshake hash after message 2 is read (base64), the browser's own Noise key
   (base64), and `name`. The admit key is derived from the typed Secret Key (section 2), signs P inside the Noise wasm
   and is zeroed there; neither it nor that hash leaves the wasm.
 - `endorsement` (E): check it under the admit public key, context `zero secret key`, over one field, the admit public
-  key (base64), for this `network`, before using anything the Mac sent. It doesn't check: close.
-- 3b's code: SHA-256 of `zero join code` and the handshake hash once message 3 is written, read as big-endian
-  u32s; the first below 4,294,000,000, mod 1,000,000, zero-padded to six digits (none below: SHA-256 of the digest
-  again). Show it large; the member types it on their side.
+  key (base64), for the `network` message 2 gave (the list's), before using anything the Mac sent. E made for
+  another of the user's Macs doesn't check. It doesn't check: close.
+- 3b's code: SHA-256 of `zero join code v1` and the handshake hash once message 3 is written, read as eight
+  big-endian u32s; the first below 4,294,000,000, mod 1,000,000, zero-padded to six digits. None below (about 1 in
+  10^29): the join fails on both sides. Show it large; the member types it on their side.
+- The handshake hash binds message 1's payload: a relay that swaps `key` for `ask` only lands the browser in the
+  approval path, which still needs the member to type the code.
 - The Noise wasm (web/noise) does all of the above: `noise_join_start`, `noise_join_second`, `noise_join_third`,
-  `noise_join_code`, `noise_join_endorsed`. Its tests and zerod's check one known-answer vector.
+  `noise_join_code`, `noise_join_endorsed`; no other export signs or gives a hash. The typed key's bytes and
+  the admit key are zeroized in it. Its tests and zerod's check one known-answer vector.
 - Joined, the browser is a paired browser at Work: it calls ops on the same link, and later links as a paired browser
-  does (a hello with its name and `kind: "browser"`, no code).
+  does (a hello with its name and `kind: "browser"`, no code). The Mac's inbox gets a notice, `A browser joined this
+  Mac`, and every paired device the `device` event (`added`).
 
 **Refused** is always the Mac closing, nothing said. 3a: this Mac keeps no Secret Key (closed after message 1), or P
-doesn't check. 3b: a request is open on this Mac already, or 10 were asked in the past hour (closed after message 1);
+doesn't check. 3b: a request is open on this Mac already (closed after message 1). Both: 10 asks and failed proofs
+in the past hour (closed after message 1). 3b also:
 the member refuses; no one answers in 5 minutes; or the browser leaves (its ask is withdrawn). Zero's own build
 ignores message 1's payload, as before: neither join is served there.
 
