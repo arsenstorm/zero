@@ -67,6 +67,12 @@ Object.assign(
   ]),
   { queue: [{ id: "q-held", text: "Keep the old names as views for a release." }], held: true },
 );
+// A command the user is running for it, its output so far.
+asks.push({
+  id: "ask-running", kind: "run", title: "Run the migration", body: "", command: "bin/rails db:migrate", options: ["Run", "Reject", "Something else…"],
+  state: "running", output: "== 20261130 RenameBillingTables: migrating ==\n-- rename_table(:invoices, :billing_invoices)\n   -> 0.0123s\n",
+  agent: { name: "zerod-s-held", host: "mac" }, createdAt: iso(minutes(1)),
+});
 // Written while it works: for after its turn.
 sessions.get("s-spec")!.queue = [{ id: "q-pr", text: "Then open a PR against main,\nand link it in the ticket." }];
 session("s-migrate", "Add the appearance column", "waiting", [
@@ -449,6 +455,11 @@ const ops: Record<string, (ws: any, r: Json) => unknown> = {
     return null;
   },
   answerAsk: (_ws, r) => answer(r.ask, r.text),
+  cancelRun: (_ws, r) => {
+    const ask = asks.find((a) => a.id === r.ask && a.state === "running");
+    if (ask) ask.stopped = true;
+    return null;
+  },
   reply: (_ws, r) => answer(r.ask, r.text),
 };
 
@@ -490,7 +501,7 @@ function answer(id: string, said: string) {
 }
 
 // A run as zerod's runs.rs follows one, faked: never run here (this mock's op door takes any local caller). Its output
-// is what its `printf '…'` says, a line at a time, and its exit code its `exit N`, else 0.
+// is what its `printf '…'` says, a line at a time, then it waits out its `sleep N`; its exit code its `exit N`, else 0.
 async function run(ask: Json) {
   ask.state = "running";
   ask.output ??= "";
@@ -501,8 +512,11 @@ async function run(ask: Json) {
     ask.output += line;
     everyone({ event: "output", ask: ask.id, chunk: line });
   }
-  await sleep(300);
-  Object.assign(ask, { state: "answered", answer: "Run", exitCode: Number(/exit (\d+)/.exec(ask.command ?? "")?.[1] ?? 0) });
+  const until = now() + 1000 * Number(/sleep (\d+)/.exec(ask.command ?? "")?.[1] ?? 0.3);
+  while (now() < until && !ask.stopped) await sleep(100);
+  // Stopped, zerod finds the process gone without its exit code: lost.
+  if (ask.stopped) Object.assign(ask, { state: "answered", answer: "Run", status: "lost" });
+  else Object.assign(ask, { state: "answered", answer: "Run", exitCode: Number(/exit (\d+)/.exec(ask.command ?? "")?.[1] ?? 0) });
   everyone({ event: "ask", ask });
 }
 

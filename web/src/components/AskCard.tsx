@@ -282,6 +282,15 @@ function Run({ ask }: { ask: Ask }) {
       {(lost || failed) && (
         <p className={`-mt-2 text-[13px] ${lost ? "text-orange" : "text-red"}`}>{lost ? "Check what it did before running it again" : `Exited ${ask.exitCode}`}</p>
       )}
+      {ask.state === "running" && (
+        <button
+          type="button"
+          onClick={() => zero.cancelRun(ask.id)}
+          className="h-11 self-end rounded-lg px-4 text-sm font-medium transition-[scale,background-color] duration-150 ease-out hover:bg-hover active:scale-[0.96] md:h-8"
+        >
+          Stop
+        </button>
+      )}
       {ask.state === "answered" && (
         <button
           type="button"

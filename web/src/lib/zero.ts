@@ -405,8 +405,11 @@ class Zero {
         return this.set({ asks: message.asks ?? [] });
       case "ask": {
         const ask = message.ask as Ask;
+        // Seen running (picked on the Mac, or before a reload): its card stays as it ends.
+        if (ask.kind === "run" && ask.state === "running") this.keepRun(ask.id);
+        // A run's output as streamed here stays when its ask comes again without it (as a lost run's does).
         const asks = this.state.asks.some((a) => a.id === ask.id)
-          ? this.state.asks.map((a) => (a.id === ask.id ? ask : a))
+          ? this.state.asks.map((a) => (a.id === ask.id ? { ...ask, output: ask.output || a.output } : a))
           : [...this.state.asks, ask];
         return this.set({ asks });
       }
@@ -582,10 +585,16 @@ class Zero {
   // here at once, a picture never shows its placeholder twice (and zerod's copy of a message never jumps).
   readonly seen = new Map<string, string>();
 
+  // A pick that runs (Run, or Run and allow its kind for the task: inbox.rs ALLOW_FOR_TASK) keeps its card in view.
   choose = (ask: string, option: number) => {
-    if (this.state.asks.find((a) => a.id === ask)?.kind === "run") this.set({ ran: [...this.state.ran, ask] });
+    const picked = this.state.asks.find((a) => a.id === ask);
+    if (picked?.kind === "run" && (option === 0 || picked.options[option] === "Run, and allow the same for this task")) this.keepRun(ask);
     return this.call("choose", { ask, option });
   };
+  cancelRun = (ask: string) => this.call("cancelRun", { ask });
+  private keepRun(ask: string) {
+    if (!this.state.ran.includes(ask)) this.set({ ran: [...this.state.ran, ask] });
+  }
   // A run's card put away.
   putAway = (ask: string) => this.set({ ran: this.state.ran.filter((id) => id !== ask) });
   answer = (ask: string, option: number, text: string) => this.call("answerAsk", { ask, option, text });
