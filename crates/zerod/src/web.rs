@@ -221,7 +221,7 @@ async fn pair(web: &Web, stream: &mut TcpStream, head: &Head, mut body: Vec<u8>)
             let device = crate::devices::Device {
                 key: device_key(&key),
                 name: "Browser".into(),
-                kind: crate::devices::Kind::Phone,
+                kind: crate::devices::Kind::Browser,
                 level: crate::devices::Level::Work,
                 added_at: crate::now(),
                 relay: None,
