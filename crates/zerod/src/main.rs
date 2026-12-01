@@ -87,7 +87,9 @@ async fn main() {
     }
     // zero-beta's Claude agents call the `zero` built from source in `bin` beside it (beta::agent_env).
     if zerod::beta::ON {
-        let bin = std::env::current_exe().ok().and_then(|exe| Some(exe.parent()?.join("bin"))).unwrap_or_default();
+        // Beside its own file, not a link's (macOS names the program by the path it was started as).
+        let exe = std::env::current_exe().and_then(|exe| exe.canonicalize());
+        let bin = exe.ok().and_then(|exe| Some(exe.parent()?.join("bin"))).unwrap_or_default();
         if !bin.join("zero").is_file() {
             eprintln!("zero-beta: no zero built from source in {}: its agents' `zero` refuses", bin.display())
         }

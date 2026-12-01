@@ -1145,6 +1145,40 @@ mod isolated {
         child.kill().await.unwrap();
     }
 
+    /// Started through a link (an install's ~/.local/bin/zero-beta), its agents' `zero` is still the one in `bin`
+    /// beside its own file, not beside the link: macOS names the program by the path it was started as.
+    #[tokio::test]
+    async fn through_a_link_its_agents_zero_is_beside_its_own_file() {
+        let home = temp_dir("beta-link");
+        let link = home.join("link").join("zero-beta");
+        std::fs::create_dir_all(link.parent().unwrap()).unwrap();
+        std::os::unix::fs::symlink(env!("CARGO_BIN_EXE_zerod"), &link).unwrap();
+        let mut child = tokio::process::Command::new(&link)
+            .args(["serve", "--port", "0", "--fake-agent", "--code-file"])
+            .arg(home.join("code"))
+            .arg("--home")
+            .arg(home.join("zerod"))
+            .arg("--socket")
+            .arg(home.join("zerod.sock"))
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .kill_on_drop(true)
+            .spawn()
+            .unwrap();
+        let env = home.join("agent-env.sh");
+        for _ in 0..200 {
+            if env.exists() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(25)).await
+        }
+        let script = std::fs::read_to_string(&env).unwrap();
+        let real = PathBuf::from(env!("CARGO_BIN_EXE_zerod")).canonicalize().unwrap();
+        assert!(script.contains(&*real.parent().unwrap().join("bin").to_string_lossy()), "{script}");
+        assert!(!script.contains("/link/"), "{script}");
+        child.kill().await.unwrap();
+    }
+
     /// A key typed in the page, through the real zero-beta: kept in signins-secrets.json and in no other file of its
     /// home (logs, transcripts, state), not in what it printed (stdout, stderr: its log as `serve` runs), and in no
     /// frame either browser was sent, a task started as that account included.
