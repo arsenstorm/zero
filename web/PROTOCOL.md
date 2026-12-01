@@ -115,7 +115,7 @@ one. A bridge bound to any other address, or a browser reached any other way, is
 | `items` | `session`, `before` (an item id), `limit` | `[Item]`: the page before that item |
 | `send` | `session`, `text`, `item` (your id for the message, optional) | `null` |
 | `interrupt` | `session` | `null`: stops the turn |
-| `start` | `provider` (`"claude"`), `prompt`, `workspace` (an id), `cwd` (optional: none makes a new folder) | `{"session": id}` |
+| `start` | `provider` (`"claude"`), `prompt`, `workspace` (an id), `cwd` (optional: none makes a new folder), `images` (optional: paths from `upload`/`uploadDone`, as `send` takes them) | `{"session": id}` |
 | `inbox` | | `null`; then `asks`, `ask`, `removed`, `output` events |
 | `choose` | `ask`, `option` (index into `options`) | `null` |
 | `answerAsk` | `ask`, `option`, `text` | `null`: an option that takes words |
@@ -154,7 +154,7 @@ What the Mac's New task offers, kept by zero-beta itself, so the pickers work wi
 ## Images and videos
 
 As a phone sends and reads them (device_ops.rs). A message's images are paths on the Mac: upload first, then `send`
-with `images: [path]`. 22% of the user's messages carry one.
+(or `start`, for New task) with `images: [path]`. 22% of the user's messages carry one.
 
 | Op | Fields | Result |
 |---|---|---|
