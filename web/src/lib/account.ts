@@ -56,10 +56,15 @@ function words(status: number, said?: string) {
  *  anything reaches the account server. */
 export type Hold = { waiting: (cancellable: boolean) => void; answered: () => void; signal: AbortSignal };
 
-// A call that zero-beta may hold for the user's Allow on its own machine (5 minutes), through the relay.
-// ponytail: no answer within a second is taken as an Allow opened; an event from zero-beta, if it gives one, is exact.
+// A call that zero-beta may hold for the user's Allow on its own machine (5 minutes), through the relay. The Allow is
+// an inbox ask (approve, on this machine) zero-beta sends before it waits, to this connection too: one new after the
+// call went out is the sign it waits.
+// ponytail: an Allow another browser opened at the same moment would show the line here too; a call id on the ask if
+// that ever matters.
 async function mac<T>(op: string, fields: Record<string, unknown>, hold?: Hold, cancellable = true): Promise<T> {
-  const timer = hold && setTimeout(() => hold.waiting(cancellable), 1000);
+  const before = new Set(zero.state.asks.map((a) => a.id));
+  const opened = () => zero.state.asks.some((a) => !before.has(a.id) && a.kind === "approve" && a.onThisMachine && a.state === "waiting");
+  const unwatch = hold && zero.subscribe(() => opened() && (unwatch?.(), hold.waiting(cancellable)));
   try {
     const answer = (await zero.call(op, fields)) as T;
     hold?.answered();
@@ -67,16 +72,15 @@ async function mac<T>(op: string, fields: Record<string, unknown>, hold?: Hold, 
     if (cancellable) hold?.signal.throwIfAborted();
     return answer;
   } finally {
-    clearTimeout(timer);
+    unwatch?.();
   }
 }
 
 /** zero-beta's words when the user didn't allow a step on the Mac, or no one did in time, in the page's: or null. */
 export function notAllowed(said: string): string | null {
   if (otherAccount(said)) return null;
-  if (said.endsWith("on this Mac within 5 minutes")) return "No one allowed it on the Mac within 5 minutes.";
-  // PROTOCOL.md's "<What>: not allowed on this Mac", and zero-beta's first words, "<what> wasn't allowed on this Mac".
-  if (/(not|wasn't) allowed on this Mac$/.test(said)) return "It wasn't allowed on the Mac.";
+  if (said.endsWith(": no one allowed it on this Mac within 5 minutes")) return "No one allowed it on the Mac within 5 minutes.";
+  if (said.endsWith(": not allowed on this Mac")) return "It wasn't allowed on the Mac.";
   return null;
 }
 
@@ -127,9 +131,12 @@ const Credential = () =>
 };
 
 /** A passkey or a security key (the browser asks which), signed in by this Mac. */
-export async function addPasskey() {
+export async function addPasskey(signal?: AbortSignal) {
   const options = await api("/passkey/generate-register-options");
-  const credential = (await navigator.credentials.create({ publicKey: Credential().parseCreationOptionsFromJSON(options) })) as JsonCredential | null;
+  // Closed or refused in the browser's or the password manager's own window: said in the page's words.
+  const credential = (await navigator.credentials.create({ publicKey: Credential().parseCreationOptionsFromJSON(options), signal }).catch((e: Error) => {
+    throw e.name === "NotAllowedError" || e.name === "AbortError" ? new Error("No passkey was made.") : e;
+  })) as JsonCredential | null;
   if (!credential) throw new Error("No passkey was made.");
   const response = credential.toJSON() as { id: string; response: { attestationObject: string } };
   const headers = await signedBy("/passkey/verify-registration", [response.id, response.response.attestationObject]);

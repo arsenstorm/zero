@@ -30,15 +30,36 @@ const AT_ONCE = ["/passkey/verify-registration"];
 // The Allows open on the Mac, oldest first, each answered by accountAllow in zero-beta's words.
 const open: { what: string; answer: (choice: string) => void }[] = [];
 const What = (what: string) => what[0].toUpperCase() + what.slice(1);
-// In PROTOCOL.md's words: "<What>: not allowed on this Mac", "<What>: no one allowed it on this Mac within 5 minutes".
-const allowed = (what: string) =>
-  new Promise<void>((yes, no) =>
+let allows = 0;
+// As account.rs `allowed`: the Allow is an inbox ask (approve, on this machine) sent before the op waits, to the asking
+// connection too (zero-beta sends it to every subscribed one), and sent again as it ends. Refused or run out, in
+// PROTOCOL.md's words: "<What>: not allowed on this Mac", "<What>: no one allowed it on this Mac within 5 minutes".
+const allowed = (ws: Socket, what: string) =>
+  new Promise<void>((yes, no) => {
+    const ask = {
+      id: `account-allow-${++allows}`,
+      kind: "approve",
+      title: `Allow ${what}?`,
+      body: "A browser, through the relay, asks this Mac to sign for the Zero account. Answer it in zero-beta's page on its own machine.",
+      options: ["Allow", "Don't allow"],
+      state: "waiting",
+      output: "",
+      onThisMachine: true,
+      agent: { name: "Zero" },
+      createdAt: new Date().toISOString(),
+      expiresAt: new Date(Date.now() + 300_000).toISOString(),
+    };
+    const tell = (state: string) => ws.send(JSON.stringify({ event: "ask", ask: { ...ask, state } }));
+    tell("waiting");
     open.push({
       what,
-      answer: (choice) =>
-        choice === "allow" ? yes() : no(new Error(`${What(what)}: ${choice === "expire" ? "no one allowed it on this Mac within 5 minutes" : "not allowed on this Mac"}`)),
-    }),
-  );
+      answer: (choice) => {
+        tell(choice === "allow" ? "answered" : choice === "expire" ? "expired" : "declined");
+        if (choice === "allow") return yes();
+        no(new Error(`${What(what)}: ${choice === "expire" ? "no one allowed it on this Mac within 5 minutes" : "not allowed on this Mac"}`));
+      },
+    });
+  });
 
 /** What the Mac keeps of the Secret Key: its admit key's public half and E. */
 const kept: { admit?: string; endorsement?: string; email?: string } = {};
@@ -62,31 +83,32 @@ async function sign(context: string, scope: Uint8Array, values: string[]) {
 
 const scopeOf = async (o: string) => new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(o)));
 
-export const accountOps: Record<string, (ws: unknown, r: Json) => Promise<unknown>> = {
-  accountStatement: async (_ws, r) => {
+type Socket = { send(text: string): void };
+export const accountOps: Record<string, (ws: Socket, r: Json) => Promise<unknown>> = {
+  accountStatement: async (ws, r) => {
     const o = origin(r);
     const email = String(r.email ?? "").toLowerCase();
     if (!/^[^\s@]+@[^\s@]+$/.test(email) || email.length > 254) throw new Error("that isn't an e-mail");
     const challenge = hex64(r.challenge, "the challenge");
     // One account per Mac: another one's sign-up only with the user's Allow.
     if (kept.email && kept.email !== email) {
-      await allowed("this Mac is in another Zero account");
+      await allowed(ws, "this Mac is in another Zero account");
     }
     const signature = await sign("zero account device", await scopeOf(o), [email, challenge, signing, noise, relay, mac]);
     return { signing, noise, relay, mac, challenge, signature };
   },
-  signAccountChange: async (_ws, r) => {
+  signAccountChange: async (ws, r) => {
     const o = origin(r);
     const path = String(r.path ?? "");
     const what = PATHS[path];
     if (!what) throw new Error("Not a change zero-beta signs");
     const challenge = hex64(r.challenge, "the challenge");
     const digest = hex64(r.digest, "the digest");
-    if (!AT_ONCE.includes(path)) await allowed(what);
+    if (!AT_ONCE.includes(path)) await allowed(ws, what);
     notices.push(`Your Zero account: ${what} was signed by this Mac.`);
     return { signer: signing, challenge, signature: await sign("zero account change", await scopeOf(o), [path, challenge, digest]) };
   },
-  accountSecretKey: async (_ws, r) => {
+  accountSecretKey: async (ws, r) => {
     const email = String(r.email ?? "");
     if (!email) throw new Error("accountSecretKey needs the account's e-mail");
     const admit = String(r.admit ?? "");
@@ -97,7 +119,7 @@ export const accountOps: Record<string, (ws: unknown, r: Json) => Promise<unknow
       throw new Error("That Secret Key isn't endorsed for this Mac");
     }
     // Set once at once; a new one replaces a way in, so only with the user's Allow.
-    if (kept.admit) await allowed("a new Secret Key");
+    if (kept.admit) await allowed(ws, "a new Secret Key");
     Object.assign(kept, { admit, endorsement, email });
     notices.push("A new Secret Key was set for this Mac. The one before it no longer admits anyone.");
     return null;
