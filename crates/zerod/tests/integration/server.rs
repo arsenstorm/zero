@@ -1258,8 +1258,16 @@ async fn the_users_word_on_a_task_moves_its_issue_rows_that_say_otherwise() {
     // over a task that waits. A row the user's word contradicts takes it; one that doesn't (working) stays.
     let h = harness("server-mark-rows").await;
     let mut client = Client::connect(&h.socket).await;
+    client.call(json!({"op": "subscribe"})).await;
     let started = client.call(json!({"op": "start", "provider": "codex", "cwd": h.project, "prompt": "lead these"})).await;
     let session = started["result"]["session"].as_str().unwrap().to_string();
+    // The recorded turn asks to run a command: answered, and the turn over, before the rows (an open approval is the
+    // user's, whatever they marked).
+    let mut mirror = vec![];
+    let waiting = client.follow(&mut mirror, &session, |c| !c.approvals.is_empty()).await;
+    let (approval, choice) = (&waiting.approvals[0].id, &waiting.approvals[0].choices[0].id);
+    client.call(json!({"op": "decide", "session": session, "approval": approval, "choice": choice})).await;
+    client.follow(&mut mirror, &session, |c| c.status == Status::Idle).await;
     let set = |ticket: &str, state: &str| json!({"op": "issue", "session": session, "ticket": ticket, "state": state, "text": "merged"});
     client.call(set("ENG-1", "done")).await;
     client.call(set("ENG-2", "working")).await;
