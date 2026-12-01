@@ -240,7 +240,7 @@ answered `{"ok": false, "error": "Not a file a device may read"}`.
 | Op | Fields | Result |
 |---|---|---|
 | `taskChanges` | `session` | A `Changes` (below) |
-| `fileDiff` | `session`, `path`, `base` (`head` or `turn`) | The file's `Change`, plus `patch` (a unified diff, `--relative` to the folder), or `tooLarge: true` (over 96 KB), or neither when `binary`. A path with no change: `{"path", "patch": ""}` |
+| `fileDiff` | `session`, `path`, `base` (`head` or `turn`) | The file's `Change`, plus `oldText` and `newText` (both sides whole, when each is 48 KB at most; `""` for an added file's old side and a deleted file's new side), else `patch` (a unified diff, 3 lines of context, `--relative` to the folder), else `tooLarge: true` (a patch over 96 KB). None of them when `binary` (`size` is in `file`). A path with no change: `{"path", "patch": ""}` |
 | `folder` | `session`, `path`, `ignored` (optional: show what git ignores, marked), `at` (optional: the last answer's `more`) | `{"path", "entries": [{"name", "kind": "dir" \| "file" \| "link", "size", "ignored"?}], "more": next at \| null}`: one level, folders first, then by name, 1000 a page; `.git` and refused entries left out |
 | `file` | `session`, `path`, `at` (optional: a byte offset, the last answer's `more`) | `{"path", "size", "at", "text", "more": next at \| null}`: about 64 KB of text, cut after a line. A file with a NUL byte or not UTF-8: `{"path", "size", "at", "binary": true}` |
 | `watchFiles` | `session`, `every` (optional: ms, 250 to 5000, 1000 unless asked) | `null`. From then on, `files` events for that task (Events). One watch per task per connection: a second replaces the first |
@@ -342,7 +342,7 @@ the copy or the original settles both.
 | `later` | | Later's items changed: ask `list` again |
 | `devices` | | A device was paired or removed: ask `devices` again |
 | `signins` | | The accounts changed: one was added, removed, renamed, signed in or failed. Ask `signIns` again |
-| `files` | `session`, `paths` | Files in that watched task's folder changed (relative paths, at most 1000): ask `taskChanges`, and again for an open file or diff |
+| `files` | `session`, `paths` | Files in that watched task's folder changed (relative paths, at most 1000): ask `taskChanges`, and again for an open file or diff. `paths: []`: HEAD moved (a commit, a checkout) or a new message's snapshot was kept, so `taskChanges` (`head` and `turn`) changed |
 
 Anything else (`uses`, `left`, `pads`, …): ignore it.
 
