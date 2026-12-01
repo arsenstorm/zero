@@ -96,6 +96,11 @@ An `Ask` (ask.rs): `id`, `kind` (`question`, `choice`, `approve`, `run`, `note`,
 `expired`), `answer`, `choice`, `blocks`, `agent: {"name", "label", …}`. An ask belongs to the task whose id follows
 `zerod-` in `agent.name`. An open ask is `waiting`.
 
+An ask that copies a conversation's request (bridge.rs) also has `request`: on a `permission` ask, the id of the
+approval in `conversation.approvals` it copies; on a provider question's ask, `<question id>#<field id>`. Other asks
+have none, except Zero's own attention note (`kind` `note`), whose `request` is a fixed marker, not an id. Answering
+the copy or the original settles both.
+
 ## Events
 
 | Event | Fields | Do |
