@@ -58,7 +58,7 @@ test("Devices' one list: This Mac on its own page, the Macs by name, a pairing, 
   ];
   const pairings = [{ id: "p1", name: "MacBook Air", check: "482913" }];
   expect(deviceRows(devices, true, pairings).map((r) => [r.name, r.detail])).toEqual([
-    ["This Mac", "Where this page runs"],
+    ["This Mac", "This page runs on it"],
     ["Mac mini", undefined],
     ["Studio", undefined],
     ["MacBook Air", "Waiting for you to check its code"],

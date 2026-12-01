@@ -70,7 +70,7 @@ export function deviceRows(devices: Device[], local: boolean, pairings: MacPairi
     .sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()))
     .map((device) => ({ id: `device:${device.key}`, name: device.name || "A Mac", kind: "mac", device }));
   const waiting: DeviceRow[] = pairings.map((pairing) => ({ id: `waiting:${pairing.id}`, name: pairing.name || "A Mac", kind: "mac", detail: "Waiting for you to check its code", pairing }));
-  const me: DeviceRow[] = local && (macs.length || waiting.length) ? [{ id: "me", name: "This Mac", kind: "mac", detail: "Where this page runs" }] : [];
+  const me: DeviceRow[] = local && (macs.length || waiting.length) ? [{ id: "me", name: "This Mac", kind: "mac", detail: "This page runs on it" }] : [];
   const rest = devices.filter((d) => d.kind !== "mac").sort((a, b) => Number(b.you) - Number(a.you));
   return [...me, ...macs, ...waiting, ...rest.map((device) => ({ id: `device:${device.key}`, name: device.name, kind: device.kind, device }))];
 }

@@ -631,15 +631,28 @@ test("network", async ({ page, isMobile }) => {
     const level = async () => (await (await fetch(`${mock}/op`, { method: "POST", body: JSON.stringify({ op: "mockLevel" }) })).json()).result;
     // The link is made on Copy, at the level picked: Watch here, then Work for the link pasted.
     await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
-    await expect(mac.getByRole("radio", { name: /Work/ })).toBeChecked();
-    await mac.getByRole("radio", { name: /Watch/ }).check();
+    await expect(mac.getByRole("radio", { name: "Work" })).toBeChecked();
+    await mac.getByRole("radio", { name: "Watch" }).click();
     await mac.getByRole("button", { name: "Copy link" }).click();
     await expect(mac.getByRole("button", { name: "Copied" })).toBeVisible();
     expect(await level()).toBe("watch");
     expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(/^zero:\/\/pair\?/);
-    await mac.getByRole("radio", { name: /Work/ }).check();
-    await expect(mac.getByRole("button", { name: "Copy link" })).toBeVisible();
+    await expect(mac.getByText("Read only: it can't start or answer anything.")).toBeVisible();
+    // An arrow moves the pick, as radios do; the Watch link copied is withdrawn for a Work one at once.
+    await mac.getByRole("radio", { name: "Watch" }).press("ArrowLeft");
+    await expect(mac.getByRole("radio", { name: "Work" })).toBeChecked();
+    await expect(mac.getByRole("radio", { name: "Work" })).toBeFocused();
+    await expect(mac.getByText("Read and run tasks on this Mac.")).toBeVisible();
+    await expect(mac.getByRole("button", { name: "Copy link" })).toBeEnabled();
+    await expect.poll(level).toBe("work");
     await mac.getByLabel("Another Mac's link").fill("zero://pair?relay=wss%3A%2F%2Fr&mac=mac-air&key=K&code=1");
+    // Done at the dialog's foot, under Add a Mac, always on screen; the body between scrolls to Next.
+    const done = dialog.getByRole("button", { name: "Done" });
+    await expect(done).toBeInViewport();
+    expect((await done.boundingBox())!.y).toBeGreaterThan((await mac.boundingBox())!.y);
+    await dialog.getByRole("button", { name: "Done" }).locator("xpath=../preceding-sibling::div[1]").evaluate((body) => (body.scrollTop = body.scrollHeight));
+    await expect(mac.getByRole("button", { name: "Next" })).toBeInViewport();
+    await expect(done).toBeInViewport();
     await shot(page, "network-add");
     await mac.getByRole("button", { name: "Next" }).click();
     await expect(dialog.getByRole("heading", { name: "Check the code" })).toBeVisible();

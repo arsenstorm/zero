@@ -1,7 +1,7 @@
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { encode } from "uqr";
 import { type DeviceRow, deviceRows } from "../lib/network";
-import { type Device, type DeviceNotice, type MacLevel, type MacLink, type MacPairing, macLevel, type PairLink } from "../lib/settings";
+import { type Device, type DeviceNotice, type MacLevel, type MacLink, type MacPairing, type PairLink } from "../lib/settings";
 import { useZero, zero } from "../lib/zero";
 import { primary } from "./Later";
 import { button, Confirm, Frame, field, ghost, more, Section } from "./Settings";
@@ -89,7 +89,7 @@ export function DevicesSettings() {
       </Skeleton>
       {adding && (
         <AddDevice
-          macs={!relayed}
+          macs={!relayed && onRelay === true}
           checking={checking}
           setChecking={setChecking}
           onClose={() => (setAdding(false), setChecking(null))}
@@ -200,52 +200,62 @@ function Offer({ onClose, refused, macs, took }: { onClose: () => void; refused:
   const ended = !!pair && left === 0;
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="w-[min(440px,calc(100vw-2rem))]">
-        <div className="flex flex-col gap-1.5">
+      {/* The header and Done stay; the body between them scrolls on a short screen. */}
+      <DialogContent className="max-h-[calc(100dvh-32px)] w-[min(440px,calc(100vw-2rem))] gap-0 overflow-hidden p-0">
+        <div className="flex flex-col gap-1.5 p-5 pb-4">
           <DialogTitle>Add a device</DialogTitle>
           <DialogDescription>Another browser, at Work: it can read and run tasks, not add or remove devices.</DialogDescription>
         </div>
-        <div className="flex h-[156px] items-start gap-4">
-          <div className="flex size-[136px] shrink-0 items-center justify-center rounded-[10px] bg-white p-2">
-            {pair && !ended && <QrCode text={pair.link} />}
-          </div>
-          <div className="flex min-w-0 flex-col gap-2 text-[13px] text-pretty">
-            <span>On a phone: scan this code with its camera.</span>
-            <span>In another browser: open this link, then type its code.</span>
-            <button
-              type="button"
-              disabled={!pair || ended}
-              onClick={() => navigator.clipboard.writeText(pair!.link).then(() => setCopied(true))}
-              className={`${ghost} -ml-2.5 self-start`}
-            >
-              <Icon name={copied ? "check" : "copy"} className="size-4" />
-              {copied ? "Copied" : "Copy link"}
-            </button>
-            {pair && (
-              <span className="text-muted">
-                Code <span className="font-mono font-medium text-ink tabular-nums">{pair.code}</span>
+        <div className="min-h-0 overflow-y-auto overscroll-contain px-5">
+          <div className="flex flex-col gap-4">
+            <div className="flex h-[156px] items-start gap-4">
+              <div className="flex size-[136px] shrink-0 items-center justify-center rounded-[10px] bg-white p-2">
+                {pair && !ended && <QrCode text={pair.link} />}
+              </div>
+              <div className="flex min-w-0 flex-col gap-2 text-[13px] text-pretty">
+                <span>On a phone: scan this code with its camera.</span>
+                <span>In another browser: open this link, then type its code.</span>
+                <button
+                  type="button"
+                  disabled={!pair || ended}
+                  onClick={() => navigator.clipboard.writeText(pair!.link).then(() => setCopied(true))}
+                  className={`${ghost} -ml-2.5 self-start`}
+                >
+                  <Icon name={copied ? "check" : "copy"} className="size-4" />
+                  {copied ? "Copied" : "Copy link"}
+                </button>
+                {pair && (
+                  <span className="text-muted">
+                    Code <span className="font-mono font-medium text-ink tabular-nums">{pair.code}</span>
+                  </span>
+                )}
+              </div>
+            </div>
+            <div className="flex h-8 items-center justify-between gap-2">
+              <span role="timer" className="text-[13px] text-muted tabular-nums">
+                {!pair ? "" : ended ? "This link ended." : `Ends in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`}
               </span>
-            )}
+              {ended && (
+                <button type="button" onClick={make} className={button}>
+                  New link
+                </button>
+              )}
+            </div>
+            {macs && <AddMac took={took} />}
           </div>
         </div>
-        <div className="flex items-center justify-between gap-2">
-          <span role="timer" className="text-[13px] text-muted tabular-nums">
-            {!pair ? "" : ended ? "This link ended." : `Ends in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`}
-          </span>
-          <div className="flex gap-2">
-            {ended && (
-              <button type="button" onClick={make} className={button}>
-                New link
-              </button>
-            )}
-            <DialogClose className={button}>Done</DialogClose>
-          </div>
+        <div className="flex justify-end p-5 pt-4">
+          <DialogClose className={button}>Done</DialogClose>
         </div>
-        {macs && <AddMac took={took} />}
       </DialogContent>
     </Dialog>
   );
 }
+
+const levels: { id: MacLevel; name: string; detail: string }[] = [
+  { id: "work", name: "Work", detail: "Read and run tasks on this Mac." },
+  { id: "watch", name: "Watch", detail: "Read only: it can't start or answer anything." },
+];
 
 // Add a Mac: what the other Mac may do on this one (Work or Watch, never Owner), this Mac's link for it to paste (made
 // as it's copied, at that level), or its link pasted here (taken at that level).
@@ -256,10 +266,12 @@ function AddMac({ took }: { took: (pairing: Check) => void }) {
   const [pasted, setPasted] = useState("");
   const [taking, setTaking] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [making, setMaking] = useState(false);
   // One link until it ends or the level changes: a new one withdraws the link before it (only the last pairs).
   const live = link && link.level === level && link.until * 1000 > Date.now() + 5000 ? link : null;
   async function copy() {
     setError(null);
+    setMaking(!live);
     try {
       const made = live ?? { ...(await zero.macLink(level)), level };
       setLink(made);
@@ -267,6 +279,8 @@ function AddMac({ took }: { took: (pairing: Check) => void }) {
       setCopied(true);
     } catch (e) {
       setError((e as Error).message);
+    } finally {
+      setMaking(false);
     }
   }
   // A link already made is withdrawn at once for one at the new level: never a link that grants more than shown.
@@ -274,11 +288,14 @@ function AddMac({ took }: { took: (pairing: Check) => void }) {
     setLevel(next);
     setCopied(false);
     if (!link) return;
+    setMaking(true);
     try {
       setLink({ ...(await zero.macLink(next)), level: next });
     } catch (e) {
       setLink(null);
       setError((e as Error).message);
+    } finally {
+      setMaking(false);
     }
   }
   const takes = /^zero:\/\/pair\?\S+/.test(pasted.trim());
@@ -299,19 +316,52 @@ function AddMac({ took }: { took: (pairing: Check) => void }) {
   return (
     <section aria-label="Add a Mac" className="flex flex-col gap-3 border-t border-line pt-4">
       <h3 className="text-sm font-semibold">Add a Mac</h3>
-      <div role="radiogroup" aria-label="What it may do on this Mac" className="flex items-center gap-3 text-[13px]">
-        <span className="text-muted">It may:</span>
-        {(["work", "watch"] as const).map((l) => (
-          <label key={l} className="flex items-center gap-1.5">
-            <input type="radio" name="mac-level" value={l} checked={level === l} onChange={() => pick(macLevel(l))} className="accent-ink" />
-            {l === "work" ? "Work" : "Watch"}
-            <span className="text-muted">{l === "work" ? "read and run tasks" : "read only"}</span>
-          </label>
-        ))}
+      <div className="flex flex-col gap-1.5">
+        <div className="flex items-center gap-3">
+          <span id="mac-level" className="text-[13px] text-muted">
+            It may
+          </span>
+          {/* As the selector's Effort: a well, the picked one raised; arrows move the pick, as radios do. */}
+          <div
+            role="radiogroup"
+            aria-labelledby="mac-level"
+            onKeyDown={(e) => {
+              if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key)) return;
+              e.preventDefault();
+              const next = level === "work" ? "watch" : "work";
+              pick(next);
+              e.currentTarget.querySelector<HTMLElement>(`[data-level=${next}]`)?.focus();
+            }}
+            className="flex rounded-lg bg-hover p-0.5"
+          >
+            {levels.map((l) => (
+              <button
+                key={l.id}
+                type="button"
+                role="radio"
+                data-level={l.id}
+                aria-checked={l.id === level}
+                tabIndex={l.id === level ? 0 : -1}
+                onClick={() => l.id !== level && pick(l.id)}
+                className="h-7 rounded-md px-3 text-[13px] whitespace-nowrap text-muted transition-colors duration-150 hover:text-ink aria-checked:bg-page aria-checked:text-ink aria-checked:shadow-[0_0_0_0.5px_var(--menu-stroke),0_1px_2px_rgb(0_0_0/0.08)] pointer-coarse:h-10 pointer-coarse:text-[14px]"
+              >
+                {l.name}
+              </button>
+            ))}
+          </div>
+        </div>
+        {/* Both lines in one cell, the other one hidden: the same height whichever is picked. */}
+        <div className="grid text-[13px] text-muted">
+          {levels.map((l) => (
+            <span key={l.id} aria-hidden={l.id !== level} className={`[grid-area:1/1] text-pretty ${l.id === level ? "" : "invisible"}`}>
+              {l.detail}
+            </span>
+          ))}
+        </div>
       </div>
       <div className="flex items-center gap-3 text-[13px] text-pretty">
         <span className="min-w-0 flex-1">On the other Mac: open its page's Settings › Devices › Add device, then paste this link.</span>
-        <button type="button" onClick={copy} className={`${ghost} shrink-0`}>
+        <button type="button" onClick={copy} disabled={making} className={`${ghost} shrink-0`}>
           <Icon name={copied ? "check" : "copy"} className="size-4" />
           {copied ? "Copied" : "Copy link"}
         </button>
