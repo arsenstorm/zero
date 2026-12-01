@@ -105,12 +105,13 @@ one. A bridge bound to any other address, or a browser reached any other way, is
 
 ## Sign-ins
 
-A Claude token or a Codex account is made by its own CLI, run by zero-beta. The browser gets a page to open and,
+A Claude account (a `/login` or a token) or a Codex account is made by its own CLI, run by zero-beta. The browser gets a page to open and,
 for Codex, a code to type there. The token or login the CLI makes stays in zero-beta: it is in no answer, event,
 list or error.
 
 | Op | Fields | Result |
 |---|---|---|
+| `claudeSignIn` | `signin`?: `{"label"?}` | `{"id", "page"}`: Claude Code's own `/login` (`claude auth login`) runs in a folder of the account's own. `page` is its sign-in page, or `null` if none showed in 30 s. On this Mac, Claude Code opens the page in the default browser itself and finishes on its own when the page comes back; `signInCode` only if its page shows a code. Only on zero-beta's page on this machine (the loopback bridge): over a relay it is refused with `claudeSignIn isn't open to this device: …`, and so is the code for one |
 | `claudeToken` | `signin`?: `{"label"?}` | `{"id", "page"}`: `claude setup-token` runs. `page` is its sign-in page, or `null` if none showed in 30 s. On this Mac, Claude Code opens the page in the default browser itself |
 | `codexSignIn` | `signin`: `{"device": true, "label"?}` | `{"id", "page", "code"}`: `codex login --device-auth` runs. Open `page` and type `code` there. Either can be `null` if Codex showed none in 30 s |
 | `signInCode` | `signin`: `{"id", "code"}` | `null`: the code the Claude page shows, typed into its CLI as one line |
@@ -118,7 +119,7 @@ list or error.
 | `defaultSignIn` | `signin`: `{"cli", "id"}` | `null`: new tasks of that CLI start as that account |
 
 - `label` names the account as it starts, so two accounts differ ("Work", "Personal"). Without one it's `Claude` or
-  `Codex`. A Codex account still called `Codex` is renamed to its email when zero-beta next names Codex's accounts
+  `Codex`; a `/login` without one is named by its email once signed in, and gets its plan and usage as the Mac's do. A Codex account still called `Codex` is renamed to its email when zero-beta next names Codex's accounts
   (as it starts); a label given stays.
 - A sign-in starts `pending` in `signIns` and stays so until its CLI has signed in (15 minutes at most). Then it
   turns into an account, or goes.
