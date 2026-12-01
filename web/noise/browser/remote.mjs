@@ -8,7 +8,7 @@
 //
 //   CARGO_TARGET_DIR=… cargo build --release --target wasm32-unknown-unknown   (in web/noise)
 //   cargo build -p zerod --features beta                                      (zero-beta)
-//   ZERO_BETA=<that zerod> CARGO_TARGET_DIR=… node web/noise/browser/remote.mjs
+//   ZERO_BETA=<that zerod> CARGO_TARGET_DIR=… [RELAY=wss://beta-relay.withzero.dev] node web/noise/browser/remote.mjs
 // Exits 1 if any check fails.
 
 import { spawn } from "node:child_process";
@@ -61,13 +61,16 @@ function start(command, args, options, heard) {
 }
 
 const env = { ...process.env, WRANGLER_SEND_METRICS: "false", WRANGLER_LOG_PATH: join(work, "logs"), XDG_CONFIG_HOME: join(work, "config") };
-await start(
-  "npx",
-  ["-y", "wrangler@latest", "dev", "-c", "wrangler.beta.toml", "--ip", "127.0.0.1", "--port", `${relayPort}`, "--inspector-port", `${inspectorPort}`, "--persist-to", join(work, "state")],
-  { cwd: join(root, "apps/relay"), env },
-  (line) => line.includes("Ready on"),
-);
-const relay = `ws://127.0.0.1:${relayPort}`;
+// RELAY=wss://beta-relay.withzero.dev runs against the deployed beta relay instead (a few frames a browser).
+const relay = process.env.RELAY ?? `ws://127.0.0.1:${relayPort}`;
+if (!process.env.RELAY) {
+  await start(
+    "npx",
+    ["-y", "wrangler@latest", "dev", "-c", "wrangler.beta.toml", "--ip", "127.0.0.1", "--port", `${relayPort}`, "--inspector-port", `${inspectorPort}`, "--persist-to", join(work, "state")],
+    { cwd: join(root, "apps/relay"), env },
+    (line) => line.includes("Ready on"),
+  );
+}
 const link = await start(
   zeroBeta,
   ["serve", "--port", "0", "--fake-agent", "--home", join(run, "zerod"), "--socket", join(run, "zerod.sock"), "--relay", relay],
@@ -274,8 +277,17 @@ for (const kind of [chromium, firefox, webkit]) {
 
 /** A new browser code: zero-beta prints one at start only, so a second zero-beta on the same home and relay id. */
 async function freshInvite() {
-  for (const child of children.splice(1)) process.kill(-child.pid, "SIGTERM");
-  await new Promise((r) => setTimeout(r, 1000));
+  // The one before gone first: a second on the same home would find it still running.
+  const before = children.filter((child) => child.spawnfile === zeroBeta);
+  children.splice(0, children.length, ...children.filter((child) => !before.includes(child)));
+  for (const child of before) {
+    if (child.exitCode !== null || child.signalCode !== null) continue;
+    const gone = new Promise((resolve) => child.once("exit", resolve));
+    try {
+      process.kill(-child.pid, "SIGTERM");
+    } catch {}
+    await gone;
+  }
   const link = await start(
     zeroBeta,
     ["serve", "--port", "0", "--fake-agent", "--home", join(run, "zerod"), "--socket", join(run, "zerod.sock"), "--relay", relay],
