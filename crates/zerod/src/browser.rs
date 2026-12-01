@@ -846,7 +846,7 @@ fn default_port(scheme: &str) -> &'static str {
 // ponytail: one port file, so two zero-betas on other ports at once protect only the last; a registry if that happens.
 pub fn consoles(home: &Path) -> Vec<String> {
     let mut ports = vec![crate::beta::WEB_PORT];
-    let written = std::fs::read_to_string(home.join(".zero-beta").join(crate::beta::WEB_PORT_FILE)).unwrap_or_default();
+    let written = std::fs::read_to_string(crate::beta::web_port_file(&home.join(".zero-beta"))).unwrap_or_default();
     ports.extend(written.trim().parse::<u16>().ok().filter(|p| *p != crate::beta::WEB_PORT));
     let mut consoles = vec!["console.withzero.dev".to_string()];
     for port in ports {
