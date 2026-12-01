@@ -37,6 +37,8 @@ type Way = { flow: Flow } | { flow: "key"; cli: Provider; provider?: (typeof ope
 
 // Why a key can't be typed here: off zero-beta's own machine, a value typed in the page isn't sent (PROTOCOL.md).
 const relayedKey = "Type a key in zero-beta's page on its own machine: a key isn't sent through the relay";
+// Why Claude Code's /login isn't offered: zero-beta runs it only for its own machine's page (the token still is).
+const relayedLogin = "Sign in with Claude in zero-beta's page on its own machine, or use a long-lived token";
 
 const capital = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
 
@@ -122,8 +124,8 @@ export function AccountsPage() {
   );
 }
 
-// The heading's Add account: Zero's menu of the ways this agent's accounts are added. A key is offered only where it
-// can be typed (zero-beta's own page); elsewhere it stays in the menu, off, and says why.
+// The heading's Add account: Zero's menu of the ways this agent's accounts are added. A key, and Claude Code's /login,
+// are offered only in zero-beta's own page; elsewhere they stay in the menu, off, and say why.
 function AddMenu({ cli, pick }: { cli: Provider; pick: (way: Way) => void }) {
   const relayed = useZero((s) => s.relayed);
   const key = (label: string, way: Way) => (
@@ -140,7 +142,9 @@ function AddMenu({ cli, pick }: { cli: Provider; pick: (way: Way) => void }) {
       <DropdownMenuContent align="end">
         {cli === "claude" && (
           <>
-            <DropdownMenuItem onClick={() => pick({ flow: "login" })}>Sign in with Claude</DropdownMenuItem>
+            <DropdownMenuItem disabled={relayed} title={relayed ? relayedLogin : undefined} onClick={() => pick({ flow: "login" })}>
+              Sign in with Claude
+            </DropdownMenuItem>
             <DropdownMenuItem onClick={() => pick({ flow: "token" })}>Use a long-lived token…</DropdownMenuItem>
             {key("Anthropic API key", { flow: "key", cli })}
           </>
