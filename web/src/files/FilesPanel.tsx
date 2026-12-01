@@ -2,6 +2,7 @@
 // file's diff) and Files (the folder, a file). Lines selected in either go to the task's composer as a quote.
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "../components/ui/icon";
+import { Guarded } from "./Guarded";
 import { Diff, type Shown } from "./Diff";
 import { headed } from "./patch";
 import { quote, type Range, type Source, selected as textOf } from "./lines";
@@ -120,8 +121,8 @@ export default function FilesPanel({
           </p>
         ) : tab === "changes" ? (
           showing ? (
+            <Guarded key={`${base} ${showing}`} path={showing}>
             <ChangeDiff
-              key={`${base} ${showing}`}
               session={session}
               path={showing}
               base={base}
@@ -130,13 +131,16 @@ export default function FilesPanel({
               select={(range, source) => setSelection(range ? { path: showing, range, source } : null)}
               openFile={() => (setTab("files"), setOpen({ tab: "files", path: showing }))}
             />
+            </Guarded>
           ) : (
             <ChangeList changes={changes} rows={rows} base={base} open={(path) => setOpen({ tab: "changes", path })} />
           )
         ) : (
           <>
             {showing && (
-              <FileView key={showing} session={session} path={showing} fresh={fresh} select={(range, source) => setSelection(range ? { path: showing, range, source } : null)} />
+              <Guarded key={showing} path={showing}>
+                <FileView session={session} path={showing} fresh={fresh} select={(range, source) => setSelection(range ? { path: showing, range, source } : null)} />
+              </Guarded>
             )}
             {/* Kept while a file is open, so going back finds the folders as they were left. */}
             <div hidden={!!showing}>

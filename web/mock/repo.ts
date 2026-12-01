@@ -24,6 +24,8 @@ const util = `export const clamp = (n: number, lo: number, hi: number) => Math.m
 const head = new Map<string, string | Uint8Array>([
   ["README.md", "# Zero\n\nA workspace for coding agents.\n"],
   [".gitignore", "node_modules/\ndist/\n*.log\n"],
+  // Secret-looking (src/files/secret.ts): the page lists it, and shows it only on Show.
+  [".env", "STRIPE_KEY=sk_test_not_a_real_key\n"],
   ["package.json", `{\n  "name": "zero-web",\n  "private": true\n}\n`],
   ["src/lib/store.ts", store],
   ["src/util.ts", util],

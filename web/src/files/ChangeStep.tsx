@@ -3,6 +3,7 @@
 import { createContext, useContext, useState } from "react";
 import { Icon } from "../components/ui/icon";
 import { Diff } from "./Diff";
+import { Guarded } from "./Guarded";
 import { type Change, diffInput } from "./patch";
 
 const name = (path: string) => path.split("/").pop();
@@ -47,7 +48,9 @@ const relative = (path: string, cwd?: string | null) => (cwd && path.startsWith(
 function Box({ change, cwd }: { change: Change; cwd?: string | null }) {
   return (
     <div className="max-h-[420px] shrink-0 overflow-auto overscroll-contain rounded-xl border border-stroke">
-      <Diff shown={diffInput({ ...change, path: relative(change.path, cwd) })} compact />
+      <Guarded path={change.path} className="p-3">
+        <Diff shown={diffInput({ ...change, path: relative(change.path, cwd) })} compact />
+      </Guarded>
     </div>
   );
 }

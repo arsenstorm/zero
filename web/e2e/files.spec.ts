@@ -88,6 +88,16 @@ test("changes, a diff, lines to the composer, live", async ({ page }) => {
   await expect(panel.getByRole("button", { name: /Read more/ })).toBeVisible();
 });
 
+test("a secret-looking file shows its name, and its contents only on Show", async ({ page }) => {
+  const panel = await openFiles(page);
+  await panel.getByRole("tab", { name: "Files" }).click();
+  await panel.getByRole("button", { name: ".env", exact: true }).click();
+  await expect(panel).toContainText(".env may hold secrets");
+  await expect(panel).not.toContainText("STRIPE_KEY");
+  await panel.getByRole("button", { name: "Show", exact: true }).click();
+  await expect(panel).toContainText("STRIPE_KEY");
+});
+
 test("the folder: a tree, a file, ignored files on demand", async ({ page }) => {
   const panel = await openFiles(page);
   await panel.getByRole("tab", { name: "Files" }).click();
