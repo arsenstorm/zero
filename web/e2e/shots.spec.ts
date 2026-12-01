@@ -54,6 +54,14 @@ test("screens", async ({ page }) => {
   await shot(page, "new-task-unrestricted");
   await permissions.click();
   await page.getByRole("option", { name: /^Auto/ }).click();
+  // A project folder added from the home's folders, a level at a time.
+  await page.getByRole("combobox", { name: "Project" }).click();
+  await page.getByRole("option", { name: "Add folder…" }).click();
+  const dialog = page.getByRole("dialog", { name: "Add a folder" });
+  await dialog.getByRole("button", { name: "Code" }).click();
+  await expect(dialog.getByText("~/Code", { exact: true })).toBeVisible();
+  await shot(page, "add-folder");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
 
   await page.goto("/");
   await page.getByRole("link", { name: /Add dark mode/ }).click();

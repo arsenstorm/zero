@@ -1,4 +1,6 @@
+import { mkdtempSync } from "node:fs";
 import { connect } from "node:net";
+import { tmpdir } from "node:os";
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { png } from "../mock/png";
 import { marks, streamed } from "./streamed";
@@ -812,6 +814,65 @@ test("a task's model, effort and permissions, at start and mid-task", async () =
   for (const [pick, value] of [[permissions, "Auto"], [modelPick, model], [effortPick, "Medium"]] as const) await expect(pick).toHaveText(value);
   // New task's picks, kept in this browser, back to none for the tests after this one.
   await page.evaluate(() => ["permissions", "model.claude", "effort.claude"].forEach((name) => localStorage.removeItem(`zero.${name}`)));
+});
+
+// The folder a task starts in: a project folder zerod keeps, or one added from the user's home a level at a time. On
+// zero-beta the home is the user's own: its list is counted, never named, shot or gone into, and the task starts in a
+// throwaway folder added on zerod's socket.
+test("a task started in a project folder", async () => {
+  const real = !!process.env.ZERO_URL;
+  let name = "zero-site";
+  let path = "/Users/you/Code/zero-site";
+  if (real) {
+    const made = mkdtempSync(`${tmpdir()}/zero-web-project-`);
+    name = made.slice(made.lastIndexOf("/") + 1);
+    // Kept by its real path (/tmp is a link on a Mac): the one zerod lists.
+    path = ((await op({ op: "addProjectFolder", cwd: made })) as { path: string; name: string }[]).find((p) => p.name === name)!.path;
+  }
+  await page.getByRole("navigation", { name: "Tasks" }).getByRole("link", { name: "New task" }).click();
+  const project = page.getByRole("combobox", { name: "Project" });
+  await project.click();
+  await expect(page.getByRole("option", { name: "New folder in ~/Zero" })).toBeVisible();
+  if (!real) {
+    await expect(page.getByRole("option")).toHaveText(["acme-web", "billing-service", "New folder in ~/Zero", "Add folder…"]);
+    await shot(page, "project-menu");
+  }
+  await page.getByRole("option", { name: "Add folder…" }).click();
+  const dialog = page.getByRole("dialog", { name: "Add a folder" });
+  const folders = dialog.getByRole("list", { name: "Folders" }).getByRole("button");
+  await expect(dialog.getByText("~", { exact: true })).toBeVisible();
+  await expect(folders.first()).toBeVisible();
+  if (real) {
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await expect(dialog).toBeHidden();
+    await expect(project).toBeFocused();
+    await project.click();
+    await page.getByRole("option", { name }).click();
+  } else {
+    // Hidden folders (Zero's own among them) aren't listed.
+    await expect(folders).toHaveText(["Code", "Desktop", "Documents", "Zero"]);
+    await folders.filter({ hasText: "Code" }).click();
+    await expect(dialog.getByText("~/Code", { exact: true })).toBeVisible();
+    await folders.filter({ hasText: "zero-site" }).click();
+    await expect(dialog.getByText("No folders in here")).toBeVisible();
+    await dialog.getByRole("button", { name: "Enclosing folder" }).click();
+    await expect(folders).toHaveText(["acme-web", "billing-service", "zero-site"]);
+    await shot(page, "add-folder");
+    await folders.filter({ hasText: "zero-site" }).click();
+    await dialog.getByRole("button", { name: "Add “zero-site”" }).click();
+    await expect(dialog).toBeHidden();
+    await expect(project).toBeFocused();
+  }
+  await expect(project).toHaveText(name);
+  const box = page.getByLabel("First message");
+  await box.fill("Start in the project");
+  await box.press("Enter");
+  await expect(page).toHaveURL(/\/t\//);
+  const session = page.url().split("/t/")[1];
+  await expect
+    .poll(async () => ((await op({ op: "recent", session })) as { conversation: { cwd: string } }).conversation.cwd)
+    .toBe(path);
+  await page.evaluate(() => localStorage.removeItem("zero.project"));
 });
 
 // The fake agent says the message back a word at a time, so its ** and ` arrive open: they never show as text.
