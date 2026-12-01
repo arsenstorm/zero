@@ -209,6 +209,39 @@ As a phone sends and reads them (device_ops.rs). A message's images are paths on
 - A user item's `images` (Item, below) are such paths: show them with `image`, and give the whole file with
   `downloadPart`.
 
+## A task's files
+
+A task's folder (its cwd or worktree), read only (files.rs). zero-beta and Zero Dev only, for a device at Work or
+above, on the loopback bridge and over a relay; Zero itself refuses them all. Every `path` is relative to the
+task's folder (`""` is the folder). Paths are resolved, links followed, and must stay inside the folder: never
+`..`, an absolute path, `.git`, a Zero folder, or a folder of credentials (`.ssh`, `.aws`, `.gnupg`, …). When the
+folder is the home or holds it, the home's hidden files and its `Library` are refused too. A refused path is
+answered `{"ok": false, "error": "Not a file a device may read"}`.
+
+| Op | Fields | Result |
+|---|---|---|
+| `taskChanges` | `session` | A `Changes` (below) |
+| `fileDiff` | `session`, `path`, `base` (`head` or `turn`) | The file's `Change`, plus `patch` (a unified diff, `--relative` to the folder), or `tooLarge: true` (over 96 KB), or neither when `binary`. A path with no change: `{"path", "patch": ""}` |
+| `folder` | `session`, `path`, `ignored` (optional: show what git ignores, marked), `at` (optional: the last answer's `more`) | `{"path", "entries": [{"name", "kind": "dir" \| "file" \| "link", "size", "ignored"?}], "more": next at \| null}`: one level, folders first, then by name, 1000 a page; `.git` and refused entries left out |
+| `file` | `session`, `path`, `at` (optional: a byte offset, the last answer's `more`) | `{"path", "size", "at", "text", "more": next at \| null}`: about 64 KB of text, cut after a line. A file with a NUL byte or not UTF-8: `{"path", "size", "at", "binary": true}` |
+| `watchFiles` | `session`, `every` (optional: ms, 250 to 5000, 1000 unless asked) | `null`. From then on, `files` events for that task (Events). One watch per task per connection: a second replaces the first |
+| `unwatchFiles` | `session` | `null`. The watch stops; it also stops when the connection closes |
+
+A `Changes`: `{"repo": true, "folder", "head" (7 characters, null before the first commit), "files": [Change],
+"more", "turn": {"item", "files": [Change], "more"} | null}`. `files` is against HEAD; `turn` is against the
+snapshot kept with the task's last message that has one (`item` is that item's id; null when none). `more` is true
+when there were over 2000 files (the first 2000 are given). A folder outside git: `{"repo": false, "folder"}`, and
+`folder` and `file` still work.
+
+A `Change`: `{"path", "status": "added" | "modified" | "deleted" | "renamed" | "copied" | "typechange", "insertions",
+"deletions", "binary", "from"?}` (`from`: a rename's old path). Paths are relative to the task's folder; changes
+outside it are left out. Untracked files count as added; ignored ones are left out.
+
+- The watch looks at git's status (and each changed file's size and time) every `every` ms. A folder outside git
+  isn't watched. The first look is done before `watchFiles` answers, so a change after the answer is heard.
+- `taskChanges` and `fileDiff` write the folder's changed files into the repository's objects, as a snapshot does.
+  The agent's index and HEAD are left as they are.
+
 ## Later
 
 Notes and tasks saved for later (later.rs), as the Mac's Later page. Each op needs Work.
@@ -289,6 +322,7 @@ the copy or the original settles both.
 | `output` | `ask`, `chunk` | Append to a `run` ask's output |
 | `later` | | Later's items changed: ask `list` again |
 | `signins` | | The accounts changed: one was added, removed, renamed, signed in or failed. Ask `signIns` again |
+| `files` | `session`, `paths` | Files in that watched task's folder changed (relative paths, at most 1000): ask `taskChanges`, and again for an open file or diff |
 
 Anything else (`uses`, `left`, `pads`, …): ignore it.
 
