@@ -2,6 +2,7 @@
 // machine statement and a change for https://local.console.withzero.dev. Either side changing its bytes fails here.
 
 import { expect, test } from "vitest";
+import { CHALLENGE_LIFE } from "../src/zero";
 import {
   CHANGE,
   DEVICE,
@@ -73,4 +74,8 @@ test("the e-mail's one form, and a statement for it", async () => {
   const signature =
     "WBvHNmXglmHv8lcbbB09qYJDuX3wZQfdV4LHfnXxg/pnCGcqyDzc0n4IzAQDJyWxwDGPj/o7cKAATcuFSHXfDA==";
   expect(await verify(signing, signed, signature)).toBe(true);
+});
+
+test("a challenge outlives the Mac's 5 minutes for an Allow, with time to send", () => {
+  expect(CHALLENGE_LIFE).toBeGreaterThanOrEqual(5 * 60 * 1000 + 2 * 60 * 1000);
 });

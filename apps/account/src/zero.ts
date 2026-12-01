@@ -79,7 +79,9 @@ export const SIGNED: Record<string, (body: Body) => string[]> = {
   [REPLACE]: (b) => [normalEmail(text(b.email)), text(b.newPassword)],
 };
 
-const CHALLENGE_LIFE = 5 * 60 * 1000;
+// Longer than zero-beta's 5 minutes for the user's Allow on the Mac, which signs over the challenge: an Allow near the
+// end still finds it alive.
+export const CHALLENGE_LIFE = 10 * 60 * 1000;
 const challengeId = (challenge: string) => `zero-challenge:${challenge}`;
 
 const key32 = z.string().refine((s) => {
