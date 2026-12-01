@@ -20,4 +20,8 @@ test("a message the CLI holds waits behind what runs; a command can be stopped",
   expect(held({ ...mine, kind: { ...mine.kind, delivery: { written: 5, received: 6 } } }, [step])).toBeNull();
   expect(held({ ...mine, kind: { ...mine.kind, text: "<!-- from: zero -->\nhi" } }, [step])).toBeNull();
   expect(held({ id: "u2", status: "done", kind: { type: "user", text: "no word" } }, [step])).toBeNull();
+  // Answered, it was read, though its CLI never said so; an answer before it says nothing.
+  const answer = { id: "a1", status: "done", kind: { type: "agent", text: "Done." } };
+  expect(held(mine, [mine, answer])).toBeNull();
+  expect(held(mine, [answer, mine])).toEqual({ written: 5, behind: "the model" });
 });

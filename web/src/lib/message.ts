@@ -17,6 +17,8 @@ export type Held = { written: number; behind: string; command?: string; since?: 
 export function held(item: Step, items: Step[]): Held | null {
   const delivery = item.kind.type === "user" ? item.kind.delivery : undefined;
   if (!delivery || delivery.received != null || delivery.lost != null || item.kind.text?.startsWith("<!-- from: ")) return null;
+  // An answer after it: the model has it, whether or not its CLI said so (zero-beta's fake agent never does).
+  if (items.slice(items.findIndex((i) => i.id === item.id) + 1).some((i) => i.kind.type === "agent")) return null;
   const running = items.findLast((i) => i.status === "running" && i.kind.type !== "user");
   const since = running?.at ?? undefined;
   switch (running?.kind.type) {
