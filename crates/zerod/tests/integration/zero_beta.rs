@@ -115,3 +115,39 @@ fn the_beta_install_links_zero_beta_only() {
     let linked: Vec<_> = std::fs::read_dir(home.join(".local/bin")).unwrap().flatten().map(|e| e.file_name()).collect();
     assert_eq!(linked.len(), 2, "{linked:?}");
 }
+
+/// A beta's Codex is told the PATH its commands get (shell_environment_policy.set.PATH): the one its login shell has
+/// after the beta's file, so the beta's `bin` comes first even after Codex takes the user's shell set-up again. Here a
+/// stand-in `codex` says what it was given.
+#[test]
+fn a_beta_codex_is_given_the_path_with_its_zero_first() {
+    let home = temp_dir("beta-codex-path");
+    let installed = home.join("local-bin");
+    program(&installed.join("zero"), "installed");
+    std::fs::create_dir_all(&installed).unwrap();
+    std::fs::write(installed.join("codex"), "#!/bin/sh\nfor a in \"$@\"; do echo \"$a\"; done\n").unwrap();
+    std::fs::set_permissions(installed.join("codex"), std::fs::Permissions::from_mode(0o755)).unwrap();
+    std::fs::write(home.join(".zshrc"), format!("export PATH='{}':\"$PATH\"\n", installed.display())).unwrap();
+    let bin = home.join("it's bin");
+    program(&bin.join("zero"), "source");
+    let file = zerod::beta::agent_env(&home.join("zero"), &bin).unwrap();
+    let given = |file: Option<&Path>| {
+        let argv = zerod::adapter::codex_in_shell(file, &["codex", "app-server", "-c", "features.multi_agent=false"]);
+        let output = std::process::Command::new(&argv[0])
+            .args(&argv[1..])
+            .env_clear()
+            .env("HOME", &home)
+            .env("PATH", "/usr/bin:/bin")
+            .output()
+            .unwrap();
+        String::from_utf8_lossy(&output.stdout).lines().map(String::from).collect::<Vec<_>>()
+    };
+    let args = given(Some(&file));
+    assert_eq!(args[..3], ["app-server", "-c", "features.multi_agent=false"], "its own arguments first: {args:?}");
+    let path = args.iter().find_map(|a| a.strip_prefix("shell_environment_policy.set.PATH=")).expect("the PATH set");
+    let first = path.split(':').next().unwrap();
+    assert!(Path::new(first).join("zero").is_file() && first.ends_with("it's bin"), "{path}");
+    assert!(path.contains(&*installed.to_string_lossy()), "the rest of the user's PATH kept: {path}");
+    // Not a beta: Codex as it was.
+    assert_eq!(given(None), ["app-server", "-c", "features.multi_agent=false"]);
+}

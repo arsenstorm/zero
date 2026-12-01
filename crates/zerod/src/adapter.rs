@@ -248,6 +248,18 @@ pub fn login_shell_with(env_file: Option<&std::path::Path>, args: &[&str]) -> Ve
     [shell, flags, &run, name].iter().chain(args).map(|s| s.to_string()).collect()
 }
 
+/// Codex through `login_shell_with`. A zero-beta's is told the PATH its shell has after the beta's file, for every
+/// command it runs: Codex takes the user's shell set-up again for its commands (its shell snapshot), which would put
+/// the installed `zero` first once more.
+// ponytail: whether `set` wins over the snapshot is Codex's; proved by a real turn's `command -v zero`, not here.
+pub fn codex_in_shell(env_file: Option<&std::path::Path>, args: &[&str]) -> Vec<String> {
+    let mut argv = login_shell_with(env_file, args);
+    if env_file.is_some() {
+        argv[2].push_str(" -c \"shell_environment_policy.set.PATH=$PATH\"");
+    }
+    argv
+}
+
 /// The user's login shell, and the flags that give a command their whole environment. macOS: zsh, its default, started
 /// interactive too so .zshrc is read. Elsewhere: the account's own shell (its passwd entry), as a login shell only:
 /// bash started interactive without a terminal writes job-control warnings into every command's output.
@@ -314,7 +326,8 @@ impl Provider {
             Provider::Codex => {
                 let compact = codex_compact();
                 let compact: Vec<&str> = compact.iter().map(String::as_str).collect();
-                login_shell(
+                codex_in_shell(
+                    crate::beta::agent_env_file().as_deref(),
                     &[&["codex", "app-server"][..], CODEX_NO_BROWSER, if subagents { &[] } else { CODEX_NO_SUBAGENTS }, &compact].concat(),
                 )
             }
