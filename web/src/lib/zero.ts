@@ -1,6 +1,7 @@
 // zerod's side, as the browser has it: one WebSocket carrying the same JSON lines as a device's connection
 // (requests {id, op, ...} answered {id, ok, result | error}; events {event, ...}), and the state they build.
 import { useSyncExternalStore } from "react";
+import { RemoteSocket, relayPaired } from "./remote";
 import { catalogue, type Model, type Permissions } from "./models";
 
 export type Provider = "codex" | "claude" | "opencode" | (string & {});
@@ -267,15 +268,18 @@ class Zero {
   }
 
   private key: Key | undefined;
+  // Paired through a relay (a pair link, remote.ts): the transport is the relay link, not /ws.
+  private relay = false;
 
   // Opens the socket and proves the key kept from pairing; with none kept, waits for the code.
   connect() {
     if (this.socket) return;
     // A secret from before keys: no longer proof of anything. That browser pairs again.
     localStorage.removeItem("zero.secret");
-    void keys.get().then((key) => {
+    void Promise.all([relayPaired().catch(() => false), keys.get()]).then(([relay, key]) => {
       if (this.socket) return;
-      if (!key) return this.set({ status: "pairing" });
+      this.relay = relay;
+      if (!relay && !key) return this.set({ status: "pairing" });
       this.key = key;
       this.open().catch(() => {});
     });
@@ -293,6 +297,7 @@ class Zero {
     if (!response.ok) throw new Error(body.error ?? "Zero didn't take that code.");
     await keys.put(key);
     this.key = key;
+    this.relay = false;
     await this.open();
   }
 
@@ -305,7 +310,7 @@ class Zero {
     this.close();
     this.proved = false;
     if (this.state.status !== "pairing") this.set({ status: "connecting" });
-    const socket = new WebSocket(this.url());
+    const socket = this.relay ? (new RemoteSocket() as unknown as WebSocket) : new WebSocket(this.url());
     this.socket = socket;
     socket.onmessage = (message) => this.receive(String(message.data));
     socket.onclose = () => this.closed(socket);
@@ -390,6 +395,14 @@ class Zero {
         this.authed = null;
         return;
       case "refused": {
+        // A pair link not taken (remote.ts has forgotten it): this browser's own pairing, if it has one, still holds.
+        if (this.relay) {
+          this.relay = false;
+          this.authed?.reject(new Error(message.error ?? "Zero didn't take that pair link"));
+          this.authed = null;
+          this.close();
+          return this.connect();
+        }
         this.key = undefined;
         void keys.remove();
         this.authed?.reject(new Error(message.error ?? "This browser isn't paired"));

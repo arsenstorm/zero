@@ -44,17 +44,15 @@ async function start(first: string) {
   await expect(page).toHaveURL(/\/t\//);
 }
 
-test("pair, start, list, open, send, answer", async () => {
+// Pair: a wrong code is refused in place, the right one opens the app; its proof is a key the page can't give away.
+async function pairWithCode(tasks: Locator) {
   await page.goto("/");
-
-  // Pair: a wrong code is refused in place, the right one opens the app.
   const field = page.getByLabel("Pairing code");
   await field.fill("000000");
   await page.getByRole("button", { name: "Pair" }).click();
   await expect(page.getByRole("alert")).toContainText(/isn't right/);
   await field.fill(code);
   await page.getByRole("button", { name: "Pair" }).click();
-  const tasks = page.getByRole("navigation", { name: "Tasks" });
   await expect(tasks).toBeVisible();
 
   // The proof is a key the page can't give away: its private half refuses every export, and no secret is stored.
@@ -76,6 +74,17 @@ test("pair, start, list, open, send, answer", async () => {
   expect(kept.extractable).toBe(false);
   expect(kept.exports).toEqual(["InvalidAccessError", "InvalidAccessError"]);
   expect(kept.stored.filter((name) => /secret|key/i.test(name))).toEqual([]);
+}
+
+test("pair, start, list, open, send, answer", async () => {
+  const tasks = page.getByRole("navigation", { name: "Tasks" });
+  // Through a relay: zero-beta's pair link opened here (its query as the fragment), once; then all of it goes that way.
+  const link = process.env.ZERO_PAIR_LINK;
+  if (link) {
+    await page.goto(`/#${link.split("?")[1]}`);
+    await expect(tasks).toBeVisible();
+    expect(await page.evaluate(() => location.hash)).toBe("");
+  } else await pairWithCode(tasks);
 
   // Start: a first message in New task opens the task, and the agent answers it.
   await start("Say hello to the web");
@@ -831,4 +840,29 @@ test("a long conversation's earlier messages load above, without a jump", async 
   });
   expect(Math.max(...tops) - Math.min(...tops), `the message read moved: ${tops.join(", ")}`).toBeLessThan(2);
   await expect(first).toHaveCount(1);
+});
+
+// Through a relay, the first test spent the pair link and left the code. Another browser pairs with the code, then
+// opens that used link: it is refused, and this browser's own pairing stays and opens the app.
+test("a used pair link leaves this browser's own pairing", async ({ browser }) => {
+  const link = process.env.ZERO_PAIR_LINK;
+  test.skip(!link, "only through a relay");
+  const other = await browser.newPage();
+  const tasks = other.getByRole("navigation", { name: "Tasks" });
+  await other.goto("/");
+  await other.getByLabel("Pairing code").fill(code);
+  await other.getByRole("button", { name: "Pair" }).click();
+  await expect(tasks).toBeVisible();
+  await other.goto("about:blank");
+  await other.goto(`/#${link?.split("?")[1]}`);
+  const kept = () =>
+    other.evaluate(async () => {
+      const db = await new Promise<IDBDatabase>((resolve) => (indexedDB.open("zero").onsuccess = (e) => resolve((e.target as IDBOpenDBRequest).result)));
+      const get = (key: string) => new Promise((resolve) => (db.transaction("keys").objectStore("keys").get(key).onsuccess = (e) => resolve((e.target as IDBRequest).result)));
+      return { browser: !!(await get("browser")), relay: !!(await get("relay")) };
+    });
+  await expect.poll(kept).toEqual({ browser: true, relay: false });
+  await expect(tasks).toBeVisible();
+  await expect(other.getByLabel("Pairing code")).toHaveCount(0);
+  await other.close();
 });
