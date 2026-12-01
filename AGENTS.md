@@ -29,7 +29,7 @@ is their UI and the inbox where agents reach the user. `docs/workspace.md` has t
   code. A test that waits out one of zerod's timers runs on paused time (`#[tokio::test(start_paused = true)]`):
   the whole program runs in seconds, and one real 4-minute wait once made it 4 minutes. Swift UI isn't unit tested;
   `ZeroCore` is (`apps/macos/Tests/ZeroCoreTests`).
-- One cargo build or test at a time across all tasks, as `nice -n 19 cargo … -j 4`, targeted tests unless a full run is asked
+- One cargo build or test at a time across all tasks, as `lockf /tmp/zero-cargo.lock nice -n 19 cargo … -j 4`, targeted tests unless a full run is asked
   for: parallel builds run the fan loud. Never Playwright or any headless Chromium (the user, 2026-12-01): check with
   unit tests, type checks and builds; a check that needs a browser uses Zero's browser_ tools or is left to the user.
 - Before installing: `cargo test -p zerod`, `cargo clippy -p zerod --all-targets` (clean), `swift test --package-path apps/macos`.
