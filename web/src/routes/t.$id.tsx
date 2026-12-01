@@ -6,7 +6,7 @@ import { Conversation } from "../components/Conversation";
 import { PhoneBar } from "../components/PhoneBar";
 import { StateIcon } from "../components/StateIcon";
 import { taskName } from "../lib/timeline";
-import { askTask, useZero, zero } from "../lib/zero";
+import { askTask, useZero, waiting, zero } from "../lib/zero";
 
 export const Route = createFileRoute("/t/$id")({ component: TaskPage });
 
@@ -21,7 +21,7 @@ function TaskPage() {
   // copy stays, as the web draws no card of its own for those.
   const approvals = conversation?.approvals ?? [];
   const open = asks.filter(
-    (a) => askTask(a) === id && a.state === "waiting" && a.kind !== "note" && a.kind !== "message" && !approvals.some((p) => p.id === a.request),
+    (a) => askTask(a) === id && waiting(a) && !approvals.some((p) => p.id === a.request),
   );
   const mine = sending.filter((s) => s.session === id);
 

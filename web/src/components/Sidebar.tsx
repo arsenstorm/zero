@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
-import { SquarePen } from "lucide-react";
-import { type BoardRow, type BoardState, useZero } from "../lib/zero";
+import { Inbox, SquarePen } from "lucide-react";
+import { type BoardRow, type BoardState, useZero, waiting } from "../lib/zero";
 import { StateIcon } from "./StateIcon";
 
 // How urgently each state wants the user (BoardRow.State.urgency): the list's order, newest first within one.
@@ -11,6 +11,7 @@ export function Sidebar() {
   const rows = useZero((s) => s.rows);
   const workspaces = useZero((s) => s.workspaces);
   const status = useZero((s) => s.status);
+  const asks = useZero((s) => s.asks).filter(waiting).length;
   const sorted = [...rows].sort((a, b) => rank(a) - rank(b) || (b.at ?? 0) - (a.at ?? 0));
   const name = workspaces.length === 1 ? workspaces[0].name : "Zero";
 
@@ -30,6 +31,14 @@ export function Sidebar() {
         >
           <SquarePen aria-hidden className="size-[17px]" />
           New task
+        </Link>
+        <Link
+          to="/inbox"
+          className="flex h-11 items-center gap-3 rounded-lg px-2.5 text-[15px] transition-colors duration-150 hover:bg-hover active:bg-selected data-[status=active]:bg-selected md:h-[31px] md:text-sm"
+        >
+          <Inbox aria-hidden className="size-[17px]" />
+          <span className="flex-1">Inbox</span>
+          {asks > 0 && <span className="text-[13px] text-muted tabular-nums">{asks}</span>}
         </Link>
       </div>
       <h2 className="px-5 pt-5 pb-1.5 text-[13px] text-muted">Tasks</h2>

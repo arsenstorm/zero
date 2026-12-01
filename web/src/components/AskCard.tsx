@@ -168,7 +168,9 @@ function Row({ number, picked, onClick, children }: { number: number; picked: nu
   );
 }
 
-function One({ ask }: { ask: Ask }) {
+// An ask answered in place: its question, what it would run (and a run's output so far), its options or a reply box.
+// In the inbox, `task` names the task it came from.
+export function One({ ask, task }: { ask: Ask; task?: string }) {
   const { picked, error, act } = usePick();
   const [typing, setTyping] = useState<number | null>(null);
 
@@ -187,8 +189,11 @@ function One({ ask }: { ask: Ask }) {
     <div className="flex min-h-0 flex-col gap-4 overflow-y-auto overscroll-contain p-4 md:p-5">
       <div className="flex flex-col gap-1.5">
         <h2 className="text-[15px] font-semibold text-balance">{ask.title}</h2>
+        {task && <p className="truncate text-sm text-muted">{task}</p>}
         {ask.body && <p className="text-sm leading-relaxed text-muted text-pretty whitespace-pre-wrap">{ask.body}</p>}
       </div>
+      {ask.command && <Folded text={ask.command} />}
+      {ask.output && <Folded title="Output" text={ask.output} />}
       {ask.options.length > 0 ? (
         <ol className="flex flex-col gap-2">
           {ask.options.map((option, index) =>

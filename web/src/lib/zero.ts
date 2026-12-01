@@ -71,8 +71,11 @@ export type Ask = {
   why?: string | null;
   // Set on the inbox's copy of an approval or a provider question: the id of the original in its conversation.
   request?: string | null;
-  agent: { name: string };
-  createdAt?: unknown;
+  // What a `run` ask runs, or the command (or files) a `permission` ask's approval would; a run's output as it comes.
+  command?: string | null;
+  output?: string;
+  agent: { name: string; label?: string };
+  createdAt?: string;
 };
 
 export type Workspace = { id: string; name: string; glyph?: string; color?: string };
@@ -325,6 +328,10 @@ class Zero {
       }
       case "removed":
         return this.set({ asks: this.state.asks.filter((a) => a.id !== message.ask) });
+      case "output":
+        return this.set({
+          asks: this.state.asks.map((a) => (a.id === message.ask ? { ...a, output: (a.output ?? "") + message.chunk } : a)),
+        });
     }
   }
 
@@ -444,6 +451,8 @@ function apply(c: Conversation, change: Record<string, any>): Conversation {
 
 // The task an ask belongs to: the id after `zerod-` in its agent's name.
 export const askTask = (ask: Ask) => ask.agent.name.replace(/^zerod-/, "");
+// An ask that waits on the user's answer: not a note or a message, which only tell.
+export const waiting = (ask: Ask) => ask.state === "waiting" && ask.kind !== "note" && ask.kind !== "message";
 
 export const zero = new Zero();
 
