@@ -1,31 +1,20 @@
-// What the tests stand in for: a browser (a cookie jar, the console's Origin) and a member Mac (an Ed25519 key that
-// signs as zerod will, build-dev/web/accounts-1b.md).
+// What the tests stand in for: a browser (a cookie jar, the console's Origin), a Mac (an Ed25519 key that states its
+// own row as zerod's accountStatement does), a mailbox (the Worker's recorded mail) and a passkey.
 
-import { SELF } from "cloudflare:test";
-import {
-  CHANGE,
-  DEVICE,
-  digest,
-  fields,
-  message,
-  scope,
-  toBase64,
-} from "../src/sig";
+import { env, SELF } from "cloudflare:test";
+import { DEVICE, fields, message, scope, toBase64 } from "../src/sig";
+import { assertion, passkeyKey, registration } from "./webauthn";
 
 export const ORIGIN = "https://localhost";
 
+type Init = { method?: string; body?: unknown; headers?: Record<string, string> };
+
 export class Browser {
   cookies = new Map<string, string>();
-  address = `10.0.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}`;
+  address = `10.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}`;
 
-  async fetch(
-    path: string,
-    init: {
-      method?: string;
-      body?: unknown;
-      headers?: Record<string, string>;
-    } = {}
-  ) {
+  /** `path` under /api/auth, or a whole URL on the origin (a link from a mail). */
+  async fetch(path: string, init: Init = {}) {
     const headers: Record<string, string> = {
       "cf-connecting-ip": this.address,
       origin: ORIGIN,
@@ -39,10 +28,12 @@ export class Browser {
     if (init.body !== undefined) {
       headers["content-type"] = "application/json";
     }
-    const response = await SELF.fetch(`${ORIGIN}/api/auth${path}`, {
+    const url = path.startsWith("http") ? path : `${ORIGIN}/api/auth${path}`;
+    const response = await SELF.fetch(url, {
       body: init.body === undefined ? undefined : JSON.stringify(init.body),
       headers,
       method: init.method ?? (init.body === undefined ? "GET" : "POST"),
+      redirect: "manual",
     });
     for (const line of response.headers.getSetCookie()) {
       const [pair] = line.split(";");
@@ -57,7 +48,7 @@ export class Browser {
     return response;
   }
 
-  async json(path: string, init: Parameters<Browser["fetch"]>[1] = {}) {
+  async json(path: string, init: Init = {}) {
     const response = await this.fetch(path, init);
     return {
       body: (await response.json().catch(() => null)) as any,
@@ -65,9 +56,10 @@ export class Browser {
     };
   }
 
-  async challenge(path: string, email?: string): Promise<string> {
-    const query = new URLSearchParams({ path, ...(email ? { email } : {}) });
-    const { status, body } = await this.json(`/zero/challenge?${query}`);
+  async challenge(path = "/zero/devices/attach"): Promise<string> {
+    const { status, body } = await this.json(
+      `/zero/challenge?${new URLSearchParams({ path })}`
+    );
     if (status !== 200) {
       throw new Error(`challenge: ${status} ${JSON.stringify(body)}`);
     }
@@ -109,25 +101,8 @@ export class Mac {
       signing: this.signing,
     };
   }
-  /** Its row's fields in the order a signature on it covers them. */
-  get values() {
-    return [this.signing, this.noise, this.relay, this.mac];
-  }
 
-  async sign(context: string, body: Uint8Array): Promise<string> {
-    const signed = message(context, await scope(ORIGIN), body);
-    return toBase64(
-      new Uint8Array(
-        await crypto.subtle.sign(
-          { name: "Ed25519" },
-          this.keys.privateKey,
-          signed
-        )
-      )
-    );
-  }
-
-  /** Its statement for its own row, for sign-up: the X-Zero-Machine header. */
+  /** Its statement for its own row: the body of /zero/devices/attach. */
   async statement(email: string, challenge: string) {
     const body = fields([
       email.toLowerCase(),
@@ -137,25 +112,22 @@ export class Mac {
       this.relay,
       this.mac,
     ]);
-    return JSON.stringify({
-      ...this.row,
-      challenge,
-      signature: await this.sign(DEVICE, body),
-    });
-  }
-
-  /** Its signature on a change: the X-Zero-Signature header. */
-  async change(path: string, challenge: string, values: string[]) {
-    const body = fields([path, challenge, await digest(challenge, values)]);
-    return JSON.stringify({
-      challenge,
-      signature: await this.sign(CHANGE, body),
-      signer: this.signing,
-    });
+    const signed = message(DEVICE, await scope(ORIGIN), body);
+    const signature = toBase64(
+      new Uint8Array(
+        await crypto.subtle.sign(
+          { name: "Ed25519" },
+          this.keys.privateKey,
+          signed
+        )
+      )
+    );
+    return { ...this.row, challenge, signature };
   }
 }
 
 export const PASSWORD = "correct horse battery staple";
+export const NEW = "a brand new password here";
 
 let count = 0;
 export function email() {
@@ -163,37 +135,112 @@ export function email() {
   return `user${count}-${crypto.randomUUID().slice(0, 8)}@example.com`;
 }
 
-/** A browser signed up with a Mac as its first machine. */
-export async function signedUp() {
-  const browser = new Browser();
-  const mac = await Mac.make();
-  const address = email();
-  const challenge = await browser.challenge("/sign-up/email", address);
-  const response = await browser.json("/sign-up/email", {
-    body: { email: address, name: "", password: PASSWORD },
-    headers: { "x-zero-machine": await mac.statement(address, challenge) },
-  });
-  if (response.status !== 200) {
-    throw new Error(
-      `sign-up: ${response.status} ${JSON.stringify(response.body)}`
-    );
+export type Mail = { to: string; subject: string; text: string };
+
+/** The mail the Worker recorded for `to` (MAIL = "record"), oldest first. Mail goes out in waitUntil: a few tries. */
+export async function mails(to: string, least = 0): Promise<Mail[]> {
+  for (let i = 0; i < 20; i++) {
+    const response = await SELF.fetch(`${ORIGIN}/api/test/mail`);
+    const all = (await response.json()) as Mail[];
+    const found = all.filter((m) => m.to === to.toLowerCase());
+    if (found.length >= least) {
+      return found;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 25));
   }
-  return {
-    browser,
-    email: address,
-    mac,
-    userId: response.body.user.id as string,
-  };
+  return mails(to, 0);
 }
 
-/** A change signed by `mac`: the header for `path` over `values`. */
-export async function signed(
-  browser: Browser,
-  mac: Mac,
-  path: string,
-  values: string[],
-  email?: string
-) {
-  const challenge = await browser.challenge(path, email);
-  return { "x-zero-signature": await mac.change(path, challenge, values) };
+/** The newest mail to `to` whose subject has `subject`. */
+export async function mail(to: string, subject: string): Promise<Mail> {
+  for (let i = 0; i < 20; i++) {
+    const found = (await mails(to)).filter((m) => m.subject.includes(subject));
+    if (found.length) {
+      return found[found.length - 1];
+    }
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  }
+  throw new Error(`no mail "${subject}" to ${to}`);
+}
+
+export const link = (text: string) =>
+  (text.match(/https?:\/\/\S+/u) ?? [""])[0];
+
+/** Signs up with `address` and follows the verify link: the browser is then signed in (method "email"). */
+export async function signedUp(address = email()) {
+  const browser = new Browser();
+  const { status, body } = await browser.json("/sign-up/email", {
+    body: { email: address, name: "", password: PASSWORD },
+  });
+  if (status !== 200) {
+    throw new Error(`sign-up: ${status} ${JSON.stringify(body)}`);
+  }
+  const verify = await mail(address, "Confirm");
+  const response = await browser.fetch(link(verify.text));
+  if (response.status >= 400) {
+    throw new Error(`verify: ${response.status} ${await response.text()}`);
+  }
+  const user = await env.DB.prepare(`select id from "user" where email = ?`)
+    .bind(address)
+    .first<{ id: string }>();
+  return { browser, email: address, userId: user?.id as string };
+}
+
+/** A fresh password sign-in in a new browser. */
+export async function signedIn(address: string, password = PASSWORD) {
+  const browser = new Browser();
+  const { status, body } = await browser.json("/sign-in/email", {
+    body: { email: address, password },
+  });
+  if (status !== 200) {
+    throw new Error(`sign-in: ${status} ${JSON.stringify(body)}`);
+  }
+  return browser;
+}
+
+/** Makes every session of `userId` older than the fresh-sign-in window. */
+export async function age(userId: string) {
+  await env.DB.prepare(
+    `update "session" set "createdAt" = ? where "userId" = ?`
+  )
+    .bind(new Date(Date.now() - 11 * 60 * 1000).toISOString(), userId)
+    .run();
+}
+
+/** Adds a passkey with `browser`'s session: its credential id (`id`, to sign in), its row id (`row`, to remove it) and
+ *  the registration's body (the first carries the backup code). */
+export async function addPasskey(browser: Browser) {
+  const key = await passkeyKey();
+  const options = await browser.json("/passkey/generate-register-options");
+  if (options.status !== 200) {
+    return { body: options.body, id: "", key, row: "", status: options.status };
+  }
+  const response = await registration(options.body, key);
+  const { status, body } = await browser.json("/passkey/verify-registration", {
+    body: { response },
+  });
+  return { body, id: response.id, key, row: String(body?.id ?? ""), status };
+}
+
+/** A passkey sign-in in a new browser. */
+export async function passkeySignIn(key: CryptoKeyPair, id: string) {
+  const browser = new Browser();
+  const options = await browser.json("/passkey/generate-authenticate-options");
+  const { status, body } = await browser.json(
+    "/passkey/verify-authentication",
+    { body: { response: await assertion(options.body, key, id) } }
+  );
+  if (status !== 200) {
+    throw new Error(`passkey sign-in: ${status} ${JSON.stringify(body)}`);
+  }
+  return browser;
+}
+
+/** A backup-code sign-in in a new browser. */
+export async function backupSignIn(address: string, code: string) {
+  const browser = new Browser();
+  const response = await browser.json("/zero/backup/sign-in", {
+    body: { code, email: address },
+  });
+  return { browser, ...response };
 }

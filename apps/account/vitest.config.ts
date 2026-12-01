@@ -9,6 +9,7 @@ export default defineConfig(async () => ({
           // A throwaway for the local runs only; deploys take theirs from `wrangler secret put`.
           BETTER_AUTH_SECRET:
             "test-only-secret-0123456789abcdef0123456789abcdef",
+          MAIL: "record",
           ORIGIN: "https://localhost",
           RP_ID: "localhost",
           TEST_MIGRATIONS: await readD1Migrations("./migrations"),

@@ -1,5 +1,5 @@
-// A software authenticator, enough for registration: an ES256 key and a "none" attestation, as a browser would send
-// to /passkey/verify-registration. Its AAGUID is a real model's (1Password's), so the test sees it cleared.
+// A software authenticator, for registration and sign-in: an ES256 key and a "none" attestation, as a browser sends
+// them. Its AAGUID is a real model's (1Password's), so the test sees it cleared.
 
 import { ORIGIN } from "./helpers";
 
@@ -52,15 +52,14 @@ async function sha256(bytes: Uint8Array) {
 }
 
 /** The browser's answer to `options` (from generate-register-options). */
-export async function registration(options: {
-  challenge: string;
-  rp: { id: string };
-}) {
-  const key = (await crypto.subtle.generateKey(
-    { name: "ECDSA", namedCurve: "P-256" },
-    true,
-    ["sign"]
-  )) as CryptoKeyPair;
+export async function registration(
+  options: {
+    challenge: string;
+    rp: { id: string };
+  },
+  key?: CryptoKeyPair
+) {
+  key ??= await passkeyKey();
   const jwk = (await crypto.subtle.exportKey(
     "jwk",
     key.publicKey
@@ -116,6 +115,76 @@ export async function registration(options: {
       attestationObject: base64url(attestationObject),
       clientDataJSON: base64url(clientDataJSON),
       transports: ["internal"],
+    },
+    type: "public-key",
+  };
+}
+
+/** A key for one software passkey: give it to `registration`, then to `assertion` to sign in with it. */
+export async function passkeyKey() {
+  return (await crypto.subtle.generateKey(
+    { name: "ECDSA", namedCurve: "P-256" },
+    true,
+    ["sign"]
+  )) as CryptoKeyPair;
+}
+
+function der(raw: Uint8Array) {
+  const int = (bytes: Uint8Array) => {
+    let at = 0;
+    while (at < bytes.length - 1 && bytes[at] === 0) {
+      at += 1;
+    }
+    const trimmed = bytes.slice(at);
+    return trimmed[0] & 0x80 ? [0, ...trimmed] : [...trimmed];
+  };
+  const r = int(raw.slice(0, 32));
+  const s = int(raw.slice(32));
+  const body = [0x02, r.length, ...r, 0x02, s.length, ...s];
+  return new Uint8Array([0x30, body.length, ...body]);
+}
+
+/** The browser's answer to `options` (from generate-authenticate-options), signed by the passkey `id` with `key`. */
+export async function assertion(
+  options: { challenge: string; rpId?: string },
+  key: CryptoKeyPair,
+  id: string
+) {
+  const authenticatorData = new Uint8Array([
+    ...(await sha256(new TextEncoder().encode(options.rpId ?? "localhost"))),
+    0x05, // user present, user verified
+    0,
+    0,
+    0,
+    1,
+  ]);
+  const clientDataJSON = new TextEncoder().encode(
+    JSON.stringify({
+      challenge: options.challenge,
+      crossOrigin: false,
+      origin: ORIGIN,
+      type: "webauthn.get",
+    })
+  );
+  const signed = new Uint8Array([
+    ...authenticatorData,
+    ...(await sha256(clientDataJSON)),
+  ]);
+  const raw = new Uint8Array(
+    await crypto.subtle.sign(
+      { hash: "SHA-256", name: "ECDSA" },
+      key.privateKey,
+      signed
+    )
+  );
+  return {
+    clientExtensionResults: {},
+    id,
+    rawId: id,
+    response: {
+      authenticatorData: base64url(authenticatorData),
+      clientDataJSON: base64url(clientDataJSON),
+      signature: base64url(der(raw)),
     },
     type: "public-key",
   };

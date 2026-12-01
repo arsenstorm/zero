@@ -1,12 +1,10 @@
 // The vector zerod's side checks too (build-dev/web/accounts-1b.md): the Ed25519 key from seed 01..20, signing a
-// machine statement and a change for https://local.console.withzero.dev. Either side changing its bytes fails here.
+// machine statement for https://local.console.withzero.dev. Either side changing its bytes fails here.
 
 import { expect, test } from "vitest";
 import { CHALLENGE_LIFE } from "../src/zero";
 import {
-  CHANGE,
   DEVICE,
-  digest,
   fields,
   message,
   normalEmail,
@@ -39,24 +37,6 @@ test("the machine statement's bytes and signature", async () => {
   const signature =
     "35eH5qS8dJXZgP9nzdy1unC8knB/lVykvtxmQ+w0uU8TfBfDHxAAuyQ8erKXP4LLHHMfx5I7K57zAwQQhQvHDQ==";
   expect(await verify(signing, signed, signature)).toBe(true);
-});
-
-test("the change's digest and signature", async () => {
-  const sum = await digest(challenge, ["a brand new password here"]);
-  expect(sum).toBe(
-    "2a8dbbeddc03b2394ddc2b97601952e89248bdc0fd10a088dd0e1f2c8c780ca3"
-  );
-  const signed = message(
-    CHANGE,
-    await scope(origin),
-    fields(["/change-password", challenge, sum])
-  );
-  const signature =
-    "tiCz/KyZXUnSJpXy9Hse2ZZVr722ELpZMtttwhAPN1y7yWIUevQkh5YJwmX0C1opBFCMLqKQicEM3wDA8s3SBQ==";
-  expect(await verify(signing, signed, signature)).toBe(true);
-  expect(await verify(signing, signed, signature.replace("tiCz", "tiCy"))).toBe(
-    false
-  );
 });
 
 // One e-mail form on both sides (zero-beta's account.rs pins the same): Unicode's default lowercase, final sigma

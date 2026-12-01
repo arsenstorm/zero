@@ -2,8 +2,22 @@ import { env } from "cloudflare:test";
 import { describe, expect, test } from "vitest";
 import { account } from "../src/auth";
 import { ALLOWED } from "../src/zero";
-import { Browser, email, Mac, PASSWORD, signed, signedUp } from "./helpers";
-import { registration } from "./webauthn";
+import {
+  addPasskey,
+  age,
+  Browser,
+  backupSignIn,
+  email,
+  link,
+  Mac,
+  mail,
+  mails,
+  NEW,
+  PASSWORD,
+  passkeySignIn,
+  signedIn,
+  signedUp,
+} from "./helpers";
 
 const rows = async (table: string) =>
   (
@@ -12,7 +26,60 @@ const rows = async (table: string) =>
     >()
   ).results;
 
+const BACKUP = /^ZB-[2-9A-HJ-NP-TV-Z]{6}(-[2-9A-HJ-NP-TV-Z]{5}){4}$/u;
+
+/** A signed-up account with a passkey: the passkey's key and id, and the first backup code. */
+async function withPasskey() {
+  const up = await signedUp();
+  const passkey = await addPasskey(up.browser);
+  expect(passkey.status, JSON.stringify(passkey.body)).toBe(200);
+  return { ...up, ...passkey, code: passkey.body.backupCode as string };
+}
+
+async function attach(browser: Browser, address: string, mac: Mac) {
+  const challenge = await browser.challenge();
+  return browser.json("/zero/devices/attach", {
+    body: await mac.statement(address, challenge),
+  });
+}
+
 describe("the allow-list", () => {
+  test("is exactly the reviewed list", () => {
+    expect([...ALLOWED].sort()).toEqual(
+      [
+        "/sign-up/email",
+        "/verify-email",
+        "/send-verification-email",
+        "/sign-in/email",
+        "/sign-out",
+        "/get-session",
+        "/list-sessions",
+        "/revoke-session",
+        "/revoke-sessions",
+        "/revoke-other-sessions",
+        "/change-password",
+        "/change-email",
+        "/delete-user",
+        "/reset-password",
+        "/passkey/generate-register-options",
+        "/passkey/verify-registration",
+        "/passkey/delete-passkey",
+        "/passkey/generate-authenticate-options",
+        "/passkey/verify-authentication",
+        "/passkey/list-user-passkeys",
+        "/zero/reset/request",
+        "/zero/backup/sign-in",
+        "/zero/backup/new",
+        "/zero/password",
+        "/zero/challenge",
+        "/zero/devices",
+        "/zero/devices/attach",
+        "/zero/devices/remove",
+        "/ok",
+      ].sort()
+    );
+  });
+
   test("every endpoint better-auth has outside the allow-list answers 404", async () => {
     const endpoints = Object.values(
       account(env).api as Record<
@@ -21,10 +88,8 @@ describe("the allow-list", () => {
       >
     );
     const closed = endpoints.filter((e) => e.path && !ALLOWED.has(e.path));
-    // The ones the decisions name, so a rename in better-auth can't quietly drop them from this test.
     for (const path of [
       "/request-password-reset",
-      "/reset-password",
       "/reset-password/:token",
       "/sign-in/social",
       "/link-social",
@@ -48,109 +113,455 @@ describe("the allow-list", () => {
       expect(response.status, `${method} ${path}`).toBe(404);
     }
   });
-
-  test("no reset: a reset request answers 404 and sends nothing", async () => {
-    const { browser, email: address } = await signedUp();
-    expect(
-      (
-        await browser.fetch("/request-password-reset", {
-          body: { email: address },
-        })
-      ).status
-    ).toBe(404);
-    expect(
-      (await rows("verification")).filter((r) =>
-        String(r.value).includes("reset")
-      )
-    ).toHaveLength(0);
-  });
 });
 
 describe("sign-up", () => {
-  test("without a machine statement is refused, and makes no user", async () => {
-    const browser = new Browser();
+  test("a new and a taken e-mail get the same answer and no session; the mail differs", async () => {
+    const { email: taken } = await signedUp();
+    const fresh = email();
+    const answers = [];
+    for (const address of [fresh, taken]) {
+      const browser = new Browser();
+      const { status, body } = await browser.json("/sign-up/email", {
+        body: { email: address, name: "", password: PASSWORD },
+      });
+      answers.push({
+        cookies: [...browser.cookies.keys()],
+        keys: Object.keys(body ?? {}).sort(),
+        status,
+        token: body?.token,
+        userKeys: Object.keys(body?.user ?? {}).sort(),
+      });
+    }
+    expect(answers[0]).toEqual(answers[1]);
+    expect(answers[0].status).toBe(200);
+    expect(answers[0].token).toBeNull();
+    expect(answers[0].cookies).toEqual([]);
+    expect((await mail(fresh, "Confirm")).text).toContain(
+      "/api/auth/verify-email?token="
+    );
+    const already = await mail(taken, "already");
+    expect(already.text).not.toContain("token=");
+  });
+
+  test("sign-in waits for the e-mail to be verified; the link signs in", async () => {
     const address = email();
-    const { status } = await browser.json("/sign-up/email", {
+    const browser = new Browser();
+    await browser.json("/sign-up/email", {
       body: { email: address, name: "", password: PASSWORD },
     });
-    expect(status).toBe(403);
-    expect(
-      (await rows("user")).filter((u) => u.email === address)
-    ).toHaveLength(0);
-  });
-
-  test("a statement for another e-mail is refused", async () => {
-    const browser = new Browser();
-    const mac = await Mac.make();
-    const [mine, theirs] = [email(), email()];
-    const challenge = await browser.challenge("/sign-up/email", mine);
-    const { status } = await browser.json("/sign-up/email", {
-      body: { email: mine, name: "", password: PASSWORD },
-      headers: { "x-zero-machine": await mac.statement(theirs, challenge) },
+    const early = await new Browser().json("/sign-in/email", {
+      body: { email: address, password: PASSWORD },
     });
-    expect(status).toBe(403);
-  });
-
-  test("a statement's challenge works once", async () => {
-    const browser = new Browser();
-    const mac = await Mac.make();
-    const address = email();
-    const challenge = await browser.challenge("/sign-up/email", address);
-    const headers = {
-      "x-zero-machine": await mac.statement(address, challenge),
-    };
-    const body = { email: address, name: "", password: PASSWORD };
-    expect(
-      (await browser.json("/sign-up/email", { body, headers })).status
-    ).toBe(200);
-    expect(
-      (
-        await new Browser().json("/sign-up/email", {
-          body: { ...body, email: email() },
-          headers,
-        })
-      ).status
-    ).toBe(403);
-  });
-
-  test("a machine on an account already is refused", async () => {
-    const { mac } = await signedUp();
-    const browser = new Browser();
-    const address = email();
-    const challenge = await browser.challenge("/sign-up/email", address);
-    const { status } = await browser.json("/sign-up/email", {
-      body: { email: address, name: "", password: PASSWORD },
-      headers: { "x-zero-machine": await mac.statement(address, challenge) },
-    });
-    expect(status).toBe(403);
-    expect(
-      (await rows("user")).filter((u) => u.email === address)
-    ).toHaveLength(0);
+    expect(early.status).toBe(403);
+    const verify = await mail(address, "Confirm");
+    await browser.fetch(link(verify.text));
+    const session = await browser.json("/get-session");
+    expect(session.body?.user.email).toBe(address);
+    expect(session.body?.user.emailVerified).toBe(true);
+    expect((await signedIn(address)).cookies.size).toBeGreaterThan(0);
   });
 
   test("a name, an image or another field is refused", async () => {
     for (const extra of [
-      { name: "Arsen" },
-      { image: "https://x", name: "" },
-      { callbackURL: "/", name: "" },
+      { name: "Ann" },
+      { image: "https://x.test/a.png" },
+      { name: "", role: "admin" },
     ]) {
-      const browser = new Browser();
-      const mac = await Mac.make();
-      const address = email();
-      const challenge = await browser.challenge("/sign-up/email", address);
-      const { status } = await browser.json("/sign-up/email", {
-        body: { email: address, password: PASSWORD, ...extra },
-        headers: { "x-zero-machine": await mac.statement(address, challenge) },
+      const { status } = await new Browser().json("/sign-up/email", {
+        body: { email: email(), name: "", password: PASSWORD, ...extra },
       });
       expect(status, JSON.stringify(extra)).toBe(403);
     }
   });
+});
 
-  test("lists the Mac, its keys and relay only", async () => {
-    const { browser, mac } = await signedUp();
-    const { status, body } = await browser.json("/zero/devices");
+describe("fresh sign-in", () => {
+  test("a session older than 10 minutes can't change the password", async () => {
+    const { browser, userId } = await signedUp();
+    await age(userId);
+    const { status, body } = await browser.json("/change-password", {
+      body: { currentPassword: PASSWORD, newPassword: NEW },
+    });
+    expect(status).toBe(403);
+    expect(body.code).toBe("SESSION_NOT_FRESH");
+  });
+
+  test("a fresh password sign-in changes the password of an account with no passkey, and mails it", async () => {
+    const { email: address } = await signedUp();
+    const browser = await signedIn(address);
+    const { status } = await browser.json("/change-password", {
+      body: { currentPassword: PASSWORD, newPassword: NEW },
+    });
     expect(status).toBe(200);
-    expect(body).toEqual([mac.row]);
+    expect((await mail(address, "password was changed")).text).toBeTruthy();
+    await signedIn(address, NEW);
+  });
+
+  test("the sign-in method is the server's: a body can't set it", async () => {
+    const { email: address, userId } = await signedUp();
+    const browser = new Browser();
+    await browser.json("/sign-in/email", {
+      body: { email: address, method: "passkey", password: PASSWORD },
+    });
+    const methods = (await rows("session"))
+      .filter((s) => s.userId === userId)
+      .map((s) => s.method);
+    expect(methods.sort()).toEqual(["email", "password"]);
+  });
+
+  test("the first passkey needs only a fresh password sign-in, and answers the first backup code", async () => {
+    const { email: address } = await signedUp();
+    const browser = await signedIn(address);
+    const passkey = await addPasskey(browser);
+    expect(passkey.status).toBe(200);
+    expect(passkey.body.backupCode).toMatch(BACKUP);
+    expect((await mail(address, "passkey was added")).text).toBeTruthy();
+  });
+
+  test("with a passkey, a password sign-in can't make a strong change", async () => {
+    const { email: address, row } = await withPasskey();
+    const browser = await signedIn(address);
+    const strong: [string, unknown][] = [
+      [
+        "/change-password",
+        { currentPassword: PASSWORD, newPassword: NEW },
+      ],
+      ["/change-email", { newEmail: email() }],
+      ["/delete-user", {}],
+      ["/zero/backup/new", {}],
+      ["/passkey/delete-passkey", { id: row }],
+      ["/zero/password", { newPassword: NEW }],
+    ];
+    for (const [path, body] of strong) {
+      const answer = await browser.json(path, { body });
+      expect(answer.status, path).toBe(403);
+      expect(answer.body.code, path).toBe("PASSKEY_NEEDED");
+    }
+    const options = await browser.json("/passkey/generate-register-options");
+    expect(options.status).toBe(403);
+    expect(options.body.code).toBe("PASSKEY_NEEDED");
+  });
+
+  test("with a passkey, a passkey sign-in makes them", async () => {
+    const { email: address, key, id } = await withPasskey();
+    const browser = await passkeySignIn(key, id);
+    expect((await addPasskey(browser)).status).toBe(200);
+    const code = await browser.json("/zero/backup/new", { body: {} });
+    expect(code.status).toBe(200);
+    expect(code.body.code).toMatch(BACKUP);
+    const changed = await browser.json("/change-password", {
+      body: { currentPassword: PASSWORD, newPassword: NEW },
+    });
+    expect(changed.status).toBe(200);
+    expect((await mail(address, "password was changed")).text).toBeTruthy();
+  });
+
+  test("a passkey sign-in older than 10 minutes isn't strong", async () => {
+    const { key, id, userId } = await withPasskey();
+    const browser = await passkeySignIn(key, id);
+    await age(userId);
+    const answer = await browser.json("/zero/backup/new", { body: {} });
+    expect(answer.status).toBe(403);
+    expect(answer.body.code).toBe("SESSION_NOT_FRESH");
+  });
+
+  test("change-email: strong, then a link to the old address, then one to the new", async () => {
+    const { email: address, key, id } = await withPasskey();
+    const browser = await passkeySignIn(key, id);
+    const next = email();
+    const asked = await browser.json("/change-email", {
+      body: { callbackURL: "/", newEmail: next },
+    });
+    expect(asked.status).toBe(200);
+    const confirm = await mail(address, "Confirm the change");
+    await browser.fetch(link(confirm.text));
+    const verify = await mail(next, "Confirm");
+    await browser.fetch(link(verify.text));
+    const session = await browser.json("/get-session");
+    expect(session.body.user.email).toBe(next);
+  });
+
+  test("delete-user with a strong sign-in deletes the account and its machines, and mails it", async () => {
+    const { email: address, key, id, userId } = await withPasskey();
+    const browser = await passkeySignIn(key, id);
+    expect((await attach(browser, address, await Mac.make())).status).toBe(
+      200
+    );
+    const { status } = await browser.json("/delete-user", { body: {} });
+    expect(status).toBe(200);
+    expect((await rows("user")).filter((u) => u.id === userId)).toHaveLength(
+      0
+    );
+    expect(
+      (await rows("device")).filter((d) => d.userId === userId)
+    ).toHaveLength(0);
+    expect((await mail(address, "deleted")).text).toBeTruthy();
+  });
+});
+
+describe("password reset by e-mail", () => {
+  async function request(address: string) {
+    const before = (await rows("verification")).length;
+    const { status, body } = await new Browser().json("/zero/reset/request", {
+      body: { email: address },
+    });
+    return { body, rows: (await rows("verification")).length - before, status };
+  }
+
+  test("no account, a password account and a passkey account get the same answer; only the mail differs", async () => {
+    const nobody = email();
+    const { email: plain } = await signedUp();
+    const { email: strong } = await withPasskey();
+    const answers = [
+      await request(nobody),
+      await request(plain),
+      await request(strong),
+    ];
+    expect(answers[1]).toEqual(answers[0]);
+    expect(answers[2]).toEqual(answers[0]);
+    expect(answers[0].status).toBe(200);
+    expect(answers[0].rows).toBe(1);
+    expect((await mail(plain, "Reset")).text).toContain("/account/reset#");
+    const off = await mail(strong, "Reset");
+    expect(off.text).not.toContain("/account/reset#");
+    expect(off.text).toContain("passkey");
+    expect(off.text).toContain("backup code");
+    expect(await mails(nobody)).toEqual([]);
+  });
+
+  test("the link resets once, ends every session, and mails a notice", async () => {
+    const { browser, email: address } = await signedUp();
+    const other = await signedIn(address);
+    await request(address);
+    const token = link((await mail(address, "Reset")).text).split("#")[1];
+    const identifiers = (await rows("verification")).map((r) =>
+      String(r.identifier)
+    );
+    expect(identifiers.some((i) => i.includes(token))).toBe(false);
+    const reset = await new Browser().json("/reset-password", {
+      body: { newPassword: NEW, token },
+    });
+    expect(reset.status).toBe(200);
+    expect((await browser.json("/get-session")).body).toBeNull();
+    expect((await other.json("/get-session")).body).toBeNull();
+    expect((await mail(address, "password was reset")).text).toBeTruthy();
+    await signedIn(address, NEW);
+    const again = await new Browser().json("/reset-password", {
+      body: { newPassword: PASSWORD, token },
+    });
+    expect(again.status).toBe(400);
+  });
+
+  test("a token lives 30 minutes", async () => {
+    const { email: address } = await signedUp();
+    await request(address);
+    const token = link((await mail(address, "Reset")).text).split("#")[1];
+    const life = (await rows("verification"))
+      .map((r) => new Date(String(r.expiresAt)).getTime() - Date.now())
+      .sort((a, b) => b - a)[0];
+    expect(life).toBeLessThanOrEqual(30 * 60 * 1000);
+    expect(life).toBeGreaterThan(29 * 60 * 1000);
+    await env.DB.prepare(`update "verification" set "expiresAt" = ?`)
+      .bind(new Date(Date.now() - 1000).toISOString())
+      .run();
+    const late = await new Browser().json("/reset-password", {
+      body: { newPassword: NEW, token },
+    });
+    expect(late.status).toBe(400);
+  });
+
+  test("a passkey added after the mail turns the link off", async () => {
+    const { browser, email: address } = await signedUp();
+    await request(address);
+    const token = link((await mail(address, "Reset")).text).split("#")[1];
+    expect((await addPasskey(browser)).status).toBe(200);
+    const { status } = await new Browser().json("/reset-password", {
+      body: { newPassword: NEW, token },
+    });
+    expect(status).toBe(403);
+  });
+
+  test("a reset proves the mailbox: it verifies a squatted sign-up", async () => {
+    const address = email();
+    await new Browser().json("/sign-up/email", {
+      body: { email: address, name: "", password: "the squatter's password" },
+    });
+    await request(address);
+    const token = link((await mail(address, "Reset")).text).split("#")[1];
+    await new Browser().json("/reset-password", {
+      body: { newPassword: NEW, token },
+    });
+    const user = (await rows("user")).find((u) => u.email === address);
+    expect(user?.emailVerified).toBe(1);
+    await signedIn(address, NEW);
+  });
+});
+
+describe("the backup code", () => {
+  test("signs in once with the e-mail, answers the next code, and mails a notice", async () => {
+    const { email: address, code, userId } = await withPasskey();
+    const first = await backupSignIn(address, code);
+    expect(first.status).toBe(200);
+    expect(first.body.code).toMatch(BACKUP);
+    expect(first.body.code).not.toBe(code);
+    expect((await first.browser.json("/get-session")).body.user.id).toBe(
+      userId
+    );
+    expect((await mail(address, "backup code was used")).text).toBeTruthy();
+    expect((await backupSignIn(address, code)).status).toBe(403);
+    expect((await backupSignIn(address, first.body.code)).status).toBe(200);
+  });
+
+  test("a wrong code and an unknown e-mail get the same refusal", async () => {
+    const { email: address, code } = await withPasskey();
+    const wrong = await backupSignIn(address, `${code.slice(0, -1)}2`);
+    const unknown = await backupSignIn(email(), code);
+    expect(wrong.status).toBe(403);
+    expect(unknown).toMatchObject({ body: wrong.body, status: wrong.status });
+  });
+
+  test("its session sets a new password with no old one and removes passkeys", async () => {
+    const { email: address, code, row } = await withPasskey();
+    const { browser } = await backupSignIn(address, code);
+    expect(
+      (await browser.json("/zero/password", { body: { newPassword: NEW } }))
+        .status
+    ).toBe(200);
+    expect(
+      (await browser.json("/passkey/delete-passkey", { body: { id: row } }))
+        .status
+    ).toBe(200);
+    expect((await mail(address, "passkey was removed")).text).toBeTruthy();
+    await signedIn(address, NEW);
+  });
+
+  test("a password session can't set a password without the old one", async () => {
+    const { email: address } = await signedUp();
+    const browser = await signedIn(address);
+    const { status } = await browser.json("/zero/password", {
+      body: { newPassword: NEW },
+    });
+    expect(status).toBe(403);
+  });
+
+  test("is kept hashed", async () => {
+    const { code, userId } = await withPasskey();
+    const user = (await rows("user")).find((u) => u.id === userId);
+    expect(user?.backup).toBeTruthy();
+    expect(JSON.stringify(await rows("user"))).not.toContain(code.slice(3));
+  });
+});
+
+describe("machines", () => {
+  test("attach after sign-in: the first says so, the next doesn't, both are listed", async () => {
+    const { browser, email: address } = await signedUp();
+    const one = await Mac.make();
+    const two = await Mac.make();
+    const first = await attach(browser, address, one);
+    expect(first.status, JSON.stringify(first.body)).toBe(200);
+    expect(first.body.first).toBe(true);
+    expect((await attach(browser, address, two)).body.first).toBe(false);
+    const listed = await browser.json("/zero/devices");
+    expect(listed.body).toEqual(expect.arrayContaining([one.row, two.row]));
+    expect((await mail(address, "machine was added")).text).toBeTruthy();
+  });
+
+  test("a bad signature, another e-mail, a used challenge or another account's machine is refused", async () => {
+    const { browser, email: address } = await signedUp();
+    const mac = await Mac.make();
+    const statement = await mac.statement(address, await browser.challenge());
+    const forged = {
+      ...(await mac.statement(address, await browser.challenge())),
+      noise: (await Mac.make()).noise,
+    };
+    expect(
+      (await browser.json("/zero/devices/attach", { body: forged })).status
+    ).toBe(403);
+    const other = await mac.statement(email(), await browser.challenge());
+    expect(
+      (await browser.json("/zero/devices/attach", { body: other })).status
+    ).toBe(403);
+    expect(
+      (await browser.json("/zero/devices/attach", { body: statement })).status
+    ).toBe(200);
+    expect(
+      (await browser.json("/zero/devices/attach", { body: statement })).status
+    ).toBe(403);
+    const stranger = await signedUp();
+    const taken = await attach(stranger.browser, stranger.email, mac);
+    expect(taken.status).toBe(403);
+    expect(taken.body.message).toBe("that machine is on an account already");
+  });
+
+  test("attach needs a fresh sign-in", async () => {
+    const { browser, email: address, userId } = await signedUp();
+    const challenge = await browser.challenge();
+    await age(userId);
+    const { status } = await browser.json("/zero/devices/attach", {
+      body: await (await Mac.make()).statement(address, challenge),
+    });
+    expect(status).toBe(403);
+  });
+
+  test("the last machine can be removed", async () => {
+    const { browser, email: address } = await signedUp();
+    const mac = await Mac.make();
+    await attach(browser, address, mac);
+    const { status } = await browser.json("/zero/devices/remove", {
+      body: { signing: mac.signing },
+    });
+    expect(status).toBe(200);
+    expect((await browser.json("/zero/devices")).body).toEqual([]);
+  });
+});
+
+describe("the wall: a session, a reset or a backup code alone admits no device", () => {
+  test("no answer to any of them holds anything a machine admits by", async () => {
+    const { email: address, key, id, code } = await withPasskey();
+    const mac = await Mac.make();
+    const owner = await passkeySignIn(key, id);
+    expect((await attach(owner, address, mac)).status).toBe(200);
+    // Three ways in: a password sign-in after a reset, and a backup code (the passkey account can't reset by
+    // e-mail, so the reset runs on a second, password-only account with the same Mac's listing in view).
+    const backup = (await backupSignIn(address, code)).browser;
+    const password = await signedIn(address);
+    const plain = await signedUp();
+    await new Browser().json("/zero/reset/request", {
+      body: { email: plain.email },
+    });
+    const token = link((await mail(plain.email, "Reset")).text).split("#")[1];
+    await new Browser().json("/reset-password", {
+      body: { newPassword: NEW, token },
+    });
+    const reset = await signedIn(plain.email, NEW);
+    const seen: string[] = [];
+    for (const browser of [backup, password, reset]) {
+      for (const path of [
+        "/get-session",
+        "/list-sessions",
+        "/zero/devices",
+        "/passkey/list-user-passkeys",
+      ]) {
+        seen.push(JSON.stringify((await browser.json(path)).body));
+      }
+    }
+    const everything = seen.join("\n");
+    expect(everything).not.toMatch(/Z1-|admit|endorsement|secret/iu);
+    const devices = await rows("device");
+    for (const row of devices) {
+      expect(Object.keys(row).sort()).toEqual(
+        ["createdAt", "id", "mac", "noise", "relay", "signing", "userId"].sort()
+      );
+    }
+    const dump = JSON.stringify(
+      await Promise.all(
+        ["user", "session", "account", "verification", "passkey", "device"].map(
+          rows
+        )
+      )
+    );
+    expect(dump).not.toMatch(/Z1-|endorsement/u);
   });
 });
 
@@ -198,9 +609,24 @@ describe("what the server keeps", () => {
     expect(tables).not.toContain("rateLimit");
   });
 
+  test("a passkey keeps no name or authenticator model", async () => {
+    const { userId, id } = await withPasskey();
+    const kept = (await rows("passkey")).filter((p) => p.userId === userId);
+    expect(kept).toHaveLength(1);
+    expect(kept[0].name).toBeNull();
+    expect(kept[0].aaguid).toBeNull();
+    expect(kept[0].credentialID).toBe(id);
+  });
+
+  test("the user's own answers never carry the backup code's hash", async () => {
+    const { browser } = await withPasskey();
+    const session = await browser.json("/get-session");
+    expect(Object.keys(session.body.user)).not.toContain("backup");
+  });
+
   test("challenges are kept hashed", async () => {
-    const browser = new Browser();
-    const challenge = await browser.challenge("/sign-up/email", email());
+    const { browser } = await signedUp();
+    const challenge = await browser.challenge();
     const identifiers = (await rows("verification")).map((r) =>
       String(r.identifier)
     );
@@ -208,14 +634,12 @@ describe("what the server keeps", () => {
   });
 });
 
-async function passkeyOptions(browser: Browser, query = "") {
-  return browser.json(`/passkey/generate-register-options${query}`);
-}
-
 describe("passkeys", () => {
   test("options offer any authenticator, ask for user verification, and take no attachment", async () => {
     const { browser } = await signedUp();
-    const { status, body } = await passkeyOptions(browser);
+    const { status, body } = await browser.json(
+      "/passkey/generate-register-options"
+    );
     expect(status).toBe(200);
     expect(body.authenticatorSelection.authenticatorAttachment).toBeUndefined();
     expect(body.authenticatorSelection.userVerification).toBe("required");
@@ -224,414 +648,12 @@ describe("passkeys", () => {
       "?name=MacBook",
       "?context=x",
     ]) {
-      expect((await passkeyOptions(browser, query)).status, query).toBe(403);
+      expect(
+        (await browser.json(`/passkey/generate-register-options${query}`))
+          .status,
+        query
+      ).toBe(403);
     }
-  });
-
-  test("a passkey without a member's signature is refused", async () => {
-    const { browser } = await signedUp();
-    const response = await registration((await passkeyOptions(browser)).body);
-    expect(
-      (
-        await browser.json("/passkey/verify-registration", {
-          body: { response },
-        })
-      ).status
-    ).toBe(403);
-    expect(await rows("passkey")).toHaveLength(0);
-  });
-
-  test("a passkey signed by another account's Mac is refused", async () => {
-    const { browser } = await signedUp();
-    const { mac: stranger } = await signedUp();
-    const response = await registration((await passkeyOptions(browser)).body);
-    const headers = await signed(
-      browser,
-      stranger,
-      "/passkey/verify-registration",
-      [response.id, response.response.attestationObject]
-    );
-    expect(
-      (
-        await browser.json("/passkey/verify-registration", {
-          body: { response },
-          headers,
-        })
-      ).status
-    ).toBe(403);
-  });
-
-  test("a passkey signed by the account's Mac is kept, with no name or authenticator model", async () => {
-    const { browser, mac, userId } = await signedUp();
-    const response = await registration((await passkeyOptions(browser)).body);
-    const headers = await signed(browser, mac, "/passkey/verify-registration", [
-      response.id,
-      response.response.attestationObject,
-    ]);
-    const { status, body } = await browser.json(
-      "/passkey/verify-registration",
-      { body: { response }, headers }
-    );
-    expect(status, JSON.stringify(body)).toBe(200);
-    const kept = (await rows("passkey")).filter((p) => p.userId === userId);
-    expect(kept).toHaveLength(1);
-    expect(kept[0].name).toBeNull();
-    expect(kept[0].aaguid).toBeNull();
-    expect(kept[0].credentialID).toBe(response.id);
-  });
-
-  test("a signature over another credential is refused", async () => {
-    const { browser, mac } = await signedUp();
-    const response = await registration((await passkeyOptions(browser)).body);
-    const headers = await signed(browser, mac, "/passkey/verify-registration", [
-      "another",
-      response.response.attestationObject,
-    ]);
-    expect(
-      (
-        await browser.json("/passkey/verify-registration", {
-          body: { response },
-          headers,
-        })
-      ).status
-    ).toBe(403);
-  });
-
-  test("a name is refused", async () => {
-    const { browser, mac } = await signedUp();
-    const response = await registration((await passkeyOptions(browser)).body);
-    const headers = await signed(browser, mac, "/passkey/verify-registration", [
-      response.id,
-      response.response.attestationObject,
-    ]);
-    expect(
-      (
-        await browser.json("/passkey/verify-registration", {
-          body: { name: "YubiKey", response },
-          headers,
-        })
-      ).status
-    ).toBe(403);
-  });
-});
-
-const NEW = "a brand new password here";
-
-describe("signed changes", () => {
-  test("change-password unsigned is 403", async () => {
-    const { browser } = await signedUp();
-    const { status } = await browser.json("/change-password", {
-      body: { currentPassword: PASSWORD, newPassword: NEW },
-    });
-    expect(status).toBe(403);
-  });
-
-  test("a signature by a key the account doesn't list is 403", async () => {
-    const { browser } = await signedUp();
-    const headers = await signed(
-      browser,
-      await Mac.make(),
-      "/change-password",
-      [NEW]
-    );
-    expect(
-      (
-        await browser.json("/change-password", {
-          body: { currentPassword: PASSWORD, newPassword: NEW },
-          headers,
-        })
-      ).status
-    ).toBe(403);
-  });
-
-  test("a signature over another new password is 403", async () => {
-    const { browser, mac } = await signedUp();
-    const headers = await signed(browser, mac, "/change-password", [
-      "some other password",
-    ]);
-    expect(
-      (
-        await browser.json("/change-password", {
-          body: { currentPassword: PASSWORD, newPassword: NEW },
-          headers,
-        })
-      ).status
-    ).toBe(403);
-  });
-
-  test("a challenge for another path is 403", async () => {
-    const { browser, mac } = await signedUp();
-    const challenge = await browser.challenge("/change-email");
-    const headers = {
-      "x-zero-signature": await mac.change("/change-password", challenge, [
-        NEW,
-      ]),
-    };
-    expect(
-      (
-        await browser.json("/change-password", {
-          body: { currentPassword: PASSWORD, newPassword: NEW },
-          headers,
-        })
-      ).status
-    ).toBe(403);
-  });
-
-  test("a change signed for one account doesn't apply to another's session", async () => {
-    const mine = await signedUp();
-    const theirs = await signedUp();
-    // My own Mac signs, over my own challenge: sent with their session, it must not change their password.
-    const headers = await signed(mine.browser, mine.mac, "/change-password", [
-      NEW,
-    ]);
-    const { status } = await theirs.browser.json("/change-password", {
-      body: { currentPassword: PASSWORD, newPassword: NEW },
-      headers,
-    });
-    expect(status).toBe(403);
-  });
-
-  test("a signed change-password works once", async () => {
-    const { browser, mac, email: address } = await signedUp();
-    const headers = await signed(browser, mac, "/change-password", [NEW]);
-    expect(
-      (
-        await browser.json("/change-password", {
-          body: { currentPassword: PASSWORD, newPassword: NEW },
-          headers,
-        })
-      ).status
-    ).toBe(200);
-    expect(
-      (
-        await browser.json("/change-password", {
-          body: { currentPassword: NEW, newPassword: NEW },
-          headers,
-        })
-      ).status
-    ).toBe(403);
-    expect(
-      (
-        await new Browser().json("/sign-in/email", {
-          body: { email: address, password: NEW },
-        })
-      ).status
-    ).toBe(200);
-  });
-
-  test("change-email: unsigned 403, signed changes it", async () => {
-    const { browser, mac, userId } = await signedUp();
-    const newEmail = email();
-    expect(
-      (await browser.json("/change-email", { body: { newEmail } })).status
-    ).toBe(403);
-    const headers = await signed(browser, mac, "/change-email", [newEmail]);
-    expect(
-      (await browser.json("/change-email", { body: { newEmail }, headers }))
-        .status
-    ).toBe(200);
-    expect((await rows("user")).find((u) => u.id === userId)?.email).toBe(
-      newEmail
-    );
-  });
-
-  test("delete-user: unsigned 403, signed deletes the account and its machines", async () => {
-    const { browser, mac, userId } = await signedUp();
-    expect(
-      (await browser.json("/delete-user", { body: { password: PASSWORD } }))
-        .status
-    ).toBe(403);
-    const headers = await signed(browser, mac, "/delete-user", []);
-    expect(
-      (
-        await browser.json("/delete-user", {
-          body: { password: PASSWORD },
-          headers,
-        })
-      ).status
-    ).toBe(200);
-    expect((await rows("user")).filter((u) => u.id === userId)).toHaveLength(0);
-    expect(
-      (await rows("device")).filter((d) => d.userId === userId)
-    ).toHaveLength(0);
-  });
-});
-
-describe("machines", () => {
-  test("a second machine needs a listed one's signature; the last one stays", async () => {
-    const { browser, mac } = await signedUp();
-    const second = await Mac.make();
-    expect(
-      (await browser.json("/zero/devices/add", { body: second.row })).status
-    ).toBe(403);
-    const selfSigned = await signed(
-      browser,
-      second,
-      "/zero/devices/add",
-      second.values
-    );
-    expect(
-      (
-        await browser.json("/zero/devices/add", {
-          body: second.row,
-          headers: selfSigned,
-        })
-      ).status
-    ).toBe(403);
-    const headers = await signed(
-      browser,
-      mac,
-      "/zero/devices/add",
-      second.values
-    );
-    expect(
-      (await browser.json("/zero/devices/add", { body: second.row, headers }))
-        .status
-    ).toBe(200);
-    expect((await browser.json("/zero/devices")).body).toHaveLength(2);
-
-    const remove = await signed(browser, second, "/zero/devices/remove", [
-      mac.signing,
-    ]);
-    expect(
-      (
-        await browser.json("/zero/devices/remove", {
-          body: { signing: mac.signing },
-          headers: remove,
-        })
-      ).status
-    ).toBe(200);
-    const last = await signed(browser, second, "/zero/devices/remove", [
-      second.signing,
-    ]);
-    expect(
-      (
-        await browser.json("/zero/devices/remove", {
-          body: { signing: second.signing },
-          headers: last,
-        })
-      ).status
-    ).toBe(400);
-    expect((await browser.json("/zero/devices")).body).toEqual([second.row]);
-  });
-});
-
-describe("replacing a lost password", () => {
-  test("works with no session, signed by the account's Mac, and ends every session", async () => {
-    const { browser, mac, email: address, userId } = await signedUp();
-    const stranger = new Browser();
-    const headers = await signed(
-      stranger,
-      mac,
-      "/zero/replace-password",
-      [address, NEW],
-      address
-    );
-    expect(
-      (
-        await stranger.json("/zero/replace-password", {
-          body: { email: address, newPassword: NEW },
-          headers,
-        })
-      ).status
-    ).toBe(200);
-    expect(
-      (await rows("session")).filter((s) => s.userId === userId)
-    ).toHaveLength(0);
-    expect((await browser.json("/zero/devices")).status).toBe(401);
-    expect(
-      (
-        await new Browser().json("/sign-in/email", {
-          body: { email: address, password: NEW },
-        })
-      ).status
-    ).toBe(200);
-  });
-
-  test("unsigned, or signed by another account's Mac, is 403", async () => {
-    const { email: address } = await signedUp();
-    const { mac: stranger } = await signedUp();
-    const browser = new Browser();
-    expect(
-      (
-        await browser.json("/zero/replace-password", {
-          body: { email: address, newPassword: NEW },
-        })
-      ).status
-    ).toBe(403);
-    const headers = await signed(
-      browser,
-      stranger,
-      "/zero/replace-password",
-      [address, NEW],
-      address
-    );
-    expect(
-      (
-        await browser.json("/zero/replace-password", {
-          body: { email: address, newPassword: NEW },
-          headers,
-        })
-      ).status
-    ).toBe(403);
-  });
-
-  test("a challenge for my e-mail can't replace another account's password", async () => {
-    const mine = await signedUp();
-    const theirs = await signedUp();
-    const browser = new Browser();
-    const challenge = await browser.challenge(
-      "/zero/replace-password",
-      mine.email
-    );
-    const headers = {
-      "x-zero-signature": await mine.mac.change(
-        "/zero/replace-password",
-        challenge,
-        [theirs.email, NEW]
-      ),
-    };
-    expect(
-      (
-        await browser.json("/zero/replace-password", {
-          body: { email: theirs.email, newPassword: NEW },
-          headers,
-        })
-      ).status
-    ).toBe(403);
-    expect(
-      (
-        await new Browser().json("/sign-in/email", {
-          body: { email: theirs.email, password: PASSWORD },
-        })
-      ).status
-    ).toBe(200);
-  });
-
-  test("the challenge for an unknown e-mail looks the same, and never checks", async () => {
-    const browser = new Browser();
-    const unknown = email();
-    const challenge = await browser.challenge(
-      "/zero/replace-password",
-      unknown
-    );
-    expect(challenge).toMatch(/^[0-9a-f]{64}$/u);
-    const mac = await Mac.make();
-    const headers = {
-      "x-zero-signature": await mac.change(
-        "/zero/replace-password",
-        challenge,
-        [unknown, NEW]
-      ),
-    };
-    expect(
-      (
-        await browser.json("/zero/replace-password", {
-          body: { email: unknown, newPassword: NEW },
-          headers,
-        })
-      ).status
-    ).toBe(403);
   });
 });
 
@@ -667,6 +689,51 @@ describe("the rate limiter", () => {
     }
     expect(statuses[10]).toBe(429);
   });
+
+  test("the 11th backup-code try a minute for one e-mail is 429", async () => {
+    const { email: address } = await withPasskey();
+    const statuses: number[] = [];
+    for (let i = 0; i < 11; i++) {
+      statuses.push((await backupSignIn(address, "ZB-WRONG")).status);
+    }
+    expect(statuses[10]).toBe(429);
+  });
+
+  test("mail to one e-mail: the 4th a minute is 429", async () => {
+    const { email: address } = await signedUp();
+    const statuses: number[] = [];
+    for (let i = 0; i < 4; i++) {
+      statuses.push(
+        (
+          await new Browser().json("/zero/reset/request", {
+            body: { email: address },
+          })
+        ).status
+      );
+    }
+    expect(statuses.slice(0, 2)).not.toContain(429);
+    expect(statuses[3]).toBe(429);
+  });
+
+  test("reading the session isn't limited", async () => {
+    const { browser } = await signedUp();
+    const statuses: number[] = [];
+    for (let i = 0; i < 15; i++) {
+      statuses.push((await browser.fetch("/get-session")).status);
+    }
+    expect(statuses).not.toContain(429);
+  });
+
+  test("making passkey options is", async () => {
+    const browser = new Browser();
+    const statuses: number[] = [];
+    for (let i = 0; i < 11; i++) {
+      statuses.push(
+        (await browser.fetch("/passkey/generate-authenticate-options")).status
+      );
+    }
+    expect(statuses[10]).toBe(429);
+  });
 });
 
 describe("the secret", () => {
@@ -689,61 +756,18 @@ describe("the secret", () => {
   });
 });
 
-describe("no account without a machine", () => {
-  test("a machine row that can't be written takes the new user with it", async () => {
-    const failing = await Mac.make();
-    const doomed = new Mac(
-      failing.keys,
-      failing.signing,
-      failing.noise,
-      failing.relay,
-      "f".repeat(32)
-    );
-    await env.DB.exec(
-      `CREATE TRIGGER no_device BEFORE INSERT ON device WHEN NEW.mac = '${"f".repeat(32)}' BEGIN SELECT RAISE(ABORT, 'refused'); END;`
-    );
-    try {
-      const browser = new Browser();
-      const address = email();
-      const challenge = await browser.challenge("/sign-up/email", address);
-      const { status } = await browser.json("/sign-up/email", {
-        body: { email: address, password: PASSWORD, name: "" },
-        headers: {
-          "x-zero-machine": await doomed.statement(address, challenge),
-        },
-      });
-      expect(status).not.toBe(200);
-      expect(
-        (await rows("user")).filter((u) => u.email === address)
-      ).toHaveLength(0);
-    } finally {
-      await env.DB.exec("DROP TRIGGER no_device;");
-    }
-  });
-});
-
-describe("what the limiter counts", () => {
-  test("reading the session isn't limited", async () => {
-    const { browser } = await signedUp();
-    const statuses: number[] = [];
-    for (let i = 0; i < 15; i++) {
-      statuses.push((await browser.fetch("/get-session")).status);
-    }
-    expect(statuses).not.toContain(429);
-  });
-
-  test("making challenges is", async () => {
-    const browser = new Browser();
-    const statuses: number[] = [];
-    for (let i = 0; i < 11; i++) {
-      statuses.push(
-        (
-          await browser.fetch(
-            `/zero/challenge?path=%2Fsign-up%2Femail&email=${email()}`
-          )
-        ).status
+describe("the recorded mail", () => {
+  test("is read only where ORIGIN is localhost and MAIL is record", async () => {
+    const { default: app } = await import("../src/index");
+    for (const changed of [
+      { ORIGIN: "https://console.withzero.dev" },
+      { MAIL: undefined },
+    ]) {
+      const response = await app.fetch(
+        new Request("https://localhost/api/test/mail"),
+        { ...env, ...changed }
       );
+      expect(response.status, JSON.stringify(changed)).toBe(404);
     }
-    expect(statuses[10]).toBe(429);
   });
 });

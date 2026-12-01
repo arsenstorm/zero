@@ -1,11 +1,13 @@
-// better-auth as Zero's account server runs it (build-dev/web/accounts-plan.md, section 4). No sendResetPassword, no
-// social provider, no account linking, no e-mail of any kind: the server can't hand an account to anyone.
+// better-auth as Zero's account server runs it (build-dev/web/accounts-plan.md, section 0): a website account with
+// e-mail verification, a fresh sign-in for sensitive changes, reset by e-mail unless the account has a passkey, and a
+// backup code. No social provider, no account linking. Nothing here reaches a machine.
 
 import { passkey } from "@better-auth/passkey";
 import { betterAuth } from "better-auth";
-import { after, gate, zero } from "./zero";
+import { type MailEnv, send, words } from "./mail";
+import { after, gate, methodOf, zero } from "./zero";
 
-export type Env = {
+export type Env = MailEnv & {
   DB: D1Database;
   /** A Worker secret (`wrangler secret put BETTER_AUTH_SECRET`), never in D1 or the repo. */
   BETTER_AUTH_SECRET: string;
@@ -14,13 +16,20 @@ export type Env = {
   /** The passkeys' relying party: the console's host. */
   RP_ID: string;
   LIMIT: RateLimit;
+  /** Mail to one e-mail: a few a minute. */
+  MAIL_LIMIT: RateLimit;
 };
 
+type Background = { waitUntil(promise: Promise<unknown>): void };
+
 // biome-ignore lint/suspicious/noExplicitAny: better-auth's database option takes a D1 binding or a node:sqlite one
-export function account(env: Omit<Env, "DB" | "LIMIT"> & { DB: any }) {
+export function account(env: Omit<Env, "DB" | "LIMIT" | "MAIL_LIMIT"> & { DB: any }, background?: Background) {
+  const mail = (to: string, m: { subject: string; text: string }) => send(env, { to, ...m });
   return betterAuth({
     account: { accountLinking: { enabled: false } },
     advanced: {
+      // Mail goes after the answer, so a route answers in the same time whether or not it mails.
+      backgroundTasks: background ? { handler: (promise) => background.waitUntil(promise) } : undefined,
       defaultCookieAttributes: { sameSite: "strict" },
       ipAddress: { disableIpTracking: true },
       useSecureCookies: true,
@@ -30,21 +39,36 @@ export function account(env: Omit<Env, "DB" | "LIMIT"> & { DB: any }) {
     baseURL: env.ORIGIN,
     database: env.DB,
     databaseHooks: {
-      // better-auth always writes the user agent (no switch): a session keeps neither it nor an IP.
+      // better-auth always writes the user agent (no switch): a session keeps neither it nor an IP. It keeps how it was
+      // signed in, which the gate reads for the strong changes.
       session: {
         create: {
-          before: async (session) => ({
-            data: { ...session, ipAddress: "", userAgent: "" },
+          before: async (session, context) => ({
+            data: { ...session, ipAddress: "", method: methodOf(context?.path), userAgent: "" },
           }),
         },
       },
     },
     emailAndPassword: {
-      autoSignIn: true,
+      autoSignIn: false,
       enabled: true,
       minPasswordLength: 12,
+      onExistingUserSignUp: ({ user }) => mail(user.email, words.already(env.ORIGIN)),
+      onPasswordReset: async ({ user }) => {
+        // The reset link proved the mailbox: it also ends a squatter's unverified sign-up.
+        await env.DB.prepare(`update "user" set "emailVerified" = 1 where "id" = ?`).bind(user.id).run();
+        await mail(user.email, words.passwordReset());
+      },
+      requireEmailVerification: true,
+      revokeSessionsOnPasswordReset: true,
     },
-    hooks: { after, before: gate(env.ORIGIN) },
+    emailVerification: {
+      autoSignInAfterVerification: true,
+      sendOnSignIn: false,
+      sendOnSignUp: true,
+      sendVerificationEmail: ({ user, url }) => mail(user.email, words.verify(url)),
+    },
+    hooks: { after: after(env), before: gate() },
     plugins: [
       passkey({
         authenticatorSelection: {
@@ -55,17 +79,31 @@ export function account(env: Omit<Env, "DB" | "LIMIT"> & { DB: any }) {
         rpID: env.RP_ID,
         rpName: "Zero",
       }),
-      zero(),
+      zero(env),
     ],
     // Cloudflare's limiter does it in front (index.ts): better-auth's would key a table by IP.
     rateLimit: { enabled: false },
     secret: env.BETTER_AUTH_SECRET,
-    session: { freshAge: 600 },
+    session: {
+      additionalFields: { method: { input: false, required: false, type: "string" } },
+      freshAge: 600,
+    },
     telemetry: { enabled: false },
     trustedOrigins: [env.ORIGIN],
     user: {
-      changeEmail: { enabled: true, updateEmailWithoutVerification: true },
-      deleteUser: { enabled: true },
+      additionalFields: { backup: { input: false, required: false, returned: false, type: "string" } },
+      changeEmail: {
+        enabled: true,
+        sendChangeEmailConfirmation: ({ user, newEmail, url }) =>
+          mail(user.email, words.changeEmail(url, newEmail)),
+        updateEmailWithoutVerification: false,
+      },
+      deleteUser: {
+        afterDelete: async (user) => {
+          await mail(user.email, words.deleted());
+        },
+        enabled: true,
+      },
     },
     verification: { storeIdentifier: "hashed" },
   });

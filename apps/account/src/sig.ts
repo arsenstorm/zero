@@ -1,4 +1,4 @@
-// The signatures a member Mac makes for the account server (build-dev/web/accounts-1b.md has zerod's side). Each is
+// The signature a Mac makes for the account server (build-dev/web/accounts-1b.md has zerod's side). It is
 // Ed25519 over zerod's mesh message shape: the context's length and name, a 32-byte scope, then the body. The scope is
 // SHA-256 of the server's origin, so a statement made for local.console never counts on console.withzero.dev.
 
@@ -6,8 +6,6 @@ const encoder = new TextEncoder();
 
 /** A Mac's statement for its own row, signed by that Mac's key. */
 export const DEVICE = "zero account device";
-/** A change of a sign-in method (or of the machine list), signed by a Mac the account lists. */
-export const CHANGE = "zero account change";
 
 /** The one e-mail form both sides sign and compare: Unicode's default lowercase (zero-beta's to_lowercase is the same),
  *  nothing else: no trim, no NFC. vector.test.ts pins it with zero-beta's vector. */
@@ -94,22 +92,4 @@ export async function verify(
   } catch {
     return false;
   }
-}
-
-/** What a change's signature covers of the values it sets: HMAC-SHA256 keyed by the challenge, so the Mac that signs
- * never sees a plain hash of a new password. */
-export async function digest(
-  challenge: string,
-  values: string[]
-): Promise<string> {
-  const key = await crypto.subtle.importKey(
-    "raw",
-    fromHex(challenge),
-    { hash: "SHA-256", name: "HMAC" },
-    false,
-    ["sign"]
-  );
-  return toHex(
-    new Uint8Array(await crypto.subtle.sign("HMAC", key, fields(values)))
-  );
 }

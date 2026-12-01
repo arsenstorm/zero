@@ -20,6 +20,7 @@ preview_urls = false
 [vars]
 ORIGIN = "https://local.console.withzero.dev"
 RP_ID = "local.console.withzero.dev"
+MAIL_FROM = "account@withzero.dev"
 
 [assets]
 directory = "../console/dist"
@@ -32,11 +33,22 @@ database_name = "zero-account-local"
 database_id = "f491dcdd-e0e5-408b-aef9-da0dea9db4aa"
 migrations_dir = "migrations"
 
-# 10 tries a minute per address and path, and per e-mail for sign-in and replace-password.
+# 10 tries a minute per address and path, and per e-mail for the routes that take one with no session.
 [[ratelimits]]
 name = "LIMIT"
 namespace_id = "1101"
 simple = { limit = 10, period = 60 }
+
+# Mail to one e-mail: 3 a minute.
+[[ratelimits]]
+name = "MAIL_LIMIT"
+namespace_id = "1103"
+simple = { limit = 3, period = 60 }
+
+# Transactional mail (Cloudflare Email Service). MAIL_FROM's domain must be onboarded to Email Sending first
+# (build-dev/web/report-accounts-2.md): until then every send fails and is logged, and sign-up can't be verified.
+[[send_email]]
+name = "EMAIL"
 
 [env.production]
 name = "zero-console"
@@ -45,6 +57,7 @@ routes = [{ pattern = "console.withzero.dev", custom_domain = true }]
 [env.production.vars]
 ORIGIN = "https://console.withzero.dev"
 RP_ID = "console.withzero.dev"
+MAIL_FROM = "account@withzero.dev"
 
 [[env.production.d1_databases]]
 binding = "DB"
@@ -56,3 +69,12 @@ migrations_dir = "migrations"
 name = "LIMIT"
 namespace_id = "1102"
 simple = { limit = 10, period = 60 }
+
+[[env.production.ratelimits]]
+name = "MAIL_LIMIT"
+namespace_id = "1104"
+simple = { limit = 3, period = 60 }
+
+[[env.production.send_email]]
+name = "EMAIL"
+
