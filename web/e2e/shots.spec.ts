@@ -514,6 +514,22 @@ test("pads", async ({ page, isMobile }) => {
 });
 
 // A task's menu (TaskMenu.tsx): open, its Status beside it with the current one marked, and Rename.
+// The task's details pane (Details.tsx): the lead's, its links' fold open, then one link hovered for its ×.
+test("details pane", async ({ page }) => {
+  await page.clock.setFixedTime((await (await fetch(`${mock}/now`)).json()).epoch);
+  await page.goto("/t/s-lead");
+  await page.getByLabel("Pairing code").fill(code);
+  await page.getByRole("button", { name: "Pair" }).click();
+  await expect(page.getByRole("main").getByText("Three workers are on it")).toBeVisible();
+  await page.getByRole("button", { name: "The task's details" }).click();
+  const pane = page.getByRole("complementary", { name: "The task's details" });
+  await expect(pane.getByText("642 MB · 43% CPU")).toBeVisible();
+  await shot(page, "details");
+  await pane.getByRole("button", { name: "1 more, done or closed" }).click();
+  await pane.getByRole("link", { name: "zero#412" }).hover();
+  await shot(page, "details-links");
+});
+
 test("task menu", async ({ page }) => {
   await page.clock.setFixedTime((await (await fetch(`${mock}/now`)).json()).epoch);
   await page.goto("/t/s-lead");

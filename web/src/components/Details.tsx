@@ -1,10 +1,11 @@
 import { Link } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useState } from "react";
 import { age, bytes, type Followed, followTitle, followUrl, type IssueLinks, linkGroups, mentionedPR, ownLinks, shown, source, usesTotal } from "../lib/details";
-import { boardState, counts } from "../lib/issues";
-import { advisorsFor, capital, modelName, providerName } from "../lib/models";
+import { boardState, counts, sorted } from "../lib/issues";
+import { advisorsFor, capital, listed, modelName, providerName, readable, rowOf } from "../lib/models";
 import { windowUsed } from "../lib/rail";
 import { type BoardRow, type BoardState, type Conversation, type Member, nameOf, useZero, zero } from "../lib/zero";
+import { plain } from "./plain";
 import { StateIcon, StatePill } from "./StateIcon";
 import { Icon } from "./ui/icon";
 
@@ -37,11 +38,15 @@ export default function Details({
   const note = (row ?? member)?.now;
   const words = row?.trouble ?? (row ?? member)?.needs ?? (note && note !== firstLine ? note : null);
   const team = [...(row?.team ?? [])].filter((m) => m.session !== id).sort((a, b) => (urgency[a.state] ?? 9) - (urgency[b.state] ?? 9));
+  // The few that matter (needing the user, in trouble, at work) first, the rest behind their count.
+  const [allWorkers, setAllWorkers] = useState(false);
+  const pressing = team.filter((m) => (urgency[m.state] ?? 9) <= 2);
+  const workers = allWorkers ? team : (pressing.length ? pressing : team).slice(0, 8);
   const issues = c.issues ?? row?.issues ?? [];
 
   const texts = [row?.needs, row?.now, ...c.items.toReversed().map((i) => ("text" in i.kind ? i.kind.text : null))];
   const own = ownLinks(c.attributes ?? {}, c.ticket, follows, mentionedPR(texts), teams);
-  const tickets: { ticket: string; done?: boolean }[] = issues.map((i) => ({ ticket: i.ticket, done: i.state === "done" }));
+  const tickets: { ticket: string; done?: boolean }[] = sorted(issues).map((i) => ({ ticket: i.ticket, done: i.state === "done" }));
   if (c.ticket && !tickets.some((t) => t.ticket === c.ticket)) tickets.push({ ticket: c.ticket });
   const groups = linkGroups(follows, tickets);
   const unfollow = (f: Followed) => zero.call("unfollow", { session: id, topics: [f.topic] }).catch(said);
@@ -70,7 +75,7 @@ export default function Details({
               <StatePill state={state} />
               {row?.wakes ? <span className="text-muted">Wakes at {new Date(row.wakes * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</span> : null}
             </div>
-            {words && <p className="line-clamp-3 text-pretty text-muted">{words}</p>}
+            {words && <p className="line-clamp-3 text-pretty text-muted">{plain(words)}</p>}
           </div>
         )}
         {issues.length > 0 && (
@@ -86,17 +91,26 @@ export default function Details({
           </Section>
         )}
         {team.length > 0 && (
-          <Section title="Workers">
+          <Section
+            title="Workers"
+            action={team.length > workers.length || allWorkers ? { label: allWorkers ? "Fewer" : `All ${team.length}`, run: () => setAllWorkers(!allWorkers) } : undefined}
+          >
             <ul className="-mx-2 flex flex-col">
-              {team.map((m) => {
+              {workers.map((m) => {
                 const task = tasks.find((t) => t.id === m.session);
                 const latest = m.needs ?? m.now;
                 return (
                   <li key={m.session} className={["done", "idle", "offline"].includes(m.state) ? "opacity-60" : ""}>
-                    <Link to="/t/$id" params={{ id: m.session }} className="flex items-start gap-2 rounded-lg px-2 py-1 hover:bg-hover">
+                    <Link
+                      to="/t/$id"
+                      params={{ id: m.session }}
+                      // Over the page on a phone: the worker's page shows instead.
+                      onClick={() => matchMedia("(max-width: 767px)").matches && onClose()}
+                      className="flex items-start gap-2 rounded-lg px-2 py-1 hover:bg-hover"
+                    >
                       <span className="min-w-0 flex-1">
                         <span className="block truncate font-medium">{task ? nameOf(task) : (m.place ?? "A worker")}</span>
-                        {latest && <span className="line-clamp-2 text-muted">{latest}</span>}
+                        {latest && <span className="line-clamp-2 text-muted">{plain(latest)}</span>}
                       </span>
                       <StateIcon state={m.state} />
                     </Link>
@@ -192,7 +206,7 @@ export default function Details({
         <Section title="Folder">
           <dl className="grid grid-cols-[88px_1fr] gap-x-3 gap-y-2">
             <Property name="Where">
-              <span className="block truncate" title={row?.path ?? c.cwd} dir="rtl">
+              <span className="block truncate" title={row?.path ?? c.cwd}>
                 {row?.place || c.place || c.cwd.replace(/^\/Users\/[^/]+/, "~")}
               </span>
             </Property>
@@ -264,7 +278,9 @@ function Property({ name, children }: { name: string; children: ReactNode }) {
 function ModelName({ conversation: c }: { conversation: Conversation }) {
   const models = useZero((s) => s.models[c.provider]) ?? [];
   const advisor = c.provider === "claude" && c.advisor && advisorsFor(c.model).some((a) => a.id === c.advisor) ? capital(c.advisor) : null;
-  const name = [modelName(c.provider, models, c.model), c.effort && capital(c.effort)].filter(Boolean).join(" · ") + (advisor ? ` + ${advisor}` : "");
+  // As the composer's chip (ModelSelector): "Default" isn't a row of its own; a row by what it runs now, when said.
+  const row = rowOf(listed(models), c.model === "default" ? null : c.model);
+  const name = [row ? (row.resolved ? readable(row.resolved) : row.name) : modelName(c.provider, models, c.model), c.effort && capital(c.effort)].filter(Boolean).join(" · ") + (advisor ? ` + ${advisor}` : "");
   return (
     <span className="block truncate" title={[providerName[c.provider] ?? c.provider, c.model].filter(Boolean).join(" · ")}>
       {name}
@@ -414,29 +430,31 @@ function FollowRow({ follow: f, unfollow }: { follow: Followed; unfollow: (f: Fo
   );
 }
 
-// A line: its words, its state as a pill (GitHub's colours for a pull request's), and × to unfollow. The × shows on
-// hover or focus with a pointer, always on a touch screen; it takes the pill's place, so nothing moves.
+// A line: its words, its state as a pill (GitHub's colours for a pull request's), and × to unfollow. With a pointer the
+// × shows on hover or focus, over the pill's end, the pill's room kept, so nothing moves; on a touch screen both show.
 function Row({ pill, follow, unfollow, gone, children }: { pill?: string; follow?: Followed; unfollow?: (f: Followed) => void; gone?: () => void; children: ReactNode }) {
   const remove = gone ?? (follow && unfollow ? () => unfollow(follow) : undefined);
   return (
     <div className="group/link flex min-h-5 items-center gap-2">
       <span className="flex min-w-0 flex-1 items-baseline gap-2">{children}</span>
-      {pill && (
-        <span className={`shrink-0 ${remove ? "group-hover/link:hidden group-focus-within/link:hidden pointer-coarse:hidden" : ""}`}>
-          <Pill state={pill} />
-        </span>
-      )}
-      {remove && (
-        <button
-          type="button"
-          onClick={remove}
-          aria-label="Unfollow"
-          title="Unfollow"
-          className={`size-[18px] shrink-0 items-center justify-center rounded-md text-muted hover:bg-hover hover:text-ink ${pill ? "hidden group-hover/link:flex group-focus-within/link:flex pointer-coarse:flex" : "flex opacity-0 group-hover/link:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"}`}
-        >
-          <Icon name="xmark" className="size-3" />
-        </button>
-      )}
+      <span className="relative flex shrink-0 items-center gap-1">
+        {pill && (
+          <span className={remove ? "group-hover/link:invisible group-focus-within/link:invisible pointer-coarse:visible" : ""}>
+            <Pill state={pill} />
+          </span>
+        )}
+        {remove && (
+          <button
+            type="button"
+            onClick={remove}
+            aria-label="Unfollow"
+            title="Unfollow"
+            className={`size-[18px] items-center justify-center rounded-md text-muted hover:bg-hover hover:text-ink ${pill ? "absolute inset-y-0 right-0 my-auto hidden group-hover/link:flex group-focus-within/link:flex pointer-coarse:static pointer-coarse:flex" : "flex opacity-0 group-hover/link:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"}`}
+          >
+            <Icon name="xmark" className="size-3" />
+          </button>
+        )}
+      </span>
     </div>
   );
 }
