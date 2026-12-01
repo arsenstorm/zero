@@ -2,7 +2,7 @@ import { Combobox } from "@base-ui/react/combobox";
 import { useEffect, useRef, useState } from "react";
 import claudeMark from "../assets/claude.png";
 import openaiMark from "../assets/openai.png";
-import { advisorsFor, capital, levelsOf, listed, type Model, modelName, providerName, readable, rowOf } from "../lib/models";
+import { advisorsFor, capital, levelsOf, listed, type Model, modelName, providerName, readable, rowOf, withAdded } from "../lib/models";
 import { type Provider, useZero, zero } from "../lib/zero";
 import { Icon } from "./ui/icon";
 import { card, line, pill } from "./ui/look";
@@ -51,10 +51,14 @@ export function ModelSelector({
   advisor?: string | null;
   onAdvisor?: (advisor: string) => void;
 }) {
-  const models = useZero((s) => s.models);
+  const lists = useZero((s) => s.models);
+  // With the models the user added in Settings › Accounts, which zerod keeps in its settings.
+  const added = useZero((s) => s.settings?.models);
+  const models = (p: Provider) => withAdded(p, lists[p] ?? [], added);
   const ready = useZero((s) => s.status === "ready");
   useEffect(() => {
     if (ready) for (const p of providers) zero.models(p);
+    if (ready && !zero.state.settings) zero.loadSettings().catch(() => {});
   }, [providers.join(), ready]);
   // The accounts, asked again each time it shows (one may have been added meanwhile).
   const accountable = !!account;
@@ -63,16 +67,16 @@ export function ModelSelector({
   }, [ready, accountable]);
 
   const groups: Group[] = providers.map((p) => {
-    const list = listed(models[p] ?? []);
+    const list = listed(models(p));
     const items: Row[] = list.length ? list.map((m) => ({ key: key(p, m.id), provider: p, id: m.id, name: m.name, model: m })) : [{ key: key(p, ""), provider: p, id: null, name: providerName[p] ?? p }];
     return { value: providerName[p] ?? p, provider: p, items };
   });
-  const chosen = rowOf(listed(models[provider] ?? []), model === "default" ? null : model);
+  const chosen = rowOf(listed(models(provider)), model === "default" ? null : model);
   const currentKey = key(provider, chosen?.id ?? model ?? "");
   // A model not in the list (one Claude Code reported, say) is shown by its name, and listed with the others.
   let current = groups.flatMap((g) => g.items).find((r) => r.key === currentKey);
   if (!current) {
-    current = { key: currentKey, provider, id: model ?? null, name: modelName(provider, models[provider] ?? [], model) };
+    current = { key: currentKey, provider, id: model ?? null, name: modelName(provider, models(provider), model) };
     groups.find((g) => g.provider === provider)?.items.push(current);
   }
 
@@ -137,9 +141,9 @@ export function ModelSelector({
         <Combobox.Positioner side="bottom" align="start" sideOffset={6} collisionPadding={8} className="z-50">
           <Combobox.Popup
             initialFocus={!coarse}
-            className={`${card} flex max-h-none w-[560px] pointer-fine:max-h-(--available-height) max-w-[calc(100vw-16px)] gap-0 overflow-hidden p-0 pointer-coarse:w-[calc(100vw-16px)] pointer-coarse:flex-col`}
+            className={`${card} flex max-h-none w-[560px] beside:max-h-(--available-height) max-w-[calc(100vw-16px)] gap-0 overflow-hidden p-0 stacked:w-[calc(100vw-16px)] stacked:flex-col`}
           >
-            <div className="flex min-w-0 flex-1 flex-col md:w-[256px] md:flex-none pointer-coarse:w-auto pointer-coarse:flex-1">
+            <div className="flex min-w-0 flex-1 flex-col md:w-[256px] md:flex-none stacked:w-auto stacked:flex-1">
               <label className="flex h-10 shrink-0 items-center gap-2 border-b border-menu-line px-3 text-menu-icon pointer-coarse:h-12">
                 <Icon name="magnifier" className="size-3.5" />
                 <Combobox.Input
@@ -148,13 +152,13 @@ export function ModelSelector({
                   className="min-w-0 flex-1 bg-transparent text-base text-menu-text outline-none placeholder:text-faint md:text-[13px] pointer-coarse:text-base"
                 />
               </label>
-              <Combobox.Empty className="flex h-[264px] items-center justify-center px-4 text-center text-[13px] text-muted empty:hidden pointer-fine:h-auto pointer-fine:min-h-[264px] pointer-fine:grow pointer-fine:basis-0 pointer-coarse:h-[200px]">
+              <Combobox.Empty className="flex h-[264px] items-center justify-center px-4 text-center text-[13px] text-muted empty:hidden beside:h-auto beside:min-h-[264px] beside:grow beside:basis-0 stacked:h-[200px]">
                 No model matches
               </Combobox.Empty>
               <Combobox.List
                 onPointerMove={aim.move}
                 onPointerLeave={aim.leave}
-                className="h-[264px] overflow-y-auto overscroll-contain p-1.5 empty:hidden pointer-fine:h-auto pointer-fine:min-h-[264px] pointer-fine:grow pointer-fine:basis-0 pointer-coarse:h-[200px]"
+                className="h-[264px] overflow-y-auto overscroll-contain p-1.5 empty:hidden beside:h-auto beside:min-h-[264px] beside:grow beside:basis-0 stacked:h-[200px]"
               >
                 {(group: Group) => (
                   <Combobox.Group key={group.value} items={group.items} className="[&+&]:mt-1.5">
@@ -229,7 +233,7 @@ function Details({
     <div
       ref={ref}
       aria-label={`${row.name} details`}
-      className="flex h-[304px] min-w-0 flex-1 flex-col gap-1 overflow-y-auto pointer-fine:h-[368px] *:shrink-0 overscroll-contain border-l border-menu-line px-4 py-3.5 pointer-coarse:h-[min(40vh,320px)] pointer-coarse:flex-none pointer-coarse:border-t pointer-coarse:border-l-0"
+      className="flex h-[304px] min-w-0 flex-1 flex-col gap-1 overflow-y-auto beside:h-[368px] *:shrink-0 overscroll-contain border-l border-menu-line px-4 py-3.5 stacked:h-[min(40vh,320px)] stacked:flex-none stacked:border-t stacked:border-l-0"
     >
       <p className="line-clamp-2 text-[14px] leading-5 font-medium text-menu-hot [overflow-wrap:anywhere]" title={row.name}>
         {row.name}

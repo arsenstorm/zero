@@ -77,6 +77,15 @@ export function modelName(provider: Provider, models: Model[], model?: string | 
   return rowOf(models, model)?.name ?? (model ? readable(model) : (providerName[provider] ?? provider));
 }
 
+// A CLI's list with the models the user added in Zero (settings' `models`, ZeroCore's CustomModels.adding): after its
+// own, Claude's with Claude's levels; one the CLI lists itself isn't added twice.
+export function withAdded(provider: Provider, own: Model[], added: { cli: Provider; id: string; name: string }[] = []): Model[] {
+  const extra = added
+    .filter((m) => m.cli === provider && !own.some((o) => o.id === m.id))
+    .map((m) => ({ id: m.id, name: m.name, detail: `Added in Zero · ${m.id}`, levels: provider === "claude" ? levels(claudeLevels) : [], ...(provider === "claude" && { defaultLevel: "high" }) }));
+  return extra.length ? [...own, ...extra] : own;
+}
+
 // "claude-opus-5-5" → "Opus 5.5", "opencode-go/glm-5.3" → "glm-5.3": what a model id says, readably.
 export function readable(id: string) {
   let rest = id.slice(id.lastIndexOf("/") + 1);

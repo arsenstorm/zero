@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { advisorsFor, catalogue, levelsOf, modelName, readable, startAdvisor, startOptions } from "./models";
+import { advisorsFor, catalogue, levelsOf, modelName, readable, startAdvisor, startOptions, withAdded } from "./models";
 
 const claude = catalogue("claude", [
   { value: "default", displayName: "Default (recommended)", supportedEffortLevels: ["low", "high"] },
@@ -88,4 +88,19 @@ test("the selector's state goes into the start request: model, its effort, the a
   expect(startOptions("claude", list, "opus", "high", "sonnet").advisor).toBeUndefined();
   expect(startOptions("claude", list, "opus", "max", "")).toEqual({ model: "opus", effort: undefined, advisor: undefined });
   expect(startOptions("codex", [], "gpt-6.1", null, "fable").advisor).toBeUndefined();
+});
+
+test("the user's added models follow the CLI's own, once, with Claude's levels", () => {
+  const own = catalogue("claude", [{ value: "opus", displayName: "Opus" }]);
+  const added = [
+    { cli: "claude" as const, id: "claude-mythos-5-2", name: "Mythos 5.2" },
+    { cli: "claude" as const, id: "opus", name: "Again" },
+    { cli: "codex" as const, id: "gpt-6", name: "GPT-6" },
+  ];
+  const list = withAdded("claude", own, added);
+  expect(list.map((m) => m.name)).toEqual(["Opus", "Mythos 5.2"]);
+  expect(list[1]).toMatchObject({ detail: "Added in Zero · claude-mythos-5-2", defaultLevel: "high" });
+  expect(list[1].levels.map((l) => l.id)).toEqual(["low", "medium", "high", "xhigh", "max"]);
+  expect(withAdded("codex", [], added)).toEqual([{ id: "gpt-6", name: "GPT-6", detail: "Added in Zero · gpt-6", levels: [] }]);
+  expect(withAdded("opencode", own, added)).toBe(own);
 });

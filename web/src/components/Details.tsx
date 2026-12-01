@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useState } from "react";
 import { age, bytes, type Followed, followTitle, followUrl, type IssueLinks, linkGroups, mentionedPR, ownLinks, shown, source, usesTotal } from "../lib/details";
 import { boardState, counts, sorted } from "../lib/issues";
-import { advisorsFor, capital, listed, modelName, providerName, readable, rowOf } from "../lib/models";
+import { advisorsFor, capital, listed, modelName, providerName, readable, rowOf, withAdded } from "../lib/models";
 import { windowUsed } from "../lib/rail";
 import { type BoardRow, type BoardState, type Conversation, type Member, nameOf, useZero, zero } from "../lib/zero";
 import { plain } from "./plain";
@@ -276,7 +276,9 @@ function Property({ name, children }: { name: string; children: ReactNode }) {
 }
 
 function ModelName({ conversation: c }: { conversation: Conversation }) {
-  const models = useZero((s) => s.models[c.provider]) ?? [];
+  const own = useZero((s) => s.models[c.provider]);
+  const added = useZero((s) => s.settings?.models);
+  const models = withAdded(c.provider, own ?? [], added);
   const advisor = c.provider === "claude" && c.advisor && advisorsFor(c.model).some((a) => a.id === c.advisor) ? capital(c.advisor) : null;
   // As the composer's chip (ModelSelector): "Default" isn't a row of its own; a row by what it runs now, when said.
   const row = rowOf(listed(models), c.model === "default" ? null : c.model);
