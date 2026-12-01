@@ -307,10 +307,15 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
             if !crate::devices::grants(kind, level, "setPermissions") {
                 request.permissions = None;
             }
-            if level < crate::devices::Level::Owner {
+            // zero-beta has no Zero.app: there a browser approves one in the page on this machine, as it pairs a browser.
+            let page_here = kind == crate::devices::Kind::Browser && crate::beta::isolated();
+            if level < crate::devices::Level::Owner && !(page_here && sealed) {
                 let answering = matches!(request.op.as_str(), "choose" | "answerAsk" | "reply" | "deliver");
                 if answering && request.ask().ok().and_then(|id| zerod.inbox.ask(&id)).is_some_and(|a| a.mcp.is_some()) {
-                    let error = "An MCP server is the owner's to add: this device's level is lower, set on this Mac";
+                    let error = match page_here {
+                        true => "An MCP server is approved in zero-beta's page on its own machine",
+                        false => "An MCP server is the owner's to add: this device's level is lower, set on this Mac",
+                    };
                     let _ = out.send(json!({"id": request.id, "ok": false, "error": error}));
                     continue;
                 }
