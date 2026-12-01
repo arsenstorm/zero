@@ -2,6 +2,7 @@
 // zero-beta on a relay on this machine. The first browser pairs by zero-beta's pair link, signs up, adds the Mac to the
 // account and makes the Secret Key; others sign in and join, by the key or by the first one's approval in its inbox.
 import { type BrowserContext, expect, type Page, test } from "@playwright/test";
+import { browserName } from "../src/lib/browser-name";
 
 test.skip(!process.env.ZERO_PAIR_LINK, "only with the account server and a relay (join.sh)");
 test.describe.configure({ mode: "serial" });
@@ -83,6 +84,7 @@ test("by the Secret Key: a wrong one is refused, the right one joins, and nothin
   // Joined, it lists in the member's Devices by its name, as a paired browser does.
   await member.goto("/settings/devices");
   await expect(member.getByRole("main").locator("li")).toHaveCount(2, { timeout: 20_000 });
+  await expect(member.getByRole("main").locator("li").last()).toContainText(browserName(await page.evaluate(() => navigator.userAgent)));
   expect(await page.evaluate(() => (window as any).__csp)).toEqual([]);
 });
 
