@@ -23,6 +23,7 @@ export default defineConfig({
     { name: "files-dark", testMatch: "files.spec.ts", use: { viewport: { width: 1280, height: 800 }, colorScheme: "dark", locale: "en-GB", deviceScaleFactor: 2 } },
     { name: "account", testMatch: "account.spec.ts", use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 800 }, locale: "en-GB" } },
     { name: "relay", testMatch: "relay.spec.ts", use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 800 }, locale: "en-GB" } },
+    { name: "macs", testMatch: "macs.spec.ts", use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 800 }, locale: "en-GB" } },
     { name: "files-phone", testMatch: "files.spec.ts", use: { ...devices["iPhone 15"], browserName: "chromium", colorScheme: "light", locale: "en-GB" } },
   ],
   webServer: mock
