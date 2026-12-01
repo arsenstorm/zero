@@ -128,6 +128,7 @@ function TaskPage() {
     <div className="flex h-full">
       <div className="flex min-w-0 flex-1 flex-col">
         <PhoneBar
+          strip
           title={name}
           lead={[macName, lead?.task].filter(Boolean).join(" › ") || undefined}
           actions={

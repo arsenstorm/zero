@@ -37,7 +37,7 @@ function NewWorkspace() {
 
   return (
     <div className="flex h-full flex-col">
-      <PhoneBar title="New workspace" phoneOnly />
+      <PhoneBar title="New workspace" />
       <form onSubmit={create} className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto flex max-w-[460px] flex-col gap-6 px-4 pt-6 pb-10 md:pt-16">
           <h1 className="text-[28px] leading-tight font-semibold max-md:hidden">New workspace</h1>
