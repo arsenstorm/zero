@@ -1,8 +1,9 @@
 import { Link, useRouterState } from "@tanstack/react-router";
 import { answered } from "../lib/rail";
-import { onMac } from "../lib/network";
+import { machineName, onMac } from "../lib/network";
 import { askTask, nameOf, useZero, waiting } from "../lib/zero";
 import { fades } from "./fades";
+import { OnMac } from "./OnMac";
 import { plain } from "./plain";
 import { StateIcon } from "./StateIcon";
 import { Icon } from "./ui/icon";
@@ -24,8 +25,11 @@ export function InboxSidebar() {
   }
   const name = (id: string) => {
     const listed = tasks.find((t) => t.id === id);
-    const named = rows.find((r) => r.session === id)?.task ?? (listed ? nameOf(listed) : "A task");
-    return onMac(named, listed?.device, devices);
+    return rows.find((r) => r.session === id)?.task ?? (listed ? nameOf(listed) : "A task");
+  };
+  const mac = (id: string) => {
+    const key = tasks.find((t) => t.id === id)?.device;
+    return key ? machineName(key, devices) : null;
   };
   const state = (id: string) => {
     for (const lead of rows) {
@@ -70,12 +74,12 @@ export function InboxSidebar() {
             {[...agents].map(([id, count]) => (
               <SidebarMenuItem key={id}>
                 <SidebarMenuButton
-                  tooltip={plain(name(id))}
+                  tooltip={plain(onMac(name(id), tasks.find((t) => t.id === id)?.device, devices))}
                   isActive={open.agent === id}
                   render={<Link to="/inbox" search={{ agent: id }} aria-current={open.agent === id ? "page" : undefined} />}
                   className="pr-[42px] pl-[39px]"
                 >
-                  <span className="min-w-0 flex-1 truncate icons:sr-only">{plain(name(id))}</span>
+                  <OnMac name={name(id)} mac={mac(id)} className="flex-1 icons:sr-only" />
                   <StateIcon state={state(id)} />
                 </SidebarMenuButton>
                 <SidebarMenuBadge>{count}</SidebarMenuBadge>

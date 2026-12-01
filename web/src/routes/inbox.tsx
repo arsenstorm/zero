@@ -6,7 +6,8 @@ import { plain } from "../components/plain";
 import { Icon } from "../components/ui/icon";
 import { answered } from "../lib/rail";
 import { stamp } from "../lib/timeline";
-import { onMac } from "../lib/network";
+import { machineName, onMac } from "../lib/network";
+import { OnMac } from "../components/OnMac";
 import { type Ask, askTask, nameOf, showsRun, useZero, waiting } from "../lib/zero";
 
 // Which of the inbox's lists: what waits on the user (all, or one agent's), or what they answered.
@@ -54,6 +55,8 @@ function InboxPage() {
   };
   const devices = useZero((s) => s.devices);
   const task = (ask: Ask) => onMac(name(askTask(ask), ask), ask.device, devices);
+  // The Agent column: the task's name, its Mac's after it, quieter.
+  const agent = (ask: Ask) => <OnMac name={name(askTask(ask), ask)} mac={ask.device ? machineName(ask.device, devices) : null} className="text-sm text-muted" quiet="text-faint" />;
 
   if (search.show === "answered") {
     const done = answered(all);
@@ -72,7 +75,7 @@ function InboxPage() {
                     {what(ask)}
                     {ended(ask) && <span className="shrink-0 rounded-full bg-well px-2 py-0.5 text-[12px] text-muted md:text-xs">{ended(ask)}</span>}
                   </span>
-                  <span className="truncate text-sm text-muted">{plain(task(ask))}</span>
+                  {agent(ask)}
                   <When at={ask.answeredAt ?? ask.createdAt} />
                 </Link>
               </li>
@@ -102,7 +105,7 @@ function InboxPage() {
                   className={`grid w-full grid-cols-1 items-center gap-x-4 px-4 py-3 text-left text-[15px] transition-colors duration-150 hover:bg-hover md:h-[41px] md:py-0 md:text-sm ${columns}`}
                 >
                   {what(ask)}
-                  <span className="truncate text-sm text-muted">{plain(task(ask))}</span>
+                  {agent(ask)}
                   <When at={ask.createdAt} />
                 </button>
               </li>

@@ -8,6 +8,7 @@ import { fades } from "./fades";
 import { Peek, type Seen } from "./Peek";
 import { plain } from "./plain";
 import { StateIcon } from "./StateIcon";
+import { WorkspaceGlyph } from "./WorkspaceMark";
 import {
   Sidebar as Column,
   SidebarFooter,
@@ -55,9 +56,11 @@ const said = (seen: Seen | null) => seen?.needs || seen?.now || (seen ? stateTit
 
 // Leads whose workers the user opened, kept in this browser; the rest stay folded, new ones included.
 const OPENED = "zero.opened";
-const readOpened = () => {
+// The machines whose tasks the user folded away ("here" for this Mac), kept in this browser.
+const FOLDED = "zero.folded";
+const readSet = (key: string) => () => {
   try {
-    return new Set<string>(JSON.parse(localStorage.getItem(OPENED) ?? "[]"));
+    return new Set<string>(JSON.parse(localStorage.getItem(key) ?? "[]"));
   } catch {
     return new Set<string>();
   }
@@ -80,13 +83,28 @@ export function Sidebar() {
   const name = workspaces.find((w) => w.id === current)?.name ?? "Zero";
   const elsewhere = (row: BoardRow) => (row.workspace ?? "zero") !== current;
   const here = sorted.filter((row) => !elsewhere(row)).length;
-  const [opened, setOpened] = useState(readOpened);
-  const toggle = (lead: string) => {
-    const next = new Set(opened);
-    if (!next.delete(lead)) next.add(lead);
-    localStorage.setItem(OPENED, JSON.stringify([...next]));
-    setOpened(next);
+  const [opened, setOpened] = useState(readSet(OPENED));
+  const [folded, setFolded] = useState(readSet(FOLDED));
+  const flip = (set: Set<string>, id: string, key: string) => {
+    const next = new Set(set);
+    if (!next.delete(id)) next.add(id);
+    localStorage.setItem(key, JSON.stringify([...next]));
+    return next;
   };
+  const toggle = (lead: string) => setOpened(flip(opened, lead, OPENED));
+  // A machine's label folds its tasks: its name, its state beside it. With the sidebar's icons, the short line alone.
+  const machineLabel = (key: string, name: string, state?: string | null) => (
+    <SidebarGroupLabel
+      render={<button type="button" aria-expanded={!folded.has(key)} onClick={() => setFolded(flip(folded, key, FOLDED))} />}
+      className="mt-3 w-full gap-1.5 rounded-md font-medium text-ink transition-colors duration-150 hover:bg-hover icons:pointer-events-none"
+    >
+      <span className="min-w-0 truncate">{name}</span>
+      {state && <span className="shrink-0 font-normal text-muted">{state}</span>}
+      <Icon name="chevron-down" className={`ml-auto size-3 shrink-0 text-muted transition-transform duration-150 icons:hidden ${folded.has(key) ? "-rotate-90" : ""}`} />
+    </SidebarGroupLabel>
+  );
+  const awayLine = (mac: (typeof others)[number]) =>
+    mac.away ? (mac.since ? `Offline since ${stamp(mac.since * 1000)}` : "Offline") : mac.limitedUntil ? `Paused until ${stamp(mac.limitedUntil * 1000)}` : null;
   // The task open: a worker's lead shows its workers while it is, without opening the lead for good.
   const open = useRouterState({ select: (s) => s.location.pathname.match(/^\/t\/([^/]+)/)?.[1] });
   const at = open ? placeOf(tasks, open) : null;
@@ -126,10 +144,12 @@ export function Sidebar() {
   };
   const seen = (id: string) => seenOf(id, rows, tasks);
   const peeked = peek && seen(peek.id);
-  const leadRow = (row: BoardRow, elsewhere: boolean) => (
+  const leadRow = (row: BoardRow, elsewhere: boolean, hide = false, away = false) => (
     <Lead
       key={row.session}
       elsewhere={elsewhere}
+      hide={hide}
+      away={away}
       lead={row}
       workers={workersOf(tasks, row.session)}
       shown={opened.has(row.session) || at?.lead === row.session}
@@ -189,29 +209,31 @@ export function Sidebar() {
         </SidebarGroupAction>
       </SidebarGroup>
       <SidebarMenu ref={fades} aria-label="Tasks" className="fades min-h-0 flex-1 overflow-y-auto px-2.5 pb-3">
-        {others.length > 0 && <SidebarGroupLabel render={<li />}>This Mac</SidebarGroupLabel>}
-        {sorted.map((lead) => leadRow(lead, elsewhere(lead)))}
+        {/* With the sidebar's icons, under Tasks' own line: one line for each other Mac. */}
+        {others.length > 0 && <li className="icons:hidden">{machineLabel("here", "This Mac")}</li>}
+        {sorted.map((lead) => leadRow(lead, elsewhere(lead), others.length > 0 && folded.has("here")))}
         {status === "ready" && !rows.length && !others.length && (
           <li className="px-3 py-2 text-sm text-muted icons:hidden">No tasks yet. Each task is an agent at work on one thing you asked.</li>
         )}
-        {status === "ready" && sorted.length > 0 && !here && <li className="px-2.5 py-2 text-sm text-muted max-md:hidden icons:hidden">No tasks in {name} yet.</li>}
+        {status === "ready" && sorted.length > 0 && !here && !folded.has("here") && <li className="px-2.5 py-2 text-sm text-muted max-md:hidden icons:hidden">No tasks in {name} yet.</li>}
         {/* Another Mac: its name (away, since when; over its day's budget, until when), its workspaces, its tasks. */}
         {others.map((mac) => (
           <li key={mac.key}>
-            <SidebarGroupLabel className="mt-3 gap-1.5">
-              <span className="min-w-0 truncate">{mac.name}</span>
-              {mac.away && <span className="shrink-0 text-faint">{mac.since ? `Offline since ${stamp(mac.since * 1000)}` : "Offline"}</span>}
-              {mac.limitedUntil && <span className="shrink-0 text-faint">Paused until {stamp(mac.limitedUntil * 1000)}</span>}
-            </SidebarGroupLabel>
-            <SidebarMenu aria-label={mac.name}>
-              {mac.places.map((place) => (
-                <li key={place.workspace}>
-                  <SidebarGroupLabel render={<h3 />} className="h-7 text-xs text-faint icons:hidden">
-                    {place.name}
-                  </SidebarGroupLabel>
-                  <SidebarMenu aria-label={`${mac.name} › ${place.name}`}>{[...place.leads].sort(byUrgency).map((row) => leadRow(row, false))}</SidebarMenu>
-                </li>
-              ))}
+            {machineLabel(mac.key, mac.name, awayLine(mac))}
+            <SidebarMenu aria-label={mac.name} className={folded.has(mac.key) ? "hidden icons:flex" : undefined}>
+              {mac.places.map((place) =>
+                place.name ? (
+                  <li key={place.workspace}>
+                    <SidebarGroupLabel render={<h3 />} className="h-7 gap-1.5 pl-5 text-xs icons:hidden">
+                      {place.space?.glyph && <WorkspaceGlyph glyph={place.space.glyph} fill="outline" className="size-3.5" />}
+                      {place.name}
+                    </SidebarGroupLabel>
+                    <SidebarMenu aria-label={`${mac.name} › ${place.name}`}>{[...place.leads].sort(byUrgency).map((row) => leadRow(row, false, false, mac.away))}</SidebarMenu>
+                  </li>
+                ) : (
+                  [...place.leads].sort(byUrgency).map((row) => leadRow(row, false, false, mac.away))
+                ),
+              )}
             </SidebarMenu>
           </li>
         ))}
@@ -237,9 +259,13 @@ type Hover = {
   focus: (e: FocusEvent<HTMLElement>, id: string) => void;
 };
 
-function Lead({ lead, elsewhere, workers, shown, holder, holding, toggle, hover, seen }: {
+function Lead({ lead, elsewhere, hide, away, workers, shown, holder, holding, toggle, hover, seen }: {
   lead: BoardRow;
   elsewhere: boolean;
+  // Its machine folded: hidden, but with the sidebar's icons (no labels to unfold), shown.
+  hide: boolean;
+  // Its Mac is away: muted, as last seen.
+  away: boolean;
   workers: Summary[];
   shown: boolean;
   holder: string | null;
@@ -257,12 +283,12 @@ function Lead({ lead, elsewhere, workers, shown, holder, holding, toggle, hover,
     onBlur: hover.leave,
   });
   return (
-    <SidebarMenuItem className={elsewhere ? "md:hidden" : undefined}>
+    <SidebarMenuItem className={hide ? (elsewhere ? "hidden" : "hidden icons:block") : elsewhere ? "md:hidden" : undefined}>
       <div className="relative" {...on(lead.session)}>
         <SidebarMenuButton
           size="task"
           render={<Link to="/t/$id" params={{ id: lead.session }} />}
-          className={`data-[status=active]:bg-selected ${holding ? "icons:bg-selected" : ""}`}
+          className={`data-[status=active]:bg-selected ${holding ? "icons:bg-selected" : ""} ${away ? "text-muted" : ""}`}
         >
           <Name name={lead.task} said={said(seen(lead.session))} />
           {workers.length > 0 && <span aria-hidden className="w-5 shrink-0 icons:hidden" />}

@@ -9,19 +9,19 @@ export type Mirrored = { device?: string | null; status?: string | null; since?:
 /** Whether a task or ask is another Mac's: its id ends "@<that Mac>". */
 export const mirrored = (id: string) => id.includes("@");
 
-export type Place = { workspace: string; name: string; leads: BoardRow[] };
+// A workspace of that Mac's, named by it; `name` null for its tasks before it names them (or one it doesn't list).
+export type Place = { workspace: string; name: string | null; space?: Workspace; leads: BoardRow[] };
 export type Machine = { key: string; name: string; away: boolean; since: number | null; limitedUntil: number | null; places: Place[] };
 
 /** A Mac's name, as zerod says it (federation.rs `name`): the devices list's, else "The other Mac". */
 export const machineName = (key: string, devices: Device[] = []) => devices.find((d) => d.key === key)?.name || "The other Mac";
 
-/** A task's name with its Mac's before it, for another Mac's ("Mac mini › Build the release"). */
-export const onMac = (name: string, key: string | null | undefined, devices: Device[] = []) => (key ? `${machineName(key, devices)} › ${name}` : name);
+/** A task's name with its Mac's after it, for another Mac's ("Build the release · Mac mini"). */
+export const onMac = (name: string, key: string | null | undefined, devices: Device[] = []) => (key ? `${name} · ${machineName(key, devices)}` : name);
 
 /**
  * Each other Mac with its tasks under its own workspaces (a workspace there isn't one here), by name. Its board rows
- * while it streams here; away, its leads as last listed, "offline". Workspaces in that Mac's order when it said them,
- * else by id with Zero's first; named by it, else by id.
+ * while it streams here; away, its leads as last listed, "offline". Workspaces in that Mac's order, as it names them.
  */
 export function machines(rows: BoardRow[], tasks: (Summary & Mirrored)[], devices: Device[] = [], spaces: Record<string, Workspace[]> = {}): Machine[] {
   const keys = new Set([...rows, ...tasks].map((t) => t.device).filter((k): k is string => !!k));
@@ -35,17 +35,19 @@ export function machines(rows: BoardRow[], tasks: (Summary & Mirrored)[], device
       const away = own.some((t) => t.status === "offline");
       const since = Math.max(0, ...own.map((t) => t.since ?? 0)) || null;
       const limitedUntil = own.find((t) => t.limitedUntil)?.limitedUntil ?? null;
-      const listed = spaces[key] ?? [];
+      // Its workspaces by the names that Mac gives (`workspaces {device}`); until it does, its tasks flat, no label.
+      const listed = spaces[key];
+      const ids = listed ? [...new Set(leads.map((l) => l.workspace ?? "zero"))] : [""];
       const order = (id: string) => {
-        const at = listed.findIndex((w) => w.id === id);
-        return at >= 0 ? at : id === "zero" ? -1 : listed.length;
+        const at = listed?.findIndex((w) => w.id === id) ?? -1;
+        return at < 0 ? Number.MAX_SAFE_INTEGER : at;
       };
-      const ids = [...new Set(leads.map((l) => l.workspace ?? "zero"))].sort((a, b) => order(a) - order(b) || a.localeCompare(b));
-      const places = ids.map((workspace) => ({
-        workspace,
-        name: listed.find((w) => w.id === workspace)?.name || (workspace === "zero" ? "Zero" : workspace),
-        leads: leads.filter((l) => (l.workspace ?? "zero") === workspace),
-      }));
+      const places = ids
+        .sort((a, b) => order(a) - order(b))
+        .map((workspace) => {
+          const space = listed?.find((w) => w.id === workspace);
+          return { workspace, name: space?.name ?? null, space, leads: listed ? leads.filter((l) => (l.workspace ?? "zero") === workspace) : leads };
+        });
       return { key, name: machineName(key, devices), away, since: away ? since : null, limitedUntil: away ? null : limitedUntil, places };
     })
     .sort((a, b) => a.name.localeCompare(b.name));

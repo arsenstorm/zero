@@ -579,7 +579,25 @@ test("network", async ({ page, isMobile }) => {
     await expect(mini.getByRole("link", { name: /Build the release candidate/ })).toBeVisible();
     await expect(tasks.getByRole("list", { name: "Mac mini › Website" }).getByRole("link")).toHaveCount(2);
     await expect(tasks.getByText(/^Offline since/)).toBeVisible();
+    // Studio, away, names no workspaces: its tasks flat under its name, no label.
+    await expect(tasks.getByRole("list", { name: "Studio", exact: true }).getByRole("heading")).toHaveCount(0);
     await shot(page, "network");
+    // A machine's label folds its tasks, kept across a reload.
+    await tasks.getByRole("button", { name: /^Mac mini/ }).click();
+    await expect(mini).toBeHidden();
+    await page.reload();
+    await expect(tasks.getByRole("button", { name: /^Mac mini/ })).toHaveAttribute("aria-expanded", "false");
+    await shot(page, "network-folded");
+    await tasks.getByRole("button", { name: /^Mac mini/ }).click();
+    await expect(mini).toBeVisible();
+    if (!isMobile) {
+      const edge = page.getByRole("separator", { name: "Sidebar width" });
+      await edge.press("Enter");
+      await edge.blur();
+      await shot(page, "network-icons");
+      await edge.press("Enter");
+      await edge.blur();
+    }
     await mini.getByRole("link", { name: /Build the release candidate/ }).click();
     await expect(page.getByText("Building now; the smoke checks run after.")).toBeVisible();
     await shot(page, "network-task");
@@ -591,10 +609,12 @@ test("network", async ({ page, isMobile }) => {
     await expect.poll(queued).toContain("Ship it when the checks pass.");
     if (isMobile) await page.goBack();
     await tasks.getByRole("list", { name: "Studio", exact: true }).getByRole("link", { name: /Render the launch video/ }).click();
-    await expect(page.getByText(/Zero can't open this task: Studio is offline since/)).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Studio is offline" })).toBeVisible();
+    await expect(page.getByLabel("Message")).toBeDisabled();
+    await expect(page.getByLabel("Message")).toHaveAttribute("placeholder", /^Studio is offline since \d\d:\d\d$/);
     await shot(page, "network-away");
     await page.goto("/inbox");
-    await expect(page.getByText("Mac mini › Build the release candidate").filter({ visible: true }).first()).toBeVisible();
+    await expect(page.getByText("· Mac mini").filter({ visible: true }).first()).toBeVisible();
     await shot(page, "network-inbox");
 
     // Settings › Devices: one list, the Macs in it; Add a Mac inside Add device.

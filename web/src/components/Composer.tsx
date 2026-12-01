@@ -17,6 +17,7 @@ export function Composer({
   label,
   draft,
   upload,
+  disabled,
 }: {
   placeholder: string;
   // With the paths of its images and their previews in this browser, where `upload` is given.
@@ -32,6 +33,8 @@ export function Composer({
   draft?: { get: () => string; set: (text: string) => void };
   // Where given, images and videos come in by paste, drop or the attach button, each kept on the Mac at once.
   upload?: (file: File) => Promise<string>;
+  // Off in place, its placeholder saying why (no line of its own: nothing moves).
+  disabled?: boolean;
 }) {
   const [text, setTextHere] = useState(() => draft?.get() ?? "");
   const setText = (next: string) => {
@@ -211,6 +214,7 @@ export function Composer({
           }
         }}
         placeholder={placeholder}
+        disabled={disabled}
         autoFocus={autoFocus && !touch}
         rows={1}
         readOnly={sending && files.length > 0}

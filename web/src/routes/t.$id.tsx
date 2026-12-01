@@ -112,7 +112,8 @@ function TaskPage() {
   const devices = useZero((s) => s.devices);
   const machine = own?.device ?? conversation?.device;
   const macName = machine ? machineName(machine, devices) : null;
-  const away = own?.status === "offline" ? `${macName} is offline since ${own.since ? stamp(own.since * 1000) : "a while"}` : null;
+  const away = own?.status === "offline";
+  const since = own?.since ? stamp(own.since * 1000) : null;
   const name = row?.task ?? (conversation ? taskName(conversation) : own ? nameOf(own) : "");
   // A worker: its member on its lead's row, with its state and what's kept for its next turn, as a lead's row has them.
   const member = lead?.team?.find((m) => m.session === id);
@@ -154,6 +155,12 @@ function TaskPage() {
             <Conversation conversation={conversation} sending={mine} />
             {conversation.issues?.length ? <IssueStrip key={id} issues={conversation.issues} /> : null}
           </div>
+        ) : away ? (
+          <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center">
+            <Icon name="power-off" className="size-7 text-faint" />
+            <h1 className="text-[17px] font-semibold">{macName} is offline</h1>
+            <p className="max-w-sm text-sm text-pretty text-muted">{since ? `Since ${since}. ` : ""}Its tasks open again when it's back.</p>
+          </div>
         ) : missing ? (
           <p role="alert" className="flex-1 px-6 pt-10 text-center text-[15px] text-muted">
             Zero can't open this task: {missing}
@@ -161,7 +168,7 @@ function TaskPage() {
         ) : (
           <div className="flex-1" aria-busy="true" />
         )}
-        {!missing && (
+        {(!missing || away) && (
           <div className="mx-auto flex w-full max-w-[832px] flex-col gap-3 px-3 pb-[max(12px,env(safe-area-inset-bottom))] md:px-9 md:pb-6">
             <AskCard asks={open} approvals={approvals} session={id} said={conversation?.items.findLast((i) => i.kind.type === "agent")?.id}
               strip={queued.length > 0 || held}
@@ -186,24 +193,19 @@ function TaskPage() {
                   }}
                 />
               )}
-              {away ? (
-                <p role="status" className="rounded-2xl bg-well px-4 py-3 text-center text-sm text-muted">
-                  {away}: its task is steered from here once it's back.
-                </p>
-              ) : (
               <Composer
                 ref={composer}
                 key={id}
                 label="Message"
-                placeholder={working ? "Steer it while it works" : "Reply"}
+                placeholder={away ? `${macName} is offline${since ? ` since ${since}` : ""}` : working ? "Steer it while it works" : "Reply"}
+                disabled={away}
                 onSend={(text, images, previews) => zero.send(id, text, images, previews)}
-                onQueue={busy ? queue : undefined}
-                upload={(file) => zero.upload(file, conversation?.device)}
-                onStop={busy ? () => zero.interrupt(id) : undefined}
+                onQueue={busy && !away ? queue : undefined}
+                upload={away ? undefined : (file) => zero.upload(file, conversation?.device)}
+                onStop={busy && !away ? () => zero.interrupt(id) : undefined}
               >
-                {conversation && <RunAs conversation={conversation} busy={busy} next={busy ? (row ?? member)?.next : undefined} failed={setQueueError} />}
+                {conversation && !away && <RunAs conversation={conversation} busy={busy} next={busy ? (row ?? member)?.next : undefined} failed={setQueueError} />}
               </Composer>
-              )}
             </div>
           </div>
         )}

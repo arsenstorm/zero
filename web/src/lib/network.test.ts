@@ -17,7 +17,7 @@ test("names as zerod says them, its fallback for one not listed", () => {
   expect(machineName("k2", [device("k1", "Mac mini")])).toBe("The other Mac");
 });
 
-test("each Mac by name, its tasks under its own workspaces, Zero's first, this Mac's own rows left out", () => {
+test("each Mac by name, its tasks under its own workspaces in its order, this Mac's own rows left out", () => {
   const rows = [row("here", "zero"), row("b@k1", "site", "k1"), row("a@k1", "zero", "k1")];
   const got = machines(rows, [], [device("k1", "Mac mini"), device("k2", "Air")], { k1: [{ id: "zero", name: "Zero" }, { id: "site", name: "Website" }] });
   expect(got.map((m) => m.name)).toEqual(["Mac mini"]);
@@ -32,13 +32,13 @@ test("an away Mac: its leads from the list, offline, since its last seen; its wo
   const [studio] = machines([], tasks, [device("k2", "Studio")]);
   expect(studio).toMatchObject({ name: "Studio", away: true, since: 100, limitedUntil: null });
   expect(studio.places[0].leads.map((l) => [l.session, l.state])).toEqual([["x@k2", "offline"]]);
-  expect(studio.places[0].name).toBe("Zero");
+  expect(studio.places[0].name).toBe(null);
 });
 
-test("a Mac over its day's budget says until when; a workspace it hasn't named shows its id", () => {
-  const [mini] = machines([row("a@k1", "docs", "k1")], [task("a@k1", "docs", "k1", { limitedUntil: 500 })]);
+test("a Mac over its day's budget says until when; before it names its workspaces, its tasks flat with no label", () => {
+  const [mini] = machines([row("a@k1", "docs", "k1"), row("b@k1", "zero", "k1")], [task("a@k1", "docs", "k1", { limitedUntil: 500 })]);
   expect(mini).toMatchObject({ name: "The other Mac", away: false, limitedUntil: 500 });
-  expect(mini.places[0].name).toBe("docs");
+  expect(mini.places.map((p) => [p.name, p.leads.length])).toEqual([[null, 2]]);
 });
 
 test("Devices' one list: This Mac, a member and its device as one row, the old way's Mac, a pairing, then browsers", () => {
