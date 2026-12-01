@@ -349,3 +349,89 @@ async fn saving_one_browser_setting_keeps_the_others() {
     let read = client.call(json!({"id": 4, "op": "browserSettings"})).await;
     assert_eq!(read["result"], json!({"blocked": ["bank.com"], "dialogs": true}));
 }
+
+/// Zero's own consoles (DIRECTION.md, the user's own ops): the browser tools never open, read or act on them. zero-beta's
+/// on 127.0.0.1 and localhost by port, 47300 always and the one in ~/.zero-beta/web-port; Zero's hosted ones by name,
+/// subdomains too. Another port on localhost, or a site named like them, stays open to agents.
+#[test]
+fn zeros_own_consoles_are_matched_by_host_and_port() {
+    let home = temp_dir("zero-consoles");
+    let defaults = zerod::browser::consoles(&home);
+    std::fs::create_dir_all(home.join(".zero-beta")).unwrap();
+    std::fs::write(home.join(".zero-beta/web-port"), "47302\n").unwrap();
+    let consoles = zerod::browser::consoles(&home);
+    for (url, console) in [
+        ("http://127.0.0.1:47300/", true),
+        ("http://localhost:47300/t/abc", true),
+        ("http://LOCALHOST:47300", true),
+        ("http://127.0.0.1:47302/pair", true),
+        ("ws://127.0.0.1:47302/ws", true),
+        ("https://console.withzero.dev/x", true),
+        ("https://local.console.withzero.dev", true),
+        ("http://127.0.0.1:3000/", false),
+        ("http://localhost:5173", false),
+        ("http://127.0.0.1/", false),
+        ("https://withzero.dev", false),
+        ("https://console.withzero.dev.evil.example", false),
+        ("https://example.com/?next=http://127.0.0.1:47300", false),
+    ] {
+        assert_eq!(zerod::browser::blocked(url, &consoles), console, "{url}");
+    }
+    assert!(zerod::browser::blocked("http://127.0.0.1:47300", &defaults), "47300 with no port file");
+    assert!(!zerod::browser::blocked("http://127.0.0.1:47302", &defaults), "a port only while the file names it");
+
+    // The user's blocked sites take a port the same way; one without a port covers every port, as before.
+    assert!(zerod::browser::blocked("http://bank.example:8080/", &["bank.example:8080".into()]));
+    assert!(!zerod::browser::blocked("http://bank.example:9090/", &["bank.example:8080".into()]));
+    assert!(zerod::browser::blocked("https://bank.example:9090/", &["bank.example".into()]));
+    assert!(zerod::browser::blocked("https://bank.example/", &["bank.example:443".into()]), "a scheme's own port");
+}
+
+/// A tool sent to a Zero console is refused by zerod, with why, before any browser gets it: navigate, a batch's step,
+/// a comparison. Every call that does go carries the consoles, so the extension refuses reading or acting on a tab
+/// that's on one, however it got there.
+#[tokio::test]
+async fn zeros_own_pages_are_refused_to_the_browser_tools() {
+    let (_home, socket) = zerod("browser-zero-pages").await;
+    let (mut extension, host_side) = tokio::io::duplex(1 << 20);
+    let (host_in, host_out) = tokio::io::split(host_side);
+    tokio::spawn(zerod::browser::host(host_in, host_out, socket.clone()));
+    frame(&mut extension, json!({"type": "hello", "name": "Chrome", "version": "0.1"})).await;
+    let mut client = Client::connect(&socket).await;
+    for _ in 0..50 {
+        if client.call(json!({"id": "l", "op": "browsers"})).await["result"].as_array().is_some_and(|b| !b.is_empty()) {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let refused = [
+        ("browser_navigate", json!({"url": "http://127.0.0.1:47300/"})),
+        ("browser_navigate", json!({"url": "localhost:47300/t/abc", "tabId": 3})),
+        ("browser_navigate", json!({"url": "https://local.console.withzero.dev/"})),
+        (
+            "browser_batch",
+            json!({"actions": [{"name": "browser_tabs", "input": {}}, {"name": "browser_navigate", "input": {"url": "https://console.withzero.dev"}}]}),
+        ),
+        ("browser_batch", json!({"actions": [{"name": "navigate", "input": {"url": "http://localhost:47300"}}]})),
+        ("browser_compare", json!({"url": "http://127.0.0.1:47300/", "browsers": ["chrome"]})),
+    ];
+    for (n, (tool, args)) in refused.into_iter().enumerate() {
+        let reply = client.call(json!({"id": n, "op": "browserCall", "tool": tool, "args": args})).await;
+        let error = reply["error"].as_str().unwrap_or_default();
+        assert!(error.contains("is a Zero console") && error.contains("never open, read or act on"), "{tool} {args}: {reply}");
+    }
+
+    // A call that goes (reading a tab: it may be on a console by now) carries the consoles; the refused ones never went.
+    let asked =
+        tokio::spawn(
+            async move { client.call(json!({"id": "r", "op": "browserCall", "tool": "browser_read", "args": {"tabId": 3}})).await },
+        );
+    let call = unframe(&mut extension).await;
+    assert_eq!(call["tool"], "browser_read", "the first call the extension got: {call}");
+    let consoles: Vec<String> = serde_json::from_value(call["task"]["zero"].clone()).unwrap();
+    for console in ["127.0.0.1:47300", "localhost:47300", "console.withzero.dev"] {
+        assert!(consoles.contains(&console.to_string()), "{consoles:?}");
+    }
+    frame(&mut extension, json!({"type": "answer", "call": call["call"], "result": {"content": []}})).await;
+    asked.await.unwrap();
+}
