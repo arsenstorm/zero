@@ -157,6 +157,25 @@ test("sign out, then in with the password, then with the passkey", async () => {
   await expect(account().getByRole("list", { name: "Account" })).toContainText(email);
 });
 
+test("a new Secret Key: the Mac must allow it, and it can't be dropped", async () => {
+  await account().getByRole("button", { name: "New Secret Key…" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Make new key" }).click();
+  const line = account().getByRole("status");
+  await expect(line).toHaveText(/Allow this in Zero on the Mac itself\./);
+  // The Mac may still keep it after the page lets go, so the page doesn't.
+  await expect(line.getByRole("button", { name: "Cancel" })).toHaveCount(0);
+  // Nor does another step the Mac signs take its place meanwhile.
+  await expect(account().getByRole("button", { name: "Remove" })).toBeDisabled();
+  await shots("new-key-waiting");
+  await onMac("allow");
+  const shown = account().getByLabel("Secret Key");
+  await expect(shown).toHaveText(/^Z1-/);
+  await account().getByLabel("Last group").fill((await shown.textContent())!.split("-").pop()!);
+  await account().getByRole("button", { name: "I kept it" }).click();
+  await expect(account().getByRole("list", { name: "Account" })).toContainText(email);
+});
+
+// One account per Mac: zero-beta asks before it signs for another, and the account server keeps one account per Mac.
 // Through the relay, removing a way in waits for the user's Allow on the Mac (zero-beta's job 18): refused, run out,
 // dropped here (the Mac's Allow then changes nothing), and at last allowed.
 test("remove the passkey: it waits for the Mac's Allow", async () => {
@@ -190,28 +209,16 @@ test("remove the passkey: it waits for the Mac's Allow", async () => {
   await shots("signed-in-no-keys");
 });
 
-test("a new Secret Key: the Mac must allow it, and it can't be dropped", async () => {
-  await account().getByRole("button", { name: "New Secret Key…" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Make new key" }).click();
-  const line = account().getByRole("status");
-  await expect(line).toHaveText(/Allow this in Zero on the Mac itself\./);
-  // The Mac may still keep it after the page lets go, so the page doesn't.
-  await expect(line.getByRole("button", { name: "Cancel" })).toHaveCount(0);
-  await shots("new-key-waiting");
-  await onMac("allow");
-  const shown = account().getByLabel("Secret Key");
-  await expect(shown).toHaveText(/^Z1-/);
-  await account().getByLabel("Last group").fill((await shown.textContent())!.split("-").pop()!);
-  await account().getByRole("button", { name: "I kept it" }).click();
-  await expect(account().getByRole("list", { name: "Account" })).toContainText(email);
-});
-
-// One account per Mac: zero-beta asks before it signs for another, and the account server keeps one account per Mac.
 test("sign-up on a Mac in another account says so, refused on the Mac or by the server", async () => {
   const other = `other-${email}`;
   await account().getByRole("button", { name: "Sign out" }).click();
   await account().getByLabel("E-mail").fill(other);
   await account().getByLabel("Password").fill(password);
+  // Dropped here, the form is the user's again; the Mac's answer then changes nothing.
+  await account().getByRole("button", { name: "Sign up" }).click();
+  await account().getByRole("status").getByRole("button", { name: "Cancel" }).click();
+  await expect(account().getByRole("button", { name: "Sign up" })).toBeEnabled();
+  await onMac("allow");
   await account().getByRole("button", { name: "Sign up" }).click();
   await expect(account().getByRole("status")).toHaveText(/Allow this in Zero on the Mac itself\./);
   await onMac("refuse");

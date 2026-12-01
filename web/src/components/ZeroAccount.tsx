@@ -58,27 +58,33 @@ type Held = { waiting: true; cancel?: () => void } | { said: string; again: () =
 
 function useAllow() {
   const [held, setHeld] = useState<Held | null>(null);
+  // From the click to the answer: no other step the Mac signs starts meanwhile, so none supersedes a keep.
+  const [pending, setPending] = useState(false);
   const turn = useRef(0);
-  /** `then` runs only while the page still waits on this step; errors other than the Mac's no go to `fail`. */
-  function run<T>(work: (hold: Hold) => Promise<T>, then: (result: T) => void, fail: (said: string) => void) {
+  /** `then` runs only while the page still waits on this step; errors other than the Mac's no go to `fail`; Cancel
+   *  calls `cancelled`. */
+  function run<T>(work: (hold: Hold) => Promise<T>, then: (result: T) => void, fail: (said: string) => void, cancelled?: () => void) {
     const mine = ++turn.current;
     const current = () => turn.current === mine;
     const stop = new AbortController();
-    const cancel = () => (stop.abort(), (turn.current += 1), setHeld(null));
+    const cancel = () => (stop.abort(), (turn.current += 1), setHeld(null), setPending(false), cancelled?.());
     setHeld(null);
+    setPending(true);
     const waiting = (cancellable: boolean) => current() && setHeld({ waiting: true, cancel: cancellable ? cancel : undefined });
-    work({ waiting, signal: stop.signal }).then(
-      (result) => current() && (setHeld(null), then(result)),
+    const answered = () => current() && setHeld(null);
+    work({ waiting, answered, signal: stop.signal }).then(
+      (result) => current() && (setHeld(null), setPending(false), then(result)),
       (e: Error) => {
         if (!current()) return;
+        setPending(false);
         const said = notAllowed(e.message);
-        if (said) return setHeld({ said, again: () => run(work, then, fail) });
+        if (said) return setHeld({ said, again: () => run(work, then, fail, cancelled) });
         setHeld(null);
         fail(e.message);
       },
     );
   }
-  return { held, run };
+  return { held, pending, run };
 }
 
 function AllowLine({ held }: { held: Held }) {
@@ -185,6 +191,7 @@ function SignedOut({ done, signedIn }: { done: (key: string, email: string) => v
         setError("This Mac is in another Zero account. Sign in to that account instead.");
         setMode("in");
       },
+      () => setBusy(false),
     );
   }
   return (
@@ -382,7 +389,7 @@ function SignedIn({ who, out, newKey }: { who: Session; out: () => void; newKey:
           {held("key") ?? (
             <button
               type="button"
-              disabled={!network}
+              disabled={!network || allow.pending}
               title={network ? undefined : "Open this page through the relay pairing of a Mac in this account"}
               onClick={() => setRenewing(true)}
               className={button}
@@ -404,7 +411,7 @@ function SignedIn({ who, out, newKey }: { who: Session; out: () => void; newKey:
             <Section
               title="Passkeys and security keys"
               accessory={
-                <button type="button" onClick={add} className={ghost}>
+                <button type="button" disabled={allow.pending} onClick={add} className={ghost}>
                   <Icon name="plus" className="size-4" />
                   Add…
                 </button>
@@ -413,7 +420,7 @@ function SignedIn({ who, out, newKey }: { who: Session; out: () => void; newKey:
               {listed.keys.map((k) => (
                 <Row key={k.id} title={k.deviceType === "multiDevice" ? "Passkey" : "Security key"} detail={`Added ${new Date(k.createdAt).toLocaleDateString()}`}>
                   {held(k.id) ?? (
-                    <button type="button" onClick={() => setRemoving(k)} aria-label="Remove" className={ghost}>
+                    <button type="button" disabled={allow.pending} onClick={() => setRemoving(k)} aria-label="Remove" className={ghost}>
                       <Icon name="trash" className="size-4" />
                     </button>
                   )}

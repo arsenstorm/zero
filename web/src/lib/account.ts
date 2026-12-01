@@ -48,8 +48,9 @@ function words(status: number, said?: string) {
 }
 
 /** A step the Mac may hold for the user's Allow: `waiting` is called once it does (`cancellable` when dropping it here
- *  leaves nothing behind), and once `signal` aborts the step stops before anything reaches the account server. */
-export type Hold = { waiting: (cancellable: boolean) => void; signal: AbortSignal };
+ *  leaves nothing behind), `answered` once the Mac answers, and once `signal` aborts, a cancellable step stops before
+ *  anything reaches the account server. */
+export type Hold = { waiting: (cancellable: boolean) => void; answered: () => void; signal: AbortSignal };
 
 // A call that zero-beta may hold for the user's Allow on its own machine (5 minutes), through the relay.
 // ponytail: no answer within a second is taken as an Allow opened; an event from zero-beta, if it gives one, is exact.
@@ -57,7 +58,9 @@ async function mac<T>(op: string, fields: Record<string, unknown>, hold?: Hold, 
   const timer = hold && setTimeout(() => hold.waiting(cancellable), 1000);
   try {
     const answer = (await zero.call(op, fields)) as T;
-    hold?.signal.throwIfAborted();
+    hold?.answered();
+    // A keep isn't dropped: the Mac kept it, so the page goes on to show the key.
+    if (cancellable) hold?.signal.throwIfAborted();
     return answer;
   } finally {
     clearTimeout(timer);
