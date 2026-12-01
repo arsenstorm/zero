@@ -68,7 +68,16 @@ function AddFolder({
   const [busy, setBusy] = useState(false);
   // The folder asked for last: an answer for one the user has already left is dropped.
   const wanted = useRef<string | undefined>(undefined);
+  // Gone in or up, the row pressed is gone: the focus goes to the new listing's first row (else the list).
+  const list = useRef<HTMLUListElement>(null);
+  const moved = useRef(false);
+  useEffect(() => {
+    if (!moved.current || !at) return;
+    moved.current = false;
+    (list.current?.querySelector("button") ?? list.current)?.focus();
+  }, [at]);
   const go = (path?: string) => {
+    moved.current = path !== undefined;
     wanted.current = path;
     setError(null);
     zero.browseFolders(path).then(
@@ -127,7 +136,7 @@ function AddFolder({
               {shown}
             </span>
           </div>
-          <ul aria-label="Folders" className="h-64 overflow-y-auto overscroll-contain rounded-xl border border-menu-stroke p-1">
+          <ul ref={list} tabIndex={-1} aria-label="Folders" className="h-64 overflow-y-auto overscroll-contain rounded-xl border border-menu-stroke p-1">
             {at?.folders.map((folder) => (
               <li key={folder}>
                 <button

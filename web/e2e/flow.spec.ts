@@ -1,4 +1,4 @@
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { expect, type Locator, type Page, test } from "@playwright/test";
@@ -827,8 +827,9 @@ test("a task started in a project folder", async () => {
   const real = !!process.env.ZERO_URL;
   let name = "zero-site";
   let path = "/Users/you/Code/zero-site";
+  let made = "";
   if (real) {
-    const made = mkdtempSync(`${tmpdir()}/zero-web-project-`);
+    made = mkdtempSync(`${tmpdir()}/zero-web-project-`);
     name = made.slice(made.lastIndexOf("/") + 1);
     // Kept by its real path (/tmp is a link on a Mac): the one zerod lists.
     path = ((await op({ op: "addProjectFolder", cwd: made })) as { path: string; name: string }[]).find((p) => p.name === name)!.path;
@@ -855,12 +856,16 @@ test("a task started in a project folder", async () => {
   } else {
     // Hidden folders (Zero's own among them) aren't listed.
     await expect(folders).toHaveText(["Code", "Desktop", "Documents", "Zero"]);
-    await folders.filter({ hasText: "Code" }).click();
+    // By the keyboard: gone in, the focus is on the new listing's first row.
+    await folders.filter({ hasText: "Code" }).focus();
+    await page.keyboard.press("Enter");
     await expect(dialog.getByText("~/Code", { exact: true })).toBeVisible();
+    await expect(folders.filter({ hasText: "acme-web" })).toBeFocused();
     await folders.filter({ hasText: "zero-site" }).click();
     await expect(dialog.getByText("No folders in here")).toBeVisible();
     await dialog.getByRole("button", { name: "Enclosing folder" }).click();
     await expect(folders).toHaveText(["acme-web", "billing-service", "zero-site"]);
+    await expect(folders.first()).toBeFocused();
     await shot(page, "add-folder");
     await folders.filter({ hasText: "zero-site" }).click();
     await dialog.getByRole("button", { name: "Add “zero-site”" }).click();
@@ -877,6 +882,7 @@ test("a task started in a project folder", async () => {
     .poll(async () => ((await op({ op: "recent", session })) as { conversation: { cwd: string } }).conversation.cwd)
     .toBe(path);
   await page.evaluate(() => localStorage.removeItem("zero.project"));
+  if (made) rmSync(made, { recursive: true, force: true });
 });
 
 // The fake agent says the message back a word at a time, so its ** and ` arrive open: they never show as text.
