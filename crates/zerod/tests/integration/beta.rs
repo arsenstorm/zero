@@ -499,6 +499,85 @@ async fn a_browser_reads_only_images_in_zeros_folder_and_the_tasks() {
     assert!(!home.join("escape.png").exists());
 }
 
+/// New task's project folders, kept by zerod so a browser has them with no Mac app: added by their full path (named,
+/// else by the folder's own name), listed, renamed by adding again, removed. Only a folder that exists, never the whole
+/// disk nor anything in a Zero folder.
+#[tokio::test]
+async fn a_browser_keeps_new_tasks_project_folders() {
+    let (port, daemon, _) = beta("web-projects").await;
+    let home = daemon.home().parent().unwrap().to_path_buf();
+    let mut socket = paired(port).await;
+    assert_eq!(socket.call("projectFolders", json!({})).await["result"], json!([]));
+    let site = home.join("work").join("site");
+    std::fs::create_dir_all(&site).unwrap();
+    let site = site.canonicalize().unwrap().display().to_string();
+    let added = socket.call("addProjectFolder", json!({"cwd": format!("{}/work/../work/site", home.display())})).await;
+    assert_eq!(added["result"], json!([{"path": site, "name": "site"}]), "by the folder's real path: {added}");
+    socket.call("addProjectFolder", json!({"cwd": site, "name": "The site"})).await;
+    assert_eq!(socket.call("projectFolders", json!({})).await["result"], json!([{"path": site, "name": "The site"}]), "renamed, once");
+
+    std::fs::write(home.join("notes.txt"), "x").unwrap();
+    std::fs::create_dir_all(home.join(".zero-beta/zerod")).unwrap();
+    for (path, error) in [
+        ("work/site".to_string(), "full path"),
+        (home.join("missing").display().to_string(), "No folder at"),
+        (home.join("notes.txt").display().to_string(), "No folder at"),
+        ("/".to_string(), "whole disk"),
+        (home.join(".zero-beta/zerod").display().to_string(), "Zero's own folder"),
+    ] {
+        let refused = socket.call("addProjectFolder", json!({"cwd": path})).await;
+        assert!(refused["ok"] == false && refused["error"].as_str().unwrap_or_default().contains(error), "{path}: {refused}");
+    }
+    assert_eq!(socket.call("projectFolders", json!({})).await["result"].as_array().unwrap().len(), 1, "nothing refused was kept");
+
+    // A task starts in one, as New task starts it.
+    let started = socket.call("start", json!({"provider": "claude", "prompt": "hi", "workspace": "zero", "cwd": site})).await;
+    let session = started["result"]["session"].as_str().unwrap().to_string();
+    assert_eq!(daemon.get(&session).unwrap().cwd, site);
+
+    assert_eq!(socket.call("removeProjectFolder", json!({"cwd": site})).await["result"], json!([]));
+    let again = socket.call("removeProjectFolder", json!({"cwd": site})).await;
+    assert!(again["ok"] == false && again["error"].as_str().unwrap_or_default().contains("Not a project"), "{again}");
+}
+
+/// Codex's and OpenCode's models for the pickers, as the Mac reads them: Codex's catalogue from its cache (listed
+/// ones, in its order, with their effort levels), OpenCode's from `opencode models` ("provider/model" a line).
+#[test]
+fn codex_and_opencode_models_are_read_as_the_mac_reads_them() {
+    let cache = json!({"models": [
+        {"slug": "gpt-b", "display_name": "GPT-B", "description": "second", "visibility": "list", "priority": 2,
+         "supported_reasoning_levels": [{"effort": "low", "description": "fast"}, {"effort": "high"}], "default_reasoning_level": "high"},
+        {"slug": "gpt-a", "display_name": "GPT-A", "visibility": "list", "priority": 1},
+        {"slug": "hidden", "visibility": "hide", "priority": 0},
+    ]});
+    assert_eq!(
+        zerod::agent_models::codex(&cache),
+        json!([
+            {"id": "gpt-a", "name": "GPT-A", "levels": []},
+            {"id": "gpt-b", "name": "GPT-B", "detail": "second", "levels": [{"id": "low", "name": "Low", "detail": "fast"}, {"id": "high", "name": "High"}], "defaultLevel": "high"},
+        ])
+    );
+    assert_eq!(
+        zerod::agent_models::opencode("opencode/big-pickle\nanthropic/claude-sonnet-5-5\n\nnot a model\nbad line/with space\n"),
+        json!([{"id": "opencode/big-pickle", "name": "big-pickle", "provider": "opencode"},
+               {"id": "anthropic/claude-sonnet-5-5", "name": "claude-sonnet-5-5", "provider": "anthropic"}])
+    );
+}
+
+/// The browser asks for them by provider; Claude's are `claudeModels`, a provider zerod doesn't run is refused.
+#[tokio::test]
+async fn a_browser_asks_for_an_agents_models() {
+    let (port, _, _) = beta("web-models").await;
+    let mut socket = paired(port).await;
+    let codex = socket.call("agentModels", json!({"provider": "codex"})).await;
+    assert_eq!(codex["ok"], true, "open to a browser: {codex}");
+    assert!(codex["result"].is_array());
+    let claude = socket.call("agentModels", json!({"provider": "claude"})).await;
+    assert!(claude["error"].as_str().unwrap_or_default().contains("claudeModels"), "{claude}");
+    let nonsense = socket.call("agentModels", json!({"provider": "nonsense"})).await;
+    assert_eq!(nonsense["ok"], false, "{nonsense}");
+}
+
 async fn raw_socket(port: u16) -> TcpStream {
     let mut stream = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
     let request = format!(
