@@ -28,6 +28,14 @@ pub(super) async fn handle(zerod: &Zerod, request: Request) -> Result<Value, Str
         // A Claude account signed in by Claude Code itself, in a folder of its own: the same, through `claude auth login`.
         // With `signin` a token's id: that account signed in again in a folder of its own, the token let go once it is.
         "claudeSignIn" => claude_sign_in(zerod, request.signin.as_ref().and_then(Value::as_str)).await,
+        // A Claude Code token made by `claude setup-token` run here: its page back now, the token kept, never sent.
+        "claudeToken" => claude_token(zerod).await,
+        // The code a sign-in's page shows, typed into its CLI: {id, code}.
+        "signInCode" => {
+            let given = request.signin.as_ref().ok_or("Which sign-in?")?;
+            crate::cli_sign_in::give_code(given["id"].as_str().ok_or("Which sign-in?")?, given["code"].as_str().unwrap_or_default())?;
+            Ok(Value::Null)
+        }
         "deleteSignIn" => {
             daemon.signins.delete(request.signin.as_ref().and_then(|s| s.as_str()).ok_or("Which sign-in?")?)?;
             let _ = zerod.notices.send("signins");
@@ -182,6 +190,9 @@ fn list(daemon: &Daemon) -> Value {
 /// plan; turned down or left for a quarter of an hour, it goes. The key, if one is given, goes only to Codex.
 async fn codex_sign_in(zerod: &Zerod, asked: Option<&Value>) -> Result<Value, String> {
     use crate::signins::{Kind, SignIn};
+    if asked.is_some_and(|a| a["device"] == true) {
+        return codex_device_sign_in(zerod).await;
+    }
     let key = asked.and_then(|a| a["apiKey"].as_str()).filter(|k| !k.trim().is_empty()).map(|k| k.trim().to_string());
     let label = asked
         .and_then(|a| a["label"].as_str())
@@ -216,6 +227,63 @@ async fn codex_sign_in(zerod: &Zerod, asked: Option<&Value>) -> Result<Value, St
     let _ = zerod.notices.send("signins");
     let page = tokio::time::timeout(std::time::Duration::from_secs(30), opened).await.ok().and_then(Result::ok).flatten();
     Ok(json!({"id": signin.id, "page": page}))
+}
+
+/// A Codex sign-in by device code (`codex login --device-auth`), for a browser that can't reach this machine's
+/// localhost: its page and code back, Codex keeping the login in the account's home, which zerod never reads.
+async fn codex_device_sign_in(zerod: &Zerod) -> Result<Value, String> {
+    let signin = pending(zerod, Provider::Codex, crate::signins::Kind::CodexHome, "Codex")?;
+    let home = zerod.daemon.signins.folder(Provider::Codex, &signin.id)?;
+    let env = vec![("CODEX_HOME".to_string(), home.to_string_lossy().into_owned())];
+    let (shown, opened) = tokio::sync::oneshot::channel();
+    let (daemon, notices, id) = (zerod.daemon.clone(), zerod.notices.clone(), signin.id.clone());
+    tokio::spawn(async move {
+        let outcome = tokio::time::timeout(SIGN_IN_TIME, crate::cli_sign_in::codex_device(&env, shown))
+            .await
+            .unwrap_or_else(|_| Err("the sign-in wasn't finished".into()));
+        // Whose it is comes from Codex later (name_accounts), as for any account.
+        signed_in(&daemon, &notices, &id, "Codex".into(), outcome.map(|_| Default::default()));
+    });
+    let shown = tokio::time::timeout(std::time::Duration::from_secs(30), opened).await.ok().and_then(Result::ok).flatten();
+    let (page, code) = shown.unzip();
+    Ok(json!({"id": signin.id, "page": page, "code": code}))
+}
+
+/// A Claude Code token made here (`claude setup-token`, in an empty folder of its own so it reads none of the user's
+/// set-up): its page back, the code typed in by `signInCode`, the token kept with the sign-ins' values. The token is in
+/// no answer, event or log line; a sign-in that ends without one goes.
+async fn claude_token(zerod: &Zerod) -> Result<Value, String> {
+    let signin = pending(zerod, Provider::Claude, crate::signins::Kind::Token, "Claude")?;
+    let scratch = zerod.daemon.home().join("sign-ins").join(&signin.id);
+    std::fs::create_dir_all(&scratch).map_err(|e| e.to_string())?;
+    let env = vec![("CLAUDE_CONFIG_DIR".to_string(), scratch.to_string_lossy().into_owned())];
+    let (page, opened) = tokio::sync::oneshot::channel();
+    let (daemon, notices, id) = (zerod.daemon.clone(), zerod.notices.clone(), signin.id.clone());
+    tokio::spawn(async move {
+        let outcome = tokio::time::timeout(SIGN_IN_TIME, crate::cli_sign_in::setup_token(&env, &id, page))
+            .await
+            .unwrap_or_else(|_| Err("the sign-in wasn't finished".into()))
+            .and_then(|token| daemon.signins.keep_value(&id, Some(&token)));
+        let _ = std::fs::remove_dir_all(&scratch);
+        signed_in(&daemon, &notices, &id, "Claude".into(), outcome.map(|_| Default::default()));
+    });
+    let page = tokio::time::timeout(std::time::Duration::from_secs(30), opened).await.ok().and_then(Result::ok).flatten();
+    Ok(json!({"id": signin.id, "page": page}))
+}
+
+/// A new sign-in, pending until its CLI has signed in.
+fn pending(zerod: &Zerod, cli: Provider, kind: crate::signins::Kind, label: &str) -> Result<crate::signins::SignIn, String> {
+    let signin = zerod.daemon.signins.save(crate::signins::SignIn {
+        id: String::new(),
+        cli,
+        kind,
+        label: label.into(),
+        plan: None,
+        variable: None,
+        pending: true,
+    })?;
+    let _ = zerod.notices.send("signins");
+    Ok(signin)
 }
 
 /// Codex's app-server, run in a sign-in's home.
