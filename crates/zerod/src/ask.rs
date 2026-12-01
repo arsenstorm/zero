@@ -178,6 +178,10 @@ pub struct Ask {
     /// zerod alone, never taken from a client; kept in the log, so an ask outlives a restart of zerod.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub mcp_made: bool,
+    /// Answered only on this machine: in the app, or in zero-beta's page on its loopback bridge, never by a device
+    /// through the relay (an account change a browser over the relay asked for, account.rs). Set by zerod alone.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub on_this_machine: bool,
 }
 
 /// A message an ask is about: the agent's words just before it, or a heading it named (`zero ask --about "#plan"`).
@@ -268,6 +272,7 @@ impl Ask {
             blocks: false,
             confirmed: false,
             mcp_made: false,
+            on_this_machine: false,
             done_check: false,
             allow: None,
             link: None,

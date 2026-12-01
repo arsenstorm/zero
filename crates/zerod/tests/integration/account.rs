@@ -79,6 +79,22 @@ fn the_vectors_sign_as_the_account_worker_checks() {
     let (admit, network) = ("otlCGjU9TFhrZbmLBFBnysTLQeK1Vnhw2eorBtSQrcg=", key("ebVWLo/mVPlAeLES6KmLp5AfhTrmlb7X4OORC60ElmQ="));
     let endorsement = signature("STqvBGZCwz2E+Nhdvp+u0eidD5CTGLtOle1G5SafMAsd8MIl52c7lvkN+2YFagQPtcsmkFNseBTslN3SG6MeAw==");
     assert!(zerod::mesh::verify(&key(admit), Context::SecretKey, &network, &fields(&[admit]), &endorsement));
+    // An e-mail as both sides normalize it: Unicode's default lowercase (a final sigma), nothing else.
+    let email = zerod::account::normal_email("Ünïcödé.ΟΔΥΣΣΕΑΣ@Example.COM").unwrap();
+    assert_eq!(
+        email.bytes().map(|b| format!("{b:02x}")).collect::<String>(),
+        "c3bc6ec3af63c3b664c3a92ecebfceb4cf85cf83cf83ceb5ceb1cf82406578616d706c652e636f6d"
+    );
+    let statement = fields(&[
+        &email,
+        CHALLENGE,
+        "ebVWLo/mVPlAeLES6KmLp5AfhTrmlb7X4OORC60ElmQ=",
+        "//79/Pv6+fj39vX08/Lx8O/u7ezr6uno5+bl5OPi4eA=",
+        "wss://beta-relay.withzero.dev",
+        "0123456789abcdef0123456789abcdef",
+    ]);
+    let signed = zerod::mesh::sign(&signing, Context::AccountDevice, &scoped, &statement);
+    assert_eq!(base64(&signed), "WBvHNmXglmHv8lcbbB09qYJDuX3wZQfdV4LHfnXxg/pnCGcqyDzc0n4IzAQDJyWxwDGPj/o7cKAATcuFSHXfDA==");
 }
 
 /// The refusal that matters: no connection without a proved device key gets a signature, the app's socket and an
@@ -149,7 +165,7 @@ async fn an_account_statement_is_refused_without_a_relay_for_another_origin_with
     assert!(browser.call(with("email", &long)).await.is_err(), "over 254 characters");
     // Off the relay, there's no address for the account server to keep.
     let alone = zerod_in(&temp_dir("account-no-relay"));
-    let answer = zerod::account::op(&alone, "accountStatement", &good);
+    let answer = zerod::account::op(&alone, "accountStatement", &good, "", true).await;
     assert!(answer.as_ref().is_err_and(|e| e.contains("zero-beta isn't on a relay")), "{answer:?}");
     drop(zerod);
 }
@@ -157,7 +173,8 @@ async fn an_account_statement_is_refused_without_a_relay_for_another_origin_with
 #[tokio::test]
 async fn sign_account_change_is_refused_off_its_paths_for_a_bad_challenge_or_digest_or_another_origin() {
     let (zerod, _, mut browser, _relay) = browser("account-change-refused", false).await;
-    let good = json!({"op": "signAccountChange", "origin": ORIGIN, "path": "/change-password", "challenge": CHALLENGE, "digest": DIGEST});
+    // A new passkey: signed through the relay at once (beta.rs isolated has the changes that wait for an Allow).
+    let good = json!({"op": "signAccountChange", "origin": ORIGIN, "path": "/passkey/verify-registration", "challenge": CHALLENGE, "digest": DIGEST});
     assert!(browser.call(good.clone()).await.is_ok(), "the control");
     let posted = notices(&zerod).len();
     let with = |field: &str, value: &str| {
@@ -168,6 +185,7 @@ async fn sign_account_change_is_refused_off_its_paths_for_a_bad_challenge_or_dig
     for ask in [
         with("path", "/sign-in"),
         with("path", "/change-password/"),
+        with("email", "not an e-mail"),
         with("path", ""),
         with("challenge", "2a"),
         with("digest", &DIGEST[2..]),
@@ -208,22 +226,23 @@ async fn a_paired_browsers_statement_verifies() {
 #[tokio::test]
 async fn a_paired_browsers_change_signature_verifies_and_posts_a_notice() {
     let (zerod, _, mut browser, _relay) = browser("account-change", true).await;
+    // The vector's change, as the loopback bridge asks it: at once.
     let ask = json!({"op": "signAccountChange", "origin": ORIGIN, "path": "/change-password", "challenge": CHALLENGE, "digest": DIGEST});
-    let made = browser.call(ask).await.unwrap();
+    let made = zerod::account::op(&zerod, "signAccountChange", &ask, "", true).await.unwrap();
     assert_eq!(made["signer"], "ebVWLo/mVPlAeLES6KmLp5AfhTrmlb7X4OORC60ElmQ=", "the vector's key, kept as the mesh keeps it");
     assert_eq!(made["challenge"], CHALLENGE);
     assert_eq!(made["signature"], "tiCz/KyZXUnSJpXy9Hse2ZZVr722ELpZMtttwhAPN1y7yWIUevQkh5YJwmX0C1opBFCMLqKQicEM3wDA8s3SBQ==");
     assert_eq!(notices(&zerod), ["Your Zero account: a new password was signed by this Mac."]);
-    let ask =
-        json!({"op": "signAccountChange", "origin": ORIGIN, "path": "/zero/devices/remove", "challenge": CHALLENGE, "digest": DIGEST});
-    browser.call(ask).await.unwrap();
-    assert!(notices(&zerod).contains(&"Your Zero account: removing a machine was signed by this Mac.".to_string()));
+    let ask = json!({"op": "signAccountChange", "origin": ORIGIN, "path": "/passkey/verify-registration", "challenge": CHALLENGE, "digest": DIGEST});
+    let made = browser.call(ask).await.unwrap();
+    assert_eq!(made["signer"], "ebVWLo/mVPlAeLES6KmLp5AfhTrmlb7X4OORC60ElmQ=");
+    assert!(notices(&zerod).contains(&"Your Zero account: a new passkey was signed by this Mac.".to_string()));
 }
 
 #[tokio::test]
 async fn the_signing_key_survives_a_restart_and_isnt_the_tunnel_key() {
     let (zerod, _, mut browser, _relay) = browser("account-restart", false).await;
-    let ask = json!({"op": "signAccountChange", "origin": ORIGIN, "path": "/delete-user", "challenge": CHALLENGE, "digest": DIGEST});
+    let ask = json!({"op": "signAccountChange", "origin": ORIGIN, "path": "/passkey/verify-registration", "challenge": CHALLENGE, "digest": DIGEST});
     let first = browser.call(ask).await.unwrap()["signer"].clone();
     let home = zerod.daemon.home().to_path_buf();
     // The key as the mesh keeps it: its first 32 bytes; the same on a zerod opened again on that home.
@@ -236,8 +255,8 @@ async fn the_signing_key_survives_a_restart_and_isnt_the_tunnel_key() {
     assert_eq!(zerod::account::signing(&reopened).unwrap().verifying_key().as_bytes(), again.verifying_key().as_bytes());
 }
 
-/// The Secret Key's public half, kept only with an endorsement that checks for this Mac's network; a second replaces
-/// the first.
+/// The Secret Key's public half, kept only with an endorsement that checks for this Mac's network, and the account's
+/// e-mail.
 #[tokio::test]
 async fn account_secret_key_keeps_a_pair_whose_endorsement_checks_and_posts_the_notice() {
     let (zerod, _, mut browser, _relay) = browser("account-secret", true).await;
@@ -253,23 +272,22 @@ async fn account_secret_key_keeps_a_pair_whose_endorsement_checks_and_posts_the_
         base64(&bytes)
     };
     for (a, e) in [(admit, flipped.as_str()), ("ebVWLo/mVPlAeLES6KmLp5AfhTrmlb7X4OORC60ElmQ=", endorsement), (admit, "not base64")] {
-        let answer = browser.call(json!({"op": "accountSecretKey", "admit": a, "endorsement": e})).await;
+        let answer = browser.call(json!({"op": "accountSecretKey", "admit": a, "endorsement": e, "email": "user@example.com"})).await;
         assert!(answer.is_err(), "{a} {e}: {answer:?}");
     }
     assert_eq!(kept_secret_key(&home), None);
     assert!(notices(&zerod).is_empty());
 
-    assert_eq!(browser.call(json!({"op": "accountSecretKey", "admit": admit, "endorsement": endorsement})).await.unwrap(), Value::Null);
+    // Without the account's e-mail, nothing: the pair is kept with the account it's for (one account per Mac).
+    let answer = browser.call(json!({"op": "accountSecretKey", "admit": admit, "endorsement": endorsement})).await;
+    assert!(answer.as_ref().is_err_and(|e| e.contains("Not an e-mail")), "{answer:?}");
+    let set = json!({"op": "accountSecretKey", "admit": admit, "endorsement": endorsement, "email": "User@Example.com"});
+    assert_eq!(browser.call(set).await.unwrap(), Value::Null);
     assert_eq!(kept_secret_key(&home), Some((admit.to_string(), endorsement.to_string())));
+    assert_eq!(zerod::account::kept_account(&home).as_deref(), Some("user@example.com"));
     assert_eq!(notices(&zerod), ["A new Secret Key was set for this Mac. The one before it no longer admits anyone."]);
 
-    // Another admit key, endorsed for this network: it replaces the first.
-    let other = ed25519_dalek::SigningKey::from_bytes(&[7; 32]);
-    let other_admit = base64(other.verifying_key().as_bytes());
-    let network = key("ebVWLo/mVPlAeLES6KmLp5AfhTrmlb7X4OORC60ElmQ=");
-    let other_endorsement = base64(&zerod::mesh::sign(&other, Context::SecretKey, &network, &fields(&[&other_admit])));
-    browser.call(json!({"op": "accountSecretKey", "admit": other_admit, "endorsement": other_endorsement})).await.unwrap();
-    assert_eq!(kept_secret_key(&home), Some((other_admit, other_endorsement)));
+    // A second replaces it: through the relay only with the user's Allow on this machine (beta.rs isolated).
 }
 
 /// The vector's endorsement names the vector's network: on a Mac with another signing key it doesn't check.
@@ -280,8 +298,25 @@ async fn an_endorsement_for_another_network_is_refused_and_keeps_nothing() {
         "op": "accountSecretKey",
         "admit": "otlCGjU9TFhrZbmLBFBnysTLQeK1Vnhw2eorBtSQrcg=",
         "endorsement": "STqvBGZCwz2E+Nhdvp+u0eidD5CTGLtOle1G5SafMAsd8MIl52c7lvkN+2YFagQPtcsmkFNseBTslN3SG6MeAw==",
+        "email": "user@example.com",
     });
     assert!(browser.call(ask).await.is_err());
     assert_eq!(kept_secret_key(zerod.daemon.home()), None);
     assert!(notices(&zerod).is_empty());
 }
+
+/// A change through the relay that no one allows on this Mac: its ask closes after 5 minutes, and the op says so.
+#[tokio::test(start_paused = true)]
+async fn a_change_no_one_allows_expires_in_five_minutes() {
+    let zerod = zerod_in(&temp_dir("account-expires"));
+    let waiting = zerod::account::allowed(&zerod, "phone-key", "deleting the account", "user@example.com at https://console.withzero.dev");
+    let answer = waiting.await;
+    assert!(answer.as_ref().is_err_and(|e| e.contains("No one allowed deleting the account on this Mac within 5 minutes")), "{answer:?}");
+    let ask = zerod.inbox.asks().into_iter().find(|a| a.kind == zerod::ask::AskKind::Approve).unwrap();
+    assert_eq!(ask.expires_at.0 - ask.created_at.0, zerod::account::ALLOW_WITHIN);
+    assert_eq!(ALLOW_WITHIN_IS, zerod::account::ALLOW_WITHIN);
+    assert_eq!(ask.state, zerod::ask::AskState::Expired);
+    assert!(ask.on_this_machine);
+}
+
+const ALLOW_WITHIN_IS: i64 = 300;

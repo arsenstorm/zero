@@ -177,6 +177,11 @@ impl Inbox {
         self.ask(&made.id).unwrap_or(made)
     }
 
+    /// An ask answered only on this machine (`Ask::on_this_machine`): never as a client sent it.
+    pub fn create_on_this_machine(&self, ask: Ask) -> Ask {
+        self.create_as(ask, false, true)
+    }
+
     /// What an approved MCP server ask does: given once.
     pub fn on_mcp(&self, apply: McpApply) {
         let _ = self.mcp.set(apply);
@@ -394,6 +399,10 @@ impl Inbox {
 
     /// `keep_id` keeps the caller's id (a drop client names its files by it) unless it is taken.
     pub fn create(&self, incoming: Ask, keep_id: bool) -> Ask {
+        self.create_as(incoming, keep_id, false)
+    }
+
+    fn create_as(&self, incoming: Ask, keep_id: bool, on_this_machine: bool) -> Ask {
         let mut ask = incoming.clone();
         if self.about(&mut ask).is_err() {
             ask.about = None;
@@ -404,6 +413,7 @@ impl Inbox {
         ask.confirmed = false;
         ask.done_check = false;
         ask.mcp_made = false;
+        ask.on_this_machine = on_this_machine;
         if !keep_id || incoming.id.is_empty() || state.asks.iter().any(|a| a.id == incoming.id) {
             ask.id = crate::ask::new_id()
         }

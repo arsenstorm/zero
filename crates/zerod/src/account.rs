@@ -58,9 +58,13 @@ fn hex64<'a>(asked: &'a Value, field: &str) -> Result<&'a str, String> {
     hex.then_some(value).ok_or_else(|| format!("Not a {field}: 64 lowercase hex characters"))
 }
 
-/// An e-mail as the server keeps it: lowercased.
 fn email(asked: &Value) -> Result<String, String> {
-    let email = asked["email"].as_str().unwrap_or_default();
+    normal_email(asked["email"].as_str().unwrap_or_default())
+}
+
+/// An e-mail as the account server keeps it: Unicode's default lowercase (JavaScript's toLowerCase, final sigma and
+/// all), nothing else: no NFC, no trim. The vector both sides check is in account.rs's tests and the Worker's.
+pub fn normal_email(email: &str) -> Result<String, String> {
     let count = email.chars().count();
     let fits = (3..=254).contains(&count) && email.matches('@').count() == 1 && !email.chars().any(|c| c.is_whitespace() || c.is_control());
     fits.then(|| email.to_lowercase()).ok_or_else(|| "Not an e-mail".into())
@@ -90,8 +94,29 @@ fn secret_key_file(home: &Path) -> std::path::PathBuf {
 
 /// The Secret Key's admit key and its endorsement, as kept.
 pub fn kept_secret_key(home: &Path) -> Option<(String, String)> {
-    let kept: Value = serde_json::from_slice(&std::fs::read(secret_key_file(home)).ok()?).ok()?;
+    let kept = kept(home)?;
     Some((kept["admit"].as_str()?.to_string(), kept["endorsement"].as_str()?.to_string()))
+}
+
+/// The account this Mac is in: the e-mail kept with its Secret Key's pair.
+pub fn kept_account(home: &Path) -> Option<String> {
+    kept(home)?["email"].as_str().map(String::from)
+}
+
+fn kept(home: &Path) -> Option<Value> {
+    serde_json::from_slice(&std::fs::read(secret_key_file(home)).ok()?).ok()
+}
+
+/// Keeps the pair; `first` keeps it only when none is kept yet, answering whether it did. One at a time, so two asks
+/// at once can't both be a first.
+fn keep(home: &Path, pair: &Value, first: bool) -> Result<bool, String> {
+    static KEEPING: Mutex<()> = Mutex::new(());
+    let _keeping = KEEPING.lock().unwrap();
+    if first && kept(home).is_some() {
+        return Ok(false);
+    }
+    crate::integrations::write_private(&secret_key_file(home), pair.to_string().as_bytes())?;
+    Ok(true)
 }
 
 fn notice(zerod: &Zerod, text: String) {
@@ -101,13 +126,58 @@ fn notice(zerod: &Zerod, text: String) {
     zerod.inbox.create(ask, false);
 }
 
-/// accountStatement, signAccountChange and accountSecretKey, for a paired browser (connection.rs).
-pub fn op(zerod: &Zerod, op: &str, asked: &Value) -> Result<Value, String> {
+/// How long the user has to allow a change asked over the relay.
+pub const ALLOW_WITHIN: i64 = 5 * 60;
+const ANSWER_HERE: &str = "Answer it in zero-beta's page on its own machine";
+
+/// What a device through the relay asks for, allowed only by the user on this machine (`Ask::on_this_machine`): an
+/// ask in the inbox naming it, open 5 minutes. Ok once the user picks Allow; a refusal or the time running out is the
+/// op's error.
+pub async fn allowed(zerod: &Zerod, device: &str, what: &str, account: &str) -> Result<(), String> {
+    let name = zerod.integrations.devices.list().into_iter().find(|d| d.key == device).map_or("A device".into(), |d| d.name);
+    let agent = crate::ask::AgentIdentity { name: "Zero".into(), ..Default::default() };
+    let mut ask = crate::ask::Ask::new(crate::ask::AskKind::Approve, &format!("Allow {what}?"), agent, ALLOW_WITHIN);
+    ask.body = format!(
+        "{name}, through the relay, asks this Mac to sign {what} for the Zero account {account}. Allow it only if you \
+         did this yourself. {ANSWER_HERE}."
+    );
+    ask.options = vec!["Allow".into(), "Don't allow".into()];
+    let mut events = zerod.inbox.subscribe();
+    let id = zerod.inbox.create_on_this_machine(ask).id;
+    loop {
+        if let Some(ask) = zerod.inbox.ask(&id).filter(|a| a.state.is_final()) {
+            let allowed = ask.state == crate::ask::AskState::Answered && ask.choice == Some(0) && zerod.inbox.answered_here(&id);
+            return match ask.state {
+                _ if allowed => Ok(()),
+                crate::ask::AskState::Expired => Err(format!("No one allowed {what} on this Mac within 5 minutes")),
+                _ => Err(format!("{what} wasn't allowed on this Mac")),
+            };
+        }
+        if events.recv().await.is_err_and(|e| matches!(e, tokio::sync::broadcast::error::RecvError::Closed)) {
+            return Err("zero-beta's inbox closed".into());
+        }
+    }
+}
+
+/// The paths a device through the relay has signed at once: neither gives a network nor takes a way in away.
+const AT_ONCE: [&str; 1] = ["/passkey/verify-registration"];
+
+/// accountStatement, signAccountChange and accountSecretKey, for a paired browser (connection.rs): `device` its key,
+/// `sealed` whether it asks on the loopback bridge. On the bridge all sign at once; through the relay, a change that
+/// gives a network or takes a way in away waits for the user's Allow on this machine (`allowed`).
+pub async fn op(zerod: &Zerod, op: &str, asked: &Value, device: &str, sealed: bool) -> Result<Value, String> {
+    let home = zerod.daemon.home();
     match op {
         "accountStatement" => {
             let (origin, email, challenge) = (origin(asked)?, email(asked)?, hex64(asked, "challenge")?);
             let keys = zerod.integrations.tunnel.keys().ok_or("zero-beta isn't on a relay")?;
             let noise = base64(&keys.key().ok_or("zero-beta's tunnel has no key")?.public());
+            // One account per Mac: another one's sign-up only with the user's Allow.
+            if !sealed && kept_account(home).is_some_and(|kept| kept != email) {
+                allowed(zerod, device, "this Mac into another Zero account", &email)
+                    .await
+                    .map_err(|why| format!("This Mac is in another Zero account: {why}"))?;
+            }
             let key = signing(zerod)?;
             let signing = base64(key.verifying_key().as_bytes());
             let body = fields(&[&email, challenge, &signing, &noise, &keys.relay, &keys.mac]);
@@ -121,12 +191,21 @@ pub fn op(zerod: &Zerod, op: &str, asked: &Value) -> Result<Value, String> {
             let path = asked["path"].as_str().unwrap_or_default();
             let (path, what) = PATHS.iter().find(|(p, _)| *p == path).ok_or("Not a change zero-beta signs")?;
             let (challenge, digest) = (hex64(asked, "challenge")?, hex64(asked, "digest")?);
+            // The account's e-mail, when the page sends it: only to name it to the user, never signed.
+            let account = match asked.get("email").filter(|e| !e.is_null()) {
+                Some(_) => format!("{} at {origin}", email(asked)?),
+                None => format!("at {origin}"),
+            };
+            if !sealed && !AT_ONCE.contains(path) {
+                allowed(zerod, device, what, &account).await?;
+            }
             let key = signing(zerod)?;
             let signature = base64(&sign(&key, Context::AccountChange, &scope(origin), &fields(&[path, challenge, digest])));
             notice(zerod, format!("Your Zero account: {what} was signed by this Mac."));
             Ok(json!({"signer": base64(key.verifying_key().as_bytes()), "challenge": challenge, "signature": signature}))
         }
         _ => {
+            let email = email(asked)?;
             let admit = asked["admit"].as_str().unwrap_or_default();
             let endorsement = asked["endorsement"].as_str().unwrap_or_default();
             let admit_key: [u8; 32] = unbase64(admit).and_then(|b| b.try_into().ok()).ok_or("Not an admit key")?;
@@ -135,8 +214,12 @@ pub fn op(zerod: &Zerod, op: &str, asked: &Value) -> Result<Value, String> {
             if !verify(&admit_key, Context::SecretKey, &network, &fields(&[admit]), &endorsed) {
                 return Err("That Secret Key isn't endorsed for this Mac".into());
             }
-            let kept = json!({"admit": admit, "endorsement": endorsement}).to_string();
-            crate::integrations::write_private(&secret_key_file(zerod.daemon.home()), kept.as_bytes())?;
+            let pair = json!({"admit": admit, "endorsement": endorsement, "email": email});
+            // Set once through the relay at once; a new one replaces a way in, so only with the user's Allow.
+            if !keep(home, &pair, !sealed)? {
+                allowed(zerod, device, "a new Secret Key", &email).await?;
+                keep(home, &pair, false)?;
+            }
             notice(zerod, "A new Secret Key was set for this Mac. The one before it no longer admits anyone.".into());
             Ok(Value::Null)
         }

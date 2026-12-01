@@ -138,12 +138,17 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
                 if !crate::beta::isolated() {
                     continue;
                 }
-                let now = zerod.integrations.devices.list();
+                // Only what `devices` lists to this device: a browser's browsers and phones (tunnel::browsers_pairing).
+                let devices = &zerod.integrations.devices;
+                let own = bound.get().map(|key| (devices.kind(key), devices.level(key)));
+                let lists = matches!(own, Some((Some(crate::devices::Kind::Browser), Some(level))) if crate::devices::grants(crate::devices::Kind::Browser, level, "devices"));
+                let now = devices.list();
                 let told = |change: &str, d: &crate::devices::Device| json!({"event": "device", "change": change, "name": d.name, "kind": d.kind, "at": crate::now()});
-                for device in now.iter().filter(|d| !paired.iter().any(|k| k.key == d.key)) {
+                let shown = |d: &&crate::devices::Device| lists && d.kind != crate::devices::Kind::Mac;
+                for device in now.iter().filter(|d| !paired.iter().any(|k| k.key == d.key)).filter(shown) {
                     let _ = out.send(told("added", device));
                 }
-                for device in paired.iter().filter(|k| !now.iter().any(|d| d.key == k.key)) {
+                for device in paired.iter().filter(|k| !now.iter().any(|d| d.key == k.key)).filter(shown) {
                     let _ = out.send(told("removed", device));
                 }
                 paired = now;
@@ -212,10 +217,23 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
                 && (request.op == "accountStatement" || request.op == "signAccountChange" || request.op == "accountSecretKey")
             {
                 let asked: Value = serde_json::from_str(&line).unwrap_or_default();
-                let _ = out.send(match crate::account::op(&zerod, &request.op, &asked) {
-                    Ok(result) => json!({"id": request.id, "ok": true, "result": result}),
-                    Err(error) => json!({"id": request.id, "ok": false, "error": error}),
+                // Through the relay a change may wait for the user's Allow on this machine: the connection goes on.
+                let (zerod, out, key, id) = (zerod.clone(), out.clone(), key.clone(), request.id);
+                tokio::spawn(async move {
+                    let _ = out.send(match crate::account::op(&zerod, &request.op, &asked, &key, sealed).await {
+                        Ok(result) => json!({"id": id, "ok": true, "result": result}),
+                        Err(error) => json!({"id": id, "ok": false, "error": error}),
+                    });
                 });
+                continue;
+            }
+            // An ask answered only on this machine isn't answered through the relay (account.rs allowed).
+            if !sealed
+                && matches!(request.op.as_str(), "choose" | "answerAsk" | "reply" | "deliver" | "takeBack")
+                && request.ask().ok().and_then(|id| zerod.inbox.ask(&id)).is_some_and(|a| a.on_this_machine)
+            {
+                let error = "Answer it in zero-beta's page on its own machine";
+                let _ = out.send(json!({"id": request.id, "ok": false, "error": error}));
                 continue;
             }
             // Below owner, a sign-in's value isn't given from a device: a key typed in waits for sealing (signin-web.md).
