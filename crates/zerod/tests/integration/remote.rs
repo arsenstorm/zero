@@ -84,6 +84,10 @@ async fn a_browser_pairs_through_the_relay_with_a_code_made_for_a_browser() {
     drop(browser);
     let mut again = phone(&relay, &mac, theirs, &key, hello(None)).await.unwrap();
     again.call(json!({"op": "list"})).await.expect("paired once, it comes back without a code");
+    // Its used code offered again (a page that kept it, web: remote-link.ts): served by its key all the same.
+    drop(again);
+    let mut used = phone(&relay, &mac, theirs, &key, hello(Some(&invite.code))).await.unwrap();
+    used.call(json!({"op": "list"})).await.expect("a paired key with its used code is served");
 }
 
 /// What a device is comes from the code it pairs with, never from what it says.

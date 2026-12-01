@@ -1,6 +1,7 @@
 // The page through a relay on this machine (relay.sh): zero-beta's pair link opened here, so every op goes through
 // the relay. What the page keeps for zero-beta's own machine is off, its reason on hover; zerod refuses the same ops
 // through the relay (beta.rs the_pages_relay_gates_have_zerods_refusal_behind_each).
+import { readFileSync } from "node:fs";
 import { connect } from "node:net";
 import { type BrowserContext, expect, type Locator, type Page, test } from "@playwright/test";
 
@@ -65,6 +66,11 @@ test("paired by a link, the page comes back paired, with no code", async () => {
   process.kill(pid, "SIGTERM");
   const now = () => talk({ id: 2, op: "hello" }).then((said) => (JSON.parse(said) as { result: { pid: number } }).result.pid, () => pid);
   await expect.poll(now, { timeout: 30_000 }).not.toBe(pid);
+  // Back by itself, the tab untouched (no reload): connected again, the same key.
+  await expect(page.getByText("Reconnecting…")).toBeVisible();
+  await expect(page.getByText("Reconnecting…")).toHaveCount(0, { timeout: 30_000 });
+  await expect(page.getByRole("heading", { name: "Pair this browser with Zero" })).toHaveCount(0);
+  expect(await kept(page)).toEqual({ publicKey: key, code: null });
   await answered(page);
   expect(await kept(page)).toEqual({ publicKey: key, code: null });
 
@@ -86,6 +92,15 @@ test("paired by a link, the page comes back paired, with no code", async () => {
   other.set("code", "000000");
   await page.goto(`/#${other}`);
   await expect.poll(() => kept(page)).toEqual({ publicKey: key, code: null });
+  await answered(page);
+
+  // A new link from the same zero-beta (it printed one as it started again): taken, a new key paired by it.
+  const links = readFileSync(process.env.ZERO_LOG!, "utf8").match(/zero:\/\/pair\?\S+/g)!;
+  const fresh = links[links.length - 1];
+  expect(fresh).not.toBe(process.env.ZERO_PAIR_LINK);
+  await page.goto(`/#${fresh.split("?")[1]}`);
+  await expect.poll(() => kept(page).then((k) => k?.code)).toBeNull();
+  expect((await kept(page))!.publicKey).not.toBe(key);
   await answered(page);
 });
 

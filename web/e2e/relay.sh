@@ -27,5 +27,5 @@ grep -q "Ready on" "$work/relay.log" || { cat "$work/relay.log" >&2; exit 1; }
 served=$!
 for _ in $(seq 1 60); do grep -q "zero://pair" "$work/zero-beta.log" && break; sleep 0.5; done
 ZERO_URL=$(grep -o 'http://127.0.0.1:[0-9]*' "$work/zero-beta.log" | head -1) \
-  ZERO_SOCKET="$work/zerod.sock" ZERO_PAIR_LINK=$(grep -o 'zero://pair?[^ ]*' "$work/zero-beta.log" | head -1) \
+  ZERO_SOCKET="$work/zerod.sock" ZERO_LOG="$work/zero-beta.log" ZERO_PAIR_LINK=$(grep -o 'zero://pair?[^ ]*' "$work/zero-beta.log" | head -1) \
   bunx playwright test --project relay --output "$work/results"

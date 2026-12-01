@@ -25,8 +25,10 @@ export async function relayPaired(): Promise<boolean> {
   const link = linkInAddress();
   const kept = await pairing.get();
   if (!link) return !!kept;
-  // The link this browser already paired by (opened again from a message or history): its pairing holds.
-  if (kept && !kept.code && kept.relay === link.relay && kept.mac === link.mac && kept.macKey === link.key) return true;
+  // The very link this browser paired by (opened again from a message or history): its pairing holds. A new link from
+  // the same zero-beta (a new code) pairs again, as after this browser was removed.
+  const same = kept && !kept.code && kept.pairedBy === link.code && kept.relay === link.relay && kept.mac === link.mac;
+  if (same && kept.macKey === link.key) return true;
   let pair: CryptoKeyPair;
   try {
     pair = (await crypto.subtle.generateKey({ name: "X25519" }, false, ["deriveBits"])) as CryptoKeyPair;

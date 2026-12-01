@@ -17,6 +17,8 @@ export type Pairing = {
   privateKey: CryptoKey;
   publicKey: string;
   code?: string;
+  // The code it was paired by, once taken: that link opened again is this pairing, not a new one.
+  pairedBy?: string;
   previous?: Pairing;
 };
 
@@ -204,7 +206,7 @@ class Link {
 // The code taken: the pairing kept without it (and without the one before), if it is still this one.
 async function settled(kept: Pairing) {
   const now = await pairing.get();
-  if (now?.publicKey === kept.publicKey && now.code) await pairing.put({ ...now, code: undefined, previous: undefined });
+  if (now?.publicKey === kept.publicKey && now.code) await pairing.put({ ...now, code: undefined, pairedBy: now.code, previous: undefined });
 }
 
 // The code refused: its pairing goes, and the one that worked before it comes back. A pairing already settled (by
