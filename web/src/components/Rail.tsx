@@ -1,7 +1,6 @@
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { byCli, limited, level, needsYouIn, shown, stale, type Usage, windowUsed } from "../lib/rail";
-import { stamp } from "../lib/timeline";
+import { byCli, limited, level, needsYouIn, shown, type Usage, usageDetails, windowUsed } from "../lib/rail";
 import { type SignIn, useZero, waiting, zero } from "../lib/zero";
 import { fades } from "./fades";
 import { Mark } from "./ModelSelector";
@@ -198,19 +197,7 @@ const cliName = (cli: string) => ({ claude: "Claude Code", codex: "Codex", openc
 
 // An account in the usage card: its ring and name; its windows, their resets and how old the figures are, on hover.
 function UsageAccount({ signin, usage, now }: { signin: SignIn; usage: Usage; now: number }) {
-  const clock = (at: number) => stamp(at * 1000, now * 1000);
-  const details = usage.noLimits
-    ? "No plan limits"
-    : [
-        ...(limited(usage, now) ? [`At its limit${usage.resetsAt ? ` until ${clock(usage.resetsAt)}` : ""}`] : []),
-        ...["5 hours", "7 days"].flatMap((name) => {
-          const w = usage.windows.find((x) => x.name === name);
-          if (!w) return [];
-          const live = w.resetsAt && w.resetsAt > now ? ` · resets ${clock(w.resetsAt)}` : "";
-          return [`${name === "7 days" ? "Week" : "5 h"} · ${Math.round(windowUsed(w, now) * 100)}% used${live}`];
-        }),
-        ...[stale(usage, now)].filter((s) => s !== null),
-      ].join("\n");
+  const details = usageDetails(usage, now);
   return (
     <div title={details} className="flex h-8 items-center gap-2">
       <UsageRing cli={signin.cli} usage={usage} now={now} />
