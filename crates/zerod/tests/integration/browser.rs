@@ -358,7 +358,7 @@ fn zeros_own_consoles_are_matched_by_host_and_port() {
     let home = temp_dir("zero-consoles");
     let defaults = zerod::browser::consoles(&home);
     std::fs::create_dir_all(home.join(".zero-beta")).unwrap();
-    std::fs::write(home.join(".zero-beta/web-port"), "47302\n").unwrap();
+    std::fs::write(zerod::beta::web_port_file(&home.join(".zero-beta")), "47302\n").unwrap();
     let consoles = zerod::browser::consoles(&home);
     for (url, console) in [
         ("http://127.0.0.1:47300/", true),
