@@ -34,7 +34,8 @@ export function PhoneBar({
         <span className="min-w-0 shrink-[0.01] truncate">{plain(title)}</span>
       </h1>
       {actions}
-      <span className="contents md:hidden">{children}</span>
+      {/* A 44 px slot, as the back button's at the other end, so its icon sits as far in. */}
+      {children && <span className="flex size-11 shrink-0 items-center justify-center md:hidden">{children}</span>}
     </header>
   );
 }
