@@ -1,4 +1,4 @@
-import { ArrowUp, Square } from "lucide-react";
+import { Send, Square } from "lucide-react";
 import { type FormEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip";
 
@@ -91,7 +91,7 @@ export function Composer({
     <form
       onSubmit={submit}
       onClick={(e) => e.target === e.currentTarget && box.current?.focus()}
-      className="flex flex-col rounded-3xl bg-page shadow-card transition-shadow duration-150 focus-within:shadow-[0_0_0_1px_var(--focus),var(--shadow)]"
+      className="relative flex flex-col rounded-3xl bg-composer shadow-card"
     >
       <textarea
         ref={box}
@@ -107,7 +107,7 @@ export function Composer({
         placeholder={placeholder}
         autoFocus={autoFocus && !touch}
         rows={1}
-        className="resize-none bg-transparent px-5 pt-4 text-base leading-normal outline-none focus-visible:outline-none placeholder:text-faint md:text-[15px]"
+        className="min-h-14 resize-none bg-transparent px-5 pt-4 text-base leading-normal outline-none focus-visible:outline-none placeholder:text-faint md:text-[15px]"
       />
       {error && (
         <p role="alert" className="px-5 pt-1 text-sm text-red">
@@ -122,9 +122,9 @@ export function Composer({
               type="button"
               aria-label="Stop"
               onClick={stop}
-              className="relative flex size-9 shrink-0 items-center justify-center rounded-full bg-knob text-on-knob transition-[scale] duration-150 ease-out before:absolute before:-inset-1 active:scale-[0.96]"
+              className="relative flex size-9 shrink-0 items-center justify-center rounded-full bg-knob text-on-knob transition-[scale] duration-150 ease-out before:absolute before:-inset-1 active:scale-[0.96] md:size-7 md:before:-inset-2"
             >
-              <Square aria-hidden className="size-3 fill-current" strokeWidth={0} />
+              <Square aria-hidden className="size-3 fill-current md:size-2.5" strokeWidth={0} />
             </TooltipTrigger>
             <TooltipContent>{/Mac|iPhone|iPad/.test(navigator.userAgent) ? "Stop ⌘." : "Stop Ctrl+."}</TooltipContent>
           </Tooltip>
@@ -133,9 +133,10 @@ export function Composer({
             type="submit"
             aria-label="Send"
             disabled={!text.trim() || sending}
-            className="relative flex size-9 shrink-0 items-center justify-center rounded-full bg-knob text-on-knob transition-[scale,opacity] duration-150 ease-out before:absolute before:-inset-1 active:scale-[0.96] disabled:opacity-30"
+            className="relative flex size-9 shrink-0 items-center justify-center rounded-full bg-knob text-on-knob transition-[scale] duration-150 ease-out before:absolute before:-inset-1 active:scale-[0.96] disabled:bg-send-idle disabled:text-white md:size-7 md:before:-inset-2"
           >
-            <ArrowUp aria-hidden className="size-[18px]" strokeWidth={2.25} />
+            {/* The Mac's solid paper plane, nudged off centre: its point is up and right. */}
+            <Send aria-hidden className="-ml-0.5 mt-px size-4 fill-current md:size-[13px]" strokeWidth={1.5} />
           </button>
         )}
       </div>

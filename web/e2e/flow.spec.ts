@@ -96,7 +96,7 @@ test("pair, start, list, open, send, answer", async () => {
   });
   const message = page.getByLabel("Message");
 
-  // The composer: one line and the send button's row while empty; it grows with the words up to a cap, and the
+  // The composer: the Mac's height while empty (about 100 pt: room for two lines and the send button's row); it grows with the words up to a cap, and the
   // button stays at its bottom-right.
   const form = page.locator("form", { has: message });
   const send = form.getByRole("button", { name: "Send" });
@@ -105,11 +105,11 @@ test("pair, start, list, open, send, answer", async () => {
     return { height: f.height, gap: f.y + f.height - (b.y + b.height) };
   };
   const empty = await box();
-  expect(empty.height).toBeLessThan(100);
-  await message.fill("one\ntwo\nthree");
-  const three = await box();
-  expect(three.height).toBeGreaterThan(empty.height + 40);
-  expect(three.gap).toBeCloseTo(empty.gap, 0);
+  expect(empty.height).toBeLessThan(110);
+  await message.fill("one\ntwo\nthree\nfour\nfive");
+  const five = await box();
+  expect(five.height).toBeGreaterThan(empty.height + 40);
+  expect(five.gap).toBeCloseTo(empty.gap, 0);
   await message.fill(Array(40).fill("line").join("\n"));
   const capped = await box();
   expect(capped.height).toBeLessThan(empty.height + 240);

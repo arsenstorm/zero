@@ -14,9 +14,10 @@ export function AskCard({ asks, approvals, session }: { asks: Ask[]; approvals: 
   const card = cards[at];
   if (!card) return null;
   return (
-    <section aria-label="Ask" className="flex max-h-[70dvh] flex-col overflow-hidden rounded-2xl bg-raised shadow-card">
+    // Docked under the composer, as on the Mac: inset from its sides, its foot tucked behind it.
+    <section aria-label="Ask" className="mx-3 -mb-9 flex max-h-[70dvh] flex-col overflow-hidden rounded-2xl border border-stroke bg-sidebar pb-9">
       {cards.length > 1 && (
-        <div className="flex shrink-0 items-center justify-end gap-1 border-b border-line px-2 py-1 text-[13px] text-muted tabular-nums">
+        <div className="flex shrink-0 items-center justify-end gap-1 border-b border-stroke px-2 py-1 text-[13px] text-muted tabular-nums">
           <button type="button" aria-label="Previous ask" disabled={at === 0} onClick={() => setIndex(at - 1)} className="relative flex size-8 items-center justify-center rounded-md before:absolute before:-inset-1.5 hover:bg-hover disabled:opacity-30">
             <ChevronLeft aria-hidden className="size-4" />
           </button>
@@ -158,7 +159,7 @@ function Row({ number, picked, onClick, children }: { number: number; picked: nu
       type="button"
       onClick={onClick}
       disabled={picked !== null}
-      className="flex w-full items-start gap-3 rounded-xl bg-well px-3 py-2.5 text-left transition-[background-color,scale] duration-150 ease-out hover:bg-[color-mix(in_oklch,var(--well),var(--ink)_6%)] active:scale-[0.99] disabled:cursor-default"
+      className="flex w-full items-start gap-3 rounded-xl bg-selected px-3 py-2.5 text-left transition-[background-color,scale] duration-150 ease-out hover:bg-[color-mix(in_oklch,var(--selected),var(--ink)_5%)] active:scale-[0.99] disabled:cursor-default"
     >
       <Key number={number} chosen={picked === number - 1} />
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">{children}</span>
@@ -231,7 +232,7 @@ function Key({ number, chosen }: { number: number; chosen: boolean }) {
     <span
       aria-hidden
       className={`mt-px flex size-5 shrink-0 items-center justify-center rounded-md text-xs font-semibold tabular-nums ${
-        chosen ? "bg-knob text-on-knob" : "bg-page text-ink"
+        chosen ? "bg-knob text-on-knob" : "bg-black/8 text-ink dark:bg-white/10"
       }`}
     >
       {chosen ? <Check className="size-3" strokeWidth={3} /> : number}
@@ -246,7 +247,7 @@ function Words({ number, placeholder, busy, onSend }: { number?: number; placeho
     if (text.trim() && !busy) onSend(text.trim());
   };
   return (
-    <form onSubmit={submit} className="flex items-center gap-3 rounded-xl bg-well py-1.5 pr-1.5 pl-3">
+    <form onSubmit={submit} className="flex items-center gap-3 rounded-xl bg-selected py-1.5 pr-1.5 pl-3">
       {number && <Key number={number} chosen={false} />}
       <input
         aria-label={placeholder.replace(/…|\.\.\.$/, "")}

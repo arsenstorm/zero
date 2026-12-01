@@ -65,7 +65,8 @@ export function Conversation({ conversation, sending }: { conversation: Held; se
       }}
       className="min-h-0 flex-1 overflow-y-auto [overflow-anchor:none]"
     >
-      <div className="mx-auto flex max-w-3xl flex-col gap-6 px-5 pt-6 pb-10 md:px-10">
+      {/* An answer sits close under the "Worked for" line it ends, as on the Mac. */}
+      <div className="mx-auto flex max-w-[832px] flex-col gap-7 px-5 pt-6 pb-10 md:px-9 [&>[data-work]+[data-answer]]:-mt-4">
         {earlier > 0 && (
           <div ref={top} aria-hidden className="flex h-6 items-center justify-center">
             <LoaderCircle className="size-4 animate-spin text-faint" />
@@ -87,7 +88,7 @@ function BlockView({ block }: { block: Block }) {
     case "user":
       return <Given item={block.item} />;
     case "answer":
-      return block.item.kind.type === "agent" ? <Answer text={spoken(block.item.kind.text)} running={block.item.status === "running"} /> : null;
+      return block.item.kind.type === "agent" ? <Answer text={spoken(block.item.kind.text)} running={block.item.status === "running"} at={block.item.at} /> : null;
     case "step":
       return <Step item={block.item} />;
     case "work":
@@ -121,10 +122,20 @@ function Bubble({ text, fresh }: { text: string; fresh?: boolean }) {
 // still coming is its words alone, an image still coming nothing, until each is whole.
 const streaming = (text: string) => remend(text, { linkMode: "text-only" }).replace(/!\[[^\]]*\]\(streamdown:incomplete-image\)/g, "");
 
-function Answer({ text, running }: { text: string; running: boolean }) {
+const clock = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" });
+
+// Its time under it once written; the line is kept while it streams, so nothing moves when the time comes.
+function Answer({ text, running, at }: { text: string; running: boolean; at?: number | null }) {
   return (
-    <div className="prose-zero max-w-[68ch] text-[15px]">
-      <Markdown remarkPlugins={[remarkGfm]}>{running ? streaming(text) : text}</Markdown>
+    <div data-answer className="flex flex-col gap-2">
+      <div className="prose-zero text-[15px]">
+        <Markdown remarkPlugins={[remarkGfm]}>{running ? streaming(text) : text}</Markdown>
+      </div>
+      {at != null && (
+        <time dateTime={new Date(at).toISOString()} className="h-5 text-[13px] text-muted tabular-nums">
+          {running ? null : clock.format(at)}
+        </time>
+      )}
     </div>
   );
 }
@@ -164,7 +175,7 @@ function Work({ block }: { block: Extract<Block, { type: "work" }> }) {
   const live = block.live && !open ? [words, last !== words ? last : undefined].filter((i): i is Item => !!i) : [];
 
   return (
-    <div className="flex flex-col gap-3">
+    <div data-work className="flex flex-col gap-3">
       <button
         type="button"
         onClick={() => setOpen(!open)}
