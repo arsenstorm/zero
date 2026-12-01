@@ -118,7 +118,7 @@ one. A bridge bound to any other address, or a browser reached any other way, is
 | `start` | `provider` (`"claude"`), `prompt`, `workspace` (an id), `cwd` (optional: none makes a new folder), `images` (optional: paths from `upload`/`uploadDone`, as `send` takes them) | `{"session": id}` |
 | `inbox` | | `null`; then `asks`, `ask`, `removed`, `output` events |
 | `choose` | `ask`, `option` (index into `options`) | `null` |
-| `cancelRun` | `ask` (a `run` ask that is `running`) | `null`: stops the command; the ask then ends as `lost` (below). A device needs Work |
+| `cancelRun` | `ask` (a `run` ask that is `running`) | `null`: stops the command; the ask then ends as `stopped` (below). A device needs Work |
 | `answerAsk` | `ask`, `option`, `text` | `null`: an option that takes words |
 | `reply` | `ask`, `text` | `null`: a question's free answer |
 | `decide` | `session`, `approval`, `choice` (a choice's `id`) | `null`: an approval in a conversation |
@@ -226,7 +226,8 @@ An `Ask` (ask.rs): `id`, `kind` (`question`, `choice`, `approve`, `run`, `note`,
 `expired`), `answer`, `choice`, `blocks`, `agent: {"name", "label", …}`. An ask belongs to the task whose id follows
 `zerod-` in `agent.name`. An open ask is `waiting`. A `run` ask also has `command`, `cwd`, `output` (so far; `output`
 events add to it) and, once it has ended, `exitCode`. One whose end Zero doesn't know has `status: "lost"`, no
-`exitCode` and an empty `output`: a `cancelRun` ends this way too, and its agent is told Zero lost track of it.
+`exitCode` and an empty `output`. One the user stopped (`cancelRun`) ends `answered` with `status: "stopped"`, its
+output kept and no `exitCode` (or the signal's), and its agent is told the user stopped it.
 
 An ask that copies a conversation's request (bridge.rs) also has `request`: on a `permission` ask, the id of the
 approval in `conversation.approvals` it copies; on a provider question's ask, `<question id>#<field id>`. Other asks
