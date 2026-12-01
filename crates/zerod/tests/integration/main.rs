@@ -103,4 +103,5 @@ mod uses;
 mod watches;
 mod wire;
 mod workspaces;
+mod zero_beta;
 mod zero_browser;
