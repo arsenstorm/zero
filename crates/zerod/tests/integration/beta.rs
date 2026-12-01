@@ -1682,6 +1682,183 @@ pub(crate) mod isolated {
         }
     }
 
+    /// zero-beta on a relay of this machine's: its id there and its key, once connected.
+    async fn on_relay(zerod: &zerod::server::Zerod, relay: &crate::tunnel::Relay) -> (String, [u8; 32]) {
+        zerod::tunnel::start_remote(zerod, &relay.url).expect("a relay on this machine");
+        for _ in 0..200 {
+            let status = zerod::tunnel::op(zerod, "tunnel", json!({})).await.unwrap();
+            if status["status"] == "connected" {
+                let key = zerod::images::unbase64(status["key"].as_str().unwrap()).unwrap().try_into().unwrap();
+                return (status["mac"].as_str().unwrap().to_string(), key);
+            }
+            tokio::time::sleep(Duration::from_millis(25)).await
+        }
+        panic!("never connected to the relay")
+    }
+
+    /// Adding a device is done in zero-beta's page on its own machine (the loopback bridge), until joining by
+    /// approval lands: a browser elsewhere neither makes a pair link nor removes another device, only itself. Every
+    /// device hears one added or removed: its name, kind and when.
+    #[tokio::test]
+    async fn a_device_is_added_in_zero_betas_page_on_its_own_machine_only() {
+        let relay = crate::tunnel::relay().await;
+        let (port, zerod) = beta_with("web-add-device", Arc::new(zerod::integrations::Commands::default())).await;
+        let (mac, theirs) = on_relay(&zerod, &relay).await;
+        let mut local = paired(port).await;
+        let offered = local.call("pairBrowser", json!({})).await;
+        let link = offered["result"]["link"].as_str().unwrap_or_else(|| panic!("{offered}")).to_string();
+        assert!(!link.contains("mk=") && !link.contains("mc="), "{link}");
+        let code = zerod::tunnel::Invite::parse(&link).unwrap().code;
+        let hello = json!({"name": "Elsewhere", "kind": "browser", "code": code});
+        let mut elsewhere = crate::tunnel::phone(&relay, &mac, theirs, &zerod::noise::Key::random(), hello).await.unwrap();
+        elsewhere.call(json!({"op": "list"})).await.expect("paired with the page's link");
+        let added = local.until(|m| m["event"] == "device").await;
+        assert_eq!(
+            (&added["change"], &added["name"], &added["kind"]),
+            (&json!("added"), &json!("Elsewhere"), &json!("browser")),
+            "{added}"
+        );
+        assert!(added["at"].as_i64().is_some_and(|at| (at - zerod::now()).abs() < 60), "{added}");
+
+        let refused = "Add a device in zero-beta's page on its own machine";
+        let answer = elsewhere.call(json!({"op": "pairBrowser"})).await;
+        assert!(answer.as_ref().is_err_and(|e| e.contains(refused)), "{answer:?}");
+        let devices = elsewhere.call(json!({"op": "devices"})).await.unwrap();
+        let key = |you: bool| devices.as_array().unwrap().iter().find(|d| d["you"] == you).unwrap()["key"].as_str().unwrap().to_string();
+        let (mine, theirs_key) = (key(true), key(false));
+        let answer = elsewhere.call(json!({"op": "removeDevice", "key": theirs_key})).await;
+        assert!(answer.as_ref().is_err_and(|e| e.contains(refused)), "{answer:?}");
+        assert!(zerod.integrations.devices.list().iter().any(|d| d.key == theirs_key), "the page's browser stays");
+
+        // A phone added on the Mac is heard by both.
+        let phone = zerod::devices::Device {
+            key: "phone-key".into(),
+            name: "iPhone".into(),
+            kind: zerod::devices::Kind::Phone,
+            level: zerod::devices::Level::Work,
+            added_at: 1,
+            relay: None,
+            mac: None,
+            push: None,
+            addresses: vec![],
+            trusted: false,
+            theirs: None,
+        };
+        zerod.integrations.save_device(phone).unwrap();
+        let heard = local.until(|m| m["event"] == "device" && m["kind"] == "phone").await;
+        assert_eq!((&heard["change"], &heard["name"]), (&json!("added"), &json!("iPhone")));
+        let heard = loop {
+            let line = elsewhere.line().await.expect("the device event over the relay");
+            if line["event"] == "device" && line["kind"] == "phone" {
+                break line;
+            }
+        };
+        assert_eq!(heard["change"], "added");
+
+        // The page on this machine removes another; the browser elsewhere is let go, and the page hears it.
+        assert_eq!(local.call("removeDevice", json!({"key": mine})).await["ok"], true);
+        assert_eq!(elsewhere.call(json!({"op": "list"})).await, Err("closed".into()));
+        let removed = local.until(|m| m["event"] == "device" && m["change"] == "removed").await;
+        assert_eq!((&removed["name"], &removed["kind"]), (&json!("Elsewhere"), &json!("browser")), "{removed}");
+    }
+
+    /// Paired browsers and phones stay paired when zero-beta restarts (gracefully, by `restart`) and when it's stopped
+    /// and started again (as its LaunchAgent does): the real zero-beta, on a home, socket and port of the test's own.
+    #[tokio::test]
+    async fn paired_devices_stay_paired_across_a_restart_and_a_stop() {
+        let dir = temp_dir("web-stays");
+        let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+        let path = |name: &str| dir.join(name).to_string_lossy().to_string();
+        let start = || {
+            let port = port.to_string();
+            let args = ["serve", "--home", &path("home"), "--socket", &path("zerod.sock"), "--cli-socket", &path("zero.sock")];
+            std::process::Command::new(env!("CARGO_BIN_EXE_zerod"))
+                .args(args)
+                .args(["--asks", &path("asks.jsonl"), "--port", &port, "--fake-agent", "--code-file", &path("code")])
+                .env("HOME", &dir)
+                .stdout(std::process::Stdio::null())
+                .stderr(std::fs::File::create(dir.join("serve.log")).unwrap())
+                .spawn()
+                .unwrap()
+        };
+        // Up when its code is written and its port answers.
+        let up = |old: Option<String>| {
+            let (code, dir) = (dir.join("code"), dir.clone());
+            async move {
+                for _ in 0..400 {
+                    let written = std::fs::read_to_string(&code).ok().filter(|c| Some(c) != old.as_ref());
+                    if let Some(written) = written
+                        && TcpStream::connect(("127.0.0.1", port)).await.is_ok()
+                    {
+                        return written;
+                    }
+                    tokio::time::sleep(Duration::from_millis(25)).await
+                }
+                panic!("zero-beta never came up: {}", std::fs::read_to_string(dir.join("serve.log")).unwrap_or_default())
+            }
+        };
+        // zero-beta's devices as it keeps them (main.rs zerod_for), read or written while it's stopped.
+        let home = dir.join("home");
+        let kept = || {
+            let vault = zerod::vault::for_home(&home, false).0;
+            zerod::integrations::Integrations::open_in(&home, Arc::new(zerod::integrations::Commands::default()), vault)
+        };
+        // A phone, kept as a pairing keeps one, before zero-beta first starts.
+        std::fs::create_dir_all(&home).unwrap();
+        let phone = zerod::devices::Device {
+            key: "phone-key".into(),
+            name: "iPhone".into(),
+            kind: zerod::devices::Kind::Phone,
+            level: zerod::devices::Level::Work,
+            added_at: 1,
+            relay: None,
+            mac: None,
+            push: None,
+            addresses: vec![],
+            trusted: false,
+            theirs: None,
+        };
+        kept().save_device(phone).unwrap();
+        let mut serving = start();
+        let code = up(None).await;
+        let browser = Browser::new();
+        assert_eq!(pair(port, &code, &browser).await.0, 200);
+        let mut socket = proved(port, &browser).await;
+        let listed = socket.call("devices", json!({})).await;
+        assert_eq!(listed["result"].as_array().map(Vec::len), Some(2), "the phone and this browser: {listed}");
+
+        let restarted = ask_socket(&dir.join("zerod.sock"), json!({"id": 1, "op": "restart"})).await;
+        assert!(restarted.contains("\"restarting\":true"), "{restarted}");
+        let code = up(Some(code)).await;
+        assert_eq!(proved(port, &browser).await.call("list", json!({})).await["ok"], true, "paired after a restart");
+
+        assert!(std::process::Command::new("kill").arg(serving.id().to_string()).status().unwrap().success());
+        serving.wait().unwrap();
+        serving = start();
+        up(Some(code)).await;
+        let mut socket = proved(port, &browser).await;
+        let listed = socket.call("devices", json!({})).await;
+        assert_eq!(listed["result"].as_array().map(Vec::len), Some(2), "both, after a stop and start: {listed}");
+        let _ = serving.kill();
+        serving.wait().unwrap();
+        let kinds: Vec<_> = kept().devices.list().iter().map(|d| d.kind).collect();
+        assert_eq!(kinds, [zerod::devices::Kind::Phone, zerod::devices::Kind::Browser]);
+    }
+
+    /// One line asked on a Unix socket, its first answer.
+    async fn ask_socket(path: &std::path::Path, line: Value) -> String {
+        use tokio::io::AsyncWriteExt;
+        let (read, mut write) = tokio::net::UnixStream::connect(path).await.unwrap().into_split();
+        write.write_all(format!("{line}\n").as_bytes()).await.unwrap();
+        let mut lines = tokio::io::BufReader::new(read).lines();
+        loop {
+            let answer = lines.next_line().await.unwrap().unwrap_or_default();
+            if answer.contains("\"id\":1") || answer.is_empty() {
+                return answer;
+            }
+        }
+    }
+
     /// A browser watching a task's folder hears which files changed, without asking again; until it stops watching.
     #[tokio::test]
     async fn a_browser_hears_a_tasks_files_change() {

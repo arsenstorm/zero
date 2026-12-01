@@ -123,6 +123,8 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
     let mut calls = vec![];
     let mut watching: HashMap<String, tokio::task::JoinHandle<()>> = HashMap::new();
     let mut lines = BufReader::new(read).lines();
+    // The devices as this connection last knew them: one added or removed is told to every device's (zero-beta).
+    let mut paired = zerod.integrations.devices.list();
     loop {
         let line = tokio::select! {
             line = lines.next_line() => match line { Ok(Some(line)) => line, _ => break },
@@ -132,6 +134,19 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
                     writer.abort();
                     break;
                 }
+                // In an isolated build for now: Zero itself tells its devices nothing new.
+                if !crate::beta::isolated() {
+                    continue;
+                }
+                let now = zerod.integrations.devices.list();
+                let told = |change: &str, d: &crate::devices::Device| json!({"event": "device", "change": change, "name": d.name, "kind": d.kind, "at": crate::now()});
+                for device in now.iter().filter(|d| !paired.iter().any(|k| k.key == d.key)) {
+                    let _ = out.send(told("added", device));
+                }
+                for device in paired.iter().filter(|k| !now.iter().any(|d| d.key == k.key)) {
+                    let _ = out.send(told("removed", device));
+                }
+                paired = now;
                 continue
             }
         };
@@ -185,7 +200,7 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
             if kind == crate::devices::Kind::Browser
                 && (request.op == "pairBrowser" || request.op == "devices" || request.op == "removeDevice")
             {
-                let answer = crate::tunnel::browsers_pairing(&zerod, key, &request.op, request.key.as_deref());
+                let answer = crate::tunnel::browsers_pairing(&zerod, key, &request.op, request.key.as_deref(), sealed);
                 let _ = out.send(match answer {
                     Ok(result) => json!({"id": request.id, "ok": true, "result": result}),
                     Err(error) => json!({"id": request.id, "ok": false, "error": error}),

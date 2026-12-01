@@ -489,12 +489,13 @@ async fn a_browser_over_the_relay_saves_no_mcp_server_nor_a_value_typed_in() {
     assert_eq!((servers[0].name.as_str(), servers[0].env[0].value.as_deref()), ("Tools", Some("kept-on-the-mac")));
 }
 
-/// A paired browser adds another without zero-beta started again: a new pair link (a browser's, at Work, once, five
-/// minutes; no mesh code in it), the browsers and phones paired, and removing one. Never another Mac: not listed,
-/// not removed. A device is given its name, kind, level and state, nothing it was told (a push token, a relay).
+/// Over the relay a browser lists the beta's browsers and phones, but adds none and removes none but itself, until
+/// joining by approval lands (beta::isolated::a_device_is_added_in_zero_betas_page_on_its_own_machine_only has the
+/// page on this machine). Never another Mac: not listed. A device is given its name, kind, level and state, nothing
+/// it told this Mac (a push token, a relay).
 #[cfg(feature = "beta")]
 #[tokio::test]
-async fn a_browser_pairs_lists_and_removes_the_beta_s_browsers_and_phones() {
+async fn a_browser_over_the_relay_lists_the_beta_s_devices_and_removes_only_itself() {
     let relay = relay().await;
     let (socket, zerod, mac, theirs) = remote("remote-pairing", &relay).await;
     let device = |key: &str, name: &str, kind| zerod::devices::Device {
@@ -514,16 +515,12 @@ async fn a_browser_pairs_lists_and_removes_the_beta_s_browsers_and_phones() {
     zerod.integrations.save_device(device("phone-key", "iPhone", zerod::devices::Kind::Phone)).unwrap();
     let invite = browser_code(&socket).await;
     let mut first = phone(&relay, &mac, theirs, &Key::random(), hello(Some(&invite.code))).await.unwrap();
-    let offered = first.call(json!({"op": "pairBrowser"})).await.expect("a new pair link");
-    let link = offered["link"].as_str().unwrap();
-    assert!(!link.contains("mk=") && !link.contains("mc="), "a browser's link, no mesh code: {link}");
-    assert_eq!(offered["code"], Invite::parse(link).unwrap().code);
-    assert!(offered["until"].as_i64().unwrap() <= zerod::now() + 5 * 60);
-    let code = Invite::parse(link).unwrap().code;
-    let mut second = phone(&relay, &mac, theirs, &Key::random(), hello(Some(&code))).await.unwrap();
-    second.call(json!({"op": "list"})).await.expect("paired with the new code");
-    let mut third = phone(&relay, &mac, theirs, &Key::random(), hello(Some(&code))).await.unwrap();
-    assert_eq!(third.call(json!({"op": "list"})).await, Err("closed".into()), "the code works once");
+    let refused = "Add a device in zero-beta's page on its own machine";
+    let answer = first.call(json!({"op": "pairBrowser"})).await;
+    assert!(answer.as_ref().is_err_and(|e| e.contains(refused)), "one browser's session adds no lasting device: {answer:?}");
+    let second_invite = browser_code(&socket).await;
+    let mut second = phone(&relay, &mac, theirs, &Key::random(), hello(Some(&second_invite.code))).await.unwrap();
+    second.call(json!({"op": "list"})).await.expect("paired by the Mac's code");
 
     let listed = first.call(json!({"op": "devices"})).await.unwrap();
     let rows = listed.as_array().unwrap();
@@ -539,13 +536,16 @@ async fn a_browser_pairs_lists_and_removes_the_beta_s_browsers_and_phones() {
     assert_eq!(you.len(), 1, "{listed}");
     let other = rows.iter().find(|r| r["kind"] == "browser" && r["you"] != true).unwrap()["key"].as_str().unwrap().to_string();
 
-    let refused = first.call(json!({"op": "removeDevice", "key": "mac-key"})).await;
-    assert!(refused.is_err(), "another Mac isn't a browser's to remove: {refused:?}");
-    assert!(zerod.integrations.devices.list().iter().any(|d| d.key == "mac-key"));
-    assert!(first.call(json!({"op": "removeDevice", "key": "no-such-key"})).await.is_err());
-    first.call(json!({"op": "removeDevice", "key": other})).await.expect("the other browser removed");
-    assert!(!zerod.integrations.devices.list().iter().any(|d| d.key == other));
-    assert_eq!(second.call(json!({"op": "list"})).await, Err("closed".into()), "a removed browser is let go");
-    first.call(json!({"op": "removeDevice", "key": "phone-key"})).await.expect("a phone removed");
-    first.call(json!({"op": "list"})).await.expect("the first stays");
+    for key in ["mac-key", "phone-key", other.as_str(), "no-such-key"] {
+        let answer = first.call(json!({"op": "removeDevice", "key": key})).await;
+        assert!(answer.is_err(), "{key}: {answer:?}");
+    }
+    assert_eq!(zerod.integrations.devices.list().len(), 4, "nothing removed");
+    second.call(json!({"op": "list"})).await.expect("the other stays");
+    let mine = rows.iter().find(|r| r["you"] == true).unwrap()["key"].as_str().unwrap().to_string();
+    // Removing itself stays allowed: the connection closes, its answer may go with it.
+    let answer = first.call(json!({"op": "removeDevice", "key": mine})).await;
+    assert!(answer.is_ok() || answer == Err("closed".into()), "{answer:?}");
+    assert!(!zerod.integrations.devices.list().iter().any(|d| d.key == mine), "removed");
+    assert_eq!(first.call(json!({"op": "list"})).await, Err("closed".into()));
 }

@@ -421,10 +421,15 @@ pub fn console_link(link: &str) -> Option<String> {
 /// A paired browser's own pairing, in zero-beta (devices::OWN_OPS): `pairBrowser` a link for another browser (at
 /// Work, once, five minutes, as serve prints; no mesh code in it), `devices` the browsers and phones paired (their
 /// name, kind, level and state, nothing they told this Mac; `you` the asking one), `removeDevice` one of them.
-/// Never a Mac: neither listed nor removed.
-pub fn browsers_pairing(zerod: &Zerod, own: &str, op: &str, key: Option<&str>) -> Result<Value, String> {
+/// Never a Mac: neither listed nor removed. Adding one, or removing another, only in zero-beta's page on this machine
+/// (`sealed`, the loopback bridge): one browser's session elsewhere adds no lasting device (the old lead, until
+/// joining by approval lands).
+pub fn browsers_pairing(zerod: &Zerod, own: &str, op: &str, key: Option<&str>, sealed: bool) -> Result<Value, String> {
     let shown = |d: &Device| d.kind != Kind::Mac;
+    let elsewhere = || Err("Add a device in zero-beta's page on its own machine".to_string());
     match op {
+        "pairBrowser" if !sealed => elsewhere(),
+        "removeDevice" if !sealed && key != Some(own) => elsewhere(),
         "pairBrowser" => {
             let tunnel = &zerod.integrations.tunnel;
             let keys = tunnel.keys().ok_or("zero-beta isn't on a relay: start it with --relay to add a browser elsewhere")?;
