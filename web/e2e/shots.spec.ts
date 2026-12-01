@@ -31,7 +31,13 @@ test("screens", async ({ page }) => {
   // Every choice in view as the card opens, whatever the command's length: only the command folds or scrolls.
   await choicesSeen(page);
   // A long command shows its first lines until opened; opened, its lines scroll in their box, the choices stay.
-  await page.getByRole("button", { name: "Show all 10 lines" }).click();
+  const fold = page.getByRole("button", { name: "Show all 10 lines" });
+  // On touch, a finger's 44 px to hit it by, around the same small words.
+  if (test.info().project.name === "phone") {
+    const hit = await fold.evaluate((el) => parseFloat(getComputedStyle(el, "::before").height));
+    expect(hit, "the tap area").toBeGreaterThanOrEqual(44);
+  }
+  await fold.click();
   await expect(page.getByText(/echo done/)).toBeAttached();
   await expect(page.getByRole("button", { name: "Show less" })).toBeVisible();
   await choicesSeen(page);

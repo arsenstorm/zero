@@ -142,7 +142,7 @@ function Folded({ title, text }: { title?: string; text: string }) {
         <button
           type="button"
           onClick={() => setAll(!all)}
-          className="relative mx-3 shrink-0 self-start text-xs font-medium text-muted before:absolute before:-inset-x-2 before:-inset-y-2 hover:text-ink"
+          className="relative mx-3 shrink-0 self-start text-xs font-medium text-muted before:absolute before:-inset-x-2 before:-inset-y-2 pointer-coarse:before:-inset-y-3.5 hover:text-ink"
         >
           {all ? "Show less" : `Show all ${lines.length} lines`}
         </button>
