@@ -8,7 +8,8 @@ import { browserName } from "./browser-name";
 
 // A relay pairing, as kept in IndexedDB (zero / keys / "relay"): zero-beta's relay, id and key (pinned), this
 // browser's X25519 key (its private half not extractable: the wasm is given only its public half and one DH), and the
-// pairing code until zero-beta has taken it.
+// pairing code until zero-beta has taken it. While a new link pairs, the pairing that worked before it is kept as
+// `previous`: a code refused gives it back, never drops it.
 export type Pairing = {
   relay: string;
   mac: string;
@@ -16,6 +17,7 @@ export type Pairing = {
   privateKey: CryptoKey;
   publicKey: string;
   code?: string;
+  previous?: Pairing;
 };
 
 // Tab to link, and back.
@@ -134,7 +136,9 @@ class Link {
       if (!line) return socket.close();
       this.heard(new TextDecoder().decode(line), kept);
     };
-    socket.onclose = () => this.down(step === 2 && kept.code ? "Zero didn't take that pair link: it was used, or has expired" : undefined, kept);
+    // Closed before zero-beta answered, a code offered: the code wasn't taken. Closed once up: the link just ended
+    // (the relay's idle close, sleep, zero-beta stopping), and comes back by the key.
+    socket.onclose = () => this.down(!this.up && step === 2 && kept.code ? "Zero didn't take that pair link: it was used, or has expired" : undefined, kept);
   }
 
   private async heard(text: string, kept: Pairing) {
@@ -145,8 +149,8 @@ class Link {
       return;
     }
     if (message.id === 0 && !this.up) {
-      if (kept.code) await pairing.put({ ...kept, code: undefined });
       this.up = true;
+      if (kept.code) await settled(kept);
       return this.tell({ type: "up" });
     }
     const asked = typeof message.id === "number" ? this.asked.get(message.id) : undefined;
@@ -184,16 +188,31 @@ class Link {
 
   private ended = false;
 
-  // Gone: every tab told. While pairing (a code held) or with no pairing, a refusal is final: the pairing is
-  // forgotten and the tabs pair again. A paired browser's link just comes back later.
+  // Gone: every tab told. A refused code, or no pairing, is final: the tabs are told why. A link that was up just
+  // comes back later. A refused code takes back only that code's pairing, giving back the one before it (refused).
   private down(refused?: string, kept?: Pairing) {
     if (this.ended) return;
     this.ended = true;
-    const final = !!refused && (!kept || !!kept.code);
-    if (final && kept) void pairing.remove();
+    const final = !!refused && !this.up && (!kept || !!kept.code);
     this.socket?.close();
-    this.tell({ type: "down", refused: final ? refused : undefined });
+    const told = () => this.tell({ type: "down", refused: final ? refused : undefined });
+    if (final && kept) void refusedCode(kept).finally(told);
+    else told();
   }
+}
+
+// The code taken: the pairing kept without it (and without the one before), if it is still this one.
+async function settled(kept: Pairing) {
+  const now = await pairing.get();
+  if (now?.publicKey === kept.publicKey && now.code) await pairing.put({ ...now, code: undefined, previous: undefined });
+}
+
+// The code refused: its pairing goes, and the one that worked before it comes back. A pairing already settled (by
+// another tab's link, say) stays.
+async function refusedCode(kept: Pairing) {
+  const now = await pairing.get();
+  if (now?.publicKey !== kept.publicKey || !now.code) return;
+  await (now.previous ? pairing.put(now.previous) : pairing.remove());
 }
 
 const ports = new Set<MessagePort>();

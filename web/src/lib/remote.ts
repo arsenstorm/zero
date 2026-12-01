@@ -23,7 +23,10 @@ function linkInAddress() {
 // this way (and keeps no key in the clear): it says so.
 export async function relayPaired(): Promise<boolean> {
   const link = linkInAddress();
-  if (!link) return !!(await pairing.get());
+  const kept = await pairing.get();
+  if (!link) return !!kept;
+  // The link this browser already paired by (opened again from a message or history): its pairing holds.
+  if (kept && !kept.code && kept.relay === link.relay && kept.mac === link.mac && kept.macKey === link.key) return true;
   let pair: CryptoKeyPair;
   try {
     pair = (await crypto.subtle.generateKey({ name: "X25519" }, false, ["deriveBits"])) as CryptoKeyPair;
@@ -31,7 +34,9 @@ export async function relayPaired(): Promise<boolean> {
     throw new Error("This browser can't keep a key Zero needs (X25519): open the link in a current Chrome, Firefox or Safari.");
   }
   const publicKey = base64(await crypto.subtle.exportKey("raw", pair.publicKey));
-  await pairing.put({ relay: link.relay, mac: link.mac, macKey: link.key, privateKey: pair.privateKey, publicKey, code: link.code });
+  // A pairing that worked stays behind this one until its code is taken (remote-link.ts refusedCode).
+  const previous = kept && !kept.code ? kept : kept?.previous;
+  await pairing.put({ relay: link.relay, mac: link.mac, macKey: link.key, privateKey: pair.privateKey, publicKey, code: link.code, previous });
   return true;
 }
 
