@@ -44,7 +44,9 @@ async fn beta(name: &str) -> (u16, Arc<zerod::daemon::Daemon>, Arc<zerod::inbox:
     let cli = home.join("zero.sock");
     let inbox = zerod::inbox::Inbox::open(None, vec![]);
     inbox.configure(Duration::ZERO, 3600);
-    let daemon = zerod::daemon::Daemon::open(&home, zerod::fake_agent::runtime(cli.clone(), Duration::from_millis(1))).unwrap();
+    // zerod's home inside a Zero folder of the test's own, as ~/.zero-beta/zerod: uploads go beside it.
+    let daemon =
+        zerod::daemon::Daemon::open(&home.join("zerod"), zerod::fake_agent::runtime(cli.clone(), Duration::from_millis(1))).unwrap();
     daemon.place(&home);
     zerod::bridge::Bridge::start(daemon.clone(), inbox.clone());
     tokio::spawn(zerod::cli::serve(inbox.clone(), cli));
@@ -410,6 +412,93 @@ async fn an_interrupt_stops_a_slow_reply_mid_way() {
 }
 
 /// A raw WebSocket to /ws, past its handshake, for frames the client library wouldn't send.
+/// Images both ways (22% of the user's messages carry one): a browser uploads one, whole or in parts, sends it with a
+/// message, and reads a message's image back, through the ops a phone uses on the tunnel (device_ops.rs).
+#[tokio::test]
+async fn a_browser_sends_an_image_and_reads_it_back() {
+    let (port, daemon, _) = beta("web-images").await;
+    let mut socket = paired(port).await;
+    let png = b"\x89PNG\r\n\x1a\nnot really a picture".to_vec();
+    let uploaded = socket.call("upload", json!({"name": "shot.png", "data": zerod::images::base64(&png)})).await;
+    let path = uploaded["result"].as_str().unwrap_or_else(|| panic!("{uploaded}")).to_string();
+    assert!(path.ends_with("-shot.png") && path.contains("/uploads/"), "{path}");
+    assert_eq!(std::fs::read(&path).unwrap(), png);
+
+    // In parts, as a large one goes: each under the bridge's cap.
+    let upload = "0a1b2c3d-0000-4000-8000-00000000abcd";
+    let part = socket.call("uploadPart", json!({"upload": upload, "at": 0, "data": zerod::images::base64(&png)})).await;
+    assert_eq!(part["ok"], true, "{part}");
+    let done = socket.call("uploadDone", json!({"upload": upload, "size": png.len(), "name": "big.png"})).await;
+    assert!(done["result"].as_str().is_some_and(|p| p.ends_with("-big.png")), "{done}");
+
+    let started = socket.call("start", json!({"provider": "claude", "prompt": "look", "workspace": "zero"})).await;
+    let session = started["result"]["session"].as_str().expect("a session").to_string();
+    let sent = socket.call("send", json!({"session": session, "text": "this one", "images": [path]})).await;
+    assert_eq!(sent["ok"], true, "{sent}");
+    let with_image = |c: &zerod::model::Conversation| {
+        c.items.iter().any(|i| matches!(&i.kind, zerod::model::ItemKind::User { images, .. } if images.contains(&path)))
+    };
+    for _ in 0..100 {
+        if daemon.get(&session).is_some_and(|c| with_image(&c)) {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert!(daemon.get(&session).is_some_and(|c| with_image(&c)), "the message carries the image");
+
+    // Read back in parts.
+    let down = socket.call("downloadPart", json!({"path": path, "at": 0})).await;
+    assert_eq!(down["result"]["size"], png.len(), "{down}");
+    assert_eq!(zerod::images::unbase64(down["result"]["data"].as_str().unwrap()).unwrap(), png);
+}
+
+/// What a browser may not read or write through them: a file that isn't an image or a video, one outside Zero's
+/// folder and the tasks' own, a way out by `..`, a part larger than a part or out of place, an upload by a path.
+#[tokio::test]
+async fn a_browser_reads_only_images_in_zeros_folder_and_the_tasks() {
+    let (port, daemon, _) = beta("web-images-refused").await;
+    let home = daemon.home().parent().unwrap().to_path_buf();
+    let mut socket = paired(port).await;
+    let outside = temp_dir("web-images-outside").join("elsewhere.png");
+    std::fs::write(&outside, b"png").unwrap();
+    std::fs::write(home.join("zerod").join("inside.png"), b"png").unwrap();
+    for path in [
+        home.join("secret.txt").display().to_string(),
+        outside.display().to_string(),
+        format!("{}/zerod/../../{}/elsewhere.png", home.display(), outside.parent().unwrap().file_name().unwrap().to_string_lossy()),
+        "/etc/passwd".into(),
+        "relative.png".into(),
+    ] {
+        for op in ["downloadPart", "image"] {
+            let refused = socket.call(op, json!({"path": path, "at": 0})).await;
+            assert_eq!(
+                (refused["ok"].as_bool(), refused["error"].as_str()),
+                (Some(false), Some("Not a file a device may read")),
+                "{op} {path}"
+            );
+        }
+    }
+    assert_eq!(socket.call("downloadPart", json!({"path": home.join("zerod/inside.png"), "at": 0})).await["ok"], true, "the control");
+
+    let upload = "0a1b2c3d-0000-4000-8000-00000000abcd";
+    let big = zerod::images::base64(&vec![0u8; zerod::device_ops::PART + 1]);
+    for (fields, error) in [
+        (json!({"upload": upload, "at": 0, "data": big}), "Not a part"),
+        (json!({"upload": upload, "at": 7, "data": "AAAA"}), ""),
+        (json!({"upload": "../../evil", "at": 0, "data": "AAAA"}), "Not an upload"),
+    ] {
+        let refused = socket.call("uploadPart", fields).await;
+        assert_eq!(refused["ok"], false, "{refused}");
+        assert!(refused["error"].as_str().unwrap_or_default().contains(error), "{refused}");
+    }
+    let named = socket.call("upload", json!({"name": "../../../escape.png", "data": "AAAA"})).await;
+    assert!(
+        named["result"].as_str().is_some_and(|p| p.contains("/uploads/") && p.ends_with("-escape.png")),
+        "a name, never a path: {named}"
+    );
+    assert!(!home.join("escape.png").exists());
+}
+
 async fn raw_socket(port: u16) -> TcpStream {
     let mut stream = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
     let request = format!(
