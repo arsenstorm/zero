@@ -117,7 +117,7 @@ const out = { kind: "out" } as const;
 type Step =
   | { kind: "out" }
   | { kind: "key"; key: string; email: string; after: "passkey" | "in" }
-  | { kind: "passkey" }
+  | { kind: "passkey"; email: string }
   | { kind: "in"; who: Session };
 
 export function ZeroAccount() {
@@ -146,9 +146,9 @@ export function ZeroAccount() {
           <div className="flex flex-col gap-8">
             {step.kind === "out" && <SignedOut done={(key, email) => (setError(null), setStep({ kind: "key", key, email, after: "passkey" }))} signedIn={refresh} />}
             {step.kind === "key" && (
-              <ShowKey secretKey={step.key} email={step.email} done={() => (step.after === "in" ? refresh() : setStep({ kind: "passkey" }))} />
+              <ShowKey secretKey={step.key} email={step.email} done={() => (step.after === "in" ? refresh() : setStep({ kind: "passkey", email: step.email }))} />
             )}
-            {step.kind === "passkey" && <OfferPasskey done={refresh} />}
+            {step.kind === "passkey" && <OfferPasskey email={step.email} done={refresh} />}
             {step.kind === "in" && (
               <SignedIn who={step.who} out={() => setStep({ kind: "out" })} newKey={(key) => setStep({ kind: "key", key, email: step.who.user.email, after: "in" })} />
             )}
@@ -312,15 +312,17 @@ function ShowKey({ secretKey, email, done }: { secretKey: string; email: string;
 }
 
 // After the key: a passkey or a security key, so a password isn't the only way in.
-function OfferPasskey({ done }: { done: () => void }) {
+function OfferPasskey({ email, done }: { email: string; done: () => void }) {
   const [adding, setAdding] = useState<AbortController | null>(null);
   const busy = !!adding;
   const [error, setError] = useState<string | null>(null);
+  // A sign-up left open over 10 minutes: as on the signed-in page, it asks who it is, then adds it.
+  const [stale, setStale] = useState(false);
   function add() {
     const stop = new AbortController();
     setAdding(stop);
     setError(null);
-    addPasskey(stop.signal).then(done, (e: Error) => stop.signal.aborted || (setAdding(null), setError(e.message)));
+    addPasskey(stop.signal).then(done, (e: Error) => stop.signal.aborted || (setAdding(null), e.message === STALE ? setStale(true) : setError(e.message)));
   }
   return (
     <div className="flex max-w-lg flex-col gap-4">
@@ -347,6 +349,7 @@ function OfferPasskey({ done }: { done: () => void }) {
           Not now
         </button>
       </div>
+      {stale && <Again email={email} passkey={false} onClose={() => setStale(false)} done={() => (setStale(false), add())} />}
     </div>
   );
 }

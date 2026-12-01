@@ -130,7 +130,14 @@ test("sign up: this Mac signs it, the Secret Key shows once with its kit", async
 test("then a passkey, signed in by this Mac", async () => {
   await expect(account().getByRole("button", { name: "Add passkey or security key" })).toBeVisible();
   await shots("passkey-offer");
+  // A sign-up left open past 10 minutes: the same "Confirm it's you" as signed in (the server's answer, once).
+  await page.route("**/api/auth/passkey/generate-register-options", (route) => route.fulfill({ status: 403, json: { code: "SESSION_NOT_FRESH", message: "Session is not fresh" } }), { times: 1 });
   await account().getByRole("button", { name: "Add passkey or security key" }).click();
+  const again = page.getByRole("dialog", { name: "Confirm it's you" });
+  await expect(account().getByRole("alert")).toHaveCount(0);
+  await again.getByLabel("Password").fill(password);
+  await again.getByRole("button", { name: "Continue" }).click();
+  await expect(again).toHaveCount(0);
   await expect(account().getByRole("list", { name: "Account" })).toContainText(email);
   await expect(account().getByRole("list", { name: "Machines" }).getByRole("listitem")).toHaveCount(1);
   await expect(account().getByRole("list", { name: "Passkeys and security keys" }).getByRole("listitem")).toHaveCount(1);
