@@ -200,6 +200,12 @@ export function Sidebar() {
               Scratchpads
             </SidebarMenuButton>
           </SidebarMenuItem>
+          <SidebarMenuItem>
+            <SidebarMenuButton tooltip="Loops" render={<Link to="/loops" />} className="data-[status=active]:bg-selected">
+              <Icon name="repeat" className="size-[17px]" />
+              Loops
+            </SidebarMenuButton>
+          </SidebarMenuItem>
         </SidebarMenu>
       </SidebarGroup>
       <SidebarGroup className="mt-3 mb-0.5">

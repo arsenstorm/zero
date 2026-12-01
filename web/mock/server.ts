@@ -492,6 +492,28 @@ const pads: MockPad[] = [
 pads.forEach((p, i) => (p.updated = seconds(now()) - (i + 1) * 3600));
 const trashed: MockPad[] = [];
 const revisionOf = (text: string) => Bun.hash(text).toString(16).padStart(12, "0").slice(0, 12);
+type MockLoop = { name: string; description: string; body: string; workspace: string; uses: { session: string; role: string; at: number }[] };
+const mockLoops: MockLoop[] = [
+  {
+    name: "review",
+    description: "Read the diff as a reviewer before handing it over",
+    body: "Read the whole diff once, as someone who never saw the ticket.\n\n- Every claim in the PR body holds\n- No file changed that the task didn't need\n\nThen run @ship-check.\n",
+    workspace: "zero",
+    uses: [
+      { session: "s-gone", role: "worker", at: minutes(2000) },
+      { session: "s-dark", role: "lead", at: minutes(300) },
+      { session: "s-spec", role: "worker", at: minutes(40) },
+    ],
+  },
+  { name: "ship-check", description: "", body: "Run the checks, then say what they proved and what they didn't.\n", workspace: "zero", uses: [] },
+  { name: "copy-pass", description: "Sentence case, one word for one meaning", body: "Go over every string a person reads.\n", workspace: "site", uses: [] },
+];
+const findLoop = (name: unknown) => {
+  const found = mockLoops.find((l) => l.name === name);
+  if (!found) throw new Error(`No loop named ${name}`);
+  return found;
+};
+const loopOf = (l: MockLoop) => ({ ...l, children: [...new Set([...l.body.matchAll(/@([a-z0-9-]+)/g)].map((m) => m[1]))].filter((c) => c !== l.name && mockLoops.some((x) => x.name === c)) });
 const summaryOf = ({ content, ...p }: MockPad) => ({ ...p, link: `zero://pad/${p.id}` });
 const padOf = (p: MockPad) => ({ ...summaryOf(p), content: p.content, revision: revisionOf(p.content), sections: sectionsOf(p.content) });
 const findPad = (id: unknown) => {
@@ -1287,6 +1309,24 @@ const ops: Record<string, (ws: any, r: Json) => unknown> = {
   },
   start: (_ws, r) => start(r),
   pad: (_ws, r) => padTool(String(r.tool), r.args ?? {}),
+  // Loops (notes.rs): by name, a new one in the workspace given, Zero's else; its children the loops its body names.
+  loops: () => mockLoops.map(loopOf),
+  loop: (_ws, r) => loopOf(findLoop(r.name)),
+  saveLoop: (_ws, r) => {
+    const name = String(r.name ?? "");
+    if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(name) || name.length > 60) throw new Error(`${name} isn't a loop's name`);
+    let l = mockLoops.find((x) => x.name === name);
+    if (!l) mockLoops.push((l = { name, description: "", body: "", workspace: String(r.workspace ?? "zero"), uses: [] }));
+    l.description = String(r.description ?? "").trim();
+    l.body = String(r.body ?? "");
+    everyone({ event: "loops" });
+    return loopOf(l);
+  },
+  deleteLoop: (_ws, r) => {
+    mockLoops.splice(mockLoops.indexOf(findLoop(r.name)), 1);
+    everyone({ event: "loops" });
+    return null;
+  },
   later: (_ws, r) => {
     const args = r.args ?? {};
     const result = (() => {

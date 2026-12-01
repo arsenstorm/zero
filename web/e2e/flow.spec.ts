@@ -879,6 +879,36 @@ test("Add: a file or folder of the task's by its path, a scratchpad by its link"
   await box.fill("");
 });
 
+test("Loops: the workspace's list, a new one, its words saved, its names and runs, Delete", async () => {
+  type Loop = { name: string; description: string; body: string };
+  await page.goto("/");
+  await page.getByRole("navigation", { name: "Tasks" }).getByRole("link", { name: "Loops" }).click();
+  const list = page.getByRole("navigation", { name: "Loops" }).getByRole("list", { name: "Loops" });
+  await expect(list.getByRole("link")).toHaveText([/@review/, /@ship-check/]);
+  await expect(page.getByRole("heading", { name: "@review" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "@ship-check" }).last()).toBeVisible();
+  await expect(page.getByRole("link", { name: "Add dark mode to Settings" })).toBeVisible();
+  await expect(page.getByText("A task put away")).toBeVisible();
+  await page.getByRole("button", { name: "New loop" }).click();
+  await page.getByLabel("Name").fill("Review");
+  await expect(page.getByText("@review exists already")).toBeVisible();
+  await page.getByLabel("Name").fill("Nightly sweep!");
+  await expect(page.getByText("@nightly-sweep")).toBeVisible();
+  await page.getByRole("button", { name: "Create" }).click();
+  await expect(page.getByRole("heading", { name: "@nightly-sweep" })).toBeVisible();
+  await page.getByLabel("Description").fill("Sweeps at night");
+  await page.getByLabel("Markdown").fill("Then @review.");
+  await expect.poll(async () => ((await op({ op: "loop", name: "nightly-sweep" })) as Loop).body).toBe("Then @review.");
+  expect(((await op({ op: "loop", name: "nightly-sweep" })) as Loop).description).toBe("Sweeps at night");
+  await expect(page.getByRole("link", { name: "@review" }).last()).toBeVisible();
+  await list.getByRole("link", { name: /@nightly-sweep/ }).hover();
+  await page.getByRole("button", { name: "More for @nightly-sweep" }).click();
+  await page.getByRole("menuitem", { name: "Delete…" }).click();
+  await expect(page.getByText("It goes at once: a loop has no trash.")).toBeVisible();
+  await page.getByRole("button", { name: "Delete" }).click();
+  await expect(list.getByRole("link", { name: /@nightly-sweep/ })).toHaveCount(0);
+});
+
 test("rewind: what goes, Undo, Esc twice, and Branch from here", async () => {
   const items = async (id: string) => ((await op({ op: "recent", session: id })) as { conversation: { items: { id: string; kind: { text?: string } }[] } }).conversation.items;
   await page.goto("/");

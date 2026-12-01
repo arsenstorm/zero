@@ -2,6 +2,7 @@
 import { createRootRoute, HeadContent, Outlet, Scripts, useRouter, useRouterState } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useState } from "react";
 import { InboxSidebar } from "../components/InboxSidebar";
+import { LoopsSidebar } from "../components/Loops";
 import { PadsSidebar } from "../components/Pads";
 import { Pairing } from "../components/Pairing";
 import { Rail } from "../components/Rail";
@@ -50,6 +51,7 @@ function App() {
   const inbox = useRouterState({ select: (s) => s.location.pathname.startsWith("/inbox") });
   const settings = useRouterState({ select: (s) => s.location.pathname.startsWith("/settings") });
   const pads = useRouterState({ select: (s) => s.location.pathname.startsWith("/pads") });
+  const loops = useRouterState({ select: (s) => s.location.pathname.startsWith("/loops") });
   // The account's own page needs no Mac: a confirm or reset link opens it in a browser that has never paired.
   const account = useRouterState({ select: (s) => s.location.pathname === "/account" });
   useEffect(() => {
@@ -65,11 +67,11 @@ function App() {
   return (
     <TooltipProvider>
       {/* On a wider screen, the Mac's window: the outer rail, then the sidebar and the page in one card under a 38 px
-          strip (a task's title shows there, PhoneBar), 4 px from the other edges. The Inbox, Settings and Scratchpads have sidebars of their own. */}
+          strip (a task's title shows there, PhoneBar), 4 px from the other edges. The Inbox, Settings, Scratchpads and Loops have sidebars of their own. */}
       <SidebarProvider className="group/app flex h-dvh md:pr-1 md:pb-1">
         <Rail />
         <div className="flex min-w-0 flex-1 md:mt-[38px] md:overflow-hidden md:rounded-xl md:border md:border-stroke">
-          {settings ? <SettingsSidebar /> : inbox ? <InboxSidebar /> : pads ? <PadsSidebar /> : <Sidebar />}
+          {settings ? <SettingsSidebar /> : inbox ? <InboxSidebar /> : pads ? <PadsSidebar /> : loops ? <LoopsSidebar /> : <Sidebar />}
           <main className="min-w-0 flex-1 bg-page max-md:group-has-[[data-home]]/app:hidden">
             <Outlet />
           </main>

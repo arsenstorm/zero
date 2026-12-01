@@ -8,6 +8,7 @@ import type { RewindPreview, Rewound } from "./rewind";
 import type { Left, Uses } from "./details";
 import { browserName } from "./browser-name";
 import type { Mirrored } from "./network";
+import type { Loop } from "./loops";
 import type { PadList, PadSummary } from "./pads";
 import { type CustomModel, type Device, type DeviceNotice, type Integrations, type MacLevel, type MacLink, type MacPairing, macLevel, type McpServer, type PairLink, type SettingsChange, type ZeroSettings } from "./settings";
 import { RemoteSocket, relayPaired } from "./remote";
@@ -235,6 +236,10 @@ type State = {
   pads?: PadList;
   padTrash?: PadSummary[];
   padsSeen?: number;
+  // Loops, every workspace's (a name is one across them), once the page asks; again on each `loops` event, which
+  // `loopsSeen` counts so an open loop reads itself again.
+  loops?: Loop[];
+  loopsSeen?: number;
   // What each task's processes use and what each left running (uses.rs, left.rs), as zerod pushes them; `followingSeen`
   // counts `following` events, so a list of follows reads itself again.
   uses?: Record<string, Uses>;
@@ -441,6 +446,7 @@ class Zero {
     if (this.state.later) await this.laterList();
     // Pads changed while away: the list again, and the open pad reads itself again.
     if (this.state.pads) await this.padsList().then(() => this.set({ padsSeen: (this.state.padsSeen ?? 0) + 1 }));
+    if (this.state.loops) await this.loopsList().then(() => this.set({ loopsSeen: (this.state.loopsSeen ?? 0) + 1 }));
     this.retries = 0;
     this.set({ status: "ready" });
   }
@@ -557,6 +563,9 @@ class Zero {
       case "pads":
         this.set({ padsSeen: (this.state.padsSeen ?? 0) + 1 });
         return void (this.state.pads && this.padsList().catch(() => {}));
+      case "loops":
+        this.set({ loopsSeen: (this.state.loopsSeen ?? 0) + 1 });
+        return void (this.state.loops && this.loopsList().catch(() => {}));
       // A device paired or removed, told to every device: a line in Devices for a minute, and its list again.
       case "device": {
         const notice = { change: message.change, name: message.name, kind: message.kind, at: message.at } as DeviceNotice;
@@ -825,6 +834,16 @@ class Zero {
   padsList = async () => {
     const [pads, trash] = await Promise.all([this.pad("list"), this.pad("trash")]);
     this.set({ pads: pads as PadList, padTrash: (trash as { pads: PadSummary[] }).pads });
+  };
+  // Loops (notes.rs): the list kept here; a new one goes in the workspace shown, one already made stays in its own.
+  loopsList = async () => this.set({ loops: ((await this.call("loops", {})) as Loop[]) ?? [] });
+  loop = async (name: string) => (await this.call("loop", { name })) as Loop;
+  saveLoop = async (name: string, description: string, body: string, workspace?: string) =>
+    (await this.call("saveLoop", { name, description, body, ...(workspace ? { workspace } : {}) })) as Loop;
+  // Out of the list at once: Loops opens the first it lists, and the `loops` event's list comes after.
+  deleteLoop = async (name: string) => {
+    await this.call("deleteLoop", { name });
+    this.set({ loops: this.state.loops?.filter((l) => l.name !== name) });
   };
   // Later: its list, kept here and asked again as zerod says it changed; an item in full; a tool of later.rs's.
   laterList = async () => this.set({ later: ((await this.later("list")) as LaterItem[]) ?? [] });

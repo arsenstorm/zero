@@ -1,0 +1,214 @@
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { useEffect, useRef, useState } from "react";
+import { copyName } from "../components/Loops";
+import { PhoneBar } from "../components/PhoneBar";
+import { StatePill } from "../components/StateIcon";
+import { Icon } from "../components/ui/icon";
+import { ghost } from "../components/ui/look";
+import { Skeleton } from "../components/ui/skeleton";
+import type { Loop, LoopUse } from "../lib/loops";
+import { stamp } from "../lib/timeline";
+import { useZero, zero } from "../lib/zero";
+
+export const Route = createFileRoute("/loops/$name")({ component: LoopPage });
+
+// A page of its own per loop: nothing of the last one's (its text, a write late for it) carries over.
+function LoopPage() {
+  const { name } = Route.useParams();
+  return <LoopView key={name} name={name} />;
+}
+
+const sample: Loop = { name: "a-loop", description: "What this loop is for, in a line", body: "A line of a loop, about as long as one is.\n\nAnother line.\n", workspace: "", children: [], uses: [] };
+
+// One loop, as the Mac's LoopEditor: its description and words, written 600 ms after the last keystroke, one write at a
+// time; the loops it names and the sessions that ran it under them. A `loops` event reads it again: taken whole when
+// nothing here is unsaved, else only its names and runs.
+function LoopView({ name }: { name: string }) {
+  const status = useZero((s) => s.status);
+  const seen = useZero((s) => s.loopsSeen);
+  const [loop, setLoop] = useState<Loop | null>(null);
+  const [missing, setMissing] = useState(false);
+  const [description, setDescription] = useState("");
+  const [text, setText] = useState("");
+  const [problem, setProblem] = useState<string | null>(null);
+  // What zerod has and what's typed, kept beside the state: a write's answer and the timer read them after renders.
+  const saved = useRef({ description: "", text: "" });
+  const typed = useRef({ description: "", text: "" });
+  const writing = useRef(false);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const unsaved = () => typed.current.description !== saved.current.description || typed.current.text !== saved.current.text;
+
+  const took = (got: Loop) => {
+    saved.current = { description: got.description, text: got.body };
+    typed.current = { ...saved.current };
+    setDescription(got.description);
+    setText(got.body);
+    setLoop(got);
+  };
+
+  useEffect(() => {
+    if (status !== "ready") return;
+    zero.loop(name).then(took, () => setMissing(true));
+  }, [status]);
+
+  useEffect(() => {
+    if (!seen || !loop) return;
+    zero.loop(name).then(
+      (got) => (unsaved() || writing.current ? setLoop(got) : took(got)),
+      () => setMissing(true),
+    );
+  }, [seen]);
+
+  async function write() {
+    clearTimeout(timer.current);
+    if (writing.current || !unsaved()) return;
+    writing.current = true;
+    const now = { ...typed.current };
+    try {
+      setLoop(await zero.saveLoop(name, now.description, now.text));
+      saved.current = now;
+      setProblem(null);
+    } catch (e) {
+      setProblem((e as Error).message);
+    } finally {
+      writing.current = false;
+    }
+    // Typed while it was out: written next.
+    if (saved.current === now && unsaved()) write();
+  }
+  const change = (part: "description" | "text", value: string) => {
+    typed.current = { ...typed.current, [part]: value };
+    (part === "text" ? setText : setDescription)(value);
+    clearTimeout(timer.current);
+    timer.current = setTimeout(write, 600);
+  };
+
+  // Leaving it (another loop, another page, the tab closed) writes what waits at once.
+  useEffect(() => {
+    const flush = () => {
+      if (!unsaved() || writing.current) return;
+      clearTimeout(timer.current);
+      zero.saveLoop(name, typed.current.description, typed.current.text).catch(() => {});
+      saved.current = { ...typed.current };
+    };
+    addEventListener("pagehide", flush);
+    return () => (removeEventListener("pagehide", flush), flush());
+  }, [name]);
+
+  if (missing && !loop)
+    return (
+      <div className="flex h-full flex-col">
+        <PhoneBar title="Loop" back={{ to: "/loops", label: "Loops" }} />
+        <p className="flex flex-1 items-center justify-center text-[15px] text-muted">No such loop</p>
+      </div>
+    );
+  return (
+    <div className="flex h-full flex-col">
+      <PhoneBar title={`@${name}`} back={{ to: "/loops", label: "Loops" }} />
+      <div className="relative min-h-0 flex-1 overflow-y-auto">
+        <Skeleton data={loop} sample={sample} label="Loading the loop">
+          {(l) => (
+            <article className="mx-auto flex min-h-full max-w-[760px] flex-col gap-4 px-4 pt-5 pb-10 md:px-6 md:pt-9">
+              <header className="flex flex-col gap-1.5">
+                <div className="flex items-start gap-3">
+                  <h1 className="line-clamp-2 min-w-0 flex-1 text-[28px] leading-tight font-semibold break-all">@{l.name}</h1>
+                  <button type="button" onClick={() => copyName(l.name)} title={`Copy @${l.name} to name it in a message`} className={`${ghost} mt-0.5 max-md:hidden`}>
+                    <Icon name="copy" className="size-4" />
+                    Copy name
+                  </button>
+                </div>
+                <input
+                  aria-label="Description"
+                  placeholder="What this loop is for, in a line"
+                  value={loop ? description : l.description}
+                  onChange={(e) => change("description", e.target.value)}
+                  onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+                  onBlur={write}
+                  className="h-[22px] min-w-0 bg-transparent text-base text-muted outline-none placeholder:text-faint md:text-[13px]"
+                />
+              </header>
+              {problem && (
+                <p role="alert" className="text-sm text-red">
+                  {problem}
+                </p>
+              )}
+              <textarea
+                aria-label="Markdown"
+                value={loop ? text : l.body}
+                onChange={(e) => change("text", e.target.value)}
+                onBlur={write}
+                placeholder="Write in Markdown…"
+                spellCheck
+                className="field-sizing-content min-h-[40vh] w-full flex-1 resize-none bg-transparent p-0 font-mono text-base leading-relaxed outline-none placeholder:text-faint md:text-[13px]"
+              />
+              {(l.children.length > 0 || l.uses.length > 0) && <Footer loop={l} />}
+            </article>
+          )}
+        </Skeleton>
+      </div>
+    </div>
+  );
+}
+
+// The loops it names, and the sessions that ran it, the latest five first.
+function Footer({ loop }: { loop: Loop }) {
+  const hidden = loop.uses.length - 5;
+  return (
+    <footer className="flex flex-col gap-4 border-t border-stroke pt-4">
+      {loop.children.length > 0 && (
+        <section className="flex flex-col gap-1.5">
+          <h2 className="text-[12px] font-medium text-muted">Names</h2>
+          <ul className="flex flex-wrap gap-1.5">
+            {loop.children.map((child) => (
+              <li key={child} className="min-w-0">
+                <Link to="/loops/$name" params={{ name: child }} className="block truncate rounded-[5px] bg-hover px-1.5 py-0.5 text-[12.5px] font-medium">
+                  @{child}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {loop.uses.length > 0 && (
+        <section className="flex flex-col gap-1.5">
+          <h2 className="text-[12px] font-medium text-muted">Run by</h2>
+          <ul className="flex flex-col gap-2">
+            {[...loop.uses]
+              .reverse()
+              .slice(0, 5)
+              .map((use, i) => (
+                <Use key={i} use={use} />
+              ))}
+          </ul>
+          {hidden > 0 && <p className="text-[12px] text-faint">{hidden === 1 ? "1 more run" : `${hidden} more runs`}</p>}
+        </section>
+      )}
+    </footer>
+  );
+}
+
+// A session that ran it: its title (a link while it's in Zero's lists), its role, its state and when; one height with a
+// state or none, so the footer never moves as a task is put away.
+function Use({ use }: { use: LoopUse }) {
+  const row = useZero((s) => s.rows.find((r) => r.session === use.session));
+  const member = useZero((s) => s.rows.flatMap((r) => r.team ?? []).find((m) => m.session === use.session));
+  const task = useZero((s) => s.tasks.find((t) => t.id === use.session));
+  const title = row?.task ?? task?.title ?? task?.label;
+  const state = row ? (row.own ?? row.state) : member?.state;
+  return (
+    <li className="flex h-[22px] items-center gap-2 text-[13px]">
+      <span className="flex min-w-0 flex-1 items-center gap-2">
+        {title ? (
+          <Link to="/t/$id" params={{ id: use.session }} title={title} className="truncate font-medium underline decoration-dashed decoration-faint underline-offset-4 hover:decoration-muted">
+            {title.split("\n")[0]}
+          </Link>
+        ) : (
+          <span className="truncate text-muted">A task put away</span>
+        )}
+        <span className="shrink-0 text-[12px] text-muted">{use.role}</span>
+      </span>
+      <span className="w-[120px] shrink-0 max-md:hidden">{state && <StatePill state={state} />}</span>
+      <span className="shrink-0 text-[12px] text-muted tabular-nums">{stamp(use.at)}</span>
+    </li>
+  );
+}
