@@ -8,7 +8,7 @@ import { ModelSelector } from "./ModelSelector";
 import { PermissionsPick } from "./RunAs";
 import { Logo } from "./Logo";
 import { PhoneBar } from "./PhoneBar";
-import { NoAccount } from "./SignIns";
+import { NoAccount } from "./NoAccount";
 import { AccountCard } from "./ZeroAccount";
 import { picked, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select";
 
@@ -31,7 +31,8 @@ export function NewTask({ home }: { home?: boolean }) {
   const navigate = useNavigate();
   const [project, setProject] = useState(() => kept("project"));
   const projects = useZero((s) => s.projects);
-  const [workspace, setWorkspace] = useState(() => localStorage.getItem("zero.workspace") ?? "");
+  // The rail's workspace: picking another here shows that one, as the rail would.
+  const workspace = useZero((s) => s.workspace);
   const [provider, setProvider] = useState<Provider>(() => kept("provider") ?? "claude");
   const [model, setModel] = useState(() => kept(`model.${provider}`));
   const [effort, setEffort] = useState(() => kept(`effort.${provider}`));
@@ -88,10 +89,7 @@ export function NewTask({ home }: { home?: boolean }) {
                   label="Workspace"
                   value={chosen?.id ?? ""}
                   options={workspaces.map((w) => [w.id, w.name])}
-                  onChange={(id) => {
-                    setWorkspace(id);
-                    localStorage.setItem("zero.workspace", id);
-                  }}
+                  onChange={zero.showWorkspace}
                 />
               )}
               <ModelSelector
