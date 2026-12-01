@@ -16,6 +16,8 @@ import {
   deleteAccount,
   type Hold,
   keepSecretKey,
+  type Kept,
+  keptHere,
   type Machine,
   machines,
   newBackupCode,
@@ -32,8 +34,10 @@ import {
   signInWithPasskey,
   signOut,
   signUp,
+  thisMachine,
 } from "../lib/account";
 import { pairing } from "../lib/remote-link";
+import { keyProblem } from "../lib/join";
 import { makeSecretKey, symbolsOf } from "../lib/secret-key";
 import { useZero } from "../lib/zero";
 import "./emergency-kit.css";
@@ -644,7 +648,7 @@ const sampleLists: { machines: Machine[]; keys: Passkey[] } = {
   keys: [{ id: "sample", deviceType: "multiDevice", createdAt: "2026-01-01", backedUp: true }],
 };
 
-type Ask = "password" | "email" | "code" | "delete" | "key" | { remove: Passkey };
+type Ask = "password" | "email" | "code" | "delete" | "key" | "set" | { remove: Passkey };
 
 function SignedIn({
   who,
@@ -666,6 +670,8 @@ function SignedIn({
   const [mac, setMac] = useState<string | null>(null);
   // Whether this browser is paired with a machine at all: by a relay pairing, or connected (paired by code).
   const [kept, setKept] = useState<boolean | null>(null);
+  // What the Mac this page talks to keeps (accountKept): null from a zero-beta without the op.
+  const [here, setHere] = useState<Kept | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [said, setSaid] = useState<string | null>(note ?? null);
   const [ask, setAsk] = useState<Ask | null>(null);
@@ -685,6 +691,10 @@ function SignedIn({
     // The Mac this browser is paired with through the relay: the one it has joined.
     pairing.get().then((p) => (setMac(p?.mac ?? null), setKept(!!p)));
   }, []);
+  // Asked once connected: before that every call is refused.
+  useEffect(() => {
+    if (ready) keptHere().then(setHere);
+  }, [ready]);
   // From the click to the server's answer: Zero's own dialog says what goes on, under the browser's or the manager's.
   const [adding, setAdding] = useState<AbortController | null>(null);
   const adding_ = addingWith(setAdding);
@@ -698,17 +708,21 @@ function SignedIn({
     );
   }
   const keysCount = listed?.keys.length ?? 0;
-  // The Mac this browser is paired with: by its Mac id through the relay; paired by code (no id), the account's only
-  // machine. A wrong guess is safe: the server keeps one account per Mac, and zero-beta checks E under its own key.
+  // The Mac this browser is paired with: by its Mac id (the relay pairing's, else its own word); paired by code with no
+  // id, the account's only machine. A wrong guess is safe: the server keeps one account per Mac, and zero-beta checks E
+  // under its own key.
   const paired = kept === null ? null : kept || ready;
-  const thisMac = !paired ? undefined : mac ? listed?.machines.find((m) => m.mac === mac) : listed?.machines.length === 1 ? listed.machines[0] : undefined;
+  const id = mac ?? here?.mac;
+  const thisMac = paired ? thisMachine(listed?.machines, id) : undefined;
   // Join only from a browser paired with none of them: a browser keeps one machine's pairing.
   const joinable = paired === false;
-  const canAttach = ready && !thisMac && (!!mac || listed?.machines.length === 0);
-  // This Mac's network: its signing key, from its row. A wrong one is safe: zero-beta checks E under its own key.
-  const network = thisMac?.signing;
+  const canAttach = ready && !thisMac && (!!id || listed?.machines.length === 0);
   // Attached, and the key not yet kept: a retry keeps that key, never attaches again.
   const made = useRef<{ first: boolean; network: string; key: string } | null>(null);
+  // This Mac's network: its signing key, from its row. A wrong one is safe: zero-beta checks E under its own key.
+  const network = thisMac?.signing ?? made.current?.network;
+  // A Mac other than the account's first keeps no Secret Key until the user types theirs here (accounts-plan 3c).
+  const keyless = !!network && here?.secretKey === false;
   function attach() {
     setActing("attach");
     setError(null);
@@ -721,7 +735,11 @@ function SignedIn({
       })();
     allow.run(
       work,
-      (done) => (done.first ? newKey(done.key, keysCount ? "in" : "passkey") : load()),
+      (done) => {
+        if (done.first) return newKey(done.key, keysCount ? "in" : "passkey");
+        load();
+        keptHere().then((k) => (setHere(k), k && !k.secretKey && setAsk("set")));
+      },
       (e) => {
         if (again(e)) return sensitive.setAsking({ mode: again(e)!, retry: attach });
         setError(otherAccount(e.message) ? "This Mac is in another Zero account. Sign in to that account to add it." : e.message);
@@ -733,6 +751,18 @@ function SignedIn({
     setActing("key");
     setError(null);
     allow.run((hold) => keepSecretKey(symbolsOf(key)!, network!, email, hold), () => newKey(key, "in"), (e) => setError(e.message));
+  }
+  // The account's Secret Key, typed: E for this Mac's network. Through the relay a first one is kept at once.
+  function set(typed: string) {
+    const problem = keyProblem(typed);
+    if (problem) return setError(problem);
+    setActing("set");
+    setError(null);
+    allow.run(
+      (hold) => keepSecretKey(symbolsOf(typed)!, network!, email, hold),
+      () => (setHere((h) => h && { ...h, secretKey: true }), setSaid("This Mac keeps your Secret Key now. Browsers join it with that key.")),
+      (e) => setError(e.message),
+    );
   }
   const strongIn = who.session.method === "passkey" || who.session.method === "backup";
   return (
@@ -770,8 +800,10 @@ function SignedIn({
           {held("key") ?? (
             <button
               type="button"
-              disabled={!network || allow.pending}
-              title={network ? undefined : "Open this page through the relay pairing of a Mac in this account"}
+              disabled={!network || keyless || allow.pending}
+              title={
+                keyless ? "This Mac keeps no Secret Key yet: set yours on it first" : network ? undefined : "Open this page through the relay pairing of a Mac in this account"
+              }
               onClick={() => setAsk("key")}
               className={ghost}
             >
@@ -790,8 +822,15 @@ function SignedIn({
                   key={m.signing}
                   title={m === thisMac ? "This Mac" : "A Mac"}
                   // Listed only: this browser reaches a machine once it joins it (its Secret Key or a member's approval).
-                  detail={`${m.mac.slice(0, 8)} · ${m === thisMac ? new URL(m.relay).host : "Not joined from this browser"}`}
+                  detail={`${m.mac.slice(0, 8)} · ${m !== thisMac ? "Not joined from this browser" : keyless ? "No Secret Key on this Mac" : new URL(m.relay).host}`}
                 >
+                  {m === thisMac &&
+                    keyless &&
+                    (held("set") ?? (
+                      <button type="button" disabled={allow.pending} onClick={() => setAsk("set")} className={ghost}>
+                        Set Secret Key…
+                      </button>
+                    ))}
                   {joinable && (
                     <button type="button" onClick={() => join(m)} className={primary}>
                       Join
@@ -883,10 +922,20 @@ function SignedIn({
           run={async () => sensitive.run(deleteAccount, out)}
         />
       )}
+      {ask === "set" && (
+        <FormDialog
+          title="Set your Secret Key on this Mac"
+          detail="Type the Secret Key from your Emergency Kit. Browsers then join this Mac with it."
+          action="Set"
+          fields={[["secretKey", "Secret Key", "off"]]}
+          onClose={() => setAsk(null)}
+          run={(f) => set(f.secretKey)}
+        />
+      )}
       {ask === "key" && (
         <Confirm
-          title="Make a new Secret Key?"
-          detail="Machines already in your account stay in. The old key stops working for new ones."
+          title="Make a new Secret Key for this Mac?"
+          detail="Browsers join this Mac with the new key only. Your other Macs keep the old one, and machines already in stay in."
           action="Make new key"
           onClose={() => setAsk(null)}
           run={async () => renew()}

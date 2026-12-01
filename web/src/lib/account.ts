@@ -165,6 +165,15 @@ export async function keepSecretKey(symbols: string, network: string, email: str
   await mac("accountSecretKey", { ...(await endorsement(symbols, network)), email }, hold, false);
 }
 
+/** What the Mac this page talks to keeps for the account (accountKept): its id, the e-mail kept, and whether it keeps a
+ *  Secret Key. null from a zero-beta without the op. */
+export type Kept = { mac: string; email: string | null; secretKey: boolean };
+export const keptHere = () => zero.call("accountKept", {}).then((k) => k as Kept, () => null);
+
+/** This Mac's row: by its Mac id (the relay pairing's, else its own `accountKept`), else the account's only machine. */
+export const thisMachine = (listed: Machine[] | undefined, id: string | null | undefined) =>
+  id ? listed?.find((m) => m.mac === id) : listed?.length === 1 ? listed[0] : undefined;
+
 // The browser's own WebAuthn JSON (Chrome 129, Firefox 119, Safari 18.4 and later): no library to keep up.
 type JsonCredential = PublicKeyCredential & { toJSON(): { id: string; response: Record<string, unknown> } };
 // Read when called: the prerender has no PublicKeyCredential.

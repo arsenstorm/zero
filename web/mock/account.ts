@@ -99,6 +99,8 @@ export const accountOps: Record<string, (ws: Socket, r: Json) => Promise<unknown
     notices.push("A new Secret Key was set for this Mac. The one before it no longer admits anyone.");
     return null;
   },
+  // As account.rs: this Mac's id, the e-mail kept, and whether it keeps a Secret Key (none until a page sets one).
+  accountKept: async () => ({ mac, email: kept.email ?? null, secretKey: !!kept.admit }),
   // Mock only, for the checks: the user's answer on the Mac to the oldest open Allow ("allow", "refuse" or "expire").
   accountAllow: async (_ws, r) => {
     const ask = open.shift();

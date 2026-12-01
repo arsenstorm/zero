@@ -36,7 +36,7 @@ export async function joinByKey(machine: Machine, typed: string): Promise<void> 
     refused: "The machine didn't take that Secret Key: check it against your Emergency Kit",
     // Closed after message 1: zerod keeps no Secret Key on a Mac until a page sets it there, or 10 asks and failed
     // proofs were made there in the past hour (PROTOCOL.md).
-    early: "That Mac didn't answer: it is off, keeps no Secret Key yet, or had too many tries in the past hour. Ask on it instead, or try again later",
+    early: "That Mac didn't answer: it is off, keeps no Secret Key yet (set it on that Mac's account page), or had too many tries in the past hour. Ask on it instead, or try again later",
   });
 }
 
