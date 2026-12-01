@@ -40,6 +40,12 @@ fn the_handshake_answers_as_rfc_6455_says() {
 
 /// zerod on a home of its own, its agents the fake, its web bridge on a free port with code 123456 and `ui` as its files.
 async fn beta(name: &str) -> (u16, Arc<zerod::daemon::Daemon>, Arc<zerod::inbox::Inbox>) {
+    let (port, zerod) = beta_with(name, Arc::new(zerod::integrations::Commands::default())).await;
+    (port, zerod.daemon, zerod.inbox)
+}
+
+/// The same, its integrations' calls made by `fetcher`, with all it serves.
+async fn beta_with(name: &str, fetcher: Arc<dyn zerod::integrations::Fetcher>) -> (u16, zerod::server::Zerod) {
     let home = temp_dir(name);
     let cli = home.join("zero.sock");
     let inbox = zerod::inbox::Inbox::open(None, vec![]);
@@ -50,13 +56,12 @@ async fn beta(name: &str) -> (u16, Arc<zerod::daemon::Daemon>, Arc<zerod::inbox:
     daemon.place(&home);
     zerod::bridge::Bridge::start(daemon.clone(), inbox.clone());
     tokio::spawn(zerod::cli::serve(inbox.clone(), cli));
-    let commands = || Arc::new(zerod::integrations::Commands::default());
-    let integrations = zerod::integrations::Integrations::open(&home, commands());
+    let integrations = zerod::integrations::Integrations::open(&home, fetcher.clone());
     let zerod = zerod::server::Zerod {
         daemon: daemon.clone(),
         inbox: inbox.clone(),
         integrations: integrations.clone(),
-        following: zerod::following::Following::open(&home, commands(), integrations),
+        following: zerod::following::Following::open(&home, fetcher, integrations),
         pads: Arc::new(zerod::pads::Pads::open(&home.join("scratchpads"))),
         later: Arc::new(zerod::later::Later::open(&home.join("later"))),
         loops: Arc::new(zerod::loops::Loops::open(&home.join("loops"))),
@@ -76,9 +81,9 @@ async fn beta(name: &str) -> (u16, Arc<zerod::daemon::Daemon>, Arc<zerod::inbox:
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();
     let admit = zerod::web::code("123456", Duration::from_secs(60));
-    let web = zerod::web::Web { zerod, files: zerod::web::Files::Folder(ui), admit };
+    let web = zerod::web::Web { zerod: zerod.clone(), files: zerod::web::Files::Folder(ui), admit };
     tokio::spawn(zerod::web::serve(listener, Arc::new(web)));
-    (port, daemon, inbox)
+    (port, zerod)
 }
 
 /// One HTTP request, its status and body.
@@ -334,7 +339,7 @@ async fn a_browser_has_a_phones_grant_and_never_the_apps() {
     // (a_browser_in_zero_beta_makes_the_users_own_ops_a_day_needs).
     for op in ["configure", "saveSignIn", "saveWorkspace", "restart", "devices", "saveDevice", "asDevice", "agentAsk", "create", "gitKey"] {
         let answer = socket.call(op, json!({})).await;
-        let own = zerod::devices::OWN_OPS.contains(&op) && zerod::beta::isolated();
+        let own = (zerod::devices::OWN_OPS.contains(&op) || zerod::devices::TYPED.contains(&op)) && zerod::beta::isolated();
         let refused = answer["error"].as_str().unwrap_or_default().contains("isn't open to this device");
         assert_eq!(refused, !own, "{op}: {answer}");
     }
@@ -604,8 +609,8 @@ fn a_browser_in_zero_beta_makes_the_users_own_ops_a_day_needs() {
         assert!(!grants(Kind::Browser, Level::Watch, op), "{op} at watch");
         assert!(!grants(Kind::Phone, Level::Work, op), "{op} for a phone");
     }
-    // Nor a value typed in the browser (a key in saveSignIn, a Slack token in connectSlack: they wait for sealing), nor
-    // Claude's /login.
+    // Nor, by the grant alone, a value typed in the browser (a key in saveSignIn, a Slack token in connectSlack): only
+    // over the loopback bridge (a_browser_types_a_key_and_a_slack_token_over_the_loopback_bridge). Nor Claude's /login.
     for op in [
         "devices",
         "saveDevice",
@@ -639,6 +644,149 @@ async fn a_browser_changes_workspaces_and_settings_in_zero_beta() {
     let configured = socket.call("configure", json!({"models": [{"cli": "codex", "id": "gpt-x", "name": "X"}]})).await;
     assert_eq!(configured["ok"], true, "{configured}");
     assert_eq!(socket.call("settings", json!({})).await["result"]["models"][0]["id"], "gpt-x");
+}
+
+/// Slack as a stand-in: who a token is, and one page of channels; a token with "bad" in it is refused as Slack does.
+struct Slack;
+
+impl zerod::integrations::Fetcher for Slack {
+    fn run(&self, _: Vec<String>, config: Option<String>) -> zerod::inbox::Fut<'_, Result<String, String>> {
+        let config = config.unwrap_or_default();
+        let answer = if config.contains("bad") {
+            json!({"ok": false, "error": "invalid_auth"})
+        } else if config.contains("auth.test") {
+            json!({"ok": true, "team_id": "T0AB", "team": "Acme", "url": "https://acme.slack.com/", "user_id": "U2"})
+        } else {
+            json!({"ok": true, "channels": [{"id": "C0D", "name": "docs"}], "response_metadata": {"next_cursor": ""}})
+        };
+        Box::pin(async move { Ok(answer.to_string()) })
+    }
+}
+
+/// The direction task's ruling (2026-12-01): "sealed to the machine" is the path a value travels. zero-beta's bridge
+/// listens on loopback only and checks Host and Origin, so a value typed in its page never leaves this machine: a paired
+/// browser types an API key and a Slack token there. Each is kept where its use reads it, in a file only the user
+/// reads, and is in no answer, event or error any browser is sent, nor in the sign-ins' own list.
+#[cfg(feature = "beta")]
+#[tokio::test]
+async fn a_browser_types_a_key_and_a_slack_token_over_the_loopback_bridge() {
+    use std::os::unix::fs::PermissionsExt;
+    let (port, zerod) = beta_with("web-typed", Arc::new(Slack)).await;
+    let browser = Browser::new();
+    assert_eq!(pair(port, "123456", &browser).await.0, 200);
+    let mut typing = proved(port, &browser).await;
+    // Another tab, following everything a browser is sent.
+    let mut watching = proved(port, &browser).await;
+    for op in ["subscribe", "inbox"] {
+        assert_eq!(watching.call(op, json!({})).await["ok"], true);
+    }
+    let key = "sk-ant-api03-TYPED-7f3c";
+    let saved = typing.call("saveSignIn", json!({"signin": {"cli": "claude", "kind": "apiKey", "label": "Work key", "value": key}})).await;
+    let id = saved["result"]["id"].as_str().unwrap_or_else(|| panic!("{saved}")).to_string();
+    let signin = zerod.daemon.signins.get(&id).unwrap();
+    assert_eq!(zerod.daemon.signins.environment(&signin).unwrap(), vec![("ANTHROPIC_API_KEY".to_string(), key.to_string())]);
+    let token = "xoxp-TYPED-slack-9d1e";
+    let connected = typing.call("connectSlack", json!({"token": token})).await;
+    assert_eq!(connected["result"]["slack"][0]["team"]["name"], "Acme", "{connected}");
+
+    // A value goes with an API key only, and never over another kind of account (a Claude account's folder goes when
+    // its kind changes); Slack refusing a token says so without it.
+    let account = serde_json::from_value(json!({"cli": "claude", "kind": "claudeHome", "label": "me@x"})).unwrap();
+    let folder = zerod.daemon.signins.save(account).unwrap().id;
+    std::fs::create_dir_all(zerod.daemon.home().join("claude-homes").join(&folder)).unwrap();
+    let mut refusals = vec![];
+    for signin in [
+        json!({"cli": "claude", "kind": "token", "label": "T", "value": key}),
+        json!({"cli": "codex", "kind": "apiKey", "label": "C", "value": key}),
+        json!({"id": folder, "cli": "claude", "kind": "apiKey", "label": "Mine now", "value": key}),
+    ] {
+        let refused = typing.call("saveSignIn", json!({"signin": signin})).await;
+        assert_eq!(refused["ok"], false, "{signin}: {refused}");
+        refusals.push(refused);
+    }
+    assert!(zerod.daemon.home().join("claude-homes").join(&folder).exists(), "the account's folder stays");
+    assert_eq!(zerod.daemon.signins.list().len(), 2, "nothing refused was kept");
+    let refused = typing.call("connectSlack", json!({"token": "xoxp-TYPED-bad"})).await;
+    assert!(refused["error"].as_str().unwrap_or_default().contains("invalid_auth"), "{refused}");
+    refusals.push(refused);
+
+    let listed = typing.call("signIns", json!({})).await;
+    let mut sent: Vec<Value> = [saved, connected, listed].into_iter().chain(refusals).collect();
+    while let Ok(Some(message)) = tokio::time::timeout(Duration::from_millis(500), watching.receive.recv()).await {
+        if let zerod::websocket::Message::Text(text) = message {
+            sent.push(Value::String(text))
+        }
+    }
+    for message in &sent {
+        assert!(!message.to_string().contains("TYPED"), "a typed value was sent to a browser: {message}");
+    }
+    let values = zerod.daemon.home().join(zerod::signins::VALUES);
+    assert!(std::fs::read_to_string(&values).unwrap().contains(key));
+    assert_eq!(std::fs::metadata(&values).unwrap().permissions().mode() & 0o777, 0o600);
+    assert!(!std::fs::read_to_string(zerod.daemon.home().join("signins.json")).unwrap().contains("TYPED"));
+    let slack = zerod.daemon.home().parent().unwrap().join("slack.json");
+    assert_eq!(std::fs::metadata(&slack).unwrap().permissions().mode() & 0o777, 0o600);
+}
+
+/// Off that bridge a typed value stays refused to a browser: on a bridge listening beyond loopback, and on a
+/// connection bound to the browser some other way (Zero.app's asDevice, as the relay's tunnel binds a phone).
+#[tokio::test]
+async fn a_typed_value_is_refused_off_the_loopback_bridge() {
+    for (address, sealed) in [
+        ("127.0.0.1:47300", true),
+        ("[::1]:47300", true),
+        ("0.0.0.0:47300", false),
+        ("[::]:47300", false),
+        ("192.168.1.20:47300", false),
+        ("[::ffff:127.0.0.1]:47300", false),
+    ] {
+        assert_eq!(zerod::web::sealed(&address.parse().unwrap()), sealed, "{address}");
+    }
+
+    use tokio::io::AsyncBufReadExt;
+    let (_, zerod) = beta_with("web-typed-off", Arc::new(Slack)).await;
+    let key = "web-BOUNDELSEWHERE";
+    let browser = zerod::devices::Device {
+        key: key.into(),
+        name: "Browser".into(),
+        kind: zerod::devices::Kind::Browser,
+        level: zerod::devices::Level::Work,
+        added_at: 0,
+        relay: None,
+        mac: None,
+        push: None,
+        addresses: vec![],
+        trusted: false,
+        theirs: None,
+    };
+    zerod.integrations.save_device(browser).unwrap();
+    let socket = zerod.daemon.home().parent().unwrap().join("d.sock");
+    // Zero.app's connection, binding the browser's key.
+    tokio::spawn(zerod::server::serve(zerod::server::Zerod { peers: Arc::new(|_| true), ..zerod.clone() }, socket.clone()));
+    let stream = loop {
+        match tokio::net::UnixStream::connect(&socket).await {
+            Ok(stream) => break stream,
+            Err(_) => tokio::time::sleep(Duration::from_millis(10)).await,
+        }
+    };
+    let (read, mut write) = stream.into_split();
+    let mut lines = tokio::io::BufReader::new(read).lines();
+    let mut call = async |request: Value| {
+        write.write_all(format!("{request}\n").as_bytes()).await.unwrap();
+        loop {
+            let line: Value = serde_json::from_str(&lines.next_line().await.unwrap().unwrap()).unwrap();
+            if line["id"] == request["id"] {
+                return line;
+            }
+        }
+    };
+    assert_eq!(call(json!({"id": 1, "op": "asDevice", "key": key})).await["ok"], true);
+    let signin = json!({"cli": "claude", "kind": "apiKey", "label": "K", "value": "sk-ant-api03-OFF"});
+    let refused = call(json!({"id": 2, "op": "saveSignIn", "signin": signin})).await;
+    assert_eq!(refused["ok"], false, "{refused}");
+    let refused = call(json!({"id": 3, "op": "connectSlack", "token": "xoxp-OFF"})).await;
+    assert_eq!(refused["ok"], false, "{refused}");
+    assert!(zerod.daemon.signins.list().is_empty() && zerod.integrations.slack_state() == json!([]));
 }
 
 /// And never to what else reaches zero-beta: its zerod socket (where its agents' `zero` goes), nor the asks' socket.
@@ -979,16 +1127,17 @@ mod isolated {
         assert!(daemon.home().join("codex-homes").join(&id).join("auth.json").exists(), "Codex kept it in its home");
     }
 
-    /// In a beta build a browser has the sign-in ops, but never a value it gives (no key typed in, nothing saved),
-    /// nor Claude's /login (it writes the Keychain on the Mac: the user's to decide).
+    /// In a beta build a browser has the sign-in ops, but gives no value but an API key over the loopback bridge
+    /// (a_browser_types_a_key_and_a_slack_token_over_the_loopback_bridge): saveSignIn takes nothing else, codexSignIn
+    /// no key. Nor Claude's /login (it writes the Keychain on the Mac: the user's to decide).
     #[tokio::test]
     async fn a_browser_signs_in_but_gives_no_value() {
         let (port, _, _) = beta("web-sign-in-grant").await;
         let mut socket = paired(port).await;
-        for op in ["claudeSignIn", "saveSignIn"] {
-            let answer = socket.call(op, json!({})).await;
-            assert!(answer["error"].as_str().unwrap_or_default().contains("isn't open to this device"), "{op}: {answer}");
-        }
+        let answer = socket.call("claudeSignIn", json!({})).await;
+        assert!(answer["error"].as_str().unwrap_or_default().contains("isn't open to this device"), "{answer}");
+        let answer = socket.call("saveSignIn", json!({"signin": {"cli": "claude", "kind": "token", "label": "T"}})).await;
+        assert!(answer["error"].as_str().unwrap_or_default().contains("API key only"), "{answer}");
         let key = socket.call("codexSignIn", json!({"signin": {"apiKey": "sk-proj-typed"}})).await;
         assert_eq!(key["ok"], false, "a key typed in the browser waits for sealing: {key}");
         for op in ["deleteSignIn", "defaultSignIn", "signInCode"] {
