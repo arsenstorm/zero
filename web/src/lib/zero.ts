@@ -287,11 +287,13 @@ class Zero {
   }
 
   private authed: { resolve: () => void; reject: (e: Error) => void } | null = null;
+  private proved = false;
 
   // The socket: zerod's challenge first, signed with the key; answered `authed`, or `refused` (unknown here now: pair
   // again).
   private open(): Promise<void> {
     this.close();
+    this.proved = false;
     if (this.state.status !== "pairing") this.set({ status: "connecting" });
     const socket = new WebSocket(this.url());
     this.socket = socket;
@@ -339,7 +341,8 @@ class Zero {
 
   call(op: string, fields: Record<string, unknown> = {}): Promise<unknown> {
     const socket = this.socket;
-    if (!socket || socket.readyState !== WebSocket.OPEN) return Promise.reject(new Error("Not connected to Zero"));
+    // Before the key's proof is taken, anything else sent first is a refusal, and a refused browser forgets its key.
+    if (!socket || socket.readyState !== WebSocket.OPEN || !this.proved) return Promise.reject(new Error("Not connected to Zero"));
     const id = ++this.next;
     socket.send(JSON.stringify({ ...fields, op, id }));
     return new Promise((resolve, reject) => this.waiting.set(id, { resolve, reject }));
@@ -372,6 +375,7 @@ class Zero {
   private event(message: Record<string, any>) {
     switch (message.event) {
       case "authed":
+        this.proved = true;
         this.authed?.resolve();
         this.authed = null;
         return;
