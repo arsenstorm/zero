@@ -60,4 +60,12 @@ function SelectGroup({ label, children }: { label: string; children: React.React
   );
 }
 
-export { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue };
+// What the user picked, alone: Base UI also reports a change with no reason (its hidden input's, as a controlled value
+// moves under it), which for a task's model sent the model it had a moment before.
+const picked =
+  (pick: (value: string) => void) =>
+  (value: string | null, details: { reason: string }) => {
+    if (value !== null && details.reason !== "none") pick(value);
+  };
+
+export { picked, Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue };

@@ -468,7 +468,11 @@ const ops: Record<string, (ws: any, r: Json) => unknown> = {
     const s = sessions.get(r.session);
     if (!s) throw new Error("No such session");
     if (s.status === "working") {
-      s.next = { ...s.next, ...(r.model && r.model !== s.model && { model: r.model }), ...(r.effort && r.effort !== s.effort && { effort: r.effort }) };
+      // Each one given replaces what was kept, and is dropped when it's what the task has already.
+      const next = { ...s.next };
+      if (r.model) next.model = r.model !== s.model ? r.model : undefined;
+      if (r.effort) next.effort = r.effort !== s.effort ? r.effort : undefined;
+      s.next = next;
       board();
     } else change(s, { type: "thread", thread: s.id, model: r.model, effort: r.effort });
     return null;

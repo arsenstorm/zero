@@ -1,12 +1,12 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
-import type { Permissions } from "../lib/models";
+import { levelsOf, type Permissions } from "../lib/models";
 import { type Provider, useZero, zero } from "../lib/zero";
 import { Composer } from "./Composer";
 import { EffortPick, ModelPick, PermissionsPick } from "./RunAs";
 import { Logo } from "./Logo";
 import { PhoneBar } from "./PhoneBar";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select";
+import { picked, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select";
 
 const providers: Provider[] = ["claude", "codex", "opencode"];
 
@@ -28,8 +28,8 @@ export function NewTask({ home }: { home?: boolean }) {
   const [model, setModel] = useState(() => kept(`model.${provider}`));
   const [effort, setEffort] = useState(() => kept(`effort.${provider}`));
   const [permissions, setPermissions] = useState<Permissions>(() => (kept("permissions") === "unrestricted" ? "unrestricted" : "auto"));
-  // An effort the model doesn't have goes unsent: the agent takes its own.
-  const levels = useZero((s) => s.models[provider]);
+  // An effort the model doesn't have goes unsent: the agent takes its own. The levels are the ones its pick shows.
+  const levels = levelsOf(provider, useZero((s) => s.models[provider]) ?? [], model);
   const chosen = workspaces.find((w) => w.id === workspace) ?? workspaces[0];
 
   return (
@@ -48,8 +48,7 @@ export function NewTask({ home }: { home?: boolean }) {
             draft={draft}
             upload={(file) => zero.upload(file)}
             onSend={async (text, images, previews) => {
-              const row = levels?.find((m) => m.id === model) ?? (model ? undefined : levels?.[0]);
-              const as = { model: model ?? undefined, effort: row?.levels.some((l) => l.id === effort) ? effort! : undefined, permissions };
+              const as = { model: model ?? undefined, effort: levels.some((l) => l.id === effort) ? effort! : undefined, permissions };
               const id = await zero.startTask(text, chosen?.id ?? null, provider, as, images, previews);
               navigate({ to: "/t/$id", params: { id } });
             }}
@@ -104,7 +103,7 @@ export function NewTask({ home }: { home?: boolean }) {
 // A choice in the composer's row: a quiet label that opens Zero's selector.
 function Pick({ label, value, options, onChange }: { label: string; value: string; options: [string, string][]; onChange: (v: string) => void }) {
   return (
-    <Select items={Object.fromEntries(options)} value={value} onValueChange={(v) => v !== null && onChange(v)}>
+    <Select items={Object.fromEntries(options)} value={value} onValueChange={picked(onChange)}>
       <SelectTrigger aria-label={label}>
         <SelectValue />
       </SelectTrigger>

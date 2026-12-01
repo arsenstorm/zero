@@ -175,17 +175,23 @@ function TaskPage() {
 }
 
 // Its model, effort and permissions: changed now between turns; during one, kept for the next turn and shown so.
-function RunAs({ conversation: c, next, failed }: { conversation: TaskConversation; next?: BoardRow["next"]; failed: (problem: string) => void }) {
+function RunAs({ conversation: c, next, failed }: { conversation: TaskConversation; next?: BoardRow["next"]; failed: (problem: string | null) => void }) {
   const keptModel = next?.model !== undefined || next?.effort !== undefined;
   const model = next?.model ?? c.model;
   const effort = next?.effort ?? (next?.model === undefined ? c.effort : undefined);
   const permissions = next?.permissions ?? c.permissions ?? "auto";
   const said = (e: unknown) => failed(`Zero couldn't change that: ${e instanceof Error ? e.message : String(e)}`);
+  // Each pick clears what a refused one said.
+  const pick = (change: Promise<unknown>) => {
+    failed(null);
+    change.catch(said);
+  };
   return (
     <>
-      <ModelPick providers={[c.provider]} provider={c.provider} model={model} pending={keptModel} onChange={(p, m) => zero.switchModel(c.id, p, m, null).catch(said)} />
-      <EffortPick provider={c.provider} model={model} effort={effort} pending={keptModel} onChange={(e) => zero.switchModel(c.id, c.provider, model ?? null, e).catch(said)} />
-      <PermissionsPick provider={c.provider} value={permissions} pending={next?.permissions !== undefined} onChange={(p) => zero.setPermissions(c.id, p).catch(said)} />
+      <ModelPick providers={[c.provider]} provider={c.provider} model={model} pending={keptModel} onChange={(p, m) => pick(zero.switchModel(c.id, p, m, null))} />
+      {/* The effort alone: a model sent with it is a model picked, and a stale one would undo a model kept for the next turn. */}
+      <EffortPick provider={c.provider} model={model} effort={effort} pending={keptModel} onChange={(e) => pick(zero.switchModel(c.id, c.provider, null, e))} />
+      <PermissionsPick provider={c.provider} value={permissions} pending={next?.permissions !== undefined} onChange={(p) => pick(zero.setPermissions(c.id, p))} />
     </>
   );
 }

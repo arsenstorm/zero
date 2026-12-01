@@ -2,7 +2,7 @@ import { Clock, WandSparkles, Zap } from "lucide-react";
 import { useEffect } from "react";
 import { levelsOf, type Model, modelName, type Permissions, providerName, rowOf } from "../lib/models";
 import { type Provider, useZero, zero } from "../lib/zero";
-import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "./ui/select";
+import { picked, Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "./ui/select";
 
 // What a task runs as, in the composer's row: its model (each agent's in a section of its own), the model's effort,
 // and what it may do without asking. New task's and a task page's, one look in both.
@@ -41,11 +41,10 @@ export function ModelPick({
     <Select
       items={Object.fromEntries(all)}
       value={value}
-      onValueChange={(v) => {
-        if (v === null) return;
+      onValueChange={picked((v) => {
         const [p, m] = v.split("\t");
         onChange(p, m || null);
-      }}
+      })}
     >
       <SelectTrigger aria-label="Model" title={pending ? "From the next turn" : undefined}>
         {pending && <Next />}
@@ -87,7 +86,7 @@ export function EffortPick({
   if (!levels.length) return null;
   const value = levels.some((l) => l.id === effort) ? effort! : (fallback ?? null);
   return (
-    <Select items={Object.fromEntries(levels.map((l) => [l.id, l.name]))} value={value} onValueChange={(v) => v !== null && onChange(v)}>
+    <Select items={Object.fromEntries(levels.map((l) => [l.id, l.name]))} value={value} onValueChange={picked(onChange)}>
       <SelectTrigger aria-label="Effort" title={pending ? "From the next turn" : undefined}>
         {pending && <Next />}
         <SelectValue placeholder="Effort" />
@@ -108,7 +107,7 @@ export function EffortPick({
 export function PermissionsPick({ provider, value, pending, onChange }: { provider: Provider; value: Permissions; pending?: boolean; onChange: (p: Permissions) => void }) {
   const Icon = value === "auto" ? WandSparkles : Zap;
   return (
-    <Select items={{ auto: "Auto", unrestricted: "Unrestricted" }} value={value} onValueChange={(v) => v !== null && onChange(v as Permissions)}>
+    <Select items={{ auto: "Auto", unrestricted: "Unrestricted" }} value={value} onValueChange={picked((v) => onChange(v as Permissions))}>
       <SelectTrigger
         aria-label="Permissions"
         title={pending ? "From the next turn" : "What the agent may do without asking"}
