@@ -607,10 +607,12 @@ test("queue while it works: delete, edit, steer", async () => {
   const box = page.getByLabel("Message");
   const strip = page.getByRole("region", { name: "Queued" });
   const said = (words: string) => page.getByRole("main").locator("[data-user]", { hasText: words });
+  // Enter, or the button (on touch, Enter is a new line).
   for (const words of ["First in line", "Second in line", "Third in line"]) {
     await box.fill(words);
     await expect(page.getByRole("button", { name: "Queue" })).toBeVisible();
-    await box.press("Enter");
+    if (words.startsWith("Second")) await page.getByRole("button", { name: "Queue" }).click();
+    else await box.press("Enter");
     await expect(strip.getByRole("listitem").filter({ hasText: words })).toBeVisible();
   }
   await expect(box).toHaveValue("");
@@ -629,6 +631,7 @@ test("queue while it works: delete, edit, steer", async () => {
 
   // ⌘Enter (Ctrl+Enter): now, not queued.
   await box.fill("Straight in");
+  await expect(page.getByRole("button", { name: "Queue" })).toBeVisible();
   await box.press(process.platform === "darwin" ? "Meta+Enter" : "Control+Enter");
   await expect(said("Straight in")).toBeVisible();
   await expect(strip).toHaveCount(0);
