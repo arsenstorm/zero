@@ -1496,6 +1496,18 @@ pub(crate) mod isolated {
 
     /// A git folder of a test's own, committed once: a.txt, old.txt, lib/b.rs, .gitignore (ignored/). git reads no
     /// global config of the user's (a signing set-up could prompt).
+    /// git in a test's repository, with none of the user's settings.
+    fn git(dir: &std::path::Path, args: &[&str]) {
+        let done = std::process::Command::new("git")
+            .args(["-c", "user.email=t@t", "-c", "user.name=T", "-c", "commit.gpgsign=false"])
+            .args(args)
+            .current_dir(dir)
+            .env("GIT_CONFIG_GLOBAL", "/dev/null")
+            .status()
+            .unwrap();
+        assert!(done.success(), "git {args:?}");
+    }
+
     pub(crate) fn task_repo(name: &str) -> PathBuf {
         let dir = crate::common::temp_dir(name).join("repo");
         std::fs::create_dir_all(dir.join("lib")).unwrap();
@@ -1531,6 +1543,12 @@ pub(crate) mod isolated {
         std::fs::write(repo.join("ignored/cache"), "x").unwrap();
         let big: String = (0..20_000).map(|n| format!("line {n}\n")).collect();
         std::fs::write(repo.join("big.txt"), &big).unwrap();
+        // Over 48 KB each side, with a small change: a patch, not the texts.
+        let wide: String = (0..6_000).map(|n| format!("row {n}\n")).collect();
+        std::fs::write(repo.join("wide.txt"), &wide).unwrap();
+        git(&repo, &["add", "wide.txt"]);
+        git(&repo, &["commit", "-qm", "wide"]);
+        std::fs::write(repo.join("wide.txt"), wide.replace("row 3000\n", "row 3000 changed\n")).unwrap();
         let mut socket = paired(port).await;
         assert_eq!(socket.call("subscribe", json!({"lazy": true})).await["ok"], true);
         let started = socket.call("start", json!({"provider": "claude", "prompt": "hi", "workspace": "zero", "cwd": repo})).await;
@@ -1558,19 +1576,34 @@ pub(crate) mod isolated {
             "{result}"
         );
 
-        let diff = socket.call("fileDiff", json!({"session": session, "path": "a.txt", "base": "head"})).await;
-        assert!(diff["result"]["patch"].as_str().is_some_and(|p| p.contains("+two")), "{diff}");
-        let diff = socket.call("fileDiff", json!({"session": session, "path": "turn.txt", "base": "turn"})).await;
-        assert!(diff["result"]["patch"].as_str().is_some_and(|p| p.contains("+made in the turn")), "{diff}");
-        assert_eq!(socket.call("fileDiff", json!({"session": session, "path": "bin.dat", "base": "head"})).await["result"]["binary"], true);
-        let moved = socket.call("fileDiff", json!({"session": session, "path": "new.txt", "base": "head"})).await;
-        assert_eq!(moved["result"]["from"], "old.txt", "{moved}");
+        // Both sides whole when each is 48 KB at most (Web Files: diffs.com draws them), else a patch, else too large.
+        macro_rules! diff {
+            ($path:expr, $base:expr) => {
+                socket.call("fileDiff", json!({"session": session, "path": $path, "base": $base})).await
+            };
+        }
+        let texts = |d: &Value| (d["result"]["oldText"].clone(), d["result"]["newText"].clone(), d["result"]["patch"].clone());
+        let a = diff!("a.txt", "head");
+        assert_eq!(texts(&a), (json!("one\n"), json!("one\ntwo\n"), Value::Null), "{a}");
+        let added = diff!("c.txt", "head");
+        assert_eq!(texts(&added), (json!(""), json!("new\n"), Value::Null), "{added}");
+        let turn = diff!("turn.txt", "turn");
+        assert_eq!(texts(&turn), (json!(""), json!("made in the turn\n"), Value::Null), "{turn}");
+        let moved = diff!("new.txt", "head");
+        let both = json!("a file that moves\nwith two lines\n");
+        assert_eq!((&moved["result"]["from"], texts(&moved)), (&json!("old.txt"), (both.clone(), both, Value::Null)), "{moved}");
+        let wide = diff!("wide.txt", "head");
+        assert!(wide["result"]["oldText"].is_null() && wide["result"]["newText"].is_null(), "{}", &wide.to_string()[..200]);
+        assert!(wide["result"]["patch"].as_str().is_some_and(|p| p.contains("+row 3000 changed")), "{wide}");
+        let large = diff!("big.txt", "head");
+        assert_eq!((&large["result"]["tooLarge"], &large["result"]["patch"]), (&json!(true), &Value::Null));
+        assert_eq!(diff!("bin.dat", "head")["result"]["binary"], true);
 
         let top = socket.call("folder", json!({"session": session, "path": ""})).await;
         let names: Vec<_> = top["result"]["entries"].as_array().unwrap().iter().map(|e| e["name"].as_str().unwrap().to_string()).collect();
         assert_eq!(
             names,
-            [".gitignore", "a.txt", "big.txt", "bin.dat", "c.txt", "new.txt", "turn.txt"].iter().fold(
+            [".gitignore", "a.txt", "big.txt", "bin.dat", "c.txt", "new.txt", "turn.txt", "wide.txt"].iter().fold(
                 vec!["lib".to_string()],
                 |mut n, f| {
                     n.push(f.to_string());
@@ -1667,6 +1700,14 @@ pub(crate) mod isolated {
             paths.extend(heard["paths"].as_array().unwrap().iter().map(|p| p.as_str().unwrap().to_string()));
         }
         assert_eq!(paths.into_iter().collect::<Vec<_>>(), ["a.txt", "x.txt"]);
+        // HEAD moved with no file changed (a commit of nothing): heard, no paths, so the page asks taskChanges again.
+        git(&repo, &["commit", "-q", "--allow-empty", "-m", "nothing"]);
+        let heard = socket.until(|m| m["event"] == "files").await;
+        assert_eq!(heard["paths"], json!([]), "{heard}");
+        // A new message's snapshot: the base "turn" moved.
+        assert_eq!(socket.call("send", json!({"session": session, "text": "again"})).await["ok"], true);
+        let heard = socket.until(|m| m["event"] == "files").await;
+        assert_eq!(heard["paths"], json!([]), "{heard}");
         assert_eq!(socket.call("unwatchFiles", json!({"session": session})).await["ok"], true);
     }
 

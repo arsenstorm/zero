@@ -22,6 +22,8 @@ const ENTRIES: usize = 1000;
 /// A file's part, and the most a diff or a part may take in its answer (escaped): under the relay's 128 KB frames.
 const PART: usize = 64 * 1024;
 const ANSWER: usize = 96 * 1024;
+/// A diff's sides given whole up to this each (Web Files: diffs.com draws a whole file's diff better).
+const SIDE: usize = 48 * 1024;
 /// git's tree with nothing in it: the base of a repository with no commit yet.
 const EMPTY_TREE: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
 
@@ -232,6 +234,20 @@ fn file_diff(folder: &Path, home: &Path, path: &str, base: Option<&str>, snapsho
     if row.binary {
         return Ok(answer);
     }
+    // Each side as git has it (no filter of the user's), when both fit; an added file's old side and a deleted one's
+    // new side are empty.
+    let side = |rev: &str, path: &str| -> Option<String> {
+        let spec = format!("{rev}:./{path}");
+        let size: usize = git(folder, &["cat-file", "-s", &spec])?.trim().parse().ok()?;
+        (size <= SIDE).then(|| git(folder, &["cat-file", "blob", &spec])).flatten()
+    };
+    let old = if row.status == "added" { Some(String::new()) } else { side(&base, row.from.as_deref().unwrap_or(path)) };
+    let new = if row.status == "deleted" { Some(String::new()) } else { side(&now, path) };
+    if let (Some(old), Some(new)) = (old, new) {
+        answer["oldText"] = json!(old);
+        answer["newText"] = json!(new);
+        return Ok(answer);
+    }
     let mut args = vec!["diff", "--relative", "--no-ext-diff", "--no-textconv", "-M", base.as_str(), now.as_str(), "--"];
     args.extend(row.from.as_deref());
     args.push(path);
@@ -378,18 +394,24 @@ pub async fn watch(
     zerod: &Zerod, session: &str, every: Option<u64>, out: tokio::sync::mpsc::UnboundedSender<Value>,
 ) -> Result<tokio::task::JoinHandle<()>, String> {
     let (folder, _) = task(zerod, Some(session))?;
-    let (session, home) = (session.to_string(), crate::projects::user_home());
+    let (zerod, session, home) = (zerod.clone(), session.to_string(), crate::projects::user_home());
+    // The messages' snapshots (from the board's cached summary, not the whole conversation) and HEAD: when either
+    // moves, taskChanges' answer does, files changed or not.
+    let snapshots = |zerod: &Zerod, session: &str| zerod.daemon.summary(session).map_or(0, |c| c.snapshots.len());
     let every = std::time::Duration::from_millis(every.unwrap_or(1000).clamp(250, 5000));
-    let look =
-        |folder: PathBuf, home: PathBuf| async move { tokio::task::spawn_blocking(move || seen(&folder, &home)).await.unwrap_or_default() };
-    let mut last = look(folder.clone(), home.clone()).await;
+    let look = |folder: PathBuf, home: PathBuf| async move {
+        tokio::task::spawn_blocking(move || (seen(&folder, &home), head(&folder))).await.unwrap_or_default()
+    };
+    let (mut last, head) = look(folder.clone(), home.clone()).await;
+    let mut based = (head, snapshots(&zerod, &session));
     Ok(tokio::spawn(async move {
         loop {
             tokio::time::sleep(every).await;
-            let now = look(folder.clone(), home.clone()).await;
+            let (now, head) = look(folder.clone(), home.clone()).await;
+            let rebased = (head, snapshots(&zerod, &session));
             let mut paths: Vec<&String> = now.iter().filter(|(path, seen)| last.get(*path) != Some(seen)).map(|(path, _)| path).collect();
             paths.extend(last.keys().filter(|path| !now.contains_key(*path)));
-            if !paths.is_empty() {
+            if !paths.is_empty() || rebased != based {
                 paths.sort();
                 // The page asks again for what changed: a list past a thousand says no more.
                 paths.truncate(ENTRIES);
@@ -397,7 +419,7 @@ pub async fn watch(
                     return;
                 }
             }
-            last = now;
+            (last, based) = (now, rebased);
         }
     }))
 }
