@@ -4,7 +4,8 @@ import { byCli, limited, level, needsYouIn, shown, stale, type Usage, windowUsed
 import { stamp } from "../lib/timeline";
 import { type SignIn, useZero, waiting, zero } from "../lib/zero";
 import { fades } from "./fades";
-import { Icon, type IconName } from "./ui/icon";
+import { Mark } from "./ModelSelector";
+import { Icon } from "./ui/icon";
 import { Sidebar, SidebarFooter, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarSeparator } from "./ui/sidebar";
 import { WorkspaceMark, workspaceColors } from "./WorkspaceMark";
 
@@ -234,13 +235,12 @@ function UsageRing({ cli, usage, now }: { cli: string; usage: Usage; now: number
         {five !== null && <Ring used={five} r={13} />}
         <Ring used={stopped ? 1 : (window("7 days") ?? 0)} r={9} />
       </svg>
-      <Icon name={glyphs[cli] ?? "terminal"} className="size-[11px] text-ink" />
+      {marks.has(cli) ? <Mark provider={cli} className="size-3 text-ink" /> : <Icon name="terminal" className="size-[11px] text-ink" />}
     </span>
   );
 }
 
-// Until the agents' own marks are shared (ModelSelector's), a glyph each.
-const glyphs: Record<string, IconName> = { claude: "sparkle", codex: "terminal", opencode: "code" };
+const marks = new Set<string>(["claude", "codex", "opencode"]);
 
 const tones = { normal: "text-ink/50", high: "text-orange", critical: "text-red" };
 

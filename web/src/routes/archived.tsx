@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { Icon } from "../components/ui/icon";
 import { useEffect, useState } from "react";
+import { Skeleton } from "skullet/react";
 import { PhoneBar } from "../components/PhoneBar";
 import { stamp } from "../lib/timeline";
 import { type Archived, useZero, zero } from "../lib/zero";
@@ -20,9 +21,6 @@ function ArchivedPage() {
   }, [status]);
   const gone = (id: string) => setArchived((all) => all?.filter((a) => a.id !== id) ?? null);
 
-  const shown = (archived ?? []).filter((a) => !search || a.task.toLowerCase().includes(search.toLowerCase()));
-  const leads = new Set(shown.filter((a) => !a.parent).map((a) => a.id));
-  const orphans = shown.filter((a) => a.parent && !leads.has(a.parent));
   return (
     <div className="flex h-full flex-col">
       <PhoneBar title="Archived tasks" />
@@ -43,35 +41,10 @@ function ArchivedPage() {
             <p role="alert" className="text-sm text-red">
               Zero couldn't list them: {error}
             </p>
-          ) : !archived ? (
-            <Icon name="loader" label="Loading" className="mx-auto mt-6 size-4 animate-spin text-muted" />
-          ) : !shown.length ? (
-            <p className="pt-6 text-center text-sm text-faint">{archived.length ? "No archived task matches" : "Nothing archived"}</p>
           ) : (
-            <ul aria-label="Archived tasks" className="divide-y divide-stroke overflow-hidden rounded-2xl border border-stroke">
-              {search
-                ? shown.map((a) => <Row key={a.id} task={a} gone={gone} />)
-                : shown
-                    .filter((a) => !a.parent)
-                    .map((a) => {
-                      const under = shown.filter((w) => w.parent === a.id);
-                      return (
-                        <li key={a.id}>
-                          <Row task={a} gone={gone} bare />
-                          {under.length > 0 && (
-                            <div className="border-t border-stroke">
-                              <Folded title={`${under.length} closed ${under.length === 1 ? "worker" : "workers"}`} workers={under} gone={gone} />
-                            </div>
-                          )}
-                        </li>
-                      );
-                    })}
-              {!search && orphans.length > 0 && (
-                <li>
-                  <Folded title={`${orphans.length} closed ${orphans.length === 1 ? "worker" : "workers"} of tasks still here`} workers={orphans} gone={gone} />
-                </li>
-              )}
-            </ul>
+            <Skeleton id="archived" data={archived} sample={sample} label="Loading archived tasks">
+              {(list) => <List archived={list} search={search} gone={gone} />}
+            </Skeleton>
           )}
         </div>
       </div>
@@ -80,6 +53,42 @@ function ArchivedPage() {
 }
 
 // Closed workers, folded away until asked for.
+// Until the list comes, Skullet draws three rows' bars in its shape.
+const sample: Archived[] = [1, 2, 3].map((n) => ({ id: `${n}`, task: "An archived task's name", at: 0, workers: 0 }));
+
+function List({ archived, search, gone }: { archived: Archived[]; search: string; gone: (id: string) => void }) {
+  const shown = archived.filter((a) => !search || a.task.toLowerCase().includes(search.toLowerCase()));
+  const leads = new Set(shown.filter((a) => !a.parent).map((a) => a.id));
+  const orphans = shown.filter((a) => a.parent && !leads.has(a.parent));
+  if (!shown.length) return <p className="pt-6 text-center text-sm text-faint">{archived.length ? "No archived task matches" : "Nothing archived"}</p>;
+  return (
+    <ul aria-label="Archived tasks" className="divide-y divide-stroke overflow-hidden rounded-2xl border border-stroke">
+      {search
+        ? shown.map((a) => <Row key={a.id} task={a} gone={gone} />)
+        : shown
+            .filter((a) => !a.parent)
+            .map((a) => {
+              const under = shown.filter((w) => w.parent === a.id);
+              return (
+                <li key={a.id}>
+                  <Row task={a} gone={gone} bare />
+                  {under.length > 0 && (
+                    <div className="border-t border-stroke">
+                      <Folded title={`${under.length} closed ${under.length === 1 ? "worker" : "workers"}`} workers={under} gone={gone} />
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+      {!search && orphans.length > 0 && (
+        <li>
+          <Folded title={`${orphans.length} closed ${orphans.length === 1 ? "worker" : "workers"} of tasks still here`} workers={orphans} gone={gone} />
+        </li>
+      )}
+    </ul>
+  );
+}
+
 function Folded({ title, workers, gone }: { title: string; workers: Archived[]; gone: (id: string) => void }) {
   const [open, setOpen] = useState(false);
   return (

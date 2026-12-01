@@ -1,4 +1,7 @@
 @import "tailwindcss";
+/* Skullet's sheet as a file: the console's CSP allows its inline one by hash (skullet.test.ts), and this keeps the bars
+   drawn if a new Skullet's hash isn't in yet. */
+@import "skullet/styles.css";
 
 /* Zero's surfaces as the Mac app has them (measured from its gallery): a grey shell around one card, the sidebar and
    the page side by side in it, an opaque stroke at its edge and between them; cards a step above the page; menus
@@ -16,6 +19,7 @@
   --hover: oklch(0 0 0 / 0.045);
   --selected: rgb(237 237 237);
   --line: oklch(0 0 0 / 0.08);
+  --skullet-base: oklch(0 0 0 / 0.07);
   --ink: oklch(0.2 0 0);
   --muted: oklch(0.5 0 0);
   --faint: oklch(0.62 0 0);
@@ -55,6 +59,7 @@
     --hover: oklch(1 0 0 / 0.05);
     --selected: rgb(56 56 56);
     --line: oklch(0.31 0 0);
+    --skullet-base: oklch(1 0 0 / 0.08);
     --ink: oklch(0.94 0 0);
     --muted: oklch(0.7 0 0);
     --faint: oklch(0.58 0 0);

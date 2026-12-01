@@ -1,6 +1,7 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { Icon } from "../components/ui/icon";
 import { useEffect, useState } from "react";
+import { Skeleton } from "skullet/react";
 import { NewNote } from "../components/Later";
 import { PhoneBar } from "../components/PhoneBar";
 import { stamp } from "../lib/timeline";
@@ -27,9 +28,6 @@ function LaterPage() {
   }, [status]);
 
   const words = search.trim().toLowerCase();
-  const found = (items ?? []).filter((i) => !words || `${i.note}\n${i.task ?? ""}`.toLowerCase().includes(words));
-  const suggested = found.filter((i) => i.suggested && !i.done);
-  const kept = found.filter((i) => !i.suggested || i.done);
   return (
     <div className="flex h-full flex-col">
       <PhoneBar
@@ -73,41 +71,54 @@ function LaterPage() {
             <p role="alert" className="text-sm text-red">
               Zero couldn't list them: {error}
             </p>
-          ) : !items ? (
-            <Icon name="loader" label="Loading" className="mx-auto mt-6 size-4 animate-spin text-muted" />
-          ) : !items.length ? (
-            <div className="flex flex-col items-center gap-2 pt-10 text-center">
-              <Icon name="bookmark" className="size-6 text-faint" />
-              <p className="text-[15px] font-medium">No notes yet</p>
-              <p className="max-w-[40ch] text-sm text-pretty text-muted">Tasks you save for later wait here, paused, with the notes agents save for you.</p>
-            </div>
-          ) : !found.length ? (
-            <p className="pt-6 text-center text-sm text-faint">Nothing in Later matches</p>
           ) : (
-            <>
-              {kept.length > 0 && <Items label="Later" items={kept} />}
-              {suggested.length > 0 && (
-                <section aria-label="Suggested by agents" className="flex flex-col gap-2">
-                  <button
-                    type="button"
-                    aria-expanded={unfolded}
-                    onClick={() => setUnfolded(!unfolded)}
-                    title="Saved without you asking: keep the ones you want, the rest go a week after they were saved"
-                    className="flex h-11 items-center gap-2 rounded-lg px-1 text-[13px] text-muted transition-colors duration-150 hover:text-ink md:h-8"
-                  >
-                    <Icon name="chevron-down" className={`size-3.5 transition-transform duration-150 ${unfolded ? "" : "-rotate-90"}`} />
-                    <span className="flex-1 text-left">Suggested by agents</span>
-                    <span className="tabular-nums">{suggested.length}</span>
-                  </button>
-                  {unfolded && <Items label="Suggested by agents" items={suggested} />}
-                </section>
-              )}
-            </>
+            <Skeleton id="later" data={items} sample={sample} label="Loading Later">
+              {(list) => <Listed items={list} words={words} unfolded={unfolded} onUnfold={() => setUnfolded(!unfolded)} />}
+            </Skeleton>
           )}
         </div>
       </div>
       <NewNote open={writing} onOpenChange={setWriting} onSaved={(item) => navigate({ to: "/later/$id", params: { id: item.id } })} />
     </div>
+  );
+}
+
+// Until the list comes, Skullet draws three rows' bars in its shape.
+const sample: LaterItem[] = [1, 2, 3].map((n) => ({ id: `${n}`, note: "A note saved for later", task: "The task it came from", links: [], files: [], created: 0, done: false, suggested: false, link: "" }));
+
+function Listed({ items, words, unfolded, onUnfold }: { items: LaterItem[]; words: string; unfolded: boolean; onUnfold: () => void }) {
+  const found = items.filter((i) => !words || `${i.note}\n${i.task ?? ""}`.toLowerCase().includes(words));
+  const suggested = found.filter((i) => i.suggested && !i.done);
+  const kept = found.filter((i) => !i.suggested || i.done);
+  if (!items.length)
+    return (
+      <div className="flex flex-col items-center gap-2 pt-10 text-center">
+        <Icon name="bookmark" className="size-6 text-faint" />
+        <p className="text-[15px] font-medium">No notes yet</p>
+        <p className="max-w-[40ch] text-sm text-pretty text-muted">Tasks you save for later wait here, paused, with the notes agents save for you.</p>
+      </div>
+    );
+  if (!found.length) return <p className="pt-6 text-center text-sm text-faint">Nothing in Later matches</p>;
+  return (
+    <>
+      {kept.length > 0 && <Items label="Later" items={kept} />}
+      {suggested.length > 0 && (
+        <section aria-label="Suggested by agents" className="flex flex-col gap-2">
+          <button
+            type="button"
+            aria-expanded={unfolded}
+            onClick={onUnfold}
+            title="Saved without you asking: keep the ones you want, the rest go a week after they were saved"
+            className="flex h-11 items-center gap-2 rounded-lg px-1 text-[13px] text-muted transition-colors duration-150 hover:text-ink md:h-8"
+          >
+            <Icon name="chevron-down" className={`size-3.5 transition-transform duration-150 ${unfolded ? "" : "-rotate-90"}`} />
+            <span className="flex-1 text-left">Suggested by agents</span>
+            <span className="tabular-nums">{suggested.length}</span>
+          </button>
+          {unfolded && <Items label="Suggested by agents" items={suggested} />}
+        </section>
+      )}
+    </>
   );
 }
 
