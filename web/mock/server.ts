@@ -366,11 +366,32 @@ const projects = [
   { path: `${home}/Code/billing-service`, name: "billing-service" },
 ];
 
-const accounts = [
-  { id: "c-work", cli: "claude", kind: "oauth", label: "you@work.example", plan: "max" },
-  { id: "c-home", cli: "claude", kind: "oauth", label: "you@home.example", plan: "pro" },
-  { id: "x-new", cli: "codex", kind: "oauth", label: "Signing in…", pending: true },
+type Account = { id: string; cli: string; kind: string; label: string; plan?: string; variable?: string; pending?: boolean };
+const accounts: Account[] = [
+  { id: "c-work", cli: "claude", kind: "claudeHome", label: "you@work.example", plan: "max" },
+  { id: "c-home", cli: "claude", kind: "token", label: "you@home.example", plan: "pro" },
+  { id: "x-new", cli: "codex", kind: "codexHome", label: "Codex", pending: true },
 ];
+const defaults: Record<string, string> = { claude: "c-work" };
+// Sign-ins waiting for the code their page shows (Claude's), and Codex's waiting to be finished on its page.
+const awaitingCode = new Set<string>();
+const signins = () => everyone({ event: "signins" });
+let signinIds = 0;
+// A pending sign-in, as signins.rs's `pending` saves one.
+function pendingSignIn(cli: string, kind: string, label: string) {
+  const signin = { id: `s-${++signinIds}`, cli, kind, label, pending: true };
+  accounts.push(signin);
+  signins();
+  return signin;
+}
+// Its end: signed in as `as`, or gone (zero-beta lets a sign-in go when its CLI ends without one).
+function endSignIn(id: string, as?: Partial<Account>) {
+  const at = accounts.findIndex((a) => a.id === id);
+  if (at < 0) return;
+  if (as) accounts[at] = { ...accounts[at], ...as, pending: false };
+  else accounts.splice(at, 1);
+  signins();
+}
 
 const ops: Record<string, (ws: any, r: Json) => unknown> = {
   upload: (_ws, r) => keep(r.name, r.data),
@@ -625,7 +646,56 @@ const ops: Record<string, (ws: any, r: Json) => unknown> = {
     return null;
   },
   // Two Claude accounts, the first the default; a Codex one still signing in (no task may take it).
-  signIns: () => ({ signins: accounts, defaults: { claude: "c-work" } }),
+  signIns: () => ({ signins: accounts, defaults }),
+  // As server/signins.rs, with stand-in values: Claude's setup-token takes "good-code"; Codex's device code is finished
+  // by the checks (finishCodex, as the user on ChatGPT's page). No token is ever in an answer or event.
+  claudeToken: () => {
+    const { id } = pendingSignIn("claude", "token", "Claude");
+    awaitingCode.add(id);
+    return { id, page: "https://claude.example/oauth/authorize?code=true" };
+  },
+  signInCode: (_ws, r) => {
+    const { id, code } = r.signin ?? {};
+    const typed = String(code ?? "").trim();
+    if (!typed || typed.length > 2048 || /[\u0000-\u001f\u007f]/.test(typed)) throw new Error("That isn't a sign-in code: paste the one line the page shows");
+    if (!awaitingCode.delete(id)) throw new Error("No sign-in is waiting for a code");
+    setTimeout(() => endSignIn(id, typed === "good-code" ? {} : undefined), 400);
+    return null;
+  },
+  codexSignIn: (_ws, r) => {
+    if (!r.signin?.device) throw new Error("codexSignIn isn't open to this device: only its device code is");
+    const { id } = pendingSignIn("codex", "codexHome", "Codex");
+    return { id, page: "https://auth.example/codex/device", code: "WXYZ-12345" };
+  },
+  finishCodex: () => {
+    for (const a of accounts.filter((a) => a.cli === "codex" && a.pending && a.id !== "x-new")) endSignIn(a.id, { label: "you@chatgpt.example", plan: "plus" });
+    return null;
+  },
+  saveSignIn: (_ws, r) => {
+    const { cli, kind, label, variable, value } = r.signin ?? {};
+    if (kind !== "apiKey" || cli === "codex") throw new Error("A browser saves an API key only: sign other accounts in by their CLI's own flow");
+    const signin: Account = { id: `s-${++signinIds}`, cli, kind, label, ...(variable && { variable }) };
+    if (!String(value ?? "").trim()) throw new Error("Which key?");
+    accounts.push(signin);
+    signins();
+    return signin;
+  },
+  deleteSignIn: (_ws, r) => {
+    const at = accounts.findIndex((a) => a.id === r.signin);
+    if (at < 0) throw new Error(`No sign-in ${r.signin}`);
+    const [gone] = accounts.splice(at, 1);
+    awaitingCode.delete(gone.id);
+    if (defaults[gone.cli] === gone.id) delete defaults[gone.cli];
+    signins();
+    return null;
+  },
+  defaultSignIn: (_ws, r) => {
+    const { cli, id } = r.signin ?? {};
+    if (!accounts.some((a) => a.id === id && a.cli === cli && !a.pending)) throw new Error(`No sign-in ${id}`);
+    defaults[cli] = id;
+    signins();
+    return null;
+  },
   // As send.rs move_to_account: between turns, onto another account of the task's own agent.
   switchAccount: (_ws, r) => {
     const s = sessions.get(r.session);

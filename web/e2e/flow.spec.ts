@@ -1100,3 +1100,134 @@ test("Later: notes, a suggestion and a task saved whole", async () => {
     rmSync(made, { recursive: true, force: true });
   }
 });
+
+// Settings › Accounts: a Claude token and a Codex login made by their CLIs' own flows (zero-beta's stand-ins, or the
+// mock's), a key typed in, the default, Remove asked first. The browser shows the page to open and the code to type;
+// the token never reaches it: in no frame it receives, nowhere on the page. On a zero-beta with no account yet, New
+// task says where to add one. Runs alone too (`--grep Accounts`): it pairs if the page hasn't.
+test("Accounts: sign in by the CLIs' own flows, a key, the default, Remove", async () => {
+  // Run alone, /new's code is still held back for the first test's typing.
+  release();
+  const frames: string[] = [];
+  page.on("websocket", (socket) => socket.on("framereceived", (frame) => frames.push(String(frame.payload))));
+  await page.goto("/settings/accounts");
+  const tasks = page.getByRole("navigation", { name: "Tasks" });
+  await expect(tasks.or(page.getByLabel("Pairing code"))).toBeVisible();
+  if (await page.getByLabel("Pairing code").isVisible()) {
+    await pairWithCode(tasks);
+    await page.goto("/settings/accounts");
+  }
+  // By their markup: while a dialog is open, the page behind it is hidden from roles.
+  const accountList = (agent: string) => page.locator(`ul[aria-label="${agent} accounts"]`);
+  const [claude, codex, openCode] = [accountList("Claude"), accountList("Codex"), accountList("OpenCode")];
+  await expect(claude).toBeVisible();
+  const empty = (await page.getByText("None yet").count()) === 3;
+
+  // First run: New task points to Accounts while no agent has one; never once one has.
+  await tasks.getByRole("link", { name: "New task" }).click();
+  await expect(page.getByLabel("First message")).toBeVisible();
+  const pointer = page.getByText("An account for an agent");
+  if (empty) {
+    await expect(pointer).toBeVisible();
+    await shot(page, "first-run");
+    await page.getByRole("link", { name: "Add account" }).click();
+  } else {
+    await expect(pointer).toHaveCount(0);
+    await tasks.getByRole("link", { name: "Settings", exact: true }).click();
+  }
+  await expect(page).toHaveURL(/\/settings\/accounts$/);
+
+  const add = async (section: string, way: string) => {
+    await page.getByRole("region", { name: section }).getByRole("button", { name: "Add account" }).click();
+    await page.getByRole("menuitem", { name: way }).click();
+  };
+  const dialog = page.getByRole("dialog");
+
+  // Claude: its page in a new tab, the code it shows typed here. A code that isn't one line is refused in place and the
+  // sign-in still waits; a wrong code ends it, and Try again starts a new one.
+  const accountsIn = (list: Locator) => list.locator("li").filter({ hasNotText: "None yet" });
+  const claudeRows = await accountsIn(claude).count();
+  await add("Claude", "Sign in with Claude");
+  const open = dialog.getByRole("link", { name: "Open Claude's sign-in page" });
+  await expect(open).toHaveAttribute("href", "https://claude.example/oauth/authorize?code=true");
+  await expect(open).toHaveAttribute("target", "_blank");
+  await expect(claude.getByText("Signing in…")).toBeVisible();
+  await shot(page, "sign-in-claude");
+  const field = dialog.getByLabel("2. Paste the code Claude shows.");
+  await field.fill("wrong-code");
+  await dialog.getByRole("button", { name: "Send" }).click();
+  await expect(dialog.getByRole("alert")).toHaveText("The sign-in ended without an account. Try again for a new page and code.");
+  await expect(claude.getByText("Signing in…")).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Try again" }).click();
+  await expect(open).toBeVisible();
+  await field.fill("good\u001b[A");
+  await dialog.getByRole("button", { name: "Send" }).click();
+  await expect(dialog.getByRole("alert")).toHaveText("That isn't a sign-in code: paste the one line the page shows");
+  await field.fill("good-code");
+  await dialog.getByRole("button", { name: "Send" }).click();
+  await expect(dialog.getByRole("status")).toHaveText("Signed in. New Claude tasks can run as it.", { timeout: 15_000 });
+  await dialog.getByRole("button", { name: "Done" }).click();
+  await expect(accountsIn(claude)).toHaveCount(claudeRows + 1);
+  const token = claude.locator("li").filter({ hasText: /^Claude/ }).last();
+  await expect(token).toContainText("Subscription");
+
+  // Cancelled mid-way, a sign-in doesn't stay in the list.
+  await add("Claude", "Sign in with Claude");
+  await expect(open).toBeVisible();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(claude.getByText("Signing in…")).toHaveCount(0);
+
+  // Codex: its page and the code to type there, until Codex says it signed in.
+  await add("Codex", "Sign in with ChatGPT");
+  await expect(dialog.getByRole("link", { name: "Open ChatGPT's sign-in page" })).toHaveAttribute("href", "https://auth.example/codex/device");
+  await expect(dialog.getByLabel("Code to type")).toHaveText("WXYZ-12345");
+  await expect(dialog.getByText("Waiting for you to sign in…")).toBeVisible();
+  await shot(page, "sign-in-codex");
+  if (!process.env.ZERO_URL) await op({ op: "finishCodex" });
+  await expect(dialog.getByRole("status")).toHaveText("Signed in. New Codex tasks can run as it.", { timeout: 15_000 });
+  await dialog.getByRole("button", { name: "Done" }).click();
+  const login = codex.locator("li").filter({ hasText: "ChatGPT" }).last();
+  await expect(login).not.toContainText("Signing in…");
+
+  // Keys, typed here over zero-beta's own bridge: Claude's, and OpenCode's for a provider.
+  await add("Claude", "Anthropic API key");
+  await dialog.getByLabel("Name").fill("Web key");
+  await dialog.getByLabel("Key").fill("sk-ant-web-check");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  const key = claude.locator("li").filter({ hasText: "Web key" });
+  await expect(key).toContainText("API key");
+  await add("OpenCode", "OpenRouter key");
+  await dialog.getByLabel("Key").fill("sk-or-web-check");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  const router = openCode.locator("li").filter({ hasText: "OpenRouter" });
+  await expect(router).toContainText("API key · OPENROUTER_API_KEY");
+
+  // The default: new tasks run as it.
+  await key.getByRole("button", { name: "More for Web key" }).click();
+  await page.getByRole("menuitem", { name: "Make default" }).click();
+  await expect(key.getByText("Default", { exact: true })).toBeVisible();
+  await expect(claude.getByText("Default", { exact: true })).toHaveCount(1);
+  await shot(page, "accounts");
+
+  // Remove, asked first; each one this test added goes.
+  for (const [list, row, name] of [
+    [claude, key, "Web key"],
+    [openCode, router, "OpenRouter"],
+    [claude, token, "Claude"],
+    [codex, login, null],
+  ] as const) {
+    const before = await accountsIn(list).count();
+    await row.getByRole("button", { name: /^More for / }).click();
+    await page.getByRole("menuitem", { name: "Remove…" }).click();
+    if (name) await expect(dialog.getByRole("heading")).toHaveText(`Remove ${name}?`);
+    await dialog.getByRole("button", { name: "Remove" }).click();
+    await expect(dialog).toBeHidden();
+    await expect(accountsIn(list)).toHaveCount(before - 1);
+  }
+  if (!process.env.ZERO_URL) await op({ op: "defaultSignIn", signin: { cli: "claude", id: "c-work" } });
+
+  // The token the stand-in made reached no frame and no page.
+  expect(frames.length).toBeGreaterThan(0);
+  expect(frames.filter((f) => f.includes("FAKEFAKE") || f.includes("sk-ant-oat"))).toEqual([]);
+  expect(await page.content()).not.toContain("FAKEFAKE");
+});

@@ -279,3 +279,57 @@ test("the console's pairing", async ({ page, baseURL }) => {
   await expect(page.getByLabel("Pairing code")).toHaveCount(0);
   await shot(page, "pairing-console");
 });
+
+// Settings › Accounts and its dialogs, and New task on a zero-beta with no account yet (the mock's accounts hidden from
+// that page's socket). Every sign-in started here is cancelled, so the shared mock is left as it was.
+test("accounts", async ({ page }) => {
+  await page.clock.setFixedTime((await (await fetch(`${mock}/now`)).json()).epoch);
+  await page.goto("/settings/accounts");
+  await page.getByLabel("Pairing code").fill(code);
+  await page.getByRole("button", { name: "Pair" }).click();
+  const claude = page.getByRole("region", { name: "Claude" });
+  await expect(claude.getByText("you@work.example")).toBeVisible();
+  await expect(claude.getByText("Default", { exact: true })).toBeVisible();
+  await shot(page, "accounts");
+  await claude.getByRole("button", { name: "Add account" }).click();
+  await expect(page.getByRole("menuitem", { name: "Anthropic API key" })).toBeEnabled();
+  await shot(page, "accounts-add");
+  await page.getByRole("menuitem", { name: "Sign in with Claude" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("link", { name: "Open Claude's sign-in page" })).toBeVisible();
+  await shot(page, "sign-in-claude");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("region", { name: "Codex" }).getByRole("button", { name: "Add account" }).click();
+  await page.getByRole("menuitem", { name: "Sign in with ChatGPT" }).click();
+  await expect(dialog.getByLabel("Code to type")).toHaveText("WXYZ-12345");
+  await shot(page, "sign-in-codex");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("region", { name: "OpenCode" }).getByRole("button", { name: "Add account" }).click();
+  await page.getByRole("menuitem", { name: "OpenCode Go key" }).click();
+  await expect(dialog.getByLabel("Key")).toBeVisible();
+  await shot(page, "sign-in-key");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await claude.getByRole("button", { name: "More for you@home.example" }).click();
+  await page.getByRole("menuitem", { name: "Remove…" }).click();
+  await expect(dialog.getByRole("heading")).toHaveText("Remove you@home.example?");
+  await shot(page, "accounts-remove");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(claude.getByText("Signing in…")).toHaveCount(0);
+
+  const fresh = await page.context().newPage();
+  await fresh.routeWebSocket(/\/ws$/, (socket) => {
+    const server = socket.connectToServer();
+    server.onMessage((message) => {
+      const parsed = JSON.parse(String(message));
+      if (parsed.result?.signins) parsed.result = { ...parsed.result, signins: [], defaults: {} };
+      socket.send(JSON.stringify(parsed));
+    });
+  });
+  await fresh.clock.setFixedTime((await (await fetch(`${mock}/now`)).json()).epoch);
+  await fresh.goto("/new");
+  await expect(fresh.getByText("An account for an agent")).toBeVisible();
+  await fresh.screenshot({ animations: "disabled", path: `${dir}/first-run-${test.info().project.name}.png` });
+  await fresh.goto("/settings/accounts");
+  await expect(fresh.getByText("None yet")).toHaveCount(3);
+  await fresh.screenshot({ animations: "disabled", path: `${dir}/accounts-none-${test.info().project.name}.png` });
+});
