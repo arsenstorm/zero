@@ -433,6 +433,28 @@ async fn a_spent_or_wrong_code_and_a_stranger_are_refused() {
     assert_eq!(call(&socket, json!({"op": "devices"})).await.unwrap().as_array().unwrap().len(), 1);
 }
 
+/// Zero's own build serves no join (join.rs is zero-beta's): message 1's payload is ignored as before, so message 2
+/// says nothing, and a join's message 3, even with a code on offer, is closed with nothing added.
+#[cfg(not(feature = "beta"))]
+#[tokio::test]
+async fn zero_serves_no_join() {
+    let (dir, relay) = (temp_dir("tunnel-join"), relay().await);
+    let (socket, _zerod, mac) = host(&dir, &relay, "mj").await;
+    code(&socket, "work").await;
+    for way in [&b"zero join key v1"[..], b"zero join ask v1"] {
+        let (send, mut frames) = relay_conn(&relay, "mj").await.unwrap();
+        let mut handshake = Handshake::new(true, Key::random());
+        send.send(handshake.write(way).unwrap()).unwrap();
+        let second = tokio::time::timeout(Duration::from_secs(5), frames.recv()).await.unwrap().unwrap();
+        assert_eq!(handshake.read(&second).unwrap(), b"", "message 2 as before: no record");
+        assert_eq!(handshake.remote(), Some(mac.public()));
+        send.send(handshake.write(br#"{"name":"Laptop","proof":"AAAA"}"#).unwrap()).unwrap();
+        let mut link = Phone::new(send, frames, handshake.split().unwrap());
+        assert_eq!(link.call(json!({"op": "list"})).await, Err("closed".into()));
+    }
+    assert_eq!(call(&socket, json!({"op": "devices"})).await.unwrap().as_array().unwrap().len(), 0);
+}
+
 #[test]
 fn codes_expire_and_wrong_tries_burn_them() {
     use zerod::devices::Level;

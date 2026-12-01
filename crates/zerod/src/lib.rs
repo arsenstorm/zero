@@ -35,6 +35,7 @@ pub mod handoff;
 pub mod images;
 pub mod inbox;
 pub mod integrations;
+pub mod join;
 pub mod later;
 pub mod launchd;
 pub mod left;

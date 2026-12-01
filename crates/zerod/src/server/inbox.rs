@@ -19,11 +19,14 @@ pub(super) async fn handle(zerod: &Zerod, request: Request) -> Result<Value, Str
         }
         "asks" => Ok(json!(inbox.asks())),
         "choose" => {
+            crate::join::admits(zerod, &request.ask()?, request.option()?, "")?;
             inbox.choose(&request.ask()?, request.option()?);
             Ok(Value::Null)
         }
         "answerAsk" => {
-            inbox.answer(&request.ask()?, request.option()?, request.text.as_deref().unwrap_or(""));
+            let text = request.text.as_deref().unwrap_or("");
+            crate::join::admits(zerod, &request.ask()?, request.option()?, text)?;
+            inbox.answer(&request.ask()?, request.option()?, text);
             Ok(Value::Null)
         }
         "reply" => {

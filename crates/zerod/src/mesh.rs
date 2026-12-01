@@ -45,6 +45,10 @@ pub enum Context {
     // Retired: "zero account change" (this Mac's signature on a sign-in method's change, gone with the website owning
     // its account). Never reuse it, so an old signature can't verify under a new meaning.
     SecretKey,
+    /// A browser joining a Mac (join.rs): the Mac's record, its signing key's over its Noise key and the browser's
+    /// ephemeral one; and P, the admit key's over the handshake and the browser's record. Their mesh id is the network's.
+    JoinMachine,
+    SecretKeyJoin,
 }
 
 impl Context {
@@ -56,6 +60,8 @@ impl Context {
             Context::Config => b"zero mesh config",
             Context::AccountDevice => b"zero account device",
             Context::SecretKey => b"zero secret key",
+            Context::JoinMachine => b"zero join machine",
+            Context::SecretKeyJoin => b"zero secret key join",
         }
     }
 }

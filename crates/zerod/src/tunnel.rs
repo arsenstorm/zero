@@ -250,6 +250,8 @@ pub struct Tunnel {
     pub(crate) states: crate::device_state::States,
     /// The paired Macs' tasks, mirrored (federation.rs).
     pub(crate) federation: crate::federation::Federation,
+    /// Browsers asking to join (join.rs): the one open, and when each was asked.
+    pub(crate) joins: Mutex<crate::join::Asks>,
 }
 
 impl Tunnel {
@@ -271,6 +273,7 @@ impl Tunnel {
             changed: watch::channel(()).0,
             states: Default::default(),
             federation: Default::default(),
+            joins: Mutex::default(),
         }
     }
 
@@ -284,7 +287,7 @@ impl Tunnel {
         self.changed.send_modify(|_| {});
     }
 
-    fn key(&self) -> Option<Key> {
+    pub(crate) fn key(&self) -> Option<Key> {
         self.keys()?.key()
     }
 
@@ -911,7 +914,7 @@ pub(crate) fn mac_name() -> String {
 }
 
 /// The first frames of a link, before anyone is known: a few seconds each, and no bigger than Noise's.
-async fn first_frame(frames: &mut mpsc::Receiver<Vec<u8>>) -> Option<Vec<u8>> {
+pub(crate) async fn first_frame(frames: &mut mpsc::Receiver<Vec<u8>>) -> Option<Vec<u8>> {
     tokio::time::timeout(Duration::from_secs(10), frames.recv()).await.ok().flatten().filter(|f| f.len() <= FIRST_FRAME)
 }
 
@@ -1032,6 +1035,28 @@ async fn answer(zerod: Zerod, send: mpsc::Sender<Vec<u8>>, mut frames: mpsc::Rec
         serve(zerod.clone(), reader, writer, base64(&phone.noise), Kind::Phone, via(direct)).await;
         drop(up);
         let _ = zerod.notices.send("machines");
+        return;
+    }
+    // A browser joining by the Secret Key or a member's approval (join.rs): zero-beta's only. Zero's own build ignores
+    // message 1's payload, as before.
+    if crate::beta::isolated()
+        && let Some(way) = crate::join::way(&opening)
+    {
+        let shook = match tunnel.key() {
+            Some(key) => crate::join::shake(&zerod, key, way, &opening, &send, &mut frames).await,
+            None => None,
+        };
+        shaken();
+        let Some(joining) = shook else { return };
+        if !direct && send.send(vec![]).await.is_err() {
+            return;
+        }
+        let Some((transport, device, line)) = crate::join::admit(&zerod, joining, &mut frames).await else { return };
+        let reader = Reader { frames, joiner: Joiner::default(), opening: transport.receive };
+        let mut writer = Writer { send, sealing: transport.send };
+        if writer.say(line.to_string().as_bytes()).await {
+            serve(zerod, reader, writer, device, Kind::Browser, via(direct)).await
+        }
         return;
     }
     let Some(key) = tunnel.key() else { return shaken() };

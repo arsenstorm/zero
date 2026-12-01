@@ -18,6 +18,55 @@ fn a_code_admits_once() {
     assert_eq!(admit("123456"), Err(Refused::Gone), "used, it's gone");
 }
 
+/// The join's known-answer vector (web/PROTOCOL.md "Joining by the Secret Key or a member's approval"), the one
+/// web/noise's tests check: a whole 3a handshake from fixed keys, its hashes after messages 2 and 3, P's signed bytes,
+/// P, E and the code; the admit key is secret-key.test.ts's (WebCrypto's).
+#[test]
+fn the_join_vector_is_the_pages() {
+    use zerod::account::fields;
+    use zerod::images::base64;
+    use zerod::mesh::{Context, sign};
+    use zerod::noise::{Handshake, Key};
+    let mut seed = [0; 32];
+    hkdf::Hkdf::<sha2::Sha256>::new(Some(b"zero secret key v1"), b"23456ABCDEFGHJKLMNPQRSTVWX").expand(b"admit", &mut seed).unwrap();
+    let admit = ed25519_dalek::SigningKey::from_bytes(&seed);
+    let public = base64(admit.verifying_key().as_bytes());
+    assert_eq!(public, "otlCGjU9TFhrZbmLBFBnysTLQeK1Vnhw2eorBtSQrcg=");
+    let machine = ed25519_dalek::SigningKey::from_bytes(&[6; 32]);
+    let network = machine.verifying_key().to_bytes();
+    let (browser, mac) = (Key::from_bytes([3; 32]), Key::from_bytes([4; 32]));
+    let mut b = Handshake::with_ephemeral(true, browser.clone(), Key::from_bytes([5; 32]));
+    let mut m = Handshake::with_ephemeral(false, mac.clone(), Key::from_bytes([7; 32]));
+    let first = b.write(b"zero join key v1").unwrap();
+    m.read(&first).unwrap();
+    let record = sign(&machine, Context::JoinMachine, &network, &fields(&[&base64(&mac.public()), &base64(&first[..32])]));
+    let second = format!(r#"{{"network":"{}","machine":"{}"}}"#, base64(&network), base64(&record));
+    b.read(&m.write(second.as_bytes()).unwrap()).unwrap();
+    let h2 = b.hash();
+    let body = fields(&[&base64(&zerod::join::proof_input(h2)), &base64(&browser.public()), "Laptop"]);
+    let signed = [&[20u8][..], b"zero secret key join", &network, &body].concat();
+    let proof = sign(&admit, Context::SecretKeyJoin, &network, &body);
+    let third = format!(r#"{{"name":"Laptop","proof":"{}"}}"#, base64(&proof));
+    m.read(&b.write(third.as_bytes()).unwrap()).unwrap();
+    assert_eq!(m.hash(), b.hash());
+    let endorsement = sign(&admit, Context::SecretKey, &network, &fields(&[&public]));
+    let code = zerod::join::code(b.hash()).unwrap();
+    let made =
+        [base64(&network), base64(&record), base64(&h2), base64(&signed), base64(&proof), base64(&b.hash()), base64(&endorsement), code];
+    let vector = [
+        "iodf/x6zhFFXes1a/uQFRWVo3XyJ4JCGOgVXvHr0nxc=",
+        "Wgcy+UMN6hURcUdqBCnOaR//6QIKrHe80m/1tLKYYzxJpp6z2mY5qxVsjRk7HsNC0R8aTiCSWA+jD0WU40zmBw==",
+        "75HvkgJuMwtsK/QxnZ6P+N4TfAiFGFEEyzpcs0CwCeY=",
+        "FHplcm8gc2VjcmV0IGtleSBqb2luiodf/x6zhFFXes1a/uQFRWVo3XyJ4JCGOgVXvHr0nxcAAAAsc1RIUTVjRTJOSFBVNVZRdVJsSHNtSWhYR1g1V1JJVHVmdkh1R25tQU92bz0AAAAsWGY3ZE8ydlVmMitpanVGZGxwMWJzT3BUZDAxSWk5cjUzeHh1QVNTejd5ST0AAAAGTGFwdG9w",
+        "9i6BumCRMxtoyzGKS2K9Ozo98TMQrcE6AkgNY1QIFPKAxXTPOZwtA8pvrMUlBkXFDIztNJe1ydfrE4OiQ4tOAg==",
+        "gghRnHmcL6JOOKwHX9NtG77jRy7XUKrfMWiBFBFn4+E=",
+        "I6YfiDpaO8vT7ix3AW6Fe0V4CB167VqMrF+HdpIAKcCoF31PRbM97xeibl7ILq5FjnQSj2XLaSReKNBwtVlaBQ==",
+        "477307",
+    ];
+    assert_eq!(made, vector);
+    assert_eq!(zerod::join::code([0; 32]).map(|c| c.len()), Some(6));
+}
+
 #[test]
 fn a_code_burns_after_five_wrong_tries() {
     let admit = zerod::web::code("123456", Duration::from_secs(60));
@@ -1980,7 +2029,236 @@ pub(crate) mod isolated {
                 assert_eq!(stranger.call(json!({"op": op})).await, Err("closed".into()), "{op} with {hello}");
             }
         }
+        // Nor by joining with what it knows: a proof made without the Secret Key is closed, and an ask no member
+        // answered admits nothing.
+        let key = zerod::noise::Key::random();
+        let guessed = ed25519_dalek::SigningKey::from_bytes(&[9; 32]);
+        let (mut joining, _) = join(&relay, &mac, theirs, network, &key, KEY_WAY, |hash| proof(&guessed, network, hash, &key, "Stranger"))
+            .await
+            .expect("message 2 is the Mac's");
+        assert!(joining.line().await.is_none(), "closed, nothing said");
+        let (mut asking, _) = join(&relay, &mac, theirs, network, &zerod::noise::Key::random(), ASK_WAY, |_| json!({"name": "Stranger"}))
+            .await
+            .expect("message 2 is the Mac's");
+        joined_ask(&zerod).await;
+        assert!(!asking.closes(Duration::from_millis(300)).await, "it waits for a member");
         assert_eq!(zerod.integrations.devices.list().len(), before, "nothing added");
+    }
+
+    const KEY_WAY: &str = "zero join key v1";
+    const ASK_WAY: &str = "zero join ask v1";
+
+    /// A browser joining (PROTOCOL.md "Joining by the Secret Key or a member's approval"), through the relay to `mac`:
+    /// message 1 says `way`, message 2 is checked as the page checks it against the account's list (`theirs`,
+    /// `network`), message 3 is what `third` makes of the handshake hash after message 2. The link, and the hash once
+    /// the handshake is done (3b's code). None: closed before message 2.
+    async fn join(
+        relay: &crate::tunnel::Relay, mac: &str, theirs: [u8; 32], network: [u8; 32], key: &zerod::noise::Key, way: &str,
+        third: impl FnOnce([u8; 32]) -> Value,
+    ) -> Option<(crate::tunnel::Phone, [u8; 32])> {
+        let (send, mut frames) = crate::tunnel::relay_conn(relay, mac).await?;
+        let mut handshake = zerod::noise::Handshake::new(true, key.clone());
+        let first = handshake.write(way.as_bytes()).unwrap();
+        let ephemeral = zerod::images::base64(&first[..32]);
+        send.send(first).ok()?;
+        let second = tokio::time::timeout(Duration::from_secs(5), frames.recv()).await.ok()??;
+        let record: Value = serde_json::from_slice(&handshake.read(&second).unwrap()).expect("message 2 says the Mac's record");
+        assert_eq!(handshake.remote(), Some(theirs), "the listed Noise key");
+        assert_eq!(record["network"], zerod::images::base64(&network), "the listed signing key");
+        let machine: [u8; 64] = zerod::images::unbase64(record["machine"].as_str().unwrap()).unwrap().try_into().unwrap();
+        let body = zerod::account::fields(&[&zerod::images::base64(&theirs), &ephemeral]);
+        assert!(zerod::mesh::verify(&network, zerod::mesh::Context::JoinMachine, &network, &body, &machine), "the Mac's record checks");
+        let payload = third(handshake.hash());
+        send.send(handshake.write(payload.to_string().as_bytes()).unwrap()).ok()?;
+        let hash = handshake.hash();
+        Some((crate::tunnel::Phone::new(send, frames, handshake.split().unwrap()), hash))
+    }
+
+    /// Message 3 for 3a: `name` and P, the admit key's signature over the handshake hash after message 2, the
+    /// browser's Noise key and `name`.
+    fn proof(admit: &ed25519_dalek::SigningKey, network: [u8; 32], hash: [u8; 32], key: &zerod::noise::Key, name: &str) -> Value {
+        let body =
+            zerod::account::fields(&[&zerod::images::base64(&zerod::join::proof_input(hash)), &zerod::images::base64(&key.public()), name]);
+        let signed = zerod::mesh::sign(admit, zerod::mesh::Context::SecretKeyJoin, &network, &body);
+        json!({"name": name, "proof": zerod::images::base64(&signed)})
+    }
+
+    /// The Secret Key's admit key and its endorsement, kept on this Mac from its page.
+    async fn keep_secret_key(local: &mut Socket, network: [u8; 32], admit: &ed25519_dalek::SigningKey) {
+        let public = zerod::images::base64(admit.verifying_key().as_bytes());
+        let endorsed = zerod::mesh::sign(admit, zerod::mesh::Context::SecretKey, &network, &zerod::account::fields(&[&public]));
+        let key = json!({"admit": public, "endorsement": zerod::images::base64(&endorsed), "email": "user@example.com"});
+        assert_eq!(local.call("accountSecretKey", key).await["ok"], true);
+    }
+
+    /// The join ask open in the inbox.
+    async fn joined_ask(zerod: &zerod::server::Zerod) -> zerod::ask::Ask {
+        for _ in 0..400 {
+            let open = zerod
+                .inbox
+                .open_asks()
+                .into_iter()
+                .find(|a| a.title == "A browser asks to join" && a.state == zerod::ask::AskState::Waiting);
+            if let Some(ask) = open {
+                return ask;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await
+        }
+        panic!("no join ask")
+    }
+
+    /// 3a: a browser joins by the Secret Key, and by nothing less. With no Secret Key kept the Mac closes after
+    /// message 1; a proof by another key, for another name or browser key, or replayed from another handshake is
+    /// closed with nothing said and nothing added. The proof joins it at Work, with E, a notice and the device event,
+    /// and it links again as a paired browser. Failed proofs count in the hour's 10: then even the right one is closed.
+    #[tokio::test]
+    async fn a_browser_joins_by_the_secret_key_and_by_nothing_less() {
+        let relay = crate::tunnel::relay().await;
+        let (port, zerod) = beta_with("web-join-key", Arc::new(zerod::integrations::Commands::default())).await;
+        let (mac, theirs) = on_relay(&zerod, &relay).await;
+        let mut local = paired(port).await;
+        let network = zerod::account::signing(&zerod).unwrap().verifying_key().to_bytes();
+        let admit = ed25519_dalek::SigningKey::from_bytes(&[7; 32]);
+        let before = zerod.integrations.devices.list().len();
+        let key = zerod::noise::Key::random();
+
+        let unkept =
+            join(&relay, &mac, theirs, network, &key, KEY_WAY, Box::new(|hash| proof(&admit, network, hash, &key, "Laptop"))).await;
+        assert!(unkept.is_none(), "no Secret Key kept: closed after message 1");
+        keep_secret_key(&mut local, network, &admit).await;
+
+        let other = ed25519_dalek::SigningKey::from_bytes(&[8; 32]);
+        let other_key = zerod::noise::Key::random();
+        let made = std::sync::Arc::new(std::sync::Mutex::new(None));
+        let (making, admitting, keyed) = (made.clone(), &admit, &key);
+        let refused: [Box<dyn FnOnce([u8; 32]) -> Value + Send + '_>; 4] = [
+            Box::new(|hash| proof(&other, network, hash, &key, "Laptop")),
+            Box::new(|hash| proof(&admit, network, hash, &other_key, "Laptop")),
+            Box::new(|hash| json!({"name": "Laptop", "proof": proof(&admit, network, hash, &key, "Other")["proof"]})),
+            Box::new(move |hash| {
+                *making.lock().unwrap() = Some(proof(admitting, network, hash, keyed, "Laptop"));
+                json!({"name": "Laptop"})
+            }),
+        ];
+        for third in refused {
+            let (mut link, _) = join(&relay, &mac, theirs, network, &key, KEY_WAY, third).await.expect("message 2 is the Mac's");
+            assert!(link.line().await.is_none(), "closed, nothing said");
+        }
+        let replayed = made.lock().unwrap().take().unwrap();
+        let (mut link, _) =
+            join(&relay, &mac, theirs, network, &key, KEY_WAY, Box::new(move |_| replayed)).await.expect("message 2 is the Mac's");
+        assert!(link.line().await.is_none(), "a proof from another handshake is closed");
+        assert_eq!(zerod.integrations.devices.list().len(), before, "nothing added");
+
+        let (mut link, _) =
+            join(&relay, &mac, theirs, network, &key, KEY_WAY, Box::new(|hash| proof(&admit, network, hash, &key, "Laptop")))
+                .await
+                .unwrap();
+        let joined = link.line().await.expect("joined");
+        assert_eq!(joined["joined"]["level"], "work", "{joined}");
+        let endorsement: [u8; 64] = zerod::images::unbase64(joined["joined"]["endorsement"].as_str().unwrap()).unwrap().try_into().unwrap();
+        let public = admit.verifying_key().to_bytes();
+        let body = zerod::account::fields(&[&zerod::images::base64(&public)]);
+        assert!(zerod::mesh::verify(&public, zerod::mesh::Context::SecretKey, &network, &body, &endorsement), "E checks");
+        link.call(json!({"op": "list"})).await.expect("served as a paired browser");
+        let device = zerod.integrations.devices.list().into_iter().find(|d| d.key == zerod::images::base64(&key.public())).unwrap();
+        assert_eq!(
+            (device.kind, device.level, device.name.as_str()),
+            (zerod::devices::Kind::Browser, zerod::devices::Level::Work, "Laptop")
+        );
+        let added = local.until(|m| m["event"] == "device" && m["change"] == "added").await;
+        assert_eq!(added["name"], "Laptop", "{added}");
+        let notice = zerod.inbox.asks().into_iter().find(|a| a.title == zerod::join::JOINED).expect("a notice");
+        assert!(notice.body.contains("Laptop joined this Mac at Work, by the Secret Key"), "{}", notice.body);
+        drop(link);
+        let hello = json!({"name": "Laptop", "kind": "browser"});
+        let mut again = crate::tunnel::phone(&relay, &mac, theirs, &key, hello).await.unwrap();
+        again.call(json!({"op": "list"})).await.expect("links again as a paired browser, no code");
+
+        // Five failed so far; five more, then the right proof is closed after message 1 for the rest of the hour.
+        for _ in 0..5 {
+            let (mut link, _) =
+                join(&relay, &mac, theirs, network, &key, KEY_WAY, Box::new(|hash| proof(&other, network, hash, &key, "Laptop")))
+                    .await
+                    .unwrap();
+            assert!(link.line().await.is_none());
+        }
+        let fresh = zerod::noise::Key::random();
+        let capped =
+            join(&relay, &mac, theirs, network, &fresh, KEY_WAY, Box::new(|hash| proof(&admit, network, hash, &fresh, "Late"))).await;
+        assert!(capped.is_none(), "the hour's 10 used");
+    }
+
+    /// 3b: a browser joins by a member's approval, typed as the code its page shows. The ask shows no code, and
+    /// Admit without the code or with another is refused with the ask left open; a paired browser through the relay
+    /// answers it too. One request is open at a time, a browser that leaves withdraws its own, and the 11th in an hour
+    /// is closed after message 1.
+    #[tokio::test]
+    async fn a_browser_joins_by_a_members_approval_of_the_code_it_shows() {
+        let relay = crate::tunnel::relay().await;
+        let (port, zerod) = beta_with("web-join-ask", Arc::new(zerod::integrations::Commands::default())).await;
+        let (mac, theirs) = on_relay(&zerod, &relay).await;
+        let mut local = paired(port).await;
+        let network = zerod::account::signing(&zerod).unwrap().verifying_key().to_bytes();
+        let before = zerod.integrations.devices.list().len();
+        let asking = |key: zerod::noise::Key, name: &'static str| {
+            let (relay, mac) = (&relay, mac.clone());
+            async move { join(relay, &mac, theirs, network, &key, ASK_WAY, move |_| json!({"name": name})).await }
+        };
+
+        let key = zerod::noise::Key::random();
+        let (mut laptop, hash) = asking(key.clone(), "Laptop").await.unwrap();
+        let code = zerod::join::code(hash).unwrap();
+        let ask = joined_ask(&zerod).await;
+        assert!(!ask.on_this_machine, "a paired browser answers it too");
+        assert!(ask.body.contains("Laptop") && !ask.body.contains(&code), "names the browser, shows no code: {}", ask.body);
+        assert!(asking(zerod::noise::Key::random(), "Other").await.is_none(), "one request open at a time");
+
+        let typed = |text: &str| json!({"ask": ask.id, "option": 0, "text": text});
+        let wrong = if code == "000000" { "111111" } else { "000000" };
+        for (op, fields) in [("choose", json!({"ask": ask.id, "option": 0})), ("answerAsk", typed("")), ("answerAsk", typed(wrong))] {
+            let answer = local.call(op, fields.clone()).await;
+            assert_eq!(answer["error"], "Type the code the browser's page shows to admit it", "{op} {fields}: {answer}");
+        }
+        assert_eq!(zerod.inbox.ask(&ask.id).unwrap().state, zerod::ask::AskState::Waiting, "still open");
+        let spaced = format!("{} {}", &code[..3], &code[3..]);
+        assert_eq!(local.call("answerAsk", typed(&spaced)).await["ok"], true);
+        let joined = laptop.line().await.expect("joined");
+        assert_eq!(joined["joined"], json!({"level": "work"}), "{joined}");
+        laptop.call(json!({"op": "list"})).await.expect("served as a paired browser");
+        let device = zerod.integrations.devices.list().into_iter().find(|d| d.key == zerod::images::base64(&key.public())).unwrap();
+        assert_eq!(
+            (device.kind, device.level, device.name.as_str()),
+            (zerod::devices::Kind::Browser, zerod::devices::Level::Work, "Laptop")
+        );
+
+        // The joined browser refuses the next through the relay: the asker is closed.
+        let (mut tablet, _) = asking(zerod::noise::Key::random(), "Tablet").await.unwrap();
+        let ask = joined_ask(&zerod).await;
+        laptop.call(json!({"op": "choose", "ask": ask.id, "option": 1})).await.expect("answered through the relay");
+        assert!(tablet.line().await.is_none(), "refused: closed");
+
+        // A browser that leaves withdraws its ask.
+        let (leaving, _) = asking(zerod::noise::Key::random(), "Leaving").await.unwrap();
+        let ask = joined_ask(&zerod).await;
+        drop(leaving);
+        for _ in 0..400 {
+            if zerod.inbox.ask(&ask.id).unwrap().state.is_final() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await
+        }
+        assert_eq!(zerod.inbox.ask(&ask.id).unwrap().status.as_deref(), Some("withdrawn"));
+
+        // Ten in the hour (three so far), then the 11th is closed after message 1.
+        for _ in 0..7 {
+            let (mut refused, _) = asking(zerod::noise::Key::random(), "Again").await.unwrap();
+            let ask = joined_ask(&zerod).await;
+            assert_eq!(local.call("choose", json!({"ask": ask.id, "option": 1})).await["ok"], true);
+            assert!(refused.line().await.is_none(), "refused: closed");
+        }
+        assert!(asking(zerod::noise::Key::random(), "Eleventh").await.is_none(), "the 11th in the hour");
+        assert_eq!(zerod.integrations.devices.list().len(), before + 1, "only the one admitted");
     }
 
     /// The Secret Key: set once through the relay at once, replaced through it only with the user's Allow on this
