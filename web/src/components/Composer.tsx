@@ -57,6 +57,8 @@ export function Composer({
     if (gone) URL.revokeObjectURL(gone.preview);
     setFiles((all) => all.filter((a) => a.id !== id));
   }
+  const failed = files.find((a) => a.error);
+  const problem = error ?? (failed ? `Zero couldn't keep ${failed.file.name}: ${failed.error}` : null);
   const touch = typeof window !== "undefined" && matchMedia("(pointer: coarse)").matches;
 
   useLayoutEffect(() => {
@@ -101,12 +103,14 @@ export function Composer({
     if ((!words && !files.length) || sending) return;
     setSending(true);
     setError(null);
-    setText("");
     const sent = files;
-    setFiles([]);
     try {
+      // The words and images stay in the box until every image is kept on the Mac, so they go together.
+      const paths = await Promise.all(sent.map((a) => a.kept));
+      setText("");
+      setFiles([]);
       // ponytail: a sent image's preview stays in memory until the page goes; revoke it once zerod's copy shows.
-      await onSend(words, await Promise.all(sent.map((a) => a.kept)), sent.map((a) => (a.file.type.startsWith("image/") ? a.preview : "")));
+      await onSend(words, paths, sent.map((a) => (a.file.type.startsWith("image/") ? a.preview : "")));
     } catch (e) {
       setText(words);
       setFiles(sent);
@@ -148,7 +152,7 @@ export function Composer({
                 type="button"
                 aria-label={`Remove ${a.file.name}`}
                 onClick={() => remove(a.id)}
-                className="absolute top-1 right-1 flex size-[18px] items-center justify-center rounded-full bg-knob text-on-knob opacity-0 transition-opacity duration-150 before:absolute before:-inset-3 group-hover/tile:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
+                className="absolute top-1 right-1 flex size-[18px] items-center justify-center rounded-full bg-knob text-on-knob opacity-0 transition-opacity duration-150 before:absolute before:-inset-[13px] group-hover/tile:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
               >
                 <X aria-hidden className="size-2.5" strokeWidth={3} />
               </button>
@@ -161,7 +165,14 @@ export function Composer({
         aria-label={label}
         value={text}
         onChange={(e) => setText(e.target.value)}
-        onPaste={(e) => attach(e.clipboardData.files) && e.preventDefault()}
+        onPaste={(e) => {
+          // As the Mac: files copied are attached (their names come as words too), but an image beside other
+          // words, as a spreadsheet's cells copy, pastes the words.
+          const pasted = [...e.clipboardData.files];
+          const words = e.clipboardData.getData("text/plain");
+          if (words && !pasted.every((file) => words.includes(file.name))) return;
+          if (attach(pasted)) e.preventDefault();
+        }}
         onKeyDown={(e) => {
           if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && !touch) {
             e.preventDefault();
@@ -171,11 +182,12 @@ export function Composer({
         placeholder={placeholder}
         autoFocus={autoFocus && !touch}
         rows={1}
+        readOnly={sending && files.length > 0}
         className="min-h-14 resize-none bg-transparent px-5 pt-4 text-base leading-normal outline-none focus-visible:outline-none placeholder:text-faint md:text-[15px]"
       />
-      {error && (
+      {problem && (
         <p role="alert" className="px-5 pt-1 text-sm text-red">
-          {error}
+          {problem}
         </p>
       )}
       <div className="flex items-center gap-2 px-3 pt-1 pb-3">

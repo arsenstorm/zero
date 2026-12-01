@@ -55,6 +55,16 @@ export function Conversation({ conversation, sending }: { conversation: Held; se
     const el = scroller.current;
     if (el) el.scrollTop = el.scrollHeight;
   }, [conversation.id]);
+  // The view shrinking as the composer grows (an image attached, words wrapping) keeps the end in it.
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el) return;
+    const keep = new ResizeObserver(() => {
+      if (pinned.current) el.scrollTop = el.scrollHeight;
+    });
+    keep.observe(el);
+    return () => keep.disconnect();
+  }, []);
 
   return (
     <div
@@ -125,12 +135,12 @@ function Bubble({ text, images, previews, fresh }: { text: string; images?: stri
 // 200 px high and up to 1.6 times as wide, as the Mac draws a message's image; its square keeps the place until it
 // comes. A video shows its first frame.
 function Picture({ path, src }: { path?: string; src?: string }) {
-  const [fetched, setFetched] = useState(() => (path && zero.seen.get(`${MESSAGE_SIDE} ${path}`)) || null);
+  const [shown, setShown] = useState(() => (path && zero.seen.get(`${MESSAGE_SIDE} ${path}`)) || src || null);
   const [failed, setFailed] = useState(false);
+  // From the preview it was sent with, until zerod's JPEG comes (a HEIC or TIFF this browser can't draw, it can).
   useEffect(() => {
-    if (path && !fetched) zero.image(path, MESSAGE_SIDE).then(setFetched, () => setFailed(true));
+    if (path && !shown?.startsWith("data:")) zero.image(path, MESSAGE_SIDE).then(setShown, () => setFailed(true));
   }, [path]);
-  const shown = fetched ?? src;
   const name = path?.split("/").pop() ?? "Image";
   return shown ? (
     <img src={shown} alt={name} className="h-[200px] w-auto max-w-[320px] rounded-[10px] border border-stroke object-cover" />
