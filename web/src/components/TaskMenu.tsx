@@ -36,8 +36,7 @@ export function TaskMenu({ id, name, workers }: { id: string; name: string; work
   const more = useRef<HTMLButtonElement>(null);
   const rows = useZero((s) => s.rows);
   const tasks = useZero((s) => s.tasks);
-  const conversation = useZero((s) => s.conversations[id]);
-  const status = conversation?.status;
+  const status = useZero((s) => s.conversations[id]?.status);
   const own = tasks.find((t) => t.id === id);
   const worker = !!own?.parent;
   const lead = rows.find((r) => r.session === (placeOf(tasks, id)?.lead ?? id));
@@ -67,6 +66,11 @@ export function TaskMenu({ id, name, workers }: { id: string; name: string; work
     } finally {
       setBusy(false);
     }
+  }
+  // `label` sets the ticket too: its current one read from zerod first (the page's copy may be older), so it stays.
+  async function rename(label: string) {
+    const { conversation } = (await zero.call("recent", { session: id })) as { conversation: { ticket?: string | null } };
+    await zero.call("label", { session: id, label, ticket: conversation.ticket ?? null });
   }
   const close = (open: boolean) => !open && !busy && (setAsking(null), setError(null));
 
@@ -190,7 +194,7 @@ export function TaskMenu({ id, name, workers }: { id: string; name: string; work
         </DropdownMenuContent>
       </DropdownMenu>
 
-      {asking === "rename" && <NameDialog title="Rename" label="Rename" value={name} onClose={() => setAsking(null)} save={(label) => zero.call("label", { session: id, label, ticket: (conversation as { ticket?: string | null } | undefined)?.ticket ?? null })} />}
+      {asking === "rename" && <NameDialog title="Rename" label="Rename" value={name} onClose={() => setAsking(null)} save={(label) => rename(label)} />}
 
       <Dialog open={asking === "archive" || asking === "restart"} onOpenChange={close}>
         {/* Closed, the focus goes back to More: the menu item that opened it is gone. */}

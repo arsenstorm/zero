@@ -2071,7 +2071,8 @@ test("the task's menu: rename, status, pause, a lead, a status update, copy, sav
   const item = (name: string) => page.getByRole("menuitem", { name, exact: true });
   const title = page.locator("header h1");
 
-  // Renamed: the page's name and its row's.
+  // Renamed: the page's name and its row's. A ticket given while the page was open stays with it.
+  await op({ op: "label", session: id, label: "Menu me", ticket: "WEB-77" });
   await more.click();
   await item("Rename task").click();
   const dialog = page.getByRole("dialog");
@@ -2082,6 +2083,7 @@ test("the task's menu: rename, status, pause, a lead, a status update, copy, sav
   await expect(title).toHaveAttribute("title", "Renamed from the menu");
   const row = page.getByRole("navigation", { name: "Tasks" }).locator(`a[href="/t/${id}"]`);
   await expect(row).toContainText("Renamed from the menu");
+  expect(((await op({ op: "recent", session: id })) as { conversation: { ticket?: string } }).conversation.ticket).toBe("WEB-77");
   // Its state as its row draws it (the page's title bar shows it on a phone only).
   const header = row;
 
