@@ -140,7 +140,7 @@ function Row({ task, gone, bare }: { task: Archived; gone: (id: string) => void;
         disabled={busy}
         onClick={unarchive}
         aria-label={`Unarchive ${task.task}`}
-        className="flex h-9 shrink-0 items-center justify-center rounded-lg border border-stroke px-3 text-[13px] font-medium transition-colors duration-150 hover:bg-hover disabled:opacity-60 md:h-7"
+        className="relative flex h-9 shrink-0 items-center justify-center rounded-lg border border-stroke px-3 text-[13px] font-medium transition-colors duration-150 before:absolute before:-inset-1 hover:bg-hover disabled:opacity-60 md:h-7 md:before:-inset-1.5"
       >
         {busy ? <LoaderCircle aria-label="Unarchiving" className="size-3.5 animate-spin" /> : "Unarchive"}
       </button>

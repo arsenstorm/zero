@@ -424,6 +424,11 @@ class Zero {
   private change(session: string, seq: number, change: Record<string, any>) {
     const held = this.state.conversations[session];
     if (!held) return;
+    // Archived (here, from another device, or put away by Zero): it's no longer here to show.
+    if (change.type === "archived") {
+      const { [session]: _gone, ...rest } = this.state.conversations;
+      return this.set({ conversations: rest });
+    }
     if (seq <= held.seq) return;
     if (seq !== held.seq + 1) return void this.recent(session);
     const next = apply({ ...held, seq }, change);
@@ -593,6 +598,9 @@ export function useZero<T>(pick: (state: State) => T): T {
 }
 
 // A lead's workers, a row each under it, oldest first (an id starts with its start time).
+// Its workers and theirs: what goes with it when it's archived.
+export const teamOf = (tasks: Summary[], lead: string): Summary[] => tasks.filter((t) => t.parent === lead).flatMap((t) => [t, ...teamOf(tasks, t.id)]);
+
 export const workersOf = (tasks: Summary[], lead: string) => tasks.filter((t) => t.parent === lead).sort((a, b) => (a.id < b.id ? -1 : 1));
 
 // Where a task sits in the sidebar: the lead whose row it's under, and the worker row that holds it (itself, or for a

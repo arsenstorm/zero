@@ -1,6 +1,6 @@
 import { useNavigate } from "@tanstack/react-router";
 import { Archive, Ellipsis } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { zero } from "../lib/zero";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "./ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "./ui/dropdown-menu";
@@ -11,6 +11,7 @@ export function TaskMenu({ id, name, workers }: { id: string; name: string; work
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const navigate = useNavigate();
+  const more = useRef<HTMLButtonElement>(null);
   async function archive() {
     setBusy(true);
     setError(null);
@@ -28,6 +29,7 @@ export function TaskMenu({ id, name, workers }: { id: string; name: string; work
     <>
       <DropdownMenu>
         <DropdownMenuTrigger
+          ref={more}
           aria-label="More"
           className="relative flex size-11 shrink-0 items-center justify-center rounded-lg text-muted transition-colors duration-150 hover:bg-hover hover:text-ink md:size-7 md:before:absolute md:before:-inset-1.5"
         >
@@ -41,7 +43,8 @@ export function TaskMenu({ id, name, workers }: { id: string; name: string; work
         </DropdownMenuContent>
       </DropdownMenu>
       <Dialog open={asking} onOpenChange={(open) => !busy && setAsking(open)}>
-        <DialogContent className="w-[min(340px,calc(100vw-2rem))]">
+        {/* Closed, the focus goes back to More: the menu item that opened it is gone. */}
+        <DialogContent finalFocus={more} className="w-[min(340px,calc(100vw-2rem))]">
           <div className="flex flex-col gap-1.5">
             <DialogTitle className="line-clamp-2">Archive “{name}”?</DialogTitle>
             <DialogDescription>

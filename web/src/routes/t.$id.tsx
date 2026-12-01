@@ -9,7 +9,7 @@ import { StateIcon } from "../components/StateIcon";
 import { TaskMenu } from "../components/TaskMenu";
 import { Workers } from "../components/Workers";
 import { taskName } from "../lib/timeline";
-import { askTask, nameOf, placeOf, useZero, waiting, zero } from "../lib/zero";
+import { askTask, nameOf, placeOf, teamOf, useZero, waiting, zero } from "../lib/zero";
 
 export const Route = createFileRoute("/t/$id")({ component: TaskPage });
 
@@ -54,7 +54,7 @@ function TaskPage() {
         actions={
           <>
             {row && <Workers lead={row} />}
-            <TaskMenu id={id} name={name} workers={row?.team?.length ?? 0} />
+            {conversation && <TaskMenu id={id} name={name} workers={teamOf(tasks, id).length} />}
           </>
         }
       >
