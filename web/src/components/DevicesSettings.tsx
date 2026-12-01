@@ -162,7 +162,7 @@ function DeviceMenu({ d, relayed, rename, remove }: { d: Device; relayed: boolea
 // What a row says under its name: this browser, or whether it's connected now (and when it last was).
 function detail(d: Device) {
   if (d.you) return "This browser";
-  if (d.state === "online") return d.via === "relay" ? "Connected through the relay" : "Connected";
+  if (d.state === "online" || d.online) return d.via === "relay" ? "Connected through the relay" : "Connected";
   // zero-beta names every browser "Browser": when it was added tells them apart.
   return d.lastSeen ? `Not connected · seen ${ago(d.lastSeen)}` : `Not connected · added ${ago(d.addedAt)}`;
 }

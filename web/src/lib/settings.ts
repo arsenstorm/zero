@@ -161,6 +161,8 @@ export type Device = {
   kind: "browser" | "phone" | "mac";
   // A Mac's: its tunnel Mac id, which its member in `machines` has too (one row for both).
   mac?: string | null;
+  // A Mac's, as job 24 lists them to a browser: whether it's linked now (in place of `state`).
+  online?: boolean;
   level: string;
   addedAt: number;
   state: "online" | "offline";
