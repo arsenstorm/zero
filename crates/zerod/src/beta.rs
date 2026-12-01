@@ -38,8 +38,11 @@ pub fn zero_home() -> PathBuf {
 
 /// The port `zero-beta serve` listens on unless told another.
 pub const WEB_PORT: u16 = 47300;
-/// Where `serve` writes the port it listens on, in its Zero folder: the browser tools keep off it (browser::consoles).
-pub const WEB_PORT_FILE: &str = "web-port";
+/// Where `serve` notes the port it listens on: in its Zero folder (~/.zero-beta, the parent of its zerod home), where
+/// the user's Zero reads it so its browser tools keep off that console (browser::consoles).
+pub fn web_port_file(zero_folder: &Path) -> PathBuf {
+    zero_folder.join("web-port")
+}
 
 static SOCKETS: OnceLock<[(String, String); 2]> = OnceLock::new();
 
