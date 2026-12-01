@@ -1,14 +1,30 @@
 import tailwindcss from "@tailwindcss/vite";
 import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 import react from "@vitejs/plugin-react";
+import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
 
 // In dev, the WebSocket goes to whatever serves zerod's side: the mock (bun mock) or a zero-beta (ZERO_URL).
 const target = process.env.ZERO_URL ?? "http://127.0.0.1:5198";
 
+// `virtual:nucleo/<name>-<fill>`: one of Nucleo's icons as SVG, from the private zero-private repo beside this one, as
+// the apps take theirs (null in a build without it, which draws Lucide's). Its stroke width set, as an attribute can't
+// read the var() it carries.
+const icons = process.env.ZERO_PRIVATE ?? fileURLToPath(new URL("../../zero-private/icons/macos", import.meta.url));
+const nucleo: Plugin = {
+  name: "nucleo",
+  resolveId: (id) => (id.startsWith("virtual:nucleo/") ? `\0${id}` : undefined),
+  load(id) {
+    if (!id.startsWith("\0virtual:nucleo/")) return;
+    const file = `${icons}/${id.slice("\0virtual:nucleo/".length)}.svg`;
+    const svg = existsSync(file) ? readFileSync(file, "utf8").replaceAll("var(--nucleo-stroke-width, 1.5)", "1.5") : null;
+    return `export default ${JSON.stringify(svg)};`;
+  },
+};
+
 export default defineConfig({
   server: { port: 5199, strictPort: true, proxy: { "/ws": { target, ws: true }, "/pair": { target } } },
   resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
-  plugins: [tailwindcss(), tanstackStart({ spa: { enabled: true, prerender: { outputPath: "/index.html" } } }), react()],
+  plugins: [nucleo, tailwindcss(), tanstackStart({ spa: { enabled: true, prerender: { outputPath: "/index.html" } } }), react()],
 });
