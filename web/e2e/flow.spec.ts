@@ -1750,6 +1750,58 @@ test("Settings › Accounts: activity and usage", async () => {
   await shot(page, "settings-accounts-activity");
 });
 
+// An account change a browser asked for through the relay: only zero-beta's own page answers it (account.rs `allowed`).
+// Here (loopback) it has Allow and Don't allow and its 5 minutes; an answer zerod refuses says why in the card. As a
+// page through the relay (the checks' switch, dev builds only), it is read-only, and so are the other relay gates.
+test("the Inbox: an account change allowed only on this machine", async () => {
+  if (process.env.ZERO_URL) return;
+  const title = "Allow changing your Zero account's password?";
+  await op({ op: "mockAllowAsk" });
+  await page.goto("/inbox");
+  const inbox = page.getByRole("region", { name: "Waiting on you" });
+  await openAsk(inbox, title);
+  const card = inbox.locator("li").filter({ has: page.getByRole("heading", { name: title }) });
+  await expect(card.getByRole("timer")).toHaveText(/^Ends in [45]:\d\d$/);
+  await expect(card).toContainText("Allow it only if you did this yourself.");
+  await expect(card).not.toContainText("Answer it in");
+  await expect(card.getByRole("button", { name: "Don't allow" })).toBeVisible();
+  await shot(page, "inbox-allow");
+  // An answer refused (as through the relay): said plainly, and the card stays.
+  await op({ op: "mockAnswerHere", on: false });
+  await card.getByRole("button", { name: "Allow", exact: true }).click();
+  await expect(card.getByRole("alert")).toHaveText("Answer it in zero-beta's page on its own machine");
+  await op({ op: "mockAnswerHere", on: true });
+
+  // As a page through the relay: no answer here, the sentence in its place; a number key does nothing.
+  await page.evaluate(() => localStorage.setItem("zero.checks.relayed", "1"));
+  await page.reload();
+  await openAsk(inbox, title);
+  await expect(card).toContainText("Answer it in zero‑beta's page on its own machine");
+  await expect(card.getByRole("button", { name: "Allow", exact: true })).toHaveCount(0);
+  await page.keyboard.press("1");
+  await expect(card.getByRole("timer")).toBeVisible();
+  await shot(page, "inbox-allow-relayed");
+  // The other gates over a relay: Add device and Remove for another device, and every MCP edit.
+  await page.goto("/settings/devices");
+  const add = page.getByRole("button", { name: "Add device…" });
+  await expect(add).toBeDisabled();
+  await expect(add).toHaveAttribute("title", /on its own machine/);
+  const rows = page.locator('ul[aria-label="In this network"] li');
+  await rows.nth(1).getByRole("button", { name: /^More for / }).click();
+  await expect(page.getByRole("menuitem", { name: "Remove…" })).toHaveAttribute("aria-disabled", "true");
+  await page.keyboard.press("Escape");
+  await page.goto("/settings/mcp");
+  await expect(page.getByRole("button", { name: "Add server…" })).toBeDisabled();
+  await expect(page.getByRole("switch").first()).toBeDisabled();
+  await page.evaluate(() => localStorage.removeItem("zero.checks.relayed"));
+
+  // Here again: Allow answers it, and it leaves Waiting on you.
+  await page.goto("/inbox");
+  await openAsk(inbox, title);
+  await card.getByRole("button", { name: "Allow", exact: true }).click();
+  await expect(inbox.getByRole("heading", { name: title })).toHaveCount(0);
+});
+
 // Last, as it ends this page's pairing: this browser removed from Devices, and the page asks for a code again.
 test("Settings › Devices: this browser removed", async () => {
   await page.goto("/settings/devices");

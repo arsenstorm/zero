@@ -1073,8 +1073,23 @@ const ops: Record<string, (ws: any, r: Json) => unknown> = {
     if (s.signin !== to.id) change(s, { type: "signedIn", signin: to.id });
     return null;
   },
+  // An account change a browser asked for through the relay, as account.rs `allowed` puts it in the inbox: answered only
+  // on zero-beta's own machine, open 5 minutes.
+  mockAllowAsk: () => {
+    const ask = {
+      id: `allow-${now()}`, kind: "approve", title: "Allow changing your Zero account's password?",
+      body: "Safari on iOS, through the relay, asks to change the password of you@work.example. Allow it only if you did this yourself. Answer it in zero-beta's page on its own machine.",
+      options: ["Allow", "Don't allow"], state: "waiting", output: "", onThisMachine: true, agent: { name: "Zero" }, createdAt: iso(now()), expiresAt: iso(now() + 300_000),
+    };
+    asks.push(ask);
+    everyone({ event: "ask", ask });
+    return { id: ask.id };
+  },
+  // A check's switch: answers come as through the relay, so one on such an ask is refused (connection.rs).
+  mockAnswerHere: (_ws, r) => ((answerHere = !!r.on), null),
   choose: (_ws, r) => {
     const ask = asks.find((a) => a.id === r.ask);
+    if (ask?.onThisMachine && !answerHere) throw new Error("Answer it in zero-beta's page on its own machine");
     const s = ask?.request && sessions.get(askTask(ask));
     const approval = s && s.approvals.find((a: Json) => a.id === ask.request);
     if (!approval) return answer(r.ask, ask?.options[r.option]);
@@ -1090,6 +1105,7 @@ const ops: Record<string, (ws: any, r: Json) => unknown> = {
   reply: (_ws, r) => answer(r.ask, r.text),
 };
 
+let answerHere = true;
 const askTask = (ask: Json) => ask.agent.name.replace("zerod-", "");
 
 // The inbox's copy of a task's approval, as bridge.rs makes it: answering either settles both.

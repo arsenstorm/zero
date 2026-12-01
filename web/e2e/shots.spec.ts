@@ -438,3 +438,29 @@ test("settings", async ({ page, isMobile }) => {
   await shot(page, "settings-devices-add");
   await dialog.getByRole("button", { name: "Done" }).click();
 });
+
+// An account change asked for through the relay: answered here with its 5 minutes, and read-only as a page through the
+// relay (the checks' switch). Answered Don't allow at the end, so the shared mock has none waiting.
+test("inbox-allow", async ({ page }) => {
+  await page.clock.setFixedTime((await (await fetch(`${mock}/now`)).json()).now);
+  const { result } = await (await fetch(`${mock}/op`, { method: "POST", body: JSON.stringify({ op: "mockAllowAsk" }) })).json();
+  const title = "Allow changing your Zero account's password?";
+  await page.goto(`/inbox?ask=${result.id}`);
+  await page.getByLabel("Pairing code").fill(code);
+  await page.getByRole("button", { name: "Pair" }).click();
+  const inbox = page.getByRole("region", { name: "Waiting on you" });
+  const heading = inbox.getByRole("heading", { name: title });
+  if (!(await heading.isVisible().catch(() => false))) await inbox.getByRole("button", { name: title }).last().click();
+  await expect(heading).toBeVisible();
+  await shot(page, "inbox-allow");
+  await page.evaluate(() => localStorage.setItem("zero.checks.relayed", "1"));
+  await page.reload();
+  if (!(await heading.isVisible().catch(() => false))) await inbox.getByRole("button", { name: title }).last().click();
+  await expect(inbox.getByText("Answer it in zero‑beta's page on its own machine")).toBeVisible();
+  await shot(page, "inbox-allow-relayed");
+  await page.evaluate(() => localStorage.removeItem("zero.checks.relayed"));
+  await page.reload();
+  if (!(await heading.isVisible().catch(() => false))) await inbox.getByRole("button", { name: title }).last().click();
+  await inbox.getByRole("button", { name: "Don't allow" }).click();
+  await expect(heading).toHaveCount(0);
+});
