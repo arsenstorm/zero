@@ -1,0 +1,34 @@
+// Run by load-order.test.ts in a bun of its own, so its module registry starts empty: loads the page's modules with
+// `first` before the others, then renders Join and Settings' parts to a string. A cycle that reads an import while
+// its module is still loading (Settings > ZeroAccount > Join > Settings) throws here, as it does in the page.
+import { plugin } from "bun";
+
+// What Vite gives the page and bun doesn't: Nucleo's icons (none: Lucide's are drawn), asset URLs and raw files, CSS.
+plugin({
+  name: "vite-only",
+  setup(build) {
+    // bun reads `virtual:` as a namespace of its own.
+    build.onLoad({ filter: /^nucleo\//, namespace: "virtual" }, () => ({ contents: "export default null;", loader: "js" }));
+    build.onResolve({ filter: /\?(url|raw)$|\.css$/ }, (args) => ({ path: args.path, namespace: "stub" }));
+    build.onLoad({ filter: /.*/, namespace: "stub" }, () => ({ contents: "export default \"\";", loader: "js" }));
+  },
+});
+
+const modules: Record<string, string> = {
+  root: "../routes/__root",
+  Settings: "./Settings",
+  ZeroAccount: "./ZeroAccount",
+  Join: "./Join",
+};
+const first = process.argv[2];
+for (const name of [first, ...Object.keys(modules).filter((m) => m !== first)]) await import(modules[name]);
+
+const { createElement: h } = await import("react");
+const { renderToString } = await import("react-dom/server");
+const { Join } = await import("./Join");
+const { Section, Row } = await import("./Settings");
+const machine = { signing: "c2lnbmluZw==", noise: "bm9pc2U=", relay: "https://relay.example", mac: "a1b2c3d4e5f60718" };
+const join = renderToString(h(Join, { machine, statement: null, back: () => {} }));
+const settings = renderToString(h(Section, { title: "A section", children: h(Row, { title: "A row" }) }));
+if (!join.includes("Join a Mac") || !settings.includes("A row")) throw new Error("rendered without its text");
+console.log("rendered");
