@@ -1,0 +1,1035 @@
+//! The commands on zerod.sock: sessions, workers, the board.
+
+use serde_json::{Value, json};
+
+use crate::wire::{self, Zerod, env, zerod};
+use crate::{fail, flag, flags, positional, usage};
+
+/// A session of zerod's: its ids are 16 hex digits, where an ask's are 6 letters and digits.
+pub fn is_session(id: &str) -> bool {
+    id.len() == 16 && id.chars().all(|c| c.is_ascii_hexdigit())
+}
+
+/// The session a command is about: --session, else the one this runs in.
+pub fn target_session() -> Option<String> {
+    flag("session").or_else(|| env("ZERO_SESSION"))
+}
+
+fn cwd() -> String {
+    std::env::current_dir().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default()
+}
+
+/// `zero mcp`: zerod's MCP server on stdio, zerod beside this program run in its place.
+pub fn zerod_mcp(given: &[String]) -> ! {
+    use std::os::unix::process::CommandExt;
+    let me = std::env::current_exe().and_then(std::fs::canonicalize).unwrap_or_default();
+    let zerod = me.with_file_name("zerod");
+    let _ = std::process::Command::new(&zerod).arg("mcp").args(given).exec();
+    fail(&format!("zero: no zerod at {}", zerod.display()))
+}
+
+pub fn spawn() -> ! {
+    let mut prompt = positional().join(" ");
+    // The loop heads the worker's brief: zerod gives its words in place of the name.
+    if let Some(name) = flag("loop") {
+        prompt = format!("@{name}") + &if prompt.is_empty() { String::new() } else { format!(" {prompt}") };
+    }
+    if let Some(brief) = flag("brief") {
+        let expanded = crate::asks::expand_tilde(&brief);
+        let full = if expanded.starts_with('/') { expanded } else { format!("{}/{expanded}", cwd()) };
+        let path = crate::asks::standard(&full, false);
+        if !std::path::Path::new(&path).exists() {
+            fail(&format!("zero: no brief at {path}"));
+        }
+        prompt = format!("Read {path} and do what it says.") + &if prompt.is_empty() { String::new() } else { format!(" {prompt}") };
+    }
+    if prompt.is_empty() {
+        usage();
+    }
+    let provider = flag("provider");
+    if provider.as_deref().is_some_and(|p| !["codex", "claude", "opencode"].contains(&p)) {
+        fail("zero: --provider is codex, claude or opencode");
+    }
+    let permissions = flag("permissions");
+    if permissions.as_deref().is_some_and(|p| !["auto", "unrestricted"].contains(&p)) {
+        fail("zero: --permissions is auto or unrestricted");
+    }
+    let mut link = Zerod::open();
+    let started = |result: Value| result["session"].as_str().map(String::from).unwrap_or_else(|| fail("zero: zerod started no session"));
+    let session = if let Some(lead) = env("ZERO_SESSION") {
+        started(link.call(
+            "spawn",
+            json!({
+                "session": lead, "provider": provider, "prompt": prompt, "cwd": flag("cwd"), "model": flag("model"),
+                "effort": flag("effort"), "permissions": permissions, "label": flag("label"), "ticket": flag("ticket"),
+                "workspace": flag("workspace"), "own": flag("lead").map(|_| true),
+            }),
+        ))
+    } else {
+        let id = started(link.call(
+            "start",
+            json!({
+                "provider": provider.unwrap_or_else(|| "claude".into()), "cwd": flag("cwd").unwrap_or_else(cwd), "prompt": prompt,
+                "images": [], "model": flag("model"), "effort": flag("effort"),
+                "permissions": permissions.unwrap_or_else(|| "auto".into()), "workspace": flag("workspace"),
+            }),
+        ));
+        if flag("label").is_some() || flag("ticket").is_some() {
+            link.call("label", json!({"session": id, "label": flag("label"), "ticket": flag("ticket")}));
+        }
+        id
+    };
+    println!("{session}");
+    std::process::exit(0)
+}
+
+pub fn send() -> ! {
+    let given = positional();
+    if given.len() < 2 {
+        usage();
+    }
+    let text = given[1..].join(" ");
+    match env("ZERO_SESSION") {
+        // From inside a task: another task's words, marked as its and given between turns, never passed off as the
+        // user's. Held rather than given between its turns: said, so the sender doesn't take it as delivered.
+        Some(me) if me != given[0] => {
+            if let Some(held) = zerod("notify", json!({"session": given[0], "text": text, "from": me}))["held"].as_str() {
+                println!("held: {} {held}", given[0]);
+            }
+        }
+        _ => {
+            zerod("send", json!({"session": given[0], "text": text, "images": []}));
+        }
+    }
+    std::process::exit(0)
+}
+
+pub fn issue() -> ! {
+    let given = positional();
+    let session = target_session();
+    let (Some(session), true) = (session, given.len() >= 2) else {
+        fail(
+            "zero: which issue, and who has it? (zero issue TICKET you|over|working|waiting|parked|done [\"where it stands\"] [--needs \"…\"] [--pr URL] [--field \"Name=value\"]... [--session ID])",
+        )
+    };
+    let fields = flags("field");
+    zerod(
+        "issue",
+        json!({
+            "session": session, "ticket": given[0], "state": given[1], "text": given[2..].join(" "), "needs": flag("needs"),
+            "pr": flag("pr"), "fields": if fields.is_empty() { Value::Null } else { json!(fields) },
+        }),
+    );
+    std::process::exit(0)
+}
+
+/// `zero wait <session>…`: until they stop working.
+pub fn wait() -> ! {
+    let timeout = flag("timeout").and_then(|t| t.parse::<i64>().ok()).map(|m| m * 60);
+    let settled = zerod("wait", json!({"sessions": positional(), "any": flag("any").is_some(), "timeout": timeout}));
+    for session in settled.as_array().cloned().unwrap_or_default() {
+        println!("{}", describe(&session));
+    }
+    std::process::exit(0)
+}
+
+/// A settled session as `zero wait` prints it: how it ended, then its answer or what's wrong.
+fn describe(session: &Value) -> String {
+    let text = |key: &str| session[key].as_str().map(String::from);
+    let name = text("label").map(|l| format!("{l} ")).unwrap_or_default();
+    let detail = text("answer").or_else(|| text("error")).or_else(|| text("stalled")).unwrap_or_default();
+    let head = format!("{name}{} {}", text("id").unwrap_or("?".into()), text("attention").unwrap_or("?".into()));
+    if detail.is_empty() { head } else { format!("{head}:\n{detail}") }
+}
+
+fn text(value: &Value, key: &str) -> String {
+    value[key].as_str().unwrap_or("").to_string()
+}
+
+fn list_of(value: &Value) -> Vec<Value> {
+    value.as_array().cloned().unwrap_or_default()
+}
+
+/// JSON as Foundation's JSONSerialization pretty-prints it, so `zero slack`, `linear` and `mcp list` read the same.
+pub fn print_json(value: &Value) {
+    fn write(value: &Value, indent: usize, out: &mut String) {
+        let pad = "  ".repeat(indent + 1);
+        let close = "  ".repeat(indent);
+        match value {
+            Value::Object(map) if map.is_empty() => out.push_str("{\n\n}"),
+            Value::Array(items) if items.is_empty() => out.push_str("[\n\n]"),
+            Value::Object(map) => {
+                out.push_str("{\n");
+                for (n, (key, item)) in map.iter().enumerate() {
+                    out.push_str(&format!("{pad}{} : ", Value::String(key.clone())));
+                    write(item, indent + 1, out);
+                    out.push_str(if n + 1 < map.len() { ",\n" } else { "\n" });
+                }
+                out.push_str(&close);
+                out.push('}');
+            }
+            Value::Array(items) => {
+                out.push_str("[\n");
+                for (n, item) in items.iter().enumerate() {
+                    out.push_str(&pad);
+                    write(item, indent + 1, out);
+                    out.push_str(if n + 1 < items.len() { ",\n" } else { "\n" });
+                }
+                out.push_str(&close);
+                out.push(']');
+            }
+            other => out.push_str(&other.to_string()),
+        }
+    }
+    let mut out = String::new();
+    write(value, 0, &mut out);
+    println!("{out}");
+}
+
+pub fn notify() -> ! {
+    let given = positional();
+    if given.len() < 2 {
+        usage();
+    }
+    zerod("notify", json!({"session": given[0], "text": given[1..].join(" ")}));
+    std::process::exit(0)
+}
+
+pub fn result() -> ! {
+    let Some(session) = positional().first() else { usage() };
+    match zerod("result", json!({"session": session}))["answer"].as_str() {
+        Some(answer) => println!("{answer}"),
+        None => crate::fail_with(&format!("zero: {session} has no answer yet"), 3),
+    }
+    std::process::exit(0)
+}
+
+pub fn close() -> ! {
+    if positional().is_empty() {
+        usage();
+    }
+    for session in positional() {
+        zerod("archive", json!({"session": session}));
+    }
+    std::process::exit(0)
+}
+
+pub fn pause(command: &str) -> ! {
+    let done: Vec<String> =
+        list_of(&zerod(command, json!({"sessions": positional()}))).iter().filter_map(|s| s.as_str().map(String::from)).collect();
+    if done.is_empty() {
+        println!("zero: nothing to {command}");
+    } else {
+        println!("zero: {command}d {}", done.join(" "));
+    }
+    std::process::exit(0)
+}
+
+/// A task's name as Zero shows it: its label, its title, its first prompt's gist, else its CLI and folder.
+fn task_name(task: &Value) -> String {
+    for key in ["label", "title"] {
+        if let Some(name) = task[key].as_str().filter(|n| !n.is_empty()) {
+            return name.into();
+        }
+    }
+    for item in list_of(&task["items"]) {
+        if item["kind"]["type"] == "user"
+            && let Some(gist) = item["kind"]["text"].as_str().and_then(gist)
+        {
+            return gist;
+        }
+    }
+    let provider = match task["provider"].as_str() {
+        Some("codex") => "Codex",
+        Some("opencode") => "OpenCode",
+        _ => "Claude Code",
+    };
+    // ponytail: the folder's last name, where the Mac uses the names the user gave projects in Zero.
+    let cwd = text(task, "cwd");
+    format!("{provider} in {}", cwd.rsplit('/').find(|p| !p.is_empty()).unwrap_or("/"))
+}
+
+/// A prompt's first line as a name: its first five words, when it has at least three.
+fn gist(prompt: &str) -> Option<String> {
+    // ponytail: ASCII punctuation and the common typographic marks, where Foundation takes every Unicode one.
+    let punctuation = |c: char| (c.is_ascii_punctuation() && !"$+<=>^`|~'".contains(c)) || "…“”‘’—–«»¿¡·".contains(c);
+    let line = prompt.split(['\n', '\r', '\u{85}', '\u{2028}', '\u{2029}', '\x0b', '\x0c']).find(|l| !l.is_empty()).unwrap_or("");
+    let words: Vec<&str> = line.split(' ').map(|w| w.trim_matches(punctuation)).filter(|w| !w.is_empty()).collect();
+    if words.len() < 3 {
+        return None;
+    }
+    let kept = words[..words.len().min(5)].join(" ");
+    let mut chars = kept.chars();
+    let first = chars.next().map(|c| c.to_uppercase().collect::<String>()).unwrap_or_default();
+    Some(first + chars.as_str() + if words.len() > 5 { "…" } else { "" })
+}
+
+pub fn workers() -> ! {
+    let Some(lead) = target_session() else { fail("zero: workers of which session? (--session ID)") };
+    for worker in list_of(&zerod("workers", json!({"session": lead}))) {
+        // As the board says it: an ending that waits (on CI, on its own worker) is Waiting; Blocked is `zero blocked`'s.
+        let attention = text(&worker, "attention");
+        let state = if attention == "blocked" { "waiting".into() } else { attention };
+        let ticket = worker["ticket"].as_str().map(|t| format!("  ({t})")).unwrap_or_default();
+        println!("{}  {state:<9}  {}{ticket}", text(&worker, "id"), task_name(&worker));
+    }
+    std::process::exit(0)
+}
+
+pub fn adopt() -> ! {
+    let (Some(target), Some(lead)) = (positional().first(), target_session()) else {
+        fail("zero: adopt which task, into which session? (zero adopt ID, from inside a session or with --session ID)")
+    };
+    let by = env("ZERO_SESSION").map(|by| json!({"by": by}));
+    let result = zerod("adopt", json!({"session": lead, "thread": target, "args": by}));
+    println!("{}", result["session"].as_str().unwrap_or_else(|| fail("zero: zerod adopted nothing")));
+    std::process::exit(0)
+}
+
+pub fn detach() -> ! {
+    let Some(target) = positional().first() else { fail("zero: detach which worker? (zero detach ID)") };
+    zerod("detach", json!({"thread": target, "session": target_session()}));
+    println!("zero: {target} is a task of its own");
+    std::process::exit(0)
+}
+
+pub fn migrate() -> ! {
+    let Some(thread) = positional().first() else {
+        fail("zero: migrate which session? (zero migrate ID: a Claude Code, Codex or OpenCode session's id)")
+    };
+    let result = zerod("migrate", json!({"thread": thread, "label": flag("label"), "workspace": flag("workspace")}));
+    println!("{}", result["session"].as_str().unwrap_or_else(|| fail("zero: zerod migrated nothing")));
+    std::process::exit(0)
+}
+
+pub fn tasks() -> ! {
+    let home = wire::home();
+    for task in list_of(&zerod("list", json!({}))) {
+        let cwd = text(&task, "cwd");
+        // Its folder last: what another task needs to tell whether this one works on what it touches.
+        let folder = match cwd.strip_prefix(&home) {
+            Some(rest) if !home.is_empty() && home != "/" && (rest.is_empty() || rest.starts_with('/')) => format!("~{rest}"),
+            _ => cwd.clone(),
+        };
+        let columns = [
+            text(&task, "id"),
+            text(&task, "status"),
+            task["parent"].as_str().map_or("lead".into(), |p| format!("under {p}")),
+            task["ticket"].as_str().unwrap_or("-").into(),
+            task["thread"].as_str().unwrap_or("-").into(),
+            task_name(&task),
+            folder,
+        ];
+        println!("{}", columns.join("  "));
+    }
+    std::process::exit(0)
+}
+
+pub fn workspaces() -> ! {
+    for workspace in list_of(&zerod("workspaces", json!({}))) {
+        println!("{}  {}", text(&workspace, "id"), text(&workspace, "name"));
+    }
+    std::process::exit(0)
+}
+
+pub fn loops() -> ! {
+    for found in list_of(&zerod("loops", json!({}))) {
+        let children: Vec<String> = list_of(&found["children"]).iter().filter_map(|c| c.as_str().map(|c| format!("@{c}"))).collect();
+        let tail = if children.is_empty() { String::new() } else { format!("  → {}", children.join(" ")) };
+        println!("{}  {}{tail}", text(&found, "name"), text(&found, "description"));
+    }
+    std::process::exit(0)
+}
+
+pub fn show_loop() -> ! {
+    let Some(name) = positional().first() else { usage() };
+    println!("{}", text(&zerod("loop", json!({"name": name})), "body"));
+    std::process::exit(0)
+}
+
+pub fn label() -> ! {
+    let Some(session) = target_session() else { fail("zero: label which session? (--session ID)") };
+    let mut link = Zerod::open();
+    // --where alone names where it runs and leaves its name and ticket be.
+    if let Some(place) = flag("where") {
+        link.call("place", json!({"session": session, "place": place}));
+    }
+    if flag("where").is_none() || !positional().is_empty() || flag("ticket").is_some() {
+        let name = (!positional().is_empty()).then(|| positional().join(" "));
+        link.call("label", json!({"session": session, "label": name, "ticket": flag("ticket")}));
+    }
+    std::process::exit(0)
+}
+
+pub fn table() -> ! {
+    let Some(session) = target_session() else { fail("zero: a table of which session? (--session ID)") };
+    let mut title = positional().join(" ");
+    let mut columns = flags("column");
+    let trim = |cell: &str| {
+        cell.trim_matches(|c: char| c == '\t' || (c.is_whitespace() && !"\n\r\x0b\x0c\u{85}\u{2028}\u{2029}".contains(c))).to_string()
+    };
+    let mut rows: Vec<Vec<String>> = flags("row").iter().map(|row| row.split('|').map(trim).collect()).collect();
+    if columns.is_empty() {
+        let mut input = vec![];
+        let _ = std::io::Read::read_to_end(&mut std::io::stdin(), &mut input);
+        if let Ok(given @ Value::Object(_)) = serde_json::from_slice::<Value>(&input) {
+            title = given["title"].as_str().map_or(title, String::from);
+            columns = list_of(&given["columns"]).iter().filter_map(|c| c.as_str().map(String::from)).collect();
+            rows = list_of(&given["rows"])
+                .iter()
+                .map(|row| list_of(row).iter().map(|cell| cell.as_str().map_or_else(|| cell.to_string(), String::from)).collect())
+                .collect();
+        }
+    }
+    if columns.is_empty() {
+        fail("zero: a table needs columns (--column NAME, or JSON on stdin)");
+    }
+    zerod("table", json!({"session": session, "title": title, "columns": columns, "rows": rows}));
+    std::process::exit(0)
+}
+
+pub fn attr() -> ! {
+    let (Some(name), Some(session)) = (positional().first(), target_session()) else {
+        fail("zero: which attribute, of which session? (zero attr NAME [VALUE] [--session ID])")
+    };
+    let value = positional()[1..].join(" ");
+    zerod("attr", json!({"session": session, "name": name, "value": (!value.is_empty()).then_some(value)}));
+    std::process::exit(0)
+}
+
+pub fn expect() -> ! {
+    let (Some(span), Some(session)) = (positional().first(), target_session()) else {
+        fail("zero: how long, for which session? (zero expect 20m \"what\" [--session ID])")
+    };
+    zerod("expect", json!({"session": session, "value": span, "text": positional()[1..].join(" ")}));
+    std::process::exit(0)
+}
+
+pub fn board() -> ! {
+    if flag("watch").is_none() {
+        println!("{}", zerod("board", json!({})));
+        std::process::exit(0)
+    }
+    let Ok(mut socket) = wire::Socket::connect(&wire::daemon_socket()) else { fail("zero: zerod isn't running") };
+    // Lazy: the board's changes alone, not every session's.
+    socket.send(&json!({"id": 1, "op": "subscribe", "lazy": true}));
+    while let Some(line) = socket.line() {
+        let Ok(message) = serde_json::from_str::<Value>(&line) else { continue };
+        if message["event"] == "board" && message.get("rows").is_some() {
+            use std::io::Write;
+            println!("{}", message["rows"]);
+            let _ = std::io::stdout().flush();
+        }
+    }
+    std::process::exit(0)
+}
+
+pub fn follow() -> ! {
+    let Some(session) = target_session().filter(|_| !positional().is_empty()) else { usage() };
+    let about: Vec<String> =
+        flags("about").iter().flat_map(|a| a.split(',').map(|w| w.trim().to_string())).filter(|w| !w.is_empty()).collect();
+    let mut link = Zerod::open();
+    let mut failed = false;
+    for topic in positional() {
+        match link.try_call("follow", json!({"session": session, "topic": topic, "mine": flag("mine").is_some(), "about": about})) {
+            Ok(followed) => {
+                let new = followed["new"] == true;
+                println!("✓ {} {}", if new { "following" } else { "already following" }, text(&followed, "topic"));
+                for line in [text(&followed, "summary"), text(&followed, "detail")] {
+                    if !line.is_empty() {
+                        println!("    {line}");
+                    }
+                }
+            }
+            Err(error) => {
+                eprintln!("✗ {topic}: {error}");
+                failed = true;
+            }
+        }
+    }
+    println!("\nYou'll be told what changes between your turns; end your turn rather than poll.");
+    std::process::exit(i32::from(failed))
+}
+
+pub fn unfollow() -> ! {
+    let Some(session) = target_session().filter(|_| !positional().is_empty() || flag("all").is_some()) else { usage() };
+    let request =
+        if flag("all").is_some() { json!({"session": session, "all": true}) } else { json!({"session": session, "topics": positional()}) };
+    let removed = zerod("unfollow", request)["removed"].as_i64().unwrap_or(0);
+    println!("zero: {removed} follow{} taken back", if removed == 1 { "" } else { "s" });
+    std::process::exit(0)
+}
+
+pub fn following() -> ! {
+    let session = target_session();
+    let followed = list_of(&zerod("following", json!({"session": session})));
+    if followed.is_empty() {
+        println!(
+            "{}",
+            if session.is_none() {
+                "zero: nothing is followed"
+            } else {
+                "zero: this session follows nothing; zero follow <url> to hear of a pull request, issue or thread"
+            }
+        );
+    }
+    for f in followed {
+        let mut filter = vec![];
+        if f["mine"] == true {
+            filter.push("--mine".to_string());
+        }
+        let about: Vec<String> = list_of(&f["about"]).iter().filter_map(|a| a.as_str().map(String::from)).collect();
+        if !about.is_empty() {
+            filter.push(format!("--about {}", about.join(",")));
+        }
+        let filter = if filter.is_empty() { String::new() } else { format!("  {}", filter.join(" ")) };
+        let whose = if session.is_none() { format!("  ({})", text(&f, "session")) } else { String::new() };
+        println!("{}{filter}{whose}", text(&f, "topic"));
+        if !text(&f, "summary").is_empty() {
+            println!("    {}", text(&f, "summary"));
+        }
+        if let Some(error) = f["error"].as_str() {
+            println!("    ✗ polling fails: {error}");
+        }
+    }
+    std::process::exit(0)
+}
+
+/// A path as zerod finds it: from this folder, standardized.
+fn full_path(path: &str) -> String {
+    let expanded = crate::asks::expand_tilde(path);
+    let full = if expanded.starts_with('/') { expanded } else { format!("{}/{expanded}", cwd()) };
+    crate::asks::standard(&full, true)
+}
+
+pub fn later() -> ! {
+    let given = positional();
+    let sub = given.first().map_or("list", String::as_str);
+    let rest = given.get(1..).unwrap_or_default();
+    let attach: Vec<String> = flags("attach")
+        .iter()
+        .map(|p| crate::asks::standard(&if p.starts_with('/') { p.clone() } else { format!("{}/{p}", cwd()) }, true))
+        .collect();
+    let call = |tool: &str, args: Value| zerod("later", json!({"tool": tool, "args": args, "session": env("ZERO_SESSION")}));
+    let version = |item: &Value| item["version"].as_i64().unwrap_or(1);
+    match sub {
+        "save" => {
+            let note = rest.join(" ");
+            if note.is_empty() {
+                usage();
+            }
+            let item = call(
+                "save",
+                json!({"note": note, "artifact": artifact().unwrap_or_default(), "links": flags("link"), "files": attach, "asked": flag("asked").is_some()}),
+            );
+            println!("zero: saved for later as {}", item["link"].as_str().unwrap_or("?"));
+        }
+        "edit" | "done" | "open" => {
+            let Some(id) = rest.first() else { usage() };
+            let mut args = json!({"item": id, "links": flags("link"), "files": attach});
+            if let Some(note) = flag("note") {
+                args["note"] = json!(note);
+            }
+            if let Some(text) = artifact() {
+                args["artifact"] = json!(text);
+            }
+            if sub != "edit" {
+                args["done"] = json!(sub == "done");
+            }
+            let item = call("edit", args);
+            let done = if item["done"] == true { ", done" } else { "" };
+            println!("zero: {} is at version {}{done}", item["link"].as_str().unwrap_or(id), version(&item));
+        }
+        "view" => {
+            let Some(id) = rest.first() else { usage() };
+            let mut args = json!({"item": id});
+            if let Some(v) = flag("version").and_then(|v| v.parse::<i64>().ok()) {
+                args["version"] = json!(v);
+            }
+            let item = call("view", args);
+            let id = item["id"].as_str().unwrap_or("?");
+            println!("{}  v{}{}", item["link"].as_str().unwrap_or(id), version(&item), if item["done"] == true { "  (done)" } else { "" });
+            println!("{}", text(&item, "note"));
+            if let Some(task) = item["task"].as_str() {
+                println!("From: {task}{}", item["from"].as_str().map(|f| format!(" ({f})")).unwrap_or_default());
+            }
+            for link in list_of(&item["links"]) {
+                println!("Link: {}", link.as_str().unwrap_or(""));
+            }
+            for file in list_of(&item["files"]) {
+                println!("File: {}", file.as_str().unwrap_or(""));
+            }
+            if let Some(artifact) = item["artifact"].as_str().filter(|a| !a.is_empty()) {
+                println!("\n{artifact}");
+            }
+        }
+        "delete" => {
+            let Some(id) = rest.first() else { usage() };
+            call("delete", json!({"item": id}));
+            println!("zero: deleted {id}");
+        }
+        "list" => {
+            let items = list_of(&call("list", json!({"query": rest.join(" ")})));
+            if items.is_empty() {
+                println!("zero: nothing saved for later");
+            }
+            for item in items {
+                let done = if item["done"] == true { "done  " } else { "" };
+                let task = item["task"].as_str().map(|t| format!("  ({t})")).unwrap_or_default();
+                println!("{}  {done}{}{task}", item["id"].as_str().unwrap_or("?"), text(&item, "note"));
+            }
+        }
+        _ => usage(),
+    }
+    std::process::exit(0)
+}
+
+/// --file's text, "-" being stdin.
+fn artifact() -> Option<String> {
+    let file = flag("file")?;
+    if file == "-" {
+        let mut input = vec![];
+        let _ = std::io::Read::read_to_end(&mut std::io::stdin(), &mut input);
+        return Some(String::from_utf8_lossy(&input).into_owned());
+    }
+    Some(std::fs::read_to_string(&file).unwrap_or_else(|_| fail(&format!("zero: can't read {file}"))))
+}
+
+pub fn browser() -> ! {
+    let Some(name) = positional().first() else { usage() };
+    let tool = if name.starts_with("browser_") { name.clone() } else { format!("browser_{name}") };
+    let input = positional()[1..].join(" ");
+    let args = if input.is_empty() {
+        json!({})
+    } else {
+        serde_json::from_str::<Value>(&input)
+            .ok()
+            .filter(Value::is_object)
+            .unwrap_or_else(|| fail("zero: the input is a JSON object, such as '{\"url\": \"example.com\"}'"))
+    };
+    let result = zerod("browserCall", json!({"session": target_session(), "tool": tool, "args": args}));
+    // Each image a file of its own: one answer can have several (browser_compare's, one per browser).
+    for (index, part) in list_of(&result["content"]).iter().enumerate() {
+        if let Some(text) = part["text"].as_str() {
+            println!("{text}");
+        }
+        if let Some(data) = part["data"].as_str().and_then(base64) {
+            let kind = if part["mimeType"] == "image/png" { "png" } else { "jpg" };
+            let file = std::env::temp_dir().join(format!("zero-screenshot-{}-{index}.{kind}", (wire::now() * 1000.0) as i64));
+            let _ = std::fs::write(&file, data);
+            println!("[image: {}]", file.display());
+        }
+    }
+    std::process::exit(0)
+}
+
+/// Base64, as Foundation's Data(base64Encoded:) reads it: None for anything else.
+fn base64(text: &str) -> Option<Vec<u8>> {
+    let value = |c: u8| match c {
+        b'A'..=b'Z' => Some(c - b'A'),
+        b'a'..=b'z' => Some(c - b'a' + 26),
+        b'0'..=b'9' => Some(c - b'0' + 52),
+        b'+' => Some(62),
+        b'/' => Some(63),
+        _ => None,
+    };
+    let bytes = text.as_bytes();
+    if !bytes.len().is_multiple_of(4) {
+        return None;
+    }
+    let mut out = vec![];
+    for chunk in bytes.chunks(4) {
+        let pad = chunk.iter().rev().take_while(|c| **c == b'=').count();
+        let mut n = 0u32;
+        for (i, c) in chunk.iter().enumerate() {
+            n <<= 6;
+            if i < 4 - pad {
+                n |= u32::from(value(*c)?);
+            }
+        }
+        out.extend(&n.to_be_bytes()[1..4 - pad]);
+    }
+    Some(out)
+}
+
+pub fn slack() -> ! {
+    let Some(method) = positional().first() else { usage() };
+    let mut params = serde_json::Map::new();
+    for pair in &positional()[1..] {
+        let Some((key, value)) = pair.split_once('=') else {
+            fail(&format!("zero: Slack's arguments are key=value, such as channel=C0123 (got {pair})"))
+        };
+        params.insert(key.into(), json!(value));
+    }
+    let mut args = json!({"method": method, "params": params});
+    if let Some(workspace) = flag("workspace") {
+        args["workspace"] = json!(workspace);
+    }
+    if let Some(approval) = flag("approval") {
+        args["approval"] = json!(approval);
+    }
+    print_json(&zerod("slack", json!({"session": target_session(), "args": args})));
+    std::process::exit(0)
+}
+
+pub fn linear() -> ! {
+    let mut query = positional().first().cloned().unwrap_or_else(|| "-".into());
+    if query == "-" {
+        let mut input = vec![];
+        let _ = std::io::Read::read_to_end(&mut std::io::stdin(), &mut input);
+        query = String::from_utf8_lossy(&input).into_owned();
+    }
+    let mut args = json!({"query": query});
+    if let Some(given) = flag("variables") {
+        let variables = serde_json::from_str::<Value>(&given).ok().filter(Value::is_object);
+        args["variables"] = variables.unwrap_or_else(|| fail("zero: --variables is a JSON object, such as '{\"id\": \"ENG-123\"}'"));
+    }
+    if let Some(approval) = flag("approval") {
+        args["approval"] = json!(approval);
+    }
+    print_json(&zerod("linear", json!({"session": target_session(), "args": args})));
+    std::process::exit(0)
+}
+
+/// `zero mcp add`, a server proposed for the user to approve; `zero mcp list`, the servers there are.
+pub fn mcp() -> ! {
+    let given = positional();
+    if given.first().map(String::as_str) == Some("list") {
+        print_json(&zerod("agentAsk", json!({"session": target_session(), "args": {"tool": "mcp_list"}})));
+        std::process::exit(0)
+    }
+    if given.len() < 2 {
+        usage();
+    }
+    let Some(why) = flag("why") else {
+        fail("zero mcp add needs --why: say what the server is for, so the user knows what they are adding")
+    };
+    let run = &given[2..];
+    if run.is_empty() == flag("url").is_none() {
+        fail("zero mcp add takes a command after -- or a --url, one of them");
+    }
+    let mut args = json!({"tool": "mcp", "name": given[1], "why": why, "lazy": flag("lazy").is_some(), "env": flags("env"), "headers": flags("header")});
+    if let Some(workspaces) = flag("workspaces") {
+        args["workspaces"] = json!(workspaces);
+    }
+    match flag("url") {
+        Some(url) => args["url"] = json!(url),
+        None => {
+            args["command"] = json!(run[0]);
+            args["args"] = json!(run[1..]);
+        }
+    }
+    let made = zerod("agentAsk", json!({"session": target_session(), "args": args}));
+    let Some(id) = made["id"].as_str() else { fail("zero: Zero made no ask of it") };
+    println!("Asked as {id}. End your turn with [zero: asked {id}]; the answer comes to you as a message.");
+    std::process::exit(0)
+}
+
+pub fn watch() -> ! {
+    let given = positional();
+    match given.first().map(String::as_str) {
+        Some("list") => {
+            let watches = list_of(&zerod("watches", json!({"session": target_session()})));
+            if watches.is_empty() {
+                println!("zero: nothing watched");
+            }
+            for watch in watches {
+                let mut said: Vec<String> =
+                    list_of(&watch["alerts"]).iter().filter_map(|a| a.as_str().map(|a| format!("alert \"{a}\""))).collect();
+                if let Some(done) = watch["done"].as_str() {
+                    said.push(format!("until \"{done}\""));
+                }
+                if let Some(quiet) = watch["quiet"].as_i64() {
+                    said.push(format!("quiet {quiet}m"));
+                }
+                println!("{}  {}  {}", text(&watch, "id"), text(&watch, "file"), said.join(", "));
+            }
+        }
+        Some("stop") => {
+            if given.len() != 2 {
+                usage();
+            }
+            zerod("unwatch", json!({"watch": given[1]}));
+            println!("zero: stopped watching");
+        }
+        _ if flag("file").is_some() => {
+            let Some(session) = target_session() else { usage() };
+            let path = full_path(&flag("file").unwrap_or_default());
+            let quiet = flag("quiet").and_then(|q| q.parse::<i64>().ok());
+            let watch = json!({"file": path, "alerts": flags("alert"), "done": flag("until"), "quiet": quiet});
+            let id = zerod("watchFile", json!({"session": session, "watch": watch}))["watch"].as_str().unwrap_or("").to_string();
+            println!("zero: watching {path} ({id}); this session will be told when it prints what you're watching for");
+        }
+        _ => {
+            let Some(session) = target_session().filter(|_| !given.is_empty()) else { usage() };
+            zerod("watch", json!({"session": session, "command": given.join(" ")}));
+            println!("zero: watching; this session will be told how it ends");
+        }
+    }
+    std::process::exit(0)
+}
+
+pub fn schedule() -> ! {
+    let session = target_session();
+    let given = positional();
+    match given.first().map(String::as_str) {
+        Some("list") => {
+            let list = list_of(&zerod("schedules", json!({"session": session})));
+            if list.is_empty() {
+                println!("zero: nothing scheduled");
+            }
+            for item in list {
+                println!("{}  {}  {}", item["id"].as_str().unwrap_or("?"), when(item["at"].as_i64()), text(&item, "text"));
+            }
+        }
+        Some("cancel") => {
+            if given.len() != 2 {
+                usage();
+            }
+            zerod("unschedule", json!({"item": given[1]}));
+            println!("zero: {} won't wake it", given[1]);
+        }
+        _ => {
+            let Some(session) = session.filter(|_| !given.is_empty()) else { usage() };
+            let at = match (flag("at"), flag("in")) {
+                (Some(at), _) => clock::at(&at),
+                (None, Some(span)) => clock::span(&span).map(|s| wire::now() as i64 + s),
+                (None, None) => fail("zero: when? --at 05:12, 05:12Z or 2026-11-05T05:12Z, or --in 90m"),
+            };
+            let Some(at) = at else { fail("zero: can't read that time: --at 05:12, 05:12Z or 2026-11-05T05:12Z, or --in 90m, 2h, 1d") };
+            if (at as f64) <= wire::now() {
+                fail("zero: that time has passed");
+            }
+            let saved = zerod("schedule", json!({"session": session, "at": at, "text": given.join(" ")}));
+            println!("zero: scheduled as {} for {}", saved["id"].as_str().unwrap_or("?"), when(saved["at"].as_i64()));
+        }
+    }
+    std::process::exit(0)
+}
+
+/// A moment as the Mac's English says it: "Dec 1, 2026 at 5:12 AM (in 2 hours)".
+// ponytail: en_US alone, where the Swift zero follows the Mac's locale.
+fn when(at: Option<i64>) -> String {
+    let Some(at) = at else { return "?".into() };
+    let local = clock::local(at);
+    const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    format!(
+        "{} {}, {} at {} ({})",
+        MONTHS[local.month as usize - 1],
+        local.day,
+        local.year,
+        clock::short_time(at),
+        clock::relative(at - wire::now() as i64)
+    )
+}
+
+pub fn remind() -> ! {
+    let given = positional();
+    let minutes = given.first().and_then(|m| m.parse::<i64>().ok());
+    let (Some(minutes), Some(session), true) = (minutes, target_session(), given.len() >= 2) else { usage() };
+    zerod("remind", json!({"session": session, "minutes": minutes, "text": given[1..].join(" ")}));
+    std::process::exit(0)
+}
+
+pub fn usage_command() -> ! {
+    for row in list_of(&zerod("usage", json!({}))) {
+        let usage = &row["usage"];
+        let provider = match row["provider"].as_str() {
+            Some("codex") => "Codex",
+            Some("opencode") => "OpenCode",
+            _ => "Claude Code",
+        };
+        let reset = usage["resetsAt"].as_i64().map(|t| format!(" until {}", clock::short_time(t))).unwrap_or_default();
+        let windows: Vec<String> = list_of(&usage["windows"])
+            .iter()
+            .map(|w| format!("{} {}%", text(w, "name"), (w["used"].as_f64().unwrap_or(0.0) * 100.0).round() as i64))
+            .collect();
+        let state = if usage["limited"] == true { format!("limited{reset}") } else { "ok".into() };
+        println!("{provider}  {state}  {}", windows.join(" · "));
+    }
+    std::process::exit(0)
+}
+
+pub fn mesh() -> ! {
+    let mesh = zerod("mesh", json!({}));
+    if mesh["on"] != true {
+        println!("off (settings: mesh.node)");
+        std::process::exit(0)
+    }
+    let me = mesh["identity"]["signing"].as_str();
+    println!("this Mac: {}", me.unwrap_or("no keys"));
+    if let Some(error) = mesh["error"].as_str() {
+        println!("not open: {error}");
+        std::process::exit(0)
+    }
+    println!("network: {}", text(&mesh, "network"));
+    for member in list_of(&mesh["members"]).iter().filter_map(Value::as_str) {
+        println!("  {member}{}", if Some(member) == me { "  (this Mac)" } else { "" });
+    }
+    std::process::exit(0)
+}
+
+pub fn machines() -> ! {
+    let machines = zerod("machines", json!({}));
+    let members = list_of(&machines["members"]);
+    if members.is_empty() {
+        println!("no network: `zero mesh` says why");
+        std::process::exit(0)
+    }
+    let key = |v: &Value| v.as_str().unwrap_or("").chars().take(16).collect::<String>();
+    for member in members {
+        let state = if member["me"] == true {
+            "this Mac"
+        } else if member["linked"] == true {
+            "linked"
+        } else {
+            "not linked"
+        };
+        println!("{}  {}…  {state}", member["name"].as_str().unwrap_or("(no name yet)"), key(&member["machine"]));
+    }
+    for pairing in list_of(&machines["pairings"]) {
+        println!("waiting: check code {} with {}…, confirm in Zero", text(&pairing, "check"), key(&pairing["machine"]));
+    }
+    std::process::exit(0)
+}
+
+pub fn open_terminal() -> ! {
+    let Some(task) = positional().first().cloned().or_else(target_session) else { fail("zero: open which task? (zero open-terminal ID)") };
+    let opened = zerod("openTerminal", json!({"session": task}));
+    let Some(pid) = opened["terminal"].as_str() else { fail("zero: zerod opened no terminal") };
+    println!("zero: {task} is open in the terminal (process {pid}); exit its CLI there to bring it back to Zero");
+    std::process::exit(0)
+}
+
+/// Clock times as `zero schedule` reads and says them, in this machine's time zone.
+mod clock {
+    pub struct Local {
+        pub year: i32,
+        pub month: i32,
+        pub day: i32,
+        pub hour: i32,
+        pub minute: i32,
+    }
+
+    pub fn local(at: i64) -> Local {
+        // SAFETY: localtime_r writes only the tm it's given.
+        let mut tm: libc::tm = unsafe { std::mem::zeroed() };
+        let t = at as libc::time_t;
+        unsafe { libc::localtime_r(&t, &mut tm) };
+        Local { year: tm.tm_year + 1900, month: tm.tm_mon + 1, day: tm.tm_mday, hour: tm.tm_hour, minute: tm.tm_min }
+    }
+
+    /// "5:12 AM", with the narrow space macOS's English puts before AM.
+    pub fn short_time(at: i64) -> String {
+        let l = local(at);
+        let hour = if l.hour % 12 == 0 { 12 } else { l.hour % 12 };
+        format!("{hour}:{:02}\u{202f}{}", l.minute, if l.hour < 12 { "AM" } else { "PM" })
+    }
+
+    /// "in 2 hours", "tomorrow", "5 minutes ago": the largest unit, as RelativeDateTimeFormatter's named style says it.
+    pub fn relative(seconds: i64) -> String {
+        let units = [
+            (86400 * 365, "year"),
+            (86400 * 30, "month"),
+            (86400 * 7, "week"),
+            (86400, "day"),
+            (3600, "hour"),
+            (60, "minute"),
+            (1, "second"),
+        ];
+        let (size, unit) = units.iter().find(|(size, _)| seconds.abs() >= *size).copied().unwrap_or((1, "second"));
+        let n = seconds.abs() / size;
+        match (unit, n, seconds >= 0) {
+            ("second", 0, _) => "now".into(),
+            ("day", 1, true) => "tomorrow".into(),
+            ("day", 1, false) => "yesterday".into(),
+            (unit, 1, true) => format!("next {unit}")
+                .replace("next hour", "in 1 hour")
+                .replace("next minute", "in 1 minute")
+                .replace("next second", "in 1 second"),
+            (unit, 1, false) => format!("last {unit}")
+                .replace("last hour", "1 hour ago")
+                .replace("last minute", "1 minute ago")
+                .replace("last second", "1 second ago"),
+            (unit, n, true) => format!("in {n} {unit}s"),
+            (unit, n, false) => format!("{n} {unit}s ago"),
+        }
+    }
+
+    /// "05:12" (the next time this clock says it), "05:12Z" or "05:12 UTC", or "2026-11-05T05:12Z" (seconds optional).
+    pub fn at(text: &str) -> Option<i64> {
+        let text = text.trim();
+        if let Some(stamp) = iso(text) {
+            return Some(stamp);
+        }
+        let utc = text.ends_with('Z') || text.to_uppercase().ends_with(" UTC");
+        let clock = text.to_uppercase().replace(" UTC", "").replace('Z', "");
+        let parts: Vec<i64> = clock.split(':').filter_map(|p| p.parse().ok()).collect();
+        let [hour, minute] = parts[..] else { return None };
+        if !(0..24).contains(&hour) || !(0..60).contains(&minute) {
+            return None;
+        }
+        let now = super::wire::now() as i64;
+        // The next time the clock says it: today, or tomorrow if that's gone.
+        let midnight = if utc {
+            now - now.rem_euclid(86400)
+        } else {
+            let l = local(now);
+            now - i64::from(l.hour) * 3600 - i64::from(l.minute) * 60 - now.rem_euclid(60)
+        };
+        let today = midnight + hour * 3600 + minute * 60;
+        Some(if today > now { today } else { today + 86400 })
+    }
+
+    /// "2026-11-05T05:12Z" or with seconds, as seconds since 1970.
+    fn iso(text: &str) -> Option<i64> {
+        let text = text.strip_suffix('Z')?;
+        let (date, time) = text.split_once('T')?;
+        let d: Vec<i64> = date.split('-').map(|p| p.parse().ok()).collect::<Option<_>>()?;
+        let t: Vec<i64> = time.split(':').map(|p| p.parse().ok()).collect::<Option<_>>()?;
+        let ([y, m, day], [hh, mm, rest @ ..]) = (&d[..], &t[..]) else { return None };
+        let ss = rest.first().copied().unwrap_or(0);
+        let (y, m) = if *m <= 2 { (y - 1, m + 9) } else { (*y, m - 3) };
+        let days = 365 * y + y.div_euclid(4) - y.div_euclid(100) + y.div_euclid(400) + (153 * m + 2) / 5 + day - 719_469;
+        Some(days * 86400 + hh * 3600 + mm * 60 + ss)
+    }
+
+    /// "90m", "2h", "1d", "1h30m": seconds.
+    pub fn span(text: &str) -> Option<i64> {
+        let (mut seconds, mut number) = (0, String::new());
+        for c in text.to_lowercase().chars().filter(|c| *c != ' ') {
+            if c.is_ascii_digit() {
+                number.push(c);
+                continue;
+            }
+            let unit = match c {
+                's' => 1,
+                'm' => 60,
+                'h' => 3600,
+                'd' => 86400,
+                _ => return None,
+            };
+            seconds += number.parse::<i64>().ok()? * unit;
+            number.clear();
+        }
+        (number.is_empty() && seconds > 0).then_some(seconds)
+    }
+
+    #[cfg(test)]
+    mod tests {
+        #[test]
+        fn times_read_as_the_usage_says() {
+            assert_eq!(super::iso("2026-11-05T05:12Z"), Some(1_793_855_520));
+            assert_eq!(super::iso("2026-11-05T05:12:30Z"), Some(1_793_855_550));
+            assert_eq!(super::span("1h30m"), Some(5400));
+            assert_eq!(super::span("90"), None);
+            assert_eq!(super::relative(7200), "in 2 hours");
+            assert_eq!(super::relative(-60), "1 minute ago");
+        }
+    }
+}
+
+/// `zero video`: its frames come from AVFoundation, macOS's alone, so the Mac's Swift `zero` keeps it.
+pub fn video() -> ! {
+    fail("zero: video isn't in this zero: its frames come from macOS's AVFoundation (the Mac's own zero has it)")
+}

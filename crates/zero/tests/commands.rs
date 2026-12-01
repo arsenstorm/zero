@@ -1,0 +1,827 @@
+//! The `zero` command, one test per command: run against a test Zero (both sockets, recording every line and answering
+//! as zerod does), what it sends and what it prints are checked. Where the Swift `zero` is at hand (ZERO_SWIFT_BIN, the
+//! folder with its zero and zero-full), the same input is run through it too and must give the same.
+
+use std::io::{BufRead, BufReader, Write};
+use std::os::unix::net::UnixListener;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::sync::{Arc, Mutex};
+
+use serde_json::{Value, json};
+
+/// What the test Zero answers a request with: the lines it writes back, given which socket ("asks" or "zerod").
+type Answer = Arc<dyn Fn(&str, &Value) -> Vec<Value> + Send + Sync>;
+
+/// A test Zero: zero.sock and zerod.sock in a folder of its own, its HOME beside them.
+struct Zero {
+    dir: PathBuf,
+    seen: Arc<Mutex<Vec<(String, Value)>>>,
+}
+
+impl Zero {
+    fn new(name: &str, answer: impl Fn(&str, &Value) -> Vec<Value> + Send + Sync + 'static) -> Zero {
+        let dir = std::env::temp_dir().join(format!("zero-cli-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("home")).unwrap();
+        std::fs::create_dir_all(dir.join("cwd")).unwrap();
+        let seen = Arc::new(Mutex::new(vec![]));
+        let answer: Answer = Arc::new(answer);
+        for socket in ["asks", "zerod"] {
+            let listener = UnixListener::bind(dir.join(format!("{socket}.sock"))).unwrap();
+            let (seen, answer) = (seen.clone(), answer.clone());
+            std::thread::spawn(move || {
+                for stream in listener.incoming().flatten() {
+                    let (seen, answer) = (seen.clone(), answer.clone());
+                    std::thread::spawn(move || {
+                        let mut writer = stream.try_clone().unwrap();
+                        for line in BufReader::new(stream).lines().map_while(Result::ok) {
+                            let request: Value = serde_json::from_str(&line).unwrap_or(Value::String(line));
+                            seen.lock().unwrap().push((socket.to_string(), request.clone()));
+                            for reply in answer(socket, &request) {
+                                let _ = writer.write_all(format!("{reply}\n").as_bytes());
+                            }
+                        }
+                    });
+                }
+            });
+        }
+        Zero { dir, seen }
+    }
+
+    /// The Rust `zero`, then the Swift one where it's at hand, given the same: what each did, which must be the same.
+    /// ZERO_TEST_BIN runs another `zero` in its place: the Swift one, to check what these tests expect.
+    fn run(&self, args: &[&str], env: &[(&str, &str)], stdin: &str) -> Ran {
+        let program = std::env::var_os("ZERO_TEST_BIN").map_or_else(|| PathBuf::from(env!("CARGO_BIN_EXE_zero")), PathBuf::from);
+        let mut ran = self.run_with(&program, args, env, stdin);
+        match std::env::var_os("ZERO_SWIFT_BIN") {
+            Some(folder) => {
+                let swift = self.run_with(&PathBuf::from(folder).join("zero"), args, env, stdin);
+                // Foundation writes a JSON object's keys in no set order: such output is compared as JSON.
+                let json = |text: &str| serde_json::from_str::<Value>(text).ok();
+                if ran.stdout != swift.stdout && json(&ran.stdout).is_some() && json(&ran.stdout) == json(&swift.stdout) {
+                    ran.stdout.clone_from(&swift.stdout);
+                }
+                assert_eq!(ran, swift, "the Rust zero against the Swift one, for {args:?}");
+            }
+            None => eprintln!("zero {args:?}: not compared with the Swift zero (ZERO_SWIFT_BIN isn't set)"),
+        }
+        // The test's folder, by its real path or the one a link gives (macOS's /var is /private/var), is "<dir>".
+        let real = std::fs::canonicalize(&self.dir).unwrap();
+        for (_, request) in &mut ran.sent {
+            let text = request.to_string().replace(&*real.to_string_lossy(), "<dir>").replace(&*self.dir.to_string_lossy(), "<dir>");
+            *request = serde_json::from_str(&text).unwrap();
+        }
+        ran
+    }
+
+    fn run_with(&self, program: &Path, args: &[&str], env: &[(&str, &str)], stdin: &str) -> Ran {
+        self.seen.lock().unwrap().clear();
+        let mut child = Command::new(program)
+            .args(args)
+            .env_clear()
+            .env("HOME", self.dir.join("home"))
+            .env("ZERO_SOCKET", self.dir.join("asks.sock"))
+            .env("ZERO_DAEMON", self.dir.join("zerod.sock"))
+            .envs(env.iter().copied())
+            .current_dir(self.dir.join("cwd"))
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        child.stdin.take().unwrap().write_all(stdin.as_bytes()).unwrap();
+        // A run that waits on an answer it never gets (one it can't read, say) fails here rather than holding the test.
+        let read = |mut from: Box<dyn std::io::Read + Send>| {
+            std::thread::spawn(move || {
+                let mut bytes = vec![];
+                let _ = from.read_to_end(&mut bytes);
+                bytes
+            })
+        };
+        let (stdout, stderr) = (read(Box::new(child.stdout.take().unwrap())), read(Box::new(child.stderr.take().unwrap())));
+        let started = std::time::Instant::now();
+        let status = loop {
+            if let Some(status) = child.try_wait().unwrap() {
+                break status;
+            }
+            if started.elapsed().as_secs() > 20 {
+                let _ = child.kill();
+                panic!("{} {args:?} ran over 20 seconds", program.display());
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        };
+        let output = std::process::Output { status, stdout: stdout.join().unwrap(), stderr: stderr.join().unwrap() };
+        // The test Zero records a line as it reads it: a moment for the last to land.
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        let sent = self.seen.lock().unwrap().iter().map(|(socket, request)| (socket.clone(), normal(request.clone()))).collect();
+        Ran {
+            sent,
+            stdout: String::from_utf8_lossy(&output.stdout).into_owned(),
+            stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
+            code: output.status.code(),
+        }
+    }
+
+    fn path(&self, relative: &str) -> String {
+        self.dir.join(relative).to_string_lossy().into_owned()
+    }
+}
+
+#[derive(Debug, PartialEq)]
+struct Ran {
+    sent: Vec<(String, Value)>,
+    stdout: String,
+    stderr: String,
+    code: Option<i32>,
+}
+
+/// A request with what differs from run to run made the same: an ask's random id, its times (its expiry kept as
+/// seconds after it was made), this machine's name and the caller's pid.
+fn normal(mut request: Value) -> Value {
+    if let Some(ask) = request.get_mut("ask").and_then(Value::as_object_mut) {
+        if ask.contains_key("id") {
+            ask.insert("id".into(), json!("<id>"));
+        }
+        let time = |key: &str| ask.get(key).and_then(Value::as_str).map(seconds);
+        if let (Some(made), Some(ends)) = (time("createdAt"), time("expiresAt")) {
+            ask.insert("createdAt".into(), json!("<now>"));
+            ask.insert("expiresAt".into(), json!(format!("<now+{}>", ends - made)));
+        }
+        if let Some(agent) = ask.get_mut("agent").and_then(Value::as_object_mut) {
+            agent.insert("host".into(), json!("<host>"));
+            if agent["name"].as_str().is_some_and(|n| n.starts_with("shell-")) {
+                agent.insert("name".into(), json!("shell-<ppid>"));
+            }
+        }
+    }
+    request
+}
+
+/// "2026-12-01T00:28:05Z" as seconds since 1970.
+fn seconds(iso: &str) -> i64 {
+    let n = |range: std::ops::Range<usize>| iso[range].parse::<i64>().unwrap();
+    let (y, m, d) = (n(0..4), n(5..7), n(8..10));
+    let (y, m) = if m <= 2 { (y - 1, m + 9) } else { (y, m - 3) };
+    let days = 365 * y + y / 4 - y / 100 + y / 400 + (153 * m + 2) / 5 + d - 719_469;
+    days * 86400 + n(11..13) * 3600 + n(14..16) * 60 + n(17..19)
+}
+
+/// An ask as the test Zero receives it, normalised: `fields` over the parts every ask has.
+fn ask(kind: &str, title: &str, body: &str, expires: i64, agent: Value, fields: Value) -> Value {
+    let mut ask = json!({
+        "id": "<id>", "kind": kind, "title": title, "body": body, "options": [], "agent": agent, "createdAt": "<now>",
+        "expiresAt": format!("<now+{expires}>"), "state": "waiting", "output": "",
+    });
+    ask.as_object_mut().unwrap().extend(fields.as_object().unwrap().clone());
+    ask
+}
+
+/// The agent an ask is from, run from a shell in the test's folder.
+fn shell() -> Value {
+    json!({"name": "shell-<ppid>", "host": "<host>", "cwd": "<dir>/cwd"})
+}
+
+/// An agent of zerod's session `id`.
+fn session(id: &str) -> Value {
+    json!({"name": "zerod-s1", "host": "<host>", "cwd": "<dir>/cwd", "runtime": "zerod", "ref": id})
+}
+
+fn created(_: &str, request: &Value) -> Vec<Value> {
+    match request["op"].as_str() {
+        Some("create" | "prompt") => vec![json!({"op": "created", "id": "abc234", "message": "zero"})],
+        _ => vec![],
+    }
+}
+
+fn ok(_: &str, request: &Value) -> Vec<Value> {
+    vec![json!({"id": request["id"], "ok": true, "result": null})]
+}
+
+const AGENT: [(&str, &str); 2] = [("ZERO_AGENT", "zerod-s1"), ("ZERO_SESSION", "01a2000000000001")];
+
+#[test]
+fn note_says_where_the_agent_is_without_waiting() {
+    let zero = Zero::new("note", created);
+    let ran = zero.run(&["note", "tests pass", "--waiting", "--needs", "merge it"], &AGENT, "");
+    let note = ask("note", "Update", "tests pass", 3600, session("01a2000000000001"), json!({"status": "waiting", "needs": "merge it"}));
+    assert_eq!(ran.sent, [("asks".into(), json!({"op": "create", "ask": note, "wait": false}))]);
+    assert_eq!((ran.stdout.as_str(), ran.stderr.as_str(), ran.code), ("", "", Some(0)));
+
+    let ran = zero.run(&["note", "shipped", "--merged", "--ticket", "T-1"], &[], "");
+    let mut agent = shell();
+    agent["ticket"] = json!("T-1");
+    let note = ask("note", "T-1", "shipped", 3600, agent, json!({"status": "completed"}));
+    assert_eq!(ran.sent, [("asks".into(), json!({"op": "create", "ask": note, "wait": false}))]);
+    assert_eq!(ran.stderr, "zero: a note's --done doesn't mark the task done; zero done does (it asks you to confirm)\n");
+}
+
+#[test]
+fn note_without_zero_or_with_too_long_needs_fails_saying_why() {
+    let zero = Zero::new("note-fails", created);
+    let ran = zero.run(&["note", "x", "--needs", &"a".repeat(281)], &[], "");
+    assert_eq!(ran.code, Some(1));
+    assert!(ran.stderr.starts_with("zero: keep --needs to two or three plain sentences (280 characters; this is 281)"), "{}", ran.stderr);
+    let ran = zero.run(&["note", "x"], &[("ZERO_SOCKET", &zero.path("none.sock"))], "");
+    let message = format!("zero: Zero.app is not running (connect {}: No such file or directory)\n", zero.path("none.sock"));
+    assert_eq!((ran.stderr, ran.code), (message, Some(1)));
+}
+
+#[test]
+fn done_is_refused_then_marked_with_its_token_or_asked() {
+    let zero = Zero::new("done", |_, request| {
+        vec![match (request["id"].as_str(), request["text"].as_str()) {
+            (Some("tok"), _) => json!({"op": "marked"}),
+            (_, Some("ask")) => json!({"op": "created", "id": "q2w3e4"}),
+            _ => json!({"op": "notDone", "message": "Done means merged and deployed. Token: tok"}),
+        }]
+    });
+    let said = ask("note", "Update", "all merged", 3600, session("01a2000000000001"), json!({}));
+    let ran = zero.run(&["done", "all merged"], &AGENT, "");
+    assert_eq!(ran.sent, [("asks".into(), json!({"op": "done", "ask": said}))]);
+    assert_eq!((ran.stdout.as_str(), ran.code), ("Done means merged and deployed. Token: tok\n", Some(1)));
+    let ran = zero.run(&["done", "all merged", "--confirm", "tok"], &AGENT, "");
+    assert_eq!(ran.sent, [("asks".into(), json!({"op": "done", "ask": said, "id": "tok"}))]);
+    assert_eq!((ran.stdout.as_str(), ran.code), ("Marked done. End your turn with [zero: done].\n", Some(0)));
+    let ran = zero.run(&["done", "all merged", "--ask"], &AGENT, "");
+    assert_eq!(ran.sent, [("asks".into(), json!({"op": "done", "ask": said, "text": "ask"}))]);
+    assert_eq!(ran.stdout, "Asked as q2w3e4. End your turn with [zero: asked q2w3e4].\n");
+    let ran = zero.run(&["done", "x", "--needs", "merge"], &AGENT, "");
+    assert_eq!(
+        (ran.stderr.as_str(), ran.code),
+        ("zero: a step left to the user isn't done: zero note \"what's done\" --needs \"their step\" shows Over to you\n", Some(1))
+    );
+}
+
+#[test]
+fn withdraw_takes_an_ask_back() {
+    let zero = Zero::new("withdraw", |_, _| vec![json!({"op": "withdrawn"})]);
+    let ran = zero.run(&["withdraw", "abc234", "--reason", "fixed it"], &AGENT, "");
+    assert_eq!(ran.sent, [("asks".into(), json!({"op": "withdraw", "id": "abc234", "text": "fixed it"}))]);
+    assert_eq!((ran.stdout.as_str(), ran.stderr.as_str(), ran.code), ("", "", Some(0)));
+}
+
+#[test]
+fn status_prints_an_asks_state_and_answer() {
+    let zero = Zero::new("status", |_, request| {
+        vec![match request["id"].as_str() {
+            Some("abc234") => json!({"op": "ask", "ask": {
+                "id": "abc234", "kind": "choice", "title": "Ship?", "body": "", "options": ["Yes", "No"],
+                "agent": {"name": "a", "host": "h"}, "createdAt": "2026-12-01T00:00:00Z", "expiresAt": "2026-12-01T01:00:00Z",
+                "state": "answered", "answer": "Yes", "output": "",
+            }}),
+            _ => json!({"op": "error", "message": "no ask nope"}),
+        }]
+    });
+    let ran = zero.run(&["status", "abc234"], &[], "");
+    assert_eq!(ran.sent, [("asks".into(), json!({"op": "status", "id": "abc234"}))]);
+    assert_eq!((ran.stdout.as_str(), ran.code), ("answered Yes\n", Some(0)));
+    let ran = zero.run(&["status", "nope"], &[], "");
+    assert_eq!((ran.stderr.as_str(), ran.code), ("zero: no ask nope\n", Some(1)));
+}
+
+/// Claude Code's UserPromptSubmit hook input.
+fn hook(prompt: &str) -> String {
+    json!({"prompt": prompt, "session_id": "c0ffee", "hook_event_name": "UserPromptSubmit"}).to_string()
+}
+
+#[test]
+fn prompt_tells_who_sent_the_prompt_and_keeps_it_for_the_stop_hook() {
+    let zero = Zero::new("prompt", |_, request| {
+        let from = if request["ask"]["body"] == "hello" { "human" } else { "zero" };
+        vec![json!({"op": "created", "message": from})]
+    });
+    let presence = zero.dir.join("presence/c0ffee");
+    let ran = zero.run(&["prompt"], &[], &hook("  hello\n"));
+    let mut agent = shell();
+    agent["session"] = json!("c0ffee");
+    let message = ask("message", "Prompt", "hello", 3600, agent, json!({}));
+    assert_eq!(ran.sent, [("asks".into(), json!({"op": "prompt", "ask": message}))]);
+    let context = "The user typed this in the terminal and is at the keyboard: answer them here in the chat. This turn needs no Zero note and no [zero: …] ending, and anything you'd ask them, ask here.";
+    let reply: Value = serde_json::from_str(&ran.stdout).unwrap();
+    assert_eq!(reply, json!({"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": context}}));
+    assert!(std::fs::read_to_string(&presence).unwrap().starts_with("human "));
+
+    // Zero's word within ten minutes of the user's typing stays theirs, and asks nothing.
+    let ran = zero.run(&["prompt"], &[], &hook("The user answered your ask abc234: Yes"));
+    assert!(ran.sent.is_empty());
+    assert_eq!(serde_json::from_str::<Value>(&ran.stdout).unwrap()["hookSpecificOutput"]["additionalContext"], context);
+
+    // A brief makes it a worker's, from then on.
+    let ran = zero.run(&["prompt"], &[], &hook("Read build/BRIEF-linux.md and do it"));
+    assert!(
+        serde_json::from_str::<Value>(&ran.stdout).unwrap()["hookSpecificOutput"]["additionalContext"]
+            .as_str()
+            .unwrap()
+            .starts_with("You were started from a brief")
+    );
+    assert!(std::fs::read_to_string(&presence).unwrap().starts_with("worker "));
+
+    // Zero's own message: nothing to add.
+    std::fs::remove_file(&presence).unwrap();
+    let ran = zero.run(&["prompt"], &[], &hook("from the inbox"));
+    assert_eq!((ran.stdout.as_str(), ran.code), ("", Some(0)));
+    assert!(std::fs::read_to_string(&presence).unwrap().starts_with("zero "));
+}
+
+#[test]
+fn issue_sets_a_row_of_the_board() {
+    let zero = Zero::new("issue", ok);
+    let ran = zero.run(&["issue", "T-1", "over", "PR", "open", "--pr", "https://x/1", "--field", "Merge risk=Low"], &AGENT, "");
+    let request = json!({"op": "issue", "id": 1, "session": "01a2000000000001", "ticket": "T-1", "state": "over", "text": "PR open",
+        "pr": "https://x/1", "fields": ["Merge risk=Low"]});
+    assert_eq!(ran.sent, [("zerod".into(), request)]);
+    assert_eq!((ran.stdout.as_str(), ran.stderr.as_str(), ran.code), ("", "", Some(0)));
+    let ran = zero.run(&["issue", "T-1"], &AGENT, "");
+    assert!(ran.stderr.starts_with("zero: which issue, and who has it?"));
+}
+
+#[test]
+fn send_from_a_task_is_that_tasks_and_said_when_held() {
+    let zero = Zero::new("send", |_, request| {
+        let result = if request["op"] == "notify" { json!({"held": "until it's unpaused"}) } else { Value::Null };
+        vec![json!({"id": request["id"], "ok": true, "result": result})]
+    });
+    let ran = zero.run(&["send", "01a2000000000002", "look", "here"], &AGENT, "");
+    let request = json!({"op": "notify", "id": 1, "session": "01a2000000000002", "text": "look here", "from": "01a2000000000001"});
+    assert_eq!(ran.sent, [("zerod".into(), request)]);
+    assert_eq!(ran.stdout, "held: 01a2000000000002 until it's unpaused\n");
+    let ran = zero.run(&["send", "01a2000000000002", "hi"], &[], "");
+    let request = json!({"op": "send", "id": 1, "session": "01a2000000000002", "text": "hi", "images": []});
+    assert_eq!(ran.sent, [("zerod".into(), request)]);
+}
+
+#[test]
+fn a_zerod_refusal_is_said_in_its_words() {
+    let zero = Zero::new("refused", |_, request| vec![json!({"id": request["id"], "ok": false, "error": "No session nope"})]);
+    let ran = zero.run(&["send", "nope", "hi"], &[], "");
+    assert_eq!((ran.stderr.as_str(), ran.code), ("zero: No session nope\n", Some(1)));
+    let ran = zero.run(&["send", "nope", "hi"], &[("ZERO_DAEMON", &zero.path("none.sock"))], "");
+    assert_eq!((ran.stderr.as_str(), ran.code), ("zero: Zero's daemon isn't running (open Zero)\n", Some(1)));
+}
+
+#[test]
+fn ask_waits_for_the_answer_and_exits_as_it_ended() {
+    let zero = Zero::new("ask", |_, request| {
+        let asked = &request["ask"];
+        let done = |state: &str, answer: &str| {
+            let mut ask = asked.clone();
+            ask["state"] = json!(state);
+            ask["answer"] = json!(answer);
+            json!({"op": "done", "ask": ask})
+        };
+        match asked["title"].as_str() {
+            Some("Ship it?") => vec![json!({"op": "created", "id": "abc234"}), done("answered", "Yes")],
+            Some("Drop it?") => vec![json!({"op": "created", "id": "abc234"}), done("declined", "Something else: keep it")],
+            Some("Late?") => vec![json!({"op": "created", "id": "abc234"}), done("expired", "")],
+            _ => vec![json!({"op": "error", "message": "--about #nope isn't a heading of yours"})],
+        }
+    });
+    let ran = zero.run(
+        &[
+            "ask",
+            "Ship it?",
+            "--option",
+            "Yes",
+            "--option",
+            "No",
+            "--body",
+            "CI is green.",
+            "--why",
+            "it's tested",
+            "--block",
+            "--about",
+            "#plan",
+            "--ttl",
+            "30",
+        ],
+        &AGENT,
+        "",
+    );
+    let fields = json!({"options": ["Yes", "No"], "detail": "CI is green.", "why": "it's tested", "blocks": true,
+        "about": {"item": "", "anchor": "#plan", "title": "", "text": ""}});
+    let expected = ask("choice", "Ship it?", "", 1800, session("01a2000000000001"), fields);
+    assert_eq!(ran.sent, [("asks".into(), json!({"op": "create", "ask": expected, "wait": true}))]);
+    assert_eq!((ran.stdout.as_str(), ran.stderr.as_str(), ran.code), ("Yes\n", "zero: waiting on ask abc234\n", Some(0)));
+
+    let ran = zero.run(&["ask", "Drop it?", "--option", "Yes", "--option", "Something else…"], &AGENT, "");
+    assert_eq!((ran.stderr.as_str(), ran.code), ("zero: waiting on ask abc234\ndeclined: keep it\n", Some(2)));
+    let ran = zero.run(&["ask", "Late?", "--ttl", "1"], &AGENT, "");
+    assert_eq!(ran.code, Some(3));
+    let ran = zero.run(&["ask", "Where?", "--about", "#nope", "--async"], &AGENT, "");
+    assert_eq!((ran.stderr.as_str(), ran.code), ("zero: --about #nope isn't a heading of yours\n", Some(1)));
+    let ran = zero.run(&["ask", "Pick (a) one or (b) two"], &AGENT, "");
+    assert!(ran.stderr.starts_with("zero: put the choices in --option"));
+    assert!(ran.sent.is_empty());
+}
+
+#[test]
+fn ask_async_prints_the_id_and_returns() {
+    let zero = Zero::new("ask-async", created);
+    let image = zero.dir.join("cwd/shot.png");
+    std::fs::write(&image, b"png").unwrap();
+    let ran = zero.run(&["ask", "Which one?", "--title", "Layout", "--image", "./shot.png|before", "--async"], &[], "");
+    let fields = json!({"images": [{"path": "<dir>/cwd/shot.png", "caption": "before"}]});
+    let expected = ask("question", "Layout", "Which one?", 0, shell(), fields);
+    assert_eq!(ran.sent, [("asks".into(), json!({"op": "create", "ask": expected, "wait": false}))]);
+    assert_eq!((ran.stdout.as_str(), ran.code), ("abc234\n", Some(0)));
+}
+
+#[test]
+fn spawn_starts_a_worker_of_this_task_or_a_new_task_outside_one() {
+    let zero = Zero::new("spawn", |_, request| {
+        let result = if request["op"] == "label" { Value::Null } else { json!({"session": "01a2000000000009"}) };
+        vec![json!({"id": request["id"], "ok": true, "result": result})]
+    });
+    std::fs::write(zero.dir.join("cwd/BRIEF.md"), "do it").unwrap();
+    let ran = zero.run(&["spawn", "--brief", "BRIEF.md", "--loop", "issue", "T-1", "--provider", "codex", "--lead"], &AGENT, "");
+    let request = json!({"op": "spawn", "id": 1, "session": "01a2000000000001", "provider": "codex", "own": true,
+        "prompt": "Read <dir>/cwd/BRIEF.md and do what it says. @issue T-1"});
+    assert_eq!(ran.sent, [("zerod".into(), request)]);
+    assert_eq!((ran.stdout.as_str(), ran.code), ("01a2000000000009\n", Some(0)));
+
+    let ran = zero.run(&["spawn", "look around", "--label", "scout"], &[], "");
+    let start = json!({"op": "start", "id": 1, "provider": "claude", "cwd": "<dir>/cwd", "prompt": "look around", "images": [],
+        "permissions": "auto"});
+    let label = json!({"op": "label", "id": 2, "session": "01a2000000000009", "label": "scout"});
+    assert_eq!(ran.sent, [("zerod".into(), start), ("zerod".into(), label)]);
+
+    let ran = zero.run(&["spawn", "x", "--provider", "gpt"], &AGENT, "");
+    assert_eq!((ran.stderr.as_str(), ran.code), ("zero: --provider is codex, claude or opencode\n", Some(1)));
+    let ran = zero.run(&["spawn", "--brief", "NONE.md"], &AGENT, "");
+    let brief = std::fs::canonicalize(&zero.dir).unwrap().join("cwd/NONE.md");
+    assert_eq!(ran.stderr, format!("zero: no brief at {}\n", brief.display()));
+}
+
+#[test]
+fn help_and_bad_arguments_print_the_usage() {
+    let zero = Zero::new("usage", created);
+    let ran = zero.run(&["--help"], &[], "");
+    assert!(ran.stdout.starts_with("usage:\n  zero ask "), "{}", ran.stdout);
+    assert_eq!((ran.stderr.as_str(), ran.code), ("", Some(0)));
+    let ran = zero.run(&[], &[], "");
+    assert_eq!((ran.stdout.as_str(), ran.code), ("", Some(1)));
+    assert!(ran.stderr.starts_with("usage:\n"));
+    let ran = zero.run(&["note", "x", "--needs"], &[], "");
+    assert_eq!((ran.stderr.as_str(), ran.code), ("zero: missing value for --needs\n", Some(1)));
+    let ran = zero.run(&["frobnicate"], &[], "");
+    assert!(ran.stderr.starts_with("usage:\n") && ran.code == Some(1));
+}
+
+/// A test zerod answering each op with `results[op]` (null when it has none), and Zero's inbox with `replies[op]`.
+fn daemon(name: &str, results: Value, replies: Value) -> Zero {
+    Zero::new(name, move |socket, request| {
+        let op = request["op"].as_str().unwrap_or("");
+        if socket == "asks" {
+            return replies.get(op).map(|r| r.as_array().cloned().unwrap_or_else(|| vec![r.clone()])).unwrap_or_default();
+        }
+        vec![json!({"id": request["id"], "ok": true, "result": results.get(op).cloned().unwrap_or(Value::Null)})]
+    })
+}
+
+/// A finished ask as Zero sends it back: every field the Swift `zero` needs to read one.
+fn done_ask(fields: Value) -> Value {
+    let mut ask = json!({"id": "abc234", "kind": "question", "title": "t", "body": "", "options": [], "agent": {"name": "a", "host": "h"},
+        "createdAt": "2026-12-01T00:00:00Z", "expiresAt": "2026-12-01T00:00:00Z", "state": "answered", "output": ""});
+    ask.as_object_mut().unwrap().extend(fields.as_object().unwrap().clone());
+    ask
+}
+
+fn zerod_sent(ran: &Ran) -> Vec<Value> {
+    ran.sent.iter().filter(|(socket, _)| socket == "zerod").map(|(_, r)| r.clone()).collect()
+}
+
+#[test]
+fn run_asks_to_run_a_command_and_exits_with_its_code() {
+    let zero = daemon(
+        "run",
+        json!({}),
+        json!({"create": [{"op": "created", "id": "abc234"}, {"op": "output", "chunk": "hi\n"},
+        {"op": "done", "ask": done_ask(json!({"kind": "run", "state": "answered", "exitCode": 4}))}]}),
+    );
+    std::fs::write(zero.dir.join("cwd/check.sh"), "echo hi\n").unwrap();
+    let ran = zero.run(&["run", "sh check.sh", "--why", "to see it", "--allow", "sh"], &AGENT, "");
+    let fields = json!({"command": "sh check.sh", "cwd": "<dir>/cwd", "script": "echo hi\n", "allow": "sh", "options": ["Run", "Reject", "Something else…"]});
+    let expected = ask("run", "Run a command", "to see it", 0, session("01a2000000000001"), fields);
+    assert_eq!(ran.sent, [("asks".into(), json!({"op": "create", "ask": expected, "wait": true}))]);
+    assert_eq!((ran.stdout.as_str(), ran.code), ("hi\n", Some(4)));
+    let ran = zero.run(&["run", "ls"], &AGENT, "");
+    assert_eq!(ran.stderr, "zero run needs --why: say what you need the output for, so the user knows what they are running\n");
+    let ran = zero.run(&["run", "cat a b", "--why", "x", "--allow", "cat"], &AGENT, "");
+    assert_eq!(ran.stderr, "zero: --allow needs the command to be that prefix and one plain file path after it\n");
+}
+
+#[test]
+fn approve_asks_yes_or_no() {
+    let zero = daemon("approve", json!({}), json!({"create": {"op": "created", "id": "abc234"}}));
+    let ran = zero.run(&["approve", "Merge it", "--body", "CI is green", "--code", "gh pr merge", "--async"], &AGENT, "");
+    let fields = json!({"command": "gh pr merge", "options": ["Yes", "Reject", "Something else…"]});
+    let expected = ask("approve", "Merge it", "CI is green", 0, session("01a2000000000001"), fields);
+    assert_eq!(ran.sent, [("asks".into(), json!({"op": "create", "ask": expected, "wait": false}))]);
+    assert_eq!(ran.stdout, "abc234\n");
+}
+
+#[test]
+fn blocked_wait_say_and_list_speak_to_the_inbox() {
+    let listed = json!({"id": "abc234", "kind": "question", "title": "Ship?", "body": "", "options": [], "agent": {"name": "w1", "host": "h"},
+        "createdAt": "2026-12-01T00:00:00Z", "expiresAt": "2026-12-01T00:00:00Z", "state": "waiting", "output": ""});
+    let zero = daemon(
+        "inbox",
+        json!({}),
+        json!({
+            "blocked": {"op": "notBlocked", "message": "Blocked means… Token: t"},
+            "wait": {"op": "done", "ask": done_ask(json!({"state": "answered", "answer": "Yes"}))},
+            "message": {"op": "created"},
+            "list": {"op": "asks", "asks": [listed]},
+        }),
+    );
+    let ran = zero.run(&["blocked", "the API is down"], &AGENT, "");
+    assert_eq!((ran.stdout.as_str(), ran.code), ("Blocked means… Token: t\n", Some(1)));
+    assert_eq!(ran.sent[0].1["ask"]["body"], "the API is down");
+    let ran = zero.run(&["wait", "abc234"], &AGENT, "");
+    assert_eq!(ran.sent, [("asks".into(), json!({"op": "wait", "id": "abc234"}))]);
+    assert_eq!(ran.stdout, "Yes\n");
+    let ran = zero.run(&["say", "w1", "hello", "there"], &AGENT, "");
+    assert_eq!(ran.sent, [("asks".into(), json!({"op": "message", "agent": "w1", "text": "hello there"}))]);
+    let ran = zero.run(&["list"], &AGENT, "");
+    assert_eq!(ran.sent, [("asks".into(), json!({"op": "list", "open": true}))]);
+    assert_eq!(ran.stdout, "abc234  waiting   question  w1  Ship?\n");
+}
+
+#[test]
+fn permission_hook_asks_and_answers_claude_code() {
+    let zero = daemon(
+        "permission",
+        json!({}),
+        json!({"create": [{"op": "created", "id": "abc234"},
+        {"op": "done", "ask": done_ask(json!({"kind": "permission", "state": "answered", "answer": "Always allow"}))}]}),
+    );
+    let transcript = zero.dir.join("t.jsonl");
+    std::fs::write(
+        &transcript,
+        json!({"type": "assistant", "message": {"content": [{"type": "text", "text": "  Cleaning up.  "}]}}).to_string() + "\n",
+    )
+    .unwrap();
+    let hook = json!({"tool_name": "Bash", "tool_input": {"command": "rm -rf build", "description": "Remove the build?"}, "cwd": "/w",
+        "transcript_path": transcript, "permission_suggestions": [{"type": "addRules"}]});
+    let ran = zero.run(&["permission"], &[], &hook.to_string());
+    let fields = json!({"command": "rm -rf build", "cwd": "/w", "options": ["Allow", "Always allow", "Deny", "Deny, and say why…"]});
+    let expected = ask("permission", "Remove the build", "Cleaning up.", 0, shell(), fields);
+    assert_eq!(ran.sent, [("asks".into(), json!({"op": "create", "ask": expected, "wait": true}))]);
+    let decision = json!({"hookSpecificOutput": {"hookEventName": "PermissionRequest", "decision": {"behavior": "allow", "updatedPermissions": [{"type": "addRules"}]}}});
+    assert_eq!(serde_json::from_str::<Value>(&ran.stdout).unwrap(), decision);
+    let ran = zero.run(&["permission"], &[], &json!({"tool_name": "AskUserQuestion"}).to_string());
+    assert_eq!((ran.stdout.as_str(), ran.code, ran.sent.len()), ("", Some(0), 0));
+}
+
+#[test]
+fn question_hook_turns_each_question_into_an_ask() {
+    let zero = daemon(
+        "question",
+        json!({}),
+        json!({"create": [{"op": "created", "id": "abc234"},
+        {"op": "done", "ask": done_ask(json!({"kind": "choice", "state": "answered", "answer": "Something else: blue", "options": ["Red", "Something else…"]}))}]}),
+    );
+    let input =
+        json!({"questions": [{"question": "Which colour?", "header": "Colour", "options": [{"label": "Red", "description": "warm"}]}]});
+    let ran = zero.run(&["question"], &[], &json!({"tool_input": input, "cwd": "/w"}).to_string());
+    let fields = json!({"cwd": "/w", "options": ["Red", "Something else…"], "detail": "Red: warm"});
+    assert_eq!(
+        ran.sent,
+        [("asks".into(), json!({"op": "create", "ask": ask("choice", "Colour", "Which colour?", 0, shell(), fields), "wait": true}))]
+    );
+    let mut updated = input.clone();
+    updated["answers"] = json!({"Which colour?": "blue"});
+    let reply = json!({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "allow", "updatedInput": updated}});
+    assert_eq!(serde_json::from_str::<Value>(&ran.stdout).unwrap(), reply);
+}
+
+#[test]
+fn task_commands_send_zerod_their_requests_and_print_its_answers() {
+    let task = json!({"id": "01a2000000000002", "provider": "codex", "cwd": "/nowhere/code/app", "status": "idle", "parent": "01a2000000000001",
+        "ticket": "T-1", "items": [{"id": "i", "kind": {"type": "user", "text": "fix the login page, please"}, "status": "done"}], "attention": "blocked",
+        "permissions": "auto", "approvals": [], "questions": [], "seq": 1});
+    let zero = daemon(
+        "tasks",
+        json!({
+            "workers": [task], "list": [task], "adopt": {"session": "01a2000000000003"}, "migrate": {"session": "01a2000000000004"},
+            "workspaces": [{"id": "w1", "name": "Work", "glyph": "", "color": ""}],
+            "loops": [{"name": "issue", "description": "One issue", "body": "", "children": ["fix"], "uses": []}],
+            "loop": {"name": "issue", "description": "", "body": "Do the issue.", "children": [], "uses": []}, "result": {"answer": "All done."}, "pause": ["01a2000000000002"],
+            "board": [{"id": "x"}], "unfollow": {"removed": 1},
+            "follow": {"session": "s", "topic": "github/o/r/1", "mine": true, "about": [], "summary": "Fix it · open", "new": true, "detail": "", "at": 1, "lastPoll": 1},
+            "following": [{"session": "s", "topic": "github/o/r/1", "mine": true, "about": ["a", "b"], "summary": "Fix it", "at": 1, "lastPoll": 1, "new": false, "detail": ""}],
+            "openTerminal": {"terminal": "123"}, "usage": [{"provider": "codex", "usage": {"limited": false, "windows": [{"name": "5h", "used": 0.42}]}}],
+            "mesh": {"on": true, "identity": {"signing": "k1"}, "network": "n", "members": ["k1", "k2"]},
+            "machines": {"members": [{"name": "m", "machine": "0123456789abcdef0123", "linked": true}], "pairings": []},
+        }),
+        json!({}),
+    );
+    let home = zero.dir.join("home").to_string_lossy().into_owned();
+    let cases: &[(&[&str], Value, &str)] = &[
+        (
+            &["workers"],
+            json!({"op": "workers", "session": "01a2000000000001"}),
+            "01a2000000000002  waiting    Fix the login page please  (T-1)\n",
+        ),
+        (
+            &["tasks"],
+            json!({"op": "list"}),
+            "01a2000000000002  idle  under 01a2000000000001  T-1  -  Fix the login page please  /nowhere/code/app\n",
+        ),
+        (
+            &["adopt", "x"],
+            json!({"op": "adopt", "session": "01a2000000000001", "thread": "x", "args": {"by": "01a2000000000001"}}),
+            "01a2000000000003\n",
+        ),
+        (&["detach", "x"], json!({"op": "detach", "thread": "x", "session": "01a2000000000001"}), "zero: x is a task of its own\n"),
+        (&["migrate", "abc", "--label", "L"], json!({"op": "migrate", "thread": "abc", "label": "L"}), "01a2000000000004\n"),
+        (&["workspaces"], json!({"op": "workspaces"}), "w1  Work\n"),
+        (&["loops"], json!({"op": "loops"}), "issue  One issue  → @fix\n"),
+        (&["loop", "issue"], json!({"op": "loop", "name": "issue"}), "Do the issue.\n"),
+        (&["result", "01a2000000000002"], json!({"op": "result", "session": "01a2000000000002"}), "All done.\n"),
+        (&["close", "01a2000000000002"], json!({"op": "archive", "session": "01a2000000000002"}), ""),
+        (&["pause", "01a2000000000002"], json!({"op": "pause", "sessions": ["01a2000000000002"]}), "zero: paused 01a2000000000002\n"),
+        (&["board"], json!({"op": "board"}), "[{\"id\":\"x\"}]\n"),
+        (&["attr", "PR", "https://x/1"], json!({"op": "attr", "session": "01a2000000000001", "name": "PR", "value": "https://x/1"}), ""),
+        (
+            &["expect", "20m", "the", "suite"],
+            json!({"op": "expect", "session": "01a2000000000001", "value": "20m", "text": "the suite"}),
+            "",
+        ),
+        (&["notify", "01a2000000000002", "hi"], json!({"op": "notify", "session": "01a2000000000002", "text": "hi"}), ""),
+        (&["remind", "5", "look"], json!({"op": "remind", "session": "01a2000000000001", "minutes": 5, "text": "look"}), ""),
+        (
+            &["unfollow", "github/o/r/1"],
+            json!({"op": "unfollow", "session": "01a2000000000001", "topics": ["github/o/r/1"]}),
+            "zero: 1 follow taken back\n",
+        ),
+        (&["following"], json!({"op": "following", "session": "01a2000000000001"}), "github/o/r/1  --mine --about a,b\n    Fix it\n"),
+        (
+            &["follow", "github/o/r/1", "--mine"],
+            json!({"op": "follow", "session": "01a2000000000001", "topic": "github/o/r/1", "mine": true, "about": []}),
+            "✓ following github/o/r/1\n    Fix it · open\n\nYou'll be told what changes between your turns; end your turn rather than poll.\n",
+        ),
+        (
+            &["open-terminal"],
+            json!({"op": "openTerminal", "session": "01a2000000000001"}),
+            "zero: 01a2000000000001 is open in the terminal (process 123); exit its CLI there to bring it back to Zero\n",
+        ),
+        (&["usage"], json!({"op": "usage"}), "Codex  ok  5h 42%\n"),
+        (&["mesh"], json!({"op": "mesh"}), "this Mac: k1\nnetwork: n\n  k1  (this Mac)\n  k2\n"),
+        (&["machines"], json!({"op": "machines"}), "m  0123456789abcdef…  linked\n"),
+        (
+            &["label", "Login", "--ticket", "T-1"],
+            json!({"op": "label", "session": "01a2000000000001", "label": "Login", "ticket": "T-1"}),
+            "",
+        ),
+        (
+            &["table", "Risks", "--column", "PR", "--column", "Risk", "--row", "1 | low"],
+            json!({"op": "table", "session": "01a2000000000001", "title": "Risks", "columns": ["PR", "Risk"], "rows": [["1", "low"]]}),
+            "",
+        ),
+    ];
+    for (args, request, stdout) in cases {
+        let ran = zero.run(args, &AGENT, "");
+        let mut sent = zerod_sent(&ran);
+        sent.iter_mut().for_each(|r| {
+            r.as_object_mut().unwrap().remove("id");
+        });
+        assert_eq!(sent, std::slice::from_ref(request), "zero {args:?}");
+        assert_eq!((ran.stdout.replace(&home, "<home>"), ran.code), (stdout.to_string(), Some(0)), "zero {args:?}: {}", ran.stderr);
+    }
+}
+
+#[test]
+fn integrations_and_watches_go_through_zerod() {
+    let zero = daemon(
+        "integrations",
+        json!({
+            "slack": {"ok": true}, "linear": {"data": {"issue": null}}, "agentAsk": {"id": "m1"}, "watchFile": {"watch": "w1"},
+            "watches": [{"id": "w1", "file": "/f", "alerts": ["error"], "quiet": 5}], "schedules": [], "schedule": {"id": "s1"},
+            "later": {"link": "zero://later/l1", "version": 2}, "browserCall": {"content": [{"type": "text", "text": "Tab 1"}]},
+        }),
+        json!({}),
+    );
+    let cases: &[(&[&str], Value, &str)] = &[
+        (
+            &["slack", "conversations.history", "channel=C1"],
+            json!({"op": "slack", "session": "01a2000000000001", "args": {"method": "conversations.history", "params": {"channel": "C1"}}}),
+            "{\n  \"ok\" : true\n}\n",
+        ),
+        (
+            &["linear", "{ viewer { id } }", "--variables", "{\"a\":1}"],
+            json!({"op": "linear", "session": "01a2000000000001", "args": {"query": "{ viewer { id } }", "variables": {"a": 1}}}),
+            "{\n  \"data\" : {\n    \"issue\" : null\n  }\n}\n",
+        ),
+        (
+            &["mcp", "add", "docs", "--why", "the docs", "--url", "https://d"],
+            json!({"op": "agentAsk", "session": "01a2000000000001", "args": {"tool": "mcp", "name": "docs", "why": "the docs", "lazy": false,
+                "env": [], "headers": [], "url": "https://d"}}),
+            "Asked as m1. End your turn with [zero: asked m1]; the answer comes to you as a message.\n",
+        ),
+        (
+            &["watch", "--file", "log.txt", "--alert", "error"],
+            json!({"op": "watchFile", "session": "01a2000000000001", "watch": {"file": "<dir>/cwd/log.txt", "alerts": ["error"], "done": null, "quiet": null}}),
+            "zero: watching <dir>/cwd/log.txt (w1); this session will be told when it prints what you're watching for\n",
+        ),
+        (&["watch", "list"], json!({"op": "watches", "session": "01a2000000000001"}), "w1  /f  alert \"error\", quiet 5m\n"),
+        (&["watch", "stop", "w1"], json!({"op": "unwatch", "watch": "w1"}), "zero: stopped watching\n"),
+        (
+            &["watch", "--", "gh", "pr", "checks"],
+            json!({"op": "watch", "session": "01a2000000000001", "command": "gh pr checks"}),
+            "zero: watching; this session will be told how it ends\n",
+        ),
+        (&["schedule", "list"], json!({"op": "schedules", "session": "01a2000000000001"}), "zero: nothing scheduled\n"),
+        (&["schedule", "cancel", "s1"], json!({"op": "unschedule", "item": "s1"}), "zero: s1 won't wake it\n"),
+        (
+            &["later", "edit", "l1", "--note", "n"],
+            json!({"op": "later", "tool": "edit", "session": "01a2000000000001",
+            "args": {"item": "l1", "links": [], "files": [], "note": "n"}}),
+            "zero: zero://later/l1 is at version 2\n",
+        ),
+        (
+            &["browser", "tabs", "{\"createIfEmpty\": true}"],
+            json!({"op": "browserCall", "session": "01a2000000000001", "tool": "browser_tabs", "args": {"createIfEmpty": true}}),
+            "Tab 1\n",
+        ),
+    ];
+    let real = std::fs::canonicalize(&zero.dir).unwrap().to_string_lossy().into_owned();
+    for (args, request, stdout) in cases {
+        let ran = zero.run(args, &AGENT, "");
+        let mut sent = zerod_sent(&ran);
+        sent.iter_mut().for_each(|r| {
+            r.as_object_mut().unwrap().remove("id");
+        });
+        assert_eq!(sent, std::slice::from_ref(request), "zero {args:?}");
+        let stdout_seen = ran.stdout.replace(&real, "<dir>").replace(&*zero.dir.to_string_lossy(), "<dir>");
+        assert_eq!((stdout_seen, ran.code), (stdout.to_string(), Some(0)), "zero {args:?}: {}", ran.stderr);
+    }
+    let ran = zero.run(&["schedule", "look", "--in", "90"], &AGENT, "");
+    assert_eq!(ran.stderr, "zero: can't read that time: --at 05:12, 05:12Z or 2026-11-05T05:12Z, or --in 90m, 2h, 1d\n");
+    let ran = zero.run(&["slack", "x", "nokey"], &AGENT, "");
+    assert_eq!(ran.stderr, "zero: Slack's arguments are key=value, such as channel=C0123 (got nokey)\n");
+}
+
+/// zerod as `cargo build -p zerod` leaves it in this test's build folder (some levels up: deps/, or newer cargos'
+/// build/zero/<hash>/out/), if it's there.
+fn built_zerod() -> Option<PathBuf> {
+    std::env::current_exe().ok()?.ancestors().skip(1).map(|dir| dir.join("zerod")).find(|z| z.is_file())
+}
+
+/// The commands against a real zerod (on a home of the test's own), not a recording: what zerod makes of their bytes.
+#[test]
+fn a_real_zerod_takes_what_zero_sends() {
+    let Some(zerod) = built_zerod() else {
+        let exe = std::env::current_exe().unwrap_or_default();
+        eprintln!("not run against a real zerod: none in the folders above {} (cargo build -p zerod)", exe.display());
+        return;
+    };
+    let dir = std::env::temp_dir().join(format!("zero-cli-real-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("home")).unwrap();
+    let mut daemon = Command::new(zerod)
+        .args(["--home", dir.join("data").to_str().unwrap(), "--socket", dir.join("zerod.sock").to_str().unwrap()])
+        .env("HOME", dir.join("home"))
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    for _ in 0..1000 {
+        if dir.join("zerod.sock").exists() && dir.join("zero.sock").exists() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    let mut programs = vec![PathBuf::from(env!("CARGO_BIN_EXE_zero"))];
+    programs.extend(std::env::var_os("ZERO_SWIFT_BIN").map(|f| PathBuf::from(f).join("zero")));
+    for program in programs {
+        let zero = |args: &[&str]| {
+            let output = Command::new(&program)
+                .args(args)
+                .env_clear()
+                .env("HOME", dir.join("home"))
+                .env("ZERO_SOCKET", dir.join("zero.sock"))
+                .env("ZERO_DAEMON", dir.join("zerod.sock"))
+                .current_dir(&dir)
+                .output()
+                .unwrap();
+            (
+                String::from_utf8_lossy(&output.stdout).into_owned(),
+                String::from_utf8_lossy(&output.stderr).into_owned(),
+                output.status.code(),
+            )
+        };
+        let (id, _, code) = zero(&["ask", "Ship it?", "--option", "Yes", "--option", "No", "--async"]);
+        assert_eq!((id.trim().len(), code), (6, Some(0)), "{program:?}");
+        let id = id.trim();
+        assert_eq!(zero(&["status", id]).0, "waiting\n", "{program:?}");
+        assert_eq!(zero(&["withdraw", id, "--reason", "not needed"]).2, Some(0), "{program:?}");
+        assert!(zero(&["status", id]).0.starts_with("expired"), "{program:?}");
+        assert_eq!(zero(&["note", "tests pass"]), (String::new(), String::new(), Some(0)), "{program:?}");
+        assert_eq!(zero(&["tasks"]), (String::new(), String::new(), Some(0)), "{program:?}");
+        let (_, said, code) = zero(&["issue", "T-1", "working", "--session", "0000000000000000"]);
+        assert!(said.starts_with("zero: ") && code == Some(1), "{program:?}: {said}");
+    }
+    daemon.kill().unwrap();
+    let _ = daemon.wait();
+}

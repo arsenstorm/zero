@@ -975,6 +975,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "zero"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "serde_json",
+]
+
+[[package]]
 name = "zerod"
 version = "0.1.0"
 dependencies = [
