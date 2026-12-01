@@ -214,7 +214,14 @@ function start(r: Json, parent?: string) {
   }, 200);
   return { session: id };
 }
-const spawn = (lead: string, prompt: string, label?: string) => start({ prompt, label }, lead).session;
+function lead(id: string, parent: string | undefined) {
+  const s = sessions.get(id);
+  if (!s) throw new Error(`No session ${id}`);
+  s.parent = parent;
+  board();
+  return parent ? { session: id } : null;
+}
+const spawn = (lead: string, prompt: string, label?: string) => start({ prompt, label }, lead);
 
 const ops: Record<string, (ws: any, r: Json) => unknown> = {
   upload: (_ws, r) => keep(r.name, r.data),
@@ -237,6 +244,20 @@ const ops: Record<string, (ws: any, r: Json) => unknown> = {
   board: () => leads().map(row),
   list: () => [...sessions.values()].map(summary),
   spawn: (_ws, r) => spawn(r.session, r.prompt, r.label),
+  archive: (_ws, r) => {
+    const s = sessions.get(r.session);
+    if (!s) throw new Error(`No session ${r.session}`);
+    change(s, { type: "archived" });
+    sessions.delete(s.id);
+    board();
+    return null;
+  },
+  // A task becomes this lead's worker (`zero adopt`), or a worker a task of its own (`zero detach`).
+  adopt: (_ws, r) => {
+    if (sessions.get(r.thread)?.parent) throw new Error("It has a lead already: a task adopts only a task of its own");
+    return lead(r.thread, r.session);
+  },
+  detach: (_ws, r) => lead(r.thread, undefined),
   workspaces: () => [{ id: "zero", name: "Zero" }, { id: "acme", name: "Acme Web" }],
   subscribe: (ws) => ((ws.data.subscribed = true), null),
   inbox: (ws) => (send(ws, { event: "asks", asks, offline: [], reachable: [] }), null),
@@ -353,10 +374,15 @@ Bun.serve<Socket>({
       return Response.json({ paired: true });
     }
     const challenge = Array.from(crypto.getRandomValues(new Uint8Array(32)), (b) => b.toString(16).padStart(2, "0")).join("");
-    // For the checks: a worker started under a task, as an agent's `zero spawn` does (zero-beta's own socket takes it).
-    if (path === "/spawn" && req.method === "POST") {
+    // For the checks: an op as an agent or the Mac makes it (`zero spawn`, a worker put away), which zero-beta takes on
+    // its own socket. Answered as that socket answers.
+    if (path === "/op" && req.method === "POST") {
       const r = (await req.json()) as Json;
-      return Response.json({ session: spawn(r.session, r.prompt, r.label) });
+      try {
+        return Response.json({ ok: true, result: await ops[r.op](null, r) });
+      } catch (e) {
+        return Response.json({ ok: false, error: String(e) });
+      }
     }
     const origin = req.headers.get("origin") ?? "";
     if (path === "/ws" && server.upgrade(req, { data: { proved: false, subscribed: false, origin, challenge } })) return;

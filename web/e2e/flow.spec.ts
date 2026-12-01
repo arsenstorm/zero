@@ -298,6 +298,21 @@ test("workers under their lead", async () => {
   await expect(workers.nth(1)).toContainText("Needs you");
   await shot(page, "workers");
 
+  // The lead's page lists its workers too (on a phone, the only list a task's page has): as the Mac's, those that need
+  // the user (or are at work) alone while any do, the rest behind their count.
+  await expect(workers.first()).toContainText("Replied");
+  await page.goto(`/t/${lead}`);
+  await page.getByRole("button", { name: "2 workers" }).click();
+  const panel = page.getByRole("region", { name: "Workers" });
+  const listed = panel.getByRole("link");
+  await expect(listed).toHaveText([/Part two/]);
+  await panel.getByRole("button", { name: "All 2" }).click();
+  await expect(listed).toHaveText([/Part two/, /Part one/]);
+  await shot(page, "workers-panel");
+  await page.keyboard.press("Escape");
+  await expect(listed).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "2 workers" })).toBeFocused();
+
   await workers.first().click();
   await expect(page).toHaveURL(new RegExp(`/t/${one}$`));
   await expect(page.getByRole("heading", { name: /› Part one$/ })).toBeVisible();
@@ -316,6 +331,26 @@ test("workers under their lead", async () => {
   await expect(tasks.locator(`a[href="/t/${one}"]`)).toHaveAttribute("aria-current", "true");
   await expect(tasks.locator(`a[href="/t/${deep}"]`)).toHaveCount(0);
 
+  // The rows follow the team: a worker let go is a task of its own; adopted by another lead, it moves under it; put
+  // away, it leaves.
+  await page.goto(`/t/${lead}`);
+  await fold.click();
+  await expect(workers).toHaveText([/Part one/, /Part two/]);
+  await op({ op: "detach", session: lead, thread: two });
+  await expect(workers).toHaveText([/Part one/]);
+  const own = tasks.locator("li").filter({ has: page.locator(`a[href="/t/${two}"]`) }).first();
+  await expect(own.getByRole("link")).toHaveCount(1);
+  const other = (await op({ op: "start", provider: "claude", prompt: "Another lead", workspace: "zero" })) as { session: string };
+  await op({ op: "adopt", session: other.session, thread: two });
+  const otherGroup = tasks.locator("li").filter({ has: page.locator(`a[href="/t/${other.session}"]`) }).first();
+  await otherGroup.getByRole("button", { name: /workers$/ }).click();
+  await expect(otherGroup.getByRole("list", { name: /workers$/ }).getByRole("link")).toHaveText([/Part two/]);
+  await expect(tasks.locator(`a[href="/t/${two}"]`)).toHaveCount(1);
+  await op({ op: "archive", session: deep });
+  await op({ op: "archive", session: one });
+  await expect(tasks.locator(`a[href="/t/${one}"]`)).toHaveCount(0);
+  await expect(fold).toHaveCount(0);
+
   await tasks.getByRole("link", { name: /^Inbox/ }).click();
   const inbox = page.getByRole("region", { name: "Waiting on you" });
   await openAsk(inbox, /Shall I go on\?|Which one\?/);
@@ -325,27 +360,27 @@ test("workers under their lead", async () => {
   await expect(page.getByText("You chose Yes.")).toBeVisible();
 });
 
-// A worker started under a task, as an agent's `zero spawn` does: through zero-beta's own socket, or the mock's door
-// for the checks. The browser never starts one.
-async function spawn(lead: string, prompt: string, label: string): Promise<string> {
-  const request = { op: "spawn", session: lead, prompt, label };
-  if (!process.env.ZERO_URL) {
-    const response = await fetch("http://127.0.0.1:5198/spawn", { method: "POST", body: JSON.stringify(request) });
-    return ((await response.json()) as { session: string }).session;
-  }
-  const reply = await new Promise<string>((resolve, reject) => {
-    const socket = connect(process.env.ZERO_SOCKET ?? "../build-beta/e2e/zerod.sock");
-    let got = "";
-    socket.on("data", (chunk) => {
-      got += chunk;
-      if (got.endsWith("\n")) resolve(got), socket.end();
-    });
-    socket.on("error", reject);
-    socket.write(`${JSON.stringify(request)}\n`);
-  });
-  const answer = JSON.parse(reply) as { ok: boolean; result?: { session: string }; error?: string };
-  if (!answer.ok || !answer.result) throw new Error(answer.error ?? reply);
-  return answer.result.session;
+// A worker started under a task, as an agent's `zero spawn` does.
+const spawn = async (lead: string, prompt: string, label: string) =>
+  ((await op({ op: "spawn", session: lead, prompt, label })) as { session: string }).session;
+
+// An op as an agent or the Mac makes it, never the page: on zero-beta's own socket, or the mock's door for the checks.
+async function op(request: Record<string, unknown>): Promise<unknown> {
+  const reply = process.env.ZERO_URL
+    ? await new Promise<string>((resolve, reject) => {
+        const socket = connect(process.env.ZERO_SOCKET ?? "../build-beta/e2e/zerod.sock");
+        let got = "";
+        socket.on("data", (chunk) => {
+          got += chunk;
+          if (got.endsWith("\n")) resolve(got), socket.end();
+        });
+        socket.on("error", reject);
+        socket.write(`${JSON.stringify(request)}\n`);
+      })
+    : await (await fetch("http://127.0.0.1:5198/op", { method: "POST", body: JSON.stringify(request) })).text();
+  const answer = JSON.parse(reply) as { ok: boolean; result?: unknown; error?: string };
+  if (!answer.ok) throw new Error(answer.error ?? reply);
+  return answer.result;
 }
 
 // An image put in as the user would: pasted into the message's box (with these words beside it), or dropped on its

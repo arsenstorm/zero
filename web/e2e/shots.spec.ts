@@ -95,6 +95,10 @@ test("screens", async ({ page }) => {
   await page.getByRole("link", { name: /^Beta daemon/ }).click();
   await expect(page.getByRole("heading", { name: "Ship the web slice › Beta daemon" })).toBeVisible();
   await shot(page, "worker");
+  await page.goto("/t/s-lead");
+  await page.getByRole("button", { name: "4 workers" }).click();
+  await expect(page.getByRole("region", { name: "Workers" }).getByRole("link")).toHaveCount(3);
+  await shot(page, "workers-panel");
   await page.evaluate(() => localStorage.removeItem("zero.opened"));
 
   // Every task's asks on one page: the first opened, the rest in rows; a run ask, opened, shows its command.
