@@ -250,7 +250,8 @@ function AddAccount({ way, onClose }: { way: Way; onClose: () => void }) {
   return <SignInFlow flow={way.flow} onClose={onClose} />;
 }
 
-// Claude Code's /login or setup-token, or Codex's device code, run by zero-beta, under the name typed first. Done when its sign-in is no
+// Claude Code's /login or setup-token, or Codex's device code, run by zero-beta (the last two under the name typed
+// first: a token has no email, and Codex's device sign-in keeps its name until zero-beta next starts). Done when its sign-in is no
 // longer pending; failed when it's gone from the list, saying why as zero-beta does (signIns' `failed`).
 function SignInFlow({ flow, onClose }: { flow: Flow; onClose: () => void }) {
   const claude = flow !== "codex";
@@ -263,7 +264,9 @@ function SignInFlow({ flow, onClose }: { flow: Flow; onClose: () => void }) {
   const [copied, setCopied] = useState(false);
   // A code zero-beta didn't take (not one line): the CLI still waits, so it's said under the field.
   const [refused, setRefused] = useState<string | null>(null);
-  const [attempt, setAttempt] = useState(0);
+  // Attempt 0 asks the name: a token's or Codex's, which zero-beta can't name. Claude Code's /login starts at once,
+  // its account named by its email.
+  const [attempt, setAttempt] = useState(flow === "login" ? 1 : 0);
   const listed = useZero((s) => s.accounts?.signins.find((a) => a.id === started?.id));
   const done = !!started && !!listed && !listed.pending;
   const gone = !!started && !listed;

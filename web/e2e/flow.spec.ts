@@ -1195,18 +1195,19 @@ test("Accounts: sign in by the CLIs' own flows, a key, the default, Remove", asy
   await expect(page).toHaveURL(/\/settings\/accounts$/);
 
   const dialog = page.getByRole("dialog");
-  // A sign-in asks its name first (none: Claude or Codex), then starts.
+  // A token or Codex's sign-in asks its name first (none: Claude or Codex), then starts; Claude's /login starts at once.
   const add = async (section: string, way: string, name?: string) => {
     await page.getByRole("region", { name: section }).getByRole("button", { name: "Add account" }).click();
     await page.getByRole("menuitem", { name: way }).click();
-    if (way.endsWith(" key")) return;
+    if (way.endsWith(" key") || way === "Sign in with Claude") return;
     if (name) await dialog.getByLabel("Name").fill(name);
     await dialog.getByRole("button", { name: "Continue" }).click();
   };
 
   // Claude's /login: its page in a new tab; signed in there on zero-beta's machine, or by the code the page shows
-  // elsewhere, typed here. The login stays with Claude Code; the account takes the name given.
-  await add("Claude", "Sign in with Claude", "Personal");
+  // elsewhere, typed here. The login stays with Claude Code; the account takes its email, no name asked.
+  await add("Claude", "Sign in with Claude");
+  await expect(dialog.getByLabel("Name")).toHaveCount(0);
   await expect(dialog.getByRole("heading", { name: "Sign in with Claude" })).toBeVisible();
   await expect(dialog.getByText("keeps the login there: this page never sees it")).toBeVisible();
   const loginPage = dialog.getByRole("link", { name: "Open Claude's sign-in page" });
@@ -1218,7 +1219,7 @@ test("Accounts: sign in by the CLIs' own flows, a key, the default, Remove", asy
   await dialog.getByRole("button", { name: "Send" }).click();
   await expect(dialog.getByRole("status")).toHaveText("Signed in. New Claude tasks can run as it.", { timeout: 15_000 });
   await dialog.getByRole("button", { name: "Done" }).click();
-  await expect(claude.locator("li").filter({ hasText: "Personal" })).not.toContainText("Signing in…");
+  await expect(claude.locator("li").filter({ hasText: "you@login.example" }).last()).not.toContainText("Signing in…");
 
   // Claude's long-lived token: its page in a new tab, the code it shows typed here. A code that isn't one line is
   // refused in place and the sign-in still waits; a wrong code ends it, and Try again starts a new one.

@@ -308,14 +308,13 @@ test("accounts", async ({ page }) => {
   await shot(page, "accounts-add");
   await page.getByRole("menuitem", { name: "Sign in with Claude" }).click();
   const dialog = page.getByRole("dialog");
-  await expect(dialog.getByLabel("Name")).toBeFocused();
-  await shot(page, "sign-in-name");
-  await dialog.getByRole("button", { name: "Continue" }).click();
   await expect(dialog.getByRole("link", { name: "Open Claude's sign-in page" })).toBeVisible();
   await shot(page, "sign-in-claude");
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await claude.getByRole("button", { name: "Add account" }).click();
   await page.getByRole("menuitem", { name: "Use a long-lived token…" }).click();
+  await expect(dialog.getByLabel("Name")).toBeFocused();
+  await shot(page, "sign-in-name");
   await dialog.getByRole("button", { name: "Continue" }).click();
   await expect(dialog.getByLabel("2. Paste the code Claude shows.")).toBeVisible();
   await shot(page, "sign-in-token");
