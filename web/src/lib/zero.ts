@@ -401,11 +401,15 @@ class Zero {
         return this.keep(message.conversation as Conversation, message.earlier ?? 0);
       case "change":
         return this.change(message.session, message.seq, message.change);
-      case "asks":
-        return this.set({ asks: message.asks ?? [] });
+      case "asks": {
+        const asks: Ask[] = message.asks ?? [];
+        // Running when the page came (a reload, a tab opened mid-run): its card stays as it ends.
+        for (const a of asks) if (a.kind === "run" && a.state === "running") this.keepRun(a.id);
+        return this.set({ asks });
+      }
       case "ask": {
         const ask = message.ask as Ask;
-        // Seen running (picked on the Mac, or before a reload): its card stays as it ends.
+        // Seen running (picked on the Mac, or in another tab): its card stays as it ends.
         if (ask.kind === "run" && ask.state === "running") this.keepRun(ask.id);
         // A run's output as streamed here stays when its ask comes again without it (as a lost run's does).
         const asks = this.state.asks.some((a) => a.id === ask.id)

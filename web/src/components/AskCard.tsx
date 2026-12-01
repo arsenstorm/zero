@@ -265,6 +265,8 @@ function Run({ ask }: { ask: Ask }) {
     const el = box.current;
     if (el) el.scrollTop = el.scrollHeight;
   }, [ask.output]);
+  const [stopping, setStopping] = useState(false);
+  const [stopError, setStopError] = useState<string | null>(null);
   const lost = ask.status === "lost";
   const failed = !lost && ask.state === "answered" && (ask.exitCode ?? 0) !== 0;
   return (
@@ -282,11 +284,24 @@ function Run({ ask }: { ask: Ask }) {
       {(lost || failed) && (
         <p className={`-mt-2 text-[13px] ${lost ? "text-orange" : "text-red"}`}>{lost ? "Check what it did before running it again" : `Exited ${ask.exitCode}`}</p>
       )}
+      {stopError && (
+        <p role="alert" className="-mt-2 text-[13px] text-red">
+          Zero couldn't stop it: {stopError}
+        </p>
+      )}
       {ask.state === "running" && (
         <button
           type="button"
-          onClick={() => zero.cancelRun(ask.id)}
-          className="h-11 self-end rounded-lg px-4 text-sm font-medium transition-[scale,background-color] duration-150 ease-out hover:bg-hover active:scale-[0.96] md:h-8"
+          disabled={stopping}
+          onClick={() => {
+            setStopping(true);
+            setStopError(null);
+            zero.cancelRun(ask.id).catch((e) => {
+              setStopping(false);
+              setStopError(e instanceof Error ? e.message : String(e));
+            });
+          }}
+          className="h-11 self-end rounded-lg px-4 text-sm font-medium transition-[scale,background-color,opacity] duration-150 ease-out hover:bg-hover active:scale-[0.96] disabled:opacity-50 md:h-8"
         >
           Stop
         </button>
