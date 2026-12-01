@@ -1442,6 +1442,11 @@ test("Settings: zerod's own, MCP servers, workspaces, connections", async () => 
   await expect(dialog).toBeHidden();
   await again();
   await expect(on).toHaveAttribute("aria-checked", "false");
+  // Turned off and saved again from a list that has no values, the value zerod keeps is still the one typed.
+  if (process.env.ZERO_URL) {
+    const kept = ((await op({ op: "mcpServers" })) as { name: string; env: { name: string; value?: string }[] }[]).find((s) => s.name === "Web check");
+    expect(kept?.env.find((v) => v.name === "WEB_TOKEN")?.value).toBe("web-check-value");
+  }
   await shot(page, "settings-mcp");
   await row.getByRole("button", { name: "More for Web check" }).click();
   await page.getByRole("menuitem", { name: "Delete…" }).click();

@@ -198,7 +198,7 @@ function TextSetting({ label, kept, placeholder, save }: { label: string; kept: 
       onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
       autoComplete="off"
       spellCheck={false}
-      className={`${field} w-56 shrink-0 font-mono md:w-64`}
+      className={`${field} w-36! shrink-0 font-mono md:w-64!`}
     />
   );
 }
