@@ -1,4 +1,3 @@
-import { Link } from "@tanstack/react-router";
 import { Icon } from "./ui/icon";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { type Provider, type SignIn, useZero, zero } from "../lib/zero";
@@ -244,9 +243,10 @@ function AddAccount({ way, onClose }: { way: Way; onClose: () => void }) {
   return <SignInFlow flow={way.flow} onClose={onClose} />;
 }
 
-// Claude's setup-token or Codex's device code, run by zero-beta. Done when its sign-in is no longer pending; failed
-// when it's gone from the list (zero-beta lets a sign-in go when its CLI ends without one, and doesn't say why).
+// Claude's setup-token or Codex's device code, run by zero-beta, under the name typed first. Done when its sign-in is no
+// longer pending; failed when it's gone from the list, saying why as zero-beta does (signIns' `failed`).
 function SignInFlow({ flow, onClose }: { flow: "claude" | "codex"; onClose: () => void }) {
+  const [label, setLabel] = useState("");
   const [started, setStarted] = useState<Started | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [code, setCode] = useState("");
@@ -259,11 +259,12 @@ function SignInFlow({ flow, onClose }: { flow: "claude" | "codex"; onClose: () =
   const listed = useZero((s) => s.accounts?.signins.find((a) => a.id === started?.id));
   const done = !!started && !!listed && !listed.pending;
   const gone = !!started && !listed;
-  const failed = problem ?? (gone ? "The sign-in ended without an account. Try again for a new page and code." : null);
+  const reason = useZero((s) => (started ? s.accounts?.failed[started.id]?.reason : undefined));
+  const failed = problem ?? (gone ? `${reason ? `${capital(reason)}.` : "The sign-in ended without an account."} Try again for a new page and code.` : null);
 
   // One sign-in an attempt, though React runs an effect twice in development: the attempt started is kept in a ref,
   // which outlives that second run. An answer that comes once the dialog has closed, or after a newer attempt, is let go.
-  const begun = useRef(-1);
+  const begun = useRef(0);
   const closed = useRef(false);
   useEffect(() => {
     closed.current = false;
@@ -272,6 +273,7 @@ function SignInFlow({ flow, onClose }: { flow: "claude" | "codex"; onClose: () =
     };
   }, []);
   useEffect(() => {
+    // Attempt 0 is the name, asked before anything starts.
     if (begun.current === attempt) return;
     begun.current = attempt;
     setStarted(null);
@@ -280,7 +282,8 @@ function SignInFlow({ flow, onClose }: { flow: "claude" | "codex"; onClose: () =
     setSent(false);
     setRefused(null);
     const stale = () => closed.current || begun.current !== attempt;
-    (flow === "claude" ? zero.claudeToken() : zero.codexDevice())
+    const name = label.trim() || undefined;
+    (flow === "claude" ? zero.claudeToken(name) : zero.codexDevice(name))
       .then(async (answer) => {
         if (stale()) return void zero.deleteSignIn(answer.id).catch(() => {});
         // Listed before it's watched: gone from a list read after this answer is a sign-in that ended.
@@ -324,6 +327,7 @@ function SignInFlow({ flow, onClose }: { flow: "claude" | "codex"; onClose: () =
 
   const name = flow === "claude" ? "Claude" : "ChatGPT";
   const waiting = started?.page && !failed && !done;
+  const naming = attempt === 0;
   return (
     <Dialog open onOpenChange={(open) => !open && close()}>
       <DialogContent>
@@ -335,7 +339,20 @@ function SignInFlow({ flow, onClose }: { flow: "claude" | "codex"; onClose: () =
               : "Codex signs in with a code you type on ChatGPT's page. It keeps the sign-in on zero‑beta's machine: this page never sees it."}
           </DialogDescription>
         </div>
-        {done ? (
+        {naming ? (
+          <form
+            id="sign-in-name"
+            onSubmit={(e) => {
+              e.preventDefault();
+              setAttempt(1);
+            }}
+          >
+            <label className="flex flex-col gap-1.5 text-sm font-medium">
+              Name
+              <input value={label} onChange={(e) => setLabel(e.target.value)} placeholder={flow === "claude" ? "Claude" : "Codex"} autoFocus className={field} />
+            </label>
+          </form>
+        ) : done ? (
           <p role="status" className="flex items-center gap-2 text-sm">
             <Icon name="check" className="size-4 text-green" />
             Signed in. New {flow === "claude" ? "Claude" : "Codex"} tasks can run as it.
@@ -421,6 +438,11 @@ function SignInFlow({ flow, onClose }: { flow: "claude" | "codex"; onClose: () =
               <button type="button" onClick={close} className={button}>
                 Cancel
               </button>
+              {naming && (
+                <button type="submit" form="sign-in-name" className={primary}>
+                  Continue
+                </button>
+              )}
               {failed && (
                 <button
                   type="button"
@@ -498,23 +520,5 @@ function KeyForm({ cli, provider, onClose }: { cli: Provider; provider?: (typeof
   );
 }
 
-// New task's pointer while no agent has an account yet (the Mac's Set up Zero step): where to add one.
-export function NoAccount() {
-  const status = useZero((s) => s.status);
-  const accounts = useZero((s) => s.accounts);
-  useEffect(() => {
-    if (status === "ready") zero.signIns().catch(() => {});
-  }, [status]);
-  if (!accounts || accounts.signins.some((s) => !s.pending)) return null;
-  return (
-    <div className="flex items-center gap-3 rounded-2xl border border-stroke py-3 pr-3 pl-4">
-      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="text-[15px] font-medium md:text-sm">An account for an agent</span>
-        <span className="text-[13px] text-muted text-pretty md:text-xs">Claude, ChatGPT or an API key, for your agents to run as.</span>
-      </div>
-      <Link to="/settings/accounts" className={`${primary} flex shrink-0 items-center`}>
-        Add account
-      </Link>
-    </div>
-  );
-}
+// New task's first-run pointer, in a file of its own (Web UI Selector's).
+export { NoAccount } from "./NoAccount";

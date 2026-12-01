@@ -296,11 +296,15 @@ test("accounts", async ({ page }) => {
   await shot(page, "accounts-add");
   await page.getByRole("menuitem", { name: "Sign in with Claude" }).click();
   const dialog = page.getByRole("dialog");
+  await expect(dialog.getByLabel("Name")).toBeFocused();
+  await shot(page, "sign-in-name");
+  await dialog.getByRole("button", { name: "Continue" }).click();
   await expect(dialog.getByRole("link", { name: "Open Claude's sign-in page" })).toBeVisible();
   await shot(page, "sign-in-claude");
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await page.getByRole("region", { name: "Codex" }).getByRole("button", { name: "Add account" }).click();
   await page.getByRole("menuitem", { name: "Sign in with ChatGPT" }).click();
+  await dialog.getByRole("button", { name: "Continue" }).click();
   await expect(dialog.getByLabel("Code to type")).toHaveText("WXYZ-12345");
   await shot(page, "sign-in-codex");
   await dialog.getByRole("button", { name: "Cancel" }).click();
