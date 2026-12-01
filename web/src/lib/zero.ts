@@ -142,7 +142,8 @@ export type Ask = {
   // A run's end: its exit code, and `status` "lost" when Zero lost track of it (as across a restart).
   exitCode?: number | null;
   status?: string | null;
-  agent: { name: string; label?: string; session?: string | null };
+  // `ref`: the Zero task that asked, when one did.
+  agent: { name: string; label?: string; session?: string | null; ref?: string | null };
   createdAt?: string;
   // When the user answered it (ISO 8601, to the second), on an answered one.
   answeredAt?: string | null;
@@ -609,7 +610,8 @@ class Zero {
     const answer = this.state.conversations[session]?.items.findLast((i) => i.kind.type === "agent" && i.kind.finalAnswer)?.id;
     if (!answer || this.told.get(session) === answer || this.state.status !== "ready") return;
     this.told.set(session, answer);
-    this.call("seen", { session, answer }).catch(() => this.told.delete(session));
+    // Refused (another Mac's task, as an older zero-beta answers), it isn't asked again for this answer.
+    this.call("seen", { session, answer }).catch(() => {});
     this.events.dispatchEvent(new CustomEvent("seen", { detail: session }));
   }
 

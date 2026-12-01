@@ -56,7 +56,13 @@ export function useNotifications() {
   function show(alert: Alert, to: string) {
     if (permission() !== "on" || looking()) return;
     close(alert.session);
-    const note = new Notification(alert.title || "Zero", { body: alert.body, tag: alert.session });
+    let note: Notification;
+    // Chrome on Android shows them only through a service worker: its constructor throws there.
+    try {
+      note = new Notification(alert.title || "Zero", { body: alert.body, tag: alert.session });
+    } catch {
+      return;
+    }
     note.onclick = () => {
       window.focus();
       note.close();
@@ -77,12 +83,18 @@ export function useNotifications() {
     const { alerts, cleared } = changes(last.current, rows, said.current);
     last.current = rows;
     cleared.forEach(close);
-    for (const alert of alerts) show(alert, `/t/${alert.session}`);
+    for (const alert of alerts) {
+      // A worker's ask, told as its lead's: the click opens the worker, where its card is.
+      const row = rows.find((r) => r.session === alert.session);
+      const worker = row && (row.own ?? row.state) !== "needsYou" ? row.team?.find((m) => m.asks?.length) : undefined;
+      show(alert, `/t/${worker?.session ?? alert.session}`);
+    }
   }, [rows, ready]);
 
   useEffect(() => {
     if (!ready) return;
-    const open = asks.filter(ownAsk);
+    const known = new Set([...zero.state.tasks.map((t) => t.id), ...rows.map((r) => r.session)]);
+    const open = asks.filter((a) => ownAsk(a, (id) => known.has(id)));
     // Asks waiting when the page opened were there before: told only those that come after.
     if (!told.current) return void (told.current = new Set(open.map((a) => a.id)));
     for (const ask of open) if (!told.current.has(ask.id)) {
@@ -93,12 +105,18 @@ export function useNotifications() {
       told.current.delete(id);
       close(ASK + id);
     }
-  }, [asks, ready]);
+  }, [asks, ready, rows]);
 
   // Seen: the task's page open (its own notification closes), or the inbox (the asks' close).
   useEffect(() => {
     const opened = path.match(/^\/t\/([^/]+)/)?.[1];
-    if (opened) close(decodeURIComponent(opened));
+    if (opened) {
+      const id = decodeURIComponent(opened);
+      close(id);
+      // A worker opened: its lead's notification told of it.
+      const lead = zero.state.rows.find((r) => r.team?.some((m) => m.session === id));
+      if (lead) close(lead.session);
+    }
     if (path.startsWith("/inbox")) for (const tag of shown.keys()) if (tag.startsWith(ASK)) close(tag);
   }, [path]);
   useEffect(() => {

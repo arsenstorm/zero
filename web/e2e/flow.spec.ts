@@ -414,8 +414,9 @@ async function create(session: string, fields: Record<string, unknown>) {
   const at = Date.now();
   const iso = (ms: number) => new Date(ms).toISOString().replace(/\.\d+Z$/, "Z");
   const ask = {
-    id: crypto.randomUUID(), body: "", state: "waiting", output: "", ...fields,
+    id: crypto.randomUUID(), body: "", state: "waiting", output: "",
     agent: { name: `zerod-${session}`, host: "mac", cwd: "", runtime: "zerod", ref: session },
+    ...fields,
     createdAt: iso(at), expiresAt: iso(at + 3_600_000),
   };
   if (!process.env.ZERO_URL) return op({ op: "create", ask });
@@ -2024,15 +2025,37 @@ test("notifications: told while away, a click opens the task, read settles Repli
   await page.mouse.move(400, 300);
   await expect(icon).toHaveClass(/text-faint/);
 
-  // An ask while away: told as Needs you, its question the words; the title counts it; answered, it's closed.
+  const tags = () => page.evaluate(() => (window as any).notes.map((n: any) => n.options.tag));
+  // A note only tells: nothing.
   await page.evaluate(() => ((window as any).away = true));
+  await note(id, "Looking into it");
+  await page.waitForTimeout(500);
+  expect(await tags()).toEqual([id]);
+
+  // A task's ask while away: told once, as its task (never again as an ask of its own); the title counts it;
+  // answered, it's closed.
   await message.fill("Please ask me first");
   await message.press("Enter");
-  await expect.poll(() => page.evaluate(() => (window as any).notes.at(-1)?.options.body)).toMatch(/\?|ask/i);
+  await expect.poll(tags).toEqual([id, id]);
+  expect(await page.evaluate(() => (window as any).notes[1].options.body)).not.toMatch(/^Replied/);
   await expect(page).toHaveTitle(`(${needing + 1}) Zero`);
   await page.evaluate(() => ((window as any).away = false));
   await page.getByRole("region", { name: "Ask" }).getByRole("button", { name: /Yes/ }).click();
   await expect(page).toHaveTitle(needing ? `(${needing}) Zero` : "Zero");
+  await expect.poll(() => page.evaluate(() => (window as any).notes[1].closed)).toBe(true);
+
+  // An ask no task asked (a terminal's `zero ask`): told as its agent's, opening the Inbox; answered there, closed.
+  await page.evaluate(() => ((window as any).away = true));
+  const terminal = { name: "terminal-notify", host: "mac", cwd: "", runtime: "zero" };
+  await create(id, { kind: "choice", title: "Deploy the docs now?", options: ["Deploy", "Not yet"], agent: terminal });
+  await expect.poll(async () => (await tags()).at(-1)).toMatch(/^ask-/);
+  expect(await page.evaluate(() => [(window as any).notes.at(-1).title, (window as any).notes.at(-1).options.body])).toEqual(["terminal-notify", "Deploy the docs now?"]);
+  await page.evaluate(() => ((window as any).away = false));
+  await page.evaluate(() => (window as any).notes.at(-1).onclick());
+  await expect(page).toHaveURL(/\/inbox/);
+  const inbox = page.getByRole("region", { name: "Waiting on you" });
+  await openAsk(inbox, "Deploy the docs now?");
+  await inbox.getByRole("button", { name: "Not yet", exact: true }).click();
   await expect.poll(() => page.evaluate(() => (window as any).notes.at(-1).closed)).toBe(true);
 });
 

@@ -100,8 +100,14 @@ export function changes(old: BoardRow[], rows: BoardRow[], said: Map<string, str
   return { alerts, cleared };
 }
 
-// An ask for the user that no Zero task asked (a terminal's `zero ask`): a Zero task's shows on its row.
-export const ownAsk = (ask: Ask) => ask.state === "waiting" && !ask.agent.session;
+// An ask for the user that no Zero task asked (a terminal's `zero ask`), as the Mac's AppDelegate `arrived`: a task's
+// is told with its task (its row's needsYou), and notes and messages only tell. A task's ask names it by `agent.ref`,
+// else its agent's name `zerod-<id>`.
+export function ownAsk(ask: Ask, isTask: (id: string) => boolean) {
+  if (ask.state !== "waiting" || ask.kind === "note" || ask.kind === "message") return false;
+  const task = ask.agent.ref ?? (ask.agent.name.startsWith("zerod-") ? ask.agent.name.slice(6) : null);
+  return !task || !isTask(task);
+}
 
 export function askAlert(ask: Ask): Alert {
   const what = ask.kind === "run" ? `Wants to run: ${ask.command ?? ask.title}` : ask.kind === "approve" ? `Wants your approval: ${ask.title}` : ask.title;

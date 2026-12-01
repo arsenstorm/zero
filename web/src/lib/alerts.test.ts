@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import { announced, changes, needingYou, plain } from "./alerts";
-import type { BoardRow } from "./zero";
+import { announced, changes, needingYou, ownAsk, plain } from "./alerts";
+import type { Ask, BoardRow } from "./zero";
 
 const row = (session: string, state: BoardRow["state"], more: Partial<BoardRow> = {}): BoardRow => ({ session, task: `Task ${session}`, state, asks: [], ...more });
 
@@ -46,4 +46,15 @@ test("a worker's ask is its lead's, and counts in the title", () => {
 test("markdown is read plain and short", () => {
   expect(plain("## Done\n- **Merged** [PR](https://x)\n```\ncode\n```\n`ok`")).toBe("Done · Merged PR · code · ok");
   expect(plain("a".repeat(300)).length).toBe(200);
+});
+
+test("an ask is told as its own only when no Zero task asked it, and never a note", () => {
+  const ask = (name: string, more: Partial<Ask> = {}): Ask =>
+    ({ id: "a", kind: "choice", title: "Go?", body: "", options: [], state: "waiting", agent: { name }, ...more }) as Ask;
+  const tasks = (id: string) => id === "t1";
+  expect(ownAsk(ask("terminal-1"), tasks)).toBe(true);
+  expect(ownAsk(ask("zerod-t1"), tasks)).toBe(false);
+  expect(ownAsk(ask("zerod-x", { agent: { name: "zerod-x", ref: "t1" } }), tasks)).toBe(false);
+  expect(ownAsk(ask("terminal-1", { kind: "note" }), tasks)).toBe(false);
+  expect(ownAsk(ask("terminal-1", { state: "answered" }), tasks)).toBe(false);
 });
