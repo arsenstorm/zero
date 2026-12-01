@@ -39,6 +39,11 @@ impl Zero {
                             let request: Value = serde_json::from_str(&line).unwrap_or(Value::String(line));
                             seen.lock().unwrap().push((socket.to_string(), request.clone()));
                             for reply in answer(socket, &request) {
+                                // "<close>": the connection ends there, as zerod's does when it stops.
+                                if reply == "<close>" {
+                                    let _ = writer.shutdown(std::net::Shutdown::Both);
+                                    return;
+                                }
                                 let _ = writer.write_all(format!("{reply}\n").as_bytes());
                             }
                         }
@@ -780,12 +785,22 @@ fn a_real_zerod_takes_what_zero_sends() {
     let dir = std::env::temp_dir().join(format!("zero-cli-real-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(dir.join("home")).unwrap();
-    let mut daemon = Command::new(zerod)
-        .args(["--home", dir.join("data").to_str().unwrap(), "--socket", dir.join("zerod.sock").to_str().unwrap()])
-        .env("HOME", dir.join("home"))
-        .stderr(Stdio::null())
-        .spawn()
-        .unwrap();
+    /// Stopped however the test ends, so no zerod of a test outlives it.
+    struct Stopped(std::process::Child);
+    impl Drop for Stopped {
+        fn drop(&mut self) {
+            let _ = self.0.kill();
+            let _ = self.0.wait();
+        }
+    }
+    let _daemon = Stopped(
+        Command::new(zerod)
+            .args(["--home", dir.join("data").to_str().unwrap(), "--socket", dir.join("zerod.sock").to_str().unwrap()])
+            .env("HOME", dir.join("home"))
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap(),
+    );
     for _ in 0..1000 {
         if dir.join("zerod.sock").exists() && dir.join("zero.sock").exists() {
             break;
@@ -822,6 +837,124 @@ fn a_real_zerod_takes_what_zero_sends() {
         let (_, said, code) = zero(&["issue", "T-1", "working", "--session", "0000000000000000"]);
         assert!(said.starts_with("zero: ") && code == Some(1), "{program:?}: {said}");
     }
-    daemon.kill().unwrap();
-    let _ = daemon.wait();
+}
+
+/// zerod's request without its id, as the cases below give it.
+fn without_ids(ran: &Ran) -> Vec<Value> {
+    let mut sent = zerod_sent(ran);
+    sent.iter_mut().for_each(|r| {
+        r.as_object_mut().unwrap().remove("id");
+    });
+    sent
+}
+
+#[test]
+fn the_rest_of_the_commands_against_zerod() {
+    // The task's folder is under the test's HOME, not the account's home: "~" is the account's, as on the Mac.
+    // Two hours and a half from now: "in 2 hours" by any count.
+    let at = wire_now() + 9000;
+    let clock = {
+        let mut tm: libc::tm = unsafe { std::mem::zeroed() };
+        unsafe { libc::localtime_r(&(at as libc::time_t), &mut tm) };
+        format!("{}:{:02}", tm.tm_hour, tm.tm_min)
+    };
+    let home = std::env::temp_dir().join(format!("zero-cli-rest-{}", std::process::id())).join("home");
+    let task = json!({"id": "01a2000000000002", "provider": "claude", "cwd": format!("{}/code/app", home.display()), "status": "idle",
+        "items": [], "permissions": "auto", "approvals": [], "questions": [], "seq": 1, "label": "Login"});
+    let item = json!({"id": "l1", "note": "The plan", "link": "zero://later/l1", "version": 3, "done": true, "task": "Login", "from": "w1",
+        "links": ["https://x"], "files": ["/f"], "artifact": "All of it."});
+    let results = json!({
+        "wait": [{"id": "01a2000000000002", "label": "Login", "attention": "done", "answer": "Merged."}],
+        "unpause": [], "agentAsk": [{"name": "docs"}], "list": [task],
+        "later": item, "usage": [{"provider": "claude", "usage": {"limited": true, "resetsAt": at, "windows": [{"name": "5h", "used": 1.0}]}}],
+        "schedules": [{"id": "s1", "at": at, "text": "look again"}],
+    });
+    let zero = Zero::new("rest", move |socket, request| {
+        let op = request["op"].as_str().unwrap_or("");
+        if socket == "asks" {
+            return vec![];
+        }
+        let result = match op {
+            "schedule" => json!({"id": "s2", "at": request["at"]}),
+            "subscribe" => return vec![json!({"event": "sessions"}), json!({"event": "board", "rows": [{"id": "x"}]}), json!("<close>")],
+            _ => results.get(op).cloned().unwrap_or(Value::Null),
+        };
+        vec![json!({"id": request["id"], "ok": true, "result": result})]
+    });
+    std::fs::write(zero.dir.join("cwd/plan.md"), "All of it.").unwrap();
+    let cases: &[(&[&str], &[Value], &str)] = &[
+        (
+            &["wait", "01a2000000000002", "--any", "--timeout", "5"],
+            &[json!({"op": "wait", "sessions": ["01a2000000000002"], "any": true, "timeout": 300})],
+            "Login 01a2000000000002 done:\nMerged.\n",
+        ),
+        (&["unpause"], &[json!({"op": "unpause", "sessions": []})], "zero: nothing to unpause\n"),
+        (
+            &["mcp", "list"],
+            &[json!({"op": "agentAsk", "session": "01a2000000000001", "args": {"tool": "mcp_list"}})],
+            "[\n  {\n    \"name\" : \"docs\"\n  }\n]\n",
+        ),
+        (&["tasks"], &[json!({"op": "list"})], "01a2000000000002  idle  lead  -  -  Login  <dir>/home/code/app\n"),
+        (
+            &["later", "save", "The", "plan", "--file", "plan.md", "--link", "https://x", "--attach", "plan.md", "--asked"],
+            &[json!({"op": "later", "tool": "save", "session": "01a2000000000001", "args": {"note": "The plan", "artifact": "All of it.",
+                "links": ["https://x"], "files": ["<dir>/cwd/plan.md"], "asked": true}})],
+            "zero: saved for later as zero://later/l1\n",
+        ),
+        (
+            &["later", "done", "l1"],
+            &[
+                json!({"op": "later", "tool": "edit", "session": "01a2000000000001", "args": {"item": "l1", "links": [], "files": [], "done": true}}),
+            ],
+            "zero: zero://later/l1 is at version 3, done\n",
+        ),
+        (
+            &["later", "view", "l1", "--version", "2"],
+            &[json!({"op": "later", "tool": "view", "session": "01a2000000000001", "args": {"item": "l1", "version": 2}})],
+            "zero://later/l1  v3  (done)\nThe plan\nFrom: Login (w1)\nLink: https://x\nFile: /f\n\nAll of it.\n",
+        ),
+        (
+            &["later", "delete", "l1"],
+            &[json!({"op": "later", "tool": "delete", "session": "01a2000000000001", "args": {"item": "l1"}})],
+            "zero: deleted l1\n",
+        ),
+        (&["label", "--where", "bench1"], &[json!({"op": "place", "session": "01a2000000000001", "place": "bench1"})], ""),
+        (
+            &["label", "Login", "--where", ""],
+            &[
+                json!({"op": "place", "session": "01a2000000000001", "place": ""}),
+                json!({"op": "label", "session": "01a2000000000001", "label": "Login"}),
+            ],
+            "",
+        ),
+        (&["board", "--watch"], &[json!({"op": "subscribe", "lazy": true})], "[{\"id\":\"x\"}]\n"),
+    ];
+    let real = std::fs::canonicalize(&zero.dir).unwrap().to_string_lossy().into_owned();
+    for (args, requests, stdout) in cases {
+        let ran = zero.run(args, &AGENT, "");
+        assert_eq!(without_ids(&ran), *requests, "zero {args:?}");
+        let seen = ran.stdout.replace(&real, "<dir>").replace(&*zero.dir.to_string_lossy(), "<dir>");
+        assert_eq!((seen, ran.code), (stdout.to_string(), Some(0)), "zero {args:?}: {}", ran.stderr);
+    }
+    let ran = zero.run(&["later", "list"], &AGENT, "");
+    assert_eq!(without_ids(&ran), [json!({"op": "later", "tool": "list", "session": "01a2000000000001", "args": {"query": ""}})]);
+    let ran = zero.run(&["table", "--session", "01a2000000000003"], &AGENT, r#"{"title": "T", "columns": ["A"], "rows": [["x", 2]]}"#);
+    assert_eq!(
+        without_ids(&ran),
+        [json!({"op": "table", "session": "01a2000000000003", "title": "T", "columns": ["A"], "rows": [["x", "2"]]})]
+    );
+    // Times in the Mac's words: compared with the Swift zero's where it's at hand.
+    let ran = zero.run(&["schedule", "list"], &AGENT, "");
+    let ends = format!(" at {clock} (in 2 hours)  look again\n");
+    assert!(ran.stdout.starts_with("s1  ") && ran.stdout.ends_with(&ends), "{}", ran.stdout);
+    let ran = zero.run(&["usage"], &AGENT, "");
+    assert_eq!(ran.stdout, format!("Claude Code  limited until {clock}  5h 100%\n"));
+    let ran = zero.run(&["schedule", "look", "again", "--in", "2h"], &AGENT, "");
+    let asked = without_ids(&ran)[0]["at"].as_i64().unwrap();
+    assert!((asked - wire_now() - 7200).abs() <= 2, "{asked}");
+    assert!(ran.stdout.starts_with("zero: scheduled as s2 for ") && ran.stdout.ends_with(" (in 2 hours)\n"), "{}", ran.stdout);
+}
+
+fn wire_now() -> i64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() as i64
 }

@@ -15,13 +15,16 @@ pub fn env(name: &str) -> Option<String> {
 
 /// $HOME, as zerod finds ~/.zero.
 pub fn home() -> String {
-    env("HOME").unwrap_or_else(|| {
-        // SAFETY: getpwuid's entry is read before any other call could replace it.
-        unsafe {
-            let entry = libc::getpwuid(libc::getuid());
-            if entry.is_null() { "/".into() } else { std::ffi::CStr::from_ptr((*entry).pw_dir).to_string_lossy().into_owned() }
-        }
-    })
+    env("HOME").unwrap_or_else(account_home)
+}
+
+/// The account's home as its passwd entry has it, whatever $HOME says: where Foundation's "~" is.
+pub fn account_home() -> String {
+    // SAFETY: getpwuid's entry is read before any other call could replace it.
+    unsafe {
+        let entry = libc::getpwuid(libc::getuid());
+        if entry.is_null() { "/".into() } else { std::ffi::CStr::from_ptr((*entry).pw_dir).to_string_lossy().into_owned() }
+    }
 }
 
 pub fn ask_socket() -> String {

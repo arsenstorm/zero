@@ -303,7 +303,7 @@ pub fn migrate() -> ! {
 }
 
 pub fn tasks() -> ! {
-    let home = wire::home();
+    let home = wire::account_home();
     for task in list_of(&zerod("list", json!({}))) {
         let cwd = text(&task, "cwd");
         // Its folder last: what another task needs to tell whether this one works on what it touches.
@@ -349,14 +349,13 @@ pub fn show_loop() -> ! {
 
 pub fn label() -> ! {
     let Some(session) = target_session() else { fail("zero: label which session? (--session ID)") };
-    let mut link = Zerod::open();
-    // --where alone names where it runs and leaves its name and ticket be.
+    // --where alone names where it runs and leaves its name and ticket be. Each on a link of its own, as the Swift zero.
     if let Some(place) = flag("where") {
-        link.call("place", json!({"session": session, "place": place}));
+        zerod("place", json!({"session": session, "place": place}));
     }
     if flag("where").is_none() || !positional().is_empty() || flag("ticket").is_some() {
         let name = (!positional().is_empty()).then(|| positional().join(" "));
-        link.call("label", json!({"session": session, "label": name, "ticket": flag("ticket")}));
+        zerod("label", json!({"session": session, "label": name, "ticket": flag("ticket")}));
     }
     std::process::exit(0)
 }
@@ -807,16 +806,16 @@ pub fn schedule() -> ! {
     std::process::exit(0)
 }
 
-/// A moment as the Mac's English says it: "Dec 1, 2026 at 5:12 AM (in 2 hours)".
-// ponytail: en_US alone, where the Swift zero follows the Mac's locale.
+/// A moment as the user's Mac says it: "1 Dec 2026 at 5:12 (in 2 hours)".
+// ponytail: one format, the user's Mac's (day month year, 24-hour); the Swift zero follows each Mac's locale.
 fn when(at: Option<i64>) -> String {
     let Some(at) = at else { return "?".into() };
     let local = clock::local(at);
     const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
     format!(
-        "{} {}, {} at {} ({})",
-        MONTHS[local.month as usize - 1],
+        "{} {} {} at {} ({})",
         local.day,
+        MONTHS[local.month as usize - 1],
         local.year,
         clock::short_time(at),
         clock::relative(at - wire::now() as i64)
@@ -919,11 +918,10 @@ mod clock {
         Local { year: tm.tm_year + 1900, month: tm.tm_mon + 1, day: tm.tm_mday, hour: tm.tm_hour, minute: tm.tm_min }
     }
 
-    /// "5:12 AM", with the narrow space macOS's English puts before AM.
+    /// "5:12", "17:40".
     pub fn short_time(at: i64) -> String {
         let l = local(at);
-        let hour = if l.hour % 12 == 0 { 12 } else { l.hour % 12 };
-        format!("{hour}:{:02}\u{202f}{}", l.minute, if l.hour < 12 { "AM" } else { "PM" })
+        format!("{}:{:02}", l.hour, l.minute)
     }
 
     /// "in 2 hours", "tomorrow", "5 minutes ago": the largest unit, as RelativeDateTimeFormatter's named style says it.
