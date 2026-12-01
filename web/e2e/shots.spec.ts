@@ -583,6 +583,12 @@ test("network", async ({ page, isMobile }) => {
     await mini.getByRole("link", { name: /Build the release candidate/ }).click();
     await expect(page.getByText("Building now; the smoke checks run after.")).toBeVisible();
     await shot(page, "network-task");
+    // Queued by its suffixed id, as zerod forwards it to that Mac (its turn still running).
+    await page.getByLabel("Message").fill("Ship it when the checks pass.");
+    await page.getByLabel("Message").press("Enter");
+    const queued = async () =>
+      (await (await fetch(`${mock}/op`, { method: "POST", body: JSON.stringify({ op: "recent", session: "m-build@a1b2c3d4" }) })).json()).result.conversation.queue?.map((q: { text: string }) => q.text);
+    await expect.poll(queued).toContain("Ship it when the checks pass.");
     if (isMobile) await page.goBack();
     await tasks.getByRole("list", { name: "Studio", exact: true }).getByRole("link", { name: /Render the launch video/ }).click();
     await expect(page.getByText(/Zero can't open this task: Studio is offline since/)).toBeVisible();

@@ -5,12 +5,16 @@ The browser talks to `zero-beta serve` the way a paired phone talks to zerod: th
 
 ## Where
 
-- `zero-beta serve` listens on `http://127.0.0.1:47300` (`--port N` for another; `--port 0` picks a free one). It
-  prints the URL and a pairing code.
+- `zero-beta serve` listens on 127.0.0.1, port 47300 (`--port N` for another; `--port 0` picks a free one). The page
+  is at `http://zero.localhost:<port>`: browsers resolve `*.localhost` to loopback themselves, and it is a secure
+  context, as 127.0.0.1 is. It prints that URL and a pairing code.
+- One name, because the browser's key is bound to the page's origin. A page asked for on `127.0.0.1:<port>` or
+  `localhost:<port>` gets a 302 to the same path on `zero.localhost:<port>` (never a 301: browsers keep those).
 - It serves the UI's static files at `/` (any path without a file falls back to `/index.html`, for client routes),
-  `POST /pair`, and the WebSocket at `/ws`.
-- Every request must say `Host: 127.0.0.1:<port>` or `localhost:<port>`. `POST /pair` and `/ws` must also say
-  `Origin: http://127.0.0.1:<port>` or `http://localhost:<port>` (the page's own origin). Anything else gets 403.
+  `GET /pair` and `POST /pair`, and the WebSocket at `/ws`.
+- Every request must say `Host: zero.localhost:<port>`, `127.0.0.1:<port>` or `localhost:<port>`. `POST /pair` must
+  say `Origin: http://zero.localhost:<port>`. `/ws` takes that origin and, for a tab still open from before the name,
+  the old two. Anything else gets 403: another name, a look-alike (`xzero.localhost`), a trailing dot, another port.
 
 ## The browser's key
 
@@ -35,7 +39,17 @@ POST /pair            {"code": "483 920", "key": "<public key>", "name": "Safari
 ```
 
 The code is 6 digits, works once, and expires 10 minutes after `serve` printed it. Keep the key only once the answer
-is 200.
+is 200. A code is made only when zero-beta starts. For a new one, the user restarts zero-beta; the unpaired page
+shows them how, read from `GET /pair`:
+
+```
+GET /pair             200 {"restart": "echo '{\"op\":\"restart\"}' | nc -U ~/.zero-beta/zerod.sock",
+                           "code": "cat ~/.zero-beta/code"}
+```
+
+`restart` is the exact command for this zero-beta's socket (a graceful restart, however it was started), and `code`
+reads the code file it was started with, or is `null` when it has none: then the code is in zero-beta's output. The
+answer never holds a code, and asking makes none. Show both commands, each with Copy, under the code field.
 
 ## The connection
 
@@ -63,8 +77,9 @@ Answered `{"event": "authed"}`, or `{"event": "refused", "error": "…"}` and th
 signature, a signature over another challenge or for another origin, a key never paired (or removed), a malformed key
 or signature. On a refusal, drop the kept key and pair again. Nothing else is answered before `authed`.
 
-The origin is in the signed message, so `127.0.0.1` and `localhost` are different origins, each with its own
-IndexedDB: each pairs once. A browser paired with a secret (before keys) pairs again.
+The origin is in the signed message, so each name is its own origin, with its own IndexedDB: a browser paired on
+`127.0.0.1` before the name pairs once more on `zero.localhost` (its old device stays listed until removed). A browser
+paired with a secret (before keys) pairs again.
 
 After that, every message is one JSON object, as a text frame.
 
@@ -134,6 +149,14 @@ it: `choose`, `answerAsk`, `reply`, `deliver` and `takeBack` on it through the r
 page on its own machine". Show it there read-only with that sentence. Allow signs, and the op answers as above.
 Don't allow answers "<What>: not allowed on this Mac" ("A new Secret Key: …" or "This Mac is in another Zero
 account: …"); no answer in 5 minutes, "<What>: no one allowed it on this Mac within 5 minutes". On the loopback bridge every op signs at once.
+
+### What the beta doesn't defend against
+
+zero-beta's own agents run as the same user as zero-beta. They can read the code file and the sign-ins' values
+(`zerod/signins-secrets.json`, `slack.json`), and they can restart zero-beta (its socket's `restart`), which makes a
+new code. So a code, and what the beta keeps in its home, is no safer than that user's files. The fix is agents under
+another user or in a sandbox, later. What the beta does hold: no code is ever in an HTTP answer or made on a request,
+and no network op returns or makes one.
 
 ## Values typed in the page
 
@@ -323,6 +346,23 @@ A `PadSummary`: `id`, `title`, `folder` (`""` at the top), `link` (`zero://pad/<
 numbered: `plan`, `plan-1`), `line` from 1. `zero://pad/<id>#<slug>` is one section's link. Every change (not `list`,
 `read`, `find`) sends a `pads` event.
 
+## Other Macs
+
+The Macs in this one's network mirror their tasks here (federation.rs). The page asks for them with `"macs": true` on
+`list`, `subscribe` and `inbox`; without it, only this Mac's.
+
+- Another Mac's task, board row and ask: its id ends `@<that Mac's short id>` (8 hex), and `device` is that Mac's key.
+  Its name is in `devices` (the entry whose `key` is `device`), else "The other Mac". Its `workspace` is that Mac's
+  own: `workspaces {"device": key}` lists them.
+- Its board rows come only in the `board` event (`subscribe` sends one at once), not from the `board` op.
+- A Mac that is away: its board rows and asks leave; `list` keeps its tasks as last seen, with `"status": "offline"`
+  and `"since"` (seconds). One over its day's budget: `"limitedUntil"` (seconds).
+- An op on its task or ask (by its suffixed id, or `device`) goes to that Mac. Away, it is refused: "<name> is
+  offline since HH:MM". The file ops aren't made on another Mac from here yet.
+- `machines`, `machineInvite`, `machineTake`, `machineConfirm` and `machineRemove` (the Devices page's Add a Mac, as
+  server/machines.rs, fields under `args`) are refused to a browser today. The page shows the network part of
+  Devices only where `machines` answers, and never through a relay.
+
 ## Shapes
 
 `Conversation` (model.rs): `id`, `provider`, `cwd`, `title`, `label`, `workspace`, `model`, `effort`, `status`
@@ -495,5 +535,5 @@ build-beta/zero-beta serve --fake-agent --port 47301 --web web/dist \
 - `--code-file`: the pairing code is also written there (6 digits, owner-only), so the run reads it without a
   terminal. It is ready once the file exists; the server is listening by then.
 - `--web DIR` serves that folder instead of the files built in, so a UI change needs no rebuild of zero-beta.
-- `--port 0` picks a free port; the line `zero-beta: open http://127.0.0.1:<port> …` on stdout says which.
+- `--port 0` picks a free port; the line `zero-beta: open http://zero.localhost:<port> …` on stdout says which.
 - Stop it with SIGTERM.
