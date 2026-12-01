@@ -288,6 +288,7 @@ function change(s: Session, change: Json) {
   else if (change.type === "thread") Object.assign(s, { model: change.model ?? s.model, effort: change.effort ?? s.effort });
   else if (change.type === "permitted") s.permissions = change.permissions;
   else if (change.type === "signedIn") s.signin = change.signin;
+  else if (change.type === "advised") s.advisor = change.advisor;
   else if (change.type === "placed") s.workspace = change.workspace;
   else if (change.type === "issue") s.issues = [...(s.issues ?? []).filter((i: Json) => i.ticket !== change.issue.ticket), change.issue];
   everyone({ event: "change", session: s.id, seq: s.seq, change });
@@ -329,6 +330,7 @@ async function turn(s: Session, reply: string, pace = 40) {
   s.next = undefined;
   if (next?.model || next?.effort) change(s, { type: "thread", thread: s.id, model: next.model, effort: next.effort });
   if (next?.permissions) change(s, { type: "permitted", permissions: next.permissions });
+  if (next?.advisor !== undefined) change(s, { type: "advised", advisor: next.advisor || null });
   change(s, { type: "status", status: "idle" });
   board();
   drain(s);
@@ -383,7 +385,7 @@ let started = 0;
 function start(r: Json, parent?: string) {
   const id = `s-${now()}-${started++}`;
   const s = session(id, r.label ?? r.prompt.split(" ").slice(0, 5).join(" "), "starting", []);
-  Object.assign(s, { cwd: r.cwd ?? s.cwd, workspace: r.workspace || "zero", provider: r.provider ?? "claude", permissions: r.permissions ?? "auto", model: r.model ?? null, effort: r.effort ?? null, ...(r.signin && { signin: r.signin }) });
+  Object.assign(s, { cwd: r.cwd ?? s.cwd, workspace: r.workspace || "zero", provider: r.provider ?? "claude", permissions: r.permissions ?? "auto", model: r.model ?? null, effort: r.effort ?? null, advisor: r.advisor ?? null, ...(r.signin && { signin: r.signin }) });
   if (parent) s.parent = parent;
   board();
   setTimeout(() => {
@@ -1260,6 +1262,19 @@ const ops: Record<string, (ws: any, r: Json) => unknown> = {
       s.next = next;
       board();
     } else change(s, { type: "thread", thread: s.id, model: r.model, effort: r.effort });
+    return null;
+  },
+  // As send.rs set_advisor: mid-turn kept for the next turn ("" for none, dropped when it's the one it has); between
+  // turns, now.
+  setAdvisor: (_ws, r) => {
+    const s = sessions.get(r.session);
+    if (!s) throw new Error("No such session");
+    const advisor = r.advisor || null;
+    if (s.status === "working") {
+      const { advisor: _, ...rest } = s.next ?? {};
+      s.next = advisor === (s.advisor ?? null) ? rest : { ...rest, advisor: advisor ?? "" };
+      board();
+    } else if (advisor !== (s.advisor ?? null)) change(s, { type: "advised", advisor });
     return null;
   },
   setPermissions: (_ws, r) => {

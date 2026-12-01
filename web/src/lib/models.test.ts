@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { catalogue, levelsOf, modelName, readable } from "./models";
+import { advisorsFor, catalogue, levelsOf, modelName, readable, startAdvisor } from "./models";
 
 const claude = catalogue("claude", [
   { value: "default", displayName: "Default (recommended)", supportedEffortLevels: ["low", "high"] },
@@ -49,4 +49,29 @@ test("what each list says of a model, and nothing more", () => {
   expect(catalogue("opencode", [{ id: "opencode-go/glm-5.3", name: "glm-5.3", provider: "opencode-go" }])[0]).toEqual({
     id: "opencode-go/glm-5.3", name: "glm-5.3", levels: [], provider: "opencode-go",
   });
+});
+
+test("a Claude model's advisors: none weaker than itself, none for another family", () => {
+  const names = (m?: string | null) => advisorsFor(m).map((a) => a.name);
+  expect(names("claude-opus-5-5")).toEqual(["Fable", "Opus"]);
+  expect(names("sonnet")).toEqual(["Fable", "Opus", "Sonnet"]);
+  expect(names("claude-haiku-5-5")).toEqual(["Fable", "Opus", "Sonnet"]);
+  expect(names("claude-fable-5-2")).toEqual(["Fable"]);
+  expect(names("gpt-6.1")).toEqual([]);
+  expect(names(null)).toEqual([]);
+});
+
+test("a new task starts with the advisor only when the chip's model can have it", () => {
+  const list = catalogue("claude", [
+    { value: "default", displayName: "Default (recommended)", description: "Opus 5.5" },
+    { value: "opus", displayName: "Opus 5.5" },
+    { value: "sonnet", displayName: "Sonnet 5.5" },
+    { value: "haiku", displayName: "Haiku 5.5" },
+  ]);
+  expect(startAdvisor("claude", list, null, "fable")).toBe("fable");
+  expect(startAdvisor("claude", list, "default", "fable")).toBe("fable");
+  expect(startAdvisor("claude", list, "haiku", "sonnet")).toBe("sonnet");
+  expect(startAdvisor("claude", list, "sonnet", "opus")).toBe("opus");
+  expect(startAdvisor("claude", list, "opus", "")).toBeUndefined();
+  expect(startAdvisor("codex", [], "gpt-6.1", "fable")).toBeUndefined();
 });

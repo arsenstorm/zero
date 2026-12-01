@@ -2,7 +2,7 @@ import { Combobox } from "@base-ui/react/combobox";
 import { useEffect, useRef, useState } from "react";
 import claudeMark from "../assets/claude.png";
 import openaiMark from "../assets/openai.png";
-import { levelsOf, type Model, modelName, providerName, readable, rowOf } from "../lib/models";
+import { advisorsFor, capital, levelsOf, listed, type Model, modelName, providerName, readable, rowOf } from "../lib/models";
 import { type Provider, useZero, zero } from "../lib/zero";
 import { Icon } from "./ui/icon";
 import { card, line, pill } from "./ui/look";
@@ -32,8 +32,10 @@ export function ModelSelector({
   effort,
   pending,
   account,
+  advisor,
   onModel,
   onEffort,
+  onAdvisor,
 }: {
   providers: Provider[];
   provider: Provider;
@@ -45,6 +47,9 @@ export function ModelSelector({
   // A model picked; with an effort when that was picked on a model not yet in use.
   onModel: (provider: Provider, model: string | null, effort?: string) => void;
   onEffort: (effort: string) => void;
+  // Claude's advisor ("" none), and a new one: picked on another model than the current one, that model is picked too.
+  advisor?: string | null;
+  onAdvisor?: (advisor: string) => void;
 }) {
   const models = useZero((s) => s.models);
   const ready = useZero((s) => s.status === "ready");
@@ -83,6 +88,11 @@ export function ModelSelector({
     if (row.key === current.key) return level && onEffort(level);
     onModel(row.provider, row.id, level);
   };
+  const pickAdvisor = onAdvisor && ((row: Row, picked: string) => {
+    if (row.key !== current.key) onModel(row.provider, row.id);
+    onAdvisor(picked);
+  });
+  const advising = advisorOf(current, advisor);
 
   return (
     <Combobox.Root
@@ -120,7 +130,7 @@ export function ModelSelector({
       <Combobox.Trigger aria-label={pending ? "Model, from the next turn" : "Model"} title={pending ? "From the next turn" : undefined} className={pill}>
         {pending && <Icon name="clock" className="size-3" />}
         <Mark provider={current.provider} />
-        <span className="truncate">{chip(current)}</span>
+        <span className="truncate">{chip(current) + (advising ? ` + ${capital(advising)}` : "")}</span>
         <Icon name="chevron-down" className="size-3.5" />
       </Combobox.Trigger>
       <Combobox.Portal>
@@ -173,7 +183,7 @@ export function ModelSelector({
                 )}
               </Combobox.List>
             </div>
-            <Details row={shown} current={current} effort={effort} account={account} pick={pickRow} ref={aim.pane} />
+            <Details row={shown} current={current} effort={effort} advisor={advising} account={account} pick={pickRow} pickAdvisor={pickAdvisor} ref={aim.pane} />
           </Combobox.Popup>
         </Combobox.Positioner>
       </Combobox.Portal>
@@ -187,15 +197,19 @@ function Details({
   row,
   current,
   effort,
+  advisor,
   account,
   pick,
+  pickAdvisor,
   ref,
 }: {
   row: Row;
   current: Row;
   effort?: string | null;
+  advisor: string;
   account?: AccountPick;
   pick: (row: Row, level?: string) => void;
+  pickAdvisor?: (row: Row, advisor: string) => void;
   ref: React.Ref<HTMLDivElement>;
 }) {
   const models = useZero((s) => s.models[row.provider]) ?? [];
@@ -207,6 +221,9 @@ function Details({
   const level = isCurrent && levels.some((l) => l.id === effort) ? effort : (row.model?.defaultLevel ?? (row.provider === "claude" ? "high" : undefined));
   const mine = accounts?.signins.filter((a) => a.cli === row.provider && !a.pending) ?? [];
   const showAccounts = account && mine.length > 1;
+  const advisors = pickAdvisor ? advisorsOf(row) : [];
+  // Its advisor: the current model's; another has none until it's picked.
+  const advised = isCurrent ? advisor : "";
   const signin = (row.provider === current.provider ? account?.signin : account?.others?.(row.provider)) ?? accounts?.defaults[row.provider] ?? null;
   return (
     <div
@@ -229,7 +246,7 @@ function Details({
       </p>
       {row.model?.detail && <p className="mt-1.5 line-clamp-3 text-[12.5px] leading-[18px] text-menu-text text-pretty">{row.model.detail}</p>}
       {row.model?.context && <p className="text-[11.5px] text-muted">{row.model.context}</p>}
-      {(levels.length > 0 || showAccounts) && (
+      {(levels.length > 0 || advisors.length > 0 || showAccounts) && (
         <>
           <div className={`${line} mx-[-16px] mt-3`} />
           <p className="mt-1 text-[11px] font-medium tracking-[0.04em] text-muted uppercase">Configuration</p>
@@ -253,6 +270,27 @@ function Details({
                 className="h-6 flex-auto rounded-md px-1.5 text-[12px] whitespace-nowrap text-muted transition-colors duration-150 hover:text-menu-hot aria-checked:bg-menu aria-checked:text-menu-hot aria-checked:shadow-[0_0_0_0.5px_var(--menu-stroke),0_1px_2px_rgb(0_0_0/0.08)] pointer-coarse:h-11 pointer-coarse:text-[14px]"
               >
                 {l.id === "xhigh" ? "XHigh" : l.name}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      {advisors.length > 0 && (
+        <div className="mt-2.5 flex flex-col gap-1.5">
+          <span aria-hidden className="text-[12.5px] text-menu-text">
+            Advisor
+          </span>
+          <div role="radiogroup" aria-label="Advisor" title="A stronger model it consults mid-turn" className="flex rounded-lg bg-menu-hover p-0.5">
+            {[{ id: "", name: "None" }, ...advisors].map((a) => (
+              <button
+                key={a.id}
+                type="button"
+                role="radio"
+                aria-checked={a.id === advised}
+                onClick={() => a.id !== advised && pickAdvisor!(row, a.id)}
+                className="h-6 flex-auto rounded-md px-1.5 text-[12px] whitespace-nowrap text-muted transition-colors duration-150 hover:text-menu-hot aria-checked:bg-menu aria-checked:text-menu-hot aria-checked:shadow-[0_0_0_0.5px_var(--menu-stroke),0_1px_2px_rgb(0_0_0/0.08)] pointer-coarse:h-11 pointer-coarse:text-[14px]"
+              >
+                {a.name}
               </button>
             ))}
           </div>
@@ -309,20 +347,16 @@ export function Mark({ provider, className = "size-3.5" }: { provider: Provider;
   return null;
 }
 
+// A Claude model's advisors, by the model an alias runs; another agent's model has none.
+const advisorsOf = (row: Row) => (row.provider === "claude" ? advisorsFor(row.model?.resolved ?? row.id) : []);
+// The advisor in use: one the current model can have, else none.
+const advisorOf = (row: Row, advisor?: string | null) => (advisor && advisorsOf(row).some((a) => a.id === advisor) ? advisor : "");
+
 // The Mac's names for the levels: "xhigh" reads Extra high.
 const effortName = (id: string, name: string) => (id === "xhigh" ? "Extra high" : name);
 
 const key = (provider: Provider, model: string) => `${provider}\t${model}`;
 
-// Claude Code's "Default (recommended)" isn't a row of its own, as on the Mac: its aliases are, the one it runs first
-// (none picked is the default, so that row reads as picked).
-function listed(models: Model[]) {
-  const fallback = models.find((m) => m.id === "default");
-  if (!fallback || models.length < 2) return models;
-  const rest = models.filter((m) => m !== fallback);
-  const runs = rest.findIndex((m) => m.resolved && m.resolved === fallback.resolved);
-  return runs > 0 ? [rest[runs], ...rest.filter((_, i) => i !== runs)] : rest;
-}
 
 // The button's name, as the Mac's chip: the model an alias runs ("Default (recommended)" reads "Opus 5.5").
 const chip = (row: Row) => (row.model?.resolved ? readable(row.model.resolved) : row.name);

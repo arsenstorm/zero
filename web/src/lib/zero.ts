@@ -41,6 +41,8 @@ export type Conversation = {
   permissions?: Permissions;
   // The account its agent runs as (a sign-in's id); none, the agent's default.
   signin?: string | null;
+  // The model Claude Code consults mid-turn (`--advisor`); none, no advisor.
+  advisor?: string | null;
   status: SessionStatus;
   items: Item[];
   approvals: Approval[];
@@ -102,7 +104,7 @@ export type BoardRow = {
   queued?: Queued[];
   held?: boolean;
   // Picked while a turn ran, for the turns after it (model.rs Next).
-  next?: { provider?: Provider; model?: string; effort?: string; permissions?: Permissions };
+  next?: { provider?: Provider; model?: string; effort?: string; advisor?: string; permissions?: Permissions };
   // Its last turn was Zero's (an event, a worker's report): a reply to it is shown, not announced.
   quiet?: boolean;
   // The issues it drives, those on the user first (`zero issue`).
@@ -692,7 +694,7 @@ class Zero {
     prompt: string,
     workspace: string | null,
     provider: Provider,
-    as: { cwd?: string; model?: string; effort?: string; permissions: Permissions; signin?: string },
+    as: { cwd?: string; model?: string; effort?: string; advisor?: string; permissions: Permissions; signin?: string },
     images: string[] = [],
     previews: string[] = [],
   ) {
@@ -818,6 +820,8 @@ class Zero {
   // Another model or effort: now between turns, from the next turn during one.
   switchModel = (session: string, provider: Provider, model: string | null, effort: string | null) =>
     this.call("switch", { session, provider, model, effort });
+  // Mid-turn, kept for the next turn (the board's `next`, "" for none); between turns, from the agent's next start.
+  setAdvisor = (session: string, advisor: string | null) => this.call("setAdvisor", { session, advisor });
   setPermissions = (session: string, permissions: Permissions) => this.call("setPermissions", { session, permissions });
   // The accounts, asked for again each time a task's page shows its pick (one may have been added meanwhile).
   signIns = async () => this.set({ accounts: accountsOf((await this.call("signIns")) as Partial<Accounts>) });
@@ -940,6 +944,8 @@ function apply(c: Conversation, change: Record<string, any>): Conversation {
       return { ...c, permissions: change.permissions };
     case "signedIn":
       return { ...c, signin: change.signin };
+    case "advised":
+      return { ...c, advisor: change.advisor ?? null };
     case "status":
       return { ...c, status: change.status };
     case "approval": {

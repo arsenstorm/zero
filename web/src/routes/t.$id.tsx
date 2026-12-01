@@ -231,10 +231,12 @@ function RunAs({
   next?: BoardRow["next"];
   failed: (problem: string | null) => void;
 }) {
-  const keptModel = next?.model !== undefined || next?.effort !== undefined;
+  const keptModel = next?.model !== undefined || next?.effort !== undefined || next?.advisor !== undefined;
   const model = next?.model ?? c.model;
   const effort = next?.effort ?? (next?.model === undefined ? c.effort : undefined);
   const permissions = next?.permissions ?? c.permissions ?? "auto";
+  // Kept for the next turn while one runs ("" kept is none).
+  const advisor = next?.advisor ?? c.advisor ?? "";
   const said = (e: unknown) => failed(`Zero couldn't change that: ${e instanceof Error ? e.message : String(e)}`);
   // Each pick clears what a refused one said.
   const pick = (change: Promise<unknown>) => {
@@ -253,6 +255,8 @@ function RunAs({
         onModel={(p, m, e) => pick(zero.switchModel(c.id, p, m, e ?? null))}
         // The effort alone: a model sent with it is a model picked, and a stale one would undo a model kept for the next turn.
         onEffort={(e) => pick(zero.switchModel(c.id, c.provider, null, e))}
+        advisor={advisor}
+        onAdvisor={(a) => pick(zero.setAdvisor(c.id, a || null))}
       />
       <PermissionsPick provider={c.provider} value={permissions} pending={next?.permissions !== undefined} onChange={(p) => pick(zero.setPermissions(c.id, p))} />
     </>

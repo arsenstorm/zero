@@ -852,6 +852,45 @@ test("a task's model, effort and permissions, at start and mid-task", async () =
 // The account a task runs as, when its agent has more than one: another taken between turns, kept by zerod; during a
 // turn the pick is off. On zero-beta, two API-key accounts are typed in first (throwaway values, its own home), as only
 // a paired page may: on a connection of the page's own, proved with its key.
+// Claude's advisor (`--advisor`), in the model's selector under its effort, as the Mac's: picked in New task, the task
+// starts with it; between turns it changes at once; mid-turn it's kept for the next turn, the chip saying so.
+test("the advisor: at start, between turns and for the next turn", async () => {
+  const advisorOf = async (id: string) => ((await op({ op: "recent", session: id })) as { conversation: { advisor?: string | null } }).conversation.advisor ?? null;
+  const advise = async (name: string) => {
+    await page.getByRole("combobox", { name: /^Model/ }).click();
+    await page.getByRole("radiogroup", { name: "Advisor" }).getByRole("radio", { name, exact: true }).click();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("listbox")).toBeHidden();
+  };
+  await page.goto("/");
+  await page.getByRole("navigation", { name: "Tasks" }).getByRole("link", { name: "New task" }).click();
+  await advise("Fable");
+  await expect(page.getByRole("combobox", { name: "Model" })).toContainText("+ Fable");
+  await page.getByLabel("First message").fill("Start me with an advisor");
+  await page.getByLabel("First message").press("Enter");
+  await expect(page).toHaveURL(/\/t\//);
+  const id = page.url().split("/t/")[1];
+  await expect(page.getByRole("main").getByText("Fake reply to: Start me with an advisor")).toBeVisible();
+  expect(await advisorOf(id)).toBe("fable");
+
+  // Between turns: at once.
+  await advise("None");
+  await expect.poll(() => advisorOf(id)).toBe(null);
+
+  // Mid-turn: kept for the next turn, the chip saying so, then the task's once the turn ends.
+  const message = page.getByLabel("Message");
+  await message.fill("Answer this slow please");
+  await message.press("Enter");
+  await expect(page.getByRole("main").getByText(/A slow reply: word1/)).toBeVisible();
+  await advise("Opus");
+  await expect(page.getByRole("combobox", { name: "Model, from the next turn" })).toBeVisible();
+  expect(await advisorOf(id)).toBe(null);
+  await expect(page.getByRole("main").getByText(/the end\./)).toBeVisible({ timeout: 20_000 });
+  await expect.poll(() => advisorOf(id)).toBe("opus");
+  await expect(page.getByRole("combobox", { name: "Model" })).toBeVisible();
+  await page.evaluate(() => localStorage.removeItem("zero.advisor"));
+});
+
 test("a task's account, between turns only", async () => {
   let [first, second] = ["you@work.example", "you@home.example"];
   if (process.env.ZERO_URL) {

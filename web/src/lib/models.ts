@@ -88,4 +88,31 @@ export function readable(id: string) {
   return `${capital(parts[1])} ${version}${long ? " (1M)" : ""}`;
 }
 
+// The models a Claude model may consult mid-turn (`--advisor`, ZeroCore's ClaudeModels.advisors): Fable, Opus, Sonnet,
+// none weaker than itself. A model of another family, or none named, has none.
+export function advisorsFor(model?: string | null): Level[] {
+  const ranks: Record<string, number> = { mythos: 0, fable: 0, opus: 1, sonnet: 2, haiku: 3 };
+  const lower = (model ?? "").toLowerCase();
+  const rank = Object.entries(ranks).find(([family]) => lower.includes(family))?.[1];
+  if (rank === undefined) return [];
+  return ["fable", "opus", "sonnet"].filter((a) => ranks[a] <= rank).map((id) => ({ id, name: capital(id) }));
+}
+
 export const capital = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
+
+// Claude Code's "Default (recommended)" isn't a row of its own, as on the Mac: its aliases are, the one it runs first
+// (none picked is the default, so that row reads as picked).
+export function listed(models: Model[]) {
+  const fallback = models.find((m) => m.id === "default");
+  if (!fallback || models.length < 2) return models;
+  const rest = models.filter((m) => m !== fallback);
+  const runs = rest.findIndex((m) => m.resolved && m.resolved === fallback.resolved);
+  return runs > 0 ? [rest[runs], ...rest.filter((_, i) => i !== runs)] : rest;
+}
+
+// The advisor a new task starts with: the one picked, if the model the chip shows can have it (ZeroCore's startAdvisor).
+export function startAdvisor(provider: Provider, models: Model[], model: string | null | undefined, advisor: string) {
+  if (provider !== "claude" || !advisor) return undefined;
+  const shown = rowOf(listed(models), model === "default" ? null : model);
+  return advisorsFor(shown?.resolved ?? shown?.id ?? model).some((a) => a.id === advisor) ? advisor : undefined;
+}
