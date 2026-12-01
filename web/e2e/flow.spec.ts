@@ -5,6 +5,8 @@ import { expect, type Locator, type Page, test } from "@playwright/test";
 import { png } from "../mock/png";
 import { marks, streamed } from "./streamed";
 
+const mock = `http://127.0.0.1:${process.env.MOCK_PORT ?? 5198}`;
+
 // The slice end to end, as the user does it: pair, start a task, find it in the list, open it, send it a message and
 // watch the reply stream, answer its ask; then an approval, Stop, and a long conversation's earlier messages. Against
 // zero-beta's fake agent (or the mock, which acts the same). One page for all: a pairing code works once.
@@ -21,7 +23,7 @@ const held = new Promise<void>((done) => (release = done));
 test.beforeAll(async ({ browser }) => {
   page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
   // On the mock, the page's clock is the mock's.
-  if (!process.env.ZERO_URL) await page.clock.install({ time: (await (await fetch("http://127.0.0.1:5198/now")).json()).now });
+  if (!process.env.ZERO_URL) await page.clock.install({ time: (await (await fetch(`${mock}/now`)).json()).now });
   await page.route(/\/(assets\/new-[\w-]+\.js|src\/routes\/new\.tsx\?tsr-split)/, async (route) => {
     await held;
     await route.continue();
@@ -385,7 +387,7 @@ async function op(request: Record<string, unknown>): Promise<unknown> {
   const answer = (
     process.env.ZERO_URL
       ? await talk(process.env.ZERO_SOCKET ?? "../build-beta/e2e/zerod.sock", request)
-      : await (await fetch("http://127.0.0.1:5198/op", { method: "POST", body: JSON.stringify(request) })).json()
+      : await (await fetch(`${mock}/op`, { method: "POST", body: JSON.stringify(request) })).json()
   ) as { ok: boolean; result?: unknown; error?: string };
   if (!answer.ok) throw new Error(answer.error ?? JSON.stringify(answer));
   return answer.result;
@@ -818,6 +820,58 @@ test("a task's model, effort and permissions, at start and mid-task", async () =
   for (const [pick, value] of [[permissions, "Auto"], [modelPick, model], [effortPick, "Medium"]] as const) await expect(pick).toHaveText(value);
   // New task's picks, kept in this browser, back to none for the tests after this one.
   await page.evaluate(() => ["permissions", "model.claude", "effort.claude"].forEach((name) => localStorage.removeItem(`zero.${name}`)));
+});
+
+// The account a task runs as, when its agent has more than one: another taken between turns, kept by zerod; during a
+// turn the pick is off. On zero-beta, two API-key accounts are typed in first (throwaway values, its own home), as only
+// a paired page may: on a connection of the page's own, proved with its key.
+test("a task's account, between turns only", async () => {
+  let [first, second] = ["you@work.example", "you@home.example"];
+  if (process.env.ZERO_URL) {
+    [first, second] = ["Check key one", "Check key two"];
+    const answers = await page.evaluate(async (labels) => {
+      const db = await new Promise<IDBDatabase>((resolve) => (indexedDB.open("zero").onsuccess = (e) => resolve((e.target as IDBOpenDBRequest).result)));
+      const key = await new Promise<{ privateKey: CryptoKey; publicKey: string }>(
+        (resolve) => (db.transaction("keys").objectStore("keys").get("browser").onsuccess = (e) => resolve((e.target as IDBRequest).result)),
+      );
+      const socket = new WebSocket(`ws://${location.host}/ws`);
+      const answers: unknown[] = [];
+      return new Promise<unknown[]>((resolve) => {
+        socket.onmessage = async (m) => {
+          const message = JSON.parse(m.data);
+          if (message.event === "challenge") {
+            const signed = new TextEncoder().encode(`zero web auth v1\n${location.origin}\n${message.challenge}`);
+            const signature = new Uint8Array(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key.privateKey, signed));
+            socket.send(JSON.stringify({ op: "auth", key: key.publicKey, signature: btoa(String.fromCharCode(...signature)) }));
+          } else if (message.event === "authed")
+            labels.forEach((label, id) => socket.send(JSON.stringify({ id, op: "saveSignIn", signin: { cli: "claude", kind: "apiKey", label, value: `sk-ant-check-${id}` } })));
+          else if ("id" in message && answers.push(message.ok || message.error) === labels.length) resolve(answers), socket.close();
+        };
+      });
+    }, [first, second]);
+    expect(answers).toEqual([true, true]);
+  }
+  await start("Which account am I on");
+  await expect(page.getByRole("main").getByText("Fake reply to: Which account am I on")).toBeVisible();
+  const account = page.getByRole("combobox", { name: "Account" });
+  await account.click();
+  await expect(page.getByRole("option", { name: first })).toBeVisible();
+  await shot(page, "account");
+  await page.getByRole("option", { name: second }).click();
+  await expect(account).toHaveText(second);
+  await page.reload();
+  await expect(account).toHaveText(second);
+  const box = page.getByLabel("Message");
+  await box.fill("A slow one on the second account");
+  await box.press("Enter");
+  await expect(page.getByRole("button", { name: "Stop" })).toBeVisible();
+  await expect(account).toBeDisabled();
+  await expect(account).toHaveAttribute("title", "Stop its turn to change the account");
+  await page.getByRole("button", { name: "Stop" }).click();
+  await expect(account).toBeEnabled({ timeout: 15_000 });
+  await account.click();
+  await page.getByRole("option", { name: first }).click();
+  await expect(account).toHaveText(first);
 });
 
 // The folder a task starts in: a project folder zerod keeps, or one added from the user's home a level at a time. On

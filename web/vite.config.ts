@@ -6,7 +6,8 @@ import { fileURLToPath } from "node:url";
 import { defineConfig, type Plugin } from "vite";
 
 // In dev, the WebSocket goes to whatever serves zerod's side: the mock (bun mock) or a zero-beta (ZERO_URL).
-const target = process.env.ZERO_URL ?? "http://127.0.0.1:5198";
+// MOCK_PORT and WEB_PORT move both, so two tasks' checks can run side by side.
+const target = process.env.ZERO_URL ?? `http://127.0.0.1:${process.env.MOCK_PORT ?? 5198}`;
 
 // `virtual:nucleo/<name>-<fill>`: one of Nucleo's icons as SVG, from the private zero-private repo beside this one, as
 // the apps take theirs (null in a build without it, which draws Lucide's). Its stroke width set, as an attribute can't
@@ -25,7 +26,7 @@ const nucleo: Plugin = {
 
 export default defineConfig({
   server: {
-    port: 5199,
+    port: Number(process.env.WEB_PORT ?? 5199),
     strictPort: true,
     proxy: { "/ws": { target, ws: true }, "/pair": { target } },
     // For the checks (playwright.config.ts): the code as it was when they started. Other tasks edit this tree too, and

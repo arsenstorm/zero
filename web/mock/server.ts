@@ -210,6 +210,7 @@ function change(s: Session, change: Json) {
   else if (change.type === "approval") s.approvals.push(change.approval);
   else if (change.type === "thread") Object.assign(s, { model: change.model ?? s.model, effort: change.effort ?? s.effort });
   else if (change.type === "permitted") s.permissions = change.permissions;
+  else if (change.type === "signedIn") s.signin = change.signin;
   else if (change.type === "issue") s.issues = [...(s.issues ?? []).filter((i: Json) => i.ticket !== change.issue.ticket), change.issue];
   everyone({ event: "change", session: s.id, seq: s.seq, change });
 }
@@ -330,6 +331,12 @@ const disk: Record<string, string[]> = {
 const projects = [
   { path: `${home}/Code/acme-web`, name: "acme-web" },
   { path: `${home}/Code/billing-service`, name: "billing-service" },
+];
+
+const accounts = [
+  { id: "c-work", cli: "claude", kind: "oauth", label: "you@work.example", plan: "max" },
+  { id: "c-home", cli: "claude", kind: "oauth", label: "you@home.example", plan: "pro" },
+  { id: "x-new", cli: "codex", kind: "oauth", label: "Signing in…", pending: true },
 ];
 
 const ops: Record<string, (ws: any, r: Json) => unknown> = {
@@ -531,6 +538,19 @@ const ops: Record<string, (ws: any, r: Json) => unknown> = {
     } else if (r.permissions !== s.permissions) change(s, { type: "permitted", permissions: r.permissions });
     return null;
   },
+  // Two Claude accounts, the first the default; a Codex one still signing in (no task may take it).
+  signIns: () => ({ signins: accounts, defaults: { claude: "c-work" } }),
+  // As send.rs move_to_account: between turns, onto another account of the task's own agent.
+  switchAccount: (_ws, r) => {
+    const s = sessions.get(r.session);
+    if (!s) throw new Error("No such session");
+    const to = accounts.find((a) => a.id === r.signin && !a.pending);
+    if (!to) throw new Error(`No sign-in ${r.signin}`);
+    if (to.cli !== s.provider) throw new Error(`${to.label} is a ${to.cli} account: this task runs ${s.provider}`);
+    if (s.status === "working" || s.status === "waiting") throw new Error("Claude Code is working; stop its turn first");
+    if (s.signin !== to.id) change(s, { type: "signedIn", signin: to.id });
+    return null;
+  },
   choose: (_ws, r) => {
     const ask = asks.find((a) => a.id === r.ask);
     const s = ask?.request && sessions.get(askTask(ask));
@@ -622,7 +642,7 @@ async function proves(r: Json, data: Socket) {
 }
 
 Bun.serve<Socket>({
-  port: 5198,
+  port: Number(process.env.MOCK_PORT ?? 5198),
   hostname: "127.0.0.1",
   async fetch(req, server) {
     const path = new URL(req.url).pathname;
@@ -686,4 +706,4 @@ Bun.serve<Socket>({
     },
   },
 });
-console.log(`Zero's mock on http://127.0.0.1:5198. Pairing code: ${CODE}`);
+console.log(`Zero's mock on http://127.0.0.1:${process.env.MOCK_PORT ?? 5198}. Pairing code: ${CODE}`);

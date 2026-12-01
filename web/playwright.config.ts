@@ -2,7 +2,9 @@ import { defineConfig, devices } from "@playwright/test";
 
 // Against a running zero-beta (ZERO_URL and ZERO_CODE, as `zero-beta serve` printed them), else against the mock
 // behind the dev server. Headless always: nothing on the user's screen.
-const url = process.env.ZERO_URL ?? "http://localhost:5199";
+// MOCK_PORT and WEB_PORT: other ports for the mock and the dev server, when another task's checks hold these.
+const [mockPort, webPort] = [Number(process.env.MOCK_PORT ?? 5198), Number(process.env.WEB_PORT ?? 5199)];
+const url = process.env.ZERO_URL ?? `http://localhost:${webPort}`;
 const mock = !process.env.ZERO_URL;
 
 export default defineConfig({
@@ -20,8 +22,8 @@ export default defineConfig({
   ],
   webServer: mock
     ? [
-        { command: "bun mock/server.ts", port: 5198, reuseExistingServer: true },
-        { command: "ZERO_CHECKS=1 bunx vite dev", url: "http://localhost:5199", reuseExistingServer: true },
+        { command: "bun mock/server.ts", port: mockPort, reuseExistingServer: true },
+        { command: "ZERO_CHECKS=1 bunx vite dev", url: url, reuseExistingServer: true },
       ]
     : undefined,
 });

@@ -31,6 +31,8 @@ export type Conversation = {
   model?: string | null;
   effort?: string | null;
   permissions?: Permissions;
+  // The account its agent runs as (a sign-in's id); none, the agent's default.
+  signin?: string | null;
   status: SessionStatus;
   items: Item[];
   approvals: Approval[];
@@ -167,11 +169,15 @@ type State = {
   refused?: string;
   // Each agent's models, once asked for.
   models: Partial<Record<Provider, Model[]>>;
+  // The agents' accounts (never their values) and each agent's default, once asked for.
+  accounts?: { signins: SignIn[]; defaults: Partial<Record<Provider, string>> };
   // New task's project folders, once asked for.
   projects?: Project[];
 };
 
 export type Project = { path: string; name: string };
+// An account an agent can run as (signins.rs SignIn); `pending` while it's still signing in.
+export type SignIn = { id: string; cli: Provider; kind: string; label: string; plan?: string; pending?: boolean };
 
 // This browser's key, made at pairing and kept in IndexedDB: WebCrypto ECDSA P-256, its private half not
 // extractable, so no script on the page (or anything that reads the profile's storage as data) can send it elsewhere.
@@ -669,6 +675,10 @@ class Zero {
   switchModel = (session: string, provider: Provider, model: string | null, effort: string | null) =>
     this.call("switch", { session, provider, model, effort });
   setPermissions = (session: string, permissions: Permissions) => this.call("setPermissions", { session, permissions });
+  // The accounts, asked for again each time a task's page shows its pick (one may have been added meanwhile).
+  signIns = async () => this.set({ accounts: (await this.call("signIns")) as State["accounts"] });
+  // Another of its agent's accounts, between turns: the next message resumes the task as it.
+  switchAccount = (session: string, signin: string) => this.call("switchAccount", { session, signin });
   // Out of the list, its workers with it; back from the archive with them.
   archive = (session: string) => this.call("archive", { session });
   unarchive = (session: string) => this.call("unarchive", { session });
@@ -691,6 +701,8 @@ function apply(c: Conversation, change: Record<string, any>): Conversation {
       return { ...c, provider: change.provider, model: change.model, effort: change.effort };
     case "permitted":
       return { ...c, permissions: change.permissions };
+    case "signedIn":
+      return { ...c, signin: change.signin };
     case "status":
       return { ...c, status: change.status };
     case "approval": {

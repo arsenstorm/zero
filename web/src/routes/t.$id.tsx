@@ -6,7 +6,7 @@ import { Conversation } from "../components/Conversation";
 import { IssueStrip } from "../components/IssueStrip";
 import { PhoneBar } from "../components/PhoneBar";
 import { QueueStrip } from "../components/QueueStrip";
-import { EffortPick, ModelPick, PermissionsPick } from "../components/RunAs";
+import { AccountPick, EffortPick, ModelPick, PermissionsPick } from "../components/RunAs";
 import { StateIcon } from "../components/StateIcon";
 import { TaskMenu } from "../components/TaskMenu";
 import { Workers } from "../components/Workers";
@@ -167,7 +167,7 @@ function TaskPage() {
               upload={(file) => zero.upload(file)}
               onStop={busy ? () => zero.interrupt(id) : undefined}
             >
-              {conversation && <RunAs conversation={conversation} next={busy ? row?.next : undefined} failed={setQueueError} />}
+              {conversation && <RunAs conversation={conversation} busy={busy} next={busy ? row?.next : undefined} failed={setQueueError} />}
             </Composer>
           </div>
         </div>
@@ -176,8 +176,19 @@ function TaskPage() {
   );
 }
 
-// Its model, effort and permissions: changed now between turns; during one, kept for the next turn and shown so.
-function RunAs({ conversation: c, next, failed }: { conversation: TaskConversation; next?: BoardRow["next"]; failed: (problem: string | null) => void }) {
+// Its model, effort and permissions: changed now between turns; during one, kept for the next turn and shown so. Its
+// account: between turns only.
+function RunAs({
+  conversation: c,
+  busy,
+  next,
+  failed,
+}: {
+  conversation: TaskConversation;
+  busy: boolean;
+  next?: BoardRow["next"];
+  failed: (problem: string | null) => void;
+}) {
   const keptModel = next?.model !== undefined || next?.effort !== undefined;
   const model = next?.model ?? c.model;
   const effort = next?.effort ?? (next?.model === undefined ? c.effort : undefined);
@@ -194,6 +205,7 @@ function RunAs({ conversation: c, next, failed }: { conversation: TaskConversati
       {/* The effort alone: a model sent with it is a model picked, and a stale one would undo a model kept for the next turn. */}
       <EffortPick provider={c.provider} model={model} effort={effort} pending={keptModel} onChange={(e) => pick(zero.switchModel(c.id, c.provider, null, e))} />
       <PermissionsPick provider={c.provider} value={permissions} pending={next?.permissions !== undefined} onChange={(p) => pick(zero.setPermissions(c.id, p))} />
+      <AccountPick provider={c.provider} signin={c.signin} busy={busy} onChange={(id) => pick(zero.switchAccount(c.id, id))} />
     </>
   );
 }

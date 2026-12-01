@@ -2,6 +2,8 @@ import { expect, type Page, test } from "@playwright/test";
 import { png } from "../mock/png";
 import { marks, streamed } from "./streamed";
 
+const mock = `http://127.0.0.1:${process.env.MOCK_PORT ?? 5198}`;
+
 // Each screen, for review: build-dev/web/shots/<screen>-<project>.png.
 const code = process.env.ZERO_CODE ?? "483920";
 const dir = process.env.SHOTS ?? "../build-dev/web/shots";
@@ -9,7 +11,7 @@ const shot = (page: Page, name: string) => page.screenshot({ animations: "disabl
 
 test("screens", async ({ page }) => {
   // The moment the mock's clock starts at, held: the shots' times and timers read the same in every run.
-  await page.clock.setFixedTime((await (await fetch("http://127.0.0.1:5198/now")).json()).epoch);
+  await page.clock.setFixedTime((await (await fetch(`${mock}/now`)).json()).epoch);
   await page.goto("/");
   await expect(page.getByLabel("Pairing code")).toBeVisible();
   await shot(page, "pairing");
@@ -169,7 +171,8 @@ test("screens", async ({ page }) => {
   await shot(page, "run-running");
   // The archive: newest first, a lead's own closed workers folded under it, the rest together.
   await page.goto("/archived");
-  await page.getByRole("button", { name: "1 closed worker of tasks still here" }).click();
+  // Any count: the flow, run first on the same mock, archives workers of its own.
+  await page.getByRole("button", { name: /closed workers? of tasks still here$/ }).click();
   await expect(page.getByRole("list", { name: "Archived tasks" })).toContainText("Spike: relay over QUIC");
   await shot(page, "archived");
   if (test.info().project.name === "phone") {
