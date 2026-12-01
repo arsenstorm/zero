@@ -65,7 +65,8 @@ pub fn profile(places: &Places) -> String {
   (subpath (param "CWD")) (subpath (param "GIT")) (subpath (param "OWN"))
   (subpath {claude}) (literal {claude_json}) (regex #"^{claude_json_more}\.[^/]*$")
   (subpath {cargo}) (subpath {rustup}) (subpath {bun}) (subpath {npm}) (subpath {cache}) (subpath {caches}))
-(deny file-write* (literal {exe}) (subpath {bin}) (subpath {beside}))
+; Never Zero's folders, whatever the task's folder or its git folder are.
+(deny file-write* (literal {exe}) (subpath {bin}) (subpath {zero}) (subpath {dev}) (subpath {beta}) (subpath {beside}))
 (allow file-write* (subpath (param "OWN")))
 ; What the user's own Claude sessions run (its settings' hooks, plugins, skills), whatever folder links to it.
 (deny file-write*
@@ -107,12 +108,14 @@ fn regex_escaped(text: &str) -> String {
 }
 
 /// The shell that starts an agent under the profile in `$0`: its parameters from where it starts and its account's
-/// folder, both as real paths.
+/// folder, both as real paths. Git's keys are read outside the task's repository: its config is the agent's to write,
+/// zerod's environment and the user's global config aren't.
 const START: &str = r#"real() { if [ -n "$1" ] && [ -e "$1" ]; then (cd "$(dirname "$1")" && printf %s/%s "$(pwd -P)" "$(basename "$1")"); else printf /dev/null; fi; }
 own="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"; own="$(cd "$own" 2>/dev/null && pwd -P || printf %s "$own")"
 git="$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)"; git="$(cd "${git:-.}" && pwd -P)"
-key="$(real "$(git config --get user.signingkey 2>/dev/null)")"; hooks="$(real "$(git config --get core.hooksPath 2>/dev/null)")"
-helper="$(real "$(git config --get-all credential.helper 2>/dev/null | tail -n 1)")"
+conf() { (cd / && git config "$@" 2>/dev/null); }
+key="$(real "$(conf --get user.signingkey)")"; hooks="$(real "$(conf --get core.hooksPath)")"
+helper="$(real "$(conf --get-all credential.helper | tail -n 1)")"
 exec /usr/bin/sandbox-exec -D CWD="$(pwd -P)" -D GIT="$git" -D OWN="$own" -D KEY="$key" -D HOOKS="$hooks" -D HELPER="$helper" -f "$0" "$@""#;
 
 /// `args` started under the profile in `file` (after the user's shell set-up, as every agent is).

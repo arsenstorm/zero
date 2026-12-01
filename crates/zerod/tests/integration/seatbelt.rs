@@ -117,6 +117,25 @@ fn an_agent_writes_only_where_its_work_is() {
     }
 }
 
+/// The task's repository is the agent's to write, so what its git config or `.git/commondir` names opens nothing of
+/// Zero's to the agents started there after.
+#[test]
+fn an_agent_s_repository_opens_nothing_of_zeros() {
+    let w = world("repository");
+    let b = |rest: &str| w.beside.join(rest).display().to_string();
+    let git = |args: &[&str]| assert!(Command::new("git").args(args).current_dir(&w.repo).status().unwrap().success());
+    git(&["config", "core.hooksPath", &w.beside.display().to_string()]);
+    git(&["config", "user.signingKey", &b("code")]);
+    git(&["config", "credential.helper", &b("zerod/secrets.json")]);
+    for (what, path) in [("the pairing code", b("code")), ("the beta's secrets", b("zerod/secrets.json"))] {
+        assert!(!runs(&w, &format!("cat '{path}'")), "a repository's git config let an agent read {what}");
+    }
+    let zero = w.home.join(".zero");
+    write(&w.repo.join(".git/commondir"), &format!("{}\n", zero.display()));
+    let planted = zero.join("zerod/planted");
+    assert!(!runs(&w, &format!("echo x > '{}'", planted.display())), "a repository's commondir let an agent write the user's Zero");
+}
+
 /// Its commits are signed with the agents' key Zero keeps in its folder (git.rs), through the environment zerod gives.
 #[test]
 fn an_agent_signs_its_commits_with_the_key_in_the_beta_s_folder() {
