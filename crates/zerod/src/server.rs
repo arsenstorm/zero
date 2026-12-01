@@ -27,7 +27,7 @@ use crate::inbox::Inbox;
 use crate::model::{Permissions, Provider};
 
 pub use connection::serve;
-pub(crate) use connection::{next_connection, serve_device};
+pub(crate) use connection::{next_connection, serve_browser, serve_device};
 pub use signins::{follow_usage, name_accounts};
 
 pub const VERSION: u64 = 1;

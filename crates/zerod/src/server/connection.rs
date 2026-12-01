@@ -60,16 +60,24 @@ pub(super) fn serve_one(zerod: Zerod, stream: UnixStream) {
 
 async fn connection(zerod: Zerod, stream: UnixStream) {
     let token = crate::peer::audit_token(std::os::fd::AsRawFd::as_raw_fd(&stream));
-    lines(zerod, stream, token, None).await
+    lines(zerod, stream, token, None, false).await
 }
 
 /// A device's link through the tunnel (tunnel.rs), its key known from the handshake: bound to it before its first
 /// line, as asDevice binds one of the app's.
 pub(crate) async fn serve_device<S: AsyncRead + AsyncWrite + Send + 'static>(zerod: Zerod, stream: S, key: String) {
-    lines(zerod, stream, None, Some(key)).await
+    lines(zerod, stream, None, Some(key), false).await
 }
 
-async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(zerod: Zerod, stream: S, token: Option<[u32; 8]>, device: Option<String>) {
+/// A browser's socket on the web bridge (web.rs), its key proved: `sealed` when the bridge listens on loopback only,
+/// so what the browser types never left this machine (devices::TYPED).
+pub(crate) async fn serve_browser<S: AsyncRead + AsyncWrite + Send + 'static>(zerod: Zerod, stream: S, key: String, sealed: bool) {
+    lines(zerod, stream, None, Some(key), sealed).await
+}
+
+async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
+    zerod: Zerod, stream: S, token: Option<[u32; 8]>, device: Option<String>, sealed: bool,
+) {
     // Whether the peer may make the app's own ops: asked once, the first time it makes one.
     let mut app: Option<bool> = None;
     // The device this connection is for, by its key: the tunnel's, or the one Zero.app says (asDevice) before anything
@@ -163,7 +171,7 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(zerod: Zerod, stream:
             };
             let level = *level.insert(request.cap.map_or(linked, |cap| cap.min(linked)));
             let kind = zerod.integrations.devices.kind(key).unwrap_or(crate::devices::Kind::Mac);
-            if !crate::devices::grants(kind, level, &request.op) {
+            if !crate::devices::grants_on(kind, level, &request.op, sealed) {
                 let error = format!("{} isn't open to this device: its level is {level:?}, set on this Mac", request.op);
                 let _ = out.send(json!({"id": request.id, "ok": false, "error": error}));
                 continue;
@@ -174,6 +182,13 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(zerod: Zerod, stream:
                 && request.signin.as_ref().is_some_and(|s| !s["apiKey"].is_null())
             {
                 let error = "A key isn't sent from a browser yet: type it on this Mac";
+                let _ = out.send(json!({"id": request.id, "ok": false, "error": error}));
+                continue;
+            }
+            // A browser types a value for an API key only, never over another kind of account (one's folder goes
+            // when its kind changes).
+            if kind == crate::devices::Kind::Browser && request.op == "saveSignIn" && !typed_key(&zerod, request.signin.as_ref()) {
+                let error = "A browser saves an API key only: sign other accounts in by their CLI's own flow";
                 let _ = out.send(json!({"id": request.id, "ok": false, "error": error}));
                 continue;
             }
@@ -555,4 +570,13 @@ async fn follow_inbox(zerod: Zerod, out: mpsc::UnboundedSender<Value>, macs: boo
             return;
         }
     }
+}
+
+/// Whether `signin` is an API key, new or replacing one.
+fn typed_key(zerod: &Zerod, signin: Option<&Value>) -> bool {
+    let Some(signin) = signin else { return false };
+    let id = signin["id"].as_str().unwrap_or_default();
+    let api_key = |kind: crate::signins::Kind| kind == crate::signins::Kind::ApiKey;
+    serde_json::from_value(signin["kind"].clone()).is_ok_and(api_key)
+        && (id.is_empty() || zerod.daemon.signins.get(id).is_none_or(|kept| api_key(kept.kind)))
 }
