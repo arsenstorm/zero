@@ -16,7 +16,7 @@ async fn a_claude_sign_in_passes_its_page_on_then_reads_who_signed_in() {
         status: sh(r#"echo '{"loggedIn": true, "email": "a@example.com", "subscriptionType": "max"}'"#),
     };
     let (page, opened) = tokio::sync::oneshot::channel();
-    let account = sign_in(&commands, &[], page).await.unwrap();
+    let account = sign_in(&commands, &[], page, None).await.unwrap();
     assert_eq!(
         opened.await.unwrap().as_deref(),
         Some("https://claude.ai/oauth/authorize?code=true&x=1"),
@@ -29,7 +29,7 @@ async fn a_claude_sign_in_passes_its_page_on_then_reads_who_signed_in() {
 async fn a_sign_in_that_didnt_finish_says_so() {
     let commands = Commands { login: sh("echo 'Login cancelled'; exit 1"), status: sh(r#"echo '{"loggedIn": false}'"#) };
     let (page, _opened) = tokio::sync::oneshot::channel();
-    assert_eq!(sign_in(&commands, &[], page).await.unwrap_err(), "Claude Code didn't sign in");
+    assert_eq!(sign_in(&commands, &[], page, None).await.unwrap_err(), "Claude Code didn't sign in");
 }
 
 #[tokio::test]

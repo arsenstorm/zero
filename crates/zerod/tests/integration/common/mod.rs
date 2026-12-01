@@ -268,5 +268,29 @@ pub fn stand_ins() {
             ),
         );
         zerod::cli_sign_in::stand_in(zerod::cli_sign_in::Commands { setup_token, device });
+        // `claude auth login`: its page as an OSC 8 link, the code typed in if asked, the login written in its folder
+        // (and shown, so a frame holding it is seen); `claude auth status` says who signed in once it's there.
+        let login = script(
+            "login",
+            format!(
+                "echo $$ > \"$CLAUDE_CONFIG_DIR.pid\"\n\
+             echo 'Opening browser to sign in…'\n\
+             printf 'If the browser didn'\"'\"'t open, visit:\\n\\033]8;;https://claude.example/oauth/login\\033\\\\https://claude.example/oauth/login\\033]8;;\\033\\\\\\n'\n\
+             printf 'Paste code here if prompted > '\nread code\n\
+             [ \"$code\" = good-code ] || {{ echo 'Invalid code'; exit 1; }}\n\
+             printf '{{\"claudeAiOauth\":{{\"refreshToken\":\"{FAKE_TOKEN}\"}}}}' > \"$CLAUDE_CONFIG_DIR/.credentials.json\"\n\
+             echo 'Login successful: {FAKE_TOKEN}'\n"
+            ),
+        );
+        let status = script(
+            "status",
+            "[ -f \"$CLAUDE_CONFIG_DIR/.credentials.json\" ] && echo '{\"loggedIn\": true, \"email\": \"beta@example.com\", \"subscriptionType\": \"max\"}' || echo '{\"loggedIn\": false}'\n".into(),
+        );
+        // In a terminal, as zerod runs the real one: a code typed ends with Enter (\r), which only a terminal makes a line.
+        #[cfg(target_os = "macos")]
+        let login = ["/usr/bin/script", "-q", "/dev/null"].into_iter().map(String::from).chain(login).collect();
+        #[cfg(not(target_os = "macos"))]
+        let login = vec!["/usr/bin/script".into(), "-qec".into(), login.join(" "), "/dev/null".into()];
+        zerod::claude_login::stand_in(zerod::claude_login::Commands { login, status });
     })
 }

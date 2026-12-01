@@ -4,11 +4,12 @@
 
 use std::process::Stdio;
 
-use tokio::io::AsyncBufReadExt;
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt};
 
 use crate::codex_login::Account;
 
 /// The two commands, as the login shell runs them; stand-ins in tests.
+#[derive(Clone)]
 pub struct Commands {
     pub login: Vec<String>,
     pub status: Vec<String>,
@@ -30,10 +31,24 @@ impl Commands {
     }
 }
 
+static STAND_IN: std::sync::Mutex<Option<Commands>> = std::sync::Mutex::new(None);
+
+/// Tests' stand-ins for Claude Code, for every sign-in after.
+pub fn stand_in(commands: Commands) {
+    *STAND_IN.lock().unwrap() = Some(commands)
+}
+
+/// The commands a sign-in runs: Claude Code's, or the tests' stand-ins.
+pub fn commands() -> Commands {
+    STAND_IN.lock().unwrap().clone().unwrap_or_else(Commands::claude)
+}
+
 /// Signs in with `env` (the account's CLAUDE_CONFIG_DIR): `page` is given the sign-in page Claude Code prints, or
-/// none; the account comes once Claude Code says it's signed in.
+/// none; a code from `codes` is typed in at its "Paste code here if prompted" (a browser that can't reach this
+/// machine's localhost); the account comes once Claude Code says it's signed in.
 pub async fn sign_in(
     commands: &Commands, env: &[(String, String)], page: tokio::sync::oneshot::Sender<Option<String>>,
+    mut codes: Option<tokio::sync::mpsc::UnboundedReceiver<String>>,
 ) -> Result<Account, String> {
     let mut login = tokio::process::Command::new(&commands.login[0]);
     login
@@ -45,14 +60,35 @@ pub async fn sign_in(
         .kill_on_drop(true);
     let mut child = login.spawn().map_err(|e| format!("Couldn't start Claude Code: {e}"))?;
     let mut lines = tokio::io::BufReader::new(child.stdout.take().ok_or("Claude Code has no output")?).lines();
+    let mut input = child.stdin.take();
     let mut page = Some(page);
-    while let Ok(Some(line)) = lines.next_line().await {
-        if let Some(url) = link(&line)
-            && let Some(page) = page.take()
-        {
-            let _ = page.send(Some(url));
+    loop {
+        let code = async {
+            match codes.as_mut() {
+                Some(codes) => codes.recv().await,
+                None => std::future::pending().await,
+            }
+        };
+        tokio::select! {
+            line = lines.next_line() => match line {
+                Ok(Some(line)) => {
+                    if let Some(url) = link(&line)
+                        && let Some(page) = page.take()
+                    {
+                        let _ = page.send(Some(url));
+                    }
+                }
+                _ => break,
+            },
+            Some(code) = code => {
+                // Enter, as the terminal's keyboard sends it.
+                if let Some(input) = input.as_mut() {
+                    let _ = input.write_all(format!("{code}\r").as_bytes()).await;
+                }
+            }
         }
     }
+    drop(input);
     if let Some(page) = page {
         let _ = page.send(None);
     }

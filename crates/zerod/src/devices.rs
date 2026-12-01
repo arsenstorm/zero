@@ -224,7 +224,7 @@ pub fn allows(level: Level, op: &str) -> bool {
 pub const PHONE: [&str; 3] = ["signIns", "mcpServers", "setPermissions"];
 
 /// What a browser makes beyond a phone, in an isolated build for now (the lead, 2026-12-01): signing an account in by
-/// the CLI's own flow, the value staying on this machine. Never Claude's /login (it writes the Keychain on the Mac).
+/// the CLI's own flow, the value staying on this machine. Claude's /login is TYPED's: the loopback bridge's only.
 pub const SIGN_INS: [&str; 5] = ["claudeToken", "codexSignIn", "signInCode", "deleteSignIn", "defaultSignIn"];
 
 /// The user's own ops a day of work needs, which a browser makes too in an isolated build (DIRECTION.md: there its
@@ -254,11 +254,12 @@ pub fn grants(kind: Kind, level: Level, op: &str) -> bool {
         || (kind == Kind::Browser && beyond_work && crate::beta::isolated() && (SIGN_INS.contains(&op) || OWN_OPS.contains(&op)))
 }
 
-/// The ops that carry a value typed in a browser's page: an API key (`saveSignIn`), a Slack token (`connectSlack`).
+/// The ops that carry a value typed in a browser's page: an API key (`saveSignIn`), a Slack token (`connectSlack`),
+/// and Claude's /login (`claudeSignIn`, whose code is typed in too; Claude Code keeps the login on this machine).
 /// "Sealed to the machine" is the path a value travels (the direction task, 2026-12-01): a browser makes them only
 /// over zero-beta's web bridge on loopback (web.rs), where the value never leaves this machine; never through the
 /// relay, nor from a phone.
-pub const TYPED: [&str; 2] = ["saveSignIn", "connectSlack"];
+pub const TYPED: [&str; 3] = ["saveSignIn", "connectSlack", "claudeSignIn"];
 
 /// Whether a device makes `op` on a connection: `grants`, and TYPED's for a browser at Work in an isolated build when
 /// the connection is `sealed` (the loopback bridge's). Off it, a browser makes none of TYPED at any level.

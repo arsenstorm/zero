@@ -191,6 +191,30 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
                 let _ = out.send(json!({"id": request.id, "ok": false, "error": error}));
                 continue;
             }
+            // A browser's /login starts a new account: a token switched to a folder (signin its id) is Zero.app's.
+            if kind == crate::devices::Kind::Browser
+                && request.op == "claudeSignIn"
+                && request.signin.as_ref().is_some_and(Value::is_string)
+            {
+                let error = "A browser signs a new account in: switch a token to a browser sign-in in Zero.app";
+                let _ = out.send(json!({"id": request.id, "ok": false, "error": error}));
+                continue;
+            }
+            // The code for Claude's /login goes the loopback bridge's way, as the /login itself (devices::TYPED).
+            if kind == crate::devices::Kind::Browser
+                && request.op == "signInCode"
+                && !sealed
+                && request
+                    .signin
+                    .as_ref()
+                    .and_then(|s| s["id"].as_str())
+                    .and_then(|id| zerod.daemon.signins.get(id))
+                    .is_some_and(|s| s.kind == crate::signins::Kind::ClaudeHome)
+            {
+                let error = "A Claude Code sign-in's code is typed only in zero-beta's page on this machine";
+                let _ = out.send(json!({"id": request.id, "ok": false, "error": error}));
+                continue;
+            }
             // A browser types a value for an API key only, never over another kind of account (one's folder goes
             // when its kind changes).
             if kind == crate::devices::Kind::Browser && request.op == "saveSignIn" && !typed_key(&zerod, request.signin.as_ref()) {

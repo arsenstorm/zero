@@ -55,6 +55,8 @@ async fn beta_with(name: &str, fetcher: Arc<dyn zerod::integrations::Fetcher>) -
         zerod::daemon::Daemon::open(&home.join("zerod"), zerod::fake_agent::runtime(cli.clone(), Duration::from_millis(1))).unwrap();
     daemon.place(&home);
     daemon.plays_fake();
+    // Never the user's own ~/.claude linked into an account's folder.
+    daemon.signins.set_claude_dir(home.join("dot-claude"));
     zerod::bridge::Bridge::start(daemon.clone(), inbox.clone());
     tokio::spawn(zerod::cli::serve(inbox.clone(), cli));
     let integrations = zerod::integrations::Integrations::open(&home, fetcher.clone());
@@ -1444,15 +1446,78 @@ mod isolated {
         assert_eq!(settled(&mut socket, &id, &mut seen).await.expect("signed in")["label"], "Home Codex");
     }
 
+    /// Claude's own /login from the browser on the loopback bridge: a folder of the account's own under the beta's
+    /// home, its page back, the code typed in, the name given at start (else the email), and the login only in the
+    /// folder, written by Claude Code: never in a frame.
+    #[tokio::test]
+    async fn a_browser_signs_claude_in_by_its_own_login() {
+        stand_ins();
+        let (port, daemon, _) = beta("web-claude-login").await;
+        let mut socket = paired(port).await;
+        assert_eq!(socket.call("subscribe", json!({"lazy": true})).await["ok"], true);
+        let mut seen = vec![];
+        let started = call_seen(&mut socket, "claudeSignIn", json!({"signin": {"label": "Work"}}), &mut seen).await;
+        assert_eq!(started["ok"], true, "{started}");
+        assert_eq!(started["result"]["page"], "https://claude.example/oauth/login");
+        let id = started["result"]["id"].as_str().unwrap().to_string();
+        call_seen(&mut socket, "signInCode", json!({"signin": {"id": id, "code": "good-code"}}), &mut seen).await;
+        let signin = settled(&mut socket, &id, &mut seen).await.expect("signed in");
+        assert_eq!((&signin["label"], &signin["kind"], &signin["plan"]), (&json!("Work"), &json!("claudeHome"), &json!("max")));
+        let folder = daemon.home().join("claude-homes").join(&id);
+        let login = folder.join(".credentials.json").symlink_metadata().expect("Claude Code wrote its login");
+        assert!(login.is_file(), "its own file, not a link to the user's");
+        let started = call_seen(&mut socket, "claudeSignIn", json!({}), &mut seen).await;
+        let unnamed = started["result"]["id"].as_str().unwrap().to_string();
+        call_seen(&mut socket, "signInCode", json!({"signin": {"id": unnamed, "code": "good-code"}}), &mut seen).await;
+        assert_eq!(settled(&mut socket, &unnamed, &mut seen).await.expect("signed in")["label"], "beta@example.com");
+        assert!(seen.iter().all(|frame| !frame.contains("FAKEFAKE")), "the login in a frame: {seen:?}");
+    }
+
+    /// A /login that fails says so in zerod's words; one cancelled stops Claude Code at once and leaves no folder.
+    #[tokio::test]
+    async fn a_claude_login_fails_in_zerods_words_or_is_cancelled_at_once() {
+        stand_ins();
+        let (port, daemon, _) = beta("web-claude-login-ends").await;
+        let mut socket = paired(port).await;
+        let id = socket.call("claudeSignIn", json!({})).await["result"]["id"].as_str().unwrap().to_string();
+        assert_eq!(socket.call("signInCode", json!({"signin": {"id": id, "code": "wrong-code"}})).await["ok"], true);
+        let mut failed = Value::Null;
+        for _ in 0..50 {
+            failed = socket.call("signIns", json!({})).await["result"]["failed"][&id].clone();
+            if !failed.is_null() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        assert_eq!((&failed["cli"], &failed["reason"]), (&json!("claude"), &json!("Claude Code didn't sign in")), "{failed}");
+
+        let id = socket.call("claudeSignIn", json!({})).await["result"]["id"].as_str().unwrap().to_string();
+        let folder = daemon.home().join("claude-homes").join(&id);
+        let pid = std::fs::read_to_string(folder.with_extension("pid")).unwrap().trim().to_string();
+        let alive = || std::process::Command::new("kill").args(["-0", &pid]).status().unwrap().success();
+        assert!(alive(), "Claude Code waits for a code");
+        assert_eq!(socket.call("deleteSignIn", json!({"signin": id})).await["ok"], true);
+        for _ in 0..30 {
+            if !alive() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        assert!(!alive(), "stopped at once");
+        assert!(!folder.exists(), "its folder gone");
+        let code = socket.call("signInCode", json!({"signin": {"id": id, "code": "good-code"}})).await;
+        assert_eq!(code["ok"], false, "nothing waits for a code: {code}");
+    }
+
     /// In a beta build a browser has the sign-in ops, but gives no value but an API key over the loopback bridge
     /// (a_browser_types_a_key_and_a_slack_token_over_the_loopback_bridge): saveSignIn takes nothing else, codexSignIn
-    /// no key. Nor Claude's /login (it writes the Keychain on the Mac: the user's to decide).
+    /// no key. Claude's /login starts a new account only: a token switched to a folder is Zero.app's.
     #[tokio::test]
     async fn a_browser_signs_in_but_gives_no_value() {
         let (port, _, _) = beta("web-sign-in-grant").await;
         let mut socket = paired(port).await;
-        let answer = socket.call("claudeSignIn", json!({})).await;
-        assert!(answer["error"].as_str().unwrap_or_default().contains("isn't open to this device"), "{answer}");
+        let answer = socket.call("claudeSignIn", json!({"signin": "a-token-id"})).await;
+        assert!(answer["error"].as_str().unwrap_or_default().contains("new account"), "{answer}");
         let answer = socket.call("saveSignIn", json!({"signin": {"cli": "claude", "kind": "token", "label": "T"}})).await;
         assert!(answer["error"].as_str().unwrap_or_default().contains("API key only"), "{answer}");
         let key = socket.call("codexSignIn", json!({"signin": {"apiKey": "sk-proj-typed"}})).await;

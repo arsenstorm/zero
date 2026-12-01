@@ -42,7 +42,11 @@ pub(super) async fn handle(zerod: &Zerod, request: Request) -> Result<Value, Str
         "codexSignIn" => codex_sign_in(zerod, request.signin.as_ref()).await,
         // A Claude account signed in by Claude Code itself, in a folder of its own: the same, through `claude auth login`.
         // With `signin` a token's id: that account signed in again in a folder of its own, the token let go once it is.
-        "claudeSignIn" => claude_sign_in(zerod, request.signin.as_ref().and_then(Value::as_str)).await,
+        // With `signin` {label}: a new account by that name (else its email).
+        "claudeSignIn" => match request.signin.as_ref() {
+            Some(Value::String(id)) => claude_sign_in(zerod, Some(id), "Claude".into()).await,
+            asked => claude_sign_in(zerod, None, label(asked, "Claude")).await,
+        },
         // A Claude Code token made by `claude setup-token` run here: its page back now, the token kept, never sent.
         "claudeToken" => claude_token(zerod, label(request.signin.as_ref(), "Claude")).await,
         // The code a sign-in's page shows, typed into its CLI: {id, code}.
@@ -398,6 +402,10 @@ fn in_own_words(error: &str) -> String {
         "Codex refused",
         "Codex has no stdio",
         "Codex closed",
+        "Couldn't start Claude Code",
+        "Claude Code has no output",
+        "Couldn't ask Claude Code",
+        "Claude Code didn't sign in",
     ];
     let sentence = error.split(": ").next().unwrap_or_default();
     OWN.iter().find(|own| **own == sentence).map_or("The sign-in failed", |own| own).into()
@@ -437,7 +445,7 @@ fn cancel(daemon: &Daemon, id: &str) {
 /// Code opens its page in the browser), and that page given back in case it didn't open. Once Claude Code is signed
 /// in, the sign-in takes the account's email and plan from `claude auth status`. `replacing` a token, the token stays
 /// in use while the folder (under its id) signs in, and becomes it once signed in; a sign-in that fails leaves it.
-async fn claude_sign_in(zerod: &Zerod, replacing: Option<&str>) -> Result<Value, String> {
+async fn claude_sign_in(zerod: &Zerod, replacing: Option<&str>, label: String) -> Result<Value, String> {
     use crate::signins::{Kind, SignIn};
     let signins = &zerod.daemon.signins;
     if let Some(id) = replacing {
@@ -448,7 +456,7 @@ async fn claude_sign_in(zerod: &Zerod, replacing: Option<&str>) -> Result<Value,
         let answer = json!({"id": id});
         tokio::spawn(async move {
             let outcome =
-                tokio::time::timeout(SIGN_IN_TIME, crate::claude_login::sign_in(&crate::claude_login::Commands::claude(), &env, page))
+                tokio::time::timeout(SIGN_IN_TIME, crate::claude_login::sign_in(&crate::claude_login::commands(), &env, page, None))
                     .await
                     .unwrap_or_else(|_| Err("the sign-in wasn't finished".into()));
             match outcome.and_then(|account| daemon.signins.switched_to_folder(&id, account)) {
@@ -471,7 +479,7 @@ async fn claude_sign_in(zerod: &Zerod, replacing: Option<&str>) -> Result<Value,
         id: String::new(),
         cli: Provider::Claude,
         kind: Kind::ClaudeHome,
-        label: "Claude".into(),
+        label: label.clone(),
         plan: None,
         variable: None,
         pending: true,
@@ -479,18 +487,23 @@ async fn claude_sign_in(zerod: &Zerod, replacing: Option<&str>) -> Result<Value,
     let env = signins.environment(&SignIn { pending: false, ..signin.clone() })?;
     let (page, opened) = tokio::sync::oneshot::channel();
     let (daemon, notices, id) = (zerod.daemon.clone(), zerod.notices.clone(), signin.id.clone());
+    let codes = crate::cli_sign_in::waiting(&id);
     sign_in_task(&signin.id, async move {
-        let outcome =
-            tokio::time::timeout(SIGN_IN_TIME, crate::claude_login::sign_in(&crate::claude_login::Commands::claude(), &env, page))
-                .await
-                .unwrap_or_else(|_| Err("the sign-in wasn't finished".into()));
-        signed_in(&daemon, &notices, &id, "Claude".into(), outcome);
+        let commands = crate::claude_login::commands();
+        let outcome = tokio::time::timeout(SIGN_IN_TIME, crate::claude_login::sign_in(&commands, &env, page, Some(codes)))
+            .await
+            .unwrap_or_else(|_| Err("the sign-in wasn't finished".into()));
+        crate::cli_sign_in::forget(&id);
+        // The name the user gave stays; else the account's email names it.
+        let named = label != "Claude";
+        let outcome = outcome.map(|account| crate::codex_login::Account { email: account.email.filter(|_| !named), ..account });
+        signed_in(&daemon, &notices, &id, label, outcome);
         if daemon.signins.name_claude_folders() {
             let _ = notices.send("signins");
         }
     });
     let _ = zerod.notices.send("signins");
-    let page = tokio::time::timeout(std::time::Duration::from_secs(3), opened).await.ok().and_then(Result::ok).flatten();
+    let page = tokio::time::timeout(std::time::Duration::from_secs(30), opened).await.ok().and_then(Result::ok).flatten();
     Ok(json!({"id": signin.id, "page": page}))
 }
 
@@ -503,6 +516,7 @@ mod tests {
         assert_eq!(super::in_own_words("Codex refused: sk-short"), "Codex refused");
         assert_eq!(super::in_own_words("device code WXYZ-9876 expired"), "The sign-in failed");
         assert_eq!(super::in_own_words("Invalid code"), "The sign-in failed");
+        assert_eq!(super::in_own_words("Couldn't ask Claude Code: No such file"), "Couldn't ask Claude Code");
     }
 
     #[test]

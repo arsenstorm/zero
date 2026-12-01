@@ -186,7 +186,7 @@ async fn a_frame_over_noises_limit_closes_the_link() {
 #[tokio::test]
 async fn a_browser_over_the_relay_is_refused_what_the_bridge_refuses_and_any_typed_value() {
     let relay = relay().await;
-    let (socket, _zerod, mac, theirs) = remote("remote-refused", &relay).await;
+    let (socket, zerod, mac, theirs) = remote("remote-refused", &relay).await;
     let invite = browser_code(&socket).await;
     let mut browser = phone(&relay, &mac, theirs, &Key::random(), hello(Some(&invite.code))).await.unwrap();
     assert!(browser.call(json!({"op": "list"})).await.is_ok());
@@ -201,6 +201,26 @@ async fn a_browser_over_the_relay_is_refused_what_the_bridge_refuses_and_any_typ
         let answer = browser.call(json!({"op": op})).await;
         assert!(answer.as_ref().is_err_and(|e| e.contains("isn't open to this device")), "{op}: {answer:?}");
     }
+    // Claude's /login, and the code for one started on the loopback bridge, cross only the loopback bridge: never the
+    // relay (the lead, 2026-12-01). A token's code still does.
+    let answer = browser.call(json!({"op": "claudeSignIn", "signin": {"label": "Over the relay"}})).await;
+    assert!(answer.as_ref().is_err_and(|e| e.contains("isn't open to this device")), "{answer:?}");
+    let login = zerod
+        .daemon
+        .signins
+        .save(zerod::signins::SignIn {
+            id: String::new(),
+            cli: zerod::model::Provider::Claude,
+            kind: zerod::signins::Kind::ClaudeHome,
+            label: "Pending".into(),
+            plan: None,
+            variable: None,
+            pending: true,
+        })
+        .unwrap();
+    let code = browser.call(json!({"op": "signInCode", "signin": {"id": login.id, "code": "good-code"}})).await;
+    let refused = if zerod::beta::isolated() { "only in zero-beta's page" } else { "isn't open to this device" };
+    assert!(code.as_ref().is_err_and(|e| e.contains(refused)), "{code:?}");
     let key = json!({"op": "saveSignIn", "signin": {"cli": "claude", "kind": "apiKey", "label": "Typed", "value": "sk-ant-remote-marker"}});
     let answer = browser.call(key).await;
     let typed = |e: &String| e.contains("isn't open to this device") || e.contains("typed only in zero-beta's page");

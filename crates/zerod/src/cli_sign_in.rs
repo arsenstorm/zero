@@ -58,6 +58,13 @@ static PENDING: LazyLock<Mutex<HashMap<String, tokio::sync::mpsc::UnboundedSende
 /// The longest code taken: Claude's is about a hundred characters.
 const CODE_MAX: usize = 2048;
 
+/// Where `give_code` sends pending sign-in `id`'s code, once, for a flow that types it in itself (Claude's /login).
+pub fn waiting(id: &str) -> tokio::sync::mpsc::UnboundedReceiver<String> {
+    let (codes, code) = tokio::sync::mpsc::unbounded_channel();
+    PENDING.lock().unwrap().insert(id.to_string(), codes);
+    code
+}
+
 /// Sign-in `id` cancelled: no code goes to it.
 pub fn forget(id: &str) {
     PENDING.lock().unwrap().remove(id);
