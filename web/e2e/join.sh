@@ -16,8 +16,8 @@ for p in "$port" $((port + 1)) $((port + 2)) "$api" "$console"; do
 done
 wrangler=${WRANGLER:-$(ls -t "$HOME"/.npm/_npx/*/node_modules/.bin/wrangler 2>/dev/null | head -1)}
 [ -x "$wrangler" ] || { echo "No wrangler: set WRANGLER" >&2; exit 1; }
-[ -d "$out" ] || sh ../apps/console/build.sh "$out"
 rm -rf "$work/zerod" "$work/state" "$work/d1" "$work/results" && mkdir -p "$work"
+[ -d "$out" ] || sh ../apps/console/build.sh "$out"
 (cd ../apps/relay && WRANGLER_SEND_METRICS=false WRANGLER_LOG_PATH="$work/logs" XDG_CONFIG_HOME="$work/config" \
   exec perl -e 'setpgrp(0,0); exec @ARGV or die' "$wrangler" dev -c wrangler.beta.toml \
   --ip 127.0.0.1 --port "$port" --inspector-port $((port + 1)) --persist-to "$work/state" > "$work/relay.log" 2>&1) &
