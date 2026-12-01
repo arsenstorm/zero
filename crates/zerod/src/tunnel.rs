@@ -385,8 +385,11 @@ impl Tunnel {
 pub async fn run(zerod: Zerod) {
     let tunnel = &zerod.integrations.tunnel;
     let mut changed = tunnel.changed.subscribe();
-    tokio::spawn(peers(zerod.clone()));
-    tokio::spawn(crate::mesh::links::keep(zerod.clone()));
+    // zero-beta's tunnel serves browsers only: no Macs to link to, no mesh (remote.md).
+    if !crate::beta::isolated() {
+        tokio::spawn(peers(zerod.clone()));
+        tokio::spawn(crate::mesh::links::keep(zerod.clone()));
+    }
     loop {
         changed.borrow_and_update();
         let Some(keys) = tunnel.keys().filter(|k| !k.relay.is_empty()) else {
@@ -401,6 +404,52 @@ pub async fn run(zerod: Zerod) {
             changed = changed.changed() => if changed.is_err() { return },
         }
     }
+}
+
+/// The relay zero-beta may use besides one on this machine: its own Worker, never Zero's (remote.md).
+pub const BETA_RELAY: &str = "beta-relay.withzero.dev";
+
+/// Whether zero-beta may use `relay`: ws:// to this machine, or wss:// to BETA_RELAY, nothing else. An allow-list, as
+/// Zero's own relay has more than one name (its workers.dev one too).
+pub fn beta_relay(relay: &str) -> Result<(), String> {
+    let refused = || format!("zero-beta reaches only a relay on this machine (ws://127.0.0.1:port) or wss://{BETA_RELAY}");
+    let relay = relay.trim().trim_end_matches('/');
+    let local = |authority: &str| {
+        let host = match authority.strip_prefix('[') {
+            Some(rest) => rest.split_once(']').map(|(host, _)| host),
+            None => Some(authority.rsplit_once(':').map_or(authority, |(host, _)| host)),
+        };
+        host.is_some_and(|host| ["127.0.0.1", "localhost", "::1"].contains(&host))
+    };
+    match relay.split_once("://") {
+        Some(("ws", authority)) if !authority.contains('/') && local(authority) => Ok(()),
+        Some(("wss", BETA_RELAY)) => Ok(()),
+        _ => Err(refused()),
+    }
+}
+
+/// zero-beta's tunnel, started by `serve --relay` and only then: browsers reach it through `relay`, pairing with a
+/// browser code. Its keys are made here the first time and kept in its home's vault (never the app's, never the
+/// Keychain); its relay id and token are its own.
+pub fn start_remote(zerod: &Zerod, relay: &str) -> Result<(), String> {
+    beta_relay(relay)?;
+    let integrations = &zerod.integrations;
+    if integrations.tunnel.keys().is_some() {
+        integrations.set_relay(relay)?;
+    } else {
+        let hex = |bytes: &[u8]| bytes.iter().map(|b| format!("{b:02x}")).collect::<String>();
+        let keys = Keys {
+            key: base64(&Key::random().bytes()),
+            token: hex(&crate::noise::random::<32>()),
+            mac: hex(&crate::noise::random::<16>()),
+            relay: relay.into(),
+        };
+        integrations.adopt_tunnel(keys, vec![])?;
+    }
+    if crate::beta::isolated() {
+        tokio::spawn(run(zerod.clone()));
+    }
+    Ok(())
 }
 
 /// How a relay socket ended: why, how long it was up, and the relay's limit if it said one.
@@ -901,16 +950,25 @@ async fn answer(zerod: Zerod, send: mpsc::Sender<Vec<u8>>, mut frames: mpsc::Rec
     let known = devices.list().into_iter().find(|d| d.key == device && d.level != Level::Never);
     // A known device's wrong code counts as a wrong try too: it's still served, but it can't guess on for ever.
     let offer = hello.code.as_deref().and_then(|code| tunnel.codes.lock().unwrap().take_for(code, crate::now()));
+    // zero-beta serves browsers only (remote.md).
+    let allowed = |kind: Kind| !crate::beta::isolated() || kind == Kind::Browser;
     let Some((level, meant)) = offer else {
-        if let Some(known) = known {
+        if let Some(known) = known.filter(|known| allowed(known.kind)) {
             serve(zerod, reader, writer, device, known.kind, via(direct)).await
         }
         return;
     };
     // Nothing is a Mac by saying so: a Mac pairs zerod to zerod (its relay id in its hello), saved only once both
-    // users say Pair beside the check code; anything else is a phone. A code made for one kind pairs only that kind.
-    let kind = if hello.mac.is_some() { Kind::Mac } else { Kind::Phone };
-    if (hello.kind == Some(Kind::Mac) && kind == Kind::Phone) || meant.is_some_and(|meant| meant != kind) {
+    // users say Pair beside the check code. A browser is one by its code, made for a browser; anything else is a
+    // phone. A code made for one kind pairs only that kind, and a device saying it's another is refused.
+    let kind = match (hello.mac.is_some(), meant) {
+        (true, _) => Kind::Mac,
+        (false, Some(Kind::Browser)) => Kind::Browser,
+        _ => Kind::Phone,
+    };
+    let says_mac = hello.kind == Some(Kind::Mac) && kind != Kind::Mac;
+    let says_browser = (hello.kind == Some(Kind::Browser)) != (kind == Kind::Browser);
+    if says_mac || says_browser || meant.is_some_and(|meant| meant != kind) || !allowed(kind) {
         return;
     }
     let saving = Device {
@@ -1051,6 +1109,13 @@ fn screen(line: &[u8], kind: Kind) -> Screened {
     }
     if MAC_ONLY.contains(&op) {
         return Screened::Refused(json!({"id": request["id"], "ok": false, "error": format!("Only on the Mac: {op}")}));
+    }
+    // A browser's are the loopback bridge's (web.rs), answered here; the rest are zerod's, under its grants.
+    if kind == Kind::Browser {
+        return match crate::web::DEVICE_OPS.iter().find(|(o, _)| *o == op) {
+            Some((_, needs)) => Screened::App(request.clone(), *needs),
+            None => Screened::Zerod,
+        };
     }
     match DEVICE_OPS.iter().find(|(o, _)| *o == op) {
         Some((_, needs)) if op != "mcpServers" || kind == Kind::Phone => Screened::App(request.clone(), *needs),

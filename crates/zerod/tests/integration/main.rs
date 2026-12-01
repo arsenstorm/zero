@@ -84,6 +84,7 @@ mod pause;
 mod peers;
 mod perf;
 mod process;
+mod remote;
 mod replies;
 mod restart;
 mod rewind;

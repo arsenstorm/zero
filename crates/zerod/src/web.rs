@@ -388,7 +388,7 @@ async fn socket(web: Arc<Web>, mut stream: TcpStream, head: &Head, early: Vec<u8
 
 /// The tunnel's ops (tunnel.rs DEVICE_OPS) a browser makes too, at the level each needs: an image or a video up, whole
 /// or in parts, and one down. device_ops.rs answers them as it answers a phone's.
-const DEVICE_OPS: &[(&str, crate::devices::Level)] = {
+pub(crate) const DEVICE_OPS: &[(&str, crate::devices::Level)] = {
     use crate::devices::Level::{Watch, Work};
     &[("image", Watch), ("downloadPart", Watch), ("upload", Work), ("uploadPart", Work), ("uploadDone", Work)]
 };

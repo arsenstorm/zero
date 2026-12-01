@@ -219,6 +219,8 @@ pub(crate) struct Phone {
     transport: Transport,
     joiner: Joiner,
     next: u64,
+    /// Lines that came while `call` waited for its answer: events, for `line` to give next.
+    kept: std::collections::VecDeque<Value>,
 }
 
 /// Through the relay to the Mac `mac`, whose key is `theirs`, saying `hello`. None: refused before the handshake
@@ -299,17 +301,24 @@ async fn shake(
     assert_eq!(handshake.remote(), Some(theirs), "the Mac is the one in the invite");
     send.send(handshake.write(hello.to_string().as_bytes()).unwrap()).ok()?;
     let transport = handshake.split().unwrap();
-    Some(Phone { send, frames, transport, joiner: Joiner::default(), next: 0 })
+    Some(Phone::new(send, frames, transport))
 }
 
 impl Phone {
     /// A phone's end once its handshake is done.
     pub(crate) fn new(send: mpsc::UnboundedSender<Vec<u8>>, frames: mpsc::UnboundedReceiver<Vec<u8>>, transport: Transport) -> Phone {
-        Phone { send, frames, transport, joiner: Joiner::default(), next: 0 }
+        Phone { send, frames, transport, joiner: Joiner::default(), next: 0, kept: Default::default() }
     }
 
     /// The next line from the Mac; none once it has closed (or said nothing for five seconds).
     pub(crate) async fn line(&mut self) -> Option<Value> {
+        match self.kept.pop_front() {
+            Some(line) => Some(line),
+            None => self.next_line().await,
+        }
+    }
+
+    async fn next_line(&mut self) -> Option<Value> {
         loop {
             let frame = tokio::time::timeout(Duration::from_secs(5), self.frames.recv()).await.ok()??;
             if let Some(line) = self.joiner.add(&frame, &mut self.transport.receive).ok()? {
@@ -343,10 +352,13 @@ impl Phone {
         self.next += 1;
         request["id"] = json!(self.next);
         self.say(&request);
-        while let Some(line) = self.line().await {
+        let mut kept = vec![];
+        while let Some(line) = self.next_line().await {
             if line["id"] == self.next {
+                self.kept.extend(kept);
                 return if line["ok"] == true { Ok(line["result"].clone()) } else { Err(line["error"].as_str().unwrap_or("").into()) };
             }
+            kept.push(line);
         }
         Err("closed".into())
     }

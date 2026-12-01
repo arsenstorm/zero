@@ -121,7 +121,7 @@ beta:
 	cp build-beta/cargo/release/zero build-beta/bin/
 
 beta-test:
-	$(BETA_CARGO) test -p zerod --features beta --test integration beta::
+	$(BETA_CARGO) test -p zerod --features beta --test integration -- beta:: remote::
 
 # The extension's own tools (Chrome, Firefox and Zero Browser run them) against a stand-in for chrome.*.
 extension-test:

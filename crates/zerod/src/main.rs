@@ -281,6 +281,8 @@ struct WebArgs {
     fake_agent: bool,
     /// Where the pairing code is also written (the checks read it there), owner-only.
     code_file: Option<PathBuf>,
+    /// `--relay`: browsers elsewhere reach it through this relay (tunnel::start_remote); without it, no relay socket.
+    relay: Option<String>,
 }
 
 impl Args {
@@ -288,7 +290,8 @@ impl Args {
     fn parse(mut args: impl Iterator<Item = String>, zero: &Path, serve: bool) -> Args {
         let (mut home, mut socket) = (zero.join("zerod"), zero.join("zerod.sock"));
         let (mut cli_socket, mut asks_log): (Option<PathBuf>, Option<PathBuf>) = (None, None);
-        let mut web = serve.then_some(WebArgs { port: zerod::beta::WEB_PORT, folder: None, fake_agent: false, code_file: None });
+        let mut web =
+            serve.then_some(WebArgs { port: zerod::beta::WEB_PORT, folder: None, fake_agent: false, code_file: None, relay: None });
         while let Some(arg) = args.next() {
             if let Some(web) = web.as_mut().filter(|_| arg == "--fake-agent") {
                 web.fake_agent = true;
@@ -302,10 +305,13 @@ impl Args {
                 ("--port", Some(value), Some(web)) if value.parse::<u16>().is_ok() => web.port = value.parse().unwrap(),
                 ("--web", Some(value), Some(web)) => web.folder = Some(value.into()),
                 ("--code-file", Some(value), Some(web)) => web.code_file = Some(value.into()),
+                ("--relay", Some(value), Some(web)) => web.relay = Some(value),
                 _ => {
                     eprintln!("usage: zerod [mcp] [--home DIR] [--socket PATH] [--cli-socket PATH] [--asks FILE]");
                     if zerod::beta::ON {
-                        eprintln!("       zero-beta serve [--port N] [--web DIR] [--fake-agent] [--code-file FILE] [the flags above]");
+                        eprintln!(
+                            "       zero-beta serve [--port N] [--web DIR] [--fake-agent] [--code-file FILE] [--relay URL] [the flags above]"
+                        );
                     }
                     std::process::exit(2);
                 }
@@ -444,6 +450,9 @@ fn open_browsers(home: &Path) -> Arc<zerod::browser::Browsers> {
 
 /// The web UI and its bridge on 127.0.0.1 (web.rs), with a pairing code printed for the browser.
 async fn serve_web(zerod: zerod::server::Zerod, web: &WebArgs, args: &Args) {
+    if let Some(relay) = &web.relay {
+        serve_remote(&zerod, relay).await
+    }
     let listener = match tokio::net::TcpListener::bind(("127.0.0.1", web.port)).await {
         Ok(listener) => listener,
         Err(error) => {
@@ -474,4 +483,18 @@ async fn serve_web(zerod: zerod::server::Zerod, web: &WebArgs, args: &Args) {
             eprintln!("zero-beta: the web bridge stopped: {error}")
         }
     });
+}
+
+/// `--relay`: the tunnel on that relay, and a browser code printed as its pair link (remote.md). A relay zero-beta may
+/// not use stops it here.
+async fn serve_remote(zerod: &zerod::server::Zerod, relay: &str) {
+    if let Err(error) = zerod::tunnel::start_remote(zerod, relay) {
+        eprintln!("zero-beta: {error}");
+        std::process::exit(2)
+    }
+    let level = serde_json::json!({"level": "work", "kind": "browser"});
+    match zerod::tunnel::op(zerod, "pairCode", level).await {
+        Ok(code) => println!("zero-beta: a browser elsewhere pairs with {} (once, for 5 minutes)", code["link"].as_str().unwrap_or("")),
+        Err(error) => eprintln!("zero-beta: no browser code: {error}"),
+    }
 }

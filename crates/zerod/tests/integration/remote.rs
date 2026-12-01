@@ -1,0 +1,327 @@
+//! A browser through the relay (build-dev/web/remote.md): zero-beta's tunnel on a relay of its own, a browser paired
+//! with a code made for one, Noise_XX from the browser's side, and what stays refused on that path. Run in both builds
+//! (`make beta-test` runs these too): in zero-beta the tunnel starts only through `start_remote`.
+
+use std::time::Duration;
+
+use crate::common::temp_dir;
+use crate::tunnel::{Phone, call, device, phone, relay, relay_conn, until, zerod_at};
+use serde_json::{Value, json};
+use zerod::images::base64;
+use zerod::noise::{Handshake, Key};
+use zerod::tunnel::Invite;
+
+/// A zerod with its tunnel on `relay`, as `zero-beta serve --relay` starts it: its keys made here, its relay id its own.
+async fn remote(name: &str, relay: &crate::tunnel::Relay) -> (std::path::PathBuf, zerod::server::Zerod, String, [u8; 32]) {
+    let (socket, zerod) = zerod_at(&temp_dir(name)).await;
+    zerod::tunnel::start_remote(&zerod, &relay.url).expect("a relay on this machine");
+    let status = until(&socket, |s| s["status"] == "connected").await;
+    let mac = status["mac"].as_str().unwrap().to_string();
+    let key: [u8; 32] = zerod::images::unbase64(status["key"].as_str().unwrap()).unwrap().try_into().unwrap();
+    (socket, zerod, mac, key)
+}
+
+async fn browser_code(socket: &std::path::Path) -> Invite {
+    let offered = call(socket, json!({"op": "pairCode", "args": {"level": "work", "kind": "browser"}})).await.unwrap();
+    Invite::parse(offered["link"].as_str().unwrap()).expect("a pair link")
+}
+
+fn hello(code: Option<&str>) -> Value {
+    let mut hello = json!({"name": "Browser", "kind": "browser"});
+    if let Some(code) = code {
+        hello["code"] = json!(code);
+    }
+    hello
+}
+
+#[test]
+fn zero_beta_reaches_only_a_relay_on_this_machine_or_its_own() {
+    for relay in ["ws://127.0.0.1:8787", "ws://localhost:9000/", "ws://[::1]:8787", "wss://beta-relay.withzero.dev"] {
+        assert_eq!(zerod::tunnel::beta_relay(relay), Ok(()), "{relay}");
+    }
+    for relay in [
+        "wss://relay.withzero.dev",
+        "wss://zero-relay.example.workers.dev",
+        "ws://beta-relay.withzero.dev",
+        "wss://beta-relay.withzero.dev.example.com",
+        "wss://beta-relay.withzero.dev:8443",
+        "ws://127.0.0.1@relay.withzero.dev",
+        "ws://192.168.1.2:8787",
+        "ws://127.0.0.1:8787/elsewhere",
+        "",
+    ] {
+        assert!(zerod::tunnel::beta_relay(relay).is_err(), "{relay}");
+    }
+}
+
+#[tokio::test]
+async fn a_browser_pairs_through_the_relay_with_a_code_made_for_a_browser() {
+    let relay = relay().await;
+    let (socket, _zerod, mac, theirs) = remote("remote-pair", &relay).await;
+    let invite = browser_code(&socket).await;
+    assert_eq!((invite.mac.as_str(), invite.key), (mac.as_str(), theirs));
+    let key = Key::random();
+    let mut browser = phone(&relay, &mac, theirs, &key, hello(Some(&invite.code))).await.unwrap();
+    browser.call(json!({"op": "list"})).await.expect("a paired browser lists tasks");
+    let devices = call(&socket, json!({"op": "devices"})).await.unwrap();
+    let saved = device(&devices, &key).expect("saved as one of zerod's devices");
+    assert_eq!((saved["kind"].as_str(), saved["level"].as_str()), (Some("browser"), Some("work")));
+    drop(browser);
+    let mut again = phone(&relay, &mac, theirs, &key, hello(None)).await.unwrap();
+    again.call(json!({"op": "list"})).await.expect("paired once, it comes back without a code");
+}
+
+/// What a device is comes from the code it pairs with, never from what it says.
+#[tokio::test]
+async fn saying_browser_with_a_code_not_made_for_one_pairs_nothing() {
+    let relay = relay().await;
+    let (socket, _zerod, mac, theirs) = remote("remote-kind", &relay).await;
+    let phone_code = Invite::parse(
+        call(&socket, json!({"op": "pairCode", "args": {"level": "work", "kind": "phone"}})).await.unwrap()["link"].as_str().unwrap(),
+    )
+    .unwrap();
+    let mut claimed = phone(&relay, &mac, theirs, &Key::random(), hello(Some(&phone_code.code))).await.unwrap();
+    assert_eq!(claimed.call(json!({"op": "list"})).await, Err("closed".into()));
+    let browser = browser_code(&socket).await;
+    let as_mac = json!({"name": "Mac", "code": browser.code, "mac": "m-elsewhere", "relay": relay.url});
+    let mut posing = phone(&relay, &mac, theirs, &Key::random(), as_mac).await.unwrap();
+    assert_eq!(posing.call(json!({"op": "list"})).await, Err("closed".into()), "a browser's code pairs no Mac");
+    assert_eq!(call(&socket, json!({"op": "devices"})).await.unwrap(), json!([]));
+}
+
+#[tokio::test]
+async fn an_unpaired_browser_and_a_paired_ones_other_key_are_not_served() {
+    let relay = relay().await;
+    let (socket, _zerod, mac, theirs) = remote("remote-stranger", &relay).await;
+    let mut stranger = phone(&relay, &mac, theirs, &Key::random(), hello(None)).await.unwrap();
+    assert_eq!(stranger.call(json!({"op": "list"})).await, Err("closed".into()), "no code, not paired: closed");
+    let invite = browser_code(&socket).await;
+    let mut paired = phone(&relay, &mac, theirs, &Key::random(), hello(Some(&invite.code))).await.unwrap();
+    paired.call(json!({"op": "list"})).await.unwrap();
+    // The same browser's name and hello, another static key: it is someone else.
+    let mut other = phone(&relay, &mac, theirs, &Key::random(), hello(None)).await.unwrap();
+    assert_eq!(other.call(json!({"op": "list"})).await, Err("closed".into()));
+}
+
+/// A pairing's frames, recorded on the way and sent again on a new connection: zerod's new ephemeral key makes the
+/// old third message fail, so nothing is served, saved, or spent.
+#[tokio::test]
+async fn a_replayed_handshake_is_closed_and_spends_nothing() {
+    let relay = relay().await;
+    let (socket, _zerod, mac, theirs) = remote("remote-replay", &relay).await;
+    let invite = browser_code(&socket).await;
+    let (send, mut frames) = relay_conn(&relay, &mac).await.unwrap();
+    let mut handshake = Handshake::new(true, Key::random());
+    let first = handshake.write(&[]).unwrap();
+    send.send(first.clone()).unwrap();
+    handshake.read(&tokio::time::timeout(Duration::from_secs(5), frames.recv()).await.unwrap().unwrap()).unwrap();
+    let third = handshake.write(hello(Some(&invite.code)).to_string().as_bytes()).unwrap();
+    send.send(third.clone()).unwrap();
+    let mut original = Phone::new(send, frames, handshake.split().unwrap());
+    original.call(json!({"op": "list"})).await.expect("the original pairs");
+
+    let spare = browser_code(&socket).await;
+    let (send, mut frames) = relay_conn(&relay, &mac).await.unwrap();
+    send.send(first).unwrap();
+    assert!(tokio::time::timeout(Duration::from_secs(5), frames.recv()).await.unwrap().is_some(), "a second message, freshly made");
+    send.send(third).unwrap();
+    let closed = tokio::time::timeout(Duration::from_secs(5), async {
+        while let Some(frame) = frames.recv().await {
+            assert!(frame.is_empty() || frame.len() < 2, "nothing sealed comes back to a replay: {} bytes", frame.len());
+        }
+    })
+    .await;
+    assert!(closed.is_ok(), "the replay is closed");
+    assert_eq!(call(&socket, json!({"op": "devices"})).await.unwrap().as_array().unwrap().len(), 1);
+    let mut fresh = phone(&relay, &mac, theirs, &Key::random(), hello(Some(&spare.code))).await.unwrap();
+    fresh.call(json!({"op": "list"})).await.expect("the code on offer is still good");
+}
+
+/// Noise's messages are 65535 bytes at most: a longer frame, before the handshake or after, closes the link.
+#[tokio::test]
+async fn a_frame_over_noises_limit_closes_the_link() {
+    let relay = relay().await;
+    let (socket, _zerod, mac, theirs) = remote("remote-frame", &relay).await;
+    let (send, mut frames) = relay_conn(&relay, &mac).await.unwrap();
+    send.send(vec![7; 70_000]).unwrap();
+    assert!(tokio::time::timeout(Duration::from_secs(12), frames.recv()).await.unwrap().is_none(), "closed, unanswered");
+
+    let invite = browser_code(&socket).await;
+    let (send, mut frames) = relay_conn(&relay, &mac).await.unwrap();
+    let mut handshake = Handshake::new(true, Key::random());
+    send.send(handshake.write(&[]).unwrap()).unwrap();
+    handshake.read(&tokio::time::timeout(Duration::from_secs(5), frames.recv()).await.unwrap().unwrap()).unwrap();
+    assert_eq!(handshake.remote(), Some(theirs));
+    send.send(handshake.write(hello(Some(&invite.code)).to_string().as_bytes()).unwrap()).unwrap();
+    let mut transport = handshake.split().unwrap();
+    let list = json!({"id": 1, "op": "list"}).to_string();
+    let mut whole = vec![1u8];
+    whole.extend(list.as_bytes());
+    whole.extend(vec![b' '; 70_000]);
+    send.send(transport.send.seal(&whole).unwrap()).unwrap();
+    let mut browser = Phone::new(send, frames, transport);
+    assert_eq!(browser.call(json!({"op": "list"})).await, Err("closed".into()), "one sealed frame over 65535 bytes");
+    // In pieces, the same line is fine.
+    let mut paired = phone(&relay, &mac, theirs, &Key::random(), hello(Some(&browser_code(&socket).await.code))).await.unwrap();
+    assert!(paired.call(json!({"op": "list", "pad": " ".repeat(70_000)})).await.is_ok());
+}
+
+/// Over the relay a browser is served as it is on the loopback bridge, less what is typed: a key or a token crosses
+/// only the loopback bridge (devices::TYPED), even sealed in Noise.
+#[tokio::test]
+async fn a_browser_over_the_relay_is_refused_what_the_bridge_refuses_and_any_typed_value() {
+    let relay = relay().await;
+    let (socket, _zerod, mac, theirs) = remote("remote-refused", &relay).await;
+    let invite = browser_code(&socket).await;
+    let mut browser = phone(&relay, &mac, theirs, &Key::random(), hello(Some(&invite.code))).await.unwrap();
+    assert!(browser.call(json!({"op": "list"})).await.is_ok());
+    assert!(browser.call(json!({"op": "workspaces"})).await.is_ok());
+    for op in ["configure", "saveWorkspace", "restart", "devices", "saveDevice", "asDevice", "agentAsk", "create", "gitKey"] {
+        let answer = browser.call(json!({"op": op})).await;
+        let own = zerod::devices::OWN_OPS.contains(&op) && zerod::beta::isolated();
+        let refused = answer.as_ref().is_err_and(|e| e.contains("isn't open to this device"));
+        assert_eq!(refused, !own, "{op}: {answer:?}");
+    }
+    for op in ["claudeSignIn", "removeDevice", "pairCode", "adoptTunnel"] {
+        let answer = browser.call(json!({"op": op})).await;
+        assert!(answer.as_ref().is_err_and(|e| e.contains("isn't open to this device")), "{op}: {answer:?}");
+    }
+    let key = json!({"op": "saveSignIn", "signin": {"cli": "claude", "kind": "apiKey", "label": "Typed", "value": "sk-ant-remote-marker"}});
+    let answer = browser.call(key).await;
+    let typed = |e: &String| e.contains("isn't open to this device") || e.contains("typed only in zero-beta's page");
+    assert!(answer.as_ref().is_err_and(typed), "a key typed in a remote page is refused: {answer:?}");
+    let slack = browser.call(json!({"op": "connectSlack", "args": {"token": "xoxp-remote-marker"}})).await;
+    assert!(slack.as_ref().is_err_and(|e| e.contains("isn't open to this device")), "{slack:?}");
+    let signins = call(&socket, json!({"op": "signIns"})).await.unwrap();
+    assert!(!signins.to_string().contains("Typed"), "nothing saved: {signins}");
+}
+
+/// A browser's ops that the bridge answers itself (an image, a file's parts) are answered here too, not sent to an
+/// app zero-beta hasn't; the app's own (its sidebar, its models) are not a browser's.
+#[tokio::test]
+async fn a_browser_over_the_relay_gets_the_bridges_device_ops_only() {
+    let relay = relay().await;
+    let (socket, _zerod, mac, theirs) = remote("remote-ops", &relay).await;
+    let invite = browser_code(&socket).await;
+    let mut browser = phone(&relay, &mac, theirs, &Key::random(), hello(Some(&invite.code))).await.unwrap();
+    let upload = browser.call(json!({"op": "upload", "name": "a.png", "data": base64(b"\x89PNG\r\n\x1a\n")})).await;
+    assert!(upload.is_ok(), "{upload:?}");
+    for op in ["sidebar", "models", "pushToken", "looked"] {
+        let answer = browser.call(json!({"op": op})).await;
+        assert!(answer.as_ref().is_err_and(|e| !e.contains("Zero isn't open")), "{op} isn't the app's to answer here: {answer:?}");
+    }
+}
+
+#[cfg(feature = "beta")]
+#[tokio::test]
+async fn zero_beta_pairs_browsers_only() {
+    let relay = relay().await;
+    let (socket, _zerod, mac, theirs) = remote("remote-only", &relay).await;
+    let code = |kind: &'static str| {
+        let socket = socket.clone();
+        async move {
+            let offered = call(&socket, json!({"op": "pairCode", "args": {"level": "work", "kind": kind}})).await.unwrap();
+            Invite::parse(offered["link"].as_str().unwrap()).unwrap().code
+        }
+    };
+    let mut as_phone = phone(&relay, &mac, theirs, &Key::random(), json!({"name": "Phone", "code": code("phone").await})).await.unwrap();
+    assert_eq!(as_phone.call(json!({"op": "list"})).await, Err("closed".into()));
+    let mut either = phone(&relay, &mac, theirs, &Key::random(), json!({"name": "Phone", "code": code("").await})).await.unwrap();
+    assert_eq!(either.call(json!({"op": "list"})).await, Err("closed".into()));
+    assert_eq!(call(&socket, json!({"op": "devices"})).await.unwrap(), json!([]));
+}
+
+/// The built zero-beta, `serve --relay` on a home of its own: its pair link printed, a browser paired through the
+/// relay that starts a task, reads the reply and answers its ask; started again without the flag, no relay socket;
+/// with it again, the same id and key (kept in its home). Zero's own relay stops it at once.
+#[cfg(feature = "beta")]
+#[tokio::test]
+async fn zero_beta_serve_opens_its_relay_only_with_the_flag() {
+    use tokio::io::AsyncBufReadExt;
+    let (home, relay) = (temp_dir("remote-run"), relay().await);
+    // Its stderr read only when it's refused: a pipe no one reads fills and stops it.
+    let start = |relay: Option<&str>, stderr: std::process::Stdio| {
+        let mut command = tokio::process::Command::new(env!("CARGO_BIN_EXE_zerod"));
+        command.args(["serve", "--port", "0", "--fake-agent", "--home"]).arg(home.join("zerod"));
+        command.arg("--socket").arg(home.join("zerod.sock"));
+        if let Some(relay) = relay {
+            command.args(["--relay", relay]);
+        }
+        command.stdout(std::process::Stdio::piped()).stderr(stderr).kill_on_drop(true).spawn().unwrap()
+    };
+    // What it prints, read to the end (a closed pipe would stop it): its pair link, or what it said without one.
+    let link = |child: &mut tokio::process::Child| {
+        let mut out = tokio::io::BufReader::new(child.stdout.take().unwrap()).lines();
+        let (lines, mut said) = tokio::sync::mpsc::unbounded_channel();
+        tokio::spawn(async move {
+            while let Ok(Some(line)) = out.next_line().await {
+                let _ = lines.send(line);
+            }
+        });
+        async move {
+            let mut lines = vec![];
+            while let Ok(Some(line)) = tokio::time::timeout(Duration::from_secs(10), said.recv()).await {
+                if let Some(link) = line.split_whitespace().find(|word| word.starts_with("zero://pair?")) {
+                    return Ok(Invite::parse(link).unwrap());
+                }
+                let started = line.contains("Home:");
+                lines.push(line);
+                if started {
+                    break;
+                }
+            }
+            Err(lines)
+        }
+    };
+
+    let mut child = start(Some(&relay.url), std::process::Stdio::null());
+    let invite = link(&mut child).await.expect("a pair link printed");
+    let key = Key::random();
+    let mut browser = None;
+    for _ in 0..600 {
+        browser = phone(&relay, &invite.mac, invite.key, &key, hello(Some(&invite.code))).await;
+        if browser.is_some() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await
+    }
+    let mut browser = browser.expect("zero-beta is on the relay");
+    assert!(browser.call(json!({"op": "subscribe", "lazy": true})).await.is_ok());
+    assert!(browser.call(json!({"op": "inbox"})).await.is_ok());
+    let started = browser.call(json!({"op": "start", "provider": "claude", "prompt": "hello", "workspace": "zero"})).await.unwrap();
+    let session = started["session"].as_str().expect("a session").to_string();
+    let until = async |browser: &mut Phone, check: &dyn Fn(&Value) -> bool| {
+        while let Some(line) = browser.line().await {
+            if check(&line) {
+                return line;
+            }
+        }
+        panic!("closed before it came")
+    };
+    until(&mut browser, &|m| m.to_string().contains("Fake reply to: hello")).await;
+    let listed = browser.call(json!({"op": "list"})).await.unwrap();
+    assert!(listed.to_string().contains(&session), "{listed}");
+    assert!(browser.call(json!({"op": "send", "session": session, "text": "ask me"})).await.is_ok());
+    let ask = until(&mut browser, &|m| m["event"] == "ask" && m["ask"]["state"] == "waiting").await;
+    assert!(browser.call(json!({"op": "choose", "ask": ask["ask"]["id"], "option": 0})).await.is_ok());
+    until(&mut browser, &|m| m.to_string().contains("You chose Yes.")).await;
+    drop(browser);
+    child.kill().await.unwrap();
+
+    let mut child = start(None, std::process::Stdio::null());
+    let said = link(&mut child).await.expect_err("no pair link without --relay");
+    assert!(said.iter().any(|l| l.contains("http://127.0.0.1:")), "{said:?}");
+    let (_send, mut frames) = relay_conn(&relay, &invite.mac).await.unwrap();
+    let nothing = tokio::time::timeout(Duration::from_secs(3), frames.recv()).await;
+    assert!(matches!(nothing, Ok(None)), "the relay has no zero-beta for that id: {nothing:?}");
+    child.kill().await.unwrap();
+
+    let mut child = start(Some(&relay.url), std::process::Stdio::null());
+    let again = link(&mut child).await.expect("a pair link printed");
+    assert_eq!((again.mac.as_str(), again.key), (invite.mac.as_str(), invite.key), "its keys, kept in its home");
+    child.kill().await.unwrap();
+
+    let refused = start(Some("wss://relay.withzero.dev"), std::process::Stdio::piped()).wait_with_output().await.unwrap();
+    assert!(!refused.status.success());
+    assert!(String::from_utf8_lossy(&refused.stderr).contains("zero-beta reaches only"), "{refused:?}");
+}
