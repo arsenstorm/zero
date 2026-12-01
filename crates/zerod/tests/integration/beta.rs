@@ -637,24 +637,27 @@ async fn a_browser_moves_a_task_to_another_account() {
     socket.until(replied("Fake reply to: hi")).await;
     assert_eq!(daemon.get(&session).unwrap().signin.as_deref(), Some(first.as_str()));
 
-    // Stopped at its account's limit, the main reason to move it, its agent gone: the limit isn't carried to the
-    // account moved to.
-    assert_eq!(socket.call("stop", json!({"session": session})).await["ok"], true);
-    while daemon.get(&session).unwrap().status != zerod::model::Status::Offline {
-        tokio::time::sleep(Duration::from_millis(10)).await
-    }
+    // At its account's limit, the main reason to move it, its agent still there: the user's choice holds, not zerod's
+    // own pick (heard.rs switch_account), and nothing starts before the user's next message.
     let limit = zerod::model::Failure { kind: zerod::model::FailureKind::Limit, message: "limit".into(), again: None };
     daemon.session(&session).unwrap().change(zerod::model::Change::Failed { failure: Some(limit) });
-    // Added once the limit was heard, so zerod had no account to move it to itself.
-    let second = account("claude", "Second");
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    // Added once the limit was heard, so zerod had no account to move it to itself; the user picks the one it wouldn't.
+    let (others, third) = (account("claude", "Second"), account("claude", "Third"));
+    let policy = daemon.signins.choose_for(zerod::model::Provider::Claude, zerod::now(), Some(&first), None).unwrap().id;
+    let second = if policy == others { third } else { others };
     for (signin, error) in [(opencode.as_str(), "OpenCode"), ("nobody", "No sign-in")] {
         let refused = socket.call("switchAccount", json!({"session": session, "signin": signin})).await;
         assert!(refused["error"].as_str().unwrap_or_default().contains(error), "{signin}: {refused}");
     }
     let moved = socket.call("switchAccount", json!({"session": session, "signin": second})).await;
     assert_eq!(moved["ok"], true, "{moved}");
-    assert_eq!(daemon.get(&session).unwrap().signin.as_deref(), Some(second.as_str()));
-    assert!(daemon.get(&session).unwrap().failure.is_none(), "its limit was the account's it left");
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let now = daemon.get(&session).unwrap();
+    assert_eq!(now.signin.as_deref(), Some(second.as_str()), "the user's pick, not zerod's");
+    assert!(now.failure.is_none(), "its limit was the account's it left");
+    assert!(!matches!(now.status, zerod::model::Status::Working | zerod::model::Status::Starting), "{:?}", now.status);
+    assert!(!now.items.iter().any(|i| format!("{:?}", i.kind).contains("usage limit")), "not told to carry on");
     assert_eq!(socket.call("send", json!({"session": session, "text": "go on slow"})).await["ok"], true);
     socket.until(|m| m["change"]["type"] == "delta").await;
     let busy = socket.call("switchAccount", json!({"session": session, "signin": first})).await;
@@ -960,7 +963,16 @@ async fn the_users_own_ops_stay_refused_to_the_agents_sockets() {
         write.write_all(format!("{line}\n").as_bytes()).await.unwrap();
         tokio::io::BufReader::new(read).lines().next_line().await.unwrap().unwrap_or_default()
     };
-    for op in ["configure", "saveWorkspace", "deleteWorkspace", "reorderWorkspaces", "saveMcpServer", "connectSlack", "saveSignIn"] {
+    for op in [
+        "configure",
+        "saveWorkspace",
+        "deleteWorkspace",
+        "reorderWorkspaces",
+        "saveMcpServer",
+        "connectSlack",
+        "saveSignIn",
+        "switchAccount",
+    ] {
         let refused = ask(socket.clone(), json!({"id": 1, "op": op}).to_string()).await;
         assert!(refused.contains("only Zero.app does it"), "{op}: {refused}");
         let refused = ask(cli.clone(), json!({"op": op}).to_string()).await;
