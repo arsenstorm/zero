@@ -1,9 +1,9 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { AskCard } from "../components/AskCard";
 import { Icon } from "../components/ui/icon";
 import { Composer } from "../components/Composer";
-import { Conversation } from "../components/Conversation";
+import { Conversation, type Rewinds } from "../components/Conversation";
 import { IssueStrip } from "../components/IssueStrip";
 import { PhoneBar } from "../components/PhoneBar";
 import { QueueStrip } from "../components/QueueStrip";
@@ -14,6 +14,7 @@ import { StateIcon } from "../components/StateIcon";
 import { TaskMenu } from "../components/TaskMenu";
 import { Workers } from "../components/Workers";
 import { away as awayWith, machineName } from "../lib/network";
+import { branched } from "../lib/rewind";
 import { stamp, taskName } from "../lib/timeline";
 import {
   askTask,
@@ -75,10 +76,51 @@ function TaskPage() {
     });
     return Promise.resolve();
   }
-  const composer = useRef<{ put: (text: string, images: { path: string; preview?: string }[]) => void }>(null);
+  const composer = useRef<{ put: (text: string, images: { path: string; preview?: string }[]) => void; take: (text: string) => void }>(null);
+  // A rewind just done, for a few seconds: Undo puts the folder and the conversation back, and takes the message
+  // out of the box if it's still as it came back.
+  const navigate = useNavigate();
+  const [undoable, setUndoable] = useState<{ undo?: string | null; conversation: boolean; text: string } | null>(null);
+  useEffect(() => {
+    if (!undoable) return;
+    const gone = setTimeout(() => setUndoable(null), 6000);
+    return () => clearTimeout(gone);
+  }, [undoable]);
+  useEffect(() => setUndoable(null), [id]);
+  const rewinds: Rewinds = {
+    rewound(back, choice) {
+      const conversation = choice !== "files";
+      if (conversation) withImages(back);
+      setUndoable({ undo: back.undo, conversation, text: back.text });
+    },
+    branched(back) {
+      if (!back.session) return;
+      branched.set(back.session, back);
+      navigate({ to: "/t/$id", params: { id: back.session } });
+    },
+  };
+  function undoRewind() {
+    const done = undoable;
+    setUndoable(null);
+    if (!done) return;
+    zero.unrewind(id, done.undo, done.conversation).then(
+      () => done.conversation && composer.current?.take(done.text),
+      said("undo"),
+    );
+  }
+  // A branch's message, waiting for its page: in the box to send there.
+  useEffect(() => {
+    const draft = branched.get(id);
+    if (!draft) return;
+    branched.delete(id);
+    withImages(draft);
+  }, [id]);
   // Back into the box, its images with it, once zerod has let it go (it may have sent it on already).
   async function edit(item: Queued) {
-    if (!(await zero.unqueue(id, item.id))) return;
+    if (await zero.unqueue(id, item.id)) await withImages(item);
+  }
+  // Words and their images into the box, each image's preview fetched when this browser has none.
+  async function withImages(item: { text: string; images?: string[] }) {
     const images = await Promise.all(
       (item.images ?? []).map(async (path) => ({ path, preview: zero.seen.get(`${MESSAGE_SIDE} ${path}`) ?? (await zero.image(path, MESSAGE_SIDE, conversation?.device).catch(() => undefined)) })),
     );
@@ -154,7 +196,7 @@ function TaskPage() {
         {conversation && !(away && !conversation.items.length) ? (
           <div className="relative flex min-h-0 flex-1 flex-col">
             <Quoting.Provider value={(text) => composer.current?.put(text, [])}>
-              <Conversation conversation={conversation} sending={mine} />
+              <Conversation conversation={conversation} sending={mine} rewinds={away ? undefined : rewinds} />
             </Quoting.Provider>
             {conversation.issues?.length ? <IssueStrip key={id} issues={conversation.issues} /> : null}
           </div>
@@ -195,6 +237,17 @@ function TaskPage() {
                     zero.release(id).catch(said("send"));
                   }}
                 />
+              )}
+              {undoable && (
+                <div className="relative">
+                  <p role="status" className="absolute -top-10 left-1/2 flex h-7 -translate-x-1/2 items-center gap-1.5 rounded-full border border-line bg-composer px-3 text-[13px] shadow-card">
+                    <span className="text-muted">Rewound</span>
+                    <span className="text-faint">·</span>
+                    <button type="button" onClick={undoRewind} className="font-medium hover:underline">
+                      Undo
+                    </button>
+                  </p>
+                </div>
               )}
               <Composer
                 ref={composer}

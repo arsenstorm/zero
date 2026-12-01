@@ -257,6 +257,19 @@ function post(s: Session, text: string, images: string[] | undefined, sent?: str
   change(s, { type: "item", item: { id: `u-${now()}`, kind, status: "done", at: now() } });
   respond(s, text);
 }
+// A message of the user's (not a worker's or Zero's), and where it is.
+function yourMessage(s: Session, id: string) {
+  const at = s.items.findIndex((i) => i.id === id);
+  const item = s.items[at];
+  if (!item || item.kind.type !== "user" || item.kind.text.startsWith("<!-- from: ")) throw new Error("That isn't a message of yours");
+  return { at, item };
+}
+// What a rewind to `at` removes: it, the answers and the messages after it.
+const going = (s: Session, at: number) => s.items.slice(at).filter((i) => i.kind.type === "user" || (i.kind.type === "agent" && i.kind.finalAnswer)).length;
+const rewindChanges = [
+  { path: "src/settings/theme.ts", insertions: 12, deletions: 3 },
+  { path: "src/settings/Settings.tsx", insertions: 4, deletions: 0 },
+];
 function task(id: string) {
   const s = sessions.get(id);
   if (!s) throw new Error("No such task");
@@ -805,6 +818,43 @@ const ops: Record<string, (ws: any, r: Json) => unknown> = {
     s.turns -= 1;
     respond(s, held.at(-1)?.kind.text ?? "");
     return null;
+  },
+  // Going back to a message of yours (rewind.rs): every message has its folder kept here, two files changed since.
+  rewindPreview: (_ws, r) => {
+    const { at } = yourMessage(task(r.session), r.message);
+    return { messages: going(task(r.session), at), snapshot: true, files: 2, insertions: 16, deletions: 3, changes: rewindChanges };
+  },
+  rewind: (_ws, r) => {
+    const s = task(r.session);
+    const { at, item } = yourMessage(s, r.message);
+    if (r.messages != null && r.messages !== going(s, at)) throw new Error("The conversation went on since: look at what rewinding removes again");
+    if (s.status === "working" || s.status === "waiting") throw new Error("Claude Code is working; stop its turn first");
+    if (r.conversation !== false) {
+      s.rewound = s.items.slice(at);
+      s.items = s.items.slice(0, at);
+      change(s, { type: "rewound", before: item.id });
+      board();
+    }
+    return { text: item.kind.text, images: item.kind.images ?? [], code: null, undo: r.code ? `refs/zero/${s.id}/restore-${now()}` : null };
+  },
+  unrewind: (_ws, r) => {
+    const s = task(r.session);
+    if (r.conversation) {
+      if (!s.rewound) throw new Error("There's no rewind to undo: something was said since");
+      s.items.push(...s.rewound);
+      s.rewound = undefined;
+      change(s, { type: "unrewound" });
+      board();
+    }
+    return null;
+  },
+  branch: (_ws, r) => {
+    const s = task(r.session);
+    const { at, item } = yourMessage(s, r.message);
+    const b = session(`s-${now()}-branch`, `${s.label} (branch)`, "idle", structuredClone(s.items.slice(0, at)));
+    Object.assign(b, { cwd: s.cwd, workspace: s.workspace, permissions: s.permissions, parent: s.parent });
+    board();
+    return { session: b.id, text: item.kind.text, images: item.kind.images ?? [] };
   },
   // Zero's words to it, as zerod gives them to the agent (`<!-- from: zero -->` first).
   notify: (_ws, r) => (post(task(r.session), `<!-- from: ${r.from ?? "zero"} -->\n${r.text}`, undefined), null),

@@ -4,6 +4,7 @@ import { useSyncExternalStore } from "react";
 import { catalogue, type Model, type Permissions } from "./models";
 import { type Accounts, accountsOf } from "./rail";
 import type { ActivityAnswer } from "./activity";
+import type { RewindPreview, Rewound } from "./rewind";
 import { browserName } from "./browser-name";
 import type { Mirrored } from "./network";
 import type { PadList, PadSummary } from "./pads";
@@ -823,6 +824,16 @@ class Zero {
   // Mid-turn, kept for the next turn (the board's `next`, "" for none); between turns, from the agent's next start.
   setAdvisor = (session: string, advisor: string | null) => this.call("setAdvisor", { session, advisor });
   setPermissions = (session: string, permissions: Permissions) => this.call("setPermissions", { session, permissions });
+  // Going back to a message of yours (zerod rewind.rs): what it would do, then the conversation, its folder or both.
+  rewindPreview = async (session: string, message: string) => (await this.call("rewindPreview", { session, message })) as RewindPreview;
+  rewind = async (session: string, message: string, conversation: boolean, code: boolean, messages?: number) =>
+    (await this.call("rewind", { session, message, conversation, code, messages })) as Rewound;
+  // Just after: the folder back as `undo` kept it, the conversation back too if `conversation` (then held again).
+  async unrewind(session: string, undo: string | null | undefined, conversation: boolean) {
+    await this.call("unrewind", { session, undo: undo ?? undefined, conversation });
+    if (conversation) await this.recent(session);
+  }
+  branch = async (session: string, message: string) => (await this.call("branch", { session, message })) as Rewound;
   // The accounts, asked for again each time a task's page shows its pick (one may have been added meanwhile).
   signIns = async () => this.set({ accounts: accountsOf((await this.call("signIns")) as Partial<Accounts>) });
   // Signing an account in by its CLI's own flow, run by zero-beta: Claude's setup-token (its page; the code it shows,
@@ -946,6 +957,11 @@ function apply(c: Conversation, change: Record<string, any>): Conversation {
       return { ...c, signin: change.signin };
     case "advised":
       return { ...c, advisor: change.advisor ?? null };
+    // As zerod's rewind_to: the message and what followed go, and what waited on the turn.
+    case "rewound": {
+      const at = c.items.findIndex((i) => i.id === change.before);
+      return at < 0 ? c : { ...c, items: c.items.slice(0, at), approvals: [] };
+    }
     case "status":
       return { ...c, status: change.status };
     case "approval": {

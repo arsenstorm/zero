@@ -1,0 +1,47 @@
+import { from } from "./timeline";
+import type { Item } from "./zero";
+
+// Going back to a message of yours (zerod rewind.rs, the Mac's Rewind.swift): what goes, how far, and the way back.
+export type RewindPreview = {
+  messages?: number;
+  snapshot: boolean;
+  files?: number;
+  insertions?: number;
+  deletions?: number;
+  changes?: { path: string; insertions: number; deletions: number }[];
+};
+// A message gone back to: its words and images; branched, the new task; with the folder restored, `undo`.
+export type Rewound = { text: string; images: string[]; session?: string; undo?: string | null };
+
+export type Choice = "both" | "conversation" | "files";
+export const CHOICES: { id: Choice; name: string }[] = [
+  { id: "both", name: "Conversation and files" },
+  { id: "conversation", name: "Conversation only" },
+  { id: "files", name: "Files only" },
+];
+export const goesBack = { conversation: (c: Choice) => c !== "files", files: (c: Choice) => c !== "conversation" };
+
+// Without the folder kept, only the conversation.
+export const choicesOf = (preview: RewindPreview | null) => (!preview || preview.snapshot ? CHOICES : CHOICES.filter((c) => c.id === "conversation"));
+export const firstChoice = (preview: RewindPreview | null): Choice => (preview?.snapshot ? "both" : "conversation");
+
+export const ready = (preview: RewindPreview | null, choice: Choice, busy: boolean, working: boolean) =>
+  !!preview && !busy && !working && (preview.snapshot || !goesBack.files(choice));
+
+// What it would do, for the choice made: the messages that go, then the files. `files` set: a list that opens.
+export function summary(preview: RewindPreview, choice: Choice): { messages: string; files: string; list: boolean } {
+  const n = preview.messages ?? 1;
+  const messages = goesBack.conversation(choice) ? `${n} message${n === 1 ? "" : "s"} go` : "The conversation stays";
+  const changes = preview.snapshot ? (preview.changes ?? []) : [];
+  if (!preview.snapshot) return { messages, files: "Zero didn't keep the files for this message", list: false };
+  if (!goesBack.files(choice)) return { messages, files: "Files stay", list: false };
+  if (!changes.length) return { messages, files: "No files changed since", list: false };
+  const f = preview.files ?? changes.length;
+  return { messages, files: `${f} file${f === 1 ? "" : "s"} go back`, list: true };
+}
+
+// Your messages, oldest first: what a rewind goes back to (a worker's report or Zero's word isn't yours).
+export const yours = (items: Item[]) => items.filter((i) => i.kind.type === "user" && !from(i.kind.text));
+
+// A branch's words and images, for its composer when its page opens (the Mac's pendingDrafts).
+export const branched = new Map<string, { text: string; images: string[] }>();

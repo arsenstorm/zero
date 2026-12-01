@@ -9,10 +9,11 @@ export const Quoting = createContext<((text: string) => void) | null>(null);
 
 const tile = "flex size-7 items-center justify-center rounded-md text-muted transition-colors duration-150 hover:bg-hover hover:text-ink md:size-5";
 
-// Under a message (yours or an answer), as the Mac's MessageBlock: Copy, and a menu with Copy, Quote in reply and Save
+// Under a message (yours or an answer), as the Mac's MessageBlock: Rewind (yours), Copy, and a menu with Copy, Quote in reply and Save
 // to a scratchpad. Shown on hover, focus or while its menu is open, always on a touch screen; its room is kept, so
 // nothing moves as the pointer passes. The parent is `group/message`.
-export function MessageActions({ text }: { text: string }) {
+// `rewind`: one of yours, gone back to (Rewind.tsx).
+export function MessageActions({ text, rewind }: { text: string; rewind?: () => void }) {
   const quote = useContext(Quoting);
   const [copied, setCopied] = useState(false);
   const [said, setSaid] = useState<string | null>(null);
@@ -31,6 +32,11 @@ export function MessageActions({ text }: { text: string }) {
   return (
     <>
       <span className="flex items-center opacity-0 transition-opacity duration-150 group-hover/message:opacity-100 focus-within:opacity-100 has-data-popup-open:opacity-100 pointer-coarse:opacity-100">
+        {rewind && (
+          <button type="button" aria-label="Rewind to here" title="Rewind to here (Esc twice)" onClick={rewind} className={tile}>
+            <Icon name="undo" className="size-[13px]" />
+          </button>
+        )}
         <button type="button" aria-label={copied ? "Copied" : "Copy message"} title="Copy" onClick={copy} className={tile}>
           <Icon name={copied ? "check" : "copy"} className="size-[13px]" />
         </button>

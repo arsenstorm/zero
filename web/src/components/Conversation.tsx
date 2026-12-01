@@ -1,10 +1,11 @@
 import { useRouterState } from "@tanstack/react-router";
 import { Icon } from "./ui/icon";
-import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createContext, Fragment, lazy, Suspense, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import remend from "remend";
 import { type Block, blocks, from, spoken, stamp, took } from "../lib/timeline";
 import { type Held as Waiting, held } from "../lib/message";
 import { providerName } from "../lib/models";
+import { type Choice, type Rewound, yours } from "../lib/rewind";
 import { MessageActions } from "./MessageMenu";
 import { type Conversation as Held, type Item, MESSAGE_SIDE, type Sending, useZero, zero } from "../lib/zero";
 import { ChangeStep, Folder } from "../files/ChangeStep";
@@ -14,10 +15,36 @@ import { Prose } from "./Prose";
 const Machine = createContext<string | null | undefined>(undefined);
 // The task's items, for what a message the CLI holds waits behind (Queued).
 const Turn = createContext<Held | null>(null);
+// Going back to a message of yours: the one picked (its bar under it) and how to pick one.
+const Rewinding = createContext<((id: string) => void) | null>(null);
+const RewindBar = lazy(() => import("./Rewind"));
+// What the page does with a rewind done: the message back in its composer, a branch opened (t.$id.tsx).
+export type Rewinds = { rewound: (back: Rewound, choice: Choice) => void; branched: (back: Rewound) => void };
 
-export function Conversation({ conversation, sending }: { conversation: Held; sending: Sending[] }) {
+export function Conversation({ conversation, sending, rewinds }: { conversation: Held; sending: Sending[]; rewinds?: Rewinds }) {
   const working = conversation.status === "working" || conversation.status === "starting";
   const shown = blocks(conversation.items, working);
+  const [picked, setPicked] = useState<string | null>(null);
+  const [choice, setChoice] = useState<Choice>("both");
+  const mine = yours(conversation.items).map((i) => i.id);
+  // Gone (rewound, or another task opened): nothing picked.
+  const rewinding = picked && mine.includes(picked) ? picked : null;
+  // Esc, then Esc again within half a second: back to your latest message (↑↓ then move to the others).
+  const latest = mine.at(-1);
+  useEffect(() => {
+    if (!rewinds || rewinding) return;
+    let last = 0;
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || document.querySelector("[data-popup-open]")) return;
+      if (Date.now() - last < 500 && latest) {
+        last = 0;
+        setPicked(latest);
+      } else last = Date.now();
+    };
+    addEventListener("keydown", key);
+    return () => removeEventListener("keydown", key);
+  }, [rewinds, rewinding, latest]);
+  useEffect(() => setPicked(null), [conversation.id]);
   const earlier = useZero((s) => s.earlier[conversation.id] ?? 0);
   const scroller = useRef<HTMLDivElement>(null);
   const top = useRef<HTMLDivElement>(null);
@@ -119,7 +146,7 @@ export function Conversation({ conversation, sending }: { conversation: Held; se
       className="min-h-0 flex-1 overflow-y-auto [overflow-anchor:none]"
     >
       {/* As on the Mac: more room after the user's message, and an answer close under the "Worked for" line it ends. */}
-      <div className={`mx-auto flex max-w-[832px] flex-col gap-7 px-5 pb-10 md:px-9 ${conversation.issues?.length ? "pt-[84px] md:pt-[76px]" : "pt-6"} [&>[data-user]+*]:mt-4 [&>[data-work]+[data-answer]]:-mt-6`}>
+      <div className={`mx-auto flex max-w-[832px] flex-col gap-7 px-5 pb-10 md:px-9 ${conversation.issues?.length ? "pt-[84px] md:pt-[76px]" : "pt-6"} [&>[data-user]+*]:mt-4 [&>[data-work]+[data-answer]]:-mt-6 [&>[data-rewind=conversation]~*]:opacity-40`}>
         {earlier > 0 && (
           <div ref={top} aria-hidden className="flex h-6 items-center justify-center">
             <Icon name="loader" className="size-4 animate-spin text-faint" />
@@ -127,11 +154,33 @@ export function Conversation({ conversation, sending }: { conversation: Held; se
         )}
         <Machine.Provider value={conversation.device}>
         <Turn.Provider value={conversation}>
+        <Rewinding.Provider value={rewinds ? setPicked : null}>
         <Folder value={conversation.cwd}>
           {shown.map((block) => (
-            <BlockView key={block.type === "work" ? block.id : block.item.id} block={block} target={target} />
+            <Fragment key={block.type === "work" ? block.id : block.item.id}>
+              <BlockView block={block} target={target} />
+              {rewinds && block.type === "user" && rewinding === block.item.id && (
+                <Suspense fallback={null}>
+                  <RewindBar
+                    session={conversation.id}
+                    message={rewinding}
+                    working={working || conversation.status === "waiting"}
+                    choice={choice}
+                    setChoice={setChoice}
+                    move={(step) => {
+                      const at = mine.indexOf(rewinding) + step;
+                      if (mine[at]) setPicked(mine[at]);
+                    }}
+                    cancel={() => setPicked(null)}
+                    rewound={(back, how) => (setPicked(null), rewinds.rewound(back, how))}
+                    branched={(back) => (setPicked(null), rewinds.branched(back))}
+                  />
+                </Suspense>
+              )}
+            </Fragment>
           ))}
         </Folder>
+        </Rewinding.Provider>
         </Turn.Provider>
         </Machine.Provider>
         {sending.map((s) => (
@@ -173,6 +222,7 @@ function Given({ item }: { item: Item }) {
 // browser has them; zerod's copy brings their paths (`images`).
 function Bubble({ text, images, previews, fresh, item }: { text: string; images?: string[]; previews?: string[]; fresh?: boolean; item?: Item }) {
   const turn = useContext(Turn);
+  const rewinding = useContext(Rewinding);
   const waiting = item && turn ? held(item, turn.items) : null;
   const pictures = images?.length ? images.map((path) => <Picture key={path} path={path} />) : previews?.map((src, n) => <Picture key={n} src={src} />);
   return (
@@ -182,7 +232,7 @@ function Bubble({ text, images, previews, fresh, item }: { text: string; images?
       {text && (
         <div className="-mt-1 flex h-7 max-w-full items-center justify-end gap-1.5 md:h-5">
           {waiting && turn && <Queued waiting={waiting} session={turn.id} provider={turn.provider} />}
-          <MessageActions text={text} />
+          <MessageActions text={text} rewind={item && rewinding ? () => rewinding(item.id) : undefined} />
         </div>
       )}
     </div>

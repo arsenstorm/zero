@@ -854,6 +854,61 @@ test("a task's model, effort and permissions, at start and mid-task", async () =
 // a paired page may: on a connection of the page's own, proved with its key.
 // Claude's advisor (`--advisor`), in the model's selector under its effort, as the Mac's: picked in New task, the task
 // starts with it; between turns it changes at once; mid-turn it's kept for the next turn, the chip saying so.
+test("rewind: what goes, Undo, Esc twice, and Branch from here", async () => {
+  const items = async (id: string) => ((await op({ op: "recent", session: id })) as { conversation: { items: { id: string; kind: { text?: string } }[] } }).conversation.items;
+  await page.goto("/");
+  await page.getByRole("navigation", { name: "Tasks" }).getByRole("link", { name: "New task" }).click();
+  await page.getByLabel("First message").fill("Rewind me first");
+  await page.getByLabel("First message").press("Enter");
+  await expect(page).toHaveURL(/\/t\//);
+  const id = page.url().split("/t/")[1];
+  const main = page.getByRole("main");
+  await expect(main.getByText("Fake reply to: Rewind me first")).toBeVisible();
+  await page.getByLabel("Message").fill("Rewind me second");
+  await page.getByLabel("Message").press("Enter");
+  await expect(main.getByText("Fake reply to: Rewind me second")).toBeVisible();
+
+  // From the message's own button: what goes, the files listed, the choice.
+  const second = main.locator("[data-user]", { hasText: "Rewind me second" });
+  await second.hover();
+  await second.getByRole("button", { name: "Rewind to here" }).click();
+  const bar = main.getByRole("group", { name: "Rewind" });
+  await expect(bar).toContainText("2 messages go");
+  await bar.getByRole("button", { name: "2 files go back" }).click();
+  await expect(bar.getByRole("list", { name: "Files that go back" })).toContainText("src/settings/theme.ts");
+  await expect(bar.getByRole("combobox", { name: "How far back" })).toContainText("Conversation and files");
+  await bar.getByRole("button", { name: "Rewind", exact: true }).click();
+  await expect(bar).toBeHidden();
+  await expect(main.getByText("Fake reply to: Rewind me second")).toBeHidden();
+  await expect(page.getByLabel("Message")).toHaveValue("Rewind me second");
+  expect((await items(id)).some((i) => i.kind.text === "Rewind me second")).toBe(false);
+
+  // Undo: the conversation back, the box emptied of the message it was given.
+  await page.getByRole("status").getByRole("button", { name: "Undo" }).click();
+  await expect(main.getByText("Fake reply to: Rewind me second")).toBeVisible();
+  await expect(page.getByLabel("Message")).toHaveValue("");
+
+  // Esc twice: your latest message; ↑ the one before; Esc leaves it.
+  await main.click({ position: { x: 5, y: 5 } });
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await expect(bar).toContainText("2 messages go");
+  await page.keyboard.press("ArrowUp");
+  await expect(bar).toContainText("4 messages go");
+  await page.keyboard.press("Escape");
+  await expect(bar).toBeHidden();
+
+  // Branch from here: a new task from before the message, the message in its box; this one stays.
+  await second.hover();
+  await second.getByRole("button", { name: "Rewind to here" }).click();
+  await bar.getByRole("button", { name: "Branch from here" }).click();
+  await expect(page).not.toHaveURL(new RegExp(id));
+  await expect(page.getByLabel("Message")).toHaveValue("Rewind me second");
+  await expect(main.getByText("Fake reply to: Rewind me first")).toBeVisible();
+  await expect(main.getByText("Fake reply to: Rewind me second")).toBeHidden();
+  expect((await items(id)).filter((i) => i.kind.text?.startsWith("Rewind me")).length).toBe(2);
+});
+
 test("the advisor: at start, between turns and for the next turn", async () => {
   const advisorOf = async (id: string) => ((await op({ op: "recent", session: id })) as { conversation: { advisor?: string | null } }).conversation.advisor ?? null;
   const advise = async (name: string) => {
