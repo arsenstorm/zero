@@ -24,8 +24,8 @@ function WithLink() {
     <main className="flex min-h-dvh items-center justify-center bg-page px-6">
       <div className="flex w-full max-w-sm flex-col gap-3">
         <Logo className="size-9" />
-        <h1 className="text-2xl font-semibold tracking-[-0.01em] text-balance">Pair this browser with Zero</h1>
-        <p className="text-[15px] leading-relaxed text-muted text-pretty">Where zero-beta runs, start it on the relay:</p>
+        <h1 className="text-[28px] leading-tight font-semibold text-balance">Pair this browser with Zero</h1>
+        <p className="text-[15px] leading-relaxed text-muted text-pretty">On the Mac where Zero runs, start it on the relay:</p>
         <Command text="zero-beta serve --relay wss://beta-relay.withzero.dev" label="Copy the command" />
         <p className="text-[15px] leading-relaxed text-muted text-pretty">
           It prints two links. Open the one to console.withzero.dev in this browser. It works once, for 5 minutes.
@@ -81,7 +81,7 @@ function WithCode() {
       <form onSubmit={submit} className="flex w-full max-w-sm flex-col gap-6">
         <div className="flex flex-col gap-3">
           <Logo className="size-9" />
-          <h1 className="text-2xl font-semibold tracking-[-0.01em] text-balance">Pair this browser with Zero</h1>
+          <h1 className="text-[28px] leading-tight font-semibold text-balance">Pair this browser with Zero</h1>
           <p className="text-[15px] leading-relaxed text-muted text-pretty">
             Type the code that <code className="font-mono text-[0.9em] text-ink">zero-beta serve</code> printed in your
             terminal. This browser keeps the pairing.
@@ -105,23 +105,22 @@ function WithCode() {
             aria-describedby={error ? "code-error" : undefined}
             className="h-12 rounded-xl bg-raised px-4 font-mono text-lg tabular-nums tracking-[0.12em] outline-none ring-1 ring-line transition-shadow duration-150 placeholder:text-faint focus-visible:ring-2 focus-visible:ring-[var(--focus)] aria-[invalid=true]:ring-red"
           />
-          {error && (
-            <p id="code-error" role="alert" className="text-sm text-red">
-              {error}
-            </p>
-          )}
+          {/* Its line kept: the button below doesn't move when an error shows. */}
+          <p id="code-error" role={error ? "alert" : undefined} className="min-h-5 text-sm text-red">
+            {error}
+          </p>
         </div>
         <button
           type="submit"
           disabled={!code.trim() || pairing}
-          className="h-11 rounded-xl bg-knob text-[15px] font-medium text-on-knob transition-[scale,opacity] duration-150 ease-out active:scale-[0.97] disabled:opacity-40"
+          className="h-11 rounded-xl bg-knob text-[15px] font-medium text-on-knob transition-[scale,opacity] duration-150 ease-out active:scale-[0.96] disabled:opacity-40"
         >
           {pairing ? "Pairing…" : "Pair"}
         </button>
         {/* Below the button: they come a moment after the page, and nothing above them moves. */}
         {again && (
           <div className="flex flex-col gap-2 text-sm text-muted">
-            <p className="text-pretty">No code, or it expired? Restart zero-beta:</p>
+            <p className="text-pretty">No code, or it expired? Restart Zero:</p>
             <Command text={again.restart} label="Copy the restart command" />
             {again.code ? (
               <>
@@ -143,7 +142,7 @@ function Command({ text, label }: { text: string; label: string }) {
   return (
     <div className="flex items-center gap-1 rounded-lg bg-raised py-1 pr-1 pl-3 ring-1 ring-line">
       {/* One line, as typed: it scrolls sideways rather than breaking mid-word on a phone. */}
-      <code className="min-w-0 flex-1 overflow-x-auto py-1 font-mono text-[12.5px] leading-relaxed whitespace-pre text-ink select-all [scrollbar-width:thin]">{text}</code>
+      <code className="min-w-0 flex-1 overflow-x-auto py-1 font-mono text-[13px] leading-relaxed whitespace-pre text-ink select-all [scrollbar-width:thin]">{text}</code>
       <button
         type="button"
         aria-label={label}
@@ -151,10 +150,10 @@ function Command({ text, label }: { text: string; label: string }) {
         onClick={() =>
           navigator.clipboard
             ?.writeText(text)
-            .then(() => setCopied(true))
+            .then(() => (setCopied(true), setTimeout(() => setCopied(false), 1500)))
             .catch(() => {})
         }
-        className="flex size-8 shrink-0 items-center justify-center rounded-md text-muted transition-colors duration-150 hover:bg-hover hover:text-ink"
+        className="relative flex size-8 shrink-0 after:absolute after:-inset-1.5 md:after:hidden items-center justify-center rounded-md text-muted transition-colors duration-150 hover:bg-hover hover:text-ink"
       >
         <Icon name={copied ? "check" : "copy"} className="size-4" />
       </button>
