@@ -25,6 +25,8 @@ chacha20poly1305 = { version = "0.10", default-features = false, features = ["al
 sha2 = "0.10"
 # The web bridge's WebSocket handshake (web.rs), which RFC 6455 defines with SHA-1.
 sha1 = "0.10"
+# The web bridge's browsers: each proves its non-extractable WebCrypto key (ECDSA P-256) on every connection.
+p256 = { version = "0.13", default-features = false, features = ["ecdsa", "std"] }
 hkdf = "0.12"
 # The mesh's identities and signed ops (mesh.rs).
 ed25519-dalek = "2"

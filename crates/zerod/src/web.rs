@@ -2,8 +2,10 @@
 //! (`/ws`) carrying the same JSON ops and events as a device's connection (server/connection.rs). web/PROTOCOL.md is
 //! the browser's side of it.
 //!
-//! A browser pairs once: it trades what `admit` accepts (a one-time code printed by `serve`) for a secret, and every
-//! later connection proves that secret first. The browser is then a device of its own, a phone at Work (devices.rs):
+//! A browser pairs once: it gives what `admit` accepts (a one-time code printed by `serve`) with the public half of a
+//! key it made and can't export (WebCrypto, ECDSA P-256). Every later connection is sent a fresh challenge first, and
+//! proves that key by signing it, bound to this use and the page's origin: nothing secret ever leaves the browser, and
+//! nothing zerod keeps lets anyone connect. The browser is then a device of its own, a phone at Work (devices.rs):
 //! the grants, scrubbing and close-on-removal are the device's. Every request's Host, and the pairing's and the
 //! socket's Origin, must be this server's own, so neither another site nor a DNS-rebound name reaches it.
 
@@ -12,7 +14,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
-use sha2::{Digest, Sha256};
+use sha2::Digest;
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::mpsc;
@@ -94,9 +96,30 @@ pub async fn serve(listener: TcpListener, web: Arc<Web>) -> std::io::Result<()> 
     }
 }
 
-/// The browser's device key for a secret: its SHA-256, so what's kept can't be used to connect.
-pub fn key_of(secret: &str) -> String {
-    format!("web-{}", crate::images::base64(&Sha256::digest(secret.as_bytes())))
+/// A browser's public key, as WebCrypto exports it (base64 of the point, SEC1), if it is a P-256 point.
+fn browser_key(key: &str) -> Option<p256::ecdsa::VerifyingKey> {
+    p256::ecdsa::VerifyingKey::from_sec1_bytes(&crate::images::unbase64(key)?).ok()
+}
+
+/// The browser's device key: its public key, as one uncompressed point however it was sent.
+fn device_key(key: &p256::ecdsa::VerifyingKey) -> String {
+    format!("web-{}", crate::images::base64(key.to_encoded_point(false).as_bytes()))
+}
+
+/// What a browser signs to connect: the challenge, bound to this use and to the page's origin, so a signature made
+/// for anything else (another site's request, another server's challenge) never proves it here.
+pub fn auth_message(origin: &str, challenge: &str) -> String {
+    format!("zero web auth v1\n{origin}\n{challenge}")
+}
+
+/// The device a socket's first message proves, if its signature over `challenge` is by a paired browser's key.
+fn proved(web: &Web, auth: &Value, origin: &str, challenge: &str) -> Option<String> {
+    use p256::ecdsa::signature::Verifier;
+    let key = browser_key(auth["key"].as_str()?)?;
+    let signature = p256::ecdsa::Signature::from_slice(&crate::images::unbase64(auth["signature"].as_str()?)?).ok()?;
+    key.verify(auth_message(origin, challenge).as_bytes(), &signature).ok()?;
+    let device = device_key(&key);
+    web.zerod.integrations.devices.level(&device).is_some().then_some(device)
 }
 
 struct Head {
@@ -184,17 +207,19 @@ async fn pair(web: &Web, stream: &mut TcpStream, head: &Head, mut body: Vec<u8>)
         }
         body.extend(rest);
     }
-    let typed = serde_json::from_slice::<Value>(&body[..length.min(body.len())]).ok();
-    let typed = typed.as_ref().and_then(|b| b["code"].as_str()).unwrap_or_default();
-    match (web.admit)(typed) {
+    let body = serde_json::from_slice::<Value>(&body[..length.min(body.len())]).unwrap_or_default();
+    // The key first: a malformed one is refused before the code is tried, so it spends no try.
+    let Some(key) = body["key"].as_str().and_then(browser_key) else {
+        return refuse(stream, "400 Bad Request", "That isn't a P-256 public key.").await;
+    };
+    match (web.admit)(body["code"].as_str().unwrap_or_default()) {
         Err(Refused::Wrong) => refuse(stream, "403 Forbidden", "That code isn't right.").await,
         Err(Refused::Gone) => {
             refuse(stream, "410 Gone", "That code was used or has expired. Start zero-beta serve again for a new one.").await
         }
         Ok(()) => {
-            let secret: String = crate::noise::random::<32>().iter().map(|b| format!("{b:02x}")).collect();
             let device = crate::devices::Device {
-                key: key_of(&secret),
+                key: device_key(&key),
                 name: "Browser".into(),
                 kind: crate::devices::Kind::Phone,
                 level: crate::devices::Level::Work,
@@ -207,7 +232,7 @@ async fn pair(web: &Web, stream: &mut TcpStream, head: &Head, mut body: Vec<u8>)
                 theirs: None,
             };
             match web.zerod.integrations.save_device(device) {
-                Ok(_) => respond(stream, "200 OK", "application/json", json!({"secret": secret}).to_string().as_bytes()).await,
+                Ok(_) => respond(stream, "200 OK", "application/json", json!({"paired": true}).to_string().as_bytes()).await,
                 Err(error) => refuse(stream, "500 Internal Server Error", &error).await,
             }
         }
@@ -267,19 +292,25 @@ async fn socket(web: Arc<Web>, mut stream: TcpStream, head: &Head, early: Vec<u8
     if stream.write_all(answer.as_bytes()).await.is_err() {
         return;
     }
+    // The page's origin, as checked: what the browser signs.
+    let origin = head.header("origin").unwrap_or_default().to_string();
     let (read, mut write) = stream.into_split();
     let mut read = std::io::Cursor::new(early).chain(read);
-    // First, the secret, in a frame of no more than 4 KB: nothing larger is read from a connection not yet proved.
+    // A fresh challenge for this connection alone, so no signature is good twice.
+    let challenge: String = crate::noise::random::<32>().iter().map(|b| format!("{b:02x}")).collect();
+    let challenged = json!({"event": "challenge", "challenge": challenge});
+    if write.write_all(&server_frame(1, challenged.to_string().as_bytes())).await.is_err() {
+        return;
+    }
+    // Then the proof, in a frame of no more than 4 KB: nothing larger is read from a connection not yet proved.
     let first = read_frame(&mut read, 4 << 10).await;
-    let secret = first.and_then(|(_, _, data)| serde_json::from_slice::<Value>(&data).ok()).filter(|v| v["op"] == "auth");
-    let secret = secret.as_ref().and_then(|v| v["secret"].as_str()).unwrap_or_default();
-    let key = key_of(secret);
-    if secret.is_empty() || web.zerod.integrations.devices.level(&key).is_none() {
+    let auth = first.and_then(|(_, _, data)| serde_json::from_slice::<Value>(&data).ok()).filter(|v| v["op"] == "auth");
+    let Some(key) = auth.and_then(|auth| proved(&web, &auth, &origin, &challenge)) else {
         let refused = json!({"event": "refused", "error": "This browser isn't paired, or was removed: pair it again."});
         let _ = write.write_all(&server_frame(1, refused.to_string().as_bytes())).await;
         let _ = write.write_all(&server_frame(8, &[])).await;
         return;
-    }
+    };
     if write.write_all(&server_frame(1, json!({"event": "authed"}).to_string().as_bytes())).await.is_err() {
         return;
     }

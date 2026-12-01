@@ -99,12 +99,45 @@ fn origin(port: u16) -> String {
     format!("Origin: http://127.0.0.1:{port}")
 }
 
-async fn pair(port: u16, code: &str) -> (u16, Value) {
-    let (status, body) = http(port, "POST", "/pair", &[&host(port), &origin(port)], &json!({"code": code}).to_string()).await;
+/// A browser's key, as WebCrypto makes it: ECDSA P-256, its private half never leaving it.
+struct Browser(p256::ecdsa::SigningKey);
+
+impl Browser {
+    fn new() -> Browser {
+        loop {
+            if let Ok(key) = p256::ecdsa::SigningKey::from_slice(&zerod::noise::random::<32>()) {
+                return Browser(key);
+            }
+        }
+    }
+
+    /// Its public key as WebCrypto exports it ("raw": the uncompressed point), base64.
+    fn public(&self) -> String {
+        zerod::images::base64(self.0.verifying_key().to_encoded_point(false).as_bytes())
+    }
+
+    /// Its signature (r and s, as WebCrypto gives them) over what binds a challenge to this use and page.
+    fn sign(&self, origin: &str, challenge: &str) -> String {
+        use p256::ecdsa::signature::Signer;
+        let signature: p256::ecdsa::Signature = self.0.sign(format!("zero web auth v1\n{origin}\n{challenge}").as_bytes());
+        zerod::images::base64(&signature.to_bytes())
+    }
+
+    fn auth(&self, origin: &str, challenge: &str) -> Value {
+        json!({"op": "auth", "key": self.public(), "signature": self.sign(origin, challenge)})
+    }
+}
+
+async fn pair_with(port: u16, code: &str, key: &str) -> (u16, Value) {
+    let (status, body) = http(port, "POST", "/pair", &[&host(port), &origin(port)], &json!({"code": code, "key": key}).to_string()).await;
     (status, serde_json::from_str(&body).unwrap_or(Value::Null))
 }
 
-/// A WebSocket to /ws with these headers, its first message `auth` with `secret`, and what came back first.
+async fn pair(port: u16, code: &str, browser: &Browser) -> (u16, Value) {
+    pair_with(port, code, &browser.public()).await
+}
+
+/// A WebSocket to /ws with these headers.
 struct Socket {
     send: tokio::sync::mpsc::UnboundedSender<zerod::websocket::Message>,
     receive: tokio::sync::mpsc::UnboundedReceiver<zerod::websocket::Message>,
@@ -133,9 +166,18 @@ impl Socket {
         }
     }
 
-    async fn authed(port: u16, secret: &str) -> Value {
+    /// A socket from this server's own page, and the challenge it was sent first.
+    async fn challenged(port: u16) -> (Socket, String) {
         let mut socket = Socket::open(port, &[origin(port)]).await.unwrap();
-        socket.say(json!({"op": "auth", "secret": secret}));
+        let challenge = socket.next().await;
+        assert_eq!(challenge["event"], "challenge", "{challenge}");
+        (socket, challenge["challenge"].as_str().unwrap().to_string())
+    }
+
+    /// What a socket is answered after it says `auth`, made from its challenge.
+    async fn answered(port: u16, auth: impl Fn(&str) -> Value) -> Value {
+        let (mut socket, challenge) = Socket::challenged(port).await;
+        socket.say(auth(&challenge));
         socket.next().await
     }
 
@@ -165,13 +207,19 @@ impl Socket {
     }
 }
 
-async fn paired(port: u16) -> Socket {
-    let (status, body) = pair(port, "123456").await;
-    assert_eq!(status, 200, "{body}");
-    let mut socket = Socket::open(port, &[origin(port)]).await.unwrap();
-    socket.say(json!({"op": "auth", "secret": body["secret"]}));
+/// A socket proved by `browser`'s key.
+async fn proved(port: u16, browser: &Browser) -> Socket {
+    let (mut socket, challenge) = Socket::challenged(port).await;
+    socket.say(browser.auth(&format!("http://127.0.0.1:{port}"), &challenge));
     assert_eq!(socket.next().await["event"], "authed");
     socket
+}
+
+async fn paired(port: u16) -> Socket {
+    let browser = Browser::new();
+    let (status, body) = pair(port, "123456", &browser).await;
+    assert_eq!(status, 200, "{body}");
+    proved(port, &browser).await
 }
 
 #[tokio::test]
@@ -194,29 +242,60 @@ async fn pairing_refuses_a_wrong_code_a_burnt_one_and_a_foreign_page() {
     assert_eq!(missing.0, 403, "nor a request that names no page");
     let rebound = http(port, "POST", "/pair", &["Host: evil.example", &origin(port)], r#"{"code":"123456"}"#).await;
     assert_eq!(rebound.0, 403);
-    for _ in 0..zerod::web::TRIES {
-        assert_eq!(pair(port, "000000").await.0, 403);
+    let browser = Browser::new();
+    // A key that isn't a P-256 point, or none, is refused before the code is tried: it spends no try.
+    for key in ["", "bm90IGEga2V5", &zerod::images::base64(&[4; 65])] {
+        assert_eq!(pair_with(port, "123456", key).await.0, 400, "{key:?}");
     }
-    let (status, body) = pair(port, "123456").await;
+    for _ in 0..zerod::web::TRIES {
+        assert_eq!(pair(port, "000000", &browser).await.0, 403);
+    }
+    let (status, body) = pair(port, "123456", &browser).await;
     assert_eq!(status, 410, "burnt after five wrong tries: {body}");
-    assert!(body.get("secret").is_none());
 }
 
 #[tokio::test]
-async fn a_socket_refuses_a_missing_or_wrong_secret_and_a_foreign_page() {
-    let (port, _, _) = beta("web-secret").await;
-    let (_, body) = pair(port, "123456").await;
-    let secret = body["secret"].as_str().unwrap().to_string();
-    assert_eq!(pair(port, "123456").await.0, 410, "a code pairs one browser");
+async fn a_malformed_key_spends_no_try() {
+    let (port, _, _) = beta("web-pair-key").await;
+    for _ in 0..zerod::web::TRIES + 1 {
+        assert_eq!(pair_with(port, "123456", "bm90IGEga2V5").await.0, 400);
+    }
+    assert_eq!(pair(port, "123456", &Browser::new()).await.0, 200);
+}
+
+#[tokio::test]
+async fn a_socket_refuses_whatever_doesnt_prove_the_paired_key() {
+    let (port, _, _) = beta("web-proof").await;
+    let (browser, stranger) = (Browser::new(), Browser::new());
+    assert_eq!(pair(port, "123456", &browser).await.0, 200);
+    assert_eq!(pair(port, "123456", &stranger).await.0, 410, "a code pairs one browser");
     assert!(Socket::open(port, &["Origin: http://evil.example".into()]).await.is_err(), "another site's page gets no socket");
     assert!(Socket::open(port, &[]).await.is_err(), "nor one that names no page");
-    for wrong in ["", "0".repeat(64).as_str(), &secret[1..]] {
-        assert_eq!(Socket::authed(port, wrong).await["event"], "refused", "{wrong:?}");
-    }
-    let mut unproved = Socket::open(port, &[origin(port)]).await.unwrap();
-    unproved.say(json!({"id": 1, "op": "list"}));
-    assert_eq!(unproved.next().await["event"], "refused", "nothing is answered before the secret");
-    assert_eq!(Socket::authed(port, &secret).await["event"], "authed");
+    let ours = format!("http://127.0.0.1:{port}");
+    // Each connection is challenged afresh.
+    let (_, first) = Socket::challenged(port).await;
+    let (_, second) = Socket::challenged(port).await;
+    assert!(first != second && first.len() == 64, "{first} {second}");
+    let refused = |answer: Value, why: &str| assert_eq!(answer["event"], "refused", "{why}: {answer}");
+    refused(Socket::answered(port, |_| json!({"op": "auth", "key": browser.public()})).await, "no signature");
+    refused(Socket::answered(port, |_| browser.auth(&ours, &first)).await, "a signature over another challenge (a replay)");
+    let localhost = format!("http://localhost:{port}");
+    refused(Socket::answered(port, |c| browser.auth(&localhost, c)).await, "a signature for another origin");
+    refused(Socket::answered(port, |c| browser.auth("http://evil.example", c)).await, "a signature for another site");
+    refused(Socket::answered(port, |c| stranger.auth(&ours, c)).await, "a key never paired");
+    let forged = |c: &str| json!({"op": "auth", "key": browser.public(), "signature": stranger.sign(&ours, c)});
+    refused(Socket::answered(port, forged).await, "the paired key, signed by another");
+    let malformed = |c: &str| json!({"op": "auth", "key": "bm90IGEga2V5", "signature": browser.sign(&ours, c)});
+    refused(Socket::answered(port, malformed).await, "a malformed key");
+    let bad = |_: &str| json!({"op": "auth", "key": browser.public(), "signature": "bm90IGEgc2lnbmF0dXJl"});
+    refused(Socket::answered(port, bad).await, "a malformed signature");
+    refused(Socket::answered(port, |_| json!({"id": 1, "op": "list"})).await, "nothing is answered before the proof");
+    proved(port, &browser).await;
+    // The same key from localhost's page: its own origin signed, it's the same browser.
+    let mut there = Socket::open(port, &[format!("Origin: {localhost}")]).await.unwrap();
+    let challenge = there.next().await["challenge"].as_str().unwrap().to_string();
+    there.say(browser.auth(&localhost, &challenge));
+    assert_eq!(there.next().await["event"], "authed");
 }
 
 #[tokio::test]
@@ -331,7 +410,7 @@ async fn closes(stream: &mut TcpStream) -> bool {
 }
 
 #[tokio::test]
-async fn a_huge_frame_before_the_secret_closes_the_socket() {
+async fn a_huge_frame_before_the_proof_closes_the_socket() {
     let (port, _, _) = beta("web-huge").await;
     let mut stream = raw_socket(port).await;
     // A text frame's header saying 256 MB, masked, and nothing after it.
@@ -343,11 +422,14 @@ async fn a_huge_frame_before_the_secret_closes_the_socket() {
 }
 
 #[tokio::test]
-async fn fragments_past_the_cap_after_the_secret_close_the_socket() {
+async fn fragments_past_the_cap_after_the_proof_close_the_socket() {
     let (port, _, _) = beta("web-fragments").await;
-    let (_, body) = pair(port, "123456").await;
+    let browser = Browser::new();
+    pair(port, "123456", &browser).await;
     let mut stream = raw_socket(port).await;
-    let auth = json!({"op": "auth", "secret": body["secret"]}).to_string();
+    let (_, _, challenge) = zerod::websocket::read_frame(&mut stream, 4096).await.unwrap();
+    let challenge: Value = serde_json::from_slice(&challenge).unwrap();
+    let auth = browser.auth(&format!("http://127.0.0.1:{port}"), challenge["challenge"].as_str().unwrap()).to_string();
     stream.write_all(&zerod::websocket::frame(1, auth.as_bytes())).await.unwrap();
     let piece = vec![b'x'; 1 << 20];
     let mut closed = false;
@@ -437,11 +519,10 @@ mod isolated {
         let refused = tokio::io::BufReader::new(read).lines().next_line().await.unwrap().unwrap();
         assert!(refused.contains("only Zero.app does it"), "{refused}");
         // The slice, end to end through the real binary: pair, start, the reply, an ask answered.
-        let (status, body) = pair(port, &code).await;
+        let browser = Browser::new();
+        let (status, body) = pair(port, &code, &browser).await;
         assert_eq!(status, 200, "{body}");
-        let mut socket = Socket::open(port, &[origin(port)]).await.unwrap();
-        socket.say(json!({"op": "auth", "secret": body["secret"]}));
-        assert_eq!(socket.next().await["event"], "authed");
+        let mut socket = proved(port, &browser).await;
         socket.call("subscribe", json!({"lazy": true})).await;
         socket.call("inbox", json!({})).await;
         let started = socket.call("start", json!({"provider": "claude", "prompt": "hello", "workspace": "zero"})).await;
