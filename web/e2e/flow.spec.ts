@@ -52,6 +52,14 @@ async function start(first: string) {
 async function pairWithCode(tasks: Locator) {
   await page.goto("/");
   const field = page.getByLabel("Pairing code");
+  // How to get a new code, as zero-beta says it (GET /pair, from job 23's zero-beta on): both commands, each to copy.
+  const again = await page.request.get("/pair").then((r) => (r.ok() && r.headers()["content-type"]?.includes("json") ? r.json() : null));
+  if (again) {
+    await expect(page.getByText(again.restart, { exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Copy the restart command" })).toBeVisible();
+    if (again.code) await expect(page.getByText(again.code, { exact: true })).toBeVisible();
+    expect(JSON.stringify(again)).not.toContain(code);
+  }
   await field.fill("000000");
   await page.getByRole("button", { name: "Pair" }).click();
   await expect(page.getByRole("alert")).toContainText(/isn't right/);

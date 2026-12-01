@@ -14,6 +14,7 @@ test("screens", async ({ page }) => {
   await page.clock.setFixedTime((await (await fetch(`${mock}/now`)).json()).epoch);
   await page.goto("/");
   await expect(page.getByLabel("Pairing code")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Copy the restart command" })).toBeVisible();
   await shot(page, "pairing");
   await page.getByLabel("Pairing code").fill(code);
   await page.getByRole("button", { name: "Pair" }).click();

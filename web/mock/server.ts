@@ -1396,6 +1396,8 @@ Bun.serve<Socket>({
   hostname: "127.0.0.1",
   async fetch(req, server) {
     const path = new URL(req.url).pathname;
+    // How to get a new code, as zero-beta answers it (web.rs `again`): never a code.
+    if (path === "/pair" && req.method === "GET") return Response.json({ restart: "echo '{\"op\":\"restart\"}' | nc -U ~/.zero-beta/zerod.sock", code: "cat ~/.zero-beta/code" });
     if (path === "/pair" && req.method === "POST") {
       const { code, key, name } = (await req.json()) as { code: string; key: string; name?: string };
       const valid = await crypto.subtle.importKey("raw", bytes(String(key ?? "")), { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]).then(

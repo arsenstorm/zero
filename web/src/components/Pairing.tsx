@@ -1,12 +1,17 @@
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useEffect, useState } from "react";
 import { useZero, zero } from "../lib/zero";
 import { Logo } from "./Logo";
+import { Icon } from "./ui/icon";
 
-// zero-beta takes a code at /pair only on this machine (its Host check): a page from anywhere else, such as the
-// console at console.withzero.dev, pairs by the link zero-beta prints.
+// zero-beta takes a code at /pair only on this machine (its Host check; its page's name is zero.localhost): a page
+// from anywhere else, such as the console at console.withzero.dev, pairs by the link zero-beta prints.
 export function Pairing() {
-  return /^(127\.0\.0\.1|localhost|\[::1\])$/.test(location.hostname) ? <WithCode /> : <WithLink />;
+  return /^(zero\.localhost|127\.0\.0\.1|localhost|\[::1\])$/.test(location.hostname) ? <WithCode /> : <WithLink />;
 }
+
+// How to get a new code, as zero-beta says it (`GET /pair`): the command that restarts it, and the one that reads the
+// code it then makes (null: the code is in its output). A code is made only as zero-beta starts.
+type Again = { restart: string; code: string | null };
 
 function WithLink() {
   const refused = useZero((s) => s.refused);
@@ -39,6 +44,12 @@ function WithCode() {
   const [pairing, setPairing] = useState(false);
   const [tried, setError] = useState<string | null>(null);
   const error = tried ?? (refused ? refused.replace(/\.?$/, ".") : null);
+  const [again, setAgain] = useState<Again | null>(null);
+  useEffect(() => {
+    fetch("/pair")
+      .then((r) => (r.ok ? (r.json() as Promise<Again>) : null))
+      .then(setAgain, () => {});
+  }, []);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -96,7 +107,45 @@ function WithCode() {
         >
           {pairing ? "Pairing…" : "Pair"}
         </button>
+        {/* Below the button: they come a moment after the page, and nothing above them moves. */}
+        {again && (
+          <div className="flex flex-col gap-2 text-sm text-muted">
+            <p className="text-pretty">No code, or it expired? Restart zero-beta:</p>
+            <Command text={again.restart} label="Copy the restart command" />
+            {again.code ? (
+              <>
+                <p>Then read the new code:</p>
+                <Command text={again.code} label="Copy the command for the code" />
+              </>
+            ) : (
+              <p>Then type the new code it prints.</p>
+            )}
+          </div>
+        )}
       </form>
     </main>
+  );
+}
+
+function Command({ text, label }: { text: string; label: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <div className="flex items-start gap-1 rounded-lg bg-raised py-1 pr-1 pl-3 ring-1 ring-line">
+      <code className="min-w-0 flex-1 py-1 font-mono text-[12.5px] leading-relaxed break-all text-ink select-all">{text}</code>
+      <button
+        type="button"
+        aria-label={label}
+        title={copied ? "Copied" : "Copy"}
+        onClick={() =>
+          navigator.clipboard
+            ?.writeText(text)
+            .then(() => setCopied(true))
+            .catch(() => {})
+        }
+        className="flex size-8 shrink-0 items-center justify-center rounded-md text-muted transition-colors duration-150 hover:bg-hover hover:text-ink"
+      >
+        <Icon name={copied ? "check" : "copy"} className="size-4" />
+      </button>
+    </div>
   );
 }
