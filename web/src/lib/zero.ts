@@ -28,7 +28,24 @@ export type Conversation = {
   status: SessionStatus;
   items: Item[];
   approvals: Approval[];
+  // The issues it drives, a row each, as its agent keeps them (`zero issue`).
+  issues?: Issue[];
   seq: number;
+};
+
+// One issue a lead drives (model.rs Issue): who has it, where it stands in the lead's words, since when (ms).
+export type IssueState = "you" | "over" | "working" | "waiting" | "parked" | "done";
+export type Issue = {
+  ticket: string;
+  state: IssueState;
+  text: string;
+  since: number;
+  // The states it went through, oldest first.
+  history?: { state: IssueState; text: string; at: number }[];
+  needs?: string | null;
+  pr?: string | null;
+  // The lead's own columns (`--field "Merge risk=Medium"`).
+  fields?: { name: string; value: string }[];
 };
 
 // A provider's request to run something, in the conversation: answered with one of its choices (`decide`).
@@ -515,6 +532,10 @@ function apply(c: Conversation, change: Record<string, any>): Conversation {
     }
     case "resolved":
       return { ...c, approvals: (c.approvals ?? []).filter((a) => a.id !== change.approval) };
+    case "issue": {
+      const issue = change.issue as Issue;
+      return { ...c, issues: [...(c.issues ?? []).filter((i) => i.ticket !== issue.ticket), issue] };
+    }
     case "item": {
       const item = change.item as Item;
       const at = c.items.findIndex((i) => i.id === item.id);

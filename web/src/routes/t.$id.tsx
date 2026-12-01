@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { AskCard } from "../components/AskCard";
 import { Composer } from "../components/Composer";
 import { Conversation } from "../components/Conversation";
+import { IssueStrip } from "../components/IssueStrip";
 import { PhoneBar } from "../components/PhoneBar";
 import { StateIcon } from "../components/StateIcon";
 import { Workers } from "../components/Workers";
@@ -50,7 +51,10 @@ function TaskPage() {
         {state && <StateIcon state={state} />}
       </PhoneBar>
       {conversation ? (
-        <Conversation conversation={conversation} sending={mine} />
+        <div className="relative flex min-h-0 flex-1 flex-col">
+          <Conversation conversation={conversation} sending={mine} />
+          {conversation.issues?.length ? <IssueStrip key={id} issues={conversation.issues} /> : null}
+        </div>
       ) : missing ? (
         <p role="alert" className="flex-1 px-6 pt-10 text-center text-[15px] text-muted">
           Zero can't open this task: {missing}

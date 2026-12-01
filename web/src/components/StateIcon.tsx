@@ -38,3 +38,6 @@ export function StatePill({ state }: { state: BoardState }) {
     </span>
   );
 }
+
+// A state's colour, as a text class: for marks drawn in it (`bg-current`).
+export const stateTint = (state: BoardState) => (icons[state] ?? icons.idle)[1].split(" ")[0];

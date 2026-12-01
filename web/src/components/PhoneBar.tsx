@@ -10,7 +10,7 @@ import type { ReactNode } from "react";
 export function PhoneBar({ title, lead, children, actions, phoneOnly }: { title: string; lead?: string; children?: ReactNode; actions?: ReactNode; phoneOnly?: boolean }) {
   return (
     <header
-      className={`${phoneOnly ? "md:hidden " : ""}flex h-14 shrink-0 items-center gap-1 border-b border-line px-2 pt-[env(safe-area-inset-top)] md:fixed md:top-0 md:right-1 md:left-[276px] md:h-[38px] md:border-0 md:p-0`}
+      className={`${phoneOnly ? "md:hidden " : ""}flex h-14 shrink-0 items-center gap-1 border-b border-line px-2 pt-[env(safe-area-inset-top)] md:fixed md:top-0 md:z-20 md:right-1 md:left-[276px] md:h-[38px] md:border-0 md:p-0`}
     >
       <Link to="/" aria-label="Tasks" className="flex size-11 items-center justify-center rounded-lg hover:bg-hover md:hidden">
         <ChevronLeft aria-hidden className="size-5" />

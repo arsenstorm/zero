@@ -79,10 +79,21 @@ session("s-readme", "Tidy the README", "idle", [
 sessions.get("s-readme")!.done = true;
 
 // A lead and its team: workers in each state, one leading a worker of its own (no row of its own in the sidebar).
-session("s-lead", "Ship the web slice", "working", [
-  user("l1", "Ship the web slice: the browser UI, the daemon's side, and the Linux build.", minutes(240)),
-  agent("l2", "Three workers are on it: the UI, the daemon and the Linux build.", minutes(30), false),
-]);
+Object.assign(
+  session("s-lead", "Ship the web slice", "working", [
+    user("l1", "Ship the web slice: the browser UI, the daemon's side, and the Linux build.", minutes(240)),
+    agent("l2", "Three workers are on it: the UI, the daemon and the Linux build.", minutes(30), false),
+  ]),
+  // Its issues' board (`zero issue`): one on the user, the rest at work, waiting or done.
+  {
+    issues: [
+      issue("WEB-12", "you", "The grant table is written; the token's lifetime is open.", minutes(25), { needs: "Pick the token's lifetime", fields: [{ name: "Merge risk", value: "Medium" }] }),
+      issue("WEB-9", "working", "Item 5 of 10: the issues' board on a lead.", minutes(50), { pr: "https://github.com/you/zero/pull/412" }),
+      issue("WEB-14", "waiting", "On the Linux build's test run.", minutes(200)),
+      issue("WEB-7", "done", "Merged.", minutes(1500), { pr: "https://github.com/you/zero/pull/398", fields: [{ name: "Merge risk", value: "Low" }] }),
+    ],
+  },
+);
 Object.assign(session("s-w-ui", "Web UI", "working", [user("wu1", "Build the browser UI.", minutes(230))]), { parent: "s-lead" });
 Object.assign(session("s-w-beta", "Beta daemon", "idle", [user("wb1", "Build zero-beta's device ops.", minutes(229))]), { parent: "s-lead" });
 Object.assign(session("s-w-linux", "Linux track", "idle", [user("wl1", "Build zerod on Linux.", minutes(228))]), { parent: "s-lead", done: true });
@@ -129,6 +140,11 @@ const send = (ws: any, message: Json) => ws.send(JSON.stringify(message));
 const everyone = (message: Json) => sockets.forEach((ws) => ws.data.subscribed && send(ws, message));
 const board = () => everyone({ event: "board", rows: leads().map(row) });
 
+// An issue's row as `zero issue` sets it, its steps from one before it (model.rs Issue::set, shortened).
+function issue(ticket: string, state: string, text: string, since: number, more: Json = {}, before?: Json): Json {
+  const history = [...(before?.history ?? []), { state, text, at: since }].slice(-20);
+  return { ticket, state, text, since: before?.state === state ? before.since : since, history, ...more };
+}
 function change(s: Session, change: Json) {
   s.seq += 1;
   if (change.type === "item") {
@@ -140,6 +156,7 @@ function change(s: Session, change: Json) {
     if (item) item.kind.text += change.text;
   } else if (change.type === "status") s.status = change.status;
   else if (change.type === "approval") s.approvals.push(change.approval);
+  else if (change.type === "issue") s.issues = [...(s.issues ?? []).filter((i: Json) => i.ticket !== change.issue.ticket), change.issue];
   everyone({ event: "change", session: s.id, seq: s.seq, change });
 }
 
@@ -265,6 +282,21 @@ const ops: Record<string, (ws: any, r: Json) => unknown> = {
     change(s, { type: "archived" });
     sessions.delete(s.id);
     board();
+    return null;
+  },
+  // A lead's issue row set (`zero issue TICKET state "…" --needs --pr --field`).
+  issue: (_ws, r) => {
+    const s = sessions.get(r.session);
+    if (!s) throw new Error(`No session ${r.session}`);
+    const before = (s.issues ?? []).find((i: Json) => i.ticket === r.ticket);
+    const kept = { needs: r.needs ?? (["you", "over"].includes(r.state) ? before?.needs : undefined), pr: r.pr ?? before?.pr, fields: before?.fields ?? [] };
+    for (const field of r.fields ?? []) {
+      const [name, value] = field.split("=").map((w: string) => w.trim());
+      const had = kept.fields.some((f: Json) => f.name === name);
+      if (!value) kept.fields = kept.fields.filter((f: Json) => f.name !== name);
+      else kept.fields = had ? kept.fields.map((f: Json) => (f.name === name ? { name, value } : f)) : [...kept.fields, { name, value }];
+    }
+    change(s, { type: "issue", issue: issue(r.ticket, r.state, r.text ?? "", now(), kept, before) });
     return null;
   },
   // A task becomes this lead's worker (`zero adopt`), or a worker a task of its own (`zero detach`).
