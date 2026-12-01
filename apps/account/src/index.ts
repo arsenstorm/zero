@@ -13,6 +13,15 @@ const BY_EMAIL = new Set([
 const app = new Hono<{ Bindings: Env }>();
 
 app.use("/api/auth/*", async (c, next) => {
+  // Without one, better-auth signs cookies with its public default secret (it only refuses where NODE_ENV says
+  // production): a deploy before `wrangler secret put` would take forgeable sessions.
+  const secret = c.env.BETTER_AUTH_SECRET ?? "";
+  if (
+    secret.length < 32 ||
+    secret === "better-auth-secret-12345678901234567890"
+  ) {
+    return c.json({ message: "The account server isn't set up." }, 503);
+  }
   const path = new URL(c.req.url).pathname;
   const address = c.req.header("cf-connecting-ip") ?? "unknown";
   const keys = [`${address} ${path}`];

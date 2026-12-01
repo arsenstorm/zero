@@ -668,3 +668,23 @@ describe("the rate limiter", () => {
     expect(statuses[10]).toBe(429);
   });
 });
+
+describe("the secret", () => {
+  test("without a real BETTER_AUTH_SECRET the API answers 503 and makes nothing", async () => {
+    const { default: app } = await import("../src/index");
+    for (const secret of [
+      undefined,
+      "",
+      "short",
+      "better-auth-secret-12345678901234567890",
+    ]) {
+      const response = await app.fetch(
+        new Request("https://localhost/api/auth/ok", {
+          headers: { origin: "https://localhost" },
+        }),
+        { ...env, BETTER_AUTH_SECRET: secret as string }
+      );
+      expect(response.status, String(secret)).toBe(503);
+    }
+  });
+});
