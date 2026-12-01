@@ -54,7 +54,7 @@ function Statement() {
 
 // A step the Mac may hold for the user's Allow there (through the relay, 5 minutes). Waiting, a line takes the step's
 // buttons' place at their height; a refusal or the time running out is said there too, calmly, with Try again.
-type Held = { waiting: true; cancel?: () => void } | { said: string; again: () => void };
+type Held = { waiting: true; cancel?: () => void } | { said: string; again: () => void; dismiss: () => void };
 
 function useAllow() {
   const [held, setHeld] = useState<Held | null>(null);
@@ -78,7 +78,7 @@ function useAllow() {
         if (!current()) return;
         setPending(false);
         const said = notAllowed(e.message);
-        if (said) return setHeld({ said, again: () => run(work, then, fail, cancelled) });
+        if (said) return setHeld({ said, again: () => run(work, then, fail, cancelled), dismiss: () => setHeld(null) });
         setHeld(null);
         fail(e.message);
       },
@@ -89,7 +89,7 @@ function useAllow() {
 
 function AllowLine({ held }: { held: Held }) {
   return (
-    <div role="status" className="flex h-9 min-w-0 items-center gap-2 text-sm text-muted md:h-8">
+    <div role="status" className="flex h-9 min-w-0 items-center gap-2 text-sm text-muted max-md:w-full max-md:justify-between md:h-8">
       <span className="min-w-0 truncate">{"waiting" in held ? "Allow this in Zero on the Mac itself." : held.said}</span>
       {"waiting" in held
         ? held.cancel && (
@@ -98,9 +98,14 @@ function AllowLine({ held }: { held: Held }) {
             </button>
           )
         : (
-            <button type="button" onClick={held.again} className={ghost}>
-              Try again
-            </button>
+            <span className="flex shrink-0">
+              <button type="button" onClick={held.again} className={ghost}>
+                Try again
+              </button>
+              <button type="button" onClick={held.dismiss} aria-label="Dismiss" className={ghost}>
+                <Icon name="xmark" className="size-4" />
+              </button>
+            </span>
           )}
     </div>
   );
@@ -222,7 +227,7 @@ function SignedOut({ done, signedIn }: { done: (key: string, email: string) => v
       ) : (
       <div className="flex flex-wrap items-center gap-2">
         {mode === "in" && (
-          <button type="button" disabled={busy} onClick={() => run(async () => (await signInWithPasskey(), signedIn()))} className={primary}>
+          <button type="button" disabled={busy} onClick={() => run(async () => (await signInWithPasskey(), signedIn()))} className={`${primary} flex items-center gap-1.5`}>
             <Icon name="key" className="size-4" />
             Use a passkey
           </button>

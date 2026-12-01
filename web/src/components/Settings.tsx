@@ -158,7 +158,7 @@ export function Section({ title, accessory, children }: { title: string; accesso
 // A setting's row: its name and line, its control at the end.
 export function Row({ title, detail, children }: { title: ReactNode; detail?: ReactNode; children?: ReactNode }) {
   return (
-    <li className="flex min-h-[60px] items-center gap-3 py-2 pr-2 pl-4 md:min-h-[52px]">
+    <li className="flex min-h-[60px] flex-wrap items-center gap-x-3 py-2 pr-2 pl-4 md:min-h-[52px]">
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="truncate text-[15px] font-medium md:text-sm">{title}</span>
         {detail && <span className="text-[13px] leading-4 text-pretty text-muted md:text-xs">{detail}</span>}
