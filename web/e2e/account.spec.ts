@@ -329,6 +329,7 @@ test("forgot password: a passkey account gets no link, a password account resets
   await account().getByLabel("E-mail").fill(other);
   await account().getByLabel("Password").fill(password);
   await account().getByRole("button", { name: "Sign up" }).click();
+  await expect(account().getByRole("heading", { name: "Check your e-mail" })).toBeVisible();
   await page.goto((await mailTo(other, "Confirm your e-mail")).link);
   await page.getByLabel("Password").fill(password);
   await page.getByRole("button", { name: "Confirm" }).click();

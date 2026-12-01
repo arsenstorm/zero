@@ -186,8 +186,7 @@ export function ZeroAccount({ standalone = false }: { standalone?: boolean }) {
       (who) => setStep(who ? { kind: "in", who, note } : { kind: "out", mode: note ? "in" : "up", note }),
       (e: Error) => setError(e.message),
     );
-  // From the router's location: a link opened in this tab on this page already changes only the fragment, and the
-  // router takes that off the address before a hashchange listener could read it.
+  // From the router's location, so a link opened in a tab already on this page (only its fragment changes) counts too.
   const hash = useRouterState({ select: (s) => s.location.hash });
   const navigate = useNavigate();
   useEffect(() => {
