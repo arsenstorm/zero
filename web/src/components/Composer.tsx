@@ -119,6 +119,7 @@ export function Composer({
         {onStop && !text.trim() ? (
           <Tooltip>
             <TooltipTrigger
+              type="button"
               aria-label="Stop"
               onClick={stop}
               className="relative flex size-9 shrink-0 items-center justify-center rounded-full bg-knob text-on-knob transition-[scale] duration-150 ease-out before:absolute before:-inset-1 active:scale-[0.96]"
