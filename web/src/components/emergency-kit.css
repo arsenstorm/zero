@@ -1,0 +1,11 @@
+/* The Emergency Kit prints alone (ZeroAccount.tsx): everything else on the page is left out. */
+@media print {
+  body > :not(#emergency-kit) {
+    display: none !important;
+  }
+  #emergency-kit {
+    display: block !important;
+    white-space: pre-wrap;
+    font: 14px/1.6 ui-monospace, monospace;
+  }
+}

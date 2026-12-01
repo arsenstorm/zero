@@ -9,6 +9,7 @@ import { PermissionsPick } from "./RunAs";
 import { Logo } from "./Logo";
 import { PhoneBar } from "./PhoneBar";
 import { NoAccount } from "./SignIns";
+import { AccountCard } from "./ZeroAccount";
 import { picked, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select";
 
 const providers: Provider[] = ["claude", "codex", "opencode"];
@@ -54,8 +55,9 @@ export function NewTask({ home }: { home?: boolean }) {
           </h1>
           {/* Out of the flow, so the composer stays where it is whether it shows or not: under it, or above it on a phone, where the composer sits low. */}
           <div className="relative">
-            <div className="absolute inset-x-0 top-full z-10 mt-3 max-md:top-auto max-md:bottom-full max-md:mt-0 max-md:mb-3">
+            <div className="absolute inset-x-0 top-full z-10 mt-3 flex flex-col gap-3 max-md:top-auto max-md:bottom-full max-md:mt-0 max-md:mb-3">
               <NoAccount />
+              <AccountCard />
             </div>
             <Composer
               label="First message"

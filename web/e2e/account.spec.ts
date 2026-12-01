@@ -1,0 +1,113 @@
+import { expect, type Page, test } from "@playwright/test";
+
+// The Zero account (slice 1c), run by e2e/account.sh: the console's build under its CSP, the real account server
+// (apps/account under wrangler dev, a fresh local D1) at /api, the mock as the paired Mac that signs, and Chromium's
+// virtual authenticator for passkeys. Serial: one account, made, used and signed into again.
+const code = process.env.ZERO_CODE ?? "483920";
+const email = `check-${Date.now()}@example.com`;
+const password = "a password for the checks";
+
+test.describe.configure({ mode: "serial" });
+let page: Page;
+test.beforeAll(async ({ browser }) => {
+  page = await browser.newPage();
+  await page.addInitScript(() => {
+    (window as any).__csp = [];
+    document.addEventListener("securitypolicyviolation", (e) => (window as any).__csp.push(`${e.violatedDirective} ${e.blockedURI}`));
+  });
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("WebAuthn.enable");
+  await cdp.send("WebAuthn.addVirtualAuthenticator", {
+    options: { protocol: "ctap2", transport: "internal", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true },
+  });
+  await page.goto("/");
+  await page.getByLabel("Pairing code").fill(code);
+  await page.getByRole("button", { name: "Pair" }).click();
+  await expect(page.getByRole("navigation", { name: "Tasks" }).or(page.getByRole("link", { name: "Tasks" })).first()).toBeVisible();
+});
+test.afterAll(async () => {
+  expect(await page.evaluate(() => (window as any).__csp)).toEqual([]);
+});
+
+const account = () => page.getByRole("main");
+
+test("New task points to sign-up; Settings lists the page", async () => {
+  await page.goto("/new");
+  await page.getByRole("link", { name: "Sign up" }).click();
+  await expect(page).toHaveURL(/\/settings\/account$/);
+  await expect(page.getByRole("navigation", { name: "Settings" }).getByRole("link", { name: "Zero account" })).toBeVisible();
+});
+
+test("sign up: this Mac signs it, the Secret Key shows once with its kit", async () => {
+  await account().getByLabel("E-mail").fill(email);
+  await account().getByLabel("Password").fill(password);
+  await account().getByRole("button", { name: "Sign up" }).click();
+  const shown = account().getByLabel("Secret Key");
+  await expect(shown).toHaveText(/^Z1-[2-9A-HJ-NP-TV-Z]{6}(-[2-9A-HJ-NP-TV-Z]{5}){4}$/);
+  const key = (await shown.textContent())!;
+  await expect(account().getByText(/This page's code can read your Secret Key/)).toContainText(/build \S+/);
+
+  // The kit is made here: a file with the key and the e-mail, never a request.
+  const [download] = await Promise.all([page.waitForEvent("download"), account().getByRole("button", { name: "Save Emergency Kit" }).click()]);
+  const kit = await (await download.createReadStream()).toArray().then((parts) => Buffer.concat(parts).toString());
+  expect(kit).toContain(`Secret Key: ${key}`);
+  expect(kit).toContain(`Account: ${email}`);
+  // Printed, the kit is all there is.
+  await page.emulateMedia({ media: "print" });
+  await expect(page.locator("#emergency-kit")).toBeVisible();
+  await expect(account()).toBeHidden();
+  await page.emulateMedia({ media: "screen" });
+
+  const kept = account().getByRole("button", { name: "I kept it" });
+  await account().getByLabel("Last group").fill("WRONG");
+  await expect(kept).toBeDisabled();
+  await account().getByLabel("Last group").fill(key.split("-").pop()!.toLowerCase());
+  await kept.click();
+  await expect(account().getByLabel("Secret Key")).toHaveCount(0);
+});
+
+test("then a passkey, signed in by this Mac", async () => {
+  await account().getByRole("button", { name: "Add passkey or security key" }).click();
+  await expect(account().getByRole("list", { name: "Account" })).toContainText(email);
+  await expect(account().getByRole("list", { name: "Machines" }).getByRole("listitem")).toHaveCount(1);
+  await expect(account().getByRole("list", { name: "Passkeys and security keys" }).getByRole("listitem")).toHaveCount(1);
+});
+
+test("sign out, then in with the password, then with the passkey", async () => {
+  await account().getByRole("button", { name: "Sign out" }).click();
+  await account().getByRole("button", { name: "I have an account" }).click();
+  await account().getByLabel("E-mail").fill(email);
+  await account().getByLabel("Password").fill("not the password at all");
+  await account().getByRole("button", { name: "Sign in" }).click();
+  await expect(account().getByRole("alert")).toHaveText("That e-mail and password don't match an account.");
+  await account().getByLabel("Password").fill(password);
+  await account().getByRole("button", { name: "Sign in" }).click();
+  await expect(account().getByRole("list", { name: "Account" })).toContainText(email);
+
+  await account().getByRole("button", { name: "Sign out" }).click();
+  await account().getByRole("button", { name: "I have an account" }).click();
+  await account().getByRole("button", { name: "Use a passkey" }).click();
+  await expect(account().getByRole("list", { name: "Account" })).toContainText(email);
+});
+
+test("remove the passkey: this Mac signs that too", async () => {
+  await account().getByRole("button", { name: "Remove" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Remove" }).click();
+  await expect(account().getByRole("list", { name: "Passkeys and security keys" })).toContainText("None yet");
+});
+
+test("a page without an account server shows none of it", async ({ browser }) => {
+  const other = await browser.newPage();
+  // As zero-beta's own page answers /api/auth/ok: with its HTML.
+  await other.route("**/api/auth/**", (route) => route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html>" }));
+  await other.goto("/");
+  await other.getByLabel("Pairing code").fill(code);
+  await other.getByRole("button", { name: "Pair" }).click();
+  await expect(other.getByRole("navigation", { name: "Tasks" }).or(other.getByRole("link", { name: "Tasks" })).first()).toBeVisible();
+  await other.goto("/settings/agents");
+  await expect(other.getByRole("navigation", { name: "Settings" }).getByRole("link", { name: "Agents" })).toBeVisible();
+  await expect(other.getByRole("link", { name: "Zero account" })).toHaveCount(0);
+  await other.goto("/new");
+  await expect(other.getByRole("link", { name: "Sign up" })).toHaveCount(0);
+  await other.close();
+});

@@ -30,6 +30,7 @@ import { Skeleton } from "./ui/skeleton";
 import { picked, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select";
 import { Sidebar, SidebarGroup, SidebarGroupLabel, SidebarHeader, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "./ui/sidebar";
 import { WorkspaceGlyph, WorkspaceMark, workspaceColors, workspaceIcons } from "./WorkspaceMark";
+import { accountPage, useAccountServed } from "./ZeroAccount";
 
 // Settings, as the Mac's pages have them, for what zero-beta lets a paired browser read and set: zerod's own settings,
 // its MCP servers, its workspaces and its connections. The Mac's own (the bar, the hot key, notifications) aren't
@@ -67,6 +68,7 @@ export const more =
 // Settings' own sidebar (as the Inbox has its own): its pages, then the connections.
 export function SettingsSidebar() {
   const path = useRouterState({ select: (s) => s.location.pathname });
+  const account = useAccountServed() ? [accountPage] : [];
   const item = (to: string, title: string, icon: IconName | null) => (
     <SidebarMenuItem key={to}>
       <SidebarMenuButton isActive={path === to} render={<Link to={to} />}>
@@ -81,7 +83,7 @@ export function SettingsSidebar() {
         <h1 className="truncate text-[15px] font-semibold">Settings</h1>
       </SidebarHeader>
       <SidebarGroup>
-        <SidebarMenu>{pages.map((p) => item(p.to, p.title, p.icon))}</SidebarMenu>
+        <SidebarMenu>{[...pages, ...account].map((p) => item(p.to, p.title, p.icon))}</SidebarMenu>
       </SidebarGroup>
       <SidebarGroup className="mt-3">
         <SidebarGroupLabel>Tools</SidebarGroupLabel>
@@ -97,6 +99,7 @@ export function SettingsSidebar() {
 
 // On a phone, Settings is this list (its sidebar's place).
 export function SettingsList() {
+  const account = useAccountServed() ? [accountPage] : [];
   const link = (to: string, title: string) => (
     <li key={to}>
       <Link to={to} className="flex h-12 items-center justify-between px-4 text-[15px] font-medium">
@@ -108,7 +111,7 @@ export function SettingsList() {
   return (
     <Frame title="Settings" back={{ to: "/", label: "Tasks" }}>
       <ul aria-label="Settings" className="divide-y divide-stroke rounded-2xl border border-stroke">
-        {pages.map((p) => link(p.to, p.title))}
+        {[...pages, ...account].map((p) => link(p.to, p.title))}
       </ul>
       <Section title="Tools">{tools.map((p) => link(p.to, p.title))}</Section>
       <Section title="Connections">{connections.map((p) => link(p.to, p.title))}</Section>

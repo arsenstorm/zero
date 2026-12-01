@@ -16,7 +16,9 @@ cp -R "$root/apps/macos/Resources/logo" "$work/apps/macos/Resources/"
 ln -s "$root/web/node_modules" "$work/web/node_modules"
 # Its own git root, so Tailwind reads web/.gitignore as it does in place.
 git -C "$work" init -q
-(cd "$work/web" && ZERO_PRIVATE="${ZERO_PRIVATE:-$root/../zero-private/icons/macos}" bun run build)
+# The commit the page names as its build (ZeroAccount.tsx), marked when the tree had changes not in it.
+build="$(git -C "$root" rev-parse --short HEAD)$(git -C "$root" diff --quiet HEAD -- web || echo "-modified")"
+(cd "$work/web" && VITE_ZERO_BUILD="$build" ZERO_PRIVATE="${ZERO_PRIVATE:-$root/../zero-private/icons/macos}" bun run build)
 rm -rf "$out"
 cp -R "$work/web/dist" "$out"
 node "$here/static.mjs" "$out"

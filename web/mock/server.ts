@@ -2,6 +2,7 @@
 // that streams a reply to every message. `bun mock` (port 5198); the dev server proxies /ws here.
 import { png } from "./png";
 import { edit, fileOps, sampleChanges } from "./repo";
+import { accountOps } from "./account";
 
 type Json = Record<string, any>;
 
@@ -517,6 +518,7 @@ const mcpChanged = () => everyone({ event: "mcp" });
 const integrations: Json = { github: "you", linear: null, linearTeams: [], slack: [{ team: { id: "T1", name: "Acme", domain: "acme" }, channels: [] }] };
 
 const ops: Record<string, (ws: any, r: Json) => unknown> = {
+  ...accountOps,
   ...fileOps,
   settings: () => ({
     ...settings, ...writes, terminalApp: settings.terminal || "Terminal",
@@ -1112,11 +1114,10 @@ Bun.serve<Socket>({
       const refuse = (error: string) => send(ws, { id: r.id, ok: false, error });
       const op = ops[r.op];
       if (!op) return refuse(`${r.op} isn't open to this device`);
-      try {
-        reply(op(ws, r));
-      } catch (e) {
-        refuse(e instanceof Error ? e.message : String(e));
-      }
+      // Some ops answer later (the account's, which sign): each is answered once it has.
+      Promise.resolve()
+        .then(() => op(ws, r))
+        .then(reply, (e) => refuse(e instanceof Error ? e.message : String(e)));
     },
   },
 });

@@ -1,5 +1,5 @@
 // The console's build as withzero.dev would serve it, for the checks: its files with the headers of its _headers
-// (the CSP above all), with /pair and /ws passed to the mock, the page's Origin with them.
+// (the CSP above all), with /pair and /ws passed to the mock, the page's Origin with them, and /api/* to ACCOUNT_URL.
 //   bun e2e/console.ts <dist> [port]   (MOCK_PORT: where the mock is)
 // Run by e2e/console.sh, which builds the console into a folder of its own first.
 import { existsSync, readFileSync, statSync } from "node:fs";
@@ -7,6 +7,8 @@ import { join } from "node:path";
 
 const [dist, port = "5293"] = process.argv.slice(2);
 const mock = `127.0.0.1:${process.env.MOCK_PORT ?? 5198}`;
+// ACCOUNT_URL: where an account server answers /api/* (e2e/account.sh), else the console has none, as zero-beta's page.
+const account = process.env.ACCOUNT_URL;
 const headers: Record<string, string> = {};
 for (const line of readFileSync(join(dist, "_headers"), "utf8").split("\n").slice(1)) {
   const header = line.match(/^\s+([\w-]+):\s*(.*)$/);
@@ -21,6 +23,16 @@ Bun.serve<Pipe, never>({
     const url = new URL(req.url);
     const origin = req.headers.get("origin") ?? "";
     if (url.pathname === "/ws") return server.upgrade(req, { data: { origin, held: [] } }) ? undefined : new Response("no", { status: 400 });
+    // The account server (apps/account under wrangler dev), as the console's own Worker serves it at /api.
+    if (account && url.pathname.startsWith("/api/")) {
+      const headers = new Headers(req.headers);
+      headers.set("cf-connecting-ip", "127.0.0.1");
+      const answer = await fetch(`${account}${url.pathname}${url.search}`, { method: req.method, headers, body: req.method === "GET" ? undefined : await req.arrayBuffer(), redirect: "manual" });
+      const back = new Headers(answer.headers);
+      back.delete("content-encoding"); // Bun's fetch has decoded the body already
+      back.delete("content-length");
+      return new Response(answer.body, { status: answer.status, headers: back });
+    }
     if (url.pathname === "/pair")
       return fetch(`http://${mock}/pair`, { method: req.method, headers: { "content-type": "application/json", origin }, body: await req.text() });
     let file = join(dist, decodeURIComponent(url.pathname));

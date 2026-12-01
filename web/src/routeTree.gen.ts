@@ -16,6 +16,7 @@ import { Route as NewRouteImport } from './routes/new'
 import { Route as LaterIndexRouteImport } from './routes/later.index'
 import { Route as LaterIdRouteImport } from './routes/later.$id'
 import { Route as SettingsIndexRouteImport } from './routes/settings.index'
+import { Route as SettingsAccountRouteImport } from './routes/settings.account'
 import { Route as SettingsAccountsRouteImport } from './routes/settings.accounts'
 import { Route as SettingsAgentsRouteImport } from './routes/settings.agents'
 import { Route as SettingsGithubRouteImport } from './routes/settings.github'
@@ -60,6 +61,11 @@ const LaterIdRoute = LaterIdRouteImport.update({
 const SettingsIndexRoute = SettingsIndexRouteImport.update({
   id: '/settings/',
   path: '/settings/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SettingsAccountRoute = SettingsAccountRouteImport.update({
+  id: '/settings/account',
+  path: '/settings/account',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SettingsAccountsRoute = SettingsAccountsRouteImport.update({
@@ -119,6 +125,7 @@ export interface FileRoutesByFullPath {
   '/inbox': typeof InboxRoute
   '/new': typeof NewRoute
   '/later/$id': typeof LaterIdRoute
+  '/settings/account': typeof SettingsAccountRoute
   '/settings/accounts': typeof SettingsAccountsRoute
   '/settings/agents': typeof SettingsAgentsRoute
   '/settings/github': typeof SettingsGithubRoute
@@ -138,6 +145,7 @@ export interface FileRoutesByTo {
   '/inbox': typeof InboxRoute
   '/new': typeof NewRoute
   '/later/$id': typeof LaterIdRoute
+  '/settings/account': typeof SettingsAccountRoute
   '/settings/accounts': typeof SettingsAccountsRoute
   '/settings/agents': typeof SettingsAgentsRoute
   '/settings/github': typeof SettingsGithubRoute
@@ -158,6 +166,7 @@ export interface FileRoutesById {
   '/inbox': typeof InboxRoute
   '/new': typeof NewRoute
   '/later/$id': typeof LaterIdRoute
+  '/settings/account': typeof SettingsAccountRoute
   '/settings/accounts': typeof SettingsAccountsRoute
   '/settings/agents': typeof SettingsAgentsRoute
   '/settings/github': typeof SettingsGithubRoute
@@ -179,6 +188,7 @@ export interface FileRouteTypes {
     | '/inbox'
     | '/new'
     | '/later/$id'
+    | '/settings/account'
     | '/settings/accounts'
     | '/settings/agents'
     | '/settings/github'
@@ -198,6 +208,7 @@ export interface FileRouteTypes {
     | '/inbox'
     | '/new'
     | '/later/$id'
+    | '/settings/account'
     | '/settings/accounts'
     | '/settings/agents'
     | '/settings/github'
@@ -217,6 +228,7 @@ export interface FileRouteTypes {
     | '/inbox'
     | '/new'
     | '/later/$id'
+    | '/settings/account'
     | '/settings/accounts'
     | '/settings/agents'
     | '/settings/github'
@@ -237,6 +249,7 @@ export interface RootRouteChildren {
   InboxRoute: typeof InboxRoute
   NewRoute: typeof NewRoute
   LaterIdRoute: typeof LaterIdRoute
+  SettingsAccountRoute: typeof SettingsAccountRoute
   SettingsAccountsRoute: typeof SettingsAccountsRoute
   SettingsAgentsRoute: typeof SettingsAgentsRoute
   SettingsGithubRoute: typeof SettingsGithubRoute
@@ -300,6 +313,13 @@ declare module '@tanstack/react-router' {
       path: '/settings'
       fullPath: '/settings/'
       preLoaderRoute: typeof SettingsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/settings/account': {
+      id: '/settings/account'
+      path: '/settings/account'
+      fullPath: '/settings/account'
+      preLoaderRoute: typeof SettingsAccountRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/settings/accounts': {
@@ -381,6 +401,7 @@ const rootRouteChildren: RootRouteChildren = {
   InboxRoute: InboxRoute,
   NewRoute: NewRoute,
   LaterIdRoute: LaterIdRoute,
+  SettingsAccountRoute: SettingsAccountRoute,
   SettingsAccountsRoute: SettingsAccountsRoute,
   SettingsAgentsRoute: SettingsAgentsRoute,
   SettingsGithubRoute: SettingsGithubRoute,
