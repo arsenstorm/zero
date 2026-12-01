@@ -168,6 +168,15 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(zerod: Zerod, stream:
                 let _ = out.send(json!({"id": request.id, "ok": false, "error": error}));
                 continue;
             }
+            // Below owner, a sign-in's value isn't given from a device: a key typed in waits for sealing (signin-web.md).
+            if level < crate::devices::Level::Owner
+                && request.op == "codexSignIn"
+                && request.signin.as_ref().is_some_and(|s| !s["apiKey"].is_null())
+            {
+                let error = "A key isn't sent from a browser yet: type it on this Mac";
+                let _ = out.send(json!({"id": request.id, "ok": false, "error": error}));
+                continue;
+            }
             // Without the grant to set a task's permissions, a task started takes the default ones; below owner, an
             // agent's proposed MCP server (zero mcp add) isn't approved: it's the owner's to add.
             if !crate::devices::grants(kind, level, "setPermissions") {
