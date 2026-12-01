@@ -254,6 +254,21 @@ pub fn grants(kind: Kind, level: Level, op: &str) -> bool {
         || (kind == Kind::Browser && beyond_work && crate::beta::isolated() && (SIGN_INS.contains(&op) || OWN_OPS.contains(&op)))
 }
 
+/// The ops that carry a value typed in a browser's page: an API key (`saveSignIn`), a Slack token (`connectSlack`).
+/// "Sealed to the machine" is the path a value travels (the direction task, 2026-12-01): a browser makes them only
+/// over zero-beta's web bridge on loopback (web.rs), where the value never leaves this machine; never through the
+/// relay, nor from a phone.
+pub const TYPED: [&str; 2] = ["saveSignIn", "connectSlack"];
+
+/// Whether a device makes `op` on a connection: `grants`, and TYPED's for a browser at Work in an isolated build when
+/// the connection is `sealed` (the loopback bridge's). Off it, a browser makes none of TYPED at any level.
+pub fn grants_on(kind: Kind, level: Level, op: &str, sealed: bool) -> bool {
+    if kind == Kind::Browser && TYPED.contains(&op) {
+        return sealed && level >= Work && level != Never && crate::beta::isolated();
+    }
+    grants(kind, level, op)
+}
+
 /// What a device is answered without what it may never read: the values of MCP servers' env vars and headers kept in
 /// the file, in a list or save of them and in an agent's proposed server on its ask. A save given none keeps the
 /// value it had (mcp_servers::save), so an owner can still change the rest. At watch, nor a run's output (`zero run`).
