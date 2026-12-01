@@ -76,7 +76,7 @@ export function Conversation({ conversation, sending }: { conversation: Held; se
       className="min-h-0 flex-1 overflow-y-auto [overflow-anchor:none]"
     >
       {/* As on the Mac: more room after the user's message, and an answer close under the "Worked for" line it ends. */}
-      <div className={`mx-auto flex max-w-[832px] flex-col gap-7 px-5 pb-10 md:px-9 ${conversation.issues?.length ? "pt-[76px]" : "pt-6"} [&>[data-user]+*]:mt-4 [&>[data-work]+[data-answer]]:-mt-6`}>
+      <div className={`mx-auto flex max-w-[832px] flex-col gap-7 px-5 pb-10 md:px-9 ${conversation.issues?.length ? "pt-[84px] md:pt-[76px]" : "pt-6"} [&>[data-user]+*]:mt-4 [&>[data-work]+[data-answer]]:-mt-6`}>
         {earlier > 0 && (
           <div ref={top} aria-hidden className="flex h-6 items-center justify-center">
             <LoaderCircle className="size-4 animate-spin text-faint" />

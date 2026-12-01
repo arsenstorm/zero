@@ -1,5 +1,5 @@
 import { ChevronDown, CircleHelp } from "lucide-react";
-import { type CSSProperties, type ReactNode, useEffect, useState } from "react";
+import { type CSSProperties, type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 import { age, boardState, counts, kept, sorted } from "../lib/issues";
 import { type Issue, stateTitle } from "../lib/zero";
 import { StateIcon, StatePill, stateTint } from "./StateIcon";
@@ -13,6 +13,7 @@ export function IssueStrip({ issues }: { issues: Issue[] }) {
   const [order, setOrder] = useState<string[]>([]);
   const [expanded, setExpanded] = useState<string | null>(null);
   const now = useMinute();
+  const strip = useRef<HTMLButtonElement>(null);
   const toggle = () => {
     if (!opened) setOrder(sorted(issues).map((i) => i.ticket));
     else setExpanded(null);
@@ -26,14 +27,19 @@ export function IssueStrip({ issues }: { issues: Issue[] }) {
     <div className="pointer-events-none absolute inset-x-0 top-0 z-10 px-3 pt-2 md:px-[22px]">
       <section
         aria-label="Issues"
-        onKeyDown={(e) => e.key === "Escape" && opened && toggle()}
+        onKeyDown={(e) => {
+          // Closed from the keyboard, the focus goes back to the strip: the row it was on goes with the board.
+          if (e.key !== "Escape" || !opened) return;
+          toggle();
+          strip.current?.focus();
+        }}
         className={`pointer-events-auto mx-auto max-w-[796px] overflow-hidden rounded-xl border border-stroke bg-composer ${opened || expanded ? "shadow-card" : ""}`}
       >
         {solo ? (
           <Row issue={solo} now={now} open={expanded === solo.ticket} expand={() => expand(solo.ticket)} solo />
         ) : (
           <>
-            <Strip issues={issues} opened={opened} toggle={toggle} />
+            <Strip issues={issues} opened={opened} toggle={toggle} button={strip} />
             {opened && (
               <div className="max-h-[calc(60vh-36px)] overflow-y-auto border-t border-stroke">
                 <div aria-hidden style={columns(names)} className="hidden bg-hover px-4 py-[7px] text-xs font-medium md:grid">
@@ -65,12 +71,12 @@ export function IssueStrip({ issues }: { issues: Issue[] }) {
 const columns = (names: string[]) =>
   ({ gridTemplateColumns: `96px 70px 126px 1fr 140px ${names.map(() => "80px ").join("")}28px`, columnGap: 12 }) as CSSProperties;
 
-function Strip({ issues, opened, toggle }: { issues: Issue[]; opened: boolean; toggle: () => void }) {
+function Strip({ issues, opened, toggle, button }: { issues: Issue[]; opened: boolean; toggle: () => void; button: RefObject<HTMLButtonElement | null> }) {
   const first = sorted(issues).find((i) => i.state === "you" || i.state === "over");
   const all = counts(issues);
   const done = all.find((c) => c.state === "done")?.count ?? 0;
   return (
-    <button type="button" aria-expanded={opened} onClick={toggle} className="flex h-9 w-full items-center gap-2.5 px-3.5 text-left text-[12.5px] transition-colors duration-150 hover:bg-hover">
+    <button ref={button} type="button" aria-expanded={opened} onClick={toggle} className="flex h-11 w-full items-center gap-2.5 px-3.5 md:h-9 text-left text-[12.5px] transition-colors duration-150 hover:bg-hover">
       {/* How far they've come: a segment per state, done first, each as wide as its share. */}
       <span aria-hidden title={all.map((c) => `${c.count} ${stateTitle(boardState(c.state)).toLowerCase()}`).join(" · ")} className="flex h-[5px] w-[120px] shrink-0 gap-[1.5px] overflow-hidden rounded-full max-md:hidden">
         {[...all].reverse().map((c) => (
@@ -109,25 +115,34 @@ function Row({ issue, now, names = [], open, expand, solo }: { issue: Issue; now
         onClick={expand}
         style={solo ? undefined : columns(names)}
         className={`flex cursor-default flex-wrap items-baseline gap-x-3 gap-y-1 text-[13px] transition-colors duration-150 hover:bg-hover ${quiet ? "opacity-60" : ""} ${
-          solo ? "min-h-9 py-[7px] pr-4 pl-2 md:flex-nowrap md:items-center" : "px-4 py-[11px] md:grid"
+          solo ? "h-11 flex-nowrap items-center pr-4 pl-2 md:h-9" : "px-4 py-[11px] md:grid"
         }`}
       >
-        <StatePill state={boardState(issue.state)} />
+        {/* Its own width in the grid's cell, not the cell's. */}
+        <span className="justify-self-start">
+          <StatePill state={boardState(issue.state)} />
+        </span>
         <button type="button" aria-expanded={open} onClick={(e) => (e.stopPropagation(), expand())} className="shrink-0 truncate text-left font-medium">
           {issue.ticket}
         </button>
         {solo ? (
           <>
-            <Words text={issue.text} lines={1} className="min-w-0 flex-1 max-md:basis-full" />
-            {issue.pr && <Pr url={issue.pr} />}
+            {/* One line on a phone too: what it needs there, else where it stands. */}
+            <Words text={issue.text} lines={1} className={`min-w-0 flex-1 ${issue.needs ? "max-md:hidden" : ""}`} />
+            {issue.needs && <span className="min-w-0 flex-1 truncate font-medium md:hidden">{issue.needs}</span>}
+            {issue.pr && (
+              <span className="max-md:hidden">
+                <Pr url={issue.pr} />
+              </span>
+            )}
             {issue.needs && (
-              <span className="flex max-w-[220px] min-w-0 items-baseline gap-1.5">
+              <span className="flex max-w-[220px] min-w-0 items-baseline gap-1.5 max-md:hidden">
                 <span className="shrink-0 text-muted">Needs you</span>
                 <span className="truncate font-medium">{issue.needs}</span>
               </span>
             )}
             {fields.map((f) => (
-              <span key={f.name} title={f.name} className="shrink-0">
+              <span key={f.name} title={f.name} className="shrink-0 max-md:hidden">
                 <Field value={f.value} />
               </span>
             ))}

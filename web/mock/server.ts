@@ -90,6 +90,7 @@ Object.assign(
       issue("WEB-12", "you", "The grant table is written; the token's lifetime is open.", minutes(25), { needs: "Pick the token's lifetime", fields: [{ name: "Merge risk", value: "Medium" }] }),
       issue("WEB-9", "working", "Item 5 of 10: the issues' board on a lead.", minutes(50), { pr: "https://github.com/you/zero/pull/412" }),
       issue("WEB-14", "waiting", "On the Linux build's test run.", minutes(200)),
+      issue("WEB-3", "parked", "After the release.", minutes(900)),
       issue("WEB-7", "done", "Merged.", minutes(1500), { pr: "https://github.com/you/zero/pull/398", fields: [{ name: "Merge risk", value: "Low" }] }),
     ],
   },
@@ -108,10 +109,14 @@ asks.push({
 });
 
 // For the streamed-Markdown check (shots.spec.ts), which never shoots it: its replies pile up run after run.
-session("s-notes", "Write the release notes", "idle", [
-  user("n1", "Write the release notes for 4.2.", minutes(200)),
-  agent("n2", "Written in CHANGES.md.", minutes(199)),
-]);
+Object.assign(
+  session("s-notes", "Write the release notes", "idle", [
+    user("n1", "Write the release notes for 4.2.", minutes(200)),
+    agent("n2", "Written in CHANGES.md.", minutes(199)),
+  ]),
+  // One issue: its board is the strip alone.
+  { issues: [issue("REL-42", "over", "CHANGES.md is written for 4.2.", minutes(199), { needs: "Read it before the tag", pr: "https://github.com/you/zero/pull/415" })] },
+);
 
 // Where it is: its latest note, else its last answer's first line (board.rs `now`); a note's `needs` hands it over.
 function own(s: Session) {
