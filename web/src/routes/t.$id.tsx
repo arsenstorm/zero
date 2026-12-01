@@ -139,7 +139,7 @@ function TaskPage() {
                   aria-pressed={files}
                   aria-label="The task's files"
                   title="Changes and files"
-                  className="flex size-11 items-center justify-center rounded-lg text-muted hover:bg-hover aria-pressed:text-ink disabled:opacity-40 disabled:hover:bg-transparent md:size-7"
+                  className="flex size-11 shrink-0 items-center justify-center rounded-lg text-muted hover:bg-hover aria-pressed:text-ink disabled:opacity-40 disabled:hover:bg-transparent md:size-7"
                 >
                   <Icon name="code-branch" className="size-4" />
                 </button>
