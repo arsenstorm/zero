@@ -1002,18 +1002,21 @@ test("Later: notes, a suggestion and a task saved whole", async () => {
 
   // A task saved whole: out of the tasks, in Later as a Task, and back where it was once resumed.
   const made = mkdtempSync(`${tmpdir()}/zero-web-later-`);
-  const session = ((await op({ op: "start", provider: "claude", prompt: "Wait here for later", label: "Wait here for later", cwd: made })) as { session: string }).session;
-  await expect(tasks.getByRole("link", { name: /Wait here for later/ })).toBeVisible();
-  await op({ op: "saveForLater", session });
-  await expect(tasks.getByRole("link", { name: /Wait here for later/ })).toHaveCount(0);
-  await tasks.getByRole("link", { name: "Later" }).click();
-  const saved = list.getByRole("link", { name: /Wait here for later/ });
-  await expect(saved).toContainText("Task");
-  await saved.click();
-  await page.getByRole("button", { name: "Resume task" }).click();
-  await expect(page).toHaveURL(new RegExp(`/t/${session}$`));
-  await expect(tasks.getByRole("link", { name: /Wait here for later/ })).toBeVisible();
-  rmSync(made, { recursive: true, force: true });
+  try {
+    const session = ((await op({ op: "start", provider: "claude", prompt: "Wait here for later", label: "Wait here for later", cwd: made })) as { session: string }).session;
+    await expect(tasks.getByRole("link", { name: /Wait here for later/ })).toBeVisible();
+    await op({ op: "saveForLater", session });
+    await expect(tasks.getByRole("link", { name: /Wait here for later/ })).toHaveCount(0);
+    await tasks.getByRole("link", { name: "Later" }).click();
+    const saved = list.getByRole("link", { name: /Wait here for later/ });
+    await expect(saved).toContainText("Task");
+    await saved.click();
+    await page.getByRole("button", { name: "Resume task" }).click();
+    await expect(page).toHaveURL(new RegExp(`/t/${session}$`));
+    await expect(tasks.getByRole("link", { name: /Wait here for later/ })).toBeVisible();
+  } finally {
+    rmSync(made, { recursive: true, force: true });
+  }
 });
 
 // The fake agent says the message back a word at a time, so its ** and ` arrive open: they never show as text.
