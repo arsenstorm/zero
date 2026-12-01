@@ -44,6 +44,16 @@ test("screens", async ({ page }) => {
   await agent.click();
   await page.getByRole("option", { name: "Default (recommended)" }).click();
   await expect(agent).toHaveText("Default (recommended)");
+  // Permissions: each choice with what it means under it; Unrestricted shows orange on its button.
+  const permissions = page.getByRole("combobox", { name: "Permissions" });
+  await permissions.click();
+  await expect(page.getByRole("option", { name: /^Unrestricted/ })).toBeVisible();
+  await shot(page, "selector-permissions");
+  await page.getByRole("option", { name: /^Unrestricted/ }).click();
+  await expect(permissions).toHaveText("Unrestricted");
+  await shot(page, "new-task-unrestricted");
+  await permissions.click();
+  await page.getByRole("option", { name: /^Auto/ }).click();
 
   await page.goto("/");
   await page.getByRole("link", { name: /Add dark mode/ }).click();

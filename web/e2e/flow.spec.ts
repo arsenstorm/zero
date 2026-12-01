@@ -752,11 +752,16 @@ test("a task's model, effort and permissions, at start and mid-task", async () =
     await expect(page.getByRole("listbox")).toBeHidden();
   };
   await page.getByRole("navigation", { name: "Tasks" }).getByRole("link", { name: "New task" }).click();
-  // The Claude Code list's second model, whatever its name (the real one is Claude Code's own).
-  await page.getByRole("combobox", { name: "Model" }).click();
-  const second = page.getByRole("group", { name: "Claude Code" }).getByRole("option").nth(1);
-  const model = (await second.textContent())!.trim();
-  await second.click();
+  // The Claude Code list's models by place, whatever their names (the real list is Claude Code's own).
+  const nth = async (n: number) => {
+    await page.getByRole("combobox", { name: "Model" }).click();
+    const row = page.getByRole("group", { name: "Claude Code" }).getByRole("option").nth(n);
+    const name = (await row.textContent())!.trim();
+    await row.click();
+    await expect(page.getByRole("listbox")).toBeHidden();
+    return name;
+  };
+  const model = await nth(1);
   await choose("Effort", "High");
   await choose("Permissions", /^Unrestricted/);
   await expect(page.getByRole("combobox", { name: "Permissions" })).toHaveText("Unrestricted");
@@ -767,17 +772,21 @@ test("a task's model, effort and permissions, at start and mid-task", async () =
   // zerod's, not this page's: after a reload too.
   await page.reload();
   const permissions = page.getByRole("combobox", { name: "Permissions" });
+  const [modelPick, effortPick] = [page.getByRole("combobox", { name: "Model" }), page.getByRole("combobox", { name: "Effort" })];
   await expect(permissions).toHaveText("Unrestricted");
-  await expect(page.getByRole("combobox", { name: "Effort" })).toHaveText("High");
+  await expect(effortPick).toHaveText("High");
+  // zero-beta's fake agent reports a model of its own ("fake") as it starts: the one picked shows on the mock only.
+  if (!process.env.ZERO_URL) await expect(modelPick).toHaveText(model);
+  await shot(page, "run-as");
 
   // Between turns: at once.
-  await choose("Model", model);
-  await expect(page.getByRole("combobox", { name: "Model" })).toHaveText(model);
+  const third = await nth(2);
+  await expect(modelPick).toHaveText(third);
   await choose("Effort", "Low");
-  await expect(page.getByRole("combobox", { name: "Effort" })).toHaveText("Low");
+  await expect(effortPick).toHaveText("Low");
   await page.reload();
-  await expect(page.getByRole("combobox", { name: "Model" })).toHaveText(model);
-  await expect(page.getByRole("combobox", { name: "Effort" })).toHaveText("Low");
+  await expect(modelPick).toHaveText(third);
+  await expect(effortPick).toHaveText("Low");
 
   // During a turn: for the next turn, marked so, then in use once it ends.
   const box = page.getByLabel("Message");
@@ -787,11 +796,21 @@ test("a task's model, effort and permissions, at start and mid-task", async () =
   await choose("Permissions", /^Auto/);
   await expect(permissions).toHaveAttribute("title", "From the next turn");
   await expect(permissions).toHaveText("Auto");
+  await nth(1);
+  await expect(modelPick).toHaveAttribute("title", "From the next turn");
+  await expect(modelPick).toHaveText(model);
+  await choose("Effort", "Medium");
+  await expect(effortPick).toHaveText("Medium");
+  await shot(page, "run-as-next");
   await expect(page.getByRole("main").getByText(/A slow reply: .* the end\./)).toBeVisible({ timeout: 20_000 });
-  await expect(permissions).toHaveAttribute("title", "What the agent may do without asking");
-  await expect(permissions).toHaveText("Auto");
+  for (const [pick, value] of [[permissions, "Auto"], [modelPick, model], [effortPick, "Medium"]] as const) {
+    await expect(pick).not.toHaveAttribute("title", "From the next turn");
+    await expect(pick).toHaveText(value);
+  }
   await page.reload();
-  await expect(permissions).toHaveText("Auto");
+  for (const [pick, value] of [[permissions, "Auto"], [modelPick, model], [effortPick, "Medium"]] as const) await expect(pick).toHaveText(value);
+  // New task's picks, kept in this browser, back to none for the tests after this one.
+  await page.evaluate(() => ["permissions", "model.claude", "effort.claude"].forEach((name) => localStorage.removeItem(`zero.${name}`)));
 });
 
 // The fake agent says the message back a word at a time, so its ** and ` arrive open: they never show as text.
