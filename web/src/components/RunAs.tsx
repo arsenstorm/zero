@@ -46,7 +46,7 @@ export function ModelPick({
         onChange(p, m || null);
       })}
     >
-      <SelectTrigger aria-label="Model" title={pending ? "From the next turn" : undefined}>
+      <SelectTrigger aria-label={named("Model", pending)} title={pending ? "From the next turn" : undefined}>
         {pending && <Next />}
         <SelectValue />
       </SelectTrigger>
@@ -87,7 +87,7 @@ export function EffortPick({
   const value = levels.some((l) => l.id === effort) ? effort! : (fallback ?? null);
   return (
     <Select items={Object.fromEntries(levels.map((l) => [l.id, l.name]))} value={value} onValueChange={picked(onChange)}>
-      <SelectTrigger aria-label="Effort" title={pending ? "From the next turn" : undefined}>
+      <SelectTrigger aria-label={named("Effort", pending)} title={pending ? "From the next turn" : undefined}>
         {pending && <Next />}
         <SelectValue placeholder="Effort" />
       </SelectTrigger>
@@ -109,7 +109,7 @@ export function PermissionsPick({ provider, value, pending, onChange }: { provid
   return (
     <Select items={{ auto: "Auto", unrestricted: "Unrestricted" }} value={value} onValueChange={picked((v) => onChange(v as Permissions))}>
       <SelectTrigger
-        aria-label="Permissions"
+        aria-label={named("Permissions", pending)}
         title={pending ? "From the next turn" : "What the agent may do without asking"}
         // First after Attach on a phone, where the rest scroll: most tasks start with it changed.
         className={`max-md:order-first ${value === "unrestricted" ? "text-orange hover:text-orange data-popup-open:text-orange" : ""}`}
@@ -138,6 +138,9 @@ export function PermissionsPick({ provider, value, pending, onChange }: { provid
 
 // A row with a line under its name.
 const described = "h-auto py-1.5 pointer-coarse:h-auto";
+
+// A pick kept for the next turn says so to a screen reader too: the clock's title is a pointer's alone.
+const named = (name: string, pending?: boolean) => (pending ? `${name}, from the next turn` : name);
 
 // Kept for the next turn: the Mac's clock beside the pick.
 const Next = () => <Clock aria-hidden className="size-3 shrink-0" />;

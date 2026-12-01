@@ -798,6 +798,7 @@ test("a task's model, effort and permissions, at start and mid-task", async () =
   await expect(permissions).toHaveText("Auto");
   await nth(1);
   await expect(modelPick).toHaveAttribute("title", "From the next turn");
+  await expect(page.getByRole("combobox", { name: "Model, from the next turn" })).toBeVisible();
   await expect(modelPick).toHaveText(model);
   await choose("Effort", "Medium");
   await expect(effortPick).toHaveText("Medium");
