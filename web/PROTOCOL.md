@@ -97,6 +97,28 @@ mesh are refused: `{"ok": false, "error": "<op> isn't open to this device: …"}
 
 Start with `list`, `workspaces`, `subscribe {"lazy": true}` and `inbox`. Open a task with `recent`.
 
+## Images and videos
+
+As a phone sends and reads them (device_ops.rs). A message's images are paths on the Mac: upload first, then `send`
+with `images: [path]`. 22% of the user's messages carry one.
+
+| Op | Fields | Result |
+|---|---|---|
+| `upload` | `name` (a file name: a path is cut to its name), `data` (base64) | the path it was kept at, in zero-beta's `uploads` folder |
+| `uploadPart` | `upload` (a UUID of your own: 8-4-4-4-12 hex), `at` (a byte offset, a multiple of 192,512), `data` (base64, at most 192,512 bytes) | `null` |
+| `uploadDone` | `upload`, `size` (the whole file's bytes), `name` | the path it was kept at |
+| `downloadPart` | `path`, `at` | `{"size": bytes, "data": base64 of up to 192,512 bytes from at}` |
+| `image` | `path`, `side` (optional: 600 unless asked, 2400 at most) | base64 of a JPEG no larger than `side`: an image, or a video's frame |
+
+- One WebSocket message holds 16 MB at most, base64 included. Past it, the socket closes. Send anything over about
+  10 MB in parts.
+- A browser keeps 4 GiB of uploads at most, finished and in parts. Parts untouched for a day are dropped.
+- `downloadPart` and `image` read only images and videos (png, jpg, jpeg, gif, heic, heif, webp, tif, tiff, bmp,
+  mov, mp4, m4v, avi, mkv, webm, 3gp) in zero-beta's folder or a task's folder, by an absolute path. Anything else is
+  answered `{"ok": false, "error": "Not a file a device may read"}`.
+- A user item's `images` (Item, below) are such paths: show them with `image`, and give the whole file with
+  `downloadPart`.
+
 ## Shapes
 
 `Conversation` (model.rs): `id`, `provider`, `cwd`, `title`, `label`, `workspace`, `model`, `effort`, `status`
