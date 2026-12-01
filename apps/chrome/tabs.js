@@ -240,23 +240,45 @@ export async function sessionOf(tabId) {
   );
 }
 
-/** Whether the user blocked this URL's site: "bank.com" and "*.bank.com" both cover bank.com and its subdomains. */
+/** Whether the user blocked this URL's site: "bank.com" and "*.bank.com" both cover bank.com and its subdomains; a
+ * pattern's port, if it names one, must be the URL's (a scheme's own when the URL names none), as zerod matches it. */
 export function blocked(url, patterns = []) {
-  let host;
+  let host, port;
   try {
-    host = new URL(url).hostname.toLowerCase();
+    const parsed = new URL(url);
+    host = parsed.hostname.toLowerCase();
+    port =
+      parsed.port ||
+      { "http:": "80", "ws:": "80", "https:": "443", "wss:": "443" }[
+        parsed.protocol
+      ] ||
+      "";
   } catch {
     return false;
   }
   return patterns.some((pattern) => {
-    const site = String(pattern)
+    const [site, wanted] = String(pattern)
       .toLowerCase()
       .trim()
       .replace(/^\*\./, "")
-      .replace(/^https?:\/\//, "")
-      .replace(/\/.*$/, "");
-    return site && (host === site || host.endsWith("." + site));
+      .replace(/^[a-z][a-z0-9+.-]*:\/\//, "")
+      .replace(/\/.*$/, "")
+      .split(":");
+    return (
+      site &&
+      (host === site || host.endsWith("." + site)) &&
+      (wanted === undefined || wanted === port)
+    );
   });
+}
+
+/** Why no tool may open, read or act on Zero's own pages, said after the console's name. */
+export const ZERO_PAGES =
+  "a Zero console: Zero's browser tools never open, read or act on Zero's own pages, so what only the user may do there stays theirs";
+
+/** This URL's host, if it's one of Zero's own consoles (`task.zero`, from zerod). */
+export function zeroConsole(url, task) {
+  return blocked(url, task.zero) ? new URL(url).host : null;
 }
 
 chrome.tabs.onRemoved.addListener((tabId) => share(tabId, null));
