@@ -229,9 +229,9 @@ pub const SIGN_INS: [&str; 5] = ["claudeToken", "codexSignIn", "signInCode", "de
 
 /// The user's own ops a day of work needs, which a browser makes too in an isolated build (DIRECTION.md: there its
 /// non-extractable key meets the bar): settings, workspaces, MCP servers, connections. Still refused to every
-/// connection not bound to a device (agents' `zero`, the local socket: APP_ONLY), and to phones. Not `saveSignIn`: a
-/// value typed in the browser waits for sealing (SIGN_INS).
-pub const OWN_OPS: [&str; 12] = [
+/// connection not bound to a device (agents' `zero`, the local socket: APP_ONLY), and to phones. Not a value typed in
+/// the browser (a key in `saveSignIn`, a Slack token in `connectSlack`): those wait for sealing.
+pub const OWN_OPS: [&str; 11] = [
     "configure",
     "saveWorkspace",
     "deleteWorkspace",
@@ -239,7 +239,6 @@ pub const OWN_OPS: [&str; 12] = [
     "saveMcpServer",
     "deleteMcpServer",
     "reloadMcpServer",
-    "connectSlack",
     "disconnectSlack",
     "refreshSlack",
     "connectLinear",
