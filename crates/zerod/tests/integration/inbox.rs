@@ -227,6 +227,30 @@ async fn a_run_withdrawn_while_it_runs_is_stopped() {
 }
 
 #[tokio::test]
+async fn a_run_the_user_stops_ends_stopped_and_its_agent_is_told_so() {
+    // The user's Stop on a running command: it ends, and reads as stopped by the user, never as lost by Zero (which
+    // tells the agent its outcome is unknown); what it printed stays.
+    let s = inbox();
+    let marker = std::env::temp_dir().join(format!("zero-stopped-run-{}", std::process::id()));
+    let _ = std::fs::remove_file(&marker);
+    let mut run = ask(AskKind::Run, "Slow", &["Run", "Decline"]);
+    run.command = Some(format!("echo started; sleep 3; touch {}", marker.display()));
+    run.cwd = Some("/tmp".into());
+    let a = s.create(run, false);
+    s.choose(&a.id, 0);
+    until(&s, &a.id, |a| a.state == AskState::Running && a.run.is_some() && a.output.contains("started")).await;
+    s.cancel_run(&a.id);
+    let done = until(&s, &a.id, |a| a.state == AskState::Answered).await;
+    tokio::time::sleep(Duration::from_millis(3500)).await;
+    assert!(!marker.exists(), "the command was stopped");
+    assert_eq!(done.status.as_deref(), Some("stopped"));
+    assert!(done.output.contains("started"), "{}", done.output);
+    let told = Inbox::delivery_text(&done);
+    assert!(told.contains("The user stopped your command") && told.contains("started"), "{told}");
+    assert!(!told.contains("lost track") && !told.contains("succeeded"), "{told}");
+}
+
+#[tokio::test]
 async fn a_run_that_prints_megabytes_keeps_only_its_end() {
     let s = inbox();
     let mut run = ask(AskKind::Run, "Big", &["Run", "Decline"]);

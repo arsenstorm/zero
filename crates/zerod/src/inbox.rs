@@ -558,6 +558,11 @@ impl Inbox {
 
     pub fn cancel_run(&self, id: &str) {
         let Some(handle) = self.ask(id).and_then(|a| a.run) else { return };
+        // The user's Stop: it ends as stopped, and its agent is told the user stopped it, never that Zero lost it.
+        self.update(id, |a| {
+            a.status = Some("stopped".into());
+            true
+        });
         let runs = self.runs();
         tokio::spawn(async move { runs.stop(&handle).await });
     }
@@ -930,6 +935,10 @@ impl Inbox {
         if self.ask(id).is_some_and(|a| a.status.as_deref() == Some("withdrawn")) {
             return;
         }
+        // Stopped by the user: its end is known.
+        if self.ask(id).is_some_and(|a| a.status.as_deref() == Some("stopped")) {
+            return self.finish(id, AskState::Answered, None);
+        }
         self.update(id, |a| {
             a.status = Some("lost".into());
             true
@@ -1040,13 +1049,16 @@ impl Inbox {
                 finished. Check what it did before running it again."
             );
         }
-        let code = ask.exit_code.unwrap_or(0);
         let lines: Vec<&str> = ask.output.split('\n').collect();
         let tail = lines[lines.len().saturating_sub(40)..].join("\n");
         let tail = tail.chars().rev().take(3000).collect::<Vec<_>>().into_iter().rev().collect::<String>();
         let tail = tail.trim();
-        let verdict = if code == 0 { "It succeeded (exit 0).".to_string() } else { format!("It FAILED with exit {code}.") };
         let printed = if tail.is_empty() { "It printed nothing.".to_string() } else { format!("Last of its output:\n```\n{tail}\n```") };
+        if ask.status.as_deref() == Some("stopped") {
+            return format!("The user stopped your command {id} (`{command}`) while it ran. {printed}");
+        }
+        let code = ask.exit_code.unwrap_or(0);
+        let verdict = if code == 0 { "It succeeded (exit 0).".to_string() } else { format!("It FAILED with exit {code}.") };
         format!("The user ran your command {id} (`{command}`). {verdict} {printed}")
     }
 
