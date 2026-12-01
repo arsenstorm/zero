@@ -26,7 +26,8 @@ or stored anywhere else. zero-beta keeps only the public key, as the browser's d
 ## Pairing, once per browser
 
 ```
-POST /pair            {"code": "483 920", "key": "<public key>"}     (spaces and dashes in the code are ignored)
+POST /pair            {"code": "483 920", "key": "<public key>", "name": "Safari on macOS"}
+                      (spaces and dashes in the code are ignored; name: the browser and system, optional)
 200                   {"paired": true}
 400                   {"error": "That isn't a P-256 public key."}   (no try used)
 403                   {"error": "That code isn't right."}          (a try used; 5 wrong tries burn the code)
@@ -104,6 +105,7 @@ these: their `zero` reaches a socket that refuses them.
 |---|---|---|
 | `pairBrowser` | | `{"link", "code", "until" (seconds), "console"}`: a new pair link for another browser, at Work, once, for 5 minutes, as `serve --relay` prints (`console`: the console's URL for it, `null` off Zero's relay). Only in zero-beta's page on its own machine (the loopback bridge): over a relay it is refused, "Add a device in zero-beta's page on its own machine". Without `--relay` it is refused: "zero-beta isn't on a relay: …" |
 | `devices` | | `[{"key", "name", "kind": "browser" \| "phone", "level", "addedAt" (seconds), "state": "online" \| "offline", "via"?, "lastSeen"?, "you"}]`: the browsers and phones paired with zero-beta; `you` is the one asking. Never a Mac |
+| `renameDevice` | `key`, `name` | `null`, and a `devices` event. A browser or phone only. Over a relay a browser renames only itself (`you`); another is refused, "Rename another device in zero-beta's page on its own machine". On the loopback bridge, any. The name is kept as plain text: words one space apart, no control or invisible format characters, at most 64 characters; nothing left is refused, "A device's name is plain text, up to 64 characters" |
 | `removeDevice` | `key` | `null`, and a `devices` event. A browser or phone only; removed, its connection closes. Over a relay a browser removes only itself (`you`); another is refused as `pairBrowser` is. Removing `you` ends this page's pairing: the connection closes, and the answer may not arrive |
 
 ### The Zero account
@@ -181,7 +183,7 @@ list or error.
 
 | Op | Fields | Result |
 |---|---|---|
-| `hello` | | `{"version": 1, "pid": …}` |
+| `hello` | | `{"version": 1, "pid": …}`; to a paired browser in zero-beta also `"relay"` (zero-beta is on a relay: Add device can work) and `"bridge"` (this connection is the loopback bridge, zero-beta's page on its own machine; `false` through a relay). Ask it first, to show what is off and why from the start |
 | `list` | | `[Summary]`: every task, no items |
 | `workspaces` | | `[{"id", "name", "glyph", "color"}]`, the user's order; `"zero"` is the default |
 | `subscribe` | `"lazy": true` | `null`; then `session`, `change`, `board` events (below) |
@@ -427,7 +429,9 @@ URL-escaped. Without `--relay` there is no relay socket; its id and key are kept
      Otherwise it gives zero-beta's ephemeral key: `deriveBits({name: "X25519", public: <that key, imported raw>},
      privateKey, 256)` is the only use of the browser's private key.
   3. `noise_third(se, ptr, len)` with those 32 bytes and the hello, UTF-8 JSON: `{"name", "kind": "browser",
-     "code"}` (the code only when pairing; a paired browser comes back without one). Send what it gives.
+     "code"}` (the code only when pairing; a paired browser comes back without one, and is served by its key if it
+     sends its used code). `name` is the browser and system, kept as `renameDevice` keeps one ("Browser" if none
+     is left). Send what it gives.
   4. Then one JSON line per message, the ops and events of `/ws` (no `auth`: the handshake proved the key).
      `noise_seal(ptr, len)` gives the frames to send, each a 4-byte big-endian length then the frame; send each as
      its own WebSocket message. `noise_open(ptr, len)` on each frame back: the whole line, -2 while more pieces
