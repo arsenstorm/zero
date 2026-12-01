@@ -5,8 +5,8 @@ import { primary } from "./Later";
 import { button, field, Row, Section, Switch } from "./Settings";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "./ui/dialog";
 
-// Settings › Agents › Git, as the Mac's: who agents commit as, and whether their key is on that account. The key itself
-// is chosen on zero-beta's machine (gitKey isn't open to a browser), so its row shows only once there is one.
+// Settings › Agents › Git, as the Mac's: who agents commit as, and whether their key is on that account. A browser can't
+// choose the key (gitKey is the Mac's only): without one, agents commit as the user, and the row says so.
 export function GitSection({ settings, change }: { settings: ZeroSettings; change: (given: SettingsChange) => Promise<void> }) {
   const git = gitOf(settings);
   const key = settings.gitPublicKey;
@@ -42,9 +42,9 @@ export function GitSection({ settings, change }: { settings: ZeroSettings; chang
           </button>
         </Row>
       )}
-      {git.enabled && key && (
-        <Row title="Signing key" detail={keyTitle ?? short(key)}>
-          {git.login && keyTitle !== undefined && (
+      {git.enabled && (
+        <Row title="Signing key" detail={key ? (keyTitle ?? short(key)) : "None yet: until zero‑beta has one, agents commit as you."}>
+          {key && git.login && keyTitle !== undefined && (
             <span
               title={keyTitle ? "One of the account's signing keys: its commits show as Verified" : "Add it to the account as a signing key, or its commits show as Unverified"}
               className={`shrink-0 rounded-full bg-well px-2 py-0.5 text-xs font-medium ${keyTitle ? "text-green" : "text-orange"}`}

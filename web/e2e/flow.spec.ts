@@ -1451,7 +1451,19 @@ test("Settings: zerod's own, MCP servers, workspaces, connections", async () => 
   await expect(page.getByLabel("Context size")).toHaveCount(0);
 
   // Git: who agents commit as, looked up on GitHub, and whether their key is on that account (GitHub: the mock's only).
-  if (!process.env.ZERO_URL) {
+  // On zero-beta: the switch saved whole through configure and read back; no key, so the row says agents commit as you.
+  if (process.env.ZERO_URL) {
+    const git = page.getByRole("region", { name: "Git" });
+    const own = git.getByRole("switch", { name: "Agents commit as their own account" });
+    const was = (await own.getAttribute("aria-checked")) === "true";
+    await own.click();
+    await expect(own).toHaveAttribute("aria-checked", String(!was));
+    await again();
+    await expect(own).toHaveAttribute("aria-checked", String(!was));
+    if (!was) await expect(git).toContainText("None yet: until zero‑beta has one, agents commit as you.");
+    await own.click();
+    await expect(own).toHaveAttribute("aria-checked", String(was));
+  } else {
     const git = page.getByRole("region", { name: "Git" });
     await expect(git.getByRole("switch", { name: "Agents commit as their own account" })).toHaveAttribute("aria-checked", "true");
     await expect(git).toContainText("Zero Agent · 1234+zero-agent@users.noreply.github.com");
@@ -1622,6 +1634,14 @@ test("Settings › Devices: the list, Remove, Add", async () => {
     await expect(add).toBeDisabled();
     await expect(add).toHaveAttribute("title", /isn't on a relay/);
     await shot(page, "settings-devices");
+    // Another browser removed: zero-beta's devices event lists one fewer.
+    const before = await rows.count();
+    if (before > 1) {
+      await rows.nth(1).getByRole("button", { name: /^More for / }).click();
+      await page.getByRole("menuitem", { name: "Remove…" }).click();
+      await dialog.getByRole("button", { name: "Remove" }).click();
+      await expect(rows).toHaveCount(before - 1);
+    }
     return;
   }
   await expect(list.locator("li").filter({ hasText: "iPhone" })).toContainText("Not connected · seen 3 h ago");
@@ -1707,4 +1727,15 @@ test("Settings › Accounts: activity and usage", async () => {
   const home = page.locator('ul[aria-label="Claude Code accounts"] li').filter({ hasText: "you@home.example" });
   await expect(home.locator('span[title^="At its limit until "]')).toHaveCount(1);
   await shot(page, "settings-accounts-activity");
+});
+
+// Last, as it ends this page's pairing: this browser removed from Devices, and the page asks for a code again.
+test("Settings › Devices: this browser removed", async () => {
+  await page.goto("/settings/devices");
+  const rows = page.locator('ul[aria-label="In this network"] li');
+  await expect(rows.first()).toContainText("This browser");
+  await rows.first().getByRole("button", { name: /^More for / }).click();
+  await page.getByRole("menuitem", { name: "Remove…" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Remove" }).click();
+  await expect(page.getByLabel("Pairing code")).toBeVisible({ timeout: 15_000 });
 });
