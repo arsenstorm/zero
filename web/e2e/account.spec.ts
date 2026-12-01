@@ -48,10 +48,25 @@ test.afterAll(async () => {
   expect(await page.evaluate(() => (window as any).__csp)).toEqual([]);
 });
 
-const account = () => page.getByRole("main");
+// Once Skullet has dropped its inert copy of the sample, which carries the same labels.
+const account = () => page.getByRole("main").and(page.locator(":not(:has([inert]))"));
+
+// Each state in light, dark and phone, for Web UI design's review (the dev mock has no account server to reach them).
+const dir = process.env.SHOTS ?? "../build-dev/web/shots-account";
+async function shots(name: string) {
+  for (const [look, scheme, size] of [["light", "light", [1280, 800]], ["dark", "dark", [1280, 800]], ["phone", "light", [393, 852]]] as const) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.setViewportSize({ width: size[0], height: size[1] });
+    await page.screenshot({ animations: "disabled", path: `${dir}/account-${name}-${look}.png` });
+  }
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.setViewportSize({ width: 1280, height: 800 });
+}
 
 test("New task points to sign-up; Settings lists the page", async () => {
   await page.goto("/new");
+  await expect(page.getByRole("link", { name: "Sign up" })).toBeVisible();
+  await shots("new-task-card");
   await page.getByRole("link", { name: "Sign up" }).click();
   await expect(page).toHaveURL(/\/settings\/account$/);
   await expect(page.getByRole("navigation", { name: "Settings" }).getByRole("link", { name: "Zero account" })).toBeVisible();
@@ -60,6 +75,8 @@ test("New task points to sign-up; Settings lists the page", async () => {
 test("sign up: this Mac signs it, the Secret Key shows once with its kit", async () => {
   const signUps: string[] = [];
   page.on("request", (r) => r.url().endsWith("/api/auth/sign-up/email") && signUps.push(r.url()));
+  await expect(account().getByLabel("E-mail")).toBeVisible();
+  await shots("signed-out-up");
   await account().getByLabel("E-mail").fill(email);
   await account().getByLabel("Password").fill(password);
   // The Mac refuses to keep the key once: the account exists, so a retry keeps the same key and signs up no more.
@@ -71,6 +88,7 @@ test("sign up: this Mac signs it, the Secret Key shows once with its kit", async
   await expect(shown).toHaveText(/^Z1-[2-9A-HJ-NP-TV-Z]{6}(-[2-9A-HJ-NP-TV-Z]{5}){4}$/);
   const key = (await shown.textContent())!;
   expect(signUps).toHaveLength(1);
+  await shots("secret-key");
   await expect(account().getByText(/This page's code can read your Secret Key/)).toContainText(/build [0-9a-f]{7,}/);
 
   // The kit is made here: a file with the key and the e-mail, never a request.
@@ -93,15 +111,19 @@ test("sign up: this Mac signs it, the Secret Key shows once with its kit", async
 });
 
 test("then a passkey, signed in by this Mac", async () => {
+  await expect(account().getByRole("button", { name: "Add passkey or security key" })).toBeVisible();
+  await shots("passkey-offer");
   await account().getByRole("button", { name: "Add passkey or security key" }).click();
   await expect(account().getByRole("list", { name: "Account" })).toContainText(email);
   await expect(account().getByRole("list", { name: "Machines" }).getByRole("listitem")).toHaveCount(1);
   await expect(account().getByRole("list", { name: "Passkeys and security keys" }).getByRole("listitem")).toHaveCount(1);
+  await shots("signed-in-keys");
 });
 
 test("sign out, then in with the password, then with the passkey", async () => {
   await account().getByRole("button", { name: "Sign out" }).click();
   await account().getByRole("button", { name: "I have an account" }).click();
+  await shots("signed-out-in");
   await account().getByLabel("E-mail").fill(email);
   await account().getByLabel("Password").fill("not the password at all");
   await account().getByRole("button", { name: "Sign in" }).click();
@@ -120,6 +142,7 @@ test("remove the passkey: this Mac signs that too", async () => {
   await account().getByRole("button", { name: "Remove" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Remove" }).click();
   await expect(account().getByRole("list", { name: "Passkeys and security keys" })).toContainText("None yet");
+  await shots("signed-in-no-keys");
 });
 
 test("a page without an account server shows none of it", async ({ browser }) => {
