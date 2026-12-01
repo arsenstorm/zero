@@ -2,8 +2,11 @@
 //! the checks that it still is the apps' (CryptoKit's) byte for byte, run natively by `cargo test` and in a headless
 //! browser from the .wasm (browser/run.mjs). The page calls the exports below through WebAssembly.instantiate.
 
+pub mod join;
 #[path = "../../../crates/zerod/src/noise.rs"]
 pub mod noise;
+
+use zeroize::Zeroize;
 pub mod vectors;
 
 #[cfg(target_arch = "wasm32")]
@@ -53,6 +56,7 @@ struct Session {
     handshake: noise::Handshake,
     pinned: [u8; 32],
     transport: Option<(noise::Transport, noise::Joiner)>,
+    join: Option<join::Join>,
 }
 
 static SESSION: std::sync::Mutex<Option<Session>> = std::sync::Mutex::new(None);
@@ -101,7 +105,7 @@ pub unsafe extern "C" fn noise_start(public: *const u8, ephemeral: *const u8, pi
     let ephemeral = noise::Key::from_bytes(unsafe { key(ephemeral) });
     let mut handshake = noise::Handshake::outside(unsafe { key(public) }, ephemeral);
     let first = handshake.write(&[]);
-    *SESSION.lock().unwrap() = Some(Session { handshake, pinned: unsafe { key(pinned) }, transport: None });
+    *SESSION.lock().unwrap() = Some(Session { handshake, pinned: unsafe { key(pinned) }, transport: None, join: None });
     answer(first)
 }
 
@@ -166,4 +170,86 @@ pub unsafe extern "C" fn noise_open(ptr: *const u8, len: usize) -> i32 {
         Ok(Some(line)) => answer(Ok(line)),
         Err(error) => answer(Err(error)),
     }
+}
+
+/// A join's session (join.rs): as `noise_start`, with the network's key from the account's list, and `way` 0 by the
+/// Secret Key or 1 by a member's approval. Gives message 1.
+///
+/// # Safety
+/// Each pointer at 32 bytes the page wrote.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn noise_join_start(public: *const u8, ephemeral: *const u8, pinned: *const u8, network: *const u8, way: u32) -> i32 {
+    let ephemeral = noise::Key::from_bytes(unsafe { key(ephemeral) });
+    let Some(started) = join::Join::start(unsafe { key(network) }, way, ephemeral.public(), unsafe { key(public) }) else {
+        return answer(Err("No such way".into()));
+    };
+    let mut handshake = noise::Handshake::outside(unsafe { key(public) }, ephemeral);
+    let first = handshake.write(join::WAYS[way as usize]);
+    let session = Session { handshake, pinned: unsafe { key(pinned) }, transport: None, join: Some(started) };
+    *SESSION.lock().unwrap() = Some(session);
+    answer(first)
+}
+
+/// A join's message 2: refused (-1) unless it is from the pinned key and its record checks for the network. Gives
+/// the Mac's ephemeral key, for the page's one DH.
+///
+/// # Safety
+/// `ptr` and `len` as `alloc` gave them, the bytes written.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn noise_join_second(ptr: *const u8, len: usize) -> i32 {
+    let message = unsafe { bytes(ptr, len) };
+    answer(session(|s| {
+        let payload = s.handshake.read(message)?;
+        if s.handshake.remote() != Some(s.pinned) {
+            return Err("Not the listed key".into());
+        }
+        s.join.as_ref().ok_or("Not a join")?.machine(&payload, s.pinned)?;
+        s.handshake.remote_ephemeral().map(Vec::from).ok_or_else(|| "No ephemeral key".into())
+    }))
+}
+
+/// A join's message 3, with the page's DH and its name; by the Secret Key, also the typed key's symbols (26, as
+/// `symbolsOf` gives them), from which the admit key is derived, signs P and is zeroed here. The link is up after.
+///
+/// # Safety
+/// `se` at 32 bytes; each other pointer and length as `alloc` gave them, all written.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn noise_join_third(se: *const u8, name: *const u8, name_len: usize, symbols: *const u8, symbols_len: usize) -> i32 {
+    let se = unsafe { key(se) };
+    let name = String::from_utf8(unsafe { bytes(name, name_len) }.to_vec());
+    // The typed key's bytes: copied out and zeroized where the page wrote them, before anything can fail.
+    let given = unsafe { std::slice::from_raw_parts_mut(symbols.cast_mut(), symbols_len) };
+    let symbols = zeroize::Zeroizing::new(given.to_vec());
+    given.zeroize();
+    answer(session(|s| {
+        let name = name.map_err(|_| "Not a name")?;
+        let join = s.join.as_mut().ok_or("Not a join")?;
+        let payload = join.third(&name, &symbols, s.handshake.hash())?;
+        s.handshake.give_se(se)?;
+        let third = s.handshake.write(&payload)?;
+        join.done(s.handshake.hash())?;
+        s.transport = Some((s.handshake.split()?, noise::Joiner::default()));
+        Ok(third)
+    }))
+}
+
+/// By a member's approval, once message 3 is written: the six digits the page shows; -1 before, the session kept.
+#[unsafe(no_mangle)]
+pub extern "C" fn noise_join_code() -> i32 {
+    match session(|s| s.join.as_ref().and_then(join::Join::code).map(Vec::from).ok_or_else(|| "No code".to_string())) {
+        Ok(code) => answer(Ok(code)),
+        Err(_) => -1,
+    }
+}
+
+/// By the Secret Key, the Mac's first line's `endorsement` (64 bytes): 0 when it checks under the admit key for the
+/// network; else -1, and the session ends. Use nothing the Mac sent before it checks.
+///
+/// # Safety
+/// `ptr` and `len` as `alloc` gave them, the bytes written.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn noise_join_endorsed(ptr: *const u8, len: usize) -> i32 {
+    let endorsement = unsafe { bytes(ptr, len) };
+    let held = session(|s| s.join.as_ref().ok_or("Not a join")?.endorsed(endorsement));
+    answer(held.map(|()| vec![])).min(0)
 }

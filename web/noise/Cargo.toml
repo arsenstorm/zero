@@ -20,6 +20,7 @@ hkdf = "0.12"
 ed25519-dalek = "2"
 hpke = { version = "0.13", default-features = false, features = ["alloc", "x25519"] }
 serde_json = "1"
+zeroize = "1"
 
 # rand_core pulls getrandom 0.2, which on wasm32-unknown-unknown needs a backend: a custom one that refuses, as this
 # crate draws no randomness of its own there (the page hands in its ephemeral keys from crypto.getRandomValues).
