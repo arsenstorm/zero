@@ -706,6 +706,16 @@ test("a command to run shows its output", async () => {
   await card.getByRole("button", { name: "Close" }).click();
   await expect(card).toHaveCount(0);
 
+  // Reloaded while it runs: the card still ends with how it ended.
+  await create(id, { kind: "run", title: "Take a moment", command: "printf 'begun\\n'; sleep 3", cwd: "/tmp", options });
+  await card.getByRole("button", { name: "Run", exact: true }).click();
+  await expect(output).toContainText("begun", { timeout: 15_000 });
+  await page.reload();
+  await expect(card.getByText("Running", { exact: true })).toBeVisible();
+  await expect(card.getByText("Ran", { exact: true })).toBeVisible({ timeout: 15_000 });
+  await card.getByRole("button", { name: "Close" }).click();
+  await expect(card).toHaveCount(0);
+
   // From the Inbox, failing: how it ended under its output.
   await create(id, { kind: "run", title: "Try the broken one", command: "printf 'oops\\n'; exit 3", cwd: "/tmp", options });
   await page.getByRole("navigation", { name: "Tasks" }).getByRole("link", { name: /^Inbox/ }).click();
