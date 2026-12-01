@@ -29,7 +29,7 @@ run_worker_first = ["/api/*"]
 [[d1_databases]]
 binding = "DB"
 database_name = "zero-account-local"
-database_id = "REPLACE_WITH_THE_ID_wrangler_d1_create_PRINTS"
+database_id = "f491dcdd-e0e5-408b-aef9-da0dea9db4aa"
 migrations_dir = "migrations"
 
 # 10 tries a minute per address and path, and per e-mail for sign-in and replace-password.
