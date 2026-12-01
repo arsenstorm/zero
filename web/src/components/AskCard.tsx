@@ -65,7 +65,6 @@ function useNumberKeys(count: number, pick: (index: number) => void) {
 // The Mac's ApprovalCard: "Allow this command?", the agent's reason, the command, and the provider's choices.
 function Allow({ approval, session }: { approval: Approval; session: string }) {
   const { picked, error, act } = usePick();
-  const [all, setAll] = useState(false);
   const pick = (index: number) => {
     if (picked === null) act(index, () => zero.decide(session, approval.id, approval.choices[index].id));
   };
@@ -76,32 +75,16 @@ function Allow({ approval, session }: { approval: Approval; session: string }) {
       ? approval.changes.length === 1 ? "Allow this change?" : "Allow these changes?"
       : approval.title.endsWith("?") ? approval.title : `${approval.title}?`;
   const reason = approval.reason?.trim() && !approval.title.toLowerCase().includes(approval.reason.trim().toLowerCase()) ? approval.reason.trim() : null;
-  const lines = approval.command?.split("\n").length ?? 0;
   return (
     <div className="flex flex-col gap-4 p-4 md:p-5">
       <div className="flex flex-col gap-1">
         <h2 className="text-[15px] font-semibold text-balance">{question}</h2>
         {reason && <p className="line-clamp-2 text-sm text-muted">{reason}</p>}
       </div>
-      {approval.command && (
-        <div className="flex flex-col gap-1.5 rounded-xl bg-page px-3 py-2.5">
-          <pre className={`font-mono text-[13px] leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere] ${all ? "" : "line-clamp-8"}`}>{approval.command}</pre>
-          {lines > 8 && (
-            <button type="button" onClick={() => setAll(!all)} className="self-start text-xs font-medium text-muted hover:text-ink">
-              {all ? "Show less" : `Show all ${lines} lines`}
-            </button>
-          )}
-        </div>
-      )}
-      {approval.changes.length > 0 && (
-        <ul className="flex flex-col gap-1 rounded-xl bg-page px-3 py-2.5 font-mono text-[13px]">
-          {approval.changes.map((c) => (
-            <li key={c.path} className="truncate" title={c.path}>
-              {c.path}
-            </li>
-          ))}
-        </ul>
-      )}
+      {approval.command && <Folded text={approval.command} />}
+      {approval.changes.map((c) => (
+        <Folded key={c.path} title={c.path} text={c.diff} />
+      ))}
       <ol className="flex flex-col gap-2">
         {approval.choices.map((choice, index) => (
           <li key={choice.id}>
@@ -115,6 +98,31 @@ function Allow({ approval, session }: { approval: Approval; session: string }) {
         <p role="alert" className="text-sm text-red">
           {error}
         </p>
+      )}
+    </div>
+  );
+}
+
+// A command or a file's change, its first 8 lines until "Show all".
+function Folded({ title, text }: { title?: string; text: string }) {
+  const [all, setAll] = useState(false);
+  const lines = text.split("\n").length;
+  return (
+    <div className="flex flex-col gap-1.5 rounded-xl bg-page px-3 py-2.5">
+      {title && (
+        <p className="truncate text-[13px] font-medium" title={title}>
+          {title}
+        </p>
+      )}
+      <pre className={`font-mono text-[13px] leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere] ${all ? "" : "line-clamp-8"}`}>{text}</pre>
+      {lines > 8 && (
+        <button
+          type="button"
+          onClick={() => setAll(!all)}
+          className="relative self-start text-xs font-medium text-muted before:absolute before:-inset-x-2 before:-inset-y-3 hover:text-ink"
+        >
+          {all ? "Show less" : `Show all ${lines} lines`}
+        </button>
       )}
     </div>
   );
