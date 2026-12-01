@@ -13,6 +13,7 @@ import {
   standingIn,
   answerDialogs,
   dialogCalls,
+  forget,
 } from "./cdp.js";
 import {
   tabsOf,
@@ -22,6 +23,8 @@ import {
   share,
   sessionOf,
   blocked,
+  zeroConsole,
+  ZERO_PAGES,
 } from "./tabs.js";
 
 const MAX_PX = 1568;
@@ -79,9 +82,21 @@ export async function stopped(tabId) {
   return sessionOf(tabId);
 }
 
-/** A tab of the task's that a tool may act on now: its own, not on a blocked site. */
-async function usable(task, tabId) {
+/** A tab of the task's, refused while it's on one of Zero's own consoles: however it got there, and what was
+ * logged there goes with the refusal. */
+async function notZero(task, tabId) {
   const tab = await own(task, tabId);
+  const zeroHost = zeroConsole(tab.url, task);
+  if (zeroHost) {
+    forget(tab.id);
+    throw new Error(`${zeroHost} is ${ZERO_PAGES}`);
+  }
+  return tab;
+}
+
+/** A tab of the task's that a tool may act on now: its own, not on Zero's own pages or a blocked site. */
+async function usable(task, tabId) {
+  const tab = await notZero(task, tabId);
   if (blocked(tab.url, task.blocked))
     throw new Error(
       `${new URL(tab.url).hostname} is on the user's blocked sites`
@@ -646,6 +661,10 @@ const TOOLS = {
         : chrome.tabs.goForward(tab.id));
     } else {
       const target = /^[a-z][a-z0-9+.-]*:/i.test(url) ? url : "https://" + url;
+      // "localhost:47300" reads as a scheme of its own: checked as a host too.
+      const zeroHost =
+        zeroConsole(target, task) || zeroConsole("https://" + url, task);
+      if (zeroHost) throw new Error(`${zeroHost} is ${ZERO_PAGES}`);
       if (blocked(target, task.blocked))
         throw new Error(
           `${new URL(target).hostname} is on the user's blocked sites`
@@ -657,6 +676,12 @@ const TOOLS = {
     busy(tab.id, 2500);
     const now = await loaded(tab.id);
     busy(tab.id, 1200);
+    const landed = zeroConsole(now.url, task);
+    if (landed) {
+      await chrome.tabs.update(tab.id, { url: "about:blank" });
+      forget(tab.id);
+      throw new Error(`It went to ${landed}, ${ZERO_PAGES}`);
+    }
     if (blocked(now.url, task.blocked)) {
       await chrome.tabs.update(tab.id, { url: "about:blank" });
       throw new Error(
@@ -1036,7 +1061,7 @@ const TOOLS = {
   },
 
   async browser_dialog({ tabId, accept, text: answer }, task) {
-    const tab = await own(task, tabId);
+    const tab = await notZero(task, tabId);
     await attach(tab.id);
     const open = dialog(tab.id);
     if (!open && standingIn(tab.id)) {
