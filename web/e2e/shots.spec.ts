@@ -532,6 +532,13 @@ test("task menu", async ({ page }) => {
   await page.getByRole("menuitem", { name: "Rename task" }).click();
   await expect(page.getByRole("dialog").getByLabel("Name")).toBeFocused();
   await shot(page, "task-menu-rename");
+  await page.keyboard.press("Escape");
+  // A message's actions (MessageMenu.tsx): shown on hover, its menu open.
+  const answer = page.getByRole("main").locator("[data-answer]").first();
+  await answer.hover();
+  await answer.getByRole("button", { name: "Message actions" }).click();
+  await expect(page.getByRole("menuitem", { name: "Save to a scratchpad" })).toBeVisible();
+  await shot(page, "message-menu");
 });
 
 // A long pad scrolled, then Edit: the text stays where it was. Wider, the sidebar as its icons, a pad's name beside it.
