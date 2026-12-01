@@ -114,7 +114,9 @@ gallery:
 BETA_CARGO = CARGO_TARGET_DIR=$(CURDIR)/build-beta/cargo cargo
 # Its agents' `zero`, built from source into build-beta/bin (beta::agent_env): the installed one writes into ~/.zero.
 # The Rust one (crates/zero), so it builds wherever zero-beta does.
+# The web UI first: a release zero-beta without web/dist/index.html is refused (crates/zerod/build.rs).
 beta:
+	cd web && bun run build
 	$(BETA_CARGO) build --release -p zerod -p zero --features zerod/beta
 	cp build-beta/cargo/release/zerod build-beta/zero-beta
 	mkdir -p build-beta/bin

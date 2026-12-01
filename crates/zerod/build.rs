@@ -4,12 +4,26 @@
 use std::path::{Path, PathBuf};
 
 fn main() {
-    let dist = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web/dist");
+    // ZERO_WEB_DIST: another build of the UI's files (a check's), else web/dist.
+    println!("cargo:rerun-if-env-changed=ZERO_WEB_DIST");
+    let dist = std::env::var_os("ZERO_WEB_DIST")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web/dist"));
     println!("cargo:rerun-if-changed=build.rs");
     let mut files = vec![];
     // Only a beta build watches web/dist: any other never rebuilds for the UI.
     if std::env::var_os("CARGO_FEATURE_BETA").is_some() {
         println!("cargo:rerun-if-changed={}", dist.display());
+        // A zero-beta with no pages serves nothing: one built for running (release, `make beta`) is refused. A
+        // check's (debug) is told, as its tests and `--web DIR` runs don't need them.
+        if !dist.join("index.html").is_file() {
+            let said =
+                format!("{} has no index.html: build the web UI first (`cd web && bun run build`), or run `make beta`", dist.display());
+            if std::env::var("PROFILE").as_deref() == Ok("release") {
+                panic!("zero-beta: {said}");
+            }
+            println!("cargo:warning=zero-beta embeds no web UI: {said}");
+        }
         collect(&dist, &mut files);
     }
     let entries: String = files
