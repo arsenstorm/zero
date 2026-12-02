@@ -469,7 +469,10 @@ const keep = (name: string, data: string) => {
 
 let started = 0;
 function start(r: Json, parent?: string) {
+  // Its browser checked first, as zerod's: a refusal starts nothing.
+  const browser = r.browser ? pairedBrowser(String(r.browser)) : undefined;
   const id = `s-${now()}-${started++}`;
+  if (browser) browserPicks.set(id, browser);
   const s = session(id, r.label ?? r.prompt.split(" ").slice(0, 5).join(" "), "starting", []);
   Object.assign(s, { cwd: r.cwd ?? s.cwd, workspace: r.workspace || "zero", provider: r.provider ?? "claude", permissions: r.permissions ?? "auto", model: r.model ?? null, effort: r.effort ?? null, advisor: r.advisor ?? null, ...(r.signin && { signin: r.signin }) });
   if (parent) s.parent = parent;
@@ -787,6 +790,13 @@ const seededDevices = [
 // Settings › Browsers (browser.rs BrowserSettings): the sites no task may open, and pages' dialogs answered for agents.
 // Each task's browser, picked from its page or New task (browserPick).
 const browserPicks = new Map<string, string>();
+// A paired extension by its key or its name (any case), as zerod reads `browser` in browserPick and start.
+const pairedBrowser = (want: string) => {
+  const ext = seededDevices.filter((d) => d.kind === "extension");
+  const hit = ext.find((d) => d.key === want) ?? ext.find((d) => d.name.toLowerCase() === want.toLowerCase());
+  if (!hit) throw new Error(`No browser ${want}: browser_list says which are connected`);
+  return hit.key;
+};
 // `order` only once saved, as zerod: absent, the first connected is the default.
 const browserKept: { blocked: string[]; dialogs: boolean; order?: string[] } = { blocked: ["bank.example"], dialogs: false };
 const pairedAt = new Map<string, number>();
@@ -1051,21 +1061,23 @@ const ops: Record<string, (ws: any, r: Json) => unknown> = {
     if (!relayed) throw new Error("zero-beta isn't on a relay: start it with --relay to pair a browser elsewhere");
     return { link: "https://withzero.dev/pair#k=mock-pair-link-0f3a9c", code: "731 204", until: Math.round(now() / 1000) + 300, console: null };
   },
-  // As zerod's list: the connected ones (ext-2 sleeps), named by their device; `used`: the one this task's next call
-  // goes to (none for a pick, or a default, not connected), or with no session the default.
+  // As zerod's list: the connected ones (ext-2 sleeps), named by their device, and with a session its pick while it
+  // sleeps (`connected: false`); `used`: the one this task's next call goes to (none for a default asleep), or with no
+  // session the default.
   browsers: (_ws, r) => {
-    const on = seededDevices.filter((d) => d.kind === "extension" && d.state === "online");
     const paired = (k: string) => seededDevices.some((d) => d.key === k && d.kind === "extension");
-    const used = (r.session && browserPicks.get(String(r.session))) ?? browserKept.order?.find(paired) ?? on[0]?.key;
-    return on.map((d) => ({ id: d.key, name: d.name, version: "0.4.0", used: d.key === used }));
-  },
-  // As zerod's browserPick: a connected extension, by its key or its name; kept for the task.
-  browserPick: (_ws, r) => {
-    const want = String(r.browser ?? "");
     const on = seededDevices.filter((d) => d.kind === "extension" && d.state === "online");
-    const hit = on.find((d) => d.key === want) ?? on.find((d) => d.name.toLowerCase() === want.toLowerCase());
-    if (!hit) throw new Error(`No browser ${want}: browser_list says which are connected`);
-    browserPicks.set(String(r.session), hit.key);
+    const pick = r.session ? browserPicks.get(String(r.session)) : undefined;
+    const used = (pick && paired(pick) ? pick : undefined) ?? browserKept.order?.find(paired) ?? on[0]?.key;
+    const asleep = seededDevices.filter((d) => d.key === pick && d.state !== "online");
+    return [
+      ...on.map((d) => ({ id: d.key, name: d.name, version: "0.4.0", used: d.key === used, connected: true })),
+      ...asleep.map((d) => ({ id: d.key, name: d.name, version: "", used: true, connected: false })),
+    ];
+  },
+  // As zerod's browserPick: a paired extension, connected or not, by its key or its name; kept for the task.
+  browserPick: (_ws, r) => {
+    browserPicks.set(String(r.session), pairedBrowser(String(r.browser ?? "")));
     return null;
   },
   browserSettings: () => browserKept,

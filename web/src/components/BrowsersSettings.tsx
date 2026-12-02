@@ -16,7 +16,7 @@ import { Skeleton } from "./ui/skeleton";
 
 // `order`: the paired extensions' keys, the default first; absent until the user picks one (job 3).
 type Kept = { blocked: string[]; dialogs: boolean; order?: string[] };
-type Attached = { id: string; name: string; version: string };
+type Attached = { id: string; name: string; version: string; connected?: boolean };
 
 const sample: Device = { key: "x", name: "Chrome on this Mac", kind: "extension", level: "work", addedAt: 0, state: "online", you: false };
 const readOnly = "Change this in Zero on the machine itself: browser settings aren't changed through the relay";
@@ -37,7 +37,7 @@ export function BrowsersSettings() {
     // Which extensions are connected now, read again while the page is open (the Mac's every 3 s).
     const read = () => {
       zero.call("devices").then((d) => setExtensions((d as Device[]).filter((x) => x.kind === "extension")), () => setExtensions([]));
-      zero.call("browsers").then((b) => setAttached(b as Attached[]), () => {});
+      zero.call("browsers").then((b) => setAttached((b as Attached[]).filter((a) => a.connected !== false)), () => {});
     };
     read();
     const every = setInterval(read, 3000);

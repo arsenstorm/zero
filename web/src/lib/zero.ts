@@ -751,7 +751,7 @@ class Zero {
     prompt: string,
     workspace: string | null,
     provider: Provider,
-    as: { cwd?: string; model?: string; effort?: string; advisor?: string; permissions: Permissions; signin?: string },
+    as: { cwd?: string; model?: string; effort?: string; advisor?: string; permissions: Permissions; signin?: string; browser?: string },
     images: string[] = [],
     previews: string[] = [],
   ) {
