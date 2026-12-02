@@ -114,6 +114,36 @@ const AGENT_OPS: &[&str] = &[
     "desktopCall",
 ];
 
+/// `request` as the agents' socket answers it for `task` (serve_agents): one of the agents' ops; a message to any task,
+/// from itself; a task of its own tree (itself and the workers under it) where an op names another; otherwise as
+/// itself.
+fn as_agent(daemon: &Daemon, task: &str, request: &mut super::Request) -> Result<(), String> {
+    let outside = || "An agent acts on its own task and the workers under it only".to_string();
+    match request.op.as_str() {
+        op if !AGENT_OPS.contains(&op) => return Err(format!("{op} isn't one of the agents' ops: ask the user (zero ask)")),
+        "notify" => {
+            request.from = Some(task.into());
+            return Ok(());
+        }
+        "result" | "archive" | "openTerminal" => {
+            let target = request.session.get_or_insert_with(|| task.into());
+            return if daemon.under(task, target) { Ok(()) } else { Err(outside()) };
+        }
+        "pause" | "unpause" | "wait" if !request.sessions.iter().flatten().all(|id| daemon.under(task, id)) => return Err(outside()),
+        "adopt" | "detach"
+            if request.thread.as_deref().is_some_and(|thread| daemon.get(thread).is_some() && !daemon.under(task, thread)) =>
+        {
+            return Err(outside());
+        }
+        _ => {}
+    }
+    if request.session.as_ref().is_some_and(|session| session != task) {
+        return Err("An agent speaks for its own task only".into());
+    }
+    request.session = Some(task.into());
+    Ok(())
+}
+
 /// zero-beta's agents' socket (F1, build-dev/web/agent-safety.md): their one way to zerod, as their profile refuses
 /// zerod.sock (seatbelt.rs). A connection speaks for the task its peer runs inside (Daemon::task_of), with the agents'
 /// ops only; a peer inside no task, such as a process that left its task's tree, is answered nothing.
@@ -243,19 +273,11 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
         };
         let was_first = std::mem::replace(&mut first, false);
         // The agents' socket (serve_agents): its task's own tools, as that task; a session named is only a claim.
-        if let Some(task) = &task {
-            let refused = if !AGENT_OPS.contains(&request.op.as_str()) {
-                Some(format!("{} isn't one of the agents' ops: ask the user (zero ask)", request.op))
-            } else if request.session.as_ref().is_some_and(|session| session != task) {
-                Some("An agent speaks for its own task only".to_string())
-            } else {
-                None
-            };
-            if let Some(error) = refused {
-                let _ = out.send(json!({"id": request.id, "ok": false, "error": error}));
-                continue;
-            }
-            request.session = Some(task.clone());
+        if let Some(task) = &task
+            && let Err(error) = as_agent(&zerod.daemon, task, &mut request)
+        {
+            let _ = out.send(json!({"id": request.id, "ok": false, "error": error}));
+            continue;
         }
         if mac_link {
             request.macs = None

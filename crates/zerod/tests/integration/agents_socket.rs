@@ -45,3 +45,37 @@ async fn the_agents_socket_answers_a_task_as_itself_and_nothing_else() {
         assert!(answer.is_err(), "{op}, not one of the agents' ops, was answered: {answer:?}");
     }
 }
+
+/// An agent acts on its own task and the workers under it (its tree), never on another task; it messages any task,
+/// as itself.
+#[tokio::test]
+async fn an_agent_acts_on_its_own_tree_and_messages_any_task() {
+    let (socket, zerod) = serving("agents-socket-tree").await;
+    let (own, other) = (task(&zerod, "own"), task(&zerod, "other"));
+    let spawn = |lead: &str| zerod.daemon.spawn(lead, Provider::Claude, "work", Default::default()).unwrap();
+    let worker = spawn(&own);
+    let under = spawn(&worker);
+    let theirs = spawn(&other);
+    let inside = own.clone();
+    zerod.daemon.set_inside(Arc::new(move |_, session| session == inside));
+    for id in [&own, &worker, &under] {
+        call(&socket, json!({"op": "result", "session": id})).await.expect("a task of its own tree");
+    }
+    call(&socket, json!({"op": "unpause", "sessions": [worker]})).await.expect("its own worker");
+    call(&socket, json!({"op": "notify", "session": other, "text": "hi", "from": other})).await.expect("a message to any task");
+    for id in [&other, &theirs] {
+        for op in ["result", "archive", "openTerminal"] {
+            let answer = call(&socket, json!({"op": op, "session": id})).await;
+            assert!(answer.is_err(), "{op} on a task outside its tree was answered: {answer:?}");
+        }
+        for op in ["pause", "unpause", "wait"] {
+            let answer = call(&socket, json!({"op": op, "sessions": [worker, id]})).await;
+            assert!(answer.is_err(), "{op} on a task outside its tree was answered: {answer:?}");
+        }
+        let adopted = call(&socket, json!({"op": "adopt", "thread": id})).await;
+        assert!(adopted.is_err(), "it adopted a task outside its tree: {adopted:?}");
+        let detached = call(&socket, json!({"op": "detach", "thread": id})).await;
+        assert!(detached.is_err(), "it detached a task outside its tree: {detached:?}");
+    }
+    assert!(zerod.daemon.get(&other).is_some(), "another task was archived");
+}

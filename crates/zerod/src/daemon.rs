@@ -385,6 +385,20 @@ impl Daemon {
         self.sessions().into_iter().map(|s| s.id().to_string()).find(|id| self.peer_inside(token, id))
     }
 
+    /// Whether `id` is `lead` or a task under it: its workers, theirs, and on.
+    pub fn under(&self, lead: &str, id: &str) -> bool {
+        let parents: HashMap<String, Option<String>> = self.list().into_iter().map(|c| (c.id, c.parent)).collect();
+        let mut at = Some(id.to_string());
+        for _ in 0..=parents.len() {
+            match at {
+                Some(now) if now == lead => return true,
+                Some(now) => at = parents.get(&now).cloned().flatten(),
+                None => return false,
+            }
+        }
+        false
+    }
+
     pub fn open(home: &Path, runtime: Runtime) -> io::Result<Arc<Daemon>> {
         let root = home.join("sessions");
         std::fs::create_dir_all(&root)?;
