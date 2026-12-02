@@ -373,15 +373,13 @@ impl SignIns {
         Ok(signin)
     }
 
-    /// An account renamed: its name alone, trimmed; one still signing in isn't there yet.
+    /// An account renamed: its name alone, taken as a device's (no hidden characters, 64 at most); one still signing
+    /// in isn't there yet.
     pub fn rename(&self, id: &str, label: &str) -> Result<SignIn, String> {
-        let label = label.trim();
-        if label.is_empty() {
-            return Err("A name, please".into());
-        }
+        let label = crate::devices::plain_name(label).ok_or("A name, please")?;
         let mut kept = self.kept.lock().unwrap();
         let signin = kept.signins.iter_mut().find(|s| s.id == id && !s.pending).ok_or("No such account")?;
-        signin.label = label.to_string();
+        signin.label = label;
         let renamed = signin.clone();
         self.persist(&kept)?;
         Ok(renamed)

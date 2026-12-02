@@ -2739,7 +2739,15 @@ pub(crate) mod isolated {
             let answer = local.call("renameSignIn", rename(id, label)).await;
             assert_eq!(answer["error"], refused, "{id} {label:?}: {answer}");
         }
+        // Only hidden characters (a right-to-left override, a zero-width space) leave no name.
+        let answer = local.call("renameSignIn", rename(&id, "\u{202e}\u{200b}\n")).await;
+        assert_eq!(answer["error"], "A name, please", "{answer}");
         assert_eq!(signins.get(&id).unwrap(), before, "nothing refused changed it");
+        // A name as other names are taken: no hidden characters, its words joined by one space, 64 characters at most.
+        let answer = local.call("renameSignIn", rename(&id, "\u{202e}Work\u{202d}\n\t key")).await;
+        assert_eq!(answer["result"]["label"], "Work key", "{answer}");
+        let answer = local.call("renameSignIn", rename(&id, &"é".repeat(1 << 20))).await;
+        assert_eq!(answer["result"]["label"], "é".repeat(64));
         // The page on this machine renames it: the name trimmed, the rest as it was, every page told.
         let mut told = zerod.notices.subscribe();
         let answer = local.call("renameSignIn", rename(&id, "  Work key  ")).await;
