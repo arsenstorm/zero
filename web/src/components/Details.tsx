@@ -332,7 +332,8 @@ function Links({ own, groups, unfollow }: { own: { title: string; url: string }[
   const issue = (g: IssueLinks) => <IssueRows key={g.ticket} group={g} unfolded={unfolded.has(g.ticket)} toggle={() => toggle(g.ticket)} unfollow={unfollow} />;
   return (
     <Section title="Links">
-      <div className="flex flex-col gap-3">
+      {/* On touch the lines are 44 px tall: no gaps between them, as a menu's rows. */}
+      <div className="flex flex-col gap-3 pointer-coarse:gap-0">
         {own.map((l) => (
           <Row key={l.url}>
             <a href={l.url} target="_blank" rel="noreferrer" title={l.url} className={`${link} truncate`}>
@@ -342,14 +343,14 @@ function Links({ own, groups, unfollow }: { own: { title: string; url: string }[
         ))}
         {live.map(issue)}
         {(other.length > 0 || groups.channels.length > 0) && (
-          <div className="flex flex-col gap-1">
+          <div className="flex flex-col gap-1 pointer-coarse:gap-0">
             {other.map((f) => (
               <FollowRow key={f.topic} follow={f} unfollow={unfollow} />
             ))}
             {groups.channels.length > 0 && (
-              <div className="flex flex-wrap gap-x-3 gap-y-1">
+              <div className="flex flex-wrap gap-x-3 gap-y-1 pointer-coarse:gap-y-0">
                 {groups.channels.map((f) => (
-                  <span key={f.topic} className="group/chip flex items-center gap-0.5">
+                  <span key={f.topic} className="group/chip flex items-center gap-0.5 pointer-coarse:min-h-11">
                     <a href={followUrl(f) || undefined} target="_blank" rel="noreferrer" className={link}>
                       {followTitle(f)}
                     </a>
@@ -383,7 +384,7 @@ function IssueRows({ group: g, unfolded, toggle, unfollow }: { group: IssueLinks
   const closed = g.changes.filter((c) => c.closed);
   const url = g.issue ? followUrl(g.issue) : "";
   return (
-    <div className="flex flex-col gap-1">
+    <div className="flex flex-col gap-1 pointer-coarse:gap-0">
       <Row pill={g.issue?.state} follow={g.issue} unfollow={unfollow}>
         {url ? (
           <a href={url} target="_blank" rel="noreferrer" title={url} className={`${link} shrink-0`}>
@@ -435,11 +436,12 @@ function FollowRow({ follow: f, unfollow }: { follow: Followed; unfollow: (f: Fo
 }
 
 // A line: its words, its state as a pill (GitHub's colours for a pull request's), and × to unfollow. With a pointer the
-// × shows on hover or focus, over the pill's end, the pill's room kept, so nothing moves; on a touch screen both show.
+// × shows on hover or focus, over the pill's end, the pill's room kept, so nothing moves; on a touch screen both show,
+// the line 44 px tall and the × 44 px to hit.
 function Row({ pill, follow, unfollow, gone, children }: { pill?: string; follow?: Followed; unfollow?: (f: Followed) => void; gone?: () => void; children: ReactNode }) {
   const remove = gone ?? (follow && unfollow ? () => unfollow(follow) : undefined);
   return (
-    <div className="group/link flex min-h-5 items-center gap-2">
+    <div className="group/link flex min-h-5 items-center gap-2 pointer-coarse:min-h-11">
       <span className="flex min-w-0 flex-1 items-baseline gap-2">{children}</span>
       <span className="relative flex shrink-0 items-center gap-1">
         {pill && (
@@ -453,7 +455,7 @@ function Row({ pill, follow, unfollow, gone, children }: { pill?: string; follow
             onClick={remove}
             aria-label="Unfollow"
             title="Unfollow"
-            className={`size-[18px] items-center justify-center rounded-md text-muted hover:bg-hover hover:text-ink ${pill ? "absolute inset-y-0 right-0 my-auto hidden group-hover/link:flex group-focus-within/link:flex pointer-coarse:static pointer-coarse:flex" : "flex opacity-0 group-hover/link:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"}`}
+            className={`size-[18px] items-center justify-center rounded-md text-muted hover:bg-hover hover:text-ink ${pill ? "absolute inset-y-0 right-0 my-auto hidden group-hover/link:flex group-focus-within/link:flex pointer-coarse:static pointer-coarse:flex pointer-coarse:size-11 pointer-coarse:-mr-[13px]" : "flex opacity-0 group-hover/link:opacity-100 focus-visible:opacity-100 pointer-coarse:size-11 pointer-coarse:-mr-[13px] pointer-coarse:opacity-100"}`}
           >
             <Icon name="xmark" className="size-3" />
           </button>
@@ -470,7 +472,7 @@ function Unfollow({ follow, unfollow }: { follow: Followed; unfollow: (f: Follow
       onClick={() => unfollow(follow)}
       aria-label={`Unfollow ${followTitle(follow)}`}
       title="Unfollow"
-      className="flex size-4 items-center justify-center rounded text-muted opacity-0 group-hover/chip:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
+      className="flex size-4 items-center justify-center rounded text-muted opacity-0 group-hover/chip:opacity-100 focus-visible:opacity-100 pointer-coarse:size-11 pointer-coarse:-mr-3 pointer-coarse:opacity-100"
     >
       <Icon name="xmark" className="size-2.5" />
     </button>
@@ -496,7 +498,7 @@ function Pill({ state }: { state: string }) {
 
 function Fold({ open, toggle, words }: { open: boolean; toggle: () => void; words: string }) {
   return (
-    <button type="button" onClick={toggle} aria-expanded={open} className="flex min-h-5 items-center gap-2 self-start text-muted transition-colors duration-150 hover:text-ink">
+    <button type="button" onClick={toggle} aria-expanded={open} className="flex min-h-5 items-center gap-2 self-start text-muted pointer-coarse:min-h-11 transition-colors duration-150 hover:text-ink">
       <Icon name="chevron-right" className={`size-2.5 transition-transform duration-150 ${open ? "rotate-90" : ""}`} />
       {words}
     </button>
