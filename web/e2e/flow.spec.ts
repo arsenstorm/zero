@@ -2511,6 +2511,16 @@ test("the conversation's rail: a tick per message, a card, a jump to one not loa
   await expect(page.locator("#l0u")).toBeInViewport();
 });
 
+test("continue in the terminal: the bar in the composer's place, then back", async () => {
+  await page.goto("/t/s-dark");
+  await page.getByRole("button", { name: "More" }).click();
+  await page.getByRole("menuitem", { name: "Continue in Terminal" }).click();
+  await expect(page.getByText("Claude Code is open in Terminal. Exit it there to carry on here.")).toBeVisible();
+  await expect(page.getByLabel("Message")).toHaveCount(0);
+  await page.getByRole("button", { name: "Back to Zero" }).click();
+  await expect(page.getByLabel("Message")).toBeVisible();
+});
+
 test("Settings › Devices: this browser removed", async () => {
   await page.goto("/settings/devices");
   const rows = page.locator('ul[aria-label="In this network"] li');

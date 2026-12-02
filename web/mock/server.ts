@@ -29,7 +29,7 @@ const sessions = new Map<string, Session>();
 const asks: Json[] = [];
 
 function session(id: string, label: string, status: string, items: Json[]): Session {
-  const s = { id, provider: "claude", cwd: "/Users/you/Zero", permissions: "auto", label, status, items, approvals: [], questions: [], seq: 1, workspace: "zero" };
+  const s = { id, provider: "claude", cwd: "/Users/you/Zero", permissions: "auto", label, status, items, approvals: [], questions: [], seq: 1, workspace: "zero", thread: id };
   sessions.set(id, s);
   return s;
 }
@@ -220,7 +220,7 @@ function own(s: Session) {
   const last = s.items.findLast((i) => i.kind.type === "agent")?.id;
   const replied = last && s.seen === last ? "read" : "answered";
   // Paused shows whatever it was doing (board.rs `paused`).
-  const state = s.paused ? "paused" : waiting.length || s.approvals.length ? "needsYou" : note?.needs ? "handed" : s.status === "working" ? "working" : (s.mark ?? (s.done ? "done" : replied));
+  const state = s.paused ? "paused" : waiting.length || s.approvals.length ? "needsYou" : note?.needs ? "handed" : s.terminal ? "inTerminal" : s.status === "working" ? "working" : (s.mark ?? (s.done ? "done" : replied));
   const asked = waiting.map((a) => ({ id: a.id, title: a.title, kind: a.kind, command: a.command }));
   return { state, asks: asked, now: note?.body ?? answer ?? null, needs: note?.needs ?? null };
 }
@@ -358,6 +358,7 @@ function change(s: Session, change: Json) {
   else if (change.type === "approval") s.approvals.push(change.approval);
   else if (change.type === "thread") Object.assign(s, { model: change.model ?? s.model, effort: change.effort ?? s.effort });
   else if (change.type === "permitted") s.permissions = change.permissions;
+  else if (change.type === "terminal") s.terminal = change.terminal;
   else if (change.type === "signedIn") s.signin = change.signin;
   else if (change.type === "advised") s.advisor = change.advisor;
   else if (change.type === "placed") s.workspace = change.workspace;
@@ -1295,6 +1296,19 @@ const ops: Record<string, (ws: any, r: Json) => unknown> = {
       const answer = (next < 0 ? turn : turn.slice(0, next)).find((t) => t.kind.type === "agent" && t.kind.finalAnswer)?.kind.text;
       return [{ id: i.id, text: i.kind.text.slice(0, 300), answer: answer?.slice(0, 400) ?? null }];
     });
+  },
+  // The task's CLI in the terminal on zero-beta's machine, and back (daemon/terminals.rs): here, only the change.
+  openTerminal: (_ws, r) => {
+    const s = sessions.get(r.session);
+    if (!s) throw new Error("No such task");
+    change(s, { type: "terminal", terminal: { id: "4242", mark: 0 } });
+    board();
+    return { terminal: "4242" };
+  },
+  closeTerminal: (_ws, r) => {
+    const s = sessions.get(r.session);
+    if (s?.terminal) change(s, { type: "terminal", terminal: null }), board();
+    return null;
   },
   // Stopped: what's queued is held until the user says (queueing again, or Send).
   interrupt: (_ws, r) => {

@@ -3,6 +3,7 @@ import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { AskCard } from "../components/AskCard";
 import { Icon } from "../components/ui/icon";
 import { Composer } from "../components/Composer";
+import { InTerminal } from "../components/InTerminal";
 import { Conversation, type Rewinds } from "../components/Conversation";
 import { IssueStrip } from "../components/IssueStrip";
 import { PhoneBar } from "../components/PhoneBar";
@@ -289,6 +290,9 @@ function TaskPage() {
                   </p>
                 </div>
               )}
+              {conversation?.terminal ? (
+                <InTerminal conversation={conversation} />
+              ) : (
               <Composer
                 ref={composer}
                 key={id}
@@ -303,6 +307,7 @@ function TaskPage() {
               >
                 {conversation && !away && <RunAs conversation={conversation} busy={busy} next={busy ? (row ?? member)?.next : undefined} failed={setQueueError} />}
               </Composer>
+              )}
             </div>
           </div>
         )}

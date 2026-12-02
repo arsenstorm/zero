@@ -58,6 +58,10 @@ export type Conversation = {
   place?: string | null;
   branch?: string | null;
   attributes?: Record<string, string>;
+  // Its agent's own id for the conversation, once there is one: what continuing in the terminal resumes.
+  thread?: string | null;
+  // While it's open in the terminal on zero-beta's machine (model.rs Opened): the CLI's process there.
+  terminal?: { id: string; mark: number } | null;
   seq: number;
 };
 
@@ -1013,7 +1017,9 @@ function apply(c: Conversation, change: Record<string, any>): Conversation {
       return { ...c, workspace: change.workspace };
     // The model and effort only when the thread says which.
     case "thread":
-      return { ...c, model: change.model ?? c.model, effort: change.effort ?? c.effort };
+      return { ...c, thread: change.thread, model: change.model ?? c.model, effort: change.effort ?? c.effort };
+    case "terminal":
+      return { ...c, terminal: change.terminal ?? null };
     case "switched":
       return { ...c, provider: change.provider, model: change.model, effort: change.effort };
     case "permitted":
