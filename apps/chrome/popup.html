@@ -85,6 +85,35 @@
         overflow: hidden;
         text-overflow: ellipsis;
       }
+      /* Hidden stays hidden: a flex rule below would show it. */
+      [hidden] {
+        display: none !important;
+      }
+      .floor {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        padding: 0 14px 12px;
+      }
+      .floor label {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+      .floor select,
+      .floor textarea {
+        font: inherit;
+        color: inherit;
+        background: transparent;
+        border: 1px solid #c7c7cc;
+        border-radius: 6px;
+        padding: 4px 6px;
+      }
+      .floor textarea {
+        resize: vertical;
+        min-height: 48px;
+      }
       .task .tick {
         color: #f97316;
         font-weight: 700;
@@ -97,6 +126,18 @@
     <p class="muted" id="about"></p>
     <h2 id="heading" hidden>Give this tab to a task</h2>
     <div class="list" id="tasks"></div>
+    <h2>This Chrome</h2>
+    <div class="floor">
+      <label>Agents may use it
+        <select id="agents">
+          <option value="on">On</option>
+          <option value="hour">On for 1 hour</option>
+          <option value="off">Off</option>
+        </select>
+      </label>
+      <label for="blocked" id="sites" class="muted" style="padding: 0" hidden>Sites agents never open here, one a line</label>
+      <textarea id="blocked" rows="3" placeholder="bank.com" spellcheck="false" hidden></textarea>
+    </div>
     <script src="popup.js" type="module"></script>
   </body>
 </html>

@@ -10,6 +10,7 @@ const task = { session: "s1", name: "Zero", zero: ["console.withzero.dev", "127.
 const tab = { id: 7, title: "Page", status: "complete", url: "" };
 let touched = []; // what reached the page or the tab: the debugger, scripts, navigation
 let redirect = null; // where navigating the tab lands, when the site sends it on
+let kept = {}; // the extension's own floor, in its storage (floor.js)
 
 const fake = (path, own) =>
   new Proxy(function () {}, {
@@ -21,7 +22,8 @@ const fake = (path, own) =>
   });
 
 globalThis.chrome = fake("chrome", {
-  "chrome.storage.local.get": async () => ({ shared: { 7: "s1" } }),
+  "chrome.storage.local.get": async () => ({ shared: { 7: "s1" }, floor: kept }),
+  "chrome.runtime.getURL": (path) => `chrome-extension://zero-extension-id/${path}`,
   "chrome.tabs.get": async (id) => (id === tab.id ? { ...tab } : Promise.reject(new Error("no tab"))),
   "chrome.tabs.query": async () => [],
   "chrome.tabs.update": async (id, { url }) => {
@@ -30,6 +32,9 @@ globalThis.chrome = fake("chrome", {
   },
 });
 const { run } = await import("../../chrome/tools.js");
+const { guarded, OFF } = await import("../../chrome/floor.js");
+// As the worker runs a call: the floor first, then the tool.
+const call = async (tool, args, task) => run(tool, args, await guarded(task));
 
 const refused = (promise) =>
   promise.then(
@@ -40,6 +45,7 @@ const refused = (promise) =>
 beforeEach(() => {
   touched = [];
   redirect = null;
+  kept = {};
   tab.url = CONSOLE;
 });
 
@@ -108,4 +114,50 @@ test("the control: another port of 127.0.0.1 gets past the check", async () => {
     expect(await refused(run(tool, args, task)), tool).not.toContain("Zero console");
   }
   expect(touched.length).toBeGreaterThan(0);
+});
+
+// The extension's own floor (build-dev/web/remote-browser.md, item 4): what zerod sends can only add to it.
+const bare = { session: "s1", name: "Zero", zero: [], blocked: [] };
+
+test("agents turned off in this Chrome: every call is refused with words, and nothing reaches a tab", async () => {
+  tab.url = "https://example.com/";
+  kept = { agents: false };
+  for (const [tool, args] of [["browser_read", { tabId: 7 }], ["browser_tabs", {}], ["browser_navigate", { tabId: 7, url: "https://example.com/b" }]]) {
+    expect(await refused(call(tool, args, task)), tool).toBe(OFF);
+  }
+  expect(touched).toEqual([]);
+});
+
+test("on until a time: on before it, off after it", async () => {
+  tab.url = "https://example.com/";
+  kept = { agents: Date.now() + 60_000 };
+  expect(await refused(call("browser_js", { tabId: 7, text: "1" }, task))).not.toBe(OFF);
+  kept = { agents: Date.now() - 1 };
+  expect(await refused(call("browser_js", { tabId: 7, text: "1" }, task))).toBe(OFF);
+});
+
+test("the extension's own blocked sites hold whatever zerod sends, and add to zerod's", async () => {
+  kept = { blocked: ["bank.example"] };
+  tab.url = "https://www.bank.example/accounts";
+  expect(await refused(call("browser_read", { tabId: 7 }, bare))).toContain("blocked");
+  expect(await refused(call("browser_navigate", { tabId: 7, url: "https://bank.example/" }, bare))).toContain("blocked");
+  tab.url = "https://shop.example/";
+  expect(await refused(call("browser_read", { tabId: 7 }, { ...bare, blocked: ["shop.example"] }))).toContain("blocked");
+  expect(touched).toEqual([]);
+});
+
+test("the hosted console and the extension's own pages are refused though zerod names no console", async () => {
+  for (const url of ["https://console.withzero.dev/t/abc", "chrome-extension://zero-extension-id/popup.html"]) {
+    tab.url = url;
+    expect(await refused(call("browser_read", { tabId: 7 }, bare)), url).toContain("is a Zero console");
+  }
+  expect(touched).toEqual([]);
+});
+
+test("the control: with the floor on and empty, a plain site gets past it", async () => {
+  tab.url = "https://example.com/";
+  const said = await refused(call("browser_js", { tabId: 7, text: "1" }, bare));
+  expect(said).not.toBe(OFF);
+  expect(said).not.toContain("blocked");
+  expect(said).not.toContain("Zero console");
 });

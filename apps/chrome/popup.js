@@ -1,7 +1,8 @@
 // The toolbar's popup: whether Zero is connected, and the user's tab given to a task (or taken back). The task is told.
 
-import { NOT_CONNECTED, PAIR_PAGE } from "./flavour.js";
+import { NOT_CONNECTED, OWN_SITES, PAIR_PAGE } from "./flavour.js";
 import { share, sharedWith } from "./tabs.js";
+import { allowed, floor } from "./floor.js";
 
 const ask = (op, fields = {}) =>
   chrome.runtime.sendMessage({ type: "zero-ask", op, fields }).then((r) => {
@@ -68,4 +69,27 @@ async function draw() {
   if (!rows.length) about.textContent = "No tasks are open in Zero.";
 }
 
+// This Chrome's floor (floor.js): set here only, whatever Zero says.
+async function drawFloor() {
+  const kept = await floor();
+  const save = (change) => chrome.storage.local.set({ floor: { ...kept, ...change } }).then(() => Object.assign(kept, change));
+  const agents = document.getElementById("agents");
+  const until = typeof kept.agents === "number" && allowed(kept) ? new Date(kept.agents) : null;
+  if (until) {
+    const option = new Option(`On until ${until.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`, "until");
+    agents.add(option, 0);
+  }
+  agents.value = until ? "until" : allowed(kept) ? "on" : "off";
+  agents.onchange = () => {
+    const picked = { on: true, off: false, hour: Date.now() + 3600_000 }[agents.value];
+    if (picked !== undefined) save({ agents: picked });
+  };
+  if (!OWN_SITES) return;
+  const blocked = document.getElementById("blocked");
+  blocked.hidden = document.getElementById("sites").hidden = false;
+  blocked.value = (kept.blocked || []).join("\n");
+  blocked.onchange = () => save({ blocked: blocked.value.split(/\s+/).filter(Boolean) });
+}
+
+drawFloor();
 draw();

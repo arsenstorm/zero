@@ -6,6 +6,7 @@ import { run, stopped } from "./tools.js";
 import { setLight } from "./tabs.js";
 import { event, useZero } from "./cdp.js";
 import { open } from "./flavour.js";
+import { guarded } from "./floor.js";
 
 /** Which browser this is: Firefox has the extension too, its debugger commands done by Zero. */
 const BROWSER = navigator.userAgent.includes("Firefox/") ? "Firefox" : "Chrome";
@@ -64,7 +65,7 @@ async function received(message) {
       port?.postMessage({
         type: "answer",
         call,
-        result: await run(tool, args || {}, task || {}),
+        result: await run(tool, args || {}, await guarded(task || {})),
       });
     } catch (error) {
       port?.postMessage({

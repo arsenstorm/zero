@@ -12,3 +12,9 @@ export const open = () => chrome.runtime.connectNative("dev.zero.browser");
 /** The popup's words while Zero isn't connected, and its page for pairing (none: Zero sets the host up). */
 export const NOT_CONNECTED = "Open Zero, and turn the browser on in Settings › Agents.";
 export const PAIR_PAGE = null;
+
+/** Consoles this build refuses beyond the floor's own: none, zerod names its own. */
+export const consoles = async () => [];
+
+/** Whether the popup keeps blocked sites of its own: not here, Zero's Settings › Browsers keeps them. */
+export const OWN_SITES = false;
