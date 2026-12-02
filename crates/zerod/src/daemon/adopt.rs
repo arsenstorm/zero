@@ -16,13 +16,15 @@ impl Daemon {
         if let Some(known) = self.sessions().iter().map(|s| s.summary()).find(|c| c.thread.as_deref() == Some(thread)) {
             return Ok(known.id);
         }
-        let id = new_id();
+        let id = own_id(&self.home)?;
         let mut conversation = Conversation::new(&id, provider, cwd);
         conversation.thread = Some(thread.into());
         conversation.permissions = options.permissions.unwrap_or_default();
         conversation.branch = branch(Path::new(cwd));
-        let text =
-            std::fs::read_to_string(self.claude_file(&conversation)).map_err(|_| format!("No Claude Code session {thread} in {cwd}"))?;
+        let text = std::fs::read_to_string(self.claude_file(&conversation)).map_err(|_| {
+            let _ = std::fs::remove_dir(self.home.join("sessions").join(&id));
+            format!("No Claude Code session {thread} in {cwd}")
+        })?;
         let records: Vec<serde_json::Value> = text.lines().filter_map(|line| serde_json::from_str(line).ok()).collect();
         self.take_in(conversation, crate::handoff::from_claude_session(&records), options)
     }
@@ -74,7 +76,7 @@ impl Daemon {
         if !Path::new(&cwd).is_dir() {
             return Err(format!("{cwd} isn't a folder any more"));
         }
-        let mut conversation = Conversation::new(&new_id(), provider, &cwd);
+        let mut conversation = Conversation::new(&own_id(&self.home)?, provider, &cwd);
         conversation.thread = Some(thread.into());
         conversation.permissions = options.permissions.unwrap_or_default();
         conversation.branch = branch(Path::new(&cwd));
@@ -84,8 +86,12 @@ impl Daemon {
     /// A conversation from elsewhere, with its history, kept as a task: offline until a message resumes it.
     fn take_in(&self, conversation: Conversation, items: Vec<crate::model::Item>, options: Options) -> Result<String, String> {
         let id = conversation.id.clone();
-        let session =
-            Session::new(conversation, Some(self.home.join("sessions").join(&id)), self.events.clone()).map_err(|e| e.to_string())?;
+        let dir = self.home.join("sessions").join(&id);
+        let session = Session::new(conversation, Some(dir.clone()), self.events.clone()).map_err(|e| {
+            // Its held folder goes while still empty.
+            let _ = std::fs::remove_dir(&dir);
+            e.to_string()
+        })?;
         session.change(Change::Status { status: Status::Offline, turn: None, error: None });
         for item in items {
             session.change(Change::Item { item })

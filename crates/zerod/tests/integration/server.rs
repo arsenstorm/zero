@@ -1881,6 +1881,7 @@ async fn a_caller_names_what_it_makes_and_a_bad_or_taken_id_makes_nothing() {
         format!("{now:012x}bee"),
         format!("{now:012x}beef0"),
         format!("{:012x}beef", now + 2 * day),
+        format!("{:012x}beef", now + 10 * 60 * 1000),
         format!("{:012x}beef", now - 2 * day),
         "../../etc/passwd".into(),
         String::new(),
@@ -1888,6 +1889,11 @@ async fn a_caller_names_what_it_makes_and_a_bad_or_taken_id_makes_nothing() {
         refused(&client.call(start(&bad)).await, NOT);
     }
     assert_eq!(sessions(), made, "a refusal makes nothing");
+    // A clock a little ahead (minutes) or a task made earlier today: both its own.
+    for at in [now + 60 * 1000, now - day / 2] {
+        let id = format!("{at:012x}cafe");
+        assert_eq!(client.call(start(&id)).await["result"]["session"], id.as_str());
+    }
     h.daemon.archive(&task).await.unwrap();
     refused(&client.call(start(&task)).await, TAKEN);
     // Left out, zerod's own; `session` is the caller's own task (the agents' socket sets it), never the new one's.

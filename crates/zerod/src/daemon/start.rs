@@ -45,7 +45,7 @@ impl Daemon {
         self.check_start(provider, prompt, &options, made)?;
         let id = match options.id.take() {
             Some(id) => self.claim_id(&id)?,
-            None => new_id(),
+            None => own_id(&self.home)?,
         };
         let dir = self.home.join("sessions").join(&id);
         // A claimed id's folder goes if it doesn't start (only while empty, so never another's).

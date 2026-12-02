@@ -879,15 +879,38 @@ fn branch(folder: &Path) -> Option<String> {
     output.status.success().then(|| String::from_utf8_lossy(&output.stdout).trim().to_string()).filter(|b| !b.is_empty())
 }
 
-/// A caller's id for a task, as `new_id` makes them: 16 lowercase hex, its milliseconds within a day of now (so none
-/// sorts years away).
+/// A caller's id for a task, as `new_id` makes them: 16 lowercase hex, its milliseconds no more than a day behind
+/// zerod's clock or a few minutes ahead (a clock a little off; none sorts years away).
 fn caller_id(id: &str) -> Result<(), String> {
-    const DAY: i64 = 24 * 60 * 60 * 1000;
+    const BEHIND: i64 = 24 * 60 * 60 * 1000;
+    const AHEAD: i64 = 5 * 60 * 1000;
     let hex = id.len() == 16 && id.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
     let at = if hex { i64::from_str_radix(&id[..12], 16).ok() } else { None };
-    at.filter(|at| (at - crate::now_ms()).abs() <= DAY)
-        .map(|_| ())
-        .ok_or_else(|| "Not an id zerod makes: 16 lowercase hex, milliseconds since 1970 within a day of now, then a count".into())
+    at.filter(|at| (-BEHIND..=AHEAD).contains(&(at - crate::now_ms()))).map(|_| ()).ok_or_else(|| {
+        "Not an id zerod makes: 16 lowercase hex, milliseconds since 1970 from a day ago to 5 minutes ahead, then a count".into()
+    })
+}
+
+/// zerod's own id for a new task in `home`, held (`hold`): a folder made new for it in sessions/.
+fn own_id(home: &Path) -> Result<String, String> {
+    hold(&home.join("sessions"), &home.join("archive"), new_id)
+}
+
+/// A new task's id, held by its folder in `sessions` made new for it: the first `make` gives that no task has, live
+/// (its folder) or archived. zerod's own can meet a caller's, claimed a little ahead of its clock (`claim_id`).
+fn hold(sessions: &Path, archive: &Path, mut make: impl FnMut() -> String) -> Result<String, String> {
+    std::fs::create_dir_all(sessions).map_err(|e| e.to_string())?;
+    loop {
+        let id = make();
+        if archive.join(&id).exists() {
+            continue;
+        }
+        match std::fs::create_dir(sessions.join(&id)) {
+            Ok(()) => return Ok(id),
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(e.to_string()),
+        }
+    }
 }
 
 /// Sortable by creation: milliseconds since 1970, then a counter, in hex.
@@ -939,5 +962,18 @@ mod tests {
         sorted.sort();
         assert_eq!(ids, sorted);
         assert_eq!(ids[0].len(), 16);
+    }
+
+    /// zerod's own id passes over one a task has, live (its folder) or archived, as a caller may have claimed it ahead.
+    #[test]
+    fn a_new_tasks_id_is_held_by_a_folder_made_new() {
+        let root = std::env::temp_dir().join(format!("zerod-hold-{}", std::process::id()));
+        let (sessions, archive) = (root.join("sessions"), root.join("archive"));
+        std::fs::create_dir_all(sessions.join("live")).unwrap();
+        std::fs::create_dir_all(archive.join("archived")).unwrap();
+        let mut ids = ["live", "archived", "free"].into_iter().map(String::from);
+        assert_eq!(super::hold(&sessions, &archive, || ids.next().unwrap()), Ok("free".to_string()));
+        assert!(sessions.join("free").is_dir() && !sessions.join("archived").exists());
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

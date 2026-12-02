@@ -99,13 +99,17 @@ impl Daemon {
     pub fn branch(&self, id: &str, item: &str) -> Result<serde_json::Value, String> {
         let original = self.session(id)?.snapshot();
         let (at, text, images) = yours(&original, item)?;
-        let branch = new_id();
+        let branch = own_id(&self.home)?;
         let mut conversation = Conversation::new(&branch, original.provider, &original.cwd);
         conversation.permissions = original.permissions;
         conversation.parent = original.parent.clone();
         conversation.branch = original.branch.clone();
-        let session =
-            Session::new(conversation, Some(self.home.join("sessions").join(&branch)), self.events.clone()).map_err(|e| e.to_string())?;
+        let dir = self.home.join("sessions").join(&branch);
+        let session = Session::new(conversation, Some(dir.clone()), self.events.clone()).map_err(|e| {
+            // Its held folder goes while still empty.
+            let _ = std::fs::remove_dir(&dir);
+            e.to_string()
+        })?;
         session.change(Change::Status { status: Status::Offline, turn: None, error: None });
         for kept in &original.items[..at] {
             session.change(Change::Item { item: kept.clone() })
