@@ -57,6 +57,9 @@ pub struct Row {
     pub ticket: Option<String>,
     /// The agent the lead runs on.
     pub provider: crate::model::Provider,
+    /// The sign-in it runs as, by the id the accounts list gives (signins.rs); none, the CLI's default.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub signin: Option<String>,
     /// When the lead last moved: its latest item's time (ms), none before it has said anything.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub at: Option<i64>,
@@ -113,6 +116,9 @@ pub struct Row {
 #[serde(rename_all = "camelCase")]
 pub struct Member {
     pub session: String,
+    /// As a row's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub signin: Option<String>,
     pub state: State,
     pub place: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -221,6 +227,7 @@ pub fn board_in(
                     let (queued, held) = queue(&member.id);
                     Member {
                         session: member.id.clone(),
+                        signin: member.signin.clone(),
                         state: own.state,
                         place,
                         path,
@@ -241,6 +248,7 @@ pub fn board_in(
                 workspace: workspace_of(lead),
                 ticket: lead.ticket.clone(),
                 provider: lead.provider,
+                signin: lead.signin.clone(),
                 at: lead.items.iter().filter_map(|i| i.at).max(),
                 place,
                 path,

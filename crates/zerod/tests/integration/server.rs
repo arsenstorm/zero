@@ -1947,3 +1947,33 @@ async fn a_caller_names_what_it_makes_and_a_bad_or_taken_id_makes_nothing() {
     assert!(read["result"]["body"].as_str().is_some_and(|b| b.contains("first")), "{read}");
     assert_eq!(client.call(save_loop("second", false)).await["ok"], true);
 }
+
+/// A task's rows say which sign-in it runs as, by the id the accounts list uses (no value of it): the board's row and
+/// its worker's team row, and the tasks list. None kept for its CLI: the field is left out.
+#[tokio::test]
+async fn a_tasks_rows_say_which_sign_in_it_runs_as() {
+    let h = harness("server-row-signin").await;
+    h.daemon.signins.set_secrets(Arc::new(|_, _| Some("a stand-in key".into())));
+    let codex = serde_json::from_value(json!({"cli": "codex", "kind": "apiKey", "label": "Work", "variable": "X"})).unwrap();
+    let signin = h.daemon.signins.save(codex).unwrap().id;
+    let mut client = Client::connect(&h.socket).await;
+    let started = client.call(json!({"op": "start", "provider": "codex", "cwd": h.project, "prompt": "ls", "signin": signin})).await;
+    let lead = started["result"]["session"].as_str().unwrap_or_else(|| panic!("{started}")).to_string();
+    let spawned = client.call(json!({"op": "spawn", "session": lead, "provider": "codex", "prompt": "ls", "signin": signin})).await;
+    let worker = spawned["result"]["session"].as_str().unwrap_or_else(|| panic!("{spawned}")).to_string();
+    // Claude with no sign-in kept: its CLI's own.
+    let other = client.call(json!({"op": "start", "provider": "claude", "cwd": h.project, "prompt": "ls"})).await;
+    let other = other["result"]["session"].as_str().unwrap().to_string();
+
+    let board = client.call(json!({"op": "board"})).await;
+    let row =
+        |id: &str| board["result"].as_array().unwrap().iter().find(|r| r["session"] == id).cloned().unwrap_or_else(|| panic!("{board}"));
+    assert_eq!(row(&lead)["signin"], signin.as_str(), "{board}");
+    assert_eq!(row(&lead)["team"][0]["session"], worker.as_str());
+    assert_eq!(row(&lead)["team"][0]["signin"], signin.as_str(), "{board}");
+    assert!(row(&other).get("signin").is_none(), "the CLI's default: {board}");
+    let listed = client.call(json!({"op": "list"})).await;
+    let task = |id: &str| listed["result"].as_array().unwrap().iter().find(|t| t["id"] == id).cloned().unwrap();
+    assert_eq!((&task(&lead)["signin"], &task(&worker)["signin"]), (&json!(signin), &json!(signin)), "{listed}");
+    assert!(!board.to_string().contains("a stand-in key") && !listed.to_string().contains("a stand-in key"));
+}
