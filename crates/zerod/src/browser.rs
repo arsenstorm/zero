@@ -343,6 +343,11 @@ impl Browsers {
         }
     }
 
+    /// Whether a task's browser is picked here (zero-beta, `pin`); the work Zero's tasks use the first connected.
+    pub fn picks(&self) -> bool {
+        self.pinned.lock().unwrap().is_some()
+    }
+
     /// zero-beta's pick for `session` (None: only checked): a paired browser by its key, connected or not, or a
     /// connected one by its device's name. zero-beta opens no browser.
     pub fn pick_for(&self, session: Option<&str>, want: &str) -> Result<String, String> {

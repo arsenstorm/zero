@@ -326,8 +326,11 @@ fn start(zerod: &Zerod, request: &Request) -> Result<Value, String> {
     let provider = request.provider.ok_or("Start needs a provider: codex, claude or opencode")?;
     // No folder: zerod makes the task one of its own in ~/Zero.
     let options = options(request, request.cwd.clone().filter(|c| !c.is_empty()), Some(request.permissions.unwrap_or_default()));
-    // Its browser, picked on New task: checked first, so a refusal starts nothing; kept before its first call.
-    let browser = request.browser.as_ref().and_then(Value::as_str).map(|b| zerod.browsers.pick_for(None, b)).transpose()?;
+    // Its browser, picked on New task: checked first, so a refusal starts nothing; kept before its first call. The work
+    // Zero picks none: a page's or zero-beta's pick sent to it starts on its default.
+    let named = request.browser.as_ref().and_then(Value::as_str);
+    let default = named.is_some() && !zerod.browsers.picks();
+    let browser = named.filter(|_| !default).map(|b| zerod.browsers.pick_for(None, b)).transpose()?;
     let (prompt, loops) = zerod.loops.expand(request.prompt.as_deref().unwrap_or(""));
     let id = zerod.daemon.start(provider, &prompt, options)?;
     // By the key just checked; a device removed in between leaves the task the default, started either way.
@@ -337,7 +340,7 @@ fn start(zerod: &Zerod, request: &Request) -> Result<Value, String> {
     for name in &loops {
         zerod.loops.record(name, &id, "lead")
     }
-    Ok(json!({"session": id}))
+    Ok(if default { json!({"session": id, "browser": "default"}) } else { json!({"session": id}) })
 }
 
 /// A worker for the session, on its lead's provider unless the request names one; `own`, a lead beside it instead.

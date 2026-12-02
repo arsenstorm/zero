@@ -3273,3 +3273,18 @@ async fn a_browser_sets_a_tasks_permissions_and_an_agents_zero_never_does() {
     assert!(String::from_utf8_lossy(&line[..n]).contains("unknown op"), "{}", String::from_utf8_lossy(&line[..n]));
     assert_eq!(permissions(), Some(json!("unrestricted")), "neither changed it");
 }
+
+/// The work Zero picks no browser for a task (its tasks use the first connected): a start that names one, from a page
+/// or forwarded by zero-beta, starts on the default rather than being refused. zero-beta's own pick: extension.rs.
+#[tokio::test]
+async fn the_work_zero_starts_a_task_named_a_browser_on_its_default() {
+    let (port, _, _) = beta("pick-work").await;
+    let mut page = paired(port).await;
+    let start = |browser: Option<&str>| json!({"provider": "claude", "prompt": "hi", "workspace": "zero", "browser": browser});
+    let started = page.call("start", start(Some("Chrome on M1"))).await;
+    assert_eq!(started["ok"], true, "{started}");
+    assert!(started["result"]["session"].is_string(), "{started}");
+    assert_eq!(started["result"]["browser"], "default", "{started}");
+    let plain = page.call("start", start(None)).await;
+    assert_eq!(plain["result"].get("browser"), None, "{plain}");
+}
