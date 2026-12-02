@@ -479,8 +479,12 @@ function callerId(id: unknown, valid: boolean, taken: boolean) {
   if (taken) throw new Error("That id is taken");
   return String(id);
 }
-// A task's: 12 hex digits of ms within a day of the clock (the real one: the page's ids are made from it), then 4 more.
-const sessionIdOk = (id: unknown) => /^[0-9a-f]{16}$/.test(String(id)) && Math.abs(parseInt(String(id).slice(0, 12), 16) - Date.now()) < 86_400_000;
+// A task's: 12 hex digits of ms from a day behind the clock to 5 minutes ahead (the real clock: the page's ids are made
+// from it), then 4 more.
+const sessionIdOk = (id: unknown) => {
+  const off = parseInt(String(id).slice(0, 12), 16) - Date.now();
+  return /^[0-9a-f]{16}$/.test(String(id)) && off >= -86_400_000 && off <= 300_000;
+};
 
 function start(r: Json, parent?: string) {
   // Its browser checked first, as zerod's: a refusal starts nothing.
