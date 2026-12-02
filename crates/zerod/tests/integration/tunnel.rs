@@ -228,6 +228,8 @@ pub(crate) struct Phone {
     next: u64,
     /// Lines that came while `call` waited for its answer: events, for `line` to give next.
     kept: std::collections::VecDeque<Value>,
+    /// How long the Mac may say nothing before the link counts as closed: longer for a large answer on a busy Mac.
+    pub(crate) quiet: Duration,
 }
 
 /// Through the relay to the Mac `mac`, whose key is `theirs`, saying `hello`. None: refused before the handshake
@@ -314,10 +316,10 @@ async fn shake(
 impl Phone {
     /// A phone's end once its handshake is done.
     pub(crate) fn new(send: mpsc::UnboundedSender<Vec<u8>>, frames: mpsc::UnboundedReceiver<Vec<u8>>, transport: Transport) -> Phone {
-        Phone { send, frames, transport, joiner: Joiner::default(), next: 0, kept: Default::default() }
+        Phone { send, frames, transport, joiner: Joiner::default(), next: 0, kept: Default::default(), quiet: Duration::from_secs(5) }
     }
 
-    /// The next line from the Mac; none once it has closed (or said nothing for five seconds).
+    /// The next line from the Mac; none once it has closed (or said nothing for `quiet`, five seconds unless set).
     pub(crate) async fn line(&mut self) -> Option<Value> {
         match self.kept.pop_front() {
             Some(line) => Some(line),
@@ -327,7 +329,7 @@ impl Phone {
 
     async fn next_line(&mut self) -> Option<Value> {
         loop {
-            let frame = tokio::time::timeout(Duration::from_secs(5), self.frames.recv()).await.ok()??;
+            let frame = tokio::time::timeout(self.quiet, self.frames.recv()).await.ok()??;
             if let Some(line) = self.joiner.add(&frame, &mut self.transport.receive).ok()? {
                 return serde_json::from_slice(&line).ok();
             }

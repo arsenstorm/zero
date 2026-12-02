@@ -606,10 +606,12 @@ async fn zero_beta_gives_its_extension_over_a_paired_link_and_tells_the_extensio
     let code = zerod::tunnel::Invite::parse(offered["result"]["link"].as_str().unwrap()).unwrap().code;
     let hello = json!({"name": "Laptop", "kind": "browser", "code": code});
     let mut elsewhere = crate::tunnel::phone(&relay, &mac, theirs, &zerod::noise::Key::random(), hello).await.unwrap();
+    // The whole extension, sealed in pieces by a debug build: on a busy Mac its answer can take over five seconds.
+    elsewhere.quiet = Duration::from_secs(30);
     let got = elsewhere.call(json!({"op": "extensionZip"})).await;
     match zerod::browser::EXTENSION_ZIP {
         Some(zip) => {
-            let got = got.expect("the zip through the relay");
+            let got = got.unwrap_or_else(|error| panic!("the zip through the relay: {error}"));
             assert_eq!((&got["id"], &got["version"]), (&json!(zerod::browser::BETA_EXTENSION), &json!(zerod::browser::EXTENSION_VERSION)));
             assert_eq!(zerod::images::unbase64(got["data"].as_str().unwrap()).unwrap(), zip);
         }
@@ -686,7 +688,8 @@ async fn the_strip_reads_driving_held_and_stopped_and_resume_clears_the_stop() {
     link.call(json!({"op": "browserOpenTabs", "tabs": {session.as_str(): 1}})).await.expect("its tabs");
     assert_eq!(row(&mut page).await["driving"], true);
 
-    let held = json!({"op": "browserHeld", "session": session, "tab": 7, "title": "Checkout\nnow", "url": "https://shop.example/pay?card=4242"});
+    let held =
+        json!({"op": "browserHeld", "session": session, "tab": 7, "title": "Checkout\nnow", "url": "https://shop.example/pay?card=4242"});
     link.call(held).await.expect("held");
     assert_eq!(row(&mut page).await["held"], json!({"tab": 7, "title": "Checkout now"}));
     // Two tabs held (the page's Take over holds them all): one handed back, the other is still held.
