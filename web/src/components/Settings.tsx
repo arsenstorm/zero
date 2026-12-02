@@ -48,7 +48,7 @@ import { pageTitles, search, setting, type SettingId, slug } from "../lib/settin
 // defaults are the Agents page's (/agents).
 const page = (to: keyof typeof pageTitles, icon: IconName | null) => ({ to, title: pageTitles[to], icon });
 export const groups = [
-  { title: "Zero", pages: [page("/settings/general", "gear"), page("/settings/workspaces", "suitcase"), page("/settings/inbox", "inbox"), page("/settings/shortcuts", "keyboard")] },
+  { title: "Zero", pages: [page("/settings/general", "gear"), page("/settings/workspaces", "suitcase"), page("/settings/inbox", "inbox"), page("/settings/storage", "server"), page("/settings/worktrees", "code-branch"), page("/settings/shortcuts", "keyboard")] },
   { title: "Machines", pages: [page("/settings/devices", "mobile"), page("/settings/browsers", "globe")] },
   { title: "Connections", pages: [page("/settings/mcp", "plug"), page("/settings/github", "github"), page("/settings/linear", null), page("/settings/slack", "slack")] },
 ];

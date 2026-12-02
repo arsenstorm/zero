@@ -1,0 +1,153 @@
+import { useEffect, useRef, useState } from "react";
+import { bytes } from "../lib/details";
+import { amount, byProject, clearConfirm, kindNames, removeConfirm, type Storage, type StorageKind, type Worktree, type Worktrees } from "../lib/storage";
+import { errorText, useZero, zero } from "../lib/zero";
+import { Confirm } from "./Confirm";
+import { Frame, Row, Section } from "./Settings";
+import { ghost } from "./ui/look";
+import { Skeleton } from "./ui/skeleton";
+
+// A walk's read, asked again every 0.75 s while zerod walks (it answers at once with the last walk). A change shows at
+// once (its guess over each read) until the walk it starts ends; refused, the truth comes back and the Rail says why.
+function useWalk<T extends { walking: boolean }>(op: string) {
+  const [data, setData] = useState<T>();
+  const [asked, setAsked] = useState(0);
+  const over = useRef<((d: T) => T) | null>(null);
+  const changing = useRef<Promise<unknown>>(Promise.resolve());
+  useEffect(() => {
+    let live = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const read = () =>
+      zero.call(op).then(
+        (answer) => {
+          if (!live) return;
+          const d = answer as T;
+          if (!d.walking) over.current = null;
+          setData(over.current ? over.current(d) : d);
+          if (d.walking) timer = setTimeout(read, 750);
+        },
+        () => live && (timer = setTimeout(read, 3000)),
+      );
+    void changing.current.finally(read);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [op, asked]);
+  const change = (guess: (d: T) => T, run: Promise<unknown>, failed: string) => {
+    over.current = guess;
+    setData((d) => d && guess(d));
+    changing.current = run.catch((e) => {
+      over.current = null;
+      zero.fail(`${failed}: ${errorText(e)}`);
+    });
+    setAsked((n) => n + 1);
+  };
+  return { data, change };
+}
+
+// While zerod walks, the last numbers stay and this says so; a walk out of time says its sizes are short.
+function Walking({ walking, partial }: { walking: boolean; partial?: boolean }) {
+  const line = walking ? "Counting…" : partial ? "Some sizes weren't counted in time" : null;
+  return line && <span className="text-[13px] text-muted">{line}</span>;
+}
+
+// Through the relay, the clears are refused (devices::PAGE_CLEARS): the rows to read, and why there's no button.
+function OnlyThere({ what }: { what: string }) {
+  return <p className="text-[13px] text-muted">{what} only in zero-beta's page on Zero's own machine.</p>;
+}
+
+const sampleStorage: Storage = {
+  walking: false,
+  kinds: Object.keys(kindNames).map((kind) => ({ kind, count: 1, size: 1 << 20, clear: null, keeps: { count: 1, size: 1 << 20, why: "Live tasks need them" } })),
+};
+
+// Settings › Storage: what Zero keeps on its machine, and a clear for each kind zerod clears.
+export function StorageSettings() {
+  const relayed = useZero((s) => s.relayed) ?? false;
+  const { data, change } = useWalk<Storage>("storage");
+  const [clearing, setClearing] = useState<StorageKind | null>(null);
+  const clear = (row: StorageKind) => {
+    const gone = row.clear!;
+    const less = (a: number | null, b: number | null) => (a === null || b === null ? a : Math.max(0, a - b));
+    change(
+      (d) => ({ ...d, kinds: d.kinds.map((k) => (k.kind === row.kind ? { ...k, count: Math.max(0, k.count - gone.count), size: less(k.size, gone.size), clear: { count: 0, size: gone.size === null ? null : 0 } } : k)) }),
+      zero.call("storageClear", { kind: row.kind }),
+      "Zero couldn't clear it",
+    );
+  };
+  return (
+    <Frame title="Storage">
+      {relayed && <OnlyThere what="Zero clears these" />}
+      <Skeleton data={data?.kinds.length ? data : undefined} sample={sampleStorage} label="Counting what Zero keeps">
+        {(s) => (
+          <Section title="What Zero keeps" accessory={<Walking walking={s.walking} partial={s.partial} />}>
+            {s.kinds.map((row) => (
+              <Row key={row.kind} title={kindNames[row.kind]?.[0] ?? row.kind} detail={row.keeps.why}>
+                <span className="shrink-0 text-sm text-muted tabular-nums">{amount(row, row.kind)}</span>
+                {row.clear && !relayed && (
+                  <button type="button" disabled={!row.clear.count} title={row.clear.count ? undefined : "Nothing to clear now"} onClick={() => setClearing(row)} className={ghost}>
+                    Clear
+                  </button>
+                )}
+              </Row>
+            ))}
+          </Section>
+        )}
+      </Skeleton>
+      {clearing && <Confirm {...clearConfirm(clearing)} action="Clear" onClose={() => setClearing(null)} run={async () => clear(clearing)} />}
+    </Frame>
+  );
+}
+
+const sampleWorktrees: Worktrees = {
+  walking: false,
+  worktrees: [1, 2, 3].map((n) => ({ path: `/repo/.claude/worktrees/fix-${n}`, project: "/repo", branch: `fix-${n}`, tasks: [], size: 1 << 20, dirty: false, unpushed: 0, removable: false, force: false, why: "A live task works in it" })),
+};
+
+const state = "shrink-0 rounded-full bg-well px-2 py-0.5 text-xs font-medium text-muted";
+
+// Settings › Worktrees: the linked worktrees of the repos Zero's tasks ran in, by project; an archived task's alone can go.
+export function WorktreesSettings() {
+  const relayed = useZero((s) => s.relayed) ?? false;
+  const { data, change } = useWalk<Worktrees>("worktrees");
+  const [removing, setRemoving] = useState<Worktree | null>(null);
+  const remove = (w: Worktree) =>
+    change((d) => ({ ...d, worktrees: d.worktrees.filter((o) => o.path !== w.path) }), zero.call("worktreeRemove", { path: w.path, force: w.force }), "Zero couldn't remove it");
+  const shown = data && (data.worktrees.length || !data.walking) ? data : undefined;
+  return (
+    <Frame title="Worktrees">
+      {relayed && <OnlyThere what="Zero removes worktrees" />}
+      <Skeleton data={shown} sample={sampleWorktrees} label="Finding the worktrees">
+        {(d) =>
+          d.worktrees.length ? (
+            <div className="flex flex-col gap-8">
+              {byProject(d.worktrees).map(([project, list], i) => (
+              <Section key={project} title={project.split("/").pop() || project} accessory={i === 0 && <Walking walking={d.walking} partial={d.partial} />}>
+                {list.map((w) => {
+                  const folder = w.path.startsWith(`${project}/`) ? w.path.slice(project.length + 1) : w.path;
+                  return (
+                    <Row key={w.path} title={w.branch ?? "Detached HEAD"} detail={w.why ? `${folder} · ${w.why}` : folder}>
+                      {w.dirty && <span className={state}>Uncommitted</span>}
+                      {w.unpushed > 0 && <span className={state}>{w.unpushed} unpushed</span>}
+                      {w.size !== null && <span className="shrink-0 text-sm text-muted tabular-nums">{bytes(w.size)}</span>}
+                      {w.removable && !relayed && (
+                        <button type="button" onClick={() => setRemoving(w)} className={ghost}>
+                          Remove
+                        </button>
+                      )}
+                    </Row>
+                  );
+                })}
+              </Section>
+              ))}
+            </div>
+          ) : (
+            <p className="text-sm text-muted">No worktrees: the projects Zero's tasks ran in have only their main checkout.</p>
+          )
+        }
+      </Skeleton>
+      {removing && <Confirm {...removeConfirm(removing)} action="Remove" onClose={() => setRemoving(null)} run={async () => remove(removing)} />}
+    </Frame>
+  );
+}

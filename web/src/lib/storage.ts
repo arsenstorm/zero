@@ -1,0 +1,63 @@
+import { bytes } from "./details";
+
+// Settings › Storage and Worktrees, as zerod's storage.rs answers them (build-dev/web/report-storage-35.md). Each read
+// answers at once with the last walk; `walking` while a new one runs, asked again until it ends.
+
+type Amount = { count: number; size: number | null };
+export type StorageKind = Amount & { kind: string; clear: (Amount & { loses?: string }) | null; keeps: Amount & { why: string } };
+export type Storage = { kinds: StorageKind[]; walkedAt?: number; partial?: boolean; walking: boolean };
+export type Worktree = {
+  path: string;
+  project: string;
+  branch: string | null;
+  tasks: { id: string; state: "live" | "archived" }[];
+  size: number | null;
+  dirty: boolean;
+  unpushed: number;
+  removable: boolean;
+  force: boolean;
+  why: string | null;
+};
+export type Worktrees = { worktrees: Worktree[]; walkedAt?: number; partial?: boolean; walking: boolean };
+
+// Each kind's name, and what one of it is called, as zerod lists them.
+export const kindNames: Record<string, [title: string, one: string, many: string]> = {
+  transcripts: ["Live tasks", "task's folder", "tasks' folders"],
+  archived: ["Archived tasks", "archived task's folder", "archived tasks' folders"],
+  snapshots: ["Rewind snapshots", "snapshot", "snapshots"],
+  uploads: ["Files sent from devices", "file", "files"],
+  media: ["Browser pictures", "picture", "pictures"],
+  logs: ["Logs", "log", "logs"],
+};
+
+const counted = (count: number, kind: string) => `${count} ${(kindNames[kind] ?? [kind, kind, kind])[count === 1 ? 1 : 2]}`;
+
+// A row's amount: its size, or (snapshots have none) its count.
+export const amount = (a: Amount, kind: string) => (a.size === null ? counted(a.count, kind) : bytes(a.size));
+
+// The confirm for a clear: what goes and its size, what it costs, what stays.
+export function clearConfirm(row: StorageKind) {
+  const clear = row.clear!;
+  const name = counted(clear.count, row.kind);
+  return {
+    title: clear.size === null ? `Clear ${name}?` : `Clear ${name}, ${bytes(clear.size)}?`,
+    detail: [clear.loses, row.keeps.count ? `${counted(row.keeps.count, row.kind)} ${row.keeps.count === 1 ? "stays" : "stay"}: ${row.keeps.why.charAt(0).toLowerCase()}${row.keeps.why.slice(1)}.` : null].filter(Boolean).join(" "),
+  };
+}
+
+// The confirm for a worktree's removal: its folder and size go; the branch, with its commits, stays.
+export function removeConfirm(w: Worktree) {
+  const name = w.branch ?? w.path.split("/").pop()!;
+  const branch = w.branch ? `The branch ${w.branch} stays, with its commits.` : "Its commits stay in the repository until git cleans it.";
+  return {
+    title: w.size === null ? `Remove the worktree ${name}?` : `Remove the worktree ${name}, ${bytes(w.size)}?`,
+    detail: [`Its folder goes: ${w.path}.`, w.dirty ? "Its uncommitted changes and new files go with it." : null, branch].filter(Boolean).join(" "),
+  };
+}
+
+// The rows by project, each project's in the order zerod gives them.
+export function byProject(list: Worktree[]): [project: string, rows: Worktree[]][] {
+  const projects = new Map<string, Worktree[]>();
+  for (const w of list) projects.set(w.project, [...(projects.get(w.project) ?? []), w]);
+  return [...projects];
+}

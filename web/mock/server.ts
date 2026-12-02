@@ -761,6 +761,27 @@ const settings: Json = {
 // The agents' signing key (git.rs public_key): on GitHub's zero-agent, not on anyone else.
 const gitPublicKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMockKeyForTheChecksOnly0123456789abcdefgh zero-agents";
 const writes = { slackPosts: false, linearChanges: false };
+// What storage.rs's walk finds, and when the walk a change starts ends (the change lands then).
+const MB = 1 << 20;
+const storageKinds: { kind: string; count: number; size: number | null; clear: { count: number; size: number | null; loses?: string } | null; keeps: { count: number; size: number | null; why: string } }[] = [
+  { kind: "transcripts", count: 14, size: 182 * MB, clear: null, keeps: { count: 14, size: 182 * MB, why: "Live tasks need them" } },
+  { kind: "archived", count: 61, size: 940 * MB, clear: null, keeps: { count: 61, size: 940 * MB, why: "An archived task is deleted from the archive itself" } },
+  { kind: "snapshots", count: 412, size: null, clear: { count: 296, size: null, loses: "Archived tasks lose rewind once git cleans the project (two weeks by default)" }, keeps: { count: 116, size: null, why: "Live tasks rewind with them; other ids may be another Zero's on this Mac" } },
+  { kind: "uploads", count: 38, size: 54 * MB, clear: { count: 31, size: 41 * MB }, keeps: { count: 7, size: 13 * MB, why: "Named by a live task, or from the last hour" } },
+  { kind: "media", count: 120, size: 23 * MB, clear: { count: 0, size: 0 }, keeps: { count: 120, size: 23 * MB, why: "Named by a live task, or from the last hour" } },
+  { kind: "logs", count: 75, size: 310 * MB, clear: { count: 52, size: 288 * MB }, keeps: { count: 23, size: 22 * MB, why: "Live tasks' logs, and Zero's own from the last week" } },
+];
+const worktrees = [
+  { path: "/Users/me/zero/.claude/worktrees/rewind-bar", project: "/Users/me/zero", branch: "rewind-bar", tasks: [{ id: "s-lead", state: "live" }], size: 412 * MB, dirty: true, unpushed: 0, removable: false, force: false, why: "A live task works in it" },
+  { path: "/Users/me/zero/.claude/worktrees/relay-quic", project: "/Users/me/zero", branch: "relay-quic", tasks: [{ id: "s-old-spike", state: "archived" }], size: 388 * MB, dirty: true, unpushed: 2, removable: true, force: true, why: "Uncommitted or unpushed work: removed only with force" },
+  { path: "/Users/me/zero/.claude/worktrees/old-docs", project: "/Users/me/zero", branch: "old-docs", tasks: [{ id: "s-docs", state: "archived" }], size: 96 * MB, dirty: false, unpushed: 0, removable: true, force: false, why: null },
+  { path: "/Users/me/site/wt/landing", project: "/Users/me/site", branch: null, tasks: [], size: 61 * MB, dirty: false, unpushed: 0, removable: false, force: false, why: "No task of this Zero's works in it: another Zero, Claude Code or the user may" },
+];
+let walkUntil = 0;
+function walkAfter(land: () => void) {
+  walkUntil = Date.now() + 1500;
+  setTimeout(land, 1500);
+}
 const settingKeys = ["takeBack", "ttl", "places", "archiveCompleted", "subagents", "models", "compactWindow", "buildCache", "stuck", "terminal", "plainAnswers", "git"];
 const stuckDefaults = { when: "tell", hungMinutes: 3, times: 3, floorMinutes: 3, never: [] };
 // MCP servers (mcp_servers.rs), listed without their values (devices.rs hide_values); one in two workspaces, one off.
@@ -1150,6 +1171,24 @@ const ops: Record<string, (ws: any, r: Json) => unknown> = {
     return null;
   },
   mcpServers: () => mcpServers.map(hidden),
+  // Settings › Storage and Worktrees (storage.rs): the last walk at once, `walking` for 1.5 s after a change.
+  storage: () => ({ kinds: storageKinds, walkedAt: Date.now(), partial: false, walking: Date.now() < walkUntil }),
+  storageClear: (_ws, r) => {
+    const row = storageKinds.find((k) => k.kind === r.kind);
+    if (!row) throw new Error(`No kind of storage called "${r.kind}"`);
+    if (!row.clear) throw new Error(`${r.kind} aren't cleared here: ${row.keeps.why}`);
+    const cleared = { count: row.clear.count, size: row.clear.size };
+    walkAfter(() => Object.assign(row, { count: row.keeps.count, size: row.keeps.size, clear: { ...row.clear, count: 0, size: row.size === null ? null : 0 } }));
+    return { kind: r.kind, cleared, kept: { count: row.keeps.count, why: row.keeps.why } };
+  },
+  worktrees: () => ({ worktrees, walkedAt: Date.now(), partial: false, walking: Date.now() < walkUntil }),
+  worktreeRemove: (_ws, r) => {
+    const w = worktrees.find((o) => o.path === r.path);
+    if (!w) throw new Error("Not a worktree of a repo this Zero's tasks ran in");
+    if (!w.removable || (w.force && !r.force)) throw new Error(w.why ?? "git couldn't remove it");
+    walkAfter(() => worktrees.splice(worktrees.indexOf(w), 1));
+    return { removed: true, branch: w.branch };
+  },
   // Agents › Defaults › Git's lookups on GitHub (server.rs git): "nobody" isn't an account.
   gitAccount: (_ws, r) => {
     const login = String(r.args?.login ?? "").trim().replace(/^@/, "");

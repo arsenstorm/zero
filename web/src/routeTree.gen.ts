@@ -35,7 +35,9 @@ import { Route as SettingsLinearRouteImport } from './routes/settings.linear'
 import { Route as SettingsMcpRouteImport } from './routes/settings.mcp'
 import { Route as SettingsShortcutsRouteImport } from './routes/settings.shortcuts'
 import { Route as SettingsSlackRouteImport } from './routes/settings.slack'
+import { Route as SettingsStorageRouteImport } from './routes/settings.storage'
 import { Route as SettingsWorkspacesRouteImport } from './routes/settings.workspaces'
+import { Route as SettingsWorktreesRouteImport } from './routes/settings.worktrees'
 import { Route as TIdRouteImport } from './routes/t.$id'
 import { Route as WorkspacesNewRouteImport } from './routes/workspaces.new'
 
@@ -169,9 +171,19 @@ const SettingsSlackRoute = SettingsSlackRouteImport.update({
   path: '/settings/slack',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SettingsStorageRoute = SettingsStorageRouteImport.update({
+  id: '/settings/storage',
+  path: '/settings/storage',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SettingsWorkspacesRoute = SettingsWorkspacesRouteImport.update({
   id: '/settings/workspaces',
   path: '/settings/workspaces',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SettingsWorktreesRoute = SettingsWorktreesRouteImport.update({
+  id: '/settings/worktrees',
+  path: '/settings/worktrees',
   getParentRoute: () => rootRouteImport,
 } as any)
 const TIdRoute = TIdRouteImport.update({
@@ -208,7 +220,9 @@ export interface FileRoutesByFullPath {
   '/settings/mcp': typeof SettingsMcpRoute
   '/settings/shortcuts': typeof SettingsShortcutsRoute
   '/settings/slack': typeof SettingsSlackRoute
+  '/settings/storage': typeof SettingsStorageRoute
   '/settings/workspaces': typeof SettingsWorkspacesRoute
+  '/settings/worktrees': typeof SettingsWorktreesRoute
   '/t/$id': typeof TIdRoute
   '/workspaces/new': typeof WorkspacesNewRoute
   '/later/': typeof LaterIndexRoute
@@ -239,7 +253,9 @@ export interface FileRoutesByTo {
   '/settings/mcp': typeof SettingsMcpRoute
   '/settings/shortcuts': typeof SettingsShortcutsRoute
   '/settings/slack': typeof SettingsSlackRoute
+  '/settings/storage': typeof SettingsStorageRoute
   '/settings/workspaces': typeof SettingsWorkspacesRoute
+  '/settings/worktrees': typeof SettingsWorktreesRoute
   '/t/$id': typeof TIdRoute
   '/workspaces/new': typeof WorkspacesNewRoute
   '/later': typeof LaterIndexRoute
@@ -271,7 +287,9 @@ export interface FileRoutesById {
   '/settings/mcp': typeof SettingsMcpRoute
   '/settings/shortcuts': typeof SettingsShortcutsRoute
   '/settings/slack': typeof SettingsSlackRoute
+  '/settings/storage': typeof SettingsStorageRoute
   '/settings/workspaces': typeof SettingsWorkspacesRoute
+  '/settings/worktrees': typeof SettingsWorktreesRoute
   '/t/$id': typeof TIdRoute
   '/workspaces/new': typeof WorkspacesNewRoute
   '/later/': typeof LaterIndexRoute
@@ -304,7 +322,9 @@ export interface FileRouteTypes {
     | '/settings/mcp'
     | '/settings/shortcuts'
     | '/settings/slack'
+    | '/settings/storage'
     | '/settings/workspaces'
+    | '/settings/worktrees'
     | '/t/$id'
     | '/workspaces/new'
     | '/later/'
@@ -335,7 +355,9 @@ export interface FileRouteTypes {
     | '/settings/mcp'
     | '/settings/shortcuts'
     | '/settings/slack'
+    | '/settings/storage'
     | '/settings/workspaces'
+    | '/settings/worktrees'
     | '/t/$id'
     | '/workspaces/new'
     | '/later'
@@ -366,7 +388,9 @@ export interface FileRouteTypes {
     | '/settings/mcp'
     | '/settings/shortcuts'
     | '/settings/slack'
+    | '/settings/storage'
     | '/settings/workspaces'
+    | '/settings/worktrees'
     | '/t/$id'
     | '/workspaces/new'
     | '/later/'
@@ -398,7 +422,9 @@ export interface RootRouteChildren {
   SettingsMcpRoute: typeof SettingsMcpRoute
   SettingsShortcutsRoute: typeof SettingsShortcutsRoute
   SettingsSlackRoute: typeof SettingsSlackRoute
+  SettingsStorageRoute: typeof SettingsStorageRoute
   SettingsWorkspacesRoute: typeof SettingsWorkspacesRoute
+  SettingsWorktreesRoute: typeof SettingsWorktreesRoute
   TIdRoute: typeof TIdRoute
   WorkspacesNewRoute: typeof WorkspacesNewRoute
   LaterIndexRoute: typeof LaterIndexRoute
@@ -591,11 +617,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SettingsSlackRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/settings/storage': {
+      id: '/settings/storage'
+      path: '/settings/storage'
+      fullPath: '/settings/storage'
+      preLoaderRoute: typeof SettingsStorageRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/settings/workspaces': {
       id: '/settings/workspaces'
       path: '/settings/workspaces'
       fullPath: '/settings/workspaces'
       preLoaderRoute: typeof SettingsWorkspacesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/settings/worktrees': {
+      id: '/settings/worktrees'
+      path: '/settings/worktrees'
+      fullPath: '/settings/worktrees'
+      preLoaderRoute: typeof SettingsWorktreesRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/t/$id': {
@@ -638,7 +678,9 @@ const rootRouteChildren: RootRouteChildren = {
   SettingsMcpRoute: SettingsMcpRoute,
   SettingsShortcutsRoute: SettingsShortcutsRoute,
   SettingsSlackRoute: SettingsSlackRoute,
+  SettingsStorageRoute: SettingsStorageRoute,
   SettingsWorkspacesRoute: SettingsWorkspacesRoute,
+  SettingsWorktreesRoute: SettingsWorktreesRoute,
   TIdRoute: TIdRoute,
   WorkspacesNewRoute: WorkspacesNewRoute,
   LaterIndexRoute: LaterIndexRoute,
