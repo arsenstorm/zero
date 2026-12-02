@@ -208,6 +208,8 @@ struct State {
     driven: std::collections::HashSet<(String, String)>,
     /// Sessions the user pressed Stop for in a browser: until their own next message, which tells the browser.
     stopped: std::collections::HashSet<String>,
+    /// The tab the user took over in each session, and its title: until they hand it back or its browser goes.
+    held: HashMap<String, (i64, String)>,
 }
 
 /// The Chromes connected, and the calls on their way to them.
@@ -673,18 +675,31 @@ impl Browsers {
         }
     }
 
+    /// The user took over tab `tab` of `session` (Some title), or handed it back (None): for the task page's strip.
+    pub fn held(&self, session: &str, tab: Option<(i64, String)>) {
+        let mut state = self.state.lock().unwrap();
+        match tab {
+            Some(tab) => state.held.insert(session.to_string(), tab),
+            None => state.held.remove(session),
+        };
+    }
+
     /// Stop, take over (`hold`), hand back (`release`) or `resume`, said to the browsers driving `session`: each keeps
-    /// the state itself (the extension's pill and marks).
+    /// the state itself (the extension's pill and marks); zerod keeps the stop too, as the strip reads it back.
     pub fn control(&self, session: &str, action: &str) -> Result<(), String> {
         if !matches!(action, "stop" | "hold" | "release" | "resume") {
             return Err("stop, hold, release or resume?".into());
         }
-        let state = self.state.lock().unwrap();
-        let driving: Vec<&Browser> =
-            state.browsers.iter().filter(|b| state.driven.contains(&(b.id.clone(), session.to_string()))).collect();
-        if driving.is_empty() {
+        let mut state = self.state.lock().unwrap();
+        if !state.driven.iter().any(|(id, s)| s == session && state.browsers.iter().any(|b| &b.id == id)) {
             return Err("No browser is driving this task now: nothing to stop or take over".into());
         }
+        match action {
+            "stop" => state.stopped.insert(session.to_string()),
+            "resume" => state.stopped.remove(session),
+            _ => false,
+        };
+        let driving = state.browsers.iter().filter(|b| state.driven.contains(&(b.id.clone(), session.to_string())));
         for browser in driving {
             let _ = browser.send.send(json!({"event": "browserControl", "session": session, "action": action}));
         }
@@ -717,6 +732,8 @@ impl Browsers {
             firefox.set_extension(None)
         }
         state.browsers.retain(|b| b.id != id);
+        let gone: Vec<String> = state.driven.iter().filter(|(browser, _)| browser == id).map(|(_, s)| s.clone()).collect();
+        state.held.retain(|session, _| !gone.contains(session));
         state.driven.retain(|(browser, _)| browser != id);
         let gone: Vec<u64> = state.pending.iter().filter(|(_, (to, _))| to == id).map(|(call, _)| *call).collect();
         for call in gone {
@@ -809,6 +826,16 @@ impl Browsers {
         // In zero-beta, a task's pick (or the default) that isn't connected is listed too, so the page can say so.
         if let Choice::Gone(id, name) = &choice {
             rows.push(json!({"id": id, "name": name, "version": "", "used": true, "connected": false}));
+        }
+        // For a task (its page's strip): whether each drives it, and, for those that do, the tab the user holds and Stop.
+        if let Some(session) = session {
+            for row in &mut rows {
+                let driving = row["connected"] == true && state.driven.contains(&(row["id"].as_str().unwrap_or("").to_string(), session.to_string()));
+                let held = state.held.get(session).filter(|_| driving).map(|(tab, title)| json!({"tab": tab, "title": title}));
+                row["driving"] = json!(driving);
+                row["held"] = json!(held);
+                row["stopped"] = json!(driving && state.stopped.contains(session));
+            }
         }
         json!(rows)
     }

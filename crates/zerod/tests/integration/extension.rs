@@ -664,3 +664,37 @@ async fn a_stop_ends_on_the_users_own_message_and_the_page_controls_the_tasks_br
     assert!(grants(Kind::Browser, Level::Work, "browserControl") && !grants(Kind::Browser, Level::Watch, "browserControl"));
     assert!(!grants(Kind::Extension, Level::Work, "browserControl"));
 }
+
+/// The task page's strip reads `browsers {session}`: whether each browser drives the task, the tab the user holds
+/// (its title as plain text), and whether the task is stopped. The page's resume clears the stop in zerod too.
+#[tokio::test]
+async fn the_strip_reads_driving_held_and_stopped_and_resume_clears_the_stop() {
+    let (port, zerod, mut page) = zero_beta("ext-strip").await;
+    let (mut link, _, device) = paired_extension(port, &mut page).await;
+    link.call(json!({"op": "browserAttach", "browser": {"version": "1"}})).await.expect("attached");
+    let cwd = zerod.daemon.home().parent().unwrap().to_str().unwrap().to_string();
+    let started = page.call("start", json!({"provider": "claude", "cwd": cwd, "prompt": "hi"})).await;
+    let session = started["result"]["session"].as_str().unwrap_or_else(|| panic!("{started}")).to_string();
+    let row = async |page: &mut Socket| {
+        let listed = page.call("browsers", json!({"session": session})).await;
+        listed["result"].as_array().unwrap().iter().find(|b| b["id"] == device).cloned().unwrap_or_else(|| panic!("{listed}"))
+    };
+    let idle = row(&mut page).await;
+    assert_eq!((&idle["driving"], &idle["held"], &idle["stopped"]), (&json!(false), &Value::Null, &json!(false)), "{idle}");
+    zerod.browsers.drive(&device, &session);
+    assert_eq!(row(&mut page).await["driving"], true);
+
+    let held = json!({"op": "browserHeld", "session": session, "tab": 7, "title": "Checkout\nnow", "url": "https://shop.example/pay?card=4242"});
+    link.call(held).await.expect("held");
+    assert_eq!(row(&mut page).await["held"], json!({"tab": 7, "title": "Checkout now"}));
+    link.call(json!({"op": "browserHandBack", "session": session, "tab": 7, "url": "https://shop.example/"})).await.expect("back");
+    assert_eq!(row(&mut page).await["held"], Value::Null);
+
+    link.call(json!({"op": "browserStop", "session": session})).await.expect("stopped");
+    assert_eq!(row(&mut page).await["stopped"], true);
+    assert_eq!(page.call("browserControl", json!({"session": session, "action": "resume"})).await["ok"], true);
+    assert_eq!(control(&mut link).await["action"], "resume");
+    assert_eq!(row(&mut page).await["stopped"], false, "resume clears zerod's stop");
+    assert_eq!(page.call("browserControl", json!({"session": session, "action": "stop"})).await["ok"], true);
+    assert_eq!(row(&mut page).await["stopped"], true, "the page's Stop reads back at once");
+}

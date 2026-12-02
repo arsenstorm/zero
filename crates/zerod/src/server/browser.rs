@@ -224,6 +224,8 @@ pub(super) async fn own_op(zerod: &Zerod, id: &str, op: &str, asked: &Value) -> 
             let urls = |field: &str| -> Vec<String> {
                 asked[field].as_array().into_iter().flatten().filter_map(Value::as_str).take(200).map(String::from).collect()
             };
+            let held = (op == "browserHeld").then(|| (tab, title.and_then(crate::devices::plain_name).unwrap_or_else(|| "Untitled".into())));
+            zerod.browsers.held(session, held);
             let text = match op {
                 "browserHeld" => crate::browser::held_words(tab, title, url, &blocked),
                 _ => {
