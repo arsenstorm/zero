@@ -62,7 +62,9 @@ function Item({ id }: { id: string }) {
   const edit = (what: string, fields: Record<string, unknown>) => act(what, async () => setItem((await zero.later("edit", { item: id, ...fields })) as LaterItem));
   const remove = (what: string) => act(what, () => zero.later("delete", { item: id }).then(() => navigate({ to: "/later" })));
 
-  const waiting = !!item?.resume && !item.done;
+  // Done as the list has it: a click shows at once there (zero.guess), and here with it.
+  const done = listed?.find((i) => i.id === id)?.done ?? item?.done;
+  const waiting = !!item?.resume && !done;
   return (
     <div className="flex h-full flex-col">
       <PhoneBar title="Later" back={{ to: "/later", label: "Later" }} />
@@ -77,7 +79,7 @@ function Item({ id }: { id: string }) {
           ) : (
             <article aria-label={item.note} className="flex flex-col gap-4">
               <div className="flex flex-col gap-2">
-                <h1 className={`text-[28px] leading-tight font-semibold text-balance ${item.done ? "text-muted line-through decoration-faint" : ""}`}>{item.note}</h1>
+                <h1 className={`text-[28px] leading-tight font-semibold text-balance ${done ? "text-muted line-through decoration-faint" : ""}`}>{item.note}</h1>
                 <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted">
                   {item.from && item.task && !waiting && (
                     <>
@@ -88,9 +90,9 @@ function Item({ id }: { id: string }) {
                     </>
                   )}
                   <time dateTime={new Date(item.created * 1000).toISOString()} className="tabular-nums">
-                    {item.suggested && !item.done ? "Suggested" : "Saved"} {stamp(item.created * 1000)}
+                    {item.suggested && !done ? "Suggested" : "Saved"} {stamp(item.created * 1000)}
                   </time>
-                  {item.done && <span className={pill}>Done</span>}
+                  {done && <span className={pill}>Done</span>}
                   {waiting && <span className={pill}>Task</span>}
                 </p>
               </div>
@@ -122,8 +124,8 @@ function Item({ id }: { id: string }) {
                   </button>
                 )}
                 {!waiting && !item.suggested && (
-                  <button type="button" disabled={busy} onClick={() => edit("mark it", { done: !item.done })} className={ghost}>
-                    {item.done ? "Not done" : "Done"}
+                  <button type="button" disabled={busy} onClick={() => edit("mark it", { done: !done })} className={ghost}>
+                    {done ? "Not done" : "Done"}
                   </button>
                 )}
                 <span className="flex-1" />

@@ -14,13 +14,21 @@ export const Route = createFileRoute("/archived")({ component: ArchivedPage });
 // lead when that's archived too, or with the others whose lead is still here.
 function ArchivedPage() {
   const status = useZero((s) => s.status);
-  const [archived, setArchived] = useState<Archived[] | null>(null);
+  const archived = useZero((s) => s.archived ?? null);
   const [error, setError] = useState<string | null>(null);
+  // A refused unarchive, said on its row (back in the list): kept here, as the row itself went and came back.
+  const [refused, setRefused] = useState<Record<string, string>>({});
   const [search, setSearch] = useState("");
   useEffect(() => {
-    if (status === "ready") zero.archived().then(setArchived, (e: Error) => setError(e.message));
+    if (status === "ready") zero.loadArchived().catch((e: Error) => setError(e.message));
   }, [status]);
-  const gone = (id: string) => setArchived((all) => all?.filter((a) => a.id !== id) ?? null);
+  const ops: Ops = {
+    unarchive: (id) => {
+      setRefused(({ [id]: _was, ...rest }) => rest);
+      zero.unarchive(id).catch((e: Error) => setRefused((all) => ({ ...all, [id]: e.message })));
+    },
+    refused: (id) => refused[id],
+  };
 
   return (
     <div className="flex h-full flex-col">
@@ -44,7 +52,7 @@ function ArchivedPage() {
             </p>
           ) : (
             <Skeleton data={archived} sample={sample} label="Loading archived tasks">
-              {(list) => <List archived={list} search={search} gone={gone} />}
+              {(list) => <List archived={list} search={search} ops={ops} />}
             </Skeleton>
           )}
         </div>
@@ -57,7 +65,10 @@ function ArchivedPage() {
 // Until the list comes, Skullet draws three rows' bars in its shape.
 const sample: Archived[] = [1, 2, 3].map((n) => ({ id: `${n}`, task: "An archived task's name", at: 0, workers: 0 }));
 
-function List({ archived, search, gone }: { archived: Archived[]; search: string; gone: (id: string) => void }) {
+// Unarchive goes at once (zero.guess); refused, the row comes back saying why.
+type Ops = { unarchive: (id: string) => void; refused: (id: string) => string | undefined };
+
+function List({ archived, search, ops }: { archived: Archived[]; search: string; ops: Ops }) {
   const shown = archived.filter((a) => !search || a.task.toLowerCase().includes(search.toLowerCase()));
   const leads = new Set(shown.filter((a) => !a.parent).map((a) => a.id));
   const orphans = shown.filter((a) => a.parent && !leads.has(a.parent));
@@ -65,17 +76,17 @@ function List({ archived, search, gone }: { archived: Archived[]; search: string
   return (
     <ul aria-label="Archived tasks" className="divide-y divide-stroke overflow-hidden rounded-2xl border border-stroke">
       {search
-        ? shown.map((a) => <Row key={a.id} task={a} gone={gone} />)
+        ? shown.map((a) => <Row key={a.id} task={a} ops={ops} />)
         : shown
             .filter((a) => !a.parent)
             .map((a) => {
               const under = shown.filter((w) => w.parent === a.id);
               return (
                 <li key={a.id}>
-                  <Row task={a} gone={gone} bare />
+                  <Row task={a} ops={ops} bare />
                   {under.length > 0 && (
                     <div className="border-t border-stroke">
-                      <Folded title={`${under.length} closed ${under.length === 1 ? "worker" : "workers"}`} workers={under} gone={gone} />
+                      <Folded title={`${under.length} closed ${under.length === 1 ? "worker" : "workers"}`} workers={under} ops={ops} />
                     </div>
                   )}
                 </li>
@@ -83,14 +94,14 @@ function List({ archived, search, gone }: { archived: Archived[]; search: string
             })}
       {!search && orphans.length > 0 && (
         <li>
-          <Folded title={orphans.length === 1 ? "1 worker of an open task" : `${orphans.length} workers of open tasks`} workers={orphans} gone={gone} />
+          <Folded title={orphans.length === 1 ? "1 worker of an open task" : `${orphans.length} workers of open tasks`} workers={orphans} ops={ops} />
         </li>
       )}
     </ul>
   );
 }
 
-function Folded({ title, workers, gone }: { title: string; workers: Archived[]; gone: (id: string) => void }) {
+function Folded({ title, workers, ops }: { title: string; workers: Archived[]; ops: Ops }) {
   const [open, setOpen] = useState(false);
   return (
     <div>
@@ -101,7 +112,7 @@ function Folded({ title, workers, gone }: { title: string; workers: Archived[]; 
       {open && (
         <ul className="divide-y divide-stroke border-t border-stroke pl-5">
           {workers.map((w) => (
-            <Row key={w.id} task={w} gone={gone} />
+            <Row key={w.id} task={w} ops={ops} />
           ))}
         </ul>
       )}
@@ -110,26 +121,14 @@ function Folded({ title, workers, gone }: { title: string; workers: Archived[]; 
 }
 
 // One archived task: its name, when it went (or what it last heard while archived), and Unarchive.
-function Row({ task, gone, bare }: { task: Archived; gone: (id: string) => void; bare?: boolean }) {
+function Row({ task, ops, bare }: { task: Archived; ops: Ops; bare?: boolean }) {
   const workspaces = useZero((s) => s.workspaces);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const error = ops.refused(task.id);
   const details = [
     stamp(task.at),
     task.workers ? workerCount(task.workers) : null,
     workspaces.find((w) => w.id === task.workspace)?.name,
   ].filter(Boolean).join(" · ");
-  async function unarchive() {
-    setBusy(true);
-    setError(null);
-    try {
-      await zero.unarchive(task.id);
-      gone(task.id);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-      setBusy(false);
-    }
-  }
   const Tag = bare ? "div" : "li";
   return (
     <Tag className="flex min-h-14 items-center gap-3 px-4 py-2">
@@ -147,12 +146,11 @@ function Row({ task, gone, bare }: { task: Archived; gone: (id: string) => void;
       </div>
       <button
         type="button"
-        disabled={busy}
-        onClick={unarchive}
+        onClick={() => ops.unarchive(task.id)}
         aria-label={`Unarchive ${task.task}`}
-        className="relative flex h-9 shrink-0 items-center justify-center rounded-lg border border-stroke px-3 text-[13px] font-medium transition-colors duration-150 before:absolute before:-inset-1.5 hover:bg-hover disabled:opacity-60 md:h-7 md:before:-inset-2"
+        className="relative flex h-9 shrink-0 items-center justify-center rounded-lg border border-stroke px-3 text-[13px] font-medium transition-colors duration-150 before:absolute before:-inset-1.5 hover:bg-hover md:h-7 md:before:-inset-2"
       >
-        {busy ? <Icon name="loader" label="Unarchiving" className="size-3.5 animate-spin" /> : "Unarchive"}
+        Unarchive
       </button>
     </Tag>
   );

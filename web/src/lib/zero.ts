@@ -263,6 +263,8 @@ type State = {
   deviceNotices?: DeviceNotice[];
   // Later's items, once asked for: newest first, open before done, no artifacts.
   later?: LaterItem[];
+  // Archived tasks, once the archived page asks.
+  archived?: Archived[];
 };
 
 // Something saved for later (later.rs Item): a note, or a task saved whole (`resume`, its session). Times in seconds.
@@ -387,6 +389,13 @@ const guessed: Record<string, (f: Fields) => ((state: State) => Partial<State>) 
     return { tasks, rows: state.rows.filter((r) => r !== row).map((r) => (r.session === parent ? { ...r, team: [...(r.team ?? []), member] } : r)) };
   },
   archive: (f) => (state) => without(state, f.session),
+  // Later's done and delete; its list is read again on zerod's `later` event.
+  later: (f) =>
+    f.tool === "edit"
+      ? (state) => ({ later: state.later?.map((i) => (i.id === f.args.item ? { ...i, ...(f.args.done !== undefined && { done: f.args.done }) } : i)) })
+      : f.tool === "delete"
+        ? (state) => ({ later: state.later?.filter((i) => i.id !== f.args.item) })
+        : undefined,
   saveForLater: (f) => (state) => without(state, f.session),
 };
 // A task's name wherever it shows: its row, the list, its conversation.
@@ -1029,8 +1038,13 @@ class Zero {
       })(),
     );
   archive = (session: string) => this.call("archive", { session });
-  unarchive = (session: string) => this.call("unarchive", { session });
-  archived = async () => ((await this.call("archived")) as Archived[]) ?? [];
+  // Archived tasks, read when All tasks' archived page asks; unarchived, out of it at once (zerod sends no event for it).
+  loadArchived = async () => this.set({ archived: ((await this.call("archived")) as Archived[]) ?? [] });
+  unarchive = async (session: string) => {
+    const out = (state: State) => ({ archived: state.archived?.filter((a) => a.id !== session) });
+    await this.guess(out, this.request("unarchive", { session }));
+    this.set(out(this.truth));
+  };
   removeProjectFolder = async (cwd: string) => {
     const projects = ((await this.call("removeProjectFolder", { cwd })) as Project[]) ?? [];
     this.set({ projects });
