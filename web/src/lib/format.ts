@@ -1,5 +1,7 @@
 // A pad's formatting, as the Mac's PadDocument does it, on the Markdown being written: each takes the text and its
 // selection and says what to put where and what to select after. The shortcuts, the formatting bar and Return use them.
+import { type Chord, pressed, type Shortcut } from "./keys";
+
 export type Selection = { text: string; start: number; end: number };
 export type Edit = { from: number; to: number; insert: string; select: [number, number] };
 
@@ -77,23 +79,21 @@ function next(marker: string) {
   return `${indent}${bare[0]}${bare.includes("[") ? " [ ] " : " "}`;
 }
 
-// The Mac's shortcuts (⌘ there, Ctrl elsewhere): what each does to the selection, or null for a key that isn't one.
-export function shortcut(e: { key: string; code: string; metaKey: boolean; ctrlKey: boolean; shiftKey: boolean; altKey: boolean }, mac: boolean) {
-  if (!(mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey)) return null;
-  const key = e.key.toLowerCase();
-  const digit = /^Digit(\d)$/.exec(e.code)?.[1];
-  if (!e.shiftKey && !e.altKey) {
-    if (key === "b") return (s: Selection) => wrap("**", s);
-    if (key === "i") return (s: Selection) => wrap("_", s);
-    if (key === "e") return (s: Selection) => wrap("`", s);
-    if (key === "k") return link;
-  }
-  if (e.shiftKey && !e.altKey) {
-    if (key === "x") return (s: Selection) => wrap("~~", s);
-    if (digit === "7") return (s: Selection) => prefix((i) => `${i + 1}. `, s);
-    if (digit === "8") return (s: Selection) => prefix(() => "- ", s);
-    if (digit === "9") return (s: Selection) => prefix(() => "- [ ] ", s);
-  }
-  if (e.altKey && !e.shiftKey && digit && digit >= "1" && digit <= "3") return (s: Selection) => prefix(() => `${"#".repeat(Number(digit))} `, s);
-  return null;
+// The Mac's formatting keys (⌘ there, Ctrl elsewhere), each with what it does to the selection. Settings › Shortcuts
+// lists this table.
+export const formatting: (Shortcut & { chord: Chord; edit: (s: Selection) => Edit })[] = [
+  { does: "Bold", chord: { key: "b", mod: true }, edit: (s) => wrap("**", s) },
+  { does: "Italic", chord: { key: "i", mod: true }, edit: (s) => wrap("_", s) },
+  { does: "Code", chord: { key: "e", mod: true }, edit: (s) => wrap("`", s) },
+  { does: "Link", chord: { key: "k", mod: true }, edit: link },
+  { does: "Strikethrough", chord: { key: "x", mod: true, shift: true }, edit: (s) => wrap("~~", s) },
+  { does: "Numbered list", chord: { code: "Digit7", mod: true, shift: true }, edit: (s) => prefix((i) => `${i + 1}. `, s) },
+  { does: "Bulleted list", chord: { code: "Digit8", mod: true, shift: true }, edit: (s) => prefix(() => "- ", s) },
+  { does: "Checklist", chord: { code: "Digit9", mod: true, shift: true }, edit: (s) => prefix(() => "- [ ] ", s) },
+  ...[1, 2, 3].map((n) => ({ does: `Heading ${n}`, chord: { code: `Digit${n}`, mod: true, alt: true } as Chord, edit: (s: Selection) => prefix(() => `${"#".repeat(n)} `, s) })),
+];
+
+// What a key does to the selection, or null for a key that isn't one of them.
+export function shortcut(e: Parameters<typeof pressed>[0], mac: boolean) {
+  return formatting.find((f) => pressed(e, f.chord, mac))?.edit ?? null;
 }

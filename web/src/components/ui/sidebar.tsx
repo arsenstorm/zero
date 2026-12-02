@@ -4,6 +4,7 @@ import { cn } from "cn";
 import type * as React from "react";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./tooltip";
+import { keys, pressed } from "../../lib/keys";
 
 // shadcn's Sidebar (base-nova, the shape of its sidebar-09 block: an icon rail beside a second sidebar), only the pieces
 // Zero uses, in the Mac's look rather than shadcn's: its provider, its rail to drag and its icon collapsing on a wider
@@ -65,7 +66,7 @@ function SidebarProvider({ className, style, ...props }: React.ComponentProps<"d
   const toggleSidebar = useCallback(() => set({ ...shape, collapsed: !shape.collapsed }), [set, shape]);
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
-      if (e.key !== "b" || !(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return;
+      if (!pressed(e, keys.sidebar.chord)) return;
       e.preventDefault();
       toggleSidebar();
     };

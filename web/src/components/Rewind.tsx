@@ -4,6 +4,7 @@ import { errorText, zero } from "../lib/zero";
 import { Icon } from "./ui/icon";
 import { picked, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select";
 import { button, ghost, primary } from "./ui/look";
+import { keys as shortcuts, pressed } from "../lib/keys";
 
 // Under a message of yours being gone back to, as the Mac's RewindBar: what goes (the files a list that opens), how far
 // on a pick, Branch from here, Cancel and Rewind. ↑↓ move to your message before or after, Return rewinds, Esc leaves.
@@ -86,11 +87,11 @@ export default function RewindBar({
       if (document.querySelector("[data-popup-open]") || e.defaultPrevented) return;
       const field = e.target as HTMLElement;
       const typing = field.matches?.("textarea, input") && (field as HTMLTextAreaElement).value.trim() !== "";
-      if (e.key === "Escape") keys.current.cancel();
+      if (pressed(e, shortcuts.rewindCancel.chord)) keys.current.cancel();
       else if (e.key === "ArrowUp" && !typing) keys.current.move(-1);
       else if (e.key === "ArrowDown" && !typing) keys.current.move(1);
       // Enter rewinds from the bar or the composer, never from a link, a menu row or a control elsewhere on the page.
-      else if (e.key === "Enter" && !e.shiftKey && !typing && !field.closest?.("button") && (field === document.body || field.matches?.("textarea") || bar.current?.contains(field)))
+      else if (pressed(e, shortcuts.rewindGo.chord) && !typing && !field.closest?.("button") && (field === document.body || field.matches?.("textarea") || bar.current?.contains(field)))
         keys.current.go();
       else return;
       e.preventDefault();

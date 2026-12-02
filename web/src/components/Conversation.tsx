@@ -13,6 +13,7 @@ import { Prose } from "./Prose";
 import { MessageRail } from "./MessageRail";
 import { looking } from "../lib/notify";
 import { hit } from "./ui/look";
+import { keys, pressed } from "../lib/keys";
 
 // Another Mac's task: that Mac's key, which its pictures are fetched from.
 const Machine = createContext<string | null | undefined>(undefined);
@@ -39,7 +40,7 @@ export function Conversation({ conversation, sending, rewinds }: { conversation:
     if (!can || rewinding) return;
     let last = 0;
     const key = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || document.querySelector("[data-popup-open]")) return;
+      if (!pressed(e, keys.rewind.chord) || document.querySelector("[data-popup-open]")) return;
       if (Date.now() - last < 500 && latest) {
         last = 0;
         setPicked(latest);

@@ -7,6 +7,7 @@ import { RowMenu } from "./ui/context-menu";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "./ui/dialog";
 import { DropdownMenuItem, DropdownMenuSeparator } from "./ui/dropdown-menu";
 import { area, button, danger, field, primary } from "./ui/look";
+import { keys, pressed } from "../lib/keys";
 
 // A note the user writes: what's to be done in a sentence, and what's behind it in Markdown, as the Mac's New note.
 export function NewNote({ open, onOpenChange, onSaved }: { open: boolean; onOpenChange: (open: boolean) => void; onSaved: (item: LaterItem) => void }) {
@@ -44,7 +45,7 @@ export function NewNote({ open, onOpenChange, onSaved }: { open: boolean; onOpen
             <textarea
               value={artifact}
               onChange={(e) => setArtifact(e.target.value)}
-              onKeyDown={(e) => (e.metaKey || e.ctrlKey) && e.key === "Enter" && note.trim() && !busy && e.currentTarget.form?.requestSubmit()}
+              onKeyDown={(e) => pressed(e, keys.saveLater.chord) && note.trim() && !busy && e.currentTarget.form?.requestSubmit()}
               placeholder="In Markdown (optional)"
               rows={6}
               className={`${area} resize-none font-normal`}

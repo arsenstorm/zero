@@ -1,0 +1,30 @@
+import { expect, test } from "bun:test";
+import { chordKeys, keys, pressed, shortcutKeys } from "./keys";
+
+const key = (key: string, code: string, held: Partial<Record<"metaKey" | "ctrlKey" | "shiftKey" | "altKey", boolean>> = {}) => ({
+  key,
+  code,
+  metaKey: false,
+  ctrlKey: false,
+  shiftKey: false,
+  altKey: false,
+  ...held,
+});
+
+test("a chord matches its own keys only, ⌘ on a Mac and Ctrl elsewhere", () => {
+  expect(pressed(key("b", "KeyB", { metaKey: true }), keys.sidebar.chord, true)).toBe(true);
+  expect(pressed(key("b", "KeyB", { ctrlKey: true }), keys.sidebar.chord, true)).toBe(false);
+  expect(pressed(key("b", "KeyB", { ctrlKey: true }), keys.sidebar.chord, false)).toBe(true);
+  expect(pressed(key("B", "KeyB", { metaKey: true, shiftKey: true }), keys.sidebar.chord, true)).toBe(false);
+  expect(pressed(key("Enter", "Enter"), keys.send.chord, true)).toBe(true);
+  expect(pressed(key("Enter", "Enter", { shiftKey: true }), keys.send.chord, true)).toBe(false);
+  expect(pressed(key("Enter", "Enter", { metaKey: true }), keys.send.chord, true)).toBe(false);
+  expect(pressed(key("Enter", "Enter", { metaKey: true }), keys.sendNow.chord, true)).toBe(true);
+});
+
+test("keys are written as the platform writes them", () => {
+  expect(chordKeys({ key: "x", mod: true, shift: true }, true)).toEqual(["⌘", "⇧", "X"]);
+  expect(chordKeys({ code: "Digit2", mod: true, alt: true }, false)).toEqual(["Ctrl", "Alt", "2"]);
+  expect(shortcutKeys(keys.sendNow, false)).toEqual(["Ctrl", "Enter"]);
+  expect(shortcutKeys(keys.rewind, true)).toEqual(["Esc", "Esc"]);
+});

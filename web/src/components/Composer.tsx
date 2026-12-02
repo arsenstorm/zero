@@ -5,6 +5,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip";
 
 import AddMenu from "./AddMenu";
+import { keys, pressed } from "../lib/keys";
 
 // The box a message is written in: Enter sends (Shift+Enter for a new line, and on touch the return key is a
 // new line, the button sends), the box emptied at once and given back if it couldn't go. While the agent works
@@ -130,7 +131,7 @@ export function Composer({
   useEffect(() => {
     if (!stoppable) return;
     const key = (e: KeyboardEvent) => {
-      if (e.key === "." && (e.metaKey || e.ctrlKey)) {
+      if (pressed(e, keys.stop.chord)) {
         e.preventDefault();
         stopRef.current();
       }
@@ -235,9 +236,10 @@ export function Composer({
           if (attach(pasted)) e.preventDefault();
         }}
         onKeyDown={(e) => {
-          if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && !touch) {
+          const now = pressed(e, keys.sendNow.chord);
+          if ((now || pressed(e, keys.send.chord)) && !e.nativeEvent.isComposing && !touch) {
             e.preventDefault();
-            submit(undefined, e.metaKey || e.ctrlKey);
+            submit(undefined, now);
           }
         }}
         placeholder={placeholder}
