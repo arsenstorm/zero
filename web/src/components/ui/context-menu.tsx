@@ -91,7 +91,15 @@ function copyImage(src: string) {
   navigator.clipboard?.write([new ClipboardItem({ "image/png": png })]).catch(() => {});
 }
 
-const saveImage = ({ src, name }: { src: string; name: string }) => Object.assign(document.createElement("a"), { href: src, download: name }).click();
+// Another site's image: fetched first, as the browser ignores `download` across origins and would leave the app for
+// it; one that site won't hand over opens in a new tab.
+async function saveImage({ src, name }: { src: string; name: string }) {
+  const own = /^(data|blob):/.test(src) || new URL(src, location.href).origin === location.origin;
+  const href = own ? src : await fetch(src).then((r) => (r.ok ? r.blob() : Promise.reject())).then((b) => URL.createObjectURL(b), () => null);
+  if (!href) return void open(src, "_blank", "noopener");
+  Object.assign(document.createElement("a"), { href, download: name }).click();
+  if (!own) setTimeout(() => URL.revokeObjectURL(href), 10_000);
+}
 
 // What the click is on, the browser's own items for it.
 function ContentItems({ content }: { content: Offered }) {
