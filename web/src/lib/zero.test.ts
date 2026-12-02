@@ -288,3 +288,16 @@ test("settings, follows, what a task left and a pad's restore show at once", () 
   expect(zero.state.pads?.pads.map((p) => p.id)).toEqual(["p1"]);
   expect(zero.state.padTrash).toEqual([]);
 });
+
+test("a device's removal and a pad's purge show at once; refused, they come back", async () => {
+  const pad = { id: "p1", title: "Notes", folder: "", link: "", updated: 0, workspace: "zero" };
+  truth({ devices: [{ key: "k1", name: "Phone" }, { key: "k2", name: "Mac" }], padTrash: [pad] } as never);
+  const pending = answers();
+  const removed = zero.removeDevice("k1");
+  void zero.call("padPurge", { args: { pad: "p1" } });
+  expect(zero.state.devices?.map((d) => d.key)).toEqual(["k2"]);
+  expect(zero.state.padTrash).toEqual([]);
+  pending[0].reject(new Error("It's this browser's last way in"));
+  await expect(removed).rejects.toThrow();
+  expect(zero.state.devices?.map((d) => d.key)).toEqual(["k1", "k2"]);
+});

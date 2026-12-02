@@ -454,6 +454,8 @@ const guessed: Record<string, (f: Fields) => ((state: State) => Partial<State>) 
   renameSignIn: (f) => (state) =>
     state.accounts ? { accounts: { ...state.accounts, signins: state.accounts.signins.map((s) => (s.id === f.signin.id ? { ...s, label: f.signin.label } : s)) } } : {},
   defaultSignIn: (f) => (state) => (state.accounts ? { accounts: { ...state.accounts, defaults: { ...state.accounts.defaults, [f.signin.cli]: f.signin.id } } } : {}),
+  removeDevice: (f) => (state) => ({ devices: state.devices?.filter((d) => d.key !== f.key) }),
+  padPurge: (f) => (state) => ({ padTrash: state.padTrash?.filter((p) => p.id !== f.args.pad) }),
   renameDevice: (f) => (state) => ({ devices: state.devices?.map((d) => (d.key === f.key ? { ...d, name: f.name } : d)) }),
   // A pad renamed, moved to a folder or placed in a workspace; the list is read again on zerod's `pads` event.
   pad: (f) => {

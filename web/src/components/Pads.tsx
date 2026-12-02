@@ -1,7 +1,7 @@
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { type CSSProperties, createContext, type FormEvent, type ReactElement, type ReactNode, type RefObject, useContext, useEffect, useRef, useState } from "react";
 import type { Pad, PadSummary } from "../lib/pads";
-import { useZero, zero } from "../lib/zero";
+import { errorText, useZero, zero } from "../lib/zero";
 
 import { Confirm } from "./Settings";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "./ui/dialog";
@@ -470,7 +470,8 @@ function Trashed({ pad }: { pad: PadSummary }) {
           detail="It can't be put back."
           action="Delete"
           onClose={() => setPurging(false)}
-          run={() => zero.call("padPurge", { args: { pad: pad.id } })}
+          // Closes at once: it goes from the trash (zero.guess); refused, it comes back and the Rail says why.
+          run={async () => void zero.call("padPurge", { args: { pad: pad.id } }).catch((e) => zero.fail(`Zero couldn't delete it: ${errorText(e)}`))}
         />
       )}
     </li>

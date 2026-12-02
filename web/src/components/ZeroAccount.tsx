@@ -882,7 +882,7 @@ function SignedIn({
       <Statement />
       {adding && !sensitive.asking && <Adding cancel={() => (adding.abort(), setAdding(null))} />}
       {sensitive.asking && (
-        <Again email={email} {...sensitive.asking} passkey={keysCount > 0} onClose={() => (sensitive.setAsking(null), setAdding(null))} />
+        <Again email={email} {...sensitive.asking} passkey={keysCount > 0} onClose={() => (sensitive.setAsking(null), setAdding(null))} cancelled={load} />
       )}
       {ask === "password" && (
         <FormDialog
@@ -947,7 +947,12 @@ function SignedIn({
           detail="It can't sign in to your Zero account any more."
           action="Remove"
           onClose={() => setAsk(null)}
-          run={async () => sensitive.run(() => removePasskey(ask.remove.id), load)}
+          // Gone from the list at once; refused (or the sign-in again given up), the list is read again and says why.
+          run={async () => {
+            const gone = ask.remove.id;
+            setListed((l) => l && { ...l, keys: l.keys.filter((k) => k.id !== gone) });
+            sensitive.run(() => removePasskey(gone), load, (e) => (setError(e.message), load()));
+          }}
         />
       )}
     </>
@@ -1037,7 +1042,8 @@ function Adding({ cancel }: { cancel: () => void }) {
 
 // Who it is, again: the server takes a sensitive change only from a sign-in under 10 minutes old, and once the account
 // has a passkey, only from a passkey or backup-code sign-in for the strong ones.
-function Again({ email, mode, passkey, retry, onClose }: { email: string; mode: "any" | "strong"; passkey: boolean; retry: () => void; onClose: () => void }) {
+// `cancelled`: given up, not answered (a change shown at once is read again).
+function Again({ email, mode, passkey, retry, onClose, cancelled }: { email: string; mode: "any" | "strong"; passkey: boolean; retry: () => void; onClose: () => void; cancelled?: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const run = (work: Promise<unknown>) => (
@@ -1050,7 +1056,7 @@ function Again({ email, mode, passkey, retry, onClose }: { email: string; mode: 
   );
   const strong = mode === "strong";
   return (
-    <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
+    <Dialog open onOpenChange={(open) => !open && !busy && (onClose(), cancelled?.())}>
       <DialogContent className="w-[min(400px,calc(100vw-2rem))]">
         <form onSubmit={(e) => (e.preventDefault(), run(signIn(email, String(new FormData(e.currentTarget).get("password")))))} className="flex flex-col gap-4">
           <div className="flex flex-col gap-1.5">

@@ -1,6 +1,6 @@
 import { type FormEvent, useEffect, useState } from "react";
 import { argsOf, blankServer, invoked, type McpServer, type McpValue, toSave } from "../lib/settings";
-import { useZero, zero } from "../lib/zero";
+import { errorText, useZero, zero } from "../lib/zero";
 
 import { Choice, Confirm, Frame, Section, Switch } from "./Settings";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "./ui/dialog";
@@ -117,7 +117,8 @@ export function McpSettings() {
           detail="Agents get it no more, from each task's next start."
           action="Delete"
           onClose={() => setDeleting(null)}
-          run={() => zero.deleteMcpServer(deleting.id).then(() => zero.loadMcpServers())}
+          // Closes at once: it goes from the list (zero.guess); refused, it comes back and the Rail says why.
+          run={async () => void zero.deleteMcpServer(deleting.id).then(() => zero.loadMcpServers(), (e) => zero.fail(`Zero couldn't delete it: ${errorText(e)}`))}
         />
       )}
     </Frame>

@@ -1,7 +1,7 @@
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { type FormEvent, type ReactElement, useEffect, useRef, useState } from "react";
 import { findLoops, type Loop, refusal, slug } from "../lib/loops";
-import { useZero, zero } from "../lib/zero";
+import { errorText, useZero, zero } from "../lib/zero";
 
 import { Confirm } from "./Settings";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "./ui/dialog";
@@ -173,7 +173,11 @@ function DeleteLoop({ name, onClose, gone }: { name: string; onClose: () => void
       detail="It goes at once: a loop has no trash."
       action="Delete"
       onClose={onClose}
-      run={() => zero.deleteLoop(name).then(gone)}
+      // Closes at once: it goes from the list (zero.guess); refused, it comes back and the Rail says why.
+      run={async () => {
+        zero.deleteLoop(name).catch((e) => zero.fail(`Zero couldn't delete it: ${errorText(e)}`));
+        gone();
+      }}
     />
   );
 }

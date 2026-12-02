@@ -2,7 +2,7 @@ import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "rea
 import { encode } from "uqr";
 import { type DeviceRow, deviceRows } from "../lib/network";
 import { type Device, type DeviceNotice, type MacLevel, type MacLink, type MacPairing, type PairLink } from "../lib/settings";
-import { useZero, zero } from "../lib/zero";
+import { errorText, useZero, zero } from "../lib/zero";
 
 import { Confirm, Frame, InlineName, Section } from "./Settings";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "./ui/dialog";
@@ -99,8 +99,9 @@ export function DevicesSettings() {
           }
           action="Remove"
           onClose={() => setRemoving(null)}
-          // Removing this browser closes its connection, maybe before the answer: not waited for.
-          run={() => (removing.you ? (zero.removeDevice(removing.key).catch(() => {}), Promise.resolve()) : zero.removeDevice(removing.key))}
+          // Closes at once: it goes from the list (zero.guess); refused, it comes back and the Rail says why. This
+          // browser's own removal closes its connection, maybe before the answer: no refusal to say.
+          run={async () => void zero.removeDevice(removing.key).catch((e) => removing.you || zero.fail(`Zero couldn't remove it: ${errorText(e)}`))}
         />
       )}
     </Frame>
