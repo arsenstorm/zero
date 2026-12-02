@@ -370,14 +370,15 @@ impl Daemon {
         *self.inside.lock().unwrap() = Some(inside)
     }
 
-    /// Whether the peer runs inside the session: a descendant of its CLI's process, so a task's own `zero`, never
-    /// another's naming it (an id is only a claim).
+    /// Whether the peer runs inside the session: a descendant of its CLI's process, or of the terminal's shell it's
+    /// open in (terminals.rs), so a task's own `zero`, never another's naming it (an id is only a claim).
     pub fn peer_inside(&self, token: Option<[u32; 8]>, session: &str) -> bool {
         if let Some(inside) = self.inside.lock().unwrap().clone() {
             return inside(token, session);
         }
-        let cli = self.session(session).ok().and_then(|s| s.pid());
-        token.zip(cli).is_some_and(|(token, cli)| crate::peer::descends_from(token[5] as i32, cli))
+        let (Some(token), Ok(session)) = (token, self.session(session)) else { return false };
+        let terminal = session.summary().terminal.and_then(|open| open.id.parse::<i32>().ok());
+        [session.pid(), terminal].into_iter().flatten().any(|pid| crate::peer::descends_from(token[5] as i32, pid))
     }
 
     /// The task the peer runs inside (`peer_inside`), if any: whose tools a connection on the agents' socket speaks for.

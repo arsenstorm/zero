@@ -159,9 +159,13 @@ pub async fn serve_agents(zerod: Zerod, socket: PathBuf) -> std::io::Result<()> 
             match zerod.daemon.task_of(token) {
                 Some(task) => lines(zerod, stream, token, None, false, Some(task)).await,
                 None => {
-                    let refused =
-                        json!({"id": null, "ok": false, "error": "The agents' socket answers a Zero task's own tools, run inside it"});
-                    let _ = stream.write_all(format!("{refused}\n").as_bytes()).await;
+                    // Its first request read before the answer, so the refusal isn't lost to a write on a closed socket.
+                    let mut first = String::new();
+                    let (read, mut write) = stream.split();
+                    let _ = tokio::time::timeout(std::time::Duration::from_secs(5), BufReader::new(read).read_line(&mut first)).await;
+                    let id = serde_json::from_str::<Value>(&first).ok().and_then(|v| v.get("id").cloned()).unwrap_or(Value::Null);
+                    let error = "The agents' socket answers a Zero task's own tools, run inside it";
+                    let _ = write.write_all(format!("{}\n", json!({"id": id, "ok": false, "error": error})).as_bytes()).await;
                 }
             }
         });

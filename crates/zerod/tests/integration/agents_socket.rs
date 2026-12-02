@@ -79,3 +79,40 @@ async fn an_agent_acts_on_its_own_tree_and_messages_any_task() {
     }
     assert!(zerod.daemon.get(&other).is_some(), "another task was archived");
 }
+
+/// A task open in the user's terminal (daemon/terminals.rs): its CLI runs there, under the terminal's shell rather
+/// than a process of zerod's, and its `zero` still speaks for the task.
+#[tokio::test]
+async fn a_task_open_in_its_terminal_speaks_on_the_agents_socket() {
+    let (socket, zerod) = serving("agents-socket-terminal").await;
+    let id = task(&zerod, "own");
+    let answer = socket.with_file_name("answer.json");
+    let ask = format!(
+        "import socket, sys; s = socket.socket(socket.AF_UNIX); s.connect('{}'); s.sendall(b'{{\"id\":1,\"op\":\"watches\"}}\\n'); open('{}', 'w').write(s.makefile().readline())",
+        socket.display(),
+        answer.display()
+    );
+    let shell: Arc<std::sync::Mutex<Option<std::process::Child>>> = Arc::default();
+    let keep = shell.clone();
+    // The terminal app as the test has it: a shell for the terminal's, whose child asks as the CLI's `zero` would.
+    zerod.daemon.open_terminals_with(Arc::new(move |_: &str, script: &std::path::Path| {
+        let terminal =
+            std::process::Command::new("/bin/sh").args(["-c", "sleep 0.5; python3 -I -c \"$1\"; sleep 30", "sh", &ask]).spawn().unwrap();
+        std::fs::write(script.with_extension("pid"), terminal.id().to_string()).unwrap();
+        *keep.lock().unwrap() = Some(terminal);
+        Ok(())
+    }));
+    zerod.daemon.open_terminal(&id).await.expect("open in its terminal");
+    for _ in 0..100 {
+        if std::fs::read_to_string(&answer).is_ok_and(|a| a.ends_with('\n')) {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    if let Some(mut terminal) = shell.lock().unwrap().take() {
+        let _ = terminal.kill();
+        let _ = terminal.wait();
+    }
+    let answered: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&answer).unwrap_or_default()).unwrap_or_default();
+    assert_eq!(answered["ok"], true, "the terminal's zero wasn't answered: {answered}");
+}
