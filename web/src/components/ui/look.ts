@@ -35,7 +35,9 @@ export const more =
 // A settings group (and any card on a settings page): one raised surface on the page, as the Mac's grouped settings,
 // its rows divided by hairlines. A row's text is 16 px in from the card's edges unless the row sets its own padding
 // (`:where` weighs nothing, so any padding class on the li wins); a lit row is square, the card's corners clip it.
-export const surface = "rounded-2xl bg-raised";
+// It bleeds past the column by its rows' 16 px, so its text lines up with the headings over it (not on a phone, where
+// the column's own margin is less than that).
+export const surface = "rounded-2xl bg-raised md:-mx-4";
 export const group = `${surface} overflow-hidden divide-y divide-line [:where(&>li)]:px-4 [&>.lit]:rounded-none`;
 // A setting's control at the end of its row (a choice, Change…): a round pill tinted from the card's fill, flat, so it
 // reads as a control and not as words; its hover a tint over its own fill; on a phone 44 px to hit around a 36 px look.

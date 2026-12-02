@@ -147,8 +147,8 @@ export function SettingsSidebar() {
       </div>
       {query.trim() ? (
         found.length ? (
-          found.map(({ page, entries }) => (
-            <SidebarGroup key={page}>
+          found.map(({ page, entries }, i) => (
+            <SidebarGroup key={page} className={i ? "mt-3" : undefined}>
               <SidebarGroupLabel>{pageTitles[page]}</SidebarGroupLabel>
               <SidebarMenu>
                 {entries.map((e) => (
@@ -171,8 +171,10 @@ export function SettingsSidebar() {
               <SidebarMenu>{item(accountPage.to, account, "circle-user")}</SidebarMenu>
             </SidebarGroup>
           )}
-          {groups.map((g) => (
-            <SidebarGroup key={g.title} className="mt-3 first:mt-0">
+          {/* The first group sits as close under the search as the first group of its results: `first:` never held, the
+              group being no first child. */}
+          {groups.map((g, i) => (
+            <SidebarGroup key={g.title} className={i || account !== null ? "mt-3" : undefined}>
               <SidebarGroupLabel>{g.title}</SidebarGroupLabel>
               <SidebarMenu>{g.pages.map((p) => item(p.to, p.title, p.icon))}</SidebarMenu>
             </SidebarGroup>
@@ -249,7 +251,7 @@ export function Frame({ title, error, back, children }: { title: string; error?:
 // A section's rows: one card (look's group).
 export const rows = group;
 // A section's heading over its card: its title in ink, an action (Add) at its end.
-export const heading = "flex min-h-8 items-center justify-between gap-3 px-1";
+export const heading = "flex min-h-8 items-center justify-between gap-3 px-1 md:px-0";
 export const headingText = "text-sm font-semibold";
 
 // Whether the page's address points at this anchor (a search result opened): lit for a moment, scrolled to. Rows
@@ -547,7 +549,8 @@ function Agents({ settings, change }: { settings: ZeroSettings; change: (given: 
               type="button"
               aria-expanded={advanced}
               onClick={() => setAdvanced(!advanced)}
-              className="flex min-h-[60px] w-full items-center gap-3 px-4 py-2 text-left transition-colors duration-150 hover:bg-hover md:min-h-[52px]"
+              // Its focus ring inside it, with the card's corners where the row has them: the card clips one around it.
+              className={`flex min-h-[60px] w-full items-center gap-3 rounded-t-2xl px-4 py-2 text-left -outline-offset-2 transition-colors duration-150 hover:bg-hover md:min-h-[52px] ${advanced ? "" : "rounded-b-2xl"}`}
             >
               <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                 <span className="text-[15px] font-medium md:text-sm">Advanced</span>

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { advisorsFor, catalogue, levelsOf, modelName, readable, startAdvisor, startOptions, withAdded } from "./models";
+import { advisorsFor, catalogue, guessName, levelsOf, modelName, readable, startAdvisor, startOptions, withAdded } from "./models";
 
 const claude = catalogue("claude", [
   { value: "default", displayName: "Default (recommended)", supportedEffortLevels: ["low", "high"] },
@@ -103,4 +103,14 @@ test("the user's added models follow the CLI's own, once, with Claude's levels",
   expect(list[1].levels.map((l) => l.id)).toEqual(["low", "medium", "high", "xhigh", "max"]);
   expect(withAdded("codex", [], added)).toEqual([{ id: "gpt-6", name: "GPT-6", detail: "Added in Zero · gpt-6", levels: [] }]);
   expect(withAdded("opencode", own, added)).toBe(own);
+});
+
+test("a model's name is guessed from its id", () => {
+  expect(guessName("claude-mythos-5-2")).toBe("Mythos 5.2");
+  expect(guessName("gpt-5.5-codex")).toBe("GPT-5.5 Codex");
+  expect(guessName("opencode-go/glm-5.3")).toBe("GLM-5.3");
+  expect(guessName("gemini-3-pro")).toBe("Gemini 3 Pro");
+  expect(guessName("o3-mini")).toBe("o3 Mini");
+  expect(guessName("opencode/beam 1.1")).toBe("Beam 1.1");
+  expect(guessName("")).toBe("");
 });

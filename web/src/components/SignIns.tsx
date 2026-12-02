@@ -1,10 +1,11 @@
 import { Icon } from "./ui/icon";
 import { type FormEvent, type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
-import { capital } from "../lib/models";
+import { capital, guessName } from "../lib/models";
 import { accountsOf, limited, type Usage } from "../lib/rail";
 import type { CustomModel } from "../lib/settings";
 import { errorText, type Provider, type SignIn, useZero, zero } from "../lib/zero";
 import { Mark } from "./ModelSelector";
+import { EmptyState } from "./EmptyState";
 import { NameDialog } from "./Pads";
 import { Skeleton } from "./ui/skeleton";
 import { heading, headingText, rows } from "./Settings";
@@ -18,6 +19,9 @@ import { button, danger, field, ghost, primary } from "./ui/look";
 // The Agents page's accounts, as the Mac's Settings › Accounts: the accounts each agent runs as (zerod's signins.rs,
 // never their values), each agent's default, Add and Remove. An account is signed in by its CLI's own flow, run by
 // zero-beta on its machine: this page shows the page to open and the code to type, and the token stays with zero-beta.
+
+// A part of the Agents page: its title.
+export const partTitle = "text-[20px] font-semibold";
 
 const link = "font-medium underline decoration-dashed decoration-faint underline-offset-4 transition-colors duration-150 hover:decoration-muted";
 
@@ -45,8 +49,6 @@ type Way = { flow: Flow } | { flow: "key"; cli: Provider; provider?: (typeof ope
 
 // Why a key can't be typed here: off zero-beta's own machine, a value typed in the page isn't sent (PROTOCOL.md).
 const relayedKey = "Type a key in Zero on the machine itself: a key isn't sent through the relay";
-// Why Claude Code's /login isn't offered: zero-beta runs it only for its own machine's page (the token still is).
-const relayedLogin = "Sign in with Claude in Zero on the machine itself, or use a long-lived token";
 // Why Rename is off: zero-beta takes no sign-in op through the relay.
 const relayedRename = "Rename it in Zero on the machine itself: accounts aren't changed through the relay";
 
@@ -67,15 +69,12 @@ export function Accounts() {
   const status = useZero((s) => s.status);
   const accounts = useZero((s) => s.accounts);
   const [error, setError] = useState<string | null>(null);
-  const [adding, setAdding] = useState<Way | null>(null);
+  const [adding, setAdding] = useState(false);
   // The ⋯ or Add button a dialog came from: its menu item is gone when the dialog closes, so focus goes back there.
   const opener = useRef<HTMLElement | null>(null);
   const from = (el: HTMLElement | null) => (opener.current = el);
   const [removing, setRemoving] = useState<SignIn | null>(null);
   const [renaming, setRenaming] = useState<SignIn | null>(null);
-  const [addingModel, setAddingModel] = useState<Provider | null>(null);
-  const [removingModel, setRemovingModel] = useState<CustomModel | null>(null);
-  const added = useZero((s) => s.settings?.models) ?? [];
   useEffect(() => {
     if (status !== "ready") return;
     zero.signIns().then(
@@ -84,7 +83,6 @@ export function Accounts() {
     );
     // As the Mac's: each account's usage read now, not when next due.
     zero.readUsage().catch(() => {});
-    zero.loadSettings().catch(() => {});
   }, [status]);
   const now = Math.floor(Date.now() / 1000);
 
@@ -99,6 +97,14 @@ export function Accounts() {
 
   return (
     <>
+      <div className="flex h-8 items-center justify-between gap-3">
+        <h2 className={partTitle}>Accounts</h2>
+        <button type="button" onClick={(e) => (from(e.currentTarget), setAdding(true))} className={ghost}>
+          <Icon name="plus" className="size-4" />
+          Add account
+        </button>
+      </div>
+      {adding && <AddCard finalFocus={opener} onClose={() => setAdding(false)} />}
       {error && (
         <p role="alert" className="text-sm text-red">
           {error}
@@ -110,6 +116,8 @@ export function Accounts() {
           <div className="flex flex-col gap-8">
             {agents.map(({ cli, title }) => {
               const mine = listed.signins.filter((s) => s.cli === cli);
+              // An agent with no account has no section: Add account is where one starts.
+              if (!mine.length) return null;
               return (
                 <section key={cli} aria-label={title} className="flex flex-col gap-1">
                   <div className={heading}>
@@ -117,13 +125,6 @@ export function Accounts() {
                       <Mark provider={cli} className="size-4" />
                       {title}
                     </h2>
-                    <div className="flex items-center gap-1">
-                      <button type="button" onClick={() => setAddingModel(cli)} className={`${ghost} max-md:hidden`}>
-                        <Icon name="plus" className="size-4" />
-                        Add model…
-                      </button>
-                      <AddMenu cli={cli} pick={(way, el) => (from(el), setAdding(way))} addModel={(el) => (from(el), setAddingModel(cli))} />
-                    </div>
                   </div>
                   <ul aria-label={`${title} accounts`} className={rows}>
                     {mine.map((signin) => (
@@ -138,67 +139,114 @@ export function Accounts() {
                         remove={(el) => (from(el), setRemoving(signin))}
                       />
                     ))}
-                    {added
-                      .filter((m) => m.cli === cli)
-                      .map((model) => (
-                        <ModelRow key={model.id} model={model} note={availability(model, mine, listed.refused)} remove={(el) => (from(el), setRemovingModel(model))} />
-                      ))}
-                    {/* A row's height, so the first account or model to arrive moves nothing. */}
-                    {!mine.length && !added.some((m) => m.cli === cli) && <li className="flex h-[60px] items-center text-sm text-muted md:h-[52px]">None yet</li>}
                   </ul>
                 </section>
               );
             })}
+            {!listed.signins.length && <EmptyState card title="No accounts yet" detail="Add one to sign an agent in, or to give it an API key." />}
           </div>
         )}
       </Skeleton>
-      {adding && <AddAccount way={adding} finalFocus={opener} onClose={() => setAdding(null)} />}
+
       {removing && <RemoveAccount signin={removing} finalFocus={opener} onClose={() => setRemoving(null)} fail={(e) => setError(`Zero couldn't remove it: ${errorText(e)}`)} />}
       {renaming && <RenameAccount signin={renaming} finalFocus={opener} onClose={() => setRenaming(null)} fail={(e) => setError(`Zero couldn't rename it: ${errorText(e)}`)} />}
-      {addingModel && <AddModel cli={addingModel} added={added} finalFocus={opener} onClose={() => setAddingModel(null)} />}
-      {removingModel && <RemoveModel model={removingModel} added={added} finalFocus={opener} onClose={() => setRemovingModel(null)} />}
     </>
   );
 }
 
-// The heading's Add account: Zero's menu of the ways this agent's accounts are added. A key, and Claude Code's /login,
-// are offered only in zero-beta's own page; elsewhere they stay in the menu, off, and say why.
-function AddMenu({ cli, pick: picked, addModel }: { cli: Provider; pick: (way: Way, from: HTMLElement | null) => void; addModel: (from: HTMLElement | null) => void }) {
-  const relayed = useZero((s) => s.relayed);
-  const trigger = useRef<HTMLButtonElement>(null);
-  const pick = (way: Way) => picked(way, trigger.current);
-  const key = (label: string, way: Way) => (
-    <DropdownMenuItem key={label} disabled={relayed} title={relayed ? relayedKey : undefined} onClick={() => pick(way)}>
-      {label}
-    </DropdownMenuItem>
-  );
+// Add account: a sheet in two steps. A tile per agent, one picked, and under them the one or two ways its account is
+// added (its own sign-in, an API key); then that way's own form. A key is offered only in zero-beta's own page; elsewhere it
+// stays, off, and says why. Claude's sign-in is Claude Code's /login in zero-beta's own page and its year-long token
+// elsewhere: zero-beta runs /login only for its own machine's page.
+// The card's corners: 16 px, a 6 px inset, so a panel's 10 px corners are concentric with it.
+const sheetTitle = "text-[15px] font-semibold text-balance";
+const sheetSays = "text-sm text-muted text-pretty";
+const panel = "rounded-[10px] bg-page";
+const about: Record<Provider, string> = {
+  claude: "Your Claude subscription, or an Anthropic API key.",
+  codex: "Your ChatGPT plan.",
+  opencode: "A key for OpenCode Go, Anthropic, OpenAI or OpenRouter.",
+};
+
+// The sheet Add account and Add model share: the card's fill, a 6 px inset, its title and Close in a row, panels under.
+// Locked, it is left by what is in it alone (a form's Cancel): Esc or a click outside would lose what was typed.
+function Sheet({ title, mark, locked, width, finalFocus, onClose, children }: { title: string; mark?: Provider; locked?: boolean; width: string; finalFocus: RefObject<HTMLElement | null>; onClose: () => void; children: ReactNode }) {
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger ref={trigger} aria-label="Add account" className={ghost}>
-        <Icon name="plus" className="size-4" />
-        <span>
-          Add<span className="max-md:hidden"> account</span>
-        </span>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
-        {cli === "claude" && (
+    <Dialog open onOpenChange={(open) => !open && !locked && onClose()}>
+      <DialogContent finalFocus={finalFocus} className={`top-[max(1rem,calc(50dvh-170px))] max-h-[min(85dvh,calc(50dvh+170px-1rem))] ${width} -translate-x-1/2 translate-y-0 gap-0 bg-raised p-1.5`}>
+        <div className="flex h-11 items-center gap-2 pr-1 pl-2.5 md:h-10">
+          {mark && <Mark provider={mark} className="size-4" />}
+          <DialogTitle className="flex-1 truncate text-sm">{title}</DialogTitle>
+          {!locked && (
+            <button
+              type="button"
+              aria-label="Close"
+              onClick={onClose}
+              className="flex size-11 items-center justify-center rounded-lg text-muted transition-[color,background-color,scale] duration-150 hover:bg-hover hover:text-ink active:scale-[0.96] md:size-7"
+            >
+              <Icon name="xmark" className="size-4" />
+            </button>
+          )}
+        </div>
+        {children}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function AddCard({ finalFocus, onClose }: { finalFocus: RefObject<HTMLElement | null>; onClose: () => void }) {
+  const relayed = useZero((s) => s.relayed);
+  const [picked, setPicked] = useState<{ cli: Provider; way: Way } | null>(null);
+  const [agent, setAgent] = useState<Provider>("claude");
+  const signIn: Partial<Record<Provider, Way>> = { claude: { flow: relayed ? "token" : "login" }, codex: { flow: "codex" } };
+  const keyed: Partial<Record<Provider, Way>> = { claude: { flow: "key", cli: "claude" }, opencode: { flow: "key", cli: "opencode", provider: openCode[0] } };
+  return (
+    // A way's own form has its Cancel, which also ends a sign-in under way.
+    <Sheet title={picked ? titles[picked.cli] : "Add account"} mark={picked?.cli} locked={!!picked} width="w-[min(660px,calc(100vw-2rem))]" finalFocus={finalFocus} onClose={onClose}>
+        {picked ? (
+          <div className={`${panel} flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4`}>
+            <AddAccount way={picked.way} onClose={onClose} />
+          </div>
+        ) : (
           <>
-            <DropdownMenuItem disabled={relayed} title={relayed ? relayedLogin : undefined} onClick={() => pick({ flow: "login" })}>
-              Sign in with Claude
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => pick({ flow: "token" })}>Use a long-lived token…</DropdownMenuItem>
-            {key("Anthropic API key", { flow: "key", cli })}
+            {/* The agent picked first (Claude Code at the start), as one of three; then its one or two ways under them,
+                in a row that is always there, so nothing moves. */}
+            <div role="radiogroup" aria-label="Agent" className="grid gap-1.5 md:grid-cols-3">
+              {agents.map(({ cli, title }) => (
+                <button
+                  key={cli}
+                  type="button"
+                  role="radio"
+                  aria-checked={cli === agent}
+                  onClick={() => setAgent(cli)}
+                  className={`${panel} flex items-center gap-3 p-3.5 text-left ring-inset transition-[box-shadow,scale] duration-150 active:scale-[0.98] aria-checked:ring-[1.5px] aria-checked:ring-ink/70 aria-[checked=false]:hover:ring-1 aria-[checked=false]:hover:ring-ink/20 md:flex-col md:items-start`}
+                >
+                  <span className="flex size-10 shrink-0 items-center justify-center rounded-[10px] bg-well">
+                    <Mark provider={cli} className="size-5" />
+                  </span>
+                  <span className="flex min-w-0 flex-col gap-0.5">
+                    <span className="text-sm font-medium">{title}</span>
+                    <span className="text-[13px] text-pretty text-muted">{about[cli]}</span>
+                  </span>
+                </button>
+              ))}
+            </div>
+            {/* The sign-in is the sheet's one main action; a key is, where it is the only way. */}
+            <div className="flex justify-end gap-2 px-1.5 pt-3 pb-1.5">
+              {keyed[agent] && (
+                <button type="button" disabled={relayed} title={relayed ? relayedKey : undefined} onClick={() => setPicked({ cli: agent, way: keyed[agent]! })} className={signIn[agent] ? button : primary}>
+                  Use an API key
+                </button>
+              )}
+              {signIn[agent] && (
+                <button type="button" onClick={() => setPicked({ cli: agent, way: signIn[agent]! })} className={primary}>
+                  Sign in
+                </button>
+              )}
+            </div>
           </>
         )}
-        {cli === "codex" && <DropdownMenuItem onClick={() => pick({ flow: "codex" })}>Sign in with ChatGPT</DropdownMenuItem>}
-        {cli === "opencode" && openCode.map((provider) => key(`${provider.name} key`, { flow: "key", cli, provider }))}
-        {/* On a phone the heading has no room for Add model… beside it. */}
-        <DropdownMenuSeparator className="md:hidden" />
-        <DropdownMenuItem className="md:hidden" onClick={() => addModel(trigger.current)}>
-          Add model…
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+    </Sheet>
   );
 }
 
@@ -222,15 +270,18 @@ function Row({ signin, isDefault, usage, now, makeDefault, rename, remove }: { s
     </>
   );
   return (
-    <li className="flex flex-col">
+    // Its focus ring is the row's own, inside the card's edge and with its corners where the row has them: the card
+    // clips a ring around the button, which is as high as the row.
+    <li className="flex flex-col ring-(--focus) ring-inset first:rounded-t-2xl last:rounded-b-2xl has-[[data-account]:focus-visible]:ring-2">
       <RowMenu items={items}>
         <div className="flex h-[60px] items-center gap-3 md:h-[52px]">
           <button
             type="button"
             disabled={signin.pending}
+            data-account
             aria-expanded={signin.pending ? undefined : open}
             onClick={() => setOpen(!open)}
-            className="flex h-full min-w-0 flex-1 items-center gap-3 text-left"
+            className="flex h-full min-w-0 flex-1 items-center gap-3 text-left outline-none"
           >
             <span className="flex min-w-0 flex-1 flex-col gap-0.5">
               <span className="truncate text-[15px] font-medium md:text-sm" title={signin.label}>
@@ -279,6 +330,52 @@ function Row({ signin, isDefault, usage, now, makeDefault, rename, remove }: { s
 
 // Which of this agent's accounts can't use an added model, as their provider said when a task tried (signIns'
 // `refused`): tasks on it go to the others.
+// The Agents page's Models: the models added by hand, for an agent whose own list doesn't have them yet. One card, a
+// row each with its agent's mark; Add model asks whose it is in its sheet.
+export function Models() {
+  const status = useZero((s) => s.status);
+  const settings = useZero((s) => s.settings);
+  const accounts = useZero((s) => s.accounts);
+  const added = settings?.models ?? [];
+  const opener = useRef<HTMLElement | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [removing, setRemoving] = useState<CustomModel | null>(null);
+  useEffect(() => {
+    if (status === "ready") zero.loadSettings().catch(() => {});
+  }, [status]);
+  return (
+    <>
+      <div className="flex h-8 items-center justify-between gap-3">
+        <h2 className={partTitle}>Models</h2>
+        <button type="button" onClick={(e) => ((opener.current = e.currentTarget), setAdding(true))} className={ghost}>
+          <Icon name="plus" className="size-4" />
+          Add model
+        </button>
+      </div>
+      {/* Until zerod says them, a row in its shape; none added, a line as high as a row. */}
+      <Skeleton data={settings} sample={{ models: [{ cli: "claude" as Provider, id: "claude-model-id", name: "Model name" }] }} label="Loading models">
+        {(loaded) => {
+          const models = loaded.models ?? [];
+          return (
+            models.length ? <ul aria-label="Models you added" className={rows}>
+              {models.map((model) => (
+                <ModelRow
+                  key={`${model.cli} ${model.id}`}
+                  model={model}
+                  note={availability(model, accounts?.signins.filter((s) => s.cli === model.cli) ?? [], accounts?.refused ?? {})}
+                  remove={(el) => ((opener.current = el), setRemoving(model))}
+                />
+              ))}
+            </ul> : <EmptyState card title="No models added" detail="Add one that an agent does not list yet." />
+          );
+        }}
+      </Skeleton>
+      {adding && <AddModel added={added} finalFocus={opener} onClose={() => setAdding(false)} />}
+      {removing && <RemoveModel model={removing} added={added} finalFocus={opener} onClose={() => setRemoving(null)} />}
+    </>
+  );
+}
+
 function availability(model: CustomModel, accounts: SignIn[], refused: Record<string, string[]>) {
   const not = accounts.filter((a) => refused[a.id]?.includes(model.id));
   if (!not.length) return null;
@@ -293,6 +390,7 @@ function ModelRow({ model, note, remove }: { model: CustomModel; note: string | 
   return (
     <RowMenu items={items}>
       <li className="flex min-h-[60px] items-center gap-3 py-2.5 md:min-h-[52px]">
+        <Mark provider={model.cli} className="size-4" />
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="truncate text-[15px] font-medium md:text-sm" title={model.name}>
             {model.name}
@@ -326,32 +424,73 @@ const titles = Object.fromEntries(agents.map((a) => [a.cli, a.title])) as Record
 
 // A model its CLI's list doesn't have yet, by the id the CLI starts with (the Mac's AddModel): kept by zerod for every
 // device, listed in the pickers after the CLI's own. The same id again replaces it.
-function AddModel({ cli, added, finalFocus, onClose }: { cli: Provider; added: CustomModel[]; finalFocus: RefObject<HTMLElement | null>; onClose: () => void }) {
+function AddModel({ added, finalFocus, onClose }: { added: CustomModel[]; finalFocus: RefObject<HTMLElement | null>; onClose: () => void }) {
+  const [cli, setCli] = useState<Provider>("claude");
   const [id, setId] = useState("");
-  const [name, setName] = useState("");
-  const save = (e: FormEvent) => {
+  // The name follows the id (guessName) until the user types one.
+  const [typed, setName] = useState<string | null>(null);
+  const name = typed ?? guessName(id.trim());
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  async function save(e: FormEvent) {
     e.preventDefault();
     const model = { cli, id: id.trim(), name: name.trim() || id.trim() };
-    return zero.setModels([...added.filter((m) => !(m.cli === cli && m.id === model.id)), model]);
-  };
+    setBusy(true);
+    setError(null);
+    try {
+      await zero.setModels([...added.filter((m) => !(m.cli === cli && m.id === model.id)), model]);
+      onClose();
+    } catch (e) {
+      setError(`Zero couldn't add it: ${errorText(e)}`);
+      setBusy(false);
+    }
+  }
+  // A field as the agents above it: the well's fill, the same corners and height, the picked one's outline in focus.
+  const label = "flex flex-col gap-1.5 text-[13px] font-medium text-muted";
+  const input = "h-11 w-full rounded-lg bg-well px-3 text-base text-ink ring-inset outline-none placeholder:text-faint focus-visible:ring-[1.5px] focus-visible:ring-ink/70 md:h-9 md:text-sm";
   return (
-    <FormDialog finalFocus={finalFocus}
-      title={`Add a ${titles[cli]} model`}
-      description={`Offered on every ${titles[cli]} account that has it.`}
-      action="Add"
-      ready={!!id.trim()}
-      submit={save}
-      onClose={onClose}
-    >
-      <label className="flex flex-col gap-1.5 text-sm font-medium">
-        ID
-        <input value={id} onChange={(e) => setId(e.target.value)} placeholder={examples[cli][0]} autoFocus autoComplete="off" data-1p-ignore spellCheck={false} className={`${field} font-mono`} />
-      </label>
-      <label className="flex flex-col gap-1.5 text-sm font-medium">
-        Name in the picker
-        <input value={name} onChange={(e) => setName(e.target.value)} placeholder={examples[cli][1]} autoComplete="off" data-1p-ignore className={field} />
-      </label>
-    </FormDialog>
+    <Sheet title="Add model" width="w-[min(440px,calc(100vw-2rem))]" finalFocus={finalFocus} onClose={onClose}>
+      <form onSubmit={save} className="flex flex-col">
+        <div className={`${panel} flex flex-col gap-4 p-4`}>
+          <div role="radiogroup" aria-label="Agent" className="grid grid-cols-3 gap-1.5">
+            {agents.map((a) => (
+              <button
+                key={a.cli}
+                type="button"
+                role="radio"
+                aria-checked={a.cli === cli}
+                onClick={() => setCli(a.cli)}
+                className="flex h-11 min-w-0 items-center justify-center gap-2 rounded-lg bg-well px-2 text-[13px] font-medium ring-inset transition-[box-shadow,scale] duration-150 active:scale-[0.97] aria-checked:ring-[1.5px] aria-checked:ring-ink/70 aria-[checked=false]:hover:ring-1 aria-[checked=false]:hover:ring-ink/20 md:h-9"
+              >
+                <Mark provider={a.cli} className="size-4" />
+                <span className="truncate">{a.title}</span>
+              </button>
+            ))}
+          </div>
+          <label className={label}>
+            Model ID
+            <input value={id} onChange={(e) => setId(e.target.value)} placeholder={examples[cli][0]} autoFocus autoComplete="off" data-1p-ignore spellCheck={false} className={`${input} font-mono`} />
+          </label>
+          <label className={label}>
+            Model name
+            <input value={name} onChange={(e) => setName(e.target.value)} placeholder={examples[cli][1]} autoComplete="off" data-1p-ignore className={input} />
+          </label>
+          {error && (
+            <p role="alert" className="text-sm text-red">
+              {error}
+            </p>
+          )}
+        </div>
+        <div className="flex justify-end gap-2 px-1.5 pt-3 pb-1.5">
+          <button type="button" disabled={busy} onClick={onClose} className={button}>
+            Cancel
+          </button>
+          <button type="submit" disabled={busy || !id.trim()} className={primary}>
+            Add
+          </button>
+        </div>
+      </form>
+    </Sheet>
   );
 }
 
@@ -481,15 +620,15 @@ function RemoveAccount({ signin, finalFocus, onClose, fail }: { signin: SignIn; 
 // A sign-in under way: zero-beta's answer (the page, and Codex's code), then the code sent (Claude), then its end.
 type Started = { id: string; page: string | null; code?: string | null };
 
-function AddAccount({ way, finalFocus, onClose }: { way: Way; finalFocus: RefObject<HTMLElement | null>; onClose: () => void }) {
-  if (way.flow === "key") return <KeyForm cli={way.cli} provider={way.provider} finalFocus={finalFocus} onClose={onClose} />;
-  return <SignInFlow flow={way.flow} finalFocus={finalFocus} onClose={onClose} />;
+function AddAccount({ way, onClose }: { way: Way; onClose: () => void }) {
+  if (way.flow === "key") return <KeyForm cli={way.cli} provider={way.provider} onClose={onClose} />;
+  return <SignInFlow flow={way.flow} onClose={onClose} />;
 }
 
 // Claude Code's /login or setup-token, or Codex's device code, run by zero-beta (the last two under the name typed
 // first: a token has no email, and Codex's device sign-in keeps its name until zero-beta next starts). Done when its sign-in is no
 // longer pending; failed when it's gone from the list, saying why as zero-beta does (signIns' `failed`).
-function SignInFlow({ flow, finalFocus, onClose }: { flow: Flow; finalFocus: RefObject<HTMLElement | null>; onClose: () => void }) {
+function SignInFlow({ flow, onClose }: { flow: Flow; onClose: () => void }) {
   const claude = flow !== "codex";
   const [label, setLabel] = useState("");
   const [started, setStarted] = useState<Started | null>(null);
@@ -576,17 +715,16 @@ function SignInFlow({ flow, finalFocus, onClose }: { flow: Flow; finalFocus: Ref
   const waiting = started?.page && !failed && !done;
   const naming = attempt === 0;
   return (
-    <Dialog open onOpenChange={(open) => !open && close()}>
-      <DialogContent finalFocus={finalFocus}>
+    <>
         <div className="flex flex-col gap-1.5">
-          <DialogTitle>{flow === "token" ? "Use a long-lived token" : `Sign in with ${name}`}</DialogTitle>
-          <DialogDescription>
+          <h4 className={sheetTitle}>{flow === "token" ? "Use a long-lived token" : `Sign in with ${name}`}</h4>
+          <p className={sheetSays}>
             {flow === "login"
               ? "Claude Code signs in on Zero's machine and keeps the sign-in there: this page never sees it."
               : flow === "token"
                 ? "Claude Code makes a year-long token for your tasks. Zero keeps it on its machine: this page never sees it."
                 : "Codex signs in with a code you type on ChatGPT's page. It keeps the sign-in on Zero's machine: this page never sees it."}
-          </DialogDescription>
+          </p>
         </div>
         {naming ? (
           <form
@@ -711,14 +849,15 @@ function SignInFlow({ flow, finalFocus, onClose }: { flow: Flow; finalFocus: Ref
             </>
           )}
         </div>
-      </DialogContent>
-    </Dialog>
+    </>
   );
 }
 
 // An API key typed here: Claude's (Anthropic) or OpenCode's, for one provider. zero-beta takes it only on its own
 // machine, keeps it in a file only the user reads, and never shows it again.
-function KeyForm({ cli, provider, finalFocus, onClose }: { cli: Provider; provider?: (typeof openCode)[number]; finalFocus: RefObject<HTMLElement | null>; onClose: () => void }) {
+function KeyForm({ cli, provider: first, onClose }: { cli: Provider; provider?: (typeof openCode)[number]; onClose: () => void }) {
+  // OpenCode's key: whose, picked here.
+  const [provider, setProvider] = useState(first);
   const [label, setLabel] = useState("");
   const [key, setKey] = useState("");
   const [busy, setBusy] = useState(false);
@@ -737,38 +876,43 @@ function KeyForm({ cli, provider, finalFocus, onClose }: { cli: Provider; provid
     }
   }
   return (
-    <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
-      <DialogContent finalFocus={finalFocus}>
-        <form onSubmit={save} className="flex flex-col gap-4">
-          <div className="flex flex-col gap-1.5">
-            <DialogTitle>{title}</DialogTitle>
-            <DialogDescription>
-              {provider ? `Given to OpenCode as ${provider.variable}.` : "Billed per use."} Zero keeps it on its machine and never shows it again.
-            </DialogDescription>
-          </div>
-          <label className="flex flex-col gap-1.5 text-sm font-medium">
-            Name
-            <input data-1p-ignore value={label} onChange={(e) => setLabel(e.target.value)} placeholder={provider?.name ?? title} autoFocus className={field} />
-          </label>
-          <label className="flex flex-col gap-1.5 text-sm font-medium">
-            Key
-            <input type="password" value={key} onChange={(e) => setKey(e.target.value)} autoComplete="off" spellCheck={false} className={`${field} font-mono`} />
-          </label>
-          {error && (
-            <p role="alert" className="text-sm text-red">
-              {error}
-            </p>
-          )}
-          <div className="flex justify-end gap-2">
-            <DialogClose type="button" disabled={busy} className={button}>
-              Cancel
-            </DialogClose>
-            <button type="submit" disabled={busy || !key.trim()} className={primary}>
-              Save
+    <form onSubmit={save} className="flex flex-col gap-4">
+      <div className="flex flex-col gap-1.5">
+        <h4 className={sheetTitle}>{title}</h4>
+        <p className={sheetSays}>
+          {provider ? `Given to OpenCode as ${provider.variable}.` : "Billed per use."} Zero keeps it on its machine and never shows it again.
+        </p>
+      </div>
+      {provider && (
+        <div role="group" aria-label="Provider" className="flex flex-wrap gap-1.5">
+          {openCode.map((p) => (
+            <button key={p.name} type="button" aria-pressed={p === provider} onClick={() => setProvider(p)} className={`${button} rounded-full bg-well aria-pressed:bg-knob aria-pressed:text-on-knob`}>
+              {p.name}
             </button>
-          </div>
-        </form>
-      </DialogContent>
-    </Dialog>
+          ))}
+        </div>
+      )}
+      <label className="flex flex-col gap-1.5 text-sm font-medium">
+        Name
+        <input data-1p-ignore value={label} onChange={(e) => setLabel(e.target.value)} placeholder={provider?.name ?? title} autoFocus className={field} />
+      </label>
+      <label className="flex flex-col gap-1.5 text-sm font-medium">
+        Key
+        <input type="password" value={key} onChange={(e) => setKey(e.target.value)} autoComplete="off" spellCheck={false} className={`${field} font-mono`} />
+      </label>
+      {error && (
+        <p role="alert" className="text-sm text-red">
+          {error}
+        </p>
+      )}
+      <div className="flex justify-end gap-2">
+        <button type="button" disabled={busy} onClick={onClose} className={button}>
+          Cancel
+        </button>
+        <button type="submit" disabled={busy || !key.trim()} className={primary}>
+          Save
+        </button>
+      </div>
+    </form>
   );
 }

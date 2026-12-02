@@ -224,7 +224,9 @@ function SidebarGroupAction({ className, render, ...props }: Render<"button">) {
 }
 
 function SidebarMenu({ className, ...props }: React.ComponentProps<"ul">) {
-  return <ul data-slot="sidebar-menu" className={cn("flex w-full min-w-0 flex-col", className)} {...props} />;
+  // Half a pixel between its rows, so two filled ones (hovered beside the current) read as two; a whole one where a
+  // screen can't draw half.
+  return <ul data-slot="sidebar-menu" className={cn("flex w-full min-w-0 flex-col gap-px [@media(min-resolution:2dppx)]:gap-[0.5px]", className)} {...props} />;
 }
 
 function SidebarMenuItem({ className, ...props }: React.ComponentProps<"li">) {
@@ -238,10 +240,12 @@ const sizes = {
   task: "h-[60px] md:h-[31px]",
 };
 // With its icons, a row is its 32 px icon alone: its words read out but drawn at no size, its name to the side.
+// Its focus ring is drawn inside it: the list it scrolls in clips one around it.
 const button =
-  "flex w-full min-w-0 items-center gap-3 rounded-lg px-2.5 text-left text-[15px] transition-colors duration-150 hover:bg-hover active:bg-selected data-active:bg-selected md:text-sm icons:w-8 icons:justify-center icons:gap-0 icons:px-0 icons:text-[0px]";
-// A rail's item: 32 px, no fill of its own (the rail's bar marks the place), the pointer's only.
-const rail = "relative flex size-8 shrink-0 items-center justify-center rounded-lg transition-colors duration-150 hover:bg-rail-hover";
+  "flex w-full min-w-0 items-center gap-3 rounded-lg px-2.5 text-left text-[15px] -outline-offset-2 transition-colors duration-150 hover:bg-hover active:bg-selected data-active:bg-selected md:text-sm icons:w-8 icons:justify-center icons:gap-0 icons:px-0 icons:text-[0px]";
+// A rail's item: 32 px, no fill of its own (the rail's bar marks the place), the pointer's only. Its focus ring inside
+// it, as a row's: the workspaces scroll in a list that clips one around them.
+const rail = "relative flex size-8 shrink-0 items-center justify-center rounded-lg -outline-offset-2 transition-colors duration-150 hover:bg-rail-hover";
 
 function SidebarMenuButton({
   render,

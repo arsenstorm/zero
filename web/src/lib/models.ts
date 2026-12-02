@@ -97,6 +97,21 @@ export function readable(id: string) {
   return `${capital(parts[1])} ${version}${long ? " (1M)" : ""}`;
 }
 
+// A name for a model added by its id, until the user types one: "gpt-5.5-codex" → "GPT-5.5 Codex", Claude's as `readable`.
+export function guessName(id: string) {
+  const rest = id.slice(id.lastIndexOf("/") + 1);
+  const said = readable(id);
+  if (said !== rest) return said;
+  return rest
+    .split(/[-_\s]+/)
+    .filter(Boolean)
+    .reduce((name, part, i) => {
+      // A short first word is a family's initials (gpt, glm), and its version hangs on it by a hyphen.
+      const word = i === 0 && /^[a-z]{1,3}$/.test(part) ? part.toUpperCase() : /^[a-z]+$/.test(part) ? capital(part) : part;
+      return name + (name ? (i === 1 && /^\d/.test(part) && /^[A-Z]+$/.test(name) ? "-" : " ") : "") + word;
+    }, "");
+}
+
 // The models a Claude model may consult mid-turn (`--advisor`, ZeroCore's ClaudeModels.advisors): Fable, Opus, Sonnet,
 // none weaker than itself. A model of another family, or none named, has none.
 export function advisorsFor(model?: string | null): Level[] {

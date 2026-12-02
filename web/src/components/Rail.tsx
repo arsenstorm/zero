@@ -39,7 +39,9 @@ export function Rail() {
   const rail = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLUListElement>(null);
   const bar = useBar(rail, list, marked);
-  const color = marked.startsWith("workspace:") ? workspaceColors[workspaces.find((w) => `workspace:${w.id}` === marked)?.color ?? ""] : undefined;
+  // The colour of the place the bar is at, which it takes with its place: changed a render before (with `marked`), it
+  // would still fade while the bar jumps.
+  const color = bar?.marked.startsWith("workspace:") ? workspaceColors[workspaces.find((w) => `workspace:${w.id}` === bar.marked)?.color ?? ""] : undefined;
 
   return (
     <Sidebar ref={rail} render={<nav aria-label="Places" />} className="relative w-12 shrink-0 items-center gap-1.5 pt-[17px] pb-3 max-md:hidden">
@@ -58,7 +60,7 @@ export function Rail() {
           return fades(el);
         }}
         aria-label="Workspaces"
-        className="fades -my-1 min-h-0 items-center gap-1.5 overflow-y-auto py-1 [scrollbar-width:none]"
+        className="fades -my-1 min-h-0 items-center gap-1.5 overflow-y-auto py-1 [scrollbar-width:none] [@media(min-resolution:2dppx)]:gap-1.5"
       >
         {listed.map((w) => {
           const shown = marked === `workspace:${w.id}`;
@@ -128,10 +130,13 @@ function Dot() {
   return <span aria-hidden className="absolute -top-px -right-px size-3 rounded-full border-2 border-shell bg-blue" />;
 }
 
+// How far the bar slides, in px: four items of 32 with their 6 between.
+const near = 152;
+
 // Where the bar sits: beside the marked item's middle; none while that workspace is scrolled out of the column. It slides
-// only when the place changes, never as the column scrolls (it rides along).
+// only when the place changes to one near it, never as the column scrolls (it rides along).
 function useBar(rail: React.RefObject<HTMLElement | null>, list: React.RefObject<HTMLElement | null>, marked: string) {
-  const [bar, setBar] = useState<{ y: number; animate: boolean } | null>(null);
+  const [bar, setBar] = useState<{ y: number; animate: boolean; marked: string } | null>(null);
   const last = useRef<string | null>(null);
   const workspaces = useZero((s) => s.workspaces);
   const place = useCallback(
@@ -142,7 +147,10 @@ function useBar(rail: React.RefObject<HTMLElement | null>, list: React.RefObject
       const mid = box.top + box.height / 2;
       const column = list.current?.getBoundingClientRect();
       if (column && list.current?.contains(at) && (mid < column.top || mid > column.bottom)) return setBar(null);
-      setBar({ y: mid - rail.current.getBoundingClientRect().top, animate });
+      const y = mid - rail.current.getBoundingClientRect().top;
+      // A slide only between items near one another (four apart at most): from the workspaces down to the agents
+      // or Settings, the length of the rail, it is there at once.
+      setBar((was) => ({ y, marked, animate: animate && !!was && Math.abs(was.y - y) <= near }));
     },
     [rail, list, marked],
   );

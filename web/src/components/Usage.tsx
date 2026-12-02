@@ -1,53 +1,61 @@
-import { useLayoutEffect, useRef, useState } from "react";
-import { type Activity, type ActivityAnswer, activityOf, columns, dayKey, shade, tip, turns, weeksIn } from "../lib/activity";
+import { together } from "skullet";
+import { SkulletProvider } from "skullet/react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Skeleton } from "./ui/skeleton";
+import { surface } from "./ui/look";
+import { type ActivityAnswer, activityOf, columns, dayKey, shade, tip, weeksIn } from "../lib/activity";
 import { level, limited, resets, stale, type Usage, usageDetails, windowUsed } from "../lib/rail";
 import { UsageRing } from "./Rail";
-import { Skeleton } from "./ui/skeleton";
 
 // The Mac's shades: none, then green from faint to full.
-const shades = ["fill-ink/7", "fill-green/35", "fill-green/55", "fill-green/78", "fill-green"];
 const swatches = ["bg-ink/7", "bg-green/35", "bg-green/55", "bg-green/78", "bg-green"];
-const [cell, gap, labels] = [12, 3, 26];
 const empty: ActivityAnswer = { hours: {}, accounts: {} };
 
 // The Agents page's Activity, under its heading: turns by day, a cell each, as the Mac's ActivityGraph. Its
-// height fixed, its weeks as many as fit the width; until zerod answers, Skullet draws it empty. Shown with no turns
+// height fixed, its weeks as many as fit the width; until zerod answers, Skullet draws it empty, a block for each cell. Shown with no turns
 // too ("Counted from today"), so the sections under it never move.
 export function ActivityCard({ answer }: { answer: ActivityAnswer | null }) {
-  return (
-    <section aria-label="Turns by day" className="flex flex-col gap-2">
-      <Skeleton data={answer} sample={empty} label="Loading activity">
-        {(a) => <Graph activity={activityOf(a)} />}
-      </Skeleton>
-    </section>
-  );
-}
-
-function Graph({ activity }: { activity: Activity }) {
   const box = useRef<HTMLDivElement>(null);
   const [weeks, setWeeks] = useState(26);
   useLayoutEffect(() => {
     const el = box.current;
     if (!el) return;
-    // Inside its 18 px padding.
-    const fit = () => setWeeks(weeksIn(el.clientWidth - 36));
+    // Inside its 16 px padding.
+    const fit = () => setWeeks(weeksIn(el.clientWidth - 32));
     fit();
     const watch = new ResizeObserver(fit);
     watch.observe(el);
     return () => watch.disconnect();
   }, []);
+  return (
+    <section aria-label="Turns by day" ref={box} className={`flex h-[180px] flex-col gap-2 px-4 py-[18px] ${surface}`}>
+      <Graph answer={answer} weeks={weeks} />
+      {/* The legend is there from the start, as it is: it waits on nothing. */}
+      <div className="flex items-center gap-1 text-[11px] text-muted tabular-nums">
+        <span className="flex-1" />
+        <span>Less</span>
+        {swatches.map((s) => (
+          <span key={s} className={`size-2.5 rounded-[2px] ${s}`} />
+        ))}
+        <span>More</span>
+      </div>
+    </section>
+  );
+}
+
+const shown = { ...together, hold: 0 };
+
+// The days' and months' names are there from the start (the calendar says them); only the cells wait, a block each.
+function Graph({ answer, weeks }: { answer: ActivityAnswer | null; weeks: number }) {
+  // This card only: its skeleton shows at once and for 150 ms at least, then fades to the cells whole. Elsewhere
+  // Skullet holds a skeleton back that long, and data that beats it lands with no fade: here the cells would jump in.
+  const [held, setHeld] = useState(true);
+  useEffect(() => {
+    const timer = setTimeout(() => setHeld(false), 150);
+    return () => clearTimeout(timer);
+  }, []);
   const today = new Date();
   const cols = columns(weeks, today);
-  const start = cols[0][0];
-  const busiest = Math.max(1, ...activity.totals.values());
-  let total = 0;
-  for (const [key, n] of activity.totals) {
-    const [y, m, d] = key.split("-").map(Number);
-    if (new Date(y, m - 1, d) >= start) total += n;
-  }
-  const since = start.toLocaleDateString(undefined, { month: "short", day: "numeric" });
-  const summary = total ? `${turns(total)} since ${since}` : "Counted from today";
-  const width = labels + weeks * (cell + gap) - gap;
   // A month's name over the column it starts in; the first column's only when it has room (its next two the same month).
   const month = (w: number) => {
     const m = cols[w][0].getMonth();
@@ -55,48 +63,49 @@ function Graph({ activity }: { activity: Activity }) {
     return cols[w - 1][0].getMonth() !== m;
   };
   return (
-    <div ref={box} className="flex h-[180px] flex-col gap-2 rounded-2xl border border-stroke p-[18px]">
-      <svg role="img" aria-label={`Turns by day: ${summary}`} width={width} height={122} viewBox={`0 0 ${width} 122`} className="shrink-0 overflow-visible">
-        {cols.map((col, w) =>
-          month(w) ? (
-            <text key={`m${w}`} x={labels + w * (cell + gap)} y={10} className="fill-muted text-[10px]">
-              {col[0].toLocaleDateString(undefined, { month: "short" })}
-            </text>
-          ) : null,
-        )}
-        {[1, 3, 5].map((d) => (
-          <text key={`d${d}`} x={0} y={17 + d * (cell + gap) + 9} className="fill-muted text-[9.5px]">
-            {cols[0][d].toLocaleDateString(undefined, { weekday: "short" })}
-          </text>
+    <div role="img" aria-label="Turns by day" className="flex h-[122px] shrink-0 gap-[3px] text-muted">
+      <div aria-hidden className="flex w-[23px] shrink-0 flex-col gap-[3px] pt-[17px] text-[9.5px] leading-3">
+        {cols[0].map((day, d) => (
+          <span key={d} className="h-3">
+            {d % 2 === 1 && day.toLocaleDateString(undefined, { weekday: "short" })}
+          </span>
         ))}
-        {cols.flatMap((col, w) =>
-          col.map((day, d) => {
-            if (day > today) return null;
-            const isToday = dayKey(day) === dayKey(today);
-            return (
-              <rect
-                key={`${w}-${d}`}
-                x={labels + w * (cell + gap) + (isToday ? 0.5 : 0)}
-                y={17 + d * (cell + gap) + (isToday ? 0.5 : 0)}
-                width={isToday ? cell - 1 : cell}
-                height={isToday ? cell - 1 : cell}
-                rx={3}
-                strokeWidth={isToday ? 1 : 0}
-                className={`${shades[shade(activity.totals.get(dayKey(day)) ?? 0, busiest)]} ${isToday ? "stroke-ink/35" : ""}`}
-              >
-                <title>{tip(activity, day)}</title>
-              </rect>
-            );
-          }),
-        )}
-      </svg>
-      <div className="flex items-center gap-1 text-[11px] text-muted tabular-nums">
-        <span className="flex-1">{summary}</span>
-        <span>Less</span>
-        {swatches.map((s) => (
-          <span key={s} className={`size-2.5 rounded-[2px] ${s}`} />
-        ))}
-        <span>More</span>
+      </div>
+      <div className="flex flex-col gap-[3px]">
+        <div aria-hidden className="flex gap-[3px] text-[10px] leading-[14px]">
+          {cols.map((col, w) => (
+            <span key={w} className="h-[14px] w-3 shrink-0 whitespace-nowrap">
+              {month(w) && col[0].toLocaleDateString(undefined, { month: "short" })}
+            </span>
+          ))}
+        </div>
+        {/* Elements, not a drawing: Skullet draws one block for a drawing, and a block for each cell marked for it. */}
+        <SkulletProvider reveal={shown}>
+          <Skeleton data={held ? null : answer} sample={empty} label="Loading activity">
+            {(a) => {
+              const activity = activityOf(a);
+              const busiest = Math.max(1, ...activity.totals.values());
+              return (
+                <div className="flex gap-[3px]">
+                  {cols.map((col, w) => (
+                    <div key={w} className="flex w-3 shrink-0 flex-col gap-[3px]">
+                      {col.map((day, d) =>
+                        day > today ? null : (
+                          <span
+                            key={d}
+                            skullet-block=""
+                            title={tip(activity, day)}
+                            className={`size-3 rounded-[3px] ${swatches[shade(activity.totals.get(dayKey(day)) ?? 0, busiest)]} ${dayKey(day) === dayKey(today) ? "ring-1 ring-ink/35 ring-inset" : ""}`}
+                          />
+                        ),
+                      )}
+                    </div>
+                  ))}
+                </div>
+              );
+            }}
+          </Skeleton>
+        </SkulletProvider>
       </div>
     </div>
   );
