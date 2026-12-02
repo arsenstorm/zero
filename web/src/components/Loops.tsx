@@ -146,7 +146,7 @@ function LoopRow({ loop, shown, remove }: { loop: Loop; shown: boolean; remove: 
           aria-current={shown ? "page" : undefined}
           className="flex h-14 min-w-0 flex-col justify-center rounded-lg pr-9 pl-2.5 hover:bg-hover aria-[current=page]:bg-selected md:h-[42px] icons:size-8 icons:items-center icons:p-0"
         >
-          <Icon name="repeat" className="hidden size-[15px] text-muted icons:block" />
+          <Icon name="repeat" className="hidden! size-[15px] text-muted icons:block!" />
           <span className="truncate text-[15px] md:text-[13px] icons:sr-only">@{loop.name}</span>
           {/* No description keeps its line's room: the row is one height as it's typed. */}
           <span className="truncate text-[13px] text-muted md:text-[12px] icons:hidden">{loop.description || "\u00a0"}</span>
