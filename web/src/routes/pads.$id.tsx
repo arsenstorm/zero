@@ -8,6 +8,7 @@ import { Prose } from "../components/Prose";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSub, DropdownMenuSubTrigger, DropdownMenuTrigger } from "../components/ui/dropdown-menu";
 import { Icon } from "../components/ui/icon";
 import { Skeleton } from "../components/ui/skeleton";
+import { type Edit, newline, shortcut } from "../lib/format";
 import { type Pad, tickAt } from "../lib/pads";
 import { stamp } from "../lib/timeline";
 import { useZero, zero } from "../lib/zero";
@@ -243,11 +244,31 @@ function Editor({ text, title, field, change, write }: { text: string; title: st
       value={text.slice(head.length)}
       onChange={(e) => change(head && !head.endsWith("\n") && e.target.value ? `${head}\n\n${e.target.value}` : head + e.target.value)}
       onBlur={write}
+      onKeyDown={(e) => {
+        const el = e.currentTarget;
+        const at = { text: el.value, start: el.selectionStart, end: el.selectionEnd };
+        const plainReturn = e.key === "Enter" && !e.nativeEvent.isComposing && !(e.metaKey || e.ctrlKey || e.altKey || e.shiftKey);
+        const edit = plainReturn ? newline(at) : shortcut(e, mac)?.(at);
+        if (!edit) return;
+        e.preventDefault();
+        // Not the sidebar's ⌘B.
+        e.stopPropagation();
+        apply(el, edit);
+      }}
       placeholder="Write in Markdown…"
       spellCheck
       className="field-sizing-content min-h-[50vh] w-full resize-none bg-transparent p-0 font-mono text-base leading-relaxed outline-none placeholder:text-faint md:text-[13px]"
     />
   );
+}
+
+const mac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.userAgent);
+
+// An edit made as typing is (insertText), so ⌘Z takes it back and the field's onChange sees it.
+function apply(field: HTMLTextAreaElement, edit: Edit) {
+  field.setSelectionRange(edit.from, edit.to);
+  if (edit.insert || edit.from !== edit.to) document.execCommand(edit.insert ? "insertText" : "delete", false, edit.insert);
+  field.setSelectionRange(...edit.select);
 }
 
 // The title, renamed in place: a click makes it a field, Return or leaving it renames; blank or unchanged, it stays.
