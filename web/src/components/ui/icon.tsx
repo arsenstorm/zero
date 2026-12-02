@@ -1,4 +1,4 @@
-import { Archive, ArrowLeft, FileText, FolderDown, FolderPlus, Link, Undo, ArrowUp, BadgeCheck, Link2Off, TextQuote, List, ListChecks, Play, RotateCw, Ban, BookOpen, Bookmark, Bot, Brain, Briefcase, Building2, Check, ChevronDown, ChevronRight, ChevronsUpDown, CircleCheck, Info, CircleMinus, CirclePause, CircleQuestionMark, CircleUser, CircleX, Clock, Code, Copy, CornerRightUp, Crown, Ellipsis, Eye, Flame, Folder, GitBranch, GitPullRequest, Globe, GraduationCap, Hash, Hand, HandPlatter, Heart, Hourglass, House, Image, Inbox, KeyRound, Layers, LoaderCircle, Lock, MessageSquareCheck, Monitor, Moon, NotepadText, Pen, Plug, Plus, Power, Puzzle, Repeat, Rocket, Search, Send, Server, Settings, Shield, SlidersHorizontal, Smartphone, Sparkles, Square, SquarePen, ArrowDownAZ, Terminal, Trash2, TriangleAlert, WandSparkles, X, Zap, type LucideIcon } from "lucide-react";
+import { Archive, ArrowLeft, Bold, Italic, Strikethrough, Heading1, Heading2, Heading3, ListOrdered, SquareCheck, SquareCode, Table, Minus, FileText, FolderDown, FolderPlus, Link, Undo, ArrowUp, BadgeCheck, Link2Off, TextQuote, List, ListChecks, Play, RotateCw, Ban, BookOpen, Bookmark, Bot, Brain, Briefcase, Building2, Check, ChevronDown, ChevronRight, ChevronsUpDown, CircleCheck, Info, CircleMinus, CirclePause, CircleQuestionMark, CircleUser, CircleX, Clock, Code, Copy, CornerRightUp, Crown, Ellipsis, Eye, Flame, Folder, GitBranch, GitPullRequest, Globe, GraduationCap, Hash, Hand, HandPlatter, Heart, Hourglass, House, Image, Inbox, KeyRound, Layers, LoaderCircle, Lock, MessageSquareCheck, Monitor, Moon, NotepadText, Pen, Plug, Plus, Power, Puzzle, Repeat, Rocket, Search, Send, Server, Settings, Shield, SlidersHorizontal, Smartphone, Sparkles, Square, SquarePen, ArrowDownAZ, Terminal, Trash2, TriangleAlert, WandSparkles, X, Zap, type LucideIcon } from "lucide-react";
 import archive from "virtual:nucleo/archive-outline";
 import boxArchive from "virtual:nucleo/box-archive-outline";
 import arrowTurnUp2 from "virtual:nucleo/arrow-turn-up-2-outline";
@@ -131,6 +131,17 @@ import repeat from "virtual:nucleo/repeat-outline";
 import arrowLeft from "virtual:nucleo/arrow-left-outline";
 import listCheckbox from "virtual:nucleo/list-checkbox-outline";
 import unorderedList from "virtual:nucleo/unordered-list-outline";
+import textBold from "virtual:nucleo/text-bold-outline";
+import textItalic from "virtual:nucleo/text-italic-outline";
+import textStrikethrough from "virtual:nucleo/text-strikethrough-outline";
+import heading1 from "virtual:nucleo/heading-1-outline";
+import heading2 from "virtual:nucleo/heading-2-outline";
+import heading3 from "virtual:nucleo/heading-3-outline";
+import orderedList from "virtual:nucleo/ordered-list-outline";
+import checkboxChecked from "virtual:nucleo/checkbox-checked-outline";
+import squareCode from "virtual:nucleo/square-code-outline";
+import table from "virtual:nucleo/table-outline";
+import minus from "virtual:nucleo/minus-outline";
 import hashtag from "virtual:nucleo/hashtag-outline";
 import quote from "virtual:nucleo/quote-outline";
 
@@ -150,6 +161,17 @@ const icons = {
   "list-checkbox": [ListChecks, listCheckbox, null],
   "link-slash": [Link2Off, null, null],
   "unordered-list": [List, unorderedList, null],
+  "text-bold": [Bold, textBold, null],
+  "text-italic": [Italic, textItalic, null],
+  "text-strikethrough": [Strikethrough, textStrikethrough, null],
+  "heading-1": [Heading1, heading1, null],
+  "heading-2": [Heading2, heading2, null],
+  "heading-3": [Heading3, heading3, null],
+  "ordered-list": [ListOrdered, orderedList, null],
+  "checkbox-checked": [SquareCheck, checkboxChecked, null],
+  "square-code": [SquareCode, squareCode, null],
+  "table": [Table, table, null],
+  "minus": [Minus, minus, null],
   "hashtag": [Hash, hashtag, null],
   "quote": [TextQuote, quote, null],
   "box-archive": [Archive, boxArchive, null],

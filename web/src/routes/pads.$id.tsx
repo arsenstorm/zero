@@ -6,9 +6,10 @@ import { PhoneBar } from "../components/PhoneBar";
 import { Prose } from "../components/Prose";
 
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSub, DropdownMenuSubTrigger, DropdownMenuTrigger } from "../components/ui/dropdown-menu";
-import { Icon } from "../components/ui/icon";
+import { Icon, type IconName } from "../components/ui/icon";
 import { Skeleton } from "../components/ui/skeleton";
-import { type Edit, newline, shortcut } from "../lib/format";
+import { Tooltip, TooltipContent, TooltipTrigger } from "../components/ui/tooltip";
+import { block, codeBlock, type Edit, link, newline, prefix, type Selection, shortcut, wrap } from "../lib/format";
 import { type Pad, tickAt } from "../lib/pads";
 import { stamp } from "../lib/timeline";
 import { useZero, zero } from "../lib/zero";
@@ -203,6 +204,7 @@ function PadView({ id }: { id: string }) {
                   {problem}
                 </p>
               )}
+              <Toolbar field={field} shown={editing} />
               {editing ? (
                 <Editor text={text} title={p.title} field={field} change={change} write={() => write()} />
               ) : (pad ? text : p.content).trim() ? (
@@ -269,6 +271,70 @@ function apply(field: HTMLTextAreaElement, edit: Edit) {
   field.setSelectionRange(edit.from, edit.to);
   if (edit.insert || edit.from !== edit.to) document.execCommand(edit.insert ? "insertText" : "delete", false, edit.insert);
   field.setSelectionRange(...edit.select);
+}
+
+// The formatting bar (the Mac's PadToolbar): each button does what its shortcut does. Laid out in both views, shown
+// while writing, so the text doesn't move as it comes and goes; a button keeps the field's focus and selection.
+const tools: ({ icon: IconName; name: string; keys?: string; edit: (s: Selection) => Edit } | null)[] = [
+  { icon: "text-bold", name: "Bold", keys: "⌘B", edit: (s) => wrap("**", s) },
+  { icon: "text-italic", name: "Italic", keys: "⌘I", edit: (s) => wrap("_", s) },
+  { icon: "text-strikethrough", name: "Strikethrough", keys: "⇧⌘X", edit: (s) => wrap("~~", s) },
+  { icon: "code", name: "Code", keys: "⌘E", edit: (s) => wrap("`", s) },
+  { icon: "link", name: "Link", keys: "⌘K", edit: link },
+  null,
+  { icon: "heading-1", name: "Heading 1", keys: "⌥⌘1", edit: (s) => prefix(() => "# ", s) },
+  { icon: "heading-2", name: "Heading 2", keys: "⌥⌘2", edit: (s) => prefix(() => "## ", s) },
+  { icon: "heading-3", name: "Heading 3", keys: "⌥⌘3", edit: (s) => prefix(() => "### ", s) },
+  null,
+  { icon: "unordered-list", name: "Bulleted list", keys: "⇧⌘8", edit: (s) => prefix(() => "- ", s) },
+  { icon: "ordered-list", name: "Numbered list", keys: "⇧⌘7", edit: (s) => prefix((i) => `${i + 1}. `, s) },
+  { icon: "checkbox-checked", name: "Checklist", keys: "⇧⌘9", edit: (s) => prefix(() => "- [ ] ", s) },
+  { icon: "quote", name: "Quote", edit: (s) => prefix(() => "> ", s) },
+  null,
+  { icon: "square-code", name: "Code block", edit: codeBlock },
+  { icon: "table", name: "Table", edit: (s) => block("| Column | Column |\n|---|---|\n|  |  |", s) },
+  { icon: "minus", name: "Divider", edit: (s) => block("---", s) },
+];
+// ⌘ on a Mac, Ctrl elsewhere, as the shortcuts take them.
+const keysFor = (keys: string) => (mac ? keys : `Ctrl+${keys.replace("⇧", "Shift+").replace("⌥", "Alt+").replace("⌘", "")}`);
+
+function Toolbar({ field, shown }: { field: RefObject<HTMLTextAreaElement | null>; shown: boolean }) {
+  const act = (edit: (s: Selection) => Edit) => {
+    const el = field.current;
+    if (!el) return;
+    el.focus();
+    apply(el, edit({ text: el.value, start: el.selectionStart, end: el.selectionEnd }));
+  };
+  return (
+    <div role="toolbar" aria-label="Formatting" className={`-my-2 -ml-[9px] flex items-center gap-0.5 overflow-x-auto transition-opacity duration-150 ease-out ${shown ? "" : "invisible opacity-0"}`}>
+      {tools.map((tool, i) =>
+        tool ? (
+          <Tooltip key={tool.name}>
+            <TooltipTrigger
+              render={
+                <button
+                  type="button"
+                  aria-label={tool.name}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => act(tool.edit)}
+                  className="flex size-9 shrink-0 items-center justify-center rounded-[7px] text-muted transition-colors duration-150 hover:bg-hover hover:text-ink md:size-7"
+                />
+              }
+            >
+              <Icon name={tool.icon} className="size-[15px]" />
+            </TooltipTrigger>
+            <TooltipContent>
+              {tool.name}
+              {tool.keys && <span className="ml-1.5 text-faint">{keysFor(tool.keys)}</span>}
+            </TooltipContent>
+          </Tooltip>
+        ) : (
+          // biome-ignore lint/suspicious/noArrayIndexKey: the dividers never move
+          <span key={i} aria-hidden className="mx-[5px] h-4 w-px shrink-0 bg-stroke" />
+        ),
+      )}
+    </div>
+  );
 }
 
 // The title, renamed in place: a click makes it a field, Return or leaving it renames; blank or unchanged, it stays.
