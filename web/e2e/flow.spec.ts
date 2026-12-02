@@ -2666,6 +2666,7 @@ test("a task's browser strip: take over, hand back, stop", async () => {
   await expect(strip).toContainText("You have the tab");
   await page.clock.fastForward("00:04");
   await expect(strip).toContainText("You have the tab");
+  await expect(strip.getByRole("button", { name: "Stop" })).toBeVisible();
   await strip.getByRole("button", { name: "Hand back" }).click();
   await expect(strip).toContainText("Pull requests · zero");
   await strip.getByRole("button", { name: "Stop" }).click();

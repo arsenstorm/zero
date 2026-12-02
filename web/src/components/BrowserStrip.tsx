@@ -51,14 +51,15 @@ export function BrowserStrip({ session, fail, over }: { session: string; fail: (
               Hand back
             </Action>
           ) : (
-            <>
-              <Action title="Use the tab yourself: the agent can't act in it until you hand it back" onClick={() => control("hold", { held: true })}>
-                Take over
-              </Action>
-              <Action title="Stop the agent and its browser until you write" onClick={() => control("stop", { stopped: true })}>
-                Stop
-              </Action>
-            </>
+            <Action title="Use the tab yourself: the agent can't act in it until you hand it back" onClick={() => control("hold", { held: true })}>
+              Take over
+            </Action>
+          )}
+          {/* The lead's rule: Stop stays while the user holds the tab too, as the user's brake. */}
+          {!driving.stopped && (
+            <Action title="Stop the agent and its browser until you write" onClick={() => control("stop", { stopped: true })}>
+              Stop
+            </Action>
           )}
         </span>
       </div>
