@@ -82,14 +82,23 @@ function Picture({ node: _, src, alt, ...rest }: ComponentProps<"img"> & Node) {
   useEffect(() => {
     if (path && !shown) zero.image(path, PICTURE_SIDE).then(setShown, () => setFailed(true));
   }, [path]);
-  if (shown) return <img src={shown} alt={alt ?? ""} {...rest} className="h-auto max-w-full rounded-lg border border-stroke" />;
+  // Each on a line of its own, one after another set apart as paragraphs are.
+  const place = "[[data-picture]+&]:mt-[0.75em]";
+  if (shown) return <img data-picture src={shown} alt={alt ?? ""} {...rest} className={`${place} block h-auto max-w-full rounded-lg border border-stroke`} />;
   return (
     <span
+      data-picture
       role="img"
       aria-label={alt || "Image"}
-      title={failed ? "Zero can't show this image" : undefined}
-      className="block aspect-video w-full max-w-[480px] rounded-lg border border-stroke bg-selected"
-    />
+      className={`${place} flex aspect-video w-full max-w-[480px] flex-col items-center justify-center gap-2 rounded-lg border border-stroke bg-selected text-[13px] text-muted`}
+    >
+      {failed && (
+        <>
+          <Icon name="image" className="size-[18px]" />
+          Zero can't show this image
+        </>
+      )}
+    </span>
   );
 }
 // Each block runs the way its first strong letter does: a line in Arabic or Hebrew is set right to left, as the Mac's.
