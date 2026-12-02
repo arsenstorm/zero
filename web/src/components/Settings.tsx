@@ -20,7 +20,7 @@ import {
   type ZeroSettings,
 } from "../lib/settings";
 import { allow, type Permission, turn, usePermission } from "../lib/notify";
-import { type Workspace, useZero, zero } from "../lib/zero";
+import { type Project, type Workspace, useZero, zero } from "../lib/zero";
 import linearMark from "../assets/linear.png";
 import { GitSection } from "./GitSettings";
 
@@ -504,6 +504,9 @@ function Thresholds({ kept, save, onClose }: { kept: Stuck; save: (stuck: Stuck)
 
 // Settings › Workspaces: the rail's workspaces in their order, each edited, moved or deleted (Zero stays), and the
 // project folders New task offers.
+const sampleWorkspaces: Workspace[] = [1, 2].map((n) => ({ id: `sample-${n}`, name: n % 2 ? "A workspace" : "Another workspace" }));
+const sampleProjects: Project[] = [{ name: "a-project", path: "~/Code/a-project" }];
+
 export function WorkspacesSettings() {
   const status = useZero((s) => s.status);
   const workspaces = useZero((s) => s.workspaces);
@@ -511,8 +514,10 @@ export function WorkspacesSettings() {
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<Workspace | null>(null);
   const [deleting, setDeleting] = useState<Workspace | null>(null);
+  // An older zero-beta keeps no project folders: then none, not a placeholder for good.
+  const [noProjects, setNoProjects] = useState(false);
   useEffect(() => {
-    if (status === "ready") zero.projectFolders().catch(() => {});
+    if (status === "ready") zero.projectFolders().catch(() => setNoProjects(true));
   }, [status]);
   const run = (what: string, work: Promise<unknown>) =>
     work.then(
@@ -526,6 +531,8 @@ export function WorkspacesSettings() {
   };
   return (
     <Frame title="Workspaces" error={error}>
+      <Skeleton data={status === "ready" || workspaces.length ? workspaces : null} sample={sampleWorkspaces} label="Loading the workspaces">
+      {(workspaces) => (
       <Section
         title="In the rail"
         accessory={
@@ -571,8 +578,12 @@ export function WorkspacesSettings() {
           );
         })}
       </Section>
+      )}
+      </Skeleton>
+      <Skeleton data={projects ?? (noProjects ? [] : null)} sample={sampleProjects} label="Loading the projects">
+      {(projects) => (
       <Section title="Projects">
-        {projects?.map((p) => {
+        {projects.map((p) => {
           const items = (
             <DropdownMenuItem title="The folder itself stays" onClick={() => run("remove it", zero.removeProjectFolder(p.path))}>
               Remove from Zero
@@ -597,8 +608,10 @@ export function WorkspacesSettings() {
             </RowMenu>
           );
         })}
-        {!projects?.length && <li className="flex h-[60px] items-center px-4 text-sm text-muted md:h-[52px]">None yet: add one in New task's folder pick</li>}
+        {!projects.length && <li className="flex h-[60px] items-center px-4 text-sm text-muted md:h-[52px]">None yet: add one in New task's folder pick</li>}
       </Section>
+      )}
+      </Skeleton>
       {editing && <EditWorkspace workspace={editing} onClose={() => setEditing(null)} save={(w) => run("save it", zero.saveWorkspace(w))} />}
       {deleting && (
         <Confirm
