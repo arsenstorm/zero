@@ -1,7 +1,6 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AskCard } from "../components/AskCard";
-import { Icon } from "../components/ui/icon";
 import { Composer } from "../components/Composer";
 import { InTerminal } from "../components/InTerminal";
 import { Conversation, type Rewinds } from "../components/Conversation";
@@ -15,6 +14,7 @@ import { ModelSelector } from "../components/ModelSelector";
 import { PermissionsPick } from "../components/RunAs";
 import { StateIcon } from "../components/StateIcon";
 import { TaskMenu } from "../components/TaskMenu";
+import { CrumbLink, TaskSteps, TopBar } from "../components/TopBar";
 import { Workers } from "../components/Workers";
 import { EmptyState } from "../components/EmptyState";
 import { ChipsSkeleton, fills, Skeleton } from "../components/ui/skeleton";
@@ -56,10 +56,8 @@ const sampleConversation: TaskConversation = {
   ],
 };
 
-// The task's folder (its changes and files): loaded when first opened.
-const FilesPanel = lazy(() => import("../files/FilesPanel"));
-// The task's details (Details.tsx): loaded when first opened. One panel at a time: opening it closes the files.
-const Details = lazy(() => import("../components/Details"));
+// No side panes, minimal first (the user, 2026-12-02): Details went (git has it); the folder's changes and files
+// (src/files, FilesPanel) stay in the tree unmounted, as the user is placing the diff elsewhere soon.
 
 function TaskPage() {
   const { id } = Route.useParams();
@@ -192,56 +190,31 @@ function TaskPage() {
   const state = row ? (row.own ?? row.state) : member?.state;
   const working = conversation?.status === "working" || conversation?.status === "starting";
   const busy = working || conversation?.status === "waiting";
-  // Once opened, kept (hidden when closed): what it had open is there when it opens again.
-  const [files, setFiles] = useState(false);
-  const [opened, setOpened] = useState(false);
-  const [details, setDetails] = useState(false);
+  const menu = conversation && <TaskMenu id={id} name={name} workers={teamOf(tasks, id).length} />;
+  // Where it sits, before its name: its lead for a worker; another machine's name for its task; else its workspace.
+  const workspaces = useZero((s) => s.workspaces);
+  const place = row?.workspace ?? own?.workspace ?? "zero";
+  const crumbs = lead
+    ? [<CrumbLink key="lead" to="/t/$id" params={{ id: lead.session }}>{lead.task}</CrumbLink>]
+    : macName
+      ? [macName]
+      : [<CrumbLink key="space" to="/">{workspaces.find((w) => w.id === place)?.name ?? "Zero"}</CrumbLink>];
   return (
     <div className="flex h-full">
       <div className="flex min-w-0 flex-1 flex-col">
         <PhoneBar
-          strip
           title={name}
           lead={[macName, lead?.task].filter(Boolean).join(" › ") || undefined}
           actions={
             <>
-              {conversation && (
-                <button
-                  onClick={() => (setFiles(!files), setOpened(true), setDetails(false))}
-                  aria-pressed={files}
-                  aria-label="The task's files"
-                  title="Changes and files"
-                  className="flex size-11 max-md:hidden shrink-0 items-center justify-center rounded-lg text-muted hover:bg-hover aria-pressed:text-ink disabled:opacity-40 disabled:hover:bg-transparent md:size-7"
-                >
-                  <Icon name="code-branch" className="size-4" />
-                </button>
-              )}
-              {conversation && (
-                <button
-                  onClick={() => (setDetails(!details), setFiles(false))}
-                  aria-pressed={details}
-                  aria-label="The task's details"
-                  title="Details"
-                  className="flex size-11 max-md:hidden shrink-0 items-center justify-center rounded-lg text-muted hover:bg-hover aria-pressed:text-ink md:size-7"
-                >
-                  <Icon name="circle-info" className="size-4" />
-                </button>
-              )}
               {row && <Workers lead={row} />}
-              {conversation && (
-                <TaskMenu
-                  id={id}
-                  name={name}
-                  workers={teamOf(tasks, id).length}
-                  files={() => (setFiles(true), setOpened(true), setDetails(false))}
-                  details={() => (setDetails(true), setFiles(false))}
-                />
-              )}
+              {menu}
             </>
           }
         >
           {state && <StateIcon state={state} />}
         </PhoneBar>
+        <TopBar crumbs={crumbs} title={name || null} heading icon={state && <StateIcon state={state} />} menu={menu} trail={<TaskSteps id={id} />} />
         {(conversation ? !(away && !conversation.items.length) : !away && !missing) ? (
           <div className="relative flex min-h-0 flex-1 flex-col">
             <Skeleton data={conversation ?? null} sample={sampleConversation} label="Loading the conversation" className={fills}>
@@ -322,16 +295,6 @@ function TaskPage() {
           </div>
         )}
       </div>
-      {opened && (
-        <Suspense fallback={null}>
-          <FilesPanel key={id} session={id} hidden={!files} onQuote={(text) => composer.current?.put(text, [])} onClose={() => setFiles(false)} />
-        </Suspense>
-      )}
-      {details && conversation && (
-        <Suspense fallback={null}>
-          <Details key={id} conversation={conversation} row={row ?? undefined} member={member} onClose={() => setDetails(false)} />
-        </Suspense>
-      )}
     </div>
   );
 }

@@ -11,6 +11,9 @@ test.afterEach(async ({ page }) => {
   expect(await page.evaluate(() => (window as any).__csp)).toEqual([]);
 });
 
+// Unmounted for now (the user, 2026-12-02: minimal first; the diff goes elsewhere soon). src/files and this spec stay.
+test.skip(true, "the task's files pane isn't on the page for now");
+
 // A task's folder beside its conversation, on the mock's repo (mock/repo.ts): its changes, a diff, the tree and a
 // file, lines sent to the composer, and the views kept in place while the agent edits. Shots for review:
 // build-dev/web/shots/files-<screen>-<project>.png.

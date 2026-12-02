@@ -1,0 +1,81 @@
+import { useSyncExternalStore } from "react";
+import type { Machine } from "./network";
+import { type BoardRow, type BoardState, type Summary, workersOf } from "./zero";
+
+// The sidebar's list as it stands: its sort and what is folded or opened, kept in this browser and shared, so a task's
+// top bar steps through the same rows in the same order (Sidebar.tsx, TopBar.tsx).
+
+export type Sort = "state" | "name";
+
+// How urgently each state wants the user (BoardRow.State.urgency): the list's order, newest first within one.
+const urgency: Partial<Record<BoardState, number>> = { needsYou: 0, trouble: 1, blocked: 1, working: 2, inTerminal: 2, handed: 3, answered: 4, waiting: 5, done: 9 };
+// By the team's state: a lead whose worker needs the user rises, though its own icon shows its own (board.rs `state`).
+const rank = (row: BoardRow) => urgency[row.state] ?? 8;
+export const byOrder = (sort: Sort) => (a: BoardRow, b: BoardRow) => (sort === "name" ? a.task.localeCompare(b.task) : rank(a) - rank(b) || (b.at ?? 0) - (a.at ?? 0));
+
+// The rows top to bottom, with the rail (a wider screen): this machine's leads in the workspace shown, then each other
+// machine's, place by place; a lead's workers under it when shown (opened, or holding the open task). A folded machine's
+// rows are out. A worker's worker has no row (its holder shows it), so it isn't in the list.
+export function taskOrder(o: {
+  rows: BoardRow[];
+  tasks: Summary[];
+  others: Machine[];
+  workspace: string;
+  view: View;
+  // The open task's lead: its workers show while it is open.
+  holding?: string | null;
+}): string[] {
+  const by = byOrder(o.view.sort);
+  const ids: string[] = [];
+  const add = (row: BoardRow) => {
+    ids.push(row.session);
+    if (o.view.opened.has(row.session) || o.holding === row.session) for (const w of workersOf(o.tasks, row.session)) ids.push(w.id);
+  };
+  if (!(o.others.length && o.view.folded.has("here")))
+    o.rows
+      .filter((r) => !r.device && (r.workspace ?? "zero") === o.workspace)
+      .sort(by)
+      .forEach(add);
+  for (const mac of o.others) if (!o.view.folded.has(mac.key)) for (const place of mac.places) [...place.leads].sort(by).forEach(add);
+  return ids;
+}
+
+// The view itself: one copy for the page, read from this browser once, written back on each change.
+export type View = { sort: Sort; opened: Set<string>; folded: Set<string> };
+const SORT = "zero.sort";
+// Leads whose workers the user opened; the rest stay folded, new ones included.
+const OPENED = "zero.opened";
+// The machines whose tasks the user folded away ("here" for this one).
+const FOLDED = "zero.folded";
+const stored = typeof localStorage !== "undefined";
+const readSet = (key: string) => {
+  try {
+    return new Set<string>(stored ? JSON.parse(localStorage.getItem(key) ?? "[]") : []);
+  } catch {
+    return new Set<string>();
+  }
+};
+const none: View = { sort: "state", opened: new Set(), folded: new Set() };
+let view: View | null = null;
+const listeners = new Set<() => void>();
+const current = () => (view ??= stored ? { sort: localStorage.getItem(SORT) === "name" ? "name" : "state", opened: readSet(OPENED), folded: readSet(FOLDED) } : none);
+const change = (next: View) => {
+  view = next;
+  for (const l of listeners) l();
+};
+const flip = (set: Set<string>, id: string, key: string) => {
+  const next = new Set(set);
+  if (!next.delete(id)) next.add(id);
+  localStorage.setItem(key, JSON.stringify([...next]));
+  return next;
+};
+
+export const useView = () =>
+  useSyncExternalStore(
+    (l) => (listeners.add(l), () => listeners.delete(l)),
+    current,
+    () => none,
+  );
+export const setSort = (sort: Sort) => (localStorage.setItem(SORT, sort), change({ ...current(), sort }));
+export const toggleOpened = (lead: string) => change({ ...current(), opened: flip(current().opened, lead, OPENED) });
+export const toggleFolded = (key: string) => change({ ...current(), folded: flip(current().folded, key, FOLDED) });

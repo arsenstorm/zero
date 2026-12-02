@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { lazy, Suspense, useRef, useState } from "react";
+import type { Sort } from "../lib/order";
 import { type BoardRow, errorText, useZero, zero } from "../lib/zero";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "./ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "./ui/dropdown-menu";
@@ -9,9 +10,6 @@ import { primary } from "./ui/look";
 // Its own chunk: the sidebar is on every page's first load.
 const LeftRunning = lazy(() => import("./LeftRunning"));
 
-type Sort = "state" | "name";
-const SORT = "zero.sort";
-export const readSort = (): Sort => (typeof localStorage !== "undefined" && localStorage.getItem(SORT) === "name" ? "name" : "state");
 
 // The Tasks heading's menu, as the Mac's (TasksSidebar `taskMenuRows`): how they're sorted, pausing the tasks shown
 // (for the night, or while the user is away) or resuming them, what settled tasks left running, and the archive.
@@ -26,7 +24,7 @@ export function TasksMenu({ rows, sort, setSort, className }: { rows: BoardRow[]
   const settled = Object.entries(left).filter(([, l]) => l.settled);
   const things = settled.reduce((n, [, l]) => n + l.things.length, 0);
   const act = (op: string, sessions: string[]) => () => zero.call(op, { sessions }).catch((e) => setFailed(errorText(e)));
-  const pick = (to: Sort) => () => (localStorage.setItem(SORT, to), setSort(to));
+  const pick = (to: Sort) => () => setSort(to);
 
   return (
     <>

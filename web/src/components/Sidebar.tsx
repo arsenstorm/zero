@@ -3,13 +3,14 @@ import { Icon } from "./ui/icon";
 import { type FocusEvent, type PointerEvent, useEffect, useRef, useState } from "react";
 import { machines, mirrored, useMacNames } from "../lib/network";
 import { stamp } from "../lib/timeline";
-import { type BoardRow, type BoardState, nameOf, placeOf, stateTitle, type Summary, useInboxCount, useZero, workersOf, zero } from "../lib/zero";
+import { type BoardRow, nameOf, placeOf, stateTitle, type Summary, useInboxCount, useZero, workersOf, zero } from "../lib/zero";
 import { fades } from "./fades";
 import { Peek, type Seen } from "./Peek";
 import { plain } from "../lib/plain";
 import { StateIcon } from "./StateIcon";
 import { TaskRowMenu } from "./TaskMenu";
-import { readSort, TasksMenu } from "./TasksMenu";
+import { TasksMenu } from "./TasksMenu";
+import { byOrder, setSort, toggleFolded, toggleOpened, useView } from "../lib/order";
 import { WorkspaceGlyph } from "./WorkspaceMark";
 import { fills, Skeleton, useRead } from "./ui/skeleton";
 import {
@@ -25,10 +26,6 @@ import {
   SidebarMenuItem,
 } from "./ui/sidebar";
 
-// How urgently each state wants the user (BoardRow.State.urgency): the list's order, newest first within one.
-const urgency: Partial<Record<BoardState, number>> = { needsYou: 0, trouble: 1, blocked: 1, working: 2, inTerminal: 2, handed: 3, answered: 4, waiting: 5, done: 9 };
-// By the team's state: a lead whose worker needs the user rises, though its own icon shows its own (board.rs `state`).
-const rank = (row: BoardRow) => urgency[row.state] ?? 8;
 // Until the board comes, Skullet draws four rows' bars in its shape, in the workspace shown (others' rows are hidden).
 const sampleIn = (workspace: string): BoardRow[] =>
   [1, 2, 3, 4].map((n) => ({ session: `sample-${n}`, task: n % 2 ? "A task's name" : "A longer task's name", workspace, state: "idle", asks: [] }));
@@ -59,17 +56,6 @@ function seenOf(id: string, rows: BoardRow[], tasks: Summary[]): Seen | null {
 // What a row says under its name on a phone: what it handed the user, else where it is, else its state.
 const said = (seen: Seen | null) => seen?.needs || seen?.now || (seen ? stateTitle(seen.state) : "");
 
-// Leads whose workers the user opened, kept in this browser; the rest stay folded, new ones included.
-const OPENED = "zero.opened";
-// The machines whose tasks the user folded away ("here" for this Mac), kept in this browser.
-const FOLDED = "zero.folded";
-const readSet = (key: string) => () => {
-  try {
-    return new Set<string>(JSON.parse(localStorage.getItem(key) ?? "[]"));
-  } catch {
-    return new Set<string>();
-  }
-};
 
 export function Sidebar() {
   const rows = useZero((s) => s.rows);
@@ -81,10 +67,10 @@ export function Sidebar() {
   const asks = useInboxCount();
   const devices = useMacNames();
   const spaces = useZero((s) => s.macSpaces);
-  // By state (the most urgent first, the newest within one), or by name: the Tasks menu's pick, kept in this browser.
-  const [sort, setSort] = useState(readSort);
-  const byUrgency = (a: BoardRow, b: BoardRow) =>
-    sort === "name" ? a.task.localeCompare(b.task) : rank(a) - rank(b) || (b.at ?? 0) - (a.at ?? 0);
+  // By state (the most urgent first, the newest within one), or by name: the Tasks menu's pick; what's folded or opened.
+  // Shared with a task's top bar, which steps through the same list (lib/order.ts).
+  const { sort, opened, folded } = useView();
+  const byUrgency = byOrder(sort);
   // This Mac's tasks; then each other Mac's, under its own workspaces (lib/network.ts).
   const sorted = rows.filter((row) => !row.device).sort(byUrgency);
   const others = machines(rows, tasks, devices, spaces);
@@ -92,19 +78,11 @@ export function Sidebar() {
   const name = workspaces.find((w) => w.id === current)?.name ?? "Zero";
   const elsewhere = (row: BoardRow) => (row.workspace ?? "zero") !== current;
   const here = sorted.filter((row) => !elsewhere(row)).length;
-  const [opened, setOpened] = useState(readSet(OPENED));
-  const [folded, setFolded] = useState(readSet(FOLDED));
-  const flip = (set: Set<string>, id: string, key: string) => {
-    const next = new Set(set);
-    if (!next.delete(id)) next.add(id);
-    localStorage.setItem(key, JSON.stringify([...next]));
-    return next;
-  };
-  const toggle = (lead: string) => setOpened(flip(opened, lead, OPENED));
+  const toggle = toggleOpened;
   // A machine's label folds its tasks: its name, its state beside it. With the sidebar's icons, the short line alone.
   const machineLabel = (key: string, name: string, state?: string | null) => (
     <SidebarGroupLabel
-      render={<button type="button" aria-expanded={!folded.has(key)} onClick={() => setFolded(flip(folded, key, FOLDED))} />}
+      render={<button type="button" aria-expanded={!folded.has(key)} onClick={() => toggleFolded(key)} />}
       className="mt-3 h-11 w-full gap-1.5 rounded-md font-medium text-ink md:h-8 transition-colors duration-150 hover:bg-hover icons:pointer-events-none"
     >
       <span className="min-w-0 truncate">{name}</span>

@@ -2425,49 +2425,6 @@ test("a message held behind a running command, and Stop it", async () => {
   await expect(main.getByText("Fake reply to: Look at the logs instead")).toBeVisible();
 });
 
-test("the task's details: status, properties, links grouped by issue, unfollow, left running, the agent", async () => {
-  test.skip(!!process.env.ZERO_URL, "the mock's lead has the follows, attributes and processes to show");
-  await page.goto("/t/s-lead");
-  await page.getByRole("button", { name: "The task's details" }).click();
-  const pane = page.getByRole("complementary", { name: "The task's details" });
-  await expect(pane.getByText(/^Wakes at /)).toBeVisible();
-  // A fact is a property; an address and the ticket's own issue are links; one change in two repos is one line.
-  await expect(pane.getByRole("definition").filter({ hasText: "blue-fox" })).toBeVisible();
-  await expect(pane.getByRole("link", { name: "withzero.dev/docs/guide" })).toBeVisible();
-  await expect(pane.getByRole("link", { name: "WEB-12", exact: true })).toHaveAttribute("href", "https://linear.app/you/issue/WEB-12");
-  await expect(pane.getByRole("link", { name: "zero#412" })).toBeVisible();
-  await expect(pane.getByRole("link", { name: "site#40" })).toBeVisible();
-  await expect(pane.getByText("Write the grant table", { exact: true })).toBeVisible();
-  await expect(pane.getByRole("link", { name: "Release thread in #zero" })).toBeVisible();
-  await expect(pane.getByRole("link", { name: "#zero", exact: true })).toBeVisible();
-  // The merged one is behind its count; unfolded, it says its reading fails, and it unfollows.
-  await pane.getByRole("button", { name: "1 more, done or closed" }).click();
-  const merged = pane.getByRole("link", { name: "zero#398" });
-  await expect(pane.getByText("Can't reach GitHub · retrying")).toBeVisible();
-  await merged.hover();
-  await merged.locator("xpath=ancestor::div[contains(@class,'group/link')][1]").getByRole("button", { name: "Unfollow" }).click();
-  await expect(merged).toHaveCount(0);
-  await expect(pane.getByRole("button", { name: /more, done or closed/ })).toHaveCount(0);
-
-  // Left running: Stop one, then Stop all goes with the second-to-last.
-  await expect(pane.getByText("bun run dev --port 5173")).toBeVisible();
-  await expect(pane.getByRole("button", { name: "Stop all" })).toBeVisible();
-  await pane.getByRole("listitem").filter({ hasText: "bun run dev" }).getByRole("button", { name: "Stop" }).click();
-  await expect(pane.getByText("bun run dev --port 5173")).toHaveCount(0);
-  await expect(pane.getByRole("button", { name: "Stop all" })).toHaveCount(0);
-  await pane.getByRole("listitem").filter({ hasText: "iPhone 17 Pro" }).getByRole("button", { name: "Stop" }).click();
-  await expect(pane.getByRole("heading", { name: "Left running" })).toHaveCount(0);
-
-  // The agent and its folder.
-  await expect(pane.getByText("642 MB · 43% CPU")).toBeVisible();
-  await expect(pane.getByText("web-slice")).toBeVisible();
-  // One panel at a time: the files close it.
-  await page.getByRole("button", { name: "The task's files" }).click();
-  await expect(pane).toHaveCount(0);
-});
-
-// Move to project: a task started without a project, in its own ~/Zero folder, moves into one; its files go with it,
-// asked first. Moved, it's in the project, and the menu offers it no more.
 test("Move to project: its files go with it, asked first", async () => {
   test.skip(!!process.env.ZERO_URL, "the mock's release-notes task is in a folder of its own");
   await page.goto("/t/s-notes");
@@ -2480,9 +2437,6 @@ test("Move to project: its files go with it, asked first", async () => {
   await expect(dialog).toContainText(/Its (file goes|\d+ files go) with it\. If a file there has the same name, nothing moves\./);
   await dialog.getByRole("button", { name: "Move" }).click();
   await expect(dialog).toHaveCount(0);
-  // Its details say where it works now.
-  await page.getByRole("button", { name: "The task's details" }).click();
-  await expect(page.getByRole("complementary", { name: "The task's details" })).toContainText("~/Code/acme-web");
   await more.click();
   await expect(page.getByRole("menuitem", { name: "Archive…" })).toBeVisible();
   await expect(page.getByRole("menuitem", { name: "Move to project" })).toHaveCount(0);
@@ -2616,7 +2570,7 @@ test("Settings › Browsers: the extension, dialogs, a site blocked and unblocke
 // A task's browser (zero-beta's paired extensions, three in the mock, one asleep): the order made in Settings (each
 // row's menu), New task's choice of the connected ones, and on the task page the one it uses, refused while its
 // default sleeps, another picked, and an asleep one picked.
-test("a task's browser: the order, New task's choice, the task page's pick", async () => {
+test("a task's browser: the order, New task's choice", async () => {
   test.skip(!!process.env.ZERO_URL, "the mock pairs three extensions, one asleep");
   await page.goto("/settings/browsers");
   const browsers = page.getByRole("list", { name: "Agents' browsers" });
@@ -2628,23 +2582,6 @@ test("a task's browser: the order, New task's choice, the task page's pick", asy
   };
   await menu("Chrome on M1", "Make default");
   await expect(first).toContainText(/Chrome on M1.*Default/s);
-
-  // Its default asleep: the task's calls are refused, the default named and said asleep; another picked, then the
-  // asleep one again.
-  await page.goto("/t/s-lead");
-  await page.getByRole("button", { name: "The task's details" }).click();
-  const pane = page.getByRole("complementary", { name: "The task's details" });
-  const pick = pane.getByRole("combobox", { name: "Browser" });
-  await expect(pick).toHaveText("Chrome on M1 Not connected");
-  await pick.click();
-  await expect(page.getByRole("option")).toHaveText(["Chrome on M1 · not connected", "Chrome on this Mac", "Chrome on build box"]);
-  await page.getByRole("option", { name: "Chrome on build box" }).click();
-  await page.clock.fastForward("00:04");
-  await expect(pick).toHaveText("Chrome on build box");
-  await pick.click();
-  await page.getByRole("option", { name: "Chrome on M1 · not connected" }).click();
-  await page.clock.fastForward("00:04");
-  await expect(pick).toHaveText("Chrome on M1 Not connected");
 
   // Moved down a place, the first connected one is the default again.
   await page.goto("/settings/browsers");
@@ -2659,9 +2596,6 @@ test("a task's browser: the order, New task's choice, the task page's pick", asy
   await page.getByLabel("First message").fill("Open the dashboard");
   await page.getByLabel("First message").press("Enter");
   await expect(page).toHaveURL(/\/t\/s-/);
-  // The pane stays as it was left, open.
-  if (!(await pane.isVisible())) await page.getByRole("button", { name: "The task's details" }).click();
-  await expect(pane.getByRole("combobox", { name: "Browser" })).toHaveText("Chrome on build box");
 });
 
 // The task page's browser strip (job 5): while a browser drives the task (the mock's switch: Chrome on this Mac drives

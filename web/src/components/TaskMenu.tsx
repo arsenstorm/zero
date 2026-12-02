@@ -36,8 +36,7 @@ const ownFolder = (cwd?: string) => !!cwd && /^\/(Users|home)\/[^/]+\/Zero\/[^/]
 
 // A task's menu in its title bar, as the Mac's (TasksSidebar.swift TaskMenu): the task itself, then what its agent does,
 // then copying it, then putting it away. A worker's has no Later of its own, and leaves its lead instead of moving.
-// `files`, `details`: on a phone, the bar's two buttons at the menu's top, as the Mac's toolbar overflow; wider, the bar has them.
-export function TaskMenu({ id, name, workers, files, details }: { id: string; name: string; workers: number; files?: () => void; details?: () => void }) {
+export function TaskMenu({ id, name, workers }: { id: string; name: string; workers: number }) {
   const more = useRef<HTMLButtonElement>(null);
   const dialogs = useTaskDialogs(id, name, workers, more);
   return (
@@ -51,7 +50,7 @@ export function TaskMenu({ id, name, workers, files, details }: { id: string; na
           <Icon name="dots" className="size-[18px] md:size-4" />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
-          <TaskItems id={id} files={files} details={details} ask={dialogs.ask} fail={dialogs.fail} />
+          <TaskItems id={id} ask={dialogs.ask} fail={dialogs.fail} />
         </DropdownMenuContent>
       </DropdownMenu>
       {dialogs.shown}
@@ -86,7 +85,7 @@ type Ask = (asking: Asking) => void;
 type Fail = (said: string) => void;
 
 // The items, mounted only while a menu is open: a sidebar of rows reads nothing until one is.
-function TaskItems({ id, files, details, ask, fail }: { id: string; files?: () => void; details?: () => void; ask: Ask; fail: Fail }) {
+function TaskItems({ id, ask, fail }: { id: string; ask: Ask; fail: Fail }) {
   const navigate = useNavigate();
   const router = useRouter();
   const rows = useZero((s) => s.rows);
@@ -124,19 +123,6 @@ function TaskItems({ id, files, details, ask, fail }: { id: string; files?: () =
 
   return (
     <>
-      {files && (
-        <DropdownMenuItem onClick={files} className="md:hidden">
-          <Icon name="code-branch" />
-          Changes and files
-        </DropdownMenuItem>
-      )}
-      {details && (
-        <DropdownMenuItem onClick={details} className="md:hidden">
-          <Icon name="circle-info" />
-          Details
-        </DropdownMenuItem>
-      )}
-      {(files || details) && <DropdownMenuSeparator className="md:hidden" />}
       <DropdownMenuItem onClick={() => ask({ kind: "rename" })}>
         <Icon name="pen" />
         Rename task

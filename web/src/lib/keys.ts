@@ -31,6 +31,8 @@ export const keys = {
   pick: { does: "Pick an answer in an ask", label: "1–9" },
   takeBack: { does: "Take back your last answer, within Settings › Inbox's time", chord: { key: "Escape" } },
   closePane: { does: "Close the side panel", chord: { key: "Escape" } },
+  nextTask: { does: "Next task in the list", chord: { key: "j" } },
+  previousTask: { does: "Previous task in the list", chord: { key: "k" } },
   saveLater: { does: "Save for later, in its dialog", chord: { key: "Enter", mod: true } },
 } satisfies Record<string, Shortcut>;
 

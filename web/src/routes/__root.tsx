@@ -83,7 +83,7 @@ function App() {
   return (
     <TooltipProvider>
       {/* On a wider screen, the Mac's window: the outer rail, then the sidebar and the page in one card under a 38 px
-          strip (a task's title shows there, PhoneBar), 4 px from the other edges. The Inbox, Settings, Scratchpads and Loops have sidebars of their own. */}
+          strip, 4 px from the other edges. The Inbox, Settings, Scratchpads and Loops have sidebars of their own. */}
       <SidebarProvider className="group/app flex h-dvh md:pr-1 md:pb-1">
         <Rail />
         <div className="flex min-w-0 flex-1 md:mt-[38px] md:overflow-hidden md:rounded-xl md:border md:border-stroke">

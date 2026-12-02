@@ -80,20 +80,13 @@ test("A links B: the same code on both pages, then each lists the other by its n
   await expect(theirs().getByRole("link", { name: /Hello from B/ })).toBeVisible({ timeout: 20_000 });
 });
 
-test("A opens B's task: a message answered, its changes and files read", async () => {
+test("A opens B's task: a message answered", async () => {
   await theirs().getByRole("link", { name: /Hello from B/ }).click();
   const main = a.getByRole("main");
   await expect(main.getByText("Fake reply to: Hello from B")).toBeVisible();
   await a.getByLabel("Message").fill("Hello from A");
   await a.getByLabel("Message").press("Enter");
   await expect(main.getByText("Fake reply to: Hello from A")).toBeVisible({ timeout: 20_000 });
-  await a.getByRole("button", { name: "The task's files" }).click();
-  const panel = a.getByRole("complementary", { name: "The task's files" });
-  await expect(panel.getByRole("button", { name: /README\.md/ })).toBeVisible({ timeout: 20_000 });
-  await panel.getByRole("tab", { name: "Files" }).click();
-  await panel.getByRole("button", { name: "README.md" }).click();
-  await expect(panel).toContainText("Changed on B");
-  await panel.getByRole("button", { name: "Close the files" }).click();
 });
 
 test("B stopped: A shows its tasks away; B back: open again", async () => {
@@ -145,7 +138,7 @@ test("a link copied, then another level picked: the first is withdrawn, and B is
   for (const page of [a, b]) await page.keyboard.press("Escape");
 });
 
-test("B links A at Watch: A reads B's task; its message and its files are refused with zerod's words", async () => {
+test("B links A at Watch: A reads B's task; its message is refused with zerod's words", async () => {
   await link("Watch");
   await a.goto("/");
   await theirs().getByRole("link", { name: /Hello from B/ }).click({ timeout: 20_000 });
@@ -153,8 +146,6 @@ test("B links A at Watch: A reads B's task; its message and its files are refuse
   await a.getByLabel("Message").fill("Not at Watch");
   await a.getByLabel("Message").press("Enter");
   await expect(a.getByText(/send isn't open to this device: its level is Watch/)).toBeVisible({ timeout: 20_000 });
-  await a.getByRole("button", { name: "The task's files" }).click();
-  await expect(a.getByRole("complementary", { name: "The task's files" })).toContainText(/isn't open to this device: its level is Watch/, { timeout: 20_000 });
 });
 
 test("through the relay, A's page adds no Mac, and says why", async ({ browser }) => {
