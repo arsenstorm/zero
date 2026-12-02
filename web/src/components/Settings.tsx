@@ -62,15 +62,15 @@ function PageIcon({ icon }: { icon: IconName | null }) {
   return icon ? <Icon name={icon} fill={icon === "github" || icon === "slack" ? "glyph" : "outline"} className="size-4 shrink-0" /> : <LinearMark />;
 }
 
-// The Zero account, where this page has an account server: its e-mail, or that no one is signed in. Null when there's
-// no server, undefined until known.
+// The Zero account, where this page has an account server: its e-mail, or that no one is signed in. Null without a
+// server and until one is known (most pages have none: nothing shows, then goes).
 function useAccountLine() {
   const served = useAccountServed();
   const [line, setLine] = useState<string>();
   useEffect(() => {
     if (served) session().then((s) => setLine(s?.user.email ?? "Not signed in"), () => setLine("Zero account"));
   }, [served]);
-  return served === false ? null : line;
+  return served ? (line ?? accountPage.title) : null;
 }
 
 // The search's field, the sidebar's and the phone list's, as the pads' sidebar has it: Esc or × clears it.
@@ -146,7 +146,7 @@ export function SettingsSidebar() {
         <>
           {account !== null && (
             <SidebarGroup>
-              <SidebarMenu>{item(accountPage.to, account ?? accountPage.title, "circle-user")}</SidebarMenu>
+              <SidebarMenu>{item(accountPage.to, account, "circle-user")}</SidebarMenu>
             </SidebarGroup>
           )}
           {groups.map((g) => (
@@ -192,7 +192,7 @@ export function SettingsList() {
         )
       ) : (
         <>
-          {account !== null && <ul className={rows}>{link(accountPage.to, accountPage.to, account ?? accountPage.title, "circle-user")}</ul>}
+          {account !== null && <ul className={rows}>{link(accountPage.to, accountPage.to, account, "circle-user")}</ul>}
           {groups.map((g) => (
             <Section key={g.title} title={g.title}>
               {g.pages.map((p) => link(p.to, p.to, p.title, p.icon))}
@@ -483,8 +483,15 @@ export function AgentDefaults() {
   );
 }
 
+// The folded rows, by anchor: a search result for one of them opens the fold.
+const advancedRows = (["subagents", "compactWindow", "buildCache", "placesCommand"] as const).map((id) => slug(setting(id).title));
+
 function Agents({ settings, change }: { settings: ZeroSettings; change: (given: SettingsChange) => Promise<void> }) {
   const [advanced, setAdvanced] = useState(false);
+  const hash = useRouterState({ select: (s) => s.location.hash });
+  useEffect(() => {
+    if (advancedRows.includes(hash)) setAdvanced(true);
+  }, [hash]);
   const [thresholds, setThresholds] = useState(false);
   const stuck = stuckOf(settings);
   const missing = (settings.buildCacheTools ?? []).filter((t) => !t.found);
@@ -1107,6 +1114,7 @@ function SlackConnect({ onClose }: { onClose: () => void }) {
             <span className="text-muted">1. Make Zero's app in the workspace: Create, then Install to Workspace.</span>
             <a href={slackAppUrl(posts)} target="_blank" rel="noreferrer" className="self-start font-medium underline decoration-dashed decoration-faint underline-offset-4 transition-colors duration-150 hover:decoration-muted">
               Open Slack
+              <Icon name="arrow-up-right" className="ml-0.5 inline size-3.5 align-[-2px]" />
             </a>
           </div>
           <label className="flex flex-col gap-1.5 text-sm">

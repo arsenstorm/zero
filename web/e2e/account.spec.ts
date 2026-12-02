@@ -104,7 +104,7 @@ test("New task points to sign-up; Settings lists the page", async () => {
   await shots("new-task-card");
   await page.getByRole("link", { name: "Sign up" }).click();
   await expect(page).toHaveURL(/\/settings\/account$/);
-  await expect(page.getByRole("navigation", { name: "Settings" }).getByRole("link", { name: "Zero account" })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Settings" }).getByRole("link", { name: "Not signed in" })).toBeVisible();
 });
 
 // Sign-up needs no Mac: the e-mail first, confirmed with the sign-up's password from the mail's link.
@@ -375,9 +375,9 @@ test("a page without an account server shows none of it", async ({ browser }) =>
   await other.getByLabel("Pairing code").fill(code);
   await other.getByRole("button", { name: "Pair" }).click();
   await expect(other.getByRole("navigation", { name: "Tasks" }).or(other.getByRole("link", { name: "Tasks" })).first()).toBeVisible();
-  await other.goto("/settings/agents");
-  await expect(other.getByRole("navigation", { name: "Settings" }).getByRole("link", { name: "Agents" })).toBeVisible();
-  await expect(other.getByRole("link", { name: "Zero account" })).toHaveCount(0);
+  await other.goto("/settings/general");
+  await expect(other.getByRole("navigation", { name: "Settings" }).getByRole("link", { name: "General" })).toBeVisible();
+  await expect(other.getByRole("link", { name: /Zero account|Not signed in/ })).toHaveCount(0);
   await other.goto("/new");
   await expect(other.getByRole("link", { name: "Sign up" })).toHaveCount(0);
   await other.close();

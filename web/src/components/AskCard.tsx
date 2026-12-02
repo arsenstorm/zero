@@ -3,6 +3,7 @@ import { Icon } from "./ui/icon";
 import { type FormEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { type Approval, type Ask, askTask, useZero, zero } from "../lib/zero";
 import { ApprovalChanges } from "../files/ChangeStep";
+import { pickedDigit } from "../lib/keys";
 
 // An option that asks for words ("Something else…"): picked, it opens into a box with the same wording.
 const wantsWords = (option: string) => option.endsWith("…") || option.endsWith("...");
@@ -84,9 +85,9 @@ function useNumberKeys(count: number, pick: (index: number) => void) {
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement;
-      if (e.metaKey || e.ctrlKey || e.altKey || target.closest("input, textarea, [contenteditable]")) return;
-      const n = Number(e.key);
-      if (n >= 1 && n <= Math.min(9, count)) pick(n - 1);
+      const n = pickedDigit(e);
+      if (!n || target.closest("input, textarea, [contenteditable]")) return;
+      if (n <= count) pick(n - 1);
     };
     addEventListener("keydown", key);
     return () => removeEventListener("keydown", key);

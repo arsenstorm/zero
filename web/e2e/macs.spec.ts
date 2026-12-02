@@ -118,7 +118,7 @@ test("A removes B: both forget each other, and B's tasks leave A's list", async 
   await a.goto("/settings/devices");
   const row = rows(a).filter({ hasText: name }).filter({ hasNotText: "This machine" });
   await row.getByRole("button", { name: `More for ${name}` }).click();
-  await expect(a.getByRole("menuitem", { name: "Rename…" })).toHaveCount(0);
+  await expect(a.getByRole("menuitem", { name: "Rename" })).toHaveCount(0);
   await a.getByRole("menuitem", { name: "Remove…" }).click();
   await a.getByRole("dialog").getByRole("button", { name: "Remove" }).click();
   await expect(row).toHaveCount(0);

@@ -303,6 +303,7 @@ function SignIn({ name, page, relayed, onClose }: { name: string; page: string; 
         </div>
         <a href={page} target="_blank" rel="noreferrer" className="self-start text-sm font-medium underline decoration-dashed decoration-faint underline-offset-4 transition-colors duration-150 hover:decoration-muted">
           Open the sign-in page
+          <Icon name="arrow-up-right" className="ml-0.5 inline size-3.5 align-[-2px]" />
         </a>
         <div className="flex justify-end">
           <DialogClose className={button}>Done</DialogClose>

@@ -168,7 +168,7 @@ test("through the relay, what is done on zero-beta's machine is off, and says wh
   await expect(rows).not.toHaveCount(1);
   await rows.nth(1).getByRole("button", { name: /^More for / }).click();
   await off(page.getByRole("menuitem", { name: "Remove…" }), "Remove other devices in Zero on the machine itself: through the relay, only this browser");
-  await off(page.getByRole("menuitem", { name: "Rename…" }), "Rename other devices in Zero on the machine itself: through the relay, only this browser");
+  await off(page.getByRole("menuitem", { name: "Rename" }), "Rename other devices in Zero on the machine itself: through the relay, only this browser");
   await page.keyboard.press("Escape");
 
   await page.goto("/settings/mcp");

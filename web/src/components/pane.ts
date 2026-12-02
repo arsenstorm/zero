@@ -1,4 +1,5 @@
 import { type KeyboardEvent, useEffect, useRef } from "react";
+import { keys, pressed } from "../lib/keys";
 
 // A task's side pane (Details, Files): Escape inside it closes it, and the focus goes back to what opened it. Over the
 // page on a phone, it acts as a sheet: it takes the focus as it opens, and what it covers (its siblings: the
@@ -44,7 +45,7 @@ export function usePane(onClose: () => void, shown = true) {
   };
   // A popup open inside it takes its own Escape first.
   const onKeyDown = (e: KeyboardEvent) => {
-    if (e.key !== "Escape" || e.defaultPrevented || document.querySelector("[data-popup-open]")) return;
+    if (!pressed(e, keys.closePane.chord) || e.defaultPrevented || document.querySelector("[data-popup-open]")) return;
     e.preventDefault();
     close();
   };

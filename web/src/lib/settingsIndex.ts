@@ -73,7 +73,7 @@ export function setting(id: SettingId) {
 export const shortcutGroups: [section: string, shortcuts: Shortcut[]][] = [
   ["Everywhere", [keys.sidebar]],
   ["Composer", [keys.send, keys.sendNow, keys.newLine, keys.stop]],
-  ["Conversation", [keys.rewind, keys.rewindMove, keys.rewindGo, keys.rewindCancel, keys.pick]],
+  ["Conversation", [keys.rewind, keys.rewindBefore, keys.rewindAfter, keys.rewindGo, keys.rewindCancel, keys.pick, keys.closePane]],
   ["Later", [keys.saveLater]],
   ["Scratchpads", formatting],
 ];

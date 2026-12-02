@@ -1,7 +1,8 @@
 // The web app's keys in one table: each handler matches its own entry (`pressed`), and Settings › Shortcuts lists
 // the table, so the page can't drift from what the keys do. ⌘ on a Mac, Ctrl elsewhere.
 
-export type Chord = { key?: string; code?: string; mod?: true; shift?: true; alt?: true };
+// shift "any": the key is the same with Shift or without (a "." that needs Shift on some layouts).
+export type Chord = { key?: string; code?: string; mod?: true; shift?: true | "any"; alt?: true };
 export type Shortcut = { does: string; chord?: Chord; label?: string };
 
 export const mac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.userAgent);
@@ -13,7 +14,7 @@ export function pressed(e: Pressed, chord: Chord, isMac = mac) {
   const mod = isMac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
   const plain = !e.metaKey && !e.ctrlKey;
   const hit = chord.code ? e.code === chord.code : e.key.toLowerCase() === chord.key?.toLowerCase();
-  return hit && (chord.mod ? mod : plain) && e.shiftKey === !!chord.shift && e.altKey === !!chord.alt;
+  return hit && (chord.mod ? mod : plain) && (chord.shift === "any" || e.shiftKey === !!chord.shift) && e.altKey === !!chord.alt;
 }
 
 export const keys = {
@@ -21,14 +22,23 @@ export const keys = {
   send: { does: "Send", chord: { key: "Enter" } },
   sendNow: { does: "Send now, while the agent works", chord: { key: "Enter", mod: true } },
   newLine: { does: "New line", chord: { key: "Enter", shift: true } },
-  stop: { does: "Stop the agent", chord: { key: ".", mod: true } },
+  stop: { does: "Stop the agent", chord: { key: ".", mod: true, shift: "any" } },
   rewind: { does: "Rewind to your last message", chord: { key: "Escape" }, label: "Esc Esc" },
-  rewindMove: { does: "Rewind: the message before or after", label: "↑ ↓" },
+  rewindBefore: { does: "Rewind: the message before", chord: { key: "ArrowUp" } },
+  rewindAfter: { does: "Rewind: the message after", chord: { key: "ArrowDown" } },
   rewindGo: { does: "Rewind: go back to the picked message", chord: { key: "Enter" } },
   rewindCancel: { does: "Rewind: cancel", chord: { key: "Escape" } },
   pick: { does: "Pick an answer in an ask", label: "1–9" },
+  closePane: { does: "Close the side panel", chord: { key: "Escape" } },
   saveLater: { does: "Save for later, in its dialog", chord: { key: "Enter", mod: true } },
 } satisfies Record<string, Shortcut>;
+
+// The answer 1 to 9 picks (keys.pick), or null: no ⌘, Ctrl or Option held.
+export function pickedDigit(e: Pressed): number | null {
+  if (e.metaKey || e.ctrlKey || e.altKey) return null;
+  const n = Number(e.key);
+  return n >= 1 && n <= 9 ? n : null;
+}
 
 const names: Record<string, [string, string]> = {
   enter: ["↩", "Enter"],
@@ -41,7 +51,7 @@ const names: Record<string, [string, string]> = {
 export function chordKeys(chord: Chord, isMac = mac): string[] {
   const base = chord.code ? chord.code.replace(/^(Digit|Key)/, "") : chord.key!;
   const name = names[base.toLowerCase()]?.[isMac ? 0 : 1] ?? base.toUpperCase();
-  const held = [chord.mod && (isMac ? "⌘" : "Ctrl"), chord.alt && (isMac ? "⌥" : "Alt"), chord.shift && (isMac ? "⇧" : "Shift")];
+  const held = [chord.mod && (isMac ? "⌘" : "Ctrl"), chord.alt && (isMac ? "⌥" : "Alt"), chord.shift === true && (isMac ? "⇧" : "Shift")];
   return [...held.filter((k): k is string => !!k), name];
 }
 

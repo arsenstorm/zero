@@ -48,7 +48,7 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } fr
 import { Join } from "./Join";
 import { Icon } from "./ui/icon";
 import { Skeleton } from "./ui/skeleton";
-import { button, field, ghost, primary } from "./ui/look";
+import { button, dangerSoft, field, ghost, primary } from "./ui/look";
 import { stamp } from "../lib/timeline";
 
 // Settings › Zero account, and /account on its own (the mail's links open it in any browser, paired or not): only where
@@ -871,7 +871,7 @@ function SignedIn({
             </Section>
             <Section title="Delete account">
               <Row title="Delete your Zero account" detail="Your machines keep their data and their Secret Key.">
-                <button type="button" onClick={() => setAsk("delete")} className={`${button} text-red`}>
+                <button type="button" onClick={() => setAsk("delete")} className={dangerSoft}>
                   Delete…
                 </button>
               </Row>

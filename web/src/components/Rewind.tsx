@@ -88,8 +88,8 @@ export default function RewindBar({
       const field = e.target as HTMLElement;
       const typing = field.matches?.("textarea, input") && (field as HTMLTextAreaElement).value.trim() !== "";
       if (pressed(e, shortcuts.rewindCancel.chord)) keys.current.cancel();
-      else if (e.key === "ArrowUp" && !typing) keys.current.move(-1);
-      else if (e.key === "ArrowDown" && !typing) keys.current.move(1);
+      else if (pressed(e, shortcuts.rewindBefore.chord) && !typing) keys.current.move(-1);
+      else if (pressed(e, shortcuts.rewindAfter.chord) && !typing) keys.current.move(1);
       // Enter rewinds from the bar or the composer, never from a link, a menu row or a control elsewhere on the page.
       else if (pressed(e, shortcuts.rewindGo.chord) && !typing && !field.closest?.("button") && (field === document.body || field.matches?.("textarea") || bar.current?.contains(field)))
         keys.current.go();
