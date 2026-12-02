@@ -12,11 +12,12 @@ test("the extensions in the user's order, the rest after as paired", () => {
 
 test("the default: the first in the order, connected or not; with no order, the first connected", () => {
   const ordered = extensions(devices, ["c"]);
-  expect(defaultBrowser(ordered, ["c"], () => false)?.key).toBe("c");
-  expect(defaultBrowser(extensions(devices), undefined, (k) => k === "b")?.key).toBe("b");
-  expect(defaultBrowser(extensions(devices), [], () => false)).toBeUndefined();
+  expect(defaultBrowser(ordered, ["c"], [])?.key).toBe("c");
+  // As zerod lists the connected, not as paired.
+  expect(defaultBrowser(extensions(devices), undefined, ["phone", "c", "b"])?.key).toBe("c");
+  expect(defaultBrowser(extensions(devices), [], [])).toBeUndefined();
   // One removed from Devices is skipped.
-  expect(defaultBrowser(extensions(devices, ["gone", "c"]), ["gone", "c"], () => false)?.key).toBe("c");
+  expect(defaultBrowser(extensions(devices, ["gone", "c"]), ["gone", "c"], [])?.key).toBe("c");
 });
 
 test("made the default, it goes first and the rest keep their order", () => {

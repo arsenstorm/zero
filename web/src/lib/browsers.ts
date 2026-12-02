@@ -2,15 +2,16 @@ import type { Device } from "./settings";
 
 // The browsers a task can use in zero-beta: the paired Zero β extensions, in the user's order (Settings › Browsers),
 // those not in it after, as paired. zerod's rule for the default (browser.rs, job 3): the first in the order, connected
-// or not (a task is refused rather than moved); with none of the order still paired, the first connected.
+// or not (a task is refused rather than moved); with none of the order still paired, the first paired one in zerod's list of
+// the connected (browser.rs `choice`).
 export const extensions = (devices: Device[], order: string[] = []) => {
   const paired = devices.filter((d) => d.kind === "extension");
   const at = (d: Device) => (order.includes(d.key) ? order.indexOf(d.key) : order.length);
   return paired.map((d, n) => ({ d, n })).sort((a, b) => at(a.d) - at(b.d) || a.n - b.n).map(({ d }) => d);
 };
 
-export const defaultBrowser = (ordered: Device[], order: string[] | undefined, connected: (key: string) => boolean) =>
-  ordered.find((d) => order?.includes(d.key)) ?? ordered.find((d) => connected(d.key));
+export const defaultBrowser = (ordered: Device[], order: string[] | undefined, connected: string[]) =>
+  ordered.find((d) => order?.includes(d.key)) ?? ordered.find((d) => d.key === connected.find((id) => ordered.some((o) => o.key === id)));
 
 // Made the default: first in the order, the rest as they were.
 export const firstOf = (ordered: Device[], key: string) => [key, ...ordered.map((d) => d.key).filter((k) => k !== key)];

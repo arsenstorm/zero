@@ -2607,12 +2607,12 @@ test("a task's browser: the default, New task's row, the task page's pick", asyn
   await expect(browsers.locator("li").first()).toContainText("Chrome on this Mac");
 
   await page.goto("/new");
-  await expect(page.getByRole("button", { name: "Browser" })).toHaveText("Default browser");
+  await expect(page.getByRole("combobox", { name: "Browser" })).toHaveText("Default browser");
 
   await page.goto("/t/s-lead");
   await page.getByRole("button", { name: "The task's details" }).click();
   const pane = page.getByRole("complementary", { name: "The task's details" });
-  const pick = pane.getByRole("combobox", { name: "Browser" }).or(pane.getByRole("button", { name: "Browser" }));
+  const pick = pane.getByRole("combobox", { name: "Browser" });
   await expect(pick).toContainText("Chrome on this Mac");
   await pick.click();
   await page.getByRole("option", { name: "Chrome on M1 · not connected" }).click();

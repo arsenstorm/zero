@@ -75,7 +75,7 @@ export function BrowsersSettings() {
               {list.length ? (
                 inOrder(list, k.order).map((d, _, ordered) => {
                   const on = attached.find((a) => a.id === d.key);
-                  const first = defaultBrowser(ordered, k.order, (key) => attached.some((a) => a.id === key));
+                  const first = defaultBrowser(ordered, k.order, attached.map((a) => a.id));
                   return (
                     <Row key={d.key} title={d.name} detail={on ? `Connected${on.version ? ` · Zero β ${on.version}` : ""}` : "Not connected"}>
                       {/* With two or more, which one new tasks use; made so from another's row. */}

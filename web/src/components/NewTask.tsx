@@ -151,6 +151,15 @@ export function NewTask({ home }: { home?: boolean }) {
                   keep("advisor", a);
                 }}
               />
+              <PermissionsPick
+                provider={provider}
+                value={permissions}
+                onChange={(p) => {
+                  setPermissions(p);
+                  keep("permissions", p);
+                }}
+              />
+              {/* Last: it comes once the devices are read, and moves nothing then. */}
               {browsers.length > 1 && (
                 <Pick
                   label="Browser"
@@ -162,14 +171,6 @@ export function NewTask({ home }: { home?: boolean }) {
                   }}
                 />
               )}
-              <PermissionsPick
-                provider={provider}
-                value={permissions}
-                onChange={(p) => {
-                  setPermissions(p);
-                  keep("permissions", p);
-                }}
-              />
             </Composer>
           </div>
         </div>

@@ -171,7 +171,7 @@ export default function Details({
               )}
             </Property>
             <Account conversation={c} now={now} />
-            <TaskBrowser session={id} fail={said} />
+            {!row?.device && <TaskBrowser session={id} fail={said} />}
             <Property name="Uses">
               {uses ? (
                 <span
@@ -276,7 +276,8 @@ function TaskBrowser({ session, fail }: { session: string; fail: (e: unknown) =>
   const devices = useZero((s) => s.devices);
   const status = useZero((s) => s.status);
   const [used, setUsed] = useState<string | null>(null);
-  const [connected, setConnected] = useState<string[]>([]);
+  // null until zerod first says which are connected: nothing is said of them before.
+  const [connected, setConnected] = useState<string[] | null>(null);
   useEffect(() => {
     if (status !== "ready") return;
     if (!devices) zero.loadDevices().catch(() => {});
@@ -293,6 +294,7 @@ function TaskBrowser({ session, fail }: { session: string; fail: (e: unknown) =>
   }, [session, status]);
   const browsers = extensions(devices ?? []);
   if (!browsers.length) return null;
+  if (!connected) return <Property name="Browser">{"\u00a0"}</Property>;
   const name = (key: string) => browsers.find((d) => d.key === key)?.name ?? "A browser";
   const state = (key: string) => (connected.includes(key) ? "" : " · not connected");
   if (browsers.length === 1)
