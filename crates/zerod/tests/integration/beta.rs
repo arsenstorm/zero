@@ -1972,7 +1972,7 @@ pub(crate) mod isolated {
     }
 
     /// zero-beta on a relay of this machine's: its id there and its key, once connected.
-    async fn on_relay(zerod: &zerod::server::Zerod, relay: &crate::tunnel::Relay) -> (String, [u8; 32]) {
+    pub(crate) async fn on_relay(zerod: &zerod::server::Zerod, relay: &crate::tunnel::Relay) -> (String, [u8; 32]) {
         zerod::tunnel::start_remote(zerod, &relay.url).expect("a relay on this machine");
         for _ in 0..200 {
             let status = zerod::tunnel::op(zerod, "tunnel", json!({})).await.unwrap();
@@ -2061,7 +2061,7 @@ pub(crate) mod isolated {
     const DIGEST: &str = "2a8dbbeddc03b2394ddc2b97601952e89248bdc0fd10a088dd0e1f2c8c780ca3";
 
     /// A browser paired through the relay with a link the page on this machine made.
-    async fn through_relay(
+    pub(crate) async fn through_relay(
         local: &mut Socket, relay: &crate::tunnel::Relay, mac: &str, theirs: [u8; 32], name: &str,
     ) -> crate::tunnel::Phone {
         let offered = local.call("pairBrowser", json!({})).await;

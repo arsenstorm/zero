@@ -102,6 +102,7 @@ mod settled;
 mod signins;
 mod snapshots;
 mod start_permissions;
+mod storage;
 mod stuck;
 mod switching;
 mod tables;
