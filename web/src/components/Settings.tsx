@@ -1,5 +1,5 @@
 import { Link, useRouterState } from "@tanstack/react-router";
-import { type FormEvent, type ReactNode, useEffect, useState } from "react";
+import { type ComponentProps, type FormEvent, type ReactNode, useEffect, useState } from "react";
 import {
   archiveChoices,
   archiveOf,
@@ -26,6 +26,7 @@ import { GitSection } from "./GitSettings";
 
 import { PhoneBar } from "./PhoneBar";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "./ui/dialog";
+import { RowMenu } from "./ui/context-menu";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "./ui/dropdown-menu";
 import { Icon, type IconName } from "./ui/icon";
 import { Skeleton } from "./ui/skeleton";
@@ -157,9 +158,10 @@ export function Section({ title, accessory, children }: { title: string; accesso
 }
 
 // A setting's row: its name and line, its control at the end.
-export function Row({ title, detail, children }: { title: ReactNode; detail?: ReactNode; children?: ReactNode }) {
+// The rest (a row menu's handlers) on its li.
+export function Row({ title, detail, children, ...rest }: { title: ReactNode; detail?: ReactNode; children?: ReactNode } & Omit<ComponentProps<"li">, "title">) {
   return (
-    <li className="flex min-h-[60px] flex-wrap items-center gap-x-3 py-2 pr-2 pl-4 md:min-h-[52px]">
+    <li {...rest} className="flex min-h-[60px] flex-wrap items-center gap-x-3 py-2 pr-2 pl-4 md:min-h-[52px]">
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="truncate text-[15px] font-medium md:text-sm">{title}</span>
         {detail && <span className="text-[13px] leading-4 text-pretty text-muted md:text-xs">{detail}</span>}
@@ -533,56 +535,68 @@ export function WorkspacesSettings() {
           </Link>
         }
       >
-        {workspaces.map((w, at) => (
-          <li key={w.id} className="flex h-[60px] items-center gap-3 pr-2 pl-3 md:h-[52px]">
-            <WorkspaceMark workspace={w} selected={false} />
-            <span className="min-w-0 flex-1 truncate text-[15px] font-medium md:text-sm" title={w.name}>
-              {w.name}
-            </span>
-            <DropdownMenu>
-              <DropdownMenuTrigger aria-label={`More for ${w.name}`} className={more}>
-                <Icon name="dots" className="size-4" />
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuItem onClick={() => setEditing(w)}>Edit…</DropdownMenuItem>
-                <DropdownMenuItem disabled={at === 0} onClick={() => move(at, -1)}>
-                  Move up
-                </DropdownMenuItem>
-                <DropdownMenuItem disabled={at === workspaces.length - 1} onClick={() => move(at, 1)}>
-                  Move down
-                </DropdownMenuItem>
-                {w.id !== "zero" && (
-                  <>
-                    <DropdownMenuSeparator />
-                    <DropdownMenuItem onClick={() => setDeleting(w)}>Delete…</DropdownMenuItem>
-                  </>
-                )}
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </li>
-        ))}
+        {workspaces.map((w, at) => {
+          const items = (
+            <>
+              <DropdownMenuItem onClick={() => setEditing(w)}>Edit…</DropdownMenuItem>
+              <DropdownMenuItem disabled={at === 0} onClick={() => move(at, -1)}>
+                Move up
+              </DropdownMenuItem>
+              <DropdownMenuItem disabled={at === workspaces.length - 1} onClick={() => move(at, 1)}>
+                Move down
+              </DropdownMenuItem>
+              {w.id !== "zero" && (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onClick={() => setDeleting(w)}>Delete…</DropdownMenuItem>
+                </>
+              )}
+            </>
+          );
+          return (
+            <RowMenu key={w.id} items={items}>
+              <li className="flex h-[60px] items-center gap-3 pr-2 pl-3 md:h-[52px]">
+                <WorkspaceMark workspace={w} selected={false} />
+                <span className="min-w-0 flex-1 truncate text-[15px] font-medium md:text-sm" title={w.name}>
+                  {w.name}
+                </span>
+                <DropdownMenu>
+                  <DropdownMenuTrigger aria-label={`More for ${w.name}`} className={more}>
+                    <Icon name="dots" className="size-4" />
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">{items}</DropdownMenuContent>
+                </DropdownMenu>
+              </li>
+            </RowMenu>
+          );
+        })}
       </Section>
       <Section title="Projects">
-        {projects?.map((p) => (
-          <li key={p.path} className="flex h-[60px] items-center gap-3 pr-2 pl-4 md:h-[52px]">
-            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-              <span className="truncate text-[15px] font-medium md:text-sm">{p.name}</span>
-              <span className="truncate font-mono text-[13px] text-muted md:text-xs" title={p.path}>
-                {p.path}
-              </span>
-            </div>
-            <DropdownMenu>
-              <DropdownMenuTrigger aria-label={`More for ${p.name}`} className={more}>
-                <Icon name="dots" className="size-4" />
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuItem title="The folder itself stays" onClick={() => run("remove it", zero.removeProjectFolder(p.path))}>
-                  Remove from Zero
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </li>
-        ))}
+        {projects?.map((p) => {
+          const items = (
+            <DropdownMenuItem title="The folder itself stays" onClick={() => run("remove it", zero.removeProjectFolder(p.path))}>
+              Remove from Zero
+            </DropdownMenuItem>
+          );
+          return (
+            <RowMenu key={p.path} items={items}>
+              <li className="flex h-[60px] items-center gap-3 pr-2 pl-4 md:h-[52px]">
+                <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                  <span className="truncate text-[15px] font-medium md:text-sm">{p.name}</span>
+                  <span className="truncate font-mono text-[13px] text-muted md:text-xs" title={p.path}>
+                    {p.path}
+                  </span>
+                </div>
+                <DropdownMenu>
+                  <DropdownMenuTrigger aria-label={`More for ${p.name}`} className={more}>
+                    <Icon name="dots" className="size-4" />
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">{items}</DropdownMenuContent>
+                </DropdownMenu>
+              </li>
+            </RowMenu>
+          );
+        })}
         {!projects?.length && <li className="flex h-[60px] items-center px-4 text-sm text-muted md:h-[52px]">None yet: add one in New task's folder pick</li>}
       </Section>
       {editing && <EditWorkspace workspace={editing} onClose={() => setEditing(null)} save={(w) => run("save it", zero.saveWorkspace(w))} />}

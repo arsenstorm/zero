@@ -1,6 +1,6 @@
 import { ContextMenu as Primitive } from "@base-ui/react/context-menu";
 import { cn } from "cn";
-import { type KeyboardEvent, type ReactElement, type ReactNode, useEffect, useRef, useState } from "react";
+import { Children, type KeyboardEvent, type ReactElement, type ReactNode, useEffect, useRef, useState } from "react";
 import { type PageMenu as Offer, pageMenu } from "../../lib/page-menu";
 import { Drill, DropdownMenuItem, DropdownMenuSeparator } from "./dropdown-menu";
 import { card } from "./look";
@@ -37,7 +37,8 @@ export function RowMenu({ items, children, touch = true }: { items: ReactNode; c
   return (
     <Primitive.Root>
       <Primitive.Trigger
-        render={children}
+        // A Skeleton's walk (Skullet) hands the row on as an array of one: Base UI takes an element only.
+        render={Children.toArray(children)[0] as ReactElement}
         data-row-menu={touch ? "" : undefined}
         onKeyDown={keyboard}
         onTouchStart={(e) => touch || e.preventBaseUIHandler()}

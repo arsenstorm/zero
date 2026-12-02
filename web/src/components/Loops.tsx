@@ -5,6 +5,7 @@ import { useZero, zero } from "../lib/zero";
 
 import { Confirm } from "./Settings";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "./ui/dialog";
+import { RowMenu } from "./ui/context-menu";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "./ui/dropdown-menu";
 import { Icon } from "./ui/icon";
 import { Sidebar, SidebarHeader, useSidebar } from "./ui/sidebar";
@@ -121,7 +122,22 @@ export function LoopsList() {
 // A loop's row: "@name" over its description, one height either way; its ⋯ shown under the pointer and on the open one.
 // A component of its own: Skullet walks what the list's function returns, and a Tip drawn there lost its element.
 function LoopRow({ loop, shown, remove }: { loop: Loop; shown: boolean; remove: () => void }) {
-  return (
+  const items = (
+    <>
+      <DropdownMenuItem onClick={() => copyName(loop.name)}>
+        <Icon name="copy" />
+        Copy name
+      </DropdownMenuItem>
+      <DropdownMenuSeparator />
+      <DropdownMenuItem onClick={() => remove()}>
+        <Icon name="trash" />
+        Delete…
+      </DropdownMenuItem>
+    </>
+  );
+  // None on the skeleton's rows: drawn there, a ⋯ hidden until hover was a box on each.
+  const sampled = sample.includes(loop);
+  const row = (
     <li className="group/row relative">
       <Tip name={`@${loop.name}`}>
         <Link
@@ -136,27 +152,17 @@ function LoopRow({ loop, shown, remove }: { loop: Loop; shown: boolean; remove: 
           <span className="truncate text-[13px] text-muted md:text-[12px] icons:hidden">{loop.description || "\u00a0"}</span>
         </Link>
       </Tip>
-      {/* None on the skeleton's rows: drawn there, a ⋯ hidden until hover was a box on each. */}
-      {!sample.includes(loop) && (
+      {!sampled && (
         <DropdownMenu>
           <DropdownMenuTrigger aria-label={`More for @${loop.name}`} className={`${dots} top-1/2 -translate-y-1/2 ${shown ? "opacity-100" : ""}`}>
             <Icon name="dots" className="size-4" />
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            <DropdownMenuItem onClick={() => copyName(loop.name)}>
-              <Icon name="copy" />
-              Copy name
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem onClick={() => remove()}>
-              <Icon name="trash" />
-              Delete…
-            </DropdownMenuItem>
-          </DropdownMenuContent>
+          <DropdownMenuContent align="end">{items}</DropdownMenuContent>
         </DropdownMenu>
       )}
     </li>
   );
+  return sampled ? row : <RowMenu items={items}>{row}</RowMenu>;
 }
 
 // "Delete @name?": a loop has no trash, so it's asked first.

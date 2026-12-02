@@ -4,6 +4,7 @@ import { useZero, zero } from "../lib/zero";
 
 import { Choice, Confirm, Frame, Section, Switch } from "./Settings";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "./ui/dialog";
+import { RowMenu } from "./ui/context-menu";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "./ui/dropdown-menu";
 import { Icon } from "./ui/icon";
 import { Skeleton } from "./ui/skeleton";
@@ -50,53 +51,60 @@ export function McpSettings() {
             </button>
           }
         >
-          {servers.map((s) => (
-            <li key={s.id} className="flex h-[60px] items-center gap-3 pr-2 pl-4 md:h-[52px]">
-              <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                <span className="flex items-center gap-2 text-[15px] font-medium md:text-sm">
-                  <span className="max-w-[60%] shrink-0 truncate">{s.name}</span>
-                  <span className="min-w-0 truncate rounded-full bg-well px-2 py-px text-xs font-medium text-muted" title={where(s)}>
-                    {where(s)}
-                  </span>
-                </span>
-                <span className="truncate font-mono text-[13px] text-muted md:text-xs" title={invoked(s)}>
-                  {invoked(s)}
-                </span>
-              </div>
-              <Switch label={`${s.name} on`} on={s.enabled} disabled={relayed} title={off} onChange={(enabled) => run("save it", zero.saveMcpServer({ ...s, enabled }))} />
-              <DropdownMenu>
-                <DropdownMenuTrigger aria-label={`More for ${s.name}`} className={more}>
-                  <Icon name="dots" className="size-4" />
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end">
-                  <DropdownMenuItem disabled={relayed} title={off} onClick={() => setEditing(s)}>
-                    Edit…
+          {servers.map((s) => {
+            const items = (
+              <>
+                <DropdownMenuItem disabled={relayed} title={off} onClick={() => setEditing(s)}>
+                  Edit…
+                </DropdownMenuItem>
+                {s.command && s.enabled && (
+                  <DropdownMenuItem title="Running tasks start it again with what's saved" onClick={() => run("reload it", zero.reloadMcpServer(s.id))}>
+                    Reload in running tasks
                   </DropdownMenuItem>
-                  {s.command && s.enabled && (
-                    <DropdownMenuItem title="Running tasks start it again with what's saved" onClick={() => run("reload it", zero.reloadMcpServer(s.id))}>
-                      Reload in running tasks
-                    </DropdownMenuItem>
-                  )}
-                  {s.url && (
-                    <DropdownMenuItem
-                      onClick={() =>
-                        zero.mcpSignIn(s.id).then(
-                          (page) => setSigning({ name: s.name, page }),
-                          (e: Error) => setError(`Zero couldn't start its sign-in: ${e.message}`),
-                        )
-                      }
-                    >
-                      Sign in…
-                    </DropdownMenuItem>
-                  )}
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem disabled={relayed} title={off} onClick={() => setDeleting(s)}>
-                    Delete…
+                )}
+                {s.url && (
+                  <DropdownMenuItem
+                    onClick={() =>
+                      zero.mcpSignIn(s.id).then(
+                        (page) => setSigning({ name: s.name, page }),
+                        (e: Error) => setError(`Zero couldn't start its sign-in: ${e.message}`),
+                      )
+                    }
+                  >
+                    Sign in…
                   </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </li>
-          ))}
+                )}
+                <DropdownMenuSeparator />
+                <DropdownMenuItem disabled={relayed} title={off} onClick={() => setDeleting(s)}>
+                  Delete…
+                </DropdownMenuItem>
+              </>
+            );
+            return (
+              <RowMenu key={s.id} items={items}>
+                <li className="flex h-[60px] items-center gap-3 pr-2 pl-4 md:h-[52px]">
+                  <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                    <span className="flex items-center gap-2 text-[15px] font-medium md:text-sm">
+                      <span className="max-w-[60%] shrink-0 truncate">{s.name}</span>
+                      <span className="min-w-0 truncate rounded-full bg-well px-2 py-px text-xs font-medium text-muted" title={where(s)}>
+                        {where(s)}
+                      </span>
+                    </span>
+                    <span className="truncate font-mono text-[13px] text-muted md:text-xs" title={invoked(s)}>
+                      {invoked(s)}
+                    </span>
+                  </div>
+                  <Switch label={`${s.name} on`} on={s.enabled} disabled={relayed} title={off} onChange={(enabled) => run("save it", zero.saveMcpServer({ ...s, enabled }))} />
+                  <DropdownMenu>
+                    <DropdownMenuTrigger aria-label={`More for ${s.name}`} className={more}>
+                      <Icon name="dots" className="size-4" />
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">{items}</DropdownMenuContent>
+                  </DropdownMenu>
+                </li>
+              </RowMenu>
+            );
+          })}
           {!servers.length && <li className="flex h-[60px] items-center px-4 text-sm text-muted md:h-[52px]">None yet</li>}
         </Section>
       )}

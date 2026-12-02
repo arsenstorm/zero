@@ -12,6 +12,7 @@ import { Skeleton } from "./ui/skeleton";
 import { PhoneBar } from "./PhoneBar";
 import { AccountUsage, ActivityCard, UsageTiles } from "./Usage";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "./ui/dialog";
+import { RowMenu } from "./ui/context-menu";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "./ui/dropdown-menu";
 import { button, danger, field, ghost, primary } from "./ui/look";
 
@@ -216,62 +217,67 @@ function Row({ signin, isDefault, usage, now, makeDefault, rename, remove }: { s
   const [open, setOpen] = useState(false);
   const more = useRef<HTMLButtonElement>(null);
   const relayed = useZero((s) => s.relayed);
+  const items = (
+    <>
+      {!signin.pending && (
+        <>
+          <DropdownMenuItem disabled={relayed} title={relayed ? relayedRename : undefined} onClick={() => rename(more.current)}>
+            Rename…
+          </DropdownMenuItem>
+          {!isDefault && <DropdownMenuItem onClick={makeDefault}>Make default</DropdownMenuItem>}
+          <DropdownMenuSeparator />
+        </>
+      )}
+      <DropdownMenuItem onClick={() => remove(more.current)}>{signin.pending ? "Stop signing in…" : "Remove…"}</DropdownMenuItem>
+    </>
+  );
   return (
     <li className="flex flex-col">
-      <div className="flex h-[60px] items-center gap-3 pr-2 md:h-[52px]">
-        <button
-          type="button"
-          disabled={signin.pending}
-          aria-expanded={signin.pending ? undefined : open}
-          onClick={() => setOpen(!open)}
-          className="flex h-full min-w-0 flex-1 items-center gap-3 pl-4 text-left"
-        >
-          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-            <span className="truncate text-[15px] font-medium md:text-sm" title={signin.label}>
-              {signin.label}
-            </span>
-            <span className="flex items-center gap-1.5 truncate text-[13px] leading-4 text-muted md:text-xs">
-              {signin.pending ? (
-                <>
-                  <Icon name="loader" className="size-3 shrink-0 animate-spin" />
-                  Signing in…
-                </>
-              ) : (
-                detail(signin)
-              )}
-            </span>
-          </span>
-          {usage && limited(usage, now) && <span className="shrink-0 rounded-full bg-red/12 px-2 py-0.5 text-xs font-medium text-red">At its limit</span>}
-          {isDefault && !signin.pending && (
-            <span title="New tasks run as it unless you pick another" className="shrink-0 rounded-full bg-well px-2 py-0.5 text-xs font-medium text-muted">
-              Default
-            </span>
-          )}
-          {!signin.pending && <Icon name="chevron-right" className={`size-3 shrink-0 text-muted transition-transform duration-150 ${open ? "rotate-90" : ""}`} />}
-        </button>
-        {!signin.pending && <AccountUsage cli={signin.cli} usage={usage} now={now} />}
-        <DropdownMenu>
-          <DropdownMenuTrigger
-            ref={more}
-            aria-label={`More for ${signin.label}`}
-            className="flex size-11 items-center justify-center rounded-lg text-muted transition-colors duration-150 hover:bg-hover hover:text-ink data-[popup-open]:bg-hover md:size-8"
+      <RowMenu items={items}>
+        <div className="flex h-[60px] items-center gap-3 pr-2 md:h-[52px]">
+          <button
+            type="button"
+            disabled={signin.pending}
+            aria-expanded={signin.pending ? undefined : open}
+            onClick={() => setOpen(!open)}
+            className="flex h-full min-w-0 flex-1 items-center gap-3 pl-4 text-left"
           >
-            <Icon name="dots" className="size-4" />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            {!signin.pending && (
-              <>
-                <DropdownMenuItem disabled={relayed} title={relayed ? relayedRename : undefined} onClick={() => rename(more.current)}>
-                  Rename…
-                </DropdownMenuItem>
-                {!isDefault && <DropdownMenuItem onClick={makeDefault}>Make default</DropdownMenuItem>}
-                <DropdownMenuSeparator />
-              </>
+            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <span className="truncate text-[15px] font-medium md:text-sm" title={signin.label}>
+                {signin.label}
+              </span>
+              <span className="flex items-center gap-1.5 truncate text-[13px] leading-4 text-muted md:text-xs">
+                {signin.pending ? (
+                  <>
+                    <Icon name="loader" className="size-3 shrink-0 animate-spin" />
+                    Signing in…
+                  </>
+                ) : (
+                  detail(signin)
+                )}
+              </span>
+            </span>
+            {usage && limited(usage, now) && <span className="shrink-0 rounded-full bg-red/12 px-2 py-0.5 text-xs font-medium text-red">At its limit</span>}
+            {isDefault && !signin.pending && (
+              <span title="New tasks run as it unless you pick another" className="shrink-0 rounded-full bg-well px-2 py-0.5 text-xs font-medium text-muted">
+                Default
+              </span>
             )}
-            <DropdownMenuItem onClick={() => remove(more.current)}>{signin.pending ? "Stop signing in…" : "Remove…"}</DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </div>
+            {!signin.pending && <Icon name="chevron-right" className={`size-3 shrink-0 text-muted transition-transform duration-150 ${open ? "rotate-90" : ""}`} />}
+          </button>
+          {!signin.pending && <AccountUsage cli={signin.cli} usage={usage} now={now} />}
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              ref={more}
+              aria-label={`More for ${signin.label}`}
+              className="flex size-11 items-center justify-center rounded-lg text-muted transition-colors duration-150 hover:bg-hover hover:text-ink data-[popup-open]:bg-hover md:size-8"
+            >
+              <Icon name="dots" className="size-4" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">{items}</DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+      </RowMenu>
       {open && !signin.pending && (
         <div className="px-4 pt-0.5 pb-4">
           <UsageTiles usage={usage} now={now} />
@@ -293,30 +299,31 @@ function availability(model: CustomModel, accounts: SignIn[], refused: Record<st
 // A model the user added for this agent: its name in the pickers, its id, and who can't use it.
 function ModelRow({ model, note, remove }: { model: CustomModel; note: string | null; remove: (from: HTMLElement | null) => void }) {
   const more = useRef<HTMLButtonElement>(null);
+  const items = <DropdownMenuItem onClick={() => remove(more.current)}>Remove…</DropdownMenuItem>;
   return (
-    <li className="flex min-h-[60px] items-center gap-3 py-2.5 pr-2 pl-4 md:min-h-[52px]">
-      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="truncate text-[15px] font-medium md:text-sm" title={model.name}>
-          {model.name}
-        </span>
-        <span className="truncate font-mono text-xs text-muted" title={model.id}>
-          {model.id}
-        </span>
-        {note && <span className="text-[13px] text-pretty text-muted md:text-xs">{note}</span>}
-      </div>
-      <DropdownMenu>
-        <DropdownMenuTrigger
-          ref={more}
-          aria-label={`More for ${model.name}`}
-          className="flex size-11 items-center justify-center rounded-lg text-muted transition-colors duration-150 hover:bg-hover hover:text-ink data-[popup-open]:bg-hover md:size-8"
-        >
-          <Icon name="dots" className="size-4" />
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
-          <DropdownMenuItem onClick={() => remove(more.current)}>Remove…</DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
-    </li>
+    <RowMenu items={items}>
+      <li className="flex min-h-[60px] items-center gap-3 py-2.5 pr-2 pl-4 md:min-h-[52px]">
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span className="truncate text-[15px] font-medium md:text-sm" title={model.name}>
+            {model.name}
+          </span>
+          <span className="truncate font-mono text-xs text-muted" title={model.id}>
+            {model.id}
+          </span>
+          {note && <span className="text-[13px] text-pretty text-muted md:text-xs">{note}</span>}
+        </div>
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            ref={more}
+            aria-label={`More for ${model.name}`}
+            className="flex size-11 items-center justify-center rounded-lg text-muted transition-colors duration-150 hover:bg-hover hover:text-ink data-[popup-open]:bg-hover md:size-8"
+          >
+            <Icon name="dots" className="size-4" />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">{items}</DropdownMenuContent>
+        </DropdownMenu>
+      </li>
+    </RowMenu>
   );
 }
 

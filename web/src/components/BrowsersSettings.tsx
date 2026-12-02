@@ -5,6 +5,7 @@ import type { Device } from "../lib/settings";
 import { errorText, useZero, zero } from "../lib/zero";
 import { Frame, Row, Section, Switch } from "./Settings";
 import { Icon } from "./ui/icon";
+import { RowMenu } from "./ui/context-menu";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "./ui/dropdown-menu";
 import { field, ghost, more } from "./ui/look";
 import { Skeleton } from "./ui/skeleton";
@@ -78,7 +79,26 @@ export function BrowsersSettings() {
                   const on = attached.find((a) => a.id === d.key);
                   const isDefault = defaultBrowser(ordered, k.order, attached.map((a) => a.id))?.key === d.key;
                   const order = (keys: string[]) => save({ ...k, order: keys });
-                  return (
+                  const items = (
+                    <>
+                      {!isDefault && (
+                        <DropdownMenuItem disabled={relayed} title={relayed ? readOnly : undefined} onClick={() => order(firstOf(ordered, d.key))}>
+                          Make default
+                        </DropdownMenuItem>
+                      )}
+                      <DropdownMenuItem disabled={relayed || at === 0} title={relayed ? readOnly : undefined} onClick={() => order(moved(ordered, d.key, -1))}>
+                        Move up
+                      </DropdownMenuItem>
+                      <DropdownMenuItem
+                        disabled={relayed || at === ordered.length - 1}
+                        title={relayed ? readOnly : undefined}
+                        onClick={() => order(moved(ordered, d.key, 1))}
+                      >
+                        Move down
+                      </DropdownMenuItem>
+                    </>
+                  );
+                  const row = (
                     <Row key={d.key} title={d.name} detail={on ? `Connected${on.version ? ` · Zero β ${on.version}` : ""}` : "Not connected"}>
                       {/* With two or more, which one new tasks use, and the order they're tried in: in each row's menu. */}
                       {ordered.length > 1 && isDefault && (
@@ -92,26 +112,18 @@ export function BrowsersSettings() {
                           <DropdownMenuTrigger aria-label={`More for ${d.name}`} className={more}>
                             <Icon name="dots" className="size-4" />
                           </DropdownMenuTrigger>
-                          <DropdownMenuContent align="end">
-                            {!isDefault && (
-                              <DropdownMenuItem disabled={relayed} title={relayed ? readOnly : undefined} onClick={() => order(firstOf(ordered, d.key))}>
-                                Make default
-                              </DropdownMenuItem>
-                            )}
-                            <DropdownMenuItem disabled={relayed || at === 0} title={relayed ? readOnly : undefined} onClick={() => order(moved(ordered, d.key, -1))}>
-                              Move up
-                            </DropdownMenuItem>
-                            <DropdownMenuItem
-                              disabled={relayed || at === ordered.length - 1}
-                              title={relayed ? readOnly : undefined}
-                              onClick={() => order(moved(ordered, d.key, 1))}
-                            >
-                              Move down
-                            </DropdownMenuItem>
-                          </DropdownMenuContent>
+                          <DropdownMenuContent align="end">{items}</DropdownMenuContent>
                         </DropdownMenu>
                       )}
                     </Row>
+                  );
+                  // With one browser, nothing to order: no menu.
+                  return ordered.length > 1 ? (
+                    <RowMenu key={d.key} items={items}>
+                      {row}
+                    </RowMenu>
+                  ) : (
+                    row
                   );
                 })
               ) : (
