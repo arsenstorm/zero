@@ -147,9 +147,10 @@ function Item({ id }: { id: string }) {
                 </p>
               )}
               {item.links.length > 0 && (
-                <ul aria-label="Links" className="flex flex-col gap-1 text-sm">
+                <ul aria-label="Links" className="flex flex-col gap-0.5 text-sm">
                   {item.links.map((link) => (
-                    <li key={link} className="truncate">
+                    // Room under the words: truncate clips, and the dashed underline sits 4 px below them.
+                    <li key={link} className="truncate pb-1">
                       {/^https?:\/\//.test(link) ? (
                         <a href={link} target="_blank" rel="noreferrer" className="font-medium underline decoration-dashed decoration-faint underline-offset-4">
                           {link}
