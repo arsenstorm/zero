@@ -7,6 +7,7 @@ import { OnMac } from "./OnMac";
 import { plain } from "../lib/plain";
 import { StateIcon } from "./StateIcon";
 import { Icon } from "./ui/icon";
+import { Skeleton } from "./ui/skeleton";
 import { Sidebar, SidebarGroup, SidebarGroupLabel, SidebarHeader, SidebarMenu, SidebarMenuBadge, SidebarMenuButton, SidebarMenuItem } from "./ui/sidebar";
 
 // The Inbox's own sidebar, as the Mac's: what waits on the user, what they answered, and each agent with asks waiting.
@@ -18,6 +19,8 @@ export function InboxSidebar() {
   const open = useRouterState({ select: (s) => s.location.search as { show?: string; agent?: string } });
 
   const ran = useZero((s) => s.ran);
+  // Nothing read yet: the agents' rows hold their place.
+  const loading = useZero((s) => s.status !== "ready") && !asks.length;
   const pending = asks.filter((a) => inInbox(a, ran));
   const agents = new Map<string, number>();
   for (const ask of pending) {
@@ -63,11 +66,24 @@ export function InboxSidebar() {
           )}
         </SidebarMenu>
       </SidebarGroup>
-      {agents.size > 0 && (
+      {(loading || agents.size > 0) && (
         <>
           <SidebarGroup className="mt-3 mb-0.5">
             <SidebarGroupLabel>Agents</SidebarGroupLabel>
           </SidebarGroup>
+          {loading ? (
+            <Skeleton data={null} sample={["A task's name", "A longer task's name", "A task's name too"]} label="Loading the agents" className="px-2.5">
+              {(names) => (
+                <SidebarMenu>
+                  {names.map((n) => (
+                    <SidebarMenuItem key={n}>
+                      <SidebarMenuButton className="pr-[42px] pl-[39px]">{n}</SidebarMenuButton>
+                    </SidebarMenuItem>
+                  ))}
+                </SidebarMenu>
+              )}
+            </Skeleton>
+          ) : (
           <SidebarMenu ref={fades} aria-label="Agents" className="fades min-h-0 flex-1 overflow-y-auto px-2.5 pb-3">
             {[...agents].map(([id, count]) => (
               <SidebarMenuItem key={id}>
@@ -84,6 +100,7 @@ export function InboxSidebar() {
               </SidebarMenuItem>
             ))}
           </SidebarMenu>
+          )}
         </>
       )}
     </Sidebar>

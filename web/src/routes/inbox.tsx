@@ -8,6 +8,7 @@ import { stamp } from "../lib/timeline";
 import { machineName, onMac, useMacNames } from "../lib/network";
 import { OnMac } from "../components/OnMac";
 import { EmptyState } from "../components/EmptyState";
+import { Skeleton } from "../components/ui/skeleton";
 import { type Ask, askTask, inInbox, taskName, useZero } from "../lib/zero";
 
 // Which of the inbox's lists: what waits on the user (all, or one agent's), or what they answered.
@@ -79,7 +80,7 @@ function InboxPage() {
             ))}
           </Table>
         ) : (
-          status === "ready" && <EmptyState icon="circle-check" title="Nothing answered yet" detail="What you answer or approve shows here." />
+          status === "ready" ? <EmptyState icon="circle-check" title="Nothing answered yet" detail="What you answer or approve shows here." /> : <Loading />
         )}
       </Page>
     );
@@ -112,9 +113,7 @@ function InboxPage() {
           )}
         </Table>
       ) : (
-        status === "ready" && (
-          <EmptyState icon="inbox" title="You're all caught up" detail="Agents' questions and approvals land here." />
-        )
+        status === "ready" ? <EmptyState icon="inbox" title="You're all caught up" detail="Agents' questions and approvals land here." /> : <Loading />
       )}
     </Page>
   );
@@ -148,6 +147,25 @@ function Table({ label, header = true, children }: { label: string; header?: boo
       )}
       <ul className="divide-y divide-stroke">{children}</ul>
     </section>
+  );
+}
+
+// Until zerod has listed the asks: a table of three rows, where they will be.
+function Loading() {
+  return (
+    <Skeleton data={null} sample={["An agent's question", "A command to approve", "Another question"]} label="Loading the asks">
+      {(lines) => (
+        <Table label="Waiting on you">
+          {lines.map((line) => (
+            <li key={line} className={`grid grid-cols-1 items-center gap-x-4 px-4 py-3 text-[15px] md:h-[41px] md:py-0 md:text-sm ${columns}`}>
+              <span>{line}</span>
+              <span className="text-sm text-muted">A task's name</span>
+              <span className="text-sm text-muted max-md:hidden">Nov 30, 2:57 PM</span>
+            </li>
+          ))}
+        </Table>
+      )}
+    </Skeleton>
   );
 }
 
