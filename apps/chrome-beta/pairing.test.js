@@ -30,3 +30,11 @@ test("this machine first, then the relay; either alone", () => {
   expect(addresses(parseLink(link({ relay: "wss://relay.example", mac: MAC })))).toEqual([`wss://relay.example/phone/${MAC}`]);
   expect(addresses(parseLink(link({ local: "47300" })))).toEqual(["ws://127.0.0.1:47300/link"]);
 });
+
+test("a link as zerod writes it (every byte but A-Z a-z 0-9 - . _ ~ escaped), with and without a relay", () => {
+  const key = encodeURIComponent(KEY).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+  const relayed = `zero://pair?relay=wss%3A%2F%2Fbeta-relay.withzero.dev&mac=${MAC}&key=${key}&code=123456&local=47300`;
+  expect(addresses(parseLink(relayed))).toEqual(["ws://127.0.0.1:47300/link", `wss://beta-relay.withzero.dev/phone/${MAC}`]);
+  const alone = `zero://pair?relay=&mac=${MAC}&key=${key}&code=123456&local=47300`;
+  expect(addresses(parseLink(alone))).toEqual(["ws://127.0.0.1:47300/link"]);
+});

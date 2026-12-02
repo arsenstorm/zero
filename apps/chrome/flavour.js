@@ -19,8 +19,9 @@ export const consoles = async () => [];
 /** Whether the popup keeps blocked sites of its own: not here, Zero's Settings › Browsers keeps them. */
 export const OWN_SITES = false;
 
-/** A recording's bitrate: offscreen.js's own pick, by frame size. */
+/** A recording's bitrate: offscreen.js's own pick, by frame size; and no cap on its size as sent. */
 export const recordBitrate = () => undefined;
+export const RECORD_BYTES = Infinity;
 
 /** Where a newer build of this extension is got, said in the popup: none here, Zero installs its own. */
 export const UPDATES = null;

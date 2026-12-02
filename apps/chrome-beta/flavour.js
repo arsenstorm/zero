@@ -21,8 +21,9 @@ export async function consoles() {
   return kept ? [`127.0.0.1:${kept.local}`, `localhost:${kept.local}`] : [];
 }
 
-/** Through the relay, recordings are made at a lower bitrate (link.js). */
+/** Recordings at a bitrate a link's line can carry, and refused past 40 MB as sent (link.js). */
 export { recordBitrate };
+export const RECORD_BYTES = 40 << 20;
 
 /** zero-beta hands out its own build (extensionZip): the popup says so when that one is newer. */
 export const UPDATES = "Download it in zero-beta's page, Settings › Browsers, and load it again in chrome://extensions.";

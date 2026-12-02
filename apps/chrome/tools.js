@@ -26,7 +26,7 @@ import {
   zeroConsole,
   ZERO_PAGES,
 } from "./tabs.js";
-import { recordBitrate } from "./flavour.js";
+import { RECORD_BYTES, recordBitrate } from "./flavour.js";
 
 const MAX_PX = 1568;
 const PX_PER_TOKEN = 28;
@@ -1178,6 +1178,10 @@ async function stopRecording(tabId) {
   recordings.delete(tabId);
   if (!video?.data)
     throw new Error(video?.error || "The recording came out empty");
+  if (video.data.length > RECORD_BYTES)
+    throw new Error(
+      `The recording came to ${Math.round(video.data.length / 2 ** 20)} MB, past the ${RECORD_BYTES / 2 ** 20} MB this browser can send: record a shorter stretch (about 2 minutes of activity at most)`
+    );
   return video;
 }
 

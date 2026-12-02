@@ -10,12 +10,15 @@ const KEEPALIVE = 20_000;
 // The relay's limits are per Mac and both ways (apps/relay/relay.js): 100 frames a second after a burst of 1000. This
 // Chrome keeps to half, so the page's and zero-beta's own frames still pass: a long answer (a recording) is paced.
 const PACE = { burst: 500, rate: 50 };
-// A recording through the relay: about 20 MB a minute as sent, not up to 160 (offscreen.js's own pick).
-const RELAY_BITRATE = 2_000_000;
+// A video goes to zero-beta as one line, and a line is 64 MB at most (crates/zerod/src/noise.rs, MOST): recordings are
+// made at 2 Mbit/s (about 20 MB a minute as sent, not up to 160) and refused past 40 MB (tools.js, RECORD_BYTES).
+const BITRATE = 2_000_000;
+// Something on this machine's port that takes the socket and never answers: the relay is tried after this.
+const ANSWER_WITHIN = 8000;
 
 let relayed = false;
-/** The recording bitrate for the link that's up: lower through the relay; offscreen.js's own pick otherwise. */
-export const recordBitrate = () => (relayed ? RELAY_BITRATE : undefined);
+/** The recording bitrate: offscreen.js's own pick is for a port with no cap on a line. */
+export const recordBitrate = () => BITRATE;
 const bytes = (text) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
 const base64 = (buffer) => btoa(String.fromCharCode(...new Uint8Array(buffer)));
 
@@ -131,6 +134,11 @@ export function linkPort() {
       socket = mine;
       let step = 0;
       const hello = { name: kept.name, kind: "extension", ...(kept.code ? { code: kept.code } : {}) };
+      setTimeout(() => {
+        if (step !== 0) return;
+        mine.close();
+        settle(false);
+      }, ANSWER_WITHIN);
       mine.onopen = () => {
         const [publicKey] = put(bytes(kept.publicKey));
         const [ephemeral] = put(crypto.getRandomValues(new Uint8Array(32)));
