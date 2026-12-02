@@ -253,9 +253,10 @@ export function Composer({
         </p>
       )}
       <div className="flex items-center gap-2 px-3 pt-1 pb-3">
-        {/* On a phone the picks keep their words and scroll sideways, rather than cut to a letter, faded where they're cut. */}
+        {/* On a phone the picks fit (New task folds its least changed into ⋯); should they not, they scroll sideways, faded where cut. */}
         <div
           ref={picks}
+          data-picks
           onScroll={(e) => setCut(cutOf(e.currentTarget))}
           className={`flex min-w-0 flex-1 items-center gap-1 max-md:overflow-x-auto max-md:[scrollbar-width:none] max-md:*:shrink-0 ${fades[cut]}`}
         >

@@ -12,6 +12,9 @@ import { PhoneBar } from "./PhoneBar";
 import { NoAccount } from "./NoAccount";
 import { SavedForLater } from "./Notice";
 import { AccountCard } from "./ZeroAccount";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSub, DropdownMenuSubTrigger, DropdownMenuTrigger } from "./ui/dropdown-menu";
+import { Icon, type IconName } from "./ui/icon";
+import { pill } from "./ui/look";
 import { picked, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select";
 
 const providers: Provider[] = ["claude", "codex", "opencode"];
@@ -69,6 +72,25 @@ export function NewTask({ home }: { home?: boolean }) {
     setEffort(kept(`effort.${p}`));
   }, [accounts, provider]);
 
+  // Changed least, so on a phone they fold into one ⋯ (Folded) and the row fits, as the iPhone's two chips do.
+  const workspacePick: Choice = {
+    label: "Workspace",
+    icon: "layers",
+    value: chosen?.id ?? "",
+    options: workspaces.map((w) => [w.id, w.name]),
+    onChange: zero.showWorkspace,
+  };
+  const browserPick: Choice = {
+    label: "Browser",
+    icon: "globe",
+    value: pickedBrowser,
+    options: [["", "Default browser"], ...browsers.map((d): [string, string] => [d.key, d.name])],
+    onChange: (key) => {
+      setBrowser(key);
+      keep("browser", key);
+    },
+  };
+
   return (
     <div data-home={home || undefined} className="relative flex h-full flex-col">
       <PhoneBar title="New task" />
@@ -110,14 +132,7 @@ export function NewTask({ home }: { home?: boolean }) {
                   keep("project", path);
                 }}
               />
-              {workspaces.length > 0 && (
-                <Pick
-                  label="Workspace"
-                  value={chosen?.id ?? ""}
-                  options={workspaces.map((w) => [w.id, w.name])}
-                  onChange={zero.showWorkspace}
-                />
-              )}
+              {workspaces.length > 0 && <Pick {...workspacePick} />}
               <ModelSelector
                 providers={providers}
                 off={off}
@@ -160,17 +175,8 @@ export function NewTask({ home }: { home?: boolean }) {
                 }}
               />
               {/* Last: it comes once the devices are read, and moves nothing then. */}
-              {browsers.length > 1 && (
-                <Pick
-                  label="Browser"
-                  value={pickedBrowser}
-                  options={[["", "Default browser"], ...browsers.map((d): [string, string] => [d.key, d.name])]}
-                  onChange={(key) => {
-                    setBrowser(key);
-                    keep("browser", key);
-                  }}
-                />
-              )}
+              {browsers.length > 1 && <Pick {...browserPick} />}
+              <Folded picks={[...(workspaces.length > 0 ? [workspacePick] : []), ...(browsers.length > 1 ? [browserPick] : [])]} />
             </Composer>
           </div>
         </div>
@@ -180,11 +186,13 @@ export function NewTask({ home }: { home?: boolean }) {
   );
 }
 
-// A choice in the composer's row: a quiet label that opens Zero's selector.
-function Pick({ label, value, options, onChange }: { label: string; value: string; options: [string, string][]; onChange: (v: string) => void }) {
+type Choice = { label: string; icon: IconName; value: string; options: [string, string][]; onChange: (v: string) => void };
+
+// A choice in the composer's row: a quiet label that opens Zero's selector. On a phone, it's in Folded's ⋯.
+function Pick({ label, value, options, onChange }: Choice) {
   return (
     <Select items={Object.fromEntries(options)} value={value} onValueChange={picked(onChange)}>
-      <SelectTrigger aria-label={label}>
+      <SelectTrigger aria-label={label} className="max-md:hidden">
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
@@ -195,5 +203,37 @@ function Pick({ label, value, options, onChange }: { label: string; value: strin
         ))}
       </SelectContent>
     </Select>
+  );
+}
+
+// On a phone, the row's least changed choices in one ⋯: each a row with its value, opening its options.
+function Folded({ picks }: { picks: Choice[] }) {
+  if (!picks.length) return null;
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger aria-label={picks.map((p) => p.label).join(" and ")} className={`${pill} max-md:px-2.5 md:hidden`}>
+        <Icon name="dots" className="size-4" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent side="top" align="start">
+        {picks.map((p) => (
+          <DropdownMenuSub key={p.label}>
+            <DropdownMenuSubTrigger>
+              <Icon name={p.icon} />
+              {p.label}
+              <span className="ml-auto min-w-0 truncate pl-3 text-menu-icon">{p.options.find(([v]) => v === p.value)?.[1]}</span>
+            </DropdownMenuSubTrigger>
+            {/* Beside the menu, it has only what's left of a narrow window: a long name is cut. */}
+            <DropdownMenuContent side="right" align="start" sideOffset={4} className="max-w-(--available-width)">
+              {p.options.map(([v, name]) => (
+                <DropdownMenuItem key={v} onClick={() => p.onChange(v)}>
+                  <span className="min-w-0 truncate">{name}</span>
+                  {v === p.value && <Icon name="check" className="ml-auto shrink-0" />}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenuSub>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }

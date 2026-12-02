@@ -14,7 +14,8 @@ function SelectTrigger({ className, children, ...props }: SelectPrimitive.Trigge
       {...props}
     >
       {children}
-      <Icon name="chevron-down" className="size-3.5" />
+      {/* None in the composer's row on a phone, as the iPhone's chips: the row fits. */}
+      <Icon name="chevron-down" className="size-3.5 max-md:in-data-picks:hidden" />
     </SelectPrimitive.Trigger>
   );
 }

@@ -23,7 +23,7 @@ export function ProjectPick({ value, onChange }: { value: string | null; onChang
   return (
     <>
       <Select items={items} value={chosen?.path ?? NEW} onValueChange={picked((v) => (v === ADD ? setAdding(true) : onChange(v === NEW ? null : v)))}>
-        <SelectTrigger ref={trigger} aria-label="Project" title={chosen?.path}>
+        <SelectTrigger ref={trigger} aria-label="Project" title={chosen?.path} className="max-md:shrink! max-md:px-2">
           <Icon name="folder" className="size-3.5 shrink-0" />
           <SelectValue />
         </SelectTrigger>
