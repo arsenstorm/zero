@@ -173,3 +173,44 @@ test("a status shows at once unless zerod keeps it back, and then it says why", 
     null,
   ]);
 });
+
+test("an answer, a stop, a pick of model or permissions and a queued message's removal show at once", async () => {
+  const ask = { id: "q1", kind: "choice", title: "Which?", body: "", options: ["A", "B"], state: "waiting", output: "", agent: { name: "zerod-s1", host: "mac" }, createdAt: "" };
+  const conversation = (status: string) => ({ id: "s1", provider: "claude", cwd: "/", status, items: [], seq: 0, approvals: [{ id: "p1" }], model: "opus" });
+  truth({
+    asks: [ask],
+    conversations: { s1: conversation("idle"), s2: { ...conversation("working"), id: "s2" } },
+    rows: [{ ...lead("Lead"), queued: [{ id: "m1", text: "Then this" }], held: true }, { ...lead("Busy", "working"), session: "s2" }],
+    queuing: [],
+  } as never);
+  const pending = answers();
+  const chosen = zero.choose("q1", 1);
+  expect(zero.state.asks[0].state).toBe("pending");
+  void zero.decide("s1", "p1", "allow");
+  expect(zero.state.conversations.s1.approvals).toEqual([]);
+  void zero.switchModel("s1", "claude", "sonnet", null);
+  void zero.switchModel("s2", "claude", "sonnet", null);
+  void zero.setPermissions("s2", "unrestricted");
+  expect(zero.state.conversations.s1.model).toBe("sonnet");
+  expect(zero.state.conversations.s2.model).toBe("opus");
+  expect(zero.state.rows[1].next).toMatchObject({ model: "sonnet", permissions: "unrestricted" });
+  void zero.interrupt("s2");
+  expect(zero.state.conversations.s2.status).toBe("idle");
+  void zero.unqueue("s1", "m1");
+  void zero.release("s1");
+  expect(zero.state.rows[0]).toMatchObject({ queued: [], held: false });
+  // Refused: the card comes back, saying why.
+  pending[0].reject(new Error("It expired"));
+  await expect(chosen).rejects.toThrow();
+  expect(zero.state.asks[0].state).toBe("waiting");
+  expect(zero.state.answerRefused?.q1).toBe("It expired");
+});
+
+test("a pad to the trash and back, at once", () => {
+  const pad = { id: "p1", title: "Notes", folder: "", link: "", updated: 0, workspace: "zero" };
+  truth({ pads: { pads: [pad], folders: [] }, padTrash: [] });
+  answers();
+  void zero.pad("delete", { pad: "p1" });
+  expect(zero.state.pads?.pads).toEqual([]);
+  expect(zero.state.padTrash?.map((p) => p.id)).toEqual(["p1"]);
+});

@@ -265,6 +265,8 @@ type State = {
   later?: LaterItem[];
   // Archived tasks, once the archived page asks.
   archived?: Archived[];
+  // Why zerod refused an answer, by ask or approval id: its card went at once and came back, so it says why there.
+  answerRefused?: Record<string, string>;
 };
 
 // Something saved for later (later.rs Item): a note, or a task saved whole (`resume`, its session). Times in seconds.
@@ -404,6 +406,45 @@ const guessed: Record<string, (f: Fields) => ((state: State) => Partial<State>) 
   },
   archive: (f) => (state) => without(state, f.session),
   // Later's done and delete; its list is read again on zerod's `later` event.
+  // An answer: its card goes (pending while it can be taken back; a run kept shows as running).
+  choose: (f) => (state) => answered(state, f.ask),
+  answerAsk: (f) => (state) => answered(state, f.ask),
+  reply: (f) => (state) => answered(state, f.ask),
+  decide: (f) => (state) =>
+    state.conversations[f.session]
+      ? { conversations: { ...state.conversations, [f.session]: { ...state.conversations[f.session], approvals: state.conversations[f.session].approvals.filter((a) => a.id !== f.approval) } } }
+      : {},
+  // Stopped: its turn ends (zerod's status follows).
+  interrupt: (f) => (state) => (state.conversations[f.session] ? { conversations: { ...state.conversations, [f.session]: { ...state.conversations[f.session], status: "idle" } } } : {}),
+  // What it runs as: now between turns, kept for the next one (the board's `next`) while one runs.
+  switch: (f) => (state) => runAs(state, f.session, f.model ? { model: f.model, effort: f.effort } : { effort: f.effort }),
+  setAdvisor: (f) => (state) => runAs(state, f.session, { advisor: f.advisor }),
+  setPermissions: (f) => (state) => runAs(state, f.session, { permissions: f.permissions }),
+  switchAccount: (f) => (state) => (state.conversations[f.session] ? { conversations: { ...state.conversations, [f.session]: { ...state.conversations[f.session], signin: f.signin } } } : {}),
+  // A queued message taken off, or the held queue let go.
+  unqueue: (f) => (state) => ({
+    queuing: state.queuing.filter((q) => q.id !== f.item),
+    rows: state.rows.map((r) => ({
+      ...r,
+      ...(r.session === f.session && r.queued && { queued: r.queued.filter((q) => q.id !== f.item) }),
+      ...(r.team?.some((m) => m.session === f.session) && { team: r.team.map((m) => (m.session === f.session && m.queued ? { ...m, queued: m.queued.filter((q) => q.id !== f.item) } : m)) }),
+    })),
+  }),
+  release: (f) => (state) => ({
+    rows: state.rows.map((r) => (r.session === f.session ? { ...r, held: false } : r.team?.some((m) => m.session === f.session) ? { ...r, team: r.team.map((m) => (m.session === f.session ? { ...m, held: false } : m)) } : r)),
+  }),
+  // Its follows and what it left running, off the lists.
+  unfollow: (f) => (state) => (state.follows?.[f.session] ? { follows: { ...state.follows, [f.session]: state.follows[f.session].filter((x) => !f.topics.includes(x.topic)) } } : {}),
+  stopLeft: (f) => (state) => {
+    const left = state.left?.[f.session];
+    if (!left) return {};
+    const things = f.args?.things ? left.things.filter((t) => !f.args.things.includes(t.id)) : [];
+    return { left: { ...state.left, [f.session]: { ...left, things } } };
+  },
+  saveMcpServer: (f) => (state) => ({ mcpServers: state.mcpServers?.map((m) => (m.id === f.server.id ? { ...m, ...f.server } : m)) }),
+  deleteMcpServer: (f) => (state) => ({ mcpServers: state.mcpServers?.filter((m) => m.id !== f.server) }),
+  deleteWorkspace: (f) => (state) => ({ workspaces: state.workspaces.filter((w) => w.id !== f.workspace) }),
+  deleteSignIn: (f) => (state) => (state.accounts ? { accounts: { ...state.accounts, signins: state.accounts.signins.filter((s) => s.id !== f.signin) } } : {}),
   // Settings' names and order: workspaces, accounts, devices; each list is read again on zerod's event.
   saveWorkspace: (f) => (f.workspace?.id ? (state) => ({ workspaces: state.workspaces.map((w) => (w.id === f.workspace.id ? { ...w, ...f.workspace } : w)) }) : undefined),
   reorderWorkspaces: (f) => (state) => ({
@@ -415,6 +456,7 @@ const guessed: Record<string, (f: Fields) => ((state: State) => Partial<State>) 
   renameDevice: (f) => (state) => ({ devices: state.devices?.map((d) => (d.key === f.key ? { ...d, name: f.name } : d)) }),
   // A pad renamed, moved to a folder or placed in a workspace; the list is read again on zerod's `pads` event.
   pad: (f) => {
+    if (f.tool === "delete" || f.tool === "restore") return (state) => trashed(state, f.args.pad, f.tool === "delete");
     const change = f.tool === "rename" ? { title: f.args.title } : f.tool === "move" ? { folder: f.args.folder } : f.tool === "place" ? { workspace: f.args.workspace } : null;
     return change ? (state) => (state.pads ? { pads: { ...state.pads, pads: state.pads.pads.map((p) => (p.id === f.args.pad ? { ...p, ...change } : p)) } } : {}) : undefined;
   },
@@ -424,11 +466,35 @@ const guessed: Record<string, (f: Fields) => ((state: State) => Partial<State>) 
   }),
   later: (f) =>
     f.tool === "edit"
-      ? (state) => ({ later: state.later?.map((i) => (i.id === f.args.item ? { ...i, ...(f.args.done !== undefined && { done: f.args.done }) } : i)) })
+      ? (state) => ({ later: state.later?.map((i) => (i.id === f.args.item ? { ...i, ...(f.args.done !== undefined && { done: f.args.done }), ...(f.args.keep && { suggested: false }) } : i)) })
       : f.tool === "delete"
         ? (state) => ({ later: state.later?.filter((i) => i.id !== f.args.item) })
         : undefined,
   saveForLater: (f) => (state) => without(state, f.session),
+};
+// An ask answered here: no longer waiting (pending while it can be taken back).
+const answered = (state: State, id: string): Partial<State> => ({ asks: state.asks.map((a) => (a.id === id && a.state === "waiting" ? { ...a, state: "pending" } : a)) });
+// A pick of what a task runs as: kept for its next turn while one runs, else its own now.
+const runAs = (state: State, id: string, change: Record<string, unknown>): Partial<State> => {
+  const c = state.conversations[id];
+  const busy = c && (c.status === "working" || c.status === "waiting" || c.status === "starting");
+  if (c && !busy) return { conversations: { ...state.conversations, [id]: { ...c, ...change } } };
+  const next = (n: BoardRow["next"]) => ({ ...n, ...change, ...("advisor" in change && { advisor: (change.advisor as string | null) ?? "" }) });
+  return {
+    rows: state.rows.map((r) =>
+      r.session === id ? { ...r, next: next(r.next) } : r.team?.some((m) => m.session === id) ? { ...r, team: r.team.map((m) => (m.session === id ? { ...m, next: next(m.next) } : m)) } : r,
+    ),
+  };
+};
+// A pad to the trash, or back from it.
+const trashed = (state: State, id: string, out: boolean): Partial<State> => {
+  if (!state.pads) return {};
+  const from = out ? state.pads.pads : (state.padTrash ?? []);
+  const pad = from.find((p) => p.id === id);
+  if (!pad) return {};
+  const pads = out ? state.pads.pads.filter((p) => p.id !== id) : [pad, ...state.pads.pads];
+  const trash = out ? [pad, ...(state.padTrash ?? [])] : (state.padTrash ?? []).filter((p) => p.id !== id);
+  return { pads: { ...state.pads, pads }, padTrash: trash };
 };
 // A task's name wherever it shows: its row, the list, its conversation.
 const named = (state: State, id: string, label: string): Partial<State> => ({
@@ -970,17 +1036,25 @@ class Zero {
   choose = (ask: string, option: number) => {
     const picked = this.truth.asks.find((a) => a.id === ask);
     if (picked?.kind === "run" && (option === 0 || picked.options[option] === "Run, and allow the same for this task")) this.keepRun(ask);
-    return this.call("choose", { ask, option });
+    return this.answering(ask, this.call("choose", { ask, option }));
   };
+  // An answer's card goes at once (zero.guess); refused, it comes back saying why.
+  private answering<T>(id: string, run: Promise<T>) {
+    if (this.truth.answerRefused?.[id]) this.set({ answerRefused: { ...this.truth.answerRefused, [id]: "" } });
+    return run.catch((e) => {
+      this.set({ answerRefused: { ...this.truth.answerRefused, [id]: errorText(e) } });
+      throw e;
+    });
+  }
   cancelRun = (ask: string) => this.call("cancelRun", { ask });
   private keepRun(ask: string) {
     if (!this.truth.ran.includes(ask)) this.set({ ran: [...this.truth.ran, ask] });
   }
   // A run's card put away.
   putAway = (ask: string) => this.set({ ran: this.truth.ran.filter((id) => id !== ask) });
-  answer = (ask: string, option: number, text: string) => this.call("answerAsk", { ask, option, text });
-  reply = (ask: string, text: string) => this.call("reply", { ask, text });
-  decide = (session: string, approval: string, choice: string) => this.call("decide", { session, approval, choice });
+  answer = (ask: string, option: number, text: string) => this.answering(ask, this.call("answerAsk", { ask, option, text }));
+  reply = (ask: string, text: string) => this.answering(ask, this.call("reply", { ask, text }));
+  decide = (session: string, approval: string, choice: string) => this.answering(approval, this.call("decide", { session, approval, choice }));
   interrupt = (session: string) => this.call("interrupt", { session });
   // An agent's models, asked for once (again after a failure).
   models(provider: Provider) {

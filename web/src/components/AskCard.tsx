@@ -58,9 +58,13 @@ function useCarried<T extends HTMLButtonElement>() {
 }
 
 // A pick in flight: its row shows a spinner; refused, the error shows and the rows come back.
-function usePick() {
+// `id`: the ask's or approval's. Answered, its card goes at once (zero.guess); refused, it comes back, and the store
+// keeps why for it.
+function usePick(id: string) {
   const [picked, setPicked] = useState<number | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [failed, setError] = useState<string | null>(null);
+  const kept = useZero((s) => s.answerRefused?.[id]);
+  const error = failed || kept || null;
   async function act(index: number | null, run: () => Promise<unknown>) {
     setPicked(index ?? -1);
     setError(null);
@@ -91,7 +95,7 @@ function useNumberKeys(count: number, pick: (index: number) => void) {
 
 // The Mac's ApprovalCard: "Allow this command?", the agent's reason, the command, and the provider's choices.
 function Allow({ approval, session }: { approval: Approval; session: string }) {
-  const { picked, error, act } = usePick();
+  const { picked, error, act } = usePick(approval.id);
   const pick = (index: number) => {
     if (picked === null) act(index, () => zero.decide(session, approval.id, approval.choices[index].id));
   };
@@ -197,7 +201,7 @@ function Row({ number, picked, off, onClick, children }: { number: number; picke
 // An ask answered in place: its question, what it would run (and a run's output so far), its options or a reply box.
 // In the inbox, `task` names the task it came from.
 export function One({ ask, task, said }: { ask: Ask; task?: string; said?: string }) {
-  const { picked, error, act } = usePick();
+  const { picked, error, act } = usePick(ask.id);
   const [typing, setTyping] = useState<number | null>(null);
   // An account change asked for through the relay, and an agent's MCP server, are answered only on zero-beta's own
   // machine: read-only elsewhere.
