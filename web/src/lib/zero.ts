@@ -377,7 +377,9 @@ export function markWaits(rows: BoardRow[], id: string, mark: BoardState): strin
 }
 const marked = (state: State, id: string, mark: BoardState): Partial<State> => (markWaits(state.rows, id, mark) ? {} : owning(state, [id], mark));
 // What zerod shows a task as once going again is its own to work out: guessed idle, kept only until its row comes.
-const rough = new Set(["unpause"]);
+// Guesses zerod's answer doesn't settle: a pick's card and row hold until the board moves on; a stop's ack can come
+// before its turn ends.
+const rough = new Set(["unpause", "choose", "answerAsk", "reply", "decide", "interrupt"]);
 // A task gone from the board and the list (archived, saved for later), with its workers.
 const without = (state: State, id: string): Partial<State> => {
   const gone = new Set([id]);
@@ -410,10 +412,7 @@ const guessed: Record<string, (f: Fields) => ((state: State) => Partial<State>) 
   choose: (f) => (state) => answered(state, f.ask),
   answerAsk: (f) => (state) => answered(state, f.ask),
   reply: (f) => (state) => answered(state, f.ask),
-  decide: (f) => (state) =>
-    state.conversations[f.session]
-      ? { conversations: { ...state.conversations, [f.session]: { ...state.conversations[f.session], approvals: state.conversations[f.session].approvals.filter((a) => a.id !== f.approval) } } }
-      : {},
+  decide: (f) => (state) => answered(state, undefined, f.approval),
   // Stopped: its turn ends (zerod's status follows).
   interrupt: (f) => (state) => (state.conversations[f.session] ? { conversations: { ...state.conversations, [f.session]: { ...state.conversations[f.session], status: "idle" } } } : {}),
   // What it runs as: now between turns, kept for the next one (the board's `next`) while one runs.
@@ -472,8 +471,27 @@ const guessed: Record<string, (f: Fields) => ((state: State) => Partial<State>) 
         : undefined,
   saveForLater: (f) => (state) => without(state, f.session),
 };
-// An ask answered here: no longer waiting (pending while it can be taken back).
-const answered = (state: State, id: string): Partial<State> => ({ asks: state.asks.map((a) => (a.id === id && a.state === "waiting" ? { ...a, state: "pending" } : a)) });
+// An answer, wherever it was given: the inbox's copy of an approval (`request`) and the task's approval are one, so
+// both go; the task's row loses the ask, and with its last one the row moves on (the agent carries on: zerod's rule).
+function answered(state: State, ask: string | undefined, approval?: string): Partial<State> {
+  const ids = new Set(state.asks.filter((a) => approval && a.request === approval).map((a) => a.id));
+  if (ask) ids.add(ask);
+  const request = approval ?? state.asks.find((a) => a.id === ask)?.request;
+  if (request) ids.add(request);
+  const moved = <T extends { asks?: Waiting[] }>(r: T, own: BoardState | undefined, set: (s: BoardState) => Partial<T>): T => {
+    const asks = r.asks?.filter((a) => !ids.has(a.id));
+    if (!asks || asks.length === r.asks?.length) return r;
+    return { ...r, asks, ...(own === "needsYou" && !asks.length ? set("working") : {}) };
+  };
+  const rows = state.rows.map((r) => {
+    const row = moved(r, r.own ?? r.state, (s) => (r.own ? { own: s } : { state: s }));
+    return r.team ? { ...row, team: r.team.map((m) => moved(m, m.state, (s) => ({ state: s }))) } : row;
+  });
+  const conversations = Object.fromEntries(
+    Object.entries(state.conversations).map(([id, c]) => [id, c.approvals?.some((a) => ids.has(a.id)) ? { ...c, approvals: c.approvals.filter((a) => !ids.has(a.id)) } : c]),
+  );
+  return { rows, conversations, asks: state.asks.map((a) => (ids.has(a.id) && a.state === "waiting" ? { ...a, state: "pending" } : a)) };
+}
 // A pick of what a task runs as: kept for its next turn while one runs, else its own now.
 const runAs = (state: State, id: string, change: Record<string, unknown>): Partial<State> => {
   const c = state.conversations[id];

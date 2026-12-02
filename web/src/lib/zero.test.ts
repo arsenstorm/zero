@@ -214,3 +214,77 @@ test("a pad to the trash and back, at once", () => {
   expect(zero.state.pads?.pads).toEqual([]);
   expect(zero.state.padTrash?.map((p) => p.id)).toEqual(["p1"]);
 });
+
+test("an answer moves its task's row and settles the approval's inbox copy too; a stop holds until the board moves", async () => {
+  const ask = (id: string, request?: string) => ({ id, kind: request ? "permission" : "choice", title: id, body: "", options: ["A"], state: "waiting", output: "", request, agent: { name: "zerod-s1", host: "mac" }, createdAt: "" });
+  truth({
+    asks: [ask("q1"), ask("perm-p1", "p1")],
+    conversations: { s1: { id: "s1", provider: "claude", cwd: "/", status: "working", items: [], seq: 0, approvals: [{ id: "p1" }] } },
+    rows: [{ ...lead("Lead", "needsYou"), asks: [{ id: "q1", title: "q1" }, { id: "perm-p1", title: "Allow this command?" }], team: [{ session: "w1", state: "needsYou", asks: [{ id: "q2", title: "q2" }] }] }],
+  } as never);
+  const pending = answers();
+  void zero.choose("q1", 0);
+  expect(zero.state.rows[0]).toMatchObject({ own: "needsYou", asks: [{ id: "perm-p1" }] });
+  void zero.decide("s1", "p1", "allow");
+  expect(zero.state.asks.map((a) => a.state)).toEqual(["pending", "pending"]);
+  expect(zero.state.rows[0]).toMatchObject({ own: "working", asks: [] });
+  expect(zero.state.conversations.s1.approvals).toEqual([]);
+  void zero.reply("q2", "Yes");
+  expect(zero.state.rows[0].team?.[0]).toMatchObject({ state: "working", asks: [] });
+  // A stop's ack can come before its turn ends: the guess isn't written into zerod's data.
+  const stopped = zero.interrupt("s1");
+  expect(zero.state.conversations.s1.status).toBe("idle");
+  pending[3].resolve(null);
+  await stopped;
+  const held = (zero as unknown as { truth: { conversations: Record<string, object> } }).truth.conversations.s1;
+  truth({ conversations: { s1: { ...held, seq: 1 } } });
+  expect(zero.state.conversations.s1.status).toBe("working");
+});
+
+test("a refused approval comes back with its reason, kept under its id", async () => {
+  truth({ asks: [], conversations: { s1: { id: "s1", provider: "claude", cwd: "/", status: "working", items: [], seq: 0, approvals: [{ id: "p1" }] } } } as never);
+  const pending = answers();
+  const decided = zero.decide("s1", "p1", "allow");
+  expect(zero.state.conversations.s1.approvals).toEqual([]);
+  pending[0].reject(new Error("It was answered on the Mac"));
+  await expect(decided).rejects.toThrow();
+  expect(zero.state.conversations.s1.approvals).toEqual([{ id: "p1" }] as never);
+  expect(zero.state.answerRefused?.p1).toBe("It was answered on the Mac");
+});
+
+test("settings, follows, what a task left and a pad's restore show at once", () => {
+  truth({
+    conversations: { s1: { id: "s1", provider: "claude", cwd: "/", status: "idle", items: [], seq: 0, approvals: [] } },
+    rows: [lead("Lead")],
+    follows: { s1: [{ topic: "pr/1" }, { topic: "pr/2" }] },
+    left: { s1: { things: [{ id: "t1" }, { id: "t2" }] } },
+    mcpServers: [{ id: "m1", name: "One", on: true }, { id: "m2", name: "Two", on: true }],
+    workspaces: [{ id: "w1", name: "Home" }, { id: "w2", name: "Work" }],
+    accounts: { signins: [{ id: "a1" }, { id: "a2" }] },
+    later: [{ id: "l1", done: false, suggested: true }],
+    pads: { pads: [], folders: [] },
+    padTrash: [{ id: "p1", title: "Notes", folder: "", link: "", updated: 0, workspace: "zero" }],
+  } as never);
+  answers();
+  void zero.call("setAdvisor", { session: "s1", advisor: "opus" });
+  void zero.call("switchAccount", { session: "s1", signin: "a2" });
+  expect(zero.state.conversations.s1).toMatchObject({ advisor: "opus", signin: "a2" });
+  void zero.call("unfollow", { session: "s1", topics: ["pr/1"] });
+  expect(zero.state.follows?.s1).toEqual([{ topic: "pr/2" }] as never);
+  void zero.call("stopLeft", { session: "s1", args: { things: ["t1"] } });
+  expect(zero.state.left?.s1.things.map((t) => t.id)).toEqual(["t2"]);
+  void zero.call("stopLeft", { session: "s1" });
+  expect(zero.state.left?.s1.things).toEqual([]);
+  void zero.call("saveMcpServer", { server: { id: "m1", on: false } });
+  void zero.call("deleteMcpServer", { server: "m2" });
+  expect(zero.state.mcpServers).toEqual([{ id: "m1", name: "One", on: false }] as never);
+  void zero.call("deleteWorkspace", { workspace: "w1" });
+  expect(zero.state.workspaces.map((w) => w.id)).toEqual(["w2"]);
+  void zero.call("deleteSignIn", { signin: "a1" });
+  expect(zero.state.accounts?.signins.map((s) => s.id)).toEqual(["a2"]);
+  void zero.call("later", { tool: "edit", args: { item: "l1", keep: true } });
+  expect(zero.state.later?.[0].suggested).toBe(false);
+  void zero.call("pad", { tool: "restore", args: { pad: "p1" } });
+  expect(zero.state.pads?.pads.map((p) => p.id)).toEqual(["p1"]);
+  expect(zero.state.padTrash).toEqual([]);
+});
