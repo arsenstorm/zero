@@ -104,10 +104,21 @@ pub fn descends_from(pid: i32, ancestor: i32) -> bool {
 #[cfg(target_os = "macos")]
 /// The parent of the process `pid`, as the kernel says.
 fn parent(pid: i32) -> Option<i32> {
+    bsd_info(pid).map(|info| info.pbi_ppid as i32)
+}
+
+#[cfg(target_os = "macos")]
+/// When the process `pid` started, in microseconds since 1970: with its pid, one process, whatever reuses the pid later.
+pub fn started(pid: i32) -> Option<u64> {
+    bsd_info(pid).map(|info| info.pbi_start_tvsec * 1_000_000 + info.pbi_start_tvusec)
+}
+
+#[cfg(target_os = "macos")]
+fn bsd_info(pid: i32) -> Option<libc::proc_bsdinfo> {
     let mut info: libc::proc_bsdinfo = unsafe { std::mem::zeroed() };
     let size = std::mem::size_of::<libc::proc_bsdinfo>() as i32;
     let read = unsafe { libc::proc_pidinfo(pid, libc::PROC_PIDTBSDINFO, 0, (&mut info as *mut libc::proc_bsdinfo).cast(), size) };
-    (read == size).then_some(info.pbi_ppid as i32)
+    (read == size).then_some(info)
 }
 
 #[cfg(target_os = "macos")]
@@ -216,6 +227,13 @@ pub fn is_zero_app(_: Option<[u32; 8]>) -> bool {
 #[cfg(not(target_os = "macos"))]
 pub fn descends_from(pid: i32, ancestor: i32) -> bool {
     pid == ancestor
+}
+
+#[cfg(not(target_os = "macos"))]
+/// /proc's start time, in clock ticks since boot: compared only with itself.
+pub fn started(pid: i32) -> Option<u64> {
+    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+    stat.rsplit_once(')')?.1.split_whitespace().nth(19)?.parse().ok()
 }
 
 #[cfg(not(target_os = "macos"))]

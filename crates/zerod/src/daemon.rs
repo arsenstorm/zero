@@ -377,7 +377,7 @@ impl Daemon {
             return inside(token, session);
         }
         let (Some(token), Ok(session)) = (token, self.session(session)) else { return false };
-        let terminal = session.summary().terminal.and_then(|open| open.id.parse::<i32>().ok());
+        let terminal = session.summary().terminal.and_then(|open| self.terminal_pid(&session.id(), &open));
         [session.pid(), terminal].into_iter().flatten().any(|pid| crate::peer::descends_from(token[5] as i32, pid))
     }
 

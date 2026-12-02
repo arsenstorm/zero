@@ -338,3 +338,41 @@ async fn claudes_session_file_is_found_by_the_folders_real_path_too() {
     })
     .await;
 }
+
+/// The CLI's pid is trusted only with the start time saved beside it: after a reboot the pid may be another process's
+/// while its file stays, and that process's children must not count as inside the task, nor it be hung up on.
+#[tokio::test]
+async fn a_terminal_pid_reused_by_another_process_is_not_the_tasks() {
+    let home = temp_dir("terminal-stale");
+    let runtime: Runtime = Arc::new(|_, _, _| Ok(zerod::session::Transport::new(tokio::io::empty(), tokio::io::sink())));
+    let daemon = Daemon::open(&home.join("zerod"), runtime).unwrap();
+    daemon.place(&home.join("user"));
+    let (_, cli) = fake_terminal(&daemon);
+    let id = daemon
+        .start(Provider::Claude, "hi", zerod::daemon::Options { cwd: Some(home.to_str().unwrap().into()), ..Default::default() })
+        .unwrap();
+    let session = daemon.session(&id).unwrap();
+    until(&session, |c| c.status == Status::Offline).await;
+    let pid = daemon.open_terminal(&id).await.unwrap();
+    let token = Some([0, 0, 0, 0, 0, pid.parse().unwrap(), 0, 0]);
+    assert!(daemon.peer_inside(token, &id), "the CLI in its terminal is inside the task");
+    let file = home.join(format!("zerod/terminals/{id}.pid"));
+    // A file written before start times were saved: trusted, as its process started before it.
+    std::fs::write(&file, &pid).unwrap();
+    assert!(daemon.peer_inside(token, &id), "{pid} started before its file");
+
+    std::fs::write(&file, format!("{pid} 1")).unwrap();
+    assert!(!daemon.peer_inside(token, &id), "another process's start time: not the task's");
+    assert!(!file.exists(), "the stale file goes");
+    for _ in 0..50 {
+        if session.snapshot().terminal.is_none() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    assert_eq!(session.snapshot().terminal, None, "the task comes back to Zero");
+    let mut other = cli.lock().unwrap().take().unwrap();
+    assert!(other.try_wait().unwrap().is_none(), "the process now on that pid isn't hung up on");
+    other.kill().unwrap();
+    other.wait().unwrap();
+}

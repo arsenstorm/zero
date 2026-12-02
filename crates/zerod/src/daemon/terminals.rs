@@ -133,6 +133,10 @@ impl Daemon {
             }
             tokio::time::sleep(Duration::from_millis(100)).await;
         };
+        // Its start time beside it: the pid is the CLI's only while both match (`terminal_pid`).
+        if let Some(start) = crate::peer::started(pid as i32) {
+            let _ = std::fs::write(&pid_file, format!("{pid} {start}\n"));
+        }
         session.change(Change::Terminal { terminal: Some(Opened { id: pid.to_string(), mark }) });
         self.watch_terminal(id);
         Ok(pid.to_string())
@@ -144,9 +148,8 @@ impl Daemon {
         let session = self.session(id)?;
         let conversation = session.snapshot();
         let Some(open) = conversation.terminal.clone() else { return Ok(()) };
-        if self.terminal_running(id, &open)
-            && let Ok(pid) = open.id.parse::<u32>()
-        {
+        if let Some(pid) = self.terminal_pid(id, &open) {
+            let pid = pid as u32;
             let tree = crate::runs::tree(pid);
             for &p in tree.iter().rev() {
                 crate::runs::signal(p, "-HUP");
@@ -216,7 +219,7 @@ impl Daemon {
                 tokio::time::sleep(Duration::from_secs(1)).await;
                 let Some(daemon) = weak.upgrade() else { return };
                 let Some(open) = daemon.get(&id).and_then(|c| c.terminal) else { return };
-                if daemon.terminal_running(&id, &open) {
+                if daemon.terminal_pid(&id, &open).is_some() {
                     continue;
                 }
                 if let Err(error) = daemon.close_terminal(&id).await {
@@ -233,9 +236,28 @@ impl Daemon {
         (dir.join(format!("{id}.command")), dir.join(format!("{id}.pid")))
     }
 
-    fn terminal_running(&self, id: &str, open: &Opened) -> bool {
-        self.terminal_files(id).1.exists() && open.id.parse().is_ok_and(alive)
+    /// The CLI's pid while it runs in the task's terminal: by the start time saved beside it, so a pid reused since
+    /// (after a reboot that left the file) is never taken for it, and its stale file goes. A file from before start
+    /// times were saved holds while its process started before the file was written.
+    pub(crate) fn terminal_pid(&self, id: &str, open: &Opened) -> Option<i32> {
+        let file = self.terminal_files(id).1;
+        let saved = std::fs::read_to_string(&file).ok()?;
+        let pid: i32 = open.id.parse().ok()?;
+        let start = crate::peer::started(pid);
+        let same = match saved.split_whitespace().nth(1) {
+            Some(saved) => start.is_some_and(|start| saved == start.to_string()),
+            None => start.zip(modified_us(&file)).is_some_and(|(start, written)| start <= written),
+        };
+        if !same {
+            let _ = std::fs::remove_file(&file);
+        }
+        same.then_some(pid)
     }
+}
+
+fn modified_us(file: &Path) -> Option<u64> {
+    let since = std::fs::metadata(file).ok()?.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?;
+    Some(since.as_micros() as u64)
 }
 
 fn read_pid(file: &Path) -> Option<u32> {
