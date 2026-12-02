@@ -31,7 +31,7 @@ export function Composer({
   onStop?: () => Promise<unknown>;
   // `put`: words (and kept images, by path and preview) back into the box, before what's written there.
   // `take`: those words out of the box again, if it still holds just them (a rewind undone).
-  ref?: Ref<{ put: (text: string, images: { path: string; preview?: string }[]) => void; take: (text: string) => void }>;
+  ref?: Ref<{ put: (text: string, images: { path: string; preview?: string }[]) => void; take: (text: string) => void; focus: () => void }>;
   autoFocus?: boolean;
   children?: ReactNode;
   label: string;
@@ -149,6 +149,7 @@ export function Composer({
       setFiles((all) => [...back, ...all]);
       box.current?.focus();
     },
+    focus: () => box.current?.focus(),
     take(words) {
       if (text !== words) return;
       setText("");

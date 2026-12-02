@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { folder as listFolder, type Folder } from "../files/ops";
 import { findPads, mentionOf, padLink } from "../lib/add";
 import { useZero, zero } from "../lib/zero";
@@ -9,10 +9,17 @@ import { row } from "./ui/look";
 // folders are the task's own (its folder on the Mac, as the agent reads them); a scratchpad opens a list to find one.
 export default function AddMenu({ session, images, insert }: { session?: string; images?: () => void; insert: (words: string) => void }) {
   const [page, setPage] = useState<"add" | "files" | "pads">("add");
-  if (page === "files" && session) return <Files session={session} back={() => setPage("add")} insert={insert} />;
-  if (page === "pads") return <Pads back={() => setPage("add")} insert={insert} />;
+  // Back from a page: the focus on the first row, not lost to the page under the popover.
+  const returned = useRef(false);
+  const rows = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (page === "add" && returned.current) rows.current?.querySelector("button")?.focus();
+  }, [page]);
+  const back = () => ((returned.current = true), setPage("add"));
+  if (page === "files" && session) return <Files session={session} back={back} insert={insert} />;
+  if (page === "pads") return <Pads back={back} insert={insert} />;
   return (
-    <div className="flex w-[min(360px,calc(100vw-2rem))] flex-col">
+    <div ref={rows} className="flex w-[min(360px,calc(100vw-2rem))] flex-col">
       <p className="px-2 pt-1 pb-1.5 text-[12px] text-muted">Add</p>
       {images && <Row icon="image" title="Images and videos" detail="From this device" onClick={images} />}
       {session && <Row icon="file-content" title="Files and folders" detail="From the task's folder, as its path" onClick={() => setPage("files")} />}
@@ -21,9 +28,12 @@ export default function AddMenu({ session, images, insert }: { session?: string;
   );
 }
 
+// Plain buttons in the menu's look: the row's fill on hover and on a key's focus (Base UI marks only its own items).
+const keyed = "hover:bg-menu-hover hover:text-menu-hot focus-visible:bg-menu-hover focus-visible:text-menu-hot";
+
 function Row({ icon, title, detail, onClick }: { icon: IconName; title: string; detail?: string; onClick: () => void }) {
   return (
-    <button type="button" onClick={onClick} className={`${row} hover:bg-menu-hover hover:text-menu-hot`}>
+    <button type="button" onClick={onClick} className={`${row} ${keyed}`}>
       <Icon name={icon} />
       <span className="truncate">{title}</span>
       {detail && <span className="min-w-0 truncate text-[12.5px] text-muted">{detail}</span>}
@@ -34,7 +44,8 @@ function Row({ icon, title, detail, onClick }: { icon: IconName; title: string; 
 function Header({ back, children }: { back: () => void; children: React.ReactNode }) {
   return (
     <div className="flex h-9 items-center gap-1 pb-1">
-      <button type="button" aria-label="Back" title="Back" onClick={back} className="flex size-8 shrink-0 items-center justify-center rounded-lg text-muted hover:bg-menu-hover hover:text-menu-hot">
+      {/* The page before it went with the focus: Back takes it (a field after it takes it instead, where it has one). */}
+      <button type="button" aria-label="Back" title="Back" onClick={back} autoFocus className="flex size-8 shrink-0 items-center justify-center rounded-lg text-muted hover:bg-menu-hover hover:text-menu-hot">
         <Icon name="chevron-right" className="size-3.5 rotate-180" />
       </button>
       {children}
@@ -60,7 +71,7 @@ function Files({ session, back, insert }: { session: string; back: () => void; i
   const join = (name: string) => (path ? `${path}/${name}` : name);
   return (
     <div className="flex w-[min(360px,calc(100vw-2rem))] flex-col">
-      <Header back={path ? () => setPath(path.slice(0, Math.max(0, path.lastIndexOf("/")))) : back}>
+      <Header key={path} back={path ? () => setPath(path.slice(0, Math.max(0, path.lastIndexOf("/")))) : back}>
         <span className="min-w-0 flex-1 truncate px-1 text-[13px] font-medium" title={path || undefined}>
           {path ? path.slice(path.lastIndexOf("/") + 1) : "The task's folder"}
         </span>
@@ -79,7 +90,7 @@ function Files({ session, back, insert }: { session: string; back: () => void; i
             <button
               type="button"
               onClick={() => (e.kind === "dir" ? setPath(join(e.name)) : insert(mentionOf(join(e.name))))}
-              className={`${row} hover:bg-menu-hover hover:text-menu-hot ${e.ignored ? "opacity-60" : ""}`}
+              className={`${row} ${keyed} ${e.ignored ? "opacity-60" : ""}`}
             >
               <Icon name={e.kind === "dir" ? "folder" : "file-content"} />
               <span className="min-w-0 flex-1 truncate text-left">{e.name}</span>
@@ -122,7 +133,7 @@ function Pads({ back, insert }: { back: () => void; insert: (words: string) => v
         {!found.length && <li className="px-2 py-2 text-[13px] text-faint">{list ? "No scratchpad matches" : "Loading…"}</li>}
         {found.map((p) => (
           <li key={p.id}>
-            <button type="button" onClick={() => insert(padLink(p))} className={`${row} hover:bg-menu-hover hover:text-menu-hot`}>
+            <button type="button" onClick={() => insert(padLink(p))} className={`${row} ${keyed}`}>
               <Icon name="note-3" />
               <span className="truncate">{p.title}</span>
               {p.folder && <span className="min-w-0 truncate text-[12.5px] text-muted">{p.folder}</span>}

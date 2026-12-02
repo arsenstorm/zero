@@ -21,7 +21,7 @@ const Turn = createContext<Held | null>(null);
 const Rewinding = createContext<((id: string) => void) | null>(null);
 const RewindBar = lazy(() => import("./Rewind"));
 // What the page does with a rewind done: the message back in its composer, a branch opened (t.$id.tsx).
-export type Rewinds = { rewound: (back: Rewound, choice: Choice) => void; branched: (back: Rewound) => void };
+export type Rewinds = { rewound: (back: Rewound, choice: Choice) => void; branched: (back: Rewound) => void; cancelled: () => void };
 
 export function Conversation({ conversation, sending, rewinds }: { conversation: Held; sending: Sending[]; rewinds?: Rewinds }) {
   const working = conversation.status === "working" || conversation.status === "starting";
@@ -192,7 +192,7 @@ export function Conversation({ conversation, sending, rewinds }: { conversation:
                       const at = mine.indexOf(rewinding) + step;
                       if (mine[at]) setPicked(mine[at]);
                     }}
-                    cancel={() => setPicked(null)}
+                    cancel={() => (setPicked(null), rewinds.cancelled())}
                     rewound={(back, how) => (setPicked(null), rewinds.rewound(back, how))}
                     branched={(back) => (setPicked(null), rewinds.branched(back))}
                   />

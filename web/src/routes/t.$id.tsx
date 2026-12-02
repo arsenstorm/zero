@@ -99,23 +99,28 @@ function TaskPage() {
     });
     return Promise.resolve();
   }
-  const composer = useRef<{ put: (text: string, images: { path: string; preview?: string }[]) => void; take: (text: string) => void }>(null);
+  const composer = useRef<{ put: (text: string, images: { path: string; preview?: string }[]) => void; take: (text: string) => void; focus: () => void }>(null);
   // A rewind just done, for a few seconds: Undo puts the folder and the conversation back, and takes the message
   // out of the box if it's still as it came back.
   const navigate = useNavigate();
   const [undoable, setUndoable] = useState<{ undo?: string | null; conversation: boolean; text: string } | null>(null);
+  // Its 6 s wait while the pointer or the focus is on it, and start again as they leave.
+  const [holding, setHolding] = useState(false);
   useEffect(() => {
-    if (!undoable) return;
+    if (!undoable || holding) return;
     const gone = setTimeout(() => setUndoable(null), 6000);
     return () => clearTimeout(gone);
-  }, [undoable]);
+  }, [undoable, holding]);
   useEffect(() => setUndoable(null), [id]);
   const rewinds: Rewinds = {
     rewound(back, choice) {
       const conversation = choice !== "files";
       if (conversation) withImages(back);
+      else composer.current?.focus();
       setUndoable({ undo: back.undo, conversation, text: back.text });
     },
+    // The bar closed with the focus in it: the composer takes it, not the page.
+    cancelled: () => composer.current?.focus(),
     branched(back) {
       if (!back.session) return;
       branched.set(back.session, back);
@@ -280,7 +285,7 @@ function TaskPage() {
                 />
               )}
               {undoable && (
-                <div className="relative">
+                <div className="relative" onPointerEnter={() => setHolding(true)} onPointerLeave={() => setHolding(false)} onFocus={() => setHolding(true)} onBlur={() => setHolding(false)}>
                   <Notice text="Rewound" action="Undo" onAction={undoRewind} className="absolute -top-10 left-1/2 -translate-x-1/2" />
                 </div>
               )}

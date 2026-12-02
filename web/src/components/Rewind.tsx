@@ -90,7 +90,9 @@ export default function RewindBar({
       if (e.key === "Escape") keys.current.cancel();
       else if (e.key === "ArrowUp" && !typing) keys.current.move(-1);
       else if (e.key === "ArrowDown" && !typing) keys.current.move(1);
-      else if (e.key === "Enter" && !e.shiftKey && !typing && !field.closest?.("button")) keys.current.go();
+      // Enter rewinds from the bar or the composer, never from a link, a menu row or a control elsewhere on the page.
+      else if (e.key === "Enter" && !e.shiftKey && !typing && !field.closest?.("button") && (field === document.body || field.matches?.("textarea") || bar.current?.contains(field)))
+        keys.current.go();
       else return;
       e.preventDefault();
     };

@@ -16,7 +16,7 @@ const wide = inset + 40;
 // an answer in).
 export function MessageRail({ session, version, scroller, go }: { session: string; version: string; scroller: RefObject<HTMLDivElement | null>; go: (id: string) => void }) {
   const [marks, setMarks] = useState<Mark[]>([]);
-  const [box, setBox] = useState<HTMLElement | null>(null);
+  const [box, setBox] = useState<HTMLDivElement | null>(null);
   const [height, setHeight] = useState(0);
   // The page's width, for where the card goes and how far the rail reaches: the Files panel opening changes it.
   const [page, setPage] = useState(0);
@@ -68,9 +68,11 @@ export function MessageRail({ session, version, scroller, go }: { session: strin
   // It answers the pointer only left of the column's words.
   const reach = Math.min(wide, words);
   return (
-    <nav
+    // A pointer's shortcut to messages that scrolling also reaches: hidden from screen readers, no stop for the keys.
+    <div
       ref={setBox}
-      aria-label="Messages"
+      aria-hidden
+      data-rail
       onPointerMove={(e) => !onCard.current && setAt(pointAt(e.clientY - e.currentTarget.getBoundingClientRect().top, placed))}
       // A moment to cross to the card; it stays while the pointer's on it.
       onPointerLeave={() => setTimeout(() => !onCard.current && setAt(null), 200)}
@@ -84,7 +86,6 @@ export function MessageRail({ session, version, scroller, go }: { session: strin
         return (
           <span
             key={marks[start].id}
-            aria-hidden
             className="absolute h-[1.5px] rounded-full bg-ink transition-[width,opacity] duration-[120ms] ease-out"
             style={{ left: inset, top: placed.top + placed.pitch * (tick + 0.5) - 0.75, width: lengths[distance] ?? 10, opacity: bright ? 0.85 : 0.25 }}
           />
@@ -101,6 +102,6 @@ export function MessageRail({ session, version, scroller, go }: { session: strin
           {mark.answer && <p className="line-clamp-3 text-[13px] text-muted">{plain(mark.answer.replace(/\n/g, " "))}</p>}
         </div>
       )}
-    </nav>
+    </div>
   );
 }
