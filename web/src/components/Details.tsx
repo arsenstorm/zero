@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useState } from "react";
-import { bytes, type Followed, followTitle, followUrl, type IssueLinks, linkGroups, mentionedPR, ownLinks, shown, source, usesTotal } from "../lib/details";
+import { bytes, type Followed, type Groups, followTitle, followUrl, type IssueLinks, linkGroups, mentionedPR, ownLinks, shown, source, usesTotal } from "../lib/details";
 import { boardState, counts, sorted } from "../lib/issues";
 import { advisorsFor, capital, listed, modelName, providerName, readable, rowOf, withAdded } from "../lib/models";
 import { windowUsed } from "../lib/rail";
@@ -295,7 +295,7 @@ function Account({ conversation: c, now }: { conversation: Conversation; now: nu
 }
 
 // Its own links, then what it follows by issue, what's about none and its channels; done or closed behind a count.
-function Links({ own, groups, unfollow }: { own: { title: string; url: string }[]; groups: ReturnType<typeof linkGroups>; unfollow: (f: Followed) => void }) {
+function Links({ own, groups, unfollow }: { own: { title: string; url: string }[]; groups: Groups; unfollow: (f: Followed) => void }) {
   const [unfolded, setUnfolded] = useState<Set<string>>(new Set());
   const toggle = (key: string) => setUnfolded((s) => (s.has(key) ? new Set([...s].filter((k) => k !== key)) : new Set([...s, key])));
   const live = groups.issues.filter((g) => !g.folded);
