@@ -13,7 +13,8 @@ export type Worktree = {
   tasks: { id: string; state: "live" | "archived" }[];
   size: number | null;
   dirty: boolean;
-  unpushed: number;
+  // Null when git couldn't count them: removed only with force, as zerod says in `why`.
+  unpushed: number | null;
   removable: boolean;
   force: boolean;
   why: string | null;
@@ -41,7 +42,7 @@ export function clearConfirm(row: StorageKind) {
   const name = counted(clear.count, row.kind);
   return {
     title: clear.size === null ? `Clear ${name}?` : `Clear ${name}, ${bytes(clear.size)}?`,
-    detail: [clear.loses, row.keeps.count ? `${counted(row.keeps.count, row.kind)} ${row.keeps.count === 1 ? "stays" : "stay"}: ${row.keeps.why.charAt(0).toLowerCase()}${row.keeps.why.slice(1)}.` : null].filter(Boolean).join(" "),
+    detail: [clear.loses?.replace(/\.?$/, "."), row.keeps.count ? `${counted(row.keeps.count, row.kind)} ${row.keeps.count === 1 ? "stays" : "stay"}: ${row.keeps.why.charAt(0).toLowerCase()}${row.keeps.why.slice(1)}.` : null].filter(Boolean).join(" "),
   };
 }
 
@@ -51,7 +52,7 @@ export function removeConfirm(w: Worktree) {
   const branch = w.branch ? `The branch ${w.branch} stays, with its commits.` : "Its commits stay in the repository until git cleans it.";
   return {
     title: w.size === null ? `Remove the worktree ${name}?` : `Remove the worktree ${name}, ${bytes(w.size)}?`,
-    detail: [`Its folder goes: ${w.path}.`, w.dirty ? "Its uncommitted changes and new files go with it." : null, branch].filter(Boolean).join(" "),
+    detail: [`Its folder goes: ${w.path}.`, w.dirty ? "Its uncommitted changes and new files go with it." : null, w.unpushed === null && w.why ? `${w.why}.` : null, branch].filter(Boolean).join(" "),
   };
 }
 

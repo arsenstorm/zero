@@ -121,7 +121,7 @@ export function WorktreesSettings() {
   const { data, error, change } = useWalk<Worktrees>("worktrees");
   const [removing, setRemoving] = useState<Worktree | null>(null);
   const remove = (w: Worktree) =>
-    change((d) => ({ ...d, worktrees: d.worktrees.filter((o) => o.path !== w.path) }), zero.call("worktreeRemove", { path: w.path, force: w.force }), "Zero couldn't remove it");
+    change((d) => ({ ...d, worktrees: d.worktrees.filter((o) => o.path !== w.path) }), zero.call("worktreeRemove", { path: w.path, force: w.force || w.unpushed === null }), "Zero couldn't remove it");
   const shown = data && (data.worktrees.length || !data.walking) ? data : undefined;
   return (
     <Frame title="Worktrees" error={error}>
@@ -137,7 +137,7 @@ export function WorktreesSettings() {
                   return (
                     <Row key={w.path} title={w.branch ?? "Detached HEAD"} detail={w.why ? `${folder} · ${w.why}` : folder}>
                       {w.dirty && <span className={state}>Uncommitted</span>}
-                      {w.unpushed > 0 && <span className={state}>{w.unpushed} unpushed</span>}
+                      {!!w.unpushed && <span className={state}>{w.unpushed} unpushed</span>}
                       {w.size !== null && <span className="shrink-0 text-sm text-muted tabular-nums">{bytes(w.size)}</span>}
                       {w.removable && !relayed && (
                         <button type="button" onClick={() => setRemoving(w)} className={ghost}>

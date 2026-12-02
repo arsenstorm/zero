@@ -767,14 +767,15 @@ const storageKinds: { kind: string; count: number; size: number | null; clear: {
   { kind: "transcripts", count: 14, size: 182 * MB, clear: null, keeps: { count: 14, size: 182 * MB, why: "Live tasks need them" } },
   { kind: "archived", count: 61, size: 940 * MB, clear: null, keeps: { count: 61, size: 940 * MB, why: "An archived task is deleted from the archive itself" } },
   { kind: "snapshots", count: 412, size: null, clear: { count: 296, size: null, loses: "Archived tasks lose rewind once git cleans the project (two weeks by default)" }, keeps: { count: 116, size: null, why: "Live tasks rewind with them; other ids may be another Zero's on this Mac" } },
-  { kind: "uploads", count: 38, size: 54 * MB, clear: { count: 31, size: 41 * MB }, keeps: { count: 7, size: 13 * MB, why: "Named by a live task, or from the last hour" } },
-  { kind: "media", count: 120, size: 23 * MB, clear: { count: 0, size: 0 }, keeps: { count: 120, size: 23 * MB, why: "Named by a live task, or from the last hour" } },
+  { kind: "uploads", count: 38, size: 54 * MB, clear: { count: 31, size: 41 * MB, loses: "Archived tasks' pictures and files" }, keeps: { count: 7, size: 13 * MB, why: "Named by a live task, or from the last hour" } },
+  { kind: "media", count: 120, size: 23 * MB, clear: { count: 0, size: 0, loses: "Archived tasks' pictures and files" }, keeps: { count: 120, size: 23 * MB, why: "Named by a live task, or from the last hour" } },
   { kind: "logs", count: 75, size: 310 * MB, clear: { count: 52, size: 288 * MB }, keeps: { count: 23, size: 22 * MB, why: "Live tasks' logs, and Zero's own from the last week" } },
 ];
 const worktrees = [
   { path: "/Users/me/zero/.claude/worktrees/rewind-bar", project: "/Users/me/zero", branch: "rewind-bar", tasks: [{ id: "s-lead", state: "live" }], size: 412 * MB, dirty: true, unpushed: 0, removable: false, force: false, why: "A live task works in it" },
   { path: "/Users/me/zero/.claude/worktrees/relay-quic", project: "/Users/me/zero", branch: "relay-quic", tasks: [{ id: "s-old-spike", state: "archived" }], size: 388 * MB, dirty: true, unpushed: 2, removable: true, force: true, why: "Uncommitted or unpushed work: removed only with force" },
   { path: "/Users/me/zero/.claude/worktrees/old-docs", project: "/Users/me/zero", branch: "old-docs", tasks: [{ id: "s-docs", state: "archived" }], size: 96 * MB, dirty: false, unpushed: 0, removable: true, force: false, why: null },
+  { path: "/Users/me/zero/.claude/worktrees/new-branch", project: "/Users/me/zero", branch: "new-branch", tasks: [{ id: "s-new", state: "archived" }], size: 12 * MB, dirty: false, unpushed: null, removable: true, force: true, why: "Couldn't tell what's only here: removed only with force" },
   { path: "/Users/me/site/wt/landing", project: "/Users/me/site", branch: null, tasks: [], size: 61 * MB, dirty: false, unpushed: 0, removable: false, force: false, why: "No task of this Zero's works in it: another Zero, Claude Code or the user may" },
 ];
 let walkUntil = 0;
