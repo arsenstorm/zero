@@ -76,8 +76,9 @@ function App() {
   useNotifications();
   const inbox = useRouterState({ select: (s) => s.location.pathname.startsWith("/inbox") });
   const settings = useRouterState({ select: (s) => s.location.pathname.startsWith("/settings") });
-  // The account's own page needs no Mac: a confirm or reset link opens it in a browser that has never paired.
-  const account = useRouterState({ select: (s) => s.location.pathname === "/account" });
+  // The account's own page needs no Mac: a confirm or reset link opens it in a browser that has never paired. Nor does
+  // /diag, which checks a browser that can't pair.
+  const account = useRouterState({ select: (s) => s.location.pathname === "/account" || s.location.pathname === "/diag" });
   useEffect(() => {
     setMounted(true);
     zero.connect();

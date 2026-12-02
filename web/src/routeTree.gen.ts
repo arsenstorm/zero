@@ -14,6 +14,7 @@ import { Route as AccountRouteImport } from './routes/account'
 import { Route as AgentsRouteImport } from './routes/agents'
 import { Route as ArchivedRouteImport } from './routes/archived'
 import { Route as BoardRouteImport } from './routes/board'
+import { Route as DiagRouteImport } from './routes/diag'
 import { Route as InboxRouteImport } from './routes/inbox'
 import { Route as NewRouteImport } from './routes/new'
 import { Route as LaterIndexRouteImport } from './routes/later.index'
@@ -64,6 +65,11 @@ const ArchivedRoute = ArchivedRouteImport.update({
 const BoardRoute = BoardRouteImport.update({
   id: '/board',
   path: '/board',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DiagRoute = DiagRouteImport.update({
+  id: '/diag',
+  path: '/diag',
   getParentRoute: () => rootRouteImport,
 } as any)
 const InboxRoute = InboxRouteImport.update({
@@ -203,6 +209,7 @@ export interface FileRoutesByFullPath {
   '/agents': typeof AgentsRoute
   '/archived': typeof ArchivedRoute
   '/board': typeof BoardRoute
+  '/diag': typeof DiagRoute
   '/inbox': typeof InboxRoute
   '/new': typeof NewRoute
   '/later/$id': typeof LaterIdRoute
@@ -236,6 +243,7 @@ export interface FileRoutesByTo {
   '/agents': typeof AgentsRoute
   '/archived': typeof ArchivedRoute
   '/board': typeof BoardRoute
+  '/diag': typeof DiagRoute
   '/inbox': typeof InboxRoute
   '/new': typeof NewRoute
   '/later/$id': typeof LaterIdRoute
@@ -270,6 +278,7 @@ export interface FileRoutesById {
   '/agents': typeof AgentsRoute
   '/archived': typeof ArchivedRoute
   '/board': typeof BoardRoute
+  '/diag': typeof DiagRoute
   '/inbox': typeof InboxRoute
   '/new': typeof NewRoute
   '/later/$id': typeof LaterIdRoute
@@ -305,6 +314,7 @@ export interface FileRouteTypes {
     | '/agents'
     | '/archived'
     | '/board'
+    | '/diag'
     | '/inbox'
     | '/new'
     | '/later/$id'
@@ -338,6 +348,7 @@ export interface FileRouteTypes {
     | '/agents'
     | '/archived'
     | '/board'
+    | '/diag'
     | '/inbox'
     | '/new'
     | '/later/$id'
@@ -371,6 +382,7 @@ export interface FileRouteTypes {
     | '/agents'
     | '/archived'
     | '/board'
+    | '/diag'
     | '/inbox'
     | '/new'
     | '/later/$id'
@@ -405,6 +417,7 @@ export interface RootRouteChildren {
   AgentsRoute: typeof AgentsRoute
   ArchivedRoute: typeof ArchivedRoute
   BoardRoute: typeof BoardRoute
+  DiagRoute: typeof DiagRoute
   InboxRoute: typeof InboxRoute
   NewRoute: typeof NewRoute
   LaterIdRoute: typeof LaterIdRoute
@@ -468,6 +481,13 @@ declare module '@tanstack/react-router' {
       path: '/board'
       fullPath: '/board'
       preLoaderRoute: typeof BoardRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/diag': {
+      id: '/diag'
+      path: '/diag'
+      fullPath: '/diag'
+      preLoaderRoute: typeof DiagRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/inbox': {
@@ -661,6 +681,7 @@ const rootRouteChildren: RootRouteChildren = {
   AgentsRoute: AgentsRoute,
   ArchivedRoute: ArchivedRoute,
   BoardRoute: BoardRoute,
+  DiagRoute: DiagRoute,
   InboxRoute: InboxRoute,
   NewRoute: NewRoute,
   LaterIdRoute: LaterIdRoute,
