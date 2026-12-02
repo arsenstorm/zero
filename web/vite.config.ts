@@ -4,10 +4,34 @@ import react from "@vitejs/plugin-react";
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { defineConfig, type Plugin } from "vite";
+import { devHost, fromPage } from "./src/lib/door";
 
 // In dev, the WebSocket goes to whatever serves zerod's side: the mock (bun mock) or a zero-beta (ZERO_URL).
 // MOCK_PORT and WEB_PORT move both, so two tasks' checks can run side by side.
 const target = process.env.ZERO_URL ?? `http://127.0.0.1:${process.env.MOCK_PORT ?? 5198}`;
+const port = Number(process.env.WEB_PORT ?? 5199);
+// A zero-beta (`make web-live`) takes only its own name and origin: the proxy presents them, behind `door`, and the dev
+// page signs that origin (lib/zero.ts sign).
+const beta = process.env.ZERO_URL ? `http://${devHost(Number(new URL(process.env.ZERO_URL).port))}` : null;
+const asBeta = beta ? { changeOrigin: true, headers: { origin: beta } } : {};
+
+// Before the proxy: a socket or a pairing from any page but the dev page's own is refused here, so no other page gets
+// zero-beta's origin. The socket's path is changed as well, so neither the proxy nor Vite's own socket takes it.
+const door: Plugin = {
+  name: "zero-beta-door",
+  configureServer(server) {
+    server.httpServer?.prependListener("upgrade", (req, socket) => {
+      if (!req.url?.startsWith("/ws") || fromPage(req.headers, port)) return;
+      req.url = "/refused";
+      socket.end("HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n");
+    });
+    server.middlewares.use((req, res, next) => {
+      if (req.method !== "POST" || !req.url?.startsWith("/pair") || fromPage(req.headers, port)) return next();
+      res.statusCode = 403;
+      res.end("Not this page's origin");
+    });
+  },
+};
 
 // `virtual:nucleo/<name>-<fill>`: one of Nucleo's icons as SVG, from the private zero-private repo beside this one, as
 // the apps take theirs (null in a build without it, which draws Lucide's). Its stroke width set, as an attribute can't
@@ -24,16 +48,23 @@ const nucleo: Plugin = {
   },
 };
 
-export default defineConfig({
+export default defineConfig(({ command }) => ({
+  // The dev page's origin, for the dev server alone: a build never holds it (package.json's build checks).
+  define: command === "serve" && beta ? { "import.meta.env.VITE_ZERO_ORIGIN": JSON.stringify(beta) } : {},
   server: {
-    port: Number(process.env.WEB_PORT ?? 5199),
+    port,
     strictPort: true,
+    // This machine only: under web-live the port is a door to zero-beta.
+    host: "127.0.0.1",
     // /op for the checks only: the mock's own ops (a join, under zero.checks.join), never in a build.
-    proxy: { "/ws": { target, ws: true }, "/pair": { target }, ...(process.env.ZERO_CHECKS && { "/op": { target } }) },
+    proxy: { "/ws": { target, ws: true, ...asBeta }, "/pair": { target, ...asBeta }, ...(process.env.ZERO_CHECKS && { "/op": { target } }) },
     // For the checks (playwright.config.ts): the code as it was when they started. Other tasks edit this tree too, and
     // a reload mid-check from their saves reads as the check failing.
     ...(process.env.ZERO_CHECKS && { watch: null, hmr: false }),
   },
+  // Each checkout's own: a worktree's node_modules is the main checkout's (dev.sh), and one cache shared would make
+  // one dev server re-optimize under another.
+  cacheDir: ".vite",
   // Found late (it's lazy), it would be bundled with a React of its own in dev: two Reacts break hooks.
   optimizeDeps: { include: ["@pierre/diffs/react"] },
   resolve: {
@@ -43,5 +74,5 @@ export default defineConfig({
       "shiki/langs": fileURLToPath(new URL("./src/files/shiki-langs.ts", import.meta.url)),
     },
   },
-  plugins: [nucleo, tailwindcss(), tanstackStart({ spa: { enabled: true, prerender: { outputPath: "/index.html" } } }), react()],
-});
+  plugins: [...(beta ? [door] : []), nucleo, tailwindcss(), tanstackStart({ spa: { enabled: true, prerender: { outputPath: "/index.html" } } }), react()],
+}));

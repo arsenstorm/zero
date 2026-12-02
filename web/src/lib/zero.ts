@@ -331,9 +331,11 @@ async function newKey(): Promise<Key> {
   return { privateKey: pair.privateKey, publicKey: base64(await crypto.subtle.exportKey("raw", pair.publicKey)) };
 }
 
-// The challenge, bound to this use and this page's origin, as zerod checks it.
+// The challenge, bound to this use and this page's origin, as zerod checks it. Under `make web-live` the dev server
+// stands in for zero-beta's page and presents its origin (vite.config.ts): in a dev build only, that one is signed.
 async function sign(key: Key, challenge: string) {
-  const message = new TextEncoder().encode(`zero web auth v1\n${location.origin}\n${challenge}`);
+  const origin = (import.meta.env.DEV && import.meta.env.VITE_ZERO_ORIGIN) || location.origin;
+  const message = new TextEncoder().encode(`zero web auth v1\n${origin}\n${challenge}`);
   return base64(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key.privateKey, message));
 }
 

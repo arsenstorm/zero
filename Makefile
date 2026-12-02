@@ -93,6 +93,13 @@ run: install
 
 # Zero Dev (apps/macos/scripts/dev.sh): Zero built for testing beside the user's own, in build-dev/, with its own
 # zerod, state (~/.zero-dev) and Zero Browser; started in the background, never taking focus.
+# The web UI alone, with hot reload and no cargo: against the mock (web), or the installed zero-beta (web-live).
+web:
+	@web/dev.sh
+
+web-live:
+	@web/dev.sh live
+
 dev:
 	@$(MACOS)/scripts/dev.sh && $(MACOS)/scripts/dev-run.sh start
 
@@ -155,4 +162,4 @@ lint:
 	swift format lint --strict --recursive --parallel $(SWIFT_SOURCES)
 	bun run format:check
 
-.PHONY: build zerod bundle dmg slim install release run dev dev-stop e2e gallery beta beta-test extension-test test setup format lint
+.PHONY: web web-live build zerod bundle dmg slim install release run dev dev-stop e2e gallery beta beta-test extension-test test setup format lint

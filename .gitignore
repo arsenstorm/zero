@@ -12,8 +12,11 @@ apps/macos/Vendor/
 !apps/ios/Zero.xcodeproj/
 xcuserdata/
 
-# The formatter for the site, the relay and the browser extension (package.json)
-node_modules/
+# The formatter for the site, the relay and the browser extension (package.json). No trailing slash: in a worktree,
+# web/dev.sh links the main checkout's.
+node_modules
+# Vite's cache, one per checkout (web/vite.config.ts)
+web/.vite/
 
 # The iPhone app's icons, filled by apps/ios/icons.sh (Nucleo from zero-private, else Lucide)
 apps/ios/Zero/Icons.xcassets/
