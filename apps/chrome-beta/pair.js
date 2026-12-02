@@ -51,13 +51,16 @@ $("form").addEventListener("submit", async (event) => {
 });
 
 // zero-beta removes this Chrome's device, then the key is forgotten here. Removed, zero-beta closes the link at once,
-// so its answer may not come: the link going away is the removal.
+// so its answer may not come: a link that was up going away is the removal.
 $("unpair").addEventListener("click", async () => {
   const kept = await pairing.get();
   if (!kept) return draw();
   $("unpair").disabled = true;
-  const asked = await chrome.runtime.sendMessage({ type: "zero-ask", op: "removeDevice", fields: { key: kept.publicKey } });
-  const removed = asked.ok || asked.error === "Zero went away";
+  const { connected } = await status();
+  const asked = connected
+    ? await chrome.runtime.sendMessage({ type: "zero-ask", op: "removeDevice", fields: { key: kept.publicKey } })
+    : { ok: false, error: "zero-beta isn't connected" };
+  const removed = asked.ok || (connected && asked.error === "Zero went away");
   await pairing.remove();
   await chrome.runtime.sendMessage({ type: "zero-reconnect" });
   $("unpair").disabled = false;

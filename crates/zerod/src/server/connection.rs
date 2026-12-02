@@ -331,7 +331,7 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
                 });
                 continue;
             }
-            // An extension's Unpair: its own device, never another, even on loopback (its /link is sealed as the page's).
+            // An extension's Unpair: its own device, never another, on any connection (the check doesn't rest on `sealed`).
             if kind == crate::devices::Kind::Extension && request.op == "removeDevice" {
                 let answer = if request.key.as_deref() == Some(key) {
                     crate::tunnel::browsers_pairing(&zerod, key, &request.op, Some(key), None, false)
@@ -661,14 +661,20 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
             continue;
         }
         // The user's own message to a task (Zero.app, or their page or phone; never an agent's `zero`, nor another Mac's
-        // forwarding) lets a browser they stopped it in act for it again.
-        if request.op == "send" {
+        // forwarding) lets a browser they stopped it in act for it again. The strip's Stop, Take over and Hand back are
+        // the user's alone: an agent lifts no Stop.
+        if request.op == "send" || request.op == "browserControl" {
             let users_device = bound.get().and_then(|key| zerod.integrations.devices.list().into_iter().find(|d| &d.key == key));
             let user = match users_device {
                 Some(device) => matches!(device.kind, crate::devices::Kind::Browser | crate::devices::Kind::Phone),
                 None => !linked && *app.get_or_insert_with(|| (zerod.peers)(token)),
             };
-            if let Some(session) = user.then(|| request.session().ok()).flatten().and_then(|s| zerod.daemon.resolve(&s).ok()) {
+            if request.op == "browserControl" && !user {
+                let error = "Only the user stops, takes over or hands back a task's browser: in Zero, or on their page or phone";
+                let _ = out.send(json!({"id": request.id, "ok": false, "error": error}));
+                continue;
+            }
+            if let Some(session) = (request.op == "send" && user).then(|| request.session().ok()).flatten().and_then(|s| zerod.daemon.resolve(&s).ok()) {
                 zerod.browsers.resume(&session)
             }
         }

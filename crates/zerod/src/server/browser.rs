@@ -7,7 +7,7 @@ use super::{Request, Zerod, unknown};
 pub(super) async fn handle(zerod: &Zerod, request: Request) -> Result<Value, String> {
     match request.op.as_str() {
         "browserCall" => call(zerod, &request).await,
-        "browsers" => Ok(zerod.browsers.list(request.session.as_deref())),
+        "browsers" => Ok(zerod.browsers.strip(request.session.as_deref())),
         "browserState" => {
             zerod
                 .browsers
@@ -224,8 +224,9 @@ pub(super) async fn own_op(zerod: &Zerod, id: &str, op: &str, asked: &Value) -> 
             let urls = |field: &str| -> Vec<String> {
                 asked[field].as_array().into_iter().flatten().filter_map(Value::as_str).take(200).map(String::from).collect()
             };
-            let held = (op == "browserHeld").then(|| (tab, title.and_then(crate::devices::plain_name).unwrap_or_else(|| "Untitled".into())));
-            zerod.browsers.held(session, held);
+            // The strip shows the title, never one of a page the user blocks.
+            let shown = title.filter(|_| crate::browser::told_url(url, &blocked).is_some()).and_then(crate::devices::plain_name);
+            zerod.browsers.held(session, tab, (op == "browserHeld").then(|| shown.unwrap_or_else(|| "Untitled".into())));
             let text = match op {
                 "browserHeld" => crate::browser::held_words(tab, title, url, &blocked),
                 _ => {

@@ -687,11 +687,29 @@ async fn the_strip_reads_driving_held_and_stopped_and_resume_clears_the_stop() {
     let held = json!({"op": "browserHeld", "session": session, "tab": 7, "title": "Checkout\nnow", "url": "https://shop.example/pay?card=4242"});
     link.call(held).await.expect("held");
     assert_eq!(row(&mut page).await["held"], json!({"tab": 7, "title": "Checkout now"}));
+    // Two tabs held (the page's Take over holds them all): one handed back, the other is still held.
+    let banked = json!({"op": "browserHeld", "session": session, "tab": 8, "title": "Balance £1,203", "url": "https://www.bank.example/"});
+    page.call("saveBrowserSettings", json!({"browser": {"blocked": ["bank.example"], "dialogs": false}})).await;
+    link.call(banked).await.expect("held");
     link.call(json!({"op": "browserHandBack", "session": session, "tab": 7, "url": "https://shop.example/"})).await.expect("back");
+    assert_eq!(row(&mut page).await["held"], json!({"tab": 8, "title": "Untitled"}), "nothing of a blocked page");
+    // The task's own browser_list says nothing of the strip's: no title, no hold.
+    let task = json!({"session": session, "group": session, "name": "Task"});
+    let listed = zerod.browsers.call(Some(&session), task, "browser_list", json!({})).await.expect("listed").to_string();
+    assert!(!listed.contains("held") && !listed.contains("1,203") && !listed.contains("driving"), "{listed}");
+    link.call(json!({"op": "browserHandBack", "session": session, "tab": 8, "url": "https://shop.example/"})).await.expect("back");
     assert_eq!(row(&mut page).await["held"], Value::Null);
 
     link.call(json!({"op": "browserStop", "session": session})).await.expect("stopped");
     assert_eq!(row(&mut page).await["stopped"], true);
+    // An agent lifts no Stop, nor makes one: only the user's page, phone or Zero.
+    let agents = agents_socket(&zerod).await;
+    for action in ["resume", "stop", "release"] {
+        let asked = json!({"id": 1, "op": "browserControl", "session": session, "action": action});
+        let answer = crate::tunnel::call(&agents, asked).await;
+        assert!(answer.as_ref().is_err_and(|e| e.contains("Only the user")), "{action}: {answer:?}");
+    }
+    assert_eq!(row(&mut page).await["stopped"], true, "still stopped");
     assert_eq!(page.call("browserControl", json!({"session": session, "action": "resume"})).await["ok"], true);
     assert_eq!(control(&mut link).await["action"], "resume");
     assert_eq!(row(&mut page).await["stopped"], false, "resume clears zerod's stop");
