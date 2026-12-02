@@ -89,7 +89,7 @@ function Picture({ node: _, src, alt, ...rest }: ComponentProps<"img"> & Node) {
     <span
       data-picture
       role="img"
-      aria-label={alt || "Image"}
+      aria-label={failed ? "Zero can't show this image" : alt || "Image"}
       className={`${place} flex aspect-video w-full max-w-[480px] flex-col items-center justify-center gap-2 rounded-lg border border-stroke bg-selected text-[13px] text-muted`}
     >
       {failed && (

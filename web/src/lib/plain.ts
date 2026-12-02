@@ -10,7 +10,7 @@ export const plain = (text: string) =>
     .replace(/(\*\*|__|~~)(.+?)\1/g, "$2")
     .replace(/`([^`]*)`/g, "$1")
     .replace(/(^|[\s(])[*_](\S(?:.*?\S)?)[*_](?=$|[\s).,!?:;])/g, "$1$2")
-    .replace(/^\s*(?:>\s*|(?:#{1,6}|[-+*]|\d+[.)])\s+(?:\[[ xX]\]\s+)?)/, "")
+    .replace(/^\s*(?:#{1,6}|>|[-+*]|\d+[.)])\s+(?:\[[ xX]\]\s+)?/, "")
     .replace(/\*\*|`/g, "");
 
 // A title's first line, "…" after it when more lines follow, as the sidebar cuts it.

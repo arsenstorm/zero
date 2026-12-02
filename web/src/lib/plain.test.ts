@@ -8,6 +8,8 @@ test("Markdown's marks come out, the words stay", () => {
   expect(plain("_quietly_ and *softly*, ~~not~~ __bold__")).toBe("quietly and softly, not bold");
   expect(plain("## Heading")).toBe("Heading");
   expect(plain("- a list item")).toBe("a list item");
+  expect(plain("- [ ] a task and 2) a step")).toBe("a task and 2) a step");
+  expect(plain(">= 3 items")).toBe(">= 3 items");
   expect(plain("snake_case_name and 2 * 3 * 4")).toBe("snake_case_name and 2 * 3 * 4");
   expect(plain("Fix the flaky checkout spec")).toBe("Fix the flaky checkout spec");
   expect(plain("Follow <!-- loop: sweep -->\n## Loop: sweep\n\nDo it\n<!-- /loop: sweep --> now")).toBe("Follow @sweep now");
