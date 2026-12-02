@@ -1,5 +1,5 @@
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
-import { type CSSProperties, createContext, type FormEvent, type MouseEvent, type ReactElement, type RefObject, useContext, useEffect, useRef, useState } from "react";
+import { type CSSProperties, createContext, type FormEvent, type ReactElement, type ReactNode, type RefObject, useContext, useEffect, useRef, useState } from "react";
 import type { Pad, PadSummary } from "../lib/pads";
 import { useZero, zero } from "../lib/zero";
 
@@ -14,6 +14,7 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "./ui/dropdown-menu";
+import { RowMenu } from "./ui/context-menu";
 import { Icon } from "./ui/icon";
 import { Sidebar, SidebarHeader, useSidebar } from "./ui/sidebar";
 import { fills, Skeleton } from "./ui/skeleton";
@@ -233,12 +234,17 @@ const inner = "flex min-w-0 flex-1 items-center gap-1.5 self-stretch text-left i
 const dots =
   "flex size-8 shrink-0 items-center justify-center rounded-md text-muted opacity-0 transition-opacity duration-150 group-hover/row:opacity-100 hover:text-ink focus-visible:opacity-100 data-popup-open:opacity-100 pointer-coarse:opacity-100 md:size-6 icons:hidden";
 
-// A right-click on a row opens its ⋯ menu, as the Mac's rows do; not where the ⋯ is hidden (the sidebar's icons).
-const rightClick = (open: () => void) => (e: MouseEvent<HTMLElement>) => {
-  if (!e.currentTarget.querySelector<HTMLElement>("[aria-label^='More for']")?.offsetParent) return;
-  e.preventDefault();
-  open();
-};
+// A row's ⋯: its items, which a right-click on the row (RowMenu) shows too.
+function Dots({ label, items, className }: { label: string; items: ReactNode; className: string }) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger aria-label={`More for ${label}`} className={className}>
+        <Icon name="dots" className="size-4" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">{items}</DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
 
 type Tree = { pads: PadSummary[]; folders: string[] };
 const samplePad = (n: number): PadSummary => ({ id: `s${n}`, title: n % 2 ? "A scratchpad" : "A scratchpad's title", folder: "", link: "", updated: 0, workspace: "" });
@@ -259,39 +265,38 @@ function Folder({ folder, depth, list, ...rest }: FolderProps) {
   const { open, setOpen, shown, create, newFolder } = rest;
   const children = list.folders.filter((f) => parentOf(f) === folder);
   const pads = list.pads.filter((p) => p.folder === folder).sort(byTitle);
-  const [menu, setMenu] = useState<string | null>(null);
   return (
     <>
       {children.map((f) => {
         const isOpen = open.has(f);
         const count = list.pads.filter((p) => within(p.folder, f)).length;
+        const items = (
+          <>
+            <DropdownMenuItem onClick={() => create(f)}>
+              <Icon name="compose" />
+              New scratchpad here
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => newFolder(f)}>
+              <Icon name="folder-plus" />
+              New folder inside…
+            </DropdownMenuItem>
+          </>
+        );
         return (
           <li key={f}>
-            <div className={rowClass} style={indent(10 + depth * 14)} onContextMenu={rightClick(() => setMenu(f))}>
-              <Tip name={nameOf(f)}>
-                <button type="button" aria-label={nameOf(f)} aria-expanded={isOpen} onClick={() => setOpen(f, !isOpen)} className={inner}>
-                  <Icon name="chevron-down" className={`size-2.5 shrink-0 text-muted transition-transform duration-150 icons:hidden ${isOpen ? "" : "-rotate-90"}`} />
-                  <Icon name="folder" className="size-[15px] shrink-0 text-muted" />
-                  <span className="min-w-0 flex-1 truncate icons:sr-only">{nameOf(f)}</span>
-                  <span className="min-w-[15px] text-right text-xs text-muted tabular-nums group-hover/row:hidden group-has-data-popup-open/row:hidden pointer-coarse:hidden icons:hidden">{count}</span>
-                </button>
-              </Tip>
-              <DropdownMenu open={menu === f} onOpenChange={(on) => setMenu(on ? f : null)}>
-                <DropdownMenuTrigger aria-label={`More for ${nameOf(f)}`} className={`${dots} -ml-6 md:ml-0`}>
-                  <Icon name="dots" className="size-4" />
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end">
-                  <DropdownMenuItem onClick={() => create(f)}>
-                    <Icon name="compose" />
-                    New scratchpad here
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => newFolder(f)}>
-                    <Icon name="folder-plus" />
-                    New folder inside…
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </div>
+            <RowMenu items={items}>
+              <div className={rowClass} style={indent(10 + depth * 14)}>
+                <Tip name={nameOf(f)}>
+                  <button type="button" aria-label={nameOf(f)} aria-expanded={isOpen} onClick={() => setOpen(f, !isOpen)} className={inner}>
+                    <Icon name="chevron-down" className={`size-2.5 shrink-0 text-muted transition-transform duration-150 icons:hidden ${isOpen ? "" : "-rotate-90"}`} />
+                    <Icon name="folder" className="size-[15px] shrink-0 text-muted" />
+                    <span className="min-w-0 flex-1 truncate icons:sr-only">{nameOf(f)}</span>
+                    <span className="min-w-[15px] text-right text-xs text-muted tabular-nums group-hover/row:hidden group-has-data-popup-open/row:hidden pointer-coarse:hidden icons:hidden">{count}</span>
+                  </button>
+                </Tip>
+                <Dots label={nameOf(f)} items={items} className={`${dots} -ml-6 md:ml-0`} />
+              </div>
+            </RowMenu>
             {isOpen && (
               <ul>
                 <Folder folder={f} depth={depth + 1} list={list} {...rest} />
@@ -314,7 +319,7 @@ function Found({ pads, shown, folders }: { pads: PadSummary[]; shown: string | n
 }
 
 function PadRow({ pad, left, shown, folders, withFolder }: { pad: PadSummary; left: number; shown: boolean; folders: string[]; withFolder?: boolean }) {
-  const [menu, setMenu] = useState(false);
+  const menu = usePadMenu(pad, folders);
   // The open pad's row in view, clear of the list's faded edges.
   const row = useRef<HTMLLIElement>(null);
   useEffect(() => {
@@ -322,38 +327,42 @@ function PadRow({ pad, left, shown, folders, withFolder }: { pad: PadSummary; le
   }, [shown]);
   return (
     <li ref={row} className="scroll-my-8">
-      <div className={`${rowClass} ${shown ? "bg-selected hover:bg-selected" : ""}`} style={indent(left)} onContextMenu={rightClick(() => setMenu(true))}>
-        <Tip name={pad.title || "Untitled"}>
-          <Link
-            to="/pads/$id"
-            params={{ id: pad.id }}
-            aria-current={shown ? "page" : undefined}
-            // Only while the pointer's on it, and not for the pad already open: an old copy would be its first frame.
-            onMouseEnter={() => !shown && (zero.pad("read", { pad: pad.id }) as Promise<Pad>).then((got) => !shown && readAhead.set(pad.id, got), () => {})}
-            onMouseLeave={() => readAhead.delete(pad.id)}
-            // Dragged out (into a composer, another pad) as its zero://pad link, not this page's address.
-            onDragStart={(e) => {
-              e.dataTransfer.clearData();
-              e.dataTransfer.setData("text/uri-list", link(pad));
-              e.dataTransfer.setData("text/plain", link(pad));
-            }}
-            className={inner}
-          >
-            <Icon name="file-content" className="size-[15px] shrink-0 text-muted" />
-            <span className="min-w-0 truncate icons:sr-only" title={pad.title}>
-              {pad.title || "Untitled"}
-            </span>
-            {withFolder && pad.folder && <span className="min-w-0 shrink-[2] truncate text-xs text-muted icons:hidden">{pad.folder}</span>}
-          </Link>
-        </Tip>
-        <PadMenu pad={pad} folders={folders} open={menu} setOpen={setMenu} className={`${dots} ${shown ? "opacity-100" : ""}`} />
-      </div>
+      <RowMenu items={menu.items}>
+        <div className={`${rowClass} ${shown ? "bg-selected hover:bg-selected" : ""}`} style={indent(left)}>
+          <Tip name={pad.title || "Untitled"}>
+            <Link
+              to="/pads/$id"
+              params={{ id: pad.id }}
+              aria-current={shown ? "page" : undefined}
+              // Only while the pointer's on it, and not for the pad already open: an old copy would be its first frame.
+              onMouseEnter={() => !shown && (zero.pad("read", { pad: pad.id }) as Promise<Pad>).then((got) => !shown && readAhead.set(pad.id, got), () => {})}
+              onMouseLeave={() => readAhead.delete(pad.id)}
+              // Dragged out (into a composer, another pad) as its zero://pad link, not this page's address.
+              onDragStart={(e) => {
+                e.dataTransfer.clearData();
+                e.dataTransfer.setData("text/uri-list", link(pad));
+                e.dataTransfer.setData("text/plain", link(pad));
+              }}
+              className={inner}
+            >
+              <Icon name="file-content" className="size-[15px] shrink-0 text-muted" />
+              <span className="min-w-0 truncate icons:sr-only" title={pad.title}>
+                {pad.title || "Untitled"}
+              </span>
+              {withFolder && pad.folder && <span className="min-w-0 shrink-[2] truncate text-xs text-muted icons:hidden">{pad.folder}</span>}
+            </Link>
+          </Tip>
+          <Dots label={pad.title || "Untitled"} items={menu.items} className={`${dots} ${shown ? "opacity-100" : ""}`} />
+        </div>
+      </RowMenu>
+      {menu.dialogs}
     </li>
   );
 }
 
-// A pad's ⋯: its links, Rename…, Move to folder ▸, Move to workspace ▸, Move to Trash; the Mac's menu.
-function PadMenu({ pad, folders, open, setOpen, className }: { pad: PadSummary; folders: string[]; open: boolean; setOpen: (open: boolean) => void; className: string }) {
+// A pad's ⋯ and right-click: its links, Rename…, Move to folder ▸, Move to workspace ▸, Move to Trash; the Mac's menu.
+// Rename's dialog apart from the items: a menu's rows go as it closes.
+function usePadMenu(pad: PadSummary, folders: string[]) {
   const fail = useContext(Problem);
   const navigate = useNavigate();
   const workspaces = useZero((s) => s.workspaces);
@@ -368,70 +377,63 @@ function PadMenu({ pad, folders, open, setOpen, className }: { pad: PadSummary; 
         if (path === `/pads/${pad.id}`) navigate({ to: "/pads" });
       }),
     );
-  return (
+  const items = (
     <>
-      <DropdownMenu open={open} onOpenChange={setOpen}>
-        <DropdownMenuTrigger aria-label={`More for ${pad.title || "Untitled"}`} className={className}>
-          <Icon name="dots" className="size-4" />
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
-          <DropdownMenuItem onClick={() => copy(link(pad))}>
-            <Icon name="link" />
-            Copy link
-          </DropdownMenuItem>
-          <DropdownMenuItem onClick={() => copy(`[${pad.title}](${link(pad)})`)}>
-            <Icon name="copy" />
-            Copy Markdown link
-          </DropdownMenuItem>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem onClick={() => setRenaming(true)}>
-            <Icon name="pen" />
-            Rename…
-          </DropdownMenuItem>
-          {(elsewhere.length > 0 || workspaces.length > 1) && <DropdownMenuSeparator />}
-          {elsewhere.length > 0 && (
-            <DropdownMenuSub>
-              <DropdownMenuSubTrigger>
-                <Icon name="folder-download" />
-                Move to folder
-              </DropdownMenuSubTrigger>
-              <DropdownMenuContent side="right" align="start" sideOffset={4}>
-                {elsewhere.map((f) => (
-                  <DropdownMenuItem key={f || "/"} onClick={() => move({ folder: f })}>
-                    <Icon name={f ? "folder" : "note-3"} />
-                    {f || "Scratchpads"}
-                  </DropdownMenuItem>
-                ))}
-              </DropdownMenuContent>
-            </DropdownMenuSub>
-          )}
-          {workspaces.length > 1 && (
-            <DropdownMenuSub>
-              <DropdownMenuSubTrigger>
-                <Icon name="layers" />
-                Move to workspace
-              </DropdownMenuSubTrigger>
-              <DropdownMenuContent side="right" align="start" sideOffset={4}>
-                {workspaces
-                  .filter((w) => w.id !== pad.workspace)
-                  .map((w) => (
-                    <DropdownMenuItem key={w.id} onClick={() => move({ workspace: w.id })}>
-                      {w.name}
-                    </DropdownMenuItem>
-                  ))}
-              </DropdownMenuContent>
-            </DropdownMenuSub>
-          )}
-          <DropdownMenuSeparator />
-          <DropdownMenuItem onClick={trash}>
-            <Icon name="trash" />
-            Move to Trash
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
-      {renaming && <Rename pad={pad} onClose={() => setRenaming(false)} />}
+      <DropdownMenuItem onClick={() => copy(link(pad))}>
+        <Icon name="link" />
+        Copy link
+      </DropdownMenuItem>
+      <DropdownMenuItem onClick={() => copy(`[${pad.title}](${link(pad)})`)}>
+        <Icon name="copy" />
+        Copy Markdown link
+      </DropdownMenuItem>
+      <DropdownMenuSeparator />
+      <DropdownMenuItem onClick={() => setRenaming(true)}>
+        <Icon name="pen" />
+        Rename…
+      </DropdownMenuItem>
+      {(elsewhere.length > 0 || workspaces.length > 1) && <DropdownMenuSeparator />}
+      {elsewhere.length > 0 && (
+        <DropdownMenuSub>
+          <DropdownMenuSubTrigger>
+            <Icon name="folder-download" />
+            Move to folder
+          </DropdownMenuSubTrigger>
+          <DropdownMenuContent side="right" align="start" sideOffset={4}>
+            {elsewhere.map((f) => (
+              <DropdownMenuItem key={f || "/"} onClick={() => move({ folder: f })}>
+                <Icon name={f ? "folder" : "note-3"} />
+                {f || "Scratchpads"}
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenuSub>
+      )}
+      {workspaces.length > 1 && (
+        <DropdownMenuSub>
+          <DropdownMenuSubTrigger>
+            <Icon name="layers" />
+            Move to workspace
+          </DropdownMenuSubTrigger>
+          <DropdownMenuContent side="right" align="start" sideOffset={4}>
+            {workspaces
+              .filter((w) => w.id !== pad.workspace)
+              .map((w) => (
+                <DropdownMenuItem key={w.id} onClick={() => move({ workspace: w.id })}>
+                  {w.name}
+                </DropdownMenuItem>
+              ))}
+          </DropdownMenuContent>
+        </DropdownMenuSub>
+      )}
+      <DropdownMenuSeparator />
+      <DropdownMenuItem onClick={trash}>
+        <Icon name="trash" />
+        Move to Trash
+      </DropdownMenuItem>
     </>
   );
+  return { items, dialogs: renaming && <Rename pad={pad} onClose={() => setRenaming(false)} /> };
 }
 
 // A pad in the Trash: Put back (and it opens), or Delete forever after a Confirm.
@@ -439,30 +441,29 @@ function Trashed({ pad }: { pad: PadSummary }) {
   const fail = useContext(Problem);
   const navigate = useNavigate();
   const [purging, setPurging] = useState(false);
-  const [menu, setMenu] = useState(false);
+  const items = (
+    <>
+      <DropdownMenuItem onClick={() => tried(fail, zero.pad("restore", { pad: pad.id }).then(() => navigate({ to: "/pads/$id", params: { id: pad.id } })))}>
+        <Icon name="undo" />
+        Put back
+      </DropdownMenuItem>
+      <DropdownMenuItem onClick={() => setPurging(true)}>
+        <Icon name="trash" />
+        Delete forever…
+      </DropdownMenuItem>
+    </>
+  );
   return (
     <li className="icons:hidden">
-      <div className={rowClass} style={indent(41)} onContextMenu={rightClick(() => setMenu(true))}>
-        <Icon name="file-content" className="size-[15px] shrink-0 text-faint" />
-        <span className="min-w-0 flex-1 truncate text-muted" title={pad.title}>
-          {pad.title || "Untitled"}
-        </span>
-        <DropdownMenu open={menu} onOpenChange={setMenu}>
-          <DropdownMenuTrigger aria-label={`More for ${pad.title || "Untitled"}`} className={`${dots} opacity-100`}>
-            <Icon name="dots" className="size-4" />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            <DropdownMenuItem onClick={() => tried(fail, zero.pad("restore", { pad: pad.id }).then(() => navigate({ to: "/pads/$id", params: { id: pad.id } })))}>
-              <Icon name="undo" />
-              Put back
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => setPurging(true)}>
-              <Icon name="trash" />
-              Delete forever…
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </div>
+      <RowMenu items={items}>
+        <div className={rowClass} style={indent(41)}>
+          <Icon name="file-content" className="size-[15px] shrink-0 text-faint" />
+          <span className="min-w-0 flex-1 truncate text-muted" title={pad.title}>
+            {pad.title || "Untitled"}
+          </span>
+          <Dots label={pad.title || "Untitled"} items={items} className={`${dots} opacity-100`} />
+        </div>
+      </RowMenu>
       {purging && (
         <Confirm
           title={`Delete “${pad.title || "Untitled"}” forever?`}

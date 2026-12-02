@@ -123,4 +123,4 @@ function DropdownMenuContent(props: Parameters<typeof MenuContent>[0]) {
   );
 }
 
-export { DropdownMenuSub, DropdownMenuSubTrigger, DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger };
+export { Drill, DropdownMenuSub, DropdownMenuSubTrigger, DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger };

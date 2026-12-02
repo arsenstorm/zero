@@ -1,4 +1,4 @@
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { encode } from "uqr";
 import { type DeviceRow, deviceRows } from "../lib/network";
 import { type Device, type DeviceNotice, type MacLevel, type MacLink, type MacPairing, type PairLink } from "../lib/settings";
@@ -6,6 +6,7 @@ import { useZero, zero } from "../lib/zero";
 
 import { Confirm, Frame, Section } from "./Settings";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "./ui/dialog";
+import { RowMenu } from "./ui/context-menu";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "./ui/dropdown-menu";
 import { Icon } from "./ui/icon";
 import { Skeleton } from "./ui/skeleton";
@@ -66,22 +67,7 @@ export function DevicesSettings() {
             }
           >
             {list.map((row) => (
-              <li key={row.id} className="flex h-[60px] items-center gap-3 pr-2 pl-4 md:h-[52px]">
-                <Icon name={row.kind === "phone" ? "mobile" : row.kind === "mac" ? "monitor" : row.kind === "extension" ? "puzzle-piece" : "globe"} className="size-[18px] shrink-0 text-muted" />
-                <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                  <span className="truncate text-[15px] font-medium md:text-sm" title={row.name}>
-                    {row.name}
-                  </span>
-                  <span className="truncate text-[13px] text-muted md:text-xs">{row.detail ?? (row.device ? detail(row.device) : "")}</span>
-                </div>
-                {row.pairing ? (
-                  <button type="button" onClick={() => (setChecking({ ...row.pairing!, listed: true }), setAdding(true))} className={ghost}>
-                    Check…
-                  </button>
-                ) : (
-                  row.device && <DeviceMenu d={row.device} relayed={relayed} rename={setRenaming} remove={setRemoving} />
-                )}
-              </li>
+              <DeviceLine key={row.id} row={row} relayed={relayed} check={(p) => (setChecking({ ...p, listed: true }), setAdding(true))} rename={setRenaming} remove={setRemoving} />
             ))}
             {!list.length && <li className="flex h-[60px] items-center px-4 text-sm text-muted md:h-[52px]">None yet</li>}
           </Section>
@@ -122,23 +108,60 @@ export function DevicesSettings() {
   );
 }
 
-function DeviceMenu({ d, relayed, rename, remove }: { d: Device; relayed: boolean; rename: (d: Device) => void; remove: (d: Device) => void }) {
+// A row: a device with its ⋯ (and the same items on right-click), or a Mac's pairing waiting for its check. A component
+// of its own: Skullet's Skeleton rewrites the elements it's handed, and the row menu needs its row as it is.
+function DeviceLine({ row, relayed, check, rename, remove }: {
+  row: DeviceRow;
+  relayed: boolean;
+  check: (pairing: MacPairing) => void;
+  rename: (d: Device) => void;
+  remove: (d: Device) => void;
+}) {
+  const items = row.device && !row.pairing && <DeviceItems d={row.device} relayed={relayed} rename={rename} remove={remove} />;
+  const line = (
+    <li className="flex h-[60px] items-center gap-3 pr-2 pl-4 md:h-[52px]">
+      <Icon name={row.kind === "phone" ? "mobile" : row.kind === "mac" ? "monitor" : row.kind === "extension" ? "puzzle-piece" : "globe"} className="size-[18px] shrink-0 text-muted" />
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span className="truncate text-[15px] font-medium md:text-sm" title={row.name}>
+          {row.name}
+        </span>
+        <span className="truncate text-[13px] text-muted md:text-xs">{row.detail ?? (row.device ? detail(row.device) : "")}</span>
+      </div>
+      {row.pairing ? (
+        <button type="button" onClick={() => check(row.pairing!)} className={ghost}>
+          Check…
+        </button>
+      ) : (
+        items && <DeviceMenu name={row.name} items={items} />
+      )}
+    </li>
+  );
+  return items ? <RowMenu items={items}>{line}</RowMenu> : line;
+}
+
+function DeviceMenu({ name, items }: { name: string; items: ReactNode }) {
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger aria-label={`More for ${d.name}`} className={more}>
+      <DropdownMenuTrigger aria-label={`More for ${name}`} className={more}>
         <Icon name="dots" className="size-4" />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
-        {d.kind !== "mac" && (
-          <DropdownMenuItem disabled={relayed && !d.you} title={relayed && !d.you ? relayedRename : undefined} onClick={() => rename(d)}>
-            Rename…
-          </DropdownMenuItem>
-        )}
-        <DropdownMenuItem disabled={relayed && !d.you} title={relayed && !d.you ? relayedRemove : undefined} onClick={() => remove(d)}>
-          Remove…
-        </DropdownMenuItem>
-      </DropdownMenuContent>
+      <DropdownMenuContent align="end">{items}</DropdownMenuContent>
     </DropdownMenu>
+  );
+}
+
+function DeviceItems({ d, relayed, rename, remove }: { d: Device; relayed: boolean; rename: (d: Device) => void; remove: (d: Device) => void }) {
+  return (
+    <>
+      {d.kind !== "mac" && (
+        <DropdownMenuItem disabled={relayed && !d.you} title={relayed && !d.you ? relayedRename : undefined} onClick={() => rename(d)}>
+          Rename…
+        </DropdownMenuItem>
+      )}
+      <DropdownMenuItem disabled={relayed && !d.you} title={relayed && !d.you ? relayedRemove : undefined} onClick={() => remove(d)}>
+        Remove…
+      </DropdownMenuItem>
+    </>
   );
 }
 
