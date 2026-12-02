@@ -5,6 +5,7 @@ import { Icon } from "../components/ui/icon";
 import { Composer } from "../components/Composer";
 import { InTerminal } from "../components/InTerminal";
 import { Conversation, type Rewinds } from "../components/Conversation";
+import { BrowserStrip } from "../components/BrowserStrip";
 import { IssueStrip } from "../components/IssueStrip";
 import { Notice } from "../components/Notice";
 import { PhoneBar } from "../components/PhoneBar";
@@ -264,7 +265,11 @@ function TaskPage() {
             <AskCard asks={open} approvals={approvals} session={id} said={conversation?.items.findLast((i) => i.kind.type === "agent")?.id}
               strip={queued.length > 0 || held}
             />
-            <div>
+            {/* Relative: the browser's strip sits on its top edge, out of the flow. */}
+            <div className="relative">
+              {conversation && !away && !conversation.device && !open.length && !approvals.length && (
+                <BrowserStrip session={id} fail={said("pass that to the browser for")} />
+              )}
               {queueError && (
                 <p role="alert" className="px-4 pb-2 text-sm text-red">
                   {queueError}

@@ -790,6 +790,9 @@ const seededDevices = [
 // Settings › Browsers (browser.rs BrowserSettings): the sites no task may open, and pages' dialogs answered for agents.
 // Each task's browser, picked from its page or New task (browserPick).
 const browserPicks = new Map<string, string>();
+// Which browser drives which task now (browser.rs `driven`), whether the user holds its tabs, and whether its Stop
+// holds the task until the user writes (job 5). The lead drives Chrome on this Mac.
+const browserDriving = new Map<string, { browser: string; held: boolean; stopped: boolean }>([["s-lead", { browser: "ext-1", held: false, stopped: false }]]);
 // A paired extension by its key or its name (any case), as zerod reads `browser` in browserPick and start.
 const pairedBrowser = (want: string) => {
   const ext = seededDevices.filter((d) => d.kind === "extension");
@@ -1072,7 +1075,11 @@ const ops: Record<string, (ws: any, r: Json) => unknown> = {
     const used = want ?? on[0]?.key;
     const asleep = seededDevices.filter((d) => d.key === want && d.state !== "online");
     return [
-      ...on.map((d) => ({ id: d.key, name: d.name, version: "0.4.0", used: d.key === used, connected: true })),
+      ...on.map((d) => {
+        const drives = r.session ? browserDriving.get(String(r.session)) : undefined;
+        const mine = drives?.browser === d.key;
+        return { id: d.key, name: d.name, version: "0.4.0", used: d.key === used, connected: true, driving: mine, held: mine && !!drives?.held, stopped: mine && !!drives?.stopped };
+      }),
       ...asleep.map((d) => ({ id: d.key, name: d.name, version: "", used: true, connected: false })),
     ];
   },
@@ -1082,6 +1089,17 @@ const ops: Record<string, (ws: any, r: Json) => unknown> = {
     return null;
   },
   browserSettings: () => browserKept,
+  // As zerod's browserControl (4d627fa0): said to the browser driving the task; refused when none does.
+  browserControl: (_ws, r) => {
+    const drives = browserDriving.get(String(r.session));
+    const online = drives && seededDevices.some((d) => d.key === drives.browser && d.state === "online");
+    if (!drives || !online) throw new Error("No browser is driving this task now: nothing to stop or take over");
+    if (r.action === "stop") drives.stopped = true;
+    else if (r.action === "hold") drives.held = true;
+    else if (r.action === "release") drives.held = false;
+    else throw new Error("stop, hold, release or resume?");
+    return null;
+  },
   // As zerod's (dde4a082): zero-beta's own Chrome extension, a zip to load unpacked (here an empty one).
   extensionZip: () => ({
     name: "zero-beta-chrome-0.6.3.zip",
@@ -1434,6 +1452,9 @@ const ops: Record<string, (ws: any, r: Json) => unknown> = {
     const s = sessions.get(r.session);
     if (!s) throw new Error("No such task");
     post(s, r.text, r.images, r.item);
+    // The user's own message lets a task its browser stopped act again (browserControl resume).
+    const drives = browserDriving.get(String(r.session));
+    if (drives) drives.stopped = false;
     return null;
   },
   start: (_ws, r) => start(r),

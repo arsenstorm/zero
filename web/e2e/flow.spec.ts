@@ -2652,6 +2652,25 @@ test("a task's browser: the order, New task's choice, the task page's pick", asy
   await expect(pane.getByRole("combobox", { name: "Browser" })).toHaveText("Chrome on build box");
 });
 
+// The task page's browser strip (job 5): while a browser drives the task (the mock's lead drives Chrome on this Mac),
+// Take over, Hand back and Stop, each said to the browser (browserControl), the strip saying where it stands. Last, as
+// Stop leaves the lead stopped.
+test("a task's browser strip: take over, hand back, stop", async () => {
+  test.skip(!!process.env.ZERO_URL, "the mock's lead is driven by a browser");
+  await page.goto("/t/s-lead");
+  const strip = page.getByRole("region", { name: "Browser" });
+  await expect(strip).toContainText("Using Chrome on this Mac");
+  await strip.getByRole("button", { name: "Take over" }).click();
+  await expect(strip).toContainText("You have its tabs");
+  await page.clock.fastForward("00:04");
+  await expect(strip).toContainText("You have its tabs");
+  await strip.getByRole("button", { name: "Hand back" }).click();
+  await expect(strip).toContainText("Using Chrome on this Mac");
+  await strip.getByRole("button", { name: "Stop" }).click();
+  await expect(strip).toContainText("Stopped until you write");
+  await expect(strip.getByRole("button")).toHaveCount(0);
+});
+
 test("Settings › Devices: this browser removed", async () => {
   await page.goto("/settings/devices");
   const rows = page.locator('ul[aria-label="In this network"] li');
