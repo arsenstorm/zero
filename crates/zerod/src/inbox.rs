@@ -568,8 +568,12 @@ impl Inbox {
 
     pub fn cancel_run(&self, id: &str) {
         let Some(handle) = self.ask(id).and_then(|a| a.run) else { return };
-        // The user's Stop: it ends as stopped, and its agent is told the user stopped it, never that Zero lost it.
+        // The user's Stop: it ends as stopped, and its agent is told the user stopped it, never that Zero lost it. Only
+        // while it runs: one that already ended by itself keeps its real end.
         self.update(id, |a| {
+            if a.state != AskState::Running {
+                return false;
+            }
             a.status = Some("stopped".into());
             true
         });

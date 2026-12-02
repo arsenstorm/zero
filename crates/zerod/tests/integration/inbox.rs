@@ -251,6 +251,23 @@ async fn a_run_the_user_stops_ends_stopped_and_its_agent_is_told_so() {
 }
 
 #[tokio::test]
+async fn a_stop_after_a_run_ended_keeps_its_real_end() {
+    // Stop pressed as the run ended by itself (or on its finished card): it ran, with its own exit code, never stopped.
+    let s = inbox();
+    let mut run = ask(AskKind::Run, "Quick", &["Run", "Decline"]);
+    run.command = Some("exit 3".into());
+    run.cwd = Some("/tmp".into());
+    let a = s.create(run, false);
+    s.choose(&a.id, 0);
+    until(&s, &a.id, |a| a.state == AskState::Answered).await;
+    s.cancel_run(&a.id);
+    let after = s.ask(&a.id).unwrap();
+    assert_eq!(after.status, None);
+    assert_eq!(after.exit_code, Some(3));
+    assert!(Inbox::delivery_text(&after).contains("FAILED with exit 3"));
+}
+
+#[tokio::test]
 async fn a_run_that_prints_megabytes_keeps_only_its_end() {
     let s = inbox();
     let mut run = ask(AskKind::Run, "Big", &["Run", "Decline"]);
