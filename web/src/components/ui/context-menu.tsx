@@ -3,6 +3,7 @@ import { cn } from "cn";
 import { Children, type KeyboardEvent, type ReactElement, type ReactNode, useEffect, useRef, useState } from "react";
 import { type Content as Offered, contentOf, imageName, type PageMenu as Offer, pageMenu } from "../../lib/page-menu";
 import { Drill, DropdownMenuItem, DropdownMenuSeparator } from "./dropdown-menu";
+import { Icon } from "./icon";
 import { card } from "./look";
 
 // Zero's own menu where the browser's would show: a row's ⋯ items at the pointer (RowMenu), and the page's own for
@@ -106,17 +107,34 @@ function ContentItems({ content }: { content: Offered }) {
   const { text, href, image } = content;
   return (
     <>
-      {text && <DropdownMenuItem onClick={() => copy(text)}>Copy</DropdownMenuItem>}
+      {text && (
+        <DropdownMenuItem onClick={() => copy(text)}>
+          <Icon name="copy" />
+          Copy
+        </DropdownMenuItem>
+      )}
       {href && (
         <>
-          <DropdownMenuItem onClick={() => open(href, "_blank", "noopener")}>Open in new tab</DropdownMenuItem>
-          <DropdownMenuItem onClick={() => copy(href)}>Copy link</DropdownMenuItem>
+          <DropdownMenuItem onClick={() => open(href, "_blank", "noopener")}>
+            <Icon name="globe" />
+            Open in new tab
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={() => copy(href)}>
+            <Icon name="link" />
+            Copy link
+          </DropdownMenuItem>
         </>
       )}
       {image && (
         <>
-          <DropdownMenuItem onClick={() => copyImage(image.src)}>Copy image</DropdownMenuItem>
-          <DropdownMenuItem onClick={() => saveImage(image)}>Save image</DropdownMenuItem>
+          <DropdownMenuItem onClick={() => copyImage(image.src)}>
+            <Icon name="image" />
+            Copy image
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={() => saveImage(image)}>
+            <Icon name="folder-download" />
+            Save image
+          </DropdownMenuItem>
         </>
       )}
     </>
