@@ -44,7 +44,7 @@ function NewWorkspace() {
           <h1 className="text-[28px] leading-tight font-semibold max-md:hidden">New workspace</h1>
           <label className="flex flex-col gap-2">
             <span className={label}>Name</span>
-            <input
+            <input data-1p-ignore
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="Personal, a client, a side project"

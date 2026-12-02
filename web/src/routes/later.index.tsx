@@ -58,7 +58,7 @@ function LaterPage() {
               New note…
             </button>
           </div>
-          <input
+          <input data-1p-ignore
             type="search"
             aria-label="Search Later"
             placeholder="Search"

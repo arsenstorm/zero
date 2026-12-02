@@ -261,7 +261,7 @@ function Title({ pad, renamed, fail }: { pad: Pad; renamed: (pad: Pad) => void; 
   };
   if (draft !== null)
     return (
-      <input
+      <input data-1p-ignore
         aria-label="Title"
         value={draft}
         placeholder="Untitled"

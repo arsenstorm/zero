@@ -45,6 +45,10 @@ function LoopView({ name }: { name: string }) {
     setText(got.body);
     setLoop(got);
   };
+  // Opened from another workspace (a link), the rail goes to the loop's, so the list beside it and New task follow.
+  useEffect(() => {
+    if (loop?.workspace && loop.workspace !== zero.state.workspace) zero.showWorkspace(loop.workspace);
+  }, [loop?.name, loop?.workspace]);
 
   // Read on the first "ready", again on each `loops` event and after a reconnect. Its fields are taken only when
   // nothing here is unsaved and they say something else than what's typed: zerod trims a description, and taking its
@@ -125,7 +129,7 @@ function LoopView({ name }: { name: string }) {
                     Copy name
                   </button>
                 </div>
-                <input
+                <input data-1p-ignore
                   aria-label="Description"
                   placeholder="What this loop is for, in a line"
                   value={loop ? description : l.description}

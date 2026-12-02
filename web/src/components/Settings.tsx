@@ -210,7 +210,7 @@ function TextSetting({ label, kept, placeholder, save }: { label: string; kept: 
   useEffect(() => setText(kept), [kept]);
   const done = () => text.trim() !== kept && save(text.trim());
   return (
-    <input
+    <input data-1p-ignore
       aria-label={label}
       value={text}
       placeholder={placeholder}
@@ -414,7 +414,7 @@ function CompactWindow({ kept, save }: { kept: number; save: (tokens: number) =>
   return (
     <div className="flex shrink-0 items-center gap-1.5">
       {typed && (
-        <input
+        <input data-1p-ignore
           aria-label="Context size"
           value={text}
           placeholder="350k"
@@ -483,7 +483,7 @@ function Thresholds({ kept, save, onClose }: { kept: Stuck; save: (stuck: Stuck)
           )}
           <label className="flex flex-col gap-1.5 text-sm font-medium">
             Never stop commands containing
-            <input value={never} onChange={(e) => setNever(e.target.value)} placeholder="migrate, deploy" className={field} />
+            <input data-1p-ignore value={never} onChange={(e) => setNever(e.target.value)} placeholder="migrate, deploy" className={field} />
           </label>
           <div className="flex justify-end gap-2">
             <DialogClose type="button" className={button}>
@@ -621,7 +621,7 @@ function EditWorkspace({ workspace, onClose }: { workspace: Workspace; onClose: 
           <DialogTitle className="line-clamp-2">Edit {workspace.name}</DialogTitle>
           <label className="flex flex-col gap-1.5 text-sm font-medium">
             Name
-            <input value={name} onChange={(e) => setName(e.target.value)} autoFocus disabled={workspace.id === "zero"} className={field} />
+            <input data-1p-ignore value={name} onChange={(e) => setName(e.target.value)} autoFocus disabled={workspace.id === "zero"} className={field} />
           </label>
           {workspace.id !== "zero" && (
             <>

@@ -32,7 +32,7 @@ export function NewNote({ open, onOpenChange, onSaved }: { open: boolean; onOpen
           <DialogTitle>New note</DialogTitle>
           <label className="flex flex-col gap-1.5 text-sm font-medium">
             Note
-            <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Rework the invoices export" className={field} />
+            <input data-1p-ignore value={note} onChange={(e) => setNote(e.target.value)} placeholder="Rework the invoices export" className={field} />
           </label>
           <label className="flex flex-col gap-1.5 text-sm font-medium">
             Details

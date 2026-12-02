@@ -399,7 +399,7 @@ function Words({ number, placeholder, busy, onSend }: { number?: number; placeho
   return (
     <form onSubmit={submit} className="flex items-center gap-3 rounded-xl bg-selected py-1.5 pr-1.5 pl-3">
       {number && <Key number={number} chosen={false} />}
-      <input
+      <input data-1p-ignore
         aria-label={placeholder.replace(/…|\.\.\.$/, "")}
         value={text}
         onChange={(e) => setText(e.target.value)}

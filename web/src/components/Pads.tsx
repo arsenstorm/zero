@@ -124,7 +124,7 @@ export function PadsList() {
           </Tip>
           <label className="flex h-11 min-w-0 flex-1 items-center gap-2 rounded-lg bg-well px-2.5 text-muted has-disabled:opacity-50 md:h-[30px] icons:hidden">
             <Icon name="magnifier" className="size-[13px] shrink-0" />
-            <input
+            <input data-1p-ignore
               ref={searchField}
               type="search"
               aria-label="Search"
@@ -462,7 +462,7 @@ export function NameDialog({ title, label, value, onClose, save }: { title: stri
       <DialogContent className="w-[min(400px,calc(100vw-2rem))]">
         <form onSubmit={submit} className="flex flex-col gap-4">
           <DialogTitle className="line-clamp-2">{title}</DialogTitle>
-          <input aria-label="Name" placeholder="Name" value={name} onChange={(e) => setName(e.target.value)} onFocus={(e) => e.target.select()} autoFocus autoComplete="off" className={field} />
+          <input data-1p-ignore aria-label="Name" placeholder="Name" value={name} onChange={(e) => setName(e.target.value)} onFocus={(e) => e.target.select()} autoFocus autoComplete="off" className={field} />
           {error && (
             <p role="alert" className="text-sm text-red">
               {error}

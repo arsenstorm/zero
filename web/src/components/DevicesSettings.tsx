@@ -548,7 +548,7 @@ function Rename({ device, onClose }: { device: Device; onClose: () => void }) {
       <DialogContent className="w-[min(400px,calc(100vw-2rem))]">
         <form onSubmit={submit} className="flex flex-col gap-4">
           <DialogTitle>Rename {device.you ? "this browser" : device.name}</DialogTitle>
-          <input aria-label="Name" value={name} onChange={(e) => setName(e.target.value)} maxLength={64} autoComplete="off" className={field} />
+          <input data-1p-ignore aria-label="Name" value={name} onChange={(e) => setName(e.target.value)} maxLength={64} autoComplete="off" className={field} />
           {error && (
             <p role="alert" className="text-sm text-red">
               {error}

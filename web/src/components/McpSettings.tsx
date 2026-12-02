@@ -149,7 +149,7 @@ function EditServer({ kept, onClose, saved }: { kept: McpServer; onClose: () => 
           <div className="-mx-1 flex min-h-0 flex-col gap-4 overflow-y-auto px-1 pb-1">
           <label className={label}>
             Name
-            <input value={server.name} onChange={(e) => setServer({ ...server, name: e.target.value })} autoFocus disabled={!!kept.id} placeholder="Linear" className={field} />
+            <input data-1p-ignore value={server.name} onChange={(e) => setServer({ ...server, name: e.target.value })} autoFocus disabled={!!kept.id} placeholder="Linear" className={field} />
           </label>
           <div className="flex items-center justify-between gap-3 text-sm font-medium">
             Runs
@@ -166,17 +166,17 @@ function EditServer({ kept, onClose, saved }: { kept: McpServer; onClose: () => 
           {remote ? (
             <label className={label}>
               URL
-              <input value={server.url ?? ""} onChange={(e) => setServer({ ...server, url: e.target.value })} placeholder="https://mcp.example.com/mcp" spellCheck={false} className={`${field} font-mono`} />
+              <input data-1p-ignore value={server.url ?? ""} onChange={(e) => setServer({ ...server, url: e.target.value })} placeholder="https://mcp.example.com/mcp" spellCheck={false} className={`${field} font-mono`} />
             </label>
           ) : (
             <>
               <label className={label}>
                 Command
-                <input value={server.command ?? ""} onChange={(e) => setServer({ ...server, command: e.target.value })} placeholder="npx" spellCheck={false} className={`${field} font-mono`} />
+                <input data-1p-ignore value={server.command ?? ""} onChange={(e) => setServer({ ...server, command: e.target.value })} placeholder="npx" spellCheck={false} className={`${field} font-mono`} />
               </label>
               <label className={label}>
                 Arguments
-                <input value={args} onChange={(e) => setArgs(e.target.value)} placeholder="-y @acme/mcp" spellCheck={false} className={`${field} font-mono`} />
+                <input data-1p-ignore value={args} onChange={(e) => setArgs(e.target.value)} placeholder="-y @acme/mcp" spellCheck={false} className={`${field} font-mono`} />
               </label>
               <div className="flex items-center justify-between gap-3">
                 <div className="flex flex-col gap-0.5">
@@ -249,7 +249,7 @@ function Values({ title, values, setValues, kept }: { title: string; values: Mcp
         const from = v.from ?? "keychain";
         return (
           <div key={at} className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-1.5 md:grid-cols-[8rem_auto_minmax(0,1fr)_auto]">
-            <input aria-label="Name" value={v.name} onChange={(e) => set(at, { name: e.target.value })} placeholder="NAME" spellCheck={false} className={`${field} font-mono`} />
+            <input data-1p-ignore aria-label="Name" value={v.name} onChange={(e) => set(at, { name: e.target.value })} placeholder="NAME" spellCheck={false} className={`${field} font-mono`} />
             <Choice
               label={`Where ${v.name || "it"} is kept`}
               value={from}

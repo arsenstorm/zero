@@ -613,7 +613,7 @@ function SignInFlow({ flow, onClose }: { flow: Flow; onClose: () => void }) {
           >
             <label className="flex flex-col gap-1.5 text-sm font-medium">
               Name
-              <input value={label} onChange={(e) => setLabel(e.target.value)} placeholder={claude ? "Claude" : "Codex"} autoFocus className={field} />
+              <input data-1p-ignore value={label} onChange={(e) => setLabel(e.target.value)} placeholder={claude ? "Claude" : "Codex"} autoFocus className={field} />
             </label>
           </form>
         ) : done ? (
@@ -763,7 +763,7 @@ function KeyForm({ cli, provider, onClose }: { cli: Provider; provider?: (typeof
           </div>
           <label className="flex flex-col gap-1.5 text-sm font-medium">
             Name
-            <input value={label} onChange={(e) => setLabel(e.target.value)} placeholder={provider?.name ?? title} autoFocus className={field} />
+            <input data-1p-ignore value={label} onChange={(e) => setLabel(e.target.value)} placeholder={provider?.name ?? title} autoFocus className={field} />
           </label>
           <label className="flex flex-col gap-1.5 text-sm font-medium">
             Key
