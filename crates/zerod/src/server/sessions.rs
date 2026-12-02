@@ -327,14 +327,12 @@ fn start(zerod: &Zerod, request: &Request) -> Result<Value, String> {
     // No folder: zerod makes the task one of its own in ~/Zero.
     let options = options(request, request.cwd.clone().filter(|c| !c.is_empty()), Some(request.permissions.unwrap_or_default()));
     // Its browser, picked on New task: checked first, so a refusal starts nothing; kept before its first call.
-    let browser = request.browser.as_ref().and_then(Value::as_str);
-    if let Some(browser) = browser {
-        zerod.browsers.pick_for(None, browser)?;
-    }
+    let browser = request.browser.as_ref().and_then(Value::as_str).map(|b| zerod.browsers.pick_for(None, b)).transpose()?;
     let (prompt, loops) = zerod.loops.expand(request.prompt.as_deref().unwrap_or(""));
     let id = zerod.daemon.start(provider, &prompt, options)?;
+    // By the key just checked; a device removed in between leaves the task the default, started either way.
     if let Some(browser) = browser {
-        zerod.browsers.pick_for(Some(&id), browser)?;
+        let _ = zerod.browsers.pick_for(Some(&id), &browser);
     }
     for name in &loops {
         zerod.loops.record(name, &id, "lead")

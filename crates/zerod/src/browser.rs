@@ -192,7 +192,9 @@ pub fn set_up(browsers: &Browsers, beta: bool, own: bool, integrations: &Arc<cra
     }
     if beta {
         let integrations = integrations.clone();
-        browsers.pin(Arc::new(move |key| integrations.devices.list().into_iter().find(|d| d.key == key).map(|d| d.name)));
+        // Browsers are paired extensions only: a page's or a Mac's key is never a task's pick.
+        let extension = |d: &crate::devices::Device| d.kind == crate::devices::Kind::Extension;
+        browsers.pin(Arc::new(move |key| integrations.devices.list().into_iter().find(|d| d.key == key && extension(d)).map(|d| d.name)));
     }
 }
 

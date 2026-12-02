@@ -504,7 +504,12 @@ async fn the_page_picks_a_tasks_browser() {
     let unknown = page.call("browserPick", json!({"session": "s1", "browser": "nowhere"})).await;
     assert_eq!(unknown["ok"], false, "{unknown}");
     use zerod::devices::{Kind, Level, grants};
+    // Only an extension is a browser to pick: the page's own key (a paired device too) isn't one.
+    let pages = zerod.integrations.devices.list().into_iter().find(|d| d.kind == Kind::Browser).expect("the page's device").key;
+    let not_a_browser = page.call("browserPick", json!({"session": "s3", "browser": pages})).await;
+    assert_eq!(not_a_browser["ok"], false, "{not_a_browser}");
     assert!(grants(Kind::Browser, Level::Work, "browserPick") && !grants(Kind::Browser, Level::Watch, "browserPick"));
+    assert!(!grants(Kind::Extension, Level::Work, "browserPick"), "an extension picks for no task");
 }
 
 #[tokio::test]
