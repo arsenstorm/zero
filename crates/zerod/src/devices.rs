@@ -319,11 +319,15 @@ pub const TYPED: [&str; 3] = ["saveSignIn", "connectSlack", "claudeSignIn"];
 /// machine, where the user reads the check code beside the other Mac's (the old lead, job 24); never through the relay.
 pub const MAC_LINK: [&str; 4] = ["pairCode", "pairWith", "pairConfirm", "tunnel"];
 
-/// Whether a device makes `op` on a connection: `grants`, and TYPED's and MAC_LINK's for a browser at Work in an
-/// isolated build when the connection is `sealed` (the loopback bridge's). Off it, a browser makes none of them at any
-/// level.
+/// Zero for Chrome's settings (blocked sites, dialogs), saved from zero-beta's page on its own machine, as Zero.app saves
+/// them on the user's Mac. Never through the relay: clearing blocked sites from afar would open those sites to agents.
+pub const PAGE_SETTINGS: [&str; 1] = ["saveBrowserSettings"];
+
+/// Whether a device makes `op` on a connection: `grants`, and TYPED's, MAC_LINK's and PAGE_SETTINGS' for a browser at
+/// Work in an isolated build when the connection is `sealed` (the loopback bridge's). Off it, a browser makes none of
+/// them at any level.
 pub fn grants_on(kind: Kind, level: Level, op: &str, sealed: bool) -> bool {
-    if kind == Kind::Browser && (TYPED.contains(&op) || MAC_LINK.contains(&op)) {
+    if kind == Kind::Browser && (TYPED.contains(&op) || MAC_LINK.contains(&op) || PAGE_SETTINGS.contains(&op)) {
         return sealed && level >= Work && level != Never && crate::beta::isolated();
     }
     grants(kind, level, op)

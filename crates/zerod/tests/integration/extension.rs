@@ -323,3 +323,20 @@ async fn stop_and_a_given_tab_are_typed_and_worded_by_zerod() {
     let answer = link.call(json!({"op": "browserStop", "session": session})).await;
     assert!(answer.is_ok(), "a task it was given a tab of is its: {answer:?}");
 }
+
+/// zero-beta's page on its own machine saves the browser settings (blocked sites, dialogs), as Zero.app does on the
+/// user's Mac; through the relay it can't: clearing blocked sites from afar would open those sites to agents.
+#[tokio::test]
+async fn the_page_on_this_machine_saves_the_browser_settings_and_the_relay_cant() {
+    use zerod::devices::{Kind, Level, grants_on};
+    let (_, zerod, mut page) = zero_beta("ext-browser-settings").await;
+    let saved = page.call("saveBrowserSettings", json!({"browser": {"blocked": ["bank.example"], "dialogs": false}})).await;
+    assert_eq!(saved["ok"], true, "{saved}");
+    assert_eq!(zerod.browsers.settings()["blocked"], json!(["bank.example"]));
+    let read = page.call("browserSettings", json!({})).await;
+    assert_eq!(read["result"]["blocked"], json!(["bank.example"]), "{read}");
+    assert!(!grants_on(Kind::Browser, Level::Owner, "saveBrowserSettings", false), "through the relay");
+    assert!(!grants_on(Kind::Browser, Level::Watch, "saveBrowserSettings", true), "at watch");
+    assert!(!grants_on(Kind::Phone, Level::Work, "saveBrowserSettings", true), "a phone");
+    assert!(!grants_on(Kind::Extension, Level::Owner, "saveBrowserSettings", true), "the extension itself");
+}
