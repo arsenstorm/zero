@@ -243,7 +243,7 @@ pub const SIGN_INS: [&str; 6] = ["claudeToken", "codexSignIn", "signInCode", "de
 /// started (`refused_args`); none carries a value typed in, nor answers one. And another browser added without a
 /// restart, the browsers and phones paired, removing one (tunnel::browsers_pairing): never a Mac, nor the mesh. And
 /// what only this Mac signs for the Zero account (account.rs): over the relay too, as nothing in them is typed.
-pub const OWN_OPS: [&str; 26] = [
+pub const OWN_OPS: [&str; 28] = [
     "configure",
     "saveWorkspace",
     "deleteWorkspace",
@@ -270,6 +270,8 @@ pub const OWN_OPS: [&str; 26] = [
     "accountStatement",
     "accountSecretKey",
     "accountKept",
+    "storage",
+    "worktrees",
 ];
 
 /// Why a device's op is refused for what it asks, whatever its grant, in an isolated build: a restart "fresh" leaves
@@ -337,11 +339,16 @@ pub const MAC_LINK: [&str; 4] = ["pairCode", "pairWith", "pairConfirm", "tunnel"
 /// them on the user's Mac. Never through the relay: clearing blocked sites from afar would open those sites to agents.
 pub const PAGE_SETTINGS: [&str; 1] = ["saveBrowserSettings"];
 
+/// Clearing what Zero keeps on disk and removing a worktree (storage.rs): the user's alone, in zero-beta's page on its
+/// own machine (the lead, job 35). Never in LEVELS above Never, so no paired Mac or phone makes them at any level.
+pub const PAGE_CLEARS: [&str; 2] = ["storageClear", "worktreeRemove"];
+
 /// Whether a device makes `op` on a connection: `grants`, and TYPED's, MAC_LINK's and PAGE_SETTINGS' for a browser at
 /// Work in an isolated build when the connection is `sealed` (the loopback bridge's). Off it, a browser makes none of
 /// them at any level.
 pub fn grants_on(kind: Kind, level: Level, op: &str, sealed: bool) -> bool {
-    if kind == Kind::Browser && (TYPED.contains(&op) || MAC_LINK.contains(&op) || PAGE_SETTINGS.contains(&op)) {
+    if kind == Kind::Browser && (TYPED.contains(&op) || MAC_LINK.contains(&op) || PAGE_SETTINGS.contains(&op) || PAGE_CLEARS.contains(&op))
+    {
         return sealed && level >= Work && level != Never && crate::beta::isolated();
     }
     grants(kind, level, op)
@@ -616,6 +623,11 @@ pub const LEVELS: &[(&str, Level)] = &[
     ("accountStatement", Never),
     ("accountSecretKey", Never),
     ("accountKept", Never),
+    // Settings › Storage and Worktrees (storage.rs): read by a browser at Work (OWN_OPS), changed on the sealed page.
+    ("storage", Never),
+    ("worktrees", Never),
+    ("storageClear", Never),
+    ("worktreeRemove", Never),
     ("pairWith", Never),
     ("pairConfirm", Never),
     ("push", Never),

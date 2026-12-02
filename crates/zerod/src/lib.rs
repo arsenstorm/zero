@@ -62,6 +62,7 @@ pub mod server;
 pub mod session;
 pub mod signins;
 pub mod snapshots;
+pub mod storage;
 pub mod stuck;
 pub mod tunnel;
 pub mod uses;

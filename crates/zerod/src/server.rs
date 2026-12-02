@@ -67,6 +67,8 @@ struct Request {
     command: Option<String>,
     minutes: Option<u64>,
     force: Option<bool>,
+    /// What kind of storage `storageClear` clears; any value, so another op's `kind` never fails to parse.
+    kind: Option<Value>,
     /// An ask's id; for `create`, the ask itself.
     ask: Option<Value>,
     keep: Option<bool>,
@@ -390,6 +392,10 @@ pub(crate) const APP_ONLY: &[&str] = &[
     "accountStatement",
     "accountSecretKey",
     "accountKept",
+    "storage",
+    "storageClear",
+    "worktrees",
+    "worktreeRemove",
     "machineInvite",
     "machineTake",
     "machineConfirm",
@@ -722,6 +728,13 @@ async fn handle(zerod: &Zerod, request: Request) -> Result<Value, String> {
         "hello" | "selfCheck" | "list" | "get" | "workers" | "result" | "wait" | "usage" | "board" | "recent" | "items" | "window"
         | "outline" | "anchor" => sessions::reads(zerod, request).await,
         "projectFolders" => Ok(json!(crate::projects::list(zerod.daemon.home()))),
+        "storage" => Ok(crate::storage::storage(&zerod.daemon, false)),
+        "storageClear" => crate::storage::clear(&zerod.daemon, request.kind.as_ref().and_then(Value::as_str).unwrap_or("")).await,
+        "worktrees" => Ok(crate::storage::worktrees(&zerod.daemon)),
+        "worktreeRemove" => {
+            let path = request.path.as_deref().ok_or("Which worktree?")?;
+            crate::storage::remove(&zerod.daemon, path, request.force.unwrap_or(false)).await
+        }
         "addProjectFolder" => {
             crate::projects::add(zerod.daemon.home(), request.cwd.as_deref().unwrap_or(""), request.name.as_deref()).map(|p| json!(p))
         }
