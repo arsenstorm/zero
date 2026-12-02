@@ -163,6 +163,36 @@ pub struct Browsers {
     compared: Mutex<HashMap<(String, String), i64>>,
     /// Who may attach as a browser (`may_attach`); unset, anyone, as in a test's zerod.
     gate: Mutex<Option<Gate>>,
+    /// zero-beta's: each task kept on its browser (`pin`). Unset, the work Zero's way: the first connected for the rest.
+    pinned: Mutex<Option<Pinned>>,
+}
+
+/// A paired browser's name by its device key; none once the device is removed.
+pub type Names = Arc<dyn Fn(&str) -> Option<String> + Send + Sync>;
+
+/// Picks kept to a file (a restart keeps them) and named by the devices, in zero-beta.
+struct Pinned {
+    file: PathBuf,
+    names: Names,
+}
+
+/// What a task's call goes to in zero-beta: a connected browser, or one that isn't (its name), or none paired.
+enum Choice {
+    Use(String),
+    Gone(String),
+    Nothing,
+}
+
+/// Sets the browsers up as zerod runs (main.rs): the gate on its socket (`gate_for`), and in zero-beta each task kept
+/// on its browser, named by the paired devices: browsers on other machines, with other sign-ins, are never swapped.
+pub fn set_up(browsers: &Browsers, beta: bool, own: bool, integrations: &Arc<crate::integrations::Integrations>) {
+    if let Some(gate) = gate_for(beta, own) {
+        browsers.set_gate(gate);
+    }
+    if beta {
+        let integrations = integrations.clone();
+        browsers.pin(Arc::new(move |key| integrations.devices.list().into_iter().find(|d| d.key == key).map(|d| d.name)));
+    }
 }
 
 /// Whether a zerod.sock peer, by its audit token, may attach as a browser, and why not (peer::may_attach_browser).
@@ -211,7 +241,47 @@ impl Browsers {
             start_zero_browser: Mutex::new(None),
             compared: Mutex::default(),
             gate: Mutex::new(None),
+            pinned: Mutex::new(None),
         })
+    }
+
+    /// zero-beta's way from now on: a task keeps the browser of its first call (or of browser_select, or its lead's),
+    /// the default is the first in the user's `order`, and a pick not connected is refused, never moved to another.
+    pub fn pin(&self, names: Names) {
+        let file = self.file.with_file_name("browser-picks.json");
+        let kept: HashMap<String, String> =
+            std::fs::read(&file).ok().and_then(|data| serde_json::from_slice(&data).ok()).unwrap_or_default();
+        self.state.lock().unwrap().chosen.extend(kept);
+        *self.pinned.lock().unwrap() = Some(Pinned { file, names });
+    }
+
+    /// A session's pick, kept; to the file too in zero-beta. ponytail: the whole file each time, a few hundred bytes.
+    fn choose(&self, state: &mut State, session: &str, id: &str) {
+        state.chosen.insert(session.to_string(), id.to_string());
+        if let Some(pinned) = self.pinned.lock().unwrap().as_ref() {
+            let _ = std::fs::write(&pinned.file, serde_json::to_vec(&state.chosen).unwrap_or_default());
+        }
+    }
+
+    /// In zero-beta, the browser a task's call goes to: its own pick, else its lead's, else the first in the user's
+    /// order, else the first connected. A pick whose device was removed counts as none.
+    fn choice(&self, state: &State, session: Option<&str>, lead: Option<&str>) -> Choice {
+        let names = self.pinned.lock().unwrap().as_ref().map(|p| p.names.clone());
+        let Some(names) = names else { return Choice::Nothing };
+        let connected = |id: &str| state.browsers.iter().any(|b| b.id == id);
+        let paired = |id: &&String| names(id).is_some();
+        let picked = [session, lead].into_iter().flatten().filter_map(|s| state.chosen.get(s)).find(paired);
+        let order: Vec<String> =
+            self.settings()["order"].as_array().into_iter().flatten().filter_map(|k| k.as_str().map(String::from)).collect();
+        match picked.or_else(|| order.iter().find(paired)) {
+            Some(id) if connected(id) => Choice::Use(id.clone()),
+            Some(id) => Choice::Gone(names(id).unwrap_or_default()),
+            None => state
+                .browsers
+                .iter()
+                .find(|b| is_default(b) && names(&b.id).is_some())
+                .map_or(Choice::Nothing, |b| Choice::Use(b.id.clone())),
+        }
     }
 
     pub fn set_gate(&self, gate: Gate) {
@@ -455,6 +525,10 @@ impl Browsers {
         if let Some(dialogs) = given["dialogs"].as_bool() {
             settings["dialogs"] = json!(dialogs);
         }
+        // zero-beta's default browsers, first first: paired devices' keys.
+        if let Some(order) = given["order"].as_array() {
+            settings["order"] = json!(order.iter().filter_map(|k| k.as_str()).collect::<Vec<_>>());
+        }
         std::fs::write(&self.file, serde_json::to_vec_pretty(&settings).unwrap_or_default()).map_err(|e| e.to_string())?;
         Ok(settings)
     }
@@ -496,8 +570,20 @@ impl Browsers {
     }
 
     /// The sessions waiting for a Chrome to connect, to be told one has: taken, so each is told once.
+    /// In zero-beta, only those whose own browser is back (or that have none of their own).
     pub fn take_waiting(&self) -> Vec<String> {
-        std::mem::take(&mut self.state.lock().unwrap().waiting).into_iter().collect()
+        let mut state = self.state.lock().unwrap();
+        if self.pinned.lock().unwrap().is_none() {
+            return std::mem::take(&mut state.waiting).into_iter().collect();
+        }
+        let back: Vec<String> = state
+            .waiting
+            .iter()
+            .filter(|s| state.chosen.get(*s).is_none_or(|id| state.browsers.iter().any(|b| &b.id == id)))
+            .cloned()
+            .collect();
+        state.waiting.retain(|s| !back.contains(s));
+        back
     }
 
     /// A Chrome went: the calls waiting on it are told.
@@ -582,15 +668,21 @@ impl Browsers {
         });
     }
 
-    /// The connected Chromes, the one `session` uses marked.
+    /// The connected Chromes, the one `session` uses marked; in zero-beta, each by its device's name as it is now.
     pub fn list(&self, session: Option<&str>) -> Value {
         let state = self.state.lock().unwrap();
-        let used = Self::pick(&state, session).map(|b| b.id.clone());
+        let names = self.pinned.lock().unwrap().as_ref().map(|p| p.names.clone());
+        let name = |b: &Browser| names.as_ref().and_then(|n| n(&b.id)).unwrap_or_else(|| b.name.clone());
+        let used = match self.choice(&state, session, None) {
+            Choice::Use(id) => Some(id),
+            _ if self.pinned.lock().unwrap().is_some() => None,
+            _ => Self::pick(&state, session).map(|b| b.id.clone()),
+        };
         json!(
             state
                 .browsers
                 .iter()
-                .map(|b| json!({"id": b.id, "name": b.name, "version": b.version, "used": Some(&b.id) == used.as_ref()}))
+                .map(|b| json!({"id": b.id, "name": name(b), "version": b.version, "used": Some(&b.id) == used.as_ref()}))
                 .collect::<Vec<_>>()
         )
     }
@@ -623,6 +715,28 @@ impl Browsers {
     ) -> Result<Value, String> {
         match tool {
             "browser_list" => return Ok(text(&serde_json::to_string_pretty(&self.list(session)).unwrap_or_default())),
+            "browser_select" if self.pinned.lock().unwrap().is_some() => {
+                // zero-beta opens no browser: a paired one, by its id or its device's name.
+                let want = args["browser"].as_str().ok_or("Which browser? Its id or name from browser_list")?;
+                let mut state = self.state.lock().unwrap();
+                let names = self.pinned.lock().unwrap().as_ref().map(|p| p.names.clone()).expect("pinned");
+                let named: Vec<String> = state
+                    .browsers
+                    .iter()
+                    .filter(|b| names(&b.id).is_some_and(|name| name.eq_ignore_ascii_case(want)))
+                    .map(|b| b.id.clone())
+                    .collect();
+                let id = match state.browsers.iter().find(|b| b.id == want) {
+                    Some(b) => b.id.clone(),
+                    None if named.len() == 1 => named[0].clone(),
+                    None if named.len() > 1 => {
+                        return Err(format!("{} browsers are named {want}: pick one by its id: {}", named.len(), named.join(", ")));
+                    }
+                    None => return Err(format!("No browser {want}: browser_list says which are connected")),
+                };
+                self.choose(&mut state, session.unwrap_or(""), &id);
+                return Ok(text(&format!("This task uses {id} from now on.")));
+            }
             "browser_select" => {
                 let mut want = args["browser"].as_str().ok_or("Which browser? Its id from browser_list, or firefox")?.to_string();
                 // Firefox by name: opened under remote control if it isn't, and its extension waited for.
@@ -646,7 +760,7 @@ impl Browsers {
                 if !state.browsers.iter().any(|b| b.id == want) {
                     return Err(format!("No browser {want}: browser_list says which are connected"));
                 }
-                state.chosen.insert(session.unwrap_or("").to_string(), want.to_string());
+                self.choose(&mut state, session.unwrap_or(""), want);
                 return Ok(text(&format!("This task uses {want} from now on.")));
             }
             "browser_upload" => args = with_files(args)?,
@@ -661,9 +775,26 @@ impl Browsers {
         self.opening().await;
         let (call, waiting) = {
             let mut state = self.state.lock().unwrap();
-            let picked = match on {
-                Some(id) => state.browsers.iter().find(|b| b.id == id),
-                None => Self::pick(&state, session),
+            let lead = task["window"].as_str().filter(|l| Some(*l) != session).map(String::from);
+            let choice = if on.is_none() { self.choice(&state, session, lead.as_deref()) } else { Choice::Nothing };
+            if let Choice::Gone(name) = &choice {
+                if let Some(session) = session.filter(|s| !s.is_empty()) {
+                    state.waiting.insert(session.to_string());
+                }
+                return Err(format!(
+                    "{name} isn't connected (Chrome closed, or its machine asleep). End your turn rather than retrying: Zero tells this task when it connects. Or browser_select another from browser_list."
+                ));
+            }
+            if let (Choice::Use(id), Some(session)) = (&choice, session.filter(|s| !s.is_empty()))
+                && state.chosen.get(session) != Some(id)
+            {
+                self.choose(&mut state, session, &id.clone());
+            }
+            let picked = match (on, &choice) {
+                (Some(id), _) => state.browsers.iter().find(|b| b.id == id),
+                (None, Choice::Use(id)) => state.browsers.iter().find(|b| &b.id == id),
+                (None, _) if self.pinned.lock().unwrap().is_some() => None,
+                (None, _) => Self::pick(&state, session),
             };
             let Some(browser) = picked else {
                 if let Some(session) = session.filter(|s| !s.is_empty()) {

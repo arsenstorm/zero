@@ -340,3 +340,136 @@ async fn the_page_on_this_machine_saves_the_browser_settings_and_the_relay_cant(
     assert!(!grants_on(Kind::Phone, Level::Work, "saveBrowserSettings", true), "a phone");
     assert!(!grants_on(Kind::Extension, Level::Owner, "saveBrowserSettings", true), "the extension itself");
 }
+
+// Which browser a task uses (remote-browser.md item 2, job 3): in zero-beta a task keeps the browser of its first call,
+// never moved to another machine's Chrome; the default is the first in the user's order; a worker takes its lead's.
+
+/// An extension paired by the page's link under `name`: its device key.
+async fn named_extension(port: u16, page: &mut Socket, name: &str) -> String {
+    let invite = link_from(page).await;
+    let key = zerod::noise::Key::random();
+    let hello = json!({"name": name, "kind": "extension", "code": invite.code});
+    let mut link = extension(port, invite.key, &key, hello).await.expect("the link opens");
+    link.call(json!({"op": "hello"})).await.expect("paired");
+    zerod::images::base64(&key.public())
+}
+
+/// zero-beta with its browsers as main.rs sets them, and two extensions paired: their keys.
+async fn two_chromes(name: &str, first: &str, second: &str) -> (zerod::server::Zerod, Socket, String, String) {
+    let (port, zerod, mut page) = zero_beta(name).await;
+    zerod::browser::set_up(&zerod.browsers, true, false, &zerod.integrations);
+    let a = named_extension(port, &mut page, first).await;
+    let b = named_extension(port, &mut page, second).await;
+    (zerod, page, a, b)
+}
+
+/// Browser `key` attached: it answers every call with its own key, so a result says which browser served it.
+fn chrome(zerod: &zerod::server::Zerod, key: &str) {
+    let (send, mut calls) = mpsc::unbounded_channel::<Value>();
+    zerod.browsers.attach(&json!({"id": key, "name": "Chrome", "version": "1"}), send);
+    let (browsers, key) = (zerod.browsers.clone(), key.to_string());
+    tokio::spawn(async move {
+        while let Some(call) = calls.recv().await {
+            if call["event"] == "browserCall" {
+                browsers.answer(&key, &json!({"call": call["call"], "result": {"content": [{"type": "text", "text": key}]}}));
+            }
+        }
+    });
+}
+
+/// A task's call (a worker's names its lead as `window`): the key of the browser that served it, or the refusal.
+async fn served(zerod: &zerod::server::Zerod, session: &str, lead: &str) -> Result<String, String> {
+    let task = json!({"session": session, "group": session, "window": lead, "name": "Task"});
+    let result = zerod.browsers.call(Some(session), task, "browser_tabs", json!({})).await?;
+    Ok(result["content"][0]["text"].as_str().unwrap_or_default().to_string())
+}
+
+#[tokio::test]
+async fn a_task_stays_on_the_browser_of_its_first_call_and_is_refused_when_it_goes() {
+    let (zerod, _page, a, b) = two_chromes("pick-first", "Chrome on M4", "Chrome on M1").await;
+    chrome(&zerod, &a);
+    assert_eq!(served(&zerod, "s1", "s1").await, Ok(a.clone()));
+    chrome(&zerod, &b);
+    assert_eq!(served(&zerod, "s1", "s1").await, Ok(a.clone()), "a later attach doesn't move it");
+    zerod.browsers.detach(&a);
+    let refused = served(&zerod, "s1", "s1").await.unwrap_err();
+    assert!(refused.contains("Chrome on M4 isn't connected") && refused.contains("browser_select"), "{refused}");
+    assert!(!refused.contains("Chrome on M1"), "the other isn't offered by itself: {refused}");
+}
+
+#[tokio::test]
+async fn the_default_is_the_first_in_the_users_order_and_never_another() {
+    let (zerod, _page, a, b) = two_chromes("pick-order", "Chrome on M4", "Chrome on M1").await;
+    zerod.browsers.save_settings(&json!({"order": [b, a]})).unwrap();
+    assert_eq!(zerod.browsers.settings()["order"], json!([b, a]), "kept with the settings");
+    chrome(&zerod, &a);
+    let refused = served(&zerod, "s2", "s2").await.unwrap_err();
+    assert!(refused.contains("Chrome on M1 isn't connected"), "{refused}");
+    chrome(&zerod, &b);
+    assert_eq!(served(&zerod, "s2", "s2").await, Ok(b.clone()));
+}
+
+#[tokio::test]
+async fn a_worker_takes_its_leads_browser() {
+    let (zerod, _page, a, b) = two_chromes("pick-worker", "Chrome on M4", "Chrome on M1").await;
+    chrome(&zerod, &a);
+    chrome(&zerod, &b);
+    zerod.browsers.call(Some("lead"), json!({"session": "lead"}), "browser_select", json!({"browser": b})).await.unwrap();
+    assert_eq!(served(&zerod, "worker", "lead").await, Ok(b.clone()));
+}
+
+#[tokio::test]
+async fn browser_select_takes_a_name_refuses_a_shared_one_and_opens_nothing() {
+    let (zerod, _page, a, b) = two_chromes("pick-names", "Chrome on macOS", "Chrome on macOS").await;
+    chrome(&zerod, &a);
+    chrome(&zerod, &b);
+    let select = |browser: &str| zerod.browsers.call(Some("s1"), json!({"session": "s1"}), "browser_select", json!({"browser": browser}));
+    let shared = select("chrome on macos").await.unwrap_err();
+    assert!(shared.contains(&a) && shared.contains(&b), "two have that name: its ids instead: {shared}");
+    select(&b).await.expect("by its id");
+    assert_eq!(served(&zerod, "s1", "s1").await, Ok(b.clone()));
+    for word in ["zero", "firefox", "chrome"] {
+        assert!(select(word).await.is_err(), "{word}: zero-beta opens no browser");
+    }
+    let (zerod, _page, a, _) = two_chromes("pick-name", "Chrome on M4", "Chrome on M1").await;
+    chrome(&zerod, &a);
+    let picked = zerod.browsers.call(Some("s1"), json!({"session": "s1"}), "browser_select", json!({"browser": "chrome on m4"})).await;
+    assert!(picked.is_ok(), "{picked:?}");
+    assert_eq!(served(&zerod, "s1", "s1").await, Ok(a.clone()));
+}
+
+#[tokio::test]
+async fn a_removed_devices_pick_falls_back_to_the_default() {
+    let (zerod, mut page, a, b) = two_chromes("pick-removed", "Chrome on M4", "Chrome on M1").await;
+    chrome(&zerod, &a);
+    assert_eq!(served(&zerod, "s1", "s1").await, Ok(a.clone()));
+    assert_eq!(page.call("removeDevice", json!({"key": a})).await["ok"], true);
+    chrome(&zerod, &b);
+    assert_eq!(served(&zerod, "s1", "s1").await, Ok(b.clone()));
+}
+
+#[tokio::test]
+async fn only_tasks_whose_browser_connected_are_told_and_picks_outlive_a_restart() {
+    let (zerod, _page, a, b) = two_chromes("pick-waiting", "Chrome on M4", "Chrome on M1").await;
+    chrome(&zerod, &a);
+    chrome(&zerod, &b);
+    served(&zerod, "s1", "s1").await.unwrap();
+    zerod.browsers.call(Some("s2"), json!({"session": "s2"}), "browser_select", json!({"browser": b})).await.unwrap();
+    zerod.browsers.detach(&a);
+    zerod.browsers.detach(&b);
+    assert!(served(&zerod, "s1", "s1").await.is_err());
+    assert!(served(&zerod, "s2", "s2").await.is_err());
+    chrome(&zerod, &a);
+    assert_eq!(zerod.browsers.take_waiting(), vec!["s1".to_string()], "s2's browser isn't back");
+    chrome(&zerod, &b);
+    assert_eq!(zerod.browsers.take_waiting(), vec!["s2".to_string()]);
+
+    let again = zerod::browser::Browsers::open(zerod.daemon.home().parent().unwrap());
+    zerod::browser::set_up(&again, true, false, &zerod.integrations);
+    let (send, _calls) = mpsc::unbounded_channel::<Value>();
+    again.attach(&json!({"id": b, "name": "Chrome"}), send);
+    let (send, _calls) = mpsc::unbounded_channel::<Value>();
+    again.attach(&json!({"id": a, "name": "Chrome"}), send);
+    let used = |s: &str| again.list(Some(s)).as_array().unwrap().iter().find(|r| r["used"] == true).map(|r| r["id"].clone());
+    assert_eq!((used("s1"), used("s2")), (Some(json!(a)), Some(json!(b))), "kept across a restart");
+}
