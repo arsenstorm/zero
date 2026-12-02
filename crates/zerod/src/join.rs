@@ -3,7 +3,7 @@
 //! approval (3b), the code the browser's page shows typed into this Mac's ask. Either way it is a Browser at Work.
 //! Every refusal is the link closed, nothing said.
 
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -23,6 +23,10 @@ const ASKS_AN_HOUR: usize = 10;
 /// The notice in this Mac's inbox once a browser joined.
 pub const JOINED: &str = "A browser joined this Mac";
 const NO_CODE: &str = "Type the code the browser's page shows to admit it";
+/// A joined browser's page links again at once after the join; one that never does within this is removed.
+const BACK_WITHIN: i64 = 10 * 60;
+/// Joined browsers not linked again since, by key, with when they joined: kept in zerod's home over restarts.
+const WAITING: &str = "joined-waiting.json";
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Way {
@@ -54,11 +58,13 @@ pub fn code(hash: [u8; 32]) -> Option<String> {
     Some(format!("{:06}", n % 1_000_000))
 }
 
-/// Joins on this Mac: 3b's ask open (its id and code), and when each ask or failed proof was, both under one cap.
+/// Joins on this Mac: 3b's ask open (its id and code), when each ask or failed proof was, both under one cap, and the
+/// joined browsers not linked again since.
 #[derive(Default)]
 pub struct Asks {
     open: Option<(String, String)>,
     asked: VecDeque<i64>,
+    waiting: Option<BTreeMap<String, i64>>,
 }
 
 impl Asks {
@@ -69,6 +75,59 @@ impl Asks {
 
     fn may_ask(&mut self, now: i64) -> bool {
         self.may_try(now) && self.open.is_none()
+    }
+
+    /// The joined browsers waiting to link again, read from `home` the first time.
+    fn waiting(&mut self, home: &std::path::Path) -> &mut BTreeMap<String, i64> {
+        self.waiting.get_or_insert_with(|| {
+            std::fs::read(home.join(WAITING)).ok().and_then(|data| serde_json::from_slice(&data).ok()).unwrap_or_default()
+        })
+    }
+
+    fn keep(&mut self, home: &std::path::Path) {
+        let data = serde_json::to_vec(self.waiting(home)).unwrap_or_default();
+        if let Err(error) = crate::integrations::write_private(&home.join(WAITING), &data) {
+            eprintln!("zerod: couldn't keep the joined browsers waiting: {error}");
+        }
+    }
+}
+
+/// A known device linked again: a joined browser among them is no longer waiting.
+pub fn seen(zerod: &Zerod, key: &str) {
+    if !crate::beta::isolated() {
+        return;
+    }
+    let home = zerod.daemon.home();
+    let mut joins = zerod.integrations.tunnel.joins.lock().unwrap();
+    if joins.waiting(home).remove(key).is_some() {
+        joins.keep(home);
+    }
+}
+
+/// Removes the joined browsers that never linked again within BACK_WITHIN of `now`, each with a note in the inbox.
+pub fn sweep(zerod: &Zerod, now: i64) {
+    let home = zerod.daemon.home();
+    let gone: Vec<String> = {
+        let mut joins = zerod.integrations.tunnel.joins.lock().unwrap();
+        let waiting = joins.waiting(home);
+        let gone: Vec<String> = waiting.iter().filter(|(_, at)| now - **at >= BACK_WITHIN).map(|(key, _)| key.clone()).collect();
+        if gone.is_empty() {
+            return;
+        }
+        gone.iter().for_each(|key| _ = waiting.remove(key));
+        joins.keep(home);
+        gone
+    };
+    for key in gone {
+        let Some(device) = zerod.integrations.devices.list().into_iter().find(|d| d.key == key) else { continue };
+        if zerod.integrations.remove_device(&key).is_err() {
+            continue;
+        }
+        let _ = zerod.notices.send("devices");
+        let agent = AgentIdentity { name: "Zero".into(), ..Default::default() };
+        let mut notice = Ask::new(AskKind::Note, "A joined browser never came back", agent, 0);
+        notice.body = format!("{} never came back after joining this Mac, so Zero removed it.", device.name);
+        zerod.inbox.create(notice, false);
     }
 }
 
@@ -153,6 +212,12 @@ pub async fn admit(zerod: &Zerod, joining: Joining, frames: &mut mpsc::Receiver<
         theirs: None,
     };
     let saved = zerod.integrations.save_device(saving).ok()?;
+    {
+        let home = zerod.daemon.home();
+        let mut joins = zerod.integrations.tunnel.joins.lock().unwrap();
+        joins.waiting(home).insert(device.clone(), crate::now());
+        joins.keep(home);
+    }
     let _ = zerod.notices.send("devices");
     let agent = AgentIdentity { name: "Zero".into(), ..Default::default() };
     let mut notice = Ask::new(AskKind::Note, JOINED, agent, 0);

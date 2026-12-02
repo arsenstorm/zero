@@ -162,6 +162,15 @@ async fn main() {
     tokio::spawn(zerod::server::follow_usage(daemon.clone(), notices.clone()));
     tokio::spawn(async move { zerod::server::name_accounts(&named, &notices).await });
     let mesh = zerod.mesh.clone();
+    if zerod::beta::isolated() {
+        let zerod = zerod.clone();
+        tokio::spawn(async move {
+            loop {
+                zerod::join::sweep(&zerod, zerod::now());
+                tokio::time::sleep(std::time::Duration::from_secs(60)).await;
+            }
+        });
+    }
     if let Some(web) = &args.web {
         serve_web(zerod.clone(), web, &args).await;
     }

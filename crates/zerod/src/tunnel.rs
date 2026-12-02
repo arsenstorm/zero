@@ -1106,6 +1106,7 @@ async fn answer(zerod: Zerod, send: mpsc::Sender<Vec<u8>>, mut frames: mpsc::Rec
     let allowed = |kind: Kind| !crate::beta::isolated() || kind != Kind::Phone;
     let Some((level, meant)) = offer else {
         if let Some(known) = known.filter(|known| allowed(known.kind)) {
+            crate::join::seen(&zerod, &device);
             serve(zerod, reader, writer, device, known.kind, via(direct)).await
         }
         return;

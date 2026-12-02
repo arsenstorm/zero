@@ -2383,6 +2383,68 @@ pub(crate) mod isolated {
         assert!(capped.is_none(), "the hour's 10 used");
     }
 
+    /// A joined browser comes back, or goes. Its page, unable to keep the pairing, removes its own device on the join's
+    /// own session. One that links again (its page connects at once after the navigation) is kept; one never seen
+    /// again after joining is dropped 10 minutes on (`join::sweep`), with a note. Before then it stays.
+    #[tokio::test]
+    async fn a_joined_browser_never_seen_again_is_dropped() {
+        let relay = crate::tunnel::relay().await;
+        let (port, zerod) = beta_with("web-join-back", Arc::new(zerod::integrations::Commands::default())).await;
+        let (mac, theirs) = on_relay(&zerod, &relay).await;
+        let mut local = paired(port).await;
+        let network = zerod::account::signing(&zerod).unwrap().verifying_key().to_bytes();
+        let admit = ed25519_dalek::SigningKey::from_bytes(&[7; 32]);
+        keep_secret_key(&mut local, network, &admit).await;
+        let joins = |name: &'static str| {
+            let (relay, mac, admit) = (&relay, mac.clone(), admit.clone());
+            async move {
+                let key = zerod::noise::Key::random();
+                let keyed = key.clone();
+                let (mut link, _) =
+                    join(relay, &mac, theirs, network, &key, KEY_WAY, move |hash| proof(&admit, network, hash, &keyed, name))
+                        .await
+                        .unwrap();
+                assert!(link.line().await.is_some_and(|l| l["joined"].is_object()), "{name} joined");
+                (link, key)
+            }
+        };
+        let known = |key: &zerod::noise::Key| {
+            let key = zerod::images::base64(&key.public());
+            zerod.integrations.devices.list().into_iter().any(|d| d.key == key)
+        };
+        let hello = json!({"name": "Laptop", "kind": "browser"});
+
+        // Its page couldn't keep the pairing: it removes its own device on the join's session. Removed, the link
+        // closes at once (a device gone is sent nothing more): the page takes the close as done.
+        let (mut link, key) = joins("Gone").await;
+        let removed = link.call(json!({"op": "removeDevice", "key": zerod::images::base64(&key.public())})).await;
+        assert!(removed.as_ref().is_ok_and(Value::is_null) || removed.as_ref().is_err_and(|e| e == "closed"), "{removed:?}");
+        assert!(!known(&key), "removed");
+        if let Some(mut again) = crate::tunnel::phone(&relay, &mac, theirs, &key, hello.clone()).await {
+            assert_eq!(again.call(json!({"op": "list"})).await, Err("closed".into()), "its key links no more");
+        }
+
+        // Back at once after the navigation: kept. Never back: dropped, and only after 10 minutes.
+        let (link, back) = joins("Back").await;
+        drop(link);
+        let mut again = crate::tunnel::phone(&relay, &mac, theirs, &back, hello.clone()).await.expect("links again");
+        again.call(json!({"op": "list"})).await.expect("served");
+        let (link, lost) = joins("Lost").await;
+        drop(link);
+        // Kept over a restart: in zerod's home.
+        let waiting = || std::fs::read_to_string(zerod.daemon.home().join("joined-waiting.json")).unwrap();
+        let lost_key = zerod::images::base64(&lost.public());
+        assert!(waiting().contains(&lost_key) && !waiting().contains(&zerod::images::base64(&back.public())), "{}", waiting());
+        zerod::join::sweep(&zerod, zerod::now() + 9 * 60);
+        assert!(known(&lost) && known(&back), "not yet");
+        zerod::join::sweep(&zerod, zerod::now() + 11 * 60);
+        assert!(!known(&lost), "never seen again: dropped");
+        assert!(!waiting().contains(&lost_key), "{}", waiting());
+        assert!(known(&back), "it came back: kept");
+        let note = zerod.inbox.asks().into_iter().find(|a| a.body.contains("Lost never came back")).expect("a note");
+        assert!(note.body.contains("removed it"), "{}", note.body);
+    }
+
     /// 3b: a browser joins by a member's approval, typed as the code its page shows. The ask shows no code, and
     /// Admit without the code or with another is refused with the ask left open; a paired browser through the relay
     /// answers it too. One request is open at a time, a browser that leaves withdraws its own, and the 11th in an hour
