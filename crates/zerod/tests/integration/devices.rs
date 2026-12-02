@@ -561,7 +561,14 @@ async fn a_watch_device_sees_no_command_lines_nor_run_output() {
     }
     assert!(seen(&work, "s3cret-line") && seen(&work, "s3cret-out"), "{:#?}", work.seen);
     assert!(work.call(json!({"op": "asks"})).await.unwrap().to_string().contains("s3cret-out"));
-    // A watch device was told the same, without them.
+    // A watch device was told the same, without them: its events travel apart from the work device's.
+    for _ in 0..100 {
+        if seen(&watch, r#""event":"left""#) && seen(&watch, r#""event":"output""#) {
+            break;
+        }
+        watch.call(json!({"op": "hello"})).await.unwrap();
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await
+    }
     let asks = watch.call(json!({"op": "asks"})).await.unwrap();
     assert_eq!(asks[0]["command"], "printf s3cret-out", "what was asked stays: {asks}");
     assert_eq!(asks[0]["output"], "", "{asks}");
