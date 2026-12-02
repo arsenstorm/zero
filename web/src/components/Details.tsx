@@ -1,7 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useState } from "react";
 import { bytes, type Followed, type Groups, followTitle, followUrl, type IssueLinks, linkGroups, mentionedPR, ownLinks, shown, source, usesTotal } from "../lib/details";
-import { extensions } from "../lib/browsers";
 import { boardState, counts, sorted } from "../lib/issues";
 import { capital, listed, modelName, providerName, readable, rowOf, startAdvisor, withAdded } from "../lib/models";
 import { windowUsed } from "../lib/rail";
@@ -269,70 +268,51 @@ function ModelName({ conversation: c }: { conversation: Conversation }) {
   );
 }
 
-// The browser its agent's calls go to (zero-beta's paired extensions), and with two or more, another picked for it
-// (browserPick, as the agent's browser_select). Which one zerod uses is read while the pane is open, as connections come
+// The browser its agent's calls go to (zero-beta's paired extensions), and with another connected, that one picked for
+// it (browserPick, as the agent's browser_select). Which one zerod uses is read while the pane is open, as connections come
 // and go.
 function TaskBrowser({ session, fail }: { session: string; fail: (e: unknown) => void }) {
   const devices = useZero((s) => s.devices);
   const status = useZero((s) => s.status);
-  const [used, setUsed] = useState<string | null>(null);
-  // null until zerod first says which are connected: nothing is said of them before.
-  const [connected, setConnected] = useState<string[] | null>(null);
+  // zerod's list: the connected browsers, `used` on the one this task's next call goes to. None used: its pick (or the
+  // default) isn't connected, and its calls are refused. null until first read: nothing is said before.
+  const [rows, setRows] = useState<{ id: string; name: string; used: boolean }[] | null>(null);
   useEffect(() => {
     if (status !== "ready") return;
     if (!devices) zero.loadDevices().catch(() => {});
-    const read = () =>
-      zero.call("browsers", { session }).then((list) => {
-        // A row with no `connected` is one: zerod lists the connected, and with a session the task's own when asleep.
-        const rows = list as { id: string; used: boolean; connected?: boolean }[];
-        setUsed(rows.find((b) => b.used)?.id ?? null);
-        setConnected(rows.filter((b) => b.connected !== false).map((b) => b.id));
-      }, () => {});
+    const read = () => zero.call("browsers", { session }).then((list) => setRows(list as typeof rows), () => {});
     read();
     const every = setInterval(read, 3000);
     return () => clearInterval(every);
   }, [session, status]);
-  const browsers = extensions(devices ?? []);
-  if (!browsers.length) return null;
-  if (!connected) return <Property name="Browser">{"\u00a0"}</Property>;
-  const name = (key: string) => browsers.find((d) => d.key === key)?.name ?? "A browser";
-  const state = (key: string) => (connected.includes(key) ? "" : " · not connected");
-  if (browsers.length === 1)
+  if (!devices?.some((d) => d.kind === "extension")) return null;
+  if (!rows) return <Property name="Browser">{"\u00a0"}</Property>;
+  const used = rows.find((b) => b.used);
+  const words = used?.name ?? (rows.length ? "Not connected" : "None connected");
+  // A choice once there's a connected one it doesn't use.
+  if (!rows.some((b) => !b.used))
     return (
       <Property name="Browser">
-        <span className="block truncate">{browsers[0].name + state(browsers[0].key)}</span>
+        <span className={`block truncate ${used ? "" : "text-muted"}`}>{words}</span>
       </Property>
     );
   return (
     <Property name="Browser">
       <Select
-        items={Object.fromEntries(browsers.map((d) => [d.key, d.name + state(d.key)]))}
-        value={used}
-        onValueChange={picked((key: string) => {
-          setUsed(key);
-          zero.call("browserPick", { session, browser: key }).catch(fail);
+        items={Object.fromEntries(rows.map((b) => [b.id, b.name]))}
+        value={used?.id ?? null}
+        onValueChange={picked((id: string) => {
+          setRows(rows.map((b) => ({ ...b, used: b.id === id })));
+          zero.call("browserPick", { session, browser: id }).catch(fail);
         })}
       >
         <SelectTrigger aria-label="Browser" className="-my-2 -ml-3 h-9 max-w-full text-[length:inherit] text-ink md:h-9">
-          {/* Its state as the Settings page draws it, a dot: the words don't fit beside the name in the pane. */}
-          <SelectValue placeholder="None connected">
-            {(key: string | null) =>
-              key ? (
-                <span className="flex min-w-0 items-center gap-1.5">
-                  <span aria-hidden className={`size-1.5 shrink-0 rounded-full ${connected.includes(key) ? "bg-green" : "bg-ink/20"}`} />
-                  <span className="truncate">{name(key)}</span>
-                  <span className="sr-only">{state(key)}</span>
-                </span>
-              ) : (
-                "None connected"
-              )
-            }
-          </SelectValue>
+          <SelectValue placeholder="Not connected" className={used ? "" : "text-muted"} />
         </SelectTrigger>
         <SelectContent>
-          {browsers.map((d) => (
-            <SelectItem key={d.key} value={d.key}>
-              {d.name + state(d.key)}
+          {rows.map((b) => (
+            <SelectItem key={b.id} value={b.id}>
+              {b.name}
             </SelectItem>
           ))}
         </SelectContent>

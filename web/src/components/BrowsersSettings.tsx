@@ -1,11 +1,12 @@
 import { Link } from "@tanstack/react-router";
 import { type FormEvent, useEffect, useState } from "react";
-import { defaultBrowser, extensions as inOrder, firstOf } from "../lib/browsers";
+import { defaultBrowser, extensions as inOrder, firstOf, moved } from "../lib/browsers";
 import type { Device } from "../lib/settings";
 import { errorText, useZero, zero } from "../lib/zero";
 import { Frame, Row, Section, Switch } from "./Settings";
 import { Icon } from "./ui/icon";
-import { field, ghost, textAction } from "./ui/look";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "./ui/dropdown-menu";
+import { field, ghost, more } from "./ui/look";
 import { Skeleton } from "./ui/skeleton";
 
 // Settings › Browsers, as the Mac's: the browsers agents use (here, the Zero β extensions paired in Devices), whether
@@ -15,7 +16,7 @@ import { Skeleton } from "./ui/skeleton";
 
 // `order`: the paired extensions' keys, the default first; absent until the user picks one (job 3).
 type Kept = { blocked: string[]; dialogs: boolean; order?: string[] };
-type Attached = { id: string; name: string; version: string; connected?: boolean };
+type Attached = { id: string; name: string; version: string };
 
 const sample: Device = { key: "x", name: "Chrome on this Mac", kind: "extension", level: "work", addedAt: 0, state: "online", you: false };
 const readOnly = "Change this in Zero on the machine itself: browser settings aren't changed through the relay";
@@ -36,7 +37,7 @@ export function BrowsersSettings() {
     // Which extensions are connected now, read again while the page is open (the Mac's every 3 s).
     const read = () => {
       zero.call("devices").then((d) => setExtensions((d as Device[]).filter((x) => x.kind === "extension")), () => setExtensions([]));
-      zero.call("browsers").then((b) => setAttached((b as Attached[]).filter((a) => a.connected !== false)), () => {});
+      zero.call("browsers").then((b) => setAttached(b as Attached[]), () => {});
     };
     read();
     const every = setInterval(read, 3000);
@@ -73,29 +74,43 @@ export function BrowsersSettings() {
               }
             >
               {list.length ? (
-                inOrder(list, k.order).map((d, _, ordered) => {
+                inOrder(list, k.order).map((d, at, ordered) => {
                   const on = attached.find((a) => a.id === d.key);
-                  const first = defaultBrowser(ordered, k.order, attached.map((a) => a.id));
+                  const isDefault = defaultBrowser(ordered, k.order, attached.map((a) => a.id))?.key === d.key;
+                  const order = (keys: string[]) => save({ ...k, order: keys });
                   return (
                     <Row key={d.key} title={d.name} detail={on ? `Connected${on.version ? ` · Zero β ${on.version}` : ""}` : "Not connected"}>
-                      {/* With two or more, which one new tasks use; made so from another's row. */}
-                      {ordered.length > 1 &&
-                        (first?.key === d.key ? (
-                          <span title="New tasks use it unless you pick another" className="shrink-0 rounded-full bg-well px-2 py-0.5 text-xs font-medium text-muted">
-                            Default
-                          </span>
-                        ) : (
-                          <button
-                            type="button"
-                            disabled={relayed}
-                            title={relayed ? readOnly : "New tasks use it unless you pick another"}
-                            onClick={() => save({ ...k, order: firstOf(ordered, d.key) })}
-                            className={`${textAction} shrink-0 text-[13px] disabled:opacity-40`}
-                          >
-                            Make default
-                          </button>
-                        ))}
-                      <span className={`mr-2 size-2 shrink-0 rounded-full ${on ? "bg-green" : "bg-ink/20"}`} aria-hidden />
+                      {/* With two or more, which one new tasks use, and the order they're tried in: in each row's menu. */}
+                      {ordered.length > 1 && isDefault && (
+                        <span title="New tasks use it unless you pick another" className="shrink-0 rounded-full bg-well px-2 py-0.5 text-xs font-medium text-muted">
+                          Default
+                        </span>
+                      )}
+                      <span className={`size-2 shrink-0 rounded-full ${on ? "bg-green" : "bg-ink/20"} ${ordered.length > 1 ? "" : "mr-2"}`} aria-hidden />
+                      {ordered.length > 1 && (
+                        <DropdownMenu>
+                          <DropdownMenuTrigger aria-label={`More for ${d.name}`} className={more}>
+                            <Icon name="dots" className="size-4" />
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end">
+                            {!isDefault && (
+                              <DropdownMenuItem disabled={relayed} title={relayed ? readOnly : undefined} onClick={() => order(firstOf(ordered, d.key))}>
+                                Make default
+                              </DropdownMenuItem>
+                            )}
+                            <DropdownMenuItem disabled={relayed || at === 0} title={relayed ? readOnly : undefined} onClick={() => order(moved(ordered, d.key, -1))}>
+                              Move up
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                              disabled={relayed || at === ordered.length - 1}
+                              title={relayed ? readOnly : undefined}
+                              onClick={() => order(moved(ordered, d.key, 1))}
+                            >
+                              Move down
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      )}
                     </Row>
                   );
                 })

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { defaultBrowser, extensions, firstOf } from "./browsers";
+import { defaultBrowser, extensions, firstOf, moved } from "./browsers";
 import type { Device } from "./settings";
 
 const device = (key: string, kind: Device["kind"] = "extension"): Device => ({ key, name: key, kind, level: "work", addedAt: 0, state: "online", you: false });
@@ -22,4 +22,12 @@ test("the default: the first in the order, connected or not; with no order, the 
 
 test("made the default, it goes first and the rest keep their order", () => {
   expect(firstOf(extensions(devices), "b")).toEqual(["b", "a", "c"]);
+});
+
+test("a browser moved one place, kept at the ends", () => {
+  const list = extensions(devices);
+  expect(moved(list, "b", -1)).toEqual(["b", "a", "c"]);
+  expect(moved(list, "b", 1)).toEqual(["a", "c", "b"]);
+  expect(moved(list, "a", -1)).toEqual(["a", "b", "c"]);
+  expect(moved(list, "c", 1)).toEqual(["a", "b", "c"]);
 });

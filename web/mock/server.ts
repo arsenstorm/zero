@@ -780,8 +780,9 @@ const seededDevices = [
   { key: "browser-2", name: "Firefox on Linux", kind: "browser", level: "work", addedAt: (epoch - 2 * 86_400_000) / 1000, state: "online", via: "relay" },
   // A Zero β extension paired from Devices: its Chrome attached to zerod (browsers), so agents can use it.
   { key: "ext-1", name: "Chrome on this Mac", kind: "extension", level: "work", addedAt: (epoch - 86_400_000) / 1000, state: "online", via: "direct" },
-  // A second, on another machine and asleep: two paired, so New task offers a Browser row.
+  // A second, on another machine and asleep; a third connected: two connected, so New task offers the choice.
   { key: "ext-2", name: "Chrome on M1", kind: "extension", level: "work", addedAt: (epoch - 3_600_000) / 1000, state: "offline", via: "relay" },
+  { key: "ext-3", name: "Chrome on build box", kind: "extension", level: "work", addedAt: (epoch - 1_800_000) / 1000, state: "online", via: "relay" },
 ];
 // Settings › Browsers (browser.rs BrowserSettings): the sites no task may open, and pages' dialogs answered for agents.
 // Each task's browser, picked from its page or New task (browserPick).
@@ -1050,19 +1051,21 @@ const ops: Record<string, (ws: any, r: Json) => unknown> = {
     if (!relayed) throw new Error("zero-beta isn't on a relay: start it with --relay to pair a browser elsewhere");
     return { link: "https://withzero.dev/pair#k=mock-pair-link-0f3a9c", code: "731 204", until: Math.round(now() / 1000) + 300, console: null };
   },
-  // The connected ones (ext-2 sleeps), named by their device; `used`: the one this task's calls go to, as zerod's list.
+  // As zerod's list: the connected ones (ext-2 sleeps), named by their device; `used`: the one this task's next call
+  // goes to (none for a pick, or a default, not connected), or with no session the default.
   browsers: (_ws, r) => {
     const on = seededDevices.filter((d) => d.kind === "extension" && d.state === "online");
-    const used = (r.session && browserPicks.get(String(r.session))) ?? browserKept.order?.find((k) => seededDevices.some((d) => d.key === k)) ?? on[0]?.key;
-    // With a session, its browser too while it sleeps, so its page can say so (proposed to zerod: `connected`).
-    const asleep = seededDevices.filter((d) => r.session && d.key === used && d.state !== "online");
-    return [...on, ...asleep].map((d) => ({ id: d.key, name: d.name, version: "0.4.0", used: d.key === used, connected: d.state === "online" }));
+    const paired = (k: string) => seededDevices.some((d) => d.key === k && d.kind === "extension");
+    const used = (r.session && browserPicks.get(String(r.session))) ?? browserKept.order?.find(paired) ?? on[0]?.key;
+    return on.map((d) => ({ id: d.key, name: d.name, version: "0.4.0", used: d.key === used }));
   },
-  // As browser_select for a task, from its page (job 3): a paired extension's key, kept for the task.
+  // As zerod's browserPick: a connected extension, by its key or its name; kept for the task.
   browserPick: (_ws, r) => {
-    const key = String(r.browser ?? "");
-    if (!seededDevices.some((d) => d.key === key && d.kind === "extension")) throw new Error("No such browser");
-    browserPicks.set(String(r.session), key);
+    const want = String(r.browser ?? "");
+    const on = seededDevices.filter((d) => d.kind === "extension" && d.state === "online");
+    const hit = on.find((d) => d.key === want) ?? on.find((d) => d.name.toLowerCase() === want.toLowerCase());
+    if (!hit) throw new Error(`No browser ${want}: browser_list says which are connected`);
+    browserPicks.set(String(r.session), hit.key);
     return null;
   },
   browserSettings: () => browserKept,

@@ -15,3 +15,13 @@ export const defaultBrowser = (ordered: Device[], order: string[] | undefined, c
 
 // Made the default: first in the order, the rest as they were.
 export const firstOf = (ordered: Device[], key: string) => [key, ...ordered.map((d) => d.key).filter((k) => k !== key)];
+
+// One place up (-1) or down (1) in the order; at an end, as it was.
+export const moved = (ordered: Device[], key: string, by: -1 | 1) => {
+  const keys = ordered.map((d) => d.key);
+  const at = keys.indexOf(key);
+  const to = at + by;
+  if (at < 0 || to < 0 || to >= keys.length) return keys;
+  [keys[at], keys[to]] = [keys[to], keys[at]];
+  return keys;
+};
