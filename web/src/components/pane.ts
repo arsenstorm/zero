@@ -13,17 +13,28 @@ export function usePane(onClose: () => void, shown = true) {
   };
   useEffect(() => {
     if (!shown) return;
+    // Over the page only while the window is phone-wide: a tablet turned to landscape makes it a side pane again.
+    const phone = matchMedia("(max-width: 767px)");
+    const cover = () => {
+      const pane = ref.current;
+      if (!pane || !phone.matches || covered.current.length) return;
+      covered.current = [...(pane.parentElement?.children ?? [])].filter((el) => el !== pane && !el.hasAttribute("inert"));
+      for (const el of covered.current) el.setAttribute("inert", "");
+      if (!pane.contains(document.activeElement)) pane.querySelector<HTMLElement>("button")?.focus();
+    };
+    const change = () => (phone.matches ? cover() : uncover());
     // A frame on: opened from a menu, the menu has given the focus back to its button by then, and that is the opener.
     // Read before the page goes inert, which would take the focus from it.
     const frame = requestAnimationFrame(() => {
       opener.current = document.activeElement;
-      const pane = ref.current;
-      if (!pane || !matchMedia("(max-width: 767px)").matches) return;
-      covered.current = [...(pane.parentElement?.children ?? [])].filter((el) => el !== pane && !el.hasAttribute("inert"));
-      for (const el of covered.current) el.setAttribute("inert", "");
-      pane.querySelector<HTMLElement>("button")?.focus();
+      cover();
+      phone.addEventListener("change", change);
     });
-    return () => (cancelAnimationFrame(frame), uncover());
+    return () => {
+      cancelAnimationFrame(frame);
+      phone.removeEventListener("change", change);
+      uncover();
+    };
   }, [shown]);
   const close = () => {
     uncover();
