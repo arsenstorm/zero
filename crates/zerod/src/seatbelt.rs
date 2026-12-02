@@ -80,7 +80,7 @@ pub fn profile(places: &Places) -> String {
   (subpath {bun_cache}) (subpath {npm}) (subpath {cache}) (subpath {caches})
   (subpath {bundle}) (subpath {gradle_caches}) (subpath {m2_repository}) (subpath {derived_data}))
 ; Never Zero's folders, whatever the task's folder or its git folder are.
-(deny file-write* (literal {exe}) (subpath {bin}) (regex #"^{home_re}/\.zero[^/]*(/|$)") (subpath {beside}))
+(deny file-write* (literal {exe}) (subpath {bin}) (subpath {web}) (regex #"^{home_re}/\.zero[^/]*(/|$)") (subpath {beside}))
 (allow file-write* (subpath (param "OWN")))
 ; What runs later outside the profile, or holds the user's keys and git config, even for a task started in HOME or above
 ; it: shell start-up files, ~/.local/bin, LaunchAgents, ~/.ssh, git's config, and what the user's own Claude sessions run
@@ -119,6 +119,8 @@ pub fn profile(places: &Places) -> String {
         claude_skills = at(".claude/skills"),
         exe = quoted(&real(&places.exe)),
         bin = quoted(&real(&places.bin)),
+        // The page published beside it (web::published), which zero-beta serves.
+        web = quoted(&format!("{}/web", real(places.exe.parent().unwrap_or(Path::new("/"))))),
     )
 }
 

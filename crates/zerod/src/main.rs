@@ -492,7 +492,10 @@ async fn serve_web(zerod: zerod::server::Zerod, web: &WebArgs, args: &Args) {
     }
     let files = match &web.folder {
         Some(folder) => zerod::web::Files::Folder(folder.clone()),
-        None => zerod::web::Files::Built(zerod::web::BUILT),
+        None => match zerod::web::published().filter(|_| zerod::beta::ON) {
+            Some(folder) => zerod::web::Files::Published(folder, zerod::web::BUILT),
+            None => zerod::web::Files::Built(zerod::web::BUILT),
+        },
     };
     let code = zerod::web::new_code();
     if let Some(file) = &web.code_file

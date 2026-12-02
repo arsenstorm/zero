@@ -9,7 +9,7 @@
 //! the grants, scrubbing and close-on-removal are the device's. Every request's Host, and the pairing's and the
 //! socket's Origin, must be this server's own, so neither another site nor a DNS-rebound name reaches it.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -69,16 +69,33 @@ pub static BUILT: &[(&str, &[u8])] = include!(concat!(env!("OUT_DIR"), "/web_fil
 /// The UI's files: a folder (in development), or the ones built into the binary.
 pub enum Files {
     Folder(PathBuf),
+    /// Published beside zero-beta (`published`): that folder's files while it has an index.html, else the built ones.
+    /// Looked at on every request, so a publish (its index last) needs no restart.
+    Published(PathBuf, &'static [(&'static str, &'static [u8])]),
     Built(&'static [(&'static str, &'static [u8])]),
 }
 
 impl Files {
     fn get(&self, path: &str) -> Option<Vec<u8>> {
         match self {
-            Files::Folder(folder) => std::fs::read(folder.join(path)).ok(),
-            Files::Built(files) => files.iter().find(|(name, _)| *name == path).map(|(_, data)| data.to_vec()),
+            Files::Folder(folder) => inside(folder, path),
+            Files::Published(folder, _) if folder.join("index.html").is_file() => inside(folder, path),
+            Files::Published(_, files) | Files::Built(files) => files.iter().find(|(name, _)| *name == path).map(|(_, data)| data.to_vec()),
         }
     }
+}
+
+/// `path` in `folder`, never outside it: a link out isn't there.
+fn inside(folder: &Path, path: &str) -> Option<Vec<u8>> {
+    let root = folder.canonicalize().ok()?;
+    let file = root.join(path).canonicalize().ok()?;
+    file.starts_with(&root).then(|| std::fs::read(file).ok()).flatten()
+}
+
+/// Where a page is published for zero-beta (scripts/publish-beta-web.sh): `web` beside its own binary, found from that
+/// alone, so nothing a task or a request says points it elsewhere.
+pub fn published() -> Option<PathBuf> {
+    Some(std::env::current_exe().ok()?.canonicalize().ok()?.parent()?.join("web"))
 }
 
 pub struct Web {

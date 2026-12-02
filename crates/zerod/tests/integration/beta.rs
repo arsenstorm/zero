@@ -300,6 +300,56 @@ async fn the_ui_is_served_to_its_own_host_only() {
     assert_eq!(http(port, "GET", "/", &[], "").await.0, 403, "no Host, nothing");
 }
 
+/// A page published beside zero-beta (`web::published`) is served while it has an index.html, read afresh each time,
+/// with the same headers; else the built one. Nothing outside the folder, through `..` or a link.
+#[tokio::test]
+async fn a_published_page_is_served_over_the_built_one_while_it_has_an_index() {
+    static BUILT: &[(&str, &[u8])] = &[("index.html", b"<p>built</p>"), ("assets/old.js", b"old()")];
+    let (_, zerod) = beta_with("web-published", Arc::new(zerod::integrations::Commands::default())).await;
+    let home = zerod.daemon.home().parent().unwrap().to_path_buf();
+    let published = home.join("share/web");
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let admit = zerod::web::code("123456", Duration::from_secs(60));
+    let again = zerod::web::again(&home.join("zerod.sock"), None);
+    let files = zerod::web::Files::Published(published.clone(), BUILT);
+    tokio::spawn(zerod::web::serve(listener, Arc::new(zerod::web::Web { zerod, files, admit, again })));
+    let get = |path: &'static str| async move { http(port, "GET", path, &[&host(port)], "").await };
+    let head = |path: &'static str| async move {
+        let mut stream = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+        stream.write_all(format!("GET {path} HTTP/1.1\r\n{}\r\n\r\n", host(port)).as_bytes()).await.unwrap();
+        let mut answer = String::new();
+        stream.read_to_string(&mut answer).await.unwrap();
+        let head = answer.split_once("\r\n\r\n").unwrap().0.to_string();
+        head.lines().filter(|l| !l.starts_with("Content-Length")).collect::<Vec<_>>().join("\n")
+    };
+
+    assert_eq!(get("/").await, (200, "<p>built</p>".into()), "no folder: the built page");
+    let built_head = head("/tasks/abc").await;
+    // Assets first: no index.html yet, so still the built page.
+    std::fs::create_dir_all(published.join("assets")).unwrap();
+    std::fs::write(published.join("assets/new.js"), "new()").unwrap();
+    assert_eq!(get("/").await.1, "<p>built</p>", "a folder without its index isn't published");
+    std::fs::write(published.join("index.html"), "<p>published</p>").unwrap();
+    assert_eq!(get("/").await, (200, "<p>published</p>".into()));
+    assert_eq!(get("/tasks/abc").await.1, "<p>published</p>", "a client route is the published page");
+    assert_eq!(get("/assets/new.js").await, (200, "new()".into()));
+    assert_eq!(get("/assets/old.js").await.0, 404, "never half one build, half the other");
+    assert_eq!(head("/tasks/abc").await, built_head, "the same headers, CSP and all");
+    std::fs::write(published.join("index.html"), "<p>again</p>").unwrap();
+    assert_eq!(get("/").await.1, "<p>again</p>", "read afresh: a publish needs no restart");
+    // Nothing outside it: not above it, not through a link out.
+    std::fs::write(home.join("secret.txt"), "not for the web").unwrap();
+    std::os::unix::fs::symlink(home.join("secret.txt"), published.join("assets/leak.txt")).unwrap();
+    std::os::unix::fs::symlink(&home, published.join("up")).unwrap();
+    for path in ["/assets/leak.txt", "/up/secret.txt", "/../secret.txt", "/assets/../../secret.txt", "/%2e%2e/secret.txt"] {
+        let (status, body) = http(port, "GET", path, &[&host(port)], "").await;
+        assert!(status == 404 && !body.contains("not for the web"), "{path}: {status} {body}");
+    }
+    std::fs::remove_file(published.join("index.html")).unwrap();
+    assert_eq!(get("/").await.1, "<p>built</p>", "unpublished: the built page again");
+}
+
 /// One name for the page, zero.localhost on its port, as the key a browser proves is bound to the page's origin: the
 /// server's other names send a page there (302, never kept by the browser), and a pairing is made there alone. A tab
 /// still open on 127.0.0.1 or localhost keeps its socket until it loads again. Any other name is refused: a rebound

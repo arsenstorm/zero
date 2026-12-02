@@ -46,6 +46,8 @@ put() {
 }
 put "$beta" "$share/zero-beta"
 put "$zero" "$share/bin/zero"
+# A page published for an older build (publish-beta-web.sh) would shadow this one's own.
+rm -rf "$share/web"
 ln -sf "$share/zero-beta" "$bin/zero-beta"
 echo "Installed zero-beta and its zero in $share; $bin/zero-beta links to it"
 case ":$PATH:" in

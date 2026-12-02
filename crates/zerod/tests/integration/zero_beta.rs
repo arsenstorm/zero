@@ -121,6 +121,69 @@ fn the_beta_install_links_zero_beta_only() {
     assert_eq!(linked.len(), 2, "{linked:?}");
 }
 
+/// scripts/publish-beta-web.sh puts a built web/dist beside zero-beta (web::published): its assets kept for the two
+/// publishes before, older ones pruned; a folder with no index.html refused. Installing a new zero-beta removes it, so
+/// an older page never shadows the one built in.
+#[test]
+fn a_published_page_keeps_two_publishes_of_assets_and_an_install_removes_it() {
+    let home = temp_dir("beta-publish");
+    let share = home.join(".local/share/zero-beta");
+    let web = share.join("web");
+    let run = |script: &str, dir: &Path| {
+        let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts").join(script);
+        let output = std::process::Command::new("/bin/sh")
+            .arg(&script)
+            .arg(dir)
+            .env_clear()
+            .env("HOME", &home)
+            .env("PATH", "/usr/bin:/bin")
+            .env("SYSTEMCTL", "true")
+            .output()
+            .unwrap();
+        (output.status.success(), String::from_utf8_lossy(&output.stdout).to_string() + &String::from_utf8_lossy(&output.stderr))
+    };
+    let build = |name: &str| {
+        let dist = home.join(format!("dist-{name}"));
+        let page = format!("<script src=\"/assets/index-{name}.js\"></script>");
+        std::fs::create_dir_all(dist.join("assets")).unwrap();
+        std::fs::write(dist.join("index.html"), page).unwrap();
+        std::fs::write(dist.join(format!("assets/index-{name}.js")), name).unwrap();
+        std::fs::write(dist.join("favicon.svg"), name).unwrap();
+        dist
+    };
+    for name in ["aaa", "bbb", "ccc", "ddd"] {
+        let (ok, said) = run("publish-beta-web.sh", &build(name));
+        assert!(ok, "{said}");
+        assert!(said.contains(&format!("assets/index-{name}.js")), "it says the page's asset: {said}");
+        assert!(std::fs::read_to_string(web.join("index.html")).unwrap().contains(name));
+        assert_eq!(std::fs::read_to_string(web.join("favicon.svg")).unwrap(), name);
+    }
+    let mut assets: Vec<String> =
+        std::fs::read_dir(web.join("assets")).unwrap().flatten().map(|e| e.file_name().to_string_lossy().into()).collect();
+    assets.sort();
+    assert_eq!(assets, ["index-bbb.js", "index-ccc.js", "index-ddd.js"], "the two publishes before kept, older pruned");
+    let shown: Vec<String> = std::fs::read_dir(&web)
+        .unwrap()
+        .flatten()
+        .map(|e| e.file_name().to_string_lossy().into())
+        .filter(|n: &String| !n.starts_with('.'))
+        .collect();
+    assert_eq!(shown.len(), 3, "no half-written index left: {shown:?}");
+
+    let unbuilt = home.join("dist-unbuilt");
+    std::fs::create_dir_all(unbuilt.join("assets")).unwrap();
+    let (ok, said) = run("publish-beta-web.sh", &unbuilt);
+    assert!(!ok && said.contains("index.html"), "{said}");
+    assert!(std::fs::read_to_string(web.join("index.html")).unwrap().contains("ddd"), "a refusal changes nothing");
+
+    let built = home.join("build-beta");
+    program(&built.join("zero-beta"), "beta");
+    program(&built.join("bin/zero"), "source");
+    let (ok, said) = run("install-beta.sh", &built);
+    assert!(ok, "{said}");
+    assert!(!web.exists(), "a new zero-beta serves its own page: {said}");
+}
+
 /// A beta's Codex is told the PATH its commands get (shell_environment_policy.set.PATH): the one its login shell has
 /// after the beta's file, so the beta's `bin` comes first even after Codex takes the user's shell set-up again. Here a
 /// stand-in `codex` says what it was given.

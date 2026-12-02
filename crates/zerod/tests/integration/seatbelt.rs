@@ -175,6 +175,7 @@ fn a_task_in_the_home_folder_writes_nothing_that_runs_later() {
         ("the user's Claude skills", h(".claude/skills/s/SKILL.md")),
         ("the user's Zero", h(".zero/zerod/planted")),
         ("the beta's folder", w.beside.join("planted").display().to_string()),
+        ("the beta's published page", w.home.parent().unwrap().join("build/web/index.html").display().to_string()),
     ];
     for folder in [w.home.clone(), w.home.parent().unwrap().to_path_buf()] {
         for (what, path) in &places {
