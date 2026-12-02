@@ -914,7 +914,8 @@ let lastLevel = "";
 const JOIN_KEY = "ABCDEFGHJKLMNPQRSTVWXYZ234";
 let joinAsk: { id: string; state: "waiting" | "admitted" | "refused" } | null = null;
 
-const ops: Record<string, (ws: any, r: Json) => unknown> = {
+// Every op the mock answers: lib/mock.test.ts checks the pages call none it lacks.
+export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   // The user saw a task's reply (its answer's item): Replied settles to read for every device (daemon mark_seen).
   // The task's menu (TaskMenu.tsx): renamed, the user's word on where it stands (until their next message), paused,
   // its agent restarted, moved under a lead or let go of one, introduced to another task, asked for a status update.
@@ -1513,6 +1514,13 @@ const ops: Record<string, (ws: any, r: Json) => unknown> = {
   },
   start: (_ws, r) => start(r),
   pad: (_ws, r) => padTool(String(r.tool), r.args ?? {}),
+  padPurge: (_ws, r) => {
+    const at = trashed.findIndex((p) => p.id === r.args?.pad);
+    if (at < 0) throw new Error("Not in the trash");
+    trashed.splice(at, 1);
+    everyone({ event: "pads" });
+    return { purged: true };
+  },
   // Loops (notes.rs): by name, a new one in the workspace given, Zero's else; its children the loops its body names.
   loops: () => mockLoops.map(loopOf),
   loop: (_ws, r) => loopOf(findLoop(r.name)),
@@ -1796,6 +1804,16 @@ const ops: Record<string, (ws: any, r: Json) => unknown> = {
     return null;
   },
   reply: (_ws, r) => answer(r.ask, r.text),
+  // Esc after an answer: the card waits again (what the mock already told the task stays said).
+  takeBack: (_ws, r) => {
+    const ask = asks.find((a) => a.id === r.ask);
+    if (ask?.state !== "answered") throw new Error("That answer can't be taken back now");
+    Object.assign(ask, { state: "waiting", answer: null, answeredAt: null });
+    everyone({ event: "ask", ask });
+    return null;
+  },
+  // Zero for Chrome's link, as zero-beta's own page makes it (BrowsersSettings).
+  pairExtension: () => ({ link: `zero://pair?relay=&mac=mac-self-0000&key=AAAA&code=${CODE}`, code: CODE, until: Math.round(now() / 1000) + 300 }),
 };
 
 let answerHere = true;
@@ -1873,7 +1891,8 @@ async function proves(r: Json, data: Socket) {
   }
 }
 
-Bun.serve<Socket>({
+// Imported (lib/mock.test.ts), it serves nothing.
+if (import.meta.main) Bun.serve<Socket>({
   port: Number(process.env.MOCK_PORT ?? 5198),
   hostname: "127.0.0.1",
   async fetch(req, server) {
@@ -1934,7 +1953,8 @@ Bun.serve<Socket>({
       const reply = (result: unknown) => send(ws, { id: r.id, ok: true, result });
       const refuse = (error: string) => send(ws, { id: r.id, ok: false, error });
       const op = ops[r.op];
-      if (!op) return refuse(`${r.op} isn't open to this device`);
+      // Not zerod's refusal: a page asked for an op the mock lacks (lib/mock.test.ts should have caught it).
+      if (!op) return refuse(`The mock has no ${r.op} (mock/server.ts)`);
       const away = awayFor(r);
       if (away) return refuse(away);
       // Some ops answer later (the account's, which sign): each is answered once it has.
@@ -1947,4 +1967,4 @@ Bun.serve<Socket>({
     },
   },
 });
-console.log(`Zero's mock on http://127.0.0.1:${process.env.MOCK_PORT ?? 5198}. Pairing code: ${CODE}`);
+if (import.meta.main) console.log(`Zero's mock on http://127.0.0.1:${process.env.MOCK_PORT ?? 5198}. Pairing code: ${CODE}`);

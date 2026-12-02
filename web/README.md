@@ -16,6 +16,8 @@ The page that zero-beta serves. You can work on it without cargo and without zer
 - To use another zero-beta, set `ZERO_URL`, for example `ZERO_URL=http://127.0.0.1:47391 make web-live`.
 - To stop, press Ctrl-C. This stops the dev server and the mock.
 - In the browser, use the name `zero.localhost`. Under `make web-live`, the page does not connect from another name.
+- The mock answers every op that the pages send. `src/lib/mock.test.ts` fails when a page sends an op that the mock
+  does not have. If it fails, add the op to `mock/server.ts`.
 
 ## Pair the page
 

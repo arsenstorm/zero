@@ -1,0 +1,54 @@
+import { expect, test } from "bun:test";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { ops } from "../../mock/server";
+
+// `make web` runs the pages on the mock alone: every op a page sends must be one the mock answers. The ops are read from
+// the source, as literals where they are sent. A helper that takes the op as a variable is listed below, with how its
+// callers name it; a new one fails the last test until it is listed.
+const src = join(import.meta.dir, "..");
+const files = (dir: string): string[] =>
+  readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(join(dir, e.name)) : /\.tsx?$/.test(e.name) && !/\.test\.tsx?$/.test(e.name) ? [join(dir, e.name)] : []));
+const sources = files(src).map((file) => ({ file: file.slice(src.length + 1), text: readFileSync(file, "utf8") }));
+
+// Where a variable is sent as the op, and how that file's callers of the helper name it.
+const helpers: Record<string, RegExp> = {
+  "components/StorageSettings.tsx": /\buseWalk(?:<[^>]*>)?\(\s*"(\w+)"/g,
+  "components/TasksMenu.tsx": /\bact\(\s*"(\w+)"/g,
+  "components/TaskMenu.tsx": /\bact\(\s*"[^"]*",\s*"(\w+)"/g,
+  "lib/account.ts": /\bmac(?:<[^(]*?>)?\(\s*"(\w+)"/g,
+  "lib/zero.ts": /\bconnections\(\s*"(\w+)"/g,
+};
+const sent = /\b(?:call|request)\(\s*"(\w+)"/g;
+const variable = /\b(?:call|request)\(\s*(?!")([A-Za-z_]\w*)\s*[,)]/g;
+
+const named = (pattern: RegExp, text: string) => [...text.matchAll(pattern)].map((m) => m[1]);
+
+test("the mock answers every op the pages send", () => {
+  const asked = new Set(sources.flatMap(({ file, text }) => [...named(sent, text), ...(helpers[file] ? named(helpers[file], text) : [])]));
+  // `auth` is the socket's first message, which the mock checks before any op.
+  asked.delete("auth");
+  expect(asked.size).toBeGreaterThan(100);
+  expect([...asked].filter((op) => !ops[op]).sort()).toEqual([]);
+});
+
+test("the mock's pad and later know every tool the pages use", () => {
+  const mock = readFileSync(join(import.meta.dir, "../../mock/server.ts"), "utf8");
+  const cases = (from: string) => {
+    const body = mock.slice(mock.indexOf(from));
+    return new Set(named(/case "(\w+)"/g, body.slice(0, body.search(/\n {0,2}}[,;]?\n/))));
+  };
+  for (const [tool, from] of [
+    ["pad", "function padTool("],
+    ["later", "  later: (_ws, r) =>"],
+  ] as const) {
+    const used = new Set(sources.flatMap(({ text }) => named(new RegExp(`\\b(?:zero|this)\\.${tool}\\(\\s*"(\\w+)"`, "g"), text)));
+    expect(used.size).toBeGreaterThan(3);
+    expect([...used].filter((t) => !cases(from).has(t)).sort()).toEqual([]);
+  }
+});
+
+test("each file that sends an op from a variable is listed with how its callers name it", () => {
+  const places = sources.filter(({ text }) => named(variable, text).length).map(({ file }) => file);
+  expect(places.filter((file) => !helpers[file]).sort()).toEqual([]);
+});
