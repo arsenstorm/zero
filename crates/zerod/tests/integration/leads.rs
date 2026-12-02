@@ -39,6 +39,12 @@ fn world(name: &str) -> World {
     std::fs::create_dir_all(&project).unwrap();
     let claude = Arc::new(Mutex::new(vec![]));
     let daemon = Daemon::open(&home, runtime(claude.clone())).unwrap();
+    // zero-beta spawns a Codex worker only with a Codex sign-in kept in it (Daemon::spawn_as): a stand-in's.
+    if zerod::beta::isolated() {
+        daemon.signins.set_secrets(Arc::new(|_, _| Some("a stand-in key".into())));
+        let codex = serde_json::from_value(serde_json::json!({"cli": "codex", "kind": "apiKey", "label": "Codex", "variable": "X"}));
+        daemon.signins.save(codex.unwrap()).unwrap();
+    }
     World { daemon, home, project, claude }
 }
 
