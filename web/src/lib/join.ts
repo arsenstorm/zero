@@ -84,8 +84,8 @@ type Way = {
  * as any paired browser does.
  */
 async function dial(machine: Machine, way: 0 | 1, symbols: string, then: Way): Promise<void> {
-  // Wrapped as kept (remote-link.ts newKey); `privateKey` a non-extractable handle for this handshake.
-  const { publicKey, wrap, privateKey } = await newKey();
+  // As this browser keeps it (remote-link.ts newKey); `privateKey` a non-extractable handle for this handshake.
+  const { publicKey, kept, privateKey } = await newKey();
   const x = await session();
   const relay = machine.relay.replace(/^http/, "ws").replace(/\/$/, "");
   const put = (data: Uint8Array) => {
@@ -164,7 +164,7 @@ async function dial(machine: Machine, way: 0 | 1, symbols: string, then: Way): P
         // Kept and read back before the page navigates: a write left uncommitted, or a key the browser gives back empty,
         // would bounce it to the Pair screen with the Mac keeping a Work browser that never comes back.
         step = 4;
-        leaving = await keep({ relay, mac: machine.mac, macKey: machine.noise, publicKey, wrap });
+        leaving = await keep({ relay, mac: machine.mac, macKey: machine.noise, publicKey, ...kept });
         if (!leaving) return void (localStorage.setItem(JOINED, publicKey), end());
         say({ op: "removeDevice", key: publicKey, id: 1 });
         setTimeout(() => end(unkept(false)), 5000);

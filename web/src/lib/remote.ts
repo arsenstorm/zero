@@ -18,8 +18,9 @@ function linkInAddress() {
 }
 
 // Whether this browser has a relay pairing: one from a pair link in the address replaces any kept. Its key is made
-// here (remote-link.ts newKey): WebCrypto X25519, its private half wrapped under a non-extractable key, kept in
-// IndexedDB. A browser without X25519 can't pair this way (and keeps no key in the clear): it says so.
+// here (remote-link.ts newKey): WebCrypto X25519, its private half not extractable (wrapped only where the browser
+// loses a plain one), kept in IndexedDB. A browser without X25519 can't pair this way (and keeps no key in the
+// clear): it says so.
 export async function relayPaired(): Promise<boolean> {
   const link = linkInAddress();
   // A read that fails says why (zero.ts shows it on the Pair screen), as does a join's pairing gone since. A new link
@@ -34,10 +35,10 @@ export async function relayPaired(): Promise<boolean> {
   // the same zero-beta (a new code) pairs again, as after this browser was removed.
   const same = kept && !kept.code && kept.pairedBy === link.code && kept.relay === link.relay && kept.mac === link.mac;
   if (same && kept.macKey === link.key) return true;
-  const { publicKey, wrap } = await newKey();
+  const { publicKey, kept: key } = await newKey();
   // A pairing that worked stays behind this one until its code is taken (remote-link.ts refusedCode).
   const previous = kept && !kept.code ? kept : kept?.previous;
-  await pairing.put({ relay: link.relay, mac: link.mac, macKey: link.key, publicKey, wrap, code: link.code, previous });
+  await pairing.put({ relay: link.relay, mac: link.mac, macKey: link.key, publicKey, ...key, code: link.code, previous });
   localStorage.removeItem(JOINED);
   return true;
 }

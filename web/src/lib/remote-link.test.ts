@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { canKeep, committed, keep, newKey, type Pairing, privateKeyOf } from "./remote-link";
+import { canKeep, committed, keep, keepsPlain, newKey, type Pairing, privateKeyOf } from "./remote-link";
 
 // A pairing kept the old way: a plain X25519 CryptoKey (desktop browsers before the wrap).
 async function made(): Promise<Pairing> {
@@ -64,32 +64,34 @@ const scratch = (back: (kept: Pairing) => Pairing | undefined) => {
 
 test("a browser that keeps a throwaway key and uses it again can keep Zero's; the entry is dropped", async () => {
   const store = scratch((kept) => kept);
-  expect(await canKeep(store)).toBe(true);
+  expect(await canKeep(store, true)).toBe(true);
   expect(store.removed).toBe(true);
 });
 
 test("a browser that gives the throwaway key back empty can't; the entry is dropped all the same", async () => {
   const store = scratch(() => undefined);
-  expect(await canKeep(store)).toBe(false);
+  expect(await canKeep(store, false)).toBe(false);
   expect(store.removed).toBe(true);
 });
 
 test("a browser whose storage fails can't", async () => {
-  expect(await canKeep({ put: () => Promise.reject(new Error("QuotaExceededError")), read: async () => undefined, remove: async () => {} })).toBe(false);
+  expect(await canKeep({ put: () => Promise.reject(new Error("QuotaExceededError")), read: async () => undefined, remove: async () => {} }, true)).toBe(false);
 });
 
 const unbase64 = (text: string) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
 const dh = async (key: CryptoKey, publicKey: string) =>
   new Uint8Array(await crypto.subtle.deriveBits({ name: "X25519", public: await crypto.subtle.importKey("raw", unbase64(publicKey), { name: "X25519" }, false, []) }, key, 256));
 
-test("a new key is kept wrapped: a non-extractable AES-GCM key and ciphertext, never the private key itself", async () => {
-  const { publicKey, wrap, privateKey } = await newKey();
+test("a browser that loses a plain key keeps it wrapped: a non-extractable AES-GCM key and ciphertext", async () => {
+  const { publicKey, kept, privateKey } = await newKey(false);
+  const wrap = kept.wrap!;
+  expect(kept.privateKey).toBeUndefined();
   expect(wrap.aes.extractable).toBe(false);
   expect(wrap.aes.algorithm.name).toBe("AES-GCM");
   expect(wrap.iv.length).toBe(12);
   expect(privateKey.extractable).toBe(false);
   // Unwrapped on a later load: the same key, still not extractable, agreeing with a peer as the first handle does.
-  const pairing: Pairing = { relay: "r", mac: "m", macKey: "k", publicKey, wrap };
+  const pairing: Pairing = { relay: "r", mac: "m", macKey: "k", publicKey, ...kept };
   const unwrapped = await privateKeyOf(pairing);
   expect(unwrapped.extractable).toBe(false);
   const peer = (await crypto.subtle.generateKey({ name: "X25519" }, false, ["deriveBits"])) as CryptoKeyPair;
@@ -97,14 +99,35 @@ test("a new key is kept wrapped: a non-extractable AES-GCM key and ciphertext, n
   expect(await dh(unwrapped, peerPublic)).toEqual(await dh(privateKey, peerPublic));
   expect(await dh(peer.privateKey, publicKey)).toEqual(await dh(unwrapped, peerPublic));
   // Each key its own IV.
-  expect((await newKey()).wrap.iv).not.toEqual(wrap.iv);
+  expect((await newKey(false)).kept.wrap!.iv).not.toEqual(wrap.iv);
+});
+
+// A scratch store for the probe: `back` as the read gives it.
+const probing = (back: (kept: Pairing) => Pairing | undefined) => {
+  let kept: Pairing | undefined;
+  return { put: async (value: Pairing) => void (kept = value), read: async () => back(kept!), remove: async () => {} };
+};
+
+test("a browser whose probe keeps a plain key stores no AES key and no wrapped bytes: the key stays non-extractable", async () => {
+  const plain = await keepsPlain(probing((kept) => kept));
+  expect(plain).toBe(true);
+  const { kept, privateKey } = await newKey(plain);
+  expect(kept.wrap).toBeUndefined();
+  expect(kept.privateKey).toBe(privateKey);
+  expect(privateKey.extractable).toBe(false);
+});
+
+test("a browser whose probe gives the plain key back empty (WebKit today) keeps it wrapped", async () => {
+  const plain = await keepsPlain(probing(() => undefined));
+  expect(plain).toBe(false);
+  expect((await newKey(plain)).kept.wrap).toBeDefined();
 });
 
 test("a wrapped pairing kept and read back is kept; one whose ciphertext comes back changed isn't", async () => {
-  const { publicKey, wrap } = await newKey();
-  const pairing: Pairing = { relay: "r", mac: "m", macKey: "k", publicKey, wrap };
+  const { publicKey, kept } = await newKey(false);
+  const pairing: Pairing = { relay: "r", mac: "m", macKey: "k", publicKey, ...kept };
   expect(await keep(pairing, store((kept) => kept))).toBeNull();
-  const bent = new Uint8Array(wrap.wrapped.slice(0));
+  const bent = new Uint8Array(kept.wrap!.wrapped.slice(0));
   bent[0] ^= 1;
   expect(await keep(pairing, store((kept) => ({ ...kept, wrap: { ...kept.wrap!, wrapped: bent.buffer } })))).toMatch(/couldn't keep/);
 });

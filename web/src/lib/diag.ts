@@ -2,7 +2,7 @@
 // passkey abilities, each one line with its error text as the browser said it. Throwaway keys only, nothing secret,
 // no account, no Mac: the page is safe to screenshot. Its own database (zero-diag), never the pairing's.
 
-import { committed, newKey, type Pairing, privateKeyOf } from "./remote-link";
+import { committed, keepsPlain, newKey, type Pairing, privateKeyOf } from "./remote-link";
 
 export type Line = { name: string; ok: boolean | null; said: string };
 
@@ -116,7 +116,8 @@ export async function inIndexedDB(): Promise<Line[]> {
     }
   let step = "make";
   try {
-    const { publicKey, wrap } = await newKey();
+    const { publicKey, kept } = await newKey(false);
+    const wrap = kept.wrap!;
     step = "keep";
     await late(idb("readwrite", (s) => s.put({ relay: "", mac: "", macKey: "", publicKey, wrap, at: Date.now() } satisfies Kept2, WRAPPED)));
     step = "read, unwrap and use";
@@ -125,6 +126,8 @@ export async function inIndexedDB(): Promise<Line[]> {
   } catch (e) {
     lines.push({ name: `IndexedDB: ${WRAPPED}`, ok: false, said: `${step}: ${said(e)}` });
   }
+  const plain = await keepsPlain().catch(() => false);
+  lines.push({ name: "Zero keeps its key here", ok: null, said: plain ? "plain, not extractable (this browser keeps it)" : "wrapped (this browser loses a plain X25519 key)" });
   return lines;
 }
 

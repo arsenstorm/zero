@@ -63,35 +63,41 @@ export const pairing = {
 };
 
 /**
- * The X25519 private key as kept: WebKit gives an X25519 CryptoKey back from IndexedDB as null (bug 328001, fixed in
- * WebKit 2026-11-09, in no iPhone yet), so it is kept wrapped (pkcs8, AES-GCM) under a non-extractable AES-GCM key,
- * which every browser keeps. At rest as safe as a stored non-extractable key: no key in the clear.
+ * The X25519 private key, wrapped (pkcs8, AES-GCM) under a non-extractable AES-GCM key: only in a browser that loses
+ * a plain one (keepsPlain), as WebKit does today (bug 328001: an X25519 CryptoKey comes back from IndexedDB as null;
+ * fixed in WebKit 2026-11-09, in no iPhone yet). It is weaker than a plain non-extractable key: any script running in
+ * the page's origin can unwrap it as extractable and export the private half for good, where a plain one can only be
+ * used while the page runs. The strict CSP (no inline or foreign script) and removing the browser in Devices bound it.
  */
 export type Wrapped = { aes: CryptoKey; iv: Uint8Array<ArrayBuffer>; wrapped: ArrayBuffer };
 
 const base64 = (buffer: ArrayBuffer) => btoa(String.fromCharCode(...new Uint8Array(buffer)));
 
 /**
- * A new X25519 key: its public half, its private half wrapped, and a non-extractable handle on it to use now. The
- * extractable handle only ever goes to wrapKey, then is dropped: its bytes never reach this page.
+ * A new X25519 key: its public half, a non-extractable handle to use now, and what is kept of it. Plain and not
+ * extractable wherever the browser keeps that (`plain`, keepsPlain's answer); wrapped only where it doesn't, its
+ * extractable handle going only to wrapKey, then dropped.
  */
-export async function newKey(): Promise<{ publicKey: string; wrap: Wrapped; privateKey: CryptoKey }> {
+export async function newKey(plain: boolean | Promise<boolean> = keepsPlainHere()): Promise<{ publicKey: string; privateKey: CryptoKey; kept: Pick<Pairing, "privateKey" | "wrap"> }> {
+  const wrapping = !(await plain);
   let made: CryptoKeyPair;
   try {
-    made = (await crypto.subtle.generateKey({ name: "X25519" }, true, ["deriveBits"])) as CryptoKeyPair;
+    made = (await crypto.subtle.generateKey({ name: "X25519" }, wrapping, ["deriveBits"])) as CryptoKeyPair;
   } catch {
     throw new Error("This browser can't make a key Zero needs (X25519): open the page in a current Chrome, Firefox or Safari.");
   }
+  const publicKey = base64(await crypto.subtle.exportKey("raw", made.publicKey));
+  if (!wrapping) return { publicKey, privateKey: made.privateKey, kept: { privateKey: made.privateKey } };
   const aes = await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, false, ["wrapKey", "unwrapKey"]);
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const wrap = { aes, iv, wrapped: await crypto.subtle.wrapKey("pkcs8", made.privateKey, aes, { name: "AES-GCM", iv }) };
-  return { publicKey: base64(await crypto.subtle.exportKey("raw", made.publicKey)), wrap, privateKey: await unwrapped(wrap) };
+  return { publicKey, privateKey: await unwrapped(wrap), kept: { wrap } };
 }
 
 const unwrapped = ({ aes, iv, wrapped }: Wrapped) =>
   crypto.subtle.unwrapKey("pkcs8", wrapped, aes, { name: "AES-GCM", iv }, { name: "X25519" }, false, ["deriveBits"]);
 
-/** The pairing's private key, not extractable: unwrapped, or as kept before the wrap. */
+/** The pairing's private key, not extractable: as kept, or unwrapped. */
 export async function privateKeyOf(kept: Pairing): Promise<CryptoKey> {
   if (kept.wrap) return unwrapped(kept.wrap);
   if (kept.privateKey instanceof CryptoKey) return kept.privateKey;
@@ -103,31 +109,47 @@ const KEEP = "This browser couldn't keep the key it joined with, so it can't sta
 /** Said first wherever a browser would pair or join, when canKeep says no. */
 export const CANT_KEEP = "This browser can't keep Zero's key, so it can't stay paired with your machines.";
 
-// canKeep's throwaway entry, beside the pairing.
-const SCRATCH = "keep-test";
-const scratch = {
-  put: (value: Pairing) => run<void>("readwrite", (store) => store.put(value, SCRATCH)),
-  read: () => run<Pairing | undefined>("readonly", (store) => store.get(SCRATCH)),
-  remove: () => run<void>("readwrite", (store) => store.delete(SCRATCH)).catch(() => {}),
-};
+// The probes' throwaway entries, beside the pairing.
+const scratch = (name: string) => ({
+  put: (value: Pairing) => run<void>("readwrite", (store) => store.put(value, name)),
+  read: () => run<Pairing | undefined>("readonly", (store) => store.get(name)),
+  remove: () => run<void>("readwrite", (store) => store.delete(name)).catch(() => {}),
+});
+type Scratch = Pick<typeof pairing, "put" | "read" | "remove">;
 
-/**
- * Whether this browser keeps a key at all, before anyone signs in or pairs: a throwaway one kept, read back, used and
- * dropped, the way a pairing is kept (wrapped). The test decides, never the browser's name. One that
- * hangs past 3 s keeps none.
- */
-export async function canKeep(store: Pick<typeof pairing, "put" | "read" | "remove"> = scratch): Promise<boolean> {
+// A throwaway pairing kept, read back and used, past 3 s with no answer not; its entry dropped either way (not waited
+// for: storage that hung would hang there too).
+async function tried(store: Scratch, make: () => Promise<Pairing>): Promise<boolean> {
   try {
-    const { publicKey, wrap } = await newKey();
     const late = new Promise<string>((done) => setTimeout(() => done("late"), 3000));
-    return (await Promise.race([keep({ relay: "", mac: "", macKey: "", publicKey, wrap }, store), late])) === null;
+    return (await Promise.race([make().then((value) => keep(value, store)), late])) === null;
   } catch {
     return false;
   } finally {
-    // Not waited for: storage that hung above would hang here too.
     void store.remove();
   }
 }
+
+/** Whether this browser keeps a plain non-extractable X25519 key (WebKit today doesn't): the probe newKey heeds. */
+export async function keepsPlain(store: Scratch = scratch("plain-test")): Promise<boolean> {
+  return tried(store, async () => {
+    const made = (await crypto.subtle.generateKey({ name: "X25519" }, false, ["deriveBits"])) as CryptoKeyPair;
+    return { relay: "", mac: "", macKey: "", publicKey: base64(await crypto.subtle.exportKey("raw", made.publicKey)), privateKey: made.privateKey };
+  });
+}
+
+let plainHere: Promise<boolean> | null = null;
+const keepsPlainHere = () => (plainHere ??= keepsPlain());
+
+/**
+ * Whether this browser keeps Zero's key at all, before anyone signs in or pairs: a throwaway one kept the way newKey
+ * would keep it here, read back, used and dropped. The test decides, never the browser's name.
+ */
+export const canKeep = (store: Scratch = scratch("keep-test"), plain: boolean | Promise<boolean> = keepsPlainHere()) =>
+  tried(store, async () => {
+    const { publicKey, kept } = await newKey(plain);
+    return { relay: "", mac: "", macKey: "", publicKey, ...kept };
+  });
 
 let keeps: Promise<boolean> | null = null;
 /** canKeep, once a page. */
