@@ -291,7 +291,7 @@ function TaskPage() {
                 </div>
               )}
               {conversation?.terminal ? (
-                <InTerminal conversation={conversation} />
+                <InTerminal conversation={conversation} machine={macName} />
               ) : (
               <Composer
                 ref={composer}

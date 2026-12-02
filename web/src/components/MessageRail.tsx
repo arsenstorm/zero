@@ -16,7 +16,7 @@ const wide = inset + 40;
 // an answer in).
 export function MessageRail({ session, version, scroller, go }: { session: string; version: string; scroller: RefObject<HTMLDivElement | null>; go: (id: string) => void }) {
   const [marks, setMarks] = useState<Mark[]>([]);
-  const [box, setBox] = useState<HTMLDivElement | null>(null);
+  const [box, setBox] = useState<HTMLElement | null>(null);
   const [height, setHeight] = useState(0);
   // The page's width, for where the card goes and how far the rail reaches: the Files panel opening changes it.
   const [page, setPage] = useState(0);
@@ -57,18 +57,20 @@ export function MessageRail({ session, version, scroller, go }: { session: strin
     return () => (cancelAnimationFrame(frame), el.removeEventListener("scroll", soon), watch.disconnect());
   }, [scroller, marks]);
 
-  if (marks.length < 2) return null;
+  // Only in the column's left margin, with 8 px to its words (they start 36 px into it): no tick covers them.
+  const words = (page - Math.min(832, page)) / 2 + 36;
+  if (marks.length < 2 || words < inset + lengths[0] + 8) return null;
   const placed = layout(marks.length, height);
   const mark = at && marks[at.mark];
   // In the margin left of the conversation's column where there's room, so it covers none of its words.
   const margin = (page - Math.min(832, page - 72)) / 2 - wide - 12;
   const width = Math.max(160, Math.min(320, Math.max(240, margin), page - wide - 12));
-  // It answers the pointer only left of the column's words (they start 36 px into it), so none of them is covered.
-  const reach = Math.max(36, Math.min(wide, (page - Math.min(832, page)) / 2 + 36));
+  // It answers the pointer only left of the column's words.
+  const reach = Math.min(wide, words);
   return (
-    <div
+    <nav
       ref={setBox}
-      aria-hidden
+      aria-label="Messages"
       onPointerMove={(e) => !onCard.current && setAt(pointAt(e.clientY - e.currentTarget.getBoundingClientRect().top, placed))}
       // A moment to cross to the card; it stays while the pointer's on it.
       onPointerLeave={() => setTimeout(() => !onCard.current && setAt(null), 200)}
@@ -82,6 +84,7 @@ export function MessageRail({ session, version, scroller, go }: { session: strin
         return (
           <span
             key={marks[start].id}
+            aria-hidden
             className="absolute h-[1.5px] rounded-full bg-ink transition-[width,opacity] duration-[120ms] ease-out"
             style={{ left: inset, top: placed.top + placed.pitch * (tick + 0.5) - 0.75, width: lengths[distance] ?? 10, opacity: bright ? 0.85 : 0.25 }}
           />
@@ -94,10 +97,10 @@ export function MessageRail({ session, version, scroller, go }: { session: strin
           className={`${card} absolute flex -translate-y-1/2 cursor-pointer flex-col gap-[5px] px-3.5 py-3`}
           style={{ left: wide, top: Math.min(Math.max(placed.top + placed.pitch * (at.tick + 0.5), 60), height - 60), width }}
         >
-          <p className="truncate text-[13.5px] font-semibold">{plain(mark.text.split("\n")[0])}</p>
+          <p className="truncate text-[13px] font-semibold">{plain(mark.text.split("\n")[0])}</p>
           {mark.answer && <p className="line-clamp-3 text-[13px] text-muted">{plain(mark.answer.replace(/\n/g, " "))}</p>}
         </div>
       )}
-    </div>
+    </nav>
   );
 }

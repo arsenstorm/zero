@@ -2525,7 +2525,7 @@ test("the Tasks menu: sort by name, pause and resume all, what settled tasks lef
 test("the conversation's rail: a tick per message, a card, a jump to one not loaded", async () => {
   await page.goto("/t/s-long");
   await expect(page.getByText("Tidy the imports, round 36.")).toBeVisible();
-  const rail = page.locator(".max-md\\:hidden.absolute.top-10");
+  const rail = page.getByRole("navigation", { name: "Messages" });
   await expect(rail.locator("span.bg-ink")).toHaveCount(36);
   // The first tick: round 1's card, its answer without Markdown; a click there loads its page and goes to it.
   const box = (await rail.boundingBox())!;

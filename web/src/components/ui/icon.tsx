@@ -1,4 +1,4 @@
-import { Archive, FileText, FolderDown, FolderPlus, Link, Undo, ArrowUp, BadgeCheck, Link2Off, TextQuote, List, ListChecks, Play, RotateCw, Ban, BookOpen, Bookmark, Bot, Brain, Briefcase, Building2, Check, ChevronDown, ChevronRight, ChevronsUpDown, CircleCheck, Info, CircleMinus, CirclePause, CircleQuestionMark, CircleUser, CircleX, Clock, Code, Copy, CornerRightUp, Crown, Ellipsis, Eye, Flame, Folder, GitBranch, GitPullRequest, Globe, GraduationCap, Hash, Hand, HandPlatter, Heart, Hourglass, House, Image, Inbox, KeyRound, Layers, LoaderCircle, Lock, MessageSquareCheck, Monitor, Moon, NotepadText, Pen, Plug, Plus, Power, Puzzle, Repeat, Rocket, Search, Send, Server, Settings, Shield, SlidersHorizontal, Smartphone, Sparkles, Square, SquarePen, ArrowDownAZ, Terminal, Trash2, TriangleAlert, WandSparkles, X, Zap, type LucideIcon } from "lucide-react";
+import { Archive, ArrowLeft, FileText, FolderDown, FolderPlus, Link, Undo, ArrowUp, BadgeCheck, Link2Off, TextQuote, List, ListChecks, Play, RotateCw, Ban, BookOpen, Bookmark, Bot, Brain, Briefcase, Building2, Check, ChevronDown, ChevronRight, ChevronsUpDown, CircleCheck, Info, CircleMinus, CirclePause, CircleQuestionMark, CircleUser, CircleX, Clock, Code, Copy, CornerRightUp, Crown, Ellipsis, Eye, Flame, Folder, GitBranch, GitPullRequest, Globe, GraduationCap, Hash, Hand, HandPlatter, Heart, Hourglass, House, Image, Inbox, KeyRound, Layers, LoaderCircle, Lock, MessageSquareCheck, Monitor, Moon, NotepadText, Pen, Plug, Plus, Power, Puzzle, Repeat, Rocket, Search, Send, Server, Settings, Shield, SlidersHorizontal, Smartphone, Sparkles, Square, SquarePen, ArrowDownAZ, Terminal, Trash2, TriangleAlert, WandSparkles, X, Zap, type LucideIcon } from "lucide-react";
 import archive from "virtual:nucleo/archive-outline";
 import boxArchive from "virtual:nucleo/box-archive-outline";
 import arrowTurnUp2 from "virtual:nucleo/arrow-turn-up-2-outline";
@@ -128,6 +128,7 @@ import mediaPlay from "virtual:nucleo/media-play-outline";
 import mediaPlayGlyph from "virtual:nucleo/media-play-glyph";
 import arrowRotateClockwise from "virtual:nucleo/arrow-rotate-clockwise-outline";
 import repeat from "virtual:nucleo/repeat-outline";
+import arrowLeft from "virtual:nucleo/arrow-left-outline";
 import listCheckbox from "virtual:nucleo/list-checkbox-outline";
 import unorderedList from "virtual:nucleo/unordered-list-outline";
 import hashtag from "virtual:nucleo/hashtag-outline";
@@ -145,6 +146,7 @@ const icons = {
   "media-play": [Play, mediaPlay, mediaPlayGlyph],
   "arrow-rotate-clockwise": [RotateCw, arrowRotateClockwise, null],
   "repeat": [Repeat, repeat, null],
+  "arrow-left": [ArrowLeft, arrowLeft, null],
   "list-checkbox": [ListChecks, listCheckbox, null],
   "link-slash": [Link2Off, null, null],
   "unordered-list": [List, unorderedList, null],
