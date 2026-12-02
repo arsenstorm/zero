@@ -2,7 +2,7 @@
 // passkey abilities, each one line with its error text as the browser said it. Throwaway keys only, nothing secret,
 // no account, no Mac: the page is safe to screenshot. Its own database (zero-diag), never the pairing's.
 
-import { committed } from "./remote-link";
+import { committed, newKey, type Pairing, privateKeyOf } from "./remote-link";
 
 export type Line = { name: string; ok: boolean | null; said: string };
 
@@ -71,6 +71,17 @@ function back(value: unknown): string {
 const label = (kind: Kind, extractable: boolean) => `${kind}, ${extractable ? "extractable" : "not extractable"}`;
 const age = (at: number) => `kept ${Math.round((Date.now() - at) / 1000)} s ago`;
 
+// Zero's own way to keep its key (remote-link.ts newKey): X25519 wrapped under a non-extractable AES-GCM key.
+const WRAPPED = "Zero's key: X25519 wrapped under AES-GCM";
+type Kept2 = Pairing & { at: number };
+async function wrappedUsed(read: Kept2 | undefined): Promise<string> {
+  if (read === undefined) return "read gave back nothing (undefined)";
+  if (!(read?.wrap?.aes instanceof CryptoKey)) return `read gave back a record without its AES-GCM key (aes: ${String(read?.wrap?.aes)})`;
+  const own = await crypto.subtle.importKey("raw", Uint8Array.from(atob(read.publicKey), (c) => c.charCodeAt(0)), { name: "X25519" }, false, []);
+  await crypto.subtle.deriveBits({ name: "X25519", public: own }, await privateKeyOf(read), 256);
+  return "";
+}
+
 /** Each kind's key, kept, read back on this page and used: as join.ts keeps the pairing. Left there for the reload. */
 export async function inIndexedDB(): Promise<Line[]> {
   const lines: Line[] = [];
@@ -103,6 +114,17 @@ export async function inIndexedDB(): Promise<Line[]> {
         lines.push({ name, ok: false, said: `${step}: ${said(e)}` });
       }
     }
+  let step = "make";
+  try {
+    const { publicKey, wrap } = await newKey();
+    step = "keep";
+    await late(idb("readwrite", (s) => s.put({ relay: "", mac: "", macKey: "", publicKey, wrap, at: Date.now() } satisfies Kept2, WRAPPED)));
+    step = "read, unwrap and use";
+    const wrong = await wrappedUsed(await late(idb<Kept2 | undefined>("readonly", (s) => s.get(WRAPPED))));
+    lines.push({ name: `IndexedDB: ${WRAPPED}`, ok: !wrong, said: wrong || "kept, read back, unwrapped and used" });
+  } catch (e) {
+    lines.push({ name: `IndexedDB: ${WRAPPED}`, ok: false, said: `${step}: ${said(e)}` });
+  }
   return lines;
 }
 
@@ -128,6 +150,16 @@ export async function afterReload(): Promise<Line[]> {
         lines.push({ name, ok: false, said: said(e) });
       }
     }
+  try {
+    const read = await late(idb<Kept2 | undefined>("readonly", (s) => s.get(WRAPPED)));
+    if (read === undefined) lines.push({ name: `After reload, ${WRAPPED}`, ok: null, said: "none kept by a last run" });
+    else {
+      const wrong = await wrappedUsed(read);
+      lines.push({ name: `After reload, ${WRAPPED}`, ok: !wrong, said: wrong || `${age(read.at)}, read back, unwrapped and used` });
+    }
+  } catch (e) {
+    lines.push({ name: `After reload, ${WRAPPED}`, ok: false, said: said(e) });
+  }
   return lines;
 }
 

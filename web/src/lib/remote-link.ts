@@ -7,14 +7,16 @@
 import { browserName } from "./browser-name";
 
 // A relay pairing, as kept in IndexedDB (zero / keys / "relay"): zero-beta's relay, id and key (pinned), this
-// browser's X25519 key (its private half not extractable: the wasm is given only its public half and one DH), and the
-// pairing code until zero-beta has taken it. While a new link pairs, the pairing that worked before it is kept as
+// browser's X25519 key (its private half wrapped, `wrap`; one kept before the wrap is a plain non-extractable
+// `privateKey`, still read as it is: the wasm is given only its public half and one DH), and the pairing code until
+// zero-beta has taken it. While a new link pairs, the pairing that worked before it is kept as
 // `previous`: a code refused gives it back, never drops it.
 export type Pairing = {
   relay: string;
   mac: string;
   macKey: string;
-  privateKey: CryptoKey;
+  wrap?: Wrapped;
+  privateKey?: CryptoKey;
   publicKey: string;
   code?: string;
   // The code it was paired by, once taken: that link opened again is this pairing, not a new one.
@@ -60,10 +62,46 @@ export const pairing = {
   remove: () => run<void>("readwrite", (store) => store.delete(STORE)).catch(() => {}),
 };
 
+/**
+ * The X25519 private key as kept: WebKit gives an X25519 CryptoKey back from IndexedDB as null (bug 328001, fixed in
+ * WebKit 2026-11-09, in no iPhone yet), so it is kept wrapped (pkcs8, AES-GCM) under a non-extractable AES-GCM key,
+ * which every browser keeps. At rest as safe as a stored non-extractable key: no key in the clear.
+ */
+export type Wrapped = { aes: CryptoKey; iv: Uint8Array<ArrayBuffer>; wrapped: ArrayBuffer };
+
+const base64 = (buffer: ArrayBuffer) => btoa(String.fromCharCode(...new Uint8Array(buffer)));
+
+/**
+ * A new X25519 key: its public half, its private half wrapped, and a non-extractable handle on it to use now. The
+ * extractable handle only ever goes to wrapKey, then is dropped: its bytes never reach this page.
+ */
+export async function newKey(): Promise<{ publicKey: string; wrap: Wrapped; privateKey: CryptoKey }> {
+  let made: CryptoKeyPair;
+  try {
+    made = (await crypto.subtle.generateKey({ name: "X25519" }, true, ["deriveBits"])) as CryptoKeyPair;
+  } catch {
+    throw new Error("This browser can't make a key Zero needs (X25519): open the page in a current Chrome, Firefox or Safari.");
+  }
+  const aes = await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, false, ["wrapKey", "unwrapKey"]);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const wrap = { aes, iv, wrapped: await crypto.subtle.wrapKey("pkcs8", made.privateKey, aes, { name: "AES-GCM", iv }) };
+  return { publicKey: base64(await crypto.subtle.exportKey("raw", made.publicKey)), wrap, privateKey: await unwrapped(wrap) };
+}
+
+const unwrapped = ({ aes, iv, wrapped }: Wrapped) =>
+  crypto.subtle.unwrapKey("pkcs8", wrapped, aes, { name: "AES-GCM", iv }, { name: "X25519" }, false, ["deriveBits"]);
+
+/** The pairing's private key, not extractable: unwrapped, or as kept before the wrap. */
+export async function privateKeyOf(kept: Pairing): Promise<CryptoKey> {
+  if (kept.wrap) return unwrapped(kept.wrap);
+  if (kept.privateKey instanceof CryptoKey) return kept.privateKey;
+  throw new Error("This browser's pairing has no key");
+}
+
 const KEEP = "This browser couldn't keep the key it joined with, so it can't stay in";
 
 /** Said first wherever a browser would pair or join, when canKeep says no. */
-export const CANT_KEEP = "This browser can't keep Zero's key. Open this page in Safari.";
+export const CANT_KEEP = "This browser can't keep Zero's key, so it can't stay paired with your machines.";
 
 // canKeep's throwaway entry, beside the pairing.
 const SCRATCH = "keep-test";
@@ -75,15 +113,14 @@ const scratch = {
 
 /**
  * Whether this browser keeps a key at all, before anyone signs in or pairs: a throwaway one kept, read back, used and
- * dropped (Chrome on iPhone takes it and gives nothing back). The test decides, never the browser's name. One that
+ * dropped, the way a pairing is kept (wrapped). The test decides, never the browser's name. One that
  * hangs past 3 s keeps none.
  */
 export async function canKeep(store: Pick<typeof pairing, "put" | "read" | "remove"> = scratch): Promise<boolean> {
   try {
-    const pair = (await crypto.subtle.generateKey({ name: "X25519" }, false, ["deriveBits"])) as CryptoKeyPair;
-    const publicKey = btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.exportKey("raw", pair.publicKey))));
+    const { publicKey, wrap } = await newKey();
     const late = new Promise<string>((done) => setTimeout(() => done("late"), 3000));
-    return (await Promise.race([keep({ relay: "", mac: "", macKey: "", privateKey: pair.privateKey, publicKey }, store), late])) === null;
+    return (await Promise.race([keep({ relay: "", mac: "", macKey: "", publicKey, wrap }, store), late])) === null;
   } catch {
     return false;
   } finally {
@@ -96,10 +133,10 @@ let keeps: Promise<boolean> | null = null;
 /** canKeep, once a page. */
 export const keepsKeys = () => (keeps ??= canKeep());
 
-// The key kept works: one X25519 with its own public half.
+// The key kept works: unwrapped (or as kept before the wrap), one X25519 with its own public half.
 async function usable(kept: Pairing) {
   const own = await crypto.subtle.importKey("raw", bytes(kept.publicKey), { name: "X25519" }, false, []);
-  return (await crypto.subtle.deriveBits({ name: "X25519", public: own }, kept.privateKey, 256)).byteLength === 32;
+  return (await crypto.subtle.deriveBits({ name: "X25519", public: own }, await privateKeyOf(kept), 256)).byteLength === 32;
 }
 
 /**
@@ -175,6 +212,9 @@ class Link {
     const kept = await pairing.read().catch((error: Error) => error);
     if (kept instanceof Error) return this.down(`This browser couldn't read its pairing: ${kept.message}`);
     if (!kept) return this.down("This browser has no relay pairing");
+    // Final, said on the Pair screen: a key that won't unwrap won't later either.
+    const key = await privateKeyOf(kept).catch((error: Error) => error);
+    if (key instanceof Error) return this.down(`This browser couldn't use the key it paired with: ${key.message}`);
     try {
       this.x = await session();
     } catch (error) {
@@ -198,7 +238,7 @@ class Link {
         const re = this.out(this.x!.noise_second(...this.put(frame)));
         if (!re) return this.down("That isn't the Zero this browser paired with", kept);
         const theirs = await crypto.subtle.importKey("raw", re, { name: "X25519" }, false, []);
-        const se = new Uint8Array(await crypto.subtle.deriveBits({ name: "X25519", public: theirs }, kept.privateKey, 256));
+        const se = new Uint8Array(await crypto.subtle.deriveBits({ name: "X25519", public: theirs }, key, 256));
         socket.send(this.out(this.x!.noise_third(this.put(se)[0], ...this.put(hello)))!);
         // Paired once zero-beta answers: it closes a link it won't serve without a word.
         step = 2;

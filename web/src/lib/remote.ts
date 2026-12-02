@@ -2,10 +2,7 @@
 // way (taking a pair link from the page's address first), and `RemoteSocket` stands where the loopback bridge's
 // WebSocket does: the same JSON lines in and out, `authed` once the link is up, `refused` when a pair link wasn't
 // taken. The link itself is remote-link.ts, one per browser (a SharedWorker), or one per tab where there's none.
-import { type FromLink, pairing, serve, type ToLink } from "./remote-link";
-
-// In slices: spreading a key's bytes is fine, a file's would overflow the stack (zero.ts has the same).
-const base64 = (buffer: ArrayBuffer) => btoa(String.fromCharCode(...new Uint8Array(buffer)));
+import { type FromLink, newKey, pairing, serve, type ToLink } from "./remote-link";
 
 // A pair link opened here: zero-beta's `zero://pair?relay=…&mac=…&key=…&code=…`, its query as the page's fragment
 // (`/#relay=…&mac=…&key=…&code=…`). The fragment never reaches a server, and is taken off the address at once.
@@ -21,8 +18,8 @@ function linkInAddress() {
 }
 
 // Whether this browser has a relay pairing: one from a pair link in the address replaces any kept. Its key is made
-// here: WebCrypto X25519, the private half not extractable, kept in IndexedDB. A browser without X25519 can't pair
-// this way (and keeps no key in the clear): it says so.
+// here (remote-link.ts newKey): WebCrypto X25519, its private half wrapped under a non-extractable key, kept in
+// IndexedDB. A browser without X25519 can't pair this way (and keeps no key in the clear): it says so.
 export async function relayPaired(): Promise<boolean> {
   const link = linkInAddress();
   // A read that fails says why (zero.ts shows it on the Pair screen), as does a join's pairing gone since. A new link
@@ -37,16 +34,10 @@ export async function relayPaired(): Promise<boolean> {
   // the same zero-beta (a new code) pairs again, as after this browser was removed.
   const same = kept && !kept.code && kept.pairedBy === link.code && kept.relay === link.relay && kept.mac === link.mac;
   if (same && kept.macKey === link.key) return true;
-  let pair: CryptoKeyPair;
-  try {
-    pair = (await crypto.subtle.generateKey({ name: "X25519" }, false, ["deriveBits"])) as CryptoKeyPair;
-  } catch {
-    throw new Error("This browser can't keep a key Zero needs (X25519): open the link in a current Chrome, Firefox or Safari.");
-  }
-  const publicKey = base64(await crypto.subtle.exportKey("raw", pair.publicKey));
+  const { publicKey, wrap } = await newKey();
   // A pairing that worked stays behind this one until its code is taken (remote-link.ts refusedCode).
   const previous = kept && !kept.code ? kept : kept?.previous;
-  await pairing.put({ relay: link.relay, mac: link.mac, macKey: link.key, privateKey: pair.privateKey, publicKey, code: link.code, previous });
+  await pairing.put({ relay: link.relay, mac: link.mac, macKey: link.key, publicKey, wrap, code: link.code, previous });
   localStorage.removeItem(JOINED);
   return true;
 }

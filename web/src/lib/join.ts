@@ -6,9 +6,9 @@
 import type { Machine } from "./account";
 import { browserName } from "./browser-name";
 import { JOINED } from "./remote";
-import { keep, session } from "./remote-link";
+import { keep, newKey, session } from "./remote-link";
 import { symbolsOf } from "./secret-key";
-import { fromBase64, toBase64 } from "./signing";
+import { fromBase64 } from "./signing";
 import { zero } from "./zero";
 
 /** The Secret Key as typed, checked for its shape before anything is dialled. */
@@ -84,13 +84,8 @@ type Way = {
  * as any paired browser does.
  */
 async function dial(machine: Machine, way: 0 | 1, symbols: string, then: Way): Promise<void> {
-  let pair: CryptoKeyPair;
-  try {
-    pair = (await crypto.subtle.generateKey({ name: "X25519" }, false, ["deriveBits"])) as CryptoKeyPair;
-  } catch {
-    throw new Error("This browser can't keep a key Zero needs (X25519): open the page in a current Chrome, Firefox or Safari.");
-  }
-  const publicKey = toBase64(new Uint8Array(await crypto.subtle.exportKey("raw", pair.publicKey)));
+  // Wrapped as kept (remote-link.ts newKey); `privateKey` a non-extractable handle for this handshake.
+  const { publicKey, wrap, privateKey } = await newKey();
   const x = await session();
   const relay = machine.relay.replace(/^http/, "ws").replace(/\/$/, "");
   const put = (data: Uint8Array) => {
@@ -144,7 +139,7 @@ async function dial(machine: Machine, way: 0 | 1, symbols: string, then: Way): P
           const re = out(x.noise_join_second(...put(frame)));
           if (!re) return end(notListed());
           const theirs = await crypto.subtle.importKey("raw", re, { name: "X25519" }, false, []);
-          const se = new Uint8Array(await crypto.subtle.deriveBits({ name: "X25519", public: theirs }, pair.privateKey, 256));
+          const se = new Uint8Array(await crypto.subtle.deriveBits({ name: "X25519", public: theirs }, privateKey, 256));
           const third = out(x.noise_join_third(put(se)[0], ...put(new TextEncoder().encode(browserName(navigator.userAgent))), ...put(new TextEncoder().encode(symbols))));
           if (!third) return end(new Error(then.refused));
           socket.send(third);
@@ -169,7 +164,7 @@ async function dial(machine: Machine, way: 0 | 1, symbols: string, then: Way): P
         // Kept and read back before the page navigates: a write left uncommitted, or a key the browser gives back empty,
         // would bounce it to the Pair screen with the Mac keeping a Work browser that never comes back.
         step = 4;
-        leaving = await keep({ relay, mac: machine.mac, macKey: machine.noise, privateKey: pair.privateKey, publicKey });
+        leaving = await keep({ relay, mac: machine.mac, macKey: machine.noise, publicKey, wrap });
         if (!leaving) return void (localStorage.setItem(JOINED, publicKey), end());
         say({ op: "removeDevice", key: publicKey, id: 1 });
         setTimeout(() => end(unkept(false)), 5000);

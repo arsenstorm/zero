@@ -1,6 +1,8 @@
 import { expect, test } from "bun:test";
-import { canKeep, committed, keep, type Pairing } from "./remote-link";
+import { readFileSync } from "node:fs";
+import { canKeep, committed, keep, newKey, type Pairing, privateKeyOf } from "./remote-link";
 
+// A pairing kept the old way: a plain X25519 CryptoKey (desktop browsers before the wrap).
 async function made(): Promise<Pairing> {
   const pair = (await crypto.subtle.generateKey({ name: "X25519" }, false, ["deriveBits"])) as CryptoKeyPair;
   const raw = new Uint8Array(await crypto.subtle.exportKey("raw", pair.publicKey));
@@ -74,4 +76,48 @@ test("a browser that gives the throwaway key back empty can't; the entry is drop
 
 test("a browser whose storage fails can't", async () => {
   expect(await canKeep({ put: () => Promise.reject(new Error("QuotaExceededError")), read: async () => undefined, remove: async () => {} })).toBe(false);
+});
+
+const unbase64 = (text: string) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
+const dh = async (key: CryptoKey, publicKey: string) =>
+  new Uint8Array(await crypto.subtle.deriveBits({ name: "X25519", public: await crypto.subtle.importKey("raw", unbase64(publicKey), { name: "X25519" }, false, []) }, key, 256));
+
+test("a new key is kept wrapped: a non-extractable AES-GCM key and ciphertext, never the private key itself", async () => {
+  const { publicKey, wrap, privateKey } = await newKey();
+  expect(wrap.aes.extractable).toBe(false);
+  expect(wrap.aes.algorithm.name).toBe("AES-GCM");
+  expect(wrap.iv.length).toBe(12);
+  expect(privateKey.extractable).toBe(false);
+  // Unwrapped on a later load: the same key, still not extractable, agreeing with a peer as the first handle does.
+  const pairing: Pairing = { relay: "r", mac: "m", macKey: "k", publicKey, wrap };
+  const unwrapped = await privateKeyOf(pairing);
+  expect(unwrapped.extractable).toBe(false);
+  const peer = (await crypto.subtle.generateKey({ name: "X25519" }, false, ["deriveBits"])) as CryptoKeyPair;
+  const peerPublic = btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.exportKey("raw", peer.publicKey))));
+  expect(await dh(unwrapped, peerPublic)).toEqual(await dh(privateKey, peerPublic));
+  expect(await dh(peer.privateKey, publicKey)).toEqual(await dh(unwrapped, peerPublic));
+  // Each key its own IV.
+  expect((await newKey()).wrap.iv).not.toEqual(wrap.iv);
+});
+
+test("a wrapped pairing kept and read back is kept; one whose ciphertext comes back changed isn't", async () => {
+  const { publicKey, wrap } = await newKey();
+  const pairing: Pairing = { relay: "r", mac: "m", macKey: "k", publicKey, wrap };
+  expect(await keep(pairing, store((kept) => kept))).toBeNull();
+  const bent = new Uint8Array(wrap.wrapped.slice(0));
+  bent[0] ^= 1;
+  expect(await keep(pairing, store((kept) => ({ ...kept, wrap: { ...kept.wrap!, wrapped: bent.buffer } })))).toMatch(/couldn't keep/);
+});
+
+test("a pairing kept the old way still reads, its key as it was", async () => {
+  const old = await made();
+  expect(await privateKeyOf(old)).toBe(old.privateKey!);
+  expect(await keep(old, store((kept) => kept))).toBeNull();
+});
+
+test("the relay key's private half is never exported: only public halves, as raw bytes", () => {
+  for (const file of ["remote-link.ts", "remote.ts", "join.ts"]) {
+    const source = readFileSync(new URL(`./${file}`, import.meta.url), "utf8");
+    for (const call of source.match(/exportKey\([^)]*\)/g) ?? []) expect(call).toMatch(/^exportKey\("raw", [\w.]*publicKey\)$/);
+  }
 });
