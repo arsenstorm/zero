@@ -208,8 +208,11 @@ async fn a_task_on_b_shows_on_a_with_its_device_and_its_id_suffixed() {
     let theirs = format!("{id}@{}", b.short());
     let list = listed(&a.socket, |l| find(l, &theirs).is_some()).await;
     assert_eq!(find(&list, &theirs).unwrap()["device"], b.device());
+    // Named as A's own record of B names it, so a page names the other Mac without the devices list.
+    assert_eq!(find(&list, &theirs).unwrap()["deviceName"], format!("Mac {}", b.short()));
     assert!(find(&list, &own).is_some(), "beside A's own");
     assert!(find(&list, &own).unwrap().get("device").is_none(), "A's own carry no device");
+    assert!(find(&list, &own).unwrap().get("deviceName").is_none(), "nor a device's name");
     let plain = call(&a.socket, json!({"op": "list"})).await.unwrap();
     assert!(find(plain.as_array().unwrap(), &theirs).is_none(), "only for a client that asks with macs");
     // The other Mac's link to A gets A's own only (B's link asks with macs; A never answers it so).
@@ -261,6 +264,7 @@ async fn bs_tasks_go_offline_when_unplugged_and_come_back_fresh() {
     plugged.abort();
     let list = listed(&a.socket, |l| find(l, &theirs).is_some_and(|s| s["status"] == "offline")).await;
     assert!(find(&list, &theirs).unwrap()["since"].as_i64().is_some(), "offline since it was last seen");
+    assert_eq!(find(&list, &theirs).unwrap()["deviceName"], format!("Mac {}", b.short()), "an away Mac stays named");
     b.title(&id, "While away");
     let _plug = plug(&a, &b);
     let fresh = opened.until(&theirs, |e| e["event"] == "session" && e["conversation"]["title"] == "While away").await;
@@ -294,6 +298,8 @@ async fn a_sees_bs_own_tasks_never_those_b_mirrors_from_c() {
         }
     };
     assert!(rows.as_array().unwrap().iter().all(|r| !r["session"].as_str().unwrap().contains(&on_c)), "{rows}");
+    let row = rows.as_array().unwrap().iter().find(|r| r["session"] == from_b).unwrap();
+    assert_eq!((&row["device"], &row["deviceName"]), (&json!(b.device()), &json!(format!("Mac {}", b.short()))), "{row}");
 }
 
 #[tokio::test]
@@ -318,6 +324,7 @@ async fn bs_asks_show_on_a_with_their_ids_suffixed() {
         }
     };
     assert_eq!((shown["agent"]["session"].as_str(), shown["device"].as_str()), (Some(theirs.as_str()), Some(b.device().as_str())));
+    assert_eq!(shown["deviceName"], format!("Mac {}", b.short()));
 }
 
 #[tokio::test]

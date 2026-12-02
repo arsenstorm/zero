@@ -469,7 +469,7 @@ pub(crate) fn heard(zerod: &Zerod, key: &str, said: Value) {
                 Some(mirror.key.clone())
             });
             if let Some(key) = key {
-                tell(zerod, Mirrored::Ask(suffixed_ask(ask, &device, &key)))
+                tell(zerod, Mirrored::Ask(suffixed_ask(zerod, ask, &device, &key)))
             }
         }
         "removed" => {
@@ -664,7 +664,20 @@ fn clock(at: i64) -> String {
 
 fn name(zerod: &Zerod, device: &str) -> String {
     let key = with(zerod, |macs| macs.get(device).map(|m| m.key.clone())).unwrap_or_default();
-    zerod.integrations.devices.list().into_iter().find(|d| d.key == key).map(|d| d.name).unwrap_or_else(|| "The other Mac".into())
+    named(zerod, &key).unwrap_or_else(|| "The other Mac".into())
+}
+
+/// What this Mac calls a paired Mac, by its key: its own record of it, so it stays named while that Mac is away.
+fn named(zerod: &Zerod, key: &str) -> Option<String> {
+    zerod.integrations.devices.list().into_iter().find(|d| d.key == key).map(|d| d.name)
+}
+
+/// A mirrored row's Mac: its key, and its name as this Mac knows it (a page has no other Macs' list through the relay).
+fn mark(zerod: &Zerod, row: &mut Value, key: &str) {
+    row["device"] = json!(key);
+    if let Some(name) = named(zerod, key) {
+        row["deviceName"] = json!(name)
+    }
 }
 
 /// The paired Mac a client's request is for: the one whose session or ask it names by a suffixed id, or the one it
@@ -708,11 +721,11 @@ pub async fn forward(zerod: &Zerod, device: &str, mut request: Value, cap: Level
     let mut answer = ask(zerod, device, request).await?;
     let key = with(zerod, |macs| macs.get(device).map(|m| m.key.clone())).unwrap_or_default();
     if op == "recent" {
-        suffix_conversation(&mut answer["conversation"], device, &key);
+        suffix_conversation(zerod, &mut answer["conversation"], device, &key);
     } else if op == "get" {
-        suffix_conversation(&mut answer, device, &key);
+        suffix_conversation(zerod, &mut answer, device, &key);
     } else if op == "workers" {
-        answer.as_array_mut().into_iter().flatten().for_each(|worker| suffix_conversation(worker, device, &key));
+        answer.as_array_mut().into_iter().flatten().for_each(|worker| suffix_conversation(zerod, worker, device, &key));
     } else if answer.get("session").is_some() {
         suffix(&mut answer["session"], device);
     }
@@ -725,20 +738,20 @@ fn suffix(value: &mut Value, device: &str) {
     }
 }
 
-fn suffix_conversation(conversation: &mut Value, device: &str, key: &str) {
+fn suffix_conversation(zerod: &Zerod, conversation: &mut Value, device: &str, key: &str) {
     suffix(&mut conversation["id"], device);
     if conversation.get("parent").is_some() {
         suffix(&mut conversation["parent"], device)
     }
-    conversation["device"] = json!(key);
+    mark(zerod, conversation, key);
 }
 
-fn suffixed_ask(mut ask: Value, device: &str, key: &str) -> Value {
+fn suffixed_ask(zerod: &Zerod, mut ask: Value, device: &str, key: &str) -> Value {
     suffix(&mut ask["id"], device);
     if ask["agent"].get("session").is_some() {
         suffix(&mut ask["agent"]["session"], device)
     }
-    ask["device"] = json!(key);
+    mark(zerod, &mut ask, key);
     ask
 }
 
@@ -748,7 +761,7 @@ fn summary(zerod: &Zerod, mirror: &Mirror, device: &str, entry: &Entry) -> Value
     let mut shown = json!(summary.conversation);
     shown["attention"] = summary.attention;
     offline(zerod, mirror, &mut shown);
-    suffix_conversation(&mut shown, device, &mirror.key);
+    suffix_conversation(zerod, &mut shown, device, &mirror.key);
     shown
 }
 
@@ -784,7 +797,7 @@ pub fn board(zerod: &Zerod) -> Vec<Value> {
                 for member in row["team"].as_array_mut().into_iter().flatten() {
                     suffix(&mut member["session"], device)
                 }
-                row["device"] = json!(mirror.key);
+                mark(zerod, &mut row, &mirror.key);
                 rows.push(row)
             }
         }
@@ -797,7 +810,7 @@ pub fn asks(zerod: &Zerod) -> Vec<Value> {
     with(zerod, |macs| {
         let mut asks = vec![];
         for (device, mirror) in macs.iter() {
-            asks.extend(mirror.asks.iter().map(|ask| suffixed_ask(ask.clone(), device, &mirror.key)))
+            asks.extend(mirror.asks.iter().map(|ask| suffixed_ask(zerod, ask.clone(), device, &mirror.key)))
         }
         asks
     })
@@ -814,7 +827,7 @@ fn shown(zerod: &Zerod, device: &str, id: &str, whole: bool) -> Option<(Value, u
         }
         let mut conversation = json!(entry.conversation);
         offline(zerod, mirror, &mut conversation);
-        suffix_conversation(&mut conversation, device, &mirror.key);
+        suffix_conversation(zerod, &mut conversation, device, &mirror.key);
         Some((json!({"event": "session", "conversation": conversation, "earlier": entry.earlier}), seq))
     })
 }
