@@ -37,36 +37,33 @@ const heading = (Tag: ElementType) =>
     if (line === 1 && Tag === "h1" && anchors?.fold && rest.children === anchors.fold) return null;
     return <Tag id={line ? anchors?.slugs.get(line) : undefined} dir="auto" {...rest} />;
   };
-// A task list's box: Zero's own, at full contrast (not the browser's greyed disabled one). Where the page can change
-// the text (a pad's), a click ticks it, as the Mac's; elsewhere read-only. The box keeps no place in the source, its
-// item does: the item's line reaches it through `Line`.
-const Tick = createContext<((line: number) => void) | null>(null);
-const Line = createContext<number | undefined>(undefined);
 // A pad's ticked item's words dimmed, as the Mac's (its box stays at full ink); its box is its first child, or its
 // paragraph's in a loose list.
 const ticked = (li?: Hast) => [li?.children?.[0], li?.children?.[0]?.children?.[0]].some((c) => c?.tagName === "input" && !!c.properties?.checked);
 function Item({ node, className, ...rest }: ComponentProps<"li"> & Node) {
   const pad = useContext(Anchors);
-  return (
-    <Line.Provider value={node?.position?.start.line}>
-      <li dir="auto" className={pad && ticked(node) ? `${className ?? ""} text-faint` : className} {...rest} />
-    </Line.Provider>
-  );
+  return <li dir="auto" className={pad && ticked(node) ? `${className ?? ""} text-faint` : className} {...rest} />;
 }
+// A task list's box: Zero's own, at full contrast (not the browser's greyed disabled one). Read-only here; a pad's
+// editor ticks its own.
 function TaskBox({ node: _, type, checked, ...rest }: ComponentProps<"input"> & Node) {
-  const tick = useContext(Tick);
-  const line = useContext(Line);
   if (type !== "checkbox") return <input type={type} checked={checked} {...rest} />;
-  const look = `mr-2 inline-flex size-4 items-center justify-center rounded-[5px] border align-[-3px] ${checked ? "border-ink bg-ink text-on-knob" : "border-stroke"}`;
-  const mark = checked && <Icon name="check" className="size-3" />;
-  if (!tick || !line)
+  return <TickBox checked={!!checked} />;
+}
+// Sized and placed by `task-box` (styles.css). Its edge a ring inside it, not a border: a button's baseline is its
+// content's foot, so a border put the box its width lower than the sums say. The tick out of the flow: in it, its foot
+// was the box's baseline, and a ticked box sat lower than an empty one.
+export function TickBox({ checked, tick }: { checked: boolean; tick?: () => void }) {
+  const look = `task-box relative mr-2 inline-block rounded-[5px] inset-ring ${checked ? "bg-ink text-on-knob inset-ring-ink" : "inset-ring-stroke"}`;
+  const mark = checked && <Icon name="check" className="absolute inset-0 m-auto size-3" />;
+  if (!tick)
     return (
-      <span role="checkbox" aria-checked={!!checked} aria-readonly className={look}>
+      <span role="checkbox" aria-checked={checked} aria-readonly className={look}>
         {mark}
       </span>
     );
   return (
-    <button type="button" role="checkbox" aria-checked={!!checked} onClick={() => tick(line)} className={`${look} cursor-pointer`}>
+    <button type="button" role="checkbox" aria-checked={checked} onClick={tick} className={`${look} cursor-pointer`}>
       {mark}
     </button>
   );
@@ -75,7 +72,7 @@ function TaskBox({ node: _, type, checked, ...rest }: ComponentProps<"input"> & 
 // as the browser can't read the path; one with an address as it is. Its room kept until it comes.
 // ponytail: from this machine's zerod; another Mac's answer naming a path of its own shows the placeholder.
 const PICTURE_SIDE = 1600;
-function Picture({ node: _, src, alt, ...rest }: ComponentProps<"img"> & Node) {
+export function Picture({ node: _, src, alt, ...rest }: ComponentProps<"img"> & Node) {
   const path = typeof src === "string" && src.startsWith("/") ? src : null;
   const [shown, setShown] = useState(() => (path ? (zero.seen.get(`${PICTURE_SIDE} ${path}`) ?? null) : (src ?? null)));
   const [failed, setFailed] = useState(false);
@@ -150,17 +147,14 @@ const plugins = [remarkGfm, padAddresses];
 const padPlugins = [...plugins, loopMentions];
 const urlTransform = (url: string) => (url.startsWith("zero://pad/") ? padHref(url) : defaultUrlTransform(url));
 
-// Markdown as the page shows it everywhere: GitHub's flavour. With a pad's `sections`, its headings carry their anchors;
-// with `tick`, its task boxes answer a click with their line in `text`.
-export function Prose({ text, sections, fold, tick }: { text: string; sections?: PadSection[]; fold?: string; tick?: (line: number) => void }) {
+// Markdown as the page shows it everywhere: GitHub's flavour. With a pad's `sections`, its headings carry their anchors.
+export function Prose({ text, sections, fold }: { text: string; sections?: PadSection[]; fold?: string }) {
   const anchors = useMemo(() => (sections ? { slugs: new Map(sections.map((s) => [s.line, s.slug])), fold } : null), [sections, fold]);
   return (
     <Anchors.Provider value={anchors}>
-      <Tick.Provider value={tick ?? null}>
-        <Markdown remarkPlugins={sections ? padPlugins : plugins} urlTransform={urlTransform} components={components}>
-          {text}
-        </Markdown>
-      </Tick.Provider>
+      <Markdown remarkPlugins={sections ? padPlugins : plugins} urlTransform={urlTransform} components={components}>
+        {text}
+      </Markdown>
     </Anchors.Provider>
   );
 }

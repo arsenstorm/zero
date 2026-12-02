@@ -38,19 +38,10 @@ export function padHref(href: string) {
   return m ? `/pads/${m[1]}${m[2] ? `#${m[2]}` : ""}` : href;
 }
 
-// The task box on `line` (from 1) ticked or cleared, in a list or a quote; null when that line has none.
-export function tickAt(text: string, line: number) {
-  const lines = text.split("\n");
-  const at = /^(\s*(?:>\s*)*(?:[-*+]|\d+[.)])\s+\[)([ xX])\]/.exec(lines[line - 1] ?? "");
-  if (!at) return null;
-  lines[line - 1] = `${at[1]}${at[2] === " " ? "x" : " "}${lines[line - 1].slice(at[1].length + 1)}`;
-  return lines.join("\n");
-}
-
 // A bare zero://pad/… address in Markdown's tree made a link, as GFM makes a bare https:// one (its trailing
 // punctuation left out). A remark plugin: `remarkPlugins={[remarkGfm, padAddresses]}`.
 type MdNode = { type: string; value?: string; url?: string; children?: MdNode[] };
-const address = /(zero:\/\/pad\/[^\s<>()[\]]*[^\s<>()[\].,;:!?'"])/;
+export const address = /(zero:\/\/pad\/[^\s<>()[\]]*[^\s<>()[\].,;:!?'"])/;
 export const padAddresses = () => (tree: MdNode) => linkAddresses(tree);
 function linkAddresses(node: MdNode) {
   if (!node.children || node.type === "link" || node.type === "linkReference") return;
@@ -64,7 +55,7 @@ function linkAddresses(node: MdNode) {
 
 // An @name in a pad's text (not one in an address or a word: the Mac's pattern) marked for Prose, which draws it as a
 // token when a loop has that name. A remark plugin, beside padAddresses.
-const mention = /(?<![\w@/.])(@[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)/;
+export const mention = /(?<![\w@/.])(@[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)/;
 type Mention = MdNode & { data?: { hName: string; hProperties: Record<string, string> } };
 export const loopMentions = () => (tree: MdNode) => markMentions(tree);
 function markMentions(node: MdNode) {
