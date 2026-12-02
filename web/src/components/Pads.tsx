@@ -517,8 +517,10 @@ export function NameDialog({ title, label, value, placeholder = "Name", finalFoc
   );
 }
 
+// Renamed at once in the list (zero.guess): the dialog closes, a refusal in the page's problem line.
 function Rename({ pad, onClose }: { pad: PadSummary; onClose: () => void }) {
-  return <NameDialog title="Rename" label="Rename" value={pad.title} onClose={onClose} save={(title) => zero.pad("rename", { pad: pad.id, title })} />;
+  const fail = useContext(Problem);
+  return <NameDialog title="Rename" label="Rename" value={pad.title} onClose={onClose} save={async (title) => void tried(fail, zero.pad("rename", { pad: pad.id, title }))} />;
 }
 
 function NewFolder({ parent, onClose, made }: { parent: string; onClose: () => void; made: (folder: string) => void }) {

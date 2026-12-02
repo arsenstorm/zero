@@ -83,7 +83,7 @@ export function DevicesSettings() {
           noRelay={onRelay === false}
         />
       )}
-      {renaming && <Rename device={renaming} onClose={() => setRenaming(null)} />}
+      {renaming && <Rename device={renaming} onClose={() => setRenaming(null)} fail={(e) => setError(`Zero couldn't rename it: ${e.message}`)} />}
       {removing && (
         <Confirm
           title={removing.you ? "Remove this browser?" : `Remove ${removing.name}?`}
@@ -566,17 +566,13 @@ function Lately() {
 
 const said = (n: DeviceNotice) => `${n.name} was ${n.change === "added" ? "added" : "removed"}`;
 
-function Rename({ device, onClose }: { device: Device; onClose: () => void }) {
+// Renamed at once in the list (zero.guess): the dialog closes, a refusal in the page's error line.
+function Rename({ device, onClose, fail }: { device: Device; onClose: () => void; fail: (e: Error) => void }) {
   const [name, setName] = useState(device.name);
-  const [error, setError] = useState<string | null>(null);
-  async function submit(e: FormEvent) {
+  function submit(e: FormEvent) {
     e.preventDefault();
-    try {
-      await zero.renameDevice(device.key, name.trim());
-      onClose();
-    } catch (err) {
-      setError(`Zero couldn't rename it: ${(err as Error).message}`);
-    }
+    zero.renameDevice(device.key, name.trim()).catch(fail);
+    onClose();
   }
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
@@ -584,11 +580,6 @@ function Rename({ device, onClose }: { device: Device; onClose: () => void }) {
         <form onSubmit={submit} className="flex flex-col gap-4">
           <DialogTitle>Rename {device.you ? "this browser" : device.name}</DialogTitle>
           <input data-1p-ignore aria-label="Name" value={name} onChange={(e) => setName(e.target.value)} maxLength={64} autoComplete="off" className={field} />
-          {error && (
-            <p role="alert" className="text-sm text-red">
-              {error}
-            </p>
-          )}
           <div className="flex justify-end gap-2">
             <DialogClose type="button" className={button}>
               Cancel
