@@ -551,3 +551,39 @@ fn the_real_gate_refuses_a_process_no_browser_started() {
     assert!(refused.contains("Chrome or Firefox"), "{refused}");
     assert!(zerod::peer::may_attach_browser(None).is_err());
 }
+
+/// Which gate zerod sets on its socket (main.rs): in zero-beta, none attaches, whoever asks; on the user's own zerod,
+/// the peer gate (peer::may_attach_browser); on another home, none set, as with `peers`.
+#[cfg(target_os = "macos")]
+#[test]
+fn the_gate_zerod_sets_refuses_every_peer_in_zero_beta_and_checks_the_peer_otherwise() {
+    let (mine, _theirs) = std::os::unix::net::UnixStream::pair().unwrap();
+    let token = zerod::peer::audit_token(std::os::fd::AsRawFd::as_raw_fd(&mine));
+    for own in [true, false] {
+        let beta = zerod::browser::gate_for(true, own).expect("zero-beta sets a gate");
+        assert!(beta(token).unwrap_err().contains("zero-beta"));
+        assert!(beta(None).is_err());
+    }
+    let users = zerod::browser::gate_for(false, true).expect("the user's own zerod sets the peer gate");
+    assert!(users(token).unwrap_err().contains("Chrome or Firefox"), "this test's process is no browser's host");
+    assert!(zerod::browser::gate_for(false, false).is_none(), "another home sets none");
+}
+
+/// The popup's ops on the native host's connection (Zero for Chrome's popup): the open tasks, a tab given, and Stop.
+/// Only for a browser attached there; Stop only for a task that browser drives; zerod words what a task is told.
+#[tokio::test]
+async fn the_popups_ops_are_for_an_attached_browser_and_stop_for_a_task_it_drives() {
+    let (_home, socket) = zerod("browser-popup-ops").await;
+    let mut stranger = Client::connect(&socket).await;
+    for op in ["browserTasks", "browserGiveTab", "browserStop"] {
+        let reply = stranger.call(json!({"id": op, "op": op, "session": "s1"})).await;
+        assert!(reply["error"].as_str().is_some_and(|e| e.contains("Attach the browser first")), "{op}: {reply}");
+    }
+    let mut chrome = attached(&socket, "chrome-popup").await;
+    let tasks = chrome.call(json!({"id": "tasks", "op": "browserTasks"})).await;
+    assert!(tasks["result"].is_array(), "{tasks}");
+    let stop = chrome.call(json!({"id": "stop", "op": "browserStop", "session": "s1"})).await;
+    assert!(stop["error"].as_str().is_some_and(|e| e.contains("doesn't drive that task")), "{stop}");
+    let given = chrome.call(json!({"id": "give", "op": "browserGiveTab", "session": "s1", "tab": 3, "url": "javascript:alert(1)"})).await;
+    assert_eq!(given["ok"], false, "a web page's tab only: {given}");
+}

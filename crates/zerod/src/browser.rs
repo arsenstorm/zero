@@ -168,6 +168,16 @@ pub struct Browsers {
 /// Whether a zerod.sock peer, by its audit token, may attach as a browser, and why not (peer::may_attach_browser).
 pub type Gate = Arc<dyn Fn(Option<[u32; 8]>) -> Result<(), String> + Send + Sync>;
 
+/// The gate zerod sets on its socket (main.rs): in zero-beta, no one (its extension links as a device); on the user's
+/// own zerod, a browser's native host or Zero Browser; on another home, none, as with `peers`.
+pub fn gate_for(beta: bool, own: bool) -> Option<Gate> {
+    match (beta, own) {
+        (true, _) => Some(Arc::new(|_| Err("zero-beta attaches no browser on its socket".into()))),
+        (false, true) => Some(Arc::new(crate::peer::may_attach_browser)),
+        (false, false) => None,
+    }
+}
+
 /// Starts Chrome: `open -g` in zerod, a stand-in in tests (which never open the user's).
 pub type Launcher = Arc<dyn Fn() + Send + Sync>;
 

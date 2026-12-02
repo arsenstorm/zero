@@ -250,10 +250,8 @@ fn zerod_for(args: &Args, daemon: &Arc<zerod::daemon::Daemon>, inbox: Arc<zerod:
     browsers.follow(daemon.clone(), inbox.clone());
     // Who on its socket may attach as a browser: on the user's own zerod, a browser's native host or Zero Browser; in
     // zero-beta, no one (its extension links as a device); on another home, whoever started it, as with `peers`.
-    match (zerod::beta::ON, own) {
-        (true, _) => browsers.set_gate(Arc::new(|_| Err("zero-beta attaches no browser on its socket".into()))),
-        (false, true) => browsers.set_gate(Arc::new(zerod::peer::may_attach_browser)),
-        (false, false) => {}
+    if let Some(gate) = zerod::browser::gate_for(zerod::beta::ON, own) {
+        browsers.set_gate(gate);
     }
     let places = Arc::new(zerod::board::Places::default());
     tokio::spawn(places.clone().follow(home.clone()));
