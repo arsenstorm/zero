@@ -1,7 +1,8 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useState } from "react";
+import { type ReactElement, useState } from "react";
 import { One } from "../components/AskCard";
 import { PhoneBar } from "../components/PhoneBar";
+import { TaskRowMenu } from "../components/TaskMenu";
 import { plain } from "../lib/plain";
 import { answered } from "../lib/rail";
 import { stamp } from "../lib/timeline";
@@ -64,18 +65,20 @@ function InboxPage() {
           <Table label="Answered">
             {done.map((ask) => (
               <li key={ask.id}>
-                <Link
-                  to="/t/$id"
-                  params={{ id: askTask(ask) ?? "" }}
-                  className={`grid grid-cols-1 items-center gap-x-4 px-4 py-3 transition-colors duration-150 hover:bg-hover md:h-[41px] md:py-0 ${columns}`}
-                >
-                  <span className="flex min-w-0 items-center gap-2 text-[15px] md:text-sm">
-                    {what(ask)}
-                    {ended(ask) && <span className="shrink-0 rounded-full bg-well px-2 py-0.5 text-[12px] text-muted md:text-xs">{ended(ask)}</span>}
-                  </span>
-                  {agent(ask)}
-                  <When at={ask.answeredAt ?? ask.createdAt} />
-                </Link>
+                <AskRow ask={ask} name={name(askTask(ask), ask)}>
+                  <Link
+                    to="/t/$id"
+                    params={{ id: askTask(ask) ?? "" }}
+                    className={`grid grid-cols-1 items-center gap-x-4 px-4 py-3 transition-colors duration-150 hover:bg-hover md:h-[41px] md:py-0 ${columns}`}
+                  >
+                    <span className="flex min-w-0 items-center gap-2 text-[15px] md:text-sm">
+                      {what(ask)}
+                      {ended(ask) && <span className="shrink-0 rounded-full bg-well px-2 py-0.5 text-[12px] text-muted md:text-xs">{ended(ask)}</span>}
+                    </span>
+                    {agent(ask)}
+                    <When at={ask.answeredAt ?? ask.createdAt} />
+                  </Link>
+                </AskRow>
               </li>
             ))}
           </Table>
@@ -99,15 +102,17 @@ function InboxPage() {
               </li>
             ) : (
               <li key={ask.id}>
-                <button
-                  type="button"
-                  onClick={() => setPicked(ask.id)}
-                  className={`grid w-full grid-cols-1 items-center gap-x-4 px-4 py-3 text-left text-[15px] transition-colors duration-150 hover:bg-hover md:h-[41px] md:py-0 md:text-sm ${columns}`}
-                >
-                  {what(ask)}
-                  {agent(ask)}
-                  <When at={ask.createdAt} />
-                </button>
+                <AskRow ask={ask} name={name(askTask(ask), ask)}>
+                  <button
+                    type="button"
+                    onClick={() => setPicked(ask.id)}
+                    className={`grid w-full grid-cols-1 items-center gap-x-4 px-4 py-3 text-left text-[15px] transition-colors duration-150 hover:bg-hover md:h-[41px] md:py-0 md:text-sm ${columns}`}
+                  >
+                    {what(ask)}
+                    {agent(ask)}
+                    <When at={ask.createdAt} />
+                  </button>
+                </AskRow>
               </li>
             ),
           )}
@@ -116,6 +121,18 @@ function InboxPage() {
         read ? <EmptyState icon="inbox" title="You're all caught up" detail="Agents' questions and approvals land here." /> : <Loading />
       )}
     </Page>
+  );
+}
+
+// An ask's row: its task's menu on right-click; an ask of no task, none.
+function AskRow({ ask, name, children }: { ask: Ask; name: string; children: ReactElement }) {
+  const task = askTask(ask);
+  return task ? (
+    <TaskRowMenu id={task} name={name}>
+      {children}
+    </TaskRowMenu>
+  ) : (
+    children
   );
 }
 

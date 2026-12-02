@@ -23,7 +23,8 @@ function Content({ children, className }: { children: ReactNode; className?: str
 
 // Shift+F10 and the context-menu key on a focused row: its menu, under the row's start.
 function keyboard(e: KeyboardEvent<HTMLElement>) {
-  if (e.key !== "ContextMenu" && !(e.shiftKey && e.key === "F10")) return;
+  // Keys in a menu or dialog the row opened (React's events cross portals) aren't the row's.
+  if ((e.key !== "ContextMenu" && !(e.shiftKey && e.key === "F10")) || !e.currentTarget.contains(e.target as Node)) return;
   e.preventDefault();
   const at = e.currentTarget.getBoundingClientRect();
   e.currentTarget.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2, clientX: at.left + 12, clientY: at.bottom }));
@@ -41,6 +42,8 @@ export function RowMenu({ items, children, touch = true, pass }: { items: ReactN
         // A Skeleton's walk (Skullet) hands the row on as an array of one: Base UI takes an element only.
         render={Children.toArray(children)[0] as ReactElement}
         data-row-menu={touch ? "" : undefined}
+        // Base UI turns the callout off on its triggers, inherited: text a long press selects keeps the phone's.
+        style={touch ? undefined : { WebkitTouchCallout: "inherit" }}
         onKeyDown={keyboard}
         onTouchStart={(e) => touch || e.preventBaseUIHandler()}
         // React's events cross portals: a right-click in a dialog or menu this row opened isn't the row's.
@@ -100,11 +103,12 @@ export function PageMenu({ children }: { children: ReactNode }) {
   const touched = useRef(false);
   useEffect(() => {
     const pointer = (e: PointerEvent) => void (touched.current = e.pointerType === "touch");
-    // Before Base UI's own listener, which keeps the browser's menu away from everything inside a trigger: Shift keeps
-    // it, and so does a long press on touch outside a row (selecting words, a link's preview).
+    // First of all: Shift keeps the browser's menu, and so does a long press on touch outside a row (selecting words, a
+    // link's preview). Everywhere else never the browser's, the portals (dialogs, open menus) too: ours, or none.
     const pass = (e: MouseEvent) => {
       const row = (e.target as Element).closest?.("[data-row-menu]");
       if (e.shiftKey || (touched.current && !row)) e.stopPropagation();
+      else e.preventDefault();
     };
     addEventListener("pointerdown", pointer, true);
     addEventListener("contextmenu", pass, true);
@@ -117,6 +121,8 @@ export function PageMenu({ children }: { children: ReactNode }) {
     <Primitive.Root>
       <Primitive.Trigger
         render={<div className="contents" />}
+        // Not for the whole page: links keep their preview, words their Copy, on a phone.
+        style={{ WebkitTouchCallout: "inherit" }}
         onTouchStart={(e) => e.preventBaseUIHandler()}
         onContextMenu={(e) => {
           // A row or the pad's text that passed the click on (preventBaseUIHandler) marked this same event: cleared, so
