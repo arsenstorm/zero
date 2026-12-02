@@ -44,7 +44,6 @@ export function TaskMenu({ id, name, workers, files, details }: { id: string; na
   const more = useRef<HTMLButtonElement>(null);
   const rows = useZero((s) => s.rows);
   const tasks = useZero((s) => s.tasks);
-  const status = useZero((s) => s.conversations[id]?.status);
   const conversation = useZero((s) => s.conversations[id]);
   const own = tasks.find((t) => t.id === id);
   const worker = !!own?.parent;
@@ -53,6 +52,7 @@ export function TaskMenu({ id, name, workers, files, details }: { id: string; na
   // Paused by the user: its own state on its row, or a worker's on its lead's.
   const paused = row ? row.own === "paused" : lead?.team?.find((m) => m.session === id)?.state === "paused";
   const state = row ? (row.own ?? row.state) : lead?.team?.find((m) => m.session === id)?.state;
+  const status = conversation?.status;
   const turn = status === "working" || status === "waiting" || status === "starting";
   // Leads it could go under: the other leads of its machine and workspace (a task joins a tree at its lead).
   const leads = worker ? [] : rows.filter((r) => r.session !== id && (r.device ?? null) === (row?.device ?? null) && (r.workspace ?? "zero") === (row?.workspace ?? "zero"));

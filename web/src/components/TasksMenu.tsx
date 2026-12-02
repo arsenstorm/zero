@@ -9,8 +9,8 @@ import { primary } from "./ui/look";
 // Its own chunk: the sidebar is on every page's first load.
 const LeftRunning = lazy(() => import("./LeftRunning"));
 
-export type Sort = "state" | "name";
-export const SORT = "zero.sort";
+type Sort = "state" | "name";
+const SORT = "zero.sort";
 export const readSort = (): Sort => (typeof localStorage !== "undefined" && localStorage.getItem(SORT) === "name" ? "name" : "state");
 
 // The Tasks heading's menu, as the Mac's (TasksSidebar `taskMenuRows`): how they're sorted, pausing the tasks shown

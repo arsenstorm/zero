@@ -384,9 +384,7 @@ function RemoveModel({ model, added, onClose }: { model: CustomModel; added: Cus
       ready
       submit={(e) => (e.preventDefault(), zero.setModels(added.filter((m) => !(m.cli === model.cli && m.id === model.id))))}
       onClose={onClose}
-    >
-      {null}
-    </FormDialog>
+    />
   );
 }
 
@@ -408,7 +406,7 @@ function FormDialog({
   ready: boolean;
   submit: (e: FormEvent) => Promise<unknown>;
   onClose: () => void;
-  children: ReactNode;
+  children?: ReactNode;
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
