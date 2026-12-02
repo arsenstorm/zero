@@ -1,4 +1,4 @@
-import { Archive, ArrowLeft, ArrowUpRight, ClipboardPaste, Download, Scissors, SquareDashedMousePointer, Bold, Italic, Strikethrough, Heading1, Heading2, Heading3, ListOrdered, SquareCheck, SquareCode, Table, Minus, FileText, FolderDown, FolderPlus, Link, Undo, ArrowUp, BadgeCheck, Link2Off, TextQuote, List, ListChecks, Play, RotateCw, Ban, BookOpen, Bookmark, Bot, Brain, Briefcase, Building2, Check, ChevronDown, ChevronRight, ChevronsUpDown, CircleCheck, Info, CircleMinus, CirclePause, CircleQuestionMark, CircleUser, CircleX, Clock, Code, Copy, CornerRightUp, Crown, Ellipsis, Eye, Flame, Folder, GitBranch, GitPullRequest, Globe, GraduationCap, Hash, Hand, HandPlatter, Heart, Hourglass, House, Image, Inbox, KeyRound, Keyboard, Layers, LoaderCircle, Lock, MessageSquareCheck, Monitor, Moon, NotepadText, Pen, Plug, Plus, Power, Puzzle, Repeat, Rocket, Search, Send, Server, Settings, Shield, SlidersHorizontal, Smartphone, Sparkles, Square, SquarePen, ArrowDownAZ, Terminal, Trash2, TriangleAlert, WandSparkles, X, Zap, type LucideIcon } from "lucide-react";
+import { LayoutGrid, Archive, ArrowLeft, ArrowUpRight, ClipboardPaste, Download, Scissors, SquareDashedMousePointer, Bold, Italic, Strikethrough, Heading1, Heading2, Heading3, ListOrdered, SquareCheck, SquareCode, Table, Minus, FileText, FolderDown, FolderPlus, Link, Undo, ArrowUp, BadgeCheck, Link2Off, TextQuote, List, ListChecks, Play, RotateCw, Ban, BookOpen, Bookmark, Bot, Brain, Briefcase, Building2, Check, ChevronDown, ChevronRight, ChevronsUpDown, CircleCheck, Info, CircleMinus, CirclePause, CircleQuestionMark, CircleUser, CircleX, Clock, Code, Copy, CornerRightUp, Crown, Ellipsis, Eye, Flame, Folder, GitBranch, GitPullRequest, Globe, GraduationCap, Hash, Hand, HandPlatter, Heart, Hourglass, House, Image, Inbox, KeyRound, Keyboard, Layers, LoaderCircle, Lock, MessageSquareCheck, Monitor, Moon, NotepadText, Pen, Plug, Plus, Power, Puzzle, Repeat, Rocket, Search, Send, Server, Settings, Shield, SlidersHorizontal, Smartphone, Sparkles, Square, SquarePen, ArrowDownAZ, Terminal, Trash2, TriangleAlert, WandSparkles, X, Zap, type LucideIcon } from "lucide-react";
 import archive from "virtual:nucleo/archive-outline";
 import boxArchive from "virtual:nucleo/box-archive-outline";
 import arrowTurnUp2 from "virtual:nucleo/arrow-turn-up-2-outline";
@@ -167,6 +167,8 @@ const icons = {
   "list-checkbox": [ListChecks, listCheckbox, null],
   "link-slash": [Link2Off, null, null],
   "unordered-list": [List, unorderedList, null],
+  // No Nucleo grid in zero-private yet: Lucide's until it has one.
+  grid: [LayoutGrid, null, null],
   "text-bold": [Bold, textBold, null],
   "text-italic": [Italic, textItalic, null],
   "text-strikethrough": [Strikethrough, textStrikethrough, null],

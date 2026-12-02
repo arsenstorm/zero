@@ -8,7 +8,6 @@ import { Rail } from "../components/Rail";
 import { Sidebar } from "../components/Sidebar";
 import { Splash } from "../components/Splash";
 import { PageMenu } from "../components/ui/context-menu";
-import { Icon } from "../components/ui/icon";
 import { Sidebar as Frame, SidebarHeader, SidebarProvider } from "../components/ui/sidebar";
 import { TooltipProvider } from "../components/ui/tooltip";
 import { useNotifications } from "../lib/notify";
@@ -56,20 +55,13 @@ function Root() {
   );
 }
 
-// Settings', Scratchpads' and Loops' sidebars come with their pages' code, not in the first load: until it's here, the
+// Settings' sidebar comes with its page's code, not in the first load: until it's here, the
 // sidebar's frame and title hold its place.
 const SettingsSidebar = lazy(() => import("../components/Settings").then((m) => ({ default: m.SettingsSidebar })));
-const PadsSidebar = lazy(() => import("../components/Pads").then((m) => ({ default: m.PadsSidebar })));
-const LoopsSidebar = lazy(() => import("../components/Loops").then((m) => ({ default: m.LoopsSidebar })));
-function SidebarFrame({ title, back }: { title: string; back?: boolean }) {
+function SidebarFrame({ title }: { title: string }) {
   return (
     <Frame collapsible="icon" render={<nav aria-label={title} />} className="w-full shrink-0 overflow-hidden border-r border-stroke bg-sidebar max-md:hidden">
       <SidebarHeader>
-        {back && (
-          <span className="-ml-2 flex size-7 items-center justify-center text-muted">
-            <Icon name="chevron-right" className="size-4 rotate-180" />
-          </span>
-        )}
         <h1 className="truncate text-[15px] font-semibold">{title}</h1>
       </SidebarHeader>
     </Frame>
@@ -84,8 +76,6 @@ function App() {
   useNotifications();
   const inbox = useRouterState({ select: (s) => s.location.pathname.startsWith("/inbox") });
   const settings = useRouterState({ select: (s) => s.location.pathname.startsWith("/settings") });
-  const pads = useRouterState({ select: (s) => s.location.pathname.startsWith("/pads") });
-  const loops = useRouterState({ select: (s) => s.location.pathname.startsWith("/loops") });
   // The account's own page needs no Mac: a confirm or reset link opens it in a browser that has never paired.
   const account = useRouterState({ select: (s) => s.location.pathname === "/account" });
   useEffect(() => {
@@ -94,6 +84,13 @@ function App() {
     // New task's code ahead of the click, so its page is there at once (NewTask carries words typed before it is).
     router.preloadRoute({ to: "/new" }).catch(() => {});
   }, [router]);
+  // One screen pixel in CSS pixels (0.8 at 125% zoom, 0.5 on a 2x screen), for what must sit on the screen's grid.
+  useEffect(() => {
+    const set = () => document.documentElement.style.setProperty("--dpx", `${1 / devicePixelRatio}px`);
+    set();
+    addEventListener("resize", set);
+    return () => removeEventListener("resize", set);
+  }, []);
   if (!mounted) return null;
   if (account) return <Outlet />;
   if (status === "pairing") return <Pairing />;
@@ -101,7 +98,7 @@ function App() {
   return (
     <TooltipProvider>
       {/* On a wider screen, the Mac's window: the outer rail, then the sidebar and the page in one card, 4 px from the
-          window's edges. The Inbox, Settings, Scratchpads and Loops have sidebars of their own. */}
+          window's edges. The Inbox and Settings have sidebars of their own. */}
       <SidebarProvider className="group/app flex h-dvh md:pr-1 md:pb-1">
         <Rail />
         <div className="flex min-w-0 flex-1 md:mt-1 md:overflow-hidden md:rounded-xl md:border md:border-stroke">
@@ -111,14 +108,6 @@ function App() {
             </Suspense>
           ) : inbox ? (
             <InboxSidebar />
-          ) : pads ? (
-            <Suspense fallback={<SidebarFrame title="Scratchpads" back />}>
-              <PadsSidebar />
-            </Suspense>
-          ) : loops ? (
-            <Suspense fallback={<SidebarFrame title="Loops" back />}>
-              <LoopsSidebar />
-            </Suspense>
           ) : (
             <Sidebar />
           )}

@@ -2,6 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { copyName } from "../components/Loops";
 import { PhoneBar } from "../components/PhoneBar";
+import { CrumbLink, TopBar } from "../components/TopBar";
 import { StatePill } from "../components/StateIcon";
 import { Icon } from "../components/ui/icon";
 import { ghost } from "../components/ui/look";
@@ -118,6 +119,7 @@ function LoopView({ name }: { name: string }) {
   return (
     <div className="flex h-full flex-col">
       <PhoneBar title={`@${name}`} back={{ to: "/loops", label: "Loops" }} />
+      <TopBar crumbs={[<CrumbLink key="loops" to="/loops">Loops</CrumbLink>]} title={`@${name}`} />
       <div className="relative min-h-0 flex-1 overflow-y-auto">
         <Skeleton data={loop} sample={sample} label="Loading the loop">
           {(l) => (

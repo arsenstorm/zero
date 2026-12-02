@@ -1,5 +1,5 @@
-import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
-import { type FormEvent, type ReactElement, useEffect, useRef, useState } from "react";
+import { Link, useNavigate } from "@tanstack/react-router";
+import { type FormEvent, useEffect, useState } from "react";
 import { findLoops, type Loop, refusal, slug } from "../lib/loops";
 import { errorText, useZero, zero } from "../lib/zero";
 
@@ -8,9 +8,9 @@ import { Dialog, DialogClose, DialogContent, DialogTitle } from "./ui/dialog";
 import { RowMenu } from "./ui/context-menu";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "./ui/dropdown-menu";
 import { Icon } from "./ui/icon";
-import { Sidebar, SidebarHeader, useSidebar } from "./ui/sidebar";
-import { fills, Skeleton } from "./ui/skeleton";
-import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip";
+import { Skeleton } from "./ui/skeleton";
+import { EmptyState } from "./EmptyState";
+import { crumbs, iconButton, searchField, type View, ViewToggle, useView, views } from "./View";
 import { button, field, primary } from "./ui/look";
 
 // Loops, as the Mac's page (LoopsView): the workspace's loops by name, a search over names and descriptions, New loop,
@@ -30,98 +30,68 @@ export function useLoops() {
   return { all, here: all && findLoops(all.filter((l) => l.workspace === workspace), ""), workspace };
 }
 
-function Tip({ name, children }: { name: string; children: ReactElement }) {
-  const { collapsed } = useSidebar();
-  return (
-    <Tooltip disabled={!collapsed}>
-      <TooltipTrigger render={children} />
-      <TooltipContent side="right" sideOffset={8}>
-        {name}
-      </TooltipContent>
-    </Tooltip>
-  );
-}
-
 const sample: Loop[] = [1, 2, 3].map((n) => ({ name: n % 2 ? `a-loop-${n}` : "a-longer-loop", description: "What this loop is for, in a line", body: "", workspace: "", children: [], uses: [] }));
-const dots =
-  "absolute right-1 flex size-8 items-center justify-center rounded-md text-muted opacity-0 transition-opacity duration-150 group-hover/row:opacity-100 hover:text-ink focus-visible:opacity-100 data-popup-open:opacity-100 pointer-coarse:opacity-100 md:size-6 icons:hidden";
-
-// The list: in the Loops sidebar on a wider screen, the page itself on a phone.
-export function LoopsList() {
+// The page: the workspace's loops as cards in a grid, New loop and a search over names and descriptions at its top.
+export function LoopsPage() {
   const { all, here } = useLoops();
-  const path = useRouterState({ select: (s) => s.location.pathname });
-  const shown = path.startsWith("/loops/") ? decodeURIComponent(path.slice(7)) : null;
   const [search, setSearch] = useState("");
+  const [view, setView] = useView();
   const [naming, setNaming] = useState(false);
   const [deleting, setDeleting] = useState<string | null>(null);
-  const searchField = useRef<HTMLInputElement>(null);
-  const { toggleSidebar } = useSidebar();
   const navigate = useNavigate();
   const found = here && findLoops(here, search);
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex items-center gap-1 px-3 pb-2 icons:flex-col icons:px-2.5">
-        <Tip name="Search">
-          <button
-            type="button"
-            aria-label="Search"
-            onClick={() => (toggleSidebar(), setTimeout(() => searchField.current?.focus(), 250))}
-            className="hidden size-8 items-center justify-center rounded-lg text-muted hover:bg-hover hover:text-ink icons:flex"
-          >
-            <Icon name="magnifier" className="size-4" />
-          </button>
-        </Tip>
-        <label className="flex h-11 min-w-0 flex-1 items-center gap-2 rounded-lg bg-well px-2.5 text-muted has-disabled:opacity-50 md:h-[30px] icons:hidden">
-          <Icon name="magnifier" className="size-[13px] shrink-0" />
-          <input data-1p-ignore
-            ref={searchField}
-            type="search"
-            aria-label="Search"
-            placeholder="Search"
-            value={search}
-            disabled={!here?.length}
-            onChange={(e) => setSearch(e.target.value)}
-            onKeyDown={(e) => e.key === "Escape" && setSearch("")}
-            className="min-w-0 flex-1 bg-transparent text-base text-ink outline-none placeholder:text-muted md:text-[13px] [&::-webkit-search-cancel-button]:hidden"
-          />
-        </label>
-        <Tip name="New loop">
-          <button
-            type="button"
-            aria-label="New loop"
-            title="New loop"
-            onClick={() => setNaming(true)}
-            className="flex size-11 shrink-0 items-center justify-center rounded-lg text-muted transition-colors duration-150 hover:bg-hover hover:text-ink md:size-[30px] icons:size-8"
-          >
+    <div className="min-h-0 flex-1 overflow-y-auto">
+      <div className="mx-auto flex min-h-full max-w-[1040px] flex-col gap-6 px-3 pt-4 pb-10 md:px-9 md:pt-10">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-3">
+          <h1 className={`${crumbs} max-md:hidden`}>Loops</h1>
+          <label className={searchField}>
+            <Icon name="magnifier" className="size-3.5 shrink-0" />
+            <input data-1p-ignore
+              type="search"
+              aria-label="Search loops"
+              placeholder="Search loops"
+              value={search}
+              disabled={!here?.length}
+              onChange={(e) => setSearch(e.target.value)}
+              onKeyDown={(e) => e.key === "Escape" && setSearch("")}
+              spellCheck={false}
+              autoComplete="off"
+              className="min-w-0 flex-1 bg-transparent text-base text-ink outline-none placeholder:text-muted md:text-[13px] [&::-webkit-search-cancel-button]:hidden"
+            />
+          </label>
+          <ViewToggle view={view} set={setView} />
+          <button type="button" aria-label="New loop" title="New loop" onClick={() => setNaming(true)} className={`${iconButton} md:-mr-2`}>
             <Icon name="compose" className="size-4" />
           </button>
-        </Tip>
-      </div>
-      <Skeleton data={found ?? null} sample={sample} label="Loading the loops" className={fills}>
-        {(list) => (
-          <ul aria-label="Loops" className="fades min-h-0 flex-1 overflow-y-auto px-2 pb-3 icons:px-2.5">
-            {!list.length && search.trim() && <li className="flex h-11 items-center px-2.5 text-[13px] text-muted md:h-[30px] icons:hidden">No matches</li>}
-            {list.map((l) => (
-              <LoopRow key={l.name} loop={l} shown={shown === l.name} remove={() => setDeleting(l.name)} />
-            ))}
-          </ul>
+        </div>
+        {here && !here.length ? (
+          <EmptyState fill title="No loops yet" detail="A loop is an instruction an agent follows when a message names it as @name." />
+        ) : (
+          <Skeleton data={found ?? null} sample={sample} label="Loading the loops">
+            {(list) =>
+              list.length ? (
+                <ul aria-label="Loops" className={views[view].list}>
+                  {list.map((l) => (
+                    <LoopCard key={l.name} loop={l} look={views[view]} remove={() => setDeleting(l.name)} />
+                  ))}
+                </ul>
+              ) : (
+                <p className="pt-6 text-center text-sm text-faint">No loops match</p>
+              )
+            }
+          </Skeleton>
         )}
-      </Skeleton>
+      </div>
       {naming && <NewLoop loops={all ?? []} onClose={() => setNaming(false)} made={(name) => navigate({ to: "/loops/$name", params: { name } })} />}
-      {deleting && (
-        <DeleteLoop
-          name={deleting}
-          onClose={() => setDeleting(null)}
-          gone={() => shown === deleting && navigate({ to: "/loops", replace: true })}
-        />
-      )}
+      {deleting && <DeleteLoop name={deleting} onClose={() => setDeleting(null)} gone={() => {}} />}
     </div>
   );
 }
 
-// A loop's row: "@name" over its description, one height either way; its ⋯ shown under the pointer and on the open one.
-// A component of its own: Skullet walks what the list's function returns, and a Tip drawn there lost its element.
-function LoopRow({ loop, shown, remove }: { loop: Loop; shown: boolean; remove: () => void }) {
+// A loop's card: "@name" over its description; its ⋯ shown under the pointer.
+// A component of its own: Skullet walks what the list's function returns.
+function LoopCard({ loop, look, remove }: { loop: Loop; look: (typeof views)[View]; remove: () => void }) {
   const items = (
     <>
       <DropdownMenuItem onClick={() => copyName(loop.name)}>
@@ -135,26 +105,17 @@ function LoopRow({ loop, shown, remove }: { loop: Loop; shown: boolean; remove: 
       </DropdownMenuItem>
     </>
   );
-  // None on the skeleton's rows: drawn there, a ⋯ hidden until hover was a box on each.
+  // None on the skeleton's cards: drawn there, a ⋯ hidden until hover was a box on each.
   const sampled = sample.includes(loop);
   const row = (
-    <li className="group/row relative">
-      <Tip name={`@${loop.name}`}>
-        <Link
-          to="/loops/$name"
-          params={{ name: loop.name }}
-          aria-current={shown ? "page" : undefined}
-          className="flex h-14 min-w-0 flex-col justify-center rounded-lg pr-9 pl-2.5 hover:bg-hover aria-[current=page]:bg-selected md:h-[42px] icons:size-8 icons:items-center icons:p-0"
-        >
-          <Icon name="repeat" className="hidden! size-[15px] text-muted icons:block!" />
-          <span className="truncate text-[15px] md:text-[13px] icons:sr-only">@{loop.name}</span>
-          {/* No description keeps its line's room: the row is one height as it's typed. */}
-          <span className="truncate text-[13px] text-muted md:text-[12px] icons:hidden">{loop.description || "\u00a0"}</span>
-        </Link>
-      </Tip>
+    <li className={look.item}>
+      <Icon name="repeat" className={look.icon} />
+      <span className={`${look.title} shrink-0`}>@{loop.name}</span>
+      <span className={`${look.detail} pr-9`}>{loop.description}</span>
+      <Link to="/loops/$name" params={{ name: loop.name }} aria-label={`@${loop.name}`} className={look.cover} />
       {!sampled && (
         <DropdownMenu>
-          <DropdownMenuTrigger aria-label={`More for @${loop.name}`} className={`${dots} top-1/2 -translate-y-1/2 ${shown ? "opacity-100" : ""}`}>
+          <DropdownMenuTrigger aria-label={`More for @${loop.name}`} className={look.dots}>
             <Icon name="dots" className="size-4" />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">{items}</DropdownMenuContent>
@@ -226,20 +187,5 @@ export function NewLoop({ loops, onClose, made }: { loops: Loop[]; onClose: () =
         </form>
       </DialogContent>
     </Dialog>
-  );
-}
-
-// The Loops sidebar, in the tasks sidebar's place on a wider screen.
-export function LoopsSidebar() {
-  return (
-    <Sidebar collapsible="icon" render={<nav aria-label="Loops" />} className="w-full shrink-0 overflow-hidden border-r border-stroke bg-sidebar max-md:hidden">
-      <SidebarHeader>
-        <Link to="/" aria-label="Tasks" title="Tasks" className="-ml-2 flex size-7 items-center justify-center rounded-md text-muted hover:bg-hover hover:text-ink">
-          <Icon name="chevron-right" className="size-4 rotate-180" />
-        </Link>
-        <h1 className="truncate text-[15px] font-semibold">Loops</h1>
-      </SidebarHeader>
-      <LoopsList />
-    </Sidebar>
   );
 }

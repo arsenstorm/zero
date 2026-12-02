@@ -1,0 +1,71 @@
+import { useState } from "react";
+import { Icon } from "./ui/icon";
+
+// A page's items as a grid of cards or a list of rows: the user's choice, kept in this browser, one for every such page.
+export type View = "grid" | "list";
+const KEY = "zero.view";
+export function useView() {
+  const [view, set] = useState<View>(() => (localStorage.getItem(KEY) === "list" ? "list" : "grid"));
+  return [view, (next: View) => (localStorage.setItem(KEY, next), set(next))] as const;
+}
+
+const dots =
+  "absolute flex size-8 items-center justify-center rounded-md text-muted opacity-0 transition-opacity duration-150 group-hover/row:opacity-100 hover:bg-selected hover:text-ink focus-visible:opacity-100 data-popup-open:opacity-100 pointer-coarse:opacity-100 md:size-7";
+const focus = "ring-(--focus) ring-inset has-[a:focus-visible,button[data-cover]:focus-visible]:ring-2";
+
+// The same item in either view: its classes only. `cover` is the link or button over the whole item.
+export const views = {
+  grid: {
+    list: "grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-3 md:-mx-4",
+    item: `group/row relative flex h-[132px] flex-col rounded-2xl border border-stroke p-4 transition-[background-color] duration-150 hover:bg-hover ${focus}`,
+    icon: "size-5 text-muted",
+    title: "mt-3 line-clamp-2 text-[15px] font-medium text-pretty md:text-sm",
+    detail: "mt-0.5 line-clamp-2 text-[13px] text-pretty text-muted md:text-xs",
+    foot: "mt-auto truncate text-[13px] text-muted tabular-nums md:text-xs",
+    dots: `${dots} top-3 right-3`,
+    cover: "absolute inset-0 rounded-2xl outline-none",
+  },
+  list: {
+    list: "divide-y divide-stroke overflow-hidden rounded-2xl border border-stroke md:-mx-4",
+    item: `group/row relative flex h-[52px] items-center gap-3 px-4 transition-[background-color] duration-150 hover:bg-hover md:h-[41px] ${focus}`,
+    icon: "size-4 text-muted",
+    title: "min-w-0 truncate text-[15px] md:text-sm",
+    detail: "min-w-0 flex-1 truncate text-[13px] text-muted md:text-xs",
+    // At the row's end, where its ⋯ shows under the pointer in its place (beside it on a touch screen, where the ⋯ stays).
+    foot: "ml-auto shrink-0 pl-3 text-[13px] text-muted tabular-nums group-hover/row:group-has-[[aria-haspopup]]/row:opacity-0 group-has-data-popup-open/row:opacity-0 pointer-coarse:mr-9 pointer-coarse:opacity-100! md:text-xs",
+    dots: `${dots} top-1/2 right-2 -translate-y-1/2`,
+    cover: "absolute inset-0 outline-none",
+  },
+};
+
+// A page's small action, by its icon; what it does on hover.
+export const iconButton = "flex size-11 shrink-0 items-center justify-center rounded-lg text-muted transition-colors duration-150 hover:bg-hover hover:text-ink md:size-8";
+
+// Grid or list: two icons in one well, the one shown raised.
+export function ViewToggle({ view, set }: { view: View; set: (view: View) => void }) {
+  return (
+    <div role="group" aria-label="View" className="flex shrink-0 gap-0.5 rounded-lg bg-well p-0.5">
+      {(["grid", "list"] as const).map((v) => (
+        <button
+          key={v}
+          type="button"
+          aria-label={v === "grid" ? "Grid" : "List"}
+          title={v === "grid" ? "Grid" : "List"}
+          aria-pressed={view === v}
+          onClick={() => set(v)}
+          className="flex size-10 items-center justify-center rounded-md text-muted transition-colors duration-150 hover:text-ink aria-pressed:bg-selected aria-pressed:text-ink md:size-7"
+        >
+          <Icon name={v === "grid" ? "grid" : "unordered-list"} className="size-4" />
+        </button>
+      ))}
+    </div>
+  );
+}
+
+// The search field at a page's top right.
+export const searchField =
+  "flex h-11 min-w-0 flex-1 items-center gap-2 rounded-lg bg-well px-3 text-muted has-disabled:opacity-50 has-focus-visible:ring-[1.5px] has-focus-visible:ring-ink/70 md:ml-auto md:h-8 md:w-[280px] md:flex-none";
+
+// A page's name where its heading was, as the first of a trail.
+export const crumbs = "flex h-8 min-w-0 items-center gap-1.5 text-[15px] font-medium";
+export const crumb = "truncate rounded text-muted transition-colors duration-150 hover:text-ink";
