@@ -2,7 +2,7 @@ import { ContextMenu } from "@base-ui/react/context-menu";
 import { createFileRoute, useNavigate, useRouterState } from "@tanstack/react-router";
 import { type KeyboardEvent, type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 
-import { copy, takeWriteNext } from "../components/Pads";
+import { copy, readAhead, takeWriteNext } from "../components/Pads";
 import { PhoneBar } from "../components/PhoneBar";
 import { Prose } from "../components/Prose";
 
@@ -42,17 +42,19 @@ function PadView({ id }: { id: string }) {
   const workspace = useZero((s) => s.workspace);
   const hash = useRouterState({ select: (s) => s.location.hash });
   const navigate = useNavigate();
-  const [pad, setPad] = useState<Pad | null>(null);
+  // Read already as the pointer came over its row: drawn at once, and read again below.
+  const [pad, setPad] = useState<Pad | null>(() => readAhead.get(id) ?? null);
   const [missing, setMissing] = useState<string | null>(null);
   const [editing, setEditing] = useState(() => takeWriteNext(id));
-  const [text, setText] = useState("");
+  const [text, setText] = useState(() => pad?.content ?? "");
   const [theirs, setTheirs] = useState<Pad | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   // What zerod has (its revision and text), what waits to be written, and whether a write is out: kept beside the
   // state, as a write's answer and a timer read them after renders.
-  const revision = useRef("");
-  const saved = useRef("");
-  const typed = useRef("");
+  const revision = useRef(pad?.revision ?? "");
+  const saved = useRef(pad?.content ?? "");
+  const typed = useRef(pad?.content ?? "");
+  const ahead = useRef(pad?.revision);
   const writing = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const held = useRef(false);
@@ -86,8 +88,10 @@ function PadView({ id }: { id: string }) {
 
   useEffect(() => {
     if (status !== "ready") return;
+    readAhead.delete(id);
     read().then(
-      (got) => (revision.current ? undefined : took(got)),
+      // Not over a write since, nor over what's typed on the hover's copy.
+      (got) => (revision.current && (revision.current !== ahead.current || typed.current !== saved.current) ? undefined : took(got)),
       (e: Error) => setMissing(e.message),
     );
   }, [status]);

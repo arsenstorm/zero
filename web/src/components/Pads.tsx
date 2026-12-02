@@ -1,5 +1,5 @@
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
-import { type CSSProperties, createContext, type FormEvent, type ReactElement, type RefObject, useContext, useEffect, useRef, useState } from "react";
+import { type CSSProperties, createContext, type FormEvent, type MouseEvent, type ReactElement, type RefObject, useContext, useEffect, useRef, useState } from "react";
 import type { Pad, PadSummary } from "../lib/pads";
 import { useZero, zero } from "../lib/zero";
 
@@ -59,6 +59,7 @@ export function usePads() {
 
 // Which folders are open, kept in this browser as the Mac keeps them.
 const OPEN = "zero.pads.open";
+const TRASH = "zero.pads.trashOpen";
 function useOpen() {
   const [open, setOpen] = useState<Set<string>>(() => new Set(JSON.parse(localStorage.getItem(OPEN) ?? "[]") as string[]));
   const set = (folder: string, on: boolean) =>
@@ -94,7 +95,9 @@ export function PadsList() {
   const [search, setSearch] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
   const [naming, setNaming] = useState<{ parent: string } | null>(null);
-  const [trashOpen, setTrashOpen] = useState(false);
+  // Kept between visits, as the Mac's @AppStorage.
+  const [trashOpen, setTrash] = useState(() => localStorage.getItem(TRASH) === "1");
+  const setTrashOpen = (on: boolean) => (localStorage.setItem(TRASH, on ? "1" : "0"), setTrash(on));
   const searchField = useRef<HTMLInputElement>(null);
   const { toggleSidebar } = useSidebar();
   const go = (id: string) => navigate({ to: "/pads/$id", params: { id } });
@@ -225,6 +228,13 @@ const inner = "flex min-w-0 flex-1 items-center gap-1.5 self-stretch text-left i
 const dots =
   "flex size-8 shrink-0 items-center justify-center rounded-md text-muted opacity-0 transition-opacity duration-150 group-hover/row:opacity-100 hover:text-ink focus-visible:opacity-100 data-popup-open:opacity-100 pointer-coarse:opacity-100 md:size-6 icons:hidden";
 
+// A right-click on a row opens its ⋯ menu, as the Mac's rows do; not where the ⋯ is hidden (the sidebar's icons).
+const rightClick = (open: () => void) => (e: MouseEvent<HTMLElement>) => {
+  if (!e.currentTarget.querySelector<HTMLElement>("[aria-label^='More for']")?.offsetParent) return;
+  e.preventDefault();
+  open();
+};
+
 type Tree = { pads: PadSummary[]; folders: string[] };
 const samplePad = (n: number): PadSummary => ({ id: `s${n}`, title: n % 2 ? "A scratchpad" : "A scratchpad's title", folder: "", link: "", updated: 0, workspace: "" });
 const sampleList: Tree = { pads: [1, 2, 3, 4].map(samplePad), folders: ["A folder", "Another"] };
@@ -244,6 +254,7 @@ function Folder({ folder, depth, list, ...rest }: FolderProps) {
   const { open, setOpen, shown, create, newFolder } = rest;
   const children = list.folders.filter((f) => parentOf(f) === folder);
   const pads = list.pads.filter((p) => p.folder === folder).sort(byTitle);
+  const [menu, setMenu] = useState<string | null>(null);
   return (
     <>
       {children.map((f) => {
@@ -251,7 +262,7 @@ function Folder({ folder, depth, list, ...rest }: FolderProps) {
         const count = list.pads.filter((p) => within(p.folder, f)).length;
         return (
           <li key={f}>
-            <div className={rowClass} style={indent(10 + depth * 14)}>
+            <div className={rowClass} style={indent(10 + depth * 14)} onContextMenu={rightClick(() => setMenu(f))}>
               <Tip name={nameOf(f)}>
                 <button type="button" aria-label={nameOf(f)} aria-expanded={isOpen} onClick={() => setOpen(f, !isOpen)} className={inner}>
                   <Icon name="chevron-down" className={`size-2.5 shrink-0 text-muted transition-transform duration-150 icons:hidden ${isOpen ? "" : "-rotate-90"}`} />
@@ -260,7 +271,7 @@ function Folder({ folder, depth, list, ...rest }: FolderProps) {
                   <span className="min-w-[15px] text-right text-xs text-muted tabular-nums group-hover/row:hidden group-has-data-popup-open/row:hidden pointer-coarse:hidden icons:hidden">{count}</span>
                 </button>
               </Tip>
-              <DropdownMenu>
+              <DropdownMenu open={menu === f} onOpenChange={(on) => setMenu(on ? f : null)}>
                 <DropdownMenuTrigger aria-label={`More for ${nameOf(f)}`} className={`${dots} -ml-6 md:ml-0`}>
                   <Icon name="dots" className="size-4" />
                 </DropdownMenuTrigger>
@@ -298,15 +309,27 @@ function Found({ pads, shown, folders }: { pads: PadSummary[]; shown: string | n
 }
 
 function PadRow({ pad, left, shown, folders, withFolder }: { pad: PadSummary; left: number; shown: boolean; folders: string[]; withFolder?: boolean }) {
+  const [menu, setMenu] = useState(false);
+  // The open pad's row in view, clear of the list's faded edges.
+  const row = useRef<HTMLLIElement>(null);
+  useEffect(() => {
+    if (shown) row.current?.scrollIntoView({ block: "nearest" });
+  }, [shown]);
   return (
-    <li>
-      <div className={`${rowClass} ${shown ? "bg-selected hover:bg-selected" : ""}`} style={indent(left)}>
+    <li ref={row} className="scroll-my-8">
+      <div className={`${rowClass} ${shown ? "bg-selected hover:bg-selected" : ""}`} style={indent(left)} onContextMenu={rightClick(() => setMenu(true))}>
         <Tip name={pad.title || "Untitled"}>
           <Link
             to="/pads/$id"
             params={{ id: pad.id }}
             aria-current={shown ? "page" : undefined}
-            onMouseEnter={() => zero.pad("read", { pad: pad.id }).catch(() => {})}
+            onMouseEnter={() => (zero.pad("read", { pad: pad.id }) as Promise<Pad>).then((got) => readAhead.set(pad.id, got), () => {})}
+            // Dragged out (into a composer, another pad) as its zero://pad link, not this page's address.
+            onDragStart={(e) => {
+              e.dataTransfer.clearData();
+              e.dataTransfer.setData("text/uri-list", link(pad));
+              e.dataTransfer.setData("text/plain", link(pad));
+            }}
             className={inner}
           >
             <Icon name="file-content" className="size-[15px] shrink-0 text-muted" />
@@ -316,14 +339,14 @@ function PadRow({ pad, left, shown, folders, withFolder }: { pad: PadSummary; le
             {withFolder && pad.folder && <span className="min-w-0 shrink-[2] truncate text-xs text-muted icons:hidden">{pad.folder}</span>}
           </Link>
         </Tip>
-        <PadMenu pad={pad} folders={folders} className={`${dots} ${shown ? "opacity-100" : ""}`} />
+        <PadMenu pad={pad} folders={folders} open={menu} setOpen={setMenu} className={`${dots} ${shown ? "opacity-100" : ""}`} />
       </div>
     </li>
   );
 }
 
 // A pad's ⋯: its links, Rename…, Move to folder ▸, Move to workspace ▸, Move to Trash; the Mac's menu.
-function PadMenu({ pad, folders, className }: { pad: PadSummary; folders: string[]; className: string }) {
+function PadMenu({ pad, folders, open, setOpen, className }: { pad: PadSummary; folders: string[]; open: boolean; setOpen: (open: boolean) => void; className: string }) {
   const fail = useContext(Problem);
   const navigate = useNavigate();
   const workspaces = useZero((s) => s.workspaces);
@@ -340,7 +363,7 @@ function PadMenu({ pad, folders, className }: { pad: PadSummary; folders: string
     );
   return (
     <>
-      <DropdownMenu>
+      <DropdownMenu open={open} onOpenChange={setOpen}>
         <DropdownMenuTrigger aria-label={`More for ${pad.title || "Untitled"}`} className={className}>
           <Icon name="dots" className="size-4" />
         </DropdownMenuTrigger>
@@ -409,14 +432,15 @@ function Trashed({ pad }: { pad: PadSummary }) {
   const fail = useContext(Problem);
   const navigate = useNavigate();
   const [purging, setPurging] = useState(false);
+  const [menu, setMenu] = useState(false);
   return (
     <li className="icons:hidden">
-      <div className={rowClass} style={indent(41)}>
+      <div className={rowClass} style={indent(41)} onContextMenu={rightClick(() => setMenu(true))}>
         <Icon name="file-content" className="size-[15px] shrink-0 text-faint" />
         <span className="min-w-0 flex-1 truncate text-muted" title={pad.title}>
           {pad.title || "Untitled"}
         </span>
-        <DropdownMenu>
+        <DropdownMenu open={menu} onOpenChange={setMenu}>
           <DropdownMenuTrigger aria-label={`More for ${pad.title || "Untitled"}`} className={`${dots} opacity-100`}>
             <Icon name="dots" className="size-4" />
           </DropdownMenuTrigger>
@@ -512,6 +536,9 @@ export function PadsSidebar() {
     </Sidebar>
   );
 }
+
+// A pad read as the pointer came over its row: the page shows it in its first frame, then reads it again.
+export const readAhead = new Map<string, Pad>();
 
 // Whether this pad was just made here, so it opens to be written in (once).
 export const takeWriteNext = (id: string) => {
