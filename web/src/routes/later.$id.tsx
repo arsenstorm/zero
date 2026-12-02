@@ -1,5 +1,4 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { Icon } from "../components/ui/icon";
 import { useEffect, useState } from "react";
 import { LaterMenu, pickUp, resume } from "../components/Later";
 import { startFrom } from "../components/NewTask";
@@ -9,8 +8,14 @@ import { CrumbLink, TopBar } from "../components/TopBar";
 import { stamp } from "../lib/timeline";
 import { type LaterItem, useZero, zero } from "../lib/zero";
 import { primary } from "../components/ui/look";
+import { Skeleton } from "../components/ui/skeleton";
 
 export const Route = createFileRoute("/later/$id")({ component: LaterItemPage });
+
+const sample: LaterItem = {
+  id: "", note: "A note about what's to be done", artifact: "A line of what's behind it, about as long as one is.", links: [], files: [],
+  created: 0, done: false, suggested: false, link: "",
+};
 
 const pill = "inline-flex h-[22px] items-center rounded-full bg-selected px-2 text-[12px] font-medium text-muted";
 
@@ -63,77 +68,80 @@ function Item({ id }: { id: string }) {
             <p role="alert" className="pt-10 text-center text-[15px] text-muted">
               No such note: {missing}
             </p>
-          ) : !item ? (
-            <Icon name="loader" label="Loading" className="mx-auto mt-6 size-4 animate-spin text-muted" />
           ) : (
-            <article aria-label={item.note} className="flex flex-col gap-4">
-              <div className="flex flex-col gap-2">
-                <h1 className={`text-[28px] leading-tight font-semibold text-balance ${done ? "text-muted line-through decoration-faint" : ""}`}>{item.note}</h1>
-                <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted">
-                  {item.from && item.task && !waiting && (
-                    <>
-                      <Link to="/t/$id" params={{ id: item.from }} title="Open the task it came from" className="font-medium text-ink underline decoration-dashed decoration-faint underline-offset-4">
-                        {item.task}
-                      </Link>
-                      <span aria-hidden>·</span>
-                    </>
-                  )}
-                  <time dateTime={new Date(item.created * 1000).toISOString()} className="tabular-nums">
-                    {suggested && !done ? "Suggested" : "Saved"} {stamp(item.created * 1000)}
-                  </time>
-                  {done && <span className={pill}>Done</span>}
-                  {waiting && <span className={pill}>Task</span>}
-                </p>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                {waiting ? (
-                  <button type="button" onClick={() => resume(item, navigate)} className={primary}>
-                    Resume task
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      startFrom(pickUp(item));
-                      navigate({ to: "/new" });
-                    }}
-                    className={primary}
-                  >
-                    Start a task from this
-                  </button>
-                )}
-              </div>
-              {item.links.length > 0 && (
-                <ul aria-label="Links" className="flex flex-col gap-0.5 text-sm">
-                  {item.links.map((link) => (
-                    // Room under the words: truncate clips, and the dashed underline sits 4 px below them.
-                    <li key={link} className="truncate pb-1">
-                      {/^https?:\/\//.test(link) ? (
-                        <a href={link} target="_blank" rel="noreferrer" className="font-medium underline decoration-dashed decoration-faint underline-offset-4">
-                          {link}
-                        </a>
-                      ) : (
-                        link
+            // Until zerod has it (a note just made, or read on opening): its shape, from a sample.
+            <Skeleton data={item} sample={sample} label="Loading the note">
+              {(item) => (
+                <article aria-label={item.note} className="flex flex-col gap-4">
+                  <div className="flex flex-col gap-2">
+                    <h1 className={`text-[28px] leading-tight font-semibold text-balance ${done ? "text-muted line-through decoration-faint" : ""}`}>{item.note}</h1>
+                    <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted">
+                      {item.from && item.task && !waiting && (
+                        <>
+                          <Link to="/t/$id" params={{ id: item.from }} title="Open the task it came from" className="font-medium text-ink underline decoration-dashed decoration-faint underline-offset-4">
+                            {item.task}
+                          </Link>
+                          <span aria-hidden>·</span>
+                        </>
                       )}
-                    </li>
-                  ))}
-                </ul>
+                      <time dateTime={new Date(item.created * 1000).toISOString()} className="tabular-nums">
+                        {suggested && !done ? "Suggested" : "Saved"} {stamp(item.created * 1000)}
+                      </time>
+                      {done && <span className={pill}>Done</span>}
+                      {waiting && <span className={pill}>Task</span>}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {waiting ? (
+                      <button type="button" onClick={() => resume(item, navigate)} className={primary}>
+                        Resume task
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          startFrom(pickUp(item));
+                          navigate({ to: "/new" });
+                        }}
+                        className={primary}
+                      >
+                        Start a task from this
+                      </button>
+                    )}
+                  </div>
+                  {item.links.length > 0 && (
+                    <ul aria-label="Links" className="flex flex-col gap-0.5 text-sm">
+                      {item.links.map((link) => (
+                        // Room under the words: truncate clips, and the dashed underline sits 4 px below them.
+                        <li key={link} className="truncate pb-1">
+                          {/^https?:\/\//.test(link) ? (
+                            <a href={link} target="_blank" rel="noreferrer" className="font-medium underline decoration-dashed decoration-faint underline-offset-4">
+                              {link}
+                            </a>
+                          ) : (
+                            link
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  {item.files.length > 0 && (
+                    <ul aria-label="Files" className="flex flex-col gap-1 text-sm text-muted">
+                      {item.files.map((file) => (
+                        <li key={file} className="truncate">
+                          {file.slice(file.lastIndexOf("/") + 1)}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  {item.artifact?.trim() && (
+                    <div className="prose-zero border-t border-stroke pt-4 text-[15px]">
+                      <Prose text={item.artifact} />
+                    </div>
+                  )}
+                </article>
               )}
-              {item.files.length > 0 && (
-                <ul aria-label="Files" className="flex flex-col gap-1 text-sm text-muted">
-                  {item.files.map((file) => (
-                    <li key={file} className="truncate">
-                      {file.slice(file.lastIndexOf("/") + 1)}
-                    </li>
-                  ))}
-                </ul>
-              )}
-              {item.artifact?.trim() && (
-                <div className="prose-zero border-t border-stroke pt-4 text-[15px]">
-                  <Prose text={item.artifact} />
-                </div>
-              )}
-            </article>
+            </Skeleton>
           )}
         </div>
       </div>
