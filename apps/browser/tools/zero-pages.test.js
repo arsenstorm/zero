@@ -12,6 +12,7 @@ let touched = []; // what reached the page or the tab: the debugger, scripts, na
 let redirect = null; // where navigating the tab lands, when the site sends it on
 let kept = {}; // the extension's own floor, in its storage (floor.js)
 let order = []; // the page's indicator answering, and the mouse events sent to the tab, in turn
+let session = {}; // the extension's session storage: Stop and Take over (control.js)
 
 const fake = (path, own) =>
   new Proxy(function () {}, {
@@ -27,6 +28,8 @@ globalThis.chrome = fake("chrome", {
   "chrome.runtime.getURL": (path) => `chrome-extension://zero-extension-id/${path}`,
   "chrome.tabs.get": async (id) => (id === tab.id ? { ...tab } : Promise.reject(new Error("no tab"))),
   "chrome.tabs.query": async () => [],
+  "chrome.storage.session.get": async (key) => ({ [key]: session[key] }),
+  "chrome.storage.session.set": async (values) => Object.assign(session, structuredClone(values)),
   "chrome.tabs.sendMessage": (_, message) =>
     new Promise((answered) => setTimeout(() => answered(order.push(`indicator ${message.type}`)), 5)),
   "chrome.debugger.sendCommand": async (_, method, params) => {
@@ -51,6 +54,7 @@ const refused = (promise) =>
   );
 
 beforeEach(() => {
+  session = {};
   touched = [];
   redirect = null;
   kept = {};
@@ -179,4 +183,27 @@ test("an agent's click waits for the indicator to stand aside", async () => {
   const said = order.indexOf("indicator zero-click");
   expect(said, order.join(", ")).toBeGreaterThanOrEqual(0);
   expect(said).toBeLessThan(order.indexOf("mousePressed"));
+});
+
+// Job 5: Stop and Take over hold in this browser, whatever Zero says, and nothing reaches the page meanwhile.
+const { setStopped, setHeld, STOPPED } = await import("../../chrome/control.js");
+
+test("a task the user stopped here is refused every tool, and nothing reaches a tab", async () => {
+  tab.url = "https://example.com/";
+  await setStopped("s1", true);
+  for (const [tool, args] of [...onTheTab, ["browser_tabs", {}], ["browser_navigate", { tabId: 7, url: "https://example.com/b" }]])
+    expect(await refused(call(tool, args, task)), tool).toBe(STOPPED);
+  expect(touched).toEqual([]);
+  await setStopped("s1", false);
+  expect(await refused(call("browser_js", { tabId: 7, text: "1" }, task))).not.toBe(STOPPED);
+});
+
+test("a tab the user took over is refused to its task until they hand it back", async () => {
+  tab.url = "https://example.com/";
+  await setHeld(7, { session: "s1", at: Date.now() });
+  for (const [tool, args] of [...onTheTab, ["browser_navigate", { tabId: 7, url: "https://example.com/b" }], ["browser_tab_close", { tabId: 7 }]])
+    expect(await refused(call(tool, args, task)), tool).toContain("The user took over tab 7");
+  expect(touched).toEqual([]);
+  await setHeld(7, null);
+  expect(await refused(call("browser_js", { tabId: 7, text: "1" }, task))).not.toContain("took over");
 });

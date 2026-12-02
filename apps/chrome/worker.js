@@ -2,11 +2,12 @@
 // build's link), and each call a task makes, run by tools.js. An open port keeps the worker alive; an alarm reconnects
 // it if it ever drops.
 
-import { run, stopped } from "./tools.js";
-import { setLight } from "./tabs.js";
+import { letGo, run, stopped } from "./tools.js";
+import { blocked, sessionOf, setLight, tabsOf } from "./tabs.js";
 import { event, useZero } from "./cdp.js";
 import { open } from "./flavour.js";
-import { guarded } from "./floor.js";
+import { floor, guarded } from "./floor.js";
+import { heldTabs, holdOf, noted, setHeld, setStopped } from "./control.js";
 
 /** Which browser this is: Firefox has the extension too, its debugger commands done by Zero. */
 const BROWSER = navigator.userAgent.includes("Firefox/") ? "Firefox" : "Chrome";
@@ -78,6 +79,8 @@ async function received(message) {
     event(message.tabId, message.method, message.params);
   } else if (message.type === "state") {
     setLight(message.session, message.state).catch(() => {});
+  } else if (message.type === "control") {
+    controlled(message.session, message.action).catch(() => {});
   } else if (message.type === "reply") {
     const waiting = replies.get(message.id);
     replies.delete(message.id);
@@ -123,11 +126,78 @@ chrome.runtime.onMessage.addListener((message, sender, answer) => {
     return true;
   }
   if (message.type === "zero-stop" && sender.tab) {
-    stopped(sender.tab.id).then(
-      (session) => session && ask("browserStop", { session }).catch(() => {})
-    );
+    stopped(sender.tab.id).then((session) => session && stopTask(session));
   }
+  if (message.type === "zero-take" && sender.tab) takeOver(sender.tab.id);
+  if (message.type === "zero-handback" && sender.tab) handBack(sender.tab.id);
 });
+
+// Stop and Take over (control.js): here first, so they hold with Zero away; then Zero is told, in its own words.
+
+/** A site the user blocks in this browser: nothing of it is told to a task. */
+async function hiding() {
+  const patterns = (await floor()).blocked || [];
+  return (url) => blocked(url, patterns);
+}
+
+async function stopTask(session) {
+  await setStopped(session, true);
+  for (const tab of await tabsOf({ session, group: session })) {
+    await letGo(tab.id);
+    chrome.tabs.sendMessage(tab.id, { type: "zero-driving", name: null }).catch(() => {});
+  }
+  ask("browserStop", { session }).catch(() => {});
+}
+
+async function takeOver(tabId) {
+  const session = await sessionOf(tabId);
+  if (!session || (await holdOf(tabId))) return;
+  await setHeld(tabId, { session, at: Date.now(), visited: [], opened: [] });
+  await letGo(tabId);
+  chrome.tabs.sendMessage(tabId, { type: "zero-held", on: true }).catch(() => {});
+  setLight(session, null).catch(() => {});
+  const tab = await chrome.tabs.get(tabId).catch(() => null);
+  const shown = tab && !(await hiding())(tab.url) ? { title: tab.title, url: tab.url } : {};
+  ask("browserHeld", { session, tab: tabId, ...shown }).catch(() => {});
+}
+
+async function handBack(tabId, closed = false) {
+  const hold = await holdOf(tabId);
+  if (!hold) return;
+  await setHeld(tabId, null);
+  setLight(hold.session, null).catch(() => {});
+  const tab = closed ? null : await chrome.tabs.get(tabId).catch(() => null);
+  if (tab) chrome.tabs.sendMessage(tabId, { type: "zero-held", on: false }).catch(() => {});
+  const shown = tab && !(await hiding())(tab.url) ? { title: tab.title, url: tab.url } : {};
+  const { visited = [], opened = [] } = hold;
+  ask("browserHandBack", { session: hold.session, tab: tabId, ...shown, visited, opened, closed }).catch(() => {});
+}
+
+/** The task page's strip, through zerod: Stop, Take over (all the task's tabs), Hand back, and the user's own message
+ * after a Stop (`resume`). */
+async function controlled(session, action) {
+  if (action === "resume") return setStopped(session, false);
+  if (action === "stop") return stopTask(session);
+  if (action === "hold")
+    for (const tab of await tabsOf({ session, group: session })) await takeOver(tab.id);
+  if (action === "release")
+    for (const [id, hold] of Object.entries(await heldTabs()))
+      if (hold.session === session) await handBack(Number(id));
+}
+
+// Where a held tab goes, for its hand back; its pill shown again on each page; the hold ends when the tab closes.
+// Zero Browser's tools page has no webNavigation: there the summary is the tab's last page only.
+chrome.webNavigation?.onCommitted.addListener(async ({ tabId, frameId, url }) => {
+  if (frameId === 0 && (await holdOf(tabId))) noted(tabId, "visited", url, await hiding());
+});
+chrome.webNavigation?.onCompleted.addListener(async ({ tabId, frameId }) => {
+  if (frameId === 0 && (await holdOf(tabId)))
+    chrome.tabs.sendMessage(tabId, { type: "zero-held", on: true }).catch(() => {});
+});
+chrome.webNavigation?.onCreatedNavigationTarget.addListener(async ({ sourceTabId, url }) => {
+  if (await holdOf(sourceTabId)) noted(sourceTabId, "opened", url, await hiding());
+});
+chrome.tabs.onRemoved?.addListener((tabId) => handBack(tabId, true));
 
 // An unpacked extension isn't reloaded when its files change: when Zero installs a newer one, it reloads itself.
 async function updated() {

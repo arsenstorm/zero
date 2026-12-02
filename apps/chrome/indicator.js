@@ -1,5 +1,6 @@
-// While a task uses this tab: a soft border round the page and a pill naming the task, with Stop, which interrupts the
-// task. Hidden while a screenshot is taken.
+// While a task uses this tab: a soft border round the page and a pill naming the task, with Take over (the tab is the
+// user's until they hand it back) and Stop (the task stops using this browser). While the user has the tab, the pill
+// stays, with Hand back. Hidden while a screenshot is taken.
 
 (() => {
   if (globalThis.__zeroIndicator) return;
@@ -7,7 +8,8 @@
   let host = null,
     shadow = null,
     hiddenForShot = false,
-    name = null;
+    name = null,
+    held = false;
 
   function build() {
     host = document.createElement("zero-indicator");
@@ -26,11 +28,17 @@
         .name { max-width: 320px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         button { all: unset; cursor: pointer; padding: 5px 12px; border-radius: 999px; background: #fff; color: #1c1c1e; font-weight: 600; pointer-events: auto; }
         .aside button { pointer-events: none; }
+        button[hidden] { display: none; }
+        .take:not(.primary) { background: transparent; color: #fff; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .35); }
+        .take:not(.primary):hover { background: rgba(255, 255, 255, .12); }
         button:hover { background: #e5e5ea; }
       </style>
       <div class="border"></div>
-      <div class="pill"><span class="dot"></span><span class="name"></span><button>Stop</button></div>`;
-    shadow.querySelector("button").addEventListener("click", () => {
+      <div class="pill"><span class="dot"></span><span class="name"></span><button class="take"></button><button class="stop">Stop</button></div>`;
+    shadow.querySelector(".take").addEventListener("click", () => {
+      chrome.runtime.sendMessage({ type: held ? "zero-handback" : "zero-take" });
+    });
+    shadow.querySelector(".stop").addEventListener("click", () => {
       chrome.runtime.sendMessage({ type: "zero-stop" });
       show(null);
     });
@@ -38,12 +46,15 @@
 
   function show(task) {
     name = task;
-    if (!name) {
+    if (!name && !held) {
       host?.remove();
       return;
     }
     if (!host) build();
-    shadow.querySelector(".name").textContent = `${name} is using this tab`;
+    shadow.querySelector(".name").textContent = held ? "You have this tab" : `${name} is using this tab`;
+    shadow.querySelector(".take").textContent = held ? "Hand back" : "Take over";
+    shadow.querySelector(".take").className = held ? "take primary" : "take";
+    shadow.querySelector(".stop").hidden = held;
     for (const part of shadow.querySelectorAll(".border, .pill"))
       part.style.display = recording ? "none" : "";
     host.style.display = hiddenForShot ? "none" : "block";
@@ -116,6 +127,10 @@
       if (shadow)
         for (const part of shadow.querySelectorAll(".border, .pill"))
           part.style.display = recording ? "none" : "";
+    }
+    if (message.type === "zero-held") {
+      held = message.on;
+      show(name);
     }
     if (message.type === "zero-driving") {
       if (typeof message.recording === "boolean") recording = message.recording;

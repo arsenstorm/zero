@@ -190,6 +190,8 @@
             };
           else if (m.event === "browserState")
             out = { type: "state", session: m.session, state: m.state };
+          else if (m.event === "browserControl")
+            out = { type: "control", session: m.session, action: m.action };
           else if (m.id && typeof m.id === "object" && "chrome" in m.id)
             out = {
               type: "reply",

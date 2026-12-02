@@ -106,6 +106,8 @@ export function linkPort() {
     if (message.event === "browserCall")
       shown = { type: "call", call: message.call, tool: message.tool, args: message.args, task: message.task };
     else if (message.event === "browserState") shown = { type: "state", session: message.session, state: message.state };
+    else if (message.event === "browserControl")
+      shown = { type: "control", session: message.session, action: message.action };
     else if (message.id?.chrome !== undefined)
       shown = { type: "reply", id: message.id.chrome, ok: message.ok, result: message.result, error: message.error };
     if (shown) for (const listener of heard) listener(shown);

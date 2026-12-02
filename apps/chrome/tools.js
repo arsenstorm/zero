@@ -14,6 +14,7 @@ import {
   answerDialogs,
   dialogCalls,
   forget,
+  detach,
 } from "./cdp.js";
 import {
   tabsOf,
@@ -27,6 +28,7 @@ import {
   ZERO_PAGES,
 } from "./tabs.js";
 import { RECORD_BYTES, recordBitrate } from "./flavour.js";
+import { STOPPED, heldTabs, isStopped } from "./control.js";
 
 const MAX_PX = 1568;
 const PX_PER_TOKEN = 28;
@@ -68,6 +70,7 @@ export async function run(tool, args, task) {
     ALIASES[tool] || (tool.startsWith("browser_") ? tool : "browser_" + tool);
   const handler = TOOLS[name];
   if (!handler) throw new Error(`No tool ${tool}`);
+  if (await isStopped(task)) throw new Error(STOPPED);
   replaceDialogs(task.dialogs);
   const result = await handler(args, task);
   // What the page's dialogs asked meanwhile, where they're stand-ins: told with the tool's own answer.
@@ -75,6 +78,13 @@ export async function run(tool, args, task) {
   if (said)
     result.content = [...(result.content || []), { type: "text", text: said }];
   return result;
+}
+
+/** The user took a tab over, or stopped its task: a recording of it ends (its video kept for the task's stop), the
+ * debugger leaves it, and the next call doesn't attach again (control.js refuses it first). */
+export async function letGo(tabId) {
+  if (recordings.has(tabId)) await finish(tabId).catch(() => {});
+  detach(tabId);
 }
 
 /** The session driving a tab, when the user presses Stop on it. */
@@ -613,6 +623,7 @@ const TOOLS = {
         "This task has no tabs yet: browser_tab_new opens one, or browser_tabs with createIfEmpty."
       );
     const groups = new Map();
+    const taken = await heldTabs();
     for (const t of tabs)
       if (t.groupId >= 0 && !groups.has(t.groupId))
         groups.set(
@@ -626,6 +637,7 @@ const TOOLS = {
           title: t.title,
           url: t.url,
           ...(t.incognito ? { incognito: true } : {}),
+          ...(taken[t.id] ? { takenOverByTheUser: true } : {}),
           ...(t.given
             ? { givenByTheUser: true }
             : { group: groups.get(t.groupId) }),

@@ -1,4 +1,5 @@
 import { COLOR, NAME } from "./flavour.js";
+import { held, heldTabs, holdOf } from "./control.js";
 
 // Each task's tabs: a tab group of its own, in a window its team shares, and any tab the user gave it from the popup.
 // A tool may act only on those. Which group and window each task has is kept for the browser's session.
@@ -34,7 +35,8 @@ const title = (task, taken = []) => {
 // an alert in one of its tabs), blocked (on something else, or in trouble), done.
 const LIGHTS = { working: "🚧", needs: "🙋", blocked: "⛔", done: "✅" };
 // Earlier lights too, so groups named with them are still known as their task's.
-const bare = (shown = "") => shown.replace(/^(🚧|🙋|⛔|✅|🟡|🔴|🟢)\s*/u, "");
+// ✋ first while the user has one of its tabs (control.js).
+const bare = (shown = "") => shown.replace(/^(✋\s*)?(🚧|🙋|⛔|✅|🟡|🔴|🟢)?\s*/u, "");
 const lit = (name, light) => (LIGHTS[light] ? `${LIGHTS[light]} ` : "") + name;
 
 /** The task's groups that still exist as its (one per window it has tabs in), the newest first. */
@@ -73,7 +75,8 @@ export async function setLight(key, light) {
     const shown = tabs.some((t) => alerting.has(t.id))
       ? "needs"
       : lights.get(key);
-    const wanted = lit(state.titles[key], shown);
+    const taken = await heldTabs();
+    const wanted = (tabs.some((t) => taken[t.id]) ? "✋ " : "") + lit(state.titles[key], shown);
     if (group.title !== wanted || group.color !== COLOR)
       await chrome.tabGroups
         .update(group.id, { title: wanted, color: COLOR })
@@ -123,6 +126,7 @@ export async function own(task, tabId) {
     throw new Error(
       `Tab ${tabId} isn't this task's: browser_tabs lists its tabs`
     );
+  if (await holdOf(tab.id)) throw new Error(held(tab.id));
   return tab;
 }
 
@@ -212,9 +216,10 @@ async function grouped(task, state, tab, group) {
   return tab;
 }
 
-/** The task's first tab, opened if it has none. */
+/** The task's first tab the user hasn't taken over, opened if it has none. */
 export async function firstTab(task) {
-  return (await tabsOf(task))[0] || newTab(task);
+  for (const tab of await tabsOf(task)) if (!(await holdOf(tab.id))) return tab;
+  return newTab(task);
 }
 
 /** Gives the user's tab to a task (session), or takes it back (null). */
