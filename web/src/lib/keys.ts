@@ -29,6 +29,7 @@ export const keys = {
   rewindGo: { does: "Rewind: go back to the picked message", chord: { key: "Enter" } },
   rewindCancel: { does: "Rewind: cancel", chord: { key: "Escape" } },
   pick: { does: "Pick an answer in an ask", label: "1–9" },
+  takeBack: { does: "Take back your last answer, within Settings › Inbox's time", chord: { key: "Escape" } },
   closePane: { does: "Close the side panel", chord: { key: "Escape" } },
   saveLater: { does: "Save for later, in its dialog", chord: { key: "Enter", mod: true } },
 } satisfies Record<string, Shortcut>;

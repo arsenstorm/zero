@@ -49,6 +49,16 @@ export function Conversation({ conversation, sending, rewinds }: { conversation:
     addEventListener("keydown", key);
     return () => removeEventListener("keydown", key);
   }, [can, rewinding, latest]);
+  // Esc within the take-back window takes the last answer back, before rewind or the side panel see the key.
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (!pressed(e, keys.takeBack.chord) || document.querySelector("[data-popup-open]") || !zero.takeBack()) return;
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    addEventListener("keydown", key, true);
+    return () => removeEventListener("keydown", key, true);
+  }, []);
   useEffect(() => setPicked(null), [conversation.id]);
   const earlier = useZero((s) => s.earlier[conversation.id] ?? 0);
   const scroller = useRef<HTMLDivElement>(null);

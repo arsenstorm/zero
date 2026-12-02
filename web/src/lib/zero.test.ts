@@ -301,3 +301,22 @@ test("a device's removal and a pad's purge show at once; refused, they come back
   await expect(removed).rejects.toThrow();
   expect(zero.state.devices?.map((d) => d.key)).toEqual(["k1", "k2"]);
 });
+
+test("Esc takes back the last answer only within Settings › Inbox's window", () => {
+  const sent: string[] = [];
+  (zero as unknown as { call: (op: string) => Promise<unknown> }).call = (op) => (sent.push(op), Promise.resolve(null));
+  truth({ settings: { takeBack: 2 } });
+  // An earlier test's answer.
+  (zero as unknown as { held: unknown }).held = null;
+  expect(zero.takeBack()).toBe(false);
+  void zero.reply("a1", "Yes");
+  expect(zero.takeBack()).toBe(true);
+  expect(zero.takeBack()).toBe(false);
+  void zero.reply("a2", "Yes");
+  const now = Date.now;
+  Date.now = () => now() + 3000;
+  expect(zero.takeBack()).toBe(false);
+  Date.now = now;
+  expect(sent).toEqual(["reply", "takeBack", "reply"]);
+  delete (zero as { call?: unknown }).call;
+});
