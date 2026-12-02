@@ -585,7 +585,7 @@ export function WorkspacesSettings() {
         ))}
         {!projects?.length && <li className="flex h-[60px] items-center px-4 text-sm text-muted md:h-[52px]">None yet: add one in New task's folder pick</li>}
       </Section>
-      {editing && <EditWorkspace workspace={editing} onClose={() => setEditing(null)} />}
+      {editing && <EditWorkspace workspace={editing} onClose={() => setEditing(null)} save={(w) => run("save it", zero.saveWorkspace(w))} />}
       {deleting && (
         <Confirm
           title={`Delete ${deleting.name}?`}
@@ -599,21 +599,16 @@ export function WorkspacesSettings() {
   );
 }
 
-// A workspace's name, icon and colour, as New workspace picks them.
-function EditWorkspace({ workspace, onClose }: { workspace: Workspace; onClose: () => void }) {
+// A workspace's name, icon and colour, as New workspace picks them: shown at once, a refusal in the page's error line.
+function EditWorkspace({ workspace, onClose, save: saved }: { workspace: Workspace; onClose: () => void; save: (workspace: Workspace) => void }) {
   const [name, setName] = useState(workspace.name);
   const [glyph, setGlyph] = useState(workspace.glyph);
   const [color, setColor] = useState(workspace.color);
-  const [error, setError] = useState<string | null>(null);
   const cell = "flex size-11 items-center justify-center rounded-lg transition-colors duration-150 hover:bg-hover aria-pressed:bg-page aria-pressed:shadow-float md:size-9";
-  async function save(e: FormEvent) {
+  function save(e: FormEvent) {
     e.preventDefault();
-    try {
-      await zero.saveWorkspace({ ...workspace, name: name.trim(), glyph, color });
-      onClose();
-    } catch (e) {
-      setError(`Zero couldn't save it: ${e instanceof Error ? e.message : String(e)}`);
-    }
+    saved({ ...workspace, name: name.trim(), glyph, color });
+    onClose();
   }
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
@@ -642,11 +637,7 @@ function EditWorkspace({ workspace, onClose }: { workspace: Workspace; onClose: 
               </div>
             </>
           )}
-          {error && (
-            <p role="alert" className="text-sm text-red">
-              {error}
-            </p>
-          )}
+          
           <div className="flex justify-end gap-2">
             <DialogClose type="button" className={button}>
               Cancel

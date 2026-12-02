@@ -163,7 +163,7 @@ export function AccountsPage() {
       </div>
       {adding && <AddAccount way={adding} finalFocus={opener} onClose={() => setAdding(null)} />}
       {removing && <RemoveAccount signin={removing} finalFocus={opener} onClose={() => setRemoving(null)} />}
-      {renaming && <RenameAccount signin={renaming} finalFocus={opener} onClose={() => setRenaming(null)} />}
+      {renaming && <RenameAccount signin={renaming} finalFocus={opener} onClose={() => setRenaming(null)} fail={(e) => setError(`Zero couldn't rename it: ${errorText(e)}`)} />}
       {addingModel && <AddModel cli={addingModel} added={added} finalFocus={opener} onClose={() => setAddingModel(null)} />}
       {removingModel && <RemoveModel model={removingModel} added={added} finalFocus={opener} onClose={() => setRemovingModel(null)} />}
     </div>
@@ -359,7 +359,8 @@ function AddModel({ cli, added, finalFocus, onClose }: { cli: Provider; added: C
 }
 
 // An account's name, as the Mac's NameSheet: asked as "Whose account is this?" while it has only its agent's name.
-function RenameAccount({ signin, finalFocus, onClose }: { signin: SignIn; finalFocus: RefObject<HTMLElement | null>; onClose: () => void }) {
+// Renamed at once (zero.guess); a refusal in the page's error line.
+function RenameAccount({ signin, finalFocus, onClose, fail }: { signin: SignIn; finalFocus: RefObject<HTMLElement | null>; onClose: () => void; fail: (e: unknown) => void }) {
   // zero-beta's name for an account it knows nothing more of.
   const unnamed = ["Claude", "Codex"].includes(signin.label);
   return (
@@ -370,7 +371,7 @@ function RenameAccount({ signin, finalFocus, onClose }: { signin: SignIn; finalF
       // As the Mac asks it: whose, so its e-mail is the likely answer.
       placeholder="Its e-mail, or a name"
       onClose={onClose}
-      save={(label) => zero.call("renameSignIn", { signin: { id: signin.id, label } })}
+      save={async (label) => void zero.call("renameSignIn", { signin: { id: signin.id, label } }).catch(fail)}
     />
   );
 }

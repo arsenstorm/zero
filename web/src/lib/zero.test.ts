@@ -104,3 +104,22 @@ test("a worker paused on its lead's row; archived, a task and its workers leave 
   expect(zero.state.rows).toEqual([]);
   expect(zero.state.tasks).toEqual([]);
 });
+
+test("Settings', Later's and loops' changes show at once", () => {
+  truth({
+    workspaces: [{ id: "w1", name: "Old" }, { id: "w2", name: "Two" }],
+    later: [{ id: "l1", note: "N", links: [], files: [], created: 0, done: false, suggested: false, link: "" }],
+    loops: [{ name: "ship", description: "Old", body: "", workspace: "zero", children: [], uses: [] }],
+    settings: { takeBack: 2 },
+  });
+  answers();
+  void zero.saveWorkspace({ id: "w1", name: "New" });
+  void zero.reorderWorkspaces(["w2", "w1"]);
+  void zero.later("edit", { item: "l1", done: true });
+  void zero.saveLoop("ship", "New", "Body");
+  void zero.configure({ takeBack: 5 });
+  expect(zero.state.workspaces.map((w) => w.name)).toEqual(["Two", "New"]);
+  expect(zero.state.later?.[0].done).toBe(true);
+  expect(zero.state.loops?.[0].description).toBe("New");
+  expect(zero.state.settings?.takeBack).toBe(5);
+});

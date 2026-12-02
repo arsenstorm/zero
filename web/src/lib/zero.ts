@@ -390,6 +390,19 @@ const guessed: Record<string, (f: Fields) => ((state: State) => Partial<State>) 
   },
   archive: (f) => (state) => without(state, f.session),
   // Later's done and delete; its list is read again on zerod's `later` event.
+  // Settings' names and order: workspaces, accounts, devices; each list is read again on zerod's event.
+  saveWorkspace: (f) => (f.workspace?.id ? (state) => ({ workspaces: state.workspaces.map((w) => (w.id === f.workspace.id ? { ...w, ...f.workspace } : w)) }) : undefined),
+  reorderWorkspaces: (f) => (state) => ({
+    workspaces: [...state.workspaces].sort((a, b) => (f.order.indexOf(a.id) + 1 || Infinity) - (f.order.indexOf(b.id) + 1 || Infinity)),
+  }),
+  renameSignIn: (f) => (state) =>
+    state.accounts ? { accounts: { ...state.accounts, signins: state.accounts.signins.map((s) => (s.id === f.signin.id ? { ...s, label: f.signin.label } : s)) } } : {},
+  defaultSignIn: (f) => (state) => (state.accounts ? { accounts: { ...state.accounts, defaults: { ...state.accounts.defaults, [f.signin.cli]: f.signin.id } } } : {}),
+  renameDevice: (f) => (state) => ({ devices: state.devices?.map((d) => (d.key === f.key ? { ...d, name: f.name } : d)) }),
+  // A loop's words in the list at once (its page has them as typed); a new one's place is zerod's to give.
+  saveLoop: (f) => (state) => ({
+    loops: state.loops?.map((l) => (l.name === f.name ? { ...l, description: f.description, body: f.body, ...(f.workspace && { workspace: f.workspace }) } : l)),
+  }),
   later: (f) =>
     f.tool === "edit"
       ? (state) => ({ later: state.later?.map((i) => (i.id === f.args.item ? { ...i, ...(f.args.done !== undefined && { done: f.args.done }) } : i)) })
@@ -963,8 +976,9 @@ class Zero {
     (await this.call("saveLoop", { name, description, body, ...(workspace ? { workspace } : {}) })) as Loop;
   // Out of the list at once: Loops opens the first it lists, and the `loops` event's list comes after.
   deleteLoop = async (name: string) => {
-    await this.call("deleteLoop", { name });
-    this.set({ loops: this.truth.loops?.filter((l) => l.name !== name) });
+    const out = (state: State) => ({ loops: state.loops?.filter((l) => l.name !== name) });
+    await this.guess(out, this.request("deleteLoop", { name }));
+    this.set(out(this.truth));
   };
   // Later: its list, kept here and asked again as zerod says it changed; an item in full; a tool of later.rs's.
   laterList = async () => this.set({ later: ((await this.later("list")) as LaterItem[]) ?? [] });
@@ -1062,7 +1076,7 @@ class Zero {
   };
   // Only what changed: zerod keeps every field not given. The write switches are kept apart by zerod, set the same way.
   configure = async (change: SettingsChange) => {
-    await this.call("configure", change);
+    await this.guess((state) => ({ settings: { ...state.settings, ...change } as ZeroSettings }), this.request("configure", change));
     await this.loadSettings();
   };
   // The models the user added, the whole list (configure replaces it).
