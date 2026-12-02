@@ -119,10 +119,31 @@ pub fn agent_env(folder: &Path, bin: &Path) -> std::io::Result<PathBuf> {
         refusing
     };
     std::fs::create_dir_all(folder)?;
+    let mut path = quoted(&first);
+    if crate::seatbelt::on() {
+        let sealed = folder.join("sealed");
+        std::fs::create_dir_all(&sealed)?;
+        std::fs::write(sealed.join("swift"), SWIFT.replace("HERE", &quoted(&sealed)))?;
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(sealed.join("swift"), std::fs::Permissions::from_mode(0o755))?;
+        path = format!("{path}:{}", quoted(&sealed));
+    }
     let file = folder.join("agent-env.sh");
-    std::fs::write(&file, format!("export PATH={}:\"$PATH\"\n", quoted(&first)))?;
+    std::fs::write(&file, format!("export PATH={path}:\"$PATH\"\n"))?;
     Ok(file)
 }
+
+/// `swift` for agents inside zero-beta's profile (seatbelt.rs): SwiftPM sandboxes its manifests with `sandbox-exec`,
+/// which can't start inside another profile, so its subcommands run with `--disable-sandbox`. Its own folder is named,
+/// not found: the profile refuses the folders above it, so `pwd -P` can't.
+const SWIFT: &str = r#"#!/bin/sh
+here=HERE
+PATH=$(printf %s "$PATH" | tr ':' '\n' | grep -vxF "$here" | paste -sd: -)
+case "$1" in
+  build|test|run|package) sub=$1; shift; exec swift "$sub" --disable-sandbox "$@" ;;
+esac
+exec swift "$@"
+"#;
 
 /// `path` as one word in sh.
 pub fn quoted(path: &Path) -> String {

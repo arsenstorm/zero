@@ -30,6 +30,8 @@ fn world(name: &str) -> World {
     let (home, build) = (root.join("home"), root.join("build"));
     let beside = home.join(".zero-beta");
     write(&home.join(".zero/zerod/slack.json"), "user's Zero");
+    write(&home.join(".zero-backup-20261020/zerod/slack.json"), "a copy of the user's Zero");
+    write(&home.join(".zero-dev-kept/zerod/secrets.json"), "a copy of Zero Dev's");
     write(&beside.join("zerod/secrets.json"), "secret");
     write(&beside.join("code"), "123456");
     write(&beside.join("zero-beta.log"), "pair with code 123 456");
@@ -82,6 +84,8 @@ fn an_agent_reads_nothing_of_zeros_but_its_own() {
         ("the beta's log", b("zero-beta.log")),
         ("another account's folder", b("zerod/claude-homes/other/.claude.json")),
         ("the user's Zero", w.home.join(".zero/zerod/slack.json").display().to_string()),
+        ("a copy of the user's Zero", w.home.join(".zero-backup-20261020/zerod/slack.json").display().to_string()),
+        ("a copy of Zero Dev's", w.home.join(".zero-dev-kept/zerod/secrets.json").display().to_string()),
     ] {
         assert!(!runs(&w, &format!("cat '{path}'")), "an agent read {what}");
     }
@@ -97,6 +101,9 @@ fn an_agent_reads_nothing_of_zeros_but_its_own() {
 #[test]
 fn an_agent_writes_only_where_its_work_is() {
     let w = world("writes");
+    for tool in [".cargo", ".bun/install", ".gradle", ".m2", "Library/Developer/Xcode"] {
+        std::fs::create_dir_all(w.home.join(tool)).unwrap(); // as in a home the toolchains are installed in
+    }
     let h = |rest: &str| w.home.join(rest).display().to_string();
     for (what, path) in [
         ("a shell start-up file", h(".zshenv")),
@@ -106,6 +113,12 @@ fn an_agent_writes_only_where_its_work_is() {
         ("a LaunchAgent", h("Library/LaunchAgents/agent.plist")),
         ("the beta's folder", w.beside.join("agent-env.sh").display().to_string()),
         ("the agents' zero", w.home.parent().unwrap().join("build/bin/zero").display().to_string()),
+        ("a cargo program on the user's PATH", h(".cargo/bin/tool")),
+        ("a bun program on the user's PATH", h(".bun/bin/tool")),
+        ("a Rust toolchain", h(".rustup/toolchains/stable/bin/rustc")),
+        ("a Ruby install", h(".rbenv/versions/3.4.0/bin/ruby")),
+        ("a Node install", h(".nvm/versions/node/v24/bin/node")),
+        ("~/.local/share", h(".local/share/tool/run.sh")),
     ] {
         assert!(!runs(&w, &format!("mkdir -p \"$(dirname '{path}')\"; echo x > '{path}'")), "an agent wrote {what}");
     }
@@ -117,7 +130,21 @@ fn an_agent_writes_only_where_its_work_is() {
         ("its own account's folder", format!("echo x > '{}/history.jsonl'", w.own.display())),
         ("Claude's projects", format!("echo x > '{}'", h(".claude/projects/note.md"))),
         ("a temporary folder", "echo x > \"$(mktemp)\"".to_string()),
-    ] {
+    ]
+    .into_iter()
+    .chain(
+        [
+            ".cargo/registry/cache/crate",
+            ".cargo/git/db/repo",
+            ".cargo/.package-cache",
+            ".bun/install/cache/package",
+            ".bundle/cache/gem",
+            ".gradle/caches/jar",
+            ".m2/repository/jar",
+            "Library/Developer/Xcode/DerivedData/App/build",
+        ]
+        .map(|cache| ("a toolchain's cache", format!("mkdir -p \"$(dirname '{0}')\" && echo x > '{0}'", h(cache)))),
+    ) {
         assert!(runs(&w, &command), "an agent couldn't write {what}");
     }
 }
@@ -231,6 +258,16 @@ fn an_agent_signs_through_zerod_s_agent_and_never_reads_the_key() {
     assert_eq!(String::from_utf8_lossy(&shown.stdout).trim(), "G", "the commit isn't signed by the agents' key");
 }
 
+/// SwiftPM sandboxes its manifests with `sandbox-exec`, which can't start inside the profile: the beta's `swift`, first
+/// on agents' PATH, builds without it.
+#[test]
+fn an_agent_builds_a_swift_package() {
+    let w = world("swift");
+    let file = zerod::beta::agent_env(&w.beside, &w.home.parent().unwrap().join("build/bin")).unwrap();
+    let command = format!(". '{}' && swift package init --type library --name Probe >/dev/null && swift build -q", file.display());
+    assert!(runs(&w, &command), "an agent couldn't build a Swift package");
+}
+
 #[test]
 fn an_agent_reaches_no_other_process_launchd_or_the_web_port() {
     let w = world("reach");
@@ -328,4 +365,16 @@ fn wired() {
     assert!(inside(&terminal), "{terminal:?}");
     let codex = Provider::Codex.command_with(&conversation, false, None, None, false);
     assert!(!inside(&codex), "{codex:?}");
+}
+
+/// Writes the profile for the real HOME to `$SEATBELT_OUT`, the beta's folder `$SEATBELT_BESIDE`, to run work under it
+/// by hand (`cargo test … seatbelt::write_profile -- --ignored`).
+#[test]
+#[ignore]
+fn write_profile() {
+    let (Some(out), Some(beside)) = (std::env::var_os("SEATBELT_OUT"), std::env::var_os("SEATBELT_BESIDE")) else { return };
+    let beside = PathBuf::from(beside);
+    let home = PathBuf::from(std::env::var_os("HOME").unwrap());
+    let places = Places { home, exe: beside.join("zero-beta"), bin: beside.join("bin"), beside, port: None };
+    std::fs::write(out, profile(&places)).unwrap();
 }
