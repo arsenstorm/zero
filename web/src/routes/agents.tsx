@@ -2,7 +2,8 @@ import { createFileRoute, Link, useLocation } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { Mark } from "../components/ModelSelector";
 import { AgentDefaults, Frame, heading, headingText, rows as flat } from "../components/Settings";
-import { Accounts, link } from "../components/SignIns";
+import { Accounts } from "../components/SignIns";
+import { StateIcon } from "../components/StateIcon";
 import { ActivityCard } from "../components/Usage";
 import type { ActivityAnswer } from "../lib/activity";
 import { runningBy } from "../lib/agents";
@@ -21,8 +22,11 @@ function AgentsPage() {
   const hash = useLocation({ select: (l) => l.hash });
   useEffect(() => {
     const target = hash ? document.getElementById(hash) : null;
-    if (!target?.parentElement) return;
-    const watch = new ResizeObserver(() => target.scrollIntoView({ block: "start" }));
+    const column = target?.closest<HTMLElement>(".overflow-y-auto");
+    if (!target?.parentElement || !column) return;
+    // The column only: scrollIntoView would scroll the window too.
+    const keep = () => column.scrollTo({ top: column.scrollTop + target.getBoundingClientRect().top - column.getBoundingClientRect().top - 24 });
+    const watch = new ResizeObserver(keep);
     watch.observe(target.parentElement);
     const stop = () => watch.disconnect();
     const timer = setTimeout(stop, 2000);
@@ -75,7 +79,8 @@ function Activity() {
   );
 }
 
-// By agent, as the board says them: it doesn't say which account each runs as.
+// By agent, as the board says them (it doesn't say which account each runs as): under each, a row per task, its state and
+// its name, as the sidebar has them.
 function Running() {
   const rows = useZero((s) => s.rows);
   const tasks = useZero((s) => s.tasks);
@@ -88,20 +93,29 @@ function Running() {
       <ul aria-label="Running now" className={flat}>
         {by.length ? (
           by.map(([cli, ids]) => (
-            <li key={cli} className="flex min-h-[52px] items-center gap-3 py-2.5">
-              <Mark provider={cli} className="size-4" />
-              <span className="w-28 shrink-0 text-sm font-medium">{providerName[cli] ?? cli}</span>
-              <span className="flex min-w-0 flex-1 flex-wrap gap-x-4 gap-y-1 text-sm">
-                {ids.map((id) => (
-                  <Link key={id} to="/t/$id" params={{ id }} className={`${link} truncate`}>
-                    {plain(taskName(id, rows, tasks))}
-                  </Link>
-                ))}
+            <li key={cli} aria-label={providerName[cli] ?? cli} className="flex flex-col pb-2">
+              <span className="flex h-11 items-center gap-2 text-[15px] font-medium md:h-10 md:text-sm">
+                <Mark provider={cli} className="size-4" />
+                {providerName[cli] ?? cli}
               </span>
+              <ul className="-mr-2 ml-4 flex flex-col gap-px">
+                {ids.map((id) => (
+                  <li key={id}>
+                    <Link
+                      to="/t/$id"
+                      params={{ id }}
+                      className="relative flex h-11 min-w-0 items-center gap-2 rounded-lg px-2 text-[15px] transition-colors duration-150 hover:bg-hover md:h-9 md:text-sm"
+                    >
+                      <StateIcon state="working" />
+                      <span className="truncate">{plain(taskName(id, rows, tasks))}</span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
             </li>
           ))
         ) : (
-          <li className="flex h-[52px] items-center px-4 text-sm text-muted">Nothing running</li>
+          <li className="flex h-[52px] items-center text-sm text-muted">Nothing running</li>
         )}
       </ul>
     </section>

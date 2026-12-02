@@ -19,7 +19,7 @@ import { button, danger, field, ghost, primary } from "./ui/look";
 // never their values), each agent's default, Add and Remove. An account is signed in by its CLI's own flow, run by
 // zero-beta on its machine: this page shows the page to open and the code to type, and the token stays with zero-beta.
 
-export const link = "font-medium underline decoration-dashed decoration-faint underline-offset-4 transition-colors duration-150 hover:decoration-muted";
+const link = "font-medium underline decoration-dashed decoration-faint underline-offset-4 transition-colors duration-150 hover:decoration-muted";
 
 // One account an agent, for the skeleton's shape.
 const sample = accountsOf({ signins: ["claude", "codex", "opencode"].map((cli) => ({ id: cli, cli, kind: "", label: "you@example.com", plan: "Pro plan" })) });
