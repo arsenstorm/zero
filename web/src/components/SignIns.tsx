@@ -153,7 +153,7 @@ export function Accounts() {
         )}
       </Skeleton>
       {adding && <AddAccount way={adding} finalFocus={opener} onClose={() => setAdding(null)} />}
-      {removing && <RemoveAccount signin={removing} finalFocus={opener} onClose={() => setRemoving(null)} />}
+      {removing && <RemoveAccount signin={removing} finalFocus={opener} onClose={() => setRemoving(null)} fail={(e) => setError(`Zero couldn't remove it: ${errorText(e)}`)} />}
       {renaming && <RenameAccount signin={renaming} finalFocus={opener} onClose={() => setRenaming(null)} fail={(e) => setError(`Zero couldn't rename it: ${errorText(e)}`)} />}
       {addingModel && <AddModel cli={addingModel} added={added} finalFocus={opener} onClose={() => setAddingModel(null)} />}
       {removingModel && <RemoveModel model={removingModel} added={added} finalFocus={opener} onClose={() => setRemovingModel(null)} />}
@@ -451,23 +451,15 @@ function FormDialog({
   );
 }
 
-// Remove, asked first: its tasks can't restart as it.
-function RemoveAccount({ signin, finalFocus, onClose }: { signin: SignIn; finalFocus: RefObject<HTMLElement | null>; onClose: () => void }) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  async function remove() {
-    setBusy(true);
-    setError(null);
-    try {
-      await zero.deleteSignIn(signin.id);
-      onClose();
-    } catch (e) {
-      setError(`Zero couldn't remove it: ${errorText(e)}`);
-      setBusy(false);
-    }
+// Remove, asked first: its tasks can't restart as it. It goes from the list at once (zero.guess); refused, it comes back
+// and the page says why.
+function RemoveAccount({ signin, finalFocus, onClose, fail }: { signin: SignIn; finalFocus: RefObject<HTMLElement | null>; onClose: () => void; fail: (e: unknown) => void }) {
+  function remove() {
+    zero.deleteSignIn(signin.id).catch(fail);
+    onClose();
   }
   return (
-    <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent finalFocus={finalFocus} className="w-[min(360px,calc(100vw-2rem))]">
         <div className="flex flex-col gap-1.5">
           <DialogTitle className="line-clamp-2">{signin.pending ? `Stop signing in ${signin.label}?` : `Remove ${signin.label}?`}</DialogTitle>
@@ -475,16 +467,9 @@ function RemoveAccount({ signin, finalFocus, onClose }: { signin: SignIn; finalF
             {signin.pending ? "It goes from the list. Start again to sign it in." : "Its tasks can't restart as it, and it has to be signed in again to come back."}
           </DialogDescription>
         </div>
-        {error && (
-          <p role="alert" className="text-sm text-red">
-            {error}
-          </p>
-        )}
         <div className="flex justify-end gap-2">
-          <DialogClose disabled={busy} className={button}>
-            Cancel
-          </DialogClose>
-          <button type="button" disabled={busy} onClick={remove} className={danger}>
+          <DialogClose className={button}>Cancel</DialogClose>
+          <button type="button" onClick={remove} className={danger}>
             {signin.pending ? "Stop" : "Remove"}
           </button>
         </div>

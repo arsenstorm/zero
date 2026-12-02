@@ -267,6 +267,8 @@ type State = {
   archived?: Archived[];
   // Why zerod refused an answer, by ask or approval id: its card went at once and came back, so it says why there.
   answerRefused?: Record<string, string>;
+  // A refusal whose control went with the guess (an archived task's menu, the page Save for later left): the Rail says it.
+  failure?: string | null;
 };
 
 // Something saved for later (later.rs Item): a note, or a task saved whole (`resume`, its session). Times in seconds.
@@ -1172,6 +1174,7 @@ class Zero {
       })(),
     );
   archive = (session: string) => this.call("archive", { session });
+  fail = (failure: string | null) => this.set({ failure });
   // Archived tasks, read when All tasks' archived page asks; unarchived, out of it at once (zerod sends no event for it).
   loadArchived = async () => this.set({ archived: ((await this.call("archived")) as Archived[]) ?? [] });
   unarchive = async (session: string) => {

@@ -6,7 +6,7 @@ import { startFrom } from "../components/NewTask";
 import { Prose } from "../components/Prose";
 import { PhoneBar } from "../components/PhoneBar";
 import { stamp } from "../lib/timeline";
-import { type LaterItem, useZero, zero } from "../lib/zero";
+import { errorText, type LaterItem, useZero, zero } from "../lib/zero";
 import { ghost, primary } from "../components/ui/look";
 
 export const Route = createFileRoute("/later/$id")({ component: LaterItemPage });
@@ -48,22 +48,36 @@ function Item({ id }: { id: string }) {
     );
   }, [status, id, listed]);
 
+  // Resume waits: the task's id is zerod's to give.
   async function act(what: string, run: () => Promise<unknown>) {
     setBusy(true);
     setError(null);
     try {
       await run();
     } catch (e) {
-      setError(`Zero couldn't ${what}: ${e instanceof Error ? e.message : String(e)}`);
+      setError(`Zero couldn't ${what}: ${errorText(e)}`);
     } finally {
       setBusy(false);
     }
   }
-  const edit = (what: string, fields: Record<string, unknown>) => act(what, async () => setItem((await zero.later("edit", { item: id, ...fields })) as LaterItem));
-  const remove = (what: string) => act(what, () => zero.later("delete", { item: id }).then(() => navigate({ to: "/later" })));
+  // The rest shows at once, in the list this page reads (zero.guess); refused, it goes back and says why.
+  function edit(what: string, fields: Record<string, unknown>) {
+    setError(null);
+    zero.later("edit", { item: id, ...fields }).then(
+      (got) => setItem(got as LaterItem),
+      (e) => setError(`Zero couldn't ${what}: ${errorText(e)}`),
+    );
+  }
+  // Gone from the list at once, so back to it; refused, it comes back there and the Rail says why.
+  function remove(what: string) {
+    zero.later("delete", { item: id }).catch((e) => zero.fail(`Zero couldn't ${what}: ${errorText(e)}`));
+    navigate({ to: "/later" });
+  }
 
   // Done as the list has it: a click shows at once there (zero.guess), and here with it.
-  const done = listed?.find((i) => i.id === id)?.done ?? item?.done;
+  const mine = listed?.find((i) => i.id === id);
+  const done = mine?.done ?? item?.done;
+  const suggested = mine?.suggested ?? item?.suggested;
   const waiting = !!item?.resume && !done;
   return (
     <div className="flex h-full flex-col">
@@ -90,7 +104,7 @@ function Item({ id }: { id: string }) {
                     </>
                   )}
                   <time dateTime={new Date(item.created * 1000).toISOString()} className="tabular-nums">
-                    {item.suggested && !done ? "Suggested" : "Saved"} {stamp(item.created * 1000)}
+                    {suggested && !done ? "Suggested" : "Saved"} {stamp(item.created * 1000)}
                   </time>
                   {done && <span className={pill}>Done</span>}
                   {waiting && <span className={pill}>Task</span>}
@@ -118,27 +132,27 @@ function Item({ id }: { id: string }) {
                     Start a task from this
                   </button>
                 )}
-                {item.suggested && (
-                  <button type="button" disabled={busy} onClick={() => edit("keep it", { keep: true })} title="Keep it in Later; otherwise it goes a week after it was saved" className={ghost}>
+                {suggested && (
+                  <button type="button" onClick={() => edit("keep it", { keep: true })} title="Keep it in Later; otherwise it goes a week after it was saved" className={ghost}>
                     Keep
                   </button>
                 )}
-                {!waiting && !item.suggested && (
-                  <button type="button" disabled={busy} onClick={() => edit("mark it", { done: !done })} className={ghost}>
+                {!waiting && !suggested && (
+                  <button type="button" onClick={() => edit("mark it", { done: !done })} className={ghost}>
                     {done ? "Not done" : "Done"}
                   </button>
                 )}
                 <span className="flex-1" />
-                {item.suggested ? (
-                  <button type="button" disabled={busy} onClick={() => remove("dismiss it")} className={ghost}>
+                {suggested ? (
+                  <button type="button" onClick={() => remove("dismiss it")} className={ghost}>
                     Dismiss
                   </button>
                 ) : waiting ? (
-                  <button type="button" disabled={busy} onClick={() => remove("put it back")} title="Back in the tasks, paused, and out of Later" className={ghost}>
+                  <button type="button" onClick={() => remove("put it back")} title="Back in the tasks, paused, and out of Later" className={ghost}>
                     Put back
                   </button>
                 ) : (
-                  <button type="button" disabled={busy} onClick={() => setDeleting(true)} className={ghost}>
+                  <button type="button" onClick={() => setDeleting(true)} className={ghost}>
                     Delete…
                   </button>
                 )}

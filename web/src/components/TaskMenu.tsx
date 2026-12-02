@@ -1,4 +1,4 @@
-import { useNavigate } from "@tanstack/react-router";
+import { useNavigate, useRouter } from "@tanstack/react-router";
 import { Icon } from "./ui/icon";
 import { type ReactElement, type RefObject, useEffect, useRef, useState } from "react";
 import { folder } from "../files/ops";
@@ -88,6 +88,7 @@ type Fail = (said: string) => void;
 // The items, mounted only while a menu is open: a sidebar of rows reads nothing until one is.
 function TaskItems({ id, files, details, ask, fail }: { id: string; files?: () => void; details?: () => void; ask: Ask; fail: Fail }) {
   const navigate = useNavigate();
+  const router = useRouter();
   const rows = useZero((s) => s.rows);
   const tasks = useZero((s) => s.tasks);
   const conversation = useZero((s) => s.conversations[id]);
@@ -257,15 +258,23 @@ function TaskItems({ id, files, details, ask, fail }: { id: string; files?: () =
       <DropdownMenuSeparator />
       {!worker && (
         <DropdownMenuItem
-          onClick={() =>
+          onClick={() => {
+            // Home at once, saying so; Open waits for the item's id. Still there when zerod answers: the id goes in,
+            // or a refusal takes the notice back (the task's row is back already).
+            const at = Date.now();
+            const here = () => router.state.location.state.savedForLater?.at === at;
+            navigate({ to: "/", state: { savedForLater: { id: "", at } } });
             zero.call("saveForLater", { session: id }).then(
               (item) => {
                 const later = (item as { id?: string } | null)?.id;
-                navigate({ to: "/", state: later ? { savedForLater: { id: later, at: Date.now() } } : undefined });
+                if (later && here()) navigate({ to: "/", replace: true, state: { savedForLater: { id: later, at } } });
               },
-              (e) => fail(`Zero couldn't save it for later: ${errorText(e)}`),
-            )
-          }
+              (e) => {
+                if (here()) navigate({ to: "/", replace: true, state: {} });
+                zero.fail(`Zero couldn't save it for later: ${errorText(e)}`);
+              },
+            );
+          }}
         >
           <Icon name="bookmark" />
           Save for later
@@ -304,6 +313,13 @@ function useTaskDialogs(id: string, name: string, workers: number, back?: RefObj
     }
   }
   const close = (open: boolean) => !open && !busy && (setAsking(null), setError(null));
+  // Gone from the lists at once (zero.guess), so home at once; refused, it comes back, and the Rail says why, as this
+  // menu may have gone with its row.
+  function archive() {
+    setAsking(null);
+    zero.archive(id).catch((e) => zero.fail(`Zero couldn't archive it: ${errorText(e)}`));
+    navigate({ to: "/" });
+  }
 
   const shown = (
     <>
@@ -353,7 +369,7 @@ function useTaskDialogs(id: string, name: string, workers: number, back?: RefObj
                   ? confirm(() => zero.call("setCwd", { session: id, cwd: moving.path }))
                   : kind === "restart"
                     ? confirm(() => zero.call("restartAgent", { session: id }))
-                    : confirm(() => zero.archive(id), () => navigate({ to: "/" }))
+                    : archive()
               }
               className={primary}
             >

@@ -4,19 +4,19 @@ import { useEffect, useState } from "react";
 declare module "@tanstack/react-router" {
   interface HistoryState {
     // The Later item a task was just saved as (TaskMenu's Save for later), and when: the page it went to says so, for
-    // what is left of its 6 s (a reload or Back keeps the state).
+    // what is left of its 6 s (a reload or Back keeps the state). `id` is "" until zerod has answered.
     savedForLater?: { id: string; at: number };
   }
 }
 
 // What just happened and its one way on, in a pill ("Rewound · Undo"): placed by the caller.
-export function Notice({ text, action, onAction, className = "" }: { text: string; action: string; onAction: () => void; className?: string }) {
+export function Notice({ text, action, onAction, waiting, className = "" }: { text: string; action: string; onAction: () => void; waiting?: boolean; className?: string }) {
   return (
     <p role="status" className={`flex h-7 items-center gap-1.5 rounded-full border border-line bg-composer px-3 text-[13px] shadow-card ${className}`}>
       <span className="text-muted">{text}</span>
       <span className="text-faint">·</span>
       {/* A finger's 44 px: the pill's 28 and 8 above and below. */}
-      <button type="button" onClick={onAction} className="relative font-medium hover:underline pointer-coarse:after:absolute pointer-coarse:after:-inset-x-3 pointer-coarse:after:-inset-y-2">
+      <button type="button" disabled={waiting} onClick={onAction} className="relative font-medium hover:underline disabled:text-faint disabled:no-underline pointer-coarse:after:absolute pointer-coarse:after:-inset-x-3 pointer-coarse:after:-inset-y-2">
         {action}
       </button>
     </p>
@@ -28,20 +28,21 @@ export function Notice({ text, action, onAction, className = "" }: { text: strin
 export function SavedForLater({ className }: { className: string }) {
   const navigate = useNavigate();
   const saved = useRouterState({ select: (s) => s.location.state.savedForLater });
-  const [shown, setShown] = useState<string>();
+  // Read as it renders, so it shows in the frame Save for later went home in; the timer only takes it down.
+  const [, expire] = useState(0);
+  const left = saved ? saved.at + 6000 - Date.now() : 0;
   useEffect(() => {
-    const left = saved ? saved.at + 6000 - Date.now() : 0;
-    if (left <= 0) return setShown(undefined);
-    setShown(saved!.id);
-    const gone = setTimeout(() => setShown(undefined), left);
+    if (left <= 0) return;
+    const gone = setTimeout(() => expire((n) => n + 1), left);
     return () => clearTimeout(gone);
-  }, [saved?.id, saved?.at]);
-  if (!shown) return null;
+  }, [saved?.at]);
+  if (!saved || left <= 0) return null;
   return (
     <Notice
       text="Saved to Later"
       action="Open"
-      onAction={() => navigate({ to: "/later/$id", params: { id: shown } })}
+      onAction={() => navigate({ to: "/later/$id", params: { id: saved.id } })}
+      waiting={!saved.id}
       className={className}
     />
   );

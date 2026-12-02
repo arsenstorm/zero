@@ -72,38 +72,22 @@ export function NewNote({ open, onOpenChange, onSaved }: { open: boolean; onOpen
 
 // Delete, asked first: a note goes with what's behind it, and Later has no trash.
 export function DeleteNote({ item, open, onOpenChange, onDeleted }: { item: LaterItem; open: boolean; onOpenChange: (open: boolean) => void; onDeleted: () => void }) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  async function remove() {
-    setBusy(true);
-    setError(null);
-    try {
-      await zero.later("delete", { item: item.id });
-      onOpenChange(false);
-      onDeleted();
-    } catch (e) {
-      setError(`Zero couldn't delete it: ${e instanceof Error ? e.message : String(e)}`);
-    } finally {
-      setBusy(false);
-    }
+  // Gone from the list at once (zero.guess); refused, it comes back and the Rail says why, as this dialog has gone.
+  function remove() {
+    zero.later("delete", { item: item.id }).catch((e) => zero.fail(`Zero couldn't delete it: ${errorText(e)}`));
+    onOpenChange(false);
+    onDeleted();
   }
   return (
-    <Dialog open={open} onOpenChange={(open) => !busy && onOpenChange(open)}>
+    <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="w-[min(340px,calc(100vw-2rem))]">
         <div className="flex flex-col gap-1.5">
           <DialogTitle className="line-clamp-2">Delete “{item.note}”?</DialogTitle>
           <DialogDescription>It goes at once: Later has no trash.</DialogDescription>
         </div>
-        {error && (
-          <p role="alert" className="text-sm text-red">
-            {error}
-          </p>
-        )}
         <div className="flex justify-end gap-2">
-          <DialogClose disabled={busy} className={button}>
-            Cancel
-          </DialogClose>
-          <button type="button" disabled={busy} onClick={remove} className={danger}>
+          <DialogClose className={button}>Cancel</DialogClose>
+          <button type="button" onClick={remove} className={danger}>
             Delete
           </button>
         </div>

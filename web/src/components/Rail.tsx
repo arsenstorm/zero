@@ -26,6 +26,7 @@ export function Rail() {
   // A tile's right-click: Open, and Edit workspace… as Settings has it; a refusal said in a dialog, as the rail has no
   // line for it.
   const [failed, setFailed] = useState<string | null>(null);
+  const failure = useZero((s) => s.failure);
   const menu = useWorkspaceMenu(setFailed);
   const marked = path.startsWith("/inbox") ? "inbox" : path.startsWith("/settings") ? "settings" : path === "/agents" ? "agents" : path === "/workspaces/new" ? "new" : `workspace:${current}`;
 
@@ -115,7 +116,7 @@ export function Rail() {
         />
       )}
       {menu.dialogs}
-      <Failed said={failed} onClose={() => setFailed(null)} />
+      <Failed said={failed ?? failure ?? null} onClose={() => (setFailed(null), zero.fail(null))} />
     </Sidebar>
   );
 }
