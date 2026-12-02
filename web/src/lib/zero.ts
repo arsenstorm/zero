@@ -432,6 +432,9 @@ const named = (state: State, id: string, label: string): Partial<State> => ({
   ...(state.conversations[id] && { conversations: { ...state.conversations, [id]: { ...state.conversations[id], label } } }),
 });
 
+// An agent's models in flight: told apart from a loaded empty list by identity (catalogue() makes a new array).
+export const asking: Model[] = [];
+
 class Zero {
   // zerod's own word, as its answers and events said it; what pages read (`state`) is this with the guesses over it.
   private truth: State = {
@@ -977,7 +980,7 @@ class Zero {
   // An agent's models, asked for once (again after a failure).
   models(provider: Provider) {
     if (this.truth.models[provider]) return;
-    this.set({ models: { ...this.truth.models, [provider]: [] } });
+    this.set({ models: { ...this.truth.models, [provider]: asking } });
     const op = provider === "claude" ? this.call("claudeModels") : this.call("agentModels", { provider });
     op.then(
       (list) => this.set({ models: { ...this.truth.models, [provider]: catalogue(provider, list) } }),

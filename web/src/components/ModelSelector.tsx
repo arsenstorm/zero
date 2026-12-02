@@ -3,8 +3,9 @@ import { useEffect, useRef, useState } from "react";
 import claudeMark from "../assets/claude.png";
 import openaiMark from "../assets/openai.png";
 import { advisorsFor, capital, levelsOf, listed, type Model, modelName, providerName, readable, rowOf, withAdded } from "../lib/models";
-import { type Provider, useZero, zero } from "../lib/zero";
+import { asking, type Provider, useZero, zero } from "../lib/zero";
 import { Icon } from "./ui/icon";
+import { Skeleton, useRead } from "./ui/skeleton";
 import { card, line, pill } from "./ui/look";
 
 // What a task runs as, in one pick: the model (each agent's under its name, searched by name or agent), and beside the
@@ -59,7 +60,12 @@ export function ModelSelector({
   const added = useZero((s) => s.settings?.models);
   const models = (p: Provider) => withAdded(p, lists[p] ?? [], added);
   const ready = useZero((s) => s.status === "ready");
+  // Asked here once ready: until then, and while the list is out, the chip holds a placeholder, not the agent's name.
+  const asked = useRef(false);
+  const read = useRead();
+  const loading = !read || lists[provider] === asking || (lists[provider] === undefined && !asked.current);
   useEffect(() => {
+    if (ready) asked.current = true;
     if (ready) for (const p of providers) zero.models(p);
     if (ready && !zero.state.settings) zero.loadSettings().catch(() => {});
   }, [providers.join(), ready]);
@@ -137,7 +143,13 @@ export function ModelSelector({
       <Combobox.Trigger aria-label={pending ? "Model, from the next turn" : "Model"} title={pending ? "From the next turn" : undefined} className={`${pill} max-md:min-w-18 max-md:shrink! max-md:px-2`}>
         {pending && <Icon name="clock" className="size-3" />}
         <Mark provider={current.provider} />
-        <span className="truncate">{chip(current) + (advising ? ` + ${capital(advising)}` : "")}</span>
+        {loading ? (
+          <Skeleton data={null} sample="Opus 5.5" label="Loading the models" className="min-w-0">
+            {(name) => <span className="truncate">{name}</span>}
+          </Skeleton>
+        ) : (
+          <span className="truncate">{chip(current) + (advising ? ` + ${capital(advising)}` : "")}</span>
+        )}
         <Icon name="chevron-down" className="size-3.5 max-md:in-data-picks:hidden" />
       </Combobox.Trigger>
       <Combobox.Portal>
