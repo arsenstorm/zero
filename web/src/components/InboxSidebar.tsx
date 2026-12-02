@@ -1,6 +1,6 @@
 import { Link, useRouterState } from "@tanstack/react-router";
 import { answered } from "../lib/rail";
-import { machineName, onMac } from "../lib/network";
+import { machineName, onMac, useMacNames } from "../lib/network";
 import { askTask, inInbox, taskName, useZero } from "../lib/zero";
 import { fades } from "./fades";
 import { OnMac } from "./OnMac";
@@ -14,7 +14,7 @@ export function InboxSidebar() {
   const asks = useZero((s) => s.asks);
   const rows = useZero((s) => s.rows);
   const tasks = useZero((s) => s.tasks);
-  const devices = useZero((s) => s.devices);
+  const devices = useMacNames();
   const open = useRouterState({ select: (s) => s.location.search as { show?: string; agent?: string } });
 
   const ran = useZero((s) => s.ran);

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { away, deviceRows, machineName, machines, mirrored } from "./network";
+import { away, deviceRows, macNames, machineName, machines, mirrored } from "./network";
 import { type Device, macLevel } from "./settings";
 import type { BoardRow, Summary } from "./zero";
 
@@ -15,6 +15,18 @@ test("another Mac's ids end with @ and its short id", () => {
 test("names as zerod says them, its fallback for one not listed", () => {
   expect(machineName("k1", [device("k1", "Mac mini")])).toBe("Mac mini");
   expect(machineName("k2", [device("k1", "Mac mini")])).toBe("The other Mac");
+});
+
+test("through the relay, a Mac named by its mirrored records; the devices list first; none, the fallback", () => {
+  // No Mac in the devices list (the relay hides them): the name its rows, tasks and asks carry.
+  const records = [{ device: "k1", deviceName: "Mac mini" }, { device: "k1", deviceName: "Mac mini" }, { device: "k2" }];
+  const names = macNames([], records);
+  expect(names).toEqual([{ key: "k1", name: "Mac mini" }]);
+  expect(machineName("k1", names)).toBe("Mac mini");
+  // An older zerod sends no deviceName: as before.
+  expect(machineName("k2", names)).toBe("The other Mac");
+  // zero-beta's own page lists the Mac: its list wins.
+  expect(machineName("k1", macNames([device("k1", "Studio")], records))).toBe("Studio");
 });
 
 test("each Mac by name, its tasks under its own workspaces in its order, this Mac's own rows left out", () => {

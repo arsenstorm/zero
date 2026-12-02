@@ -1,10 +1,11 @@
+import { useMemo } from "react";
 import type { Device, MacPairing } from "./settings";
-import type { BoardRow, Summary, Workspace } from "./zero";
+import { type BoardRow, type Summary, useZero, type Workspace } from "./zero";
 
 // The other Macs' tasks, as zerod's federation mirrors them to a client that asks with `macs: true` (federation.rs):
-// each id ends "@<that Mac's short id>", `device` is that Mac's key. An away Mac keeps its tasks as last seen (status
+// each id ends "@<that Mac's short id>", `device` is that Mac's key, `deviceName` its name as this Mac knows it. An away Mac keeps its tasks as last seen (status
 // "offline", `since` its last seen) but sends no board rows or asks; one over its day's budget says until when.
-export type Mirrored = { device?: string | null; status?: string | null; since?: number | null; limitedUntil?: number | null };
+export type Mirrored = { device?: string | null; deviceName?: string | null; status?: string | null; since?: number | null; limitedUntil?: number | null };
 
 /**
  * Whether another Mac's task is away with its Mac (federation.rs `offline`): "offline" with `since`, its last seen (null
@@ -19,17 +20,39 @@ export const mirrored = (id: string) => id.includes("@");
 export type Place = { workspace: string; name: string | null; space?: Workspace; leads: BoardRow[] };
 export type Machine = { key: string; name: string; away: boolean; since: number | null; limitedUntil: number | null; places: Place[] };
 
-/** A Mac's name, as zerod says it (federation.rs `name`): the devices list's, else "The other Mac". */
-export const machineName = (key: string, devices: Device[] = []) => devices.find((d) => d.key === key)?.name || "The other Mac";
+// A Mac's key and name: a device listed, or one a mirrored record names.
+type Named = Pick<Device, "key" | "name">;
+
+/**
+ * The Macs' names the page knows: the devices list (zero-beta's own page lists Macs), then the names the mirrored
+ * records carry (`deviceName`: through the relay, where the devices list holds no Mac).
+ */
+export function macNames(devices: Named[] = [], records: Mirrored[] = []): Named[] {
+  const named = new Map(devices.map((d) => [d.key, d.name]));
+  for (const r of records) if (r.device && r.deviceName && !named.has(r.device)) named.set(r.device, r.deviceName);
+  return [...named].map(([key, name]) => ({ key, name }));
+}
+
+/** macNames from the page's devices, board rows, tasks and asks. */
+export function useMacNames(): Named[] {
+  const devices = useZero((s) => s.devices);
+  const rows = useZero((s) => s.rows);
+  const tasks = useZero((s) => s.tasks);
+  const asks = useZero((s) => s.asks);
+  return useMemo(() => macNames(devices, [...rows, ...tasks, ...asks] as Mirrored[]), [devices, rows, tasks, asks]);
+}
+
+/** A Mac's name, as zerod says it (federation.rs `name`): the devices list's or its records', else "The other Mac". */
+export const machineName = (key: string, devices: Named[] = []) => devices.find((d) => d.key === key)?.name || "The other Mac";
 
 /** A task's name with its Mac's after it, for another Mac's ("Build the release · Mac mini"). */
-export const onMac = (name: string, key: string | null | undefined, devices: Device[] = []) => (key ? `${name} · ${machineName(key, devices)}` : name);
+export const onMac = (name: string, key: string | null | undefined, devices: Named[] = []) => (key ? `${name} · ${machineName(key, devices)}` : name);
 
 /**
  * Each other Mac with its tasks under its own workspaces (a workspace there isn't one here), by name. Its board rows
  * while it streams here; away, its leads as last listed, "offline". Workspaces in that Mac's order, as it names them.
  */
-export function machines(rows: BoardRow[], tasks: (Summary & Mirrored)[], devices: Device[] = [], spaces: Record<string, Workspace[]> = {}): Machine[] {
+export function machines(rows: BoardRow[], tasks: (Summary & Mirrored)[], devices: Named[] = [], spaces: Record<string, Workspace[]> = {}): Machine[] {
   const keys = new Set([...rows, ...tasks].map((t) => t.device).filter((k): k is string => !!k));
   return [...keys]
     .map((key) => {

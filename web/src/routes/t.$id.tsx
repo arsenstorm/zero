@@ -16,7 +16,7 @@ import { TaskMenu } from "../components/TaskMenu";
 import { Workers } from "../components/Workers";
 import { EmptyState } from "../components/EmptyState";
 import { fills, Skeleton } from "../components/ui/skeleton";
-import { away as awayWith, machineName } from "../lib/network";
+import { away as awayWith, machineName, useMacNames } from "../lib/network";
 import { branched } from "../lib/rewind";
 import { stamp, taskName } from "../lib/timeline";
 import {
@@ -174,7 +174,7 @@ function TaskPage() {
 
   const own = tasks.find((t) => t.id === id);
   // Another Mac's task: that Mac's name before its own; away, nothing goes to it (zerod's words, federation.rs).
-  const devices = useZero((s) => s.devices);
+  const devices = useMacNames();
   const machine = own?.device ?? conversation?.device;
   const macName = machine ? machineName(machine, devices) : null;
   const away = awayWith(own);

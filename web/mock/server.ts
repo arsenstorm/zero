@@ -804,7 +804,7 @@ const devicesFor = (ws: any) => [
 
 // The other Macs, as zerod's federation mirrors them (federation.rs): off until a check links them (`mockMacs`), as a
 // fresh zerod has none. "Mac mini" streams here: its tasks, rows and an ask, ids ending "@<its short id>", `device` its
-// key. "Studio" is away: only its tasks as last seen, "offline" since then; anything asked of it is refused.
+// key and `deviceName` its name. "Studio" is away: only its tasks as last seen, "offline" since then; anything asked of it is refused.
 const macs = [
   { key: "a1b2c3d4mini", short: "a1b2c3d4", name: "Mac mini", online: true, workspaces: [{ id: "zero", name: "Zero" }, { id: "site", name: "Website" }] },
   { key: "e5f60718studio", short: "e5f60718", name: "Studio", online: false, workspaces: [{ id: "zero", name: "Zero" }] },
@@ -825,12 +825,12 @@ const mirrored = () => [...sessions.values()].filter((s) => s.device && macsLink
 const macSummaries = () =>
   mirrored().map((s) => {
     const mac = macs.find((m) => m.key === s.device)!;
-    return { ...summary(s), ...(!mac.online && { status: "offline", since: studioSeen }) };
+    return { ...summary(s), deviceName: mac.name, ...(!mac.online && { status: "offline", since: studioSeen }) };
   });
-const macRows = () => (macsLinked ? mirrored().filter((s) => macs.find((m) => m.key === s.device)?.online && !s.parent).map((s) => ({ ...row(s), device: s.device })) : []);
+const macRows = () => (macsLinked ? mirrored().filter((s) => macs.find((m) => m.key === s.device)?.online && !s.parent).map((s) => ({ ...row(s), device: s.device, deviceName: macs.find((m) => m.key === s.device)!.name })) : []);
 const macAsks = () =>
   macsLinked
-    ? [{ id: `ask-m1@${macs[0].short}`, kind: "choice", title: "Ship 4.3 to the beta channel?", body: "The smoke checks passed.", options: ["Ship it", "Not yet"], state: "waiting", output: "", agent: { name: "zerod-m-build", host: "mac", session: `m-build@${macs[0].short}` }, createdAt: iso(minutes(3)), device: macs[0].key }]
+    ? [{ id: `ask-m1@${macs[0].short}`, kind: "choice", title: "Ship 4.3 to the beta channel?", body: "The smoke checks passed.", options: ["Ship it", "Not yet"], state: "waiting", output: "", agent: { name: "zerod-m-build", host: "mac", session: `m-build@${macs[0].short}` }, createdAt: iso(minutes(3)), device: macs[0].key, deviceName: macs[0].name }]
     : [];
 const clockOf = (seconds: number) => new Date(seconds * 1000).toTimeString().slice(0, 5);
 // zerod's own words (federation.rs offline_now) for what's asked of an away Mac.

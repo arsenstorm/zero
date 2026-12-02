@@ -5,7 +5,7 @@ import { PhoneBar } from "../components/PhoneBar";
 import { plain } from "../components/plain";
 import { answered } from "../lib/rail";
 import { stamp } from "../lib/timeline";
-import { machineName, onMac } from "../lib/network";
+import { machineName, onMac, useMacNames } from "../lib/network";
 import { OnMac } from "../components/OnMac";
 import { EmptyState } from "../components/EmptyState";
 import { type Ask, askTask, inInbox, nameOf, useZero } from "../lib/zero";
@@ -53,7 +53,7 @@ function InboxPage() {
     const listed = tasks.find((t) => t.id === id);
     return rows.find((r) => r.session === id)?.task ?? (listed ? nameOf(listed) : (ask?.agent.label ?? ""));
   };
-  const devices = useZero((s) => s.devices);
+  const devices = useMacNames();
   const task = (ask: Ask) => onMac(name(askTask(ask), ask), ask.device, devices);
   // The Agent column: the task's name, its Mac's after it, quieter.
   const agent = (ask: Ask) => <OnMac name={name(askTask(ask), ask)} mac={ask.device ? machineName(ask.device, devices) : null} className="text-sm text-muted" quiet="text-faint" />;
