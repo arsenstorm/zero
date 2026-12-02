@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { padHref, sectionsOf, slugOf, tickAt } from "./pads";
+import { padAddresses, padHref, sectionsOf, slugOf, tickAt } from "./pads";
 
 test("slugs as pads.rs makes them", () => {
   expect(slugOf("The plan: v2!")).toBe("the-plan-v2");
@@ -22,4 +22,23 @@ test("a click ticks or clears the box on its line, and only there", () => {
   expect(tickAt(text, 5)).toBe("# T\n\n- [ ] a\n  1. [X] b\n> * [x] c\n- [ ]not one\nplain [ ]");
   expect(tickAt(text, 7)).toBeNull();
   expect(tickAt(text, 99)).toBeNull();
+});
+
+test("a bare pad address is a link, without its trailing full stop; one in a link or code stays", () => {
+  const text = (value: string) => ({ type: "text", value });
+  const tree = {
+    type: "root",
+    children: [
+      { type: "paragraph", children: [text("See zero://pad/ab12#plan. And zero://pad/cd34")] },
+      { type: "paragraph", children: [{ type: "link", url: "x", children: [text("zero://pad/ef56")] }, { type: "inlineCode", value: "zero://pad/gh78" }] },
+    ],
+  };
+  padAddresses()(tree);
+  expect(tree.children[0].children).toEqual([
+    text("See "),
+    { type: "link", url: "zero://pad/ab12#plan", children: [text("zero://pad/ab12#plan")] },
+    text(". And "),
+    { type: "link", url: "zero://pad/cd34", children: [text("zero://pad/cd34")] },
+  ]);
+  expect(tree.children[1].children[0]).toEqual({ type: "link", url: "x", children: [text("zero://pad/ef56")] });
 });

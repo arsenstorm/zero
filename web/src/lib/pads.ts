@@ -46,3 +46,18 @@ export function tickAt(text: string, line: number) {
   lines[line - 1] = `${at[1]}${at[2] === " " ? "x" : " "}${lines[line - 1].slice(at[1].length + 1)}`;
   return lines.join("\n");
 }
+
+// A bare zero://pad/… address in Markdown's tree made a link, as GFM makes a bare https:// one (its trailing
+// punctuation left out). A remark plugin: `remarkPlugins={[remarkGfm, padAddresses]}`.
+type MdNode = { type: string; value?: string; url?: string; children?: MdNode[] };
+const address = /(zero:\/\/pad\/[^\s<>()[\]]*[^\s<>()[\].,;:!?'"])/;
+export const padAddresses = () => (tree: MdNode) => linkAddresses(tree);
+function linkAddresses(node: MdNode) {
+  if (!node.children || node.type === "link" || node.type === "linkReference") return;
+  node.children = node.children.flatMap((child) => {
+    if (child.type !== "text" || !child.value) return (linkAddresses(child), [child]);
+    const parts = child.value.split(address);
+    if (parts.length === 1) return [child];
+    return parts.flatMap((value, i) => (!value ? [] : i % 2 ? [{ type: "link", url: value, children: [{ type: "text", value }] }] : [{ type: "text", value }]));
+  });
+}

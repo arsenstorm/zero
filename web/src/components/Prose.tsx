@@ -2,7 +2,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { type ComponentProps, createContext, type ElementType, useContext, useEffect, useMemo, useState } from "react";
 import Markdown, { type Components, defaultUrlTransform } from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { type PadSection, padHref } from "../lib/pads";
+import { type PadSection, padAddresses, padHref } from "../lib/pads";
 import { zero } from "../lib/zero";
 import { Icon } from "./ui/icon";
 
@@ -99,6 +99,7 @@ const components: Components = {
   h5: heading("h5"),
   h6: heading("h6"),
 };
+const plugins = [remarkGfm, padAddresses];
 const urlTransform = (url: string) => (url.startsWith("zero://pad/") ? padHref(url) : defaultUrlTransform(url));
 
 // Markdown as the page shows it everywhere: GitHub's flavour. With a pad's `sections`, its headings carry their anchors;
@@ -108,7 +109,7 @@ export function Prose({ text, sections, fold, tick }: { text: string; sections?:
   return (
     <Anchors.Provider value={anchors}>
       <Tick.Provider value={tick ?? null}>
-        <Markdown remarkPlugins={[remarkGfm]} urlTransform={urlTransform} components={components}>
+        <Markdown remarkPlugins={plugins} urlTransform={urlTransform} components={components}>
           {text}
         </Markdown>
       </Tick.Provider>
