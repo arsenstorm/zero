@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { href, rank, search, settingsIndex } from "./settingsIndex";
+import { keys } from "./keys";
+import { href, rank, search, settingsIndex, shortcutGroups } from "./settingsIndex";
 
 const entry = (id: string) => settingsIndex.find((e) => e.id === id)!;
 
@@ -37,4 +38,9 @@ test("every entry's row is on a page", () => {
     .filter((e) => e.page !== "/settings/shortcuts")
     .filter((e) => ![`setting="${e.id}"`, `setting("${e.id}")`, `"${e.title}"`].some((said) => code.includes(said)));
   expect(missing.map((e) => e.id)).toEqual([]);
+});
+
+test("Shortcuts lists every key in the table", () => {
+  const listed = new Set(shortcutGroups.flatMap(([, list]) => list));
+  expect(Object.entries(keys).filter(([, s]) => !listed.has(s)).map(([name]) => name)).toEqual([]);
 });
