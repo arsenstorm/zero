@@ -317,7 +317,6 @@ function Answer({ id, text, running, at }: { id?: string; text: string; running:
       <div className="prose-zero text-[15px]">
         <Prose text={running ? streaming(text) : text} />
       </div>
-      {/* Its time, then what to do with it (MessageMenu.tsx): the row kept while it streams. */}
       {at != null && (
         <div className="flex h-7 min-w-0 items-center gap-1.5 md:h-5">
           <time dateTime={new Date(at).toISOString()} className="text-[13px] text-muted tabular-nums">
