@@ -206,7 +206,7 @@ function PadView({ id }: { id: string }) {
               )}
               <Toolbar field={field} shown={editing} />
               {editing ? (
-                <Editor text={text} title={p.title} field={field} change={change} write={() => write()} />
+                <Editor text={text} title={p.title} field={field} change={change} write={() => write()} fail={setProblem} />
               ) : (pad ? text : p.content).trim() ? (
                 <div className="prose-zero text-[15px]">
                   <Prose text={pad ? text : p.content} sections={p.sections} fold={p.title} tick={pad ? tickLine : undefined} />
@@ -237,7 +237,7 @@ function PadView({ id }: { id: string }) {
 
 // The Markdown, borderless where the rendered text was (its first line where the text's first line was); the caret
 // says it's being written in.
-function Editor({ text, title, field, change, write }: { text: string; title: string; field: RefObject<HTMLTextAreaElement | null>; change: (value: string) => void; write: () => void }) {
+function Editor({ text, title, field, change, write, fail }: { text: string; title: string; field: RefObject<HTMLTextAreaElement | null>; change: (value: string) => void; write: () => void; fail: (said: string) => void }) {
   const head = headOf(text, title);
   return (
     <textarea
@@ -256,6 +256,23 @@ function Editor({ text, title, field, change, write }: { text: string; title: st
         // Not the sidebar's ⌘B.
         e.stopPropagation();
         apply(el, edit);
+      }}
+      // A pasted image (a screenshot; not one that came with words): kept on Zero's machine, linked at the caret.
+      onPaste={(e) => {
+        const image = [...e.clipboardData.files].find((f) => f.type.startsWith("image/"));
+        if (!image || e.clipboardData.getData("text/plain")) return;
+        e.preventDefault();
+        const el = e.currentTarget;
+        zero.upload(image).then(
+          (path) => {
+            if (!el.isConnected) return;
+            const insert = `![](${/\s/.test(path) ? `<${path}>` : path})`;
+            el.focus();
+            const at = el.selectionStart + insert.length;
+            apply(el, { from: el.selectionStart, to: el.selectionEnd, insert, select: [at, at] });
+          },
+          (e: Error) => fail(`Zero couldn't keep the image: ${e.message}`),
+        );
       }}
       placeholder="Write in Markdown…"
       spellCheck
