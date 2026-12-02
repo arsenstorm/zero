@@ -380,6 +380,11 @@ impl Daemon {
         token.zip(cli).is_some_and(|(token, cli)| crate::peer::descends_from(token[5] as i32, cli))
     }
 
+    /// The task the peer runs inside (`peer_inside`), if any: whose tools a connection on the agents' socket speaks for.
+    pub fn task_of(&self, token: Option<[u32; 8]>) -> Option<String> {
+        self.sessions().into_iter().map(|s| s.id().to_string()).find(|id| self.peer_inside(token, id))
+    }
+
     pub fn open(home: &Path, runtime: Runtime) -> io::Result<Arc<Daemon>> {
         let root = home.join("sessions");
         std::fs::create_dir_all(&root)?;

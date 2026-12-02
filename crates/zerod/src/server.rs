@@ -26,8 +26,8 @@ use crate::daemon::Daemon;
 use crate::inbox::Inbox;
 use crate::model::{Permissions, Provider};
 
-pub use connection::serve;
 pub(crate) use connection::{next_connection, serve_browser, serve_device};
+pub use connection::{serve, serve_agents};
 pub use signins::{follow_usage, name_accounts};
 
 pub const VERSION: u64 = 1;

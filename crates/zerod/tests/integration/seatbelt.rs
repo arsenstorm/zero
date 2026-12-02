@@ -48,8 +48,14 @@ fn world(name: &str) -> World {
     assert!(Command::new("git").args(["init", "-q"]).current_dir(&repo).status().unwrap().success());
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();
-    let places =
-        Places { home: home.clone(), beside: beside.clone(), port: Some(port), exe: build.join("zero-beta"), bin: build.join("bin") };
+    let places = Places {
+        home: home.clone(),
+        beside: beside.clone(),
+        port: Some(port),
+        exe: build.join("zero-beta"),
+        bin: build.join("bin"),
+        daemon: Some(beside.join("zerod.sock")),
+    };
     let file = root.join("agent.sb");
     std::fs::write(&file, profile(&places)).unwrap();
     let own = beside.join("zerod/claude-homes/own");
@@ -281,16 +287,26 @@ fn an_agent_reaches_no_other_process_launchd_or_the_web_port() {
 
 #[test]
 fn an_agent_still_reaches_the_beta_s_sockets() {
-    let w = world("sockets");
-    let path = w.beside.join("z.sock");
-    let listener = std::os::unix::net::UnixListener::bind(&path).unwrap();
-    std::thread::spawn(move || {
-        for stream in listener.incoming().flatten() {
-            drop(stream)
-        }
-    });
-    let connect = "import socket, sys; socket.socket(socket.AF_UNIX).connect(sys.argv[1])";
-    assert!(runs(&w, &format!("python3 -I -c '{connect}' '{}'", path.display())), "an agent couldn't reach the beta's socket");
+    let w = world("k"); // short: a socket's path has a length limit
+    let listening = |name: &str| {
+        let path = w.beside.join(name);
+        let listener = std::os::unix::net::UnixListener::bind(&path).unwrap();
+        std::thread::spawn(move || {
+            for stream in listener.incoming().flatten() {
+                drop(stream)
+            }
+        });
+        path
+    };
+    let reaches = |path: &Path| {
+        let connect = "import socket, sys; socket.socket(socket.AF_UNIX).connect(sys.argv[1])";
+        runs(&w, &format!("python3 -I -c '{connect}' '{}'", path.display()))
+    };
+    // F1: zerod's own socket is refused by its path; the agents' socket beside it (and the CLI's) stay open.
+    let (daemon, agents, cli) = (listening("zerod.sock"), listening("agents.sock"), listening("zero.sock"));
+    assert!(!reaches(&daemon), "an agent reached zerod's own socket");
+    assert!(reaches(&agents), "an agent couldn't reach the agents' socket");
+    assert!(reaches(&cli), "an agent couldn't reach the CLI's socket");
     assert!(runs(&w, &format!(". '{}' && [ \"$AGENT_ENV\" = 1 ]", w.beside.join("agent-env.sh").display())));
 }
 
@@ -375,6 +391,13 @@ fn write_profile() {
     let (Some(out), Some(beside)) = (std::env::var_os("SEATBELT_OUT"), std::env::var_os("SEATBELT_BESIDE")) else { return };
     let beside = PathBuf::from(beside);
     let home = PathBuf::from(std::env::var_os("HOME").unwrap());
-    let places = Places { home, exe: beside.join("zero-beta"), bin: beside.join("bin"), beside, port: None };
+    let places = Places {
+        home,
+        exe: beside.join("zero-beta"),
+        bin: beside.join("bin"),
+        daemon: Some(beside.join("zerod.sock")),
+        beside,
+        port: None,
+    };
     std::fs::write(out, profile(&places)).unwrap();
 }

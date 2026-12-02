@@ -82,11 +82,17 @@ async fn main() {
         return;
     };
     zerod::self_check::at_start(&args.home);
+    // Under the agents' profile (seatbelt.rs), zerod's agents speak to it on a socket of their own, as their task (F1).
+    let agents = zerod::seatbelt::on().then(|| args.socket.with_file_name("agents.sock"));
     if zerod::beta::isolated() {
-        zerod::beta::set_sockets(&args.cli_socket, &args.socket);
+        let theirs = agents.as_deref().unwrap_or(&args.socket);
+        zerod::beta::set_sockets(&args.cli_socket, theirs);
+        if agents.is_some() {
+            zerod::beta::set_own_socket(&args.socket);
+        }
         // Its Claude agents' Zero tools from this binary on this socket, never the plugin's (the user's Zero's).
         let exe = std::env::current_exe().and_then(|exe| exe.canonicalize()).unwrap_or_default();
-        match zerod::beta::tools_in(&args.beside, &exe, &args.socket) {
+        match zerod::beta::tools_in(&args.beside, &exe, theirs) {
             Ok(tools) => zerod::beta::set_tools(tools),
             Err(error) => eprintln!("zero-beta: couldn't write its agents' plugin folder: {error}"),
         }
@@ -156,6 +162,14 @@ async fn main() {
     let mesh = zerod.mesh.clone();
     if let Some(web) = &args.web {
         serve_web(zerod.clone(), web, &args).await;
+    }
+    if let Some(agents) = agents {
+        let zerod = zerod.clone();
+        tokio::spawn(async move {
+            if let Err(error) = zerod::server::serve_agents(zerod, agents).await {
+                eprintln!("zero-beta: couldn't serve the agents' socket: {error}");
+            }
+        });
     }
     // Codex processes end with the daemon: their input closes when it exits.
     tokio::select! {

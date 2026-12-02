@@ -55,6 +55,19 @@ pub fn set_sockets(cli: &Path, daemon: &Path) {
         .set([("ZERO_SOCKET".into(), cli.to_string_lossy().into_owned()), ("ZERO_DAEMON".into(), daemon.to_string_lossy().into_owned())]);
 }
 
+static OWN_SOCKET: OnceLock<PathBuf> = OnceLock::new();
+
+/// zerod's own socket, when its agents are given another (F1: the agents' socket, server::serve_agents): what their
+/// profile refuses (seatbelt.rs). Set once, at start.
+pub fn set_own_socket(socket: &Path) {
+    let _ = OWN_SOCKET.set(std::path::absolute(socket).unwrap_or(socket.into()));
+}
+
+/// What `set_own_socket` set.
+pub fn own_socket() -> Option<&'static Path> {
+    OWN_SOCKET.get().map(PathBuf::as_path)
+}
+
 /// What `set_sockets` set, for a session's environment (process.rs).
 pub fn sockets() -> Vec<(String, String)> {
     SOCKETS.get().map(|s| s.to_vec()).unwrap_or_default()

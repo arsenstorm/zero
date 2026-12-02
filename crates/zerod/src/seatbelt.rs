@@ -20,6 +20,8 @@ pub struct Places {
     pub port: Option<u16>,
     pub exe: PathBuf,
     pub bin: PathBuf,
+    /// zerod's own socket, when its agents have the agents' socket instead (server::serve_agents).
+    pub daemon: Option<PathBuf>,
 }
 
 /// The path as the kernel names it (/tmp is /private/tmp), so the profile's rules match: Seatbelt checks real paths.
@@ -45,6 +47,10 @@ pub fn profile(places: &Places) -> String {
         Some(port) => format!("(deny network-outbound (remote tcp \"localhost:{port}\"))\n"),
         None => String::new(),
     };
+    let daemon = match &places.daemon {
+        Some(socket) => format!("(deny network-outbound (remote unix-socket (path-literal {})))\n", quoted(&real(socket))),
+        None => String::new(),
+    };
     format!(
         r#"(version 1)
 (allow default)
@@ -62,7 +68,8 @@ pub fn profile(places: &Places) -> String {
 ; launchd starts jobs outside any profile.
 (deny process-exec (literal "/bin/launchctl"))
 ; The beta's web port: its pairing.
-{port}; Writes: the task's folders, temporary folders and the toolchains' caches (never their bin or toolchain folders: those
+{port}; zerod's own socket: its agents speak to it through the agents' socket beside it, as their task (F1).
+{daemon}; Writes: the task's folders, temporary folders and the toolchains' caches (never their bin or toolchain folders: those
 ; run later outside); nothing that runs later outside.
 (deny file-write*)
 (allow file-write*
@@ -169,7 +176,8 @@ fn beta_profile() -> Option<PathBuf> {
     let home = PathBuf::from(std::env::var_os("HOME")?);
     let port = std::fs::read_to_string(crate::beta::web_port_file(&beside)).ok().and_then(|p| p.trim().parse().ok());
     let file = beside.join("agent.sb");
-    let text = profile(&Places { home, beside: beside.clone(), port, exe, bin });
+    let daemon = crate::beta::own_socket().map(Path::to_path_buf);
+    let text = profile(&Places { home, beside: beside.clone(), port, exe, bin, daemon });
     let temporary = beside.join(format!("agent.sb.{}", std::process::id()));
     std::fs::write(&temporary, text).and_then(|_| std::fs::rename(&temporary, &file)).ok()?;
     Some(file)

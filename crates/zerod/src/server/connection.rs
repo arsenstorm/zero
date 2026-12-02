@@ -60,23 +60,98 @@ pub(super) fn serve_one(zerod: Zerod, stream: UnixStream) {
 
 async fn connection(zerod: Zerod, stream: UnixStream) {
     let token = crate::peer::audit_token(std::os::fd::AsRawFd::as_raw_fd(&stream));
-    lines(zerod, stream, token, None, false).await
+    lines(zerod, stream, token, None, false, None).await
+}
+
+/// The ops agents' tools send (the agents' `zero`, its MCP server): all the agents' socket answers.
+const AGENT_OPS: &[&str] = &[
+    "issue",
+    "send",
+    "notify",
+    "start",
+    "spawn",
+    "label",
+    "place",
+    "table",
+    "attr",
+    "expect",
+    "wait",
+    "result",
+    "archive",
+    "pause",
+    "unpause",
+    "workers",
+    "adopt",
+    "detach",
+    "migrate",
+    "openTerminal",
+    "list",
+    "board",
+    "subscribe",
+    "workspaces",
+    "loops",
+    "loop",
+    "usage",
+    "mesh",
+    "machines",
+    "follow",
+    "unfollow",
+    "following",
+    "watch",
+    "watchFile",
+    "watches",
+    "unwatch",
+    "schedule",
+    "schedules",
+    "unschedule",
+    "remind",
+    "later",
+    "browserCall",
+    "agentAsk",
+    "slack",
+    "linear",
+    "pad",
+    "desktopCall",
+];
+
+/// zero-beta's agents' socket (F1, build-dev/web/agent-safety.md): their one way to zerod, as their profile refuses
+/// zerod.sock (seatbelt.rs). A connection speaks for the task its peer runs inside (Daemon::task_of), with the agents'
+/// ops only; a peer inside no task, such as a process that left its task's tree, is answered nothing.
+pub async fn serve_agents(zerod: Zerod, socket: PathBuf) -> std::io::Result<()> {
+    let _ = std::fs::remove_file(&socket);
+    let listener = UnixListener::bind(&socket)?;
+    std::fs::set_permissions(&socket, std::fs::Permissions::from_mode(0o600))?;
+    loop {
+        let mut stream = next_connection(&listener).await;
+        let zerod = zerod.clone();
+        tokio::spawn(async move {
+            let token = crate::peer::audit_token(std::os::fd::AsRawFd::as_raw_fd(&stream));
+            match zerod.daemon.task_of(token) {
+                Some(task) => lines(zerod, stream, token, None, false, Some(task)).await,
+                None => {
+                    let refused =
+                        json!({"id": null, "ok": false, "error": "The agents' socket answers a Zero task's own tools, run inside it"});
+                    let _ = stream.write_all(format!("{refused}\n").as_bytes()).await;
+                }
+            }
+        });
+    }
 }
 
 /// A device's link through the tunnel (tunnel.rs), its key known from the handshake: bound to it before its first
 /// line, as asDevice binds one of the app's.
 pub(crate) async fn serve_device<S: AsyncRead + AsyncWrite + Send + 'static>(zerod: Zerod, stream: S, key: String) {
-    lines(zerod, stream, None, Some(key), false).await
+    lines(zerod, stream, None, Some(key), false, None).await
 }
 
 /// A browser's socket on the web bridge (web.rs), its key proved: `sealed` when the bridge listens on loopback only,
 /// so what the browser types never left this machine (devices::TYPED).
 pub(crate) async fn serve_browser<S: AsyncRead + AsyncWrite + Send + 'static>(zerod: Zerod, stream: S, key: String, sealed: bool) {
-    lines(zerod, stream, None, Some(key), sealed).await
+    lines(zerod, stream, None, Some(key), sealed, None).await
 }
 
 async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
-    zerod: Zerod, stream: S, token: Option<[u32; 8]>, device: Option<String>, sealed: bool,
+    zerod: Zerod, stream: S, token: Option<[u32; 8]>, device: Option<String>, sealed: bool, task: Option<String>,
 ) {
     // Whether the peer may make the app's own ops: asked once, the first time it makes one.
     let mut app: Option<bool> = None;
@@ -167,6 +242,21 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
             }
         };
         let was_first = std::mem::replace(&mut first, false);
+        // The agents' socket (serve_agents): its task's own tools, as that task; a session named is only a claim.
+        if let Some(task) = &task {
+            let refused = if !AGENT_OPS.contains(&request.op.as_str()) {
+                Some(format!("{} isn't one of the agents' ops: ask the user (zero ask)", request.op))
+            } else if request.session.as_ref().is_some_and(|session| session != task) {
+                Some("An agent speaks for its own task only".to_string())
+            } else {
+                None
+            };
+            if let Some(error) = refused {
+                let _ = out.send(json!({"id": request.id, "ok": false, "error": error}));
+                continue;
+            }
+            request.session = Some(task.clone());
+        }
         if mac_link {
             request.macs = None
         }

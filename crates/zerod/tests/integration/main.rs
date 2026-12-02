@@ -5,6 +5,7 @@
 
 mod account;
 mod adopt;
+mod agents_socket;
 mod alerts;
 mod answers;
 mod ask_links;
@@ -29,9 +30,9 @@ mod device_ops;
 mod device_state;
 mod devices;
 mod e2e;
-mod extension;
 mod endings;
 mod events;
+mod extension;
 mod federation;
 mod files;
 mod firefox;
