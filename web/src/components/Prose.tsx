@@ -126,7 +126,8 @@ const components: Components = {
   span: Mention,
   pre: Block,
   a: PadLink,
-  img: Picture,
+  // Its own state per address: a pad written again under it shows the new picture, not the last one.
+  img: (props: ComponentProps<"img"> & Node) => <Picture key={String(props.src)} {...props} />,
   input: TaskBox,
   li: Item,
   h1: heading("h1"),

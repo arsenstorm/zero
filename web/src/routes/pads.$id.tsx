@@ -86,6 +86,8 @@ function PadView({ id }: { id: string }) {
   };
   const read = () => zero.pad("read", { pad: id }) as Promise<Pad>;
 
+  // Read ahead once: the next visit reads afresh.
+  useEffect(() => () => void readAhead.delete(id), [id]);
   useEffect(() => {
     if (status !== "ready") return;
     readAhead.delete(id);

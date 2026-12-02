@@ -328,7 +328,9 @@ function PadRow({ pad, left, shown, folders, withFolder }: { pad: PadSummary; le
             to="/pads/$id"
             params={{ id: pad.id }}
             aria-current={shown ? "page" : undefined}
-            onMouseEnter={() => (zero.pad("read", { pad: pad.id }) as Promise<Pad>).then((got) => readAhead.set(pad.id, got), () => {})}
+            // Only while the pointer's on it, and not for the pad already open: an old copy would be its first frame.
+            onMouseEnter={() => !shown && (zero.pad("read", { pad: pad.id }) as Promise<Pad>).then((got) => !shown && readAhead.set(pad.id, got), () => {})}
+            onMouseLeave={() => readAhead.delete(pad.id)}
             // Dragged out (into a composer, another pad) as its zero://pad link, not this page's address.
             onDragStart={(e) => {
               e.dataTransfer.clearData();
