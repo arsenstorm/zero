@@ -302,21 +302,21 @@ test("a device's removal and a pad's purge show at once; refused, they come back
   expect(zero.state.devices?.map((d) => d.key)).toEqual(["k1", "k2"]);
 });
 
-test("Esc takes back the last answer only within Settings › Inbox's window", () => {
+test("Esc takes back the last answer only while zerod holds it", () => {
   const sent: string[] = [];
   (zero as unknown as { call: (op: string) => Promise<unknown> }).call = (op) => (sent.push(op), Promise.resolve(null));
-  truth({ settings: { takeBack: 2 } });
+  const ask = (id: string, state: string) => ({ id, state, kind: "question", options: [] });
+  truth({ asks: [ask("a1", "pending"), ask("a2", "answered")], ran: ["a1"] });
   // An earlier test's answer.
   (zero as unknown as { held: unknown }).held = null;
   expect(zero.takeBack()).toBe(false);
   void zero.reply("a1", "Yes");
   expect(zero.takeBack()).toBe(true);
+  expect(zero.state.ran).toEqual([]);
   expect(zero.takeBack()).toBe(false);
+  // Given to its agent: past the window.
   void zero.reply("a2", "Yes");
-  const now = Date.now;
-  Date.now = () => now() + 3000;
   expect(zero.takeBack()).toBe(false);
-  Date.now = now;
   expect(sent).toEqual(["reply", "takeBack", "reply"]);
   delete (zero as { call?: unknown }).call;
 });

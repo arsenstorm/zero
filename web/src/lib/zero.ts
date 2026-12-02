@@ -12,7 +12,7 @@ import type { Loop } from "./loops";
 import type { Mark } from "./outline";
 import { spoken } from "./timeline";
 import type { PadList, PadSummary } from "./pads";
-import { type CustomModel, type Device, type DeviceNotice, type Integrations, type MacLevel, type MacLink, type MacPairing, macLevel, type McpServer, type PairLink, type SettingsChange, takeBackOf, type ZeroSettings } from "./settings";
+import { type CustomModel, type Device, type DeviceNotice, type Integrations, type MacLevel, type MacLink, type MacPairing, macLevel, type McpServer, type PairLink, type SettingsChange, type ZeroSettings } from "./settings";
 import { RemoteSocket, relayPaired } from "./remote";
 
 export type Provider = "codex" | "claude" | "opencode" | (string & {});
@@ -1062,23 +1062,23 @@ class Zero {
   };
   // An answer's card goes at once (zero.guess); refused, it comes back saying why.
   private answering<T>(id: string, run: Promise<T>, held = false) {
-    if (held) this.held = { ask: id, at: Date.now() };
-    // The window is Settings › Inbox's: read once, so Esc knows it.
-    if (held && !this.truth.settings) void this.loadSettings();
+    if (held) this.held = id;
     if (this.truth.answerRefused?.[id]) this.set({ answerRefused: { ...this.truth.answerRefused, [id]: "" } });
     return run.catch((e) => {
+      if (this.held === id) this.held = null;
       this.set({ answerRefused: { ...this.truth.answerRefused, [id]: errorText(e) } });
       throw e;
     });
   }
-  // The last answer, which zerod holds for the take-back window before its agent gets it.
-  private held: { ask: string; at: number } | null = null;
-  // Esc after an answer: false when there's none to take back (past the window, zerod's own check).
+  // The last answer: zerod holds it (state "pending") for Settings › Inbox's time before its agent gets it.
+  private held: string | null = null;
+  // Esc after an answer: false when there's none still held. A run's card isn't kept once it's back to waiting.
   takeBack = () => {
-    const held = this.held;
-    if (!held || Date.now() - held.at > takeBackOf(this.truth.settings ?? {}) * 1000) return false;
+    const ask = this.held;
+    if (!ask || this.state.asks.find((a) => a.id === ask)?.state !== "pending") return false;
     this.held = null;
-    void this.call("takeBack", { ask: held.ask }).catch(() => {});
+    this.putAway(ask);
+    void this.call("takeBack", { ask }).catch(() => {});
     return true;
   };
   cancelRun = (ask: string) => this.call("cancelRun", { ask });
