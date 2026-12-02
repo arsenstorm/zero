@@ -8,7 +8,7 @@ import { stamp } from "../lib/timeline";
 import { machineName, onMac } from "../lib/network";
 import { OnMac } from "../components/OnMac";
 import { EmptyState } from "../components/EmptyState";
-import { type Ask, askTask, nameOf, showsRun, useZero, waiting } from "../lib/zero";
+import { type Ask, askTask, inInbox, nameOf, useZero } from "../lib/zero";
 
 // Which of the inbox's lists: what waits on the user (all, or one agent's), or what they answered.
 type Search = { show?: "answered"; agent?: string };
@@ -88,7 +88,7 @@ function InboxPage() {
     );
   }
 
-  const asks = all.filter((a) => (waiting(a) || showsRun(a, ran)) && (!search.agent || askTask(a) === search.agent));
+  const asks = all.filter((a) => inInbox(a, ran) && (!search.agent || askTask(a) === search.agent));
   const open = asks.find((a) => a.id === picked) ?? asks[0];
   return (
     <Page title={search.agent ? plain(name(search.agent)) : "Waiting on you"} sub={search.agent ? plain(name(search.agent)) : undefined}>

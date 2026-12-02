@@ -1089,6 +1089,9 @@ export const askTask = (ask: Ask) => {
 export const showsRun = (ask: Ask, ran: string[]) =>
   ask.kind === "run" && (ask.state === "running" || ((ask.state === "pending" || ask.state === "answered") && ran.includes(ask.id)));
 export const waiting = (ask: Ask) => ask.state === "waiting" && ask.kind !== "note" && ask.kind !== "message";
+// What the Inbox lists and counts, one source for both (the Mac counts every ask not yet final): the waiting ones and
+// the runs still showing.
+export const inInbox = (ask: Ask, ran: string[]) => waiting(ask) || showsRun(ask, ran);
 
 export const zero = new Zero();
 

@@ -1,7 +1,7 @@
 import { Link, useRouterState } from "@tanstack/react-router";
 import { answered } from "../lib/rail";
 import { machineName, onMac } from "../lib/network";
-import { askTask, taskName, useZero, waiting } from "../lib/zero";
+import { askTask, inInbox, taskName, useZero } from "../lib/zero";
 import { fades } from "./fades";
 import { OnMac } from "./OnMac";
 import { plain } from "./plain";
@@ -17,7 +17,8 @@ export function InboxSidebar() {
   const devices = useZero((s) => s.devices);
   const open = useRouterState({ select: (s) => s.location.search as { show?: string; agent?: string } });
 
-  const pending = asks.filter(waiting);
+  const ran = useZero((s) => s.ran);
+  const pending = asks.filter((a) => inInbox(a, ran));
   const agents = new Map<string, number>();
   for (const ask of pending) {
     const id = askTask(ask);

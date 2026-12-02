@@ -1,7 +1,7 @@
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { byCli, limited, level, needsYouIn, shown, type Usage, usageDetails, windowUsed } from "../lib/rail";
-import { type SignIn, useZero, waiting, zero } from "../lib/zero";
+import { inInbox, type SignIn, useZero, zero } from "../lib/zero";
 import { fades } from "./fades";
 import { Mark } from "./ModelSelector";
 import { Icon } from "./ui/icon";
@@ -15,7 +15,8 @@ export function Rail() {
   const workspaces = useZero((s) => s.workspaces);
   const current = useZero((s) => s.workspace);
   const rows = useZero((s) => s.rows);
-  const asks = useZero((s) => s.asks).some(waiting);
+  const ran = useZero((s) => s.ran);
+  const asks = useZero((s) => s.asks).some((a) => inInbox(a, ran));
   const navigate = useNavigate();
   const marked = path.startsWith("/inbox") ? "inbox" : path.startsWith("/settings") ? "settings" : path === "/workspaces/new" ? "new" : `workspace:${current}`;
 

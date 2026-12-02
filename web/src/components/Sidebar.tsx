@@ -3,7 +3,7 @@ import { Icon } from "./ui/icon";
 import { type FocusEvent, type PointerEvent, useEffect, useRef, useState } from "react";
 import { machines, mirrored } from "../lib/network";
 import { stamp } from "../lib/timeline";
-import { type BoardRow, type BoardState, nameOf, placeOf, stateTitle, type Summary, useZero, waiting, workersOf, zero } from "../lib/zero";
+import { type BoardRow, type BoardState, inInbox, nameOf, placeOf, stateTitle, type Summary, useZero, workersOf, zero } from "../lib/zero";
 import { fades } from "./fades";
 import { Peek, type Seen } from "./Peek";
 import { plain } from "./plain";
@@ -76,7 +76,8 @@ export function Sidebar() {
   const workspaces = useZero((s) => s.workspaces);
   const current = useZero((s) => s.workspace);
   const status = useZero((s) => s.status);
-  const asks = useZero((s) => s.asks).filter(waiting).length;
+  const ran = useZero((s) => s.ran);
+  const asks = useZero((s) => s.asks).filter((a) => inInbox(a, ran)).length;
   const devices = useZero((s) => s.devices);
   const spaces = useZero((s) => s.macSpaces);
   // By state (the most urgent first, the newest within one), or by name: the Tasks menu's pick, kept in this browser.
