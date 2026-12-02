@@ -194,6 +194,8 @@ private struct EarlierDetail: View {
                 Text(CardView.lostLine).lineLimit(1).truncationMode(.tail).cutTip(CardView.lostLine)
                     .font(.system(size: 12)).foregroundStyle(Theme.trouble.text)
             }
+        case .answered where ask.kind == .run && ask.runEnd == "stopped":
+            StatePill(text: "Stopped", color: Theme.quiet)
         case .answered where ask.kind == .run:
             HStack(spacing: 8) {
                 StatePill(text: "Ran", color: Theme.quiet)

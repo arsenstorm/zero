@@ -495,7 +495,7 @@ public enum NoticeText {
     /// Where each of Zero's words about an ask starts: two delivered as one message (the agent busy when both came)
     /// are split at these, so each is read on its own.
     private static let openings = [
-        "The user ran your command ", "The user rejected your command ", "The user answered your ask ",
+        "The user ran your command ", "The user stopped your command ", "The user rejected your command ", "The user answered your ask ",
         "The user declined your ask ", "The user approved your ask ", "Your ask ",
     ]
 

@@ -102,6 +102,8 @@ import Testing
     let joined = ConversationItem.parts(from: "zero", text: passed + "\n\n<!-- from: zero -->\n" + failed)
     #expect(joined.flatMap { NoticeText.notices($0.text) } == [passed, failed])
     #expect(NoticeText.notices(failed) == [failed])
+    let stopped = "The user stopped your command r2 (`sleep 600`) while it ran. It printed nothing."
+    #expect(NoticeText.notices(passed + "\n\n" + stopped) == [passed, stopped])
     // Never split inside a command's output, nor at an answer's own line that only starts "Your ask ".
     let printed =
         "The user ran your command q1 (`cat log`). It succeeded (exit 0). Last of its output:\n```\nThe user ran your command x (`y`).\n```"

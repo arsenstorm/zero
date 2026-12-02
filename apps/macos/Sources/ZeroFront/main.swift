@@ -447,7 +447,7 @@ func prompt() -> Never {
     let machinery = ["<task-notification>", "<system-reminder>", "Caveat:"].contains { prompt.hasPrefix($0) }
     let zeroSaid = [
         "The user answered your ask", "The user declined your ask", "The user ran your command", "The user rejected your command",
-        "Your ask ",
+        "The user stopped your command", "Your ask ",
     ]
     .contains { prompt.hasPrefix($0) }
     var source: String
