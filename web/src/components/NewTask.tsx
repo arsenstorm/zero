@@ -1,8 +1,8 @@
-import { useNavigate } from "@tanstack/react-router";
+import { useNavigate, useRouter } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { takesPicks } from "../lib/browsers";
 import { type Permissions, providerName, startOptions } from "../lib/models";
-import { type Provider, useZero, zero } from "../lib/zero";
+import { errorText, type Provider, useZero, zero } from "../lib/zero";
 import { Composer } from "./Composer";
 import { ProjectPick } from "./Folders";
 import { ModelSelector } from "./ModelSelector";
@@ -34,6 +34,7 @@ export const startFrom = (text: string) => void (first = text);
 export function NewTask({ home }: { home?: boolean }) {
   const workspaces = useZero((s) => s.workspaces);
   const navigate = useNavigate();
+  const router = useRouter();
   const [project, setProject] = useState(() => kept("project"));
   const projects = useZero((s) => s.projects);
   // The rail's workspace: picking another here shows that one, as the rail would.
@@ -130,8 +131,18 @@ export function NewTask({ home }: { home?: boolean }) {
                 // An account no longer listed is none: the agent's default.
                 const account = signin && accounts?.signins.some((a) => a.id === signin && a.cli === provider && !a.pending) ? signin : undefined;
                 const as = { cwd, ...startOptions(provider, models, model, effort, advisor), permissions, signin: account, browser: pickedBrowser };
-                const id = await zero.startTask(text, chosen?.id ?? null, provider, as, images, previews);
+                // Its page at once; zerod's id if it made another (a clock far from zerod's). Refused, back here with
+                // the words, and the Rail says why. Either only while its page still shows.
+                const { id, started } = zero.startTask(text, chosen?.id ?? null, provider, as, images, previews);
                 navigate({ to: "/t/$id", params: { id } });
+                const shown = () => router.state.location.pathname === `/t/${id}`;
+                started.then(
+                  (made) => void (made !== id && shown() && navigate({ to: "/t/$id", params: { id: made }, replace: true })),
+                  (e) => {
+                    zero.fail(`Zero couldn't start it: ${errorText(e)}`);
+                    if (shown()) (startFrom(text), navigate({ to: "/new", replace: true }));
+                  },
+                );
               }}
             >
               <ProjectPick value={project} onChange={pickProject} className="max-md:hidden" />

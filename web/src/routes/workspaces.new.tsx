@@ -4,7 +4,7 @@ import { type FormEvent, useState } from "react";
 import { PhoneBar } from "../components/PhoneBar";
 import { Icon } from "../components/ui/icon";
 import { WorkspaceGlyph, workspaceColors, workspaceIcons } from "../components/WorkspaceMark";
-import { zero } from "../lib/zero";
+import { errorText, zero } from "../lib/zero";
 import { primary } from "../components/ui/look";
 
 export const Route = createFileRoute("/workspaces/new")({ component: NewWorkspace });
@@ -19,21 +19,19 @@ function NewWorkspace() {
   const [name, setName] = useState("");
   const [glyph, setGlyph] = useState<string>(workspaceIcons[0]);
   const [color, setColor] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
-  async function create(e: FormEvent) {
+  // Shown at once; refused, the workspace shown before comes back and the Rail says why.
+  function create(e: FormEvent) {
     e.preventDefault();
-    if (!name.trim() || busy) return;
-    setBusy(true);
-    try {
-      const made = await zero.saveWorkspace({ name: name.trim(), glyph, color });
-      zero.showWorkspace(made.id);
-      navigate({ to: "/" });
-    } catch (e) {
-      setError(`Zero couldn't make it: ${e instanceof Error ? e.message : String(e)}`);
-      setBusy(false);
-    }
+    if (!name.trim()) return;
+    const was = zero.state.workspace;
+    const { id, made } = zero.makeWorkspace({ name: name.trim(), glyph, color });
+    zero.showWorkspace(id);
+    navigate({ to: "/" });
+    made.catch((e) => {
+      if (zero.state.workspace === id) zero.showWorkspace(was);
+      zero.fail(`Zero couldn't make ${name.trim()}: ${errorText(e)}`);
+    });
   }
 
   return (
@@ -75,17 +73,11 @@ function NewWorkspace() {
               ))}
             </div>
           </fieldset>
-          {error && (
-            <p role="alert" className="flex items-center gap-2 text-sm text-red">
-              <Icon name="triangle-warning" fill="glyph" className="size-4" />
-              {error}
-            </p>
-          )}
           <div className="flex justify-end gap-2">
             <button type="button" onClick={() => navigate({ to: "/" })} className="h-9 rounded-lg bg-well px-3.5 text-sm font-medium transition-colors duration-150 hover:bg-selected md:h-8">
               Cancel
             </button>
-            <button type="submit" disabled={!name.trim() || busy} className={primary}>
+            <button type="submit" disabled={!name.trim()} className={primary}>
               Create workspace
             </button>
           </div>

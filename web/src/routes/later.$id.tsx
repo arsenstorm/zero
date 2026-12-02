@@ -1,13 +1,13 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { Icon } from "../components/ui/icon";
 import { useEffect, useState } from "react";
-import { LaterMenu, pickUp } from "../components/Later";
+import { LaterMenu, pickUp, resume } from "../components/Later";
 import { startFrom } from "../components/NewTask";
 import { Prose } from "../components/Prose";
 import { PhoneBar } from "../components/PhoneBar";
 import { CrumbLink, TopBar } from "../components/TopBar";
 import { stamp } from "../lib/timeline";
-import { errorText, type LaterItem, useZero, zero } from "../lib/zero";
+import { type LaterItem, useZero, zero } from "../lib/zero";
 import { primary } from "../components/ui/look";
 
 export const Route = createFileRoute("/later/$id")({ component: LaterItemPage });
@@ -29,8 +29,6 @@ function Item({ id }: { id: string }) {
   const listed = useZero((s) => s.later);
   const [item, setItem] = useState<LaterItem | null>(null);
   const [missing, setMissing] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
   const navigate = useNavigate();
   useEffect(() => {
     if (status !== "ready") return;
@@ -48,18 +46,6 @@ function Item({ id }: { id: string }) {
     );
   }, [status, id, listed]);
 
-  // Resume waits: the task's id is zerod's to give.
-  async function act(what: string, run: () => Promise<unknown>) {
-    setBusy(true);
-    setError(null);
-    try {
-      await run();
-    } catch (e) {
-      setError(`Zero couldn't ${what}: ${errorText(e)}`);
-    } finally {
-      setBusy(false);
-    }
-  }
   // Done as the list has it: a click shows at once there (zero.guess), and here with it.
   const mine = listed?.find((i) => i.id === id);
   const done = mine?.done ?? item?.done;
@@ -101,12 +87,7 @@ function Item({ id }: { id: string }) {
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 {waiting ? (
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => act("resume it", async () => navigate({ to: "/t/$id", params: { id: await zero.resumeLater(item.id) } }))}
-                    className={primary}
-                  >
+                  <button type="button" onClick={() => resume(item, navigate)} className={primary}>
                     Resume task
                   </button>
                 ) : (
@@ -122,11 +103,6 @@ function Item({ id }: { id: string }) {
                   </button>
                 )}
               </div>
-              {error && (
-                <p role="alert" className="text-sm text-red">
-                  {error}
-                </p>
-              )}
               {item.links.length > 0 && (
                 <ul aria-label="Links" className="flex flex-col gap-0.5 text-sm">
                   {item.links.map((link) => (

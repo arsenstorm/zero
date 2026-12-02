@@ -1,7 +1,7 @@
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { type CSSProperties, createContext, type ReactElement, type ReactNode, useContext, useEffect, useRef, useState } from "react";
 import type { Pad, PadSummary } from "../lib/pads";
-import { errorText, useZero, zero } from "../lib/zero";
+import { errorText, shortId, useZero, zero } from "../lib/zero";
 
 import { Confirm } from "./Settings";
 import { BarMenu } from "./TopBar";
@@ -85,10 +85,12 @@ const tried = (fail: (said: string) => void, work: Promise<unknown>) => work.cat
 
 // A new pad, "Untitled", in a folder of the workspace shown, opened to be written in.
 let writeNext: string | null = null;
-export async function newPad(folder: string, workspace: string, go: (id: string) => void) {
-  const made = (await zero.pad("create", { title: "Untitled", folder, workspace })) as Pad;
-  writeNext = made.id;
-  go(made.id);
+export function newPad(folder: string, workspace: string, go: (id: string) => void) {
+  const id = shortId();
+  const made = zero.pad("create", { id, title: "Untitled", folder, workspace });
+  writeNext = id;
+  go(id);
+  return made;
 }
 
 // The list: in the Scratchpads sidebar on a wider screen, the page itself on a phone.

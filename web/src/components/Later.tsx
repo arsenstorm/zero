@@ -11,29 +11,28 @@ import { area, button, danger, field, primary } from "./ui/look";
 import { keys, pressed } from "../lib/keys";
 
 // A note the user writes: what's to be done in a sentence, and what's behind it in Markdown, as the Mac's New note.
-export function NewNote({ open, onOpenChange, onSaved }: { open: boolean; onOpenChange: (open: boolean) => void; onSaved: (item: LaterItem) => void }) {
+export function NewNote({ open, onOpenChange, onSaved }: { open: boolean; onOpenChange: (open: boolean) => void; onSaved: (id: string) => void }) {
   const [note, setNote] = useState("");
   const [artifact, setArtifact] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  async function create(e: React.FormEvent) {
+  // Its page at once; refused, it goes from the list and the Rail says why.
+  function create(e: React.FormEvent) {
     e.preventDefault();
-    setBusy(true);
-    setError(null);
-    try {
-      const item = (await zero.later("save", { note, artifact, asked: true })) as LaterItem;
-      setNote("");
-      setArtifact("");
-      onOpenChange(false);
-      onSaved(item);
-    } catch (e) {
-      setError(`Zero couldn't save it: ${e instanceof Error ? e.message : String(e)}`);
-    } finally {
-      setBusy(false);
-    }
+    if (!note.trim()) return;
+    const { id, made } = zero.saveNote(note, artifact);
+    // Refused: the words are back in the box for the next New note.
+    const [said, details] = [note, artifact];
+    made.catch((e) => {
+      zero.fail(`Zero couldn't save it: ${errorText(e)}`);
+      setNote(said);
+      setArtifact(details);
+    });
+    setNote("");
+    setArtifact("");
+    onOpenChange(false);
+    onSaved(id);
   }
   return (
-    <Dialog open={open} onOpenChange={(open) => !busy && onOpenChange(open)}>
+    <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
         <form onSubmit={create} className="flex flex-col gap-4">
           <DialogTitle>New note</DialogTitle>
@@ -46,22 +45,17 @@ export function NewNote({ open, onOpenChange, onSaved }: { open: boolean; onOpen
             <textarea
               value={artifact}
               onChange={(e) => setArtifact(e.target.value)}
-              onKeyDown={(e) => pressed(e, keys.saveLater.chord) && note.trim() && !busy && e.currentTarget.form?.requestSubmit()}
+              onKeyDown={(e) => pressed(e, keys.saveLater.chord) && note.trim() && e.currentTarget.form?.requestSubmit()}
               placeholder="In Markdown (optional)"
               rows={6}
               className={`${area} resize-none font-normal`}
             />
           </label>
-          {error && (
-            <p role="alert" className="text-sm text-red">
-              {error}
-            </p>
-          )}
           <div className="flex justify-end gap-2">
-            <DialogClose type="button" disabled={busy} className={button}>
+            <DialogClose type="button" className={button}>
               Cancel
             </DialogClose>
-            <button type="submit" disabled={busy || !note.trim()} className={primary}>
+            <button type="submit" disabled={!note.trim()} className={primary}>
               Create
             </button>
           </div>
@@ -98,6 +92,17 @@ export function DeleteNote({ item, open, onOpenChange, onDeleted }: { item: Late
 }
 
 /** What a task started from an item is told: its link and note, and how to read it and mark it done. */
+// A task saved whole opens at once, under the id it had (the item's `resume`); refused, back to the item if its page
+// still shows, and the Rail says why.
+export function resume(item: LaterItem, navigate: ReturnType<typeof useNavigate>) {
+  const id = item.resume as string;
+  zero.resumeLater(item.id, id).catch((e) => {
+    zero.fail(`Zero couldn't resume it: ${errorText(e)}`);
+    if (location.pathname === `/t/${id}`) navigate({ to: "/later/$id", params: { id: item.id }, replace: true });
+  });
+  navigate({ to: "/t/$id", params: { id } });
+}
+
 export const pickUp = (item: LaterItem) =>
   `Pick up ${item.link}: ${item.note}\n\nRead it in full first with \`zero later view ${item.id}\`, and mark it done with \`zero later done ${item.id}\` once it is.`;
 
@@ -140,7 +145,7 @@ function useLaterMenu(item: LaterItem, gone?: () => void): { items: ReactNode; d
   const items = (
     <>
       {waiting ? (
-        <DropdownMenuItem onClick={act("resume it", async () => navigate({ to: "/t/$id", params: { id: await zero.resumeLater(item.id) } }))}>Resume task</DropdownMenuItem>
+        <DropdownMenuItem onClick={() => resume(item, navigate)}>Resume task</DropdownMenuItem>
       ) : (
         <DropdownMenuItem onClick={() => (startFrom(pickUp(item)), navigate({ to: "/new" }))}>Start a task from this</DropdownMenuItem>
       )}

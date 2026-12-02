@@ -79,7 +79,7 @@ function LaterPage() {
           )}
         </div>
       </div>
-      <NewNote open={writing} onOpenChange={setWriting} onSaved={(item) => navigate({ to: "/later/$id", params: { id: item.id } })} />
+      <NewNote open={writing} onOpenChange={setWriting} onSaved={(id) => navigate({ to: "/later/$id", params: { id } })} />
     </div>
   );
 }

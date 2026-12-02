@@ -470,10 +470,22 @@ const keep = (name: string, data: string) => {
 };
 
 let started = 0;
+// An id the page gave for what it makes (zerod's "the caller names what it makes"): refused when malformed or taken,
+// and nothing is made. None given: the mock makes one.
+const SHORT_ID = /^[abcdefghijkmnpqrstuvwxyz23456789]{6}$/;
+function callerId(id: unknown, valid: boolean, taken: boolean) {
+  if (id === undefined || id === null) return undefined;
+  if (!valid) throw new Error(`Not an id zerod makes: ${id}`);
+  if (taken) throw new Error("That id is taken");
+  return String(id);
+}
+// A task's: 12 hex digits of ms within a day of the clock (the real one: the page's ids are made from it), then 4 more.
+const sessionIdOk = (id: unknown) => /^[0-9a-f]{16}$/.test(String(id)) && Math.abs(parseInt(String(id).slice(0, 12), 16) - Date.now()) < 86_400_000;
+
 function start(r: Json, parent?: string) {
   // Its browser checked first, as zerod's: a refusal starts nothing.
   const browser = r.browser ? pairedBrowser(String(r.browser)) : undefined;
-  const id = `s-${now()}-${started++}`;
+  const id = callerId(r.newSession, sessionIdOk(r.newSession), sessions.has(String(r.newSession))) ?? `s-${now()}-${started++}`;
   if (browser) browserPicks.set(id, browser);
   const s = session(id, r.label ?? r.prompt.split(" ").slice(0, 5).join(" "), "starting", []);
   Object.assign(s, { cwd: r.cwd ?? s.cwd, workspace: r.workspace || "zero", provider: r.provider ?? "claude", permissions: r.permissions ?? "auto", model: r.model ?? null, effort: r.effort ?? null, advisor: r.advisor ?? null, ...(r.signin && { signin: r.signin }) });
@@ -570,7 +582,8 @@ function padTool(tool: string, args: Json) {
       let title = base;
       for (let n = 2; pads.some((p) => p.folder === folder && p.title === title); n++) title = `${base} ${n}`;
       const workspace = workspaces.find((w) => w.id === args.workspace || String(w.name).toLowerCase() === String(args.workspace ?? "").toLowerCase())?.id ?? "zero";
-      const made = { id: `p${now().toString(36)}`, title, folder, content: String(args.content ?? ""), updated: 0, workspace };
+      const id = callerId(args.id, SHORT_ID.test(String(args.id)), pads.some((p) => p.id === args.id)) ?? `p${now().toString(36)}`;
+      const made = { id, title, folder, content: String(args.content ?? ""), updated: 0, workspace };
       pads.push(made);
       if (folder) padFolders.add(folder);
       return changedPad(made);
@@ -633,7 +646,7 @@ function saveLater(r: Json): LaterItem {
   const note = String(r.note ?? "").trim();
   if (!note) throw new Error("Something saved for later needs a note: what's to be done, in plain words");
   if (r.from && note.length > 100) throw new Error(`The note is ${note.length} characters; keep it under 100`);
-  const id = `l${++laterId}x`;
+  const id = callerId(r.id, SHORT_ID.test(String(r.id)), shelved.some((i) => i.id === r.id)) ?? `l${++laterId}x`;
   const item = {
     id, note, artifact: r.artifact ?? "", from: r.from ?? null, task: r.task ?? null, workspace: r.workspace ?? null, links: r.links ?? [], files: [],
     created: seconds(r.at ?? now()), saved: r.at ?? now(), updated: seconds(now()), done: false, suggested: !r.asked && !!r.from,
@@ -1343,6 +1356,7 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   saveWorkspace: (_ws, r) => {
     const w = { glyph: "", color: "", ...r.workspace, name: String(r.workspace?.name ?? "").trim() };
     if (!w.name) throw new Error("A workspace needs a name");
+    if (r.new) callerId(w.id, /^[a-z0-9-]{1,64}$/.test(String(w.id)), workspaces.some((x) => x.id === w.id));
     if (!w.id) {
       const base = w.name.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "-").replace(/^-+|-+$/g, "") || "workspace";
       let [id, n] = [base, 2];
@@ -1528,6 +1542,7 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     const name = String(r.name ?? "");
     if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(name) || name.length > 60) throw new Error(`${name} isn't a loop's name`);
     let l = mockLoops.find((x) => x.name === name);
+    if (r.new && l) throw new Error("That id is taken");
     if (!l) mockLoops.push((l = { name, description: "", body: "", workspace: String(r.workspace ?? "zero"), uses: [] }));
     l.description = String(r.description ?? "").trim();
     l.body = String(r.body ?? "");

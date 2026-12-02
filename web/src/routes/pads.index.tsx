@@ -2,6 +2,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { newPad, PadsList, usePads } from "../components/Pads";
 import { PhoneBar } from "../components/PhoneBar";
+import { errorText, zero } from "../lib/zero";
 
 import type { PadList } from "../lib/pads";
 import { primary } from "../components/ui/look";
@@ -35,7 +36,7 @@ function PadsIndex() {
   // Nothing at all (no pad, folder or Trash): on a phone too, the empty page rather than an empty list.
   const empty = here && !here.pads.length;
   const bare = empty && !trash.length && !here.folders.length;
-  const create = () => newPad("", workspace, (id) => navigate({ to: "/pads/$id", params: { id } })).catch(() => {});
+  const create = () => newPad("", workspace, (id) => navigate({ to: "/pads/$id", params: { id } })).catch((e) => zero.fail(`Zero couldn't make it: ${errorText(e)}`));
   return (
     <div className="flex h-full flex-col">
       <PhoneBar title="Scratchpads" />

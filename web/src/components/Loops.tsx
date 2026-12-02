@@ -186,24 +186,17 @@ function DeleteLoop({ name, onClose, gone }: { name: string; onClose: () => void
 export function NewLoop({ loops, onClose, made }: { loops: Loop[]; onClose: () => void; made: (name: string) => void }) {
   const workspace = useZero((s) => s.workspace);
   const [typed, setTyped] = useState("");
-  const [problem, setProblem] = useState<string | null>(null);
-  const [making, setMaking] = useState(false);
   const name = slug(typed);
   const refused = refusal(typed, loops);
-  async function submit(e: FormEvent) {
+  // Open at once; refused (made elsewhere meanwhile), it goes from the list and the Rail says why.
+  function submit(e: FormEvent) {
     e.preventDefault();
-    if (!name || refused || making) return;
-    setMaking(true);
-    try {
-      await zero.saveLoop(name, "", "", workspace);
-      onClose();
-      made(name);
-    } catch (err) {
-      setProblem((err as Error).message);
-      setMaking(false);
-    }
+    if (!name || refused) return;
+    zero.makeLoop(name, workspace).catch((err) => zero.fail(`Zero couldn't make @${name}: ${errorText(err)}`));
+    onClose();
+    made(name);
   }
-  const said = problem ?? refused;
+  const said = refused;
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="w-[min(400px,calc(100vw-2rem))]">
@@ -213,7 +206,7 @@ export function NewLoop({ loops, onClose, made }: { loops: Loop[]; onClose: () =
             aria-label="Name"
             placeholder="Name"
             value={typed}
-            onChange={(e) => (setTyped(e.target.value), setProblem(null))}
+            onChange={(e) => setTyped(e.target.value)}
             autoFocus
             autoComplete="off"
             className={field}
@@ -226,7 +219,7 @@ export function NewLoop({ loops, onClose, made }: { loops: Loop[]; onClose: () =
             <DialogClose type="button" className={button}>
               Cancel
             </DialogClose>
-            <button type="submit" disabled={!name || !!refused || making} className={primary}>
+            <button type="submit" disabled={!name || !!refused} className={primary}>
               Create
             </button>
           </div>

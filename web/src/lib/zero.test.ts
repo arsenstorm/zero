@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { type BoardRow, markWaits, zero } from "./zero";
+import { type BoardRow, markWaits, sessionId, shortId, workspaceId, zero } from "./zero";
 
 // What the page sends zerod: the ops and their fields, as the socket gets them.
 test("the advisor is in the start request and in setAdvisor", async () => {
@@ -8,10 +8,11 @@ test("the advisor is in the start request and in setAdvisor", async () => {
     sent.push([op, fields]);
     return op === "start" ? { session: "s1" } : null;
   };
-  expect(await zero.startTask("Hi", null, "claude", { model: "opus", advisor: "fable", permissions: "auto" })).toBe("s1");
+  const { id, started } = zero.startTask("Hi", null, "claude", { model: "opus", advisor: "fable", permissions: "auto" });
+  expect(await started).toBe("s1");
   await zero.setAdvisor("s1", "opus");
   await zero.setAdvisor("s1", null);
-  expect(sent[0]).toEqual(["start", { provider: "claude", prompt: "Hi", workspace: undefined, model: "opus", advisor: "fable", permissions: "auto", images: [] }]);
+  expect(sent[0]).toEqual(["start", { provider: "claude", prompt: "Hi", workspace: undefined, model: "opus", advisor: "fable", permissions: "auto", images: [], newSession: id }]);
   expect(sent.slice(1)).toEqual([
     ["setAdvisor", { session: "s1", advisor: "opus" }],
     ["setAdvisor", { session: "s1", advisor: null }],
@@ -319,4 +320,125 @@ test("Esc takes back the last answer only while zerod holds it", () => {
   expect(zero.takeBack()).toBe(false);
   expect(sent).toEqual(["reply", "takeBack", "reply"]);
   delete (zero as { call?: unknown }).call;
+});
+
+// What the page makes gets its id here (crates/zerod's "the caller names what it makes"): shown and opened at once.
+test("the page's ids are the shapes zerod takes", () => {
+  const at = Date.UTC(2026, 11, 2, 12);
+  expect(sessionId(at)).toMatch(new RegExp(`^${at.toString(16).padStart(12, "0")}[0-9a-f]{4}$`));
+  for (let n = 0; n < 50; n++) expect(shortId()).toMatch(/^[abcdefghijkmnpqrstuvwxyz23456789]{6}$/);
+  expect(workspaceId("Café Work!", [])).toBe("cafe-work");
+  expect(workspaceId("Café Work!", ["cafe-work", "cafe-work-2"])).toBe("cafe-work-3");
+  expect(workspaceId("日本", [])).toMatch(/^[a-z2-9]{6}$/);
+  expect(workspaceId("x".repeat(100), []).length).toBeLessThanOrEqual(64);
+});
+
+// zerod's requests, each with its fields, answered by the test.
+function made() {
+  const sent: { op: string; fields: Record<string, any>; resolve: (v: unknown) => void; reject: (e: Error) => void }[] = [];
+  answers();
+  zero.request = (op, fields = {}) => new Promise((resolve, reject) => sent.push({ op, fields, resolve, reject }));
+  return sent;
+}
+const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+test("a new task shows and opens at once; refused, it goes", async () => {
+  truth({ rows: [], tasks: [], conversations: {} });
+  const sent = made();
+  const { id, started } = zero.startTask("Fix the build\nThen the docs", "work", "claude", { permissions: "auto" });
+  expect(sent[0].fields.newSession).toBe(id);
+  expect(zero.state.rows.map((r) => [r.session, r.task, r.state])).toEqual([[id, "Fix the build", "working"]]);
+  expect(zero.state.tasks.map((t) => t.id)).toEqual([id]);
+  expect(zero.state.conversations[id].items[0].kind).toEqual({ type: "user", text: "Fix the build\nThen the docs", images: undefined });
+  // Its page reads it only once zerod has it.
+  const read = zero.recent(id);
+  await tick();
+  expect(sent.length).toBe(1);
+  sent[0].reject(new Error("That id is taken"));
+  await expect(started).rejects.toThrow("That id is taken");
+  await read;
+  expect(sent.length).toBe(1);
+  expect(zero.state.rows).toEqual([]);
+  expect(zero.state.tasks).toEqual([]);
+  expect(zero.state.conversations[id]).toBeUndefined();
+});
+
+test("a task refused for its id's time starts again under zerod's id", async () => {
+  truth({ rows: [], tasks: [], conversations: {} });
+  const sent = made();
+  const { id, started } = zero.startTask("Hi", null, "codex", { permissions: "auto" });
+  const read = zero.recent(id);
+  sent[0].reject(new Error("Not an id zerod makes: its time is a day away"));
+  await tick();
+  expect(sent[1].op).toBe("start");
+  expect(sent[1].fields.newSession).toBeUndefined();
+  sent[1].resolve({ session: "zerods" });
+  expect(await started).toBe("zerods");
+  await read;
+  // The page goes to zerod's id: the one it opened isn't read.
+  expect(sent.map((s) => s.op)).toEqual(["start", "start"]);
+});
+
+test("a new pad is listed at once and read once made; refused, it goes", async () => {
+  truth({ pads: { pads: [], folders: [] } });
+  const sent = made();
+  const create = zero.pad("create", { title: "Plan", folder: "Work", workspace: "zero" });
+  const id = sent[0].fields.args.id;
+  expect(id).toMatch(/^[a-z2-9]{6}$/);
+  expect(zero.state.pads?.pads.map((p) => [p.id, p.title, p.folder])).toEqual([[id, "Plan", "Work"]]);
+  const read = zero.pad("read", { pad: id });
+  await tick();
+  expect(sent.length).toBe(1);
+  sent[0].resolve({ id, title: "Plan" });
+  await create;
+  await tick();
+  expect(sent[1].op).toBe("pad");
+  expect(sent[1].fields).toEqual({ tool: "read", args: { pad: id } });
+  sent[1].resolve({ id });
+  await read;
+
+  const again = zero.pad("create", { title: "Two" });
+  sent[2].reject(new Error("That id is taken"));
+  await expect(again).rejects.toThrow("That id is taken");
+  expect(zero.state.pads?.pads.map((p) => p.title)).toEqual(["Plan"]);
+});
+
+test("a new note, workspace and loop are listed at once; refused, each goes", async () => {
+  truth({ later: [], workspaces: [{ id: "zero", name: "Zero" }], loops: [], workspace: "zero" });
+  const sent = made();
+  const note = zero.saveNote("Rework the export", "");
+  const space = zero.makeWorkspace({ name: "Side work", glyph: "", color: "" });
+  const loop = zero.makeLoop("nightly", "zero");
+  expect(sent.map((s) => [s.op, s.fields.args?.id ?? s.fields.workspace?.id ?? s.fields.name, s.fields.new])).toEqual([
+    ["later", note.id, undefined],
+    ["saveWorkspace", "side-work", true],
+    ["saveLoop", "nightly", true],
+  ]);
+  expect(zero.state.later?.map((i) => [i.id, i.note])).toEqual([[note.id, "Rework the export"]]);
+  expect(zero.state.workspaces.map((w) => w.id)).toEqual(["zero", "side-work"]);
+  expect(zero.state.loops?.map((l) => [l.name, l.workspace])).toEqual([["nightly", "zero"]]);
+  for (const s of sent) s.reject(new Error("That id is taken"));
+  await Promise.allSettled([note.made, space.made, loop]);
+  expect(zero.state.later).toEqual([]);
+  expect(zero.state.workspaces.map((w) => w.id)).toEqual(["zero"]);
+  expect(zero.state.loops).toEqual([]);
+});
+
+test("a new task's drawing gives way to zerod's copy: one row, one task, one first message", async () => {
+  truth({ rows: [], tasks: [], conversations: {} });
+  const sent = made();
+  const { id, started } = zero.startTask("Hi", null, "claude", { permissions: "auto" });
+  sent[0].resolve({ session: id });
+  await started;
+  // zerod's first change lands on the drawing: the whole conversation is read instead of it being applied.
+  (zero as unknown as { change: (s: string, seq: number, c: unknown) => void }).change(id, 1, { type: "item", item: { id: "u1", kind: { type: "user", text: "Hi" }, status: "done" } });
+  await tick();
+  expect(sent[1].op).toBe("recent");
+  expect(zero.state.conversations[id].items.map((i) => i.id)).toEqual([`${id}-prompt`]);
+  sent[1].resolve({ conversation: { id, provider: "claude", cwd: "/", status: "working", approvals: [], seq: 1, items: [{ id: "u1", kind: { type: "user", text: "Hi" }, status: "done" }] } });
+  await tick();
+  truth({ rows: [{ session: id, task: "Hi", state: "working", asks: [] }], tasks: [{ id, provider: "claude", cwd: "/" }] });
+  expect(zero.state.rows.map((r) => r.session)).toEqual([id]);
+  expect(zero.state.tasks.map((t) => t.id)).toEqual([id]);
+  expect(zero.state.conversations[id].items.map((i) => i.id)).toEqual(["u1"]);
 });

@@ -390,8 +390,8 @@ const without = (state: State, id: string): Partial<State> => {
   for (const t of state.tasks) if (t.parent && gone.has(t.parent)) gone.add(t.id);
   return { rows: state.rows.filter((r) => !gone.has(r.session)), tasks: state.tasks.filter((t) => !gone.has(t.id)) };
 };
-// What each op is known to change, shown before zerod answers (zero.guess). Ops whose outcome only zerod knows (a new
-// task, a pad made, an item saved) aren't here.
+// What each op is known to change, shown before zerod answers (zero.guess). What the page makes (a task, a pad, a Later
+// item, a workspace, a loop) is drawn when the page gives its id; without one, its place is zerod's to give.
 const guessed: Record<string, (f: Fields) => ((state: State) => Partial<State>) | undefined> = {
   label: (f) => (state) => named(state, f.session, f.label),
   setStatus: (f) => (state) => marked(state, f.session, f.state),
@@ -449,7 +449,13 @@ const guessed: Record<string, (f: Fields) => ((state: State) => Partial<State>) 
   deleteWorkspace: (f) => (state) => ({ workspaces: state.workspaces.filter((w) => w.id !== f.workspace) }),
   deleteSignIn: (f) => (state) => (state.accounts ? { accounts: { ...state.accounts, signins: state.accounts.signins.filter((s) => s.id !== f.signin) } } : {}),
   // Settings' names and order: workspaces, accounts, devices; each list is read again on zerod's event.
-  saveWorkspace: (f) => (f.workspace?.id ? (state) => ({ workspaces: state.workspaces.map((w) => (w.id === f.workspace.id ? { ...w, ...f.workspace } : w)) }) : undefined),
+  saveWorkspace: (f) =>
+    f.new
+      ? (state) => (state.workspaces.some((w) => w.id === f.workspace.id) ? {} : { workspaces: [...state.workspaces, f.workspace] })
+      : f.workspace?.id
+        ? (state) => ({ workspaces: state.workspaces.map((w) => (w.id === f.workspace.id ? { ...w, ...f.workspace } : w)) })
+        : undefined,
+  start: (f) => (f.newSession ? (state) => starting(state, f) : undefined),
   reorderWorkspaces: (f) => (state) => ({
     workspaces: [...state.workspaces].sort((a, b) => (f.order.indexOf(a.id) + 1 || Infinity) - (f.order.indexOf(b.id) + 1 || Infinity)),
   }),
@@ -461,22 +467,71 @@ const guessed: Record<string, (f: Fields) => ((state: State) => Partial<State>) 
   renameDevice: (f) => (state) => ({ devices: state.devices?.map((d) => (d.key === f.key ? { ...d, name: f.name } : d)) }),
   // A pad renamed, moved to a folder or placed in a workspace; the list is read again on zerod's `pads` event.
   pad: (f) => {
+    if (f.tool === "create") return (state) => (!state.pads || state.pads.pads.some((p) => p.id === f.args.id) ? {} : { pads: { ...state.pads, pads: [padOf(f.args), ...state.pads.pads] } });
     if (f.tool === "delete" || f.tool === "restore") return (state) => trashed(state, f.args.pad, f.tool === "delete");
     const change = f.tool === "rename" ? { title: f.args.title } : f.tool === "move" ? { folder: f.args.folder } : f.tool === "place" ? { workspace: f.args.workspace } : null;
     return change ? (state) => (state.pads ? { pads: { ...state.pads, pads: state.pads.pads.map((p) => (p.id === f.args.pad ? { ...p, ...change } : p)) } } : {}) : undefined;
   },
-  // A loop's words in the list at once (its page has them as typed); a new one's place is zerod's to give.
-  saveLoop: (f) => (state) => ({
-    loops: state.loops?.map((l) => (l.name === f.name ? { ...l, description: f.description, body: f.body, ...(f.workspace && { workspace: f.workspace }) } : l)),
-  }),
+  // A loop's words in the list at once (its page has them as typed); a new one at the list's end until zerod's list comes.
+  saveLoop: (f) => (state) =>
+    f.new
+      ? !state.loops || state.loops.some((l) => l.name === f.name)
+        ? {}
+        : { loops: [...state.loops, { name: f.name, description: f.description, body: f.body, workspace: f.workspace ?? state.workspace, children: [], uses: [] }] }
+      : { loops: state.loops?.map((l) => (l.name === f.name ? { ...l, description: f.description, body: f.body, ...(f.workspace && { workspace: f.workspace }) } : l)) },
   later: (f) =>
-    f.tool === "edit"
+    f.tool === "save" && f.args.id
+      ? (state) => (!state.later || state.later.some((i) => i.id === f.args.id) ? {} : { later: [laterOf(f.args), ...state.later] })
+      : f.tool === "edit"
       ? (state) => ({ later: state.later?.map((i) => (i.id === f.args.item ? { ...i, ...(f.args.done !== undefined && { done: f.args.done }), ...(f.args.keep && { suggested: false }) } : i)) })
       : f.tool === "delete"
         ? (state) => ({ later: state.later?.filter((i) => i.id !== f.args.item) })
         : undefined,
   saveForLater: (f) => (state) => without(state, f.session),
+  resumeLater: (f) => (state) => ({ later: state.later?.map((i) => (i.id === f.args.item ? { ...i, done: true } : i)) }),
 };
+// Ids made here for what the page makes, so it shows and opens in the same frame; zerod checks each as it makes the
+// thing, and refuses a taken or malformed one (crates/zerod, "the caller names what it makes"). A task's: the time in
+// ms as 12 hex digits, then 4 random ones. A pad's or a Later item's: 6 of an alphabet without 0, 1, l or o.
+const randomHex = (bytes: number) => [...crypto.getRandomValues(new Uint8Array(bytes))].map((b) => b.toString(16).padStart(2, "0")).join("");
+export const sessionId = (now = Date.now()) => now.toString(16).padStart(12, "0").slice(-12) + randomHex(2);
+const SHORT = "abcdefghijkmnpqrstuvwxyz23456789";
+export const shortId = () => [...crypto.getRandomValues(new Uint8Array(6))].map((b) => SHORT[b % SHORT.length]).join("");
+// A workspace's, from its name: zerod takes ASCII a-z, 0-9 and "-", 1 to 64 of them; a name with none gets a short id.
+export function workspaceId(name: string, taken: string[]) {
+  const base = name.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 56) || shortId();
+  let id = base;
+  for (let n = 2; taken.includes(id); n++) id = `${base}-${n}`;
+  return id;
+}
+
+// A pad and a Later item made here, as zerod lists them, until its list comes.
+const padOf = (a: Fields): PadSummary => ({
+  id: a.id, title: String(a.title ?? "").trim() || "Untitled", folder: a.folder ?? "", link: `zero://pad/${a.id}`, updated: Math.floor(Date.now() / 1000), workspace: a.workspace ?? "zero",
+});
+const laterOf = (a: Fields): LaterItem => ({
+  id: a.id, note: a.note, from: null, task: null, links: [], files: [], created: Math.floor(Date.now() / 1000), done: false, suggested: false, link: `zero://later/${a.id}`,
+});
+
+// A task started here, drawn until zerod's own row, task and conversation come: each only while zerod's isn't there.
+function starting(state: State, f: Fields): Partial<State> {
+  const id: string = f.newSession;
+  const task = String(f.prompt).trim().split("\n")[0].slice(0, 120) || "New task";
+  const at = Date.now();
+  const workspace = f.workspace ?? "zero";
+  const drawn: Conversation = {
+    id, provider: f.provider, cwd: f.cwd ?? "", workspace, model: f.model, effort: f.effort, permissions: f.permissions, signin: f.signin, advisor: f.advisor,
+    // Below any seq zerod sends: its first change reads the whole conversation (`recent`) in this one's place.
+    status: "starting", approvals: [], seq: -2,
+    items: [{ id: `${id}-prompt`, kind: { type: "user", text: f.prompt, images: f.images?.length ? f.images : undefined }, status: "done", at }],
+  };
+  return {
+    ...(!state.tasks.some((t) => t.id === id) && { tasks: [...state.tasks, { id, provider: f.provider, cwd: f.cwd ?? "", title: task, workspace }] }),
+    ...(!state.rows.some((r) => r.session === id) && { rows: [...state.rows, { session: id, task, workspace, provider: f.provider, at, state: "working", online: true, asks: [] }] }),
+    ...(id in state.conversations ? {} : { conversations: { ...state.conversations, [id]: drawn } }),
+  };
+}
+
 // An answer, wherever it was given: the inbox's copy of an approval (`request`) and the task's approval are one, so
 // both go; the task's row loses the ask, and with its last one the row moves on (the agent carries on: zerod's rule).
 function answered(state: State, ask: string | undefined, approval?: string): Partial<State> {
@@ -711,6 +766,21 @@ class Zero {
     socket?.close();
   }
 
+  // What the page is making, by the id it gave, to the id zerod made it under (null: refused). A read of it waits until
+  // zerod has it, as the page opens it in the same frame it's made.
+  private making = new Map<string, Promise<string | null>>();
+  private make<T>(id: string, run: Promise<T>, idOf: (made: T) => string = () => id): Promise<T> {
+    const at = run.then(idOf, () => null);
+    this.making.set(id, at);
+    void at.then(() => this.making.get(id) === at && this.making.delete(id));
+    return run;
+  }
+  // Whether `id` is made (true too for one never made here).
+  private async ready(id: string) {
+    const at = this.making.get(id);
+    return !at || (await at) === id;
+  }
+
   // An op for zerod; one whose outcome is known (guessed) shows it at once.
   call(op: string, fields: Record<string, unknown> = {}): Promise<unknown> {
     const change = guessed[op]?.(fields);
@@ -897,6 +967,7 @@ class Zero {
 
   // A task opened: its latest items, and how many came before.
   async recent(session: string) {
+    if (!(await this.ready(session))) return;
     const result = (await this.call("recent", { session })) as { conversation: Conversation; earlier?: number };
     if (result?.conversation) this.keep(result.conversation, result.earlier ?? 0);
   }
@@ -922,6 +993,7 @@ class Zero {
   // The user's messages to a task, loaded or not, oldest first, each with the start of the answer it got (its ending
   // to Zero taken off): the conversation's rail.
   async outline(session: string) {
+    await this.ready(session);
     const marks = ((await this.call("outline", { session })) as Mark[]) ?? [];
     return marks.map((m) => (m.answer ? { ...m, answer: spoken(m.answer) } : m));
   }
@@ -976,7 +1048,9 @@ class Zero {
     await this.call("release", { session });
   }
 
-  async startTask(
+  // A task started: its id at once, drawn until zerod's copy comes; `started`, the id zerod made it under. A clock too far
+  // from zerod's makes the id refused: started again without one, under the id zerod makes.
+  startTask(
     prompt: string,
     workspace: string | null,
     provider: Provider,
@@ -985,11 +1059,17 @@ class Zero {
     previews: string[] = [],
   ) {
     this.remember(images, previews);
-    const result = (await this.call("start", { provider, prompt, workspace: workspace ?? undefined, ...as, images })) as {
-      session?: string;
-    };
-    if (!result?.session) throw new Error("Zero started no task");
-    return result.session;
+    const fields = { provider, prompt, workspace: workspace ?? undefined, ...as, images };
+    const id = sessionId();
+    const started = this.call("start", { ...fields, newSession: id })
+      .catch((e: Error) => (e.message.startsWith("Not an id zerod makes") ? this.call("start", fields) : Promise.reject(e)))
+      .then((result) => {
+        const session = (result as { session?: string } | null)?.session;
+        if (!session) throw new Error("Zero started no task");
+        return session;
+      });
+    this.make(id, started, (session) => session);
+    return { id, started };
   }
 
   // A file kept on the Mac for a message, its path back: whole up to about 10 MB, past that in parts, as one socket
@@ -1104,14 +1184,24 @@ class Zero {
     );
   }
   // Scratchpads: a tool of pads.rs's (PROTOCOL.md), and the list kept here.
-  pad = (tool: string, args: Record<string, unknown> = {}) => this.call("pad", { tool, args });
+  // A pad made gets its id here (args.id); any other tool on one being made waits until it is.
+  pad = (tool: string, args: Record<string, unknown> = {}): Promise<unknown> => {
+    if (tool === "create") {
+      const id = (args.id as string | undefined) ?? shortId();
+      return this.make(id, this.call("pad", { tool, args: { ...args, id } }));
+    }
+    const making = typeof args.pad === "string" && this.making.get(args.pad);
+    return making ? making.then(() => this.call("pad", { tool, args })) : this.call("pad", { tool, args });
+  };
   padsList = async () => {
     const [pads, trash] = await Promise.all([this.pad("list"), this.pad("trash")]);
     this.set({ pads: pads as PadList, padTrash: (trash as { pads: PadSummary[] }).pads });
   };
   // Loops (notes.rs): the list kept here; a new one goes in the workspace shown, one already made stays in its own.
   loopsList = async () => this.set({ loops: ((await this.call("loops", {})) as Loop[]) ?? [] });
-  loop = async (name: string) => (await this.call("loop", { name })) as Loop;
+  loop = async (name: string) => (await this.ready(name), (await this.call("loop", { name })) as Loop);
+  // A new loop, empty, in the list and openable at once; refused, it goes, and the error says why.
+  makeLoop = (name: string, workspace: string) => this.make(name, this.call("saveLoop", { name, description: "", body: "", workspace, new: true }) as Promise<Loop>);
   saveLoop = async (name: string, description: string, body: string, workspace?: string) =>
     (await this.call("saveLoop", { name, description, body, ...(workspace ? { workspace } : {}) })) as Loop;
   // Out of the list at once: Loops opens the first it lists, and the `loops` event's list comes after.
@@ -1121,10 +1211,18 @@ class Zero {
   };
   // Later: its list, kept here and asked again as zerod says it changed; an item in full; a tool of later.rs's.
   laterList = async () => this.set({ later: ((await this.later("list")) as LaterItem[]) ?? [] });
-  laterItem = async (item: string) => (await this.later("view", { item })) as LaterItem;
+  laterItem = async (item: string) => (await this.ready(item), (await this.later("view", { item })) as LaterItem);
   later = (tool: "list" | "view" | "save" | "edit" | "delete", args: Record<string, unknown> = {}) => this.call("later", { tool, args });
-  // A task saved whole, back on the board where it was, its item done.
-  resumeLater = async (item: string) => ((await this.call("resumeLater", { args: { item } })) as { session: string }).session;
+  // A note saved: its id at once, in the list until zerod's comes; `made`, zerod's answer.
+  saveNote = (note: string, artifact: string) => {
+    const id = shortId();
+    return { id, made: this.make(id, this.later("save", { id, note, artifact, asked: true }) as Promise<LaterItem>) };
+  };
+  // A task saved whole, back on the board where it was, its item done. `session`, its id: its page waits on it.
+  resumeLater = async (item: string, session?: string) => {
+    const run = this.call("resumeLater", { args: { item } }) as Promise<{ session: string }>;
+    return (await (session ? this.make(session, run) : run)).session;
+  };
   // New task's project folders, kept by zerod; a folder added, the list it answers with.
   projectFolders = async () => this.set({ projects: ((await this.call("projectFolders")) as Project[]) ?? [] });
   addProjectFolder = async (cwd: string) => {
@@ -1171,7 +1269,12 @@ class Zero {
     localStorage.setItem("zero.currentWorkspace", id);
     this.set({ workspace: id });
   };
-  // A workspace made (no id: zerod makes one from its name) or changed; removed (its tasks go back to Zero); put in
+  // A workspace made, its id from its name, shown at once; `made`, zerod's answer.
+  makeWorkspace = (workspace: { name: string; glyph: string; color: string }) => {
+    const id = workspaceId(workspace.name, this.state.workspaces.map((w) => w.id));
+    return { id, made: this.make(id, this.call("saveWorkspace", { new: true, workspace: { ...workspace, id } }) as Promise<Workspace>) };
+  };
+  // A workspace changed; removed (its tasks go back to Zero); put in
   // the user's order. zerod sends `workspaces` after each, and the list is asked again.
   saveWorkspace = async (workspace: Partial<Workspace> & { name: string }) =>
     (await this.call("saveWorkspace", { workspace: { id: "", glyph: "", color: "", ...workspace } })) as Workspace;
