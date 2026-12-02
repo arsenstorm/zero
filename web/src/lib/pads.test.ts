@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { padAddresses, padHref, sectionsOf, slugOf, tickAt } from "./pads";
+import { loopMentions, padAddresses, padHref, sectionsOf, slugOf, tickAt } from "./pads";
 
 test("slugs as pads.rs makes them", () => {
   expect(slugOf("The plan: v2!")).toBe("the-plan-v2");
@@ -41,4 +41,16 @@ test("a bare pad address is a link, without its trailing full stop; one in a lin
     { type: "link", url: "zero://pad/cd34", children: [text("zero://pad/cd34")] },
   ]);
   expect(tree.children[1].children[0]).toEqual({ type: "link", url: "x", children: [text("zero://pad/ef56")] });
+});
+
+test("an @name is marked for a loop's token; one in an address, a word or code isn't", () => {
+  const text = (value: string) => ({ type: "text", value });
+  const tree = { type: "root", children: [{ type: "paragraph", children: [text("Ask @triage, not me@x.com or @-x; "), { type: "inlineCode", value: "@triage" }] }] };
+  loopMentions()(tree);
+  expect(tree.children[0].children as unknown[]).toEqual([
+    text("Ask "),
+    { type: "text", value: "@triage", data: { hName: "span", hProperties: { dataLoop: "triage" } } },
+    text(", not me@x.com or @-x; "),
+    { type: "inlineCode", value: "@triage" },
+  ]);
 });

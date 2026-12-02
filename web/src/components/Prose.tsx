@@ -1,12 +1,13 @@
 import { useNavigate } from "@tanstack/react-router";
-import { type ComponentProps, createContext, type ElementType, useContext, useEffect, useMemo, useState } from "react";
+import { type ComponentProps, createContext, type ElementType, type HTMLAttributes, useContext, useEffect, useMemo, useState } from "react";
 import Markdown, { type Components, defaultUrlTransform } from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { type PadSection, padAddresses, padHref } from "../lib/pads";
-import { zero } from "../lib/zero";
+import { loopMentions, type PadSection, padAddresses, padHref } from "../lib/pads";
+import { useZero, zero } from "../lib/zero";
 import { Icon } from "./ui/icon";
 
-type Node = { node?: { position?: { start: { line: number } } } };
+type Hast = { tagName?: string; properties?: Record<string, unknown>; children?: Hast[]; position?: { start: { line: number } } };
+type Node = { node?: Hast };
 
 // A zero://pad link opens the pad here, in the page; any other as a link does.
 function PadLink({ node: _, href, ...rest }: ComponentProps<"a"> & Node) {
@@ -34,17 +35,21 @@ const heading = (Tag: ElementType) =>
     const anchors = useContext(Anchors);
     const line = node?.position?.start.line;
     if (line === 1 && Tag === "h1" && anchors?.fold && rest.children === anchors.fold) return null;
-    return <Tag id={line ? anchors?.slugs.get(line) : undefined} {...rest} />;
+    return <Tag id={line ? anchors?.slugs.get(line) : undefined} dir="auto" {...rest} />;
   };
 // A task list's box: Zero's own, at full contrast (not the browser's greyed disabled one). Where the page can change
 // the text (a pad's), a click ticks it, as the Mac's; elsewhere read-only. The box keeps no place in the source, its
 // item does: the item's line reaches it through `Line`.
 const Tick = createContext<((line: number) => void) | null>(null);
 const Line = createContext<number | undefined>(undefined);
-function Item({ node, ...rest }: ComponentProps<"li"> & Node) {
+// A pad's ticked item's words dimmed, as the Mac's (its box stays at full ink); its box is its first child, or its
+// paragraph's in a loose list.
+const ticked = (li?: Hast) => [li?.children?.[0], li?.children?.[0]?.children?.[0]].some((c) => c?.tagName === "input" && !!c.properties?.checked);
+function Item({ node, className, ...rest }: ComponentProps<"li"> & Node) {
+  const pad = useContext(Anchors);
   return (
     <Line.Provider value={node?.position?.start.line}>
-      <li {...rest} />
+      <li dir="auto" className={pad && ticked(node) ? `${className ?? ""} text-faint` : className} {...rest} />
     </Line.Provider>
   );
 }
@@ -87,7 +92,39 @@ function Picture({ node: _, src, alt, ...rest }: ComponentProps<"img"> & Node) {
     />
   );
 }
+// Each block runs the way its first strong letter does: a line in Arabic or Hebrew is set right to left, as the Mac's.
+const auto = (Tag: ElementType) =>
+  function Auto({ node: _, ...rest }: HTMLAttributes<HTMLElement> & Node) {
+    return <Tag dir="auto" {...rest} />;
+  };
+// A pad's @name (loopMentions): a token when a loop has that name, as the Mac's (its ink, medium weight, no fill).
+function Mention({ node: _, ...rest }: ComponentProps<"span"> & Node & { "data-loop"?: string }) {
+  const name = rest["data-loop"];
+  const known = useZero((s) => !!name && !!s.loops?.some((l) => l.name === name));
+  const ready = useZero((s) => s.status === "ready");
+  useEffect(() => {
+    if (name && ready && !zero.state.loops) zero.loopsList().catch(() => {});
+  }, [name, ready]);
+  return <span {...rest} className={known ? "font-medium text-token" : rest.className} />;
+}
+// A pad's code block: its language at the panel's top right, as the Mac's.
+function Block({ node, children, ...rest }: ComponentProps<"pre"> & Node) {
+  const pad = useContext(Anchors);
+  const language = String((node?.children?.[0]?.properties?.className as string[] | undefined)?.find((c) => c.startsWith("language-")) ?? "").slice(9);
+  return (
+    <pre {...rest} className={pad && language ? "relative" : undefined}>
+      {pad && language && <span className="absolute top-2 right-3 font-sans text-xs text-faint select-none">{language}</span>}
+      {children}
+    </pre>
+  );
+}
 const components: Components = {
+  p: auto("p"),
+  blockquote: auto("blockquote"),
+  td: auto("td"),
+  th: auto("th"),
+  span: Mention,
+  pre: Block,
   a: PadLink,
   img: Picture,
   input: TaskBox,
@@ -100,6 +137,7 @@ const components: Components = {
   h6: heading("h6"),
 };
 const plugins = [remarkGfm, padAddresses];
+const padPlugins = [...plugins, loopMentions];
 const urlTransform = (url: string) => (url.startsWith("zero://pad/") ? padHref(url) : defaultUrlTransform(url));
 
 // Markdown as the page shows it everywhere: GitHub's flavour. With a pad's `sections`, its headings carry their anchors;
@@ -109,7 +147,7 @@ export function Prose({ text, sections, fold, tick }: { text: string; sections?:
   return (
     <Anchors.Provider value={anchors}>
       <Tick.Provider value={tick ?? null}>
-        <Markdown remarkPlugins={plugins} urlTransform={urlTransform} components={components}>
+        <Markdown remarkPlugins={sections ? padPlugins : plugins} urlTransform={urlTransform} components={components}>
           {text}
         </Markdown>
       </Tick.Provider>

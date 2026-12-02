@@ -61,3 +61,18 @@ function linkAddresses(node: MdNode) {
     return parts.flatMap<MdNode>((value, i) => (!value ? [] : i % 2 ? [{ type: "link", url: value, children: [{ type: "text", value }] }] : [{ type: "text", value }]));
   });
 }
+
+// An @name in a pad's text (not one in an address or a word: the Mac's pattern) marked for Prose, which draws it as a
+// token when a loop has that name. A remark plugin, beside padAddresses.
+const mention = /(?<![\w@/.])(@[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)/;
+type Mention = MdNode & { data?: { hName: string; hProperties: Record<string, string> } };
+export const loopMentions = () => (tree: MdNode) => markMentions(tree);
+function markMentions(node: MdNode) {
+  if (!node.children || node.type === "link" || node.type === "linkReference") return;
+  node.children = node.children.flatMap<Mention>((child) => {
+    if (child.type !== "text" || !child.value) return (markMentions(child), [child]);
+    const parts = child.value.split(mention);
+    if (parts.length === 1) return [child];
+    return parts.flatMap<Mention>((value, i) => (!value ? [] : i % 2 ? [{ type: "text", value, data: { hName: "span", hProperties: { dataLoop: value.slice(1) } } }] : [{ type: "text", value }]));
+  });
+}

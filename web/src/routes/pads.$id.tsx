@@ -444,11 +444,11 @@ const coarse = typeof window !== "undefined" && matchMedia("(pointer: coarse)").
 function TextMenu({ pad, children }: { pad: Pad; children: ReactNode }) {
   const [section, setSection] = useState<PadSection>();
   const link = `zero://pad/${pad.id}`;
-  if (coarse) return <div className="prose-zero text-[15px]">{children}</div>;
+  if (coarse) return <div className="prose-zero pad-text text-[15px]">{children}</div>;
   return (
     <ContextMenu.Root>
       <ContextMenu.Trigger
-        className="prose-zero text-[15px]"
+        className="prose-zero pad-text text-[15px]"
         onContextMenuCapture={(e) => {
           const target = e.target as Element;
           if (String(getSelection()).trim() || target.closest("a")) return e.stopPropagation();
