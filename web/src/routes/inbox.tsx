@@ -8,7 +8,7 @@ import { stamp } from "../lib/timeline";
 import { machineName, onMac, useMacNames } from "../lib/network";
 import { OnMac } from "../components/OnMac";
 import { EmptyState } from "../components/EmptyState";
-import { Skeleton } from "../components/ui/skeleton";
+import { Skeleton, useRead } from "../components/ui/skeleton";
 import { type Ask, askTask, inInbox, taskName, useZero } from "../lib/zero";
 
 // Which of the inbox's lists: what waits on the user (all, or one agent's), or what they answered.
@@ -47,7 +47,7 @@ function InboxPage() {
   const ran = useZero((s) => s.ran);
   const all = useZero((s) => s.asks);
   const rows = useZero((s) => s.rows);
-  const status = useZero((s) => s.status);
+  const read = useRead();
   const tasks = useZero((s) => s.tasks);
   const [picked, setPicked] = useState<string | null>(null);
   const name = (id: string | null | undefined, ask?: Ask) => taskName(id ?? "", rows, tasks, ask?.agent.label ?? "");
@@ -80,7 +80,7 @@ function InboxPage() {
             ))}
           </Table>
         ) : (
-          status === "ready" ? <EmptyState icon="circle-check" title="Nothing answered yet" detail="What you answer or approve shows here." /> : <Loading />
+          read ? <EmptyState icon="circle-check" title="Nothing answered yet" detail="What you answer or approve shows here." /> : <Loading />
         )}
       </Page>
     );
@@ -113,7 +113,7 @@ function InboxPage() {
           )}
         </Table>
       ) : (
-        status === "ready" ? <EmptyState icon="inbox" title="You're all caught up" detail="Agents' questions and approvals land here." /> : <Loading />
+        read ? <EmptyState icon="inbox" title="You're all caught up" detail="Agents' questions and approvals land here." /> : <Loading />
       )}
     </Page>
   );

@@ -1,5 +1,6 @@
 import { forgetShapes } from "skullet";
 import { Skeleton as Skullet } from "skullet/react";
+import { useZero } from "../../lib/zero";
 
 // Skullet's Skeleton, the one way in. Skullet keeps each shape it drew (in localStorage, by page) and redraws it next
 // time from saved HTML with style attributes, which the console's CSP (style-src 'self') refuses; the sample draws the
@@ -9,6 +10,11 @@ export const Skeleton = ((props) => {
   forgetShapes();
   return <Skullet {...props} />;
 }) as typeof Skullet;
+
+// Whether zerod's first read is in, since the page opened: after it, what was read stays (an empty list says so), not
+// a placeholder again while offline or reconnecting.
+let read = false;
+export const useRead = () => useZero((s) => (read ||= s.status === "ready"));
 
 // For a list that scrolls inside a flex column: Skullet's two wrappers pass the column's height down to it.
 export const fills = "flex min-h-0 flex-1 flex-col [&>[skullet-pane]]:flex! [&>[skullet-pane]]:min-h-0 [&>[skullet-pane]]:flex-1 [&>[skullet-pane]]:flex-col";

@@ -7,7 +7,7 @@ import { OnMac } from "./OnMac";
 import { plain } from "../lib/plain";
 import { StateIcon } from "./StateIcon";
 import { Icon } from "./ui/icon";
-import { Skeleton } from "./ui/skeleton";
+import { Skeleton, useRead } from "./ui/skeleton";
 import { Sidebar, SidebarGroup, SidebarGroupLabel, SidebarHeader, SidebarMenu, SidebarMenuBadge, SidebarMenuButton, SidebarMenuItem } from "./ui/sidebar";
 
 // The Inbox's own sidebar, as the Mac's: what waits on the user, what they answered, and each agent with asks waiting.
@@ -20,7 +20,7 @@ export function InboxSidebar() {
 
   const ran = useZero((s) => s.ran);
   // Nothing read yet: the agents' rows hold their place.
-  const loading = useZero((s) => s.status !== "ready") && !asks.length;
+  const loading = !useRead() && !asks.length;
   const pending = asks.filter((a) => inInbox(a, ran));
   const agents = new Map<string, number>();
   for (const ask of pending) {
