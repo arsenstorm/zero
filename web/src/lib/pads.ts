@@ -58,6 +58,6 @@ function linkAddresses(node: MdNode) {
     if (child.type !== "text" || !child.value) return (linkAddresses(child), [child]);
     const parts = child.value.split(address);
     if (parts.length === 1) return [child];
-    return parts.flatMap((value, i) => (!value ? [] : i % 2 ? [{ type: "link", url: value, children: [{ type: "text", value }] }] : [{ type: "text", value }]));
+    return parts.flatMap<MdNode>((value, i) => (!value ? [] : i % 2 ? [{ type: "link", url: value, children: [{ type: "text", value }] }] : [{ type: "text", value }]));
   });
 }
