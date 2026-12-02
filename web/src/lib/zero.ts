@@ -5,7 +5,7 @@ import { catalogue, type Model, type Permissions } from "./models";
 import { type Accounts, accountsOf } from "./rail";
 import type { ActivityAnswer } from "./activity";
 import type { RewindPreview, Rewound } from "./rewind";
-import type { Left, Uses } from "./details";
+import type { Followed, Left, Uses } from "./details";
 import { browserName } from "./browser-name";
 import type { Mirrored } from "./network";
 import type { Loop } from "./loops";
@@ -253,10 +253,12 @@ type State = {
   loops?: Loop[];
   loopsSeen?: number;
   // What each task's processes use and what each left running (uses.rs, left.rs), as zerod pushes them; `followingSeen`
-  // counts `following` events, so a list of follows reads itself again.
+  // counts `following` events, so a list of follows reads itself again. `follows`: each task's, as last read, so its
+  // details pane opened again draws its Links at once.
   uses?: Record<string, Uses>;
   left?: Record<string, Left>;
   followingSeen?: number;
+  follows?: Record<string, Followed[]>;
   // The devices paired or removed lately (`device` events), the newest last.
   deviceNotices?: DeviceNotice[];
   // Later's items, once asked for: newest first, open before done, no artifacts.
@@ -980,6 +982,10 @@ class Zero {
   // Answers once both pages said, or refused (either cancelled, or 5 minutes).
   confirmMac = (pairing: string, ok: boolean) => this.call("pairConfirm", { args: { pairing, ok } });
   loadMacPairings = async () => this.set({ macPairings: (((await this.call("tunnel")) as { pairings?: MacPairing[] })?.pairings ?? []) });
+  loadFollowing = async (session: string) => {
+    const list = ((await this.call("following", { session })) as Followed[]) ?? [];
+    this.set({ follows: { ...this.state.follows, [session]: list } });
+  };
   loadDevices = async () => this.set({ devices: ((await this.call("devices")) as Device[]) ?? [] });
   removeDevice = (key: string) => this.call("removeDevice", { key });
   // Over a relay, only this browser (`you`); on the loopback bridge, any browser or phone.

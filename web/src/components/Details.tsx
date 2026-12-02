@@ -213,22 +213,17 @@ export default function Details({
   );
 }
 
-// What it follows, read when the pane opens and again on each `following` event.
+// What it follows: as last read (none before the first read), read again when the pane opens and on each `following`
+// event.
 function useFollowing(session: string) {
   const seen = useZero((s) => s.followingSeen ?? 0);
-  const [follows, setFollows] = useState<Followed[]>([]);
+  const follows = useZero((s) => s.follows?.[session]);
   useEffect(() => {
-    let live = true;
-    zero.call("following", { session }).then(
-      (list) => live && setFollows(list as Followed[]),
-      () => {},
-    );
-    return () => {
-      live = false;
-    };
+    zero.loadFollowing(session).catch(() => {});
   }, [session, seen]);
-  return follows;
+  return follows ?? none;
 }
+const none: Followed[] = [];
 
 function Section({ title, action, children }: { title: string; action?: { label: string; run: () => void }; children: ReactNode }) {
   return (
