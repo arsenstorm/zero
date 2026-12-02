@@ -383,7 +383,7 @@ test("accounts", async ({ page }) => {
   await fresh.getByRole("combobox", { name: "Model" }).click();
   const codex = fresh.getByRole("group", { name: "Codex" }).getByRole("option").first();
   await expect(codex).toHaveAttribute("aria-disabled", "true");
-  await expect(codex).toHaveAttribute("title", "No Codex account yet: add one in Settings › Accounts");
+  await expect(codex).toHaveAttribute("title", "No Codex account yet: add one in Agents");
   await fresh.keyboard.press("Escape");
   await fresh.goto("/settings/accounts");
   await expect(fresh.getByText("None yet")).toHaveCount(3);

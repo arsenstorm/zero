@@ -1150,7 +1150,7 @@ const ops: Record<string, (ws: any, r: Json) => unknown> = {
     return null;
   },
   mcpServers: () => mcpServers.map(hidden),
-  // Settings › Agents › Git's lookups on GitHub (server.rs git): "nobody" isn't an account.
+  // Agents › Defaults › Git's lookups on GitHub (server.rs git): "nobody" isn't an account.
   gitAccount: (_ws, r) => {
     const login = String(r.args?.login ?? "").trim().replace(/^@/, "");
     if (!login || login === "nobody") throw new Error(`GitHub has no account ${login}`);

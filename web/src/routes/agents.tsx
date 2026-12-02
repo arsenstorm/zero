@@ -1,4 +1,4 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useLocation } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { Mark } from "../components/ModelSelector";
 import { AgentDefaults, Frame } from "../components/Settings";
@@ -16,6 +16,24 @@ export const Route = createFileRoute("/agents")({ component: AgentsPage });
 // they run with, and what they've done and do now. Settings keeps only Zero's own. Each part an anchor
 // (#accounts, #defaults, #activity), there from the start so a link lands before the data comes.
 function AgentsPage() {
+  // The parts above an anchor grow as their data comes: it's kept at the top until they're drawn (2 s at most), or the
+  // user scrolls first.
+  const hash = useLocation({ select: (l) => l.hash });
+  useEffect(() => {
+    const target = hash ? document.getElementById(hash) : null;
+    if (!target?.parentElement) return;
+    const watch = new ResizeObserver(() => target.scrollIntoView({ block: "start" }));
+    watch.observe(target.parentElement);
+    const stop = () => watch.disconnect();
+    const timer = setTimeout(stop, 2000);
+    const by = ["wheel", "touchstart", "keydown"] as const;
+    for (const e of by) addEventListener(e, stop, { once: true, passive: true });
+    return () => {
+      stop();
+      clearTimeout(timer);
+      for (const e of by) removeEventListener(e, stop);
+    };
+  }, [hash]);
   return (
     <Frame title="Agents" back={{ to: "/", label: "Tasks" }}>
       <Part id="accounts" title="Accounts">
