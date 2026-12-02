@@ -166,8 +166,8 @@ export async function keepSecretKey(symbols: string, network: string, email: str
 }
 
 /** What the Mac this page talks to keeps for the account (accountKept): its id, the e-mail kept, and whether it keeps a
- *  Secret Key. null from a zero-beta without the op. */
-export type Kept = { mac: string; email: string | null; secretKey: boolean };
+ *  Secret Key. `mac` null before it has a relay; the whole null from a zero-beta without the op. */
+export type Kept = { mac: string | null; email: string | null; secretKey: boolean };
 export const keptHere = () => zero.call("accountKept", {}).then((k) => k as Kept, () => null);
 
 /** This Mac's row: by its Mac id (the relay pairing's, else its own `accountKept`), else the account's only machine. */
