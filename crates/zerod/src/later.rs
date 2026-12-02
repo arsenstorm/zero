@@ -68,6 +68,8 @@ pub struct New {
     pub asked: bool,
     /// The task itself saved, to resume from Later.
     pub resume: Option<String>,
+    /// The caller's id for it (`short_id`), so a page draws it at once; none, and zerod makes one.
+    pub id: Option<String>,
 }
 
 #[derive(Deserialize, Clone, Debug, Default)]
@@ -99,6 +101,9 @@ impl Later {
     }
 
     pub fn save(&self, new: New) -> Result<Item, String> {
+        if let Some(id) = &new.id {
+            crate::short_id(id)?
+        }
         let note = clean_note(&new.note)?;
         if new.from.is_some() {
             headline(&note)?
@@ -117,9 +122,14 @@ impl Later {
                 ));
             }
         }
-        let id = self.new_id();
+        let id = new.id.clone().unwrap_or_else(|| self.new_id());
         let dir = self.root.join(&id);
-        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        // Made new, so a taken id is refused by the folder that has it.
+        std::fs::create_dir_all(&self.root).map_err(|e| e.to_string())?;
+        std::fs::create_dir(&dir).map_err(|e| match e.kind() {
+            std::io::ErrorKind::AlreadyExists => crate::ID_TAKEN.to_string(),
+            _ => e.to_string(),
+        })?;
         let files = match self.attach(&dir, &new.files) {
             Ok(files) => files,
             Err(error) => {
@@ -303,7 +313,7 @@ impl Later {
             if let Ok(mut source) = std::fs::File::open("/dev/urandom") {
                 let _ = std::io::Read::read_exact(&mut source, &mut bytes);
             }
-            let id: String = bytes.iter().map(|b| b"abcdefghijkmnpqrstuvwxyz23456789"[(*b % 32) as usize] as char).collect();
+            let id: String = bytes.iter().map(|b| crate::SHORT_ID[(*b % 32) as usize] as char).collect();
             if !self.root.join(&id).exists() {
                 return id;
             }

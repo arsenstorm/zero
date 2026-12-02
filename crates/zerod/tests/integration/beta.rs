@@ -300,6 +300,24 @@ async fn the_ui_is_served_to_its_own_host_only() {
     assert_eq!(http(port, "GET", "/", &[], "").await.0, 403, "no Host, nothing");
 }
 
+/// The page names the task and the pad it makes, so it draws them before zerod answers: its ids come through the
+/// bridge to zerod's own checks.
+#[tokio::test]
+async fn the_page_names_what_it_makes() {
+    let (port, daemon, _) = beta("page-names").await;
+    let mut local = paired(port).await;
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis();
+    let task = format!("{now:012x}0001");
+    let start = json!({"provider": "claude", "prompt": "hello", "workspace": "zero", "newSession": task});
+    let started = local.call("start", start.clone()).await;
+    assert_eq!(started["result"]["session"], task.as_str(), "{started}");
+    assert!(daemon.get(&task).is_some());
+    let again = local.call("start", start).await;
+    assert_eq!(again["error"], "That id is taken", "{again}");
+    let made = local.call("pad", json!({"tool": "create", "args": {"title": "Plan", "id": "pad234"}})).await;
+    assert_eq!(made["result"]["id"], "pad234", "{made}");
+}
+
 /// A page published beside zero-beta (`web::published`) is served while it has an index.html, read afresh each time,
 /// with the same headers; else the built one. Nothing outside the folder, through `..` or a link.
 #[tokio::test]

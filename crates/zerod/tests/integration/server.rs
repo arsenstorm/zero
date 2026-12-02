@@ -1843,3 +1843,93 @@ async fn an_agent_says_which_workspaces_a_server_is_for_and_an_edit_keeps_them_u
     assert!(body.contains("for Elsewhere") && body.contains("Was: `docs2`, for every workspace"), "{body}");
     assert_eq!(kept, json!(["elsewhere"]));
 }
+
+/// A caller may name what it makes, so a page draws it before zerod answers: the id zerod would make, checked as
+/// zerod's own are; one taken or not of zerod's form is refused and nothing is made. Left out, zerod makes one.
+#[tokio::test]
+async fn a_caller_names_what_it_makes_and_a_bad_or_taken_id_makes_nothing() {
+    let h = harness("server-caller-ids").await;
+    let mut client = Client::connect(&h.socket).await;
+    let refused = |answer: &Value, why: &str| {
+        assert_eq!(answer["ok"], false, "{answer}");
+        assert!(answer["error"].as_str().is_some_and(|e| e.starts_with(why)), "{why}: {answer}");
+    };
+    const TAKEN: &str = "That id is taken";
+    const NOT: &str = "Not an id zerod makes";
+
+    // A task: milliseconds then a count, in hex, as zerod's; within a day of zerod's clock.
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as u64;
+    let task = format!("{now:012x}beef");
+    let start = |id: &str| json!({"op": "start", "provider": "codex", "cwd": h.project, "prompt": "ls", "newSession": id});
+    let sessions = || std::fs::read_dir(h.home.join("sessions")).map(|d| d.count()).unwrap_or(0);
+    let started = client.call(start(&task)).await;
+    assert_eq!(started["result"]["session"], task.as_str(), "{started}");
+    assert!(h.daemon.get(&task).is_some());
+    let made = sessions();
+    refused(&client.call(start(&task)).await, TAKEN);
+    let day = 24 * 60 * 60 * 1000;
+    for bad in [
+        format!("{now:012x}BEEF"),
+        format!("{now:012x}bee"),
+        format!("{now:012x}beef0"),
+        format!("{:012x}beef", now + 2 * day),
+        format!("{:012x}beef", now - 2 * day),
+        "../../etc/passwd".into(),
+        String::new(),
+    ] {
+        refused(&client.call(start(&bad)).await, NOT);
+    }
+    assert_eq!(sessions(), made, "a refusal makes nothing");
+    h.daemon.archive(&task).await.unwrap();
+    refused(&client.call(start(&task)).await, TAKEN);
+    // Left out, zerod's own; `session` is the caller's own task (the agents' socket sets it), never the new one's.
+    let own = client.call(json!({"op": "start", "provider": "codex", "cwd": h.project, "prompt": "ls", "session": task})).await;
+    let own = own["result"]["session"].as_str().unwrap_or_else(|| panic!("{own}")).to_string();
+    assert!(own.len() == 16 && own != task, "{own}");
+    let saved = client.call(json!({"op": "saveForLater", "session": own})).await;
+    assert_eq!(saved["ok"], true, "{saved}");
+    refused(&client.call(start(&own)).await, TAKEN);
+
+    // A pad and a Later item: six of zerod's alphabet.
+    let pad = |id: &str| json!({"op": "pad", "tool": "create", "args": {"title": "Plan", "id": id}});
+    let created = client.call(pad("pan234")).await;
+    assert_eq!(created["result"]["id"], "pan234", "{created}");
+    refused(&client.call(pad("pan234")).await, TAKEN);
+    for bad in ["PAN234", "pan23", "pan2345", "pan23o", "pa/234"] {
+        refused(&client.call(pad(bad)).await, NOT);
+    }
+    let pads = client.call(json!({"op": "pad", "tool": "list"})).await;
+    assert_eq!(pads["result"]["pads"].as_array().map(Vec::len), Some(1), "{pads}");
+    let trashed = client.call(json!({"op": "pad", "tool": "delete", "args": {"pad": "pan234"}})).await;
+    assert_eq!(trashed["ok"], true, "{trashed}");
+    refused(&client.call(pad("pan234")).await, TAKEN);
+    let later = |id: &str| json!({"op": "later", "tool": "save", "args": {"note": "Come back", "id": id}});
+    let saved = client.call(later("back23")).await;
+    assert_eq!(saved["result"]["id"], "back23", "{saved}");
+    refused(&client.call(later("back23")).await, TAKEN);
+    for bad in ["BACK23", "back2", "back1l", "../x23"] {
+        refused(&client.call(later(bad)).await, NOT);
+    }
+    assert_eq!(std::fs::read_dir(h.home.join("later")).unwrap().count(), 2, "the item and the task saved for later");
+
+    // A workspace and a loop, new: a taken one refused, not overwritten; without `new`, saved over as before.
+    let workspace = |id: &str, name: &str, new: bool| json!({"op": "saveWorkspace", "new": new, "workspace": {"id": id, "name": name, "glyph": "", "folders": []}});
+    let saved = client.call(workspace("work-2", "Work", true)).await;
+    assert_eq!(saved["result"]["id"], "work-2", "{saved}");
+    refused(&client.call(workspace("work-2", "Other", true)).await, TAKEN);
+    refused(&client.call(workspace("zero", "Mine", true)).await, TAKEN);
+    for bad in ["Work", "", "a b", "../x", &"x".repeat(65)] {
+        refused(&client.call(workspace(bad, "Other", true)).await, NOT);
+    }
+    let listed = client.call(json!({"op": "workspaces"})).await;
+    let names: Vec<&str> = listed["result"].as_array().unwrap().iter().filter_map(|w| w["name"].as_str()).collect();
+    assert!(names.contains(&"Work") && !names.contains(&"Other"), "{listed}");
+    let over = client.call(workspace("work-2", "Renamed", false)).await;
+    assert_eq!(over["result"]["name"], "Renamed", "{over}");
+    let save_loop = |body: &str, new: bool| json!({"op": "saveLoop", "name": "standup", "body": body, "new": new});
+    assert_eq!(client.call(save_loop("first", true)).await["ok"], true);
+    refused(&client.call(save_loop("second", true)).await, TAKEN);
+    let read = client.call(json!({"op": "loop", "name": "standup"})).await;
+    assert!(read["result"]["body"].as_str().is_some_and(|b| b.contains("first")), "{read}");
+    assert_eq!(client.call(save_loop("second", false)).await["ok"], true);
+}

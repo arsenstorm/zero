@@ -71,6 +71,11 @@ impl Loops {
 
     /// Saves it, in a workspace if one is given.
     pub fn save_in(&self, name: &str, description: &str, body: &str, workspace: Option<&str>) -> Result<Loop, String> {
+        self.save_as(name, description, body, workspace, false)
+    }
+
+    /// The same; `new`, refused if a loop has the name rather than saved over.
+    pub fn save_as(&self, name: &str, description: &str, body: &str, workspace: Option<&str>, new: bool) -> Result<Loop, String> {
         let file = self.file(name)?;
         for child in self.children_of(body) {
             if child == name || self.reaches(&child, name, 0) {
@@ -89,6 +94,17 @@ impl Loops {
             header += &format!("workspace: {workspace}\n")
         }
         let text = if header.is_empty() { body.to_string() } else { format!("---\n{header}---\n{body}") };
+        if new {
+            let mut made = std::fs::OpenOptions::new().write(true).create_new(true).open(&file).map_err(|e| match e.kind() {
+                std::io::ErrorKind::AlreadyExists => crate::ID_TAKEN.to_string(),
+                _ => e.to_string(),
+            })?;
+            if let Err(error) = std::io::Write::write_all(&mut made, text.as_bytes()) {
+                let _ = std::fs::remove_file(&file);
+                return Err(error.to_string());
+            }
+            return self.read(name);
+        }
         std::fs::write(&file, text).map_err(|e| e.to_string())?;
         self.read(name)
     }

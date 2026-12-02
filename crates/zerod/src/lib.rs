@@ -73,6 +73,18 @@ pub mod websocket;
 pub mod workspaces;
 pub mod zero_browser;
 
+/// A caller's id for what it makes (so a page can draw it at once), already taken.
+pub const ID_TAKEN: &str = "That id is taken";
+
+/// A caller's id for a pad or a Later item: six of the alphabet zerod's own are made from.
+pub fn short_id(id: &str) -> Result<(), String> {
+    let ours = id.len() == 6 && id.bytes().all(|b| SHORT_ID.contains(&b));
+    ours.then_some(()).ok_or_else(|| format!("Not an id zerod makes: six of {}", String::from_utf8_lossy(SHORT_ID)))
+}
+
+/// What pad and Later ids are made of: no 0, 1, l or o to misread.
+pub const SHORT_ID: &[u8; 32] = b"abcdefghijkmnpqrstuvwxyz23456789";
+
 /// Now, in seconds since 1970.
 pub fn now() -> i64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)

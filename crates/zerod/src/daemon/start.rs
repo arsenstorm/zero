@@ -43,15 +43,24 @@ impl Daemon {
             options.cwd = Some(self.user_home().join("Zero").to_string_lossy().into_owned());
         }
         self.check_start(provider, prompt, &options, made)?;
+        let id = match options.id.take() {
+            Some(id) => self.claim_id(&id)?,
+            None => new_id(),
+        };
+        let dir = self.home.join("sessions").join(&id);
+        // A claimed id's folder goes if it doesn't start (only while empty, so never another's).
+        let unclaim = |error: String| {
+            let _ = std::fs::remove_dir(&dir);
+            error
+        };
         if made {
-            let folder = new_folder(&self.user_home().join("Zero"), prompt).map_err(|e| format!("No folder for it in ~/Zero: {e}"))?;
+            let folder =
+                new_folder(&self.user_home().join("Zero"), prompt).map_err(|e| unclaim(format!("No folder for it in ~/Zero: {e}")))?;
             options.cwd = Some(folder.to_string_lossy().into_owned());
         }
         let (model, effort) = (options.model.as_deref(), options.effort.as_deref());
-        let id = new_id();
-        let dir = self.home.join("sessions").join(&id);
-        let conversation = self.new_conversation(&id, provider, &options)?;
-        let session = Session::new(conversation.clone(), Some(dir.clone()), self.events.clone()).map_err(|e| e.to_string())?;
+        let conversation = self.new_conversation(&id, provider, &options).map_err(unclaim)?;
+        let session = Session::new(conversation.clone(), Some(dir.clone()), self.events.clone()).map_err(|e| unclaim(e.to_string()))?;
         session.prepare(&conversation);
         // The workspace it starts in, kept in its history as a move into it is: restarted, it's still there (only
         // memory had it, and a restart put it back in Zero).
@@ -122,6 +131,22 @@ impl Daemon {
 
     pub fn fake(&self) -> bool {
         self.fake.load(Ordering::Relaxed)
+    }
+
+    /// The caller's id for a new task (`caller_id`), held by its folder made new: refused if a task, live or archived,
+    /// has it.
+    fn claim_id(&self, id: &str) -> Result<String, String> {
+        caller_id(id)?;
+        if self.session(id).is_ok() || self.home.join("archive").join(id).exists() {
+            return Err(crate::ID_TAKEN.into());
+        }
+        let sessions = self.home.join("sessions");
+        std::fs::create_dir_all(&sessions).map_err(|e| e.to_string())?;
+        match std::fs::create_dir(sessions.join(id)) {
+            Ok(()) => Ok(id.to_string()),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => Err(crate::ID_TAKEN.into()),
+            Err(e) => Err(e.to_string()),
+        }
     }
 
     /// Why a task can't start as asked: not in a folder, its provider at its usage limit (unless forced), nothing to

@@ -325,7 +325,9 @@ pub(super) async fn reads(zerod: &Zerod, request: Request) -> Result<Value, Stri
 fn start(zerod: &Zerod, request: &Request) -> Result<Value, String> {
     let provider = request.provider.ok_or("Start needs a provider: codex, claude or opencode")?;
     // No folder: zerod makes the task one of its own in ~/Zero.
-    let options = options(request, request.cwd.clone().filter(|c| !c.is_empty()), Some(request.permissions.unwrap_or_default()));
+    let mut options = options(request, request.cwd.clone().filter(|c| !c.is_empty()), Some(request.permissions.unwrap_or_default()));
+    // The caller's id for it, so a page draws it at once: zerod checks it as it makes it.
+    options.id = request.new_session.clone();
     // Its browser, picked on New task: checked first, so a refusal starts nothing; kept before its first call. The work
     // Zero picks none: a page's or zero-beta's pick sent to it starts on its default.
     let named = request.browser.as_ref().and_then(Value::as_str);
@@ -374,6 +376,7 @@ fn options(request: &Request, cwd: Option<String>, permissions: Option<Permissio
         images: request.images.clone().unwrap_or_default(),
         signin: request.signin.as_ref().and_then(Value::as_str).map(String::from),
         parent: None,
+        id: None,
     }
 }
 

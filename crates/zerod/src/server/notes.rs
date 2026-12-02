@@ -23,11 +23,12 @@ pub(super) fn handle(zerod: &Zerod, request: Request) -> Result<Value, String> {
         }
         "loop" => zerod.loops.read(request.name.as_deref().ok_or("Which loop?")?).map(|l| json!(placed(zerod, l))),
         "saveLoop" => {
-            let saved = zerod.loops.save_in(
+            let saved = zerod.loops.save_as(
                 request.name.as_deref().ok_or("A loop needs a name")?,
                 request.description.as_deref().unwrap_or(""),
                 request.body.as_deref().unwrap_or(""),
                 request.workspace.as_ref().and_then(Value::as_str),
+                request.new,
             )?;
             let _ = zerod.notices.send("loops");
             Ok(json!(placed(zerod, saved)))

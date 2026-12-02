@@ -55,12 +55,25 @@ impl Workspaces {
     }
 
     /// Adds a workspace (no id: one from its name), or changes the one with its id. Zero keeps its name.
-    pub fn save(&self, mut workspace: Workspace) -> Result<Workspace, String> {
+    pub fn save(&self, workspace: Workspace) -> Result<Workspace, String> {
+        self.save_as(workspace, false)
+    }
+
+    /// The same; `new`, the caller's id is for a workspace not yet there (a-z, 0-9 and -, as zerod's own), refused if
+    /// taken rather than saved over.
+    pub fn save_as(&self, mut workspace: Workspace, new: bool) -> Result<Workspace, String> {
+        let ours = (1..=64).contains(&workspace.id.len()) && workspace.id.bytes().all(|b| matches!(b, b'a'..=b'z' | b'0'..=b'9' | b'-'));
+        if new && !ours {
+            return Err("Not an id zerod makes: 1 to 64 of a-z, 0-9 and -".into());
+        }
         workspace.name = workspace.name.trim().to_string();
         if workspace.name.is_empty() {
             return Err("A workspace needs a name".into());
         }
         let mut list = self.list.lock().unwrap();
+        if new && (workspace.id == DEFAULT || list.iter().any(|w| w.id == workspace.id)) {
+            return Err(crate::ID_TAKEN.into());
+        }
         if workspace.id.is_empty() {
             let base: String = workspace
                 .name

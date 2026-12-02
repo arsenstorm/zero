@@ -49,6 +49,12 @@ struct Request {
     /// Spawned as a task of its own (a lead beside the session), not its worker.
     #[serde(default)]
     own: bool,
+    /// What's saved (a workspace, a loop) is new under the caller's id: refused if taken, not saved over.
+    #[serde(default)]
+    new: bool,
+    /// `start`: the caller's id for the new task (`session` is the caller's own, on the agents' socket).
+    #[serde(rename = "newSession")]
+    new_session: Option<String>,
     approval: Option<String>,
     choice: Option<String>,
     question: Option<String>,
@@ -862,7 +868,7 @@ fn setup(zerod: &Zerod, request: Request) -> Result<Value, String> {
         "saveWorkspace" => {
             let workspace = serde_json::from_value(request.workspace.clone().ok_or("Which workspace?")?)
                 .map_err(|e| format!("Not a workspace: {e}"))?;
-            let saved = daemon.workspaces.save(workspace)?;
+            let saved = daemon.workspaces.save_as(workspace, request.new)?;
             let _ = zerod.notices.send("workspaces");
             Ok(json!(saved))
         }

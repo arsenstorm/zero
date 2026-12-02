@@ -287,6 +287,8 @@ pub struct Options {
     pub signin: Option<String>,
     /// Its lead, for a worker.
     pub parent: Option<String>,
+    /// The caller's id for it (`claim_id`); none, and zerod makes one.
+    pub id: Option<String>,
 }
 
 /// Parks what's been idle long enough, looked at every minute while the daemon lives.
@@ -875,6 +877,17 @@ fn branch(folder: &Path) -> Option<String> {
         .output()
         .ok()?;
     output.status.success().then(|| String::from_utf8_lossy(&output.stdout).trim().to_string()).filter(|b| !b.is_empty())
+}
+
+/// A caller's id for a task, as `new_id` makes them: 16 lowercase hex, its milliseconds within a day of now (so none
+/// sorts years away).
+fn caller_id(id: &str) -> Result<(), String> {
+    const DAY: i64 = 24 * 60 * 60 * 1000;
+    let hex = id.len() == 16 && id.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
+    let at = if hex { i64::from_str_radix(&id[..12], 16).ok() } else { None };
+    at.filter(|at| (at - crate::now_ms()).abs() <= DAY)
+        .map(|_| ())
+        .ok_or_else(|| "Not an id zerod makes: 16 lowercase hex, milliseconds since 1970 within a day of now, then a count".into())
 }
 
 /// Sortable by creation: milliseconds since 1970, then a counter, in hex.

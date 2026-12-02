@@ -190,20 +190,33 @@ impl Pads {
 
     /// A new pad. With no title, its first heading's (or "Untitled"); a title already in the folder gets a number.
     pub fn create(&self, title: &str, folder: &str, content: &str) -> Result<Pad, String> {
+        self.create_as(title, folder, content, None)
+    }
+
+    /// The same, under the caller's `id` (`short_id`), refused if a pad or a trashed one has it; none, zerod's own.
+    pub fn create_as(&self, title: &str, folder: &str, content: &str, id: Option<&str>) -> Result<Pad, String> {
+        if let Some(id) = id {
+            crate::short_id(id)?
+        }
         let folder = clean_folder(folder)?;
         let title = match title.trim() {
             "" => sections(content).first().filter(|s| s.level == 1).map(|s| s.title.clone()).unwrap_or_else(|| "Untitled".into()),
             title => title.to_string(),
         };
         let title = clean_title(&title)?;
-        std::fs::create_dir_all(self.root.join(&folder)).map_err(|e| e.to_string())?;
         let files = self.files.lock().unwrap();
+        if let Some(id) = id
+            && (self.index.lock().unwrap().contains_key(id) || self.trash.lock().unwrap().contains_key(id))
+        {
+            return Err(crate::ID_TAKEN.into());
+        }
+        std::fs::create_dir_all(self.root.join(&folder)).map_err(|e| e.to_string())?;
         let file = (1..)
             .map(|n| join(&folder, &if n == 1 { title.clone() } else { format!("{title} {n}") }))
             .find(|file| !self.root.join(file).exists())
             .unwrap();
         std::fs::write(self.root.join(&file), content).map_err(|e| e.to_string())?;
-        let id = self.new_id();
+        let id = id.map_or_else(|| self.new_id(), String::from);
         self.index.lock().unwrap().insert(id.clone(), file.clone());
         drop(files);
         self.save_index();
@@ -517,7 +530,7 @@ impl Pads {
             if let Ok(mut source) = std::fs::File::open("/dev/urandom") {
                 let _ = std::io::Read::read_exact(&mut source, &mut bytes);
             }
-            let id: String = bytes.iter().map(|b| b"abcdefghijkmnpqrstuvwxyz23456789"[(*b % 32) as usize] as char).collect();
+            let id: String = bytes.iter().map(|b| crate::SHORT_ID[(*b % 32) as usize] as char).collect();
             // Nor a trashed pad's: it comes back under its own.
             if !index.contains_key(&id) && !self.trash.lock().unwrap().contains_key(&id) {
                 return id;
@@ -675,7 +688,8 @@ pub fn call(pads: &Pads, tool: &str, args: &serde_json::Value, of: &dyn Fn(&str)
         }
         "read" => pad(pads.read(need("pad")?, text("section"))),
         "create" => {
-            let made = pads.create(text("title").unwrap_or(""), text("folder").unwrap_or(""), text("content").unwrap_or(""))?;
+            let made =
+                pads.create_as(text("title").unwrap_or(""), text("folder").unwrap_or(""), text("content").unwrap_or(""), text("id"))?;
             pad(pads.place(&made.id, text("workspace").unwrap_or(DEFAULT)))
         }
         "place" => pad(pads.place(need("pad")?, need("workspace")?)),
