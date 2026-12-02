@@ -1061,15 +1061,16 @@ const ops: Record<string, (ws: any, r: Json) => unknown> = {
     if (!relayed) throw new Error("zero-beta isn't on a relay: start it with --relay to pair a browser elsewhere");
     return { link: "https://withzero.dev/pair#k=mock-pair-link-0f3a9c", code: "731 204", until: Math.round(now() / 1000) + 300, console: null };
   },
-  // As zerod's list: the connected ones (ext-2 sleeps), named by their device, and with a session its pick while it
-  // sleeps (`connected: false`); `used`: the one this task's next call goes to (none for a default asleep), or with no
-  // session the default.
+  // As zerod's list (browser.rs `list`, 88de977b): the connected ones (ext-2 sleeps), named by their device, `used` on
+  // the one this task's next call goes to (with no session, the default); a pick or default that sleeps is one more
+  // row, used, `connected: false`.
   browsers: (_ws, r) => {
     const paired = (k: string) => seededDevices.some((d) => d.key === k && d.kind === "extension");
     const on = seededDevices.filter((d) => d.kind === "extension" && d.state === "online");
     const pick = r.session ? browserPicks.get(String(r.session)) : undefined;
-    const used = (pick && paired(pick) ? pick : undefined) ?? browserKept.order?.find(paired) ?? on[0]?.key;
-    const asleep = seededDevices.filter((d) => d.key === pick && d.state !== "online");
+    const want = (pick && paired(pick) ? pick : undefined) ?? browserKept.order?.find(paired);
+    const used = want ?? on[0]?.key;
+    const asleep = seededDevices.filter((d) => d.key === want && d.state !== "online");
     return [
       ...on.map((d) => ({ id: d.key, name: d.name, version: "0.4.0", used: d.key === used, connected: true })),
       ...asleep.map((d) => ({ id: d.key, name: d.name, version: "", used: true, connected: false })),
