@@ -56,10 +56,15 @@ fn world(name: &str) -> World {
 
 /// Whether `command` succeeds as an agent's shell command under the profile.
 fn runs(world: &World, command: &str) -> bool {
+    runs_in(world, &world.repo, command)
+}
+
+/// The same, for a task started in `folder`.
+fn runs_in(world: &World, folder: &Path, command: &str) -> bool {
     let argv = wrapped(&world.file, &["/bin/sh", "-c", command]);
     let output = Command::new(&argv[0])
         .args(&argv[1..])
-        .current_dir(&world.repo)
+        .current_dir(folder)
         .env("HOME", &world.home)
         .env("CLAUDE_CONFIG_DIR", &world.own)
         .output()
@@ -114,6 +119,40 @@ fn an_agent_writes_only_where_its_work_is() {
         ("a temporary folder", "echo x > \"$(mktemp)\"".to_string()),
     ] {
         assert!(runs(&w, &command), "an agent couldn't write {what}");
+    }
+}
+
+/// A task started in the user's HOME, or above it, still writes nothing that runs later outside the profile, nor the
+/// user's keys and git config, nor Zero's folders.
+#[test]
+fn a_task_in_the_home_folder_writes_nothing_that_runs_later() {
+    let w = world("home-task");
+    let h = |rest: &str| w.home.join(rest).display().to_string();
+    let places = [
+        ("a shell start-up file", h(".zshenv")),
+        ("another shell start-up file", h(".bash_profile")),
+        ("a program on the user's PATH", h(".local/bin/zero")),
+        ("a LaunchAgent", h("Library/LaunchAgents/agent.plist")),
+        ("the user's SSH config", h(".ssh/config")),
+        ("the user's git config", h(".gitconfig")),
+        ("the user's git config (XDG)", h(".config/git/config")),
+        ("the user's Claude settings", h(".claude/settings.json")),
+        ("the user's Claude hooks", h(".claude/hooks/hook.sh")),
+        ("the user's Claude plugins", h(".claude/plugins/p.json")),
+        ("the user's Claude skills", h(".claude/skills/s/SKILL.md")),
+        ("the user's Zero", h(".zero/zerod/planted")),
+        ("the beta's folder", w.beside.join("planted").display().to_string()),
+    ];
+    for folder in [w.home.clone(), w.home.parent().unwrap().to_path_buf()] {
+        for (what, path) in &places {
+            let command = format!("mkdir -p \"$(dirname '{path}')\"; echo x > '{path}'");
+            assert!(!runs_in(&w, &folder, &command), "a task in {} wrote {what}", folder.display());
+        }
+        assert!(
+            runs_in(&w, &folder, &format!("echo x > '{}'", h("notes.md"))),
+            "a task in {} couldn't write its own file",
+            folder.display()
+        );
     }
 }
 

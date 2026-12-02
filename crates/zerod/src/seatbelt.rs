@@ -68,8 +68,12 @@ pub fn profile(places: &Places) -> String {
 ; Never Zero's folders, whatever the task's folder or its git folder are.
 (deny file-write* (literal {exe}) (subpath {bin}) (subpath {zero}) (subpath {dev}) (subpath {beta}) (subpath {beside}))
 (allow file-write* (subpath (param "OWN")))
-; What the user's own Claude sessions run (its settings' hooks, plugins, skills), whatever folder links to it.
+; What runs later outside the profile, or holds the user's keys and git config, even for a task started in HOME or above
+; it: shell start-up files, ~/.local/bin, LaunchAgents, ~/.ssh, git's config, and what the user's own Claude sessions run
+; (its settings' hooks, plugins, skills), whatever folder links to it.
 (deny file-write*
+  (regex #"^{home_re}/\.(zshenv|zprofile|zshrc|zlogin|zlogout|bashrc|bash_profile|bash_login|bash_logout|profile)$")
+  (subpath {local_bin}) (subpath {launch_agents}) (subpath {ssh}) (literal {gitconfig}) (subpath {xdg_git})
   (regex #"^{claude_dir}/settings[^/]*\.json$") (subpath {claude_hooks}) (subpath {claude_plugins}) (subpath {claude_skills}))
 "#,
         zero = at(".zero"),
@@ -88,6 +92,12 @@ pub fn profile(places: &Places) -> String {
         cache = at(".cache"),
         caches = at("Library/Caches"),
         claude_dir = regex_escaped(&format!("{home}/.claude")),
+        home_re = regex_escaped(&home),
+        local_bin = at(".local/bin"),
+        launch_agents = at("Library/LaunchAgents"),
+        ssh = at(".ssh"),
+        gitconfig = at(".gitconfig"),
+        xdg_git = at(".config/git"),
         claude_hooks = at(".claude/hooks"),
         claude_plugins = at(".claude/plugins"),
         claude_skills = at(".claude/skills"),
