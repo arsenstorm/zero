@@ -7,7 +7,7 @@ import { type Held as Waiting, held } from "../lib/message";
 import { providerName } from "../lib/models";
 import { type Choice, type Rewound, yours } from "../lib/rewind";
 import { MessageActions } from "./MessageMenu";
-import { type Conversation as Held, type Item, MESSAGE_SIDE, type Sending, useZero, zero } from "../lib/zero";
+import { errorText, type Conversation as Held, type Item, MESSAGE_SIDE, type Sending, useZero, zero } from "../lib/zero";
 import { ChangeStep, Folder } from "../files/ChangeStep";
 import { Prose } from "./Prose";
 import { MessageRail } from "./MessageRail";
@@ -277,7 +277,7 @@ function Queued({ waiting, session, provider }: { waiting: Waiting; session: str
         <button
           type="button"
           title="Stop this command so the model reads your message. The turn goes on."
-          onClick={() => zero.call("stopCommand", { session, item: waiting.command }).catch((e) => setError(`Zero couldn't stop it: ${e instanceof Error ? e.message : String(e)}`))}
+          onClick={() => zero.call("stopCommand", { session, item: waiting.command }).catch((e) => setError(`Zero couldn't stop it: ${errorText(e)}`))}
           className="shrink-0 font-medium transition-colors duration-150 hover:text-ink"
         >
           Stop it

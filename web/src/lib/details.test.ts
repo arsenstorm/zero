@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { age, bytes, type Followed, followTitle, followUrl, linkGroups, mentionedPR, ownLinks, shown } from "./details";
+import { bytes, type Followed, followTitle, followUrl, linkGroups, mentionedPR, ownLinks, shown } from "./details";
 
 const f = (topic: string, summary: string, more: Partial<Followed> = {}): Followed => ({ session: "s", topic, at: 0, summary, lastPoll: 0, ...more });
 
@@ -54,12 +54,7 @@ test("the latest PR in its words", () => {
   expect(shown("plain words")).toBe("plain words");
 });
 
-test("ages and sizes, short", () => {
-  const now = 10 * 86_400_000;
-  expect(age(now - 20_000, now)).toBe("1 min");
-  expect(age(now - 40 * 60_000, now)).toBe("40 min");
-  expect(age(now - 3 * 3_600_000, now)).toBe("3 h");
-  expect(age(now - 3 * 86_400_000, now)).toBe("3 d");
+test("sizes, short", () => {
   expect(bytes(512 * 1024)).toBe("512 KB");
   expect(bytes(340 * 1024 ** 2)).toBe("340 MB");
   expect(bytes(2.1 * 1024 ** 3)).toBe("2.1 GB");

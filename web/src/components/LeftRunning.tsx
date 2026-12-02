@@ -1,9 +1,10 @@
 import { type RefObject, useRef, useState } from "react";
-import { age, bytes, type Left } from "../lib/details";
+import { bytes, type Left } from "../lib/details";
+import { age } from "../lib/issues";
 import { errorText, zero } from "../lib/zero";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "./ui/dialog";
 import { Icon } from "./ui/icon";
-import { primary } from "./ui/look";
+import { primary, textAction } from "./ui/look";
 
 // What settled tasks (done, archived, quiet half an hour) left running, by task, the heaviest first, with Stop for each
 // and for all of a task's (the Mac's LeftRunningDialog). Zero stops nothing unasked.
@@ -30,26 +31,13 @@ export default function LeftRunning({ finalFocus, onClose, tasks }: { finalFocus
               <div className="flex items-center gap-2">
                 <h3 className="truncate font-medium">{l.task}</h3>
                 {l.archived && <span className="text-muted">Archived</span>}
-                <button type="button" onClick={() => stop(session)} className="ml-auto shrink-0 rounded-md px-1.5 text-muted hover:bg-hover hover:text-ink">
+                <button type="button" onClick={() => stop(session)} className={`${textAction} ml-auto shrink-0`}>
                   Stop all
                 </button>
               </div>
               <ul className="flex flex-col gap-1.5">
                 {l.things.map((t) => (
-                  <li key={t.id} className="flex items-start gap-2">
-                    <Icon name={t.kind === "process" ? "terminal" : t.kind === "simulator" ? "mobile" : "layers"} className="mt-0.5 size-3.5 shrink-0 text-muted" />
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate" title={t.name}>
-                        {t.name || "A process"}
-                      </span>
-                      <span className="text-muted tabular-nums">
-                        {age(t.since, now)} · {t.memory > 0 ? bytes(t.memory) : "–"}
-                      </span>
-                    </span>
-                    <button type="button" onClick={() => stop(session, [t.id])} className="shrink-0 rounded-md px-1.5 text-muted hover:bg-hover hover:text-ink">
-                      Stop
-                    </button>
-                  </li>
+                  <LeftRow key={t.id} thing={t} now={now} stop={() => stop(session, [t.id])} />
                 ))}
               </ul>
             </section>
@@ -67,5 +55,30 @@ export default function LeftRunning({ finalFocus, onClose, tasks }: { finalFocus
         </div>
       </DialogContent>
     </Dialog>
+  );
+}
+
+// One thing left running: what it is, how long it has run and its memory, and Stop (here and in the task's details).
+export function LeftRow({ thing: t, now, stop }: { thing: Left["things"][number]; now: number; stop: () => void }) {
+  return (
+    <li className="flex items-start gap-2">
+      <Icon name={t.kind === "process" ? "terminal" : t.kind === "simulator" ? "mobile" : "layers"} className="mt-0.5 size-3.5 shrink-0 text-muted" />
+      <span className="min-w-0 flex-1">
+        <span className="block truncate" title={t.name}>
+          {t.name || "A process"}
+        </span>
+        <span className="text-muted tabular-nums">
+          {age(t.since, now)} · {t.memory > 0 ? bytes(t.memory) : "–"}
+        </span>
+      </span>
+      <button
+        type="button"
+        onClick={stop}
+        title={t.kind === "process" ? "Stop it and what it started" : t.kind === "simulator" ? "Shut the simulator down" : "Stop it (nothing is removed)"}
+        className={`${textAction} shrink-0`}
+      >
+        Stop
+      </button>
+    </li>
   );
 }

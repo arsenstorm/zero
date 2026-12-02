@@ -22,6 +22,10 @@ export const danger =
 // only target, around the same 36 px look.
 export const ghost =
   "relative after:absolute after:-inset-y-1 after:inset-x-0 md:after:hidden flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium text-muted transition-[color,background-color,scale] duration-150 hover:bg-hover hover:text-ink active:scale-[0.96] disabled:opacity-40 data-[popup-open]:bg-hover data-[popup-open]:text-ink md:h-8";
+// On a touch screen, 44 px to hit around small words.
+export const hit = "relative pointer-coarse:after:absolute pointer-coarse:after:-inset-x-1 pointer-coarse:after:-inset-y-3";
+// A section's or a row's action in words, as the Mac's plain buttons: a fill on hover.
+export const textAction = `${hit} rounded-md px-1.5 text-muted transition-colors duration-150 hover:bg-hover hover:text-ink`;
 // A row's ⋯ menu button.
 export const more =
   "flex size-11 shrink-0 items-center justify-center rounded-lg text-muted transition-[color,background-color,scale] duration-150 hover:bg-hover hover:text-ink active:scale-[0.96] data-[popup-open]:bg-hover md:size-8";

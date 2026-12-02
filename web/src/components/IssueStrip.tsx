@@ -226,7 +226,7 @@ function when(ms: number) {
     : at.toLocaleDateString([], { month: "short", day: "numeric" });
 }
 
-function useMinute() {
+export function useMinute() {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 60_000);

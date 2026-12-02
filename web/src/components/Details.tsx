@@ -1,18 +1,19 @@
 import { Link } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useState } from "react";
-import { age, bytes, type Followed, followTitle, followUrl, type IssueLinks, linkGroups, mentionedPR, ownLinks, shown, source, usesTotal } from "../lib/details";
+import { bytes, type Followed, followTitle, followUrl, type IssueLinks, linkGroups, mentionedPR, ownLinks, shown, source, usesTotal } from "../lib/details";
 import { boardState, counts, sorted } from "../lib/issues";
 import { advisorsFor, capital, listed, modelName, providerName, readable, rowOf, withAdded } from "../lib/models";
 import { windowUsed } from "../lib/rail";
-import { type BoardRow, type BoardState, type Conversation, type Member, nameOf, useZero, zero } from "../lib/zero";
+import { type BoardRow, type BoardState, type Conversation, type Member, errorText, nameOf, useZero, zero } from "../lib/zero";
+import { useMinute } from "./IssueStrip";
+import { LeftRow } from "./LeftRunning";
 import { usePane } from "./pane";
 import { plain } from "./plain";
 import { StateIcon, StatePill } from "./StateIcon";
 import { Icon } from "./ui/icon";
+import { textAction } from "./ui/look";
 
 const link = "font-medium underline decoration-dashed decoration-faint underline-offset-4 transition-colors duration-150 hover:decoration-muted";
-// A section's or a row's action in words, as the Mac's plain buttons: a fill on hover, and 44 px to hit on touch.
-const textAction = "relative rounded-md px-1.5 text-muted transition-colors duration-150 hover:bg-hover hover:text-ink pointer-coarse:after:absolute pointer-coarse:after:-inset-x-1 pointer-coarse:after:-inset-y-3";
 const urgency: Partial<Record<BoardState, number>> = { needsYou: 0, trouble: 1, blocked: 1, working: 2, inTerminal: 2 };
 const service: Record<string, string> = { github: "GitHub", linear: "Linear", slack: "Slack" };
 
@@ -33,7 +34,7 @@ export default function Details({
   const tasks = useZero((s) => s.tasks);
   const teams = useZero((s) => s.integrations?.linearTeams) as Record<string, string> | undefined;
   const [failed, setFailed] = useState<string | null>(null);
-  const said = (e: unknown) => setFailed(e instanceof Error ? e.message : String(e));
+  const said = (e: unknown) => setFailed(errorText(e));
   const now = useMinute();
 
   const state = row ? (row.own ?? row.state) : member?.state;
@@ -144,25 +145,7 @@ export default function Details({
           <Section title="Left running" action={left.things.length > 1 ? { label: "Stop all", run: () => stop() } : undefined}>
             <ul className="flex flex-col gap-1.5">
               {left.things.map((t) => (
-                <li key={t.id} className="flex items-start gap-2">
-                  <Icon name={t.kind === "process" ? "terminal" : t.kind === "simulator" ? "mobile" : "layers"} className="mt-0.5 size-3.5 shrink-0 text-muted" />
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate" title={t.name}>
-                      {t.name || "A process"}
-                    </span>
-                    <span className="text-muted tabular-nums">
-                      {age(t.since, now)} · {t.memory > 0 ? bytes(t.memory) : "–"}
-                    </span>
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => stop([t.id])}
-                    title={t.kind === "process" ? "Stop it and what it started" : t.kind === "simulator" ? "Shut the simulator down" : "Stop it (nothing is removed)"}
-                    className={textAction}
-                  >
-                    Stop
-                  </button>
-                </li>
+                <LeftRow key={t.id} thing={t} now={now} stop={() => stop([t.id])} />
               ))}
             </ul>
           </Section>
@@ -245,15 +228,6 @@ function useFollowing(session: string) {
     };
   }, [session, seen]);
   return follows;
-}
-
-function useMinute() {
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 60_000);
-    return () => clearInterval(timer);
-  }, []);
-  return now;
 }
 
 function Section({ title, action, children }: { title: string; action?: { label: string; run: () => void }; children: ReactNode }) {
