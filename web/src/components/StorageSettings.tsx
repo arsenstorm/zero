@@ -11,6 +11,7 @@ import { Skeleton } from "./ui/skeleton";
 // once (its guess over each read) until the walk it starts ends; refused, the truth comes back and the Rail says why.
 function useWalk<T extends { walking: boolean }>(op: string) {
   const [data, setData] = useState<T>();
+  const [error, setError] = useState<string | null>(null);
   const [asked, setAsked] = useState(0);
   const over = useRef<((d: T) => T) | null>(null);
   const changing = useRef<Promise<unknown>>(Promise.resolve());
@@ -22,11 +23,16 @@ function useWalk<T extends { walking: boolean }>(op: string) {
         (answer) => {
           if (!live) return;
           const d = answer as T;
+          setError(null);
           if (!d.walking) over.current = null;
           setData(over.current ? over.current(d) : d);
           if (d.walking) timer = setTimeout(read, 750);
         },
-        () => live && (timer = setTimeout(read, 3000)),
+        (e) => {
+          if (!live) return;
+          setError(`Zero couldn't read it: ${errorText(e)}`);
+          timer = setTimeout(read, 3000);
+        },
       );
     void changing.current.finally(read);
     return () => {
@@ -35,7 +41,9 @@ function useWalk<T extends { walking: boolean }>(op: string) {
     };
   }, [op, asked]);
   const change = (guess: (d: T) => T, run: Promise<unknown>, failed: string) => {
-    over.current = guess;
+    // Over any change still landing, so a second one doesn't bring the first back.
+    const before = over.current;
+    over.current = before ? (d) => guess(before(d)) : guess;
     setData((d) => d && guess(d));
     changing.current = run.catch((e) => {
       over.current = null;
@@ -43,7 +51,7 @@ function useWalk<T extends { walking: boolean }>(op: string) {
     });
     setAsked((n) => n + 1);
   };
-  return { data, change };
+  return { data, error, change };
 }
 
 // While zerod walks, the last numbers stay and this says so; a walk out of time says its sizes are short.
@@ -54,7 +62,7 @@ function Walking({ walking, partial }: { walking: boolean; partial?: boolean }) 
 
 // Through the relay, the clears are refused (devices::PAGE_CLEARS): the rows to read, and why there's no button.
 function OnlyThere({ what }: { what: string }) {
-  return <p className="text-[13px] text-muted">{what} only in zero-beta's page on Zero's own machine.</p>;
+  return <p className="text-[13px] text-muted">{what}</p>;
 }
 
 const sampleStorage: Storage = {
@@ -65,7 +73,7 @@ const sampleStorage: Storage = {
 // Settings › Storage: what Zero keeps on its machine, and a clear for each kind zerod clears.
 export function StorageSettings() {
   const relayed = useZero((s) => s.relayed) ?? false;
-  const { data, change } = useWalk<Storage>("storage");
+  const { data, error, change } = useWalk<Storage>("storage");
   const [clearing, setClearing] = useState<StorageKind | null>(null);
   const clear = (row: StorageKind) => {
     const gone = row.clear!;
@@ -77,8 +85,8 @@ export function StorageSettings() {
     );
   };
   return (
-    <Frame title="Storage">
-      {relayed && <OnlyThere what="Zero clears these" />}
+    <Frame title="Storage" error={error}>
+      {relayed && <OnlyThere what="Clear these in Zero on the machine itself: they aren't cleared through the relay." />}
       <Skeleton data={data?.kinds.length ? data : undefined} sample={sampleStorage} label="Counting what Zero keeps">
         {(s) => (
           <Section title="What Zero keeps" accessory={<Walking walking={s.walking} partial={s.partial} />}>
@@ -110,14 +118,14 @@ const state = "shrink-0 rounded-full bg-well px-2 py-0.5 text-xs font-medium tex
 // Settings › Worktrees: the linked worktrees of the repos Zero's tasks ran in, by project; an archived task's alone can go.
 export function WorktreesSettings() {
   const relayed = useZero((s) => s.relayed) ?? false;
-  const { data, change } = useWalk<Worktrees>("worktrees");
+  const { data, error, change } = useWalk<Worktrees>("worktrees");
   const [removing, setRemoving] = useState<Worktree | null>(null);
   const remove = (w: Worktree) =>
     change((d) => ({ ...d, worktrees: d.worktrees.filter((o) => o.path !== w.path) }), zero.call("worktreeRemove", { path: w.path, force: w.force }), "Zero couldn't remove it");
   const shown = data && (data.worktrees.length || !data.walking) ? data : undefined;
   return (
-    <Frame title="Worktrees">
-      {relayed && <OnlyThere what="Zero removes worktrees" />}
+    <Frame title="Worktrees" error={error}>
+      {relayed && <OnlyThere what="Remove worktrees in Zero on the machine itself: they aren't removed through the relay." />}
       <Skeleton data={shown} sample={sampleWorktrees} label="Finding the worktrees">
         {(d) =>
           d.worktrees.length ? (
