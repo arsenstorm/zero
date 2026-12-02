@@ -79,7 +79,7 @@ function Account({ kept, use, onClose }: { kept: string; use: (login: string) =>
         <form onSubmit={submit} className="flex flex-col gap-4">
           <div className="flex flex-col gap-1.5">
             <DialogTitle>GitHub account</DialogTitle>
-            <DialogDescription>Its name and noreply email, as GitHub has them, become the committer's.</DialogDescription>
+            <DialogDescription>Its name and noreply e-mail, as GitHub has them, become the committer's.</DialogDescription>
           </div>
           <input data-1p-ignore aria-label="GitHub account" value={login} onChange={(e) => setLogin(e.target.value)} placeholder="login" autoComplete="off" spellCheck={false} className={field} />
           <div className="flex justify-end gap-2">

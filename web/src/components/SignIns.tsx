@@ -597,7 +597,7 @@ function SignInFlow({ flow, finalFocus, onClose }: { flow: Flow; finalFocus: Ref
           <DialogTitle>{flow === "token" ? "Use a long-lived token" : `Sign in with ${name}`}</DialogTitle>
           <DialogDescription>
             {flow === "login"
-              ? "Claude Code signs in on Zero's machine and keeps the login there: this page never sees it."
+              ? "Claude Code signs in on Zero's machine and keeps the sign-in there: this page never sees it."
               : flow === "token"
                 ? "Claude Code makes a year-long token for your tasks. Zero keeps it on its machine: this page never sees it."
                 : "Codex signs in with a code you type on ChatGPT's page. It keeps the sign-in on Zero's machine: this page never sees it."}
