@@ -2,13 +2,13 @@ import { Link } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useState } from "react";
 import { bytes, type Followed, type Groups, followTitle, followUrl, type IssueLinks, linkGroups, mentionedPR, ownLinks, shown, source, usesTotal } from "../lib/details";
 import { boardState, counts, sorted } from "../lib/issues";
-import { advisorsFor, capital, listed, modelName, providerName, readable, rowOf, withAdded } from "../lib/models";
+import { capital, listed, modelName, providerName, readable, rowOf, startAdvisor, withAdded } from "../lib/models";
 import { windowUsed } from "../lib/rail";
 import { type BoardRow, type BoardState, type Conversation, type Member, errorText, nameOf, useZero, zero } from "../lib/zero";
 import { useMinute } from "./IssueStrip";
 import { LeftRow } from "./LeftRunning";
 import { usePane } from "./pane";
-import { plain } from "./plain";
+import { plain } from "../lib/plain";
 import { StateIcon, StatePill } from "./StateIcon";
 import { Icon } from "./ui/icon";
 import { textAction } from "./ui/look";
@@ -254,7 +254,8 @@ function ModelName({ conversation: c }: { conversation: Conversation }) {
   const own = useZero((s) => s.models[c.provider]);
   const added = useZero((s) => s.settings?.models);
   const models = withAdded(c.provider, own ?? [], added);
-  const advisor = c.provider === "claude" && c.advisor && advisorsFor(c.model).some((a) => a.id === c.advisor) ? capital(c.advisor) : null;
+  const advising = startAdvisor(c.provider, models, c.model, c.advisor ?? "");
+  const advisor = advising ? capital(advising) : null;
   // As the composer's chip (ModelSelector): "Default" isn't a row of its own; a row by what it runs now, when said.
   const row = rowOf(listed(models), c.model === "default" ? null : c.model);
   const name = [row ? (row.resolved ? readable(row.resolved) : row.name) : modelName(c.provider, models, c.model), c.effort && capital(c.effort)].filter(Boolean).join(" · ") + (advisor ? ` + ${advisor}` : "");

@@ -3,10 +3,10 @@ import { Icon } from "./ui/icon";
 import { type FocusEvent, type PointerEvent, useEffect, useRef, useState } from "react";
 import { machines, mirrored, useMacNames } from "../lib/network";
 import { stamp } from "../lib/timeline";
-import { type BoardRow, type BoardState, inInbox, nameOf, placeOf, stateTitle, type Summary, useZero, workersOf, zero } from "../lib/zero";
+import { type BoardRow, type BoardState, nameOf, placeOf, stateTitle, type Summary, useInboxCount, useZero, workersOf, zero } from "../lib/zero";
 import { fades } from "./fades";
 import { Peek, type Seen } from "./Peek";
-import { plain } from "./plain";
+import { plain } from "../lib/plain";
 import { StateIcon } from "./StateIcon";
 import { readSort, TasksMenu } from "./TasksMenu";
 import { WorkspaceGlyph } from "./WorkspaceMark";
@@ -76,8 +76,7 @@ export function Sidebar() {
   const workspaces = useZero((s) => s.workspaces);
   const current = useZero((s) => s.workspace);
   const status = useZero((s) => s.status);
-  const ran = useZero((s) => s.ran);
-  const asks = useZero((s) => s.asks).filter((a) => inInbox(a, ran)).length;
+  const asks = useInboxCount();
   const devices = useMacNames();
   const spaces = useZero((s) => s.macSpaces);
   // By state (the most urgent first, the newest within one), or by name: the Tasks menu's pick, kept in this browser.

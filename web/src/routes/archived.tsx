@@ -3,6 +3,7 @@ import { Icon } from "../components/ui/icon";
 import { useEffect, useState } from "react";
 import { Skeleton } from "../components/ui/skeleton";
 import { PhoneBar } from "../components/PhoneBar";
+import { workerCount } from "../lib/board";
 import { stamp } from "../lib/timeline";
 import { type Archived, useZero, zero } from "../lib/zero";
 
@@ -115,7 +116,7 @@ function Row({ task, gone, bare }: { task: Archived; gone: (id: string) => void;
   const [error, setError] = useState<string | null>(null);
   const details = [
     stamp(task.at),
-    task.workers ? (task.workers === 1 ? "1 worker" : `${task.workers} workers`) : null,
+    task.workers ? workerCount(task.workers) : null,
     workspaces.find((w) => w.id === task.workspace)?.name,
   ].filter(Boolean).join(" · ");
   async function unarchive() {

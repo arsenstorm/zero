@@ -1,3 +1,4 @@
+import { plain, uncomment } from "./plain";
 import type { Ask, BoardRow, BoardState, Issue } from "./zero";
 
 // What a task's change asks of the user, as ZeroCore's TaskAlerts: one notification per task, replaced by its next and
@@ -94,7 +95,7 @@ export function changes(old: BoardRow[], rows: BoardRow[], said: Map<string, str
     said.set(row.session, words);
     const issue = fresh[0] ?? onYou(row)[0];
     const news = now.state === "needsYou" && !now.worker && issue ? `${issue.ticket}: ${issue.text}` : null;
-    alerts.push({ session: row.session, kind: now.kind, state: now.state, title: plain(row.task), body: plain(news ?? body(row, now.state, now.worker)) });
+    alerts.push({ session: row.session, kind: now.kind, state: now.state, title: brief(row.task), body: brief(news ?? body(row, now.state, now.worker)) });
   }
   for (const row of old) if (!rows.some((r) => r.session === row.session) && standing(row)) cleared.push(row.session);
   return { alerts, cleared };
@@ -111,25 +112,19 @@ export function ownAsk(ask: Ask, isTask: (id: string) => boolean) {
 
 export function askAlert(ask: Ask): Alert {
   const what = ask.kind === "run" ? `Wants to run: ${ask.command ?? ask.title}` : ask.kind === "approve" ? `Wants your approval: ${ask.title}` : ask.title;
-  return { session: ASK + ask.id, kind: "needsYou", state: "needsYou", title: plain(ask.agent.label ?? ask.agent.name), body: plain(what) };
+  return { session: ASK + ask.id, kind: "needsYou", state: "needsYou", title: brief(ask.agent.label ?? ask.agent.name), body: brief(what) };
 }
 
 // The tasks waiting on the user, a worker's ask counted as its lead's: the tab title's count.
 export const needingYou = (rows: BoardRow[]) => rows.filter((r) => standing(r)?.state === "needsYou").length;
 
 // Markdown as a notification shows it: its words without the marks, its lines run together, and short.
-export function plain(text: string, limit = 200) {
-  const lines = text
+export function brief(text: string, limit = 200) {
+  const lines = uncomment(text)
     .split("\n")
     .map((line) => line.trim())
     .filter((line) => line && !line.startsWith("```") && !line.startsWith("~~~"))
-    .map((line) =>
-      line
-        .replace(/^(#{1,6}\s+|>\s*|(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?)/, "")
-        .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
-        .replace(/(\*\*|__|`)/g, "")
-        .trim(),
-    )
+    .map((line) => plain(line).trim())
     .filter(Boolean);
   const joined = lines.join(" · ").replace(/\s+/g, " ");
   return joined.length > limit ? `${joined.slice(0, limit - 1).trim()}…` : joined;

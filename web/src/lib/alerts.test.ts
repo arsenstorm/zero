@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { announced, changes, needingYou, ownAsk, plain } from "./alerts";
+import { announced, changes, needingYou, ownAsk, brief } from "./alerts";
 import type { Ask, BoardRow } from "./zero";
 
 const row = (session: string, state: BoardRow["state"], more: Partial<BoardRow> = {}): BoardRow => ({ session, task: `Task ${session}`, state, asks: [], ...more });
@@ -44,8 +44,8 @@ test("a worker's ask is its lead's, and counts in the title", () => {
 });
 
 test("markdown is read plain and short", () => {
-  expect(plain("## Done\n- **Merged** [PR](https://x)\n```\ncode\n```\n`ok`")).toBe("Done · Merged PR · code · ok");
-  expect(plain("a".repeat(300)).length).toBe(200);
+  expect(brief("## Done\n- **Merged** [PR](https://x)\n```\ncode\n```\n`ok`")).toBe("Done · Merged PR · code · ok");
+  expect(brief("a".repeat(300)).length).toBe(200);
 });
 
 test("an ask is told as its own only when no Zero task asked it, and never a note", () => {

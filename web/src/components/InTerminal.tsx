@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { providerName } from "../lib/models";
-import { type Conversation, useZero, zero } from "../lib/zero";
+import { type Conversation, errorText, useZero, zero } from "../lib/zero";
 import { DropdownMenuItem } from "./ui/dropdown-menu";
 import { Icon } from "./ui/icon";
 import { ghost } from "./ui/look";
@@ -57,7 +57,7 @@ export function InTerminal({ conversation, machine }: { conversation: Conversati
         {failed ?? `${providerName[conversation.provider] ?? "The agent"} is open in ${name}${machine ? ` on ${machine}` : relayed ? " on Zero's machine" : ""}. Exit it there to carry on here.`}
       </p>
       {here(conversation, relayed) && (
-        <button type="button" className={ghost} onClick={() => zero.call("closeTerminal", { session: conversation.id }).then(() => setFailed(null), (e) => setFailed(`Zero couldn't bring it back: ${e instanceof Error ? e.message : String(e)}`))}>
+        <button type="button" className={ghost} onClick={() => zero.call("closeTerminal", { session: conversation.id }).then(() => setFailed(null), (e) => setFailed(`Zero couldn't bring it back: ${errorText(e)}`))}>
           <Icon name="arrow-left" className="size-4" />
           Back to Zero
         </button>

@@ -40,7 +40,7 @@ function close(tag: string) {
   shown.get(tag)?.close();
   shown.delete(tag);
 }
-const looking = () => document.visibilityState === "visible" && document.hasFocus();
+export const looking = () => document.visibilityState === "visible" && document.hasFocus();
 
 // Mounted once, under the router: watches the board and the asks, and keeps the tab's title counting what needs you.
 export function useNotifications() {

@@ -1098,6 +1098,8 @@ export const waiting = (ask: Ask) => ask.state === "waiting" && ask.kind !== "no
 // What the Inbox lists and counts, one source for both (the Mac counts every ask not yet final): the waiting ones and
 // the runs still showing.
 export const inInbox = (ask: Ask, ran: string[]) => waiting(ask) || showsRun(ask, ran);
+// How many asks the Inbox holds: the rail's dot and the sidebar's count.
+export const useInboxCount = () => useZero((s) => s.asks.filter((a) => inInbox(a, s.ran)).length);
 
 export const zero = new Zero();
 // What a failed call says: zero.call rejects with zerod's error.
@@ -1138,9 +1140,9 @@ export function placeOf(tasks: Summary[], id: string): { lead: string; holder: s
 // A task's name without its items: its label, else its title, else its folder's last part (PROTOCOL.md, Shapes).
 export const nameOf = (task: Summary) => task.label || task.title || task.cwd.split("/").filter(Boolean).pop() || "";
 // A task by its id, as the Inbox's Agents list names it: its row's title, else its name, else "A task" (put away).
-export function taskName(id: string, rows: BoardRow[], tasks: Summary[]) {
+export function taskName(id: string, rows: BoardRow[], tasks: Summary[], fallback = "A task") {
   const listed = tasks.find((t) => t.id === id);
-  return rows.find((r) => r.session === id)?.task ?? (listed ? nameOf(listed) : "A task");
+  return rows.find((r) => r.session === id)?.task ?? (listed ? nameOf(listed) : fallback);
 }
 
 // Each lead and its team, as one string: changed, who leads whom changed.

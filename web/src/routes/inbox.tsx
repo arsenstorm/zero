@@ -2,13 +2,13 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { One } from "../components/AskCard";
 import { PhoneBar } from "../components/PhoneBar";
-import { plain } from "../components/plain";
+import { plain } from "../lib/plain";
 import { answered } from "../lib/rail";
 import { stamp } from "../lib/timeline";
 import { machineName, onMac, useMacNames } from "../lib/network";
 import { OnMac } from "../components/OnMac";
 import { EmptyState } from "../components/EmptyState";
-import { type Ask, askTask, inInbox, nameOf, useZero } from "../lib/zero";
+import { type Ask, askTask, inInbox, taskName, useZero } from "../lib/zero";
 
 // Which of the inbox's lists: what waits on the user (all, or one agent's), or what they answered.
 type Search = { show?: "answered"; agent?: string };
@@ -49,10 +49,7 @@ function InboxPage() {
   const status = useZero((s) => s.status);
   const tasks = useZero((s) => s.tasks);
   const [picked, setPicked] = useState<string | null>(null);
-  const name = (id: string | null | undefined, ask?: Ask) => {
-    const listed = tasks.find((t) => t.id === id);
-    return rows.find((r) => r.session === id)?.task ?? (listed ? nameOf(listed) : (ask?.agent.label ?? ""));
-  };
+  const name = (id: string | null | undefined, ask?: Ask) => taskName(id ?? "", rows, tasks, ask?.agent.label ?? "");
   const devices = useMacNames();
   const task = (ask: Ask) => onMac(name(askTask(ask), ask), ask.device, devices);
   // The Agent column: the task's name, its Mac's after it, quieter.

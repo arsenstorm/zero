@@ -7,6 +7,7 @@ import { Icon } from "../components/ui/icon";
 import { ghost } from "../components/ui/look";
 import { Skeleton } from "../components/ui/skeleton";
 import type { Loop, LoopUse } from "../lib/loops";
+import { firstLine } from "../lib/plain";
 import { stamp } from "../lib/timeline";
 import { taskName, useZero, zero } from "../lib/zero";
 
@@ -215,7 +216,7 @@ function Use({ use }: { use: LoopUse }) {
       <span className="flex min-w-0 flex-1 items-center gap-2">
         {known ? (
           <Link to="/t/$id" params={{ id: use.session }} title={title} className="truncate font-medium underline decoration-dashed decoration-faint underline-offset-4 hover:decoration-muted">
-            {title.split("\n")[0]}
+            {firstLine(title)}
           </Link>
         ) : (
           <span className="truncate text-muted">{title}</span>

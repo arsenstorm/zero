@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { Icon } from "./ui/icon";
 import type { ReactNode } from "react";
-import { plain } from "./plain";
+import { plain } from "../lib/plain";
 
 // A page's top line: on a phone, back to the list, the title and its state. On a wider screen only a task's (`strip`)
 // shows, in the strip above the card, as the Mac's title bar names only what has no title in its page; elsewhere the

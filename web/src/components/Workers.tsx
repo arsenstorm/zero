@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { Icon } from "./ui/icon";
 import { useEffect, useRef, useState } from "react";
+import { workerCount } from "../lib/board";
 import { type BoardRow, type BoardState, nameOf, useZero } from "../lib/zero";
 import { StateIcon } from "./StateIcon";
 
@@ -43,7 +44,7 @@ export function Workers({ lead }: { lead: BoardRow }) {
     return task ? nameOf(task) : "A worker";
   };
 
-  const count = members.length === 1 ? "1 worker" : `${members.length} workers`;
+  const count = workerCount(members.length);
   return (
     <div ref={box} className="relative shrink-0">
       <button

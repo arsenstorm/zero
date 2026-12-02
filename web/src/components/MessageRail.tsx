@@ -1,7 +1,7 @@
 import { type RefObject, useEffect, useRef, useState } from "react";
 import { layout, type Mark, pointAt } from "../lib/outline";
 import { zero } from "../lib/zero";
-import { plain } from "./plain";
+import { firstLine, plain } from "../lib/plain";
 import { card } from "./ui/look";
 
 // How long a tick is, by how far it is from the one under the pointer; the others rest at 10.
@@ -98,7 +98,7 @@ export function MessageRail({ session, version, scroller, go }: { session: strin
           className={`${card} absolute flex -translate-y-1/2 cursor-pointer flex-col gap-[5px] px-3.5 py-3`}
           style={{ left: wide, top: Math.min(Math.max(placed.top + placed.pitch * (at.tick + 0.5), 60), height - 60), width }}
         >
-          <p className="truncate text-[13px] font-semibold">{plain(mark.text.split("\n")[0])}</p>
+          <p className="truncate text-[13px] font-semibold">{plain(firstLine(mark.text))}</p>
           {mark.answer && <p className="line-clamp-3 text-[13px] text-muted">{plain(mark.answer.replace(/\n/g, " "))}</p>}
         </div>
       )}

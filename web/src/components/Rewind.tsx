@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { type Choice, choicesOf, firstChoice, goesBack, ready, type RewindPreview, type Rewound, summary } from "../lib/rewind";
-import { zero } from "../lib/zero";
+import { errorText, zero } from "../lib/zero";
 import { Icon } from "./ui/icon";
 import { picked, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select";
 import { button, ghost, primary } from "./ui/look";
@@ -168,4 +168,4 @@ export default function RewindBar({
   );
 }
 
-const said = (e: unknown) => `Zero couldn't do that: ${e instanceof Error ? e.message : String(e)}`;
+const said = (e: unknown) => `Zero couldn't do that: ${errorText(e)}`;

@@ -4,7 +4,7 @@ import { machineName, onMac, useMacNames } from "../lib/network";
 import { askTask, inInbox, taskName, useZero } from "../lib/zero";
 import { fades } from "./fades";
 import { OnMac } from "./OnMac";
-import { plain } from "./plain";
+import { plain } from "../lib/plain";
 import { StateIcon } from "./StateIcon";
 import { Icon } from "./ui/icon";
 import { Sidebar, SidebarGroup, SidebarGroupLabel, SidebarHeader, SidebarMenu, SidebarMenuBadge, SidebarMenuButton, SidebarMenuItem } from "./ui/sidebar";

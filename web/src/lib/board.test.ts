@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
-import { firstLine, needsOf, placeLine, sections, shownState } from "./board";
+import { needsOf, placeLine, sections, shownState } from "./board";
+import { firstLine } from "./plain";
 import type { BoardRow } from "./zero";
 
 const row = (over: Partial<BoardRow>): BoardRow => ({ session: "s", task: "A task", state: "idle", asks: [], ...over });

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { folder as listFolder, type Folder } from "../files/ops";
 import { findPads, mentionOf, padLink } from "../lib/add";
-import { useZero, zero } from "../lib/zero";
+import { errorText, useZero, zero } from "../lib/zero";
 import { Icon, type IconName } from "./ui/icon";
 import { row } from "./ui/look";
 
@@ -64,7 +64,7 @@ function Files({ session, back, insert }: { session: string; back: () => void; i
     setProblem(null);
     listFolder(session, path).then(
       (got) => live && setAt(got),
-      (e) => live && setProblem(`Zero couldn't open it: ${e instanceof Error ? e.message : String(e)}`),
+      (e) => live && setProblem(`Zero couldn't open it: ${errorText(e)}`),
     );
     return () => void (live = false);
   }, [session, path]);

@@ -11,6 +11,7 @@ import { errorText, type Conversation as Held, type Item, MESSAGE_SIDE, type Sen
 import { ChangeStep, Folder } from "../files/ChangeStep";
 import { Prose } from "./Prose";
 import { MessageRail } from "./MessageRail";
+import { looking } from "../lib/notify";
 import { hit } from "./ui/look";
 
 // Another Mac's task: that Mac's key, which its pictures are fetched from.
@@ -110,7 +111,7 @@ export function Conversation({ conversation, sending, rewinds }: { conversation:
   const answer = conversation.items.findLast((i) => i.kind.type === "agent" && i.kind.finalAnswer)?.id;
   useEffect(() => {
     const id = conversation.id;
-    const atEnd = () => pinned.current && document.visibilityState === "visible" && document.hasFocus() && zero.markSeen(id);
+    const atEnd = () => pinned.current && looking() && zero.markSeen(id);
     atEnd();
     let at = 0;
     const touched = () => {

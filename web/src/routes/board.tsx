@@ -1,12 +1,12 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { plain } from "../components/plain";
+import { firstLine, plain } from "../lib/plain";
 import { PhoneBar } from "../components/PhoneBar";
 import { StatePill } from "../components/StateIcon";
 import { TaskMenu } from "../components/TaskMenu";
 import { EmptyState } from "../components/EmptyState";
 import { primary } from "../components/ui/look";
 import { Skeleton } from "../components/ui/skeleton";
-import { firstLine, needsOf, placeLine, sections, shownState, workersLine } from "../lib/board";
+import { needsOf, placeLine, sections, shownState, workersLine } from "../lib/board";
 import { type BoardRow, useZero } from "../lib/zero";
 
 export const Route = createFileRoute("/board")({ component: Board });
