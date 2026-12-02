@@ -1,9 +1,11 @@
 import { Link } from "@tanstack/react-router";
+import { cn } from "cn";
 import { type FormEvent, useEffect, useRef, useState } from "react";
-import { accountServed } from "../lib/account";
+import { accountServed, session } from "../lib/account";
 import { useZero, zero } from "../lib/zero";
 import { Logo } from "./Logo";
 import { Icon } from "./ui/icon";
+import { field, primary } from "./ui/look";
 
 // zero-beta takes a code at /pair only on this machine (its Host check; its page's name is zero.localhost): a page
 // from anywhere else, such as the console at console.withzero.dev, pairs by the link zero-beta prints.
@@ -17,25 +19,61 @@ type Again = { restart: string; code: string | null };
 
 function WithLink() {
   const refused = useZero((s) => s.refused);
-  // With an account server beside the page (the console): a signed-in browser joins a machine of its account.
-  const [served, setServed] = useState(false);
-  useEffect(() => void accountServed().then(setServed), []);
+  // With an account server beside the page (the console): who is signed in, whose machines this browser can join.
+  const [account, setAccount] = useState<{ served: boolean; email?: string } | null>(null);
+  useEffect(() => {
+    accountServed().then(async (served) => setAccount({ served, email: served ? (await session().catch(() => null))?.user.email : undefined }));
+  }, []);
+  const alert = refused && (
+    <p role="alert" className="text-sm text-pretty text-red">
+      {refused.replace(/\.?$/, ".")}
+    </p>
+  );
+  // zero-beta prints a link to console.withzero.dev alone; any other page takes the pair link pasted.
+  const hosted = location.host === "console.withzero.dev";
+  const pair = (
+    <>
+      <p className="text-[15px] leading-relaxed text-muted text-pretty">On the machine where Zero runs, start it on the relay:</p>
+      <Command text="zero-beta serve --relay wss://beta-relay.withzero.dev" label="Copy the command" />
+      <p className="text-[15px] leading-relaxed text-muted text-pretty">
+        {hosted
+          ? "It prints two links. Open the one to console.withzero.dev in this browser. It works once, for 5 minutes."
+          : "It prints a pair link that starts with zero://pair. Paste it here. It works once, for 5 minutes."}
+      </p>
+      {!hosted && <PasteLink />}
+    </>
+  );
+  // Nothing until the account answers: signed in, the page leads with another screen, so neither shows and then swaps.
+  if (!account) return <main className="min-h-dvh bg-page" />;
+  if (account.email)
+    return (
+      <main className="flex min-h-dvh items-center justify-center bg-page px-6">
+        <div className="flex w-full max-w-sm flex-col gap-3">
+          <Logo className="size-9" />
+          <h1 className="text-[28px] leading-tight font-semibold text-balance">Join your machines</h1>
+          <p className="text-[15px] leading-relaxed text-muted text-pretty">
+            You're signed in as <span className="font-medium text-ink">{account.email}</span>. Join one of your account's machines with your Secret
+            Key, or ask on a machine already in.
+          </p>
+          {alert}
+          <Link to="/account" className={cn(primary, "mt-1 flex h-11 items-center justify-center md:h-9")}>
+            Join a machine
+          </Link>
+          <section aria-label="Pair by a link" className="mt-3 flex flex-col gap-3 border-t border-line pt-5">
+            <h2 className="text-[15px] font-semibold">Or pair by a link</h2>
+            {pair}
+          </section>
+        </div>
+      </main>
+    );
   return (
     <main className="flex min-h-dvh items-center justify-center bg-page px-6">
       <div className="flex w-full max-w-sm flex-col gap-3">
         <Logo className="size-9" />
         <h1 className="text-[28px] leading-tight font-semibold text-balance">Pair this browser with Zero</h1>
-        <p className="text-[15px] leading-relaxed text-muted text-pretty">On the machine where Zero runs, start it on the relay:</p>
-        <Command text="zero-beta serve --relay wss://beta-relay.withzero.dev" label="Copy the command" />
-        <p className="text-[15px] leading-relaxed text-muted text-pretty">
-          It prints two links. Open the one to console.withzero.dev in this browser. It works once, for 5 minutes.
-        </p>
-        {refused && (
-          <p role="alert" className="text-sm text-red">
-            {refused.replace(/\.?$/, ".")}
-          </p>
-        )}
-        {served && (
+        {pair}
+        {alert}
+        {account.served && (
           <p className="border-t border-line pt-4 text-[15px] leading-relaxed text-muted text-pretty">
             Have a Zero account?{" "}
             <Link to="/account" hash="in" className="font-medium text-ink underline decoration-dashed decoration-1 underline-offset-4">
@@ -45,6 +83,45 @@ function WithLink() {
         )}
       </div>
     </main>
+  );
+}
+
+// The pair link zero-beta prints, pasted: its query is taken from the page's fragment as the console's link gives it
+// (remote.ts), so the page opens again with it there.
+function PasteLink() {
+  const [wrong, setWrong] = useState(false);
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const query = String(new FormData(event.currentTarget).get("link") ?? "").trim().match(/^zero:\/\/pair\?(.+)$/)?.[1];
+    if (!query) return setWrong(true);
+    location.hash = query;
+    location.reload();
+  }
+  return (
+    <form onSubmit={submit} className="flex flex-col gap-2">
+      <div className="flex gap-2">
+        <input
+          name="link"
+          required
+          autoComplete="off"
+          spellCheck={false}
+          autoCapitalize="none"
+          placeholder="zero://pair?relay=…"
+          aria-label="Pair link"
+          aria-invalid={wrong}
+          onChange={() => setWrong(false)}
+          className={`${field} min-w-0 flex-1 font-mono text-[13px]`}
+        />
+        <button type="submit" className={cn(primary, "h-11 md:h-9")}>
+          Pair
+        </button>
+      </div>
+      {wrong && (
+        <p role="alert" className="text-sm text-red">
+          That isn't a pair link: it starts with zero://pair?
+        </p>
+      )}
+    </form>
   );
 }
 

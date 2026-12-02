@@ -25,8 +25,14 @@ function linkInAddress() {
 // this way (and keeps no key in the clear): it says so.
 export async function relayPaired(): Promise<boolean> {
   const link = linkInAddress();
-  const kept = await pairing.get();
-  if (!link) return !!kept;
+  // A read that fails says why (zero.ts shows it on the Pair screen), as does a join's pairing gone since. A new link
+  // pairs anyway.
+  const kept = await pairing.read().catch((error: Error) => (link ? undefined : Promise.reject(error)));
+  if (!link) {
+    if (kept || !localStorage.getItem(JOINED)) return !!kept;
+    localStorage.removeItem(JOINED);
+    throw new Error("This browser lost the key it joined your machine with. Join it again from your account");
+  }
   // The very link this browser paired by (opened again from a message or history): its pairing holds. A new link from
   // the same zero-beta (a new code) pairs again, as after this browser was removed.
   const same = kept && !kept.code && kept.pairedBy === link.code && kept.relay === link.relay && kept.mac === link.mac;
@@ -41,10 +47,14 @@ export async function relayPaired(): Promise<boolean> {
   // A pairing that worked stays behind this one until its code is taken (remote-link.ts refusedCode).
   const previous = kept && !kept.code ? kept : kept?.previous;
   await pairing.put({ relay: link.relay, mac: link.mac, macKey: link.key, privateKey: pair.privateKey, publicKey, code: link.code, previous });
+  localStorage.removeItem(JOINED);
   return true;
 }
 
-export const forgetRelay = () => pairing.remove();
+/** Set once a join's pairing is kept (join.ts): a pairing gone after it is lost, not never made. */
+export const JOINED = "zero.joined";
+
+export const forgetRelay = () => (localStorage.removeItem(JOINED), pairing.remove());
 
 // The link's port: the browser's SharedWorker, else a link of this tab's own.
 function port(): MessagePort {

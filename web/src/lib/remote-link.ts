@@ -37,20 +37,51 @@ function db(): Promise<IDBDatabase> {
   });
 }
 
+/** The request's result once its transaction is committed: a page that navigates on the request's success alone can
+ * leave with the write undone (WebKit aborts it). */
+export function committed<T>(tx: IDBTransaction, request: IDBRequest): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    tx.oncomplete = () => resolve(request.result as T);
+    tx.onabort = tx.onerror = () => reject(request.error ?? tx.error ?? new Error("The browser's storage didn't keep it"));
+  });
+}
+
 async function run<T>(mode: IDBTransactionMode, act: (store: IDBObjectStore) => IDBRequest): Promise<T> {
   const open = await db();
-  return new Promise<T>((resolve, reject) => {
-    const request = act(open.transaction("keys", mode).objectStore("keys"));
-    request.onsuccess = () => resolve(request.result as T);
-    request.onerror = () => reject(request.error);
-  }).finally(() => open.close());
+  const tx = open.transaction("keys", mode);
+  return committed<T>(tx, act(tx.objectStore("keys"))).finally(() => open.close());
 }
 
 export const pairing = {
-  get: () => run<Pairing | undefined>("readonly", (store) => store.get(STORE)).catch(() => undefined),
+  // `read` says why a read failed; `get` takes that as none.
+  read: () => run<Pairing | undefined>("readonly", (store) => store.get(STORE)),
+  get: () => pairing.read().catch(() => undefined),
   put: (value: Pairing) => run<void>("readwrite", (store) => store.put(value, STORE)),
   remove: () => run<void>("readwrite", (store) => store.delete(STORE)).catch(() => {}),
 };
+
+const KEEP = "This browser couldn't keep the key it joined with, so it can't stay in";
+
+// The key kept works: one X25519 with its own public half.
+async function usable(kept: Pairing) {
+  const own = await crypto.subtle.importKey("raw", bytes(kept.publicKey), { name: "X25519" }, false, []);
+  return (await crypto.subtle.deriveBits({ name: "X25519", public: own }, kept.privateKey, 256)).byteLength === 32;
+}
+
+/**
+ * A join's pairing kept, then read back with its key used, before anything relies on it: null once it is, else why
+ * not. WebKit, as Chrome on iPhone has it, can take the write and give nothing back, without an error.
+ */
+export async function keep(value: Pairing, store: Pick<typeof pairing, "put" | "read"> = pairing): Promise<string | null> {
+  try {
+    await store.put(value);
+    const back = await store.read();
+    if (back?.publicKey === value.publicKey && (await usable(back).catch(() => false))) return null;
+    return `${KEEP}: its storage gave it back ${back ? "changed" : "empty"}`;
+  } catch (error) {
+    return `${KEEP}: ${error instanceof Error ? error.message : String(error)}`;
+  }
+}
 
 const bytes = (text: string) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
 
@@ -107,7 +138,8 @@ class Link {
 
   // `bare`: the hello without the code, by the key alone (a second try, below).
   async open(bare = false) {
-    const kept = await pairing.get();
+    const kept = await pairing.read().catch((error: Error) => error);
+    if (kept instanceof Error) return this.down(`This browser couldn't read its pairing: ${kept.message}`);
     if (!kept) return this.down("This browser has no relay pairing");
     try {
       this.x = await session();

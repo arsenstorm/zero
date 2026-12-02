@@ -675,7 +675,7 @@ class Zero {
     if (this.socket) return;
     // A secret from before keys: no longer proof of anything. That browser pairs again.
     localStorage.removeItem("zero.secret");
-    void Promise.all([relayPaired().catch(() => false), keys.get()]).then(([relay, key]) => {
+    void Promise.all([relayPaired().catch((e: Error) => (this.set({ refused: e.message }), false)), keys.get()]).then(([relay, key]) => {
       if (this.socket) return;
       this.relay = relay;
       this.set({ relayed: relay || checksRelayed() });

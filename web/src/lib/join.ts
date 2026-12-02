@@ -5,7 +5,8 @@
 
 import type { Machine } from "./account";
 import { browserName } from "./browser-name";
-import { pairing, session } from "./remote-link";
+import { JOINED } from "./remote";
+import { keep, session } from "./remote-link";
 import { symbolsOf } from "./secret-key";
 import { fromBase64, toBase64 } from "./signing";
 import { zero } from "./zero";
@@ -104,11 +105,25 @@ async function dial(machine: Machine, way: 0 | 1, symbols: string, then: Way): P
     socket.binaryType = "arraybuffer";
     let step = 0;
     let ended = false;
+    // Joined but not kept: why, while the Mac is asked to forget this browser.
+    let leaving: string | null = null;
+    const unkept = (forgotten: boolean) => new Error(`${leaving}. ${forgotten ? "Your machine has forgotten this browser" : "Remove this browser in Devices on your machine"}`);
     const end = (error?: Error) => {
       if (ended) return;
       ended = true;
       socket.close();
       error ? reject(error) : resolve();
+    };
+    // A line to the Mac on the joined session, in the wasm's frames (as remote-link.ts's `say`).
+    const say = (request: Record<string, unknown>) => {
+      const all = out(x.noise_seal(...put(new TextEncoder().encode(JSON.stringify(request)))));
+      if (!all) return;
+      const view = new DataView(all.buffer);
+      for (let at = 0; at < all.length; ) {
+        const n = view.getUint32(at);
+        socket.send(all.slice(at + 4, at + 4 + n));
+        at += 4 + n;
+      }
     };
     then.signal?.addEventListener("abort", () => end(new DOMException("Cancelled", "AbortError")));
     socket.onopen = () => {
@@ -142,19 +157,27 @@ async function dial(machine: Machine, way: 0 | 1, symbols: string, then: Way): P
         if (n === -2) return;
         const line = out(n);
         if (!line) return end(new Error(then.refused));
-        const joined = (JSON.parse(new TextDecoder().decode(line)) as { joined?: { endorsement?: unknown } }).joined;
+        const said = JSON.parse(new TextDecoder().decode(line)) as { joined?: { endorsement?: unknown }; id?: unknown; ok?: boolean };
+        // Past the first line: only the answer to forgetting this browser counts (events may come first).
+        if (step === 4) return void (leaving && said.id === 1 && end(unkept(!!said.ok)));
+        const joined = said.joined;
         if (!joined) return end(new Error(then.refused));
         if (way === 0) {
           const endorsed = typeof joined.endorsement === "string" && x.noise_join_endorsed(...put(fromBase64(joined.endorsement))) === 0;
           if (!endorsed) return end(new Error("That machine isn't in the network your Secret Key opens"));
         }
-        await pairing.put({ relay, mac: machine.mac, macKey: machine.noise, privateKey: pair.privateKey, publicKey });
-        end();
+        // Kept and read back before the page navigates: a write left uncommitted, or a key the browser gives back empty,
+        // would bounce it to the Pair screen with the Mac keeping a Work browser that never comes back.
+        step = 4;
+        leaving = await keep({ relay, mac: machine.mac, macKey: machine.noise, privateKey: pair.privateKey, publicKey });
+        if (!leaving) return void (localStorage.setItem(JOINED, publicKey), end());
+        say({ op: "removeDevice", key: publicKey, id: 1 });
+        setTimeout(() => end(unkept(false)), 5000);
       } catch (error) {
         end(error instanceof Error ? error : new Error(String(error)));
       }
     };
     socket.onerror = () => end(new Error("Zero couldn't reach that machine's relay"));
-    socket.onclose = () => end(new Error(step === 0 ? "Zero couldn't reach that machine's relay" : step === 1 ? then.early : then.refused));
+    socket.onclose = () => end(leaving ? unkept(false) : new Error(step === 0 ? "Zero couldn't reach that machine's relay" : step === 1 ? then.early : then.refused));
   });
 }
