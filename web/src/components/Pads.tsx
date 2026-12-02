@@ -28,7 +28,7 @@ const nameOf = (folder: string) => folder.slice(folder.lastIndexOf("/") + 1);
 const within = (folder: string, outer: string) => folder === outer || folder.startsWith(`${outer}/`);
 const byTitle = (a: PadSummary, b: PadSummary) => a.title.localeCompare(b.title, undefined, { numeric: true });
 const link = (pad: { id: string }) => `zero://pad/${pad.id}`;
-const copy = (text: string) => navigator.clipboard?.writeText(text).catch(() => {});
+export const copy = (text: string) => navigator.clipboard?.writeText(text).catch(() => {});
 
 // A row's name beside it while the sidebar shows its icons, as SidebarMenuButton's tooltip.
 function Tip({ name, children }: { name: string; children: ReactElement }) {

@@ -1,6 +1,6 @@
 import { createContext, useContext, useState } from "react";
 import { padTitle, quoted } from "../lib/message";
-import { zero } from "../lib/zero";
+import { errorText, zero } from "../lib/zero";
 import { Icon } from "./ui/icon";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "./ui/dropdown-menu";
 
@@ -26,7 +26,7 @@ export function MessageActions({ text, rewind }: { text: string; rewind?: () => 
     setSaid(null);
     zero.pad("create", { title: padTitle(text), folder: "Saved", content: text, workspace: zero.state.workspace }).then(
       () => setSaid("Saved to Scratchpads › Saved"),
-      (e) => setSaid(`Zero couldn't save it: ${e instanceof Error ? e.message : String(e)}`),
+      (e) => setSaid(`Zero couldn't save it: ${errorText(e)}`),
     );
   }
   return (

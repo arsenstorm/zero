@@ -1,6 +1,6 @@
 import { Icon } from "./ui/icon";
 import { type RefObject, useEffect, useRef, useState } from "react";
-import { useZero, zero } from "../lib/zero";
+import { errorText, useZero, zero } from "../lib/zero";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "./ui/dialog";
 import { picked, Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from "./ui/select";
 
@@ -86,7 +86,7 @@ function AddFolder({
         setHome((h) => h ?? got.path);
         setAt(got);
       },
-      (e) => wanted.current === path && setError(`Zero couldn't open it: ${text(e)}`),
+      (e) => wanted.current === path && setError(`Zero couldn't open it: ${errorText(e)}`),
     );
   };
   useEffect(() => {
@@ -107,7 +107,7 @@ function AddFolder({
       onAdded(at.path);
       onOpenChange(false);
     } catch (e) {
-      setError(`Zero couldn't add it: ${text(e)}`);
+      setError(`Zero couldn't add it: ${errorText(e)}`);
     } finally {
       setBusy(false);
     }
@@ -176,4 +176,3 @@ function AddFolder({
   );
 }
 
-const text = (e: unknown) => (e instanceof Error ? e.message : String(e));

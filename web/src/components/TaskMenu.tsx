@@ -2,9 +2,10 @@ import { useNavigate } from "@tanstack/react-router";
 import { Icon } from "./ui/icon";
 import { useEffect, useRef, useState } from "react";
 import { folder } from "../files/ops";
-import { type BoardState, placeOf, useZero, zero } from "../lib/zero";
+import { capital } from "../lib/models";
+import { type BoardState, errorText, placeOf, useZero, zero } from "../lib/zero";
 import { ContinueRow } from "./InTerminal";
-import { NameDialog } from "./Pads";
+import { copy, NameDialog } from "./Pads";
 import { StateIcon } from "./StateIcon";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "./ui/dialog";
 import {
@@ -75,8 +76,7 @@ export function TaskMenu({ id, name, workers, files, details }: { id: string; na
 
   // An op from the menu: its failure said in a dialog, as nothing else on the page shows it.
   const act = (what: string, op: string, fields: Record<string, unknown> = {}) => () =>
-    zero.call(op, { session: id, ...fields }).catch((e) => setFailed(`Zero couldn't ${what}: ${e instanceof Error ? e.message : String(e)}`));
-  const copy = (text: string) => navigator.clipboard?.writeText(text).catch(() => {});
+    zero.call(op, { session: id, ...fields }).catch((e) => setFailed(`Zero couldn't ${what}: ${errorText(e)}`));
 
   async function confirm(run: () => Promise<unknown>, then?: () => void) {
     setBusy(true);
@@ -86,7 +86,7 @@ export function TaskMenu({ id, name, workers, files, details }: { id: string; na
       setAsking(null);
       then?.();
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(errorText(e));
     } finally {
       setBusy(false);
     }
@@ -137,7 +137,7 @@ export function TaskMenu({ id, name, workers, files, details }: { id: string; na
                   <span aria-hidden className="contents">
                     <StateIcon state={s} />
                   </span>
-                  {s[0].toUpperCase() + s.slice(1)}
+                  {capital(s)}
                   {state === s && <Icon name="check" className="ml-auto" />}
                 </DropdownMenuItem>
               ))}
@@ -181,7 +181,7 @@ export function TaskMenu({ id, name, workers, files, details }: { id: string; na
                 {!!projects?.length && <DropdownMenuSeparator />}
                 <DropdownMenuItem
                   onClick={() =>
-                    zero.addProjectFolder(conversation!.cwd).catch((e) => setFailed(`Zero couldn't make it a project: ${e instanceof Error ? e.message : String(e)}`))
+                    zero.addProjectFolder(conversation!.cwd).catch((e) => setFailed(`Zero couldn't make it a project: ${errorText(e)}`))
                   }
                 >
                   <Icon name="folder-plus" />
@@ -242,7 +242,7 @@ export function TaskMenu({ id, name, workers, files, details }: { id: string; na
               onClick={() =>
                 zero.call("saveForLater", { session: id }).then(
                   () => navigate({ to: "/" }),
-                  (e) => setFailed(`Zero couldn't save it for later: ${e instanceof Error ? e.message : String(e)}`),
+                  (e) => setFailed(`Zero couldn't save it for later: ${errorText(e)}`),
                 )
               }
             >
@@ -342,7 +342,7 @@ function PairDialog({ name, others, onClose, pick }: { name: string; others: { s
       await pick(chosen);
       onClose();
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(errorText(e));
       setBusy(false);
     }
   }

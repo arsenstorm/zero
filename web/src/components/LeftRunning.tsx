@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { age, bytes, type Left } from "../lib/details";
-import { zero } from "../lib/zero";
+import { errorText, zero } from "../lib/zero";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "./ui/dialog";
 import { Icon } from "./ui/icon";
 import { primary } from "./ui/look";
@@ -16,7 +16,7 @@ export default function LeftRunning({ onClose, tasks }: { onClose: () => void; t
   const count = tasks.reduce((n, [, l]) => n + l.things.length, 0);
   const now = Date.now();
   const stop = (session: string, things?: string[]) =>
-    zero.call("stopLeft", { session, ...(things && { args: { things } }) }).catch((e) => setFailed(e instanceof Error ? e.message : String(e)));
+    zero.call("stopLeft", { session, ...(things && { args: { things } }) }).catch((e) => setFailed(errorText(e)));
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent initialFocus={done} className="w-[min(440px,calc(100vw-2rem))]">

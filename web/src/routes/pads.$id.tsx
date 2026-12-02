@@ -1,7 +1,7 @@
 import { createFileRoute, useNavigate, useRouterState } from "@tanstack/react-router";
 import { type KeyboardEvent, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 
-import { takeWriteNext } from "../components/Pads";
+import { copy, takeWriteNext } from "../components/Pads";
 import { PhoneBar } from "../components/PhoneBar";
 import { Prose } from "../components/Prose";
 
@@ -23,7 +23,6 @@ function PadPage() {
 
 const sampleText = "A line of a scratchpad, about as long as one is.\n\n## A section\n\nA longer line of a scratchpad's text, which runs on for a while before it ends.\n\n- An item\n- Another item\n";
 const sample: Pad = { id: "", title: "A scratchpad's title", folder: "", link: "", updated: 0, workspace: "", content: sampleText, revision: "", sections: [] };
-const copy = (text: string) => navigator.clipboard?.writeText(text).catch(() => {});
 // The first line "# <title>" (and the blank line after it): folded away when read, so left out of the text being
 // edited too (the header edits the title), and put back on each write.
 const headOf = (text: string, title: string) => {

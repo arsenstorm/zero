@@ -1,10 +1,12 @@
 import { Icon } from "./ui/icon";
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import type { ActivityAnswer } from "../lib/activity";
+import { capital } from "../lib/models";
 import { accountsOf, limited, type Usage } from "../lib/rail";
 import type { CustomModel } from "../lib/settings";
-import { type Provider, type SignIn, useZero, zero } from "../lib/zero";
+import { errorText, type Provider, type SignIn, useZero, zero } from "../lib/zero";
 import { Mark } from "./ModelSelector";
+import { NameDialog } from "./Pads";
 import { Skeleton } from "./ui/skeleton";
 
 import { PhoneBar } from "./PhoneBar";
@@ -48,7 +50,6 @@ const relayedLogin = "Sign in with Claude in Zero on the Mac itself, or use a lo
 // Why Rename is off: zero-beta takes no sign-in op through the relay.
 const relayedRename = "Rename it in zero-beta's page on its own machine: accounts aren't changed through the relay";
 
-const capital = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
 
 // Under its name: what kind of account it is, as the Mac says it.
 function detail(signin: SignIn) {
@@ -91,7 +92,7 @@ export function AccountsPage() {
       await zero.defaultSignIn(signin.cli, signin.id);
       setError(null);
     } catch (e) {
-      setError(`Zero couldn't make it the default: ${e instanceof Error ? e.message : String(e)}`);
+      setError(`Zero couldn't make it the default: ${errorText(e)}`);
     }
   }
 
@@ -352,24 +353,14 @@ function AddModel({ cli, added, onClose }: { cli: Provider; added: CustomModel[]
 function RenameAccount({ signin, onClose }: { signin: SignIn; onClose: () => void }) {
   // zero-beta's name for an account it knows nothing more of.
   const unnamed = ["Claude", "Codex"].includes(signin.label);
-  const [label, setLabel] = useState(unnamed ? "" : signin.label);
-  const save = (e: FormEvent) => {
-    e.preventDefault();
-    return zero.call("renameSignIn", { signin: { id: signin.id, label: label.trim() } });
-  };
   return (
-    <FormDialog
+    <NameDialog
       title={unnamed ? "Whose account is this?" : "Rename"}
-      action={unnamed ? "Save" : "Rename"}
-      ready={!!label.trim() && label.trim() !== signin.label}
-      submit={save}
+      label={unnamed ? "Save" : "Rename"}
+      value={unnamed ? "" : signin.label}
       onClose={onClose}
-    >
-      <label className="flex flex-col gap-1.5 text-sm font-medium">
-        Name
-        <input value={label} onChange={(e) => setLabel(e.target.value)} placeholder="you@example.com" autoFocus autoComplete="off" data-1p-ignore className={field} />
-      </label>
-    </FormDialog>
+      save={(label) => zero.call("renameSignIn", { signin: { id: signin.id, label } })}
+    />
   );
 }
 
@@ -417,7 +408,7 @@ function FormDialog({
       await submit(e);
       onClose();
     } catch (e) {
-      setError(`Zero couldn't do that: ${e instanceof Error ? e.message : String(e)}`);
+      setError(`Zero couldn't do that: ${errorText(e)}`);
       setBusy(false);
     }
   }
@@ -460,7 +451,7 @@ function RemoveAccount({ signin, onClose }: { signin: SignIn; onClose: () => voi
       await zero.deleteSignIn(signin.id);
       onClose();
     } catch (e) {
-      setError(`Zero couldn't remove it: ${e instanceof Error ? e.message : String(e)}`);
+      setError(`Zero couldn't remove it: ${errorText(e)}`);
       setBusy(false);
     }
   }
@@ -572,7 +563,7 @@ function SignInFlow({ flow, onClose }: { flow: Flow; onClose: () => void }) {
       await zero.signInCode(started.id, code.trim());
       setSent(true);
     } catch (e) {
-      setRefused(e instanceof Error ? e.message : String(e));
+      setRefused(errorText(e));
     } finally {
       setSending(false);
     }
@@ -745,7 +736,7 @@ function KeyForm({ cli, provider, onClose }: { cli: Provider; provider?: (typeof
       await zero.saveKey({ cli, label: label.trim() || (provider?.name ?? title), variable: provider?.variable, value: key.trim() });
       onClose();
     } catch (e) {
-      setError(`Zero couldn't save it: ${e instanceof Error ? e.message : String(e)}`);
+      setError(`Zero couldn't save it: ${errorText(e)}`);
       setBusy(false);
     }
   }

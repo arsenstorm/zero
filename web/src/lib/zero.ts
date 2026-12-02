@@ -1094,6 +1094,8 @@ export const waiting = (ask: Ask) => ask.state === "waiting" && ask.kind !== "no
 export const inInbox = (ask: Ask, ran: string[]) => waiting(ask) || showsRun(ask, ran);
 
 export const zero = new Zero();
+// What a failed call says: zero.call rejects with zerod's error.
+export const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export function useZero<T>(pick: (state: State) => T): T {
   return useSyncExternalStore(zero.subscribe, () => pick(zero.state), () => pick(zero.state));

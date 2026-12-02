@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { lazy, Suspense, useState } from "react";
-import { type BoardRow, useZero, zero } from "../lib/zero";
+import { type BoardRow, errorText, useZero, zero } from "../lib/zero";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "./ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "./ui/dropdown-menu";
 import { Icon } from "./ui/icon";
@@ -24,7 +24,7 @@ export function TasksMenu({ rows, sort, setSort, className }: { rows: BoardRow[]
   const paused = rows.filter((r) => (r.own ?? r.state) === "paused").map((r) => r.session);
   const settled = Object.entries(left).filter(([, l]) => l.settled);
   const things = settled.reduce((n, [, l]) => n + l.things.length, 0);
-  const act = (op: string, sessions: string[]) => () => zero.call(op, { sessions }).catch((e) => setFailed(e instanceof Error ? e.message : String(e)));
+  const act = (op: string, sessions: string[]) => () => zero.call(op, { sessions }).catch((e) => setFailed(errorText(e)));
   const pick = (to: Sort) => () => (localStorage.setItem(SORT, to), setSort(to));
 
   return (
