@@ -265,7 +265,9 @@ fn an_agent_signs_through_zerod_s_agent_and_never_reads_the_key() {
 }
 
 /// SwiftPM sandboxes its manifests with `sandbox-exec`, which can't start inside the profile: the beta's `swift`, first
-/// on agents' PATH, builds without it.
+/// on agents' PATH, builds without it. zero-beta's alone: other builds start no agent under the profile, so write no
+/// wrapper.
+#[cfg(feature = "beta")]
 #[test]
 fn an_agent_builds_a_swift_package() {
     let w = world("swift");
