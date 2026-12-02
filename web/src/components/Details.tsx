@@ -295,15 +295,17 @@ function TaskBrowser({ session, fail }: { session: string; fail: (e: unknown) =>
   const on = (key: string) => rows.some((b) => b.id === key && b.connected !== false);
   const shown =
     rows.find((b) => b.used)?.id ?? defaultBrowser(browsers, order, rows.filter((b) => b.connected !== false).map((b) => b.id))?.key ?? null;
-  // As Settings › Browsers says it: a dot, the name, and after it, muted, whether it's connected.
+  // A dot, the name, and asleep, "Not connected" under it, 12 px muted, as Left running's rows put their detail: it
+  // never cuts at any width.
   const label = (key: string) => (
-    <span className="flex min-w-0 items-center gap-1.5">
-      <span aria-hidden className={`size-1.5 shrink-0 rounded-full ${on(key) ? "bg-green" : "bg-ink/20"}`} />
-      {/* The name first: in a narrow pane the state is cut before it (the dot still says it). */}
-      <span className="max-w-full shrink-0 truncate">{browsers.find((d) => d.key === key)?.name ?? "A browser"}</span>
-      {/* The space isn't drawn between flex items (the gap is), but it's read: "Chrome on M1 · not connected". */}
+    <span className="flex min-w-0 flex-col items-start text-left">
+      <span className="flex max-w-full items-center gap-1.5">
+        <span aria-hidden className={`size-1.5 shrink-0 rounded-full ${on(key) ? "bg-green" : "bg-ink/20"}`} />
+        <span className="truncate">{browsers.find((d) => d.key === key)?.name ?? "A browser"}</span>
+      </span>
+      {/* The space isn't drawn between the lines, but it's read: "Chrome on M1 Not connected". */}
       {!on(key) && " "}
-      {!on(key) && <span className="min-w-0 truncate text-muted">· not connected</span>}
+      {!on(key) && <span className="pl-3 text-[12px] leading-4 text-muted">Not connected</span>}
     </span>
   );
   if (browsers.length === 1 || !takesPicks(rows))
@@ -318,11 +320,7 @@ function TaskBrowser({ session, fail }: { session: string; fail: (e: unknown) =>
           zero.call("browserPick", { session, browser: key }).catch(fail);
         })}
       >
-        <SelectTrigger
-          aria-label="Browser"
-          title={shown ? browsers.find((d) => d.key === shown)?.name + (on(shown) ? "" : " · not connected") : undefined}
-          className="-my-2 -ml-3 h-9 max-w-full text-[length:inherit] text-ink md:h-9"
-        >
+        <SelectTrigger aria-label="Browser" className="-my-2 -ml-3 h-auto min-h-9 max-w-full rounded-lg py-1 text-[length:inherit] text-ink md:h-auto">
           <SelectValue placeholder="None connected" className={shown ? "" : "text-muted"}>
             {(key: string | null) => (key ? label(key) : "None connected")}
           </SelectValue>

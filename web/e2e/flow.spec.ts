@@ -2615,7 +2615,7 @@ test("a task's browser: the order, New task's choice, the task page's pick", asy
   await page.getByRole("button", { name: "The task's details" }).click();
   const pane = page.getByRole("complementary", { name: "The task's details" });
   const pick = pane.getByRole("combobox", { name: "Browser" });
-  await expect(pick).toHaveText("Chrome on M1 · not connected");
+  await expect(pick).toHaveText("Chrome on M1 Not connected");
   await pick.click();
   await expect(page.getByRole("option")).toHaveText(["Chrome on M1 · not connected", "Chrome on this Mac", "Chrome on build box"]);
   await page.getByRole("option", { name: "Chrome on build box" }).click();
@@ -2624,7 +2624,7 @@ test("a task's browser: the order, New task's choice, the task page's pick", asy
   await pick.click();
   await page.getByRole("option", { name: "Chrome on M1 · not connected" }).click();
   await page.clock.fastForward("00:04");
-  await expect(pick).toHaveText("Chrome on M1 · not connected");
+  await expect(pick).toHaveText("Chrome on M1 Not connected");
 
   // Moved down a place, the first connected one is the default again.
   await page.goto("/settings/browsers");
