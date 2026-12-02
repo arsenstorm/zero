@@ -37,6 +37,8 @@ function answers() {
   const pending: { resolve: (v: unknown) => void; reject: (e: Error) => void }[] = [];
   // The tests above put their own `call` on it: the class's again, which guesses.
   delete (zero as { call?: unknown }).call;
+  // A guess an earlier test left waiting would sit over this one's state.
+  (zero as unknown as { guesses: unknown[] }).guesses = [];
   zero.request = () => new Promise((resolve, reject) => pending.push({ resolve, reject }));
   return pending;
 }
@@ -126,4 +128,25 @@ test("Settings', Later's, loops' and pads' changes show at once", () => {
   void zero.pad("rename", { pad: "p1", title: "New" });
   void zero.pad("move", { pad: "p1", folder: "Saved" });
   expect(zero.state.pads?.pads[0]).toMatchObject({ title: "New", folder: "Saved" });
+});
+
+test("an answered rename stays though zerod's other news lands before its row", async () => {
+  truth({ rows: [lead("Old")], tasks: [{ id: "s1", provider: "claude", cwd: "/", label: "Old" }] });
+  const pending = answers();
+  const renamed = zero.call("label", { session: "s1", label: "New" });
+  pending[0].resolve(null);
+  await renamed;
+  // A streamed item of another task, then zerod's board: the list isn't read again.
+  truth({ conversations: {} });
+  expect(zero.state.rows[0].task).toBe("New");
+  truth({ rows: [lead("New")] });
+  expect(zero.state.tasks[0].label).toBe("New");
+});
+
+test("a status shows where zerod shows it: Done waits behind a running turn", () => {
+  truth({ rows: [lead("Busy", "working"), { ...lead("Quiet", "answered"), session: "s2" }] });
+  answers();
+  void zero.call("setStatus", { session: "s1", state: "done" });
+  void zero.call("setStatus", { session: "s2", state: "done" });
+  expect(zero.state.rows.map((r) => r.own)).toEqual(["working", "done"]);
 });

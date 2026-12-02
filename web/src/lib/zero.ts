@@ -362,6 +362,15 @@ const owning = (state: State, ids: string[], own: BoardState): Partial<State> =>
     return ids.includes(r.session) ? { ...r, own, state: raised ? "needsYou" : own, team } : team ? { ...r, team } : r;
   }),
 });
+// The user's status for a task as board.rs settles it: not over a pause or what asks them, and Done not over a turn
+// running or a hand-over (`own` kept then).
+const marked = (state: State, id: string, mark: BoardState): Partial<State> => {
+  const own = state.rows.find((r) => r.session === id)?.own ?? state.rows.flatMap((r) => r.team ?? []).find((m) => m.session === id)?.state;
+  const kept = ["paused", "needsYou", "trouble"].includes(own ?? "") || (mark === "done" && (own === "working" || own === "handed"));
+  return kept ? {} : owning(state, [id], mark);
+};
+// What zerod shows a task as once going again is its own to work out: guessed idle, kept only until its row comes.
+const rough = new Set(["unpause"]);
 // A task gone from the board and the list (archived, saved for later), with its workers.
 const without = (state: State, id: string): Partial<State> => {
   const gone = new Set([id]);
@@ -372,7 +381,7 @@ const without = (state: State, id: string): Partial<State> => {
 // task, a pad made, an item saved) aren't here.
 const guessed: Record<string, (f: Fields) => ((state: State) => Partial<State>) | undefined> = {
   label: (f) => (state) => named(state, f.session, f.label),
-  setStatus: (f) => (state) => owning(state, [f.session], f.state),
+  setStatus: (f) => (state) => marked(state, f.session, f.state),
   pause: (f) => (state) => owning(state, f.sessions, "paused"),
   // What it shows once going again is zerod's to say: idle until its row comes.
   unpause: (f) => (state) => owning(state, f.sessions, "idle"),
@@ -472,9 +481,10 @@ class Zero {
   }
 
   // A change shown at once while zerod makes it (rename, pause, archive…): undone if zerod refuses, the refusal passed
-  // on for the page's error line. Answered, it stays until zerod's own word on it lands (its event, or the list read
-  // again), at most 5 s. `change` finds its target by id and leaves the state alone if it's gone.
-  guess<T>(change: (state: State) => Partial<State>, run: Promise<T>): Promise<T> {
+  // on for the page's error line. Answered, an exact guess (what zerod stores) is kept as zerod's word, whatever comes
+  // first, its event or its answer; a rough one (`exact` false: what zerod shows then is its own to work out) stays
+  // until zerod's word on it lands, at most 5 s. `change` finds its target by id and leaves the state alone if it's gone.
+  guess<T>(change: (state: State) => Partial<State>, run: Promise<T>, exact = true): Promise<T> {
     const guess: Guess = { change, keys: Object.keys(change(this.truth)), answered: false };
     this.guesses = [...this.guesses, guess];
     this.show();
@@ -484,7 +494,13 @@ class Zero {
       this.show();
     };
     return run.then(
-      (value) => ((guess.answered = true), setTimeout(drop, 5000), value),
+      (value) => {
+        if (exact && this.guesses.includes(guess)) this.truth = { ...this.truth, ...change(this.truth) };
+        guess.answered = true;
+        if (exact) drop();
+        else setTimeout(drop, 5000);
+        return value;
+      },
       (e) => {
         drop();
         throw e;
@@ -600,7 +616,7 @@ class Zero {
   // An op for zerod; one whose outcome is known (guessed) shows it at once.
   call(op: string, fields: Record<string, unknown> = {}): Promise<unknown> {
     const change = guessed[op]?.(fields);
-    return change ? this.guess(change, this.request(op, fields)) : this.request(op, fields);
+    return change ? this.guess(change, this.request(op, fields), !rough.has(op)) : this.request(op, fields);
   }
 
   request(op: string, fields: Record<string, unknown> = {}): Promise<unknown> {
@@ -983,7 +999,6 @@ class Zero {
   deleteLoop = async (name: string) => {
     const out = (state: State) => ({ loops: state.loops?.filter((l) => l.name !== name) });
     await this.guess(out, this.request("deleteLoop", { name }));
-    this.set(out(this.truth));
   };
   // Later: its list, kept here and asked again as zerod says it changed; an item in full; a tool of later.rs's.
   laterList = async () => this.set({ later: ((await this.later("list")) as LaterItem[]) ?? [] });
@@ -1062,7 +1077,6 @@ class Zero {
   unarchive = async (session: string) => {
     const out = (state: State) => ({ archived: state.archived?.filter((a) => a.id !== session) });
     await this.guess(out, this.request("unarchive", { session }));
-    this.set(out(this.truth));
   };
   removeProjectFolder = async (cwd: string) => {
     const projects = ((await this.call("removeProjectFolder", { cwd })) as Project[]) ?? [];

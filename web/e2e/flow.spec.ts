@@ -2298,6 +2298,18 @@ test("the task's menu: rename, status, pause, a lead, a status update, copy, sav
   await expect(dialog).toBeHidden();
   await expect(title).toHaveAttribute("title", "Renamed from the menu");
   expect(((await op({ op: "recent", session: id })) as { conversation: { ticket?: string } }).conversation.ticket).toBe("WEB-77");
+  // Shown at once while zerod is slow; refused, back to the name zerod has, saying why.
+  await op({ op: "mockSlow", ms: 1500, fail: ["label"] });
+  await more.click();
+  await item("Rename task").click();
+  await dialog.getByLabel("Name").fill("Refused name");
+  await dialog.getByRole("button", { name: "Rename" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(title).toHaveAttribute("title", "Refused name");
+  await expect(page.getByRole("dialog", { name: "Something went wrong" })).toContainText("Zero couldn't rename it: The mock refused label");
+  await expect(title).toHaveAttribute("title", "Renamed from the menu");
+  await op({ op: "mockSlow" });
+  await page.getByRole("dialog", { name: "Something went wrong" }).getByRole("button", { name: "OK" }).click();
 
   // The user's word on where it stands, ticked in the menu once it holds.
   await more.click();

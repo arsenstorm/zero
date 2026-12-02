@@ -1896,7 +1896,7 @@ Bun.serve<Socket>({
       const away = awayFor(r);
       if (away) return refuse(away);
       // Some ops answer later (the account's, which sign): each is answered once it has.
-      new Promise((ready) => setTimeout(ready, slow.ms))
+      (slow.ms ? new Promise((ready) => setTimeout(ready, slow.ms)) : Promise.resolve())
         .then(() => {
           if (slow.fail.includes(r.op)) throw new Error(`The mock refused ${r.op}`);
           return op(ws, r);
