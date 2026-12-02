@@ -22,7 +22,7 @@ export function TopBar({ crumbs, title, heading, icon, menu, trail }: { crumbs: 
           <nav aria-label="Where it is" className="flex min-w-0 items-center gap-1.5 text-[13px] font-medium">
             {crumbs.map((c, i) => (
               // Whole up to a cap, so a long name is cut before the places are.
-              <span key={i} className="flex max-w-60 shrink-0 items-center gap-1.5 text-muted">
+              <span key={i} className="flex max-w-[min(15rem,40%)] shrink-0 items-center gap-1.5 text-muted">
                 <span className="min-w-0 truncate">{c}</span>
                 <Icon name="chevron-right" className="size-3 shrink-0 text-faint" />
               </span>

@@ -4,8 +4,7 @@ import type { ReactNode } from "react";
 import { plain } from "../lib/plain";
 
 // A page's top line on a phone: back to the list, the title and its state. A wider screen has TopBar instead.
-// `lead`: on a worker's page, its lead's name, before its own, quieter and cut first. `actions`: at its end, on every
-// screen.
+// `lead`: on a worker's page, its lead's name, before its own, quieter and cut first. `actions`: at its end.
 // `back`: where the phone's back arrow goes, when not to the tasks.
 export function PhoneBar({
   title,

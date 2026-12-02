@@ -214,7 +214,19 @@ function TaskPage() {
         >
           {state && <StateIcon state={state} />}
         </PhoneBar>
-        <TopBar crumbs={crumbs} title={name || null} heading icon={state && <StateIcon state={state} />} menu={menu} trail={<TaskSteps id={id} />} />
+        <TopBar
+          crumbs={crumbs}
+          title={name || null}
+          heading
+          icon={state && <StateIcon state={state} />}
+          menu={menu}
+          trail={
+            <>
+              {row && <Workers lead={row} />}
+              <TaskSteps id={id} />
+            </>
+          }
+        />
         {(conversation ? !(away && !conversation.items.length) : !away && !missing) ? (
           <div className="relative flex min-h-0 flex-1 flex-col">
             <Skeleton data={conversation ?? null} sample={sampleConversation} label="Loading the conversation" className={fills}>
