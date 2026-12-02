@@ -97,6 +97,8 @@ pub struct Daemon {
     user: Mutex<PathBuf>,
     /// How a task's terminal script is opened in the user's terminal app (terminals.rs): `open -a`, a stand-in in tests.
     terminal_opener: Mutex<Opener>,
+    /// Whether a zerod.sock peer runs inside a session (`peer_inside`); unset, the real check, a stand-in in tests.
+    inside: Mutex<Option<Inside>>,
     /// zerod is about to become a new build: words wait for it, rather than starting turns the restart would cut.
     restarting: std::sync::atomic::AtomicBool,
     /// While a restart waits: each turn it waits on, and the command it's letting finish.
@@ -360,7 +362,24 @@ fn busy(attention: Attention) -> bool {
     matches!(attention, Attention::Working | Attention::Starting)
 }
 
+/// Whether the zerod.sock peer with this audit token runs inside the session with this id.
+pub type Inside = Arc<dyn Fn(Option<[u32; 8]>, &str) -> bool + Send + Sync>;
+
 impl Daemon {
+    pub fn set_inside(&self, inside: Inside) {
+        *self.inside.lock().unwrap() = Some(inside)
+    }
+
+    /// Whether the peer runs inside the session: a descendant of its CLI's process, so a task's own `zero`, never
+    /// another's naming it (an id is only a claim).
+    pub fn peer_inside(&self, token: Option<[u32; 8]>, session: &str) -> bool {
+        if let Some(inside) = self.inside.lock().unwrap().clone() {
+            return inside(token, session);
+        }
+        let cli = self.session(session).ok().and_then(|s| s.pid());
+        token.zip(cli).is_some_and(|(token, cli)| crate::peer::descends_from(token[5] as i32, cli))
+    }
+
     pub fn open(home: &Path, runtime: Runtime) -> io::Result<Arc<Daemon>> {
         let root = home.join("sessions");
         std::fs::create_dir_all(&root)?;
@@ -401,6 +420,7 @@ impl Daemon {
             me: me.clone(),
             user: Mutex::new(PathBuf::from(std::env::var("HOME").unwrap_or_default())),
             terminal_opener: Mutex::new(terminals::open_app()),
+            inside: Mutex::new(None),
             restarting: Default::default(),
             held_up: Mutex::default(),
             updating: Mutex::default(),

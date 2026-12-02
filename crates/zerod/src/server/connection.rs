@@ -329,17 +329,25 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
             let _ = out.send(json!({"id": request.id, "ok": false, "error": error}));
             continue;
         }
-        // An agent's `zero` (a socket peer that isn't Zero.app) starts or spawns no task freer than the one it speaks
-        // for: Unrestricted only for an Unrestricted task's request; otherwise start takes the default, spawn its lead's.
+        // An agent's `zero` (a socket peer that isn't Zero.app) starts or spawns no task freer than the one it runs in:
+        // Unrestricted only for an Unrestricted task's request from inside that task (Daemon::peer_inside: the id alone
+        // is only a claim); otherwise start takes the default, spawn its lead's.
         let unrestricted =
             |session: &str| zerod.daemon.get(session).is_some_and(|s| s.permissions == crate::model::Permissions::Unrestricted);
-        let downgraded = matches!(request.op.as_str(), "start" | "spawn")
-            && request.permissions == Some(crate::model::Permissions::Unrestricted)
+        // What it would get: what it asks, or for a worker that asks nothing, its lead's.
+        let asked = match request.op.as_str() {
+            "start" => request.permissions,
+            "spawn" => {
+                request.permissions.or_else(|| request.session().ok().and_then(|lead| zerod.daemon.get(&lead)).map(|l| l.permissions))
+            }
+            _ => None,
+        };
+        let downgraded = asked == Some(crate::model::Permissions::Unrestricted)
             && bound.get().is_none()
             && !*app.get_or_insert_with(|| (zerod.peers)(token))
-            && !request.session().is_ok_and(|session| unrestricted(&session));
+            && !request.session().is_ok_and(|session| unrestricted(&session) && zerod.daemon.peer_inside(token, &session));
         if downgraded {
-            request.permissions = None;
+            request.permissions = Some(crate::model::Permissions::Auto);
         }
         // Zero.app says which device this connection is for, first thing; an unknown key gets nothing, not even a link.
         if request.op == "asDevice" {

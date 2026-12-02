@@ -86,6 +86,22 @@ pub fn may_attach_browser(token: Option<[u32; 8]>) -> Result<(), String> {
 }
 
 #[cfg(target_os = "macos")]
+/// Whether the process `pid` is `ancestor` or one of its descendants, by the kernel's parents, up to 64 steps.
+pub fn descends_from(pid: i32, ancestor: i32) -> bool {
+    let mut at = pid;
+    for _ in 0..64 {
+        if at == ancestor {
+            return true;
+        }
+        match parent(at) {
+            Some(up) if at > 1 => at = up,
+            _ => return false,
+        }
+    }
+    false
+}
+
+#[cfg(target_os = "macos")]
 /// The parent of the process `pid`, as the kernel says.
 fn parent(pid: i32) -> Option<i32> {
     let mut info: libc::proc_bsdinfo = unsafe { std::mem::zeroed() };
@@ -195,6 +211,11 @@ pub fn audit_token(_: std::os::fd::RawFd) -> Option<[u32; 8]> {
 #[cfg(not(target_os = "macos"))]
 pub fn is_zero_app(_: Option<[u32; 8]>) -> bool {
     false
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn descends_from(pid: i32, ancestor: i32) -> bool {
+    pid == ancestor
 }
 
 #[cfg(not(target_os = "macos"))]
