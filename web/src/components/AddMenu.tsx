@@ -103,7 +103,8 @@ function Pads({ back, insert }: { back: () => void; insert: (words: string) => v
     <div className="flex w-[min(360px,calc(100vw-2rem))] flex-col">
       <Header back={back}>
         <input
-          autoFocus
+          // Not on touch: a phone's keyboard would rise over the list.
+          autoFocus={!matchMedia("(pointer: coarse)").matches}
           aria-label="Find a scratchpad"
           placeholder="Find a scratchpad"
           value={query}

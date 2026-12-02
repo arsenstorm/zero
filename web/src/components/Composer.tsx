@@ -1,6 +1,6 @@
-import { LoaderCircle, Plus, Send, Square, X } from "lucide-react";
 import { type FormEvent, lazy, type ReactNode, type Ref, Suspense, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import { insertAt } from "../lib/add";
+import { Icon } from "./ui/icon";
 import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip";
 
@@ -101,6 +101,7 @@ export function Composer({
   const failed = files.find((a) => a.error);
   const problem = error ?? (failed ? `Zero couldn't keep ${failed.file.name}: ${failed.error}` : null);
   const touch = typeof window !== "undefined" && matchMedia("(pointer: coarse)").matches;
+  const mac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.userAgent);
 
   useLayoutEffect(() => {
     const el = box.current;
@@ -203,7 +204,7 @@ export function Composer({
               )}
               {!a.path && !a.error && (
                 <span className="absolute inset-0 flex items-center justify-center rounded-[10px] bg-black/30">
-                  <LoaderCircle aria-label="Uploading" className="size-4 animate-spin text-white" />
+                  <Icon name="loader" label="Uploading" className="size-4 animate-spin text-white" />
                 </span>
               )}
               {a.error && <span className="absolute inset-0 rounded-[10px] ring-2 ring-red ring-inset" />}
@@ -213,7 +214,7 @@ export function Composer({
                 onClick={() => remove(a.id)}
                 className="absolute top-1 right-1 flex size-[18px] items-center justify-center rounded-full bg-knob text-on-knob opacity-0 transition-opacity duration-150 before:absolute before:-inset-[13px] group-hover/tile:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
               >
-                <X aria-hidden className="size-2.5" strokeWidth={3} />
+                <Icon name="xmark" className="size-2.5" />
               </button>
             </li>
           ))}
@@ -263,7 +264,7 @@ export function Composer({
               disabled={disabled}
               className="relative flex max-md:order-first size-9 shrink-0 items-center justify-center rounded-full text-muted transition-colors duration-150 before:absolute before:-inset-1 hover:bg-hover hover:text-ink data-popup-open:bg-hover data-popup-open:text-ink md:size-7 md:before:-inset-2"
             >
-              <Plus aria-hidden className="size-[18px]" />
+              <Icon name="plus" className="size-[18px]" />
             </PopoverTrigger>
             <PopoverContent side="top" sideOffset={8} className="p-1.5">
               <Suspense fallback={<div className="h-24 w-[min(360px,calc(100vw-2rem))]" />}>
@@ -294,21 +295,25 @@ export function Composer({
               onClick={stop}
               className="relative flex size-9 shrink-0 items-center justify-center rounded-full bg-knob text-on-knob transition-[scale] duration-150 ease-out before:absolute before:-inset-1 active:scale-[0.96] md:size-7 md:before:-inset-2"
             >
-              <Square aria-hidden className="size-3 fill-current md:size-2.5" strokeWidth={0} />
+              <Icon name="media-stop" fill="glyph" className="size-3 md:size-2.5" />
             </TooltipTrigger>
-            <TooltipContent>{/Mac|iPhone|iPad/.test(navigator.userAgent) ? "Stop ⌘." : "Stop Ctrl+."}</TooltipContent>
+            <TooltipContent>{mac ? "Stop ⌘." : "Stop Ctrl+."}</TooltipContent>
           </Tooltip>
         ) : (
-          <button
-            type="submit"
-            aria-label={onQueue ? "Queue" : "Send"}
-            title={onQueue ? (/Mac|iPhone|iPad/.test(navigator.userAgent) ? "Queue it for after this turn; ⌘↩ sends it now" : "Queue it for after this turn; Ctrl+Enter sends it now") : undefined}
-            disabled={(!text.trim() && !files.length) || sending}
-            className="relative flex size-9 shrink-0 items-center justify-center rounded-full bg-knob text-on-knob transition-[scale] duration-150 ease-out before:absolute before:-inset-1 active:scale-[0.96] disabled:bg-send-idle disabled:text-white md:size-7 md:before:-inset-2"
-          >
-            {/* The Mac's solid paper plane, nudged off centre: its point is up and right. */}
-            <Send aria-hidden className="-ml-0.5 mt-px size-4 fill-current md:size-[13px]" strokeWidth={1.5} />
-          </button>
+          <Tooltip>
+            <TooltipTrigger
+              // The button's own disabled: the trigger's prop would only keep the tip shut.
+              render={<button type="submit" disabled={(!text.trim() && !files.length) || sending} />}
+              aria-label={onQueue ? "Queue" : "Send"}
+              className="relative flex size-9 shrink-0 items-center justify-center rounded-full bg-knob text-on-knob transition-[scale] duration-150 ease-out before:absolute before:-inset-1 active:scale-[0.96] disabled:bg-send-idle disabled:text-white md:size-7 md:before:-inset-2"
+            >
+              {/* The Mac's solid paper plane, nudged off centre as there: its point is up and right. */}
+              <Icon name="paper-plane" fill="glyph" className="size-4 translate-x-[-0.5px] translate-y-[0.5px] md:size-[13px]" />
+            </TooltipTrigger>
+            <TooltipContent>
+              {onQueue ? `Queue it for after this turn; ${mac ? "⌘↩" : "Ctrl+Enter"} sends it now` : `Send ${mac ? "↩" : "Enter"}`}
+            </TooltipContent>
+          </Tooltip>
         )}
       </div>
     </form>
