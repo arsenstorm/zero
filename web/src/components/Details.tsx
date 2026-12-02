@@ -9,7 +9,9 @@ import { plain } from "./plain";
 import { StateIcon, StatePill } from "./StateIcon";
 import { Icon } from "./ui/icon";
 
-const link = "font-medium underline decoration-dashed decoration-faint underline-offset-4 hover:decoration-muted";
+const link = "font-medium underline decoration-dashed decoration-faint underline-offset-4 transition-colors duration-150 hover:decoration-muted";
+// A section's or a row's action in words, as the Mac's plain buttons: a fill on hover, and 44 px to hit on touch.
+const textAction = "relative rounded-md px-1.5 text-muted transition-colors duration-150 hover:bg-hover hover:text-ink pointer-coarse:after:absolute pointer-coarse:after:-inset-x-1 pointer-coarse:after:-inset-y-3";
 const urgency: Partial<Record<BoardState, number>> = { needsYou: 0, trouble: 1, blocked: 1, working: 2, inTerminal: 2 };
 const service: Record<string, string> = { github: "GitHub", linear: "Linear", slack: "Slack" };
 
@@ -59,7 +61,7 @@ export default function Details({
     >
       <div className="flex h-12 shrink-0 items-center gap-1 border-b border-line pr-2 pl-4 md:h-[38px]">
         <h2 className="flex-1 text-[13px] font-medium">Details</h2>
-        <button type="button" onClick={onClose} aria-label="Close the details" className="flex size-11 items-center justify-center rounded-lg text-muted hover:bg-hover md:size-7">
+        <button type="button" onClick={onClose} aria-label="Close the details" className="flex size-11 items-center justify-center rounded-lg text-muted transition-colors duration-150 hover:bg-hover hover:text-ink md:size-7">
           <Icon name="xmark" className="size-4" />
         </button>
       </div>
@@ -106,7 +108,7 @@ export default function Details({
                       params={{ id: m.session }}
                       // Over the page on a phone: the worker's page shows instead.
                       onClick={() => matchMedia("(max-width: 767px)").matches && onClose()}
-                      className="flex items-start gap-2 rounded-lg px-2 py-1 hover:bg-hover"
+                      className="flex items-start gap-2 rounded-lg px-2 py-1 transition-colors duration-150 hover:bg-hover"
                     >
                       <span className="min-w-0 flex-1">
                         <span className="block truncate font-medium">{task ? nameOf(task) : (m.place ?? "A worker")}</span>
@@ -152,7 +154,7 @@ export default function Details({
                     type="button"
                     onClick={() => stop([t.id])}
                     title={t.kind === "process" ? "Stop it and what it started" : t.kind === "simulator" ? "Shut the simulator down" : "Stop it (nothing is removed)"}
-                    className="rounded-md px-1.5 text-muted hover:bg-hover hover:text-ink"
+                    className={textAction}
                   >
                     Stop
                   </button>
@@ -256,7 +258,7 @@ function Section({ title, action, children }: { title: string; action?: { label:
       <div className="mb-2 flex items-center">
         <h3 className="flex-1 font-semibold">{title}</h3>
         {action && (
-          <button type="button" onClick={action.run} className="rounded-md px-1.5 text-[12px] text-muted hover:bg-hover hover:text-ink">
+          <button type="button" onClick={action.run} className={`${textAction} text-[12px]`}>
             {action.label}
           </button>
         )}
@@ -489,12 +491,12 @@ function Name({ follow, text }: { follow?: Followed; text: string }) {
 // GitHub's states in GitHub's colours; an issue's status grey, as each team names its own.
 function Pill({ state }: { state: string }) {
   const tint = ({ merged: "text-purple", open: "text-green", closed: "text-red" } as Record<string, string>)[state] ?? "text-muted";
-  return <span className={`inline-flex h-5 items-center rounded-full bg-current/12 px-2 text-[12px] font-medium ${tint}`}>{<span className="text-ink">{capital(state)}</span>}</span>;
+  return <span className={`inline-flex h-5 items-center rounded-full bg-current/12 px-2 text-[12px] font-medium ${tint}`}><span className="text-ink">{capital(state)}</span></span>;
 }
 
 function Fold({ open, toggle, words }: { open: boolean; toggle: () => void; words: string }) {
   return (
-    <button type="button" onClick={toggle} aria-expanded={open} className="flex min-h-5 items-center gap-2 self-start text-muted hover:text-ink">
+    <button type="button" onClick={toggle} aria-expanded={open} className="flex min-h-5 items-center gap-2 self-start text-muted transition-colors duration-150 hover:text-ink">
       <Icon name="chevron-right" className={`size-2.5 transition-transform duration-150 ${open ? "rotate-90" : ""}`} />
       {words}
     </button>
