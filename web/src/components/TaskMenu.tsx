@@ -2,7 +2,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { Icon } from "./ui/icon";
 import { useRef, useState } from "react";
 import { type BoardState, placeOf, useZero, zero } from "../lib/zero";
-import { canContinue, useTerminalName } from "./InTerminal";
+import { ContinueRow } from "./InTerminal";
 import { NameDialog } from "./Pads";
 import { StateIcon } from "./StateIcon";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "./ui/dialog";
@@ -41,8 +41,6 @@ export function TaskMenu({ id, name, workers, files, details }: { id: string; na
   const tasks = useZero((s) => s.tasks);
   const status = useZero((s) => s.conversations[id]?.status);
   const conversation = useZero((s) => s.conversations[id]);
-  const relayed = useZero((s) => s.relayed);
-  const terminal = useTerminalName();
   const own = tasks.find((t) => t.id === id);
   const worker = !!own?.parent;
   const lead = rows.find((r) => r.session === (placeOf(tasks, id)?.lead ?? id));
@@ -192,20 +190,7 @@ export function TaskMenu({ id, name, workers, files, details }: { id: string; na
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenuSub>
-          {/* Its CLI in the terminal on zero-beta's machine, on its own resume; back from there ends it (OpenIn.continueItem). */}
-          {conversation?.terminal && !relayed ? (
-            <DropdownMenuItem onClick={act("bring it back", "closeTerminal")}>
-              <Icon name="terminal" />
-              Back to Zero
-            </DropdownMenuItem>
-          ) : (
-            canContinue(conversation, relayed) && !conversation?.terminal && (
-              <DropdownMenuItem onClick={act(`open it in ${terminal}`, "openTerminal")}>
-                <Icon name="terminal" />
-                Continue in {terminal}
-              </DropdownMenuItem>
-            )
-          )}
+          <ContinueRow id={id} act={act} />
           <DropdownMenuSeparator />
           {!worker && (
             <DropdownMenuItem

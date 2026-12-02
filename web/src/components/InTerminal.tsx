@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { providerName } from "../lib/models";
 import { type Conversation, useZero, zero } from "../lib/zero";
+import { DropdownMenuItem } from "./ui/dropdown-menu";
 import { Icon } from "./ui/icon";
 import { ghost } from "./ui/look";
 
@@ -15,9 +16,32 @@ export function useTerminalName() {
   return app ? (app.split("/").pop() ?? app).replace(/\.app$/, "") : "the terminal";
 }
 
-// Continue in the terminal only on zero-beta's own machine, as the terminal opens there: not through a relay, not for
-// another Mac's task, and once the agent has a thread to resume.
-export const canContinue = (c: Conversation | undefined, relayed: boolean | undefined) => !!c && !relayed && !c.device && !!c.thread;
+// The terminal opens on zero-beta's own machine: only its own page offers it (a relay refuses both ops), never for
+// another Mac's task.
+const here = (c: Conversation | undefined, relayed: boolean | undefined) => !!c && !relayed && !c.device;
+
+// The task menu's row (OpenIn.continueItem): its CLI in the terminal on its own resume, once the agent has a thread; Back
+// to Zero once it's there, which ends it. Its own component, drawn only with the menu open: a board of menus read the
+// settings once each.
+export function ContinueRow({ id, act }: { id: string; act: (what: string, op: string) => () => unknown }) {
+  const conversation = useZero((s) => s.conversations[id]);
+  const relayed = useZero((s) => s.relayed);
+  const name = useTerminalName();
+  if (!here(conversation, relayed)) return null;
+  if (conversation?.terminal)
+    return (
+      <DropdownMenuItem onClick={act("bring it back", "closeTerminal")}>
+        <Icon name="terminal" />
+        Back to Zero
+      </DropdownMenuItem>
+    );
+  return conversation?.thread ? (
+    <DropdownMenuItem onClick={act(`open it in ${name}`, "openTerminal")}>
+      <Icon name="terminal" />
+      Continue in {name}
+    </DropdownMenuItem>
+  ) : null;
+}
 
 // In the composer's place while the task is open in the terminal (ConversationView's inTerminal): what's so, and the
 // way back, which ends the CLI there.
@@ -31,7 +55,7 @@ export function InTerminal({ conversation }: { conversation: Conversation }) {
       <p role={failed ? "alert" : "status"} className={`min-w-0 flex-1 text-[13px] ${failed ? "text-red" : "text-muted"}`}>
         {failed ?? `${providerName[conversation.provider] ?? "The agent"} is open in ${name}. Exit it there to carry on here.`}
       </p>
-      {!relayed && (
+      {here(conversation, relayed) && (
         <button type="button" className={ghost} onClick={() => zero.call("closeTerminal", { session: conversation.id }).then(() => setFailed(null), (e) => setFailed(`Zero couldn't bring it back: ${e instanceof Error ? e.message : String(e)}`))}>
           <Icon name="chevron-right" className="size-4 rotate-180" />
           Back to Zero

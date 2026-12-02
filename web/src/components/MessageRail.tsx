@@ -18,6 +18,8 @@ export function MessageRail({ session, version, scroller, go }: { session: strin
   const [marks, setMarks] = useState<Mark[]>([]);
   const [box, setBox] = useState<HTMLDivElement | null>(null);
   const [height, setHeight] = useState(0);
+  // The page's width, for where the card goes and how far the rail reaches: the Files panel opening changes it.
+  const [page, setPage] = useState(0);
   const [visible, setVisible] = useState<Set<string>>(new Set());
   const [at, setAt] = useState<{ tick: number; mark: number } | null>(null);
   const onCard = useRef(false);
@@ -50,7 +52,7 @@ export function MessageRail({ session, version, scroller, go }: { session: strin
     const soon = () => void (frame ||= requestAnimationFrame(read));
     soon();
     el.addEventListener("scroll", soon, { passive: true });
-    const watch = new ResizeObserver(soon);
+    const watch = new ResizeObserver(() => (setPage(el.clientWidth), soon()));
     watch.observe(el);
     return () => (cancelAnimationFrame(frame), el.removeEventListener("scroll", soon), watch.disconnect());
   }, [scroller, marks]);
@@ -59,7 +61,6 @@ export function MessageRail({ session, version, scroller, go }: { session: strin
   const placed = layout(marks.length, height);
   const mark = at && marks[at.mark];
   // In the margin left of the conversation's column where there's room, so it covers none of its words.
-  const page = scroller.current?.clientWidth ?? 0;
   const margin = (page - Math.min(832, page - 72)) / 2 - wide - 12;
   const width = Math.max(160, Math.min(320, Math.max(240, margin), page - wide - 12));
   // It answers the pointer only left of the column's words (they start 36 px into it), so none of them is covered.
