@@ -389,6 +389,12 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
                 let _ = out.send(json!({"id": request.id, "ok": false, "error": error}));
                 continue;
             }
+            // An account renamed from a browser: in the page on this machine only (the lead, 2026-12-02).
+            if kind == crate::devices::Kind::Browser && request.op == "renameSignIn" && !sealed {
+                let error = "An account is renamed in zero-beta's page on its own machine";
+                let _ = out.send(json!({"id": request.id, "ok": false, "error": error}));
+                continue;
+            }
             // A browser's /login starts a new account: a token switched to a folder (signin its id) is Zero.app's.
             if kind == crate::devices::Kind::Browser
                 && request.op == "claudeSignIn"

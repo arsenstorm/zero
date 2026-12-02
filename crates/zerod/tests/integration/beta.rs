@@ -1207,6 +1207,7 @@ async fn the_users_own_ops_stay_refused_to_the_agents_sockets() {
         "accountStatement",
         "accountSecretKey",
         "accountKept",
+        "renameSignIn",
     ] {
         let refused = ask(socket.clone(), json!({"id": 1, "op": op}).to_string()).await;
         assert!(refused.contains("only Zero.app does it"), "{op}: {refused}");
@@ -2697,6 +2698,57 @@ pub(crate) mod isolated {
         }
         let answer = crate::tunnel::call(&socket, json!({"op": "accountKept"})).await;
         assert!(answer.as_ref().is_err_and(|e| e.contains("only Zero.app does it")), "an agent's: {answer:?}");
+    }
+
+    /// An account renamed from a browser (renameSignIn): in zero-beta's page on its own machine only, its name alone
+    /// changed (kind, variable and the kept value stay), every page told. Never through the relay, never an agent's,
+    /// and the value never in the answer.
+    #[tokio::test]
+    async fn a_page_on_this_machine_renames_an_account_and_nothing_else() {
+        let relay = crate::tunnel::relay().await;
+        let (port, zerod) = beta_with("web-rename-signin", Arc::new(zerod::integrations::Commands::default())).await;
+        let (mac, theirs) = on_relay(&zerod, &relay).await;
+        let mut local = paired(port).await;
+        let mut elsewhere = through_relay(&mut local, &relay, &mac, theirs, "Laptop").await;
+        let signins = &zerod.daemon.signins;
+        signins.set_secrets(Arc::new(|_, _| Some("sk-KEPT-value".into())));
+        let kept = json!({"cli": "opencode", "kind": "apiKey", "label": "Old", "variable": "OPENCODE_API_KEY"});
+        let id = signins.save(serde_json::from_value(kept).unwrap()).unwrap().id;
+        let waiting = json!({"cli": "codex", "kind": "codexHome", "label": "Signing in", "pending": true});
+        let pending = signins.save(serde_json::from_value(waiting).unwrap()).unwrap().id;
+        let before = signins.get(&id).unwrap();
+        let rename = |id: &str, label: &str| json!({"signin": {"id": id, "label": label}});
+        // Refusals first: through the relay, an agent's socket, no name, no such account, one still signing in.
+        let mut asked = rename(&id, "Mine");
+        asked["op"] = json!("renameSignIn");
+        let answer = elsewhere.call(asked.clone()).await;
+        assert!(answer.as_ref().is_err_and(|e| e.contains("zero-beta's page on its own machine")), "{answer:?}");
+        let socket = zerod.daemon.home().join("zerod.sock");
+        tokio::spawn(zerod::server::serve(zerod.clone(), socket.clone()));
+        for _ in 0..200 {
+            if socket.exists() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await
+        }
+        let answer = crate::tunnel::call(&socket, asked).await;
+        assert!(answer.as_ref().is_err_and(|e| e.contains("only Zero.app does it")), "an agent's: {answer:?}");
+        for (id, label, refused) in
+            [(id.as_str(), "  ", "A name, please"), ("nobody", "Mine", "No such account"), (pending.as_str(), "Mine", "No such account")]
+        {
+            let answer = local.call("renameSignIn", rename(id, label)).await;
+            assert_eq!(answer["error"], refused, "{id} {label:?}: {answer}");
+        }
+        assert_eq!(signins.get(&id).unwrap(), before, "nothing refused changed it");
+        // The page on this machine renames it: the name trimmed, the rest as it was, every page told.
+        let mut told = zerod.notices.subscribe();
+        let answer = local.call("renameSignIn", rename(&id, "  Work key  ")).await;
+        assert_eq!(answer["result"]["label"], "Work key", "{answer}");
+        assert!(!answer.to_string().contains("KEPT"), "the value is never sent: {answer}");
+        assert_eq!(told.try_recv().ok(), Some("signins"));
+        let after = signins.get(&id).unwrap();
+        assert_eq!(after, zerod::signins::SignIn { label: "Work key".into(), ..before });
+        assert_eq!(signins.environment(&after).unwrap(), vec![("OPENCODE_API_KEY".to_string(), "sk-KEPT-value".to_string())]);
     }
 
     /// `hello` tells a page from the start whether zero-beta is on a relay and whether its connection is the loopback

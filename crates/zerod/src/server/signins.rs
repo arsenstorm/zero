@@ -38,6 +38,14 @@ pub(super) async fn handle(zerod: &Zerod, request: Request) -> Result<Value, Str
             let _ = zerod.notices.send("signins");
             Ok(json!(saved))
         }
+        // Its name alone (the Accounts page's Rename): what it is and any value kept stay as they are.
+        "renameSignIn" => {
+            let given = request.signin.as_ref().ok_or("Which sign-in?")?;
+            let id = given["id"].as_str().ok_or("Which sign-in?")?;
+            let renamed = daemon.signins.rename(id, given["label"].as_str().unwrap_or_default())?;
+            let _ = zerod.notices.send("signins");
+            Ok(json!(renamed))
+        }
         // A Codex account signed in by Codex itself, in a home of its own: its page back now, the rest in the background.
         "codexSignIn" => codex_sign_in(zerod, request.signin.as_ref()).await,
         // A Claude account signed in by Claude Code itself, in a folder of its own: the same, through `claude auth login`.
