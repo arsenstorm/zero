@@ -105,12 +105,13 @@ test("a worker paused on its lead's row; archived, a task and its workers leave 
   expect(zero.state.tasks).toEqual([]);
 });
 
-test("Settings', Later's and loops' changes show at once", () => {
+test("Settings', Later's, loops' and pads' changes show at once", () => {
   truth({
     workspaces: [{ id: "w1", name: "Old" }, { id: "w2", name: "Two" }],
     later: [{ id: "l1", note: "N", links: [], files: [], created: 0, done: false, suggested: false, link: "" }],
     loops: [{ name: "ship", description: "Old", body: "", workspace: "zero", children: [], uses: [] }],
     settings: { takeBack: 2 },
+    pads: { pads: [{ id: "p1", title: "Old", folder: "", link: "", updated: 0, workspace: "zero" }], folders: ["Saved"] },
   });
   answers();
   void zero.saveWorkspace({ id: "w1", name: "New" });
@@ -122,4 +123,7 @@ test("Settings', Later's and loops' changes show at once", () => {
   expect(zero.state.later?.[0].done).toBe(true);
   expect(zero.state.loops?.[0].description).toBe("New");
   expect(zero.state.settings?.takeBack).toBe(5);
+  void zero.pad("rename", { pad: "p1", title: "New" });
+  void zero.pad("move", { pad: "p1", folder: "Saved" });
+  expect(zero.state.pads?.pads[0]).toMatchObject({ title: "New", folder: "Saved" });
 });
