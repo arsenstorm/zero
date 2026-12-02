@@ -148,7 +148,8 @@ func usage(help: Bool = false) -> Never {
           zero mcp     (Zero's MCP server on stdio, giving an agent the user's scratchpads: add it as an MCP server's command)
         common: --async (print the id and return) --agent NAME ($ZERO_AGENT) --ticket ID (the ticket the ask is about,
                 shown as its context) --ttl MINUTES (default from Zero's settings) --help
-        exit: 0 answered (answer on stdout; for run, the command's output and exit code), 2 declined, 3 expired
+        exit: 0 answered (answer on stdout; for run, the command's output and exit code), 2 declined, 3 expired,
+              4 stopped by the user (run)
         """
     if help { print(text); exit(0) }
     fail(text)

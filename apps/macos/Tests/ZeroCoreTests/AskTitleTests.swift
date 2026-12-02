@@ -45,6 +45,13 @@ import Testing
     #expect(run.runEndTitle == "Ran, exited 2")
 }
 
+@Test func aRunTheUserStoppedReadsStopped() {
+    var run = Ask(kind: .run, title: "Run a command", command: "make", agent: AgentIdentity(name: "a", host: "mac"))
+    run.state = .answered; run.status = "stopped"
+    #expect(run.runEnd == "stopped", "never ran, never lost")
+    #expect(run.runEndTitle == "Stopped")
+}
+
 @Test func aWaitingAskOnTheBoardAsksAsItsCardDoes() throws {
     let decode = { (json: String) in try JSONDecoder().decode(BoardRow.Waiting.self, from: Data(json.utf8)) }
     #expect(try decode(#"{"id":"1","title":"Merge it","kind":"approve"}"#).asked == "Merge it?")

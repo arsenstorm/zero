@@ -190,15 +190,16 @@ public struct Ask: Codable, Identifiable, Equatable, Sendable {
     }
 
     /// How a finished run ended, in one set of words (Earlier, the conversation, the Inbox): "ran", "ran, exited N",
-    /// or "lost", never "ran" for a run Zero lost track of. Nil while it waits or runs.
+    /// "stopped" or "lost", never "ran" for a run the user stopped or Zero lost track of. Nil while it waits or runs.
     public var runEnd: String? {
         guard kind == .run, state == .answered else { return nil }
         if lost { return "lost" }
+        if status == "stopped" { return "stopped" }
         guard let exitCode, exitCode != 0 else { return "ran" }
         return "ran, exited \(exitCode)"
     }
 
-    /// `runEnd` to start a line or a pill: "Ran", "Ran, exited N", "Lost".
+    /// `runEnd` to start a line or a pill: "Ran", "Ran, exited N", "Stopped", "Lost".
     public var runEndTitle: String? { runEnd.map { $0.prefix(1).uppercased() + $0.dropFirst() } }
 
     /// An option ending with "…" asks for text: picking it opens an input, and the answer is "label: text".

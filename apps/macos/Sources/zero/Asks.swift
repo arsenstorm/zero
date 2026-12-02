@@ -64,7 +64,10 @@ func follow(_ first: UnixSocket, id: String, finish: (Ask) -> Never = outcome) -
 func outcome(_ ask: Ask) -> Never {
     switch ask.state {
     case .answered:
-        if ask.kind == .run { exit(ask.exitCode ?? 0) }
+        if ask.kind == .run {
+            if ask.status == "stopped" { fail("zero: the user stopped the command while it ran", 4) }
+            exit(ask.exitCode ?? 0)
+        }
         print(ask.answer ?? "")
         exit(0)
     case .declined:

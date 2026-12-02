@@ -535,7 +535,7 @@ public enum NoticeText {
     /// (`Ask.listTitle`) and its end (`Ask.runEnd`). Without it, the name and the words as zerod wrote them.
     public static func parts(_ text: String, ask: (String) -> Ask? = { _ in nil }) -> (name: String, command: Bool, outcome: String)? {
         let notice = notices(text).first ?? text
-        let ran = notice.hasPrefix("The user ran your command ")
+        let ran = notice.hasPrefix("The user ran your command ") || notice.hasPrefix("The user stopped your command ")
         if ran || notice.hasPrefix("The user rejected your command ") {
             let (id, command) = quoted(notice, open: " (`", close: "`)")
             let found = ask(id)
@@ -562,6 +562,7 @@ public enum NoticeText {
     /// A run's end in `Ask.runEnd`'s words, read from zerod's text.
     private static func ended(_ notice: String) -> String {
         if notice.contains("Zero lost track of it") { return "lost" }
+        if notice.hasPrefix("The user stopped your command ") { return "stopped" }
         guard let failed = notice.range(of: "It FAILED with exit ") else { return "ran" }
         let code = notice[failed.upperBound...].prefix { $0.isNumber || $0 == "-" }
         return "ran, exited \(code)"

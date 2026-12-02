@@ -39,6 +39,9 @@ import Testing
             "The user ran your command k3x9qa (`ls`), but Zero lost track of it while it ran: it may or may not have finished. Check what it did before running it again."
         ) == "ls · lost")
     #expect(NoticeText.headline("The user rejected your command k3x9qa (`rm -rf x`): no") == "rm -rf x · declined")
+    #expect(
+        NoticeText.headline("The user stopped your command k3x9qa (`sleep 600`) while it ran. It printed nothing.")
+            == "sleep 600 · stopped")
     // Known by its id: its list name (`Ask.listTitle`) and its own end.
     var run = Ask(kind: .run, title: "Deploy", command: "bin/deploy", agent: AgentIdentity(name: "a", host: "mac"))
     run.id = "r1"; run.state = .answered; run.exitCode = 1
