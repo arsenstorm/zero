@@ -11,7 +11,7 @@ import { StateIcon } from "./StateIcon";
 import { TaskRowMenu } from "./TaskMenu";
 import { readSort, TasksMenu } from "./TasksMenu";
 import { WorkspaceGlyph } from "./WorkspaceMark";
-import { fills, Skeleton } from "./ui/skeleton";
+import { fills, Skeleton, useRead } from "./ui/skeleton";
 import {
   Sidebar as Column,
   SidebarFooter,
@@ -77,6 +77,7 @@ export function Sidebar() {
   const workspaces = useZero((s) => s.workspaces);
   const current = useZero((s) => s.workspace);
   const status = useZero((s) => s.status);
+  const read = useRead();
   const asks = useInboxCount();
   const devices = useMacNames();
   const spaces = useZero((s) => s.macSpaces);
@@ -177,7 +178,7 @@ export function Sidebar() {
     >
       <SidebarHeader>
         {/* Its name once zerod has listed the workspaces, not "Zero" first. */}
-        <Skeleton data={status === "ready" || workspaces.length ? name : null} sample="A workspace" label="Loading the workspace" className="min-w-0 max-md:hidden">
+        <Skeleton data={read || workspaces.length ? name : null} sample="A workspace" label="Loading the workspace" className="min-w-0 max-md:hidden">
           {(shown) => <h1 className="truncate text-[15px] font-semibold">{shown}</h1>}
         </Skeleton>
         <h1 className="truncate text-[15px] font-semibold md:hidden">Zero</h1>
@@ -235,16 +236,16 @@ export function Sidebar() {
           className="absolute top-1.5 right-5 flex size-5 items-center justify-center rounded-[5px] text-muted transition-colors duration-150 before:absolute before:-inset-2.5 hover:bg-hover hover:text-ink data-popup-open:bg-hover data-popup-open:text-ink icons:hidden"
         />
       </SidebarGroup>
-      <Skeleton data={status === "ready" || rows.length ? sorted : null} sample={sampleIn(current)} label="Loading the tasks" className={fills}>
+      <Skeleton data={read || rows.length ? sorted : null} sample={sampleIn(current)} label="Loading the tasks" className={fills}>
         {(list) => (
         <SidebarMenu ref={fades} aria-label="Tasks" className="fades min-h-0 flex-1 overflow-y-auto px-2.5 pb-3">
           {/* With the sidebar's icons, under Tasks' own line: one line for each other Mac. */}
           {others.length > 0 && <li className="icons:hidden">{machineLabel("here", "This machine")}</li>}
           {list.map((lead) => leadRow(lead, elsewhere(lead), others.length > 0 && folded.has("here")))}
-          {status === "ready" && !rows.length && !others.length && (
+          {read && !rows.length && !others.length && (
             <li className="px-3 py-2 text-sm text-muted icons:hidden">No tasks yet. Each task is an agent at work on one thing you asked.</li>
           )}
-          {status === "ready" && sorted.length > 0 && !here && !folded.has("here") && <li className="px-2.5 py-2 text-sm text-muted max-md:hidden icons:hidden">No tasks in {name} yet.</li>}
+          {read && sorted.length > 0 && !here && !folded.has("here") && <li className="px-2.5 py-2 text-sm text-muted max-md:hidden icons:hidden">No tasks in {name} yet.</li>}
           {/* Another Mac: its name (away, since when; over its day's budget, until when), its workspaces, its tasks. */}
           {others.map((mac) => (
             <li key={mac.key}>
