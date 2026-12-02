@@ -79,11 +79,16 @@ function Activity() {
   );
 }
 
-// By agent, as the board says them (it doesn't say which account each runs as): under each, a row per task, its state and
-// its name, as the sidebar has them.
+// By agent, as the board says them (it doesn't say which account each runs as): under each, a row per task, its state,
+// its name and its workspace, as the sidebar has them.
 function Running() {
   const rows = useZero((s) => s.rows);
   const tasks = useZero((s) => s.tasks);
+  const workspaces = useZero((s) => s.workspaces);
+  const space = (id: string) => {
+    const at = tasks.find((t) => t.id === id)?.workspace ?? rows.find((r) => r.session === id)?.workspace;
+    return workspaces.find((w) => w.id === at)?.name;
+  };
   const by = [...runningBy(rows, tasks)];
   return (
     <section aria-label="Running now" className="flex flex-col gap-1">
@@ -107,7 +112,8 @@ function Running() {
                       className="relative flex h-11 min-w-0 items-center gap-2 rounded-lg px-2 text-[15px] transition-colors duration-150 hover:bg-hover md:h-9 md:text-sm"
                     >
                       <StateIcon state="working" />
-                      <span className="truncate">{plain(taskName(id, rows, tasks))}</span>
+                      <span className="min-w-0 flex-1 truncate">{plain(taskName(id, rows, tasks))}</span>
+                      {space(id) && <span className="max-w-[40%] shrink-0 truncate text-[13px] text-muted md:text-xs">{space(id)}</span>}
                     </Link>
                   </li>
                 ))}
