@@ -62,7 +62,7 @@ MAIL_FROM = "no-reply@withzero.dev"
 [[env.production.d1_databases]]
 binding = "DB"
 database_name = "zero-account"
-database_id = "REPLACE_WITH_THE_ID_wrangler_d1_create_PRINTS"
+database_id = "3a8c4d43-e1f0-4b80-8529-626d3b01a84d"
 migrations_dir = "migrations"
 
 [[env.production.ratelimits]]
