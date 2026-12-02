@@ -149,10 +149,84 @@ pub fn set(settings: Option<AgentGit>, key: PathBuf) {
 
 /// The environment for an agent's process working in `cwd`, as the settings stand.
 pub fn variables(cwd: &Path) -> Variables {
-    match CURRENT.lock().unwrap().as_ref() {
-        Some((settings, key)) => variables_for(settings, key, cwd),
-        None => vec![],
+    let Some((settings, key)) = CURRENT.lock().unwrap().clone() else { return vec![] };
+    let vars = variables_for(&settings, &key, cwd);
+    // Under zero-beta's profile the key file is refused to agents (seatbelt.rs): they sign through zerod's ssh-agent.
+    if crate::seatbelt::on() { through_agent(vars, &key) } else { vars }
+}
+
+/// Git's signer for agents that can't read the key: ssh-keygen with the ssh-agent zerod holds it in.
+const SIGN: &str = "#!/bin/sh\nSSH_AUTH_SOCK=\"$ZERO_GIT_SIGN_SOCK\" exec ssh-keygen \"$@\"\n";
+
+struct Held {
+    key: PathBuf,
+    changed: Option<std::time::SystemTime>,
+    socket: PathBuf,
+    child: std::process::Child,
+}
+
+/// The socket of an ssh-agent holding `key`, started (or restarted when the key changed) as zerod's child. It ends
+/// with zerod: its command reads zerod's pipe, and ssh-agent exits when its command does.
+fn hold(key: &Path) -> Option<PathBuf> {
+    use std::process::{Command, Stdio};
+    static HELD: Mutex<Option<Held>> = Mutex::new(None);
+    static STARTED: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let changed = std::fs::metadata(key).and_then(|m| m.modified()).ok();
+    let mut held = HELD.lock().unwrap();
+    if let Some(h) = held.as_ref()
+        && h.key == key
+        && h.changed == changed
+        && h.socket.exists()
+    {
+        return Some(h.socket.clone());
     }
+    if let Some(mut old) = held.take() {
+        let _ = old.child.kill();
+        let _ = old.child.wait();
+    }
+    let n = STARTED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let socket = std::env::temp_dir().join(format!("zero-sign-{}-{n}.sock", std::process::id()));
+    let _ = std::fs::remove_file(&socket);
+    let child = Command::new("ssh-agent")
+        .arg("-a")
+        .arg(&socket)
+        .args(["/bin/sh", "-c", "exec cat >/dev/null"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .ok()?;
+    for _ in 0..100 {
+        if socket.exists() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    let added = Command::new("ssh-add").arg("-q").arg(key).env("SSH_AUTH_SOCK", &socket).stdin(Stdio::null()).output().ok()?;
+    let held_now = Held { key: key.to_path_buf(), changed, socket: socket.clone(), child };
+    *held = Some(held_now);
+    added.status.success().then_some(socket)
+}
+
+/// `vars` with commits signed through zerod's ssh-agent: the signing key named by its public half, git's signer the
+/// script that points ssh-keygen at the agent. As they were when there's no key or no agent.
+pub fn through_agent(mut vars: Variables, key: &Path) -> Variables {
+    let Some(home) = key.parent() else { return vars };
+    let named = |vars: &Variables, name: &str| {
+        vars.iter().find(|(k, v)| k.starts_with("GIT_CONFIG_KEY_") && v == name).map(|(k, _)| k.replacen("KEY", "VALUE", 1))
+    };
+    let (Some(program), Some(signing)) = (named(&vars, "gpg.ssh.program"), named(&vars, "user.signingKey")) else { return vars };
+    let sign = home.join("git-sign");
+    let (Some(public), Ok(()), Some(socket)) = (public_key(home), script(&sign, SIGN), hold(key)) else { return vars };
+    for (name, value) in vars.iter_mut() {
+        if *name == program {
+            *value = sign.to_string_lossy().into_owned();
+        } else if *name == signing {
+            *value = format!("key::{public}");
+        }
+    }
+    vars.push(("ZERO_GIT_SIGN_SOCK".into(), socket.to_string_lossy().into_owned()));
+    vars
 }
 
 /// The environment `settings` give an agent working in `cwd`; signing and token use are independent opt-ins.

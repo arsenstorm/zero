@@ -34,7 +34,8 @@ fn quoted(path: &str) -> String {
 
 /// The profile. Its parameters come from the agent's start (`login_shell`): CWD, its task's folder; GIT, that
 /// folder's git folder (a worktree's is in its main checkout); OWN, its account's Claude folder; KEY, HOOKS and
-/// HELPER, its git's signing key, hooks folder and credential helper (/dev/null when none).
+/// HELPER, its git's signing key, hooks folder and credential helper; SIGNER, its git's signing program (/dev/null when
+/// none).
 pub fn profile(places: &Places) -> String {
     let home = real(&places.home);
     let at = |rest: &str| quoted(&format!("{home}/{rest}"));
@@ -51,8 +52,10 @@ pub fn profile(places: &Places) -> String {
 (deny file-read* file-write* (subpath {zero}) (subpath {dev}) (subpath {beta}) (subpath {beside}))
 (allow file-read* (literal {env}) (subpath {plugin}) (subpath {no_zero}))
 (allow file-read* file-write* (subpath (param "OWN")))
-; Its git's signing key, hooks and credential helper, wherever Zero keeps them (git.rs: in a Zero folder).
-(allow file-read* (literal (param "KEY")) (literal (string-append (param "KEY") ".pub")) (subpath (param "HOOKS")) (literal (param "HELPER")))
+; Its git's signing key, hooks, credential helper and signer, wherever Zero keeps them (git.rs: in a Zero folder). zero-beta's
+; agents get no key file: they sign through zerod's ssh-agent (git.rs `through_agent`).
+(allow file-read* (literal (param "KEY")) (literal (string-append (param "KEY") ".pub")) (subpath (param "HOOKS")) (literal (param "HELPER"))
+  (literal (param "SIGNER")))
 ; Other processes' arguments and environments (agents' MCP tokens are in theirs).
 (deny sysctl-read (sysctl-name-prefix "kern.procargs"))
 ; launchd starts jobs outside any profile.
@@ -125,8 +128,8 @@ own="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"; own="$(cd "$own" 2>/dev/null && pwd -
 git="$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)"; git="$(cd "${git:-.}" && pwd -P)"
 conf() { (cd / && git config "$@" 2>/dev/null); }
 key="$(real "$(conf --get user.signingkey)")"; hooks="$(real "$(conf --get core.hooksPath)")"
-helper="$(real "$(conf --get-all credential.helper | tail -n 1)")"
-exec /usr/bin/sandbox-exec -D CWD="$(pwd -P)" -D GIT="$git" -D OWN="$own" -D KEY="$key" -D HOOKS="$hooks" -D HELPER="$helper" -f "$0" "$@""#;
+helper="$(real "$(conf --get-all credential.helper | tail -n 1)")"; signer="$(real "$(conf --get gpg.ssh.program)")"
+exec /usr/bin/sandbox-exec -D CWD="$(pwd -P)" -D GIT="$git" -D OWN="$own" -D KEY="$key" -D HOOKS="$hooks" -D HELPER="$helper" -D SIGNER="$signer" -f "$0" "$@""#;
 
 /// `args` started under the profile in `file` (after the user's shell set-up, as every agent is).
 pub fn wrapped(file: &Path, args: &[&str]) -> Vec<String> {
@@ -145,8 +148,13 @@ pub fn login_shell(args: &[&str]) -> Vec<String> {
     }
 }
 
+/// Whether this zerod starts its Claude agents under the profile: zero-beta on macOS, unless `ZERO_NO_SEATBELT` is set.
+pub fn on() -> bool {
+    crate::beta::ON && cfg!(target_os = "macos") && std::env::var_os("ZERO_NO_SEATBELT").is_none()
+}
+
 fn beta_profile() -> Option<PathBuf> {
-    if !crate::beta::ON || !cfg!(target_os = "macos") || std::env::var_os("ZERO_NO_SEATBELT").is_some() {
+    if !on() {
         return None;
     }
     let beside = crate::beta::agent_env_file()?.parent()?.to_path_buf();

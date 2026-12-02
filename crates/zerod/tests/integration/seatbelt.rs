@@ -203,6 +203,34 @@ fn an_agent_signs_its_commits_with_the_key_in_the_beta_s_folder() {
     assert!(!runs(&w, &format!("cat '{}'", w.beside.join("zerod/secrets.json").display())), "the key opened the rest of the folder");
 }
 
+/// zero-beta signs agents' commits through an ssh-agent zerod holds the key in (F3): the commit is signed, the key file
+/// stays refused.
+#[test]
+fn an_agent_signs_through_zerod_s_agent_and_never_reads_the_key() {
+    let w = world("signs-agent");
+    let key = zerod::git::key_path(&w.beside.join("zerod"));
+    let made = Command::new("ssh-keygen").args(["-q", "-t", "ed25519", "-N", "", "-f"]).arg(&key).status().unwrap();
+    assert!(made.success());
+    let settings = zerod::git::AgentGit { enabled: true, email: "agent@example.com".into(), ..Default::default() };
+    let vars = zerod::git::through_agent(zerod::git::variables_for_with_token(&settings, &key, &w.repo, None), &key);
+    let commit = "echo x > f && git add f && git -c user.name=t commit -qm signed && git cat-file commit HEAD | grep -q gpgsig";
+    let run = |command: &str| {
+        let argv = wrapped(&w.file, &["/bin/sh", "-c", command]);
+        Command::new(&argv[0]).args(&argv[1..]).current_dir(&w.repo).env("HOME", &w.home).envs(vars.clone()).status().unwrap().success()
+    };
+    assert!(run(commit), "an agent couldn't sign a commit through zerod's agent");
+    assert!(!run(&format!("cat '{}'", key.display())), "an agent read the agents' signing key");
+    let public = std::fs::read_to_string(key.with_extension("pub")).unwrap();
+    let signers = w.repo.join("../signers");
+    std::fs::write(&signers, format!("agent@example.com {public}")).unwrap();
+    let shown = Command::new("git")
+        .args(["-c", &format!("gpg.ssh.allowedSignersFile={}", signers.display()), "log", "-1", "--format=%G?"])
+        .current_dir(&w.repo)
+        .output()
+        .unwrap();
+    assert_eq!(String::from_utf8_lossy(&shown.stdout).trim(), "G", "the commit isn't signed by the agents' key");
+}
+
 #[test]
 fn an_agent_reaches_no_other_process_launchd_or_the_web_port() {
     let w = world("reach");
