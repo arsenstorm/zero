@@ -228,7 +228,27 @@ fn list(daemon: &Daemon) -> Value {
     let last = daemon.signins.last_turns();
     let last_turn: serde_json::Map<String, Value> =
         list.iter().filter_map(|s| last.get(&s.id).map(|at| (s.id.clone(), json!(at)))).collect();
-    json!({"signins": list, "defaults": defaults, "usage": usage, "refused": refused, "lastTurn": last_turn, "failed": daemon.signins.failures()})
+    let mut listed = json!({"signins": list, "defaults": defaults, "usage": usage, "refused": refused, "lastTurn": last_turn, "failed": daemon.signins.failures()});
+    if crate::seatbelt::on() {
+        listed["keychainOpen"] = keychain_open(daemon, &list);
+    }
+    listed
+}
+
+/// zero-beta's Claude accounts whose tasks still reach the Keychain (seatbelt.rs), by id, and the user's own ~/.claude
+/// (`fallback`) while Claude tasks use it: each with why and what to do.
+fn keychain_open(daemon: &Daemon, list: &[crate::signins::SignIn]) -> Value {
+    let why = json!({"reason": crate::seatbelt::KEYCHAIN_OPEN, "cure": crate::seatbelt::KEYCHAIN_CURE});
+    let signins: serde_json::Map<String, Value> = list
+        .iter()
+        .filter(|s| s.cli == Provider::Claude && crate::seatbelt::keychain_open(Some(s)))
+        .map(|s| (s.id.clone(), why.clone()))
+        .collect();
+    let mut open = json!({"signins": signins});
+    if daemon.signins.default_for(Provider::Claude).is_none() {
+        open["fallback"] = why;
+    }
+    open
 }
 
 /// Starts a Codex sign-in: a pending sign-in and its home, Codex's app-server run there, and its ChatGPT page given

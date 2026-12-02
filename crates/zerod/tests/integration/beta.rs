@@ -3017,6 +3017,24 @@ pub(crate) mod isolated {
         assert!(seen.iter().all(|frame| !frame.contains("FAKEFAKE")), "the login in a frame: {seen:?}");
     }
 
+    /// F2: the page is told which Claude accounts keep their sign-in in the Keychain, which their tasks can still read
+    /// (seatbelt.rs), with what to do about it; a token never, and the user's own ~/.claude while it's what tasks use.
+    #[tokio::test]
+    async fn the_page_is_told_which_accounts_leave_the_keychain_open() {
+        let (port, daemon, _) = beta("web-keychain-open").await;
+        let mut socket = paired(port).await;
+        let open = |listed: &Value| listed["result"]["keychainOpen"].clone();
+        let listed = socket.call("signIns", json!({})).await;
+        assert!(open(&listed)["fallback"]["cure"].as_str().unwrap_or_default().contains("claude setup-token"), "{listed}");
+        let folder =
+            daemon.signins.save(serde_json::from_value(json!({"cli": "claude", "kind": "claudeHome", "label": "me@x"})).unwrap()).unwrap();
+        let token = daemon.signins.save(serde_json::from_value(json!({"cli": "claude", "kind": "token", "label": "T"})).unwrap()).unwrap();
+        let listed = socket.call("signIns", json!({})).await;
+        assert!(open(&listed)["signins"][&folder.id]["reason"].as_str().is_some_and(|r| r.contains("Keychain")), "{listed}");
+        assert!(open(&listed)["signins"][&token.id].is_null(), "{listed}");
+        assert!(open(&listed)["fallback"].is_null(), "tasks use an account now: {listed}");
+    }
+
     /// A /login account removed is signed out by Claude Code first, in its own folder (which takes its login out of the
     /// folder's Keychain item on the Mac): zerod never touches the Keychain. Its sign-out failing still removes it.
     #[tokio::test]

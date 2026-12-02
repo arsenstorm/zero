@@ -486,7 +486,12 @@ impl Daemon {
                 true
             });
         }
-        let mut env = match conversation.signin.as_deref().and_then(|id| self.signins.get(id)) {
+        let signin = conversation.signin.as_deref().and_then(|id| self.signins.get(id));
+        // zero-beta's Claude tasks: one that would reach the Keychain is refused once that's switched on (seatbelt.rs).
+        if conversation.provider == Provider::Claude && crate::seatbelt::on() {
+            crate::seatbelt::keychain_check(signin.as_ref(), crate::seatbelt::KEYCHAIN_REFUSED)?;
+        }
+        let mut env = match signin {
             Some(signin) => self.signins.task_environment(&signin, &servers.iter().map(|s| s.id.as_str()).collect::<Vec<_>>())?,
             None => vec![],
         };

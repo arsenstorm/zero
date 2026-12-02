@@ -2,9 +2,9 @@
 //! so file modes stop nothing; the profile is what keeps it from Zero's own state. It refuses every Zero folder
 //! (~/.zero, ~/.zero-dev, ~/.zero-beta and this beta's own) but the agent's own Claude folder, its environment script
 //! and its skills; other processes' arguments and environments; a connection to the beta's web port; and every write
-//! outside the task's folder, its git folder, temporary folders and the toolchains' caches. What stays open, for now:
-//! zerod's socket (the agents' `zero` and their Zero MCP server use it) and the Keychain (Claude Code keeps its
-//! sign-in there).
+//! outside the task's folder, its git folder, temporary folders and the toolchains' caches. A task on a token or an API
+//! key reaches no Keychain either (F2); one on a Keychain sign-in (an account's /login folder, or the user's ~/.claude)
+//! still does, as Claude Code reads its sign-in there, until `KEYCHAIN_REFUSED` is turned on.
 
 use std::path::{Path, PathBuf};
 
@@ -99,6 +99,20 @@ pub fn profile(places: &Places) -> String {
 ; zero-beta's folder, the beta's home and the folders they're in stay where they are: none moved away for a folder of
 ; the task's own to take its place.
 (deny file-write* {held})
+; A task on a token or a key: no Keychain, neither its files nor the services the security command and the Security
+; framework reach it through (F2): securityd's, secd's (the data protection and iCloud keychains), the system
+; keychain's, the stasher's, the keychain sharing ones, and the agent that would ask the user on screen. trustd stays:
+; TLS needs it.
+(if (equal? (param "KEYCHAIN") "closed")
+  (begin
+    (deny mach-lookup
+      (global-name "com.apple.SecurityServer") (global-name "com.apple.securityd.systemkeychain")
+      (global-name "com.apple.securityd.xpc") (global-name "com.apple.securityd.general") (global-name "com.apple.securityd.ckks")
+      (global-name "com.apple.securityd.sos") (global-name "com.apple.securityd.aps") (global-name "com.apple.security.octagon")
+      (global-name "com.apple.security.kcsharing") (global-name "com.apple.security.escrow-update")
+      (global-name "com.apple.security.KeychainStasher") (global-name "com.apple.security.cloudkeychainproxy3")
+      (global-name "com.apple.keychainsharingmessagingd") (global-name "com.apple.security.agent"))
+    (deny file-read* file-write* (subpath {keychains}))))
 "#,
         held = held.join(" "),
         env = in_beside("agent-env.sh"),
@@ -128,6 +142,7 @@ pub fn profile(places: &Places) -> String {
         claude_hooks = at(".claude/hooks"),
         claude_plugins = at(".claude/plugins"),
         claude_skills = at(".claude/skills"),
+        keychains = at("Library/Keychains"),
         exe = quoted(&real(&places.exe)),
         bin = quoted(&real(&places.bin)),
         // The page published beside it (web::published), which zero-beta serves.
@@ -148,14 +163,17 @@ fn regex_escaped(text: &str) -> String {
 
 /// The shell that starts an agent under the profile in `$0`: its parameters from where it starts and its account's
 /// folder, both as real paths. Git's keys are read outside the task's repository: its config is the agent's to write,
-/// zerod's environment and the user's global config aren't.
+/// zerod's environment and the user's global config aren't. A task given a token or a key in its environment (its
+/// sign-in: Claude Code takes it over a Keychain one) gets the Keychain closed. Not CLAUDE_CODE_SUBPROCESS_ENV_SCRUB:
+/// it forces Claude Code's permission mode to default (and its name patterns match GH_TOKEN, zerod's git helper's).
 const START: &str = r#"real() { if [ -n "$1" ] && [ -e "$1" ]; then (cd "$(dirname "$1")" && printf %s/%s "$(pwd -P)" "$(basename "$1")"); else printf /dev/null; fi; }
 own="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"; own="$(cd "$own" 2>/dev/null && pwd -P || printf %s "$own")"
 git="$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)"; git="$(cd "${git:-.}" && pwd -P)"
 conf() { (cd / && git config "$@" 2>/dev/null); }
 key="$(real "$(conf --get user.signingkey)")"; hooks="$(real "$(conf --get core.hooksPath)")"
 helper="$(real "$(conf --get-all credential.helper | tail -n 1)")"; signer="$(real "$(conf --get gpg.ssh.program)")"
-exec /usr/bin/sandbox-exec -D CWD="$(pwd -P)" -D GIT="$git" -D OWN="$own" -D KEY="$key" -D HOOKS="$hooks" -D HELPER="$helper" -D SIGNER="$signer" -f "$0" "$@""#;
+keychain=open; if [ -n "$CLAUDE_CODE_OAUTH_TOKEN$ANTHROPIC_API_KEY" ]; then keychain=closed; fi
+exec /usr/bin/sandbox-exec -D KEYCHAIN="$keychain" -D CWD="$(pwd -P)" -D GIT="$git" -D OWN="$own" -D KEY="$key" -D HOOKS="$hooks" -D HELPER="$helper" -D SIGNER="$signer" -f "$0" "$@""#;
 
 /// `args` started under the profile in `file` (after the user's shell set-up, as every agent is).
 pub fn wrapped(file: &Path, args: &[&str]) -> Vec<String> {
@@ -171,6 +189,28 @@ pub fn login_shell(args: &[&str]) -> Vec<String> {
     match beta_profile() {
         Some(file) => wrapped(&file, args),
         None => crate::adapter::login_shell(args),
+    }
+}
+
+/// Whether a task on a Keychain sign-in is refused (`keychain_check`). Off while the user's accounts are /login ones: turn
+/// it on once they're tokens (`claude setup-token`), and a Claude task never reaches the Keychain.
+pub const KEYCHAIN_REFUSED: bool = false;
+
+/// Why a task on a Keychain sign-in can still reach the Keychain, and what to do about it: on the account's row.
+pub const KEYCHAIN_OPEN: &str = "Its sign-in is in the Keychain, so its tasks can read the Keychain.";
+pub const KEYCHAIN_CURE: &str = "Run claude setup-token and add the token.";
+
+/// Whether a Claude task on `signin` (none: the user's ~/.claude) keeps its sign-in in the Keychain, which its profile
+/// then leaves open: everything but a token or a key.
+pub fn keychain_open(signin: Option<&crate::signins::SignIn>) -> bool {
+    !signin.is_some_and(|s| matches!(s.kind, crate::signins::Kind::Token | crate::signins::Kind::ApiKey))
+}
+
+/// A Claude task's start on `signin`, refused when `refused` (KEYCHAIN_REFUSED) and it would reach the Keychain.
+pub fn keychain_check(signin: Option<&crate::signins::SignIn>, refused: bool) -> Result<(), String> {
+    match refused && keychain_open(signin) {
+        true => Err(format!("{KEYCHAIN_OPEN} {KEYCHAIN_CURE}")),
+        false => Ok(()),
     }
 }
 

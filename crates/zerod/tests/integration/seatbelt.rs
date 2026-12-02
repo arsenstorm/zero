@@ -69,15 +69,19 @@ fn runs(world: &World, command: &str) -> bool {
 
 /// The same, for a task started in `folder`.
 fn runs_in(world: &World, folder: &Path, command: &str) -> bool {
+    output_of(world, folder, &[], command).status.success()
+}
+
+/// An agent's shell command under the profile, on an account in the Keychain (its own Claude folder) unless `signin`
+/// gives it a token or a key.
+fn output_of(world: &World, folder: &Path, signin: &[(&str, &str)], command: &str) -> std::process::Output {
     let argv = wrapped(&world.file, &["/bin/sh", "-c", command]);
-    let output = Command::new(&argv[0])
-        .args(&argv[1..])
-        .current_dir(folder)
-        .env("HOME", &world.home)
-        .env("CLAUDE_CONFIG_DIR", &world.own)
-        .output()
-        .unwrap();
-    output.status.success()
+    let mut started = Command::new(&argv[0]);
+    started.args(&argv[1..]).current_dir(folder).env("HOME", &world.home).env("CLAUDE_CONFIG_DIR", &world.own);
+    for variable in ["CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY"] {
+        started.env_remove(variable);
+    }
+    started.envs(signin.iter().copied()).output().unwrap()
 }
 
 #[test]
@@ -333,6 +337,50 @@ fn an_agent_still_reaches_the_beta_s_sockets() {
     assert!(reaches(&agents), "an agent couldn't reach the agents' socket");
     assert!(reaches(&cli), "an agent couldn't reach the CLI's socket");
     assert!(runs(&w, &format!(". '{}' && [ \"$AGENT_ENV\" = 1 ]", w.beside.join("agent-env.sh").display())));
+}
+
+/// F2: a task on a token or an API key reaches no Keychain: not its files, not the service that reads them (so not the
+/// `security` command nor the Security framework). Only the `security` call under the closed profile runs, so the test
+/// never searches the user's Keychain.
+#[test]
+fn a_task_on_a_token_reaches_no_keychain() {
+    let w = world("keychain");
+    let keychain = w.home.join("Library/Keychains/login.keychain-db");
+    write(&keychain, "the user's keys");
+    let read = format!("cat '{}'", keychain.display());
+    let list = format!("ls '{}'", keychain.parent().unwrap().display());
+    for signin in [("CLAUDE_CODE_OAUTH_TOKEN", "sk-ant-oat01-fake"), ("ANTHROPIC_API_KEY", "sk-ant-api03-fake")] {
+        assert!(!output_of(&w, &w.repo, &[signin], &read).status.success(), "{}: a task read the Keychain's files", signin.0);
+        assert!(!output_of(&w, &w.repo, &[signin], &list).status.success(), "{}: a task listed the Keychain's folder", signin.0);
+        let searched = output_of(&w, &w.repo, &[signin], "security find-generic-password -s zero-test-no-such-item");
+        let said = String::from_utf8_lossy(&searched.stderr);
+        assert!(said.contains("SecKeychainSearchCreateFromAttributes"), "{}: a task searched the Keychain: {said}", signin.0);
+    }
+    // On a Keychain sign-in (its own Claude folder, or the user's ~/.claude) the Keychain stays open for now: Claude
+    // Code reads its sign-in there (seatbelt::KEYCHAIN_REFUSED).
+    assert!(output_of(&w, &w.repo, &[], &read).status.success(), "a task on a Keychain sign-in lost its Keychain");
+    assert!(output_of(&w, &w.repo, &[], &list).status.success());
+}
+
+/// F2: a task on a Keychain sign-in is told so (the page shows it on the account), and is refused once the switch is
+/// on; one on a token or a key never is.
+#[test]
+fn a_keychain_sign_in_is_named_and_refused_once_the_switch_is_on() {
+    use zerod::model::Provider;
+    use zerod::seatbelt::{keychain_check, keychain_open};
+    use zerod::signins::{Kind, SignIn};
+    let signin =
+        |kind| SignIn { id: "a".into(), cli: Provider::Claude, kind, label: "a".into(), plan: None, variable: None, pending: false };
+    for kind in [Kind::Token, Kind::ApiKey] {
+        assert!(!keychain_open(Some(&signin(kind))));
+        assert_eq!(keychain_check(Some(&signin(kind)), true), Ok(()));
+    }
+    for given in [Some(signin(Kind::ClaudeHome)), None] {
+        assert!(keychain_open(given.as_ref()));
+        assert_eq!(keychain_check(given.as_ref(), false), Ok(()));
+        let refused = keychain_check(given.as_ref(), true).unwrap_err();
+        assert!(refused.contains("claude setup-token"), "{refused}");
+    }
 }
 
 /// T2: started without `--code-file`, zero-beta writes its pairing code into no file of its folder: it is only in its
