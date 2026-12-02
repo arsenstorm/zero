@@ -278,7 +278,7 @@ function Account({ conversation: c, now }: { conversation: Conversation; now: nu
   }, [!accounts]);
   const signin = accounts?.signins.find((s) => s.id === c.signin);
   // A line kept while they load, so Uses and Folder under it don't move when it comes.
-  if (!accounts) return <Property name="Account">{"\u00a0"}</Property>;
+  if (!accounts && c.signin) return <Property name="Account">{"\u00a0"}</Property>;
   if (!signin) return null;
   const window = accounts?.usage[signin.id]?.windows.find((w) => w.name !== "7 days");
   const used = window ? windowUsed(window, now / 1000) : null;
