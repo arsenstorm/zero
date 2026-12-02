@@ -528,3 +528,46 @@ async fn a_task_started_with_a_browser_uses_it_from_its_first_call() {
     assert_eq!(unknown["ok"], false, "{unknown}");
     assert_eq!(zerod.daemon.list().len(), before);
 }
+
+/// zero-beta on a relay of this machine's: its id there and its key, once connected.
+async fn on_relay(zerod: &zerod::server::Zerod, relay: &crate::tunnel::Relay) -> (String, [u8; 32]) {
+    zerod::tunnel::start_remote(zerod, &relay.url).expect("a relay on this machine");
+    for _ in 0..200 {
+        let status = zerod::tunnel::op(zerod, "tunnel", json!({})).await.unwrap();
+        if status["status"] == "connected" {
+            let key = zerod::images::unbase64(status["key"].as_str().unwrap()).unwrap().try_into().unwrap();
+            return (status["mac"].as_str().unwrap().to_string(), key);
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await
+    }
+    panic!("never connected to the relay")
+}
+
+/// Job 4: a Chrome on another machine pairs by the same link through the relay, comes back by its key, and makes only
+/// an extension's ops there too. A page's link pairs no extension through the relay either.
+#[tokio::test]
+async fn a_chrome_elsewhere_pairs_and_attaches_through_the_relay() {
+    let relay = crate::tunnel::relay().await;
+    let (_, zerod, mut page) = zero_beta("ext-relay").await;
+    let (mac, theirs) = on_relay(&zerod, &relay).await;
+    let invite = link_from(&mut page).await;
+    assert_eq!((invite.relay.as_str(), invite.mac.as_str()), (relay.url.as_str(), mac.as_str()), "the link names the relay");
+    let key = zerod::noise::Key::random();
+    let mut link = crate::tunnel::phone(&relay, &mac, theirs, &key, hello(&invite.code)).await.expect("through the relay");
+    link.call(json!({"op": "hello"})).await.expect("paired through the relay");
+    let device = zerod::images::base64(&key.public());
+    let saved = zerod.integrations.devices.list().into_iter().find(|d| d.key == device).expect("saved");
+    assert_eq!(saved.kind, zerod::devices::Kind::Extension);
+    let answer = link.call(json!({"op": "list"})).await;
+    assert!(answer.as_ref().is_err_and(|e| e.contains("isn't open to this device")), "{answer:?}");
+    link.call(json!({"op": "browserAttach", "browser": {"id": "another", "version": "1"}})).await.expect("attached");
+    assert_eq!(connected(&zerod, &device).await["name"], NAME, "named by its device, whatever it says");
+    drop(link);
+
+    let mut again = crate::tunnel::phone(&relay, &mac, theirs, &key, json!({"name": NAME, "kind": "extension"})).await.unwrap();
+    again.call(json!({"op": "hello"})).await.expect("back by its key through the relay");
+    let offered = zerod::tunnel::op(&zerod, "pairCode", json!({"level": "work", "kind": "browser"})).await.unwrap();
+    let code = zerod::tunnel::Invite::parse(offered["link"].as_str().unwrap()).unwrap().code;
+    let mut wrong = crate::tunnel::phone(&relay, &mac, theirs, &zerod::noise::Key::random(), hello(&code)).await.unwrap();
+    assert_eq!(wrong.call(json!({"op": "hello"})).await, Err("closed".into()));
+}

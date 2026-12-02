@@ -1,6 +1,7 @@
-// This Chrome's pairing with zero-beta, kept in the extension's IndexedDB (zero / keys / "link"): zero-beta's port on
-// this Mac and its key (pinned), this Chrome's X25519 key (its private half not extractable: the wasm is given only its
-// public half and one DH), the name it pairs as, and the link's code until zero-beta has taken it.
+// This Chrome's pairing with zero-beta, kept in the extension's IndexedDB (zero / keys / "link"): zero-beta's port
+// on its machine and its relay and relay id (either may be missing), its key (pinned), this Chrome's X25519 key (its
+// private half not extractable: the wasm is given only its public half and one DH), the name it pairs as, and the
+// link's code until zero-beta has taken it.
 
 function db() {
   return new Promise((resolve, reject) => {
@@ -27,17 +28,29 @@ export const pairing = {
 };
 
 /** A pair link from zero-beta's page: `zero://pair?relay=…&mac=…&key=…&code=…&local=<port>`. Null if it isn't one
- * this build can use (job 1: zero-beta on this Mac, so `local` is needed). */
+ * this build can use. `local` reaches zero-beta on this machine; `relay` and `mac` reach it from another (job 4), and
+ * the relay is taken only as wss://<host> with a relay id, so a link can't send this Chrome anywhere else. */
 export function parseLink(text) {
   const query = String(text || "").trim().replace(/^zero:\/\/pair\?/, "");
   if (query === String(text || "").trim()) return null;
   const fields = new URLSearchParams(query.replace(/\+/g, "%2B"));
-  const [key, code, local] = ["key", "code", "local"].map((name) => fields.get(name));
-  if (!key || !code || !/^\d{1,5}$/.test(local || "") || +local < 1 || +local > 65535) return null;
+  const [key, code, local, relay, mac] = ["key", "code", "local", "relay", "mac"].map((name) => fields.get(name) || "");
+  if (!key || !code) return null;
+  if (local && (!/^\d{1,5}$/.test(local) || +local < 1 || +local > 65535)) return null;
+  if (relay && (!/^wss:\/\/[A-Za-z0-9.-]+(:\d{1,5})?$/.test(relay) || !/^[A-Za-z0-9_-]{16,64}$/.test(mac))) return null;
+  if (!local && !relay) return null;
   try {
     if (atob(key).length !== 32) return null;
   } catch {
     return null;
   }
-  return { macKey: key, code, local: +local, relay: fields.get("relay") || "", mac: fields.get("mac") || "" };
+  return { macKey: key, code, local: local ? +local : 0, relay, mac: relay ? mac : "" };
+}
+
+/** Where zero-beta is tried, in turn: on this machine first, then through its relay. */
+export function addresses(kept) {
+  return [
+    kept.local ? `ws://127.0.0.1:${kept.local}/link` : null,
+    kept.relay ? `${kept.relay}/phone/${kept.mac}` : null,
+  ].filter(Boolean);
 }

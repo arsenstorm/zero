@@ -21,7 +21,7 @@ async function draw() {
   $("about").hidden = true;
   const { connected, error } = await status();
   $("state").textContent = connected
-    ? `Paired as “${kept.name}” with zero-beta on this Mac. Its agents can use this Chrome.`
+    ? `Paired as “${kept.name}” with zero-beta. Its agents can use this Chrome.${kept.relay ? "" : " It reaches zero-beta on this machine only: for a Chrome elsewhere, start zero-beta with --relay and pair again."}`
     : `Paired as “${kept.name}”, not connected now. ${error || ""}`;
 }
 

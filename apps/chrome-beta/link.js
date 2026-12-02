@@ -1,12 +1,21 @@
 // The beta build's port to zero-beta (build-dev/web/remote-browser.md): Noise XX over a WebSocket to zero-beta's
-// /link on this Mac, as the page's relay link does it (web/src/lib/remote-link.ts, web/PROTOCOL.md "Through a relay"),
+// /link on this machine, else through its relay (job 4), as the page's relay link does it (web/src/lib/remote-link.ts, web/PROTOCOL.md "Through a relay"),
 // with web/noise's wasm. It stands where Chrome's native port does in the work build: the worker's messages
 // ({type: hello | answer | request}) become zerod's ops, and zerod's lines come back as the native host made them
 // (crates/zerod/src/browser.rs, `relay`). A sealed hello every 20 s keeps the service worker and the link alive.
 
-import { pairing } from "./pairing.js";
+import { addresses, pairing } from "./pairing.js";
 
 const KEEPALIVE = 20_000;
+// The relay's limits are per Mac and both ways (apps/relay/relay.js): 100 frames a second after a burst of 1000. This
+// Chrome keeps to half, so the page's and zero-beta's own frames still pass: a long answer (a recording) is paced.
+const PACE = { burst: 500, rate: 50 };
+// A recording through the relay: about 20 MB a minute as sent, not up to 160 (offscreen.js's own pick).
+const RELAY_BITRATE = 2_000_000;
+
+let relayed = false;
+/** The recording bitrate for the link that's up: lower through the relay; offscreen.js's own pick otherwise. */
+export const recordBitrate = () => (relayed ? RELAY_BITRATE : undefined);
 const bytes = (text) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
 const base64 = (buffer) => btoa(String.fromCharCode(...new Uint8Array(buffer)));
 
@@ -28,9 +37,13 @@ export function linkPort() {
   const heard = [];
   const gone = [];
   const waiting = [];
+  const queue = [];
   let socket = null;
   let x = null;
   let timer = null;
+  let pumping = null;
+  let tokens = PACE.burst;
+  let filled = Date.now();
   let ended = false;
   const port = {
     up: false,
@@ -52,15 +65,29 @@ export function linkPort() {
   };
   const out = (len) => (len < 0 ? null : new Uint8Array(x.memory.buffer, x.noise_out(), len).slice());
 
+  // Frames leave in the order they were sealed (Noise's nonces are), through one queue; through the relay, paced.
+  function pump() {
+    pumping = null;
+    const now = Date.now();
+    tokens = Math.min(PACE.burst, tokens + ((now - filled) / 1000) * PACE.rate);
+    filled = now;
+    while (queue.length && (!relayed || tokens >= 1)) {
+      socket.send(queue.shift());
+      tokens -= 1;
+    }
+    if (queue.length) pumping = setTimeout(pump, Math.ceil(((1 - tokens) / PACE.rate) * 1000));
+  }
+
   function say(request) {
     const all = out(x.noise_seal(...put(new TextEncoder().encode(JSON.stringify(request)))));
     if (!all) return end("The link to zero-beta broke");
     const view = new DataView(all.buffer);
     for (let at = 0; at < all.length; ) {
       const n = view.getUint32(at);
-      socket.send(all.slice(at + 4, at + 4 + n));
+      queue.push(all.slice(at + 4, at + 4 + n));
       at += 4 + n;
     }
+    if (!pumping) pump();
   }
 
   // The worker's messages as zerod's ops, as the native host relays them.
@@ -86,73 +113,101 @@ export function linkPort() {
     ended = true;
     port.up = false;
     port.error = why || null;
+    relayed = false;
     clearInterval(timer);
+    clearTimeout(pumping);
+    queue.length = 0;
     socket?.close();
     if (tell) for (const listener of gone) listener(port);
+  }
+
+  /** One address tried. True once it proved to be the zero-beta this Chrome paired with (from then on this socket is
+   * the link, and its end is the port's); false if it wasn't reached, or isn't that zero-beta: the next is tried.
+   * The hello, and the pair code in it, go only to the paired key, so a stranger on this machine's port never sees it. */
+  function attempt(url, kept, wrong) {
+    return new Promise((settle) => {
+      const mine = new WebSocket(url);
+      mine.binaryType = "arraybuffer";
+      socket = mine;
+      let step = 0;
+      const hello = { name: kept.name, kind: "extension", ...(kept.code ? { code: kept.code } : {}) };
+      mine.onopen = () => {
+        const [publicKey] = put(bytes(kept.publicKey));
+        const [ephemeral] = put(crypto.getRandomValues(new Uint8Array(32)));
+        const [pinned] = put(bytes(kept.macKey));
+        mine.send(out(x.noise_start(publicKey, ephemeral, pinned)));
+      };
+      mine.onmessage = async (event) => {
+        const frame = new Uint8Array(event.data);
+        if (step === 0) {
+          step = 1;
+          const re = out(x.noise_second(...put(frame)));
+          if (!re) {
+            wrong();
+            mine.close();
+            return settle(false);
+          }
+          settle(true);
+          const theirs = await crypto.subtle.importKey("raw", re, { name: "X25519" }, false, []);
+          const se = new Uint8Array(await crypto.subtle.deriveBits({ name: "X25519", public: theirs }, kept.privateKey, 256));
+          mine.send(out(x.noise_third(put(se)[0], ...put(new TextEncoder().encode(JSON.stringify(hello))))));
+          step = 2;
+          // Paired once zero-beta answers: it closes a link it won't serve without a word.
+          return say({ id: "up", op: "hello" });
+        }
+        if (!frame.length) return;
+        const n = x.noise_open(...put(frame));
+        if (n === -2) return;
+        const line = out(n);
+        if (!line) return end("The link to zero-beta broke");
+        let message;
+        try {
+          message = JSON.parse(new TextDecoder().decode(line));
+        } catch {
+          return;
+        }
+        if (message.id === "up" && !port.up) {
+          port.up = true;
+          port.error = null;
+          if (kept.code) await pairing.put({ ...kept, code: undefined });
+          timer = setInterval(() => say({ id: "ping", op: "hello" }), KEEPALIVE);
+          for (const message of waiting.splice(0)) send(message);
+          return;
+        }
+        heardLine(message);
+      };
+      mine.onclose = async () => {
+        if (step === 0) return settle(false);
+        if (ended) return;
+        if (step === 1) return end("The link to zero-beta broke");
+        // Closed before zero-beta answered, a code offered: the code wasn't taken. Its pairing goes.
+        if (!port.up && kept.code) {
+          await pairing.remove();
+          return end("zero-beta didn't take that link: it was used, or has expired. Make a new one in its page");
+        }
+        if (port.up) return end(null);
+        end("zero-beta closed the link: if this Chrome was removed in its Devices, pair it again");
+      };
+    });
   }
 
   async function start() {
     const kept = await pairing.get();
     if (!kept) return end("This Chrome isn't paired with zero-beta");
-    x = await noise();
-    socket = new WebSocket(`ws://127.0.0.1:${kept.local}/link`);
-    socket.binaryType = "arraybuffer";
-    let step = 0;
-    const hello = { name: kept.name, kind: "extension", ...(kept.code ? { code: kept.code } : {}) };
-    socket.onopen = () => {
-      const [publicKey] = put(bytes(kept.publicKey));
-      const [ephemeral] = put(crypto.getRandomValues(new Uint8Array(32)));
-      const [pinned] = put(bytes(kept.macKey));
-      socket.send(out(x.noise_start(publicKey, ephemeral, pinned)));
-    };
-    socket.onmessage = async (event) => {
-      const frame = new Uint8Array(event.data);
-      if (step === 0) {
-        step = 1;
-        const re = out(x.noise_second(...put(frame)));
-        if (!re) return end("That isn't the zero-beta this Chrome paired with: pair it again");
-        const theirs = await crypto.subtle.importKey("raw", re, { name: "X25519" }, false, []);
-        const se = new Uint8Array(await crypto.subtle.deriveBits({ name: "X25519", public: theirs }, kept.privateKey, 256));
-        socket.send(out(x.noise_third(put(se)[0], ...put(new TextEncoder().encode(JSON.stringify(hello))))));
-        step = 2;
-        // Paired once zero-beta answers: it closes a link it won't serve without a word.
-        return say({ id: "up", op: "hello" });
-      }
-      if (!frame.length) return;
-      const n = x.noise_open(...put(frame));
-      if (n === -2) return;
-      const line = out(n);
-      if (!line) return end("The link to zero-beta broke");
-      let message;
-      try {
-        message = JSON.parse(new TextDecoder().decode(line));
-      } catch {
-        return;
-      }
-      if (message.id === "up" && !port.up) {
-        port.up = true;
-        port.error = null;
-        if (kept.code) await pairing.put({ ...kept, code: undefined });
-        timer = setInterval(() => say({ id: "ping", op: "hello" }), KEEPALIVE);
-        for (const message of waiting.splice(0)) send(message);
-        return;
-      }
-      heardLine(message);
-    };
-    socket.onclose = async () => {
+    let stranger = false;
+    for (const url of addresses(kept)) {
       if (ended) return;
-      // Closed before zero-beta answered, a code offered: the code wasn't taken. Its pairing goes.
-      if (!port.up && step === 2 && kept.code) {
-        await pairing.remove();
-        return end("zero-beta didn't take that link: it was used, or has expired. Make a new one in its page");
-      }
-      if (port.up) return end(null);
-      end(
-        step === 2
-          ? "zero-beta closed the link: if this Chrome was removed in its Devices, pair it again"
-          : "zero-beta isn't reachable on this Mac: is it running?"
-      );
-    };
+      x = await noise();
+      relayed = !url.startsWith("ws://127.0.0.1:");
+      if (await attempt(url, kept, () => (stranger = true))) return;
+    }
+    end(
+      stranger && !kept.relay
+        ? "That isn't the zero-beta this Chrome paired with: pair it again"
+        : kept.relay
+          ? "zero-beta isn't reachable, on this machine or through its relay: is it running?"
+          : "zero-beta isn't reachable on this machine: is it running?"
+    );
   }
 
   start().catch((error) => end(String(error?.message || error)));

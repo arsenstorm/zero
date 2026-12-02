@@ -26,6 +26,7 @@ import {
   zeroConsole,
   ZERO_PAGES,
 } from "./tabs.js";
+import { recordBitrate } from "./flavour.js";
 
 const MAX_PX = 1568;
 const PX_PER_TOKEN = 28;
@@ -1031,6 +1032,7 @@ const TOOLS = {
         target: "zero-offscreen",
         type: "start",
         key: String(tab.id),
+        bitrate: recordBitrate(),
       });
       const stopAt = setTimeout(
         () => finish(tab.id),

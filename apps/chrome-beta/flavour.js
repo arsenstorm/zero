@@ -1,6 +1,6 @@
 // The beta build's flavour (apps/chrome/flavour.js is the work Zero's): zero-beta over the link, never the native
 // host, and tab groups of its own name and colour, so the two Zeros' tabs are told apart.
-import { linkPort } from "./link.js";
+import { linkPort, recordBitrate } from "./link.js";
 import { pairing } from "./pairing.js";
 
 export const NAME = "Zero β";
@@ -9,7 +9,7 @@ export const COLOR = "blue";
 export const open = () => linkPort();
 
 export const NOT_CONNECTED =
-  "Pair this Chrome with zero-beta: in zero-beta's page on this Mac, Settings › Devices › Add a browser extension.";
+  "Pair this Chrome with zero-beta: in zero-beta's page, Settings › Devices › Add a browser extension, then paste its link here.";
 export const PAIR_PAGE = "pair.html";
 
 /** The popup keeps this Chrome's blocked sites: zero-beta may be on another machine. */
@@ -20,3 +20,6 @@ export async function consoles() {
   const kept = await pairing.get();
   return kept ? [`127.0.0.1:${kept.local}`, `localhost:${kept.local}`] : [];
 }
+
+/** Through the relay, recordings are made at a lower bitrate (link.js). */
+export { recordBitrate };

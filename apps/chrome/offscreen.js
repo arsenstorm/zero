@@ -6,8 +6,9 @@
 const TAIL = 700; // ms kept after the last change, so what changed can be seen
 const recordings = new Map(); // key → recording
 
-function start({ key }) {
+function start({ key, bitrate }) {
   recordings.set(key, {
+    bitrate,
     element: null,
     context: null,
     recorder: null,
@@ -57,7 +58,8 @@ function begin(r, width, height) {
   const pixels = r.element.width * r.element.height;
   r.recorder = new MediaRecorder(r.element.captureStream(30), {
     mimeType: r.mime,
-    videoBitsPerSecond: Math.min(16_000_000, Math.max(4_000_000, pixels * 3)),
+    // A build's own cap (the beta's through its relay), else by frame size.
+    videoBitsPerSecond: r.bitrate || Math.min(16_000_000, Math.max(4_000_000, pixels * 3)),
   });
   r.recorder.ondataavailable = (e) => e.data.size && r.chunks.push(e.data);
   r.recorder.start(1000);
