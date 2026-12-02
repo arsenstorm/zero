@@ -117,7 +117,8 @@ struct Request {
     token: Option<String>,
     /// A Slack workspace's team id: the one to disconnect.
     team: Option<String>,
-    /// browserAttach: what the extension says of itself; browserAnswer: its answer to a call; saveBrowserSettings: them.
+    /// browserAttach: what the extension says of itself; browserAnswer: its answer to a call; saveBrowserSettings: them; start and browserPick: a
+    /// task's browser, its key or name.
     browser: Option<Value>,
     /// subscribe: no snapshots up front (a phone, on a slow link): each session's comes once it changes, or `recent`.
     lazy: Option<bool>,
@@ -737,6 +738,7 @@ async fn handle(zerod: &Zerod, request: Request) -> Result<Value, String> {
         | "firefox"
         | "browserSettings"
         | "saveBrowserSettings"
+        | "browserPick"
         | "browserSetup"
         | "zeroBrowser" => browser::handle(zerod, request).await,
         "desktopCall" | "desktopStop" => desktop::handle(zerod, request).await,

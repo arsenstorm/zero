@@ -405,8 +405,14 @@ async fn the_default_is_the_first_in_the_users_order_and_never_another() {
     chrome(&zerod, &a);
     let refused = served(&zerod, "s2", "s2").await.unwrap_err();
     assert!(refused.contains("Chrome on M1 isn't connected"), "{refused}");
+    // New task's list (no session): the default is marked, asleep too, so the page doesn't show none.
+    let row = |listed: Value| listed.as_array().unwrap().iter().find(|r| r["id"] == json!(b)).cloned();
+    let asleep = row(zerod.browsers.list(None)).unwrap_or_else(|| panic!("{}", zerod.browsers.list(None)));
+    assert_eq!((&asleep["used"], &asleep["connected"]), (&json!(true), &json!(false)), "{asleep}");
     chrome(&zerod, &b);
     assert_eq!(served(&zerod, "s2", "s2").await, Ok(b.clone()));
+    let woken = row(zerod.browsers.list(None)).unwrap();
+    assert_eq!((&woken["used"], &woken["connected"]), (&json!(true), &json!(true)), "{woken}");
 }
 
 #[tokio::test]
@@ -472,4 +478,48 @@ async fn only_tasks_whose_browser_connected_are_told_and_picks_outlive_a_restart
     again.attach(&json!({"id": a, "name": "Chrome"}), send);
     let used = |s: &str| again.list(Some(s)).as_array().unwrap().iter().find(|r| r["used"] == true).map(|r| r["id"].clone());
     assert_eq!((used("s1"), used("s2")), (Some(json!(a)), Some(json!(b))), "kept across a restart");
+}
+
+/// The page picks a task's browser (New task's Browser row, the task page's picker): `browserPick`, at Work, as the
+/// task's own browser_select; by id or name, a shared name refused.
+#[tokio::test]
+async fn the_page_picks_a_tasks_browser() {
+    let (zerod, mut page, a, b) = two_chromes("pick-page", "Chrome on M4", "Chrome on M1").await;
+    chrome(&zerod, &a);
+    chrome(&zerod, &b);
+    let picked = page.call("browserPick", json!({"session": "s1", "browser": b})).await;
+    assert_eq!(picked["ok"], true, "{picked}");
+    assert_eq!(served(&zerod, "s1", "s1").await, Ok(b.clone()));
+    let by_name = page.call("browserPick", json!({"session": "s1", "browser": "chrome on m4"})).await;
+    assert_eq!(by_name["ok"], true, "{by_name}");
+    assert_eq!(served(&zerod, "s1", "s1").await, Ok(a.clone()));
+    // A paired browser that isn't connected: picked by its key, and listed for the task as its pick, not connected.
+    zerod.browsers.detach(&b);
+    assert_eq!(page.call("browserPick", json!({"session": "s2", "browser": b})).await["ok"], true);
+    let listed = page.call("browsers", json!({"session": "s2"})).await["result"].clone();
+    let row = listed.as_array().unwrap().iter().find(|r| r["id"] == json!(b)).cloned().unwrap_or_else(|| panic!("{listed}"));
+    assert_eq!((&row["name"], &row["used"], &row["connected"]), (&json!("Chrome on M1"), &json!(true), &json!(false)), "{row}");
+    assert!(listed.as_array().unwrap().iter().all(|r| r["id"] == json!(b) || r["connected"] == true), "{listed}");
+    assert!(served(&zerod, "s2", "s2").await.is_err(), "refused while it's away");
+    let unknown = page.call("browserPick", json!({"session": "s1", "browser": "nowhere"})).await;
+    assert_eq!(unknown["ok"], false, "{unknown}");
+    use zerod::devices::{Kind, Level, grants};
+    assert!(grants(Kind::Browser, Level::Work, "browserPick") && !grants(Kind::Browser, Level::Watch, "browserPick"));
+}
+
+#[tokio::test]
+async fn a_task_started_with_a_browser_uses_it_from_its_first_call() {
+    let (zerod, mut page, a, b) = two_chromes("pick-start", "Chrome on M4", "Chrome on M1").await;
+    chrome(&zerod, &a);
+    chrome(&zerod, &b);
+    let cwd = zerod.daemon.home().parent().unwrap().to_str().unwrap().to_string();
+    let start = |browser: &str| json!({"provider": "claude", "cwd": cwd, "prompt": "hi", "browser": browser});
+    let started = page.call("start", start(&b)).await;
+    let session = started["result"]["session"].as_str().unwrap_or_else(|| panic!("{started}")).to_string();
+    assert_eq!(served(&zerod, &session, &session).await, Ok(b.clone()), "not the default, the first in order");
+    // A browser that isn't paired: refused before any task starts, so the page can say so.
+    let before = zerod.daemon.list().len();
+    let unknown = page.call("start", start("nowhere")).await;
+    assert_eq!(unknown["ok"], false, "{unknown}");
+    assert_eq!(zerod.daemon.list().len(), before);
 }

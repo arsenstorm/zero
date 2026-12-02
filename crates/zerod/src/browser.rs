@@ -179,7 +179,8 @@ struct Pinned {
 /// What a task's call goes to in zero-beta: a connected browser, or one that isn't (its name), or none paired.
 enum Choice {
     Use(String),
-    Gone(String),
+    /// Its id and name.
+    Gone(String, String),
     Nothing,
 }
 
@@ -263,6 +264,32 @@ impl Browsers {
         }
     }
 
+    /// zero-beta's pick for `session` (None: only checked): a paired browser by its key, connected or not, or a
+    /// connected one by its device's name. zero-beta opens no browser.
+    pub fn pick_for(&self, session: Option<&str>, want: &str) -> Result<String, String> {
+        let names = self.pinned.lock().unwrap().as_ref().map(|p| p.names.clone()).ok_or("A task's browser is picked in zero-beta")?;
+        let mut state = self.state.lock().unwrap();
+        let named: Vec<String> = state
+            .browsers
+            .iter()
+            .filter(|b| names(&b.id).is_some_and(|name| name.eq_ignore_ascii_case(want)))
+            .map(|b| b.id.clone())
+            .collect();
+        let id = match state.browsers.iter().find(|b| b.id == want) {
+            Some(b) => b.id.clone(),
+            None if names(want).is_some() => want.to_string(),
+            None if named.len() == 1 => named[0].clone(),
+            None if named.len() > 1 => {
+                return Err(format!("{} browsers are named {want}: pick one by its id: {}", named.len(), named.join(", ")));
+            }
+            None => return Err(format!("No browser {want}: browser_list says which are connected")),
+        };
+        if let Some(session) = session {
+            self.choose(&mut state, session, &id);
+        }
+        Ok(id)
+    }
+
     /// In zero-beta, the browser a task's call goes to: its own pick, else its lead's, else the first in the user's
     /// order, else the first connected. A pick whose device was removed counts as none.
     fn choice(&self, state: &State, session: Option<&str>, lead: Option<&str>) -> Choice {
@@ -275,7 +302,7 @@ impl Browsers {
             self.settings()["order"].as_array().into_iter().flatten().filter_map(|k| k.as_str().map(String::from)).collect();
         match picked.or_else(|| order.iter().find(paired)) {
             Some(id) if connected(id) => Choice::Use(id.clone()),
-            Some(id) => Choice::Gone(names(id).unwrap_or_default()),
+            Some(id) => Choice::Gone(id.clone(), names(id).unwrap_or_default()),
             None => state
                 .browsers
                 .iter()
@@ -673,18 +700,22 @@ impl Browsers {
         let state = self.state.lock().unwrap();
         let names = self.pinned.lock().unwrap().as_ref().map(|p| p.names.clone());
         let name = |b: &Browser| names.as_ref().and_then(|n| n(&b.id)).unwrap_or_else(|| b.name.clone());
-        let used = match self.choice(&state, session, None) {
-            Choice::Use(id) => Some(id),
-            _ if self.pinned.lock().unwrap().is_some() => None,
+        let choice = self.choice(&state, session, None);
+        let used = match &choice {
+            Choice::Use(id) | Choice::Gone(id, _) => Some(id.clone()),
+            _ if names.is_some() => None,
             _ => Self::pick(&state, session).map(|b| b.id.clone()),
         };
-        json!(
-            state
-                .browsers
-                .iter()
-                .map(|b| json!({"id": b.id, "name": name(b), "version": b.version, "used": Some(&b.id) == used.as_ref()}))
-                .collect::<Vec<_>>()
-        )
+        let mut rows: Vec<Value> = state
+            .browsers
+            .iter()
+            .map(|b| json!({"id": b.id, "name": name(b), "version": b.version, "used": Some(&b.id) == used.as_ref(), "connected": true}))
+            .collect();
+        // In zero-beta, a task's pick (or the default) that isn't connected is listed too, so the page can say so.
+        if let Choice::Gone(id, name) = &choice {
+            rows.push(json!({"id": id, "name": name, "version": "", "used": true, "connected": false}));
+        }
+        json!(rows)
     }
 
     fn pick<'a>(state: &'a State, session: Option<&str>) -> Option<&'a Browser> {
@@ -716,25 +747,8 @@ impl Browsers {
         match tool {
             "browser_list" => return Ok(text(&serde_json::to_string_pretty(&self.list(session)).unwrap_or_default())),
             "browser_select" if self.pinned.lock().unwrap().is_some() => {
-                // zero-beta opens no browser: a paired one, by its id or its device's name.
                 let want = args["browser"].as_str().ok_or("Which browser? Its id or name from browser_list")?;
-                let mut state = self.state.lock().unwrap();
-                let names = self.pinned.lock().unwrap().as_ref().map(|p| p.names.clone()).expect("pinned");
-                let named: Vec<String> = state
-                    .browsers
-                    .iter()
-                    .filter(|b| names(&b.id).is_some_and(|name| name.eq_ignore_ascii_case(want)))
-                    .map(|b| b.id.clone())
-                    .collect();
-                let id = match state.browsers.iter().find(|b| b.id == want) {
-                    Some(b) => b.id.clone(),
-                    None if named.len() == 1 => named[0].clone(),
-                    None if named.len() > 1 => {
-                        return Err(format!("{} browsers are named {want}: pick one by its id: {}", named.len(), named.join(", ")));
-                    }
-                    None => return Err(format!("No browser {want}: browser_list says which are connected")),
-                };
-                self.choose(&mut state, session.unwrap_or(""), &id);
+                let id = self.pick_for(Some(session.unwrap_or("")), want)?;
                 return Ok(text(&format!("This task uses {id} from now on.")));
             }
             "browser_select" => {
@@ -777,7 +791,7 @@ impl Browsers {
             let mut state = self.state.lock().unwrap();
             let lead = task["window"].as_str().filter(|l| Some(*l) != session).map(String::from);
             let choice = if on.is_none() { self.choice(&state, session, lead.as_deref()) } else { Choice::Nothing };
-            if let Choice::Gone(name) = &choice {
+            if let Choice::Gone(_, name) = &choice {
                 if let Some(session) = session.filter(|s| !s.is_empty()) {
                     state.waiting.insert(session.to_string());
                 }

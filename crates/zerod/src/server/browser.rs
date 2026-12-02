@@ -39,6 +39,12 @@ pub(super) async fn handle(zerod: &Zerod, request: Request) -> Result<Value, Str
         }
         "browserSettings" => Ok(zerod.browsers.settings()),
         "saveBrowserSettings" => zerod.browsers.save_settings(request.browser.as_ref().ok_or("Which settings?")?),
+        // The page's pick of a task's browser (New task, the task page): as the task's own browser_select.
+        "browserPick" => {
+            let session = request.session()?;
+            let want = request.browser.as_ref().and_then(Value::as_str).ok_or("Which browser? Its id or name")?;
+            zerod.browsers.pick_for(Some(&session), want).map(|_| Value::Null)
+        }
         "browserSetup" => setup(),
         // Zero Browser started for Zero.app (its side panel) if it isn't: its pid, which Zero.app reaches it by.
         "zeroBrowser" => Ok(json!({"pid": zerod.browsers.start_zero_browser()?})),

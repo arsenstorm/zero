@@ -589,6 +589,8 @@ pub const LEVELS: &[(&str, Level)] = &[
     ("browserTasks", Never),
     ("browserGiveTab", Never),
     ("browserStop", Never),
+    // A task's browser picked from the page (browser_select's, for the user).
+    ("browserPick", Work),
     // The Zero account's signatures (account.rs): OWN_OPS's, in an isolated build only; no socket's.
     ("accountStatement", Never),
     ("accountSecretKey", Never),
