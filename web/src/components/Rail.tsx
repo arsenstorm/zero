@@ -1,10 +1,11 @@
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { byCli, limited, level, needsYouIn, shown, type Usage, usageDetails, windowUsed } from "../lib/rail";
-import { type SignIn, useInboxCount, useZero, zero } from "../lib/zero";
+import { type SignIn, useInboxCount, useZero, type Workspace, zero } from "../lib/zero";
 import { fades } from "./fades";
 import { Mark } from "./ModelSelector";
 import { Icon } from "./ui/icon";
+import { Skeleton } from "./ui/skeleton";
 import { Sidebar, SidebarFooter, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarSeparator } from "./ui/sidebar";
 import { WorkspaceMark, workspaceColors } from "./WorkspaceMark";
 
@@ -13,6 +14,7 @@ import { WorkspaceMark, workspaceColors } from "./WorkspaceMark";
 export function Rail() {
   const path = useRouterState({ select: (s) => s.location.pathname });
   const workspaces = useZero((s) => s.workspaces);
+  const status = useZero((s) => s.status);
   const current = useZero((s) => s.workspace);
   const rows = useZero((s) => s.rows);
   const asks = useInboxCount() > 0;
@@ -37,7 +39,10 @@ export function Rail() {
         {asks && <Dot />}
       </SidebarMenuButton>
       <SidebarSeparator className="my-0.5 w-[18px]" />
-      {/* In the rail's own column, scrolling when there are more than fit; the + always under the last. */}
+      {/* In the rail's own column, scrolling when there are more than fit; the + always under the last. Three tiles hold
+          their place until zerod has listed them. */}
+      <Skeleton data={status === "ready" || workspaces.length ? workspaces : null} sample={railSample} label="Loading the workspaces" className="flex min-h-0 flex-col [&>[skullet-pane]]:flex! [&>[skullet-pane]]:min-h-0 [&>[skullet-pane]]:flex-col">
+        {(listed) => (
       <SidebarMenu
         ref={(el) => {
           list.current = el;
@@ -46,7 +51,7 @@ export function Rail() {
         aria-label="Workspaces"
         className="fades -my-1 min-h-0 items-center gap-1.5 overflow-y-auto py-1 [scrollbar-width:none]"
       >
-        {workspaces.map((w) => {
+        {listed.map((w) => {
           const shown = marked === `workspace:${w.id}`;
           return (
             <SidebarMenuItem key={w.id} className="shrink-0">
@@ -66,6 +71,8 @@ export function Rail() {
           );
         })}
       </SidebarMenu>
+        )}
+      </Skeleton>
       <SidebarMenuButton
         size="rail"
         tooltip="New workspace"
@@ -92,6 +99,8 @@ export function Rail() {
     </Sidebar>
   );
 }
+
+const railSample: Workspace[] = [1, 2, 3].map((n) => ({ id: `sample-${n}`, name: "A workspace" }));
 
 // Something waits on the user: a blue dot cut out of the rail, as the Dock's badges.
 function Dot() {

@@ -176,7 +176,10 @@ export function Sidebar() {
       className="w-full shrink-0 overflow-hidden bg-sidebar pt-[env(safe-area-inset-top)] md:border-r md:border-stroke max-md:group-not-has-[[data-home]]/app:hidden"
     >
       <SidebarHeader>
-        <h1 className="truncate text-[15px] font-semibold max-md:hidden">{name}</h1>
+        {/* Its name once zerod has listed the workspaces, not "Zero" first. */}
+        <Skeleton data={status === "ready" || workspaces.length ? name : null} sample="A workspace" label="Loading the workspace" className="min-w-0 max-md:hidden">
+          {(shown) => <h1 className="truncate text-[15px] font-semibold">{shown}</h1>}
+        </Skeleton>
         <h1 className="truncate text-[15px] font-semibold md:hidden">Zero</h1>
         {status === "offline" && <span className="ml-auto text-[13px] text-muted">Reconnecting…</span>}
       </SidebarHeader>
