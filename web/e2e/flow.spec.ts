@@ -2568,12 +2568,20 @@ test("an MCP server an agent proposes is approved only on this machine", async (
   await expect(inbox.getByRole("heading", { name: title })).toHaveCount(0);
 });
 
-// Settings › Browsers: the paired extension and whether it's connected, the dialogs switch, a site blocked and unblocked.
+// Settings › Browsers: the paired extension and whether it's connected, zero-beta's extension to download, the dialogs
+// switch, a site blocked and unblocked.
 test("Settings › Browsers: the extension, dialogs, a site blocked and unblocked", async () => {
   test.skip(!!process.env.ZERO_URL, "the mock seeds a paired extension and a blocked site");
   await page.goto("/settings/browsers");
   const browsers = page.getByRole("list", { name: "Agents' browsers" });
   await expect(browsers.locator("li").filter({ hasText: "Chrome on this Mac" })).toContainText("Connected · Zero β 0.4.0");
+  // zero-beta's own extension, a file to load unpacked, with the ID to expect.
+  const chrome = page.getByRole("list", { name: "Zero beta for Chrome" });
+  await expect(chrome).toContainText("Version 0.6.3");
+  await expect(chrome).toContainText("jodbblimebolpomichflhefciboopife");
+  const download = page.waitForEvent("download");
+  await chrome.getByRole("button", { name: "Download" }).click();
+  expect((await download).suggestedFilename()).toBe("zero-beta-chrome-0.6.3.zip");
   const dialogs = page.getByRole("switch", { name: "Replace pages' dialogs in agents' tabs" });
   await expect(dialogs).toHaveAttribute("aria-checked", "false");
   await dialogs.click();

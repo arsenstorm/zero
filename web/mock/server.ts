@@ -1082,6 +1082,13 @@ const ops: Record<string, (ws: any, r: Json) => unknown> = {
     return null;
   },
   browserSettings: () => browserKept,
+  // As zerod's (dde4a082): zero-beta's own Chrome extension, a zip to load unpacked (here an empty one).
+  extensionZip: () => ({
+    name: "zero-beta-chrome-0.6.3.zip",
+    id: "jodbblimebolpomichflhefciboopife",
+    version: "0.6.3",
+    data: Buffer.from([0x50, 0x4b, 0x05, 0x06, ...new Array(18).fill(0)]).toString("base64"),
+  }),
   // As zerod's: a field left out is kept.
   saveBrowserSettings: (_ws, r) => {
     const next = r.browser ?? {};

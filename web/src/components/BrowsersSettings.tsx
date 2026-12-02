@@ -118,6 +118,7 @@ export function BrowsersSettings() {
                 <li className="flex h-[60px] items-center px-4 text-sm text-muted md:h-[52px]">None yet</li>
               )}
             </Section>
+            <ChromeExtension />
             <Section title="Dialogs">
               <Row title="Replace pages' dialogs in agents' tabs" detail="Alerts and prompts answer at once; the agent is told.">
                 <span className="rounded-full bg-well px-2 py-0.5 text-xs font-medium text-muted">Experimental</span>
@@ -178,6 +179,65 @@ function BlockedSites({ sites, relayed, save }: { sites: string[]; relayed: bool
             className={`${field} w-full`}
           />
         </form>
+      </li>
+    </Section>
+  );
+}
+
+// zero-beta's own Chrome extension, as a file to load unpacked (extensionZip, Watch): its version, Download, and the
+// steps to load and pair it. The extension's popup sends the user here when zero-beta has a newer one.
+type Zip = { name: string; id: string; version: string; data: string };
+// Read once a page load: the file is large, and Skullet draws the section twice (its sample, then the page).
+let zipOnce: Promise<Zip> | null = null;
+
+function ChromeExtension() {
+  const status = useZero((s) => s.status);
+  const [zip, setZip] = useState<Zip | null>(null);
+  const [off, setOff] = useState<string | null>(null);
+  useEffect(() => {
+    if (status !== "ready") return;
+    zipOnce ??= zero.call("extensionZip") as Promise<Zip>;
+    zipOnce.then(setZip, (e) => {
+      zipOnce = null;
+      setOff(errorText(e));
+    });
+  }, [status]);
+  function download() {
+    if (!zip) return;
+    const bytes = Uint8Array.from(atob(zip.data), (c) => c.charCodeAt(0));
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(new Blob([bytes], { type: "application/zip" }));
+    link.download = zip.name;
+    link.click();
+    // Later, not at once: Safari can drop a download whose address is revoked straight after the click.
+    setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
+  }
+  const code = "rounded bg-well px-1 font-mono text-[12px] text-ink";
+  return (
+    <Section title="Zero beta for Chrome">
+      <Row title={zip ? `Version ${zip.version}` : off ? "Not in this zero-beta" : "\u00a0"} detail={off ?? (zip ? zip.name : "\u00a0")}>
+        <button type="button" disabled={!zip} onClick={download} className={`${ghost} mr-1`}>
+          Download
+        </button>
+      </Row>
+      <li className="px-4 py-3">
+        <ol className="flex list-decimal flex-col gap-1.5 pl-5 text-[13px] leading-5 text-muted text-pretty">
+          <li>Unzip it.</li>
+          <li>
+            Open <span className={code}>chrome://extensions</span> and turn on Developer mode.
+          </li>
+          <li>Click Load unpacked, and pick the unzipped folder.</li>
+          <li>
+            Make sure its ID is <span className={`${code} break-all`}>{zip?.id ?? "jodbblimebolpomichflhefciboopife"}</span>.
+          </li>
+          <li>
+            Pair it: on the machine running zero-beta, open{" "}
+            <Link to="/settings/devices" className="font-medium text-ink underline decoration-dashed underline-offset-4">
+              Settings › Devices
+            </Link>
+            , click Add device…, and Copy link under Add a browser extension. Paste the link in the extension's Pair page.
+          </li>
+        </ol>
       </li>
     </Section>
   );
