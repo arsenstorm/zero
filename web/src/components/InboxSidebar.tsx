@@ -6,6 +6,7 @@ import { fades } from "./fades";
 import { OnMac } from "./OnMac";
 import { plain } from "../lib/plain";
 import { StateIcon } from "./StateIcon";
+import { TaskRowMenu } from "./TaskMenu";
 import { Icon } from "./ui/icon";
 import { Skeleton, useRead } from "./ui/skeleton";
 import { Sidebar, SidebarGroup, SidebarGroupLabel, SidebarHeader, SidebarMenu, SidebarMenuBadge, SidebarMenuButton, SidebarMenuItem } from "./ui/sidebar";
@@ -87,15 +88,17 @@ export function InboxSidebar() {
           <SidebarMenu ref={fades} aria-label="Agents" className="fades min-h-0 flex-1 overflow-y-auto px-2.5 pb-3">
             {[...agents].map(([id, count]) => (
               <SidebarMenuItem key={id}>
-                <SidebarMenuButton
-                  tooltip={plain(onMac(name(id), tasks.find((t) => t.id === id)?.device, devices))}
-                  isActive={open.agent === id}
-                  render={<Link to="/inbox" search={{ agent: id }} aria-current={open.agent === id ? "page" : undefined} />}
-                  className="pr-[42px] pl-[39px]"
-                >
-                  <OnMac name={name(id)} mac={mac(id)} className="flex-1 icons:sr-only" />
-                  <StateIcon state={state(id)} />
-                </SidebarMenuButton>
+                <TaskRowMenu id={id} name={name(id)}>
+                  <SidebarMenuButton
+                    tooltip={plain(onMac(name(id), tasks.find((t) => t.id === id)?.device, devices))}
+                    isActive={open.agent === id}
+                    render={<Link to="/inbox" search={{ agent: id }} aria-current={open.agent === id ? "page" : undefined} />}
+                    className="pr-[42px] pl-[39px]"
+                  >
+                    <OnMac name={name(id)} mac={mac(id)} className="flex-1 icons:sr-only" />
+                    <StateIcon state={state(id)} />
+                  </SidebarMenuButton>
+                </TaskRowMenu>
                 <SidebarMenuBadge>{count}</SidebarMenuBadge>
               </SidebarMenuItem>
             ))}

@@ -2,7 +2,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { Icon } from "../components/ui/icon";
 import { useEffect, useState } from "react";
 import { Skeleton } from "../components/ui/skeleton";
-import { NewNote } from "../components/Later";
+import { LaterRowMenu, NewNote } from "../components/Later";
 import { PhoneBar } from "../components/PhoneBar";
 import { EmptyState } from "../components/EmptyState";
 import { stamp } from "../lib/timeline";
@@ -127,16 +127,18 @@ function Items({ label, items }: { label: string; items: LaterItem[] }) {
     <ul aria-label={label} className="divide-y divide-stroke overflow-hidden rounded-2xl border border-stroke">
       {items.map((item) => (
         <li key={item.id}>
-          <Link
-            to="/later/$id"
-            params={{ id: item.id }}
-            className={`flex h-[60px] flex-col justify-center gap-0.5 px-4 transition-colors duration-150 hover:bg-hover md:h-[52px] ${item.done ? "opacity-55" : ""}`}
-          >
-            <span className={`truncate text-[15px] md:text-sm ${item.done ? "line-through decoration-muted" : ""}`}>{item.note}</span>
-            <span className="truncate text-[13px] leading-4 text-muted tabular-nums md:text-xs">
-              {item.resume && !item.done ? "Task" : (item.task ?? `Saved ${stamp(item.created * 1000)}`)}
-            </span>
-          </Link>
+          <LaterRowMenu item={item}>
+            <Link
+              to="/later/$id"
+              params={{ id: item.id }}
+              className={`flex h-[60px] flex-col justify-center gap-0.5 px-4 transition-colors duration-150 hover:bg-hover md:h-[52px] ${item.done ? "opacity-55" : ""}`}
+            >
+              <span className={`truncate text-[15px] md:text-sm ${item.done ? "line-through decoration-muted" : ""}`}>{item.note}</span>
+              <span className="truncate text-[13px] leading-4 text-muted tabular-nums md:text-xs">
+                {item.resume && !item.done ? "Task" : (item.task ?? `Saved ${stamp(item.created * 1000)}`)}
+              </span>
+            </Link>
+          </LaterRowMenu>
         </li>
       ))}
     </ul>

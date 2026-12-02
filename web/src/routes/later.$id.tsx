@@ -1,7 +1,7 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { Icon } from "../components/ui/icon";
 import { useEffect, useState } from "react";
-import { DeleteNote } from "../components/Later";
+import { DeleteNote, pickUp } from "../components/Later";
 import { startFrom } from "../components/NewTask";
 import { Prose } from "../components/Prose";
 import { PhoneBar } from "../components/PhoneBar";
@@ -110,7 +110,7 @@ function Item({ id }: { id: string }) {
                   <button
                     type="button"
                     onClick={() => {
-                      startFrom(`Pick up ${item.link}: ${item.note}\n\nRead it in full first with \`zero later view ${item.id}\`, and mark it done with \`zero later done ${item.id}\` once it is.`);
+                      startFrom(pickUp(item));
                       navigate({ to: "/new" });
                     }}
                     className={primary}
