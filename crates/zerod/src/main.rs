@@ -82,6 +82,8 @@ async fn main() {
         return;
     };
     zerod::self_check::at_start(&args.home);
+    // The login shell's PATH (zsh -lic: the user's whole .zshrc, ~0.5 s) read now, not by the first `settings` call.
+    tokio::task::spawn_blocking(|| zerod::adapter::login_path().len());
     // Under the agents' profile (seatbelt.rs), zerod's agents speak to it on a socket of their own, as their task (F1).
     let agents = zerod::seatbelt::on().then(|| args.socket.with_file_name("agents.sock"));
     if zerod::beta::isolated() {
