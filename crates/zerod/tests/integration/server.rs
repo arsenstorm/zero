@@ -67,6 +67,16 @@ fn runtime(seen: Arc<Mutex<Vec<Seen>>>, commands: Arc<Mutex<Vec<Vec<String>>>>) 
     })
 }
 
+/// zero-beta spawns no worker on a CLI with no sign-in kept (sessions.rs's spawn, job 29): a stand-in Codex key there,
+/// for a test about something else that spawns a Codex worker.
+fn codex_kept(h: &Harness) {
+    if zerod::beta::isolated() {
+        h.daemon.signins.set_secrets(Arc::new(|_, _| Some("a stand-in key".into())));
+        let codex = serde_json::from_value(json!({"cli": "codex", "kind": "apiKey", "label": "Codex", "variable": "X"})).unwrap();
+        h.daemon.signins.save(codex).unwrap();
+    }
+}
+
 async fn harness(name: &str) -> Harness {
     let home = temp_dir(name);
     let project = home.join("project");
@@ -390,6 +400,7 @@ async fn a_lead_spawns_names_waits_on_and_reads_a_worker_over_the_socket() {
     let lead =
         client.call(json!({"op": "start", "provider": "claude", "cwd": h.project, "prompt": "lead", "permissions": "unrestricted"})).await;
     let lead = lead["result"]["session"].as_str().unwrap().to_string();
+    codex_kept(&h);
     let spawned = client
         .call(json!({"op": "spawn", "session": lead, "provider": "codex", "prompt": "ls", "label": "Listing", "ticket": "WEB-7"}))
         .await;
@@ -417,6 +428,10 @@ async fn a_lead_spawns_names_waits_on_and_reads_a_worker_over_the_socket() {
     assert!(all["result"].as_array().unwrap().iter().any(|c| c["attention"] == "done"));
     let impatient = client.call(json!({"op": "wait", "sessions": [lead], "timeout": 0})).await;
     assert_eq!(impatient["ok"], false, "the lead is still working: {impatient}");
+    // A Claude worker needs no Claude sign-in kept, in zero-beta too: Claude Code runs on the user's own as it falls back.
+    assert!(!h.daemon.signins.list().iter().any(|s| s.cli == Provider::Claude));
+    let claude = client.call(json!({"op": "spawn", "session": lead, "provider": "claude", "prompt": "ls"})).await;
+    assert_eq!(claude["ok"], true, "{claude}");
 }
 
 #[tokio::test]
@@ -734,6 +749,7 @@ async fn a_task_saved_for_later_leaves_the_board_paused_and_comes_back_from_late
 #[tokio::test]
 async fn a_workers_pick_for_its_next_turn_is_on_the_board() {
     let h = harness("server-member-next").await;
+    codex_kept(&h);
     let mut client = Client::connect(&h.socket).await;
     let lead =
         client.call(json!({"op": "start", "provider": "claude", "cwd": h.project, "prompt": "lead", "permissions": "unrestricted"})).await;
@@ -841,6 +857,7 @@ async fn subscribing_again_sends_every_session_afresh() {
 #[tokio::test]
 async fn a_lead_unarchived_brings_back_the_workers_archived_with_it_and_no_others() {
     let h = harness("server-unarchive").await;
+    codex_kept(&h);
     let mut client = Client::connect(&h.socket).await;
     let lead =
         client.call(json!({"op": "start", "provider": "claude", "cwd": h.project, "prompt": "lead", "permissions": "unrestricted"})).await;
