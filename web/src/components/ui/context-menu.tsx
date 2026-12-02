@@ -31,9 +31,10 @@ function keyboard(e: KeyboardEvent<HTMLElement>) {
 
 /**
  * A row's menu on right-click, Shift+F10, and a long press on touch: `items`, its ⋯ menu's. `touch` false for text a
- * long press must select (a message). The row is `children`, given the trigger's handlers.
+ * long press must select (a message). The row is `children`, given the trigger's handlers. `pass`, asked as it opens:
+ * true leaves the click to the page's menu (a link in a message).
  */
-export function RowMenu({ items, children, touch = true }: { items: ReactNode; children: ReactElement; touch?: boolean }) {
+export function RowMenu({ items, children, touch = true, pass }: { items: ReactNode; children: ReactElement; touch?: boolean; pass?: (target: Element, row: HTMLElement) => boolean }) {
   return (
     <Primitive.Root>
       <Primitive.Trigger
@@ -43,7 +44,7 @@ export function RowMenu({ items, children, touch = true }: { items: ReactNode; c
         onKeyDown={keyboard}
         onTouchStart={(e) => touch || e.preventBaseUIHandler()}
         // React's events cross portals: a right-click in a dialog or menu this row opened isn't the row's.
-        onContextMenu={(e) => e.currentTarget.contains(e.target as Node) || e.preventBaseUIHandler()}
+        onContextMenu={(e) => (!e.currentTarget.contains(e.target as Node) || pass?.(e.target as Element, e.currentTarget)) && e.preventBaseUIHandler()}
       />
       <Content>{items}</Content>
     </Primitive.Root>
@@ -118,6 +119,9 @@ export function PageMenu({ children }: { children: ReactNode }) {
         render={<div className="contents" />}
         onTouchStart={(e) => e.preventBaseUIHandler()}
         onContextMenu={(e) => {
+          // A row or the pad's text that passed the click on (preventBaseUIHandler) marked this same event: cleared, so
+          // this menu still opens for it.
+          (e as { baseUIHandlerPrevented?: boolean }).baseUIHandlerPrevented = false;
           const { offer, field } = read(e.target as Element);
           if (!offer) return e.preventBaseUIHandler();
           setOpened({ offer, field, paste: false });

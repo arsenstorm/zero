@@ -441,8 +441,8 @@ function Title({ pad, renamed, fail }: { pad: Pad; renamed: (pad: Pad) => void; 
 }
 
 // A right-click in the text (the Mac's, in its editor): a link to the section the click is in, and to the pad, as
-// Markdown. With words selected or on a link, the browser's own menu, for its Copy; on a phone, a long press selects.
-// ponytail: the read view only; Edit keeps the browser's menu (paste, spelling), the Mac adds to its own.
+// Markdown. With words selected or on a link, the page's own menu (its Copy, Copy link); on a phone, a long press selects.
+// ponytail: the read view only; Edit has the page's field menu (Shift+right-click: the browser's, for spelling).
 const coarse = typeof window !== "undefined" && matchMedia("(pointer: coarse)").matches;
 function TextMenu({ pad, children }: { pad: Pad; children: ReactNode }) {
   const [section, setSection] = useState<PadSection>();
@@ -452,9 +452,9 @@ function TextMenu({ pad, children }: { pad: Pad; children: ReactNode }) {
     <ContextMenu.Root>
       <ContextMenu.Trigger
         className="prose-zero pad-text text-[15px]"
-        onContextMenuCapture={(e) => {
+        onContextMenu={(e) => {
           const target = e.target as Element;
-          if (String(getSelection()).trim() || target.closest("a")) return e.stopPropagation();
+          if (String(getSelection()).trim() || target.closest("a")) return e.preventBaseUIHandler();
           const heads = [...e.currentTarget.querySelectorAll("h1[id], h2[id], h3[id], h4[id], h5[id], h6[id]")];
           const above = heads.filter((h) => h.contains(target) || h.compareDocumentPosition(target) & Node.DOCUMENT_POSITION_FOLLOWING).at(-1);
           setSection(pad.sections.find((s) => s.slug === above?.id));

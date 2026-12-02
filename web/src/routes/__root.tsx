@@ -10,6 +10,7 @@ import { Rail } from "../components/Rail";
 import { SettingsSidebar } from "../components/Settings";
 import { Sidebar } from "../components/Sidebar";
 import { Splash } from "../components/Splash";
+import { PageMenu } from "../components/ui/context-menu";
 import { SidebarProvider } from "../components/ui/sidebar";
 import { TooltipProvider } from "../components/ui/tooltip";
 import { useNotifications } from "../lib/notify";
@@ -27,7 +28,7 @@ export const Route = createRootRoute({
     links: [{ rel: "stylesheet", href: css }],
   }),
   shellComponent: Shell,
-  component: App,
+  component: Root,
 });
 
 function Shell({ children }: { children: ReactNode }) {
@@ -43,6 +44,15 @@ function Shell({ children }: { children: ReactNode }) {
         <Scripts />
       </body>
     </html>
+  );
+}
+
+// Zero's own menu on a right-click anywhere, the pairing and account pages too (ui/context-menu.tsx).
+function Root() {
+  return (
+    <PageMenu>
+      <App />
+    </PageMenu>
   );
 }
 

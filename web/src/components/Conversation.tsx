@@ -6,7 +6,7 @@ import { type Block, blocks, from, spoken, stamp, took } from "../lib/timeline";
 import { type Held as Waiting, held } from "../lib/message";
 import { providerName } from "../lib/models";
 import { type Choice, type Rewound, yours } from "../lib/rewind";
-import { MessageActions } from "./MessageMenu";
+import { MessageActions, MessageRowMenu } from "./MessageMenu";
 import { errorText, type Conversation as Held, type Item, MESSAGE_SIDE, type Sending, useZero, zero } from "../lib/zero";
 import { ChangeStep, Folder } from "../files/ChangeStep";
 import { Prose } from "./Prose";
@@ -249,19 +249,25 @@ function Bubble({ text, images, previews, fresh, item }: { text: string; images?
   const rewinding = useContext(Rewinding);
   const waiting = item && turn ? held(item, turn.items) : null;
   const pictures = images?.length ? images.map((path) => <Picture key={path} path={path} />) : previews?.map((src, n) => <Picture key={n} src={src} />);
+  const rewind = item && rewinding ? () => rewinding(item.id) : undefined;
   return (
-    <div data-user id={item?.id} className={`${fresh ? "arrive " : ""}group/message flex max-w-[85%] flex-col items-end gap-2 self-end`}>
-      {pictures?.length ? <div className="flex flex-wrap justify-end gap-2">{pictures}</div> : null}
-      {text && <div className="rounded-2xl bg-bubble px-4 py-2.5 text-[15px] leading-normal whitespace-pre-wrap [overflow-wrap:anywhere]">{text}</div>}
-      {text && (
-        <div className="-mt-1 flex h-7 max-w-full items-center justify-end gap-1.5 md:h-5">
-          {waiting && turn && <Queued waiting={waiting} session={turn.id} provider={turn.provider} />}
-          <MessageActions text={text} rewind={item && rewinding ? () => rewinding(item.id) : undefined} />
-        </div>
-      )}
-    </div>
+    <MessageRowMenu text={text} link={item && turn ? messageLink(turn.id, item.id) : undefined} rewind={rewind}>
+      <div data-user id={item?.id} className={`${fresh ? "arrive " : ""}group/message flex max-w-[85%] flex-col items-end gap-2 self-end`}>
+        {pictures?.length ? <div className="flex flex-wrap justify-end gap-2">{pictures}</div> : null}
+        {text && <div className="rounded-2xl bg-bubble px-4 py-2.5 text-[15px] leading-normal whitespace-pre-wrap [overflow-wrap:anywhere]">{text}</div>}
+        {text && (
+          <div className="-mt-1 flex h-7 max-w-full items-center justify-end gap-1.5 md:h-5">
+            {waiting && turn && <Queued waiting={waiting} session={turn.id} provider={turn.provider} />}
+            <MessageActions text={text} rewind={rewind} />
+          </div>
+        )}
+      </div>
+    </MessageRowMenu>
   );
 }
+
+// A message's own address: its task's page, which goes to it and lights it (#its item).
+const messageLink = (task: string, item: string) => `${location.origin}/t/${task}#${item}`;
 
 // Held by its CLI behind what runs (ConversationView's DeliveryMark): for how long, behind what, and for a command,
 // Stop it, so the model reads the message now. The turn goes on.
@@ -313,20 +319,23 @@ const streaming = (text: string) => remend(text, { linkMode: "text-only" }).repl
 
 // Its time under it once written; the line is kept while it streams, so nothing moves when the time comes.
 function Answer({ id, text, running, at }: { id?: string; text: string; running: boolean; at?: number | null }) {
+  const turn = useContext(Turn);
   return (
-    <div id={id} data-answer className="group/message -mx-2 flex scroll-my-24 flex-col gap-2 rounded-lg px-2">
-      <div className="prose-zero text-[15px]">
-        <Prose text={running ? streaming(text) : text} />
-      </div>
-      {at != null && (
-        <div className="flex h-7 min-w-0 items-center gap-1.5 md:h-5">
-          <time dateTime={new Date(at).toISOString()} className="text-[13px] text-muted tabular-nums">
-            {running ? null : stamp(at)}
-          </time>
-          {!running && <MessageActions text={text} />}
+    <MessageRowMenu text={text} link={id && turn ? messageLink(turn.id, id) : undefined}>
+      <div id={id} data-answer className="group/message -mx-2 flex scroll-my-24 flex-col gap-2 rounded-lg px-2">
+        <div className="prose-zero text-[15px]">
+          <Prose text={running ? streaming(text) : text} />
         </div>
-      )}
-    </div>
+        {at != null && (
+          <div className="flex h-7 min-w-0 items-center gap-1.5 md:h-5">
+            <time dateTime={new Date(at).toISOString()} className="text-[13px] text-muted tabular-nums">
+              {running ? null : stamp(at)}
+            </time>
+            {!running && <MessageActions text={text} />}
+          </div>
+        )}
+      </div>
+    </MessageRowMenu>
   );
 }
 
