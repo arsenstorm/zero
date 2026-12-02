@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { type FormEvent, useEffect, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 import { accountServed } from "../lib/account";
 import { useZero, zero } from "../lib/zero";
 import { Logo } from "./Logo";
@@ -56,6 +56,11 @@ function WithCode() {
   const [tried, setError] = useState<string | null>(null);
   const error = tried ?? (refused ? refused.replace(/\.?$/, ".") : null);
   const [again, setAgain] = useState<Again | null>(null);
+  // The page's one field, ready to type in; on touch, the keyboard waits for a tap.
+  const field = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (!matchMedia("(pointer: coarse)").matches) field.current?.focus();
+  }, []);
   useEffect(() => {
     fetch("/pair")
       .then((r) => (r.ok ? (r.json() as Promise<Again>) : null))
@@ -92,6 +97,7 @@ function WithCode() {
             Pairing code
           </label>
           <input
+            ref={field}
             id="code"
             name="code"
             value={code}
