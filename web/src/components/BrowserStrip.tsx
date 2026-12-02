@@ -57,7 +57,7 @@ export function BrowserStrip({ session, fail, over }: { session: string; fail: (
           )}
           {/* The lead's rule: Stop stays while the user holds the tab too, as the user's brake. */}
           {!driving.stopped && (
-            <Action title="Stop the agent and its browser until you write" onClick={() => control("stop", { stopped: true })}>
+            <Action title="Stop the agent and its browser until you reply" onClick={() => control("stop", { stopped: true })}>
               Stop
             </Action>
           )}
