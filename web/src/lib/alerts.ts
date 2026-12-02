@@ -3,8 +3,8 @@ import type { Ask, BoardRow, BoardState, Issue } from "./zero";
 
 // What a task's change asks of the user, as ZeroCore's TaskAlerts: one notification per task, replaced by its next and
 // closed once it's out of date. Pure: lib/notify.ts shows them.
-export type AlertKind = "needsYou" | "trouble" | "finished";
-export type Alert = { session: string; kind: AlertKind; state: BoardState; title: string; body: string };
+type AlertKind = "needsYou" | "trouble" | "finished";
+export type Alert = { session: string; kind: AlertKind; title: string; body: string };
 
 // An agent's ask that isn't a Zero task's (a terminal's `zero ask`): its notification's tag starts so.
 export const ASK = "ask-";
@@ -95,7 +95,7 @@ export function changes(old: BoardRow[], rows: BoardRow[], said: Map<string, str
     said.set(row.session, words);
     const issue = fresh[0] ?? onYou(row)[0];
     const news = now.state === "needsYou" && !now.worker && issue ? `${issue.ticket}: ${issue.text}` : null;
-    alerts.push({ session: row.session, kind: now.kind, state: now.state, title: brief(row.task), body: brief(news ?? body(row, now.state, now.worker)) });
+    alerts.push({ session: row.session, kind: now.kind, title: brief(row.task), body: brief(news ?? body(row, now.state, now.worker)) });
   }
   for (const row of old) if (!rows.some((r) => r.session === row.session) && standing(row)) cleared.push(row.session);
   return { alerts, cleared };
@@ -112,7 +112,7 @@ export function ownAsk(ask: Ask, isTask: (id: string) => boolean) {
 
 export function askAlert(ask: Ask): Alert {
   const what = ask.kind === "run" ? `Wants to run: ${ask.command ?? ask.title}` : ask.kind === "approve" ? `Wants your approval: ${ask.title}` : ask.title;
-  return { session: ASK + ask.id, kind: "needsYou", state: "needsYou", title: brief(ask.agent.label ?? ask.agent.name), body: brief(what) };
+  return { session: ASK + ask.id, kind: "needsYou", title: brief(ask.agent.label ?? ask.agent.name), body: brief(what) };
 }
 
 // The tasks waiting on the user, a worker's ask counted as its lead's: the tab title's count.

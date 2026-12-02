@@ -14,7 +14,7 @@ export type RewindPreview = {
 export type Rewound = { text: string; images: string[]; session?: string; undo?: string | null };
 
 export type Choice = "both" | "conversation" | "files";
-export const CHOICES: { id: Choice; name: string }[] = [
+const CHOICES: { id: Choice; name: string }[] = [
   { id: "both", name: "Conversation and files" },
   { id: "conversation", name: "Conversation only" },
   { id: "files", name: "Files only" },

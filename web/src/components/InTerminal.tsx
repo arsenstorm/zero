@@ -7,7 +7,7 @@ import { ghost } from "./ui/look";
 
 // The terminal app zerod opens a task in (its setting, else Ghostty where installed, else Terminal), by its name: the
 // setting may be an .app's path. Zero reads the settings when it's ready (zero.ts load).
-export function useTerminalName() {
+function useTerminalName() {
   const app = useZero((s) => s.settings?.terminalApp);
   return app ? (app.split("/").pop() ?? app).replace(/\.app$/, "") : "the terminal";
 }

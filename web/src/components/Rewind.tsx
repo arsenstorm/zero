@@ -40,7 +40,6 @@ export default function RewindBar({
   async function look() {
     const seen = await zero.rewindPreview(session, message).catch((e) => (setProblem(said(e)), null));
     setPreview(seen);
-    return seen;
   }
   useEffect(() => {
     let live = true;

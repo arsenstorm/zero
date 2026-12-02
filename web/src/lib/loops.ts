@@ -4,7 +4,7 @@ export type LoopUse = { session: string; role: string; at: number };
 export type Loop = { name: string; description: string; body: string; workspace: string; children: string[]; uses: LoopUse[] };
 
 // The longest name, as the Mac's LoopName.most.
-export const MOST = 60;
+const MOST = 60;
 
 // The name a typed one becomes, as the Mac's LoopName.slug: lower case ASCII letters and digits, each run of anything
 // else one hyphen, none at either end.

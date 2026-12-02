@@ -160,7 +160,7 @@ function LoopRow({ loop, shown, remove }: { loop: Loop; shown: boolean; remove: 
 }
 
 // "Delete @name?": a loop has no trash, so it's asked first.
-export function DeleteLoop({ name, onClose, gone }: { name: string; onClose: () => void; gone: () => void }) {
+function DeleteLoop({ name, onClose, gone }: { name: string; onClose: () => void; gone: () => void }) {
   return (
     <Confirm
       title={`Delete @${name}?`}

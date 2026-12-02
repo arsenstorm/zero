@@ -7,7 +7,7 @@ import { type BoardRow, useZero, zero } from "./zero";
 // is open. Told only while the user isn't looking at this page; one per task (its tag), replaced by its next, closed
 // once it's out of date or the task is seen. Several tabs show the same tag once.
 const KEY = "zero.notifications";
-export const supported = () => typeof Notification !== "undefined";
+const supported = () => typeof Notification !== "undefined";
 // "on" (allowed and wanted), "off" (allowed, turned off here), "ask" (not asked yet), "blocked", "unsupported".
 export type Permission = "on" | "off" | "ask" | "blocked" | "unsupported";
 const listeners = new Set<() => void>();
