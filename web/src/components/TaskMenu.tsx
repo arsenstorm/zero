@@ -349,20 +349,27 @@ function useTaskDialogs(id: string, name: string, workers: number, back?: RefObj
 
       {kind === "pair" && <PairDialog id={id} name={name} finalFocus={back} onClose={() => setAsking(null)} pick={(other) => zero.call("introduce", { session: id, args: { other } })} />}
 
-      <Dialog open={!!failed} onOpenChange={(open) => !open && setFailed(null)}>
-        <DialogContent finalFocus={back} className="w-[min(340px,calc(100vw-2rem))]">
-          <DialogTitle>Something went wrong</DialogTitle>
-          <p role="alert" className="text-sm text-muted">
-            {failed}
-          </p>
-          <div className="flex justify-end">
-            <DialogClose className={primary}>OK</DialogClose>
-          </div>
-        </DialogContent>
-      </Dialog>
+      <Failed said={failed} back={back} onClose={() => setFailed(null)} />
     </>
   );
   return { ask: setAsking as Ask, fail: setFailed as Fail, shown };
+}
+
+/** An op a menu started, refused: said in a dialog, as nothing else on the page shows it. */
+export function Failed({ said, back, onClose }: { said: string | null; back?: RefObject<HTMLElement | null>; onClose: () => void }) {
+  return (
+    <Dialog open={!!said} onOpenChange={(open) => !open && onClose()}>
+      <DialogContent finalFocus={back} className="w-[min(340px,calc(100vw-2rem))]">
+        <DialogTitle>Something went wrong</DialogTitle>
+        <p role="alert" className="text-sm text-muted">
+          {said}
+        </p>
+        <div className="flex justify-end">
+          <DialogClose className={primary}>OK</DialogClose>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
 }
 
 // Two tasks to work together: the other picked, and both told about each other and how to reach it (PairSheet).

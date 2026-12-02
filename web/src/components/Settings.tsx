@@ -512,8 +512,7 @@ export function WorkspacesSettings() {
   const workspaces = useZero((s) => s.workspaces);
   const projects = useZero((s) => s.projects);
   const [error, setError] = useState<string | null>(null);
-  const [editing, setEditing] = useState<Workspace | null>(null);
-  const [deleting, setDeleting] = useState<Workspace | null>(null);
+  const menu = useWorkspaceMenu(setError);
   // An older zero-beta keeps no project folders: then none, not a placeholder for good.
   const [noProjects, setNoProjects] = useState(false);
   useEffect(() => {
@@ -524,11 +523,6 @@ export function WorkspacesSettings() {
       () => setError(null),
       (e: Error) => setError(`Zero couldn't ${what}: ${e.message}`),
     );
-  const move = (at: number, by: number) => {
-    const order = workspaces.map((w) => w.id);
-    [order[at], order[at + by]] = [order[at + by], order[at]];
-    run("move it", zero.reorderWorkspaces(order));
-  };
   return (
     <Frame title="Workspaces" error={error}>
       <Skeleton data={status === "ready" || workspaces.length ? workspaces : null} sample={sampleWorkspaces} label="Loading the workspaces">
@@ -542,24 +536,8 @@ export function WorkspacesSettings() {
           </Link>
         }
       >
-        {workspaces.map((w, at) => {
-          const items = (
-            <>
-              <DropdownMenuItem onClick={() => setEditing(w)}>Edit…</DropdownMenuItem>
-              <DropdownMenuItem disabled={at === 0} onClick={() => move(at, -1)}>
-                Move up
-              </DropdownMenuItem>
-              <DropdownMenuItem disabled={at === workspaces.length - 1} onClick={() => move(at, 1)}>
-                Move down
-              </DropdownMenuItem>
-              {w.id !== "zero" && (
-                <>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem onClick={() => setDeleting(w)}>Delete…</DropdownMenuItem>
-                </>
-              )}
-            </>
-          );
+        {workspaces.map((w) => {
+          const items = menu.items(w);
           return (
             <RowMenu key={w.id} items={items}>
               <li className="flex h-[60px] items-center gap-3 pr-2 pl-3 md:h-[52px]">
@@ -612,6 +590,49 @@ export function WorkspacesSettings() {
       </Section>
       )}
       </Skeleton>
+      {menu.dialogs}
+    </Frame>
+  );
+}
+
+/** A workspace's menu, its Settings row's and its rail tile's: Edit…, Move up, Move down, Delete…. `fail` says a
+ *  refusal (null once one goes through). */
+export function useWorkspaceMenu(fail: (said: string | null) => void) {
+  const workspaces = useZero((s) => s.workspaces);
+  const [editing, setEditing] = useState<Workspace | null>(null);
+  const [deleting, setDeleting] = useState<Workspace | null>(null);
+  const run = (what: string, work: Promise<unknown>) =>
+    work.then(
+      () => fail(null),
+      (e: Error) => fail(`Zero couldn't ${what}: ${e.message}`),
+    );
+  const move = (at: number, by: number) => {
+    const order = workspaces.map((w) => w.id);
+    [order[at], order[at + by]] = [order[at + by], order[at]];
+    run("move it", zero.reorderWorkspaces(order));
+  };
+  const items = (w: Workspace) => {
+    const at = workspaces.findIndex((o) => o.id === w.id);
+    return (
+      <>
+        <DropdownMenuItem onClick={() => setEditing(w)}>Edit…</DropdownMenuItem>
+        <DropdownMenuItem disabled={at <= 0} onClick={() => move(at, -1)}>
+          Move up
+        </DropdownMenuItem>
+        <DropdownMenuItem disabled={at < 0 || at === workspaces.length - 1} onClick={() => move(at, 1)}>
+          Move down
+        </DropdownMenuItem>
+        {w.id !== "zero" && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onClick={() => setDeleting(w)}>Delete…</DropdownMenuItem>
+          </>
+        )}
+      </>
+    );
+  };
+  const dialogs = (
+    <>
       {editing && <EditWorkspace workspace={editing} onClose={() => setEditing(null)} save={(w) => run("save it", zero.saveWorkspace(w))} />}
       {deleting && (
         <Confirm
@@ -622,8 +643,9 @@ export function WorkspacesSettings() {
           run={() => zero.deleteWorkspace(deleting.id)}
         />
       )}
-    </Frame>
+    </>
   );
+  return { items, dialogs };
 }
 
 // A workspace's name, icon and colour, as New workspace picks them: shown at once, a refusal in the page's error line.

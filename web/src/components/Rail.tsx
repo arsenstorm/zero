@@ -4,6 +4,9 @@ import { byCli, limited, level, needsYouIn, shown, type Usage, usageDetails, win
 import { type SignIn, useInboxCount, useZero, type Workspace, zero } from "../lib/zero";
 import { fades } from "./fades";
 import { Mark } from "./ModelSelector";
+import { useWorkspaceMenu } from "./Settings";
+import { Failed } from "./TaskMenu";
+import { RowMenu } from "./ui/context-menu";
 import { Icon } from "./ui/icon";
 import { Skeleton } from "./ui/skeleton";
 import { Sidebar, SidebarFooter, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarSeparator } from "./ui/sidebar";
@@ -19,6 +22,9 @@ export function Rail() {
   const rows = useZero((s) => s.rows);
   const asks = useInboxCount() > 0;
   const navigate = useNavigate();
+  // A tile's right-click: its Settings row's menu; a refusal said in a dialog, as the rail has no line for it.
+  const [failed, setFailed] = useState<string | null>(null);
+  const menu = useWorkspaceMenu(setFailed);
   const marked = path.startsWith("/inbox") ? "inbox" : path.startsWith("/settings") ? "settings" : path === "/workspaces/new" ? "new" : `workspace:${current}`;
 
   // Another workspace: its tasks, leaving a page of no workspace (the inbox, Settings); the one shown: back to its tasks.
@@ -55,18 +61,20 @@ export function Rail() {
           const shown = marked === `workspace:${w.id}`;
           return (
             <SidebarMenuItem key={w.id} className="shrink-0">
-              <SidebarMenuButton
-                size="rail"
-                tooltip={w.name}
-                data-mark={`workspace:${w.id}`}
-                aria-label={w.name}
-                aria-current={shown ? "page" : undefined}
-                onClick={() => show(w.id)}
-                className={w.color ? "hover:bg-transparent" : undefined}
-              >
-                <WorkspaceMark workspace={w} selected={shown} />
-                {needsYouIn(rows, w.id) && <Dot />}
-              </SidebarMenuButton>
+              <RowMenu items={menu.items(w)}>
+                <SidebarMenuButton
+                  size="rail"
+                  tooltip={w.name}
+                  data-mark={`workspace:${w.id}`}
+                  aria-label={w.name}
+                  aria-current={shown ? "page" : undefined}
+                  onClick={() => show(w.id)}
+                  className={w.color ? "hover:bg-transparent" : undefined}
+                >
+                  <WorkspaceMark workspace={w} selected={shown} />
+                  {needsYouIn(rows, w.id) && <Dot />}
+                </SidebarMenuButton>
+              </RowMenu>
             </SidebarMenuItem>
           );
         })}
@@ -96,6 +104,8 @@ export function Rail() {
           style={{ translate: `0 ${bar.y - 10}px`, ...(color && { backgroundColor: color }) }}
         />
       )}
+      {menu.dialogs}
+      <Failed said={failed} onClose={() => setFailed(null)} />
     </Sidebar>
   );
 }
