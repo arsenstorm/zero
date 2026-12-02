@@ -288,8 +288,9 @@ pub const FILES: [&str; 6] = ["taskChanges", "fileDiff", "folder", "file", "watc
 /// browser tasks call and answering their calls, `hello` (its keepalive), the open tasks a tab can be given to (their
 /// session and name alone), a tab given to one, and Stop on a task it drives. The last three are typed: zerod writes
 /// the words a task is told. A copied Chrome profile is this device: it reads what tasks do in this browser and can
-/// answer them falsely, but reads no conversation, answers no ask and changes nothing of the user's.
-pub const EXTENSION: [&str; 9] = [
+/// answer them falsely, but reads no conversation, answers no ask and changes nothing of the user's. `removeDevice` is
+/// its Unpair: its own device alone (connection.rs).
+pub const EXTENSION: [&str; 10] = [
     "browserAttach",
     "browserAnswer",
     "hello",
@@ -299,6 +300,7 @@ pub const EXTENSION: [&str; 9] = [
     "browserHeld",
     "browserHandBack",
     "extensionVersion",
+    "removeDevice",
 ];
 
 /// `allows`, for a device of `kind`: a phone or a browser at Work or above has PHONE's ops too, a browser in an

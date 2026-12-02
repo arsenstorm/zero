@@ -15,7 +15,7 @@ import { button, field, ghost, more, primary } from "./ui/look";
 const relayedAdd = "Add a device in Zero on the machine itself: not through the relay";
 const relayedRemove = "Remove other devices in Zero on the machine itself: through the relay, only this browser";
 const relayedRename = "Rename other devices in Zero on the machine itself: through the relay, only this browser";
-const noRelayAdd = "Zero isn't on a relay: start it with --relay to add a browser elsewhere";
+const noRelayAdd = "Zero isn't on a relay: start it with --relay to add a phone or a browser elsewhere.";
 
 // Until the list comes, Skullet draws two rows in its shape.
 const sample: Device[] = ["This browser", "A phone"].map((name, n) => ({ key: `${n}`, name, kind: n ? "phone" : "browser", level: "work", addedAt: 0, state: "online", you: !n }));
@@ -35,8 +35,6 @@ export function DevicesSettings() {
   const onRelay = useZero((s) => s.onRelay);
   const [error, setError] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
-  // zero-beta's refusal when it isn't on a relay: Add stays off with it.
-  const [noRelay, setNoRelay] = useState<string | null>(null);
   const [removing, setRemoving] = useState<Device | null>(null);
   const [renaming, setRenaming] = useState<Device | null>(null);
   useEffect(() => {
@@ -50,7 +48,8 @@ export function DevicesSettings() {
     const every = setInterval(read, 3000);
     return () => clearInterval(every);
   }, [status, relayed]);
-  const off = relayed ? relayedAdd : onRelay === false ? noRelayAdd : noRelay;
+  // With no relay, Add still opens on this machine: a browser extension pairs here without one.
+  const off = relayed ? relayedAdd : null;
   const listed = devices && deviceRows(devices, !relayed, relayed ? [] : pairings);
   return (
     <Frame title="Devices" error={error}>
@@ -68,7 +67,7 @@ export function DevicesSettings() {
           >
             {list.map((row) => (
               <li key={row.id} className="flex h-[60px] items-center gap-3 pr-2 pl-4 md:h-[52px]">
-                <Icon name={row.kind === "phone" ? "mobile" : row.kind === "mac" ? "monitor" : "globe"} className="size-[18px] shrink-0 text-muted" />
+                <Icon name={row.kind === "phone" ? "mobile" : row.kind === "mac" ? "monitor" : row.kind === "extension" ? "puzzle-piece" : "globe"} className="size-[18px] shrink-0 text-muted" />
                 <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                   <span className="truncate text-[15px] font-medium md:text-sm" title={row.name}>
                     {row.name}
@@ -95,7 +94,7 @@ export function DevicesSettings() {
           checking={checking}
           setChecking={setChecking}
           onClose={() => (setAdding(false), setChecking(null))}
-          refused={(why) => (setNoRelay(why), setAdding(false), setError(why))}
+          noRelay={onRelay === false}
         />
       )}
       {renaming && <Rename device={renaming} onClose={() => setRenaming(null)} />}
@@ -109,6 +108,8 @@ export function DevicesSettings() {
                 ? "Both machines forget each other, and its tasks leave this list. To link them again, use a new link."
                 : removing.kind === "phone"
                 ? "It can't reach Zero until you add it again."
+                : removing.kind === "extension"
+                ? "Agents can't use this Chrome any more. To add it again, copy a new link in Add device."
                 : "It can't reach Zero any more. To add it again, use a new link."
           }
           action="Remove"
@@ -162,9 +163,9 @@ function ago(seconds: number) {
 // copy, and the code it asks for. Made again in place once it ends.
 // With `macs` (zero-beta's page on its own machine), Add a Mac too, as the Mac's Add device: a link for the other Mac
 // to paste, or the other Mac's link pasted here; then both pages show one code, and the user compares them.
-function AddDevice({ onClose, refused, macs, here, checking, setChecking }: {
+function AddDevice({ onClose, noRelay, macs, here, checking, setChecking }: {
   onClose: () => void;
-  refused: (why: string) => void;
+  noRelay: boolean;
   macs: boolean;
   here: boolean;
   checking: Check | null;
@@ -176,12 +177,14 @@ function AddDevice({ onClose, refused, macs, here, checking, setChecking }: {
     if (macs && !checking && pairings?.length) setChecking({ ...pairings[0], listed: true });
   }, [pairings?.length]);
   if (checking) return <CheckCode pairing={checking} onClose={onClose} again={() => setChecking(null)} />;
-  return <Offer onClose={onClose} refused={refused} macs={macs} here={here} took={setChecking} />;
+  return <Offer onClose={onClose} noRelay={noRelay} macs={macs} here={here} took={setChecking} />;
 }
 
-function Offer({ onClose, refused, macs, here, took }: {
+// Not on a relay (or the link refused), zero-beta's reason stands where the link would be, and a browser extension
+// can still be added below.
+function Offer({ onClose, noRelay, macs, here, took }: {
   onClose: () => void;
-  refused: (why: string) => void;
+  noRelay: boolean;
   macs: boolean;
   here: boolean;
   took: (pairing: Check) => void;
@@ -189,15 +192,16 @@ function Offer({ onClose, refused, macs, here, took }: {
   const [pair, setPair] = useState<PairLink | null>(null);
   const [left, setLeft] = useState(0);
   const [copied, setCopied] = useState(false);
+  const [why, setWhy] = useState<string | null>(noRelay ? noRelayAdd : null);
   const make = () =>
     zero.pairBrowser().then(
       (p) => (setPair(p), setCopied(false)),
-      (e: Error) => refused(e.message),
+      (e: Error) => setWhy(e.message),
     );
   // One link as the dialog opens, though React runs an effect twice in development.
   const asked = useRef(false);
   useEffect(() => {
-    if (!asked.current) (asked.current = true), make();
+    if (!asked.current && !why) (asked.current = true), make();
   });
   useEffect(() => {
     if (!pair) return;
@@ -217,39 +221,47 @@ function Offer({ onClose, refused, macs, here, took }: {
         </div>
         <div className="min-h-0 overflow-y-auto overscroll-contain px-5">
           <div className="flex flex-col gap-4">
-            <div className="flex h-[156px] items-start gap-4">
-              <div className="flex size-[136px] shrink-0 items-center justify-center rounded-[10px] bg-white p-2">
-                {pair && !ended && <QrCode text={pair.link} />}
+            {why ? (
+              <p role="alert" className="text-[13px] text-muted text-pretty">
+                {why}
+              </p>
+            ) : (
+              <>
+              <div className="flex h-[156px] items-start gap-4">
+                <div className="flex size-[136px] shrink-0 items-center justify-center rounded-[10px] bg-white p-2">
+                  {pair && !ended && <QrCode text={pair.link} />}
+                </div>
+                <div className="flex min-w-0 flex-col gap-2 text-[13px] text-pretty">
+                  <span>On a phone: scan this code with its camera.</span>
+                  <span>In another browser: open this link, then type its code.</span>
+                  <button
+                    type="button"
+                    disabled={!pair || ended}
+                    onClick={() => navigator.clipboard.writeText(pair!.link).then(() => setCopied(true))}
+                    className={`${ghost} -ml-2.5 self-start`}
+                  >
+                    <Icon name={copied ? "check" : "copy"} className="size-4" />
+                    {copied ? "Copied" : "Copy link"}
+                  </button>
+                  {pair && (
+                    <span className="text-muted">
+                      Code <span className="font-mono font-medium text-ink tabular-nums">{pair.code}</span>
+                    </span>
+                  )}
+                </div>
               </div>
-              <div className="flex min-w-0 flex-col gap-2 text-[13px] text-pretty">
-                <span>On a phone: scan this code with its camera.</span>
-                <span>In another browser: open this link, then type its code.</span>
-                <button
-                  type="button"
-                  disabled={!pair || ended}
-                  onClick={() => navigator.clipboard.writeText(pair!.link).then(() => setCopied(true))}
-                  className={`${ghost} -ml-2.5 self-start`}
-                >
-                  <Icon name={copied ? "check" : "copy"} className="size-4" />
-                  {copied ? "Copied" : "Copy link"}
-                </button>
-                {pair && (
-                  <span className="text-muted">
-                    Code <span className="font-mono font-medium text-ink tabular-nums">{pair.code}</span>
-                  </span>
+              <div className="flex h-8 items-center justify-between gap-2">
+                <span role="timer" className="text-[13px] text-muted tabular-nums">
+                  {!pair ? "" : ended ? "This link ended." : `Ends in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`}
+                </span>
+                {ended && (
+                  <button type="button" onClick={make} className={button}>
+                    New link
+                  </button>
                 )}
               </div>
-            </div>
-            <div className="flex h-8 items-center justify-between gap-2">
-              <span role="timer" className="text-[13px] text-muted tabular-nums">
-                {!pair ? "" : ended ? "This link ended." : `Ends in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`}
-              </span>
-              {ended && (
-                <button type="button" onClick={make} className={button}>
-                  New link
-                </button>
-              )}
-            </div>
+              </>
+            )}
             {macs && <AddMac took={took} />}
             {here && <AddExtension />}
           </div>
@@ -279,7 +291,7 @@ function AddExtension() {
   return (
     <section aria-label="Add a browser extension" className="flex flex-col gap-2 border-t border-line pt-4">
       <h3 className="text-sm font-semibold">Add a browser extension</h3>
-      <span className="text-[13px] text-muted text-pretty">Copy this link, then paste it in the Zero beta extension's Pair page in Chrome on this machine.</span>
+      <span className="text-[13px] text-muted text-pretty">Copy this link, then paste it in the Zero beta extension's Pair page in Chrome. Without a relay, it pairs Chrome on this machine only.</span>
       <button type="button" onClick={copy} className={`${ghost} -ml-2.5 self-start`}>
         <Icon name={copied ? "check" : "copy"} className="size-4" />
         {copied ? "Copied" : "Copy link"}

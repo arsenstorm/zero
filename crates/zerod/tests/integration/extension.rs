@@ -225,7 +225,6 @@ async fn an_extension_makes_only_its_own_ops() {
         "setPermissions",
         "configure",
         "devices",
-        "removeDevice",
         "pairBrowser",
         "pairExtension",
         "file",
@@ -241,6 +240,30 @@ async fn an_extension_makes_only_its_own_ops() {
     assert!(before.is_err_and(|e| e.contains("Attach the browser first")), "a browser's ops are for a browser attached");
     link.call(json!({"op": "browserAttach", "browser": {"version": "1"}})).await.expect("attached");
     link.call(json!({"op": "browserTasks"})).await.expect("the tasks a tab can be given to");
+}
+
+/// The extension's Unpair removes its own device and nothing else: another device, the page's or another Chrome's,
+/// stays paired whatever the extension asks.
+#[tokio::test]
+async fn an_extension_unpairs_itself_and_no_other_device() {
+    let (port, zerod, mut page) = zero_beta("ext-unpair").await;
+    let other = named_extension(port, &mut page, "Other Chrome").await;
+    let (mut link, _, device) = paired_extension(port, &mut page).await;
+    let listed = page.call("devices", json!({})).await;
+    let page_key = listed["result"].as_array().unwrap().iter().find(|d| d["you"] == true).unwrap()["key"].clone();
+    for key in [json!(other), page_key] {
+        let answer = link.call(json!({"op": "removeDevice", "key": key})).await;
+        assert!(answer.is_err(), "{key}: {answer:?}");
+    }
+    let answer = link.call(json!({"op": "removeDevice"})).await;
+    assert!(answer.is_err(), "which device must be said: {answer:?}");
+    assert_eq!(zerod.integrations.devices.list().len(), 3, "nothing removed");
+    // Removed, its link closes at once: the answer may not reach it, and the extension takes the close as done.
+    let answer = link.call(json!({"op": "removeDevice", "key": device})).await;
+    assert!(answer.as_ref().is_ok_and(Value::is_null) || answer.as_ref().is_err_and(|e| e == "closed"), "{answer:?}");
+    assert!(link.closes(Duration::from_secs(5)).await, "let go");
+    let keys: Vec<String> = zerod.integrations.devices.list().into_iter().map(|d| d.key).collect();
+    assert!(!keys.contains(&device) && keys.contains(&other) && keys.len() == 2, "{keys:?}");
 }
 
 /// The extension attached: a task's browser call goes to it, named and known by its device whatever it says of

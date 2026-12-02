@@ -331,6 +331,19 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
                 });
                 continue;
             }
+            // An extension's Unpair: its own device, never another, even on loopback (its /link is sealed as the page's).
+            if kind == crate::devices::Kind::Extension && request.op == "removeDevice" {
+                let answer = if request.key.as_deref() == Some(key) {
+                    crate::tunnel::browsers_pairing(&zerod, key, &request.op, Some(key), None, false)
+                } else {
+                    Err("An extension removes only itself: remove other devices in zero-beta's page".into())
+                };
+                let _ = out.send(match answer {
+                    Ok(result) => json!({"id": request.id, "ok": true, "result": result}),
+                    Err(error) => json!({"id": request.id, "ok": false, "error": error}),
+                });
+                continue;
+            }
             // A browser's pairing is its own: browsers and phones, and Macs on the page on this machine.
             if kind == crate::devices::Kind::Browser
                 && (request.op == "pairBrowser"
