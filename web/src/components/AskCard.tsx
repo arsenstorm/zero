@@ -37,6 +37,25 @@ export function AskCard({ asks, approvals, session, said, strip }: { asks: Ask[]
   );
 }
 
+// An answer given from inside a card (its row focused): the next ask's first row takes the focus as it comes, so the
+// next answer doesn't start again from the top of the page. When: a card that comes later has nothing to do with it.
+let carried = 0;
+const remember = () => (carried = document.activeElement?.closest("[data-ask]") ? Date.now() : 0);
+
+// The control that comes in its place takes the focus: an ask's first row, or a run's Stop. Checked on each render: a
+// run's button shows only once it starts.
+function useCarried<T extends HTMLElement>() {
+  const ref = useRef<T>(null);
+  useEffect(() => {
+    const lost = !document.activeElement || document.activeElement === document.body;
+    if (ref.current && lost && Date.now() - carried < 3000) {
+      carried = 0;
+      ref.current.focus();
+    }
+  });
+  return ref;
+}
+
 // A pick in flight: its row shows a spinner; refused, the error shows and the rows come back.
 function usePick() {
   const [picked, setPicked] = useState<number | null>(null);
@@ -44,6 +63,7 @@ function usePick() {
   async function act(index: number | null, run: () => Promise<unknown>) {
     setPicked(index ?? -1);
     setError(null);
+    remember();
     try {
       await run();
     } catch (e) {
@@ -84,7 +104,7 @@ function Allow({ approval, session }: { approval: Approval; session: string }) {
   // Its question and choices always in view: only the lines of what it would run give way, folded, and scroll in their
   // box.
   return (
-    <div className="flex min-h-0 flex-col gap-4 p-4 md:p-5">
+    <div data-ask className="flex min-h-0 flex-col gap-4 p-4 md:p-5">
       <div className="flex shrink-0 flex-col gap-1">
         <h2 className="text-[15px] font-semibold text-balance">{question}</h2>
         {reason && <p className="line-clamp-2 text-sm text-muted">{reason}</p>}
@@ -157,8 +177,10 @@ function Folded({ title, text }: { title?: string; text: string }) {
 
 // A numbered row, as the question card's options.
 function Row({ number, picked, off, onClick, children }: { number: number; picked: number | null; off?: boolean; onClick: () => void; children: ReactNode }) {
+  const ref = useCarried<HTMLButtonElement>();
   return (
     <button
+      ref={number === 1 ? ref : undefined}
       type="button"
       onClick={onClick}
       disabled={picked !== null || off}
@@ -198,7 +220,7 @@ export function One({ ask, task, said }: { ask: Ask; task?: string; said?: strin
     [ask.consequences?.[index], index === 0 && ask.why ? `Recommended: ${ask.why}` : null].filter((n): n is string => !!n);
 
   return (
-    <div className="flex min-h-0 flex-col gap-4 overflow-y-auto overscroll-contain p-4 md:p-5">
+    <div data-ask className="flex min-h-0 flex-col gap-4 overflow-y-auto overscroll-contain p-4 md:p-5">
       <div className="flex flex-col gap-1.5">
         <div className="flex items-start justify-between gap-3">
           <h2 className="text-[15px] font-semibold text-balance">{ask.title}</h2>
@@ -302,6 +324,7 @@ function Run({ ask }: { ask: Ask }) {
     if (el) el.scrollTop = el.scrollHeight;
   }, [ask.output]);
   const [stopping, setStopping] = useState(false);
+  const carry = useCarried<HTMLButtonElement>();
   const [stopError, setStopError] = useState<string | null>(null);
   const lost = ask.status === "lost";
   // Stopped by the user: its exit code, if any, is the signal's, not a failure.
@@ -326,11 +349,16 @@ function Run({ ask }: { ask: Ask }) {
           Zero couldn't stop it: {stopError}
         </p>
       )}
-      {ask.state === "running" && (
+      {/* One button, Stop and then Close: the focus stays on it as the run ends. */}
+      {(ask.state === "running" || ask.state === "answered") && (
         <button
+          ref={carry}
           type="button"
-          disabled={stopping}
+          // aria-disabled, not disabled: a disabled button drops the focus.
+          aria-disabled={(ask.state === "running" && stopping) || undefined}
           onClick={() => {
+            if (ask.state !== "running") return (remember(), zero.putAway(ask.id));
+            if (stopping) return;
             setStopping(true);
             setStopError(null);
             zero.cancelRun(ask.id).catch((e) => {
@@ -338,18 +366,9 @@ function Run({ ask }: { ask: Ask }) {
               setStopError(e instanceof Error ? e.message : String(e));
             });
           }}
-          className="h-11 self-end rounded-lg px-4 text-sm font-medium transition-[scale,background-color,opacity] duration-150 ease-out hover:bg-hover active:scale-[0.96] disabled:opacity-50 md:h-8"
+          className="h-11 self-end rounded-lg px-4 text-sm font-medium transition-[scale,background-color,opacity] duration-150 ease-out hover:bg-hover active:scale-[0.96] aria-disabled:opacity-50 aria-disabled:hover:bg-transparent md:h-8"
         >
-          Stop
-        </button>
-      )}
-      {ask.state === "answered" && (
-        <button
-          type="button"
-          onClick={() => zero.putAway(ask.id)}
-          className="h-11 self-end rounded-lg px-4 text-sm font-medium transition-[scale,background-color] duration-150 ease-out hover:bg-hover active:scale-[0.96] md:h-8"
-        >
-          Close
+          {ask.state === "running" ? "Stop" : "Close"}
         </button>
       )}
     </>
