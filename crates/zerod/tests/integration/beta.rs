@@ -2811,7 +2811,8 @@ pub(crate) mod isolated {
             let (code, dir) = (dir.join("code"), dir.clone());
             async move {
                 for _ in 0..400 {
-                    let written = std::fs::read_to_string(&code).ok().filter(|c| Some(c) != old.as_ref());
+                    // Written as truncate then write: read between the two, it is empty, not a code.
+                    let written = std::fs::read_to_string(&code).ok().filter(|c| !c.is_empty() && Some(c) != old.as_ref());
                     if let Some(written) = written
                         && TcpStream::connect(("127.0.0.1", port)).await.is_ok()
                     {
@@ -2852,8 +2853,10 @@ pub(crate) mod isolated {
         let listed = socket.call("devices", json!({})).await;
         assert_eq!(listed["result"].as_array().map(Vec::len), Some(2), "the phone and this browser: {listed}");
 
+        // Answered, or closed unanswered: with nothing to hand over, zero-beta can replace itself before the answer
+        // is written (its callers ignore it). The restart itself is what `up` waits on: a new code.
         let restarted = ask_socket(&dir.join("zerod.sock"), json!({"id": 1, "op": "restart"})).await;
-        assert!(restarted.contains("\"restarting\":true"), "{restarted}");
+        assert!(restarted.is_empty() || restarted.contains("\"restarting\":true"), "{restarted}");
         let code = up(Some(code)).await;
         assert_eq!(proved(port, &browser).await.call("list", json!({})).await["ok"], true, "paired after a restart");
 
