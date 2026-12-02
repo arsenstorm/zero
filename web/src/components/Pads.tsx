@@ -44,7 +44,7 @@ function Tip({ name, children }: { name: string; children: ReactElement }) {
 }
 const indent = (px: number) => ({ "--indent": `${px}px` }) as CSSProperties;
 
-// Asks the list once Zero is there; its `pads` events keep it current after.
+// Asks the list once Zero is there; its `pads` events keep it current after, and a read every 30 s.
 export function usePads() {
   const status = useZero((s) => s.status);
   const all = useZero((s) => s.pads);
@@ -53,6 +53,11 @@ export function usePads() {
   useEffect(() => {
     if (status === "ready" && !zero.state.pads) zero.padsList().catch(() => {});
   }, [status]);
+  // A file changed outside Zero raises no event: read again every 30 s while the page is shown, as the Mac does.
+  useEffect(() => {
+    const again = setInterval(() => document.visibilityState === "visible" && zero.state.status === "ready" && zero.padsList().catch(() => {}), 30_000);
+    return () => clearInterval(again);
+  }, []);
   const here = all && { pads: all.pads.filter((p) => p.workspace === workspace), folders: all.folders };
   return { here, trash: trash?.filter((p) => p.workspace === workspace) ?? [], workspace };
 }

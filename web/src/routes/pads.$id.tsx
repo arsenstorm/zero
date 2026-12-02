@@ -96,9 +96,15 @@ function PadView({ id }: { id: string }) {
     );
   }, [status]);
 
-  // Changed elsewhere (a `pads` event): taken when nothing here is unsaved; else said, and kept.
+  // Changed elsewhere (a `pads` event, or a file changed outside Zero, read every 30 s while the page is shown, as the
+  // Mac's): taken when nothing here is unsaved; else said, and kept.
+  const [polled, setPolled] = useState(0);
   useEffect(() => {
-    if (!seen || !revision.current || writing.current) return;
+    const again = setInterval(() => document.visibilityState === "visible" && setPolled((n) => n + 1), 30_000);
+    return () => clearInterval(again);
+  }, []);
+  useEffect(() => {
+    if ((!seen && !polled) || !revision.current || writing.current) return;
     read().then(
       (got) => {
         if (got.revision === revision.current || got.content === typed.current) return void ((revision.current = got.revision), (saved.current = got.content), setPad(got));
@@ -107,7 +113,7 @@ function PadView({ id }: { id: string }) {
       },
       (e: Error) => setMissing(e.message),
     );
-  }, [seen]);
+  }, [seen, polled]);
 
   async function write(force = false) {
     clearTimeout(timer.current);
@@ -218,8 +224,10 @@ function PadView({ id }: { id: string }) {
                     <Links pad={p} />
                   </div>
                 </div>
-                <p className="h-[22px] truncate text-[13px] text-muted">
-                  {p.folder ? `${p.folder} · ` : ""}Edited {stamp(p.updated * 1000)}
+                {/* The folder gives way, never the time. */}
+                <p className="flex h-[22px] min-w-0 text-[13px] whitespace-pre text-muted">
+                  {p.folder && <span className="truncate">{p.folder}</span>}
+                  <span className="shrink-0">{p.folder ? " · " : ""}Edited {stamp(p.updated * 1000)}</span>
                 </p>
               </header>
               {problem && (
@@ -227,10 +235,12 @@ function PadView({ id }: { id: string }) {
                   {problem}
                 </p>
               )}
-              <Toolbar field={field} shown={editing} />
+              {/* In the skeleton, its room only: hidden, it'd still be drawn as bones. */}
+              {pad ? <Toolbar field={field} shown={editing} /> : <div className="-my-2 h-9 md:h-7" />}
               {editing ? (
                 <Editor text={text} title={p.title} field={field} change={change} write={() => write()} fail={setProblem} />
-              ) : (pad ? text : p.content).trim() ? (
+              ) : // Only its "# Title" line, folded away: the prompt, as for an empty one.
+              (pad ? text : p.content).slice(headOf(pad ? text : p.content, p.title).length).trim() ? (
                 <TextMenu pad={p}>
                   <Prose text={pad ? text : p.content} sections={p.sections} fold={p.title} tick={pad ? tickLine : undefined} />
                 </TextMenu>
@@ -400,21 +410,24 @@ function Title({ pad, renamed, fail }: { pad: Pad; renamed: (pad: Pad) => void; 
     if (!title || title === pad.title) return;
     (zero.pad("rename", { pad: pad.id, title }) as Promise<Pad>).then((got) => renamed({ ...pad, title: got.title }), (e: Error) => fail(e.message));
   };
-  const key = (e: KeyboardEvent) => {
+  const key = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === "Enter") (e.preventDefault(), done());
     if (e.key === "Escape") setDraft(null);
   };
   if (draft !== null)
     return (
-      <input data-1p-ignore
+      // As tall as the title it stands in for (up to two lines), so a click doesn't move the page; a newline is a space.
+      <textarea
+        data-1p-ignore
         aria-label="Title"
         value={draft}
         placeholder="Untitled"
-        onChange={(e) => setDraft(e.target.value)}
+        rows={1}
+        onChange={(e) => setDraft(e.target.value.replace(/\n/g, " "))}
         onBlur={done}
         onKeyDown={key}
         autoFocus
-        className="min-w-0 flex-1 bg-transparent text-[28px] leading-tight font-semibold outline-none placeholder:text-faint"
+        className="field-sizing-content max-h-[2lh] min-w-0 flex-1 resize-none bg-transparent text-[28px] leading-tight font-semibold outline-none placeholder:text-faint"
       />
     );
   return (
@@ -424,7 +437,6 @@ function Title({ pad, renamed, fail }: { pad: Pad; renamed: (pad: Pad) => void; 
   );
 }
 
-// Copy link, and beside it a Markdown link or a section's: the Mac's header.
 // A right-click in the text (the Mac's, in its editor): a link to the section the click is in, and to the pad, as
 // Markdown. With words selected or on a link, the browser's own menu, for its Copy; on a phone, a long press selects.
 // ponytail: the read view only; Edit keeps the browser's menu (paste, spelling), the Mac adds to its own.
@@ -463,6 +475,7 @@ function TextMenu({ pad, children }: { pad: Pad; children: ReactNode }) {
   );
 }
 
+// Copy link, and beside it a Markdown link or a section's: the Mac's header.
 function Links({ pad }: { pad: Pad }) {
   const link = `zero://pad/${pad.id}`;
   return (
