@@ -112,23 +112,23 @@ async fn the_page_on_this_machine_lists_and_clears_what_zero_keeps() {
     let transcripts = row(&storage, "transcripts");
     assert_eq!((&transcripts["count"], &transcripts["clear"]), (&json!(1), &Value::Null), "{transcripts}");
     assert!(transcripts["size"].as_u64().unwrap() > 0);
-    assert_eq!(transcripts["keeps"]["why"], "Live tasks need them");
+    assert_eq!(transcripts["keeps"]["why"], "Active tasks use them");
     assert_eq!((&row(&storage, "archived")["count"], &row(&storage, "archived")["clear"]), (&json!(1), &Value::Null));
     // Snapshots: counted, never sized; a clear takes the archived task's alone, and says rewind goes with them.
     let snapshots = row(&storage, "snapshots");
     let (all, theirs_now) = (refs(&repo, ""), refs(&repo, &archived));
     assert_eq!((&snapshots["count"], &snapshots["size"]), (&json!(all), &Value::Null), "{snapshots}");
     assert_eq!((&snapshots["clear"]["count"], &snapshots["clear"]["size"]), (&json!(theirs_now), &Value::Null), "{snapshots}");
-    assert!(snapshots["clear"]["loses"].as_str().unwrap().contains("lose rewind"), "{snapshots}");
+    assert!(snapshots["clear"]["loses"].as_str().unwrap().contains("cannot rewind"), "{snapshots}");
     assert_eq!(snapshots["keeps"]["count"], json!(all - theirs_now));
     let uploads_row = row(&storage, "uploads");
     assert_eq!((&uploads_row["count"], &uploads_row["size"]), (&json!(3), &json!(600)), "parts aren't uploads yet: {uploads_row}");
     assert_eq!((&uploads_row["clear"]["count"], &uploads_row["clear"]["size"]), (&json!(1), &json!(200)), "{uploads_row}");
     assert_eq!(uploads_row["keeps"]["count"], 2);
-    assert_eq!(uploads_row["clear"]["loses"], "Archived tasks' pictures and files", "{uploads_row}");
+    assert_eq!(uploads_row["clear"]["loses"], "Archived tasks lose these pictures and files", "{uploads_row}");
     let media = row(&storage, "media");
     assert_eq!((&media["count"], &media["clear"]["count"], &media["clear"]["size"]), (&json!(2), &json!(1), &json!(20)), "{media}");
-    assert_eq!(media["clear"]["loses"], "Archived tasks' pictures and files", "{media}");
+    assert_eq!(media["clear"]["loses"], "Archived tasks lose these pictures and files", "{media}");
     let logs = row(&storage, "logs");
     assert_eq!((&logs["count"], &logs["clear"]["count"], &logs["clear"]["size"]), (&json!(4), &json!(2), &json!(17)), "{logs}");
     assert_eq!(logs["keeps"]["count"], 2);
@@ -150,7 +150,8 @@ async fn the_page_on_this_machine_lists_and_clears_what_zero_keeps() {
     assert!(answer.as_ref().is_err_and(|e| e.contains("only Zero.app does it")), "an agent's: {answer:?}");
     assert!(loose.exists(), "nothing cleared by a refusal");
 
-    for (kind, refused) in [("transcripts", "Live tasks need them"), ("archived", "deleted from the archive itself"), ("cache", "No kind")]
+    for (kind, refused) in
+        [("transcripts", "Active tasks use them"), ("archived", "from the archive"), ("cache", "There is no storage kind")]
     {
         let answer = local.call("storageClear", json!({"kind": kind})).await;
         assert!(answer["error"].as_str().is_some_and(|e| e.contains(refused)), "{kind}: {answer}");
@@ -229,14 +230,14 @@ async fn the_page_on_this_machine_removes_only_an_archived_tasks_worktree() {
         (&json!(true), &json!(true), &json!(false), &Value::Null),
         "a failed look is force: {unborn_row}"
     );
-    assert!(unborn_row["why"].as_str().is_some_and(|w| w.starts_with("Couldn't tell what's only here")), "{unborn_row}");
+    assert!(unborn_row["why"].as_str().is_some_and(|w| w.starts_with("Zero cannot tell")), "{unborn_row}");
     let live_row = row(&live_tree);
     assert_eq!((&live_row["tasks"][0]["id"], &live_row["tasks"][0]["state"]), (&json!(live), &json!("live")), "{live_row}");
-    assert_eq!((&live_row["removable"], &live_row["why"]), (&json!(false), &json!("A live task works in it")));
+    assert_eq!((&live_row["removable"], &live_row["why"]), (&json!(false), &json!("An active task uses it")));
     for tree in [&agents, &by_hand] {
         let mine = row(tree);
         assert_eq!((&mine["tasks"], &mine["removable"]), (&json!([]), &json!(false)), "{mine}");
-        assert!(mine["why"].as_str().is_some_and(|w| w.contains("No task of this Zero's")), "{mine}");
+        assert!(mine["why"].as_str().is_some_and(|w| w.contains("No task of this Zero")), "{mine}");
     }
     let clean_row = row(&clean);
     assert_eq!(clean_row["tasks"][0]["state"], "archived", "{clean_row}");
@@ -269,13 +270,13 @@ async fn the_page_on_this_machine_removes_only_an_archived_tasks_worktree() {
     let answer = crate::tunnel::call(&socket, asked).await;
     assert!(answer.as_ref().is_err_and(|e| e.contains("only Zero.app does it")), "an agent's: {answer:?}");
     for (path, force, refused) in [
-        (&live_tree, true, "A live task works in it"),
-        (&agents, true, "No task of this Zero's"),
-        (&by_hand, true, "No task of this Zero's"),
-        (&main, true, "Not a worktree"),
-        (&beside, true, "Not a worktree"),
-        (&worked, false, "only with force"),
-        (&unborn, false, "Couldn't tell what's only here"),
+        (&live_tree, true, "An active task uses it"),
+        (&agents, true, "No task of this Zero"),
+        (&by_hand, true, "No task of this Zero"),
+        (&main, true, "is not a worktree"),
+        (&beside, true, "is not a worktree"),
+        (&worked, false, "not committed or not pushed"),
+        (&unborn, false, "Zero cannot tell"),
     ] {
         let answer = local.call("worktreeRemove", remove(path, force)).await;
         assert!(answer["error"].as_str().is_some_and(|e| e.contains(refused)), "{path:?}: {answer}");

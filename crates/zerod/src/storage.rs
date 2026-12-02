@@ -120,7 +120,7 @@ pub async fn remove(daemon: &Daemon, path: &str, force: bool) -> Result<Value, S
         }
         let target = tree.path.to_string_lossy().into_owned();
         args.extend(["--", &target]);
-        git(&tree.project, &args).ok_or("git couldn't remove it")?;
+        git(&tree.project, &args).ok_or("Git could not remove the worktree")?;
         Ok(json!({"removed": target, "branch": tree.branch}))
     })
     .await
@@ -129,11 +129,11 @@ pub async fn remove(daemon: &Daemon, path: &str, force: bool) -> Result<Value, S
     Ok(removed)
 }
 
-const NOT_ONE: &str = "Not a worktree of a repo this Zero's tasks ran in";
-const NO_TASK: &str = "No task of this Zero's works in it: another Zero, Claude Code or the user may";
-const LIVE: &str = "A live task works in it";
-const FORCE: &str = "Uncommitted or unpushed work: removed only with force";
-const UNKNOWN: &str = "Couldn't tell what's only here: removed only with force";
+const NOT_ONE: &str = "This folder is not a worktree that this Zero's tasks used";
+const NO_TASK: &str = "No task of this Zero used it, and another app or person can use it";
+const LIVE: &str = "An active task uses it";
+const FORCE: &str = "It has changes that are not committed or not pushed";
+const UNKNOWN: &str = "Zero cannot tell if it has commits that are not pushed";
 
 /// A worktree as the page lists it.
 struct Tree {
@@ -162,7 +162,7 @@ impl Tree {
 /// Clears `kind` of what no live task needs, as it is now: what went, and what was kept and why.
 pub async fn clear(daemon: &Daemon, kind: &str) -> Result<Value, String> {
     if !KINDS.contains(&kind) {
-        return Err(format!("No kind of storage called {kind:?}"));
+        return Err(format!("There is no storage kind {kind:?}"));
     }
     let (home, live, kind) = (daemon.home().to_path_buf(), Live::of(daemon), kind.to_string());
     let cleared = tokio::task::spawn_blocking(move || Place::new(&home, live).clear(&kind)).await.map_err(|e| e.to_string())??;
@@ -313,7 +313,7 @@ impl Place {
     fn clear(&mut self, kind: &str) -> Result<Value, String> {
         let kind = self.kind(kind);
         let Some((_, targets)) = kind.takes else {
-            return Err(format!("{} aren't cleared here: {}", kind.name, kind.why));
+            return Err(format!("Zero does not clear {} here: {}", kind.name, kind.why));
         };
         let mut gone = Tally::default();
         let mut refs: BTreeMap<PathBuf, Vec<String>> = BTreeMap::new();
@@ -346,14 +346,14 @@ impl Place {
                 for dir in dirs(&self.home.join("sessions")) {
                     all.add(self.size(&dir))
                 }
-                Kind { name: "transcripts", all, takes: None, keeps: all, why: "Live tasks need them", sized: true, loses: None }
+                Kind { name: "transcripts", all, takes: None, keeps: all, why: "Active tasks use them", sized: true, loses: None }
             }
             "archived" => {
                 let mut all = Tally::default();
                 for dir in dirs(&self.home.join("archive")) {
                     all.add(self.size(&dir))
                 }
-                let why = "An archived task is deleted from the archive itself";
+                let why = "You delete an archived task from the archive";
                 Kind { name: "archived", all, takes: None, keeps: all, why, sized: true, loses: None }
             }
             "snapshots" => self.snapshots(&live),
@@ -389,9 +389,9 @@ impl Place {
             all,
             takes: Some((takes, targets)),
             keeps,
-            why: "Live tasks rewind with them; other ids may be another Zero's on this Mac",
+            why: "Active tasks rewind with them, or another Zero on this Mac made them",
             sized: false,
-            loses: Some("Archived tasks lose rewind once git cleans the project (two weeks by default)"),
+            loses: Some("Archived tasks cannot rewind after git cleans the project, by default after two weeks"),
         }
     }
 
@@ -412,8 +412,8 @@ impl Place {
                 targets.push(Target::File(file));
             }
         }
-        let why = "Named by a live task, or from the last hour";
-        let loses = Some("Archived tasks' pictures and files");
+        let why = "An active task uses them, or they are less than one hour old";
+        let loses = Some("Archived tasks lose these pictures and files");
         Kind { name, all, takes: Some((takes, targets)), keeps, why, sized: true, loses }
     }
 
@@ -435,7 +435,7 @@ impl Place {
                 targets.push(Target::File(file));
             }
         }
-        let why = "Live tasks' logs, and Zero's own from the last week";
+        let why = "Active tasks write them, or Zero wrote them in the last week";
         Kind { name: "logs", all, takes: Some((takes, targets)), keeps, why, sized: true, loses: None }
     }
 
