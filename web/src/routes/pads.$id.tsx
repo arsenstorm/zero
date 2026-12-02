@@ -1,12 +1,12 @@
 import { createFileRoute, useNavigate, useRouterState } from "@tanstack/react-router";
 import { type KeyboardEvent, type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 
-import { copy, readAhead, takeWriteNext } from "../components/Pads";
+import { copy, PadMenu, readAhead, takeWriteNext } from "../components/Pads";
 import { PhoneBar } from "../components/PhoneBar";
 import { CrumbLink, TopBar } from "../components/TopBar";
 import { Prose } from "../components/Prose";
 
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSub, DropdownMenuSubTrigger, DropdownMenuTrigger } from "../components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "../components/ui/dropdown-menu";
 import { Icon, type IconName } from "../components/ui/icon";
 import { RowMenu } from "../components/ui/context-menu";
 import { Skeleton } from "../components/ui/skeleton";
@@ -203,6 +203,8 @@ function PadView({ id }: { id: string }) {
     if (view) view.scrollTop += el.getBoundingClientRect().top + heightTo(el, from) - view.getBoundingClientRect().top - 24;
   }, [hash, pad?.revision, editing]);
 
+  // Its links, Rename…, the moves and Move to Trash: its row's items, as the list has them.
+  const menu = pad && <PadMenu pad={pad} fail={setProblem} />;
   const padCrumbs = [<CrumbLink key="pads" to="/pads">Scratchpads</CrumbLink>];
   if (missing && !pad)
     return (
@@ -214,8 +216,8 @@ function PadView({ id }: { id: string }) {
     );
   return (
     <div className="flex h-full flex-col">
-      <PhoneBar title={pad ? pad.title || "Untitled" : "Scratchpad"} back={{ to: "/pads", label: "Scratchpads" }} />
-      <TopBar crumbs={pad?.folder ? [...padCrumbs, pad.folder] : padCrumbs} title={pad ? pad.title || "Untitled" : null} />
+      <PhoneBar title={pad ? pad.title || "Untitled" : "Scratchpad"} back={{ to: "/pads", label: "Scratchpads" }} actions={menu} />
+      <TopBar crumbs={pad?.folder ? [...padCrumbs, pad.folder] : padCrumbs} title={pad ? pad.title || "Untitled" : null} menu={menu} />
       <div ref={scroller} className="relative min-h-0 flex-1 overflow-y-auto">
         <Skeleton data={pad} sample={sample} label="Loading the scratchpad">
           {(p) => (
@@ -484,55 +486,30 @@ function TextMenu({ pad, children }: { pad: Pad; children: ReactNode }) {
   );
 }
 
-// Copy link, and beside it a Markdown link or a section's: the Mac's header.
+// A section's Markdown link, beside Edit (the pad's own links are in its ⋯). Nothing when it has no sections.
 function Links({ pad }: { pad: Pad }) {
+  if (!pad.sections.length) return null;
   const link = `zero://pad/${pad.id}`;
   return (
-    <>
-      <button
-        type="button"
-        title="Copy this pad's link"
-        onClick={() => copy(link)}
-        className="flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium text-muted transition-colors duration-150 hover:bg-hover hover:text-ink max-md:hidden md:h-8"
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        aria-label="Link to a section"
+        title="Copy a section's Markdown link"
+        className="flex size-9 items-center justify-center rounded-lg text-muted transition-colors duration-150 hover:bg-hover hover:text-ink data-popup-open:bg-hover md:size-[26px]"
       >
-        <Icon name="link" className="size-4" />
-        Copy link
-      </button>
-      <DropdownMenu>
-        <DropdownMenuTrigger
-          aria-label="More links"
-          title="A Markdown link, or a section's"
-          className="flex size-9 items-center justify-center rounded-lg text-muted transition-colors duration-150 hover:bg-hover hover:text-ink data-popup-open:bg-hover md:size-[26px]"
-        >
-          <Icon name="chevron-down" className="size-3.5" />
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
-          <DropdownMenuItem onClick={() => copy(link)} className="md:hidden">
-            <Icon name="link" />
-            Copy link
-          </DropdownMenuItem>
-          <DropdownMenuItem onClick={() => copy(`[${pad.title}](${link})`)}>
-            <Icon name="copy" />
-            Copy Markdown link
-          </DropdownMenuItem>
-          {pad.sections.length > 0 && (
-            <DropdownMenuSub>
-              <DropdownMenuSubTrigger>
-                <Icon name="link" />
-                Link to a section
-              </DropdownMenuSubTrigger>
-              <DropdownMenuContent side="right" align="start" sideOffset={4}>
-                {pad.sections.map((s) => (
-                  <DropdownMenuItem key={s.slug} onClick={() => copy(`[${pad.title} › ${s.title}](${link}#${s.slug})`)}>
-                    {" ".repeat(3 * Math.max(0, s.level - 1))}
-                    {s.title}
-                  </DropdownMenuItem>
-                ))}
-              </DropdownMenuContent>
-            </DropdownMenuSub>
-          )}
-        </DropdownMenuContent>
-      </DropdownMenu>
-    </>
+        <Icon name="link" className="size-3.5" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>Link to a section</DropdownMenuLabel>
+          {pad.sections.map((s) => (
+            <DropdownMenuItem key={s.slug} onClick={() => copy(`[${pad.title} › ${s.title}](${link}#${s.slug})`)}>
+              {" ".repeat(3 * Math.max(0, s.level - 1))}
+              {s.title}
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }

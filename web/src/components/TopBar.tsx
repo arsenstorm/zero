@@ -5,6 +5,7 @@ import { machines, useMacNames } from "../lib/network";
 import { taskOrder, useView } from "../lib/order";
 import { plain } from "../lib/plain";
 import { placeOf, useZero } from "../lib/zero";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "./ui/dropdown-menu";
 import { Icon } from "./ui/icon";
 import { more } from "./ui/look";
 import { Skeleton } from "./ui/skeleton";
@@ -119,5 +120,21 @@ export function CrumbLink({ to, params, children }: { to: string; params?: Recor
     <Link to={to} params={params} className={crumb}>
       {children}
     </Link>
+  );
+}
+
+// A page's ⋯ right after its name, in the top bar and the phone's: the items its row's menu has in the sidebar. The
+// task's own is TaskMenu, the same button.
+export function BarMenu({ items }: { items: ReactNode }) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        aria-label="More"
+        className="relative flex size-11 shrink-0 items-center justify-center rounded-lg text-muted transition-colors duration-150 hover:bg-hover hover:text-ink data-popup-open:bg-hover md:size-7 md:before:absolute md:before:-inset-1.5"
+      >
+        <Icon name="dots" className="size-[18px] md:size-4" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start">{items}</DropdownMenuContent>
+    </DropdownMenu>
   );
 }

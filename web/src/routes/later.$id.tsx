@@ -1,14 +1,14 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { Icon } from "../components/ui/icon";
 import { useEffect, useState } from "react";
-import { DeleteNote, pickUp } from "../components/Later";
+import { LaterMenu, pickUp } from "../components/Later";
 import { startFrom } from "../components/NewTask";
 import { Prose } from "../components/Prose";
 import { PhoneBar } from "../components/PhoneBar";
 import { CrumbLink, TopBar } from "../components/TopBar";
 import { stamp } from "../lib/timeline";
 import { errorText, type LaterItem, useZero, zero } from "../lib/zero";
-import { ghost, primary } from "../components/ui/look";
+import { primary } from "../components/ui/look";
 
 export const Route = createFileRoute("/later/$id")({ component: LaterItemPage });
 
@@ -31,7 +31,6 @@ function Item({ id }: { id: string }) {
   const [missing, setMissing] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [deleting, setDeleting] = useState(false);
   const navigate = useNavigate();
   useEffect(() => {
     if (status !== "ready") return;
@@ -61,29 +60,17 @@ function Item({ id }: { id: string }) {
       setBusy(false);
     }
   }
-  // The rest shows at once, in the list this page reads (zero.guess); refused, it goes back and says why.
-  function edit(what: string, fields: Record<string, unknown>) {
-    setError(null);
-    zero.later("edit", { item: id, ...fields }).then(
-      (got) => setItem(got as LaterItem),
-      (e) => setError(`Zero couldn't ${what}: ${errorText(e)}`),
-    );
-  }
-  // Gone from the list at once, so back to it; refused, it comes back there and the Rail says why.
-  function remove(what: string) {
-    zero.later("delete", { item: id }).catch((e) => zero.fail(`Zero couldn't ${what}: ${errorText(e)}`));
-    navigate({ to: "/later" });
-  }
-
   // Done as the list has it: a click shows at once there (zero.guess), and here with it.
   const mine = listed?.find((i) => i.id === id);
   const done = mine?.done ?? item?.done;
   const suggested = mine?.suggested ?? item?.suggested;
   const waiting = !!item?.resume && !done;
+  // Keep, Done, Dismiss, Put back and Delete are its ⋯'s, as its row's in the list; the page keeps its one main action.
+  const menu = item && <LaterMenu item={{ ...item, done: !!done, suggested: !!suggested }} />;
   return (
     <div className="flex h-full flex-col">
-      <PhoneBar title="Later" back={{ to: "/later", label: "Later" }} />
-      <TopBar crumbs={[<CrumbLink key="later" to="/later">Later</CrumbLink>]} title={missing ? "No such note" : (item?.note ?? null)} />
+      <PhoneBar title="Later" back={{ to: "/later", label: "Later" }} actions={menu} />
+      <TopBar crumbs={[<CrumbLink key="later" to="/later">Later</CrumbLink>]} title={missing ? "No such note" : (item?.note ?? null)} menu={menu} />
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto flex max-w-[832px] flex-col gap-4 px-4 pt-5 pb-10 md:px-9 md:pt-10">
           {missing ? (
@@ -134,30 +121,6 @@ function Item({ id }: { id: string }) {
                     Start a task from this
                   </button>
                 )}
-                {suggested && (
-                  <button type="button" onClick={() => edit("keep it", { keep: true })} title="Keep it in Later; otherwise it goes a week after it was saved" className={ghost}>
-                    Keep
-                  </button>
-                )}
-                {!waiting && !suggested && (
-                  <button type="button" onClick={() => edit("mark it", { done: !done })} className={ghost}>
-                    {done ? "Not done" : "Done"}
-                  </button>
-                )}
-                <span className="flex-1" />
-                {suggested ? (
-                  <button type="button" onClick={() => remove("dismiss it")} className={ghost}>
-                    Dismiss
-                  </button>
-                ) : waiting ? (
-                  <button type="button" onClick={() => remove("put it back")} title="Back in the tasks, paused, and out of Later" className={ghost}>
-                    Put back
-                  </button>
-                ) : (
-                  <button type="button" onClick={() => setDeleting(true)} className={ghost}>
-                    Delete…
-                  </button>
-                )}
               </div>
               {error && (
                 <p role="alert" className="text-sm text-red">
@@ -198,7 +161,6 @@ function Item({ id }: { id: string }) {
           )}
         </div>
       </div>
-      {item && <DeleteNote item={item} open={deleting} onOpenChange={setDeleting} onDeleted={() => navigate({ to: "/later" })} />}
     </div>
   );
 }

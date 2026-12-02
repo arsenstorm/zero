@@ -11,7 +11,7 @@ import { Logo } from "./Logo";
 import { PhoneBar } from "./PhoneBar";
 import { NoAccount } from "./NoAccount";
 import { SavedForLater } from "./Notice";
-import { AccountCard } from "./ZeroAccount";
+import { AccountCard } from "./AccountCard";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSub, DropdownMenuSubTrigger, DropdownMenuTrigger } from "./ui/dropdown-menu";
 import { Icon, type IconName } from "./ui/icon";
 import { pill } from "./ui/look";

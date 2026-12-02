@@ -175,13 +175,8 @@ test("screens", async ({ page }) => {
     await page.mouse.move(700, 400);
   }
   await page.getByRole("link", { name: /^Beta daemon/ }).click();
-  await expect(page.getByRole("heading", { name: "Ship the web slice › Beta daemon" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Beta daemon$/ })).toBeVisible();
   await shot(page, "worker");
-  await page.goto("/t/s-lead");
-  await page.getByRole("button", { name: "4 workers" }).click();
-  await expect(page.getByRole("region", { name: "Workers" }).getByRole("link")).toHaveCount(3);
-  await shot(page, "workers-panel");
-  await page.keyboard.press("Escape");
   // Stopped with a message queued: held, with Send to let it go on.
   await page.goto("/");
   await openTask(page, /Rename the billing/, "Billing");

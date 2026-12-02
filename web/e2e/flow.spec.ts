@@ -329,24 +329,12 @@ test("workers under their lead", async () => {
   await expect(workers.nth(1)).toContainText("Needs you");
   await shot(page, "workers");
 
-  // The lead's page lists its workers too (on a phone, the only list a task's page has): as the Mac's, those that need
-  // the user (or are at work) alone while any do, the rest behind their count.
   await expect(workers.first()).toContainText("Replied");
-  await page.goto(`/t/${lead}`);
-  await page.getByRole("button", { name: "2 workers" }).click();
-  const panel = page.getByRole("region", { name: "Workers" });
-  const listed = panel.getByRole("link");
-  await expect(listed).toHaveText([/Part two/]);
-  await panel.getByRole("button", { name: "All 2" }).click();
-  await expect(listed).toHaveText([/Part two/, /Part one/]);
-  await shot(page, "workers-panel");
-  await page.keyboard.press("Escape");
-  await expect(listed).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "2 workers" })).toBeFocused();
 
   await workers.first().click();
   await expect(page).toHaveURL(new RegExp(`/t/${one}$`));
-  await expect(page.getByRole("heading", { name: /› Part one$/ })).toBeVisible();
+  // The lead is in the bar before the name: a crumb on a wider screen, in the heading on a phone.
+  await expect(page.getByRole("heading", { name: /Part one$/ })).toBeVisible();
   await expect(page.getByRole("main").getByText("Fake reply to: Do part one")).toBeVisible();
   await page.reload();
   await expect(fold).toHaveAttribute("aria-expanded", "true");
@@ -1233,9 +1221,14 @@ test("Later: notes, a suggestion and a task saved whole", async () => {
   await expect(item.locator("strong")).toHaveText("dropped");
   await expect(item.getByRole("link", { name: "https://example.com/relay" })).toHaveAttribute("target", "_blank");
   await shot(page, "later-item");
-  await item.getByRole("button", { name: "Done", exact: true }).click();
-  await expect(item.getByRole("button", { name: "Not done" })).toBeVisible();
-  await item.getByRole("button", { name: "Delete…" }).click();
+  // Done and Delete… are its ⋯'s, after its name in the bar, as its row's in the list.
+  const more = page.getByRole("main").getByRole("button", { name: "More" });
+  await more.click();
+  await page.getByRole("menuitem", { name: "Done", exact: true }).click();
+  await expect(item.getByText("Done", { exact: true })).toBeVisible();
+  await more.click();
+  await expect(page.getByRole("menuitem", { name: "Not done" })).toBeVisible();
+  await page.getByRole("menuitem", { name: "Delete…" }).click();
   const asking = page.getByRole("dialog", { name: "Delete “Read the relay's logs”?" });
   // Red, not the knob's fill: the two never share a class list.
   const fill = (css: string) => page.evaluate((css) => {
@@ -1278,8 +1271,8 @@ test("Later: notes, a suggestion and a task saved whole", async () => {
   await suggestions.getByRole("button", { name: /Suggested by agents/ }).click();
   await suggestions.getByRole("link", { name: /Look at the relay's reconnects/ }).click();
   await expect(page.getByText(/^Suggested /)).toBeVisible();
-  await page.getByRole("button", { name: "Keep" }).click();
-  await expect(page.getByRole("button", { name: "Keep" })).toBeHidden();
+  await page.getByRole("main").getByRole("button", { name: "More" }).click();
+  await page.getByRole("menuitem", { name: "Keep" }).click();
   await expect(page.getByText(/^Saved /)).toBeVisible();
 
   // A task saved whole: out of the tasks, in Later as a Task, and back where it was once resumed.

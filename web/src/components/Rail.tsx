@@ -4,7 +4,7 @@ import { byCli, limited, level, needsYouIn, shown, type Usage, usageDetails, win
 import { type SignIn, useInboxCount, useZero, type Workspace, zero } from "../lib/zero";
 import { fades } from "./fades";
 import { Mark } from "./ModelSelector";
-import { useWorkspaceMenu } from "./Settings";
+import { useWorkspaceMenu } from "./WorkspaceMenu";
 import { Failed } from "./TaskMenu";
 import { RowMenu } from "./ui/context-menu";
 import { DropdownMenuItem } from "./ui/dropdown-menu";
@@ -42,7 +42,7 @@ export function Rail() {
   const color = marked.startsWith("workspace:") ? workspaceColors[workspaces.find((w) => `workspace:${w.id}` === marked)?.color ?? ""] : undefined;
 
   return (
-    <Sidebar ref={rail} render={<nav aria-label="Places" />} className="relative w-12 shrink-0 items-center gap-1.5 pt-[50px] pb-3 max-md:hidden">
+    <Sidebar ref={rail} render={<nav aria-label="Places" />} className="relative w-12 shrink-0 items-center gap-1.5 pt-[17px] pb-3 max-md:hidden">
       <SidebarMenuButton size="rail" tooltip="Inbox" render={<Link to="/inbox" data-mark="inbox" aria-label="Inbox" />}>
         <Icon name="inbox" fill={marked === "inbox" ? "glyph" : "outline"} className={`size-[17px] ${marked === "inbox" ? "text-ink" : "text-muted"}`} />
         {asks && <Dot />}

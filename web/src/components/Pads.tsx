@@ -1,10 +1,12 @@
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
-import { type CSSProperties, createContext, type FormEvent, type ReactElement, type ReactNode, type RefObject, useContext, useEffect, useRef, useState } from "react";
+import { type CSSProperties, createContext, type ReactElement, type ReactNode, useContext, useEffect, useRef, useState } from "react";
 import type { Pad, PadSummary } from "../lib/pads";
 import { errorText, useZero, zero } from "../lib/zero";
 
 import { Confirm } from "./Settings";
-import { Dialog, DialogClose, DialogContent, DialogTitle } from "./ui/dialog";
+import { BarMenu } from "./TopBar";
+import { NameDialog } from "./NameDialog";
+import { copy } from "../lib/copy";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -19,7 +21,6 @@ import { Icon } from "./ui/icon";
 import { Sidebar, SidebarHeader, useSidebar } from "./ui/sidebar";
 import { fills, Skeleton } from "./ui/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip";
-import { button, field, primary } from "./ui/look";
 
 // Scratchpads, as the Mac's page (ScratchpadsView): folders and pads in a tree, the pads of the workspace shown, folders
 // shared by all; a search over titles and folders; the Trash at the foot. Every change is one `pad` tool (PROTOCOL.md).
@@ -29,7 +30,6 @@ const nameOf = (folder: string) => folder.slice(folder.lastIndexOf("/") + 1);
 const within = (folder: string, outer: string) => folder === outer || folder.startsWith(`${outer}/`);
 const byTitle = (a: PadSummary, b: PadSummary) => a.title.localeCompare(b.title, undefined, { numeric: true });
 const link = (pad: { id: string }) => `zero://pad/${pad.id}`;
-export const copy = (text: string) => navigator.clipboard?.writeText(text).catch(() => {});
 
 // A row's name beside it while the sidebar shows its icons, as SidebarMenuButton's tooltip.
 function Tip({ name, children }: { name: string; children: ReactElement }) {
@@ -360,10 +360,24 @@ function PadRow({ pad, left, shown, folders, withFolder }: { pad: PadSummary; le
   );
 }
 
+// A pad's own page: the ⋯ after its name in the top bar and the phone's, with its row's items; a refusal in the page's
+// problem line.
+export function PadMenu({ pad, fail }: { pad: PadSummary; fail: (said: string) => void }) {
+  const folders = useZero((s) => s.pads?.folders) ?? [];
+  const menu = usePadMenu(pad, folders, fail);
+  return (
+    <>
+      <BarMenu items={menu.items} />
+      {menu.dialogs}
+    </>
+  );
+}
+
 // A pad's ⋯ and right-click: its links, Rename…, Move to folder ▸, Move to workspace ▸, Move to Trash; the Mac's menu.
 // Rename's dialog apart from the items: a menu's rows go as it closes.
-function usePadMenu(pad: PadSummary, folders: string[]) {
-  const fail = useContext(Problem);
+function usePadMenu(pad: PadSummary, folders: string[], failed?: (said: string) => void) {
+  const listed = useContext(Problem);
+  const fail = failed ?? listed;
   const navigate = useNavigate();
   const workspaces = useZero((s) => s.workspaces);
   const path = useRouterState({ select: (s) => s.location.pathname });
@@ -433,7 +447,7 @@ function usePadMenu(pad: PadSummary, folders: string[]) {
       </DropdownMenuItem>
     </>
   );
-  return { items, dialogs: renaming && <Rename pad={pad} onClose={() => setRenaming(false)} /> };
+  return { items, dialogs: renaming && <Rename pad={pad} fail={fail} onClose={() => setRenaming(false)} /> };
 }
 
 // A pad in the Trash: Put back (and it opens), or Delete forever after a Confirm.
@@ -478,49 +492,9 @@ function Trashed({ pad }: { pad: PadSummary }) {
   );
 }
 
-export function NameDialog({ title, label, value, placeholder = "Name", finalFocus, onClose, save }: { title: string; label: string; value: string; placeholder?: string; finalFocus?: RefObject<HTMLElement | null>; onClose: () => void; save: (name: string) => Promise<unknown> }) {
-  const [name, setName] = useState(value);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  async function submit(e: FormEvent) {
-    e.preventDefault();
-    setBusy(true);
-    try {
-      await save(name.trim());
-      onClose();
-    } catch (err) {
-      setError((err as Error).message);
-      setBusy(false);
-    }
-  }
-  return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent finalFocus={finalFocus} className="w-[min(400px,calc(100vw-2rem))]">
-        <form onSubmit={submit} className="flex flex-col gap-4">
-          <DialogTitle className="line-clamp-2">{title}</DialogTitle>
-          <input data-1p-ignore aria-label="Name" placeholder={placeholder} value={name} onChange={(e) => setName(e.target.value)} onFocus={(e) => e.target.select()} autoFocus autoComplete="off" className={field} />
-          {error && (
-            <p role="alert" className="text-sm text-red">
-              {error}
-            </p>
-          )}
-          <div className="flex justify-end gap-2">
-            <DialogClose type="button" className={button}>
-              Cancel
-            </DialogClose>
-            <button type="submit" disabled={busy || !name.trim() || name.trim() === value} className={primary}>
-              {label}
-            </button>
-          </div>
-        </form>
-      </DialogContent>
-    </Dialog>
-  );
-}
 
 // Renamed at once in the list (zero.guess): the dialog closes, a refusal in the page's problem line.
-function Rename({ pad, onClose }: { pad: PadSummary; onClose: () => void }) {
-  const fail = useContext(Problem);
+function Rename({ pad, fail, onClose }: { pad: PadSummary; fail: (said: string) => void; onClose: () => void }) {
   return <NameDialog title="Rename" label="Rename" value={pad.title} onClose={onClose} save={async (title) => void tried(fail, zero.pad("rename", { pad: pad.id, title }))} />;
 }
 
@@ -557,3 +531,6 @@ export const takeWriteNext = (id: string) => {
   if (yes) writeNext = null;
   return yes;
 };
+
+// In files of their own for TaskMenu, which the first load carries; kept here for the pages that import them from here.
+export { copy, NameDialog };

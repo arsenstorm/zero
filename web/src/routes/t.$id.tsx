@@ -15,7 +15,6 @@ import { PermissionsPick } from "../components/RunAs";
 import { StateIcon } from "../components/StateIcon";
 import { TaskMenu } from "../components/TaskMenu";
 import { CrumbLink, TaskSteps, TopBar } from "../components/TopBar";
-import { Workers } from "../components/Workers";
 import { EmptyState } from "../components/EmptyState";
 import { ChipsSkeleton, fills, Skeleton } from "../components/ui/skeleton";
 import { away as awayWith, machineName, useMacNames } from "../lib/network";
@@ -185,6 +184,8 @@ function TaskPage() {
   const away = awayWith(own);
   const since = own?.since ? stamp(own.since * 1000) : null;
   const name = row?.task ?? (conversation ? taskName(conversation) : own ? nameOf(own) : "");
+  // In both bars: held while it loads, said when Zero can't open it.
+  const title = name || (missing ? "No such task" : null);
   // A worker: its member on its lead's row, with its state and what's kept for its next turn, as a lead's row has them.
   const member = lead?.team?.find((m) => m.session === id);
   const state = row ? (row.own ?? row.state) : member?.state;
@@ -203,29 +204,19 @@ function TaskPage() {
     <div className="flex h-full">
       <div className="flex min-w-0 flex-1 flex-col">
         <PhoneBar
-          title={name}
+          title={title}
           lead={[macName, lead?.task].filter(Boolean).join(" › ") || undefined}
-          actions={
-            <>
-              {row && <Workers lead={row} />}
-              {menu}
-            </>
-          }
+          actions={menu}
         >
           {state && <StateIcon state={state} />}
         </PhoneBar>
         <TopBar
           crumbs={crumbs}
-          title={name || null}
+          title={title}
           heading
           icon={state && <StateIcon state={state} />}
           menu={menu}
-          trail={
-            <>
-              {row && <Workers lead={row} />}
-              <TaskSteps id={id} />
-            </>
-          }
+          trail={<TaskSteps id={id} />}
         />
         {(conversation ? !(away && !conversation.items.length) : !away && !missing) ? (
           <div className="relative flex min-h-0 flex-1 flex-col">

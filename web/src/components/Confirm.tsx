@@ -1,0 +1,42 @@
+import { useState } from "react";
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "./ui/dialog";
+import { button, danger } from "./ui/look";
+
+// Asked first, a destructive step; its error said in the dialog.
+export function Confirm({ title, detail, action, run, onClose }: { title: string; detail: string; action: string; run: () => Promise<unknown>; onClose: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  async function go() {
+    setBusy(true);
+    try {
+      await run();
+      onClose();
+    } catch (e) {
+      setError(`Zero couldn't: ${e instanceof Error ? e.message : String(e)}`);
+      setBusy(false);
+    }
+  }
+  return (
+    <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
+      <DialogContent className="w-[min(360px,calc(100vw-2rem))]">
+        <div className="flex flex-col gap-1.5">
+          <DialogTitle className="line-clamp-2">{title}</DialogTitle>
+          <DialogDescription>{detail}</DialogDescription>
+        </div>
+        {error && (
+          <p role="alert" className="text-sm text-red">
+            {error}
+          </p>
+        )}
+        <div className="flex justify-end gap-2">
+          <DialogClose disabled={busy} className={button}>
+            Cancel
+          </DialogClose>
+          <button type="button" disabled={busy} onClick={go} className={danger}>
+            {action}
+          </button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}

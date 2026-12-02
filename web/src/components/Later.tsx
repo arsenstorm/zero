@@ -1,8 +1,9 @@
 import { useNavigate } from "@tanstack/react-router";
-import { type ReactElement, useState } from "react";
+import { type ReactElement, type ReactNode, useState } from "react";
 import { errorText, type LaterItem, zero } from "../lib/zero";
 import { startFrom } from "./NewTask";
 import { Failed } from "./TaskMenu";
+import { BarMenu } from "./TopBar";
 import { RowMenu } from "./ui/context-menu";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "./ui/dialog";
 import { DropdownMenuItem, DropdownMenuSeparator } from "./ui/dropdown-menu";
@@ -100,15 +101,41 @@ export function DeleteNote({ item, open, onOpenChange, onDeleted }: { item: Late
 export const pickUp = (item: LaterItem) =>
   `Pick up ${item.link}: ${item.note}\n\nRead it in full first with \`zero later view ${item.id}\`, and mark it done with \`zero later done ${item.id}\` once it is.`;
 
-/** A Later row's right-click: its page's buttons (Resume or Start a task, Keep, Done), Copy link, then Dismiss, Put
- *  back or Delete…. A refusal said in a dialog, as the list has no line for it. */
+/** A Later row's right-click: Resume or Start a task, Keep, Done, Copy link, then Dismiss, Put back or Delete…. A
+ *  refusal said in a dialog, as the list has no line for it. */
 export function LaterRowMenu({ item, children }: { item: LaterItem; children: ReactElement }) {
+  const menu = useLaterMenu(item);
+  return (
+    <>
+      <RowMenu items={menu.items}>{children}</RowMenu>
+      {menu.dialogs}
+    </>
+  );
+}
+
+/** The same items as the ⋯ after an item's name on its page: gone from Later, it goes back to the list. */
+export function LaterMenu({ item }: { item: LaterItem }) {
+  const navigate = useNavigate();
+  const menu = useLaterMenu(item, () => navigate({ to: "/later" }));
+  return (
+    <>
+      <BarMenu items={menu.items} />
+      {menu.dialogs}
+    </>
+  );
+}
+
+function useLaterMenu(item: LaterItem, gone?: () => void): { items: ReactNode; dialogs: ReactNode } {
   const navigate = useNavigate();
   const [deleting, setDeleting] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
   const act = (what: string, run: () => Promise<unknown>) => () => run().catch((e) => setFailed(`Zero couldn't ${what}: ${errorText(e)}`));
   const edit = (what: string, fields: Record<string, unknown>) => act(what, () => zero.later("edit", { item: item.id, ...fields }));
-  const remove = (what: string) => act(what, () => zero.later("delete", { item: item.id }));
+  // From its page, back to the list at once; refused, it comes back there and the Rail says why (as the page did).
+  const remove = (what: string) =>
+    gone
+      ? () => (zero.later("delete", { item: item.id }).catch((e) => zero.fail(`Zero couldn't ${what}: ${errorText(e)}`)), gone())
+      : act(what, () => zero.later("delete", { item: item.id }));
   const waiting = !!item.resume && !item.done;
   const items = (
     <>
@@ -130,11 +157,11 @@ export function LaterRowMenu({ item, children }: { item: LaterItem; children: Re
       )}
     </>
   );
-  return (
+  const dialogs = (
     <>
-      <RowMenu items={items}>{children}</RowMenu>
-      <DeleteNote item={item} open={deleting} onOpenChange={setDeleting} onDeleted={() => {}} />
+      <DeleteNote item={item} open={deleting} onOpenChange={setDeleting} onDeleted={() => gone?.()} />
       <Failed said={failed} onClose={() => setFailed(null)} />
     </>
   );
+  return { items, dialogs };
 }

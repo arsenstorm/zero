@@ -23,18 +23,20 @@ import { allow, type Permission, turn, usePermission } from "../lib/notify";
 import { type Project, type Workspace, useZero, zero } from "../lib/zero";
 import linearMark from "../assets/linear.png";
 import { GitSection } from "./GitSettings";
+import { Confirm } from "./Confirm";
+import { useWorkspaceMenu } from "./WorkspaceMenu";
 
 import { PhoneBar } from "./PhoneBar";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "./ui/dialog";
 import { RowMenu } from "./ui/context-menu";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "./ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "./ui/dropdown-menu";
 import { Icon, type IconName } from "./ui/icon";
 import { Skeleton } from "./ui/skeleton";
 import { picked, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select";
 import { Sidebar, SidebarGroup, SidebarGroupLabel, SidebarHeader, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "./ui/sidebar";
-import { WorkspaceGlyph, WorkspaceMark, workspaceColors, workspaceIcons } from "./WorkspaceMark";
+import { WorkspaceMark } from "./WorkspaceMark";
 import { accountPage, useAccountServed } from "./ZeroAccount";
-import { button, danger, dangerSoft, field, ghost, more, primary } from "./ui/look";
+import { button, dangerSoft, field, ghost, more, primary } from "./ui/look";
 import { session } from "../lib/account";
 import { pageTitles, search, setting, type SettingId, slug } from "../lib/settingsIndex";
 
@@ -749,152 +751,6 @@ export function WorkspacesSettings() {
   );
 }
 
-/** A workspace's menu in Settings: Edit…, Move up, Move down, Delete…; `edit` alone for the rail's tile. `fail` says
- *  a refusal (null once one goes through). */
-export function useWorkspaceMenu(fail: (said: string | null) => void) {
-  const workspaces = useZero((s) => s.workspaces);
-  const [editing, setEditing] = useState<Workspace | null>(null);
-  const [deleting, setDeleting] = useState<Workspace | null>(null);
-  const run = (what: string, work: Promise<unknown>) =>
-    work.then(
-      () => fail(null),
-      (e: Error) => fail(`Zero couldn't ${what}: ${e.message}`),
-    );
-  const move = (at: number, by: number) => {
-    const order = workspaces.map((w) => w.id);
-    [order[at], order[at + by]] = [order[at + by], order[at]];
-    run("move it", zero.reorderWorkspaces(order));
-  };
-  const items = (w: Workspace) => {
-    const at = workspaces.findIndex((o) => o.id === w.id);
-    return (
-      <>
-        <DropdownMenuItem onClick={() => setEditing(w)}>Edit…</DropdownMenuItem>
-        <DropdownMenuItem disabled={at <= 0} onClick={() => move(at, -1)}>
-          Move up
-        </DropdownMenuItem>
-        <DropdownMenuItem disabled={at < 0 || at === workspaces.length - 1} onClick={() => move(at, 1)}>
-          Move down
-        </DropdownMenuItem>
-        {w.id !== "zero" && (
-          <>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem onClick={() => setDeleting(w)}>Delete…</DropdownMenuItem>
-          </>
-        )}
-      </>
-    );
-  };
-  const dialogs = (
-    <>
-      {editing && <EditWorkspace workspace={editing} onClose={() => setEditing(null)} save={(w) => run("save it", zero.saveWorkspace(w))} />}
-      {deleting && (
-        <Confirm
-          title={`Delete ${deleting.name}?`}
-          detail="Its tasks are Zero's again."
-          action="Delete"
-          onClose={() => setDeleting(null)}
-          // Closes at once: the workspace goes from the lists (zero.guess); refused, it comes back and `fail` says why.
-          run={async () => void run("delete it", zero.deleteWorkspace(deleting.id))}
-        />
-      )}
-    </>
-  );
-  return { items, edit: setEditing, dialogs };
-}
-
-// A workspace's name, icon and colour, as New workspace picks them: shown at once, a refusal in the page's error line.
-function EditWorkspace({ workspace, onClose, save: saved }: { workspace: Workspace; onClose: () => void; save: (workspace: Workspace) => void }) {
-  const [name, setName] = useState(workspace.name);
-  const [glyph, setGlyph] = useState(workspace.glyph);
-  const [color, setColor] = useState(workspace.color);
-  const cell = "flex size-11 items-center justify-center rounded-lg transition-colors duration-150 hover:bg-hover aria-pressed:bg-page aria-pressed:shadow-float md:size-9";
-  function save(e: FormEvent) {
-    e.preventDefault();
-    saved({ ...workspace, name: name.trim(), glyph, color });
-    onClose();
-  }
-  return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent>
-        <form onSubmit={save} className="flex flex-col gap-4">
-          <DialogTitle className="line-clamp-2">Edit {workspace.name}</DialogTitle>
-          <label className="flex flex-col gap-1.5 text-sm font-medium">
-            Name
-            <input data-1p-ignore value={name} onChange={(e) => setName(e.target.value)} autoFocus disabled={workspace.id === "zero"} className={field} />
-          </label>
-          {workspace.id !== "zero" && (
-            <>
-              <div role="group" aria-label="Icon" className="flex flex-wrap gap-1 rounded-xl bg-well p-1.5">
-                {workspaceIcons.map((icon) => (
-                  <button key={icon} type="button" aria-label={icon} aria-pressed={glyph === icon} onClick={() => setGlyph(icon)} className={cell}>
-                    <WorkspaceGlyph glyph={icon} fill="outline" className="size-4" />
-                  </button>
-                ))}
-              </div>
-              <div role="group" aria-label="Colour" className="flex flex-wrap gap-1 rounded-xl bg-well p-1.5">
-                {["", ...Object.keys(workspaceColors)].map((c) => (
-                  <button key={c || "none"} type="button" aria-label={c || "No colour"} aria-pressed={color === c} onClick={() => setColor(c)} className={cell}>
-                    <span className="size-4 rounded-full border border-stroke" style={{ background: workspaceColors[c] }} />
-                  </button>
-                ))}
-              </div>
-            </>
-          )}
-          
-          <div className="flex justify-end gap-2">
-            <DialogClose type="button" className={button}>
-              Cancel
-            </DialogClose>
-            <button type="submit" disabled={!name.trim()} className={primary}>
-              Save
-            </button>
-          </div>
-        </form>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-// Asked first, a destructive step; its error said in the dialog.
-export function Confirm({ title, detail, action, run, onClose }: { title: string; detail: string; action: string; run: () => Promise<unknown>; onClose: () => void }) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  async function go() {
-    setBusy(true);
-    try {
-      await run();
-      onClose();
-    } catch (e) {
-      setError(`Zero couldn't: ${e instanceof Error ? e.message : String(e)}`);
-      setBusy(false);
-    }
-  }
-  return (
-    <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
-      <DialogContent className="w-[min(360px,calc(100vw-2rem))]">
-        <div className="flex flex-col gap-1.5">
-          <DialogTitle className="line-clamp-2">{title}</DialogTitle>
-          <DialogDescription>{detail}</DialogDescription>
-        </div>
-        {error && (
-          <p role="alert" className="text-sm text-red">
-            {error}
-          </p>
-        )}
-        <div className="flex justify-end gap-2">
-          <DialogClose disabled={busy} className={button}>
-            Cancel
-          </DialogClose>
-          <button type="button" disabled={busy} onClick={go} className={danger}>
-            {action}
-          </button>
-        </div>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
 // Connections: who each is connected as (never a token), read as its page opens.
 function useConnections() {
   const status = useZero((s) => s.status);
@@ -1140,3 +996,7 @@ function SlackConnect({ onClose }: { onClose: () => void }) {
     </Dialog>
   );
 }
+
+// Asked first, from its own file (the first load carries it, Settings doesn't); its old home kept for the pages that
+// import it from here.
+export { Confirm };
