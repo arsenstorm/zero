@@ -47,6 +47,13 @@ pub fn profile(places: &Places) -> String {
         Some(port) => format!("(deny network-outbound (remote tcp \"localhost:{port}\"))\n"),
         None => String::new(),
     };
+    // zero-beta's folder, the beta's home and every folder they're in, themselves (what's in them is ruled on below).
+    let held: std::collections::BTreeSet<String> = [places.exe.parent().unwrap_or(Path::new("/")), places.beside.as_path()]
+        .iter()
+        .flat_map(|folder| Path::new(&real(folder)).ancestors().map(|a| a.to_string_lossy().into_owned()).collect::<Vec<_>>())
+        .filter(|folder| folder != "/")
+        .collect();
+    let held: Vec<String> = held.iter().map(|folder| format!("(literal {})", quoted(folder))).collect();
     let daemon = match &places.daemon {
         Some(socket) => format!("(deny network-outbound (remote unix-socket (path-literal {})))\n", quoted(&real(socket))),
         None => String::new(),
@@ -89,7 +96,11 @@ pub fn profile(places: &Places) -> String {
   (regex #"^{home_re}/\.(zshenv|zprofile|zshrc|zlogin|zlogout|bashrc|bash_profile|bash_login|bash_logout|profile)$")
   (subpath {local_bin}) (subpath {launch_agents}) (subpath {ssh}) (literal {gitconfig}) (subpath {xdg_git})
   (regex #"^{claude_dir}/settings[^/]*\.json$") (subpath {claude_hooks}) (subpath {claude_plugins}) (subpath {claude_skills}))
+; zero-beta's folder, the beta's home and the folders they're in stay where they are: none moved away for a folder of
+; the task's own to take its place.
+(deny file-write* {held})
 "#,
+        held = held.join(" "),
         env = in_beside("agent-env.sh"),
         plugin = in_beside("plugin"),
         no_zero = in_beside("no-zero"),

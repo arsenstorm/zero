@@ -190,6 +190,28 @@ fn a_task_in_the_home_folder_writes_nothing_that_runs_later() {
     }
 }
 
+/// Nor moves them away, so a folder of its own takes their place: not zero-beta's folder, the beta's home, or any
+/// folder they're in, whatever folder the task started in.
+#[test]
+fn a_task_moves_no_folder_of_zeros_away() {
+    let w = world("moves");
+    let root = w.home.parent().unwrap().to_path_buf();
+    let moves = [
+        ("zero-beta's folder", root.join("build")),
+        ("the beta's home", w.beside.clone()),
+        ("a folder the beta's home is in", w.home.clone()),
+    ];
+    for folder in [root.clone(), w.home.clone()] {
+        for (what, path) in &moves {
+            let command = format!("mv '{0}' '{0}-moved'", path.display());
+            assert!(!runs_in(&w, &folder, &command), "a task in {} moved {what}", folder.display());
+            assert!(path.exists(), "{what} is where it was");
+        }
+    }
+    std::fs::create_dir_all(w.home.join("mine")).unwrap();
+    assert!(runs_in(&w, &w.home, "mv mine mine-moved"), "a task moves its own folders");
+}
+
 /// The task's repository is the agent's to write, so what its git config or `.git/commondir` names opens nothing of
 /// Zero's to the agents started there after.
 #[test]
