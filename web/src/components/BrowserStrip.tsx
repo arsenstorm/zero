@@ -33,7 +33,7 @@ export function BrowserStrip({ session, fail, over }: { session: string; fail: (
     setRows(rows.map((b) => (b === driving ? { ...b, ...next } : b)));
     zero.call("browserControl", { session, action }).catch(fail);
   }
-  const words = driving.stopped ? "Stopped. The agent waits for your next message." : driving.held ? "You have the tab" : driving.name;
+  const words = driving.stopped ? "Stopped until you reply" : driving.held ? "You have the tab" : driving.name;
   const handBack = driving.stopped
     ? () => control("resume", { stopped: false })
     : () => control("release", { held: false });

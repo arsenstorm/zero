@@ -2670,7 +2670,7 @@ test("a task's browser strip: take over, hand back, stop", async () => {
   await strip.getByRole("button", { name: "Hand back" }).click();
   await expect(strip).toContainText("Pull requests · zero");
   await strip.getByRole("button", { name: "Stop" }).click();
-  await expect(strip).toContainText("Stopped. The agent waits for your next message.");
+  await expect(strip).toContainText("Stopped until you reply");
   await strip.getByRole("button", { name: "Hand back" }).click();
   await expect(strip).toContainText("Pull requests · zero");
   // No browser drives it: no strip.
