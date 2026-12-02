@@ -21,7 +21,8 @@ export function InboxSidebar() {
 
   const ran = useZero((s) => s.ran);
   // Nothing read yet: the agents' rows hold their place.
-  const loading = !useRead() && !asks.length;
+  const read = useRead();
+  const loading = !read && !asks.length;
   const pending = asks.filter((a) => inInbox(a, ran));
   const agents = new Map<string, number>();
   for (const ask of pending) {
@@ -57,7 +58,8 @@ export function InboxSidebar() {
             </SidebarMenuButton>
             {pending.length > 0 && <SidebarMenuBadge>{pending.length}</SidebarMenuBadge>}
           </SidebarMenuItem>
-          {answered(asks).length > 0 && (
+          {/* Until the first read, in its place: its page holds its own. */}
+          {(!read || answered(asks).length > 0) && (
             <SidebarMenuItem>
               <SidebarMenuButton tooltip="Answered" isActive={place === "answered"} render={<Link to="/inbox" search={{ show: "answered" }} aria-current={place === "answered" ? "page" : undefined} />}>
                 <Icon name="circle-check" className="size-[17px]" />
