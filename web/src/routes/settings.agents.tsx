@@ -1,4 +1,8 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { AgentsSettings } from "../components/Settings";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 
-export const Route = createFileRoute("/settings/agents")({ component: AgentsSettings });
+// The agents' defaults moved to the Agents page.
+export const Route = createFileRoute("/settings/agents")({
+  beforeLoad: () => {
+    throw redirect({ to: "/agents", hash: "defaults" });
+  },
+});

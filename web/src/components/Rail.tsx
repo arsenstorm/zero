@@ -27,7 +27,7 @@ export function Rail() {
   // line for it.
   const [failed, setFailed] = useState<string | null>(null);
   const menu = useWorkspaceMenu(setFailed);
-  const marked = path.startsWith("/inbox") ? "inbox" : path.startsWith("/settings") ? "settings" : path === "/workspaces/new" ? "new" : `workspace:${current}`;
+  const marked = path.startsWith("/inbox") ? "inbox" : path.startsWith("/settings") ? "settings" : path === "/agents" ? "agents" : path === "/workspaces/new" ? "new" : `workspace:${current}`;
 
   // Another workspace: its tasks, leaving a page of no workspace (the inbox, Settings); the one shown: back to its tasks.
   const show = (id: string) => {
@@ -102,7 +102,7 @@ export function Rail() {
       <span className="flex-1" />
       <SidebarFooter className="items-center gap-1.5">
         <RailUsage />
-        <SidebarMenuButton size="rail" tooltip="Settings" render={<Link to="/settings/accounts" data-mark="settings" aria-label="Settings" />}>
+        <SidebarMenuButton size="rail" tooltip="Settings" render={<Link to="/settings" data-mark="settings" aria-label="Settings" />}>
           <Icon name="gear" fill={marked === "settings" ? "glyph" : "outline"} className={`size-[17px] ${marked === "settings" ? "text-ink" : "text-muted"}`} />
         </SidebarMenuButton>
       </SidebarFooter>
@@ -173,7 +173,7 @@ function useNow() {
 }
 
 // Above Settings (the Mac's RailUsage): the account a turn last ended on, unless it's at its limit, as its ring; its card
-// every account's, by agent; a click, Settings › Accounts. Its place kept while nothing's known yet.
+// every account's, by agent; a click, the Agents page. Its place kept while nothing's known yet.
 function RailUsage() {
   const accounts = useZero((s) => s.accounts);
   const status = useZero((s) => s.status);
@@ -189,13 +189,13 @@ function RailUsage() {
     if (on) setOpen(true);
     else closing.current = setTimeout(() => setOpen(false), 120);
   };
-  if (!rows.length) return <span aria-hidden className="size-8 shrink-0" />;
+  if (!rows.length) return <span aria-hidden data-mark="agents" className="size-8 shrink-0" />;
   const first = rows[0];
   return (
-    <div className="relative size-8 shrink-0" onPointerEnter={() => hover(true)} onPointerLeave={() => hover(false)}>
+    <div data-mark="agents" className="relative size-8 shrink-0" onPointerEnter={() => hover(true)} onPointerLeave={() => hover(false)}>
       <Link
-        to="/settings/accounts"
-        aria-label="Accounts and models"
+        to="/agents"
+        aria-label="Agents"
         onClick={() => setOpen(false)}
         onFocus={(e) => e.currentTarget.matches(":focus-visible") && setOpen(true)}
         onBlur={() => setOpen(false)}

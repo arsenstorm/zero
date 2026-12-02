@@ -10,13 +10,12 @@ const swatches = ["bg-ink/7", "bg-green/35", "bg-green/55", "bg-green/78", "bg-g
 const [cell, gap, labels] = [12, 3, 26];
 const empty: ActivityAnswer = { hours: {}, accounts: {} };
 
-// Settings › Accounts' Activity, above the agents' sections: turns by day, a cell each, as the Mac's ActivityGraph. Its
+// The Agents page's Activity, under its heading: turns by day, a cell each, as the Mac's ActivityGraph. Its
 // height fixed, its weeks as many as fit the width; until zerod answers, Skullet draws it empty. Shown with no turns
 // too ("Counted from today"), so the sections under it never move.
 export function ActivityCard({ answer }: { answer: ActivityAnswer | null }) {
   return (
-    <section aria-label="Activity" className="flex flex-col gap-2">
-      <h2 className="pl-1 text-[15px] font-semibold">Activity</h2>
+    <section aria-label="Turns by day" className="flex flex-col gap-2">
       <Skeleton data={answer} sample={empty} label="Loading activity">
         {(a) => <Graph activity={activityOf(a)} />}
       </Skeleton>

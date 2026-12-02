@@ -1,6 +1,5 @@
 import { Icon } from "./ui/icon";
 import { type FormEvent, type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
-import type { ActivityAnswer } from "../lib/activity";
 import { capital } from "../lib/models";
 import { accountsOf, limited, type Usage } from "../lib/rail";
 import type { CustomModel } from "../lib/settings";
@@ -9,18 +8,17 @@ import { Mark } from "./ModelSelector";
 import { NameDialog } from "./Pads";
 import { Skeleton } from "./ui/skeleton";
 
-import { PhoneBar } from "./PhoneBar";
-import { AccountUsage, ActivityCard, UsageTiles } from "./Usage";
+import { AccountUsage, UsageTiles } from "./Usage";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "./ui/dialog";
 import { RowMenu } from "./ui/context-menu";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "./ui/dropdown-menu";
 import { button, danger, field, ghost, primary } from "./ui/look";
 
-// Settings › Accounts, as the Mac's: the accounts each agent runs as (zerod's signins.rs, never their values), each
-// agent's default, Add and Remove. An account is signed in by its CLI's own flow, run by zero-beta on its machine: this
-// page shows the page to open and the code to type, and the token stays with zero-beta.
+// The Agents page's accounts, as the Mac's Settings › Accounts: the accounts each agent runs as (zerod's signins.rs,
+// never their values), each agent's default, Add and Remove. An account is signed in by its CLI's own flow, run by
+// zero-beta on its machine: this page shows the page to open and the code to type, and the token stays with zero-beta.
 
-const link = "font-medium underline decoration-dashed decoration-faint underline-offset-4 transition-colors duration-150 hover:decoration-muted";
+export const link = "font-medium underline decoration-dashed decoration-faint underline-offset-4 transition-colors duration-150 hover:decoration-muted";
 
 // One account an agent, for the skeleton's shape.
 const sample = accountsOf({ signins: ["claude", "codex", "opencode"].map((cli) => ({ id: cli, cli, kind: "", label: "you@example.com", plan: "Pro plan" })) });
@@ -64,7 +62,7 @@ function detail(signin: SignIn) {
   }
 }
 
-export function AccountsPage() {
+export function Accounts() {
   const status = useZero((s) => s.status);
   const accounts = useZero((s) => s.accounts);
   const [error, setError] = useState<string | null>(null);
@@ -77,15 +75,13 @@ export function AccountsPage() {
   const [addingModel, setAddingModel] = useState<Provider | null>(null);
   const [removingModel, setRemovingModel] = useState<CustomModel | null>(null);
   const added = useZero((s) => s.settings?.models) ?? [];
-  const [activity, setActivity] = useState<ActivityAnswer | null>(null);
   useEffect(() => {
     if (status !== "ready") return;
     zero.signIns().then(
       () => setError(null),
       (e: Error) => setError(`Zero couldn't list them: ${e.message}`),
     );
-    // As the Mac's: the turns by day (none said on an error), and each account's usage read now, not when next due.
-    zero.accountActivity().then(setActivity, () => setActivity({ hours: {}, accounts: {} }));
+    // As the Mac's: each account's usage read now, not when next due.
     zero.readUsage().catch(() => {});
     zero.loadSettings().catch(() => {});
   }, [status]);
@@ -101,73 +97,66 @@ export function AccountsPage() {
   }
 
   return (
-    <div className="flex h-full flex-col">
-      <PhoneBar title="Accounts" />
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto flex max-w-[832px] flex-col gap-8 px-3 pt-4 pb-10 md:px-9 md:pt-10">
-          <h1 className="text-[28px] leading-tight font-semibold max-md:hidden">Accounts</h1>
-          {error && (
-            <p role="alert" className="text-sm text-red">
-              {error}
-            </p>
-          )}
-          <ActivityCard answer={activity} />
-          {/* Until zerod lists them, Skullet draws each agent's section with an account row in its shape. */}
-          <Skeleton data={accounts ?? (error ? accountsOf(null) : null)} sample={sample} label="Loading accounts">
-            {(listed) => (
-              <div className="flex flex-col gap-8">
-                {agents.map(({ cli, title }) => {
-                  const mine = listed.signins.filter((s) => s.cli === cli);
-                  return (
-                    <section key={cli} aria-label={title} className="flex flex-col gap-2">
-                      <div className="flex items-center justify-between gap-3 pl-1">
-                        <h2 className="flex items-center gap-2 text-[15px] font-semibold">
-                          <Mark provider={cli} className="size-4" />
-                          {title}
-                        </h2>
-                        <div className="flex items-center gap-1">
-                          <button type="button" onClick={() => setAddingModel(cli)} className={`${ghost} max-md:hidden`}>
-                            <Icon name="plus" className="size-4" />
-                            Add model…
-                          </button>
-                          <AddMenu cli={cli} pick={(way, el) => (from(el), setAdding(way))} addModel={(el) => (from(el), setAddingModel(cli))} />
-                        </div>
-                      </div>
-                      <ul aria-label={`${title} accounts`} className="divide-y divide-stroke rounded-2xl border border-stroke">
-                        {mine.map((signin) => (
-                          <Row
-                            key={signin.id}
-                            signin={signin}
-                            isDefault={listed.defaults[cli] === signin.id}
-                            usage={listed.usage[signin.id]}
-                            now={now}
-                            makeDefault={() => makeDefault(signin)}
-                            rename={(el) => (from(el), setRenaming(signin))}
-                            remove={(el) => (from(el), setRemoving(signin))}
-                          />
-                        ))}
-                        {added
-                          .filter((m) => m.cli === cli)
-                          .map((model) => (
-                            <ModelRow key={model.id} model={model} note={availability(model, mine, listed.refused)} remove={(el) => (from(el), setRemovingModel(model))} />
-                          ))}
-                        {/* A row's height, so the first account or model to arrive moves nothing. */}
-                        {!mine.length && !added.some((m) => m.cli === cli) && <li className="flex h-[60px] items-center px-4 text-sm text-muted md:h-[52px]">None yet</li>}
-                      </ul>
-                    </section>
-                  );
-                })}
-              </div>
-            )}
-          </Skeleton>
-        </div>
-      </div>
+    <>
+      {error && (
+        <p role="alert" className="text-sm text-red">
+          {error}
+        </p>
+      )}
+      {/* Until zerod lists them, Skullet draws each agent's section with an account row in its shape. */}
+      <Skeleton data={accounts ?? (error ? accountsOf(null) : null)} sample={sample} label="Loading accounts">
+        {(listed) => (
+          <div className="flex flex-col gap-8">
+            {agents.map(({ cli, title }) => {
+              const mine = listed.signins.filter((s) => s.cli === cli);
+              return (
+                <section key={cli} aria-label={title} className="flex flex-col gap-2">
+                  <div className="flex items-center justify-between gap-3 pl-1">
+                    <h2 className="flex items-center gap-2 text-[15px] font-semibold">
+                      <Mark provider={cli} className="size-4" />
+                      {title}
+                    </h2>
+                    <div className="flex items-center gap-1">
+                      <button type="button" onClick={() => setAddingModel(cli)} className={`${ghost} max-md:hidden`}>
+                        <Icon name="plus" className="size-4" />
+                        Add model…
+                      </button>
+                      <AddMenu cli={cli} pick={(way, el) => (from(el), setAdding(way))} addModel={(el) => (from(el), setAddingModel(cli))} />
+                    </div>
+                  </div>
+                  <ul aria-label={`${title} accounts`} className="divide-y divide-stroke rounded-2xl border border-stroke">
+                    {mine.map((signin) => (
+                      <Row
+                        key={signin.id}
+                        signin={signin}
+                        isDefault={listed.defaults[cli] === signin.id}
+                        usage={listed.usage[signin.id]}
+                        now={now}
+                        makeDefault={() => makeDefault(signin)}
+                        rename={(el) => (from(el), setRenaming(signin))}
+                        remove={(el) => (from(el), setRemoving(signin))}
+                      />
+                    ))}
+                    {added
+                      .filter((m) => m.cli === cli)
+                      .map((model) => (
+                        <ModelRow key={model.id} model={model} note={availability(model, mine, listed.refused)} remove={(el) => (from(el), setRemovingModel(model))} />
+                      ))}
+                    {/* A row's height, so the first account or model to arrive moves nothing. */}
+                    {!mine.length && !added.some((m) => m.cli === cli) && <li className="flex h-[60px] items-center px-4 text-sm text-muted md:h-[52px]">None yet</li>}
+                  </ul>
+                </section>
+              );
+            })}
+          </div>
+        )}
+      </Skeleton>
       {adding && <AddAccount way={adding} finalFocus={opener} onClose={() => setAdding(null)} />}
       {removing && <RemoveAccount signin={removing} finalFocus={opener} onClose={() => setRemoving(null)} />}
       {renaming && <RenameAccount signin={renaming} finalFocus={opener} onClose={() => setRenaming(null)} fail={(e) => setError(`Zero couldn't rename it: ${errorText(e)}`)} />}
       {addingModel && <AddModel cli={addingModel} added={added} finalFocus={opener} onClose={() => setAddingModel(null)} />}
       {removingModel && <RemoveModel model={removingModel} added={added} finalFocus={opener} onClose={() => setRemovingModel(null)} />}
-    </div>
+    </>
   );
 }
 

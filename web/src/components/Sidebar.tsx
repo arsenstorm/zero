@@ -270,9 +270,13 @@ export function Sidebar() {
         </SidebarMenu>
         )}
       </Skeleton>
-      {/* Settings lives in the rail; a phone, without one, keeps it at the list's foot. */}
+      {/* Agents (the usage ring) and Settings live in the rail; a phone, without one, keeps them at the list's foot. */}
       <SidebarFooter className="px-2.5 pt-1 pb-[max(8px,env(safe-area-inset-bottom))] md:hidden">
-        <SidebarMenuButton render={<Link to="/settings/accounts" />}>
+        <SidebarMenuButton render={<Link to="/agents" />}>
+          <Icon name="robot" className="size-[17px]" />
+          Agents
+        </SidebarMenuButton>
+        <SidebarMenuButton render={<Link to="/settings" />}>
           <Icon name="gear" className="size-[17px]" />
           Settings
         </SidebarMenuButton>

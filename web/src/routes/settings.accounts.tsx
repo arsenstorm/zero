@@ -1,4 +1,8 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { AccountsPage } from "../components/SignIns";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 
-export const Route = createFileRoute("/settings/accounts")({ component: AccountsPage });
+// Accounts moved to the Agents page.
+export const Route = createFileRoute("/settings/accounts")({
+  beforeLoad: () => {
+    throw redirect({ to: "/agents", hash: "accounts" });
+  },
+});

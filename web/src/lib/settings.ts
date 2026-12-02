@@ -66,7 +66,7 @@ export function duration(minutes: number) {
   return `${minutes} min`;
 }
 
-// Settings › Agents.
+// The Agents page's defaults.
 export const archiveChoices: [string, number][] = [
   ["Once you've read it", -1],
   ["After an hour", 3600],

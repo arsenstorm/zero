@@ -42,13 +42,11 @@ import { button, danger, field, ghost, more, primary } from "./ui/look";
 
 // In the Mac's groups and order (its General, Browsers, Desktop and Devices aren't a paired browser's).
 export const pages = [
-  { to: "/settings/agents", title: "Agents", icon: "robot" },
   { to: "/settings/workspaces", title: "Workspaces", icon: "suitcase" },
   { to: "/settings/inbox", title: "Inbox", icon: "inbox" },
   { to: "/settings/devices", title: "Devices", icon: "mobile" },
 ] as const;
 export const tools = [
-  { to: "/settings/accounts", title: "Accounts", icon: "circle-user" },
   { to: "/settings/browsers", title: "Browsers", icon: "globe" },
   { to: "/settings/mcp", title: "MCP servers", icon: "plug" },
 ] as const;
@@ -306,15 +304,21 @@ function NotificationsSection() {
   );
 }
 
-// Settings › Agents: tasks, stuck commands, and what few change (folded, as the Mac's Advanced).
-export function AgentsSettings() {
+// The Agents page's defaults (the Mac's Settings › Agents): tasks, stuck commands, and what few change (folded, as the
+// Mac's Advanced).
+export function AgentDefaults() {
   const { settings, error, change } = useSettings();
   return (
-    <Frame title="Agents" error={error}>
+    <>
+      {error && (
+        <p role="alert" className="text-sm text-red">
+          {error}
+        </p>
+      )}
       <Skeleton data={settings} sample={{}} label="Loading the settings">
         {(settings) => <Agents settings={settings} change={change} />}
       </Skeleton>
-    </Frame>
+    </>
   );
 }
 

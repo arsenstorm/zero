@@ -56,7 +56,7 @@ export function ModelSelector({
   off?: (provider: Provider) => string | null;
 }) {
   const lists = useZero((s) => s.models);
-  // With the models the user added in Settings › Accounts, which zerod keeps in its settings.
+  // With the models the user added on the Agents page, which zerod keeps in its settings.
   const added = useZero((s) => s.settings?.models);
   const models = (p: Provider) => withAdded(p, lists[p] ?? [], added);
   const ready = useZero((s) => s.status === "ready");

@@ -71,7 +71,7 @@ export function NewTask({ home }: { home?: boolean }) {
   const pickedBrowser = offered && shownBrowser !== usual ? shownBrowser : undefined;
   // An agent none of whose accounts is signed in can't start a task: offered off, with why. Unknown until listed.
   const off = (p: Provider) =>
-    accounts && !accounts.signins.some((s) => s.cli === p && !s.pending) ? `No ${providerName[p] ?? p} account yet: add one in Settings › Accounts` : null;
+    accounts && !accounts.signins.some((s) => s.cli === p && !s.pending) ? `No ${providerName[p] ?? p} account yet: add one in Agents` : null;
   const ready = providers.filter((p) => !off(p));
   // The agent kept from last time has none now: the first that has one.
   useEffect(() => {

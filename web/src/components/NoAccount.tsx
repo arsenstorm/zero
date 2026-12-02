@@ -18,7 +18,7 @@ export function NoAccount() {
         <span className="text-[15px] font-medium text-menu-hot md:text-[13px]">An account for an agent</span>
         <span className="text-[13px] text-muted text-pretty md:text-xs">Claude, ChatGPT or an API key, for your agents to run as.</span>
       </div>
-      <Link to="/settings/accounts" className={`${primary} flex shrink-0 items-center`}>
+      <Link to="/agents" hash="accounts" className={`${primary} flex shrink-0 items-center`}>
         Add account
       </Link>
     </div>

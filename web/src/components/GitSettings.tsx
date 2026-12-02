@@ -6,7 +6,7 @@ import { Row, Section, Switch } from "./Settings";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "./ui/dialog";
 import { button, field, ghost, primary } from "./ui/look";
 
-// Settings › Agents › Git, as the Mac's: who agents commit as, and whether their key is on that account. A browser can't
+// Agents › Defaults › Git, as the Mac's: who agents commit as, and whether their key is on that account. A browser can't
 // choose the key (gitKey is the Mac's only): without one, agents commit as the user, and the row says so.
 export function GitSection({ settings, change }: { settings: ZeroSettings; change: (given: SettingsChange) => Promise<void> }) {
   const git = gitOf(settings);

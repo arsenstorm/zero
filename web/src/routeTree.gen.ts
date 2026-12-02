@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AccountRouteImport } from './routes/account'
+import { Route as AgentsRouteImport } from './routes/agents'
 import { Route as ArchivedRouteImport } from './routes/archived'
 import { Route as BoardRouteImport } from './routes/board'
 import { Route as InboxRouteImport } from './routes/inbox'
@@ -44,6 +45,11 @@ const IndexRoute = IndexRouteImport.update({
 const AccountRoute = AccountRouteImport.update({
   id: '/account',
   path: '/account',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AgentsRoute = AgentsRouteImport.update({
+  id: '/agents',
+  path: '/agents',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ArchivedRoute = ArchivedRouteImport.update({
@@ -170,6 +176,7 @@ const WorkspacesNewRoute = WorkspacesNewRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/account': typeof AccountRoute
+  '/agents': typeof AgentsRoute
   '/archived': typeof ArchivedRoute
   '/board': typeof BoardRoute
   '/inbox': typeof InboxRoute
@@ -198,6 +205,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/account': typeof AccountRoute
+  '/agents': typeof AgentsRoute
   '/archived': typeof ArchivedRoute
   '/board': typeof BoardRoute
   '/inbox': typeof InboxRoute
@@ -227,6 +235,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/account': typeof AccountRoute
+  '/agents': typeof AgentsRoute
   '/archived': typeof ArchivedRoute
   '/board': typeof BoardRoute
   '/inbox': typeof InboxRoute
@@ -257,6 +266,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/account'
+    | '/agents'
     | '/archived'
     | '/board'
     | '/inbox'
@@ -285,6 +295,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/account'
+    | '/agents'
     | '/archived'
     | '/board'
     | '/inbox'
@@ -313,6 +324,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/account'
+    | '/agents'
     | '/archived'
     | '/board'
     | '/inbox'
@@ -342,6 +354,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AccountRoute: typeof AccountRoute
+  AgentsRoute: typeof AgentsRoute
   ArchivedRoute: typeof ArchivedRoute
   BoardRoute: typeof BoardRoute
   InboxRoute: typeof InboxRoute
@@ -382,6 +395,13 @@ declare module '@tanstack/react-router' {
       path: '/account'
       fullPath: '/account'
       preLoaderRoute: typeof AccountRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/agents': {
+      id: '/agents'
+      path: '/agents'
+      fullPath: '/agents'
+      preLoaderRoute: typeof AgentsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/archived': {
@@ -558,6 +578,7 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AccountRoute: AccountRoute,
+  AgentsRoute: AgentsRoute,
   ArchivedRoute: ArchivedRoute,
   BoardRoute: BoardRoute,
   InboxRoute: InboxRoute,

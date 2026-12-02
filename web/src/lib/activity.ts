@@ -1,4 +1,4 @@
-// Settings › Accounts' Activity, worked out as the Mac's AccountActivity and ActivityGraph do: zerod counts the turns
+// The Agents page's Activity, worked out as the Mac's AccountActivity and ActivityGraph do: zerod counts the turns
 // each account's tasks finished, by the hour since 1970; here they're the user's local days, a column per week (Sunday
 // on top), the last column this week's. Pure: the call is zero.ts's.
 
