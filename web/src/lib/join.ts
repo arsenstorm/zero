@@ -173,6 +173,7 @@ async function dial(machine: Machine, way: 0 | 1, symbols: string, then: Way): P
       }
     };
     socket.onerror = () => end(new Error("Zero couldn't reach that machine's relay"));
-    socket.onclose = () => end(leaving ? unkept(false) : new Error(step === 0 ? "Zero couldn't reach that machine's relay" : step === 1 ? then.early : then.refused));
+    // After removeDevice, the link closed is its answer (zerod sends a removed device nothing more): forgotten.
+    socket.onclose = () => end(leaving ? unkept(true) : new Error(step === 0 ? "Zero couldn't reach that machine's relay" : step === 1 ? then.early : then.refused));
   });
 }
