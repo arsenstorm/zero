@@ -564,8 +564,10 @@ fn video_cuts_frames_with_ffmpeg() {
     let expected = format!("clip.mp4: 0:04.000 long, 320×240, 25 fps\n0:01.000  {}\n0:03.000  {}\n", first.display(), second.display());
     assert_eq!((ran.stdout.as_str(), ran.stderr.as_str(), ran.code), (expected.as_str(), "", Some(0)));
     assert!(std::fs::read(&first).unwrap().starts_with(&[0xff, 0xd8]), "a JPEG");
-    let ran = video(&zero, &["clip.mp4", "--at", "0.5,9", "--out", &out.to_string_lossy()], &path);
+    let ran = video(&zero, &["clip.mp4", "--at", "0.5,4,9", "--out", &out.to_string_lossy()], &path);
+    // 4, the very end, has no frame left to cut: left out, not a failure.
     assert_eq!(ran.stdout.lines().skip(1).collect::<Vec<_>>(), [format!("0:00.500  {}", out.join("frame-0000.500.jpg").display())]);
+    assert_eq!((ran.stderr.as_str(), ran.code), ("", Some(0)));
     let ran = video(&zero, &["clip.mp4", "--every", "0.00390625"], &path);
     assert_eq!(ran.stderr, "zero: that's 1025 frames; take a shorter stretch, or a larger --every\n");
     let ran = video(&zero, &["clip.mp4", "--at", "2"], &path);

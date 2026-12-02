@@ -1096,15 +1096,18 @@ pub fn video() -> ! {
     println!("{name}: {} long, {width}×{height}, {:.0} fps", stamp(seconds), fps.unwrap_or(0.0));
     for at in times {
         let file = format!("{}/frame-{at:08.3}.jpg", out.trim_end_matches('/'));
+        // A frame of that name from an earlier run would read as cut.
+        let _ = std::fs::remove_file(&file);
         let cut = ffmpeg_tool("ffmpeg")
             .args(["-v", "error", "-nostdin", "-y", "-ss", &at.to_string(), "-i", &video, "-frames:v", "1"])
             .args(["-vf", "scale='min(1600,iw)':'min(1600,ih)':force_original_aspect_ratio=decrease", "-q:v", "3", &file])
             .output();
+        let made = std::path::Path::new(&file).exists();
         match cut {
             Err(_) => fail("zero: video needs ffmpeg (brew install ffmpeg, or your system's package)"),
-            Ok(cut) if !cut.status.success() => fail(&format!("zero: {}", String::from_utf8_lossy(&cut.stderr).trim())),
-            // A time at the very end can have no frame left to cut: left out, as the Swift `zero` leaves one it can't save.
-            Ok(_) if !std::path::Path::new(&file).exists() => {}
+            // A time after the last frame (the very end, or a stride landing on it) has none to cut: left out.
+            Ok(_) if !made && at > seconds - 1.0 / fps.filter(|f| *f > 0.0).unwrap_or(1.0) => {}
+            Ok(cut) if !cut.status.success() || !made => fail(&format!("zero: {}", String::from_utf8_lossy(&cut.stderr).trim())),
             Ok(_) => println!("{}  {file}", stamp(at)),
         }
     }
