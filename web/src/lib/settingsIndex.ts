@@ -74,7 +74,7 @@ export const shortcutGroups: [section: string, shortcuts: Shortcut[]][] = [
   ["Everywhere", [keys.sidebar]],
   ["Composer", [keys.send, keys.sendNow, keys.newLine, keys.stop]],
   ["Tasks", [keys.nextTask, keys.previousTask]],
-  ["Conversation", [keys.rewind, keys.rewindBefore, keys.rewindAfter, keys.rewindGo, keys.rewindCancel, keys.pick, keys.takeBack, keys.closePane]],
+  ["Conversation", [keys.rewind, keys.rewindBefore, keys.rewindAfter, keys.rewindGo, keys.rewindCancel, keys.pick, keys.takeBack]],
   ["Later", [keys.saveLater]],
   ["Scratchpads", formatting],
 ];
