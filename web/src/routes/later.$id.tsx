@@ -5,6 +5,7 @@ import { DeleteNote, pickUp } from "../components/Later";
 import { startFrom } from "../components/NewTask";
 import { Prose } from "../components/Prose";
 import { PhoneBar } from "../components/PhoneBar";
+import { CrumbLink, TopBar } from "../components/TopBar";
 import { stamp } from "../lib/timeline";
 import { errorText, type LaterItem, useZero, zero } from "../lib/zero";
 import { ghost, primary } from "../components/ui/look";
@@ -82,6 +83,7 @@ function Item({ id }: { id: string }) {
   return (
     <div className="flex h-full flex-col">
       <PhoneBar title="Later" back={{ to: "/later", label: "Later" }} />
+      <TopBar crumbs={[<CrumbLink key="later" to="/later">Later</CrumbLink>]} title={missing ? "No such note" : (item?.note ?? null)} />
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto flex max-w-[832px] flex-col gap-4 px-4 pt-5 pb-10 md:px-9 md:pt-10">
           {missing ? (

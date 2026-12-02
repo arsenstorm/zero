@@ -45,6 +45,7 @@ function PadsIndex() {
         </div>
       )}
       {/* Wider, until the list is read and its first pad opens (a phone has the list's own). */}
+      {!here && <div className="h-14 shrink-0 max-md:hidden" />}
       {!here && <PageSkeleton label="Loading the scratchpads" className="max-md:hidden" />}
       {empty && (
         <EmptyState

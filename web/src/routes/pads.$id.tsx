@@ -3,6 +3,7 @@ import { type KeyboardEvent, type ReactNode, type RefObject, useEffect, useLayou
 
 import { copy, readAhead, takeWriteNext } from "../components/Pads";
 import { PhoneBar } from "../components/PhoneBar";
+import { CrumbLink, TopBar } from "../components/TopBar";
 import { Prose } from "../components/Prose";
 
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSub, DropdownMenuSubTrigger, DropdownMenuTrigger } from "../components/ui/dropdown-menu";
@@ -202,16 +203,19 @@ function PadView({ id }: { id: string }) {
     if (view) view.scrollTop += el.getBoundingClientRect().top + heightTo(el, from) - view.getBoundingClientRect().top - 24;
   }, [hash, pad?.revision, editing]);
 
+  const padCrumbs = [<CrumbLink key="pads" to="/pads">Scratchpads</CrumbLink>];
   if (missing && !pad)
     return (
       <div className="flex h-full flex-col">
         <PhoneBar title="Scratchpad" back={{ to: "/pads", label: "Scratchpads" }} />
+        <TopBar crumbs={padCrumbs} title="No such scratchpad" />
         <p className="flex flex-1 items-center justify-center text-[15px] text-muted">No such scratchpad</p>
       </div>
     );
   return (
     <div className="flex h-full flex-col">
       <PhoneBar title={pad ? pad.title || "Untitled" : "Scratchpad"} back={{ to: "/pads", label: "Scratchpads" }} />
+      <TopBar crumbs={pad?.folder ? [...padCrumbs, pad.folder] : padCrumbs} title={pad ? pad.title || "Untitled" : null} />
       <div ref={scroller} className="relative min-h-0 flex-1 overflow-y-auto">
         <Skeleton data={pad} sample={sample} label="Loading the scratchpad">
           {(p) => (
