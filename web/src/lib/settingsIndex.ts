@@ -81,6 +81,7 @@ export const shortcutGroups: [section: string, shortcuts: Shortcut[]][] = [
   ["Conversation", [keys.rewind, keys.rewindBefore, keys.rewindAfter, keys.rewindGo, keys.rewindCancel, keys.pick, keys.takeBack]],
   ["Later", [keys.saveLater]],
   ["Scratchpads", formatting],
+  ["Settings", [keys.searchBefore, keys.searchAfter, keys.searchOpen]],
 ];
 
 export const settingsIndex: SettingsEntry[] = [

@@ -33,6 +33,9 @@ export const keys = {
   closePane: { does: "Close the side panel", chord: { key: "Escape" } },
   nextTask: { does: "Next task in the list", chord: { key: "j" } },
   previousTask: { does: "Previous task in the list", chord: { key: "k" } },
+  searchBefore: { does: "Settings search: the result before", chord: { key: "ArrowUp" } },
+  searchAfter: { does: "Settings search: the result after", chord: { key: "ArrowDown" } },
+  searchOpen: { does: "Settings search: open the picked result", chord: { key: "Enter" } },
   saveLater: { does: "Save for later, in its dialog", chord: { key: "Enter", mod: true } },
 } satisfies Record<string, Shortcut>;
 

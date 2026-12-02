@@ -1,5 +1,5 @@
-import { Link, useRouter, useRouterState } from "@tanstack/react-router";
-import { type ComponentProps, type FormEvent, type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { Link, useNavigate, useRouter, useRouterState } from "@tanstack/react-router";
+import { type ComponentProps, type FormEvent, type KeyboardEvent, type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   archiveChoices,
   archiveOf,
@@ -39,6 +39,7 @@ import { accountPage, useAccountServed } from "./ZeroAccount";
 import { button, dangerSoft, field, ghost, more, primary } from "./ui/look";
 import { session } from "../lib/account";
 import { pageTitles, search, setting, type SettingId, slug } from "../lib/settingsIndex";
+import { keys, pressed } from "../lib/keys";
 
 // Settings, as the Mac's pages have them, for what zero-beta lets a paired browser read and set: zerod's own settings,
 // its devices, its MCP servers, its workspaces and its connections. The Mac's own (the bar, the hot key, notifications)
@@ -76,7 +77,7 @@ function useAccountLine() {
 }
 
 // The search's field, the sidebar's and the phone list's, as the pads' sidebar has it: Esc or × clears it.
-function SearchField({ query, setQuery }: { query: string; setQuery: (query: string) => void }) {
+function SearchField({ query, setQuery, onKeyDown }: { query: string; setQuery: (query: string) => void; onKeyDown: (e: KeyboardEvent) => void }) {
   return (
     <label className="flex h-11 min-w-0 flex-1 items-center gap-2 rounded-lg bg-well px-2.5 text-muted md:h-[30px]">
       <Icon name="magnifier" className="size-[13px] shrink-0" />
@@ -87,7 +88,7 @@ function SearchField({ query, setQuery }: { query: string; setQuery: (query: str
         placeholder="Search"
         value={query}
         onChange={(e) => setQuery(e.target.value)}
-        onKeyDown={(e) => e.key === "Escape" && setQuery("")}
+        onKeyDown={(e) => (e.key === "Escape" ? setQuery("") : onKeyDown(e))}
         autoComplete="off"
         spellCheck={false}
         className="min-w-0 flex-1 bg-transparent text-base text-ink outline-none placeholder:text-muted md:text-[13px] [&::-webkit-search-cancel-button]:hidden"
@@ -101,14 +102,33 @@ function SearchField({ query, setQuery }: { query: string; setQuery: (query: str
   );
 }
 
+// The search and what it finds, one result picked (the first, at first): ↑↓ move the pick, Return opens it.
+function useSearch() {
+  const navigate = useNavigate();
+  const [query, setQuery] = useState("");
+  const [at, setAt] = useState(0);
+  const found = search(query);
+  const results = found.flatMap((f) => f.entries);
+  const picked = results[Math.min(at, results.length - 1)];
+  useEffect(() => {
+    document.querySelector("[data-picked]")?.scrollIntoView({ block: "nearest" });
+  }, [picked]);
+  const onKeyDown = (e: KeyboardEvent) => {
+    const step = pressed(e, keys.searchAfter.chord) ? 1 : pressed(e, keys.searchBefore.chord) ? -1 : 0;
+    if (step) setAt(Math.max(0, Math.min(results.length - 1, results.indexOf(picked) + step)));
+    else if (pressed(e, keys.searchOpen.chord) && picked) void navigate({ to: picked.page, hash: slug(picked.title) });
+    else return;
+    e.preventDefault();
+  };
+  return { query, setQuery: (q: string) => (setQuery(q), setAt(0)), found, picked, onKeyDown };
+}
+
 // Settings' own sidebar (as the Inbox has its own): the search, the account, then the groups; while a search is typed,
 // what it finds in their place, by page.
 export function SettingsSidebar() {
   const path = useRouterState({ select: (s) => s.location.pathname });
-  const hash = useRouterState({ select: (s) => s.location.hash });
   const account = useAccountLine();
-  const [query, setQuery] = useState("");
-  const found = search(query);
+  const { query, setQuery, found, picked, onKeyDown } = useSearch();
   const item = (to: string, title: string, icon: IconName | null) => (
     <SidebarMenuItem key={to}>
       <SidebarMenuButton tooltip={title} isActive={path === to} render={<Link to={to} />}>
@@ -123,7 +143,7 @@ export function SettingsSidebar() {
         <h1 className="truncate text-[15px] font-semibold">Settings</h1>
       </SidebarHeader>
       <div className="flex px-3 pb-2 icons:hidden">
-        <SearchField query={query} setQuery={setQuery} />
+        <SearchField query={query} setQuery={setQuery} onKeyDown={onKeyDown} />
       </div>
       {query.trim() ? (
         found.length ? (
@@ -132,8 +152,8 @@ export function SettingsSidebar() {
               <SidebarGroupLabel>{pageTitles[page]}</SidebarGroupLabel>
               <SidebarMenu>
                 {entries.map((e) => (
-                  <SidebarMenuItem key={e.id}>
-                    <SidebarMenuButton isActive={path === e.page && hash === slug(e.title)} render={<Link to={e.page} hash={slug(e.title)} />}>
+                  <SidebarMenuItem key={e.id} data-picked={e === picked || undefined}>
+                    <SidebarMenuButton isActive={e === picked} render={<Link to={e.page} hash={slug(e.title)} />}>
                       <span className="truncate">{e.title}</span>
                     </SidebarMenuButton>
                   </SidebarMenuItem>
@@ -166,11 +186,11 @@ export function SettingsSidebar() {
 // On a phone, Settings is this list (its sidebar's place).
 export function SettingsList() {
   const account = useAccountLine();
-  const [query, setQuery] = useState("");
-  const found = search(query);
-  const link = (key: string, to: string, title: string, icon?: IconName | null, hash?: string) => (
-    <li key={key}>
-      <Link to={to} hash={hash} className="flex h-12 items-center gap-3 text-[15px] font-medium">
+  const { query, setQuery, found, picked, onKeyDown } = useSearch();
+  // The picked result's fill reaches past the column's edge, its text where the others' is.
+  const link = (key: string, to: string, title: string, icon?: IconName | null, hash?: string, on = false) => (
+    <li key={key} data-picked={on || undefined}>
+      <Link to={to} hash={hash} className={`flex h-12 items-center gap-3 text-[15px] font-medium ${on ? "-mx-3 rounded-lg bg-selected px-3" : ""}`}>
         {icon !== undefined && <PageIcon icon={icon} />}
         <span className="min-w-0 flex-1 truncate">{title}</span>
         <Icon name="chevron-right" className="size-4 text-muted" />
@@ -180,13 +200,13 @@ export function SettingsList() {
   return (
     <Frame title="Settings" back={{ to: "/", label: "Tasks" }}>
       <div className="flex">
-        <SearchField query={query} setQuery={setQuery} />
+        <SearchField query={query} setQuery={setQuery} onKeyDown={onKeyDown} />
       </div>
       {query.trim() ? (
         found.length ? (
           found.map(({ page, entries }) => (
             <Section key={page} title={pageTitles[page]}>
-              {entries.map((e) => link(e.id, e.page, e.title, undefined, slug(e.title)))}
+              {entries.map((e) => link(e.id, e.page, e.title, undefined, slug(e.title), e === picked))}
             </Section>
           ))
         ) : (
