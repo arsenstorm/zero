@@ -1,5 +1,5 @@
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
-import { type CSSProperties, createContext, type FormEvent, type ReactElement, useContext, useEffect, useRef, useState } from "react";
+import { type CSSProperties, createContext, type FormEvent, type ReactElement, type RefObject, useContext, useEffect, useRef, useState } from "react";
 import type { Pad, PadSummary } from "../lib/pads";
 import { useZero, zero } from "../lib/zero";
 
@@ -445,7 +445,7 @@ function Trashed({ pad }: { pad: PadSummary }) {
   );
 }
 
-export function NameDialog({ title, label, value, onClose, save }: { title: string; label: string; value: string; onClose: () => void; save: (name: string) => Promise<unknown> }) {
+export function NameDialog({ title, label, value, finalFocus, onClose, save }: { title: string; label: string; value: string; finalFocus?: RefObject<HTMLElement | null>; onClose: () => void; save: (name: string) => Promise<unknown> }) {
   const [name, setName] = useState(value);
   const [error, setError] = useState<string | null>(null);
   async function submit(e: FormEvent) {
@@ -459,7 +459,7 @@ export function NameDialog({ title, label, value, onClose, save }: { title: stri
   }
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="w-[min(400px,calc(100vw-2rem))]">
+      <DialogContent finalFocus={finalFocus} className="w-[min(400px,calc(100vw-2rem))]">
         <form onSubmit={submit} className="flex flex-col gap-4">
           <DialogTitle className="line-clamp-2">{title}</DialogTitle>
           <input data-1p-ignore aria-label="Name" placeholder="Name" value={name} onChange={(e) => setName(e.target.value)} onFocus={(e) => e.target.select()} autoFocus autoComplete="off" className={field} />

@@ -1,5 +1,5 @@
 import { Icon } from "./ui/icon";
-import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { type FormEvent, type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 import type { ActivityAnswer } from "../lib/activity";
 import { capital } from "../lib/models";
 import { accountsOf, limited, type Usage } from "../lib/rail";
@@ -68,6 +68,9 @@ export function AccountsPage() {
   const accounts = useZero((s) => s.accounts);
   const [error, setError] = useState<string | null>(null);
   const [adding, setAdding] = useState<Way | null>(null);
+  // The ⋯ or Add button a dialog came from: its menu item is gone when the dialog closes, so focus goes back there.
+  const opener = useRef<HTMLElement | null>(null);
+  const from = (el: HTMLElement | null) => (opener.current = el);
   const [removing, setRemoving] = useState<SignIn | null>(null);
   const [renaming, setRenaming] = useState<SignIn | null>(null);
   const [addingModel, setAddingModel] = useState<Provider | null>(null);
@@ -126,7 +129,7 @@ export function AccountsPage() {
                             <Icon name="plus" className="size-4" />
                             Add model…
                           </button>
-                          <AddMenu cli={cli} pick={setAdding} addModel={() => setAddingModel(cli)} />
+                          <AddMenu cli={cli} pick={(way, el) => (from(el), setAdding(way))} addModel={(el) => (from(el), setAddingModel(cli))} />
                         </div>
                       </div>
                       <ul aria-label={`${title} accounts`} className="divide-y divide-stroke rounded-2xl border border-stroke">
@@ -138,14 +141,14 @@ export function AccountsPage() {
                             usage={listed.usage[signin.id]}
                             now={now}
                             makeDefault={() => makeDefault(signin)}
-                            rename={() => setRenaming(signin)}
-                            remove={() => setRemoving(signin)}
+                            rename={(el) => (from(el), setRenaming(signin))}
+                            remove={(el) => (from(el), setRemoving(signin))}
                           />
                         ))}
                         {added
                           .filter((m) => m.cli === cli)
                           .map((model) => (
-                            <ModelRow key={model.id} model={model} note={availability(model, mine, listed.refused)} remove={() => setRemovingModel(model)} />
+                            <ModelRow key={model.id} model={model} note={availability(model, mine, listed.refused)} remove={(el) => (from(el), setRemovingModel(model))} />
                           ))}
                         {/* A row's height, so the first account or model to arrive moves nothing. */}
                         {!mine.length && !added.some((m) => m.cli === cli) && <li className="flex h-[60px] items-center px-4 text-sm text-muted md:h-[52px]">None yet</li>}
@@ -158,19 +161,21 @@ export function AccountsPage() {
           </Skeleton>
         </div>
       </div>
-      {adding && <AddAccount way={adding} onClose={() => setAdding(null)} />}
-      {removing && <RemoveAccount signin={removing} onClose={() => setRemoving(null)} />}
-      {renaming && <RenameAccount signin={renaming} onClose={() => setRenaming(null)} />}
-      {addingModel && <AddModel cli={addingModel} added={added} onClose={() => setAddingModel(null)} />}
-      {removingModel && <RemoveModel model={removingModel} added={added} onClose={() => setRemovingModel(null)} />}
+      {adding && <AddAccount way={adding} finalFocus={opener} onClose={() => setAdding(null)} />}
+      {removing && <RemoveAccount signin={removing} finalFocus={opener} onClose={() => setRemoving(null)} />}
+      {renaming && <RenameAccount signin={renaming} finalFocus={opener} onClose={() => setRenaming(null)} />}
+      {addingModel && <AddModel cli={addingModel} added={added} finalFocus={opener} onClose={() => setAddingModel(null)} />}
+      {removingModel && <RemoveModel model={removingModel} added={added} finalFocus={opener} onClose={() => setRemovingModel(null)} />}
     </div>
   );
 }
 
 // The heading's Add account: Zero's menu of the ways this agent's accounts are added. A key, and Claude Code's /login,
 // are offered only in zero-beta's own page; elsewhere they stay in the menu, off, and say why.
-function AddMenu({ cli, pick, addModel }: { cli: Provider; pick: (way: Way) => void; addModel: () => void }) {
+function AddMenu({ cli, pick: picked, addModel }: { cli: Provider; pick: (way: Way, from: HTMLElement | null) => void; addModel: (from: HTMLElement | null) => void }) {
   const relayed = useZero((s) => s.relayed);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const pick = (way: Way) => picked(way, trigger.current);
   const key = (label: string, way: Way) => (
     <DropdownMenuItem key={label} disabled={relayed} title={relayed ? relayedKey : undefined} onClick={() => pick(way)}>
       {label}
@@ -178,7 +183,7 @@ function AddMenu({ cli, pick, addModel }: { cli: Provider; pick: (way: Way) => v
   );
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger aria-label="Add account" className={ghost}>
+      <DropdownMenuTrigger ref={trigger} aria-label="Add account" className={ghost}>
         <Icon name="plus" className="size-4" />
         <span>
           Add<span className="max-md:hidden"> account</span>
@@ -198,7 +203,7 @@ function AddMenu({ cli, pick, addModel }: { cli: Provider; pick: (way: Way) => v
         {cli === "opencode" && openCode.map((provider) => key(`${provider.name} key`, { flow: "key", cli, provider }))}
         {/* On a phone the heading has no room for Add model… beside it. */}
         <DropdownMenuSeparator className="md:hidden" />
-        <DropdownMenuItem className="md:hidden" onClick={addModel}>
+        <DropdownMenuItem className="md:hidden" onClick={() => addModel(trigger.current)}>
           Add model…
         </DropdownMenuItem>
       </DropdownMenuContent>
@@ -206,9 +211,10 @@ function AddMenu({ cli, pick, addModel }: { cli: Provider; pick: (way: Way) => v
   );
 }
 
-function Row({ signin, isDefault, usage, now, makeDefault, rename, remove }: { signin: SignIn; isDefault: boolean; usage?: Usage; now: number; makeDefault: () => void; rename: () => void; remove: () => void }) {
+function Row({ signin, isDefault, usage, now, makeDefault, rename, remove }: { signin: SignIn; isDefault: boolean; usage?: Usage; now: number; makeDefault: () => void; rename: (from: HTMLElement | null) => void; remove: (from: HTMLElement | null) => void }) {
   // Opened, its usage under it in tiles (the Mac's AccountDetails).
   const [open, setOpen] = useState(false);
+  const more = useRef<HTMLButtonElement>(null);
   const relayed = useZero((s) => s.relayed);
   return (
     <li className="flex flex-col">
@@ -246,6 +252,7 @@ function Row({ signin, isDefault, usage, now, makeDefault, rename, remove }: { s
         {!signin.pending && <AccountUsage cli={signin.cli} usage={usage} now={now} />}
         <DropdownMenu>
           <DropdownMenuTrigger
+            ref={more}
             aria-label={`More for ${signin.label}`}
             className="flex size-11 items-center justify-center rounded-lg text-muted transition-colors duration-150 hover:bg-hover hover:text-ink data-[popup-open]:bg-hover md:size-8"
           >
@@ -254,14 +261,14 @@ function Row({ signin, isDefault, usage, now, makeDefault, rename, remove }: { s
           <DropdownMenuContent align="end">
             {!signin.pending && (
               <>
-                <DropdownMenuItem disabled={relayed} title={relayed ? relayedRename : undefined} onClick={rename}>
+                <DropdownMenuItem disabled={relayed} title={relayed ? relayedRename : undefined} onClick={() => rename(more.current)}>
                   Rename…
                 </DropdownMenuItem>
                 {!isDefault && <DropdownMenuItem onClick={makeDefault}>Make default</DropdownMenuItem>}
                 <DropdownMenuSeparator />
               </>
             )}
-            <DropdownMenuItem onClick={remove}>{signin.pending ? "Stop signing in…" : "Remove…"}</DropdownMenuItem>
+            <DropdownMenuItem onClick={() => remove(more.current)}>{signin.pending ? "Stop signing in…" : "Remove…"}</DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
@@ -284,7 +291,8 @@ function availability(model: CustomModel, accounts: SignIn[], refused: Record<st
 }
 
 // A model the user added for this agent: its name in the pickers, its id, and who can't use it.
-function ModelRow({ model, note, remove }: { model: CustomModel; note: string | null; remove: () => void }) {
+function ModelRow({ model, note, remove }: { model: CustomModel; note: string | null; remove: (from: HTMLElement | null) => void }) {
+  const more = useRef<HTMLButtonElement>(null);
   return (
     <li className="flex min-h-[60px] items-center gap-3 py-2.5 pr-2 pl-4 md:min-h-[52px]">
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -298,13 +306,14 @@ function ModelRow({ model, note, remove }: { model: CustomModel; note: string | 
       </div>
       <DropdownMenu>
         <DropdownMenuTrigger
+          ref={more}
           aria-label={`More for ${model.name}`}
           className="flex size-11 items-center justify-center rounded-lg text-muted transition-colors duration-150 hover:bg-hover hover:text-ink data-[popup-open]:bg-hover md:size-8"
         >
           <Icon name="dots" className="size-4" />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
-          <DropdownMenuItem onClick={remove}>Remove…</DropdownMenuItem>
+          <DropdownMenuItem onClick={() => remove(more.current)}>Remove…</DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
     </li>
@@ -320,7 +329,7 @@ const titles = Object.fromEntries(agents.map((a) => [a.cli, a.title])) as Record
 
 // A model its CLI's list doesn't have yet, by the id the CLI starts with (the Mac's AddModel): kept by zerod for every
 // device, listed in the pickers after the CLI's own. The same id again replaces it.
-function AddModel({ cli, added, onClose }: { cli: Provider; added: CustomModel[]; onClose: () => void }) {
+function AddModel({ cli, added, finalFocus, onClose }: { cli: Provider; added: CustomModel[]; finalFocus: RefObject<HTMLElement | null>; onClose: () => void }) {
   const [id, setId] = useState("");
   const [name, setName] = useState("");
   const save = (e: FormEvent) => {
@@ -329,7 +338,7 @@ function AddModel({ cli, added, onClose }: { cli: Provider; added: CustomModel[]
     return zero.setModels([...added.filter((m) => !(m.cli === cli && m.id === model.id)), model]);
   };
   return (
-    <FormDialog
+    <FormDialog finalFocus={finalFocus}
       title={`Add a ${titles[cli]} model`}
       description={`Offered on every ${titles[cli]} account that has it.`}
       action="Add"
@@ -350,11 +359,11 @@ function AddModel({ cli, added, onClose }: { cli: Provider; added: CustomModel[]
 }
 
 // An account's name, as the Mac's NameSheet: asked as "Whose account is this?" while it has only its agent's name.
-function RenameAccount({ signin, onClose }: { signin: SignIn; onClose: () => void }) {
+function RenameAccount({ signin, finalFocus, onClose }: { signin: SignIn; finalFocus: RefObject<HTMLElement | null>; onClose: () => void }) {
   // zero-beta's name for an account it knows nothing more of.
   const unnamed = ["Claude", "Codex"].includes(signin.label);
   return (
-    <NameDialog
+    <NameDialog finalFocus={finalFocus}
       title={unnamed ? "Whose account is this?" : "Rename"}
       label={unnamed ? "Save" : "Rename"}
       value={unnamed ? "" : signin.label}
@@ -365,9 +374,9 @@ function RenameAccount({ signin, onClose }: { signin: SignIn; onClose: () => voi
 }
 
 // Removing an added model, asked first: tasks can't start on it until it's added again.
-function RemoveModel({ model, added, onClose }: { model: CustomModel; added: CustomModel[]; onClose: () => void }) {
+function RemoveModel({ model, added, finalFocus, onClose }: { model: CustomModel; added: CustomModel[]; finalFocus: RefObject<HTMLElement | null>; onClose: () => void }) {
   return (
-    <FormDialog
+    <FormDialog finalFocus={finalFocus}
       title={`Remove ${model.name}?`}
       description="Tasks can't start on it until it's added again."
       action="Remove"
@@ -387,6 +396,7 @@ function FormDialog({
   danger: red,
   ready,
   submit,
+  finalFocus,
   onClose,
   children,
 }: {
@@ -396,6 +406,7 @@ function FormDialog({
   danger?: boolean;
   ready: boolean;
   submit: (e: FormEvent) => Promise<unknown>;
+  finalFocus: RefObject<HTMLElement | null>;
   onClose: () => void;
   children?: ReactNode;
 }) {
@@ -414,7 +425,7 @@ function FormDialog({
   }
   return (
     <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
-      <DialogContent className="w-[min(380px,calc(100vw-2rem))]">
+      <DialogContent finalFocus={finalFocus} className="w-[min(380px,calc(100vw-2rem))]">
         <form onSubmit={run} className="flex flex-col gap-4">
           <div className="flex flex-col gap-1.5">
             <DialogTitle className="line-clamp-2">{title}</DialogTitle>
@@ -441,7 +452,7 @@ function FormDialog({
 }
 
 // Remove, asked first: its tasks can't restart as it.
-function RemoveAccount({ signin, onClose }: { signin: SignIn; onClose: () => void }) {
+function RemoveAccount({ signin, finalFocus, onClose }: { signin: SignIn; finalFocus: RefObject<HTMLElement | null>; onClose: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   async function remove() {
@@ -457,7 +468,7 @@ function RemoveAccount({ signin, onClose }: { signin: SignIn; onClose: () => voi
   }
   return (
     <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
-      <DialogContent className="w-[min(360px,calc(100vw-2rem))]">
+      <DialogContent finalFocus={finalFocus} className="w-[min(360px,calc(100vw-2rem))]">
         <div className="flex flex-col gap-1.5">
           <DialogTitle className="line-clamp-2">{signin.pending ? `Stop signing in ${signin.label}?` : `Remove ${signin.label}?`}</DialogTitle>
           <DialogDescription>
@@ -485,15 +496,15 @@ function RemoveAccount({ signin, onClose }: { signin: SignIn; onClose: () => voi
 // A sign-in under way: zero-beta's answer (the page, and Codex's code), then the code sent (Claude), then its end.
 type Started = { id: string; page: string | null; code?: string | null };
 
-function AddAccount({ way, onClose }: { way: Way; onClose: () => void }) {
-  if (way.flow === "key") return <KeyForm cli={way.cli} provider={way.provider} onClose={onClose} />;
-  return <SignInFlow flow={way.flow} onClose={onClose} />;
+function AddAccount({ way, finalFocus, onClose }: { way: Way; finalFocus: RefObject<HTMLElement | null>; onClose: () => void }) {
+  if (way.flow === "key") return <KeyForm cli={way.cli} provider={way.provider} finalFocus={finalFocus} onClose={onClose} />;
+  return <SignInFlow flow={way.flow} finalFocus={finalFocus} onClose={onClose} />;
 }
 
 // Claude Code's /login or setup-token, or Codex's device code, run by zero-beta (the last two under the name typed
 // first: a token has no email, and Codex's device sign-in keeps its name until zero-beta next starts). Done when its sign-in is no
 // longer pending; failed when it's gone from the list, saying why as zero-beta does (signIns' `failed`).
-function SignInFlow({ flow, onClose }: { flow: Flow; onClose: () => void }) {
+function SignInFlow({ flow, finalFocus, onClose }: { flow: Flow; finalFocus: RefObject<HTMLElement | null>; onClose: () => void }) {
   const claude = flow !== "codex";
   const [label, setLabel] = useState("");
   const [started, setStarted] = useState<Started | null>(null);
@@ -581,7 +592,7 @@ function SignInFlow({ flow, onClose }: { flow: Flow; onClose: () => void }) {
   const naming = attempt === 0;
   return (
     <Dialog open onOpenChange={(open) => !open && close()}>
-      <DialogContent>
+      <DialogContent finalFocus={finalFocus}>
         <div className="flex flex-col gap-1.5">
           <DialogTitle>{flow === "token" ? "Use a long-lived token" : `Sign in with ${name}`}</DialogTitle>
           <DialogDescription>
@@ -722,7 +733,7 @@ function SignInFlow({ flow, onClose }: { flow: Flow; onClose: () => void }) {
 
 // An API key typed here: Claude's (Anthropic) or OpenCode's, for one provider. zero-beta takes it only on its own
 // machine, keeps it in a file only the user reads, and never shows it again.
-function KeyForm({ cli, provider, onClose }: { cli: Provider; provider?: (typeof openCode)[number]; onClose: () => void }) {
+function KeyForm({ cli, provider, finalFocus, onClose }: { cli: Provider; provider?: (typeof openCode)[number]; finalFocus: RefObject<HTMLElement | null>; onClose: () => void }) {
   const [label, setLabel] = useState("");
   const [key, setKey] = useState("");
   const [busy, setBusy] = useState(false);
@@ -742,7 +753,7 @@ function KeyForm({ cli, provider, onClose }: { cli: Provider; provider?: (typeof
   }
   return (
     <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
-      <DialogContent>
+      <DialogContent finalFocus={finalFocus}>
         <form onSubmit={save} className="flex flex-col gap-4">
           <div className="flex flex-col gap-1.5">
             <DialogTitle>{title}</DialogTitle>

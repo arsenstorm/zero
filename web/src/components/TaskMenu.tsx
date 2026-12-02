@@ -1,6 +1,6 @@
 import { useNavigate } from "@tanstack/react-router";
 import { Icon } from "./ui/icon";
-import { useEffect, useRef, useState } from "react";
+import { type RefObject, useEffect, useRef, useState } from "react";
 import { folder } from "../files/ops";
 import { capital } from "../lib/models";
 import { type BoardState, errorText, placeOf, useZero, zero } from "../lib/zero";
@@ -257,7 +257,7 @@ export function TaskMenu({ id, name, workers, files, details }: { id: string; na
         </DropdownMenuContent>
       </DropdownMenu>
 
-      {asking === "rename" && <NameDialog title="Rename" label="Rename" value={name} onClose={() => setAsking(null)} save={(label) => rename(label)} />}
+      {asking === "rename" && <NameDialog title="Rename" label="Rename" value={name} finalFocus={more} onClose={() => setAsking(null)} save={(label) => rename(label)} />}
 
       <Dialog open={asking === "archive" || asking === "restart" || asking === "move"} onOpenChange={close}>
         {/* Closed, the focus goes back to More: the menu item that opened it is gone. */}
@@ -313,7 +313,7 @@ export function TaskMenu({ id, name, workers, files, details }: { id: string; na
         </DialogContent>
       </Dialog>
 
-      {asking === "pair" && <PairDialog name={name} others={others} onClose={() => setAsking(null)} pick={(other) => zero.call("introduce", { session: id, args: { other } })} />}
+      {asking === "pair" && <PairDialog name={name} others={others} finalFocus={more} onClose={() => setAsking(null)} pick={(other) => zero.call("introduce", { session: id, args: { other } })} />}
 
       <Dialog open={!!failed} onOpenChange={(open) => !open && setFailed(null)}>
         <DialogContent finalFocus={more} className="w-[min(340px,calc(100vw-2rem))]">
@@ -331,7 +331,7 @@ export function TaskMenu({ id, name, workers, files, details }: { id: string; na
 }
 
 // Two tasks to work together: the other picked, and both told about each other and how to reach it (PairSheet).
-function PairDialog({ name, others, onClose, pick }: { name: string; others: { session: string; task: string }[]; onClose: () => void; pick: (other: string) => Promise<unknown> }) {
+function PairDialog({ name, others, finalFocus, onClose, pick }: { name: string; others: { session: string; task: string }[]; finalFocus: RefObject<HTMLElement | null>; onClose: () => void; pick: (other: string) => Promise<unknown> }) {
   const [chosen, setChosen] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -348,7 +348,7 @@ function PairDialog({ name, others, onClose, pick }: { name: string; others: { s
   }
   return (
     <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
-      <DialogContent className="w-[min(400px,calc(100vw-2rem))]">
+      <DialogContent finalFocus={finalFocus} className="w-[min(400px,calc(100vw-2rem))]">
         <div className="flex flex-col gap-1.5">
           <DialogTitle>Work with another task</DialogTitle>
           <DialogDescription>{name} and the task you pick each hear about the other and how to reach it, and settle between them what they can.</DialogDescription>

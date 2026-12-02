@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense, useRef, useState } from "react";
 import { type BoardRow, errorText, useZero, zero } from "../lib/zero";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "./ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "./ui/dropdown-menu";
@@ -20,6 +20,7 @@ export function TasksMenu({ rows, sort, setSort, className }: { rows: BoardRow[]
   const left = useZero((s) => s.left) ?? {};
   const [showing, setShowing] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
   const running = rows.filter((r) => (r.own ?? r.state) !== "paused").map((r) => r.session);
   const paused = rows.filter((r) => (r.own ?? r.state) === "paused").map((r) => r.session);
   const settled = Object.entries(left).filter(([, l]) => l.settled);
@@ -31,6 +32,7 @@ export function TasksMenu({ rows, sort, setSort, className }: { rows: BoardRow[]
     <>
       <DropdownMenu>
         <DropdownMenuTrigger
+          ref={trigger}
           aria-label="Sort, pause or unarchive tasks"
           title="Sort, pause or unarchive tasks"
           className={className}
@@ -73,7 +75,7 @@ export function TasksMenu({ rows, sort, setSort, className }: { rows: BoardRow[]
         </DropdownMenuContent>
       </DropdownMenu>
       <Dialog open={!!failed} onOpenChange={(o) => !o && setFailed(null)}>
-        <DialogContent className="w-[min(340px,calc(100vw-2rem))]">
+        <DialogContent finalFocus={trigger} className="w-[min(340px,calc(100vw-2rem))]">
           <DialogTitle>Something went wrong</DialogTitle>
           <DialogDescription role="alert">Zero couldn't do that: {failed}</DialogDescription>
           <div className="flex justify-end">
@@ -83,7 +85,7 @@ export function TasksMenu({ rows, sort, setSort, className }: { rows: BoardRow[]
       </Dialog>
       {showing && (
         <Suspense fallback={null}>
-          <LeftRunning onClose={() => setShowing(false)} tasks={settled} />
+          <LeftRunning finalFocus={trigger} onClose={() => setShowing(false)} tasks={settled} />
         </Suspense>
       )}
     </>
