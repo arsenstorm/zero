@@ -103,7 +103,7 @@ export function SettingsList() {
   const account = useAccountServed() ? [accountPage] : [];
   const link = (to: string, title: string, icon: IconName | null) => (
     <li key={to}>
-      <Link to={to} className="flex h-12 items-center gap-3 px-4 text-[15px] font-medium">
+      <Link to={to} className="flex h-12 items-center gap-3 text-[15px] font-medium">
         <PageIcon icon={icon} />
         <span className="flex-1">{title}</span>
         <Icon name="chevron-right" className="size-4 text-muted" />
@@ -112,7 +112,7 @@ export function SettingsList() {
   );
   return (
     <Frame title="Settings" back={{ to: "/", label: "Tasks" }}>
-      <ul aria-label="Settings" className="divide-y divide-stroke rounded-2xl border border-stroke">
+      <ul aria-label="Settings" className={rows}>
         {[...pages, ...account].map((p) => link(p.to, p.title, p.icon))}
       </ul>
       <Section title="Tools">{tools.map((p) => link(p.to, p.title, p.icon))}</Section>
@@ -141,14 +141,20 @@ export function Frame({ title, error, back, children }: { title: string; error?:
   );
 }
 
+// A section's rows: flat, a hairline above each, the text on the column's edge (whatever inset a row gives itself).
+export const rows = "divide-y divide-stroke border-t border-stroke [&>li]:px-0";
+// A section's heading: small and muted, so the rows lead.
+export const heading = "flex min-h-8 items-center justify-between gap-3";
+export const headingText = "text-[13px] font-medium text-muted";
+
 export function Section({ title, accessory, children }: { title: string; accessory?: ReactNode; children: ReactNode }) {
   return (
-    <section aria-label={title} className="flex flex-col gap-2">
-      <div className="flex min-h-8 items-center justify-between gap-3 pl-1">
-        <h2 className="text-[15px] font-semibold">{title}</h2>
+    <section aria-label={title} className="flex flex-col gap-1">
+      <div className={heading}>
+        <h2 className={headingText}>{title}</h2>
         {accessory}
       </div>
-      <ul aria-label={title} className="divide-y divide-stroke rounded-2xl border border-stroke">
+      <ul aria-label={title} className={rows}>
         {children}
       </ul>
     </section>
@@ -159,7 +165,7 @@ export function Section({ title, accessory, children }: { title: string; accesso
 // The rest (a row menu's handlers) on its li.
 export function Row({ title, detail, children, ...rest }: { title: ReactNode; detail?: ReactNode; children?: ReactNode } & Omit<ComponentProps<"li">, "title">) {
   return (
-    <li {...rest} className="flex min-h-[60px] flex-wrap items-center gap-x-3 py-2 pr-2 pl-4 md:min-h-[52px]">
+    <li {...rest} className="flex min-h-[60px] flex-wrap items-center gap-x-3 py-2 md:min-h-[52px]">
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="truncate text-[15px] font-medium md:text-sm">{title}</span>
         {detail && <span className="text-[13px] leading-4 text-pretty text-muted md:text-xs">{detail}</span>}
@@ -354,16 +360,16 @@ function Agents({ settings, change }: { settings: ZeroSettings; change: (given: 
         )}
       </Section>
       <GitSection settings={settings} change={change} />
-      <section aria-label="Advanced" className="flex flex-col gap-2">
-        <div className="flex min-h-8 items-center justify-between gap-3 pl-1">
-          <h2 className="text-[15px] font-semibold">Advanced</h2>
+      <section aria-label="Advanced" className="flex flex-col gap-1">
+        <div className={heading}>
+          <h2 className={headingText}>Advanced</h2>
           <button type="button" aria-expanded={advanced} onClick={() => setAdvanced(!advanced)} className={ghost}>
             {advanced ? "Hide" : "Show"}
             <Icon name="chevron-right" className={`size-3.5 transition-transform duration-150 ${advanced ? "rotate-90" : ""}`} />
           </button>
         </div>
         {advanced && (
-          <ul aria-label="Advanced" className="divide-y divide-stroke rounded-2xl border border-stroke">
+          <ul aria-label="Advanced" className={rows}>
             <Row title="Let agents use their own subagents" detail="Off: they hand work to Zero workers, which you can see and stop. From each task's next start.">
               <Switch label="Let agents use their own subagents" on={settings.subagents ?? false} onChange={(subagents) => change({ subagents })} />
             </Row>
