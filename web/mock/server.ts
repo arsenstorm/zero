@@ -1079,7 +1079,7 @@ const ops: Record<string, (ws: any, r: Json) => unknown> = {
       ...on.map((d) => {
         const drives = r.session ? browserDriving.get(String(r.session)) : undefined;
         const mine = drives?.browser === d.key;
-        return { id: d.key, name: d.name, version: "0.4.0", used: d.key === used, connected: true, driving: mine, held: mine && !!drives?.held, stopped: mine && !!drives?.stopped, ...(mine && { title: "Pull requests · zero" }) };
+        return { id: d.key, name: d.name, version: "0.4.0", used: d.key === used, connected: true, driving: mine, held: mine && drives?.held ? { tab: 7, title: "Pull requests · zero" } : null, stopped: mine && !!drives?.stopped };
       }),
       ...asleep.map((d) => ({ id: d.key, name: d.name, version: "", used: true, connected: false })),
     ];
@@ -1090,7 +1090,7 @@ const ops: Record<string, (ws: any, r: Json) => unknown> = {
     return null;
   },
   browserSettings: () => browserKept,
-  // As zerod's browserControl (4d627fa0): said to the browser driving the task; refused when none does.
+  // As zerod's browserControl (4d627fa0, 11745751: rows read back held as {tab, title} | null): said to the browser driving the task; refused when none does.
   browserControl: (_ws, r) => {
     const drives = browserDriving.get(String(r.session));
     const online = drives && seededDevices.some((d) => d.key === drives.browser && d.state === "online");

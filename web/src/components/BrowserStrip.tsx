@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { useZero, zero } from "../lib/zero";
 import { Icon } from "./ui/icon";
 
-// `title`: the tab it's on, once zerod reports it.
-type Row = { id: string; name: string; title?: string; driving?: boolean; held?: boolean; stopped?: boolean };
+// zerod's rows for a task (11745751): held is the tab the user took over; no tab title while it drives.
+type Row = { id: string; name: string; driving?: boolean; held?: { tab: number; title: string } | null; stopped?: boolean };
 // A step in from what it sits on, as the queue's tab from the composer: the composer, or an ask card (itself
 // narrower when it sits on the queue's tab).
 const insets = { composer: "inset-x-6 md:inset-x-[52px]", card: "inset-x-9 md:inset-x-16", "narrow card": "inset-x-12 md:inset-x-20" };
@@ -36,14 +36,13 @@ export function BrowserStrip({ session, fail, over }: { session: string; fail: (
   const words = driving.stopped ? "Stopped until you reply" : driving.held ? "You have the tab" : driving.name;
   const handBack = driving.stopped
     ? () => control("resume", { stopped: false })
-    : () => control("release", { held: false });
+    : () => control("release", { held: null });
   return (
     <section aria-label="Browser" className={`absolute bottom-[calc(100%-12px)] rounded-t-[18px] bg-well px-0.5 ${insets[over]}`}>
       <div className="box-content flex h-11 items-center gap-1.5 px-3.5 pb-3 text-[12px] font-medium text-muted md:h-7">
         <Icon name={driving.stopped ? "media-stop" : "globe"} className="size-3 shrink-0" />
-        <h2 className="min-w-0 truncate" title={driving.title ? `${words} · ${driving.title}` : words}>
-          <span className={driving.stopped || driving.held ? "" : "text-ink"}>{words}</span>
-          {!driving.stopped && !driving.held && driving.title && <span className="font-normal"> · {driving.title}</span>}
+        <h2 className={`min-w-0 truncate ${driving.stopped || driving.held ? "" : "text-ink"}`} title={words}>
+          {words}
         </h2>
         <span className="-mr-1.5 ml-auto flex shrink-0">
           {driving.stopped || driving.held ? (
@@ -51,7 +50,7 @@ export function BrowserStrip({ session, fail, over }: { session: string; fail: (
               Hand back
             </Action>
           ) : (
-            <Action title="Use the tab yourself: the agent can't act in it until you hand it back" onClick={() => control("hold", { held: true })}>
+            <Action title="Use the tab yourself: the agent can't act in it until you hand it back" onClick={() => control("hold", { held: { tab: 0, title: "" } })}>
               Take over
             </Action>
           )}

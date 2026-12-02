@@ -2661,18 +2661,17 @@ test("a task's browser strip: take over, hand back, stop", async () => {
   await page.goto("/t/s-lead");
   const strip = page.getByRole("region", { name: "Browser" });
   await expect(strip).toContainText("Chrome on this Mac");
-  await expect(strip).toContainText("Pull requests · zero");
   await strip.getByRole("button", { name: "Take over" }).click();
   await expect(strip).toContainText("You have the tab");
   await page.clock.fastForward("00:04");
   await expect(strip).toContainText("You have the tab");
   await expect(strip.getByRole("button", { name: "Stop" })).toBeVisible();
   await strip.getByRole("button", { name: "Hand back" }).click();
-  await expect(strip).toContainText("Pull requests · zero");
+  await expect(strip).toContainText("Chrome on this Mac");
   await strip.getByRole("button", { name: "Stop" }).click();
   await expect(strip).toContainText("Stopped until you reply");
   await strip.getByRole("button", { name: "Hand back" }).click();
-  await expect(strip).toContainText("Pull requests · zero");
+  await expect(strip).toContainText("Chrome on this Mac");
   // No browser drives it: no strip.
   await op({ op: "mockDrive", session: "s-lead" });
   await page.clock.fastForward("00:04");
