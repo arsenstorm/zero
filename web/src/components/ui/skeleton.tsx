@@ -1,6 +1,7 @@
 import { forgetShapes } from "skullet";
 import { Skeleton as Skullet } from "skullet/react";
 import { useZero } from "../../lib/zero";
+import { pill } from "./look";
 
 // Skullet's Skeleton, the one way in. Skullet keeps each shape it drew (in localStorage, by page) and redraws it next
 // time from saved HTML with style attributes, which the console's CSP (style-src 'self') refuses; the sample draws the
@@ -35,6 +36,23 @@ export function PageSkeleton({ label, className = "" }: { label: string; classNa
             </p>
           ))}
         </article>
+      )}
+    </Skeleton>
+  );
+}
+
+// A composer's chips until what they show is read: a pill of each sample's words, where the chips will be.
+export function ChipsSkeleton({ sample, label }: { sample: string[]; label: string }) {
+  return (
+    <Skeleton data={null} sample={sample} label={label} className="min-w-0">
+      {(chips) => (
+        <div className="flex items-center gap-1">
+          {chips.map((chip) => (
+            <span key={chip} className={pill}>
+              {chip}
+            </span>
+          ))}
+        </div>
       )}
     </Skeleton>
   );

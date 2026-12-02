@@ -17,7 +17,7 @@ import { StateIcon } from "../components/StateIcon";
 import { TaskMenu } from "../components/TaskMenu";
 import { Workers } from "../components/Workers";
 import { EmptyState } from "../components/EmptyState";
-import { fills, Skeleton } from "../components/ui/skeleton";
+import { ChipsSkeleton, fills, Skeleton } from "../components/ui/skeleton";
 import { away as awayWith, machineName, useMacNames } from "../lib/network";
 import { branched } from "../lib/rewind";
 import { stamp, taskName } from "../lib/timeline";
@@ -315,6 +315,7 @@ function TaskPage() {
                 onStop={busy && !away ? () => zero.interrupt(id) : undefined}
               >
                 {conversation && !away && <RunAs conversation={conversation} busy={busy} next={busy ? (row ?? member)?.next : undefined} failed={setQueueError} />}
+                {!conversation && !away && <ChipsSkeleton sample={["A model", "Auto"]} label="Loading the task's model" />}
               </Composer>
               )}
             </div>
