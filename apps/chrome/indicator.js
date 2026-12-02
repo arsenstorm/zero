@@ -18,13 +18,14 @@
       <style>
         .border { position: fixed; inset: 0; box-shadow: inset 0 0 0 2px rgba(249, 115, 22, .9), inset 0 0 24px 4px rgba(249, 115, 22, .35); border-radius: 0; pointer-events: none; }
         .pill { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 10px;
-                padding: 6px 6px 6px 14px; border-radius: 999px; background: rgba(28, 28, 30, .92); color: #fff; pointer-events: auto;
+                padding: 6px 6px 6px 14px; border-radius: 999px; background: rgba(28, 28, 30, .92); color: #fff; pointer-events: none;
                 font: 500 13px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; box-shadow: 0 6px 24px rgba(0,0,0,.25); }
         .dot { width: 8px; height: 8px; border-radius: 50%; background: #f97316; animation: pulse 1.6s ease-in-out infinite; }
         @keyframes pulse { 50% { opacity: .35 } }
         @media (prefers-reduced-motion: reduce) { .dot { animation: none } }
         .name { max-width: 320px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-        button { all: unset; cursor: pointer; padding: 5px 12px; border-radius: 999px; background: #fff; color: #1c1c1e; font-weight: 600; }
+        button { all: unset; cursor: pointer; padding: 5px 12px; border-radius: 999px; background: #fff; color: #1c1c1e; font-weight: 600; pointer-events: auto; }
+        .aside button { pointer-events: none; }
         button:hover { background: #e5e5ea; }
       </style>
       <div class="border"></div>
@@ -50,6 +51,15 @@
   }
 
   let recording = false;
+
+  let aside = null;
+  function standAside() {
+    const pill = shadow?.querySelector(".pill");
+    if (!pill) return;
+    pill.classList.add("aside");
+    clearTimeout(aside);
+    aside = setTimeout(() => pill.classList.remove("aside"), 1000);
+  }
 
   // Where a click landed: a ring that grows and fades, for the user and for a recording.
   function ripple(x, y) {
@@ -94,7 +104,12 @@
       cursor.remove();
       cursor = null;
     }
-    if (message.type === "zero-click") ripple(message.x, message.y);
+    // The page's clicks pass through the pill; only Stop takes them, and an agent's click passes it too.
+    if (message.type === "zero-click") {
+      ripple(message.x, message.y);
+      standAside();
+      answer(true);
+    }
     // While recording, the border and pill stay out of the video; the clicks' ripples stay in.
     if (message.type === "zero-recording") {
       recording = message.on;

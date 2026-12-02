@@ -11,6 +11,7 @@ const tab = { id: 7, title: "Page", status: "complete", url: "" };
 let touched = []; // what reached the page or the tab: the debugger, scripts, navigation
 let redirect = null; // where navigating the tab lands, when the site sends it on
 let kept = {}; // the extension's own floor, in its storage (floor.js)
+let order = []; // the page's indicator answering, and the mouse events sent to the tab, in turn
 
 const fake = (path, own) =>
   new Proxy(function () {}, {
@@ -26,6 +27,13 @@ globalThis.chrome = fake("chrome", {
   "chrome.runtime.getURL": (path) => `chrome-extension://zero-extension-id/${path}`,
   "chrome.tabs.get": async (id) => (id === tab.id ? { ...tab } : Promise.reject(new Error("no tab"))),
   "chrome.tabs.query": async () => [],
+  "chrome.tabs.sendMessage": (_, message) =>
+    new Promise((answered) => setTimeout(() => answered(order.push(`indicator ${message.type}`)), 5)),
+  "chrome.debugger.sendCommand": async (_, method, params) => {
+    touched.push("chrome.debugger.sendCommand");
+    if (method === "Input.dispatchMouseEvent") order.push(params.type);
+    if (method === "Page.getLayoutMetrics") return { cssVisualViewport: { clientWidth: 390, clientHeight: 844, pageX: 0, pageY: 0 } };
+  },
   "chrome.tabs.update": async (id, { url }) => {
     touched.push(`chrome.tabs.update ${url}`);
     tab.url = url === "about:blank" ? url : (redirect ?? url);
@@ -160,4 +168,15 @@ test("the control: with the floor on and empty, a plain site gets past it", asyn
   expect(said).not.toBe(OFF);
   expect(said).not.toContain("blocked");
   expect(said).not.toContain("Zero console");
+});
+
+// The indicator's pill sits over the page's bottom (a phone-width composer): an agent's click there must reach the page,
+// so the indicator hears of the click, and stands aside, before the click is sent.
+test("an agent's click waits for the indicator to stand aside", async () => {
+  tab.url = "https://example.com/";
+  order = [];
+  await refused(call("browser_computer", { tabId: 7, action: "left_click", coordinate: [195, 820] }, bare));
+  const said = order.indexOf("indicator zero-click");
+  expect(said, order.join(", ")).toBeGreaterThanOrEqual(0);
+  expect(said).toBeLessThan(order.indexOf("mousePressed"));
 });
