@@ -712,7 +712,7 @@ const activity: Record<string, Record<number, number>> = { "c-work": {}, "c-home
   }
 }
 const lastTurn: Record<string, number> = { "c-work": secs(minutes(3)), "c-home": secs(minutes(52)) };
-const refused: Record<string, string[]> = { "c-home": ["claude-fable-5-2"] };
+const refused: Record<string, string[]> = { "c-home": ["claude-fable-5-2", "claude-fable-5-2[1m]"] };
 // Sign-ins waiting for the code their page shows (Claude's), and Codex's waiting to be finished on its page.
 const awaitingCode = new Set<string>();
 // Those that went without signing in, for ten minutes, in zero-beta's words (signins.rs `failed`): never a cancelled one.
@@ -1539,6 +1539,16 @@ const ops: Record<string, (ws: any, r: Json) => unknown> = {
     for (const a of accounts.filter((a) => a.cli === "codex" && a.pending && a.id !== "x-new"))
       endSignIn(a.id, { ...(a.label === "Codex" && { label: "you@chatgpt.example" }), plan: "plus" });
     return null;
+  },
+  // The op proposed to zerod for a browser's Rename (Beta daemon 2): only the label changes.
+  renameSignIn: (_ws, r) => {
+    const signin = accounts.find((a) => a.id === r.signin?.id && !a.pending);
+    if (!signin) throw new Error("No such account");
+    const label = String(r.signin?.label ?? "").trim();
+    if (!label) throw new Error("A name, please");
+    signin.label = label;
+    signins();
+    return signin;
   },
   saveSignIn: (_ws, r) => {
     const { cli, kind, label, variable, value } = r.signin ?? {};

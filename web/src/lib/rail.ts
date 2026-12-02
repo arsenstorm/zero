@@ -81,6 +81,14 @@ export function stale(usage: Usage, now: number): string | null {
   return minutes < 60 ? `Read ${minutes} min ago` : minutes < 48 * 60 ? `Read ${Math.floor(minutes / 60)} h ago` : `Read ${Math.floor(minutes / 1440)} days ago`;
 }
 
+// When a window resets, at a glance (the Mac's UsageMeter.resets): how long until within a day, else its day and time.
+export function resets(at: number, now: number) {
+  const minutes = Math.floor(Math.max(0, at - now) / 60);
+  if (minutes < 60) return `Resets in ${Math.max(1, minutes)}m`;
+  if (minutes < 24 * 60) return `Resets in ${Math.floor(minutes / 60)}h ${minutes % 60}m`;
+  return `Resets ${new Date(at * 1000).toLocaleString(undefined, { weekday: "short", hour: "2-digit", minute: "2-digit" })}`;
+}
+
 // An account's usage in words, a line each (the Mac's UsageAccount.details): its limit, its windows, how old they are.
 export function usageDetails(usage: Usage, now: number) {
   if (usage.noLimits) return "No plan limits";

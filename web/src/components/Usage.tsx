@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { type Activity, type ActivityAnswer, activityOf, columns, dayKey, shade, tip, turns, weeksIn } from "../lib/activity";
-import { limited, type Usage, usageDetails } from "../lib/rail";
+import { level, limited, resets, stale, type Usage, usageDetails, windowUsed } from "../lib/rail";
 import { UsageRing } from "./Rail";
 import { Skeleton } from "./ui/skeleton";
 
@@ -113,5 +113,42 @@ export function AccountUsage({ cli, usage, now }: { cli: string; usage: Usage | 
       <UsageRing cli={cli} usage={usage} now={now} />
       <span className="sr-only">{details}</span>
     </span>
+  );
+}
+
+const bars = { normal: "bg-ink/40", high: "bg-orange", critical: "bg-red" };
+
+// An account opened, under its row (the Mac's AccountDetails): a tile for each window its plan has, what's used, its
+// bar and when it resets; else why there are no figures.
+export function UsageTiles({ usage, now }: { usage: Usage | undefined; now: number }) {
+  const windows = ["5 hours", "7 days"].flatMap((name) => usage?.windows.filter((w) => w.name === name).slice(0, 1) ?? []);
+  if (!windows.length)
+    return (
+      <p className="text-[13px] text-muted">
+        {usage?.noLimits
+          ? "No plan limits: its plan has no windows to use up."
+          : usage && limited(usage, now)
+            ? "At its limit. Its CLI hasn't said how much of each window it has used."
+            : "No usage figures yet. A Claude Code token's usage comes from its tasks as they run, so it shows once one has."}
+      </p>
+    );
+  const old = usage ? (stale(usage, now) ?? undefined) : undefined;
+  return (
+    <div className="flex gap-2.5">
+      {windows.map((w) => {
+        const live = (w.resetsAt ?? Infinity) > now;
+        const share = windowUsed(w, now);
+        return (
+          <div key={w.name} title={old} className="flex min-w-0 flex-1 flex-col gap-2 rounded-lg bg-well p-3">
+            <span className="text-xs text-muted">{w.name === "7 days" ? "This week" : "Last 5 hours"}</span>
+            <span className={`text-xl font-semibold tabular-nums ${share >= 1 ? "text-red" : ""}`}>{Math.round(share * 100)}%</span>
+            <span className="h-1 overflow-hidden rounded-full bg-hover">
+              <span className={`block h-full rounded-full ${bars[level(share)]}`} style={{ width: `${share * 100}%` }} />
+            </span>
+            <span className="text-[11px] text-muted tabular-nums">{live ? (w.resetsAt ? resets(w.resetsAt, now) : "\u00a0") : "Reset since it was read"}</span>
+          </div>
+        );
+      })}
+    </div>
   );
 }

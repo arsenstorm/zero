@@ -1,13 +1,14 @@
 import { Icon } from "./ui/icon";
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import type { ActivityAnswer } from "../lib/activity";
-import { accountsOf, type Usage } from "../lib/rail";
+import { accountsOf, limited, type Usage } from "../lib/rail";
+import type { CustomModel } from "../lib/settings";
 import { type Provider, type SignIn, useZero, zero } from "../lib/zero";
 import { Mark } from "./ModelSelector";
 import { Skeleton } from "./ui/skeleton";
 
 import { PhoneBar } from "./PhoneBar";
-import { AccountUsage, ActivityCard } from "./Usage";
+import { AccountUsage, ActivityCard, UsageTiles } from "./Usage";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "./ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "./ui/dropdown-menu";
 import { button, danger, field, ghost, primary } from "./ui/look";
@@ -65,6 +66,10 @@ export function AccountsPage() {
   const [error, setError] = useState<string | null>(null);
   const [adding, setAdding] = useState<Way | null>(null);
   const [removing, setRemoving] = useState<SignIn | null>(null);
+  const [renaming, setRenaming] = useState<SignIn | null>(null);
+  const [addingModel, setAddingModel] = useState<Provider | null>(null);
+  const [removingModel, setRemovingModel] = useState<CustomModel | null>(null);
+  const added = useZero((s) => s.settings?.models) ?? [];
   const [activity, setActivity] = useState<ActivityAnswer | null>(null);
   useEffect(() => {
     if (status !== "ready") return;
@@ -75,6 +80,7 @@ export function AccountsPage() {
     // As the Mac's: the turns by day (none said on an error), and each account's usage read now, not when next due.
     zero.accountActivity().then(setActivity, () => setActivity({ hours: {}, accounts: {} }));
     zero.readUsage().catch(() => {});
+    zero.loadSettings().catch(() => {});
   }, [status]);
   const now = Math.floor(Date.now() / 1000);
 
@@ -112,7 +118,13 @@ export function AccountsPage() {
                           <Mark provider={cli} className="size-4" />
                           {title}
                         </h2>
-                        <AddMenu cli={cli} pick={setAdding} />
+                        <div className="flex items-center gap-1">
+                          <button type="button" onClick={() => setAddingModel(cli)} className={`${ghost} max-md:hidden`}>
+                            <Icon name="plus" className="size-4" />
+                            Add model…
+                          </button>
+                          <AddMenu cli={cli} pick={setAdding} addModel={() => setAddingModel(cli)} />
+                        </div>
                       </div>
                       <ul aria-label={`${title} accounts`} className="divide-y divide-stroke rounded-2xl border border-stroke">
                         {mine.map((signin) => (
@@ -123,11 +135,17 @@ export function AccountsPage() {
                             usage={listed.usage[signin.id]}
                             now={now}
                             makeDefault={() => makeDefault(signin)}
+                            rename={() => setRenaming(signin)}
                             remove={() => setRemoving(signin)}
                           />
                         ))}
-                        {/* A row's height, so the first account to arrive moves nothing. */}
-                        {!mine.length && <li className="flex h-[60px] items-center px-4 text-sm text-muted md:h-[52px]">None yet</li>}
+                        {added
+                          .filter((m) => m.cli === cli)
+                          .map((model) => (
+                            <ModelRow key={model.id} model={model} note={availability(model, mine, listed.refused)} remove={() => setRemovingModel(model)} />
+                          ))}
+                        {/* A row's height, so the first account or model to arrive moves nothing. */}
+                        {!mine.length && !added.some((m) => m.cli === cli) && <li className="flex h-[60px] items-center px-4 text-sm text-muted md:h-[52px]">None yet</li>}
                       </ul>
                     </section>
                   );
@@ -139,13 +157,16 @@ export function AccountsPage() {
       </div>
       {adding && <AddAccount way={adding} onClose={() => setAdding(null)} />}
       {removing && <RemoveAccount signin={removing} onClose={() => setRemoving(null)} />}
+      {renaming && <RenameAccount signin={renaming} onClose={() => setRenaming(null)} />}
+      {addingModel && <AddModel cli={addingModel} added={added} onClose={() => setAddingModel(null)} />}
+      {removingModel && <RemoveModel model={removingModel} added={added} onClose={() => setRemovingModel(null)} />}
     </div>
   );
 }
 
 // The heading's Add account: Zero's menu of the ways this agent's accounts are added. A key, and Claude Code's /login,
 // are offered only in zero-beta's own page; elsewhere they stay in the menu, off, and say why.
-function AddMenu({ cli, pick }: { cli: Provider; pick: (way: Way) => void }) {
+function AddMenu({ cli, pick, addModel }: { cli: Provider; pick: (way: Way) => void; addModel: () => void }) {
   const relayed = useZero((s) => s.relayed);
   const key = (label: string, way: Way) => (
     <DropdownMenuItem key={label} disabled={relayed} title={relayed ? relayedKey : undefined} onClick={() => pick(way)}>
@@ -156,7 +177,9 @@ function AddMenu({ cli, pick }: { cli: Provider; pick: (way: Way) => void }) {
     <DropdownMenu>
       <DropdownMenuTrigger className={ghost}>
         <Icon name="plus" className="size-4" />
-        Add account
+        <span>
+          Add<span className="max-md:hidden"> account</span>
+        </span>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         {cli === "claude" && (
@@ -170,53 +193,256 @@ function AddMenu({ cli, pick }: { cli: Provider; pick: (way: Way) => void }) {
         )}
         {cli === "codex" && <DropdownMenuItem onClick={() => pick({ flow: "codex" })}>Sign in with ChatGPT</DropdownMenuItem>}
         {cli === "opencode" && openCode.map((provider) => key(`${provider.name} key`, { flow: "key", cli, provider }))}
+        {/* On a phone the heading has no room for Add model… beside it. */}
+        <DropdownMenuSeparator className="md:hidden" />
+        <DropdownMenuItem className="md:hidden" onClick={addModel}>
+          Add model…
+        </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );
 }
 
-function Row({ signin, isDefault, usage, now, makeDefault, remove }: { signin: SignIn; isDefault: boolean; usage?: Usage; now: number; makeDefault: () => void; remove: () => void }) {
+function Row({ signin, isDefault, usage, now, makeDefault, rename, remove }: { signin: SignIn; isDefault: boolean; usage?: Usage; now: number; makeDefault: () => void; rename: () => void; remove: () => void }) {
+  // Opened, its usage under it in tiles (the Mac's AccountDetails).
+  const [open, setOpen] = useState(false);
   return (
-    <li className="flex h-[60px] items-center gap-3 pr-2 pl-4 md:h-[52px]">
-      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="truncate text-[15px] font-medium md:text-sm" title={signin.label}>
-          {signin.label}
-        </span>
-        <span className="flex items-center gap-1.5 truncate text-[13px] leading-4 text-muted md:text-xs">
-          {signin.pending ? (
-            <>
-              <Icon name="loader" className="size-3 shrink-0 animate-spin" />
-              Signing in…
-            </>
-          ) : (
-            detail(signin)
+    <li className="flex flex-col">
+      <div className="flex h-[60px] items-center gap-3 pr-2 md:h-[52px]">
+        <button
+          type="button"
+          disabled={signin.pending}
+          aria-expanded={signin.pending ? undefined : open}
+          onClick={() => setOpen(!open)}
+          className="flex h-full min-w-0 flex-1 items-center gap-3 pl-4 text-left"
+        >
+          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+            <span className="truncate text-[15px] font-medium md:text-sm" title={signin.label}>
+              {signin.label}
+            </span>
+            <span className="flex items-center gap-1.5 truncate text-[13px] leading-4 text-muted md:text-xs">
+              {signin.pending ? (
+                <>
+                  <Icon name="loader" className="size-3 shrink-0 animate-spin" />
+                  Signing in…
+                </>
+              ) : (
+                detail(signin)
+              )}
+            </span>
+          </span>
+          {usage && limited(usage, now) && <span className="shrink-0 rounded-full bg-red/12 px-2 py-0.5 text-xs font-medium text-red">At its limit</span>}
+          {isDefault && !signin.pending && (
+            <span title="New tasks run as it unless you pick another" className="shrink-0 rounded-full bg-well px-2 py-0.5 text-xs font-medium text-muted">
+              Default
+            </span>
           )}
-        </span>
+          {!signin.pending && <Icon name="chevron-right" className={`size-3 shrink-0 text-muted transition-transform duration-150 ${open ? "rotate-90" : ""}`} />}
+        </button>
+        {!signin.pending && <AccountUsage cli={signin.cli} usage={usage} now={now} />}
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            aria-label={`More for ${signin.label}`}
+            className="flex size-11 items-center justify-center rounded-lg text-muted transition-colors duration-150 hover:bg-hover hover:text-ink data-[popup-open]:bg-hover md:size-8"
+          >
+            <Icon name="dots" className="size-4" />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            {!signin.pending && (
+              <>
+                <DropdownMenuItem onClick={rename}>Rename…</DropdownMenuItem>
+                {!isDefault && <DropdownMenuItem onClick={makeDefault}>Make default</DropdownMenuItem>}
+                <DropdownMenuSeparator />
+              </>
+            )}
+            <DropdownMenuItem onClick={remove}>{signin.pending ? "Stop signing in…" : "Remove…"}</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
-      {isDefault && !signin.pending && (
-        <span title="New tasks run as it unless you pick another" className="rounded-full bg-well px-2 py-0.5 text-xs font-medium text-muted">
-          Default
-        </span>
+      {open && !signin.pending && (
+        <div className="px-4 pt-0.5 pb-4">
+          <UsageTiles usage={usage} now={now} />
+        </div>
       )}
-      {!signin.pending && <AccountUsage cli={signin.cli} usage={usage} now={now} />}
+    </li>
+  );
+}
+
+// Which of this agent's accounts can't use an added model, as their provider said when a task tried (signIns'
+// `refused`): tasks on it go to the others.
+function availability(model: CustomModel, accounts: SignIn[], refused: Record<string, string[]>) {
+  const not = accounts.filter((a) => refused[a.id]?.includes(model.id));
+  if (!not.length) return null;
+  if (not.length === accounts.length) return "None of your accounts can use it";
+  return `Not on ${not.map((a) => a.label).join(", ")}: tasks on it run as your other accounts`;
+}
+
+// A model the user added for this agent: its name in the pickers, its id, and who can't use it.
+function ModelRow({ model, note, remove }: { model: CustomModel; note: string | null; remove: () => void }) {
+  return (
+    <li className="flex min-h-[60px] items-center gap-3 py-2.5 pr-2 pl-4 md:min-h-[52px]">
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span className="truncate text-[15px] font-medium md:text-sm" title={model.name}>
+          {model.name}
+        </span>
+        <span className="truncate font-mono text-xs text-muted" title={model.id}>
+          {model.id}
+        </span>
+        {note && <span className="text-[13px] text-pretty text-muted md:text-xs">{note}</span>}
+      </div>
       <DropdownMenu>
         <DropdownMenuTrigger
-          aria-label={`More for ${signin.label}`}
+          aria-label={`More for ${model.name}`}
           className="flex size-11 items-center justify-center rounded-lg text-muted transition-colors duration-150 hover:bg-hover hover:text-ink data-[popup-open]:bg-hover md:size-8"
         >
           <Icon name="dots" className="size-4" />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
-          {!signin.pending && !isDefault && (
-            <>
-              <DropdownMenuItem onClick={makeDefault}>Make default</DropdownMenuItem>
-              <DropdownMenuSeparator />
-            </>
-          )}
-          <DropdownMenuItem onClick={remove}>{signin.pending ? "Stop signing in…" : "Remove…"}</DropdownMenuItem>
+          <DropdownMenuItem onClick={remove}>Remove…</DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
     </li>
+  );
+}
+
+const examples: Record<Provider, [string, string]> = {
+  claude: ["claude-mythos-5-2", "Mythos 5.2"],
+  codex: ["gpt-5.5-codex", "GPT-5.5 Codex"],
+  opencode: ["provider/model", "Model name"],
+};
+const titles = Object.fromEntries(agents.map((a) => [a.cli, a.title])) as Record<Provider, string>;
+
+// A model its CLI's list doesn't have yet, by the id the CLI starts with (the Mac's AddModel): kept by zerod for every
+// device, listed in the pickers after the CLI's own. The same id again replaces it.
+function AddModel({ cli, added, onClose }: { cli: Provider; added: CustomModel[]; onClose: () => void }) {
+  const [id, setId] = useState("");
+  const [name, setName] = useState("");
+  const save = (e: FormEvent) => {
+    e.preventDefault();
+    const model = { cli, id: id.trim(), name: name.trim() || id.trim() };
+    return zero.setModels([...added.filter((m) => !(m.cli === cli && m.id === model.id)), model]);
+  };
+  return (
+    <FormDialog
+      title={`Add a ${titles[cli]} model`}
+      description={`Offered on every ${titles[cli]} account that has it.`}
+      action="Add"
+      ready={!!id.trim()}
+      submit={save}
+      onClose={onClose}
+    >
+      <label className="flex flex-col gap-1.5 text-sm font-medium">
+        ID
+        <input value={id} onChange={(e) => setId(e.target.value)} placeholder={examples[cli][0]} autoFocus autoComplete="off" data-1p-ignore spellCheck={false} className={`${field} font-mono`} />
+      </label>
+      <label className="flex flex-col gap-1.5 text-sm font-medium">
+        Name in the picker
+        <input value={name} onChange={(e) => setName(e.target.value)} placeholder={examples[cli][1]} autoComplete="off" data-1p-ignore className={field} />
+      </label>
+    </FormDialog>
+  );
+}
+
+// An account's name, as the Mac's NameSheet: asked as "Whose account is this?" while it has only its agent's name.
+function RenameAccount({ signin, onClose }: { signin: SignIn; onClose: () => void }) {
+  // zero-beta's name for an account it knows nothing more of.
+  const unnamed = ["Claude", "Codex"].includes(signin.label);
+  const [label, setLabel] = useState(unnamed ? "" : signin.label);
+  const save = (e: FormEvent) => {
+    e.preventDefault();
+    return zero.call("renameSignIn", { signin: { id: signin.id, label: label.trim() } });
+  };
+  return (
+    <FormDialog
+      title={unnamed ? "Whose account is this?" : "Rename"}
+      action={unnamed ? "Save" : "Rename"}
+      ready={!!label.trim() && label.trim() !== signin.label}
+      submit={save}
+      onClose={onClose}
+    >
+      <label className="flex flex-col gap-1.5 text-sm font-medium">
+        Name
+        <input value={label} onChange={(e) => setLabel(e.target.value)} placeholder="you@example.com" autoFocus autoComplete="off" data-1p-ignore className={field} />
+      </label>
+    </FormDialog>
+  );
+}
+
+// Removing an added model, asked first: tasks can't start on it until it's added again.
+function RemoveModel({ model, added, onClose }: { model: CustomModel; added: CustomModel[]; onClose: () => void }) {
+  return (
+    <FormDialog
+      title={`Remove ${model.name}?`}
+      description="Tasks can't start on it until it's added again."
+      action="Remove"
+      danger
+      ready
+      submit={(e) => (e.preventDefault(), zero.setModels(added.filter((m) => m !== model)))}
+      onClose={onClose}
+    >
+      {null}
+    </FormDialog>
+  );
+}
+
+// A small dialog that runs one call: busy while it runs, closed when it's done, zerod's error said in it otherwise.
+function FormDialog({
+  title,
+  description,
+  action,
+  danger: red,
+  ready,
+  submit,
+  onClose,
+  children,
+}: {
+  title: string;
+  description?: string;
+  action: string;
+  danger?: boolean;
+  ready: boolean;
+  submit: (e: FormEvent) => Promise<unknown>;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  async function run(e: FormEvent) {
+    setBusy(true);
+    setError(null);
+    try {
+      await submit(e);
+      onClose();
+    } catch (e) {
+      setError(`Zero couldn't do that: ${e instanceof Error ? e.message : String(e)}`);
+      setBusy(false);
+    }
+  }
+  return (
+    <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
+      <DialogContent className="w-[min(380px,calc(100vw-2rem))]">
+        <form onSubmit={run} className="flex flex-col gap-4">
+          <div className="flex flex-col gap-1.5">
+            <DialogTitle className="line-clamp-2">{title}</DialogTitle>
+            {description && <DialogDescription>{description}</DialogDescription>}
+          </div>
+          {children}
+          {error && (
+            <p role="alert" className="text-sm text-red">
+              {error}
+            </p>
+          )}
+          <div className="flex justify-end gap-2">
+            <DialogClose type="button" disabled={busy} className={button}>
+              Cancel
+            </DialogClose>
+            <button type="submit" disabled={busy || !ready} className={red ? danger : primary}>
+              {action}
+            </button>
+          </div>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -556,6 +782,3 @@ function KeyForm({ cli, provider, onClose }: { cli: Provider; provider?: (typeof
     </Dialog>
   );
 }
-
-// New task's first-run pointer, in a file of its own (Web UI Selector's).
-export { NoAccount } from "./NoAccount";

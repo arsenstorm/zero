@@ -1548,6 +1548,70 @@ test("Accounts: sign in by the CLIs' own flows, a key, the default, Remove", asy
   expect(await page.content()).not.toContain("FAKEFAKE");
 });
 
+// The rest of Accounts and models: an account opened shows its usage in tiles, one at its limit says so; Rename names
+// it; a model added shows in its agent's card and in the picker, says which accounts can't use it, and goes on Remove.
+test("Accounts and models: usage opened, the limit, Rename, a model added and removed", async () => {
+  test.skip(!!process.env.ZERO_URL, "zero-beta has no renameSignIn yet, and the mock's accounts have the usage to show");
+  await page.goto("/settings/accounts");
+  const claude = page.locator('ul[aria-label="Claude Code accounts"]:not([inert] *)');
+  const home = claude.locator("li").filter({ hasText: "you@home.example" });
+  await expect(home.getByText("At its limit")).toBeVisible();
+  // Opened: a tile a window, what's used and when it resets.
+  await home.getByRole("button", { name: /you@home\.example/ }).click();
+  await expect(home.getByRole("button", { name: /you@home\.example/ })).toHaveAttribute("aria-expanded", "true");
+  await expect(home.getByText("Last 5 hours")).toBeVisible();
+  await expect(home.getByText("This week")).toBeVisible();
+  await expect(home.getByText("100%")).toBeVisible();
+  await expect(home.getByText(/^Resets in 4\dm$/)).toBeVisible();
+  await home.getByRole("button", { name: /you@home\.example/ }).click();
+  await expect(home.getByText("Last 5 hours")).toHaveCount(0);
+
+  // Rename, from its menu.
+  await home.getByRole("button", { name: "More for you@home.example" }).click();
+  await page.getByRole("menuitem", { name: "Rename…" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("heading", { name: "Rename" })).toBeVisible();
+  await dialog.getByLabel("Name").fill("Home");
+  await dialog.getByRole("button", { name: "Rename" }).click();
+  await expect(dialog).toHaveCount(0);
+  const renamed = claude.locator("li").filter({ hasText: /^Home/ });
+  await expect(renamed).toHaveCount(1);
+  // And back, so the other tests find it by its email.
+  await renamed.getByRole("button", { name: "More for Home" }).click();
+  await page.getByRole("menuitem", { name: "Rename…" }).click();
+  await dialog.getByLabel("Name").fill("you@home.example");
+  await dialog.getByRole("button", { name: "Rename" }).click();
+  await expect(home).toHaveCount(1);
+
+  // The model added before (the mock's settings): its id, and the account its provider refused it on.
+  const fable = claude.locator("li").filter({ hasText: "Fable 5.2 (1M)" });
+  await expect(fable).toContainText("claude-fable-5-2[1m]");
+  await expect(fable).toContainText("Not on you@home.example: tasks on it run as your other accounts");
+
+  // A model added: in the card, and in New task's picker after Claude Code's own.
+  await page.getByRole("region", { name: "Claude Code" }).getByRole("button", { name: "Add model…" }).click();
+  await expect(dialog.getByRole("heading", { name: "Add a Claude Code model" })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Add" })).toBeDisabled();
+  await dialog.getByLabel("ID").fill("claude-mythos-5-2");
+  await dialog.getByLabel("Name in the picker").fill("Mythos 5.2");
+  await dialog.getByRole("button", { name: "Add" }).click();
+  await expect(dialog).toHaveCount(0);
+  const mythos = claude.locator("li").filter({ hasText: "Mythos 5.2" });
+  await expect(mythos).toContainText("claude-mythos-5-2");
+  await page.goto("/new");
+  await page.getByRole("combobox", { name: "Model", exact: true }).click();
+  await expect(page.getByRole("option", { name: /Mythos 5\.2/ })).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  // Removed, asked first.
+  await page.goto("/settings/accounts");
+  await mythos.getByRole("button", { name: "More for Mythos 5.2" }).click();
+  await page.getByRole("menuitem", { name: "Remove…" }).click();
+  await expect(dialog.getByRole("heading", { name: "Remove Mythos 5.2?" })).toBeVisible();
+  await dialog.getByRole("button", { name: "Remove" }).click();
+  await expect(mythos).toHaveCount(0);
+});
+
 // Settings' pages a paired browser may read and set: zerod's own settings, its MCP servers, its workspaces and its
 // connections. Each change is read back from zerod by opening the page again.
 test("Settings: zerod's own, MCP servers, workspaces, connections", async () => {

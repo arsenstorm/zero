@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { type Accounts, accountsOf, answered, byCli, fullest, level, limited, needsYouIn, shown, stale, type Usage, used } from "./rail";
+import { type Accounts, accountsOf, answered, byCli, fullest, level, limited, needsYouIn, resets, shown, stale, type Usage, used } from "./rail";
 import type { Ask, BoardRow } from "./zero";
 
 const now = 1_000_000;
@@ -83,4 +83,11 @@ test("the answered asks, newest answer first", () => {
     ask("taking", "pending", "2026-12-01T12:00:00Z"),
   ];
   expect(answered(asks).map((a) => a.id)).toEqual(["late", "lapsed", "early"]);
+});
+
+test("when a window resets: minutes, then hours and minutes, then its day", () => {
+  expect(resets(1000 + 20, 1000)).toBe("Resets in 1m");
+  expect(resets(1000 + 44 * 60, 1000)).toBe("Resets in 44m");
+  expect(resets(1000 + (4 * 60 + 44) * 60, 1000)).toBe("Resets in 4h 44m");
+  expect(resets(1000 + 3 * 86_400, 1000)).toMatch(/^Resets \S+/);
 });
