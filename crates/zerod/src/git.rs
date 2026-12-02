@@ -202,10 +202,16 @@ fn hold(key: &Path) -> Option<PathBuf> {
         }
         std::thread::sleep(std::time::Duration::from_millis(20));
     }
-    let added = Command::new("ssh-add").arg("-q").arg(key).env("SSH_AUTH_SOCK", &socket).stdin(Stdio::null()).output().ok()?;
-    let held_now = Held { key: key.to_path_buf(), changed, socket: socket.clone(), child };
+    let mut held_now = Held { key: key.to_path_buf(), changed, socket: socket.clone(), child };
+    let added = Command::new("ssh-add").arg("-q").arg(key).env("SSH_AUTH_SOCK", &socket).stdin(Stdio::null()).output();
+    if !added.is_ok_and(|a| a.status.success()) {
+        // Not kept: the next call tries again rather than handing out an agent with no key.
+        let _ = held_now.child.kill();
+        let _ = held_now.child.wait();
+        return None;
+    }
     *held = Some(held_now);
-    added.status.success().then_some(socket)
+    Some(socket)
 }
 
 /// `vars` with commits signed through zerod's ssh-agent: the signing key named by its public half, git's signer the
