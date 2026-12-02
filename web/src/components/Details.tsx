@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useState } from "react";
-import { extensions } from "../lib/browsers";
+import { extensions, takesPicks } from "../lib/browsers";
 import { bytes, type Followed, type Groups, followTitle, followUrl, type IssueLinks, linkGroups, mentionedPR, ownLinks, shown, source, usesTotal } from "../lib/details";
 import { boardState, counts, sorted } from "../lib/issues";
 import { capital, listed, modelName, providerName, readable, rowOf, startAdvisor, withAdded } from "../lib/models";
@@ -293,13 +293,12 @@ function TaskBrowser({ session, fail }: { session: string; fail: (e: unknown) =>
   const on = (key: string) => rows.some((b) => b.id === key && b.connected !== false);
   const name = (key: string) => browsers.find((d) => d.key === key)?.name ?? "A browser";
   const state = (key: string) => (on(key) ? "" : " · not connected");
-  // A zerod that has browserPick says `connected` on its rows (the same change): before it, the row is read-only, so
-  // no pick is offered that zerod would drop.
-  const picks = rows.some((b) => b.connected !== undefined);
-  if (browsers.length === 1 || !picks)
+  // Its default asleep: "Not connected"; none connected at all: "None connected".
+  const nothing = rows.some((b) => b.connected !== false) ? "Not connected" : "None connected";
+  if (browsers.length === 1 || !takesPicks(rows))
     return (
       <Property name="Browser">
-        <span className={`block truncate ${used ? "" : "text-muted"}`}>{used ? name(used) + state(used) : "Not connected"}</span>
+        <span className={`block truncate ${used ? "" : "text-muted"}`}>{used ? name(used) + state(used) : nothing}</span>
       </Property>
     );
   return (
@@ -314,7 +313,7 @@ function TaskBrowser({ session, fail }: { session: string; fail: (e: unknown) =>
       >
         <SelectTrigger aria-label="Browser" className="-my-2 -ml-3 h-9 max-w-full text-[length:inherit] text-ink md:h-9">
           {/* Its state as the Settings page draws it, a dot: the words don't fit beside the name in the pane. */}
-          <SelectValue placeholder="Not connected" className={used ? "" : "text-muted"}>
+          <SelectValue placeholder={nothing} className={used ? "" : "text-muted"}>
             {(key: string | null) =>
               key ? (
                 // Relative: its sr-only words are placed in it, not below the pane, where they made the page scroll.
@@ -324,7 +323,7 @@ function TaskBrowser({ session, fail }: { session: string; fail: (e: unknown) =>
                   <span className="sr-only">{state(key)}</span>
                 </span>
               ) : (
-                "Not connected"
+                nothing
               )
             }
           </SelectValue>

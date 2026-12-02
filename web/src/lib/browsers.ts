@@ -25,3 +25,7 @@ export const moved = (ordered: Device[], key: string, by: -1 | 1) => {
   [keys[at], keys[to]] = [keys[to], keys[at]];
   return keys;
 };
+
+// Whether zerod takes a browser picked for a task (browserPick, start's `browser`): its `browsers` rows say
+// `connected` since the same change. Before it, nothing is offered that it would drop.
+export const takesPicks = (rows: { connected?: boolean }[]) => rows.some((b) => b.connected !== undefined);

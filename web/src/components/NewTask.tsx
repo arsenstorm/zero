@@ -1,5 +1,6 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
+import { takesPicks } from "../lib/browsers";
 import { type Permissions, providerName, startOptions } from "../lib/models";
 import { type Provider, useZero, zero } from "../lib/zero";
 import { Composer } from "./Composer";
@@ -62,7 +63,7 @@ export function NewTask({ home }: { home?: boolean }) {
     return () => clearInterval(every);
   }, [status]);
   const connected = browsers.filter((b) => b.connected);
-  const offered = connected.length > 1;
+  const offered = takesPicks(browsers) && connected.length > 1;
   const usual = connected.find((b) => b.used)?.id ?? "";
   const [browser, setBrowser] = useState("");
   // With the default asleep, the first connected one: shown, and sent.
@@ -177,7 +178,7 @@ export function NewTask({ home }: { home?: boolean }) {
                   keep("permissions", p);
                 }}
               />
-              {/* Last: it comes once the devices are read, and moves nothing then. */}
+              {/* Last: it comes once zerod's list is read, and moves nothing then. */}
               {offered && <Pick {...browserPick} />}
               <Folded picks={[...(workspaces.length > 0 ? [workspacePick] : []), ...(offered ? [browserPick] : [])]} />
             </Composer>

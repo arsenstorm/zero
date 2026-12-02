@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { defaultBrowser, extensions, firstOf, moved } from "./browsers";
+import { defaultBrowser, extensions, firstOf, moved, takesPicks } from "./browsers";
 import type { Device } from "./settings";
 
 const device = (key: string, kind: Device["kind"] = "extension"): Device => ({ key, name: key, kind, level: "work", addedAt: 0, state: "online", you: false });
@@ -30,4 +30,11 @@ test("a browser moved one place, kept at the ends", () => {
   expect(moved(list, "b", 1)).toEqual(["a", "c", "b"]);
   expect(moved(list, "a", -1)).toEqual(["a", "b", "c"]);
   expect(moved(list, "c", 1)).toEqual(["a", "b", "c"]);
+});
+
+test("picks are offered only by a zerod whose rows say connected", () => {
+  expect(takesPicks([{}, {}])).toBe(false);
+  expect(takesPicks([])).toBe(false);
+  expect(takesPicks([{ connected: true }])).toBe(true);
+  expect(takesPicks([{ connected: false }])).toBe(true);
 });
