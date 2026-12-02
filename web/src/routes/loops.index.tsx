@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { LoopsList, NewLoop, useLoops } from "../components/Loops";
 import { PhoneBar } from "../components/PhoneBar";
 import { EmptyState } from "../components/EmptyState";
+import { PageSkeleton } from "../components/ui/skeleton";
 import { primary } from "../components/ui/look";
 
 export const Route = createFileRoute("/loops/")({ component: LoopsIndex });
@@ -25,6 +26,8 @@ function LoopsIndex() {
           <LoopsList />
         </div>
       )}
+      {/* Wider, until the list is read and its first loop opens (a phone has the list's own). */}
+      {!here && <PageSkeleton label="Loading the loops" className="max-md:hidden" />}
       {empty && (
         <EmptyState icon="repeat" title="No loops yet" detail="A loop is an instruction an agent follows when a message names it as @name.">
           <button type="button" onClick={() => setNaming(true)} className={primary}>

@@ -6,6 +6,7 @@ import { PhoneBar } from "../components/PhoneBar";
 import type { PadList } from "../lib/pads";
 import { primary } from "../components/ui/look";
 import { EmptyState } from "../components/EmptyState";
+import { PageSkeleton } from "../components/ui/skeleton";
 
 export const Route = createFileRoute("/pads/")({ component: PadsIndex });
 
@@ -43,6 +44,8 @@ function PadsIndex() {
           <PadsList />
         </div>
       )}
+      {/* Wider, until the list is read and its first pad opens (a phone has the list's own). */}
+      {!here && <PageSkeleton label="Loading the scratchpads" className="max-md:hidden" />}
       {empty && (
         <EmptyState
           icon="note-3"
