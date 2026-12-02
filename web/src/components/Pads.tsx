@@ -448,13 +448,16 @@ function Trashed({ pad }: { pad: PadSummary }) {
 export function NameDialog({ title, label, value, finalFocus, onClose, save }: { title: string; label: string; value: string; finalFocus?: RefObject<HTMLElement | null>; onClose: () => void; save: (name: string) => Promise<unknown> }) {
   const [name, setName] = useState(value);
   const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
   async function submit(e: FormEvent) {
     e.preventDefault();
+    setBusy(true);
     try {
       await save(name.trim());
       onClose();
     } catch (err) {
       setError((err as Error).message);
+      setBusy(false);
     }
   }
   return (
@@ -472,7 +475,7 @@ export function NameDialog({ title, label, value, finalFocus, onClose, save }: {
             <DialogClose type="button" className={button}>
               Cancel
             </DialogClose>
-            <button type="submit" disabled={!name.trim() || name.trim() === value} className={primary}>
+            <button type="submit" disabled={busy || !name.trim() || name.trim() === value} className={primary}>
               {label}
             </button>
           </div>
