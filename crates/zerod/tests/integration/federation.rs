@@ -31,11 +31,12 @@ impl Mac {
         self.key.public()[..4].iter().map(|b| format!("{b:02x}")).collect()
     }
 
-    /// A task here, idle.
+    /// A task here, idle. Made idle once its first message is in, so nothing of its start comes after: the start tries
+    /// a snapshot of the folder first, which a busy Mac can hold past any fixed wait.
     async fn task(&self) -> String {
         let options = zerod::daemon::Options { cwd: Some(self.home.to_str().unwrap().into()), ..Default::default() };
         let id = self.zerod.daemon.start(Provider::Claude, "hi", options).unwrap();
-        tokio::time::sleep(Duration::from_millis(100)).await;
+        crate::common::until(&self.zerod.daemon.session(&id).unwrap(), |c| !c.items.is_empty()).await;
         self.change(&id, Change::Status { status: Status::Idle, turn: None, error: None });
         id
     }

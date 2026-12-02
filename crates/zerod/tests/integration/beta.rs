@@ -220,10 +220,12 @@ impl Socket {
         self.send.send(zerod::websocket::Message::Text(message.to_string())).unwrap()
     }
 
-    /// The next message; Null once it's closed.
+    /// The next message; Null once it's closed. The wait is for the message: the limit only keeps a lost one from
+    /// holding the run, and is wide, as an op can take seconds on a busy Mac (`settings` reads the login shell's
+    /// PATH once per process, ~2 s alone, over 5 under a wide run).
     async fn next(&mut self) -> Value {
         loop {
-            match tokio::time::timeout(Duration::from_secs(5), self.receive.recv()).await.expect("nothing came") {
+            match tokio::time::timeout(Duration::from_secs(30), self.receive.recv()).await.expect("nothing came") {
                 Some(zerod::websocket::Message::Text(text)) => return serde_json::from_str(&text).unwrap(),
                 Some(_) => continue,
                 None => return Value::Null,
