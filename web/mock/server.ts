@@ -764,19 +764,19 @@ const writes = { slackPosts: false, linearChanges: false };
 // What storage.rs's walk finds, and when the walk a change starts ends (the change lands then).
 const MB = 1 << 20;
 const storageKinds: { kind: string; count: number; size: number | null; clear: { count: number; size: number | null; loses?: string } | null; keeps: { count: number; size: number | null; why: string } }[] = [
-  { kind: "transcripts", count: 14, size: 182 * MB, clear: null, keeps: { count: 14, size: 182 * MB, why: "Live tasks need them" } },
-  { kind: "archived", count: 61, size: 940 * MB, clear: null, keeps: { count: 61, size: 940 * MB, why: "An archived task is deleted from the archive itself" } },
-  { kind: "snapshots", count: 412, size: null, clear: { count: 296, size: null, loses: "Archived tasks lose rewind once git cleans the project (two weeks by default)" }, keeps: { count: 116, size: null, why: "Live tasks rewind with them; other ids may be another Zero's on this Mac" } },
-  { kind: "uploads", count: 38, size: 54 * MB, clear: { count: 31, size: 41 * MB, loses: "Archived tasks' pictures and files" }, keeps: { count: 7, size: 13 * MB, why: "Named by a live task, or from the last hour" } },
-  { kind: "media", count: 120, size: 23 * MB, clear: { count: 0, size: 0, loses: "Archived tasks' pictures and files" }, keeps: { count: 120, size: 23 * MB, why: "Named by a live task, or from the last hour" } },
-  { kind: "logs", count: 75, size: 310 * MB, clear: { count: 52, size: 288 * MB }, keeps: { count: 23, size: 22 * MB, why: "Live tasks' logs, and Zero's own from the last week" } },
+  { kind: "transcripts", count: 14, size: 182 * MB, clear: null, keeps: { count: 14, size: 182 * MB, why: "Active tasks use them" } },
+  { kind: "archived", count: 61, size: 940 * MB, clear: null, keeps: { count: 61, size: 940 * MB, why: "You delete an archived task from the archive" } },
+  { kind: "snapshots", count: 412, size: null, clear: { count: 296, size: null, loses: "Archived tasks cannot rewind after git cleans the project, by default after two weeks" }, keeps: { count: 116, size: null, why: "Active tasks rewind with them, or another Zero on this Mac made them" } },
+  { kind: "uploads", count: 38, size: 54 * MB, clear: { count: 31, size: 41 * MB, loses: "Archived tasks lose these pictures and files" }, keeps: { count: 7, size: 13 * MB, why: "An active task uses them, or they are less than one hour old" } },
+  { kind: "media", count: 120, size: 23 * MB, clear: { count: 0, size: 0, loses: "Archived tasks lose these pictures and files" }, keeps: { count: 120, size: 23 * MB, why: "An active task uses them, or they are less than one hour old" } },
+  { kind: "logs", count: 75, size: 310 * MB, clear: { count: 52, size: 288 * MB }, keeps: { count: 23, size: 22 * MB, why: "Active tasks write them, or Zero wrote them in the last week" } },
 ];
 const worktrees = [
-  { path: "/Users/me/zero/.claude/worktrees/rewind-bar", project: "/Users/me/zero", branch: "rewind-bar", tasks: [{ id: "s-lead", state: "live" }], size: 412 * MB, dirty: true, unpushed: 0, removable: false, force: false, why: "A live task works in it" },
-  { path: "/Users/me/zero/.claude/worktrees/relay-quic", project: "/Users/me/zero", branch: "relay-quic", tasks: [{ id: "s-old-spike", state: "archived" }], size: 388 * MB, dirty: true, unpushed: 2, removable: true, force: true, why: "Uncommitted or unpushed work: removed only with force" },
+  { path: "/Users/me/zero/.claude/worktrees/rewind-bar", project: "/Users/me/zero", branch: "rewind-bar", tasks: [{ id: "s-lead", state: "live" }], size: 412 * MB, dirty: true, unpushed: 0, removable: false, force: false, why: "An active task uses it" },
+  { path: "/Users/me/zero/.claude/worktrees/relay-quic", project: "/Users/me/zero", branch: "relay-quic", tasks: [{ id: "s-old-spike", state: "archived" }], size: 388 * MB, dirty: true, unpushed: 2, removable: true, force: true, why: "It has changes that are not committed or not pushed" },
   { path: "/Users/me/zero/.claude/worktrees/old-docs", project: "/Users/me/zero", branch: "old-docs", tasks: [{ id: "s-docs", state: "archived" }], size: 96 * MB, dirty: false, unpushed: 0, removable: true, force: false, why: null },
-  { path: "/Users/me/zero/.claude/worktrees/new-branch", project: "/Users/me/zero", branch: "new-branch", tasks: [{ id: "s-new", state: "archived" }], size: 12 * MB, dirty: false, unpushed: null, removable: true, force: true, why: "Couldn't tell what's only here: removed only with force" },
-  { path: "/Users/me/site/wt/landing", project: "/Users/me/site", branch: null, tasks: [], size: 61 * MB, dirty: false, unpushed: 0, removable: false, force: false, why: "No task of this Zero's works in it: another Zero, Claude Code or the user may" },
+  { path: "/Users/me/zero/.claude/worktrees/new-branch", project: "/Users/me/zero", branch: "new-branch", tasks: [{ id: "s-new", state: "archived" }], size: 12 * MB, dirty: false, unpushed: null, removable: true, force: true, why: "Zero cannot tell if it has commits that are not pushed" },
+  { path: "/Users/me/site/wt/landing", project: "/Users/me/site", branch: null, tasks: [], size: 61 * MB, dirty: false, unpushed: 0, removable: false, force: false, why: "No task of this Zero used it, and another app or person can use it" },
 ];
 let walkUntil = 0;
 function walkAfter(land: () => void) {
@@ -1177,8 +1177,8 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   storage: () => ({ kinds: storageKinds, walkedAt: Date.now(), partial: false, walking: Date.now() < walkUntil }),
   storageClear: (_ws, r) => {
     const row = storageKinds.find((k) => k.kind === r.kind);
-    if (!row) throw new Error(`No kind of storage called "${r.kind}"`);
-    if (!row.clear) throw new Error(`${r.kind} aren't cleared here: ${row.keeps.why}`);
+    if (!row) throw new Error(`There is no storage kind "${r.kind}"`);
+    if (!row.clear) throw new Error(`Zero does not clear ${r.kind} here: ${row.keeps.why}`);
     const cleared = { count: row.clear.count, size: row.clear.size };
     walkAfter(() => Object.assign(row, { count: row.keeps.count, size: row.keeps.size, clear: { ...row.clear, count: 0, size: row.size === null ? null : 0 } }));
     return { kind: r.kind, cleared, kept: { count: row.keeps.count, why: row.keeps.why } };
@@ -1186,8 +1186,8 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   worktrees: () => ({ worktrees, walkedAt: Date.now(), partial: false, walking: Date.now() < walkUntil }),
   worktreeRemove: (_ws, r) => {
     const w = worktrees.find((o) => o.path === r.path);
-    if (!w) throw new Error("Not a worktree of a repo this Zero's tasks ran in");
-    if (!w.removable || (w.force && !r.force)) throw new Error(w.why ?? "git couldn't remove it");
+    if (!w) throw new Error("This folder is not a worktree that this Zero's tasks used");
+    if (!w.removable || (w.force && !r.force)) throw new Error(w.why ?? "Git could not remove the worktree");
     walkAfter(() => worktrees.splice(worktrees.indexOf(w), 1));
     return { removed: true, branch: w.branch };
   },

@@ -67,7 +67,7 @@ function OnlyThere({ what }: { what: string }) {
 
 const sampleStorage: Storage = {
   walking: false,
-  kinds: Object.keys(kindNames).map((kind) => ({ kind, count: 1, size: 1 << 20, clear: null, keeps: { count: 1, size: 1 << 20, why: "Live tasks need them" } })),
+  kinds: Object.keys(kindNames).map((kind) => ({ kind, count: 1, size: 1 << 20, clear: null, keeps: { count: 1, size: 1 << 20, why: "Active tasks use them" } })),
 };
 
 // Settings › Storage: what Zero keeps on its machine, and a clear for each kind zerod clears.
@@ -110,7 +110,7 @@ export function StorageSettings() {
 
 const sampleWorktrees: Worktrees = {
   walking: false,
-  worktrees: [1, 2, 3].map((n) => ({ path: `/repo/.claude/worktrees/fix-${n}`, project: "/repo", branch: `fix-${n}`, tasks: [], size: 1 << 20, dirty: false, unpushed: 0, removable: false, force: false, why: "A live task works in it" })),
+  worktrees: [1, 2, 3].map((n) => ({ path: `/repo/.claude/worktrees/fix-${n}`, project: "/repo", branch: `fix-${n}`, tasks: [], size: 1 << 20, dirty: false, unpushed: 0, removable: false, force: false, why: "An active task uses it" })),
 };
 
 const state = "shrink-0 rounded-full bg-well px-2 py-0.5 text-xs font-medium text-muted";
