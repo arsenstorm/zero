@@ -925,11 +925,28 @@ async fn a_tasks_transcript_keeps_its_mcp_servers_without_their_values() {
         .await;
     let started = client.call(json!({"op": "start", "provider": "codex", "cwd": h.project, "prompt": "ls"})).await;
     let session = started["result"]["session"].as_str().unwrap().to_string();
-    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
-    let config = h.seen.lock().unwrap().iter().find_map(|seen| seen.first("thread/start").map(|m| m["params"]["config"].clone())).unwrap();
+    // Codex is started, and told, a moment after `start` answers: longer on a busy Mac, so waited on, not timed.
+    let mut codex = None;
+    for _ in 0..500 {
+        codex = h.seen.lock().unwrap().first().cloned();
+        if codex.is_some() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    let told = codex.unwrap_or_else(|| panic!("Codex never started: {:?}", h.commands.lock().unwrap())).said("thread/start", 1).await;
+    let config = told[0]["params"]["config"].clone();
     assert_eq!(config["mcp_servers.docs"]["http_headers"]["Authorization"], "Bearer s3cr3t-41", "Codex is given it");
-    let transcript = std::fs::read_to_string(h.home.join("sessions").join(&session).join("transcript.jsonl")).unwrap();
-    assert!(transcript.contains("thread/start") && transcript.contains("mcp_servers.docs"), "the start is kept");
+    let kept = h.home.join("sessions").join(&session).join("transcript.jsonl");
+    let mut transcript = String::new();
+    for _ in 0..500 {
+        transcript = std::fs::read_to_string(&kept).unwrap_or_default();
+        if transcript.contains("mcp_servers.docs") {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    assert!(transcript.contains("thread/start") && transcript.contains("mcp_servers.docs"), "the start is kept: {transcript}");
     assert!(!transcript.contains("s3cr3t-41"), "but not the value, on disk");
 }
 
