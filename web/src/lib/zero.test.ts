@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { zero } from "./zero";
+import { type BoardRow, markWaits, zero } from "./zero";
 
 // What the page sends zerod: the ops and their fields, as the socket gets them.
 test("the advisor is in the start request and in setAdvisor", async () => {
@@ -32,7 +32,7 @@ test("a task's follows are kept in the store, each read replacing the last", asy
 
 // Optimistic changes (zero.guess): shown at once, undone on a refusal, and nothing jumps when zerod's word lands.
 const truth = (change: Record<string, unknown>) => (zero as unknown as { set: (c: Record<string, unknown>) => void }).set(change);
-const lead = (task: string, own = "idle") => ({ session: "s1", task, state: own, own, asks: [] });
+const lead = (task: string, own: BoardRow["state"] = "idle"): BoardRow => ({ session: "s1", task, state: own, own, asks: [] });
 function answers() {
   const pending: { resolve: (v: unknown) => void; reject: (e: Error) => void }[] = [];
   // The tests above put their own `call` on it: the class's again, which guesses.
@@ -149,4 +149,27 @@ test("a status shows where zerod shows it: Done waits behind a running turn", ()
   void zero.call("setStatus", { session: "s1", state: "done" });
   void zero.call("setStatus", { session: "s2", state: "done" });
   expect(zero.state.rows.map((r) => r.own)).toEqual(["working", "done"]);
+});
+
+test("a status shows at once unless zerod keeps it back, and then it says why", () => {
+  const rows: BoardRow[] = [
+    { ...lead("Handed", "handed"), session: "h" },
+    { ...lead("Asked", "needsYou"), session: "a", asks: [{ id: "q", title: "Which?" }] },
+    { ...lead("Ended asking", "needsYou"), session: "e" },
+    { ...lead("Paused", "paused"), session: "p" },
+    { ...lead("Busy", "working"), session: "w", team: [{ session: "m", state: "working" as const }] },
+  ];
+  truth({ rows });
+  answers();
+  for (const id of ["h", "a", "e", "p"]) void zero.call("setStatus", { session: id, state: "done" });
+  void zero.call("setStatus", { session: "w", state: "waiting" });
+  void zero.call("setStatus", { session: "m", state: "blocked" });
+  expect(zero.state.rows.map((r) => r.own)).toEqual(["done", "needsYou", "done", "paused", "waiting"]);
+  expect(zero.state.rows[4].team?.[0].state).toBe("blocked");
+  expect([markWaits(rows, "a", "done"), markWaits(rows, "p", "waiting"), markWaits(rows, "w", "done"), markWaits(rows, "w", "blocked")]).toEqual([
+    "Answer what it asks first",
+    "Resume it first",
+    "Not while it works: stop it first",
+    null,
+  ]);
 });

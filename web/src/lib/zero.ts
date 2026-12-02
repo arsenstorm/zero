@@ -362,13 +362,18 @@ const owning = (state: State, ids: string[], own: BoardState): Partial<State> =>
     return ids.includes(r.session) ? { ...r, own, state: raised ? "needsYou" : own, team } : team ? { ...r, team } : r;
   }),
 });
-// The user's status for a task as board.rs settles it: not over a pause or what asks them, and Done not over a turn
-// running or a hand-over (`own` kept then).
-const marked = (state: State, id: string, mark: BoardState): Partial<State> => {
-  const own = state.rows.find((r) => r.session === id)?.own ?? state.rows.flatMap((r) => r.team ?? []).find((m) => m.session === id)?.state;
-  const kept = ["paused", "needsYou", "trouble"].includes(own ?? "") || (mark === "done" && (own === "working" || own === "handed"));
-  return kept ? {} : owning(state, [id], mark);
-};
+// Why the user's status wouldn't show on a task now, or null when it shows at once. board.rs takes the user's word (a
+// confirmed note) over everything but a pause and an open ask, and leaves a running turn Working on Done.
+export function markWaits(rows: BoardRow[], id: string, mark: BoardState): string | null {
+  const row = rows.find((r) => r.session === id);
+  const member = row ? undefined : rows.flatMap((r) => r.team ?? []).find((m) => m.session === id);
+  const own = row ? (row.own ?? row.state) : member?.state;
+  if (own === "paused") return "Resume it first";
+  if ((own === "needsYou" || own === "trouble") && (row ? row.asks : (member?.asks ?? [])).length) return "Answer what it asks first";
+  if (mark === "done" && own === "working") return "Not while it works: stop it first";
+  return null;
+}
+const marked = (state: State, id: string, mark: BoardState): Partial<State> => (markWaits(state.rows, id, mark) ? {} : owning(state, [id], mark));
 // What zerod shows a task as once going again is its own to work out: guessed idle, kept only until its row comes.
 const rough = new Set(["unpause"]);
 // A task gone from the board and the list (archived, saved for later), with its workers.

@@ -3,7 +3,7 @@ import { Icon } from "./ui/icon";
 import { type ReactElement, type RefObject, useEffect, useRef, useState } from "react";
 import { folder } from "../files/ops";
 import { capital } from "../lib/models";
-import { type BoardState, errorText, placeOf, useZero, zero } from "../lib/zero";
+import { type BoardState, errorText, markWaits, placeOf, useZero, zero } from "../lib/zero";
 import { ContinueRow } from "./InTerminal";
 import { copy, NameDialog } from "./Pads";
 import { StateIcon } from "./StateIcon";
@@ -146,15 +146,19 @@ function TaskItems({ id, files, details, ask, fail }: { id: string; files?: () =
           Status
         </DropdownMenuSubTrigger>
         <DropdownMenuContent side="right" align="start" sideOffset={4}>
-          {settable.map((s) => (
-            <DropdownMenuItem key={s} data-current={state === s || undefined} className="[&_svg]:text-current!" onClick={act("set its status", "setStatus", { state: s })}>
-              <span aria-hidden className="contents">
-                <StateIcon state={s} />
-              </span>
-              {capital(s)}
-              {state === s && <Icon name="check" className="ml-auto" />}
-            </DropdownMenuItem>
-          ))}
+          {settable.map((s) => {
+            // One that wouldn't show now says why on hover: never picked to show nothing.
+            const waits = state === s ? null : markWaits(rows, id, s);
+            return (
+              <DropdownMenuItem key={s} disabled={!!waits} title={waits ?? undefined} data-current={state === s || undefined} className="[&_svg]:text-current!" onClick={act("set its status", "setStatus", { state: s })}>
+                <span aria-hidden className="contents">
+                  <StateIcon state={s} />
+                </span>
+                {capital(s)}
+                {state === s && <Icon name="check" className="ml-auto" />}
+              </DropdownMenuItem>
+            );
+          })}
         </DropdownMenuContent>
       </DropdownMenuSub>
       {worker ? (

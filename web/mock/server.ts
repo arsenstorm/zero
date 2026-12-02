@@ -219,8 +219,10 @@ function own(s: Session) {
   const answer = s.items.findLast((i) => i.kind.type === "agent")?.kind.text.split("\n")[0];
   const last = s.items.findLast((i) => i.kind.type === "agent")?.id;
   const replied = last && s.seen === last ? "read" : "answered";
-  // Paused shows whatever it was doing (board.rs `paused`).
-  const state = s.paused ? "paused" : waiting.length || s.approvals.length ? "needsYou" : note?.needs ? "handed" : s.terminal ? "inTerminal" : s.status === "working" ? "working" : (s.mark ?? (s.done ? "done" : replied));
+  // Paused shows whatever it was doing (board.rs `paused`). The user's status (a confirmed note) is taken over all but a
+  // pause and an open ask, and Done not over a running turn.
+  const marked = s.mark && !(s.mark === "done" && s.status === "working") ? s.mark : undefined;
+  const state = s.paused ? "paused" : waiting.length || s.approvals.length ? "needsYou" : (marked ?? (note?.needs ? "handed" : s.terminal ? "inTerminal" : s.status === "working" ? "working" : s.done ? "done" : replied));
   const asked = waiting.map((a) => ({ id: a.id, title: a.title, kind: a.kind, command: a.command }));
   return { state, asks: asked, now: note?.body ?? answer ?? null, needs: note?.needs ?? null };
 }
