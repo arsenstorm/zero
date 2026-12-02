@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useState } from "react";
 import { bytes, type Followed, type Groups, followTitle, followUrl, type IssueLinks, linkGroups, mentionedPR, ownLinks, shown, source, usesTotal } from "../lib/details";
+import { extensions } from "../lib/browsers";
 import { boardState, counts, sorted } from "../lib/issues";
 import { capital, listed, modelName, providerName, readable, rowOf, startAdvisor, withAdded } from "../lib/models";
 import { windowUsed } from "../lib/rail";
@@ -12,6 +13,7 @@ import { plain } from "../lib/plain";
 import { StateIcon, StatePill } from "./StateIcon";
 import { Icon } from "./ui/icon";
 import { textAction } from "./ui/look";
+import { picked, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select";
 
 const link = "font-medium underline decoration-dashed decoration-faint underline-offset-4 transition-colors duration-150 hover:decoration-muted";
 const urgency: Partial<Record<BoardState, number>> = { needsYou: 0, trouble: 1, blocked: 1, working: 2, inTerminal: 2 };
@@ -169,6 +171,7 @@ export default function Details({
               )}
             </Property>
             <Account conversation={c} now={now} />
+            <TaskBrowser session={id} fail={said} />
             <Property name="Uses">
               {uses ? (
                 <span
@@ -263,6 +266,76 @@ function ModelName({ conversation: c }: { conversation: Conversation }) {
     <span className="block truncate" title={[providerName[c.provider] ?? c.provider, c.model].filter(Boolean).join(" · ")}>
       {name}
     </span>
+  );
+}
+
+// The browser its agent's calls go to (zero-beta's paired extensions), and with two or more, another picked for it
+// (browserPick, as the agent's browser_select). Which one zerod uses is read while the pane is open, as connections come
+// and go.
+function TaskBrowser({ session, fail }: { session: string; fail: (e: unknown) => void }) {
+  const devices = useZero((s) => s.devices);
+  const status = useZero((s) => s.status);
+  const [used, setUsed] = useState<string | null>(null);
+  const [connected, setConnected] = useState<string[]>([]);
+  useEffect(() => {
+    if (status !== "ready") return;
+    if (!devices) zero.loadDevices().catch(() => {});
+    const read = () =>
+      zero.call("browsers", { session }).then((list) => {
+        // A row with no `connected` is one: zerod lists the connected, and with a session the task's own when asleep.
+        const rows = list as { id: string; used: boolean; connected?: boolean }[];
+        setUsed(rows.find((b) => b.used)?.id ?? null);
+        setConnected(rows.filter((b) => b.connected !== false).map((b) => b.id));
+      }, () => {});
+    read();
+    const every = setInterval(read, 3000);
+    return () => clearInterval(every);
+  }, [session, status]);
+  const browsers = extensions(devices ?? []);
+  if (!browsers.length) return null;
+  const name = (key: string) => browsers.find((d) => d.key === key)?.name ?? "A browser";
+  const state = (key: string) => (connected.includes(key) ? "" : " · not connected");
+  if (browsers.length === 1)
+    return (
+      <Property name="Browser">
+        <span className="block truncate">{browsers[0].name + state(browsers[0].key)}</span>
+      </Property>
+    );
+  return (
+    <Property name="Browser">
+      <Select
+        items={Object.fromEntries(browsers.map((d) => [d.key, d.name + state(d.key)]))}
+        value={used}
+        onValueChange={picked((key: string) => {
+          setUsed(key);
+          zero.call("browserPick", { session, browser: key }).catch(fail);
+        })}
+      >
+        <SelectTrigger aria-label="Browser" className="-my-2 -ml-3 h-9 max-w-full text-[length:inherit] text-ink md:h-9">
+          {/* Its state as the Settings page draws it, a dot: the words don't fit beside the name in the pane. */}
+          <SelectValue placeholder="None connected">
+            {(key: string | null) =>
+              key ? (
+                <span className="flex min-w-0 items-center gap-1.5">
+                  <span aria-hidden className={`size-1.5 shrink-0 rounded-full ${connected.includes(key) ? "bg-green" : "bg-ink/20"}`} />
+                  <span className="truncate">{name(key)}</span>
+                  <span className="sr-only">{state(key)}</span>
+                </span>
+              ) : (
+                "None connected"
+              )
+            }
+          </SelectValue>
+        </SelectTrigger>
+        <SelectContent>
+          {browsers.map((d) => (
+            <SelectItem key={d.key} value={d.key}>
+              {d.name + state(d.key)}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </Property>
   );
 }
 

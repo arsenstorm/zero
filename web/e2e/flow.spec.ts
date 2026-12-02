@@ -2593,6 +2593,38 @@ test("Settings › Browsers: the extension, dialogs, a site blocked and unblocke
   await expect(dialogs).toHaveAttribute("aria-checked", "false");
 });
 
+// A task's browser (zero-beta's paired extensions, two in the mock, one asleep): the default made in Settings, a row in
+// New task, and on the task page the one it uses, another picked, said asleep.
+test("a task's browser: the default, New task's row, the task page's pick", async () => {
+  test.skip(!!process.env.ZERO_URL, "the mock pairs two extensions, one asleep");
+  await page.goto("/settings/browsers");
+  const browsers = page.getByRole("list", { name: "Agents' browsers" });
+  await expect(browsers.locator("li").first()).toContainText("Chrome on this Mac");
+  await expect(browsers.locator("li").first()).toContainText("Default");
+  await browsers.locator("li").filter({ hasText: "Chrome on M1" }).getByRole("button", { name: "Make default" }).click();
+  await expect(browsers.locator("li").first()).toContainText(/Chrome on M1.*Default/s);
+  await browsers.locator("li").filter({ hasText: "Chrome on this Mac" }).getByRole("button", { name: "Make default" }).click();
+  await expect(browsers.locator("li").first()).toContainText("Chrome on this Mac");
+
+  await page.goto("/new");
+  await expect(page.getByRole("button", { name: "Browser" })).toHaveText("Default browser");
+
+  await page.goto("/t/s-lead");
+  await page.getByRole("button", { name: "The task's details" }).click();
+  const pane = page.getByRole("complementary", { name: "The task's details" });
+  const pick = pane.getByRole("combobox", { name: "Browser" }).or(pane.getByRole("button", { name: "Browser" }));
+  await expect(pick).toContainText("Chrome on this Mac");
+  await pick.click();
+  await page.getByRole("option", { name: "Chrome on M1 · not connected" }).click();
+  // Kept after zerod's next read, said asleep.
+  await page.clock.fastForward("00:04");
+  await expect(pick).toContainText("Chrome on M1");
+  await expect(pick).toContainText("not connected");
+  await pick.click();
+  await page.getByRole("option", { name: "Chrome on this Mac" }).click();
+  await expect(pick).toContainText("Chrome on this Mac");
+});
+
 test("Settings › Devices: this browser removed", async () => {
   await page.goto("/settings/devices");
   const rows = page.locator('ul[aria-label="In this network"] li');

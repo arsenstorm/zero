@@ -1,5 +1,6 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
+import { extensions } from "../lib/browsers";
 import { type Permissions, providerName, startOptions } from "../lib/models";
 import { type Provider, useZero, zero } from "../lib/zero";
 import { Composer } from "./Composer";
@@ -46,6 +47,15 @@ export function NewTask({ home }: { home?: boolean }) {
   const [advisor, setAdvisor] = useState(() => kept("advisor") ?? "");
   const accounts = useZero((s) => s.accounts);
   const chosen = workspaces.find((w) => w.id === workspace) ?? workspaces[0];
+  // Which browser its agent uses, offered once two or more are paired (zero-beta's extensions); none: the default.
+  const devices = useZero((s) => s.devices);
+  const status = useZero((s) => s.status);
+  useEffect(() => {
+    if (status === "ready" && !devices) zero.loadDevices().catch(() => {});
+  }, [status, !devices]);
+  const browsers = extensions(devices ?? []);
+  const [browser, setBrowser] = useState(() => kept("browser") ?? "");
+  const pickedBrowser = browsers.some((d) => d.key === browser) ? browser : "";
   // An agent none of whose accounts is signed in can't start a task: offered off, with why. Unknown until listed.
   const off = (p: Provider) =>
     accounts && !accounts.signins.some((s) => s.cli === p && !s.pending) ? `No ${providerName[p] ?? p} account yet: add one in Settings › Accounts` : null;
@@ -87,6 +97,9 @@ export function NewTask({ home }: { home?: boolean }) {
                 const account = signin && accounts?.signins.some((a) => a.id === signin && a.cli === provider && !a.pending) ? signin : undefined;
                 const as = { cwd, ...startOptions(provider, models, model, effort, advisor), permissions, signin: account };
                 const id = await zero.startTask(text, chosen?.id ?? null, provider, as, images, previews);
+                // ponytail: picked after the start, so its first call may already have pinned the default; a start
+                // field would close that gap if zerod takes one.
+                if (pickedBrowser) await zero.call("browserPick", { session: id, browser: pickedBrowser }).catch(() => {});
                 navigate({ to: "/t/$id", params: { id } });
               }}
             >
@@ -138,6 +151,17 @@ export function NewTask({ home }: { home?: boolean }) {
                   keep("advisor", a);
                 }}
               />
+              {browsers.length > 1 && (
+                <Pick
+                  label="Browser"
+                  value={pickedBrowser}
+                  options={[["", "Default browser"], ...browsers.map((d): [string, string] => [d.key, d.name])]}
+                  onChange={(key) => {
+                    setBrowser(key);
+                    keep("browser", key);
+                  }}
+                />
+              )}
               <PermissionsPick
                 provider={provider}
                 value={permissions}
