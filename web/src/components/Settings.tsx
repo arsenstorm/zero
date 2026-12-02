@@ -595,8 +595,8 @@ export function WorkspacesSettings() {
   );
 }
 
-/** A workspace's menu, its Settings row's and its rail tile's: Edit…, Move up, Move down, Delete…. `fail` says a
- *  refusal (null once one goes through). */
+/** A workspace's menu in Settings: Edit…, Move up, Move down, Delete…; `edit` alone for the rail's tile. `fail` says
+ *  a refusal (null once one goes through). */
 export function useWorkspaceMenu(fail: (said: string | null) => void) {
   const workspaces = useZero((s) => s.workspaces);
   const [editing, setEditing] = useState<Workspace | null>(null);
@@ -645,7 +645,7 @@ export function useWorkspaceMenu(fail: (said: string | null) => void) {
       )}
     </>
   );
-  return { items, dialogs };
+  return { items, edit: setEditing, dialogs };
 }
 
 // A workspace's name, icon and colour, as New workspace picks them: shown at once, a refusal in the page's error line.

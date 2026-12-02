@@ -115,8 +115,8 @@ export function DeleteNote({ item, open, onOpenChange, onDeleted }: { item: Late
 export const pickUp = (item: LaterItem) =>
   `Pick up ${item.link}: ${item.note}\n\nRead it in full first with \`zero later view ${item.id}\`, and mark it done with \`zero later done ${item.id}\` once it is.`;
 
-/** A Later row's right-click: what its page offers (Resume or Start a task, Keep, Done), then Dismiss, Put back or
- *  Delete…. A refusal said in a dialog, as the list has no line for it. */
+/** A Later row's right-click: its page's buttons (Resume or Start a task, Keep, Done), Copy link, then Dismiss, Put
+ *  back or Delete…. A refusal said in a dialog, as the list has no line for it. */
 export function LaterRowMenu({ item, children }: { item: LaterItem; children: ReactElement }) {
   const navigate = useNavigate();
   const [deleting, setDeleting] = useState(false);
@@ -134,6 +134,7 @@ export function LaterRowMenu({ item, children }: { item: LaterItem; children: Re
       )}
       {item.suggested && <DropdownMenuItem onClick={edit("keep it", { keep: true })}>Keep</DropdownMenuItem>}
       {!waiting && !item.suggested && <DropdownMenuItem onClick={edit("mark it", { done: !item.done })}>{item.done ? "Not done" : "Done"}</DropdownMenuItem>}
+      <DropdownMenuItem onClick={() => navigator.clipboard?.writeText(`${location.origin}/later/${item.id}`).catch(() => {})}>Copy link</DropdownMenuItem>
       <DropdownMenuSeparator />
       {item.suggested ? (
         <DropdownMenuItem onClick={remove("dismiss it")}>Dismiss</DropdownMenuItem>

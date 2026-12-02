@@ -1,13 +1,14 @@
 import { ContextMenu as Primitive } from "@base-ui/react/context-menu";
 import { cn } from "cn";
 import { Children, type KeyboardEvent, type ReactElement, type ReactNode, useEffect, useRef, useState } from "react";
-import { type PageMenu as Offer, pageMenu } from "../../lib/page-menu";
+import { type Content as Offered, contentOf, imageName, type PageMenu as Offer, pageMenu } from "../../lib/page-menu";
 import { Drill, DropdownMenuItem, DropdownMenuSeparator } from "./dropdown-menu";
 import { card } from "./look";
 
 // Zero's own menu where the browser's would show: a row's ⋯ items at the pointer (RowMenu), and the page's own for
-// fields, selected words and links (PageMenu). The items are dropdown-menu.tsx's: Base UI's context menu is made of
-// the same menu parts, so a ⋯ menu's items draw in either. Shift with the right button keeps the browser's menu.
+// fields (PageMenu). Selected words, a link, an image get their items in either, above a row's own. The items are
+// dropdown-menu.tsx's: Base UI's context menu is made of the same menu parts. Shift with the right button keeps the
+// browser's menu.
 
 function Content({ children, className }: { children: ReactNode; className?: string }) {
   return (
@@ -31,26 +32,86 @@ function keyboard(e: KeyboardEvent<HTMLElement>) {
 }
 
 /**
- * A row's menu on right-click, Shift+F10, and a long press on touch: `items`, its ⋯ menu's. `touch` false for text a
- * long press must select (a message). The row is `children`, given the trigger's handlers. `pass`, asked as it opens:
- * true leaves the click to the page's menu (a link in a message).
+ * A row's menu on right-click, Shift+F10, and a long press on touch: `items`, its ⋯ menu's, under what the click is
+ * on (selected words, an image). `text` for text a long press must select (a message, a pad), whose links are its
+ * content too (a row's own link is the row). `onOpen` hears where the click was. The row is `children`.
  */
-export function RowMenu({ items, children, touch = true, pass }: { items: ReactNode; children: ReactElement; touch?: boolean; pass?: (target: Element, row: HTMLElement) => boolean }) {
+export function RowMenu({ items, children, text = false, onOpen }: { items: ReactNode; children: ReactElement; text?: boolean; onOpen?: (target: Element, row: HTMLElement) => void }) {
+  const [content, setContent] = useState<Offered | null>(null);
   return (
     <Primitive.Root>
       <Primitive.Trigger
         // A Skeleton's walk (Skullet) hands the row on as an array of one: Base UI takes an element only.
         render={Children.toArray(children)[0] as ReactElement}
-        data-row-menu={touch ? "" : undefined}
+        data-row-menu={text ? undefined : ""}
         // Base UI turns the callout off on its triggers, inherited: text a long press selects keeps the phone's.
-        style={touch ? undefined : { WebkitTouchCallout: "inherit" }}
+        style={text ? { WebkitTouchCallout: "inherit" } : undefined}
         onKeyDown={keyboard}
-        onTouchStart={(e) => touch || e.preventBaseUIHandler()}
-        // React's events cross portals: a right-click in a dialog or menu this row opened isn't the row's.
-        onContextMenu={(e) => (!e.currentTarget.contains(e.target as Node) || pass?.(e.target as Element, e.currentTarget)) && e.preventBaseUIHandler()}
+        onTouchStart={(e) => text && e.preventBaseUIHandler()}
+        onContextMenu={(e) => {
+          const target = e.target as Element;
+          // React's events cross portals: a right-click in a dialog or menu this row opened isn't the row's. A field's
+          // is the page menu's.
+          const { offer } = read(target);
+          if (!e.currentTarget.contains(target) || offer?.kind === "field") return e.preventBaseUIHandler();
+          const under = offer?.kind === "content" ? contentOf({ selected: offer.text ?? "", href: text ? offer.href : null, image: offer.image }) : null;
+          setContent(under);
+          onOpen?.(target, e.currentTarget);
+        }}
       />
-      <Content>{items}</Content>
+      <Content>
+        {content && (
+          <>
+            <ContentItems content={content} />
+            <DropdownMenuSeparator />
+          </>
+        )}
+        {items}
+      </Content>
     </Primitive.Root>
+  );
+}
+
+const copy = (text: string) => navigator.clipboard?.writeText(text).catch(() => {});
+
+// As PNG, the one image type every browser's clipboard takes. The promise handed over at once keeps the click's
+// permission while the image is drawn.
+function copyImage(src: string) {
+  const png = new Promise<Blob>((done, fail) => {
+    const image = new Image();
+    image.crossOrigin = "anonymous";
+    image.onload = () => {
+      const canvas = Object.assign(document.createElement("canvas"), { width: image.naturalWidth, height: image.naturalHeight });
+      canvas.getContext("2d")?.drawImage(image, 0, 0);
+      canvas.toBlob((blob) => (blob ? done(blob) : fail(new Error("no image"))), "image/png");
+    };
+    image.onerror = fail;
+    image.src = src;
+  });
+  navigator.clipboard?.write([new ClipboardItem({ "image/png": png })]).catch(() => {});
+}
+
+const saveImage = ({ src, name }: { src: string; name: string }) => Object.assign(document.createElement("a"), { href: src, download: name }).click();
+
+// What the click is on, the browser's own items for it.
+function ContentItems({ content }: { content: Offered }) {
+  const { text, href, image } = content;
+  return (
+    <>
+      {text && <DropdownMenuItem onClick={() => copy(text)}>Copy</DropdownMenuItem>}
+      {href && (
+        <>
+          <DropdownMenuItem onClick={() => open(href, "_blank", "noopener")}>Open in new tab</DropdownMenuItem>
+          <DropdownMenuItem onClick={() => copy(href)}>Copy link</DropdownMenuItem>
+        </>
+      )}
+      {image && (
+        <>
+          <DropdownMenuItem onClick={() => copyImage(image.src)}>Copy image</DropdownMenuItem>
+          <DropdownMenuItem onClick={() => saveImage(image)}>Save image</DropdownMenuItem>
+        </>
+      )}
+    </>
   );
 }
 
@@ -69,12 +130,14 @@ function read(target: Element): { offer: Offer; field: Field | null } {
   const end = box?.selectionEnd ?? null;
   const selection = getSelection();
   const onIt = !!selection?.rangeCount && selection.containsNode(target, true);
+  const picture = target.closest("img");
   const selected = box ? (start !== null && end !== null ? box.value.slice(start, end) : "") : onIt ? String(selection) : "";
   const offer = pageMenu({
     field: input ? (box?.type === "password" ? "password" : "text") : null,
     readOnly: !!box?.readOnly || !!box?.disabled,
     selected,
     href: target.closest<HTMLAnchorElement>("a[href]")?.href ?? null,
+    image: picture ? { src: picture.currentSrc || picture.src, name: imageName(picture.alt, picture.currentSrc || picture.src) } : null,
   });
   return { offer, field: input ? { element: input, start, end } : null };
 }
@@ -97,7 +160,7 @@ const clipboardRead = async () => {
   }
 };
 
-/** The page's own menu around the app: fields, selected words and links; elsewhere none, the browser's neither. */
+/** The page's own menu around the app: fields, selected words, links, images; elsewhere none, the browser's neither. */
 export function PageMenu({ children }: { children: ReactNode }) {
   const [opened, setOpened] = useState<Opened | null>(null);
   const touched = useRef(false);
@@ -116,7 +179,6 @@ export function PageMenu({ children }: { children: ReactNode }) {
   }, []);
   const offer = opened?.offer;
   const field = opened?.field;
-  const copy = (text: string) => navigator.clipboard?.writeText(text).catch(() => {});
   return (
     <Primitive.Root>
       <Primitive.Trigger
@@ -125,8 +187,8 @@ export function PageMenu({ children }: { children: ReactNode }) {
         style={{ WebkitTouchCallout: "inherit" }}
         onTouchStart={(e) => e.preventBaseUIHandler()}
         onContextMenu={(e) => {
-          // A row or the pad's text that passed the click on (preventBaseUIHandler) marked this same event: cleared, so
-          // this menu still opens for it.
+          // A row that passed a field's click on (preventBaseUIHandler) marked this same event: cleared, so this menu
+          // still opens for it.
           (e as { baseUIHandlerPrevented?: boolean }).baseUIHandlerPrevented = false;
           const { offer, field } = read(e.target as Element);
           if (!offer) return e.preventBaseUIHandler();
@@ -159,13 +221,7 @@ export function PageMenu({ children }: { children: ReactNode }) {
             </DropdownMenuItem>
           </>
         )}
-        {offer?.kind === "selection" && <DropdownMenuItem onClick={() => copy(offer.text)}>Copy</DropdownMenuItem>}
-        {offer?.kind === "link" && (
-          <>
-            <DropdownMenuItem onClick={() => copy(offer.href)}>Copy link</DropdownMenuItem>
-            <DropdownMenuItem onClick={() => open(offer.href, "_blank", "noopener")}>Open in new tab</DropdownMenuItem>
-          </>
-        )}
+        {offer?.kind === "content" && <ContentItems content={offer} />}
       </Content>
     </Primitive.Root>
   );

@@ -1,4 +1,3 @@
-import { ContextMenu } from "@base-ui/react/context-menu";
 import { createFileRoute, useNavigate, useRouterState } from "@tanstack/react-router";
 import { type KeyboardEvent, type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 
@@ -8,6 +7,7 @@ import { Prose } from "../components/Prose";
 
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSub, DropdownMenuSubTrigger, DropdownMenuTrigger } from "../components/ui/dropdown-menu";
 import { Icon, type IconName } from "../components/ui/icon";
+import { RowMenu } from "../components/ui/context-menu";
 import { Skeleton } from "../components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../components/ui/tooltip";
 import { block, codeBlock, type Edit, link, newline, prefix, type Selection, shortcut, wrap } from "../lib/format";
@@ -446,40 +446,37 @@ function Title({ pad, renamed, fail }: { pad: Pad; renamed: (pad: Pad) => void; 
 }
 
 // A right-click in the text (the Mac's, in its editor): a link to the section the click is in, and to the pad, as
-// Markdown. With words selected or on a link, the page's own menu (its Copy, Copy link); on a phone, a long press selects.
+// Markdown, under what the click is on (selected words, a link, an image); on a phone, a long press selects.
 // ponytail: the read view only; Edit has the page's field menu (Shift+right-click: the browser's, for spelling).
-const coarse = typeof window !== "undefined" && matchMedia("(pointer: coarse)").matches;
 function TextMenu({ pad, children }: { pad: Pad; children: ReactNode }) {
   const [section, setSection] = useState<PadSection>();
   const link = `zero://pad/${pad.id}`;
-  if (coarse) return <div className="prose-zero pad-text text-[15px]">{children}</div>;
-  return (
-    <ContextMenu.Root>
-      <ContextMenu.Trigger
-        className="prose-zero pad-text text-[15px]"
-        onContextMenu={(e) => {
-          const target = e.target as Element;
-          if (String(getSelection()).trim() || target.closest("a")) return e.preventBaseUIHandler();
-          const heads = [...e.currentTarget.querySelectorAll("h1[id], h2[id], h3[id], h4[id], h5[id], h6[id]")];
-          const above = heads.filter((h) => h.contains(target) || h.compareDocumentPosition(target) & Node.DOCUMENT_POSITION_FOLLOWING).at(-1);
-          setSection(pad.sections.find((s) => s.slug === above?.id));
-        }}
-      >
-        {children}
-      </ContextMenu.Trigger>
-      <DropdownMenuContent sideOffset={0}>
-        {section && (
-          <DropdownMenuItem onClick={() => copy(`[${section.title}](${link}#${section.slug})`)}>
-            <Icon name="link" />
-            Copy link to “{section.title}”
-          </DropdownMenuItem>
-        )}
-        <DropdownMenuItem onClick={() => copy(`[${pad.title}](${link})`)}>
+  const items = (
+    <>
+      {section && (
+        <DropdownMenuItem onClick={() => copy(`[${section.title}](${link}#${section.slug})`)}>
           <Icon name="link" />
-          Copy link to scratchpad
+          Copy link to “{section.title}”
         </DropdownMenuItem>
-      </DropdownMenuContent>
-    </ContextMenu.Root>
+      )}
+      <DropdownMenuItem onClick={() => copy(`[${pad.title}](${link})`)}>
+        <Icon name="link" />
+        Copy link to scratchpad
+      </DropdownMenuItem>
+    </>
+  );
+  return (
+    <RowMenu
+      items={items}
+      text
+      onOpen={(target, box) => {
+        const heads = [...box.querySelectorAll("h1[id], h2[id], h3[id], h4[id], h5[id], h6[id]")];
+        const above = heads.filter((h) => h.contains(target) || h.compareDocumentPosition(target) & Node.DOCUMENT_POSITION_FOLLOWING).at(-1);
+        setSection(pad.sections.find((s) => s.slug === above?.id));
+      }}
+    >
+      <div className="prose-zero pad-text text-[15px]">{children}</div>
+    </RowMenu>
   );
 }
 

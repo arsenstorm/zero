@@ -1,6 +1,9 @@
-// What the page's own menu offers where no row or message has a menu of its own (ui/context-menu.tsx): a text field's
-// Cut, Copy, Paste and Select all; selected words' Copy; a link's Copy link and Open in new tab; elsewhere nothing,
-// and no browser menu either.
+// What Zero's own menus offer in place of the browser's (ui/context-menu.tsx): a text field's Cut, Copy, Paste and
+// Select all; otherwise what's under the pointer (selected words' Copy, a link's Open in new tab and Copy link, an
+// image's Copy image and Save image), above a row's own items when it has a menu; elsewhere nothing, and no browser
+// menu either.
+
+export type Image = { src: string; name: string };
 
 /** What was under the pointer, as plain facts. */
 export type Under = {
@@ -10,21 +13,33 @@ export type Under = {
   /** The words selected on the page, when the click is on them. */
   selected: string;
   href: string | null;
+  image: Image | null;
 };
 
-export type PageMenu =
-  | { kind: "field"; cut: boolean; copy: boolean; paste: boolean }
-  | { kind: "selection"; text: string }
-  | { kind: "link"; href: string }
-  | null;
+/** Selected words, a link, an image: any of them, or none (then null). */
+export type Content = { text: string | null; href: string | null; image: Image | null };
 
-/** A field first, then selected words, then a link; nothing else gets a menu. */
+export type PageMenu = { kind: "field"; cut: boolean; copy: boolean; paste: boolean } | ({ kind: "content" } & Content) | null;
+
+/** What's under the pointer, outside a field: null when there's nothing. */
+export function contentOf({ selected, href, image }: Pick<Under, "selected" | "href" | "image">): Content | null {
+  const text = selected.trim() ? selected : null;
+  return text || href || image ? { text, href, image } : null;
+}
+
+/** A field first (its commands only); then what's under the pointer; nothing else gets a menu. */
 export function pageMenu(under: Under): PageMenu {
   if (under.field) {
     const words = under.field === "text" && !!under.selected;
     return { kind: "field", cut: words && !under.readOnly, copy: words, paste: !under.readOnly };
   }
-  if (under.selected.trim()) return { kind: "selection", text: under.selected };
-  if (under.href) return { kind: "link", href: under.href };
-  return null;
+  const content = contentOf(under);
+  return content && { kind: "content", ...content };
+}
+
+/** A file name for Save image: its alt when it names a file, else the address's last part, else "image". */
+export function imageName(alt: string, src: string) {
+  if (/\.\w{2,5}$/.test(alt)) return alt;
+  const last = src.startsWith("data:") || src.startsWith("blob:") ? "" : (new URL(src, "http://x").pathname.split("/").pop() ?? "");
+  return last || "image";
 }

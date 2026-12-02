@@ -70,6 +70,18 @@ export function TaskRowMenu({ id, name, workers = 0, children }: { id: string; n
   );
 }
 
+/** A row that stands for a task without being its list's (the Inbox's): Open task and Copy link, nothing more. */
+export function TaskLinkMenu({ id, children }: { id: string; children: ReactElement }) {
+  const navigate = useNavigate();
+  const items = (
+    <>
+      <DropdownMenuItem onClick={() => navigate({ to: "/t/$id", params: { id } })}>Open task</DropdownMenuItem>
+      <DropdownMenuItem onClick={() => copy(`${location.origin}/t/${id}`)}>Copy link</DropdownMenuItem>
+    </>
+  );
+  return <RowMenu items={items}>{children}</RowMenu>;
+}
+
 type Ask = (asking: Asking) => void;
 type Fail = (said: string) => void;
 

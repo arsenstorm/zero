@@ -1,4 +1,4 @@
-import { createContext, type ReactElement, useContext, useRef, useState } from "react";
+import { createContext, type ReactElement, useContext, useState } from "react";
 import { padTitle, quoted } from "../lib/message";
 import { errorText, zero } from "../lib/zero";
 import { Icon } from "./ui/icon";
@@ -73,26 +73,20 @@ export function MessageActions({ text, rewind }: { text: string; rewind?: () => 
   );
 }
 
-/** A message's right-click: Copy (the words selected in it, else all of it), Copy link (`link`: the task's page at
- *  this message), Rewind to here (yours). A link in it keeps the page's menu; a long press selects, as text does. */
+/** A message's right-click: Copy message, Copy link to message (`link`: the task's page at it), Rewind to here (yours),
+ *  under what the click is on (selected words, a link, an image). A long press selects, as text does. */
 export function MessageRowMenu({ text, link, rewind, children }: { text: string; link?: string; rewind?: () => void; children: ReactElement }) {
-  const picked = useRef("");
   const copy = (words: string) => navigator.clipboard?.writeText(words).catch(() => {});
-  const pass = (target: Element, row: HTMLElement) => {
-    const selection = getSelection();
-    picked.current = selection && !selection.isCollapsed && row.contains(selection.anchorNode) ? String(selection) : "";
-    return !!target.closest("a[href]");
-  };
   const items = (
     <>
-      <DropdownMenuItem onClick={() => copy(picked.current || text)}>
+      <DropdownMenuItem onClick={() => copy(text)}>
         <Icon name="copy" />
-        Copy
+        Copy message
       </DropdownMenuItem>
       {link && (
         <DropdownMenuItem onClick={() => copy(link)}>
           <Icon name="link" />
-          Copy link
+          Copy link to message
         </DropdownMenuItem>
       )}
       {rewind && (
@@ -104,7 +98,7 @@ export function MessageRowMenu({ text, link, rewind, children }: { text: string;
     </>
   );
   return (
-    <RowMenu items={items} touch={false} pass={pass}>
+    <RowMenu items={items} text>
       {children}
     </RowMenu>
   );

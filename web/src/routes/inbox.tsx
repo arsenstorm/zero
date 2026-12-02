@@ -2,7 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { type ReactElement, useState } from "react";
 import { One } from "../components/AskCard";
 import { PhoneBar } from "../components/PhoneBar";
-import { TaskRowMenu } from "../components/TaskMenu";
+import { TaskLinkMenu } from "../components/TaskMenu";
 import { plain } from "../lib/plain";
 import { answered } from "../lib/rail";
 import { stamp } from "../lib/timeline";
@@ -65,7 +65,7 @@ function InboxPage() {
           <Table label="Answered">
             {done.map((ask) => (
               <li key={ask.id}>
-                <AskRow ask={ask} name={name(askTask(ask), ask)}>
+                <AskRow ask={ask}>
                   <Link
                     to="/t/$id"
                     params={{ id: askTask(ask) ?? "" }}
@@ -102,7 +102,7 @@ function InboxPage() {
               </li>
             ) : (
               <li key={ask.id}>
-                <AskRow ask={ask} name={name(askTask(ask), ask)}>
+                <AskRow ask={ask}>
                   <button
                     type="button"
                     onClick={() => setPicked(ask.id)}
@@ -124,16 +124,10 @@ function InboxPage() {
   );
 }
 
-// An ask's row: its task's menu on right-click; an ask of no task, none.
-function AskRow({ ask, name, children }: { ask: Ask; name: string; children: ReactElement }) {
+// An ask's row: its task's Open task and Copy link on right-click; an ask of no task, none.
+function AskRow({ ask, children }: { ask: Ask; children: ReactElement }) {
   const task = askTask(ask);
-  return task ? (
-    <TaskRowMenu id={task} name={name}>
-      {children}
-    </TaskRowMenu>
-  ) : (
-    children
-  );
+  return task ? <TaskLinkMenu id={task}>{children}</TaskLinkMenu> : children;
 }
 
 // `sub`: a list other than what waits on the user (Answered, one agent's), named in the phone's bar after "Inbox", as

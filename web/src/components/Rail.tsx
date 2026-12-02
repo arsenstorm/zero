@@ -7,6 +7,7 @@ import { Mark } from "./ModelSelector";
 import { useWorkspaceMenu } from "./Settings";
 import { Failed } from "./TaskMenu";
 import { RowMenu } from "./ui/context-menu";
+import { DropdownMenuItem } from "./ui/dropdown-menu";
 import { Icon } from "./ui/icon";
 import { Skeleton } from "./ui/skeleton";
 import { Sidebar, SidebarFooter, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarSeparator } from "./ui/sidebar";
@@ -22,7 +23,8 @@ export function Rail() {
   const rows = useZero((s) => s.rows);
   const asks = useInboxCount() > 0;
   const navigate = useNavigate();
-  // A tile's right-click: its Settings row's menu; a refusal said in a dialog, as the rail has no line for it.
+  // A tile's right-click: Open, and Edit workspace… as Settings has it; a refusal said in a dialog, as the rail has no
+  // line for it.
   const [failed, setFailed] = useState<string | null>(null);
   const menu = useWorkspaceMenu(setFailed);
   const marked = path.startsWith("/inbox") ? "inbox" : path.startsWith("/settings") ? "settings" : path === "/workspaces/new" ? "new" : `workspace:${current}`;
@@ -61,7 +63,14 @@ export function Rail() {
           const shown = marked === `workspace:${w.id}`;
           return (
             <SidebarMenuItem key={w.id} className="shrink-0">
-              <RowMenu items={menu.items(w)}>
+              <RowMenu
+                items={
+                  <>
+                    <DropdownMenuItem onClick={() => show(w.id)}>Open</DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => menu.edit(w)}>Edit workspace…</DropdownMenuItem>
+                  </>
+                }
+              >
                 <SidebarMenuButton
                   size="rail"
                   tooltip={w.name}
