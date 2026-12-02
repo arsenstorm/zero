@@ -20,7 +20,7 @@ export function AskCard({ asks, approvals, session, said, strip }: { asks: Ask[]
   return (
     // Docked under the composer, as on the Mac: inset from its sides, its foot tucked behind it. Over the queue's strip,
     // inset within the strip's sides, so none of its foot shows beside the strip's.
-    <section aria-label="Ask" className={`${strip ? "mx-6 md:mx-7" : "mx-3"} -mb-9 flex max-h-[70dvh] flex-col overflow-hidden rounded-2xl border border-stroke bg-sidebar pb-9`}>
+    <section aria-label="Ask" className={`${strip ? "mx-6 md:mx-7" : "mx-3"} relative -mb-9 flex max-h-[70dvh] flex-col overflow-hidden rounded-2xl border border-stroke bg-sidebar pb-9`}>
       {cards.length > 1 && (
         <div className="flex shrink-0 items-center justify-end gap-1 border-b border-stroke px-2 py-1 text-[13px] text-muted tabular-nums">
           <button type="button" aria-label="Previous ask" disabled={at === 0} onClick={() => setIndex(at - 1)} className="relative flex size-8 items-center justify-center rounded-md transition-colors duration-150 before:absolute before:-inset-1.5 hover:bg-hover disabled:opacity-30">

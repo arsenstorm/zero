@@ -261,15 +261,20 @@ function TaskPage() {
           </p>
         ) : null}
         {(!missing || away) && (
-          <div className="mx-auto flex w-full max-w-[832px] flex-col gap-3 px-3 pb-[max(12px,env(safe-area-inset-bottom))] md:px-9 md:pb-6">
+          // Relative: the browser's strip sits on its top edge, out of the flow, over an ask card too.
+          <div className="relative mx-auto flex w-full max-w-[832px] flex-col gap-3 px-3 pb-[max(12px,env(safe-area-inset-bottom))] md:px-9 md:pb-6">
+            {/* Never hidden while it drives: Stop and Hand back are the user's brake (the lead's rule). */}
+            {conversation && !away && !conversation.device && (
+              <BrowserStrip
+                session={id}
+                fail={said("pass that to the browser for")}
+                over={open.length || approvals.length ? (queued.length > 0 || held ? "narrow card" : "card") : "composer"}
+              />
+            )}
             <AskCard asks={open} approvals={approvals} session={id} said={conversation?.items.findLast((i) => i.kind.type === "agent")?.id}
               strip={queued.length > 0 || held}
             />
-            {/* Relative: the browser's strip sits on its top edge, out of the flow. */}
-            <div className="relative">
-              {conversation && !away && !conversation.device && !open.length && !approvals.length && (
-                <BrowserStrip session={id} fail={said("pass that to the browser for")} />
-              )}
+            <div>
               {queueError && (
                 <p role="alert" className="px-4 pb-2 text-sm text-red">
                   {queueError}

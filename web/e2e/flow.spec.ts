@@ -2654,21 +2654,24 @@ test("a task's browser: the order, New task's choice, the task page's pick", asy
 
 // The task page's browser strip (job 5): while a browser drives the task (the mock's switch: Chrome on this Mac drives
 // the lead), Take over, Hand back and Stop, each said to the browser (browserControl), the strip saying where it stands.
+// Stop and Hand back show with an ask open too: they are the user's brake.
 test("a task's browser strip: take over, hand back, stop", async () => {
   test.skip(!!process.env.ZERO_URL, "the mock's switch drives a task");
   await op({ op: "mockDrive", session: "s-lead", browser: "ext-1" });
   await page.goto("/t/s-lead");
   const strip = page.getByRole("region", { name: "Browser" });
-  await expect(strip).toContainText("Using Chrome on this Mac");
+  await expect(strip).toContainText("Chrome on this Mac");
+  await expect(strip).toContainText("Pull requests · zero");
   await strip.getByRole("button", { name: "Take over" }).click();
-  await expect(strip).toContainText("You have its tabs");
+  await expect(strip).toContainText("You have the tab");
   await page.clock.fastForward("00:04");
-  await expect(strip).toContainText("You have its tabs");
+  await expect(strip).toContainText("You have the tab");
   await strip.getByRole("button", { name: "Hand back" }).click();
-  await expect(strip).toContainText("Using Chrome on this Mac");
+  await expect(strip).toContainText("Pull requests · zero");
   await strip.getByRole("button", { name: "Stop" }).click();
-  await expect(strip).toContainText("Stopped until you write");
-  await expect(strip.getByRole("button")).toHaveCount(0);
+  await expect(strip).toContainText("Stopped. The agent waits for your next message.");
+  await strip.getByRole("button", { name: "Hand back" }).click();
+  await expect(strip).toContainText("Pull requests · zero");
   // No browser drives it: no strip.
   await op({ op: "mockDrive", session: "s-lead" });
   await page.clock.fastForward("00:04");

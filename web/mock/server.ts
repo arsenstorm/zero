@@ -1079,7 +1079,7 @@ const ops: Record<string, (ws: any, r: Json) => unknown> = {
       ...on.map((d) => {
         const drives = r.session ? browserDriving.get(String(r.session)) : undefined;
         const mine = drives?.browser === d.key;
-        return { id: d.key, name: d.name, version: "0.4.0", used: d.key === used, connected: true, driving: mine, held: mine && !!drives?.held, stopped: mine && !!drives?.stopped };
+        return { id: d.key, name: d.name, version: "0.4.0", used: d.key === used, connected: true, driving: mine, held: mine && !!drives?.held, stopped: mine && !!drives?.stopped, ...(mine && { title: "Pull requests · zero" }) };
       }),
       ...asleep.map((d) => ({ id: d.key, name: d.name, version: "", used: true, connected: false })),
     ];
@@ -1098,6 +1098,7 @@ const ops: Record<string, (ws: any, r: Json) => unknown> = {
     if (r.action === "stop") drives.stopped = true;
     else if (r.action === "hold") drives.held = true;
     else if (r.action === "release") drives.held = false;
+    else if (r.action === "resume") drives.stopped = false;
     else throw new Error("stop, hold, release or resume?");
     return null;
   },
