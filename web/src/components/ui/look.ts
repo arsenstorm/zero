@@ -18,6 +18,9 @@ export const primary =
 // A destructive dialog's confirm: filled red.
 export const danger =
   "h-9 rounded-lg bg-red px-3.5 text-sm font-medium text-white transition-[scale] duration-150 active:scale-[0.96] disabled:opacity-60 md:h-8";
+// A page's destructive action in its last row: red words on a red tint.
+export const dangerSoft =
+  "h-9 rounded-lg bg-red/10 px-3 text-sm font-medium text-red transition-[background-color,scale] duration-150 hover:bg-red/15 active:scale-[0.96] disabled:opacity-60 md:h-8";
 // A secondary action in a row or a heading: muted words, a fill on hover; on a phone, 44 px to hit, as often the row's
 // only target, around the same 36 px look.
 export const ghost =

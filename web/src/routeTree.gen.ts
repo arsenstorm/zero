@@ -28,10 +28,12 @@ import { Route as SettingsAccountsRouteImport } from './routes/settings.accounts
 import { Route as SettingsAgentsRouteImport } from './routes/settings.agents'
 import { Route as SettingsBrowsersRouteImport } from './routes/settings.browsers'
 import { Route as SettingsDevicesRouteImport } from './routes/settings.devices'
+import { Route as SettingsGeneralRouteImport } from './routes/settings.general'
 import { Route as SettingsGithubRouteImport } from './routes/settings.github'
 import { Route as SettingsInboxRouteImport } from './routes/settings.inbox'
 import { Route as SettingsLinearRouteImport } from './routes/settings.linear'
 import { Route as SettingsMcpRouteImport } from './routes/settings.mcp'
+import { Route as SettingsShortcutsRouteImport } from './routes/settings.shortcuts'
 import { Route as SettingsSlackRouteImport } from './routes/settings.slack'
 import { Route as SettingsWorkspacesRouteImport } from './routes/settings.workspaces'
 import { Route as TIdRouteImport } from './routes/t.$id'
@@ -132,6 +134,11 @@ const SettingsDevicesRoute = SettingsDevicesRouteImport.update({
   path: '/settings/devices',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SettingsGeneralRoute = SettingsGeneralRouteImport.update({
+  id: '/settings/general',
+  path: '/settings/general',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SettingsGithubRoute = SettingsGithubRouteImport.update({
   id: '/settings/github',
   path: '/settings/github',
@@ -150,6 +157,11 @@ const SettingsLinearRoute = SettingsLinearRouteImport.update({
 const SettingsMcpRoute = SettingsMcpRouteImport.update({
   id: '/settings/mcp',
   path: '/settings/mcp',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SettingsShortcutsRoute = SettingsShortcutsRouteImport.update({
+  id: '/settings/shortcuts',
+  path: '/settings/shortcuts',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SettingsSlackRoute = SettingsSlackRouteImport.update({
@@ -189,10 +201,12 @@ export interface FileRoutesByFullPath {
   '/settings/agents': typeof SettingsAgentsRoute
   '/settings/browsers': typeof SettingsBrowsersRoute
   '/settings/devices': typeof SettingsDevicesRoute
+  '/settings/general': typeof SettingsGeneralRoute
   '/settings/github': typeof SettingsGithubRoute
   '/settings/inbox': typeof SettingsInboxRoute
   '/settings/linear': typeof SettingsLinearRoute
   '/settings/mcp': typeof SettingsMcpRoute
+  '/settings/shortcuts': typeof SettingsShortcutsRoute
   '/settings/slack': typeof SettingsSlackRoute
   '/settings/workspaces': typeof SettingsWorkspacesRoute
   '/t/$id': typeof TIdRoute
@@ -218,10 +232,12 @@ export interface FileRoutesByTo {
   '/settings/agents': typeof SettingsAgentsRoute
   '/settings/browsers': typeof SettingsBrowsersRoute
   '/settings/devices': typeof SettingsDevicesRoute
+  '/settings/general': typeof SettingsGeneralRoute
   '/settings/github': typeof SettingsGithubRoute
   '/settings/inbox': typeof SettingsInboxRoute
   '/settings/linear': typeof SettingsLinearRoute
   '/settings/mcp': typeof SettingsMcpRoute
+  '/settings/shortcuts': typeof SettingsShortcutsRoute
   '/settings/slack': typeof SettingsSlackRoute
   '/settings/workspaces': typeof SettingsWorkspacesRoute
   '/t/$id': typeof TIdRoute
@@ -248,10 +264,12 @@ export interface FileRoutesById {
   '/settings/agents': typeof SettingsAgentsRoute
   '/settings/browsers': typeof SettingsBrowsersRoute
   '/settings/devices': typeof SettingsDevicesRoute
+  '/settings/general': typeof SettingsGeneralRoute
   '/settings/github': typeof SettingsGithubRoute
   '/settings/inbox': typeof SettingsInboxRoute
   '/settings/linear': typeof SettingsLinearRoute
   '/settings/mcp': typeof SettingsMcpRoute
+  '/settings/shortcuts': typeof SettingsShortcutsRoute
   '/settings/slack': typeof SettingsSlackRoute
   '/settings/workspaces': typeof SettingsWorkspacesRoute
   '/t/$id': typeof TIdRoute
@@ -279,10 +297,12 @@ export interface FileRouteTypes {
     | '/settings/agents'
     | '/settings/browsers'
     | '/settings/devices'
+    | '/settings/general'
     | '/settings/github'
     | '/settings/inbox'
     | '/settings/linear'
     | '/settings/mcp'
+    | '/settings/shortcuts'
     | '/settings/slack'
     | '/settings/workspaces'
     | '/t/$id'
@@ -308,10 +328,12 @@ export interface FileRouteTypes {
     | '/settings/agents'
     | '/settings/browsers'
     | '/settings/devices'
+    | '/settings/general'
     | '/settings/github'
     | '/settings/inbox'
     | '/settings/linear'
     | '/settings/mcp'
+    | '/settings/shortcuts'
     | '/settings/slack'
     | '/settings/workspaces'
     | '/t/$id'
@@ -337,10 +359,12 @@ export interface FileRouteTypes {
     | '/settings/agents'
     | '/settings/browsers'
     | '/settings/devices'
+    | '/settings/general'
     | '/settings/github'
     | '/settings/inbox'
     | '/settings/linear'
     | '/settings/mcp'
+    | '/settings/shortcuts'
     | '/settings/slack'
     | '/settings/workspaces'
     | '/t/$id'
@@ -367,10 +391,12 @@ export interface RootRouteChildren {
   SettingsAgentsRoute: typeof SettingsAgentsRoute
   SettingsBrowsersRoute: typeof SettingsBrowsersRoute
   SettingsDevicesRoute: typeof SettingsDevicesRoute
+  SettingsGeneralRoute: typeof SettingsGeneralRoute
   SettingsGithubRoute: typeof SettingsGithubRoute
   SettingsInboxRoute: typeof SettingsInboxRoute
   SettingsLinearRoute: typeof SettingsLinearRoute
   SettingsMcpRoute: typeof SettingsMcpRoute
+  SettingsShortcutsRoute: typeof SettingsShortcutsRoute
   SettingsSlackRoute: typeof SettingsSlackRoute
   SettingsWorkspacesRoute: typeof SettingsWorkspacesRoute
   TIdRoute: typeof TIdRoute
@@ -516,6 +542,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SettingsDevicesRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/settings/general': {
+      id: '/settings/general'
+      path: '/settings/general'
+      fullPath: '/settings/general'
+      preLoaderRoute: typeof SettingsGeneralRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/settings/github': {
       id: '/settings/github'
       path: '/settings/github'
@@ -542,6 +575,13 @@ declare module '@tanstack/react-router' {
       path: '/settings/mcp'
       fullPath: '/settings/mcp'
       preLoaderRoute: typeof SettingsMcpRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/settings/shortcuts': {
+      id: '/settings/shortcuts'
+      path: '/settings/shortcuts'
+      fullPath: '/settings/shortcuts'
+      preLoaderRoute: typeof SettingsShortcutsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/settings/slack': {
@@ -591,10 +631,12 @@ const rootRouteChildren: RootRouteChildren = {
   SettingsAgentsRoute: SettingsAgentsRoute,
   SettingsBrowsersRoute: SettingsBrowsersRoute,
   SettingsDevicesRoute: SettingsDevicesRoute,
+  SettingsGeneralRoute: SettingsGeneralRoute,
   SettingsGithubRoute: SettingsGithubRoute,
   SettingsInboxRoute: SettingsInboxRoute,
   SettingsLinearRoute: SettingsLinearRoute,
   SettingsMcpRoute: SettingsMcpRoute,
+  SettingsShortcutsRoute: SettingsShortcutsRoute,
   SettingsSlackRoute: SettingsSlackRoute,
   SettingsWorkspacesRoute: SettingsWorkspacesRoute,
   TIdRoute: TIdRoute,

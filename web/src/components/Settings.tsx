@@ -1,5 +1,5 @@
-import { Link, useRouterState } from "@tanstack/react-router";
-import { type ComponentProps, type FormEvent, type ReactNode, useEffect, useState } from "react";
+import { Link, useRouter, useRouterState } from "@tanstack/react-router";
+import { type ComponentProps, type FormEvent, type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   archiveChoices,
   archiveOf,
@@ -34,27 +34,23 @@ import { picked, Select, SelectContent, SelectItem, SelectTrigger, SelectValue }
 import { Sidebar, SidebarGroup, SidebarGroupLabel, SidebarHeader, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "./ui/sidebar";
 import { WorkspaceGlyph, WorkspaceMark, workspaceColors, workspaceIcons } from "./WorkspaceMark";
 import { accountPage, useAccountServed } from "./ZeroAccount";
-import { button, danger, field, ghost, more, primary } from "./ui/look";
+import { button, danger, dangerSoft, field, ghost, more, primary } from "./ui/look";
+import { session } from "../lib/account";
+import { pageTitles, search, setting, type SettingId, slug } from "../lib/settingsIndex";
 
 // Settings, as the Mac's pages have them, for what zero-beta lets a paired browser read and set: zerod's own settings,
 // its devices, its MCP servers, its workspaces and its connections. The Mac's own (the bar, the hot key, notifications)
 // aren't zerod's.
 
-// In the Mac's groups and order (its General, Browsers, Desktop and Devices aren't a paired browser's).
-export const pages = [
-  { to: "/settings/workspaces", title: "Workspaces", icon: "suitcase" },
-  { to: "/settings/inbox", title: "Inbox", icon: "inbox" },
-  { to: "/settings/devices", title: "Devices", icon: "mobile" },
-] as const;
-export const tools = [
-  { to: "/settings/browsers", title: "Browsers", icon: "globe" },
-  { to: "/settings/mcp", title: "MCP servers", icon: "plug" },
-] as const;
-export const connections = [
-  { to: "/settings/github", title: "GitHub", icon: "github" },
-  { to: "/settings/linear", title: "Linear", icon: null },
-  { to: "/settings/slack", title: "Slack", icon: "slack" },
-] as const;
+// Settings' pages in three groups: Zero's own, the machines it reaches, what it connects to. The agents' accounts and
+// defaults are the Agents page's (/agents).
+const page = (to: keyof typeof pageTitles, icon: IconName | null) => ({ to, title: pageTitles[to], icon });
+export const groups = [
+  { title: "Zero", pages: [page("/settings/general", "gear"), page("/settings/workspaces", "suitcase"), page("/settings/inbox", "inbox"), page("/settings/shortcuts", "keyboard")] },
+  { title: "Machines", pages: [page("/settings/devices", "mobile"), page("/settings/browsers", "globe")] },
+  { title: "Connections", pages: [page("/settings/mcp", "plug"), page("/settings/github", "github"), page("/settings/linear", null), page("/settings/slack", "slack")] },
+];
+export const firstPage = groups[0].pages[0].to;
 
 // Linear isn't in Nucleo: its mark, cut from the Mac's tile (as IntegrationsView does), drawn in the text's colour.
 function LinearMark() {
@@ -66,10 +62,51 @@ function PageIcon({ icon }: { icon: IconName | null }) {
   return icon ? <Icon name={icon} fill={icon === "github" || icon === "slack" ? "glyph" : "outline"} className="size-4 shrink-0" /> : <LinearMark />;
 }
 
-// Settings' own sidebar (as the Inbox has its own): its pages, then the connections.
+// The Zero account, where this page has an account server: its e-mail, or that no one is signed in. Null when there's
+// no server, undefined until known.
+function useAccountLine() {
+  const served = useAccountServed();
+  const [line, setLine] = useState<string>();
+  useEffect(() => {
+    if (served) session().then((s) => setLine(s?.user.email ?? "Not signed in"), () => setLine("Zero account"));
+  }, [served]);
+  return served === false ? null : line;
+}
+
+// The search's field, the sidebar's and the phone list's, as the pads' sidebar has it: Esc or × clears it.
+function SearchField({ query, setQuery }: { query: string; setQuery: (query: string) => void }) {
+  return (
+    <label className="flex h-11 min-w-0 flex-1 items-center gap-2 rounded-lg bg-well px-2.5 text-muted md:h-[30px]">
+      <Icon name="magnifier" className="size-[13px] shrink-0" />
+      <input
+        data-1p-ignore
+        type="search"
+        aria-label="Search settings"
+        placeholder="Search"
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+        onKeyDown={(e) => e.key === "Escape" && setQuery("")}
+        autoComplete="off"
+        spellCheck={false}
+        className="min-w-0 flex-1 bg-transparent text-base text-ink outline-none placeholder:text-muted md:text-[13px] [&::-webkit-search-cancel-button]:hidden"
+      />
+      {query && (
+        <button type="button" aria-label="Clear" title="Clear" onClick={() => setQuery("")} className="flex size-5 items-center justify-center rounded text-muted transition-colors duration-150 hover:text-ink">
+          <Icon name="xmark" className="size-3" />
+        </button>
+      )}
+    </label>
+  );
+}
+
+// Settings' own sidebar (as the Inbox has its own): the search, the account, then the groups; while a search is typed,
+// what it finds in their place, by page.
 export function SettingsSidebar() {
   const path = useRouterState({ select: (s) => s.location.pathname });
-  const account = useAccountServed() ? [accountPage] : [];
+  const hash = useRouterState({ select: (s) => s.location.hash });
+  const account = useAccountLine();
+  const [query, setQuery] = useState("");
+  const found = search(query);
   const item = (to: string, title: string, icon: IconName | null) => (
     <SidebarMenuItem key={to}>
       <SidebarMenuButton tooltip={title} isActive={path === to} render={<Link to={to} />}>
@@ -83,40 +120,86 @@ export function SettingsSidebar() {
       <SidebarHeader>
         <h1 className="truncate text-[15px] font-semibold">Settings</h1>
       </SidebarHeader>
-      <SidebarGroup>
-        <SidebarMenu>{[...pages, ...account].map((p) => item(p.to, p.title, p.icon))}</SidebarMenu>
-      </SidebarGroup>
-      <SidebarGroup className="mt-3">
-        <SidebarGroupLabel>Tools</SidebarGroupLabel>
-        <SidebarMenu>{tools.map((p) => item(p.to, p.title, p.icon))}</SidebarMenu>
-      </SidebarGroup>
-      <SidebarGroup className="mt-3">
-        <SidebarGroupLabel>Connections</SidebarGroupLabel>
-        <SidebarMenu>{connections.map((p) => item(p.to, p.title, p.icon))}</SidebarMenu>
-      </SidebarGroup>
+      <div className="flex px-3 pb-2 icons:hidden">
+        <SearchField query={query} setQuery={setQuery} />
+      </div>
+      {query.trim() ? (
+        found.length ? (
+          found.map(({ page, entries }) => (
+            <SidebarGroup key={page}>
+              <SidebarGroupLabel>{pageTitles[page]}</SidebarGroupLabel>
+              <SidebarMenu>
+                {entries.map((e) => (
+                  <SidebarMenuItem key={e.id}>
+                    <SidebarMenuButton isActive={path === e.page && hash === slug(e.title)} render={<Link to={e.page} hash={slug(e.title)} />}>
+                      <span className="truncate">{e.title}</span>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                ))}
+              </SidebarMenu>
+            </SidebarGroup>
+          ))
+        ) : (
+          <p className="px-4 py-2 text-[13px] text-muted">Nothing found</p>
+        )
+      ) : (
+        <>
+          {account !== null && (
+            <SidebarGroup>
+              <SidebarMenu>{item(accountPage.to, account ?? accountPage.title, "circle-user")}</SidebarMenu>
+            </SidebarGroup>
+          )}
+          {groups.map((g) => (
+            <SidebarGroup key={g.title} className="mt-3 first:mt-0">
+              <SidebarGroupLabel>{g.title}</SidebarGroupLabel>
+              <SidebarMenu>{g.pages.map((p) => item(p.to, p.title, p.icon))}</SidebarMenu>
+            </SidebarGroup>
+          ))}
+        </>
+      )}
     </Sidebar>
   );
 }
 
 // On a phone, Settings is this list (its sidebar's place).
 export function SettingsList() {
-  const account = useAccountServed() ? [accountPage] : [];
-  const link = (to: string, title: string, icon: IconName | null) => (
-    <li key={to}>
-      <Link to={to} className="flex h-12 items-center gap-3 text-[15px] font-medium">
-        <PageIcon icon={icon} />
-        <span className="flex-1">{title}</span>
+  const account = useAccountLine();
+  const [query, setQuery] = useState("");
+  const found = search(query);
+  const link = (key: string, to: string, title: string, icon?: IconName | null, hash?: string) => (
+    <li key={key}>
+      <Link to={to} hash={hash} className="flex h-12 items-center gap-3 text-[15px] font-medium">
+        {icon !== undefined && <PageIcon icon={icon} />}
+        <span className="min-w-0 flex-1 truncate">{title}</span>
         <Icon name="chevron-right" className="size-4 text-muted" />
       </Link>
     </li>
   );
   return (
     <Frame title="Settings" back={{ to: "/", label: "Tasks" }}>
-      <ul aria-label="Settings" className={rows}>
-        {[...pages, ...account].map((p) => link(p.to, p.title, p.icon))}
-      </ul>
-      <Section title="Tools">{tools.map((p) => link(p.to, p.title, p.icon))}</Section>
-      <Section title="Connections">{connections.map((p) => link(p.to, p.title, p.icon))}</Section>
+      <div className="flex">
+        <SearchField query={query} setQuery={setQuery} />
+      </div>
+      {query.trim() ? (
+        found.length ? (
+          found.map(({ page, entries }) => (
+            <Section key={page} title={pageTitles[page]}>
+              {entries.map((e) => link(e.id, e.page, e.title, undefined, slug(e.title)))}
+            </Section>
+          ))
+        ) : (
+          <p className="text-[15px] text-muted">Nothing found</p>
+        )
+      ) : (
+        <>
+          {account !== null && <ul className={rows}>{link(accountPage.to, accountPage.to, account ?? accountPage.title, "circle-user")}</ul>}
+          {groups.map((g) => (
+            <Section key={g.title} title={g.title}>
+              {g.pages.map((p) => link(p.to, p.to, p.title, p.icon))}
+            </Section>
+          ))}
+        </>
+      )}
     </Frame>
   );
 }
@@ -147,10 +230,28 @@ export const rows = "divide-y divide-stroke border-t border-stroke [&>li]:px-0";
 export const heading = "flex min-h-8 items-center justify-between gap-3";
 export const headingText = "text-[13px] font-medium text-muted";
 
+// Whether the page's address points at this anchor (a search result opened): lit for a moment, scrolled to. Rows
+// render outside a router too (a test's string), where nothing is lit.
+function useLit(anchor: string | undefined) {
+  const router = useRouter({ warn: false });
+  const hash = useSyncExternalStore(
+    (changed) => router?.subscribe("onResolved", changed) ?? (() => {}),
+    () => router?.state.location.hash ?? "",
+    () => "",
+  );
+  const lit = !!anchor && hash === anchor;
+  useEffect(() => {
+    if (lit) document.getElementById(anchor!)?.scrollIntoView({ block: "center" });
+  }, [lit, anchor]);
+  return lit;
+}
+
 export function Section({ title, accessory, children }: { title: string; accessory?: ReactNode; children: ReactNode }) {
+  const anchor = slug(title);
+  const lit = useLit(anchor);
   return (
-    <section aria-label={title} className="flex flex-col gap-1">
-      <div className={heading}>
+    <section id={anchor} aria-label={title} className="flex scroll-mt-6 flex-col gap-1">
+      <div className={`${heading} ${lit ? "lit" : ""}`}>
         <h2 className={headingText}>{title}</h2>
         {accessory}
       </div>
@@ -161,17 +262,71 @@ export function Section({ title, accessory, children }: { title: string; accesso
   );
 }
 
-// A setting's row: its name and line, its control at the end.
-// The rest (a row menu's handlers) on its li.
-export function Row({ title, detail, children, ...rest }: { title: ReactNode; detail?: ReactNode; children?: ReactNode } & Omit<ComponentProps<"li">, "title">) {
+// A setting's row: its name and line (the index's, given its `setting`), its control at the end. Its anchor is its
+// name's. The rest (a row menu's handlers) on its li.
+export function Row({ setting: id, title, detail, children, ...rest }: { setting?: SettingId; title?: ReactNode; detail?: ReactNode; children?: ReactNode } & Omit<ComponentProps<"li">, "title">) {
+  const named = id ? setting(id) : undefined;
+  const name = title ?? named?.title;
+  const line = detail ?? named?.detail;
+  const anchor = typeof name === "string" ? slug(name) : undefined;
+  const lit = useLit(anchor);
   return (
-    <li {...rest} className="flex min-h-[60px] flex-wrap items-center gap-x-3 py-2 md:min-h-[52px]">
+    <li {...rest} id={anchor} className={`flex min-h-[60px] scroll-mt-6 flex-wrap items-center gap-x-3 py-2 md:min-h-[52px] ${lit ? "lit" : ""}`}>
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="truncate text-[15px] font-medium md:text-sm">{title}</span>
-        {detail && <span className="text-[13px] leading-4 text-pretty text-muted md:text-xs">{detail}</span>}
+        <span className="truncate text-[15px] font-medium md:text-sm">{name}</span>
+        {line && <span className="text-[13px] leading-4 text-pretty text-muted md:text-xs">{line}</span>}
       </div>
       {children}
     </li>
+  );
+}
+
+// The page's destructive action: its last row, apart from the rest, a red-tinted button.
+export function DangerRow({ title, detail, action, onClick, disabled }: { title: string; detail?: string; action: string; onClick: () => void; disabled?: boolean }) {
+  return (
+    <ul className={`${rows} mt-4`}>
+      <Row title={title} detail={detail}>
+        <button type="button" disabled={disabled} onClick={onClick} className={dangerSoft}>
+          {action}
+        </button>
+      </Row>
+    </ul>
+  );
+}
+
+// A name edited in its row: Return or leaving the field saves it (when changed), Esc puts it back. Focused a frame
+// late: a menu's Rename hands focus back to its ⋯ as it closes.
+export function InlineName({ value, label, save, done, max = 64 }: { value: string; label: string; save: (name: string) => void; done: () => void; max?: number }) {
+  const [name, setName] = useState(value);
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => input.current?.select());
+    return () => cancelAnimationFrame(frame);
+  }, []);
+  // Once: Return ends it, and the field's blur as it goes would end it again.
+  const ended = useRef(false);
+  const finish = (keep: boolean) => {
+    if (ended.current) return;
+    ended.current = true;
+    if (keep && name.trim() && name.trim() !== value) save(name.trim());
+    done();
+  };
+  return (
+    <input
+      data-1p-ignore
+      aria-label={label}
+      value={name}
+      maxLength={max}
+      onChange={(e) => setName(e.target.value)}
+      onBlur={() => finish(true)}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") finish(true);
+        else if (e.key === "Escape") (e.preventDefault(), finish(false));
+      }}
+      ref={input}
+      autoComplete="off"
+      className={`${field} h-8! min-w-0 px-2! md:h-7!`}
+    />
   );
 }
 
@@ -212,7 +367,7 @@ export function Choice<T extends string | number>({ label, value, choices, onCha
 }
 
 // A text setting, saved when Return is pressed or the field is left, and only when it changed.
-function TextSetting({ label, kept, placeholder, save }: { label: string; kept: string; placeholder?: string; save: (text: string) => void }) {
+export function TextSetting({ label, kept, placeholder, save }: { label: string; kept: string; placeholder?: string; save: (text: string) => void }) {
   const [text, setText] = useState(kept);
   useEffect(() => setText(kept), [kept]);
   const done = () => text.trim() !== kept && save(text.trim());
@@ -232,7 +387,7 @@ function TextSetting({ label, kept, placeholder, save }: { label: string; kept: 
 }
 
 // zerod's settings, read as a page opens, and a change sent: what it says when it can't is the page's error.
-function useSettings() {
+export function useSettings() {
   const status = useZero((s) => s.status);
   const settings = useZero((s) => s.settings);
   const [error, setError] = useState<string | null>(null);
@@ -260,7 +415,7 @@ export function InboxSettings() {
       <Skeleton data={settings} sample={{}} label="Loading the settings">
       {(settings) => (
         <Section title="Answers">
-          <Row title="Undo an answer" detail="Esc takes it back within this time.">
+          <Row setting="undoAnswer">
             <Choice
               label="Undo an answer"
               value={takeBackOf(settings)}
@@ -268,7 +423,7 @@ export function InboxSettings() {
               onChange={(takeBack) => change({ takeBack })}
             />
           </Row>
-          <Row title="Unanswered asks expire after" detail="When the agent didn't set its own expiry.">
+          <Row setting="askExpiry">
             <Choice
               label="Unanswered asks expire after"
               value={ttlOf(settings)}
@@ -303,7 +458,7 @@ function NotificationsSection() {
   };
   return (
     <Section title="Notifications">
-      <Row title="Show notifications" detail={detail[permission]}>
+      <Row setting="notifications" detail={detail[permission]}>
         <Switch label="Show notifications" on={permission === "on"} onChange={change} disabled={asking || permission === "blocked" || permission === "unsupported"} />
       </Row>
     </Section>
@@ -331,28 +486,24 @@ export function AgentDefaults() {
 function Agents({ settings, change }: { settings: ZeroSettings; change: (given: SettingsChange) => Promise<void> }) {
   const [advanced, setAdvanced] = useState(false);
   const [thresholds, setThresholds] = useState(false);
-  const [restarting, setRestarting] = useState(false);
   const stuck = stuckOf(settings);
   const missing = (settings.buildCacheTools ?? []).filter((t) => !t.found);
   return (
     <div className="flex flex-col gap-8">
       <Section title="Tasks">
-        <Row title="Archive done tasks">
+        <Row setting="archiveDone">
           <Choice label="Archive done tasks" value={archiveOf(settings)} choices={archiveChoices} onChange={(archiveCompleted) => change({ archiveCompleted })} />
         </Row>
-        <Row title="Terminal app" detail="Where a task and a running command's output open, on Zero's machine.">
-          <TextSetting label="Terminal app" kept={settings.terminal ?? ""} placeholder={settings.terminalApp} save={(terminal) => change({ terminal })} />
-        </Row>
-        <Row title="Plain answers" detail="Short sentences and plain words in replies.">
+        <Row setting="plainAnswers">
           <Switch label="Plain answers" on={settings.plainAnswers ?? true} onChange={(plainAnswers) => change({ plainAnswers })} />
         </Row>
       </Section>
       <Section title="Stuck commands">
-        <Row title="When a command looks stuck" detail="Tell you, or stop it and tell its agent.">
+        <Row setting="stuckCommands">
           <Choice label="When a command looks stuck" value={stuck.when} choices={stuckWhen} onChange={(when) => change({ stuck: { ...stuck, when } })} />
         </Row>
         {stuck.when !== "never" && (
-          <Row title="Thresholds" detail={thresholdsLine(stuck)}>
+          <Row setting="stuckThresholds" detail={thresholdsLine(stuck)}>
             <button type="button" onClick={() => setThresholds(true)} className={ghost}>
               Change…
             </button>
@@ -370,13 +521,13 @@ function Agents({ settings, change }: { settings: ZeroSettings; change: (given: 
         </div>
         {advanced && (
           <ul aria-label="Advanced" className={rows}>
-            <Row title="Let agents use their own subagents" detail="Off: they hand work to Zero workers, which you can see and stop. From each task's next start.">
+            <Row setting="subagents">
               <Switch label="Let agents use their own subagents" on={settings.subagents ?? false} onChange={(subagents) => change({ subagents })} />
             </Row>
-            <Row title="Summarise conversations at" detail="Smaller turns, less usage. Claude Code and Codex, from each task's next start.">
+            <Row setting="compactWindow">
               <CompactWindow kept={settings.compactWindow ?? 0} save={(compactWindow) => change({ compactWindow })} />
             </Row>
-            <Row title="Shared build cache" detail="Agents' copies of a project reuse each other's compiled dependencies.">
+            <Row setting="buildCache">
               {missing.map((t) => (
                 <span key={t.tool} title={`${t.for} needs it: brew install ${t.tool}`} className="shrink-0 rounded-full bg-well px-2 py-0.5 text-xs font-medium text-orange">
                   Needs {t.tool}
@@ -384,26 +535,12 @@ function Agents({ settings, change }: { settings: ZeroSettings; change: (given: 
               ))}
               <Switch label="Shared build cache" on={settings.buildCache ?? false} onChange={(buildCache) => change({ buildCache })} />
             </Row>
-            <Row title="Task places command" detail="A command that tells Zero which folder each ticket's task runs in.">
+            <Row setting="placesCommand">
               <TextSetting label="Task places command" kept={settings.places ?? ""} placeholder="Command" save={(places) => change({ places })} />
             </Row>
           </ul>
         )}
       </section>
-      {/* The Mac restarts zerod from Settings › General's Health, at once: here, zero-beta, on the same port. */}
-      <Section title="Health">
-        <Row title="Zero" detail="Restarted, it starts again as it was started, and this page connects again.">
-          <button
-            type="button"
-            disabled={restarting}
-            title="Running agents pause between steps, then carry on once Zero is back"
-            onClick={() => (setRestarting(true), zero.restart().finally(() => setRestarting(false)))}
-            className={ghost}
-          >
-            Restart Zero
-          </button>
-        </Row>
-      </Section>
       {thresholds && <Thresholds kept={stuck} onClose={() => setThresholds(false)} save={(given) => change({ stuck: given })} />}
     </div>
   );
@@ -862,11 +999,7 @@ export function LinearSettings() {
       <Skeleton data={integrations} sample={connectionsSample} label="Loading the connection">
       {(integrations) => integrations.linear ? (
         <Section title="Connection">
-          <Row title={`Connected to ${integrations.linear}`} detail="Kept on Zero's machine.">
-            <button type="button" onClick={() => run("disconnect Linear", zero.disconnectLinear())} className={ghost}>
-              Disconnect
-            </button>
-          </Row>
+          <Row title={`Connected to ${integrations.linear}`} detail="Kept on Zero's machine." />
         </Section>
       ) : (
         <ConnectCard title="Linear" pitch="Issue ids in messages open in Linear, and agents can follow an issue or one of its threads to hear its changes.">
@@ -883,6 +1016,9 @@ export function LinearSettings() {
         connected={!!integrations?.linear}
         after="Zero asks Linear for write access only while this is on. Disconnect Linear, then connect it again."
       />
+      {integrations?.linear && (
+        <DangerRow title="Disconnect Linear" detail="Issue ids stop opening in Linear, and agents stop hearing its changes." action="Disconnect" onClick={() => run("disconnect Linear", zero.disconnectLinear())} />
+      )}
     </Frame>
   );
 }

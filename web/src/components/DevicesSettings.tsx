@@ -4,7 +4,7 @@ import { type DeviceRow, deviceRows } from "../lib/network";
 import { type Device, type DeviceNotice, type MacLevel, type MacLink, type MacPairing, type PairLink } from "../lib/settings";
 import { useZero, zero } from "../lib/zero";
 
-import { Confirm, Frame, Section } from "./Settings";
+import { Confirm, Frame, InlineName, Section } from "./Settings";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "./ui/dialog";
 import { RowMenu } from "./ui/context-menu";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "./ui/dropdown-menu";
@@ -67,7 +67,7 @@ export function DevicesSettings() {
             }
           >
             {list.map((row) => (
-              <DeviceLine key={row.id} row={row} relayed={relayed} check={(p) => (setChecking({ ...p, listed: true }), setAdding(true))} rename={setRenaming} remove={setRemoving} />
+              <DeviceLine key={row.id} row={row} relayed={relayed} check={(p) => (setChecking({ ...p, listed: true }), setAdding(true))} renaming={renaming?.key === row.device?.key && !!row.device} rename={setRenaming} save={(d, name) => zero.renameDevice(d.key, name).catch((e: Error) => setError(`Zero couldn't rename it: ${e.message}`))} done={() => setRenaming(null)} remove={setRemoving} />
             ))}
             {!list.length && <li className="flex h-[60px] items-center px-4 text-sm text-muted md:h-[52px]">None yet</li>}
           </Section>
@@ -83,7 +83,6 @@ export function DevicesSettings() {
           noRelay={onRelay === false}
         />
       )}
-      {renaming && <Rename device={renaming} onClose={() => setRenaming(null)} fail={(e) => setError(`Zero couldn't rename it: ${e.message}`)} />}
       {removing && (
         <Confirm
           title={removing.you ? "Remove this browser?" : `Remove ${removing.name}?`}
@@ -110,11 +109,14 @@ export function DevicesSettings() {
 
 // A row: a device with its ⋯ (and the same items on right-click), or a Mac's pairing waiting for its check. A component
 // of its own: Skullet's Skeleton rewrites the elements it's handed, and the row menu needs its row as it is.
-function DeviceLine({ row, relayed, check, rename, remove }: {
+function DeviceLine({ row, relayed, check, renaming, rename, save, done, remove }: {
   row: DeviceRow;
   relayed: boolean;
   check: (pairing: MacPairing) => void;
+  renaming: boolean;
   rename: (d: Device) => void;
+  save: (d: Device, name: string) => void;
+  done: () => void;
   remove: (d: Device) => void;
 }) {
   const items = row.device && !row.pairing && <DeviceItems d={row.device} relayed={relayed} rename={rename} remove={remove} />;
@@ -122,9 +124,13 @@ function DeviceLine({ row, relayed, check, rename, remove }: {
     <li className="flex h-[60px] items-center gap-3 pr-2 pl-4 md:h-[52px]">
       <Icon name={row.kind === "phone" ? "mobile" : row.kind === "mac" ? "monitor" : row.kind === "extension" ? "puzzle-piece" : "globe"} className="size-[18px] shrink-0 text-muted" />
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="truncate text-[15px] font-medium md:text-sm" title={row.name}>
-          {row.name}
-        </span>
+        {renaming ? (
+          <InlineName value={row.name} label={row.device!.you ? "This browser's name" : `${row.name}'s name`} save={(name) => save(row.device!, name)} done={done} />
+        ) : (
+          <span className="truncate text-[15px] font-medium md:text-sm" title={row.name}>
+            {row.name}
+          </span>
+        )}
         <span className="truncate text-[13px] text-muted md:text-xs">{row.detail ?? (row.device ? detail(row.device) : "")}</span>
       </div>
       {row.pairing ? (
@@ -155,7 +161,7 @@ function DeviceItems({ d, relayed, rename, remove }: { d: Device; relayed: boole
     <>
       {d.kind !== "mac" && (
         <DropdownMenuItem disabled={relayed && !d.you} title={relayed && !d.you ? relayedRename : undefined} onClick={() => rename(d)}>
-          Rename…
+          Rename
         </DropdownMenuItem>
       )}
       <DropdownMenuItem disabled={relayed && !d.you} title={relayed && !d.you ? relayedRemove : undefined} onClick={() => remove(d)}>
@@ -566,30 +572,4 @@ function Lately() {
 
 const said = (n: DeviceNotice) => `${n.name} was ${n.change === "added" ? "added" : "removed"}`;
 
-// Renamed at once in the list (zero.guess): the dialog closes, a refusal in the page's error line.
-function Rename({ device, onClose, fail }: { device: Device; onClose: () => void; fail: (e: Error) => void }) {
-  const [name, setName] = useState(device.name);
-  function submit(e: FormEvent) {
-    e.preventDefault();
-    zero.renameDevice(device.key, name.trim()).catch(fail);
-    onClose();
-  }
-  return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="w-[min(400px,calc(100vw-2rem))]">
-        <form onSubmit={submit} className="flex flex-col gap-4">
-          <DialogTitle>Rename {device.you ? "this browser" : device.name}</DialogTitle>
-          <input data-1p-ignore aria-label="Name" value={name} onChange={(e) => setName(e.target.value)} maxLength={64} autoComplete="off" className={field} />
-          <div className="flex justify-end gap-2">
-            <DialogClose type="button" className={button}>
-              Cancel
-            </DialogClose>
-            <button type="submit" disabled={!name.trim() || name.trim() === device.name} className={primary}>
-              Save
-            </button>
-          </div>
-        </form>
-      </DialogContent>
-    </Dialog>
-  );
-}
+

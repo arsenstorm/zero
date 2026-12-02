@@ -68,6 +68,7 @@ house-4                  house                     outline glyph
 image                    image                     glyph outline
 inbox                    inbox                     glyph outline
 key                      key-round                 outline glyph
+keyboard                 keyboard                  outline
 laptop                   laptop                    outline
 layers                   layers                    outline glyph
 layout-top               panel-top

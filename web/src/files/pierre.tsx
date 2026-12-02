@@ -4,8 +4,10 @@ import "./diffs.css";
 import { File, MultiFileDiff, PatchDiff } from "@pierre/diffs/react";
 import { useMemo, useRef } from "react";
 import type { ViewProps } from "./Diff";
+import { useTheme } from "../lib/appearance";
 
 export default function Pierre({ shown, split = false, onSelect, selected }: ViewProps) {
+  const theme = useTheme();
   const select = useRef(onSelect);
   select.current = onSelect;
   const selecting = !!onSelect;
@@ -13,7 +15,7 @@ export default function Pierre({ shown, split = false, onSelect, selected }: Vie
   const options = useMemo(
     () =>
       ({
-        themeType: "system",
+        themeType: theme,
         diffStyle: split ? "split" : "unified",
         overflow: "scroll",
         // A snippet's lines (Claude's edit: the text taken out and put in) aren't numbered as in the file.
@@ -21,7 +23,7 @@ export default function Pierre({ shown, split = false, onSelect, selected }: Vie
         enableLineSelection: selecting,
         onLineSelected: (range: Parameters<NonNullable<ViewProps["onSelect"]>>[0]) => select.current?.(range),
       }) as const,
-    [split, snippet, selecting],
+    [theme, split, snippet, selecting],
   );
   if ("file" in shown) return <File file={shown.file} options={options} selectedLines={selected} />;
   if ("patch" in shown) return <PatchDiff patch={shown.patch} options={options} selectedLines={selected} />;

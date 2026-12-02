@@ -33,8 +33,10 @@ export const Route = createRootRoute({
 
 function Shell({ children }: { children: ReactNode }) {
   return (
-    <html lang="en">
+    // data-theme is public/theme.js's, set before React hydrates.
+    <html lang="en" suppressHydrationWarning>
       <head>
+        <script src="/theme.js" />
         <HeadContent />
       </head>
       <body>

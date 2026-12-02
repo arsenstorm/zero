@@ -22,6 +22,7 @@
     @slot;
   }
 }
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 @custom-variant beside (@media (pointer: fine) and (width >= 35rem));
 
 /* Zero's surfaces as the Mac app has them (measured from its gallery): a grey shell around one card, the sidebar and
@@ -70,46 +71,50 @@
   --token: rgb(140 97 0);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --shell: rgb(28 28 28);
-    --sidebar: rgb(41 41 41);
-    --page: rgb(28 28 28);
-    --stroke: rgb(61 61 61);
-    --composer: rgb(43 43 43);
-    --send-idle: rgb(92 92 92);
-    --raised: oklch(0.27 0 0);
-    --well: oklch(0.31 0 0);
-    --hover: oklch(1 0 0 / 0.05);
-    --selected: rgb(56 56 56);
-    --line: oklch(0.31 0 0);
-    --skullet-base: oklch(1 0 0 / 0.08);
-    --ink: oklch(0.94 0 0);
-    --muted: oklch(0.7 0 0);
-    --faint: oklch(0.58 0 0);
-    --bubble: rgb(53 53 53);
-    --knob: oklch(0.94 0 0);
-    --on-knob: oklch(0.2 0 0);
-    --blue: oklch(0.68 0.16 250);
-    --red: oklch(0.64 0.19 25);
-    --orange: oklch(0.76 0.14 65);
-    --teal: oklch(0.74 0.11 200);
-    --purple: oklch(0.66 0.2 310);
-    --green: oklch(0.7 0.14 150);
-    --focus: oklch(1 0 0 / 0.6);
-    --shadow: 0 0 0 1px oklch(0.31 0 0), 0 8px 24px -8px oklch(0 0 0 / 0.5);
-    --menu: rgb(33 33 34);
-    --menu-stroke: rgb(51 52 54);
-    --menu-line: rgb(41 42 45);
-    --menu-hover: rgb(50 50 52);
-    --menu-text: rgb(229 230 233);
-    --menu-icon: rgb(156 157 160);
-    --menu-hot: rgb(255 255 255);
-    --rail-hover: rgb(38 38 38);
-    --chip: rgb(56 56 56);
-    --thumb: rgb(113 113 122 / 0.7);
-    --token: rgb(250 214 102);
-  }
+/* Dark when <html> says so: public/theme.js sets data-theme from Settings › General, or the system's. */
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --shell: rgb(28 28 28);
+  --sidebar: rgb(41 41 41);
+  --page: rgb(28 28 28);
+  --stroke: rgb(61 61 61);
+  --composer: rgb(43 43 43);
+  --send-idle: rgb(92 92 92);
+  --raised: oklch(0.27 0 0);
+  --well: oklch(0.31 0 0);
+  --hover: oklch(1 0 0 / 0.05);
+  --selected: rgb(56 56 56);
+  --line: oklch(0.31 0 0);
+  --skullet-base: oklch(1 0 0 / 0.08);
+  --ink: oklch(0.94 0 0);
+  --muted: oklch(0.7 0 0);
+  --faint: oklch(0.58 0 0);
+  --bubble: rgb(53 53 53);
+  --knob: oklch(0.94 0 0);
+  --on-knob: oklch(0.2 0 0);
+  --blue: oklch(0.68 0.16 250);
+  --red: oklch(0.64 0.19 25);
+  --orange: oklch(0.76 0.14 65);
+  --teal: oklch(0.74 0.11 200);
+  --purple: oklch(0.66 0.2 310);
+  --green: oklch(0.7 0.14 150);
+  --focus: oklch(1 0 0 / 0.6);
+  --shadow: 0 0 0 1px oklch(0.31 0 0), 0 8px 24px -8px oklch(0 0 0 / 0.5);
+  --menu: rgb(33 33 34);
+  --menu-stroke: rgb(51 52 54);
+  --menu-line: rgb(41 42 45);
+  --menu-hover: rgb(50 50 52);
+  --menu-text: rgb(229 230 233);
+  --menu-icon: rgb(156 157 160);
+  --menu-hot: rgb(255 255 255);
+  --rail-hover: rgb(38 38 38);
+  --chip: rgb(56 56 56);
+  --thumb: rgb(113 113 122 / 0.7);
+  --token: rgb(250 214 102);
 }
 
 @theme inline {
@@ -332,6 +337,19 @@ textarea {
 .fades {
   mask-image: linear-gradient(to bottom, transparent, #000 var(--fade-above), #000 calc(100% - var(--fade-below)), transparent);
 }
+/* A setting a search opened: lit, then fading back (Settings.tsx's useLit). A shadow of the same fill widens it past the
+   row's flat edges without moving its text. */
+@keyframes lit {
+  from {
+    background: var(--selected);
+    box-shadow: 0 0 0 8px var(--selected);
+  }
+}
+.lit {
+  border-radius: 6px;
+  animation: lit 2.4s ease-out;
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .fades {
     transition: --fade-above 150ms ease-out, --fade-below 150ms ease-out;
