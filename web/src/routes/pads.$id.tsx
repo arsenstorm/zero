@@ -8,7 +8,7 @@ import { Prose } from "../components/Prose";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSub, DropdownMenuSubTrigger, DropdownMenuTrigger } from "../components/ui/dropdown-menu";
 import { Icon } from "../components/ui/icon";
 import { Skeleton } from "../components/ui/skeleton";
-import type { Pad } from "../lib/pads";
+import { type Pad, tickAt } from "../lib/pads";
 import { stamp } from "../lib/timeline";
 import { useZero, zero } from "../lib/zero";
 import { button, primary } from "../components/ui/look";
@@ -135,6 +135,11 @@ function PadView({ id }: { id: string }) {
     clearTimeout(timer.current);
     timer.current = setTimeout(() => write(), 600);
   };
+  // A task box ticked in the read view: written at once, not after the typing pause.
+  const tickLine = (line: number) => {
+    const next = tickAt(text, line);
+    if (next) (change(next), write());
+  };
   const keepMine = () => write(true);
   const takeTheirs = () => theirs && (took(theirs), setTheirs(null));
 
@@ -201,7 +206,7 @@ function PadView({ id }: { id: string }) {
                 <Editor text={text} title={p.title} field={field} change={change} write={() => write()} />
               ) : (pad ? text : p.content).trim() ? (
                 <div className="prose-zero text-[15px]">
-                  <Prose text={pad ? text : p.content} sections={p.sections} fold={p.title} />
+                  <Prose text={pad ? text : p.content} sections={p.sections} fold={p.title} tick={pad ? tickLine : undefined} />
                 </div>
               ) : (
                 <button type="button" onClick={toggle} className="h-24 rounded-xl text-left text-[15px] text-faint">

@@ -37,3 +37,12 @@ export function padHref(href: string) {
   const m = /^zero:\/\/pad\/([^#/?\s]+)(?:#(.+))?$/.exec(href);
   return m ? `/pads/${m[1]}${m[2] ? `#${m[2]}` : ""}` : href;
 }
+
+// The task box on `line` (from 1) ticked or cleared, in a list or a quote; null when that line has none.
+export function tickAt(text: string, line: number) {
+  const lines = text.split("\n");
+  const at = /^(\s*(?:>\s*)*(?:[-*+]|\d+[.)])\s+\[)([ xX])\]/.exec(lines[line - 1] ?? "");
+  if (!at) return null;
+  lines[line - 1] = `${at[1]}${at[2] === " " ? "x" : " "}${lines[line - 1].slice(at[1].length + 1)}`;
+  return lines.join("\n");
+}
