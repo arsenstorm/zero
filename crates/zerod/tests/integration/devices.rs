@@ -552,7 +552,10 @@ async fn a_watch_device_sees_no_command_lines_nor_run_output() {
     inbox.choose(&id, 0);
     // A work device sees both, as Zero.app does.
     let seen = |client: &Client, what: &str| client.seen.iter().any(|l| l.contains(what));
-    for _ in 0..100 {
+    // Waited on, 30 s at most each: a busy Mac takes longer; the asserts after say what was seen.
+    let deadline = || std::time::Instant::now() + std::time::Duration::from_secs(30);
+    let until = deadline();
+    while std::time::Instant::now() < until {
         if seen(&work, "s3cret-line") && seen(&work, r#""event":"output""#) && inbox.ask(&id).unwrap().exit_code.is_some() {
             break;
         }
@@ -562,7 +565,8 @@ async fn a_watch_device_sees_no_command_lines_nor_run_output() {
     assert!(seen(&work, "s3cret-line") && seen(&work, "s3cret-out"), "{:#?}", work.seen);
     assert!(work.call(json!({"op": "asks"})).await.unwrap().to_string().contains("s3cret-out"));
     // A watch device was told the same, without them: its events travel apart from the work device's.
-    for _ in 0..100 {
+    let until = deadline();
+    while std::time::Instant::now() < until {
         if seen(&watch, r#""event":"left""#) && seen(&watch, r#""event":"output""#) {
             break;
         }
