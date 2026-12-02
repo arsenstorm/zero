@@ -175,7 +175,7 @@ function AddMenu({ cli, pick, addModel }: { cli: Provider; pick: (way: Way) => v
   );
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger className={ghost}>
+      <DropdownMenuTrigger aria-label="Add account" className={ghost}>
         <Icon name="plus" className="size-4" />
         <span>
           Add<span className="max-md:hidden"> account</span>
@@ -377,7 +377,7 @@ function RemoveModel({ model, added, onClose }: { model: CustomModel; added: Cus
       action="Remove"
       danger
       ready
-      submit={(e) => (e.preventDefault(), zero.setModels(added.filter((m) => m !== model)))}
+      submit={(e) => (e.preventDefault(), zero.setModels(added.filter((m) => !(m.cli === model.cli && m.id === model.id))))}
       onClose={onClose}
     >
       {null}

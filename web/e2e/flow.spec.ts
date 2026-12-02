@@ -1554,16 +1554,18 @@ test("Accounts and models: usage opened, the limit, Rename, a model added and re
   test.skip(!!process.env.ZERO_URL, "zero-beta has no renameSignIn yet, and the mock's accounts have the usage to show");
   await page.goto("/settings/accounts");
   const claude = page.locator('ul[aria-label="Claude Code accounts"]:not([inert] *)');
-  const home = claude.locator("li").filter({ hasText: "you@home.example" });
-  await expect(home.getByText("At its limit")).toBeVisible();
+  // Its own row, not the added model's note that names it.
+  const home = claude.locator("li").filter({ hasText: /^you@home\.example/ });
+  const opener = home.getByRole("button", { name: /^you@home\.example/ });
+  await expect(home.getByText("At its limit", { exact: true })).toBeVisible();
   // Opened: a tile a window, what's used and when it resets.
-  await home.getByRole("button", { name: /you@home\.example/ }).click();
-  await expect(home.getByRole("button", { name: /you@home\.example/ })).toHaveAttribute("aria-expanded", "true");
+  await opener.click();
+  await expect(opener).toHaveAttribute("aria-expanded", "true");
   await expect(home.getByText("Last 5 hours")).toBeVisible();
   await expect(home.getByText("This week")).toBeVisible();
-  await expect(home.getByText("100%")).toBeVisible();
+  await expect(home.getByText("100%", { exact: true })).toBeVisible();
   await expect(home.getByText(/^Resets in 4\dm$/)).toBeVisible();
-  await home.getByRole("button", { name: /you@home\.example/ }).click();
+  await opener.click();
   await expect(home.getByText("Last 5 hours")).toHaveCount(0);
 
   // Rename, from its menu.
