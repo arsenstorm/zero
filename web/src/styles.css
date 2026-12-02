@@ -363,3 +363,15 @@ textarea {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* The splash's dash (Splash.tsx): a sixth of each shape's outline, round it once every 1.4 s. */
+.splash-trace {
+  stroke-dasharray: 0.16 0.84;
+  animation: splash-trace 1.4s linear infinite;
+}
+
+@keyframes splash-trace {
+  to {
+    stroke-dashoffset: -1;
+  }
+}

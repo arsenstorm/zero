@@ -9,6 +9,7 @@ import { Pairing } from "../components/Pairing";
 import { Rail } from "../components/Rail";
 import { SettingsSidebar } from "../components/Settings";
 import { Sidebar } from "../components/Sidebar";
+import { Splash } from "../components/Splash";
 import { SidebarProvider } from "../components/ui/sidebar";
 import { TooltipProvider } from "../components/ui/tooltip";
 import { useNotifications } from "../lib/notify";
@@ -37,6 +38,8 @@ function Shell({ children }: { children: ReactNode }) {
       </head>
       <body>
         {children}
+        {/* Prerendered: the first paint, until the first data is in. */}
+        <Splash />
         <Scripts />
       </body>
     </html>
