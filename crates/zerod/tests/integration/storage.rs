@@ -125,8 +125,10 @@ async fn the_page_on_this_machine_lists_and_clears_what_zero_keeps() {
     assert_eq!((&uploads_row["count"], &uploads_row["size"]), (&json!(3), &json!(600)), "parts aren't uploads yet: {uploads_row}");
     assert_eq!((&uploads_row["clear"]["count"], &uploads_row["clear"]["size"]), (&json!(1), &json!(200)), "{uploads_row}");
     assert_eq!(uploads_row["keeps"]["count"], 2);
+    assert_eq!(uploads_row["clear"]["loses"], "Archived tasks' pictures and files", "{uploads_row}");
     let media = row(&storage, "media");
     assert_eq!((&media["count"], &media["clear"]["count"], &media["clear"]["size"]), (&json!(2), &json!(1), &json!(20)), "{media}");
+    assert_eq!(media["clear"]["loses"], "Archived tasks' pictures and files", "{media}");
     let logs = row(&storage, "logs");
     assert_eq!((&logs["count"], &logs["clear"]["count"], &logs["clear"]["size"]), (&json!(4), &json!(2), &json!(17)), "{logs}");
     assert_eq!(logs["keeps"]["count"], 2);
@@ -192,12 +194,15 @@ async fn the_page_on_this_machine_removes_only_an_archived_tasks_worktree() {
     let by_hand = add(&beside.join("by-hand"), "by-hand");
     let clean = add(&beside.join("clean"), "clean");
     let worked = add(&beside.join("worked"), "worked");
+    // A branch with no commit yet: git can't read its HEAD, so what only it has is unknown.
+    git(&repo, &["worktree", "add", "-q", "--orphan", "-b", "unborn", &beside.join("unborn").to_string_lossy()]);
+    let unborn = std::fs::canonicalize(beside.join("unborn")).unwrap();
     let start = |cwd: &Path| {
         let options = zerod::daemon::Options { cwd: Some(cwd.to_string_lossy().into()), ..Default::default() };
         daemon.start(Provider::Claude, "hi", options).unwrap()
     };
     let live = start(&live_tree);
-    for tree in [&clean, &worked] {
+    for tree in [&clean, &worked, &unborn] {
         let id = start(tree);
         crate::common::until(&daemon.session(&id).unwrap(), |c| !c.items.is_empty()).await;
         daemon.archive(&id).await.unwrap();
@@ -212,12 +217,19 @@ async fn the_page_on_this_machine_removes_only_an_archived_tasks_worktree() {
     let rows = listed["worktrees"].as_array().unwrap_or_else(|| panic!("{listed}"));
     let row =
         |path: &Path| rows.iter().find(|r| r["path"] == path.to_string_lossy().as_ref()).unwrap_or_else(|| panic!("{path:?}: {listed}"));
-    assert_eq!(rows.len(), 5, "the main checkout isn't one: {listed}");
+    assert_eq!(rows.len(), 6, "the main checkout isn't one: {listed}");
     let main = std::fs::canonicalize(&repo).unwrap();
     for tree in [&live_tree, &agents, &by_hand, &clean, &worked] {
         assert_eq!(row(tree)["project"], main.to_string_lossy().as_ref());
         assert!(row(tree)["size"].as_u64().is_some_and(|s| s > 0), "{}", row(tree));
     }
+    let unborn_row = row(&unborn);
+    assert_eq!(
+        (&unborn_row["removable"], &unborn_row["force"], &unborn_row["dirty"], &unborn_row["unpushed"]),
+        (&json!(true), &json!(true), &json!(false), &Value::Null),
+        "a failed look is force: {unborn_row}"
+    );
+    assert!(unborn_row["why"].as_str().is_some_and(|w| w.starts_with("Couldn't tell what's only here")), "{unborn_row}");
     let live_row = row(&live_tree);
     assert_eq!((&live_row["tasks"][0]["id"], &live_row["tasks"][0]["state"]), (&json!(live), &json!("live")), "{live_row}");
     assert_eq!((&live_row["removable"], &live_row["why"]), (&json!(false), &json!("A live task works in it")));
@@ -263,6 +275,7 @@ async fn the_page_on_this_machine_removes_only_an_archived_tasks_worktree() {
         (&main, true, "Not a worktree"),
         (&beside, true, "Not a worktree"),
         (&worked, false, "only with force"),
+        (&unborn, false, "Couldn't tell what's only here"),
     ] {
         let answer = local.call("worktreeRemove", remove(path, force)).await;
         assert!(answer["error"].as_str().is_some_and(|e| e.contains(refused)), "{path:?}: {answer}");
@@ -272,7 +285,9 @@ async fn the_page_on_this_machine_removes_only_an_archived_tasks_worktree() {
     assert_eq!(answer["ok"], true, "{answer}");
     let answer = local.call("worktreeRemove", remove(&worked, true)).await;
     assert_eq!(answer["ok"], true, "{answer}");
-    assert!(!clean.exists() && !worked.exists());
+    let answer = local.call("worktreeRemove", remove(&unborn, true)).await;
+    assert_eq!(answer["ok"], true, "{answer}");
+    assert!(!clean.exists() && !worked.exists() && !unborn.exists());
     assert!(git(&repo, &["branch", "--list", "worked"]).contains("worked"), "its branch and commit stay");
     let after = settled(&mut local, "worktrees").await;
     assert_eq!(after["worktrees"].as_array().map(Vec::len), Some(3), "{after}");

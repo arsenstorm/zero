@@ -133,6 +133,7 @@ const NOT_ONE: &str = "Not a worktree of a repo this Zero's tasks ran in";
 const NO_TASK: &str = "No task of this Zero's works in it: another Zero, Claude Code or the user may";
 const LIVE: &str = "A live task works in it";
 const FORCE: &str = "Uncommitted or unpushed work: removed only with force";
+const UNKNOWN: &str = "Couldn't tell what's only here: removed only with force";
 
 /// A worktree as the page lists it.
 struct Tree {
@@ -142,7 +143,8 @@ struct Tree {
     tasks: Vec<Value>,
     size: Option<u64>,
     dirty: bool,
-    unpushed: u64,
+    /// None when git couldn't count them.
+    unpushed: Option<u64>,
     removable: bool,
     force: bool,
     why: Option<&'static str>,
@@ -291,11 +293,12 @@ impl Place {
         let own = branch.as_ref().map(|b| format!("--exclude={b}"));
         ahead.extend(own.as_deref());
         ahead.extend(["--branches", "--remotes", "--tags"]);
-        let unpushed = git(&path, &ahead).and_then(|n| n.parse().ok()).unwrap_or(0);
-        let force = dirty || unpushed > 0;
+        let unpushed = git(&path, &ahead).and_then(|n| n.parse().ok());
+        let force = dirty || unpushed != Some(0);
         let (removable, why) = match (live.is_empty(), tasks.is_empty()) {
             (false, _) => (false, Some(LIVE)),
             (true, true) => (false, Some(NO_TASK)),
+            (true, false) if !dirty && unpushed.is_none() => (true, Some(UNKNOWN)),
             (true, false) => (true, force.then_some(FORCE)),
         };
         let size = sized.then(|| self.size(&path));
@@ -410,7 +413,8 @@ impl Place {
             }
         }
         let why = "Named by a live task, or from the last hour";
-        Kind { name, all, takes: Some((takes, targets)), keeps, why, sized: true, loses: None }
+        let loses = Some("Archived tasks' pictures and files");
+        Kind { name, all, takes: Some((takes, targets)), keeps, why, sized: true, loses }
     }
 
     /// Tasks' stderr.log (a live task's is held open: kept) and Zero's own logs in its home (kept for a week).
