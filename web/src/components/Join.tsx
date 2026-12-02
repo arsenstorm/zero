@@ -69,7 +69,6 @@ export function Join({ machine, statement, back }: { machine: Machine; statement
           autoComplete="off"
           spellCheck={false}
           autoCapitalize="characters"
-          data-1p-ignore
           placeholder="Z1-XXXXXX-XXXXX-XXXXX-XXXXX-XXXXX"
           aria-label="Secret Key"
           disabled={!!busy}

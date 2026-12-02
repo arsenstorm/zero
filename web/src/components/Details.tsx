@@ -5,6 +5,7 @@ import { boardState, counts, sorted } from "../lib/issues";
 import { advisorsFor, capital, listed, modelName, providerName, readable, rowOf, withAdded } from "../lib/models";
 import { windowUsed } from "../lib/rail";
 import { type BoardRow, type BoardState, type Conversation, type Member, nameOf, useZero, zero } from "../lib/zero";
+import { usePane } from "./pane";
 import { plain } from "./plain";
 import { StateIcon, StatePill } from "./StateIcon";
 import { Icon } from "./ui/icon";
@@ -25,6 +26,7 @@ export default function Details({
   onClose,
 }: { conversation: Conversation; row?: BoardRow; member?: Member; onClose: () => void }) {
   const id = c.id;
+  const pane = usePane(onClose);
   const follows = useFollowing(id);
   const left = useZero((s) => s.left?.[id]);
   const uses = useZero((s) => s.uses?.[id]);
@@ -56,12 +58,14 @@ export default function Details({
 
   return (
     <aside
+      ref={pane.ref}
+      onKeyDown={pane.onKeyDown}
       aria-label="The task's details"
       className="fixed inset-0 z-30 flex flex-col bg-page pt-[env(safe-area-inset-top)] md:static md:z-auto md:w-[360px] md:shrink-0 md:border-l md:border-line md:pt-0"
     >
       <div className="flex h-12 shrink-0 items-center gap-1 border-b border-line pr-2 pl-4 md:h-[38px]">
         <h2 className="flex-1 text-[13px] font-medium">Details</h2>
-        <button type="button" onClick={onClose} aria-label="Close the details" className="flex size-11 items-center justify-center rounded-lg text-muted transition-colors duration-150 hover:bg-hover hover:text-ink md:size-7">
+        <button type="button" onClick={pane.close} aria-label="Close the details" className="flex size-11 items-center justify-center rounded-lg text-muted transition-colors duration-150 hover:bg-hover hover:text-ink md:size-7">
           <Icon name="xmark" className="size-4" />
         </button>
       </div>

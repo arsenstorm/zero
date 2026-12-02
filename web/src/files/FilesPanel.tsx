@@ -1,6 +1,7 @@
 // A task's folder beside its conversation (over it on a phone), read-only and live: Changes (the changed files, a
 // file's diff) and Files (the folder, a file). Lines selected in either go to the task's composer as a quote.
 import { useEffect, useRef, useState } from "react";
+import { usePane } from "../components/pane";
 import { Icon } from "../components/ui/icon";
 import { Guarded } from "./Guarded";
 import { Diff, type Shown } from "./Diff";
@@ -30,6 +31,7 @@ export default function FilesPanel({
   onQuote,
   onClose,
 }: { session: string; hidden: boolean; onQuote: (text: string) => void; onClose: () => void }) {
+  const pane = usePane(onClose, !hidden);
   const [tab, setTab] = useState<Tab>("changes");
   const [open, setOpen] = useState<Open>(null);
   const [split, setSplit] = useState(false);
@@ -64,6 +66,8 @@ export default function FilesPanel({
 
   return (
     <aside
+      ref={pane.ref}
+      onKeyDown={pane.onKeyDown}
       hidden={hidden}
       aria-label="The task's files"
       className="fixed inset-0 z-30 flex flex-col bg-page pt-[env(safe-area-inset-top)] md:static md:z-auto md:w-[min(50%,760px)] md:shrink-0 md:border-l md:border-line md:pt-0"
@@ -99,7 +103,7 @@ export default function FilesPanel({
             {split ? "Split" : "Unified"}
           </button>
         )}
-        <button onClick={onClose} aria-label="Close the files" className="flex size-11 items-center justify-center rounded-lg text-muted hover:bg-hover md:size-7">
+        <button onClick={pane.close} aria-label="Close the files" className="flex size-11 items-center justify-center rounded-lg text-muted hover:bg-hover md:size-7">
           <Icon name="xmark" className="size-4" />
         </button>
       </div>
