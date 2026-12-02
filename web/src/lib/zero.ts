@@ -348,8 +348,57 @@ const states: Record<BoardState, string> = {
 };
 export const stateTitle = (state: BoardState) => states[state] ?? state;
 
+type Guess = { change: (state: State) => Partial<State>; keys: string[]; answered: boolean };
+type Fields = Record<string, any>;
+
+// A task's own state, on its row and as a worker on its lead's; a lead's shown state stays raised while a worker needs
+// the user (board.rs `state` against `own`).
+const owning = (state: State, ids: string[], own: BoardState): Partial<State> => ({
+  rows: state.rows.map((r) => {
+    const team = r.team?.map((m) => (ids.includes(m.session) ? { ...m, state: own } : m));
+    const raised = own !== "paused" && team?.some((m) => m.state === "needsYou");
+    return ids.includes(r.session) ? { ...r, own, state: raised ? "needsYou" : own, team } : team ? { ...r, team } : r;
+  }),
+});
+// A task gone from the board and the list (archived, saved for later), with its workers.
+const without = (state: State, id: string): Partial<State> => {
+  const gone = new Set([id]);
+  for (const t of state.tasks) if (t.parent && gone.has(t.parent)) gone.add(t.id);
+  return { rows: state.rows.filter((r) => !gone.has(r.session)), tasks: state.tasks.filter((t) => !gone.has(t.id)) };
+};
+// What each op is known to change, shown before zerod answers (zero.guess). Ops whose outcome only zerod knows (a new
+// task, a pad made, an item saved) aren't here.
+const guessed: Record<string, (f: Fields) => ((state: State) => Partial<State>) | undefined> = {
+  label: (f) => (state) => named(state, f.session, f.label),
+  setStatus: (f) => (state) => owning(state, [f.session], f.state),
+  pause: (f) => (state) => owning(state, f.sessions, "paused"),
+  // What it shows once going again is zerod's to say: idle until its row comes.
+  unpause: (f) => (state) => owning(state, f.sessions, "idle"),
+  seen: (f) => (state) => ({
+    rows: state.rows.map((r) => (r.session === f.session && r.own === "answered" ? { ...r, own: "read", state: r.state === "answered" ? "read" : r.state } : r)),
+  }),
+  setParent: (f) => (state) => {
+    const parent: string | null = f.args?.parent ?? null;
+    const row = state.rows.find((r) => r.session === f.session);
+    const tasks = state.tasks.map((t) => (t.id === f.session ? { ...t, parent } : t));
+    // Under a lead: off the board, onto the lead's team. Its own row when detached is zerod's to make.
+    if (!parent || !row) return { tasks };
+    const member: Member = { session: row.session, state: row.own ?? row.state, now: row.now, needs: row.needs, asks: row.asks };
+    return { tasks, rows: state.rows.filter((r) => r !== row).map((r) => (r.session === parent ? { ...r, team: [...(r.team ?? []), member] } : r)) };
+  },
+  archive: (f) => (state) => without(state, f.session),
+  saveForLater: (f) => (state) => without(state, f.session),
+};
+// A task's name wherever it shows: its row, the list, its conversation.
+const named = (state: State, id: string, label: string): Partial<State> => ({
+  rows: state.rows.map((r) => (r.session === id ? { ...r, task: label } : r)),
+  tasks: state.tasks.map((t) => (t.id === id ? { ...t, label } : t)),
+  ...(state.conversations[id] && { conversations: { ...state.conversations, [id]: { ...state.conversations[id], label } } }),
+});
+
 class Zero {
-  state: State = {
+  // zerod's own word, as its answers and events said it; what pages read (`state`) is this with the guesses over it.
+  private truth: State = {
     status: "connecting",
     workspace: (typeof localStorage === "undefined" ? null : localStorage.getItem("zero.currentWorkspace")) ?? "zero",
     rows: [],
@@ -364,6 +413,10 @@ class Zero {
     ran: [],
     models: {},
   };
+  // What the page shows: the truth with each guess still pending over it, built once per change, so a page's read is
+  // the same object until something changes.
+  state: State = this.truth;
+  private guesses: Guess[] = [];
   private listeners = new Set<() => void>();
   // Events a page follows itself, not kept in the state: `files` (a task folder's files changed; src/files/ops.ts).
   readonly events = new EventTarget();
@@ -379,8 +432,37 @@ class Zero {
   };
 
   private set(change: Partial<State>) {
-    this.state = { ...this.state, ...change };
+    this.truth = { ...this.truth, ...change };
+    // A guess zerod answered goes once zerod's word on what it changed lands, so nothing jumps between the two.
+    const keys = Object.keys(change);
+    this.guesses = this.guesses.filter((g) => !(g.answered && g.keys.some((k) => keys.includes(k))));
+    this.show();
+  }
+
+  private show() {
+    this.state = this.guesses.reduce((state, g) => ({ ...state, ...g.change(state) }), this.truth);
     for (const listener of this.listeners) listener();
+  }
+
+  // A change shown at once while zerod makes it (rename, pause, archive…): undone if zerod refuses, the refusal passed
+  // on for the page's error line. Answered, it stays until zerod's own word on it lands (its event, or the list read
+  // again), at most 5 s. `change` finds its target by id and leaves the state alone if it's gone.
+  guess<T>(change: (state: State) => Partial<State>, run: Promise<T>): Promise<T> {
+    const guess: Guess = { change, keys: Object.keys(change(this.truth)), answered: false };
+    this.guesses = [...this.guesses, guess];
+    this.show();
+    const drop = () => {
+      if (!this.guesses.includes(guess)) return;
+      this.guesses = this.guesses.filter((g) => g !== guess);
+      this.show();
+    };
+    return run.then(
+      (value) => ((guess.answered = true), setTimeout(drop, 5000), value),
+      (e) => {
+        drop();
+        throw e;
+      },
+    );
   }
 
   private url() {
@@ -432,7 +514,7 @@ class Zero {
   private open(): Promise<void> {
     this.close();
     this.proved = false;
-    if (this.state.status !== "pairing") this.set({ status: "connecting" });
+    if (this.truth.status !== "pairing") this.set({ status: "connecting" });
     const socket = this.relay ? (new RemoteSocket() as unknown as WebSocket) : new WebSocket(this.url());
     this.socket = socket;
     socket.onmessage = (message) => this.receive(String(message.data));
@@ -456,11 +538,11 @@ class Zero {
     await this.call("subscribe", { lazy: true, macs: true });
     await this.call("inbox", { macs: true });
     // The tasks open here may have moved on while away.
-    for (const id of Object.keys(this.state.conversations)) await this.recent(id);
-    if (this.state.later) await this.laterList();
+    for (const id of Object.keys(this.truth.conversations)) await this.recent(id);
+    if (this.truth.later) await this.laterList();
     // Pads changed while away: the list again, and the open pad reads itself again.
-    if (this.state.pads) await this.padsList().then(() => this.set({ padsSeen: (this.state.padsSeen ?? 0) + 1 }));
-    if (this.state.loops) await this.loopsList().then(() => this.set({ loopsSeen: (this.state.loopsSeen ?? 0) + 1 }));
+    if (this.truth.pads) await this.padsList().then(() => this.set({ padsSeen: (this.truth.padsSeen ?? 0) + 1 }));
+    if (this.truth.loops) await this.loopsList().then(() => this.set({ loopsSeen: (this.truth.loopsSeen ?? 0) + 1 }));
     this.retries = 0;
     this.set({ status: "ready" });
     // Read once here, so a row naming a setting (Continue in Ghostty) is right the first time it shows.
@@ -474,7 +556,7 @@ class Zero {
     this.authed = null;
     for (const { reject } of this.waiting.values()) reject(new Error("Zero closed the connection"));
     this.waiting.clear();
-    if (this.state.status === "pairing") return;
+    if (this.truth.status === "pairing") return;
     this.set({ status: "offline" });
     // Back as soon as zero-beta is: quickly at first, then every few seconds.
     const delay = Math.min(5000, 500 * 2 ** this.retries++);
@@ -488,7 +570,13 @@ class Zero {
     socket?.close();
   }
 
+  // An op for zerod; one whose outcome is known (guessed) shows it at once.
   call(op: string, fields: Record<string, unknown> = {}): Promise<unknown> {
+    const change = guessed[op]?.(fields);
+    return change ? this.guess(change, this.request(op, fields)) : this.request(op, fields);
+  }
+
+  request(op: string, fields: Record<string, unknown> = {}): Promise<unknown> {
     const socket = this.socket;
     // Before the key's proof is taken, anything else sent first is a refusal, and a refused browser forgets its key.
     if (!socket || socket.readyState !== WebSocket.OPEN || !this.proved) return Promise.reject(new Error("Not connected to Zero"));
@@ -534,7 +622,7 @@ class Zero {
           this.relay = false;
           this.set({ relayed: false });
           this.set({ refused: message.error ?? "Zero didn't take that pair link" });
-          this.authed?.reject(new Error(this.state.refused));
+          this.authed?.reject(new Error(this.truth.refused));
           this.authed = null;
           this.close();
           return this.connect();
@@ -560,33 +648,33 @@ class Zero {
       }
       // A sign-in started, finished, let go, removed or made the default: the list again, once a page has asked.
       case "signins":
-        return void (this.state.accounts && this.signIns().catch(() => {}));
+        return void (this.truth.accounts && this.signIns().catch(() => {}));
       // Asked again only once the page has asked; one that fails keeps the list it had.
       case "later":
-        return void (this.state.later && this.laterList().catch(() => {}));
+        return void (this.truth.later && this.laterList().catch(() => {}));
       case "mcp":
-        return void (this.state.mcpServers && this.loadMcpServers().catch(() => {}));
+        return void (this.truth.mcpServers && this.loadMcpServers().catch(() => {}));
       // A Mac linked, gone or back is told only here: its tasks' states are read again.
       case "devices":
-        if (this.state.tasks.some((t) => t.device)) this.relist();
-        return void (this.state.devices && this.loadDevices().catch(() => {}));
+        if (this.truth.tasks.some((t) => t.device)) this.relist();
+        return void (this.truth.devices && this.loadDevices().catch(() => {}));
       case "uses":
         return this.set({ uses: message.tasks ?? {} });
       case "left":
         return this.set({ left: message.tasks ?? {} });
       case "following":
-        return this.set({ followingSeen: (this.state.followingSeen ?? 0) + 1 });
+        return this.set({ followingSeen: (this.truth.followingSeen ?? 0) + 1 });
       case "pads":
-        this.set({ padsSeen: (this.state.padsSeen ?? 0) + 1 });
-        return void (this.state.pads && this.padsList().catch(() => {}));
+        this.set({ padsSeen: (this.truth.padsSeen ?? 0) + 1 });
+        return void (this.truth.pads && this.padsList().catch(() => {}));
       case "loops":
-        this.set({ loopsSeen: (this.state.loopsSeen ?? 0) + 1 });
-        return void (this.state.loops && this.loopsList().catch(() => {}));
+        this.set({ loopsSeen: (this.truth.loopsSeen ?? 0) + 1 });
+        return void (this.truth.loops && this.loopsList().catch(() => {}));
       // A device paired or removed, told to every device: a line in Devices for a minute, and its list again.
       case "device": {
         const notice = { change: message.change, name: message.name, kind: message.kind, at: message.at } as DeviceNotice;
-        this.set({ deviceNotices: [...(this.state.deviceNotices ?? []).slice(-4), notice] });
-        return void (this.state.devices && this.loadDevices().catch(() => {}));
+        this.set({ deviceNotices: [...(this.truth.deviceNotices ?? []).slice(-4), notice] });
+        return void (this.truth.devices && this.loadDevices().catch(() => {}));
       }
       case "workspaces":
         return void this.call("workspaces").then((w) => this.set({ workspaces: (w as Workspace[]) ?? [] }));
@@ -605,25 +693,25 @@ class Zero {
         // Seen running (picked on the Mac, or in another tab): its card stays as it ends.
         if (ask.kind === "run" && ask.state === "running") this.keepRun(ask.id);
         // A run's output as streamed here stays when its ask comes again without it (as a lost run's does).
-        const asks = this.state.asks.some((a) => a.id === ask.id)
-          ? this.state.asks.map((a) => (a.id === ask.id ? { ...ask, output: ask.output || a.output } : a))
-          : [...this.state.asks, ask];
+        const asks = this.truth.asks.some((a) => a.id === ask.id)
+          ? this.truth.asks.map((a) => (a.id === ask.id ? { ...ask, output: ask.output || a.output } : a))
+          : [...this.truth.asks, ask];
         return this.set({ asks });
       }
       case "removed":
-        return this.set({ asks: this.state.asks.filter((a) => a.id !== message.ask) });
+        return this.set({ asks: this.truth.asks.filter((a) => a.id !== message.ask) });
       case "files":
         return void this.events.dispatchEvent(new CustomEvent("files", { detail: message }));
       case "output":
         return this.set({
-          asks: this.state.asks.map((a) => (a.id === message.ask ? { ...a, output: (a.output ?? "") + message.chunk } : a)),
+          asks: this.truth.asks.map((a) => (a.id === message.ask ? { ...a, output: (a.output ?? "") + message.chunk } : a)),
         });
     }
   }
 
   // A conversation as zerod sent it, with any older pages already loaded here kept before it.
   private keep(conversation: Conversation, earlier: number) {
-    const held = this.state.conversations[conversation.id];
+    const held = this.truth.conversations[conversation.id];
     const first = conversation.items[0]?.id;
     const overlap = held && first ? held.items.findIndex((i) => i.id === first) : -1;
     if (overlap > 0) {
@@ -632,19 +720,19 @@ class Zero {
     }
     const sent = new Set(conversation.items.map((i) => (i.kind.type === "user" ? i.kind.sent : undefined)));
     this.set({
-      conversations: { ...this.state.conversations, [conversation.id]: conversation },
-      earlier: { ...this.state.earlier, [conversation.id]: earlier },
-      sending: this.state.sending.filter((s) => !sent.has(s.id)),
+      conversations: { ...this.truth.conversations, [conversation.id]: conversation },
+      earlier: { ...this.truth.earlier, [conversation.id]: earlier },
+      sending: this.truth.sending.filter((s) => !sent.has(s.id)),
     });
   }
 
   // One change to a conversation held here, in order; a gap fetches it again.
   private change(session: string, seq: number, change: Record<string, any>) {
-    const held = this.state.conversations[session];
+    const held = this.truth.conversations[session];
     if (!held) return;
     // Archived (here, from another device, or put away by Zero): it's no longer here to show.
     if (change.type === "archived") {
-      const { [session]: _gone, ...rest } = this.state.conversations;
+      const { [session]: _gone, ...rest } = this.truth.conversations;
       return this.set({ conversations: rest });
     }
     if (seq <= held.seq) return;
@@ -652,14 +740,14 @@ class Zero {
     // A rewind undone, or one back past what's held: the conversation as zerod has it now.
     if (change.type === "unrewound" || (change.type === "rewound" && !held.items.some((i) => i.id === change.before))) return void this.recent(session);
     const next = apply({ ...held, seq }, change);
-    this.keep(next, this.state.earlier[session] ?? 0);
+    this.keep(next, this.truth.earlier[session] ?? 0);
   }
 
   // The user saw a task's reply (its answer's item): zerod settles Replied for every device. Once per answer.
   private told = new Map<string, string>();
   markSeen(session: string) {
-    const answer = this.state.conversations[session]?.items.findLast((i) => i.kind.type === "agent" && i.kind.finalAnswer)?.id;
-    if (!answer || this.told.get(session) === answer || this.state.status !== "ready") return;
+    const answer = this.truth.conversations[session]?.items.findLast((i) => i.kind.type === "agent" && i.kind.finalAnswer)?.id;
+    if (!answer || this.told.get(session) === answer || this.truth.status !== "ready") return;
     this.told.set(session, answer);
     // Refused (another Mac's task, as an older zero-beta answers), it isn't asked again for this answer.
     this.call("seen", { session, answer }).catch(() => {});
@@ -675,18 +763,18 @@ class Zero {
   // The page before the first item held, put in front of it; `landing` runs just before it does. `from`: every item
   // from that one instead (the rail's jump to a message not loaded yet).
   async loadEarlier(session: string, landing?: () => void, from?: string) {
-    const held = this.state.conversations[session];
+    const held = this.truth.conversations[session];
     const first = held?.items[0];
-    if (!first || !this.state.earlier[session]) return;
+    if (!first || !this.truth.earlier[session]) return;
     const page = ((await this.call("items", { session, before: first.id, from, limit: 40 })) as Item[]) ?? [];
-    const now = this.state.conversations[session];
+    const now = this.truth.conversations[session];
     if (!now || now.items[0]?.id !== first.id) return;
     const known = new Set(now.items.map((i) => i.id));
     const older = page.filter((i) => !known.has(i.id));
     landing?.();
     this.set({
-      conversations: { ...this.state.conversations, [session]: { ...now, items: [...older, ...now.items] } },
-      earlier: { ...this.state.earlier, [session]: older.length ? Math.max(0, this.state.earlier[session] - older.length) : 0 },
+      conversations: { ...this.truth.conversations, [session]: { ...now, items: [...older, ...now.items] } },
+      earlier: { ...this.truth.earlier, [session]: older.length ? Math.max(0, this.truth.earlier[session] - older.length) : 0 },
     });
   }
 
@@ -698,12 +786,12 @@ class Zero {
   }
 
   async send(session: string, text: string, images: string[] = [], previews: string[] = [], id = `web-${crypto.randomUUID()}`) {
-    this.set({ sending: [...this.state.sending, { id, session, text, at: Date.now(), previews }] });
+    this.set({ sending: [...this.truth.sending, { id, session, text, at: Date.now(), previews }] });
     this.remember(images, previews);
     try {
       await this.call("send", { session, text, item: id, images });
     } catch (error) {
-      this.set({ sending: this.state.sending.filter((s) => s.id !== id) });
+      this.set({ sending: this.truth.sending.filter((s) => s.id !== id) });
       throw error;
     }
   }
@@ -712,9 +800,9 @@ class Zero {
   // at once, until the board has had a moment to show zerod's copy.
   async queue(session: string, text: string, images: string[] = [], previews: string[] = []) {
     const id = `queuing-${crypto.randomUUID()}`;
-    this.set({ queuing: [...this.state.queuing, { id, session, text, images }] });
+    this.set({ queuing: [...this.truth.queuing, { id, session, text, images }] });
     this.remember(images, previews);
-    const gone = () => this.set({ queuing: this.state.queuing.filter((q) => q.id !== id) });
+    const gone = () => this.set({ queuing: this.truth.queuing.filter((q) => q.id !== id) });
     try {
       await this.call("queue", { session, text, images, item: id });
     } catch (error) {
@@ -726,14 +814,14 @@ class Zero {
   // Taken back; false when zerod has sent it on already.
   async unqueue(session: string, item: string) {
     const taken = await this.call("unqueue", { session, item }).then(() => true, () => false);
-    if (taken) this.set({ queuing: this.state.queuing.filter((q) => q.id !== item) });
+    if (taken) this.set({ queuing: this.truth.queuing.filter((q) => q.id !== item) });
     return taken;
   }
   // A queued message sent now, into the turn under way: out of the queue from the click, back in it if zerod has it
   // still. Taken off but not sent, it throws: its words are for the box again.
   async steer(session: string, item: Queued) {
-    this.set({ steering: [...this.state.steering, item.id] });
-    const done = () => this.set({ steering: this.state.steering.filter((id) => id !== item.id) });
+    this.set({ steering: [...this.truth.steering, item.id] });
+    const done = () => this.set({ steering: this.truth.steering.filter((id) => id !== item.id) });
     if (!(await this.unqueue(session, item.id))) return done();
     try {
       await this.send(session, item.text, item.images, [], item.id);
@@ -799,12 +887,12 @@ class Zero {
   // Other Macs' tasks listed: their names (the devices list) and each one's workspaces, asked once a Mac shows. An
   // away Mac refuses: its groups keep their ids until it's back (a relist then).
   private network() {
-    const keys = [...new Set(this.state.tasks.map((t) => t.device).filter((k): k is string => !!k))];
+    const keys = [...new Set(this.truth.tasks.map((t) => t.device).filter((k): k is string => !!k))];
     if (!keys.length) return;
-    if (!this.state.devices) this.loadDevices().catch(() => {});
-    for (const key of keys.filter((k) => !this.state.macSpaces?.[k]))
+    if (!this.truth.devices) this.loadDevices().catch(() => {});
+    for (const key of keys.filter((k) => !this.truth.macSpaces?.[k]))
       this.call("workspaces", { device: key }).then(
-        (got) => this.set({ macSpaces: { ...this.state.macSpaces, [key]: (got as Workspace[]) ?? [] } }),
+        (got) => this.set({ macSpaces: { ...this.truth.macSpaces, [key]: (got as Workspace[]) ?? [] } }),
         () => {},
       );
   }
@@ -829,28 +917,28 @@ class Zero {
 
   // A pick that runs (Run, or Run and allow its kind for the task: inbox.rs ALLOW_FOR_TASK) keeps its card in view.
   choose = (ask: string, option: number) => {
-    const picked = this.state.asks.find((a) => a.id === ask);
+    const picked = this.truth.asks.find((a) => a.id === ask);
     if (picked?.kind === "run" && (option === 0 || picked.options[option] === "Run, and allow the same for this task")) this.keepRun(ask);
     return this.call("choose", { ask, option });
   };
   cancelRun = (ask: string) => this.call("cancelRun", { ask });
   private keepRun(ask: string) {
-    if (!this.state.ran.includes(ask)) this.set({ ran: [...this.state.ran, ask] });
+    if (!this.truth.ran.includes(ask)) this.set({ ran: [...this.truth.ran, ask] });
   }
   // A run's card put away.
-  putAway = (ask: string) => this.set({ ran: this.state.ran.filter((id) => id !== ask) });
+  putAway = (ask: string) => this.set({ ran: this.truth.ran.filter((id) => id !== ask) });
   answer = (ask: string, option: number, text: string) => this.call("answerAsk", { ask, option, text });
   reply = (ask: string, text: string) => this.call("reply", { ask, text });
   decide = (session: string, approval: string, choice: string) => this.call("decide", { session, approval, choice });
   interrupt = (session: string) => this.call("interrupt", { session });
   // An agent's models, asked for once (again after a failure).
   models(provider: Provider) {
-    if (this.state.models[provider]) return;
-    this.set({ models: { ...this.state.models, [provider]: [] } });
+    if (this.truth.models[provider]) return;
+    this.set({ models: { ...this.truth.models, [provider]: [] } });
     const op = provider === "claude" ? this.call("claudeModels") : this.call("agentModels", { provider });
     op.then(
-      (list) => this.set({ models: { ...this.state.models, [provider]: catalogue(provider, list) } }),
-      () => this.set({ models: { ...this.state.models, [provider]: undefined } }),
+      (list) => this.set({ models: { ...this.truth.models, [provider]: catalogue(provider, list) } }),
+      () => this.set({ models: { ...this.truth.models, [provider]: undefined } }),
     );
   }
   // Scratchpads: a tool of pads.rs's (PROTOCOL.md), and the list kept here.
@@ -867,7 +955,7 @@ class Zero {
   // Out of the list at once: Loops opens the first it lists, and the `loops` event's list comes after.
   deleteLoop = async (name: string) => {
     await this.call("deleteLoop", { name });
-    this.set({ loops: this.state.loops?.filter((l) => l.name !== name) });
+    this.set({ loops: this.truth.loops?.filter((l) => l.name !== name) });
   };
   // Later: its list, kept here and asked again as zerod says it changed; an item in full; a tool of later.rs's.
   laterList = async () => this.set({ later: ((await this.later("list")) as LaterItem[]) ?? [] });
@@ -930,6 +1018,16 @@ class Zero {
   // A task moved to another workspace (a `placed` change follows).
   placeInWorkspace = (session: string, workspace: string) => this.call("placeInWorkspace", { session, workspace });
   // Out of the list, its workers with it; back from the archive with them.
+  // A task renamed, shown at once. `label` sets the ticket too: its current one read from zerod first (the page's copy
+  // may be older), so it stays.
+  rename = (session: string, label: string) =>
+    this.guess(
+      (state) => named(state, session, label),
+      (async () => {
+        const { conversation } = (await this.request("recent", { session })) as { conversation: { ticket?: string | null } };
+        await this.request("label", { session, label, ticket: conversation.ticket ?? null });
+      })(),
+    );
   archive = (session: string) => this.call("archive", { session });
   unarchive = (session: string) => this.call("unarchive", { session });
   archived = async () => ((await this.call("archived")) as Archived[]) ?? [];
@@ -986,7 +1084,7 @@ class Zero {
   loadMacPairings = async () => this.set({ macPairings: (((await this.call("tunnel")) as { pairings?: MacPairing[] })?.pairings ?? []) });
   loadFollowing = async (session: string) => {
     const list = ((await this.call("following", { session })) as Followed[]) ?? [];
-    this.set({ follows: { ...this.state.follows, [session]: list } });
+    this.set({ follows: { ...this.truth.follows, [session]: list } });
   };
   loadDevices = async () => this.set({ devices: ((await this.call("devices")) as Device[]) ?? [] });
   removeDevice = (key: string) => this.call("removeDevice", { key });

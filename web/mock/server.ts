@@ -793,6 +793,7 @@ const browserPicks = new Map<string, string>();
 // Which browser drives which task now (browser.rs `driven`), whether the user holds its tabs, and whether its Stop
 // holds the task until the user writes (job 5). None until a check drives one (mockDrive): a strip on every task page
 // would add Stop buttons other checks don't expect.
+let slow: { ms: number; fail: string[] } = { ms: 0, fail: [] };
 const browserDriving = new Map<string, { browser: string; held: boolean; stopped: boolean }>();
 // A paired extension by its key or its name (any case), as zerod reads `browser` in browserPick and start.
 const pairedBrowser = (want: string) => {
@@ -1117,6 +1118,9 @@ const ops: Record<string, (ws: any, r: Json) => unknown> = {
     if (Array.isArray(next.order)) browserKept.order = next.order.map(String);
     return browserKept;
   },
+  // A check's switch: every op from a page waits `ms` before it runs (a slow relay), and those in `fail` are refused
+  // then, changing nothing (the optimistic changes' undo). With neither, back to at once.
+  mockSlow: (_ws, r) => ((slow = { ms: Number(r.ms ?? 0), fail: r.fail ?? [] }), null),
   // A check's switch (not zero-beta's): whether this zero-beta is on a relay.
   mockRelay: (_ws, r) => ((relayed = !!r.on), null),
   // A check's switch: this browser drives the task now (job 5's strip), or with none, nothing does.
@@ -1892,8 +1896,11 @@ Bun.serve<Socket>({
       const away = awayFor(r);
       if (away) return refuse(away);
       // Some ops answer later (the account's, which sign): each is answered once it has.
-      Promise.resolve()
-        .then(() => op(ws, r))
+      new Promise((ready) => setTimeout(ready, slow.ms))
+        .then(() => {
+          if (slow.fail.includes(r.op)) throw new Error(`The mock refused ${r.op}`);
+          return op(ws, r);
+        })
         .then(reply, (e) => refuse(e instanceof Error ? e.message : String(e)));
     },
   },

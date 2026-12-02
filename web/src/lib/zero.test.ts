@@ -29,3 +29,78 @@ test("a task's follows are kept in the store, each read replacing the last", asy
   expect(zero.state.follows?.s1?.map((f) => f.topic)).toEqual(["github:pr:1", "slack:C1"]);
   expect(zero.state.follows?.s2).toEqual([]);
 });
+
+// Optimistic changes (zero.guess): shown at once, undone on a refusal, and nothing jumps when zerod's word lands.
+const truth = (change: Record<string, unknown>) => (zero as unknown as { set: (c: Record<string, unknown>) => void }).set(change);
+const lead = (task: string, own = "idle") => ({ session: "s1", task, state: own, own, asks: [] });
+function answers() {
+  const pending: { resolve: (v: unknown) => void; reject: (e: Error) => void }[] = [];
+  // The tests above put their own `call` on it: the class's again, which guesses.
+  delete (zero as { call?: unknown }).call;
+  zero.request = () => new Promise((resolve, reject) => pending.push({ resolve, reject }));
+  return pending;
+}
+
+test("a guess shows at once; answered, it stays until zerod's row lands, in either order", async () => {
+  truth({ rows: [lead("Old")], tasks: [{ id: "s1", provider: "claude", cwd: "/", label: "Old" }] });
+  let pending = answers();
+  const seen: string[] = [];
+  const off = zero.subscribe(() => seen.push(zero.state.rows[0]?.task));
+  const renamed = zero.call("label", { session: "s1", label: "New" });
+  expect(zero.state.rows[0].task).toBe("New");
+  expect(zero.state.tasks[0].label).toBe("New");
+  // The reply first, then the row.
+  pending[0].resolve(null);
+  await renamed;
+  expect(zero.state.rows[0].task).toBe("New");
+  truth({ rows: [lead("New")] });
+  // The row first, then the reply.
+  pending = answers();
+  const again = zero.call("label", { session: "s1", label: "Newer" });
+  truth({ rows: [lead("Newer")] });
+  pending[0].resolve(null);
+  await again;
+  truth({ rows: [lead("Newer")] });
+  off();
+  expect(seen.filter((t, i) => t !== seen[i - 1])).toEqual(["New", "Newer"]);
+});
+
+test("a refused guess is undone and the refusal passed on", async () => {
+  truth({ rows: [lead("Old")] });
+  const pending = answers();
+  const paused = zero.call("pause", { sessions: ["s1"] });
+  expect(zero.state.rows[0].own).toBe("paused");
+  pending[0].reject(new Error("No such task"));
+  await expect(paused).rejects.toThrow("No such task");
+  expect(zero.state.rows[0].own).toBe("idle");
+});
+
+test("zerod's own changes while a guess waits stay its own: a refusal undoes the guess alone", async () => {
+  truth({ rows: [lead("Old")] });
+  const pending = answers();
+  const renamed = zero.call("label", { session: "s1", label: "New" });
+  const status = zero.call("setStatus", { session: "s1", state: "done" });
+  // zerod's board while both wait: the page shows the guesses over it.
+  truth({ rows: [{ ...lead("Old"), now: "Reading" }] });
+  expect(zero.state.rows[0]).toMatchObject({ task: "New", own: "done", now: "Reading" });
+  pending[0].reject(new Error("refused"));
+  await expect(renamed).rejects.toThrow();
+  expect(zero.state.rows[0]).toMatchObject({ task: "Old", own: "done", now: "Reading" });
+  pending[1].resolve(null);
+  await status;
+  truth({ rows: [{ ...lead("Old", "done"), now: "Reading" }] });
+  expect(zero.state.rows[0]).toMatchObject({ task: "Old", own: "done" });
+});
+
+test("a worker paused on its lead's row; archived, a task and its workers leave the board", async () => {
+  truth({
+    rows: [{ ...lead("Lead"), team: [{ session: "w1", state: "working" }] }],
+    tasks: [{ id: "s1", provider: "claude", cwd: "/" }, { id: "w1", provider: "claude", cwd: "/", parent: "s1" }],
+  });
+  answers();
+  void zero.call("pause", { sessions: ["w1"] });
+  expect(zero.state.rows[0].team?.[0].state).toBe("paused");
+  void zero.call("archive", { session: "s1" });
+  expect(zero.state.rows).toEqual([]);
+  expect(zero.state.tasks).toEqual([]);
+});

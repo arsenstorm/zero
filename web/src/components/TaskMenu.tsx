@@ -91,11 +91,6 @@ export function TaskMenu({ id, name, workers, files, details }: { id: string; na
       setBusy(false);
     }
   }
-  // `label` sets the ticket too: its current one read from zerod first (the page's copy may be older), so it stays.
-  async function rename(label: string) {
-    const { conversation } = (await zero.call("recent", { session: id })) as { conversation: { ticket?: string | null } };
-    await zero.call("label", { session: id, label, ticket: conversation.ticket ?? null });
-  }
   const close = (open: boolean) => !open && !busy && (setAsking(null), setError(null));
 
   return (
@@ -260,7 +255,7 @@ export function TaskMenu({ id, name, workers, files, details }: { id: string; na
         </DropdownMenuContent>
       </DropdownMenu>
 
-      {asking === "rename" && <NameDialog title="Rename" label="Rename" value={name} finalFocus={more} onClose={() => setAsking(null)} save={(label) => rename(label)} />}
+      {asking === "rename" && <NameDialog title="Rename" label="Rename" value={name} finalFocus={more} onClose={() => setAsking(null)} save={async (label) => void zero.rename(id, label).catch((e) => setFailed(`Zero couldn't rename it: ${errorText(e)}`))} />}
 
       <Dialog open={asking === "archive" || asking === "restart" || asking === "move"} onOpenChange={close}>
         {/* Closed, the focus goes back to More: the menu item that opened it is gone. */}
