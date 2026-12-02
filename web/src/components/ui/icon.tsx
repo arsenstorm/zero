@@ -1,4 +1,4 @@
-import { Archive, ArrowLeft, Bold, Italic, Strikethrough, Heading1, Heading2, Heading3, ListOrdered, SquareCheck, SquareCode, Table, Minus, FileText, FolderDown, FolderPlus, Link, Undo, ArrowUp, BadgeCheck, Link2Off, TextQuote, List, ListChecks, Play, RotateCw, Ban, BookOpen, Bookmark, Bot, Brain, Briefcase, Building2, Check, ChevronDown, ChevronRight, ChevronsUpDown, CircleCheck, Info, CircleMinus, CirclePause, CircleQuestionMark, CircleUser, CircleX, Clock, Code, Copy, CornerRightUp, Crown, Ellipsis, Eye, Flame, Folder, GitBranch, GitPullRequest, Globe, GraduationCap, Hash, Hand, HandPlatter, Heart, Hourglass, House, Image, Inbox, KeyRound, Layers, LoaderCircle, Lock, MessageSquareCheck, Monitor, Moon, NotepadText, Pen, Plug, Plus, Power, Puzzle, Repeat, Rocket, Search, Send, Server, Settings, Shield, SlidersHorizontal, Smartphone, Sparkles, Square, SquarePen, ArrowDownAZ, Terminal, Trash2, TriangleAlert, WandSparkles, X, Zap, type LucideIcon } from "lucide-react";
+import { Archive, ArrowLeft, ArrowUpRight, ClipboardPaste, Download, Scissors, SquareDashedMousePointer, Bold, Italic, Strikethrough, Heading1, Heading2, Heading3, ListOrdered, SquareCheck, SquareCode, Table, Minus, FileText, FolderDown, FolderPlus, Link, Undo, ArrowUp, BadgeCheck, Link2Off, TextQuote, List, ListChecks, Play, RotateCw, Ban, BookOpen, Bookmark, Bot, Brain, Briefcase, Building2, Check, ChevronDown, ChevronRight, ChevronsUpDown, CircleCheck, Info, CircleMinus, CirclePause, CircleQuestionMark, CircleUser, CircleX, Clock, Code, Copy, CornerRightUp, Crown, Ellipsis, Eye, Flame, Folder, GitBranch, GitPullRequest, Globe, GraduationCap, Hash, Hand, HandPlatter, Heart, Hourglass, House, Image, Inbox, KeyRound, Layers, LoaderCircle, Lock, MessageSquareCheck, Monitor, Moon, NotepadText, Pen, Plug, Plus, Power, Puzzle, Repeat, Rocket, Search, Send, Server, Settings, Shield, SlidersHorizontal, Smartphone, Sparkles, Square, SquarePen, ArrowDownAZ, Terminal, Trash2, TriangleAlert, WandSparkles, X, Zap, type LucideIcon } from "lucide-react";
 import archive from "virtual:nucleo/archive-outline";
 import boxArchive from "virtual:nucleo/box-archive-outline";
 import arrowTurnUp2 from "virtual:nucleo/arrow-turn-up-2-outline";
@@ -40,6 +40,11 @@ import codeBranch from "virtual:nucleo/code-branch-outline";
 import codeBranchGlyph from "virtual:nucleo/code-branch-glyph";
 import compose from "virtual:nucleo/compose-outline";
 import copy from "virtual:nucleo/copy-outline";
+import arrowUpRight from "virtual:nucleo/arrow-up-right-outline";
+import clipboardArrowIn from "virtual:nucleo/clipboard-arrow-in-outline";
+import download from "virtual:nucleo/download-outline";
+import scissors from "virtual:nucleo/scissors-outline";
+import selectArea from "virtual:nucleo/select-area-outline";
 import crown from "virtual:nucleo/crown-outline";
 import crownGlyph from "virtual:nucleo/crown-glyph";
 import dots from "virtual:nucleo/dots-outline";
@@ -201,6 +206,11 @@ const icons = {
   "code-branch": [GitBranch, codeBranch, codeBranchGlyph],
   "compose": [SquarePen, compose, null],
   "copy": [Copy, copy, null],
+  "arrow-up-right": [ArrowUpRight, arrowUpRight, null],
+  "clipboard-arrow-in": [ClipboardPaste, clipboardArrowIn, null],
+  "download": [Download, download, null],
+  "scissors": [Scissors, scissors, null],
+  "select-area": [SquareDashedMousePointer, selectArea, null],
   "crown": [Crown, crown, crownGlyph],
   "dots": [Ellipsis, dots, null],
   "eye": [Eye, eye, eyeGlyph],

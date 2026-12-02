@@ -116,7 +116,7 @@ function ContentItems({ content }: { content: Offered }) {
       {href && (
         <>
           <DropdownMenuItem onClick={() => open(href, "_blank", "noopener")}>
-            <Icon name="globe" />
+            <Icon name="arrow-up-right" />
             Open in new tab
           </DropdownMenuItem>
           <DropdownMenuItem onClick={() => copy(href)}>
@@ -132,7 +132,7 @@ function ContentItems({ content }: { content: Offered }) {
             Copy image
           </DropdownMenuItem>
           <DropdownMenuItem onClick={() => saveImage(image)}>
-            <Icon name="folder-download" />
+            <Icon name="download" />
             Save image
           </DropdownMenuItem>
         </>
@@ -228,21 +228,25 @@ export function PageMenu({ children }: { children: ReactNode }) {
         {offer?.kind === "field" && field && (
           <>
             <DropdownMenuItem disabled={!offer.cut} onClick={() => inField(field, () => document.execCommand("cut"))}>
+              <Icon name="scissors" />
               Cut
             </DropdownMenuItem>
             <DropdownMenuItem disabled={!offer.copy} onClick={() => inField(field, () => document.execCommand("copy"))}>
+              <Icon name="copy" />
               Copy
             </DropdownMenuItem>
             <DropdownMenuItem
               disabled={!offer.paste || !opened?.paste}
               onClick={() => navigator.clipboard.readText().then((text) => inField(field, () => document.execCommand("insertText", false, text)), () => {})}
             >
+              <Icon name="clipboard-arrow-in" />
               Paste
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem
               onClick={() => inField(field, () => (field.element instanceof HTMLInputElement || field.element instanceof HTMLTextAreaElement ? field.element.select() : document.execCommand("selectAll")))}
             >
+              <Icon name="select-area" />
               Select all
             </DropdownMenuItem>
           </>

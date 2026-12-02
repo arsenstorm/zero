@@ -43,6 +43,7 @@ copy                     copy                      outline
 crown                    crown                     outline glyph
 cursor-rays              mouse-pointer-click
 dots                     ellipsis                  glyph outline
+download                 download
 eye                      eye                       outline glyph
 file                     file
 file-content             file-text
@@ -97,6 +98,8 @@ record                   circle-dot                glyph
 repeat                   repeat                    outline
 robot                    bot                       outline glyph
 rocket                   rocket                    outline glyph
+scissors                 scissors
+select-area              square-dashed-mouse-pointer
 server                   server                    outline glyph
 shape-circle             circle                    outline
 share-left               reply
