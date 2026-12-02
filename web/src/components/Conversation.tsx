@@ -11,6 +11,7 @@ import { errorText, type Conversation as Held, type Item, MESSAGE_SIDE, type Sen
 import { ChangeStep, Folder } from "../files/ChangeStep";
 import { Prose } from "./Prose";
 import { MessageRail } from "./MessageRail";
+import { hit } from "./ui/look";
 
 // Another Mac's task: that Mac's key, which its pictures are fetched from.
 const Machine = createContext<string | null | undefined>(undefined);
@@ -278,7 +279,7 @@ function Queued({ waiting, session, provider }: { waiting: Waiting; session: str
           type="button"
           title="Stop this command so the model reads your message. The turn goes on."
           onClick={() => zero.call("stopCommand", { session, item: waiting.command }).catch((e) => setError(`Zero couldn't stop it: ${errorText(e)}`))}
-          className="shrink-0 font-medium transition-colors duration-150 hover:text-ink"
+          className={`${hit} shrink-0 font-medium transition-colors duration-150 hover:text-ink`}
         >
           Stop it
         </button>

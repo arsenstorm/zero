@@ -433,7 +433,7 @@ function Row({ pill, follow, unfollow, gone, children }: { pill?: string; follow
             onClick={remove}
             aria-label="Unfollow"
             title="Unfollow"
-            className={`size-[18px] items-center justify-center rounded-md text-muted hover:bg-hover hover:text-ink ${pill ? "absolute inset-y-0 right-0 my-auto hidden group-hover/link:flex group-focus-within/link:flex pointer-coarse:static pointer-coarse:flex pointer-coarse:size-11 pointer-coarse:-mr-[13px]" : "flex opacity-0 group-hover/link:opacity-100 focus-visible:opacity-100 pointer-coarse:size-11 pointer-coarse:-mr-[13px] pointer-coarse:opacity-100"}`}
+            className={`size-[18px] items-center justify-center rounded-md text-muted hover:bg-hover hover:text-ink ${pill ? "absolute inset-y-0 right-0 my-auto flex opacity-0 group-hover/link:opacity-100 focus-visible:opacity-100 pointer-coarse:static pointer-coarse:size-11 pointer-coarse:-mr-[13px] pointer-coarse:opacity-100" : "flex opacity-0 group-hover/link:opacity-100 focus-visible:opacity-100 pointer-coarse:size-11 pointer-coarse:-mr-[13px] pointer-coarse:opacity-100"}`}
           >
             <Icon name="xmark" className="size-3" />
           </button>
