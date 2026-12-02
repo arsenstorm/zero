@@ -8,6 +8,7 @@ import { fades } from "./fades";
 import { Peek, type Seen } from "./Peek";
 import { plain } from "../lib/plain";
 import { StateIcon } from "./StateIcon";
+import { TaskRowMenu } from "./TaskMenu";
 import { readSort, TasksMenu } from "./TasksMenu";
 import { WorkspaceGlyph } from "./WorkspaceMark";
 import { fills, Skeleton } from "./ui/skeleton";
@@ -311,45 +312,49 @@ function Lead({ lead, elsewhere, hide, away, workers, shown, holder, holding, to
   });
   return (
     <SidebarMenuItem className={hide ? (elsewhere ? "hidden" : "hidden icons:block") : elsewhere ? "md:hidden" : undefined}>
-      <div className="relative" {...on(lead.session)}>
-        <SidebarMenuButton
-          size="task"
-          render={<Link to="/t/$id" params={{ id: lead.session }} />}
-          className={`data-[status=active]:bg-selected ${holding ? "icons:bg-selected" : ""} ${away ? "text-muted" : ""}`}
-        >
-          <Name name={lead.task} said={said(seen(lead.session))} />
-          {workers.length > 0 && <span aria-hidden className="w-5 shrink-0 icons:hidden" />}
-          <StateIcon state={lead.own ?? lead.state} />
-        </SidebarMenuButton>
-        {workers.length > 0 && (
-          // In its room before the state, outside the row's link so its click is its own.
-          <SidebarMenuAction
-            aria-expanded={shown}
-            aria-label={shown ? `Hide ${lead.task}'s workers` : `Show ${lead.task}'s workers`}
-            title={shown ? "Hide its workers" : "Show its workers"}
-            onClick={toggle}
-            className="right-[42px]"
+      <TaskRowMenu id={lead.session} name={lead.task} workers={workers.length}>
+        <div className="relative" {...on(lead.session)}>
+          <SidebarMenuButton
+            size="task"
+            render={<Link to="/t/$id" params={{ id: lead.session }} />}
+            className={`data-[status=active]:bg-selected ${holding ? "icons:bg-selected" : ""} ${away ? "text-muted" : ""}`}
           >
-            <Icon name="chevron-down" className={`size-3 transition-transform duration-150 ${shown ? "" : "-rotate-90"}`} />
-          </SidebarMenuAction>
-        )}
-      </div>
+            <Name name={lead.task} said={said(seen(lead.session))} />
+            {workers.length > 0 && <span aria-hidden className="w-5 shrink-0 icons:hidden" />}
+            <StateIcon state={lead.own ?? lead.state} />
+          </SidebarMenuButton>
+          {workers.length > 0 && (
+            // In its room before the state, outside the row's link so its click is its own.
+            <SidebarMenuAction
+              aria-expanded={shown}
+              aria-label={shown ? `Hide ${lead.task}'s workers` : `Show ${lead.task}'s workers`}
+              title={shown ? "Hide its workers" : "Show its workers"}
+              onClick={toggle}
+              className="right-[42px]"
+            >
+              <Icon name="chevron-down" className={`size-3 transition-transform duration-150 ${shown ? "" : "-rotate-90"}`} />
+            </SidebarMenuAction>
+          )}
+        </div>
+      </TaskRowMenu>
       {/* With the sidebar's icons, leads alone: a worker shows on its lead's page. */}
       {shown && workers.length > 0 && (
         <SidebarMenu aria-label={`${lead.task}'s workers`} className="icons:hidden">
           {workers.map((worker, n) => (
             <SidebarMenuItem key={worker.id}>
-              <SidebarMenuButton
-                size="task"
-                render={<Link to="/t/$id" params={{ id: worker.id }} />}
-                aria-current={holder === worker.id ? "true" : undefined}
-                className="gap-1.5 pl-0 data-[status=active]:bg-selected aria-[current=true]:bg-selected"
-                {...on(worker.id)}
-              >
-                <Branch last={n === workers.length - 1} />
-                <Name name={nameOf(worker)} said={said(seen(worker.id))} />
-                <StateIcon state={lead.team?.find((m) => m.session === worker.id)?.state ?? "idle"} />
-              </SidebarMenuButton>
+              <TaskRowMenu id={worker.id} name={nameOf(worker)}>
+                <SidebarMenuButton
+                  size="task"
+                  render={<Link to="/t/$id" params={{ id: worker.id }} />}
+                  aria-current={holder === worker.id ? "true" : undefined}
+                  className="gap-1.5 pl-0 data-[status=active]:bg-selected aria-[current=true]:bg-selected"
+                  {...on(worker.id)}
+                >
+                  <Branch last={n === workers.length - 1} />
+                  <Name name={nameOf(worker)} said={said(seen(worker.id))} />
+                  <StateIcon state={lead.team?.find((m) => m.session === worker.id)?.state ?? "idle"} />
+                </SidebarMenuButton>
+              </TaskRowMenu>
             </SidebarMenuItem>
           ))}
         </SidebarMenu>

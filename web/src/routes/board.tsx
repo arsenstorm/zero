@@ -2,7 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { firstLine, plain } from "../lib/plain";
 import { PhoneBar } from "../components/PhoneBar";
 import { StatePill } from "../components/StateIcon";
-import { TaskMenu } from "../components/TaskMenu";
+import { TaskMenu, TaskRowMenu } from "../components/TaskMenu";
 import { EmptyState } from "../components/EmptyState";
 import { primary } from "../components/ui/look";
 import { Skeleton } from "../components/ui/skeleton";
@@ -84,26 +84,28 @@ function Row({ row, places }: { row: BoardRow; places: boolean }) {
   const state = shownState(row);
   const needs = needsOf(row);
   return (
-    <li className="group/row relative">
-      <Link to="/t/$id" params={{ id: row.session }} className={`${columns} min-h-[60px] px-4 py-2.5 text-[13px] hover:bg-hover md:min-h-10`}>
-        <span className="flex min-w-0 flex-col gap-px">
-          <span className="flex min-w-0 items-baseline gap-1.5">
-            <span className="truncate text-[15px] font-medium md:text-[13px]" title={row.task.includes("\n") ? row.task : undefined}>
-              {plain(firstLine(row.task))}
+    <TaskRowMenu id={row.session} name={row.task} workers={row.workers ?? 0}>
+      <li className="group/row relative">
+        <Link to="/t/$id" params={{ id: row.session }} className={`${columns} min-h-[60px] px-4 py-2.5 text-[13px] hover:bg-hover md:min-h-10`}>
+          <span className="flex min-w-0 flex-col gap-px">
+            <span className="flex min-w-0 items-baseline gap-1.5">
+              <span className="truncate text-[15px] font-medium md:text-[13px]" title={row.task.includes("\n") ? row.task : undefined}>
+                {plain(firstLine(row.task))}
+              </span>
+              {!places && row.workers ? <span className="shrink-0 text-muted max-md:hidden">{workersLine(row)}</span> : null}
             </span>
-            {!places && row.workers ? <span className="shrink-0 text-muted max-md:hidden">{workersLine(row)}</span> : null}
+            {places && <span className="truncate text-[12px] text-muted">{placeLine(row) || " "}</span>}
           </span>
-          {places && <span className="truncate text-[12px] text-muted">{placeLine(row) || " "}</span>}
+          <span title={needs ?? undefined} className="flex">
+            <StatePill state={state} />
+          </span>
+          <span className="truncate text-muted max-md:hidden">{plain(row.now ?? "")}</span>
+          <span />
+        </Link>
+        <span className="absolute top-1/2 right-2 -translate-y-1/2 md:right-3">
+          <TaskMenu id={row.session} name={row.task} workers={row.workers ?? 0} />
         </span>
-        <span title={needs ?? undefined} className="flex">
-          <StatePill state={state} />
-        </span>
-        <span className="truncate text-muted max-md:hidden">{plain(row.now ?? "")}</span>
-        <span />
-      </Link>
-      <span className="absolute top-1/2 right-2 -translate-y-1/2 md:right-3">
-        <TaskMenu id={row.session} name={row.task} workers={row.workers ?? 0} />
-      </span>
-    </li>
+      </li>
+    </TaskRowMenu>
   );
 }

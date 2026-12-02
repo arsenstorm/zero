@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { workerCount } from "../lib/board";
 import { type BoardRow, type BoardState, nameOf, useZero } from "../lib/zero";
 import { StateIcon } from "./StateIcon";
+import { TaskRowMenu } from "./TaskMenu";
 
 // As BoardRow.State.urgency: needing the user, in trouble, at work come first.
 const urgency: Partial<Record<BoardState, number>> = { needsYou: 0, trouble: 1, blocked: 1, working: 2, inTerminal: 2 };
@@ -21,9 +22,11 @@ export function Workers({ lead }: { lead: BoardRow }) {
 
   useEffect(() => {
     if (!open) return;
-    const away = (e: PointerEvent) => box.current?.contains(e.target as Node) || setOpen(false);
+    // A row's menu and the dialogs it opens are the list's own, in portals: the list stays open under them.
+    const above = (e: Event) => !!(e.target as Element).closest?.("[role=menu], [role=dialog], [role=alertdialog]");
+    const away = (e: PointerEvent) => box.current?.contains(e.target as Node) || above(e) || setOpen(false);
     const key = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
+      if (e.key !== "Escape" || above(e)) return;
       setOpen(false);
       button.current?.focus();
     };
@@ -69,18 +72,20 @@ export function Workers({ lead }: { lead: BoardRow }) {
           <ul>
             {shown.map((member) => (
               <li key={member.session} className={["done", "idle", "offline"].includes(member.state) ? "opacity-60" : ""}>
-                <Link
-                  to="/t/$id"
-                  params={{ id: member.session }}
-                  onClick={() => setOpen(false)}
-                  className="flex items-start gap-2 rounded-lg px-2.5 py-2 transition-colors duration-150 hover:bg-hover"
-                >
-                  <span className="flex min-w-0 flex-1 flex-col gap-px">
-                    <span className="truncate text-[15px] font-medium md:text-sm">{name(member.session)}</span>
-                    {(member.needs ?? member.now) && <span className="line-clamp-2 text-[13px] text-muted">{member.needs ?? member.now}</span>}
-                  </span>
-                  <StateIcon state={member.state} />
-                </Link>
+                <TaskRowMenu id={member.session} name={name(member.session)}>
+                  <Link
+                    to="/t/$id"
+                    params={{ id: member.session }}
+                    onClick={() => setOpen(false)}
+                    className="flex items-start gap-2 rounded-lg px-2.5 py-2 transition-colors duration-150 hover:bg-hover"
+                  >
+                    <span className="flex min-w-0 flex-1 flex-col gap-px">
+                      <span className="truncate text-[15px] font-medium md:text-sm">{name(member.session)}</span>
+                      {(member.needs ?? member.now) && <span className="line-clamp-2 text-[13px] text-muted">{member.needs ?? member.now}</span>}
+                    </span>
+                    <StateIcon state={member.state} />
+                  </Link>
+                </TaskRowMenu>
               </li>
             ))}
           </ul>
