@@ -571,3 +571,33 @@ async fn a_chrome_elsewhere_pairs_and_attaches_through_the_relay() {
     let mut wrong = crate::tunnel::phone(&relay, &mac, theirs, &zerod::noise::Key::random(), hello(&code)).await.unwrap();
     assert_eq!(wrong.call(json!({"op": "hello"})).await, Err("closed".into()));
 }
+
+/// Job 4: zero-beta hands out the extension it was built with as a file over a paired link only (its page here, or a
+/// browser through the relay, where the other machine's Chrome gets it), and tells the extension which version it has.
+#[tokio::test]
+async fn zero_beta_gives_its_extension_over_a_paired_link_and_tells_the_extension_its_version() {
+    let relay = crate::tunnel::relay().await;
+    let (port, zerod, mut page) = zero_beta("ext-zip").await;
+    let (mac, theirs) = on_relay(&zerod, &relay).await;
+    let offered = page.call("pairBrowser", json!({})).await;
+    let code = zerod::tunnel::Invite::parse(offered["result"]["link"].as_str().unwrap()).unwrap().code;
+    let hello = json!({"name": "Laptop", "kind": "browser", "code": code});
+    let mut elsewhere = crate::tunnel::phone(&relay, &mac, theirs, &zerod::noise::Key::random(), hello).await.unwrap();
+    let got = elsewhere.call(json!({"op": "extensionZip"})).await;
+    match zerod::browser::EXTENSION_ZIP {
+        Some(zip) => {
+            let got = got.expect("the zip through the relay");
+            assert_eq!((&got["id"], &got["version"]), (&json!(zerod::browser::BETA_EXTENSION), &json!(zerod::browser::EXTENSION_VERSION)));
+            assert_eq!(zerod::images::unbase64(got["data"].as_str().unwrap()).unwrap(), zip);
+        }
+        None => assert!(got.as_ref().is_err_and(|e| e.contains("make beta")), "{got:?}"),
+    }
+    assert!(!zerod::browser::EXTENSION_VERSION.is_empty(), "the version comes from the beta manifest");
+
+    // The extension itself asks for the version only.
+    let (mut link, _, _) = paired_extension(port, &mut page).await;
+    let zip = link.call(json!({"op": "extensionZip"})).await;
+    assert!(zip.as_ref().is_err_and(|e| e.contains("isn't open to this device")), "{zip:?}");
+    let version = link.call(json!({"op": "extensionVersion"})).await.expect("its version");
+    assert_eq!(version["version"], zerod::browser::EXTENSION_VERSION);
+}

@@ -36,6 +36,27 @@ fn main() {
         .collect();
     let out = PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("web_files.rs");
     std::fs::write(out, format!("&[\n{entries}]")).unwrap();
+    extension();
+}
+
+/// Zero for Chrome's beta build, zipped by apps/chrome-beta/build.sh (`make beta` runs it): built into a beta zerod,
+/// which hands it to a paired page (browser.rs, `extensionZip`). Its version is the beta manifest's, in every build.
+fn extension() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let manifest = root.join("apps/chrome-beta/manifest.json");
+    println!("cargo:rerun-if-changed={}", manifest.display());
+    let text = std::fs::read_to_string(&manifest).unwrap_or_default();
+    let version = text.split("\"version\"").nth(1).and_then(|rest| rest.split('"').nth(1)).unwrap_or_default();
+    println!("cargo:rustc-env=ZERO_EXTENSION_VERSION={version}");
+    println!("cargo:rerun-if-env-changed=ZERO_EXTENSION_ZIP");
+    let zip = std::env::var_os("ZERO_EXTENSION_ZIP").map(PathBuf::from).unwrap_or_else(|| root.join("build-beta/chrome.zip"));
+    println!("cargo:rerun-if-changed={}", zip.display());
+    let embedded = match (std::env::var_os("CARGO_FEATURE_BETA").is_some(), zip.canonicalize()) {
+        (true, Ok(zip)) => format!("Some(include_bytes!({zip:?}))"),
+        _ => "None".into(),
+    };
+    let out = PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("extension_zip.rs");
+    std::fs::write(out, embedded).unwrap();
 }
 
 fn collect(dir: &Path, files: &mut Vec<PathBuf>) {

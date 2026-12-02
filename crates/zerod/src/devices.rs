@@ -289,7 +289,8 @@ pub const FILES: [&str; 6] = ["taskChanges", "fileDiff", "folder", "file", "watc
 /// session and name alone), a tab given to one, and Stop on a task it drives. The last three are typed: zerod writes
 /// the words a task is told. A copied Chrome profile is this device: it reads what tasks do in this browser and can
 /// answer them falsely, but reads no conversation, answers no ask and changes nothing of the user's.
-pub const EXTENSION: [&str; 6] = ["browserAttach", "browserAnswer", "hello", "browserTasks", "browserGiveTab", "browserStop"];
+pub const EXTENSION: [&str; 7] =
+    ["browserAttach", "browserAnswer", "hello", "browserTasks", "browserGiveTab", "browserStop", "extensionVersion"];
 
 /// `allows`, for a device of `kind`: a phone or a browser at Work or above has PHONE's ops too, a browser in an
 /// isolated build SIGN_INS, OWN_OPS and FILES, and a linked zero-beta the FILES another Mac's are asked by (FORWARD:
@@ -591,6 +592,9 @@ pub const LEVELS: &[(&str, Level)] = &[
     ("browserStop", Never),
     // A task's browser picked from the page (browser_select's, for the user).
     ("browserPick", Work),
+    // The beta extension, as a file for a paired page to save (job 4), and its version for the extension.
+    ("extensionZip", Watch),
+    ("extensionVersion", Never),
     // The Zero account's signatures (account.rs): OWN_OPS's, in an isolated build only; no socket's.
     ("accountStatement", Never),
     ("accountSecretKey", Never),

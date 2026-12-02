@@ -40,6 +40,19 @@ pub(super) async fn handle(zerod: &Zerod, request: Request) -> Result<Value, Str
         "browserSettings" => Ok(zerod.browsers.settings()),
         "saveBrowserSettings" => zerod.browsers.save_settings(request.browser.as_ref().ok_or("Which settings?")?),
         // The page's pick of a task's browser (New task, the task page): as the task's own browser_select.
+        // The beta extension as a file, for a paired page to save: never served to an unpaired request (no route has it).
+        "extensionZip" => {
+            let zip = crate::browser::EXTENSION_ZIP.ok_or("This zero-beta was built without its extension: build it with make beta")?;
+            let version = crate::browser::EXTENSION_VERSION;
+            Ok(json!({
+                "name": format!("zero-beta-chrome-{version}.zip"),
+                "id": crate::browser::BETA_EXTENSION,
+                "version": version,
+                "data": crate::images::base64(zip),
+            }))
+        }
+        // The extension asks which of it zero-beta has: newer, its popup says an update is in zero-beta's page.
+        "extensionVersion" => Ok(json!({"version": crate::browser::EXTENSION_VERSION})),
         "browserPick" => {
             let session = request.session()?;
             let want = request.browser.as_ref().and_then(Value::as_str).ok_or("Which browser? Its id or name")?;

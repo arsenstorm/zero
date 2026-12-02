@@ -1,6 +1,6 @@
 // The toolbar's popup: whether Zero is connected, and the user's tab given to a task (or taken back). The task is told.
 
-import { NOT_CONNECTED, OWN_SITES, PAIR_PAGE } from "./flavour.js";
+import { NOT_CONNECTED, OWN_SITES, PAIR_PAGE, UPDATES } from "./flavour.js";
 import { share, sharedWith } from "./tabs.js";
 import { allowed, floor } from "./floor.js";
 
@@ -28,6 +28,7 @@ async function draw() {
     about.textContent = NOT_CONNECTED;
     return;
   }
+  if (UPDATES) drawUpdate();
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   if (!tab || !/^https?:/.test(tab.url || "")) {
     about.textContent =
@@ -67,6 +68,18 @@ async function draw() {
     })
   );
   if (!rows.length) about.textContent = "No tasks are open in Zero.";
+}
+
+/** Whether zero-beta has a newer version of this extension than this one: then where to get it. */
+async function drawUpdate() {
+  const { version } = await ask("extensionVersion").catch(() => ({}));
+  const parts = (v) => String(v || "").split(".").map(Number);
+  const [theirs, ours] = [parts(version), parts(chrome.runtime.getManifest().version)];
+  const newer = theirs.findIndex((n, i) => n !== (ours[i] || 0));
+  if (!version || newer < 0 || theirs[newer] < (ours[newer] || 0)) return;
+  const update = document.getElementById("update");
+  update.textContent = `zero-beta has version ${version} of this extension. ${UPDATES}`;
+  update.hidden = false;
 }
 
 // This Chrome's floor (floor.js): set here only, whatever Zero says.

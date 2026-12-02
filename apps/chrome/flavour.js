@@ -21,3 +21,6 @@ export const OWN_SITES = false;
 
 /** A recording's bitrate: offscreen.js's own pick, by frame size. */
 export const recordBitrate = () => undefined;
+
+/** Where a newer build of this extension is got, said in the popup: none here, Zero installs its own. */
+export const UPDATES = null;

@@ -23,3 +23,6 @@ export async function consoles() {
 
 /** Through the relay, recordings are made at a lower bitrate (link.js). */
 export { recordBitrate };
+
+/** zero-beta hands out its own build (extensionZip): the popup says so when that one is newer. */
+export const UPDATES = "Download it in zero-beta's page, Settings › Browsers, and load it again in chrome://extensions.";

@@ -739,6 +739,8 @@ async fn handle(zerod: &Zerod, request: Request) -> Result<Value, String> {
         | "browserSettings"
         | "saveBrowserSettings"
         | "browserPick"
+        | "extensionZip"
+        | "extensionVersion"
         | "browserSetup"
         | "zeroBrowser" => browser::handle(zerod, request).await,
         "desktopCall" | "desktopStop" => desktop::handle(zerod, request).await,

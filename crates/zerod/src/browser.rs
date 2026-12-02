@@ -19,6 +19,9 @@ pub const HOST: &str = "dev.zero.browser";
 pub const EXTENSION: &str = "giejnhcegjmbeifdjmgonopallmoahje";
 /// Zero for Chrome's beta build's id (apps/chrome-beta/manifest.json's key): the one origin zero-beta's `/link` takes.
 pub const BETA_EXTENSION: &str = "jodbblimebolpomichflhefciboopife";
+/// The beta extension's version (its manifest's), and its zip when zero-beta was built with one (`make beta`).
+pub const EXTENSION_VERSION: &str = env!("ZERO_EXTENSION_VERSION");
+pub const EXTENSION_ZIP: Option<&[u8]> = include!(concat!(env!("OUT_DIR"), "/extension_zip.rs"));
 /// How long a call may take: a page that loads slowly, a wait of ten seconds, a batch of several.
 const CALL_TIMEOUT: Duration = Duration::from_secs(120);
 /// The most the files of one upload may weigh.
