@@ -1,6 +1,5 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { extensions } from "../lib/browsers";
 import { type Permissions, providerName, startOptions } from "../lib/models";
 import { type Provider, useZero, zero } from "../lib/zero";
 import { Composer } from "./Composer";
@@ -12,7 +11,7 @@ import { PhoneBar } from "./PhoneBar";
 import { NoAccount } from "./NoAccount";
 import { SavedForLater } from "./Notice";
 import { AccountCard } from "./ZeroAccount";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSub, DropdownMenuSubTrigger, DropdownMenuTrigger } from "./ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSub, DropdownMenuSubTrigger, DropdownMenuTrigger } from "./ui/dropdown-menu";
 import { Icon, type IconName } from "./ui/icon";
 import { pill } from "./ui/look";
 import { picked, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select";
@@ -50,15 +49,25 @@ export function NewTask({ home }: { home?: boolean }) {
   const [advisor, setAdvisor] = useState(() => kept("advisor") ?? "");
   const accounts = useZero((s) => s.accounts);
   const chosen = workspaces.find((w) => w.id === workspace) ?? workspaces[0];
-  // Which browser its agent uses, offered once two or more are paired (zero-beta's extensions); none: the default.
-  const devices = useZero((s) => s.devices);
+  // Which browser its agent uses: zerod's list (read again every 3 s, as Settings › Browsers does), offered once two or
+  // more are connected and zerod takes a pick (its rows say `connected` since start has `browser`). Its value the
+  // default (`used`) until another is picked; only another is sent.
   const status = useZero((s) => s.status);
+  const [browsers, setBrowsers] = useState<{ id: string; name: string; used: boolean; connected?: boolean }[]>([]);
   useEffect(() => {
-    if (status === "ready" && !devices) zero.loadDevices().catch(() => {});
-  }, [status, !devices]);
-  const browsers = extensions(devices ?? []);
-  const [browser, setBrowser] = useState(() => kept("browser") ?? "");
-  const pickedBrowser = browsers.some((d) => d.key === browser) ? browser : "";
+    if (status !== "ready") return;
+    const read = () => zero.call("browsers").then((b) => setBrowsers(b as typeof browsers), () => {});
+    read();
+    const every = setInterval(read, 3000);
+    return () => clearInterval(every);
+  }, [status]);
+  const connected = browsers.filter((b) => b.connected);
+  const offered = connected.length > 1;
+  const usual = connected.find((b) => b.used)?.id ?? "";
+  const [browser, setBrowser] = useState("");
+  // With the default asleep, the first connected one: shown, and sent.
+  const shownBrowser = connected.some((b) => b.id === browser) ? browser : usual || (connected[0]?.id ?? "");
+  const pickedBrowser = offered && shownBrowser !== usual ? shownBrowser : undefined;
   // An agent none of whose accounts is signed in can't start a task: offered off, with why. Unknown until listed.
   const off = (p: Provider) =>
     accounts && !accounts.signins.some((s) => s.cli === p && !s.pending) ? `No ${providerName[p] ?? p} account yet: add one in Settings › Accounts` : null;
@@ -83,12 +92,9 @@ export function NewTask({ home }: { home?: boolean }) {
   const browserPick: Choice = {
     label: "Browser",
     icon: "globe",
-    value: pickedBrowser,
-    options: [["", "Default browser"], ...browsers.map((d): [string, string] => [d.key, d.name])],
-    onChange: (key) => {
-      setBrowser(key);
-      keep("browser", key);
-    },
+    value: shownBrowser,
+    options: connected.map((b): [string, string] => [b.id, b.name]),
+    onChange: setBrowser,
   };
 
   return (
@@ -117,11 +123,8 @@ export function NewTask({ home }: { home?: boolean }) {
                 const cwd = projects?.some((p) => p.path === project) ? project! : undefined;
                 // An account no longer listed is none: the agent's default.
                 const account = signin && accounts?.signins.some((a) => a.id === signin && a.cli === provider && !a.pending) ? signin : undefined;
-                const as = { cwd, ...startOptions(provider, models, model, effort, advisor), permissions, signin: account };
+                const as = { cwd, ...startOptions(provider, models, model, effort, advisor), permissions, signin: account, browser: pickedBrowser };
                 const id = await zero.startTask(text, chosen?.id ?? null, provider, as, images, previews);
-                // ponytail: picked after the start, so its first call may already have pinned the default; a start
-                // field would close that gap if zerod takes one.
-                if (pickedBrowser) await zero.call("browserPick", { session: id, browser: pickedBrowser }).catch(() => {});
                 navigate({ to: "/t/$id", params: { id } });
               }}
             >
@@ -175,8 +178,8 @@ export function NewTask({ home }: { home?: boolean }) {
                 }}
               />
               {/* Last: it comes once the devices are read, and moves nothing then. */}
-              {browsers.length > 1 && <Pick {...browserPick} />}
-              <Folded picks={[...(workspaces.length > 0 ? [workspacePick] : []), ...(browsers.length > 1 ? [browserPick] : [])]} />
+              {offered && <Pick {...browserPick} />}
+              <Folded picks={[...(workspaces.length > 0 ? [workspacePick] : []), ...(offered ? [browserPick] : [])]} />
             </Composer>
           </div>
         </div>
@@ -209,30 +212,40 @@ function Pick({ label, value, options, onChange }: Choice) {
 // On a phone, the row's least changed choices in one ⋯: each a row with its value, opening its options.
 function Folded({ picks }: { picks: Choice[] }) {
   if (!picks.length) return null;
+  const options = (p: Choice) =>
+    p.options.map(([v, name]) => (
+      <DropdownMenuItem key={v} onClick={() => p.onChange(v)}>
+        <span className="min-w-0 truncate">{name}</span>
+        {v === p.value && <Icon name="check" className="ml-auto shrink-0" />}
+      </DropdownMenuItem>
+    ));
   return (
     <DropdownMenu>
       <DropdownMenuTrigger aria-label={picks.map((p) => p.label).join(" and ")} className={`${pill} max-md:px-2.5 md:hidden`}>
-        <Icon name="dots" className="size-4" />
+        <Icon name={picks.length === 1 ? picks[0].icon : "dots"} className="size-4" />
       </DropdownMenuTrigger>
-      <DropdownMenuContent side="top" align="start">
-        {picks.map((p) => (
-          <DropdownMenuSub key={p.label}>
-            <DropdownMenuSubTrigger>
-              <Icon name={p.icon} />
-              {p.label}
-              <span className="ml-auto min-w-0 truncate pl-3 text-menu-icon">{p.options.find(([v]) => v === p.value)?.[1]}</span>
-            </DropdownMenuSubTrigger>
-            {/* Beside the menu, it has only what's left of a narrow window: a long name is cut. */}
-            <DropdownMenuContent side="right" align="start" sideOffset={4} className="max-w-(--available-width)">
-              {p.options.map(([v, name]) => (
-                <DropdownMenuItem key={v} onClick={() => p.onChange(v)}>
-                  <span className="min-w-0 truncate">{name}</span>
-                  {v === p.value && <Icon name="check" className="ml-auto shrink-0" />}
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenuSub>
-        ))}
+      {/* A narrow window leaves it only so much room: a long name is cut. */}
+      <DropdownMenuContent side="top" align="start" className="max-w-(--available-width)">
+        {picks.length === 1 ? (
+          // One alone opens on its options, under its name: no row to tap through.
+          <DropdownMenuGroup>
+            <DropdownMenuLabel>{picks[0].label}</DropdownMenuLabel>
+            {options(picks[0])}
+          </DropdownMenuGroup>
+        ) : (
+          picks.map((p) => (
+            <DropdownMenuSub key={p.label}>
+              <DropdownMenuSubTrigger>
+                <Icon name={p.icon} />
+                {p.label}
+                <span className="ml-auto min-w-0 truncate pl-3 text-menu-icon">{p.options.find(([v]) => v === p.value)?.[1]}</span>
+              </DropdownMenuSubTrigger>
+              <DropdownMenuContent side="right" align="start" sideOffset={4} className="max-w-(--available-width)">
+                {options(p)}
+              </DropdownMenuContent>
+            </DropdownMenuSub>
+          ))
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   );

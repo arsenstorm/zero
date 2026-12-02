@@ -2593,36 +2593,54 @@ test("Settings › Browsers: the extension, dialogs, a site blocked and unblocke
   await expect(dialogs).toHaveAttribute("aria-checked", "false");
 });
 
-// A task's browser (zero-beta's paired extensions, two in the mock, one asleep): the default made in Settings, a row in
-// New task, and on the task page the one it uses, another picked, said asleep.
-test("a task's browser: the default, New task's row, the task page's pick", async () => {
-  test.skip(!!process.env.ZERO_URL, "the mock pairs two extensions, one asleep");
+// A task's browser (zero-beta's paired extensions, three in the mock, one asleep): the order made in Settings (each
+// row's menu), New task's choice of the connected ones, and on the task page the one it uses, refused while its
+// default sleeps, another picked, and an asleep one picked.
+test("a task's browser: the order, New task's choice, the task page's pick", async () => {
+  test.skip(!!process.env.ZERO_URL, "the mock pairs three extensions, one asleep");
   await page.goto("/settings/browsers");
   const browsers = page.getByRole("list", { name: "Agents' browsers" });
-  await expect(browsers.locator("li").first()).toContainText("Chrome on this Mac");
-  await expect(browsers.locator("li").first()).toContainText("Default");
-  await browsers.locator("li").filter({ hasText: "Chrome on M1" }).getByRole("button", { name: "Make default" }).click();
-  await expect(browsers.locator("li").first()).toContainText(/Chrome on M1.*Default/s);
-  await browsers.locator("li").filter({ hasText: "Chrome on this Mac" }).getByRole("button", { name: "Make default" }).click();
-  await expect(browsers.locator("li").first()).toContainText("Chrome on this Mac");
+  const first = browsers.locator("li").first();
+  await expect(first).toContainText(/Chrome on this Mac.*Default/s);
+  const menu = async (name: string, item: string) => {
+    await browsers.getByRole("button", { name: `More for ${name}` }).click();
+    await page.getByRole("menuitem", { name: item }).click();
+  };
+  await menu("Chrome on M1", "Make default");
+  await expect(first).toContainText(/Chrome on M1.*Default/s);
 
-  await page.goto("/new");
-  await expect(page.getByRole("combobox", { name: "Browser" })).toHaveText("Default browser");
-
+  // Its default asleep: the task's calls are refused, said so; another picked, then the asleep one, said asleep.
   await page.goto("/t/s-lead");
   await page.getByRole("button", { name: "The task's details" }).click();
   const pane = page.getByRole("complementary", { name: "The task's details" });
   const pick = pane.getByRole("combobox", { name: "Browser" });
-  await expect(pick).toContainText("Chrome on this Mac");
+  await expect(pick).toHaveText("Not connected");
+  await pick.click();
+  await expect(page.getByRole("option")).toHaveText(["Chrome on this Mac", "Chrome on M1 · not connected", "Chrome on build box"]);
+  await page.getByRole("option", { name: "Chrome on build box" }).click();
+  await page.clock.fastForward("00:04");
+  await expect(pick).toHaveText("Chrome on build box");
   await pick.click();
   await page.getByRole("option", { name: "Chrome on M1 · not connected" }).click();
-  // Kept after zerod's next read, said asleep.
   await page.clock.fastForward("00:04");
-  await expect(pick).toContainText("Chrome on M1");
-  await expect(pick).toContainText("not connected");
-  await pick.click();
-  await page.getByRole("option", { name: "Chrome on this Mac" }).click();
-  await expect(pick).toContainText("Chrome on this Mac");
+  await expect(pick).toHaveText("Chrome on M1 · not connected");
+
+  // Moved down a place, the first connected one is the default again.
+  await page.goto("/settings/browsers");
+  await menu("Chrome on M1", "Move down");
+  await expect(first).toContainText(/Chrome on this Mac.*Default/s);
+  // New task: the default, another picked and started with (start's `browser`).
+  await page.goto("/new");
+  const chip = page.getByRole("combobox", { name: "Browser" });
+  await expect(chip).toHaveText("Chrome on this Mac");
+  await chip.click();
+  await page.getByRole("option", { name: "Chrome on build box" }).click();
+  await page.getByLabel("First message").fill("Open the dashboard");
+  await page.getByLabel("First message").press("Enter");
+  await expect(page).toHaveURL(/\/t\/s-/);
+  // The pane stays as it was left, open.
+  if (!(await pane.isVisible())) await page.getByRole("button", { name: "The task's details" }).click();
+  await expect(pane.getByRole("combobox", { name: "Browser" })).toHaveText("Chrome on build box");
 });
 
 test("Settings › Devices: this browser removed", async () => {
