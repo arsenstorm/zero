@@ -144,12 +144,17 @@ pub async fn allowed(zerod: &Zerod, device: &str, title: &str, asks: &str) -> Re
     }
 }
 
-/// accountStatement and accountSecretKey, for a paired browser (connection.rs): `device` its key, `sealed` whether it
+/// accountStatement, accountSecretKey and accountKept, for a paired browser (connection.rs): `device` its key, `sealed` whether it
 /// asks on the loopback bridge. On the bridge both at once; through the relay, another account's statement and a new
 /// Secret Key in place of one wait for the user's Allow on this machine (`allowed`).
 pub async fn op(zerod: &Zerod, op: &str, asked: &Value, device: &str, sealed: bool) -> Result<Value, String> {
     let home = zerod.daemon.home();
     match op {
+        // What a later Mac's page reads before it sets the Secret Key: whether one is kept, never its pair.
+        "accountKept" => {
+            let mac = zerod.integrations.tunnel.keys().map(|keys| keys.mac);
+            Ok(json!({"mac": mac, "email": kept_account(home), "secretKey": kept_secret_key(home).is_some()}))
+        }
         "accountStatement" => {
             let (origin, email, challenge) = (origin(asked)?, email(asked)?, hex64(asked, "challenge")?);
             let keys = zerod.integrations.tunnel.keys().ok_or("zero-beta isn't on a relay")?;

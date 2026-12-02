@@ -937,6 +937,7 @@ fn a_browser_in_zero_beta_makes_the_users_own_ops_a_day_needs() {
         // The Zero account's signatures (accounts 1b): a machine's statement and its Secret Key, no sign-in change.
         "accountStatement",
         "accountSecretKey",
+        "accountKept",
     ];
     // A task's files (files.rs) as well: a browser's, and a linked zero-beta's for its page (job 24); no phone.
     for op in day.into_iter().chain(zerod::devices::FILES) {
@@ -1205,6 +1206,7 @@ async fn the_users_own_ops_stay_refused_to_the_agents_sockets() {
         "renameDevice",
         "accountStatement",
         "accountSecretKey",
+        "accountKept",
     ] {
         let refused = ask(socket.clone(), json!({"id": 1, "op": op}).to_string()).await;
         assert!(refused.contains("only Zero.app does it"), "{op}: {refused}");
@@ -2657,6 +2659,44 @@ pub(crate) mod isolated {
             assert_eq!(zerod.inbox.ask(id).unwrap().state, state);
         }
         assert_eq!(*added.lock().unwrap(), ["docs"], "the approved one added, nothing refused or declined");
+    }
+
+    /// What a page reads before it sets the Secret Key on a later Mac (accountKept): this Mac's id on the relay, the
+    /// account's e-mail and whether a Secret Key is kept, never the key's pair. Nothing secret, so on the loopback
+    /// bridge and through the relay alike; never on an agent's socket.
+    #[tokio::test]
+    async fn a_page_reads_whether_this_mac_keeps_a_secret_key() {
+        let relay = crate::tunnel::relay().await;
+        let (port, zerod) = beta_with("web-account-kept", Arc::new(zerod::integrations::Commands::default())).await;
+        let mut local = paired(port).await;
+        let kept = local.call("accountKept", json!({})).await;
+        assert_eq!(kept["result"], json!({"mac": null, "email": null, "secretKey": false}), "no relay, nothing kept: {kept}");
+        let (mac, theirs) = on_relay(&zerod, &relay).await;
+        let mut away = through_relay(&mut local, &relay, &mac, theirs, "Laptop").await;
+        assert_eq!(away.call(json!({"op": "accountKept"})).await.unwrap(), json!({"mac": mac, "email": null, "secretKey": false}));
+        let network = zerod::account::signing(&zerod).unwrap().verifying_key().to_bytes();
+        let admit_key = ed25519_dalek::SigningKey::from_bytes(&[7; 32]);
+        let admit = zerod::images::base64(admit_key.verifying_key().as_bytes());
+        let signed = zerod::mesh::sign(&admit_key, zerod::mesh::Context::SecretKey, &network, &zerod::account::fields(&[&admit]));
+        let endorsement = zerod::images::base64(&signed);
+        let pair = json!({"op": "accountSecretKey", "admit": admit, "endorsement": endorsement, "email": "user@example.com"});
+        away.call(pair).await.expect("set once through the relay");
+        let here = local.call("accountKept", json!({})).await["result"].clone();
+        let there = away.call(json!({"op": "accountKept"})).await.unwrap();
+        for answer in [here, there] {
+            assert_eq!(answer, json!({"mac": mac, "email": "user@example.com", "secretKey": true}));
+            assert!(!answer.to_string().contains(&admit) && !answer.to_string().contains(&endorsement), "{answer}");
+        }
+        let socket = zerod.daemon.home().join("zerod.sock");
+        tokio::spawn(zerod::server::serve(zerod.clone(), socket.clone()));
+        for _ in 0..200 {
+            if socket.exists() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await
+        }
+        let answer = crate::tunnel::call(&socket, json!({"op": "accountKept"})).await;
+        assert!(answer.as_ref().is_err_and(|e| e.contains("only Zero.app does it")), "an agent's: {answer:?}");
     }
 
     /// `hello` tells a page from the start whether zero-beta is on a relay and whether its connection is the loopback
