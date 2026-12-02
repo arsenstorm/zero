@@ -40,15 +40,16 @@ export function AskCard({ asks, approvals, session, said, strip }: { asks: Ask[]
 // An answer given from inside a card (its row focused): the next ask's first row takes the focus as it comes, so the
 // next answer doesn't start again from the top of the page. When: a card that comes later has nothing to do with it.
 let carried = 0;
-const remember = () => (carried = document.activeElement?.closest("[data-ask]") ? Date.now() : 0);
+// Only from the keyboard (a visible focus): a click focuses a row in Chrome too, and a stray Enter would then answer.
+const remember = () => (carried = document.activeElement?.matches("[data-ask] :focus-visible") ? Date.now() : 0);
 
 // The control that comes in its place takes the focus: an ask's first row, or a run's Stop. Checked on each render: a
 // run's button shows only once it starts.
-function useCarried<T extends HTMLElement>() {
+function useCarried<T extends HTMLButtonElement>() {
   const ref = useRef<T>(null);
   useEffect(() => {
     const lost = !document.activeElement || document.activeElement === document.body;
-    if (ref.current && lost && Date.now() - carried < 3000) {
+    if (ref.current && !ref.current.disabled && lost && Date.now() - carried < 3000) {
       carried = 0;
       ref.current.focus();
     }

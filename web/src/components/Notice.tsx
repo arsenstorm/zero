@@ -3,8 +3,9 @@ import { useEffect, useState } from "react";
 
 declare module "@tanstack/react-router" {
   interface HistoryState {
-    // The Later item a task was just saved as (TaskMenu's Save for later): the page it went to says so.
-    savedForLater?: string;
+    // The Later item a task was just saved as (TaskMenu's Save for later), and when: the page it went to says so, for
+    // what is left of its 6 s (a reload or Back keeps the state).
+    savedForLater?: { id: string; at: number };
   }
 }
 
@@ -26,14 +27,15 @@ export function Notice({ text, action, onAction, className = "" }: { text: strin
 // it went. Placed twice: at the foot of New task beside the list, and on a phone (home is the list) at the window's.
 export function SavedForLater({ className }: { className: string }) {
   const navigate = useNavigate();
-  const item = useRouterState({ select: (s) => s.location.state.savedForLater });
-  const [shown, setShown] = useState(item);
+  const saved = useRouterState({ select: (s) => s.location.state.savedForLater });
+  const [shown, setShown] = useState<string>();
   useEffect(() => {
-    setShown(item);
-    if (!item) return;
-    const gone = setTimeout(() => setShown(undefined), 6000);
+    const left = saved ? saved.at + 6000 - Date.now() : 0;
+    if (left <= 0) return setShown(undefined);
+    setShown(saved!.id);
+    const gone = setTimeout(() => setShown(undefined), left);
     return () => clearTimeout(gone);
-  }, [item]);
+  }, [saved?.id, saved?.at]);
   if (!shown) return null;
   return (
     <Notice

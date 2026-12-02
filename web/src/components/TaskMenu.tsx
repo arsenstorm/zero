@@ -241,7 +241,10 @@ export function TaskMenu({ id, name, workers, files, details }: { id: string; na
             <DropdownMenuItem
               onClick={() =>
                 zero.call("saveForLater", { session: id }).then(
-                  (item) => navigate({ to: "/", state: { savedForLater: (item as { id: string }).id } }),
+                  (item) => {
+                    const later = (item as { id?: string } | null)?.id;
+                    navigate({ to: "/", state: later ? { savedForLater: { id: later, at: Date.now() } } : undefined });
+                  },
                   (e) => setFailed(`Zero couldn't save it for later: ${errorText(e)}`),
                 )
               }
