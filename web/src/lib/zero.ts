@@ -9,6 +9,8 @@ import type { Left, Uses } from "./details";
 import { browserName } from "./browser-name";
 import type { Mirrored } from "./network";
 import type { Loop } from "./loops";
+import type { Mark } from "./outline";
+import { spoken } from "./timeline";
 import type { PadList, PadSummary } from "./pads";
 import { type CustomModel, type Device, type DeviceNotice, type Integrations, type MacLevel, type MacLink, type MacPairing, macLevel, type McpServer, type PairLink, type SettingsChange, type ZeroSettings } from "./settings";
 import { RemoteSocket, relayPaired } from "./remote";
@@ -659,12 +661,13 @@ class Zero {
     if (result?.conversation) this.keep(result.conversation, result.earlier ?? 0);
   }
 
-  // The page before the first item held, put in front of it; `landing` runs just before it does.
-  async loadEarlier(session: string, landing?: () => void) {
+  // The page before the first item held, put in front of it; `landing` runs just before it does. `from`: every item
+  // from that one instead (the rail's jump to a message not loaded yet).
+  async loadEarlier(session: string, landing?: () => void, from?: string) {
     const held = this.state.conversations[session];
     const first = held?.items[0];
     if (!first || !this.state.earlier[session]) return;
-    const page = ((await this.call("items", { session, before: first.id, limit: 40 })) as Item[]) ?? [];
+    const page = ((await this.call("items", { session, before: first.id, from, limit: 40 })) as Item[]) ?? [];
     const now = this.state.conversations[session];
     if (!now || now.items[0]?.id !== first.id) return;
     const known = new Set(now.items.map((i) => i.id));
@@ -674,6 +677,13 @@ class Zero {
       conversations: { ...this.state.conversations, [session]: { ...now, items: [...older, ...now.items] } },
       earlier: { ...this.state.earlier, [session]: older.length ? Math.max(0, this.state.earlier[session] - older.length) : 0 },
     });
+  }
+
+  // The user's messages to a task, loaded or not, oldest first, each with the start of the answer it got (its ending
+  // to Zero taken off): the conversation's rail.
+  async outline(session: string) {
+    const marks = ((await this.call("outline", { session })) as Mark[]) ?? [];
+    return marks.map((m) => (m.answer ? { ...m, answer: spoken(m.answer) } : m));
   }
 
   async send(session: string, text: string, images: string[] = [], previews: string[] = [], id = `web-${crypto.randomUUID()}`) {

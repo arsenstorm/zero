@@ -2433,6 +2433,20 @@ test("the Tasks menu: sort by name, pause and resume all, what settled tasks lef
   await expect(page).toHaveURL(/\/archived$/);
 });
 
+test("the conversation's rail: a tick per message, a card, a jump to one not loaded", async () => {
+  await page.goto("/t/s-long");
+  await expect(page.getByText("Tidy the imports, round 36.")).toBeVisible();
+  const rail = page.locator(".max-md\\:hidden.absolute.top-10");
+  await expect(rail.locator("span.bg-ink")).toHaveCount(36);
+  // The first tick: round 1's card, its answer without Markdown; a click there loads its page and goes to it.
+  const box = (await rail.boundingBox())!;
+  const first = await rail.locator("span.bg-ink").first().boundingBox();
+  await page.mouse.move(box.x + 20, first!.y + 1);
+  await expect(page.getByText("Done for round 1: rename the settings keys. Two files changed, and the tests pass.")).toBeVisible();
+  await page.mouse.click(box.x + 20, first!.y + 1);
+  await expect(page.locator("#l0u")).toBeInViewport();
+});
+
 test("Settings › Devices: this browser removed", async () => {
   await page.goto("/settings/devices");
   const rows = page.locator('ul[aria-label="In this network"] li');

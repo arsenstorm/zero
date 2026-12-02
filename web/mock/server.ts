@@ -189,6 +189,19 @@ asks.push({
   options: ["Refuse it", "Allow it"], state: "waiting", output: "", agent: { name: "zerod-s-w-beta", label: "Beta daemon", host: "mac" }, createdAt: iso(minutes(10)),
 });
 
+// A long conversation, for the rail (its ticks, a jump to a message on a page not loaded yet): 36 turns, two pages.
+const asked = ["Rename the settings keys", "Move the theme into its own file", "Add a test for the switch", "Check the header in dark mode", "Drop the old toggle", "Tidy the imports"];
+session(
+  "s-long",
+  "Polish the Settings page",
+  "idle",
+  Array.from({ length: 36 }, (_, n) => [
+    user(`l${n}u`, `${asked[n % asked.length]}, round ${n + 1}.`, minutes(400 - n * 10)),
+    command(`l${n}c`, "rg -n settings src", minutes(399 - n * 10)),
+    agent(`l${n}a`, `Done for round ${n + 1}: ${asked[n % asked.length].toLowerCase()}. **Two files** changed, and the tests pass.`, minutes(398 - n * 10)),
+  ]).flat(),
+);
+
 // For the streamed-Markdown check (shots.spec.ts), which never shoots it: its replies pile up run after run.
 Object.assign(
   session("s-notes", "Write the release notes", "idle", [
@@ -1268,7 +1281,20 @@ const ops: Record<string, (ws: any, r: Json) => unknown> = {
     const s = sessions.get(r.session);
     if (!s) throw new Error("No such task");
     const end = s.items.findIndex((i) => i.id === r.before);
-    return s.items.slice(Math.max(0, end - (r.limit ?? 60)), end);
+    const from = r.from ? s.items.findIndex((i) => i.id === r.from) : -1;
+    return s.items.slice(from >= 0 && from < end ? from : Math.max(0, end - (r.limit ?? 60)), end);
+  },
+  // The user's own messages, each with the final answer of its turn (pages.rs `outline`).
+  outline: (_ws, r) => {
+    const s = sessions.get(r.session);
+    if (!s) throw new Error("No such task");
+    return s.items.flatMap((i, n) => {
+      if (i.kind.type !== "user" || /^<!-- from: /.test(i.kind.text)) return [];
+      const turn = s.items.slice(n + 1);
+      const next = turn.findIndex((t) => t.kind.type === "user");
+      const answer = (next < 0 ? turn : turn.slice(0, next)).find((t) => t.kind.type === "agent" && t.kind.finalAnswer)?.kind.text;
+      return [{ id: i.id, text: i.kind.text.slice(0, 300), answer: answer?.slice(0, 400) ?? null }];
+    });
   },
   // Stopped: what's queued is held until the user says (queueing again, or Send).
   interrupt: (_ws, r) => {

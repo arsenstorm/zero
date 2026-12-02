@@ -10,6 +10,7 @@ import { MessageActions } from "./MessageMenu";
 import { type Conversation as Held, type Item, MESSAGE_SIDE, type Sending, useZero, zero } from "../lib/zero";
 import { ChangeStep, Folder } from "../files/ChangeStep";
 import { Prose } from "./Prose";
+import { MessageRail } from "./MessageRail";
 
 // Another Mac's task: that Mac's key, which its pictures are fetched from.
 const Machine = createContext<string | null | undefined>(undefined);
@@ -137,7 +138,25 @@ export function Conversation({ conversation, sending, rewinds }: { conversation:
     return () => keep.disconnect();
   }, []);
 
+  // The rail's jump: to a message loaded, smoothly; to one not yet, its items loaded first and straight there.
+  const go = async (id: string) => {
+    pinned.current = false;
+    const held = () => !!zero.state.conversations[conversation.id]?.items.some((i) => i.id === id);
+    const loaded = held();
+    // ponytail: loads every item from it to what's held (the Mac swaps in a window of 60); a window if that's slow.
+    // Twice: a page the top's watch had under way when it was clicked drops this one.
+    for (let tries = 0; tries < 2 && !held(); tries++) await zero.loadEarlier(conversation.id, undefined, id);
+    requestAnimationFrame(() => {
+      const el = scroller.current;
+      const message = document.getElementById(id);
+      if (!el || !message) return;
+      const top = el.scrollTop + message.getBoundingClientRect().top - el.getBoundingClientRect().top - (conversation.issues?.length ? 84 : 24);
+      el.scrollTo({ top, behavior: loaded && !matchMedia("(prefers-reduced-motion: reduce)").matches ? "smooth" : "auto" });
+    });
+  };
+
   return (
+    <div className="relative flex min-h-0 flex-1 flex-col">
     <div
       ref={scroller}
       onScroll={(e) => {
@@ -189,6 +208,8 @@ export function Conversation({ conversation, sending, rewinds }: { conversation:
         ))}
       </div>
     </div>
+    <MessageRail key={conversation.id} session={conversation.id} version={`${latest}:${answer}`} scroller={scroller} go={go} />
+    </div>
   );
 }
 
@@ -227,7 +248,7 @@ function Bubble({ text, images, previews, fresh, item }: { text: string; images?
   const waiting = item && turn ? held(item, turn.items) : null;
   const pictures = images?.length ? images.map((path) => <Picture key={path} path={path} />) : previews?.map((src, n) => <Picture key={n} src={src} />);
   return (
-    <div data-user className={`${fresh ? "arrive " : ""}group/message flex max-w-[85%] flex-col items-end gap-2 self-end`}>
+    <div data-user id={item?.id} className={`${fresh ? "arrive " : ""}group/message flex max-w-[85%] flex-col items-end gap-2 self-end`}>
       {pictures?.length ? <div className="flex flex-wrap justify-end gap-2">{pictures}</div> : null}
       {text && <div className="rounded-2xl bg-bubble px-4 py-2.5 text-[15px] leading-normal whitespace-pre-wrap [overflow-wrap:anywhere]">{text}</div>}
       {text && (
