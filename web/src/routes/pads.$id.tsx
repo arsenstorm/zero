@@ -1,5 +1,6 @@
+import { ContextMenu } from "@base-ui/react/context-menu";
 import { createFileRoute, useNavigate, useRouterState } from "@tanstack/react-router";
-import { type KeyboardEvent, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type KeyboardEvent, type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { copy, takeWriteNext } from "../components/Pads";
 import { PhoneBar } from "../components/PhoneBar";
@@ -10,7 +11,7 @@ import { Icon, type IconName } from "../components/ui/icon";
 import { Skeleton } from "../components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../components/ui/tooltip";
 import { block, codeBlock, type Edit, link, newline, prefix, type Selection, shortcut, wrap } from "../lib/format";
-import { type Pad, tickAt } from "../lib/pads";
+import { type Pad, type PadSection, tickAt } from "../lib/pads";
 import { stamp } from "../lib/timeline";
 import { useZero, zero } from "../lib/zero";
 import { button, primary } from "../components/ui/look";
@@ -163,12 +164,30 @@ function PadView({ id }: { id: string }) {
     if (shownIn.current !== workspace) navigate({ to: "/pads" });
   }, [workspace, navigate]);
 
-  // A section's link: its heading at the top once the text is drawn, once per link (not again on Done or a write).
+  // A section's link: its heading at the top once the text is drawn, flashed, as the Mac's; in Edit, its line selected.
+  // Once per link (not again on Done or a write).
   const jumped = useRef("");
   useEffect(() => {
-    if (!hash || !pad || editing || jumped.current === hash) return;
+    const el = field.current;
+    if (!hash || !pad || jumped.current === hash || (editing && !el)) return;
     jumped.current = hash;
-    document.getElementById(decodeURIComponent(hash))?.scrollIntoView({ block: "start" });
+    const slug = decodeURIComponent(hash);
+    if (!el) {
+      const heading = document.getElementById(slug);
+      heading?.scrollIntoView({ block: "start" });
+      heading?.animate({ backgroundColor: ["var(--selected)", "transparent"] }, { duration: 1200, easing: "ease-out" });
+      return;
+    }
+    const line = pad.sections.find((s) => s.slug === slug)?.line;
+    const lines = text.split("\n");
+    if (!line || line > lines.length) return;
+    // In the field's own text, which leaves the folded title out.
+    const from = lines.slice(0, line - 1).join("\n").length + (line > 1 ? 1 : 0) - (text.length - el.value.length);
+    if (from < 0) return;
+    el.focus({ preventScroll: true });
+    el.setSelectionRange(from, from + lines[line - 1].length);
+    const view = scroller.current;
+    if (view) view.scrollTop += el.getBoundingClientRect().top + heightTo(el, from) - view.getBoundingClientRect().top - 24;
   }, [hash, pad?.revision, editing]);
 
   if (missing && !pad)
@@ -208,9 +227,9 @@ function PadView({ id }: { id: string }) {
               {editing ? (
                 <Editor text={text} title={p.title} field={field} change={change} write={() => write()} fail={setProblem} />
               ) : (pad ? text : p.content).trim() ? (
-                <div className="prose-zero text-[15px]">
+                <TextMenu pad={p}>
                   <Prose text={pad ? text : p.content} sections={p.sections} fold={p.title} tick={pad ? tickLine : undefined} />
-                </div>
+                </TextMenu>
               ) : (
                 <button type="button" onClick={toggle} className="h-24 rounded-xl text-left text-[15px] text-faint">
                   Write in Markdown…
@@ -279,6 +298,20 @@ function Editor({ text, title, field, change, write, fail }: { text: string; tit
       className="field-sizing-content min-h-[50vh] w-full resize-none bg-transparent p-0 font-mono text-base leading-relaxed outline-none placeholder:text-faint md:text-[13px]"
     />
   );
+}
+
+// How far down a textarea its text reaches before `at`: the same text, styled the same, measured off the page.
+function heightTo(field: HTMLTextAreaElement, at: number) {
+  const style = getComputedStyle(field);
+  const copy = document.createElement("div");
+  for (const key of ["font", "letterSpacing", "lineHeight", "padding", "tabSize", "width", "boxSizing", "overflowWrap", "wordBreak"] as const) copy.style[key] = style[key];
+  Object.assign(copy.style, { position: "absolute", visibility: "hidden", whiteSpace: "pre-wrap", top: "0", left: "-9999px" });
+  // The line itself starts there: what's before it, not its own height.
+  copy.textContent = field.value.slice(0, at).replace(/[^\n]*$/, "");
+  document.body.append(copy);
+  const height = copy.textContent ? copy.offsetHeight : 0;
+  copy.remove();
+  return height;
 }
 
 const mac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.userAgent);
@@ -388,6 +421,44 @@ function Title({ pad, renamed, fail }: { pad: Pad; renamed: (pad: Pad) => void; 
 }
 
 // Copy link, and beside it a Markdown link or a section's: the Mac's header.
+// A right-click in the text (the Mac's, in its editor): a link to the section the click is in, and to the pad, as
+// Markdown. With words selected or on a link, the browser's own menu, for its Copy; on a phone, a long press selects.
+// ponytail: the read view only; Edit keeps the browser's menu (paste, spelling), the Mac adds to its own.
+const coarse = typeof window !== "undefined" && matchMedia("(pointer: coarse)").matches;
+function TextMenu({ pad, children }: { pad: Pad; children: ReactNode }) {
+  const [section, setSection] = useState<PadSection>();
+  const link = `zero://pad/${pad.id}`;
+  if (coarse) return <div className="prose-zero text-[15px]">{children}</div>;
+  return (
+    <ContextMenu.Root>
+      <ContextMenu.Trigger
+        className="prose-zero text-[15px]"
+        onContextMenuCapture={(e) => {
+          const target = e.target as Element;
+          if (String(getSelection()).trim() || target.closest("a")) return e.stopPropagation();
+          const heads = [...e.currentTarget.querySelectorAll("h1[id], h2[id], h3[id], h4[id], h5[id], h6[id]")];
+          const above = heads.filter((h) => h.contains(target) || h.compareDocumentPosition(target) & Node.DOCUMENT_POSITION_FOLLOWING).at(-1);
+          setSection(pad.sections.find((s) => s.slug === above?.id));
+        }}
+      >
+        {children}
+      </ContextMenu.Trigger>
+      <DropdownMenuContent sideOffset={0}>
+        {section && (
+          <DropdownMenuItem onClick={() => copy(`[${section.title}](${link}#${section.slug})`)}>
+            <Icon name="link" />
+            Copy link to “{section.title}”
+          </DropdownMenuItem>
+        )}
+        <DropdownMenuItem onClick={() => copy(`[${pad.title}](${link})`)}>
+          <Icon name="link" />
+          Copy link to scratchpad
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </ContextMenu.Root>
+  );
+}
+
 function Links({ pad }: { pad: Pad }) {
   const link = `zero://pad/${pad.id}`;
   return (
