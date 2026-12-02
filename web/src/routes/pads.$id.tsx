@@ -238,7 +238,7 @@ function PadView({ id }: { id: string }) {
                 </p>
               )}
               {/* In the skeleton, its room only: hidden, it'd still be drawn as bones. */}
-              {pad ? <Toolbar field={field} shown={editing} /> : <div className="-my-2 h-9 md:h-7" />}
+              {pad ? <Toolbar field={field} shown={editing} /> : <div className="-my-2 h-11 md:h-9" />}
               {editing ? (
                 <Editor text={text} title={p.title} field={field} change={change} write={() => write()} fail={setProblem} />
               ) : // Only its "# Title" line, folded away: the prompt, as for an empty one.
@@ -372,7 +372,8 @@ function Toolbar({ field, shown }: { field: RefObject<HTMLTextAreaElement | null
     apply(el, edit({ text: el.value, start: el.selectionStart, end: el.selectionEnd }));
   };
   return (
-    <div role="toolbar" aria-label="Formatting" className={`-my-2 -ml-[9px] flex items-center gap-0.5 overflow-x-auto transition-opacity duration-150 ease-out ${shown ? "" : "invisible opacity-0"}`}>
+    // Held at the top while the text scrolls under it, as the Mac's sits over its own scroll view.
+    <div role="toolbar" aria-label="Formatting" className={`sticky top-0 z-10 -my-2 -ml-[9px] flex items-center gap-0.5 overflow-x-auto bg-page py-1 transition-opacity duration-150 ease-out ${shown ? "" : "invisible opacity-0"}`}>
       {tools.map((tool, i) =>
         tool ? (
           <Tooltip key={tool.name}>
