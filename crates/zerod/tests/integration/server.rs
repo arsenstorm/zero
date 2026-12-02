@@ -907,9 +907,17 @@ async fn a_task_gets_its_workspaces_mcp_servers_when_it_starts() {
         |workspace: Option<&str>| json!({"op": "start", "provider": "codex", "cwd": h.project, "prompt": "ls", "workspace": workspace});
     client.call(start(Some("cybersecurity"))).await;
     client.call(start(None)).await;
-    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
-    let configs: Vec<serde_json::Value> =
-        h.seen.lock().unwrap().iter().filter_map(|seen| seen.first("thread/start").map(|m| m["params"]["config"].clone())).collect();
+    // Codex is told a moment after `start` answers: longer on a busy Mac, so waited on (10 s at most), not timed.
+    let told = || -> Vec<serde_json::Value> {
+        h.seen.lock().unwrap().iter().filter_map(|seen| seen.first("thread/start").map(|m| m["params"]["config"].clone())).collect()
+    };
+    for _ in 0..1000 {
+        if told().len() == 2 {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    let configs = told();
     assert_eq!(configs.len(), 2, "{configs:?}");
     assert_eq!(configs[0]["mcp_servers.cve-lookup"]["env"]["REGION"], "eu", "the Cybersecurity task has its server");
     assert!(configs[1].get("mcp_servers.cve-lookup").is_none(), "Zero's doesn't: {}", configs[1]);
