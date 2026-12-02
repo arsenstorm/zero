@@ -1,8 +1,9 @@
 import { useNavigate } from "@tanstack/react-router";
-import { type ComponentProps, createContext, type ElementType, useContext, useMemo } from "react";
+import { type ComponentProps, createContext, type ElementType, useContext, useEffect, useMemo, useState } from "react";
 import Markdown, { type Components, defaultUrlTransform } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { type PadSection, padHref } from "../lib/pads";
+import { zero } from "../lib/zero";
 import { Icon } from "./ui/icon";
 
 type Node = { node?: { position?: { start: { line: number } } } };
@@ -49,8 +50,30 @@ function TaskBox({ node: _, type, checked, ...rest }: ComponentProps<"input"> & 
     </span>
   );
 }
+// A picture by its path on Zero's machine (an image pasted into a pad, kept in its .assets folder): drawn through zerod,
+// as the browser can't read the path; one with an address as it is. Its room kept until it comes.
+// ponytail: from this machine's zerod; another Mac's answer naming a path of its own shows the placeholder.
+const PICTURE_SIDE = 1600;
+function Picture({ node: _, src, alt, ...rest }: ComponentProps<"img"> & Node) {
+  const path = typeof src === "string" && src.startsWith("/") ? src : null;
+  const [shown, setShown] = useState(() => (path ? (zero.seen.get(`${PICTURE_SIDE} ${path}`) ?? null) : (src ?? null)));
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    if (path && !shown) zero.image(path, PICTURE_SIDE).then(setShown, () => setFailed(true));
+  }, [path]);
+  if (shown) return <img src={shown} alt={alt ?? ""} {...rest} className="h-auto max-w-full rounded-lg border border-stroke" />;
+  return (
+    <span
+      role="img"
+      aria-label={alt || "Image"}
+      title={failed ? "Zero can't show this image" : undefined}
+      className="block aspect-video w-full max-w-[480px] rounded-lg border border-stroke bg-selected"
+    />
+  );
+}
 const components: Components = {
   a: PadLink,
+  img: Picture,
   input: TaskBox,
   h1: heading("h1"),
   h2: heading("h2"),

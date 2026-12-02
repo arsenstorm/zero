@@ -454,7 +454,12 @@ function respond(s: Session, text: string) {
 }
 
 // Kept images by path (base64), and uploads in parts by their id, as zero-beta's uploads folder holds them.
-const files = new Map<string, string>([["/Users/you/Zero/screenshot.png", png(640, 400).toString("base64")]]);
+// A pad's pasted image, as the Mac keeps it (PadDocument.swift PadImages): in the pads' hidden .assets folder.
+const padImage = "/Users/you/.zero/scratchpads/.assets/5c1e0a2b.png";
+const files = new Map<string, string>([
+  ["/Users/you/Zero/screenshot.png", png(640, 400).toString("base64")],
+  [padImage, png(960, 540).toString("base64")],
+]);
 const parts = new Map<string, Buffer[]>();
 const keep = (name: string, data: string) => {
   const path = `/Users/you/.zero-beta/uploads/${now()}-${name.split("/").pop()}`;
@@ -506,7 +511,7 @@ const pads: MockPad[] = [
     folder: "Research",
     workspace: "zero",
     updated: 0,
-    content: `# Field notes\n\n${["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"]
+    content: `# Field notes\n\n![The board on Monday](<${padImage}>)\n\n${["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"]
       .map(
         (day, n) =>
           `## ${day}\n\nRead ${n + 3} pads before writing one. Most of the time went to finding the right section, not to the writing itself, so links to sections matter more than search.\n\n- [x] Read the notes from the day before\n- [${n % 2 ? "x" : " "}] Write down what changed\n- [ ] Hand the open questions to an agent\n\n> An agent reads the whole pad each time; a person reads the part they were sent to.\n\n\`\`\`sh\nzero pad read ${day.toLowerCase()} --section findings\n\`\`\`\n`,
