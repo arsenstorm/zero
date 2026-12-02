@@ -1,6 +1,5 @@
 import { type RefObject, useRef, useState } from "react";
-import { bytes, type Left } from "../lib/details";
-import { age } from "../lib/issues";
+import { bytes, type Left, ranFor } from "../lib/details";
 import { errorText, zero } from "../lib/zero";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "./ui/dialog";
 import { Icon } from "./ui/icon";
@@ -68,7 +67,7 @@ export function LeftRow({ thing: t, now, stop }: { thing: Left["things"][number]
           {t.name || "A process"}
         </span>
         <span className="text-muted tabular-nums">
-          {age(t.since, now)} · {t.memory > 0 ? bytes(t.memory) : "–"}
+          {ranFor(t.since, now)} · {t.memory > 0 ? bytes(t.memory) : "–"}
         </span>
       </span>
       <button

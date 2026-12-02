@@ -118,6 +118,15 @@ export function mentionedPR(texts: (string | null | undefined)[]) {
   return null;
 }
 
+// How long a thing left running has run, as the Mac's LeftRunningLook.age: "40 min", "3 h", "2 d" (an issue's time in
+// its state is issues.ts `age`, shorter: "40m").
+export function ranFor(since: number, now: number) {
+  const minutes = Math.floor(Math.max(0, now - since) / 60_000);
+  if (minutes < 60) return `${Math.max(1, minutes)} min`;
+  if (minutes < 48 * 60) return `${Math.floor(minutes / 60)} h`;
+  return `${Math.floor(minutes / (24 * 60))} d`;
+}
+
 // Bytes as memory is counted (1024s), as the Mac's ByteCountFormatter `.memory`: "512 KB", "340 MB", "2.1 GB".
 export function bytes(count: number) {
   const units = ["bytes", "KB", "MB", "GB", "TB"];
