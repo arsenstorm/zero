@@ -431,6 +431,9 @@ fn outcome(ask: &Value) {
     match ask["state"].as_str() {
         Some("answered") => {
             if ask["kind"] == "run" {
+                if ask["status"] == "stopped" {
+                    fail_with("zero: the user stopped the command while it ran", 4)
+                }
                 std::process::exit(ask["exitCode"].as_i64().unwrap_or(0) as i32)
             }
             println!("{}", ask["answer"].as_str().unwrap_or(""));
