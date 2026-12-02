@@ -52,6 +52,11 @@ async fn zerod(name: &str) -> (std::path::PathBuf, std::path::PathBuf) {
 
 /// The same, its browsers set up by `set` first (a gate on who attaches).
 async fn zerod_with(name: &str, set: impl FnOnce(&zerod::browser::Browsers)) -> (std::path::PathBuf, std::path::PathBuf) {
+    zerod_as(name, true, set).await
+}
+
+/// The same, its socket's peers Zero.app (`app`) or an agent's `zero`.
+async fn zerod_as(name: &str, app: bool, set: impl FnOnce(&zerod::browser::Browsers)) -> (std::path::PathBuf, std::path::PathBuf) {
     let home = temp_dir(name);
     let browsers = zerod::browser::Browsers::open(&home);
     set(&browsers);
@@ -72,7 +77,7 @@ async fn zerod_with(name: &str, set: impl FnOnce(&zerod::browser::Browsers)) -> 
             desktop: Default::default(),
             places: Default::default(),
             notices: tokio::sync::broadcast::channel(64).0,
-            peers: std::sync::Arc::new(|_| true),
+            peers: std::sync::Arc::new(move |_| app),
             mesh: Default::default(),
         },
         socket.clone(),
@@ -639,4 +644,66 @@ async fn take_over_and_hand_back_are_typed_for_a_browser_that_drives_the_task() 
     assert!(!back.contains("bank.example") && !back.contains("socks") && !back.contains("55") && !back.contains("id=7"), "{back}");
     let closed = zerod::browser::handed_back_words(812, None, "", &[], &[], true, &blocked);
     assert!(closed.contains("closed tab 812"), "{closed}");
+}
+
+/// Stop, Take over and Hand back on the task page's strip are the user's: an agent on the socket (the work Zero's
+/// agents share it) sends none of them, so it can't lift a Stop or hand back a tab the user holds. Zero.app's are taken.
+#[tokio::test]
+async fn browser_control_is_the_users_alone() {
+    let (_home, socket) = zerod_as("browser-control-agent", false, |b| b.drive("chrome-gate", "s1")).await;
+    let _chrome = attached(&socket, "chrome-gate").await;
+    let mut agent = Client::connect(&socket).await;
+    for action in ["stop", "hold", "release", "resume"] {
+        let reply = agent.call(json!({"id": action, "op": "browserControl", "session": "s1", "action": action})).await;
+        assert!(reply["error"].as_str().is_some_and(|e| e.contains("Only the user")), "{action}: {reply}");
+    }
+
+    let (home, socket) = zerod_as("browser-control-app", true, |b| b.drive("chrome-gate", "s1")).await;
+    std::fs::create_dir_all(home.join("archive/s1")).unwrap();
+    let task = zerod::model::Conversation::new("s1", zerod::model::Provider::Claude, home.to_str().unwrap());
+    std::fs::write(home.join("archive/s1/meta.json"), serde_json::to_string(&task).unwrap()).unwrap();
+    let mut chrome = attached(&socket, "chrome-gate").await;
+    let mut app = Client::connect(&socket).await;
+    for action in ["hold", "release", "stop", "resume"] {
+        let reply = app.call(json!({"id": action, "op": "browserControl", "session": "s1", "action": action})).await;
+        assert_eq!(reply["ok"], true, "{action}: {reply}");
+        let heard = loop {
+            let line = tokio::time::timeout(Duration::from_secs(5), chrome.lines.next_line()).await.expect("told").unwrap().unwrap();
+            let heard: Value = serde_json::from_str(&line).unwrap();
+            if heard["event"] == "browserControl" {
+                break heard;
+            }
+        };
+        assert_eq!((&heard["session"], &heard["action"]), (&json!("s1"), &json!(action)), "{heard}");
+    }
+}
+
+/// A task drives a browser, for the strip, while it has a tab of its own open there: the extension says how many each
+/// task has, on attach and as they open and close. None left, the strip goes.
+#[tokio::test]
+async fn a_task_drives_a_browser_while_it_has_a_tab_there() {
+    let (_home, socket) = zerod("browser-open-tabs").await;
+    let mut stranger = Client::connect(&socket).await;
+    let reply = stranger.call(json!({"id": "t", "op": "browserOpenTabs", "tabs": {"s1": 1}})).await;
+    assert!(reply["error"].as_str().is_some_and(|e| e.contains("Attach the browser first")), "{reply}");
+    use zerod::devices::{Kind, Level, grants};
+    assert!(grants(Kind::Extension, Level::Work, "browserOpenTabs"));
+    for kind in [Kind::Browser, Kind::Phone, Kind::Mac] {
+        assert!(!grants(kind, Level::Owner, "browserOpenTabs"), "{kind:?}");
+    }
+
+    let mut chrome = attached(&socket, "chrome-tabs").await;
+    let mut page = Client::connect(&socket).await;
+    let driving = async |page: &mut Client| {
+        let rows = page.call(json!({"id": "rows", "op": "browsers", "session": "s1"})).await;
+        rows["result"].as_array().unwrap().iter().find(|b| b["id"] == "chrome-tabs").unwrap_or_else(|| panic!("{rows}"))["driving"].clone()
+    };
+    assert_eq!(driving(&mut page).await, false);
+    let odd = chrome.call(json!({"id": "odd", "op": "browserOpenTabs", "tabs": ["s1"]})).await;
+    assert_eq!(odd["ok"], false, "{odd}");
+    let told = chrome.call(json!({"id": "two", "op": "browserOpenTabs", "tabs": {"s1": 2, "s2": 1}})).await;
+    assert_eq!(told["ok"], true, "{told}");
+    assert_eq!(driving(&mut page).await, true);
+    chrome.call(json!({"id": "s2", "op": "browserOpenTabs", "tabs": {"s2": 1}})).await;
+    assert_eq!(driving(&mut page).await, false, "its last tab closed");
 }

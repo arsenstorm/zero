@@ -117,6 +117,23 @@ export async function tabsOf(task) {
   return [...own, ...given];
 }
 
+/** How many tabs each task has open here (its groups' and those given it), by session: zerod's strip shows a task's
+ * browser while it has one. Zero's own group (no task) isn't counted. */
+export async function openCounts() {
+  const state = await kept();
+  const counts = {};
+  for (const group of Object.keys(state.groups)) {
+    if (group === "zero") continue;
+    let open = 0;
+    for (const found of await groupsOf({ group }, state))
+      open += (await chrome.tabs.query({ groupId: found.id })).length;
+    if (open) counts[group] = open;
+  }
+  for (const [id, session] of Object.entries(state.shared))
+    if (await exists((i) => chrome.tabs.get(i), Number(id))) counts[session] = (counts[session] || 0) + 1;
+  return counts;
+}
+
 /** A tab of the task's, or why not. */
 export async function own(task, tabId) {
   if (typeof tabId !== "number")

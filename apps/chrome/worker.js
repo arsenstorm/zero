@@ -3,7 +3,7 @@
 // it if it ever drops.
 
 import { letGo, run, stopped } from "./tools.js";
-import { blocked, sessionOf, setLight, tabsOf } from "./tabs.js";
+import { blocked, openCounts, sessionOf, setLight, tabsOf } from "./tabs.js";
 import { event, useZero } from "./cdp.js";
 import { open } from "./flavour.js";
 import { floor, guarded } from "./floor.js";
@@ -41,6 +41,7 @@ async function connect() {
     void chrome.runtime.lastError;
     lastError = port?.error || null;
     port = null;
+    toldTabs = null;
     for (const [, { fail }] of replies) fail(new Error("Zero went away"));
     replies.clear();
     retry();
@@ -52,6 +53,21 @@ async function connect() {
     version: chrome.runtime.getManifest().version,
   });
   wait = 1000;
+  countTabs();
+}
+
+// How many tabs each task has open here, told to zerod after the hello and as they change, only when they do: the task
+// page's strip shows this browser while the task has a tab in it.
+let toldTabs = null;
+let counting = null;
+function countTabs() {
+  clearTimeout(counting);
+  counting = setTimeout(async () => {
+    if (!port) return;
+    const tabs = await openCounts();
+    const said = JSON.stringify(tabs);
+    if (said !== toldTabs) ask("browserOpenTabs", { tabs }).then(() => (toldTabs = said), () => {});
+  }, 300);
 }
 
 function retry() {
@@ -197,7 +213,10 @@ chrome.webNavigation?.onCompleted.addListener(async ({ tabId, frameId }) => {
 chrome.webNavigation?.onCreatedNavigationTarget.addListener(async ({ sourceTabId, url }) => {
   if (await holdOf(sourceTabId)) noted(sourceTabId, "opened", url, await hiding());
 });
-chrome.tabs.onRemoved?.addListener((tabId) => handBack(tabId, true));
+chrome.tabs.onRemoved?.addListener((tabId) => (handBack(tabId, true), countTabs()));
+chrome.tabs.onCreated?.addListener(countTabs);
+chrome.tabs.onUpdated?.addListener((tabId, change) => "groupId" in change && countTabs());
+chrome.storage.onChanged?.addListener((changes) => (changes.groups || changes.shared) && countTabs());
 
 // An unpacked extension isn't reloaded when its files change: when Zero installs a newer one, it reloads itself.
 async function updated() {

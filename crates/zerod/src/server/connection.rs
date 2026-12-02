@@ -569,6 +569,7 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
             || request.op == "browserStop"
             || request.op == "browserHeld"
             || request.op == "browserHandBack"
+            || request.op == "browserOpenTabs"
         {
             let asked: Value = serde_json::from_str(&line).unwrap_or_default();
             let answer = match browser.as_deref() {

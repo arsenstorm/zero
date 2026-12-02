@@ -207,3 +207,8 @@ test("a tab the user took over is refused to its task until they hand it back", 
   await setHeld(7, null);
   expect(await refused(call("browser_js", { tabId: 7, text: "1" }, task))).not.toContain("took over");
 });
+
+test("a task's open tabs are counted for zerod's strip: a tab given it counts, Zero's own group doesn't", async () => {
+  const { openCounts } = await import("../../chrome/tabs.js");
+  expect(await openCounts()).toEqual({ s1: 1 });
+});

@@ -682,6 +682,8 @@ async fn the_strip_reads_driving_held_and_stopped_and_resume_clears_the_stop() {
     let idle = row(&mut page).await;
     assert_eq!((&idle["driving"], &idle["held"], &idle["stopped"]), (&json!(false), &Value::Null, &json!(false)), "{idle}");
     zerod.browsers.drive(&device, &session);
+    assert_eq!(row(&mut page).await["driving"], false, "used once, no tab of the task's open there");
+    link.call(json!({"op": "browserOpenTabs", "tabs": {session.as_str(): 1}})).await.expect("its tabs");
     assert_eq!(row(&mut page).await["driving"], true);
 
     let held = json!({"op": "browserHeld", "session": session, "tab": 7, "title": "Checkout\nnow", "url": "https://shop.example/pay?card=4242"});

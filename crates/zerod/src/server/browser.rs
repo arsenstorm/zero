@@ -212,6 +212,14 @@ pub(super) async fn own_op(zerod: &Zerod, id: &str, op: &str, asked: &Value) -> 
             zerod.browsers.stop(session);
             zerod.daemon.interrupt(session).await.map(|_| Value::Null)
         }
+        // How many tabs each task has open in this browser (its groups' and those given it), on attach and as they
+        // open and close: a task drives it, for the strip, while it has one.
+        "browserOpenTabs" => {
+            let tabs = asked["tabs"].as_object().filter(|t| t.len() <= 500).ok_or("tabs: each task's session and how many of its tabs are open")?;
+            let counts = tabs.iter().map(|(session, n)| Some((session.clone(), n.as_u64()?))).collect::<Option<_>>();
+            zerod.browsers.open_tabs(id, counts.ok_or("tabs: each count a whole number")?);
+            Ok(Value::Null)
+        }
         // The user took over a tab of the task's, or handed it back: told in zerod's words, the page only quoted.
         "browserHeld" | "browserHandBack" => {
             let session = asked["session"].as_str().ok_or("Which task?")?;

@@ -210,6 +210,19 @@ struct State {
     stopped: std::collections::HashSet<String>,
     /// The tabs the user took over in each session, with their titles: until handed back or their browser goes.
     held: std::collections::BTreeMap<(String, i64), String>,
+    /// How many tabs each session has open in each browser, as the browser last said: it drives those with one.
+    tabs: HashMap<String, HashMap<String, u64>>,
+}
+
+impl State {
+    /// Browser `id` drives `session`: a call sent to it, a tab given, or a tab of the task's open there.
+    fn drives(&self, id: &str, session: &str) -> bool {
+        self.driven.contains(&(id.to_string(), session.to_string())) || self.open(id, session)
+    }
+
+    fn open(&self, id: &str, session: &str) -> bool {
+        self.tabs.get(id).and_then(|t| t.get(session)).is_some_and(|n| *n > 0)
+    }
 }
 
 /// The Chromes connected, and the calls on their way to them.
@@ -659,7 +672,12 @@ impl Browsers {
     }
 
     pub fn drives(&self, id: &str, session: &str) -> bool {
-        self.state.lock().unwrap().driven.contains(&(id.to_string(), session.to_string()))
+        self.state.lock().unwrap().drives(id, session)
+    }
+
+    /// Browser `id`'s tabs open by session, as it says them now (attach, a tab opened or closed).
+    pub fn open_tabs(&self, id: &str, tabs: HashMap<String, u64>) {
+        self.state.lock().unwrap().tabs.insert(id.to_string(), tabs);
     }
 
     /// The user pressed Stop for `session` in a browser: it acts for it again after their own next message (`resume`).
@@ -691,7 +709,7 @@ impl Browsers {
             return Err("stop, hold, release or resume?".into());
         }
         let mut state = self.state.lock().unwrap();
-        if !state.driven.iter().any(|(id, s)| s == session && state.browsers.iter().any(|b| &b.id == id)) {
+        if !state.browsers.iter().any(|b| state.drives(&b.id, session)) {
             return Err("No browser is driving this task now: nothing to stop or take over".into());
         }
         match action {
@@ -699,7 +717,7 @@ impl Browsers {
             "resume" => state.stopped.remove(session),
             _ => false,
         };
-        let driving = state.browsers.iter().filter(|b| state.driven.contains(&(b.id.clone(), session.to_string())));
+        let driving = state.browsers.iter().filter(|b| state.drives(&b.id, session));
         for browser in driving {
             let _ = browser.send.send(json!({"event": "browserControl", "session": session, "action": action}));
         }
@@ -732,7 +750,8 @@ impl Browsers {
             firefox.set_extension(None)
         }
         state.browsers.retain(|b| b.id != id);
-        let gone: Vec<String> = state.driven.iter().filter(|(browser, _)| browser == id).map(|(_, s)| s.clone()).collect();
+        let mut gone: Vec<String> = state.driven.iter().filter(|(browser, _)| browser == id).map(|(_, s)| s.clone()).collect();
+        gone.extend(state.tabs.remove(id).into_iter().flat_map(|t| t.into_keys()));
         state.held.retain(|(session, _), _| !gone.contains(session));
         state.driven.retain(|(browser, _)| browser != id);
         let gone: Vec<u64> = state.pending.iter().filter(|(_, (to, _))| to == id).map(|(call, _)| *call).collect();
@@ -815,7 +834,8 @@ impl Browsers {
         let state = self.state.lock().unwrap();
         for row in rows.as_array_mut().into_iter().flatten() {
             let id = row["id"].as_str().unwrap_or("").to_string();
-            let driving = row["connected"] == true && state.driven.contains(&(id, session.to_string()));
+            // Only while the task has a tab open there: a browser it once used shows nothing.
+            let driving = row["connected"] == true && state.open(&id, session);
             let held = state.held.iter().find(|((s, _), _)| driving && s == session);
             row["driving"] = json!(driving);
             row["held"] = json!(held.map(|((_, tab), title)| json!({"tab": tab, "title": title})));
