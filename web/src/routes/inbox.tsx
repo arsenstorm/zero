@@ -83,7 +83,7 @@ function InboxPage() {
             ))}
           </Table>
         ) : (
-          read ? <EmptyState icon="circle-check" title="Nothing answered yet" detail="What you answer or approve shows here." /> : <Loading />
+          read ? <EmptyState className="mt-6 md:-mx-4" title="Nothing answered yet" detail="What you answer or approve shows here." /> : <Loading />
         )}
       </Page>
     );
@@ -118,7 +118,7 @@ function InboxPage() {
           )}
         </Table>
       ) : (
-        read ? <EmptyState icon="inbox" title="You're all caught up" detail="Agents' questions and approvals land here." /> : <Loading />
+        read ? <EmptyState className="mt-6 md:-mx-4" title="You're all caught up" detail="Agents' questions and approvals land here." /> : <Loading />
       )}
     </Page>
   );

@@ -93,7 +93,7 @@ function Listed({ items, words, unfolded, onUnfold }: { items: LaterItem[]; word
   const kept = found.filter((i) => !i.suggested || i.done);
   if (!items.length)
     return (
-      <EmptyState icon="bookmark" title="No notes yet" className="pt-16" detail="Tasks you save for later wait here, paused, with the notes agents save for you." />
+      <EmptyState title="No notes yet" detail="Tasks you save for later wait here, paused, with the notes agents save for you." />
     );
   if (!found.length) return <p className="pt-6 text-center text-sm text-faint">Nothing in Later matches</p>;
   // Its own gap: inside Skullet's wrapper the page's doesn't reach these.

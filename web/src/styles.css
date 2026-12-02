@@ -169,6 +169,8 @@
 html,
 body {
   height: 100%;
+  /* No sideways rubber band, and no swipe back or forward by a sideways scroll that ran out. */
+  overscroll-behavior-x: none;
   background: var(--sidebar);
   color: var(--ink);
   font-family: var(--font-sans);
@@ -319,6 +321,11 @@ textarea {
 .pad-text :is(h5, h6) {
   font-size: 14px;
 }
+/* A small heading's line is as tall as a line of the words (24 px): a line made one ("### ") moves down to what it
+   heads, and what's under it stays where it was. On its own shorter line, that came up as the line went down. */
+.pad-text :is(h3, h4, h5, h6) {
+  line-height: 24px;
+}
 .pad-text :is(h1, h2, h3, h4, h5, h6) + * {
   margin-top: 4px;
 }
@@ -392,4 +399,99 @@ textarea {
   to {
     stroke-dashoffset: -1;
   }
+}
+
+/* A checklist's box (Prose): the same whole number of screen pixels (--dpx, __root) over the capitals as under the
+   baseline, so the words sit in its exact middle at any zoom. A fixed 16 px box left an odd number of screen pixels
+   to share, and the browser snaps the box and the letters apart: the words sat half a screen pixel high or low. */
+.task-box {
+  --gap: round(2.75px, var(--dpx, 1px));
+  width: calc(round(1cap, var(--dpx, 1px)) + 2 * var(--gap));
+  height: calc(round(1cap, var(--dpx, 1px)) + 2 * var(--gap));
+  vertical-align: calc(-1 * var(--gap));
+}
+
+/* A pad's framed blocks (a picture, a video, code, a table) bleed 16 px on a wider screen, as the pages' cards and rows
+   do: what's written in them starts where the pad's words start. */
+.pad-text table {
+  border: 1px solid var(--stroke);
+  border-radius: 16px;
+  width: fit-content;
+  max-width: 100%;
+}
+.pad-text th,
+.pad-text td {
+  padding: 8px 16px;
+}
+.pad-text tr:last-child td {
+  border-bottom: 0;
+}
+@media (min-width: 48rem) {
+  .pad-text [data-picture],
+  .pad-text video,
+  .pad-text iframe,
+  .pad-text pre,
+  .pad-text table {
+    margin-inline: -16px;
+    max-width: calc(100% + 32px);
+    /* As round as the bleed is wide: the corner's curve ends where the words start. */
+    border-radius: 16px;
+  }
+  .pad-text pre {
+    padding-inline: 16px;
+  }
+}
+
+/* A pad's skeleton waits 150 ms before it shows: a pad is most often read sooner, and bones in a sample's shape for a
+   frame or two read as the text jumping. */
+.pad-wait [skullet-loading] {
+  animation: pad-wait 150ms step-end;
+}
+@keyframes pad-wait {
+  from {
+    opacity: 0;
+  }
+}
+
+/* A pad's editor (PadEditor): the empty pad's prompt, and a code block's language at its top right, as the Mac's. */
+.pad-text .pad-empty::before {
+  content: attr(data-placeholder);
+  float: inline-start;
+  height: 0;
+  color: var(--faint);
+  pointer-events: none;
+}
+/* HTML written in the pad, shown as it is written. */
+.pad-text [data-raw] {
+  color: var(--muted);
+}
+.prose-zero.pad-text pre[data-raw] {
+  white-space: pre-wrap;
+}
+/* A picture in the editor stands on its line, as tall as itself: a block there would leave the editor's own line end
+   under it, and the page a line taller than it reads. */
+.pad-text.ProseMirror img[data-picture] {
+  display: inline-block;
+  vertical-align: bottom;
+}
+.pad-text.ProseMirror span[data-picture] {
+  display: inline-flex;
+  vertical-align: bottom;
+}
+/* A new table's empty columns have a width to write in. */
+.pad-text.ProseMirror :is(th, td) {
+  min-width: 6em;
+}
+.pad-text pre[data-language] {
+  position: relative;
+}
+.pad-text pre[data-language]::after {
+  content: attr(data-language);
+  position: absolute;
+  top: 8px;
+  right: 12px;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  color: var(--faint);
+  user-select: none;
 }

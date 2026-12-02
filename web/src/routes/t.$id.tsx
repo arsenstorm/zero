@@ -230,7 +230,7 @@ function TaskPage() {
             {conversation?.issues?.length ? <IssueStrip key={id} issues={conversation.issues} /> : null}
           </div>
         ) : away ? (
-          <EmptyState icon="power-off" title={`${macName} is offline`} detail={`${since ? `Since ${since}. ` : ""}Its tasks open again when it's back.`} />
+          <EmptyState fill ghost={false} title={`${macName} is offline`} detail={`${since ? `Since ${since}. ` : ""}Its tasks open again when it's back.`} />
         ) : missing ? (
           <p role="alert" className="flex-1 px-6 pt-10 text-center text-[15px] text-muted">
             Zero can't open this task: {missing}

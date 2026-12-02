@@ -33,17 +33,17 @@ function Board() {
               {(shown) => <Table title="Running" rows={shown} places={places} head />}
             </Skeleton>
           )}
+          {/* No tasks at all: the table's shape, empty, where it would be. */}
+          {empty && (
+            <EmptyState title="No tasks yet" detail="Each task is an agent at work on one thing you asked.">
+              <Link to="/new" className={`${primary} flex items-center`}>
+                New task
+              </Link>
+            </EmptyState>
+          )}
           {offline.length > 0 && <Table title="Not running" rows={offline} places={places} head={!running.length} />}
         </div>
       </div>
-      {/* No tasks at all: the page's one empty state, centred in the whole page. */}
-      {empty && (
-        <EmptyState icon="list-checkbox" title="No tasks yet" detail="Each task is an agent at work on one thing you asked." className="absolute inset-0 top-12 md:top-0">
-          <Link to="/new" className={`${primary} flex items-center`}>
-            New task
-          </Link>
-        </EmptyState>
-      )}
     </div>
   );
 }
