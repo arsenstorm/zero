@@ -45,6 +45,8 @@ type Way = { flow: Flow } | { flow: "key"; cli: Provider; provider?: (typeof ope
 const relayedKey = "Type a key in Zero on the Mac itself: a key isn't sent through the relay";
 // Why Claude Code's /login isn't offered: zero-beta runs it only for its own machine's page (the token still is).
 const relayedLogin = "Sign in with Claude in Zero on the Mac itself, or use a long-lived token";
+// Why Rename is off: zero-beta takes no sign-in op through the relay.
+const relayedRename = "Rename it in zero-beta's page on its own machine: accounts aren't changed through the relay";
 
 const capital = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
 
@@ -206,6 +208,7 @@ function AddMenu({ cli, pick, addModel }: { cli: Provider; pick: (way: Way) => v
 function Row({ signin, isDefault, usage, now, makeDefault, rename, remove }: { signin: SignIn; isDefault: boolean; usage?: Usage; now: number; makeDefault: () => void; rename: () => void; remove: () => void }) {
   // Opened, its usage under it in tiles (the Mac's AccountDetails).
   const [open, setOpen] = useState(false);
+  const relayed = useZero((s) => s.relayed);
   return (
     <li className="flex flex-col">
       <div className="flex h-[60px] items-center gap-3 pr-2 md:h-[52px]">
@@ -250,7 +253,9 @@ function Row({ signin, isDefault, usage, now, makeDefault, rename, remove }: { s
           <DropdownMenuContent align="end">
             {!signin.pending && (
               <>
-                <DropdownMenuItem onClick={rename}>Rename…</DropdownMenuItem>
+                <DropdownMenuItem disabled={relayed} title={relayed ? relayedRename : undefined} onClick={rename}>
+                  Rename…
+                </DropdownMenuItem>
                 {!isDefault && <DropdownMenuItem onClick={makeDefault}>Make default</DropdownMenuItem>}
                 <DropdownMenuSeparator />
               </>
