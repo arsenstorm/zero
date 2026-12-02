@@ -140,7 +140,7 @@ function LoopView({ name }: { name: string }) {
                   className="h-[22px] min-w-0 bg-transparent text-base text-muted outline-none placeholder:text-faint md:text-[13px]"
                 />
                 {/* Its room kept: a failed save never pushes the text down while the user types. */}
-                <p role={problem ? "alert" : undefined} title={problem ?? undefined} className="h-5 truncate text-sm text-red">
+                <p role="alert" title={problem ?? undefined} className="h-5 truncate text-sm text-red">
                   {problem}
                 </p>
               </header>
