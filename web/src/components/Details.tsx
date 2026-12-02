@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useState } from "react";
-import { extensions, takesPicks } from "../lib/browsers";
+import { defaultBrowser, extensions, takesPicks } from "../lib/browsers";
 import { bytes, type Followed, type Groups, followTitle, followUrl, type IssueLinks, linkGroups, mentionedPR, ownLinks, shown, source, usesTotal } from "../lib/details";
 import { boardState, counts, sorted } from "../lib/issues";
 import { capital, listed, modelName, providerName, readable, rowOf, startAdvisor, withAdded } from "../lib/models";
@@ -278,60 +278,59 @@ function TaskBrowser({ session, fail }: { session: string; fail: (e: unknown) =>
   // zerod's list: the connected browsers and, asleep, the task's own pick (`connected: false`); `used` on the one its
   // next call goes to. null until first read: nothing is said before.
   const [rows, setRows] = useState<{ id: string; used: boolean; connected?: boolean }[] | null>(null);
+  // The user's order (Settings › Browsers), read once: with no row used, its default sleeps, and is named from it.
+  const [order, setOrder] = useState<string[] | undefined>();
   useEffect(() => {
     if (status !== "ready") return;
     if (!devices) zero.loadDevices().catch(() => {});
+    zero.call("browserSettings").then((k) => setOrder((k as { order?: string[] }).order), () => {});
     const read = () => zero.call("browsers", { session }).then((list) => setRows(list as typeof rows), () => {});
     read();
     const every = setInterval(read, 3000);
     return () => clearInterval(every);
   }, [session, status]);
-  const browsers = extensions(devices ?? []);
+  const browsers = extensions(devices ?? [], order);
   if (!browsers.length) return null;
   if (!rows) return <Property name="Browser">{"\u00a0"}</Property>;
-  const used = rows.find((b) => b.used)?.id ?? null;
   const on = (key: string) => rows.some((b) => b.id === key && b.connected !== false);
-  const name = (key: string) => browsers.find((d) => d.key === key)?.name ?? "A browser";
-  const state = (key: string) => (on(key) ? "" : " · not connected");
-  // Its default asleep: "Not connected"; none connected at all: "None connected".
-  const nothing = rows.some((b) => b.connected !== false) ? "Not connected" : "None connected";
+  const shown =
+    rows.find((b) => b.used)?.id ?? defaultBrowser(browsers, order, rows.filter((b) => b.connected !== false).map((b) => b.id))?.key ?? null;
+  // As Settings › Browsers says it: a dot, the name, and after it, muted, whether it's connected.
+  const label = (key: string) => (
+    <span className="flex min-w-0 items-center gap-1.5">
+      <span aria-hidden className={`size-1.5 shrink-0 rounded-full ${on(key) ? "bg-green" : "bg-ink/20"}`} />
+      {/* The name first: in a narrow pane the state is cut before it (the dot still says it). */}
+      <span className="max-w-full shrink-0 truncate">{browsers.find((d) => d.key === key)?.name ?? "A browser"}</span>
+      {/* The space isn't drawn between flex items (the gap is), but it's read: "Chrome on M1 · not connected". */}
+      {!on(key) && " "}
+      {!on(key) && <span className="min-w-0 truncate text-muted">· not connected</span>}
+    </span>
+  );
   if (browsers.length === 1 || !takesPicks(rows))
-    return (
-      <Property name="Browser">
-        <span className={`block truncate ${used ? "" : "text-muted"}`}>{used ? name(used) + state(used) : nothing}</span>
-      </Property>
-    );
+    return <Property name="Browser">{shown ? label(shown) : <span className="text-muted">None connected</span>}</Property>;
   return (
     <Property name="Browser">
       <Select
-        items={Object.fromEntries(browsers.map((d) => [d.key, d.name + state(d.key)]))}
-        value={used}
+        items={Object.fromEntries(browsers.map((d) => [d.key, d.name + (on(d.key) ? "" : " · not connected")]))}
+        value={shown}
         onValueChange={picked((key: string) => {
           setRows([...rows.filter((b) => b.id !== key).map((b) => ({ ...b, used: false })), { id: key, used: true, connected: on(key) }]);
           zero.call("browserPick", { session, browser: key }).catch(fail);
         })}
       >
-        <SelectTrigger aria-label="Browser" className="-my-2 -ml-3 h-9 max-w-full text-[length:inherit] text-ink md:h-9">
-          {/* Its state as the Settings page draws it, a dot: the words don't fit beside the name in the pane. */}
-          <SelectValue placeholder={nothing} className={used ? "" : "text-muted"}>
-            {(key: string | null) =>
-              key ? (
-                // Relative: its sr-only words are placed in it, not below the pane, where they made the page scroll.
-                <span className="relative flex min-w-0 items-center gap-1.5">
-                  <span aria-hidden className={`size-1.5 shrink-0 rounded-full ${on(key) ? "bg-green" : "bg-ink/20"}`} />
-                  <span className="truncate">{name(key)}</span>
-                  <span className="sr-only">{state(key)}</span>
-                </span>
-              ) : (
-                nothing
-              )
-            }
+        <SelectTrigger
+          aria-label="Browser"
+          title={shown ? browsers.find((d) => d.key === shown)?.name + (on(shown) ? "" : " · not connected") : undefined}
+          className="-my-2 -ml-3 h-9 max-w-full text-[length:inherit] text-ink md:h-9"
+        >
+          <SelectValue placeholder="None connected" className={shown ? "" : "text-muted"}>
+            {(key: string | null) => (key ? label(key) : "None connected")}
           </SelectValue>
         </SelectTrigger>
         <SelectContent>
           {browsers.map((d) => (
             <SelectItem key={d.key} value={d.key}>
-              {d.name + state(d.key)}
+              {d.name + (on(d.key) ? "" : " · not connected")}
             </SelectItem>
           ))}
         </SelectContent>

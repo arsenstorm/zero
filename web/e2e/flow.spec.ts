@@ -2609,14 +2609,15 @@ test("a task's browser: the order, New task's choice, the task page's pick", asy
   await menu("Chrome on M1", "Make default");
   await expect(first).toContainText(/Chrome on M1.*Default/s);
 
-  // Its default asleep: the task's calls are refused, said so; another picked, then the asleep one, said asleep.
+  // Its default asleep: the task's calls are refused, the default named and said asleep; another picked, then the
+  // asleep one again.
   await page.goto("/t/s-lead");
   await page.getByRole("button", { name: "The task's details" }).click();
   const pane = page.getByRole("complementary", { name: "The task's details" });
   const pick = pane.getByRole("combobox", { name: "Browser" });
-  await expect(pick).toHaveText("Not connected");
+  await expect(pick).toHaveText("Chrome on M1 · not connected");
   await pick.click();
-  await expect(page.getByRole("option")).toHaveText(["Chrome on this Mac", "Chrome on M1 · not connected", "Chrome on build box"]);
+  await expect(page.getByRole("option")).toHaveText(["Chrome on M1 · not connected", "Chrome on this Mac", "Chrome on build box"]);
   await page.getByRole("option", { name: "Chrome on build box" }).click();
   await page.clock.fastForward("00:04");
   await expect(pick).toHaveText("Chrome on build box");
