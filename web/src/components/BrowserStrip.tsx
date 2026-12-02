@@ -33,7 +33,7 @@ export function BrowserStrip({ session, fail, over }: { session: string; fail: (
     setRows(rows.map((b) => (b === driving ? { ...b, ...next } : b)));
     zero.call("browserControl", { session, action }).catch(fail);
   }
-  const words = driving.stopped ? "Stopped until you reply" : driving.held ? "You have the tab" : driving.name;
+  const words = driving.stopped ? "Stopped" : driving.held ? "You have the tab" : driving.name;
   const handBack = driving.stopped
     ? () => control("resume", { stopped: false })
     : () => control("release", { held: null });
@@ -56,7 +56,7 @@ export function BrowserStrip({ session, fail, over }: { session: string; fail: (
           )}
           {/* The lead's rule: Stop stays while the user holds the tab too, as the user's brake. */}
           {!driving.stopped && (
-            <Action title="Stop the agent and its browser until you reply" onClick={() => control("stop", { stopped: true })}>
+            <Action title="Stop the agent and its browser" onClick={() => control("stop", { stopped: true })}>
               Stop
             </Action>
           )}
