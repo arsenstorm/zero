@@ -4,7 +4,7 @@ import { amount, byProject, clearConfirm, kindNames, removeConfirm, type Storage
 import { errorText, useZero, zero } from "../lib/zero";
 import { Confirm } from "./Confirm";
 import { Frame, Row, Section } from "./Settings";
-import { ghost } from "./ui/look";
+import { control } from "./ui/look";
 import { Skeleton } from "./ui/skeleton";
 
 // A walk's read, asked again every 0.75 s while zerod walks (it answers at once with the last walk). A change shows at
@@ -94,7 +94,7 @@ export function StorageSettings() {
               <Row key={row.kind} title={kindNames[row.kind]?.[0] ?? row.kind} detail={row.keeps.why}>
                 <span className="shrink-0 text-sm text-muted tabular-nums">{amount(row, row.kind)}</span>
                 {row.clear && !relayed && (
-                  <button type="button" disabled={!row.clear.count} title={row.clear.count ? undefined : "Nothing to clear now"} onClick={() => setClearing(row)} className={ghost}>
+                  <button type="button" disabled={!row.clear.count} title={row.clear.count ? undefined : "Nothing to clear now"} onClick={() => setClearing(row)} className={control}>
                     Clear
                   </button>
                 )}
@@ -140,7 +140,7 @@ export function WorktreesSettings() {
                       {!!w.unpushed && <span className={state}>{w.unpushed} unpushed</span>}
                       {w.size !== null && <span className="shrink-0 text-sm text-muted tabular-nums">{bytes(w.size)}</span>}
                       {w.removable && !relayed && (
-                        <button type="button" onClick={() => setRemoving(w)} className={ghost}>
+                        <button type="button" onClick={() => setRemoving(w)} className={control}>
                           Remove
                         </button>
                       )}

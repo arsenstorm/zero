@@ -10,7 +10,7 @@ import { RowMenu } from "./ui/context-menu";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "./ui/dropdown-menu";
 import { Icon } from "./ui/icon";
 import { Skeleton } from "./ui/skeleton";
-import { button, field, ghost, more, primary } from "./ui/look";
+import { button, control, field, ghost, more, primary } from "./ui/look";
 
 // Over a relay, a browser adds no device and removes only itself (devices.rs): that's for zero-beta's own machine.
 const relayedAdd = "Add a device in Zero on the machine itself: not through the relay";
@@ -135,7 +135,7 @@ function DeviceLine({ row, relayed, check, renaming, rename, save, done, remove 
         <span className="truncate text-[13px] text-muted md:text-xs">{row.detail ?? (row.device ? detail(row.device) : "")}</span>
       </div>
       {row.pairing ? (
-        <button type="button" onClick={() => check(row.pairing!)} className={ghost}>
+        <button type="button" onClick={() => check(row.pairing!)} className={control}>
           Check…
         </button>
       ) : (
@@ -422,7 +422,7 @@ function AddMac({ took }: { took: (pairing: Check) => void }) {
                 aria-checked={l.id === level}
                 tabIndex={l.id === level ? 0 : -1}
                 onClick={() => l.id !== level && pick(l.id)}
-                className="h-10 rounded-md px-3 text-[13px] whitespace-nowrap md:h-7 text-muted transition-colors duration-150 hover:text-ink aria-checked:bg-page aria-checked:text-ink aria-checked:shadow-[0_0_0_0.5px_var(--menu-stroke),0_1px_2px_rgb(0_0_0/0.08)] pointer-coarse:h-10 pointer-coarse:text-[14px]"
+                className="h-10 rounded-md px-3 text-[13px] whitespace-nowrap md:h-7 text-muted transition-colors duration-150 hover:text-ink aria-checked:bg-page aria-checked:text-ink pointer-coarse:h-10 pointer-coarse:text-[14px]"
               >
                 {l.name}
               </button>

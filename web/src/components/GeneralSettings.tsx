@@ -5,7 +5,7 @@ import { setting, shortcutGroups } from "../lib/settingsIndex";
 import { zero } from "../lib/zero";
 import { Choice, Frame, Row, Section, TextSetting, useSettings } from "./Settings";
 import { Skeleton } from "./ui/skeleton";
-import { ghost } from "./ui/look";
+import { control } from "./ui/look";
 
 // Settings › General: how this browser shows Zero, where its tasks open, and Zero's restart.
 export function GeneralSettings() {
@@ -31,7 +31,7 @@ export function GeneralSettings() {
       {/* The Mac restarts zerod from Settings › General's Health, at once: here, zero-beta, on the same port. */}
       <Section title="Health">
         <Row setting="restart">
-          <button type="button" disabled={restarting} onClick={() => (setRestarting(true), zero.restart().finally(() => setRestarting(false)))} className={ghost}>
+          <button type="button" disabled={restarting} onClick={() => (setRestarting(true), zero.restart().finally(() => setRestarting(false)))} className={control}>
             Restart
           </button>
         </Row>

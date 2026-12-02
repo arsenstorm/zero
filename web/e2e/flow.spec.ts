@@ -1651,12 +1651,12 @@ test("Settings: zerod's own, MCP servers, workspaces, connections", async () => 
   await plain.click();
   await expect(plain).toHaveAttribute("aria-checked", "false");
   await pick("When a command looks stuck", "Stop it");
-  await page.getByRole("region", { name: "Stuck commands" }).getByRole("button", { name: "Change…" }).click();
+  await page.getByRole("region", { name: "Tasks" }).getByRole("button", { name: "Change…" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Never stop commands containing").fill("migrate, deploy");
   await dialog.getByRole("button", { name: "Save" }).click();
   await expect(page.getByText("Never stopped: migrate, deploy.")).toBeVisible();
-  await page.getByRole("button", { name: "Show" }).click();
+  await page.getByRole("button", { name: /^Advanced/ }).click();
   await pick("Summarise conversations at", "Other");
   await page.getByLabel("Context size").fill("350k");
   await page.getByLabel("Context size").press("Enter");
@@ -1664,7 +1664,7 @@ test("Settings: zerod's own, MCP servers, workspaces, connections", async () => 
   await expect(plain).toHaveAttribute("aria-checked", "false");
   await expect(choice("When a command looks stuck")).toHaveText("Stop it");
   await expect(page.getByText("Hung after 3 min; past 3× its usual time, at least 3 min. Never stopped: migrate, deploy.")).toBeVisible();
-  await page.getByRole("button", { name: "Show" }).click();
+  await page.getByRole("button", { name: /^Advanced/ }).click();
   await expect(page.getByLabel("Context size")).toHaveValue("350k");
   await shot(page, "settings-agents");
   await plain.click();

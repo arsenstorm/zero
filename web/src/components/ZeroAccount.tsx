@@ -48,7 +48,7 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } fr
 import { Join } from "./Join";
 import { Icon } from "./ui/icon";
 import { Skeleton } from "./ui/skeleton";
-import { button, dangerSoft, field, ghost, primary } from "./ui/look";
+import { button, control, dangerSoft, field, ghost, primary } from "./ui/look";
 import { stamp } from "../lib/timeline";
 
 // Settings › Zero account, and /account on its own (the mail's links open it in any browser, paired or not): only where
@@ -767,22 +767,22 @@ function SignedIn({
       <Section title="Account">
         <Row title={email} detail="Signed in">
           <span className="flex shrink-0 gap-2">
-            <button type="button" onClick={() => setAsk("email")} className={ghost}>
+            <button type="button" onClick={() => setAsk("email")} className={control}>
               Change e-mail…
             </button>
-            <button type="button" onClick={() => signOut().then(out, (e: Error) => setError(e.message))} className={ghost}>
+            <button type="button" onClick={() => signOut().then(out, (e: Error) => setError(e.message))} className={control}>
               Sign out
             </button>
           </span>
         </Row>
         <Row title="Password" detail={strongIn ? "Set a new one: you signed in with a passkey or backup code." : "Change it with your current one."}>
-          <button type="button" onClick={() => setAsk("password")} className={ghost}>
+          <button type="button" onClick={() => setAsk("password")} className={control}>
             Change password…
           </button>
         </Row>
         {keysCount > 0 && (
           <Row title="Backup code" detail="Signs you in once if you lose your passkeys.">
-            <button type="button" onClick={() => setAsk("code")} className={ghost}>
+            <button type="button" onClick={() => setAsk("code")} className={control}>
               New backup code…
             </button>
           </Row>
@@ -796,7 +796,7 @@ function SignedIn({
                 keyless ? "This machine keeps no Secret Key yet: set yours on it first" : network ? undefined : "Open this page through the relay pairing of a machine in this account"
               }
               onClick={() => setAsk("key")}
-              className={ghost}
+              className={control}
             >
               New Secret Key…
             </button>
@@ -818,7 +818,7 @@ function SignedIn({
                   {m === thisMac &&
                     keyless &&
                     (held("set") ?? (
-                      <button type="button" disabled={allow.pending} onClick={() => setAsk("set")} className={ghost}>
+                      <button type="button" disabled={allow.pending} onClick={() => setAsk("set")} className={control}>
                         Set Secret Key…
                       </button>
                     ))}

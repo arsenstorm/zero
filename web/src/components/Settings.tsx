@@ -36,7 +36,7 @@ import { picked, Select, SelectContent, SelectItem, SelectTrigger, SelectValue }
 import { Sidebar, SidebarGroup, SidebarGroupLabel, SidebarHeader, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "./ui/sidebar";
 import { WorkspaceMark } from "./WorkspaceMark";
 import { accountPage, useAccountServed } from "./ZeroAccount";
-import { button, dangerSoft, field, ghost, more, primary } from "./ui/look";
+import { button, control, dangerSoft, field, ghost, group, more, primary, surface } from "./ui/look";
 import { session } from "../lib/account";
 import { pageTitles, search, setting, type SettingId, slug } from "../lib/settingsIndex";
 import { keys, pressed } from "../lib/keys";
@@ -246,11 +246,11 @@ export function Frame({ title, error, back, children }: { title: string; error?:
   );
 }
 
-// A section's rows: flat, a hairline above each, the text on the column's edge (whatever inset a row gives itself).
-export const rows = "divide-y divide-stroke border-t border-stroke [&>li]:px-0";
-// A section's heading: small and muted, so the rows lead.
-export const heading = "flex min-h-8 items-center justify-between gap-3";
-export const headingText = "text-[13px] font-medium text-muted";
+// A section's rows: one card (look's group).
+export const rows = group;
+// A section's heading over its card: its title in ink, an action (Add) at its end.
+export const heading = "flex min-h-8 items-center justify-between gap-3 px-1";
+export const headingText = "text-sm font-semibold";
 
 // Whether the page's address points at this anchor (a search result opened): lit for a moment, scrolled to. Rows
 // render outside a router too (a test's string), where nothing is lit.
@@ -272,7 +272,7 @@ export function Section({ title, accessory, children }: { title: string; accesso
   const anchor = slug(title);
   const lit = useLit(anchor);
   return (
-    <section id={anchor} aria-label={title} className="flex scroll-mt-6 flex-col gap-1">
+    <section id={anchor} aria-label={title} className="flex scroll-mt-6 flex-col gap-2">
       <div className={`${heading} ${lit ? "lit" : ""}`}>
         <h2 className={headingText}>{title}</h2>
         {accessory}
@@ -296,7 +296,7 @@ export function Row({ setting: id, title, detail, children, ...rest }: { setting
     <li {...rest} id={anchor} className={`flex min-h-[60px] scroll-mt-6 flex-wrap items-center gap-x-3 py-2 md:min-h-[52px] ${lit ? "lit" : ""}`}>
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="truncate text-[15px] font-medium md:text-sm">{name}</span>
-        {line && <span className="text-[13px] leading-4 text-pretty text-muted md:text-xs">{line}</span>}
+        {line && <span className="text-[13px] leading-[18px] text-pretty text-muted md:text-xs md:leading-4">{line}</span>}
       </div>
       {children}
     </li>
@@ -306,7 +306,7 @@ export function Row({ setting: id, title, detail, children, ...rest }: { setting
 // The page's destructive action: its last row, apart from the rest, a red-tinted button.
 export function DangerRow({ title, detail, action, onClick, disabled }: { title: string; detail?: string; action: string; onClick: () => void; disabled?: boolean }) {
   return (
-    <ul className={`${rows} mt-4`}>
+    <ul className={rows}>
       <Row title={title} detail={detail}>
         <button type="button" disabled={disabled} onClick={onClick} className={dangerSoft}>
           {action}
@@ -352,6 +352,7 @@ export function InlineName({ value, label, save, done, max = 64 }: { value: stri
   );
 }
 
+// Off, its track the stroke's grey, so it shows on a card as on the page.
 export function Switch({ on, label, onChange, disabled, title }: { on: boolean; label: string; onChange: (on: boolean) => void; disabled?: boolean; title?: string }) {
   return (
     <button
@@ -362,9 +363,9 @@ export function Switch({ on, label, onChange, disabled, title }: { on: boolean; 
       title={title}
       disabled={disabled}
       onClick={() => onChange(!on)}
-      className="relative h-6 w-10 shrink-0 rounded-full bg-well transition-colors duration-150 disabled:opacity-40 aria-checked:bg-knob"
+      className="relative h-5 w-[34px] shrink-0 rounded-full bg-stroke transition-colors duration-150 disabled:opacity-40 aria-checked:bg-knob"
     >
-      <span className={`absolute top-0.5 left-0.5 size-5 rounded-full bg-page shadow-float transition-transform duration-150 ${on ? "translate-x-4" : ""}`} />
+      <span className={`absolute top-0.5 left-0.5 size-4 rounded-full bg-page transition-transform duration-150 ${on ? "translate-x-3.5" : ""}`} />
     </button>
   );
 }
@@ -374,7 +375,7 @@ export function Choice<T extends string | number>({ label, value, choices, onCha
   const items = Object.fromEntries(choices.map(([title, v]) => [String(v), title]));
   return (
     <Select items={items} value={String(value)} onValueChange={picked((v) => onChange(choices.find(([, c]) => String(c) === v)![1]))}>
-      <SelectTrigger aria-label={label} className="shrink-0">
+      <SelectTrigger aria-label={label} className={`${control} justify-between`}>
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
@@ -403,7 +404,7 @@ export function TextSetting({ label, kept, placeholder, save }: { label: string;
       onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
       autoComplete="off"
       spellCheck={false}
-      className={`${field} w-36! shrink-0 font-mono md:w-64!`}
+      className={`${field} h-9! w-36! shrink-0 rounded-lg! font-mono md:h-8! md:w-64!`}
     />
   );
 }
@@ -487,8 +488,8 @@ function NotificationsSection() {
   );
 }
 
-// The Agents page's defaults (the Mac's Settings › Agents): tasks, stuck commands, and what few change (folded, as the
-// Mac's Advanced).
+// The Agents page's Behavior (the Mac's Settings › Agents): its tasks (stuck commands among them), Git, and what few
+// change, folded last as the Mac's Advanced.
 export function AgentDefaults() {
   const { settings, error, change } = useSettings();
   return (
@@ -526,49 +527,57 @@ function Agents({ settings, change }: { settings: ZeroSettings; change: (given: 
         <Row setting="plainAnswers">
           <Switch label="Plain answers" on={settings.plainAnswers ?? true} onChange={(plainAnswers) => change({ plainAnswers })} />
         </Row>
-      </Section>
-      <Section title="Stuck commands">
         <Row setting="stuckCommands">
           <Choice label="When a command looks stuck" value={stuck.when} choices={stuckWhen} onChange={(when) => change({ stuck: { ...stuck, when } })} />
         </Row>
         {stuck.when !== "never" && (
           <Row setting="stuckThresholds" detail={thresholdsLine(stuck)}>
-            <button type="button" onClick={() => setThresholds(true)} className={ghost}>
+            <button type="button" onClick={() => setThresholds(true)} className={control}>
               Change…
             </button>
           </Row>
         )}
       </Section>
       <GitSection settings={settings} change={change} />
-      <section aria-label="Advanced" className="flex flex-col gap-1">
-        <div className={heading}>
-          <h2 className={headingText}>Advanced</h2>
-          <button type="button" aria-expanded={advanced} onClick={() => setAdvanced(!advanced)} className={ghost}>
-            {advanced ? "Hide" : "Show"}
-            <Icon name="chevron-right" className={`size-3.5 transition-transform duration-150 ${advanced ? "rotate-90" : ""}`} />
-          </button>
-        </div>
-        {advanced && (
-          <ul aria-label="Advanced" className={rows}>
-            <Row setting="subagents">
-              <Switch label="Let agents use their own subagents" on={settings.subagents ?? false} onChange={(subagents) => change({ subagents })} />
-            </Row>
-            <Row setting="compactWindow">
-              <CompactWindow kept={settings.compactWindow ?? 0} save={(compactWindow) => change({ compactWindow })} />
-            </Row>
-            <Row setting="buildCache">
-              {missing.map((t) => (
-                <span key={t.tool} title={`${t.for} needs it: brew install ${t.tool}`} className="shrink-0 rounded-full bg-well px-2 py-0.5 text-xs font-medium text-orange">
-                  Needs {t.tool}
-                </span>
-              ))}
-              <Switch label="Shared build cache" on={settings.buildCache ?? false} onChange={(buildCache) => change({ buildCache })} />
-            </Row>
-            <Row setting="placesCommand">
-              <TextSetting label="Task places command" kept={settings.places ?? ""} placeholder="Command" save={(places) => change({ places })} />
-            </Row>
-          </ul>
-        )}
+      {/* Last, folded: what few change. Its row says what's behind it, so it needs no heading of its own. */}
+      <section aria-label="Advanced" className="flex flex-col">
+        <ul aria-label="Advanced" className={rows}>
+          <li className="px-0!">
+            <button
+              type="button"
+              aria-expanded={advanced}
+              onClick={() => setAdvanced(!advanced)}
+              className="flex min-h-[60px] w-full items-center gap-3 px-4 py-2 text-left transition-colors duration-150 hover:bg-hover md:min-h-[52px]"
+            >
+              <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <span className="text-[15px] font-medium md:text-sm">Advanced</span>
+                <span className="text-[13px] leading-[18px] text-pretty text-muted md:text-xs md:leading-4">Subagents, summarising, the shared build cache and the places command.</span>
+              </span>
+              <Icon name="chevron-right" className={`size-4 shrink-0 text-muted transition-transform duration-150 ${advanced ? "rotate-90" : ""}`} />
+            </button>
+          </li>
+          {advanced && (
+            <>
+              <Row setting="subagents">
+                <Switch label="Let agents use their own subagents" on={settings.subagents ?? false} onChange={(subagents) => change({ subagents })} />
+              </Row>
+              <Row setting="compactWindow">
+                <CompactWindow kept={settings.compactWindow ?? 0} save={(compactWindow) => change({ compactWindow })} />
+              </Row>
+              <Row setting="buildCache">
+                {missing.map((t) => (
+                  <span key={t.tool} title={`${t.for} needs it: brew install ${t.tool}`} className="shrink-0 rounded-full bg-well px-2 py-0.5 text-xs font-medium text-orange">
+                    Needs {t.tool}
+                  </span>
+                ))}
+                <Switch label="Shared build cache" on={settings.buildCache ?? false} onChange={(buildCache) => change({ buildCache })} />
+              </Row>
+              <Row setting="placesCommand">
+                <TextSetting label="Task places command" kept={settings.places ?? ""} placeholder="Command" save={(places) => change({ places })} />
+              </Row>
+            </>
+          )}
+        </ul>
       </section>
       {thresholds && <Thresholds kept={stuck} onClose={() => setThresholds(false)} save={(given) => change({ stuck: given })} />}
     </div>
@@ -601,7 +610,7 @@ function CompactWindow({ kept, save }: { kept: number; save: (tokens: number) =>
           onBlur={done}
           onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
           autoFocus={other}
-          className={`${field} w-24!`}
+          className={`${field} h-9! w-24! rounded-lg! md:h-8!`}
         />
       )}
       <Choice
@@ -790,7 +799,7 @@ function useConnections() {
 // The card of a service not connected yet: what it's for, and how to connect it.
 function ConnectCard({ title, pitch, children }: { title: string; pitch: string; children: ReactNode }) {
   return (
-    <section aria-label={`Connect ${title}`} className="flex flex-col items-center gap-3 rounded-2xl border border-stroke px-6 py-8 text-center">
+    <section aria-label={`Connect ${title}`} className={`${surface} flex flex-col items-center gap-3 px-6 py-8 text-center`}>
       <h2 className="text-[17px] font-semibold">Connect {title}</h2>
       <p className="max-w-[380px] text-sm text-pretty text-muted">{pitch}</p>
       {children}
@@ -934,7 +943,7 @@ export function SlackSettings() {
         >
           {integrations.slack.map(({ team }) => (
             <Row key={team.id} title={team.name} detail={`${team.domain}.slack.com: its #channels and message links open in Slack.`}>
-              <button type="button" onClick={() => run("disconnect it", zero.disconnectSlack(team.id))} className={ghost}>
+              <button type="button" onClick={() => run("disconnect it", zero.disconnectSlack(team.id))} className={control}>
                 Disconnect
               </button>
             </Row>

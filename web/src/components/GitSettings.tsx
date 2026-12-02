@@ -4,7 +4,7 @@ import { zero } from "../lib/zero";
 
 import { Row, Section, Switch } from "./Settings";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "./ui/dialog";
-import { button, field, ghost, primary } from "./ui/look";
+import { button, control, field, primary } from "./ui/look";
 
 // Agents › Defaults › Git, as the Mac's: who agents commit as, and whether their key is on that account. A browser can't
 // choose the key (gitKey is the Mac's only): without one, agents commit as the user, and the row says so.
@@ -38,7 +38,7 @@ export function GitSection({ settings, change }: { settings: ZeroSettings; chang
       </Row>
       {git.enabled && (
         <Row title={git.login || "Account"} detail={problem ?? (git.email ? `${git.name} · ${git.email}` : "The GitHub account that commits and signs.")}>
-          <button type="button" onClick={() => setChoosing(true)} className={ghost}>
+          <button type="button" onClick={() => setChoosing(true)} className={control}>
             {git.login ? "Change…" : "Choose…"}
           </button>
         </Row>
