@@ -474,7 +474,7 @@ function Trashed({ pad }: { pad: PadSummary }) {
   );
 }
 
-export function NameDialog({ title, label, value, finalFocus, onClose, save }: { title: string; label: string; value: string; finalFocus?: RefObject<HTMLElement | null>; onClose: () => void; save: (name: string) => Promise<unknown> }) {
+export function NameDialog({ title, label, value, placeholder = "Name", finalFocus, onClose, save }: { title: string; label: string; value: string; placeholder?: string; finalFocus?: RefObject<HTMLElement | null>; onClose: () => void; save: (name: string) => Promise<unknown> }) {
   const [name, setName] = useState(value);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -494,7 +494,7 @@ export function NameDialog({ title, label, value, finalFocus, onClose, save }: {
       <DialogContent finalFocus={finalFocus} className="w-[min(400px,calc(100vw-2rem))]">
         <form onSubmit={submit} className="flex flex-col gap-4">
           <DialogTitle className="line-clamp-2">{title}</DialogTitle>
-          <input data-1p-ignore aria-label="Name" placeholder="Name" value={name} onChange={(e) => setName(e.target.value)} onFocus={(e) => e.target.select()} autoFocus autoComplete="off" className={field} />
+          <input data-1p-ignore aria-label="Name" placeholder={placeholder} value={name} onChange={(e) => setName(e.target.value)} onFocus={(e) => e.target.select()} autoFocus autoComplete="off" className={field} />
           {error && (
             <p role="alert" className="text-sm text-red">
               {error}

@@ -367,6 +367,8 @@ function RenameAccount({ signin, finalFocus, onClose }: { signin: SignIn; finalF
       title={unnamed ? "Whose account is this?" : "Rename"}
       label={unnamed ? "Save" : "Rename"}
       value={unnamed ? "" : signin.label}
+      // As the Mac asks it: whose, so its e-mail is the likely answer.
+      placeholder="Its e-mail, or a name"
       onClose={onClose}
       save={(label) => zero.call("renameSignIn", { signin: { id: signin.id, label } })}
     />
