@@ -587,3 +587,56 @@ async fn the_popups_ops_are_for_an_attached_browser_and_stop_for_a_task_it_drive
     let given = chrome.call(json!({"id": "give", "op": "browserGiveTab", "session": "s1", "tab": 3, "url": "javascript:alert(1)"})).await;
     assert_eq!(given["ok"], false, "a web page's tab only: {given}");
 }
+
+/// Job 5: the extension's Take over and Hand back reach zerod typed, for a browser attached here that drives the task,
+/// and zerod writes the task's words: a page's origin and path only (a query or fragment is what the user typed), and
+/// nothing of a page the user blocks. Only an extension makes them; no device or agent does.
+#[tokio::test]
+async fn take_over_and_hand_back_are_typed_for_a_browser_that_drives_the_task() {
+    let (_home, socket) = zerod("browser-held").await;
+    let mut stranger = Client::connect(&socket).await;
+    for op in ["browserHeld", "browserHandBack"] {
+        let reply = stranger.call(json!({"id": op, "op": op, "session": "s1", "tab": 3})).await;
+        assert!(reply["error"].as_str().is_some_and(|e| e.contains("Attach the browser first")), "{op}: {reply}");
+    }
+    let mut chrome = attached(&socket, "chrome-held").await;
+    for op in ["browserHeld", "browserHandBack"] {
+        let reply = chrome.call(json!({"id": op, "op": op, "session": "s1", "tab": 3, "url": "https://shop.example/"})).await;
+        assert!(reply["error"].as_str().is_some_and(|e| e.contains("doesn't drive that task")), "{op}: {reply}");
+    }
+    use zerod::devices::{Kind, Level, grants};
+    for op in ["browserHeld", "browserHandBack"] {
+        assert!(grants(Kind::Extension, Level::Work, op), "{op}");
+        for kind in [Kind::Browser, Kind::Phone, Kind::Mac] {
+            assert!(!grants(kind, Level::Owner, op), "{op} for {kind:?}");
+        }
+    }
+
+    let blocked = vec!["bank.example".to_string()];
+    let held = zerod::browser::held_words(812, Some("Checkout"), "https://shop.example/pay?card=4242#cvc", &blocked);
+    assert!(held.contains("tab 812") && held.contains("\"Checkout\"") && held.contains("https://shop.example/pay"), "{held}");
+    assert!(!held.contains("4242") && !held.contains("cvc"), "no query or fragment: {held}");
+    let banked = zerod::browser::held_words(9, Some("Balance £1,203"), "https://www.bank.example/accounts", &blocked);
+    assert!(!banked.contains("bank.example") && !banked.contains("1,203"), "nothing of a blocked page: {banked}");
+
+    let visited =
+        ["https://shop.example/cart?q=socks", "https://www.bank.example/pay", "https://shop.example/thanks#top"].map(String::from);
+    let opened = ["https://help.example/faq?id=7".to_string()];
+    let back = zerod::browser::handed_back_words(
+        812,
+        Some("Order placed"),
+        "https://shop.example/thanks?order=55",
+        &visited,
+        &opened,
+        false,
+        &blocked,
+    );
+    assert!(
+        back.contains("tab 812 back") && back.contains("https://shop.example/thanks") && back.contains("https://shop.example/cart"),
+        "{back}"
+    );
+    assert!(back.contains("https://help.example/faq") && back.contains("Read it again"), "{back}");
+    assert!(!back.contains("bank.example") && !back.contains("socks") && !back.contains("55") && !back.contains("id=7"), "{back}");
+    let closed = zerod::browser::handed_back_words(812, None, "", &[], &[], true, &blocked);
+    assert!(closed.contains("closed tab 812"), "{closed}");
+}

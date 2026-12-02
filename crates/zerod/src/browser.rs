@@ -122,6 +122,63 @@ pub fn light(state: crate::board::State) -> &'static str {
     }
 }
 
+/// A page's address as a task is told it: origin and path only (a query or fragment is what the user typed), one plain
+/// line, and none for a page the user blocks or one that isn't a web page.
+fn told_url(url: &str, blocked: &[String]) -> Option<String> {
+    let web = url.starts_with("https://") || url.starts_with("http://");
+    if !web || self::blocked(url, blocked) {
+        return None;
+    }
+    let bare = url.split(['?', '#']).next().unwrap_or("");
+    Some(bare.chars().filter(|c| !c.is_whitespace() && !c.is_control()).take(300).collect())
+}
+
+/// What a task is told when the user takes over one of its tabs (the extension's Take over).
+pub fn held_words(tab: i64, title: Option<&str>, url: &str, blocked: &[String]) -> String {
+    let page = match told_url(url, blocked) {
+        Some(url) => match title.and_then(crate::devices::plain_name) {
+            Some(title) => format!(" (\"{title}\", {url})"),
+            None => format!(" ({url})"),
+        },
+        None => String::new(),
+    };
+    format!(
+        "The user took over tab {tab}{page}. Don't act in it until they hand it back: work in another tab, or end your turn. Zero tells you when they hand it back."
+    )
+}
+
+/// What a task is told when the user hands a tab back, or closed it while they had it: where it is now, where it went
+/// meanwhile and the tabs opened from it, each by origin and path, never a blocked page. Never what the user typed.
+pub fn handed_back_words(
+    tab: i64, title: Option<&str>, url: &str, visited: &[String], opened: &[String], closed: bool, blocked: &[String],
+) -> String {
+    if closed {
+        return format!("The user closed tab {tab}, which they had taken over. Don't use it again.");
+    }
+    let list = |urls: &[String]| {
+        let mut told: Vec<String> = urls.iter().filter_map(|u| told_url(u, blocked)).collect();
+        told.dedup();
+        let more = told.len().saturating_sub(10);
+        told.truncate(10);
+        if more > 0 {
+            told.push(format!("and {more} more"));
+        }
+        told.join(", ")
+    };
+    let now = match told_url(url, blocked) {
+        Some(url) => match title.and_then(crate::devices::plain_name) {
+            Some(title) => format!(" It is now at {url} (\"{title}\")."),
+            None => format!(" It is now at {url}."),
+        },
+        None => String::new(),
+    };
+    let went = list(visited);
+    let went = if went.is_empty() { String::new() } else { format!(" Meanwhile it went to {went}.") };
+    let new = list(opened);
+    let new = if new.is_empty() { String::new() } else { format!(" Tabs opened from it: {new}.") };
+    format!("The user handed tab {tab} back.{now}{went}{new} Read it again before acting.")
+}
+
 /// The site a URL (or a bare address) goes to; none for back and forward.
 pub fn site(url: &str) -> Option<String> {
     if url == "back" || url == "forward" {
@@ -149,6 +206,8 @@ struct State {
     /// Which browser drives which session (a call sent to it, or a tab of the user's given): Stop from that browser
     /// interrupts only these.
     driven: std::collections::HashSet<(String, String)>,
+    /// Sessions the user pressed Stop for in a browser: until their own next message, which tells the browser.
+    stopped: std::collections::HashSet<String>,
 }
 
 /// The Chromes connected, and the calls on their way to them.
@@ -601,6 +660,37 @@ impl Browsers {
         self.state.lock().unwrap().driven.contains(&(id.to_string(), session.to_string()))
     }
 
+    /// The user pressed Stop for `session` in a browser: it acts for it again after their own next message (`resume`).
+    pub fn stop(&self, session: &str) {
+        self.state.lock().unwrap().stopped.insert(session.to_string());
+    }
+
+    /// The user's own message to `session` (connection.rs: Zero.app or their page or phone, never an agent): a browser
+    /// they stopped it in may act for it again.
+    pub fn resume(&self, session: &str) {
+        if self.state.lock().unwrap().stopped.remove(session) {
+            let _ = self.control(session, "resume");
+        }
+    }
+
+    /// Stop, take over (`hold`), hand back (`release`) or `resume`, said to the browsers driving `session`: each keeps
+    /// the state itself (the extension's pill and marks).
+    pub fn control(&self, session: &str, action: &str) -> Result<(), String> {
+        if !matches!(action, "stop" | "hold" | "release" | "resume") {
+            return Err("stop, hold, release or resume?".into());
+        }
+        let state = self.state.lock().unwrap();
+        let driving: Vec<&Browser> =
+            state.browsers.iter().filter(|b| state.driven.contains(&(b.id.clone(), session.to_string()))).collect();
+        if driving.is_empty() {
+            return Err("No browser is driving this task now: nothing to stop or take over".into());
+        }
+        for browser in driving {
+            let _ = browser.send.send(json!({"event": "browserControl", "session": session, "action": action}));
+        }
+        Ok(())
+    }
+
     /// The sessions waiting for a Chrome to connect, to be told one has: taken, so each is told once.
     /// In zero-beta, only those whose own browser is back (or that have none of their own).
     pub fn take_waiting(&self) -> Vec<String> {
@@ -975,6 +1065,8 @@ async fn relay<W: AsyncWrite + Unpin>(
                     json!({"type": "cdp", "tabId": message["tab"], "method": message["method"], "params": message["params"]})
                 } else if message["event"] == "browserState" {
                     json!({"type": "state", "session": message["session"], "state": message["state"]})
+                } else if message["event"] == "browserControl" {
+                    json!({"type": "control", "session": message["session"], "action": message["action"]})
                 } else if let Some(id) = message["id"].get("chrome") {
                     json!({"type": "reply", "id": id, "ok": message["ok"], "result": message["result"], "error": message["error"]})
                 } else { continue };

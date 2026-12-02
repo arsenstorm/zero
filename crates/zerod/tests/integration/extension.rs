@@ -601,3 +601,43 @@ async fn zero_beta_gives_its_extension_over_a_paired_link_and_tells_the_extensio
     let version = link.call(json!({"op": "extensionVersion"})).await.expect("its version");
     assert_eq!(version["version"], zerod::browser::EXTENSION_VERSION);
 }
+
+/// The next browserControl event the extension hears.
+async fn control(link: &mut Phone) -> Value {
+    loop {
+        let line = tokio::time::timeout(Duration::from_secs(5), link.line()).await.expect("an event").expect("the link is up");
+        if line["event"] == "browserControl" {
+            return line;
+        }
+    }
+}
+
+/// Job 5: Stop in the browser holds until the user's own message to the task (the page's, never an agent's `zero`),
+/// which tells the browser it may act again. The page stops, takes over and hands back by an event to the browser
+/// driving the task, refused with words when none does.
+#[tokio::test]
+async fn a_stop_ends_on_the_users_own_message_and_the_page_controls_the_tasks_browser() {
+    let (port, zerod, mut page) = zero_beta("ext-control").await;
+    let (mut link, _, device) = paired_extension(port, &mut page).await;
+    link.call(json!({"op": "browserAttach", "browser": {"version": "1"}})).await.expect("attached");
+    let cwd = zerod.daemon.home().parent().unwrap().to_str().unwrap().to_string();
+    let started = page.call("start", json!({"provider": "claude", "cwd": cwd, "prompt": "hi"})).await;
+    let session = started["result"]["session"].as_str().unwrap_or_else(|| panic!("{started}")).to_string();
+    let none = page.call("browserControl", json!({"session": session, "action": "hold"})).await;
+    assert!(none["error"].as_str().is_some_and(|e| e.contains("No browser")), "{none}");
+    zerod.browsers.drive(&device, &session);
+    let odd = page.call("browserControl", json!({"session": session, "action": "close"})).await;
+    assert_eq!(odd["ok"], false, "{odd}");
+
+    link.call(json!({"op": "browserStop", "session": session})).await.expect("stopped");
+    let agents = agents_socket(&zerod).await;
+    let _ = crate::tunnel::call(&agents, json!({"id": 1, "op": "send", "session": session, "text": "go on"})).await;
+    assert_eq!(page.call("browserControl", json!({"session": session, "action": "hold"})).await["ok"], true);
+    assert_eq!(control(&mut link).await["action"], "hold", "an agent's message lets nothing act again");
+    assert_eq!(page.call("send", json!({"session": session, "text": "carry on"})).await["ok"], true);
+    let resumed = control(&mut link).await;
+    assert_eq!((&resumed["action"], &resumed["session"]), (&json!("resume"), &json!(session)), "{resumed}");
+    use zerod::devices::{Kind, Level, grants};
+    assert!(grants(Kind::Browser, Level::Work, "browserControl") && !grants(Kind::Browser, Level::Watch, "browserControl"));
+    assert!(!grants(Kind::Extension, Level::Work, "browserControl"));
+}

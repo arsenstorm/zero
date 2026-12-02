@@ -40,6 +40,11 @@ pub(super) async fn handle(zerod: &Zerod, request: Request) -> Result<Value, Str
         "browserSettings" => Ok(zerod.browsers.settings()),
         "saveBrowserSettings" => zerod.browsers.save_settings(request.browser.as_ref().ok_or("Which settings?")?),
         // The page's pick of a task's browser (New task, the task page): as the task's own browser_select.
+        // The task page's strip: Stop, Take over (all its tabs) and Hand back, said to the browser driving the task.
+        "browserControl" => {
+            let session = zerod.daemon.resolve(&request.session()?)?;
+            zerod.browsers.control(&session, request.action.as_deref().ok_or("stop, hold or release?")?).map(|_| Value::Null)
+        }
         // The beta extension as a file, for a paired page to save: never served to an unpaired request (no route has it).
         "extensionZip" => {
             let zip = crate::browser::EXTENSION_ZIP.ok_or("This zero-beta was built without its extension: build it with make beta")?;
@@ -204,7 +209,29 @@ pub(super) async fn own_op(zerod: &Zerod, id: &str, op: &str, asked: &Value) -> 
             if !zerod.browsers.drives(id, session) {
                 return Err("This browser doesn't drive that task".into());
             }
+            zerod.browsers.stop(session);
             zerod.daemon.interrupt(session).await.map(|_| Value::Null)
+        }
+        // The user took over a tab of the task's, or handed it back: told in zerod's words, the page only quoted.
+        "browserHeld" | "browserHandBack" => {
+            let session = asked["session"].as_str().ok_or("Which task?")?;
+            if !zerod.browsers.drives(id, session) {
+                return Err("This browser doesn't drive that task".into());
+            }
+            let tab = asked["tab"].as_i64().ok_or("Which tab?")?;
+            let blocked: Vec<String> = serde_json::from_value(zerod.browsers.settings()["blocked"].clone()).unwrap_or_default();
+            let (title, url) = (asked["title"].as_str(), asked["url"].as_str().unwrap_or(""));
+            let urls = |field: &str| -> Vec<String> {
+                asked[field].as_array().into_iter().flatten().filter_map(Value::as_str).take(200).map(String::from).collect()
+            };
+            let text = match op {
+                "browserHeld" => crate::browser::held_words(tab, title, url, &blocked),
+                _ => {
+                    let closed = asked["closed"].as_bool().unwrap_or(false);
+                    crate::browser::handed_back_words(tab, title, url, &urls("visited"), &urls("opened"), closed, &blocked)
+                }
+            };
+            zerod.daemon.notify_from(session, "zero", &text).map(|_| Value::Null)
         }
         other => unknown(other),
     }

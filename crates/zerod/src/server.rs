@@ -120,6 +120,8 @@ struct Request {
     /// browserAttach: what the extension says of itself; browserAnswer: its answer to a call; saveBrowserSettings: them; start and browserPick: a
     /// task's browser, its key or name.
     browser: Option<Value>,
+    /// browserControl: stop, hold or release, for the browser driving the task.
+    action: Option<String>,
     /// subscribe: no snapshots up front (a phone, on a slow link): each session's comes once it changes, or `recent`.
     lazy: Option<bool>,
     /// With the paired Macs' tasks, board rows and asks too (federation.rs): list, subscribe and inbox.
@@ -739,6 +741,7 @@ async fn handle(zerod: &Zerod, request: Request) -> Result<Value, String> {
         | "browserSettings"
         | "saveBrowserSettings"
         | "browserPick"
+        | "browserControl"
         | "extensionZip"
         | "extensionVersion"
         | "browserSetup"

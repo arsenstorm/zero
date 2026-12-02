@@ -551,7 +551,12 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
             continue;
         }
         // The popup's list, a tab given, and the page's Stop: for the browser attached here, worded by zerod.
-        if request.op == "browserTasks" || request.op == "browserGiveTab" || request.op == "browserStop" {
+        if request.op == "browserTasks"
+            || request.op == "browserGiveTab"
+            || request.op == "browserStop"
+            || request.op == "browserHeld"
+            || request.op == "browserHandBack"
+        {
             let asked: Value = serde_json::from_str(&line).unwrap_or_default();
             let answer = match browser.as_deref() {
                 Some(id) => super::browser::own_op(&zerod, id, &request.op, &asked).await,
@@ -641,6 +646,18 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
                 });
             });
             continue;
+        }
+        // The user's own message to a task (Zero.app, or their page or phone; never an agent's `zero`, nor another Mac's
+        // forwarding) lets a browser they stopped it in act for it again.
+        if request.op == "send" {
+            let users_device = bound.get().and_then(|key| zerod.integrations.devices.list().into_iter().find(|d| &d.key == key));
+            let user = match users_device {
+                Some(device) => matches!(device.kind, crate::devices::Kind::Browser | crate::devices::Kind::Phone),
+                None => !linked && *app.get_or_insert_with(|| (zerod.peers)(token)),
+            };
+            if let Some(session) = user.then(|| request.session().ok()).flatten().and_then(|s| zerod.daemon.resolve(&s).ok()) {
+                zerod.browsers.resume(&session)
+            }
         }
         let (zerod, out) = (zerod.clone(), out.clone());
         let desktop_call = request.op == "desktopCall";
