@@ -271,7 +271,7 @@ function Queued({ waiting, session, provider }: { waiting: Waiting; session: str
   const words = `${took("Waiting", seconds(waiting.written), true)} in ${providerName[provider] ?? "the agent"}’s queue, behind ${waiting.behind}${waiting.since ? ` (${took("running", seconds(waiting.since), true)})` : ""}`;
   return (
     <span className="flex min-w-0 items-center gap-2 text-[13px] text-muted">
-      <span className="truncate" title={error ?? words}>
+      <span className="truncate tabular-nums" title={error ?? words}>
         {error ?? words}
       </span>
       {waiting.command && (

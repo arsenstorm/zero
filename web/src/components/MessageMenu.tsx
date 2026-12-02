@@ -25,7 +25,8 @@ export function MessageActions({ text, rewind }: { text: string; rewind?: () => 
   function save() {
     setSaid(null);
     zero.pad("create", { title: padTitle(text), folder: "Saved", content: text, workspace: zero.state.workspace }).then(
-      () => setSaid("Saved to Scratchpads › Saved"),
+      // Said for a moment, as Copied is; a failure stays until the next try.
+      () => (setSaid("Saved to Scratchpads › Saved"), setTimeout(() => setSaid(null), 3000)),
       (e) => setSaid(`Zero couldn't save it: ${errorText(e)}`),
     );
   }
