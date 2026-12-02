@@ -379,6 +379,12 @@ test("accounts", async ({ page }) => {
   await fresh.goto("/new");
   await expect(fresh.getByText("An account for an agent")).toBeVisible();
   await fresh.screenshot({ animations: "disabled", path: `${dir}/first-run-${test.info().project.name}.png` });
+  // No agent has an account: each one's models are listed, off, saying why on hover.
+  await fresh.getByRole("combobox", { name: "Model" }).click();
+  const codex = fresh.getByRole("group", { name: "Codex" }).getByRole("option").first();
+  await expect(codex).toHaveAttribute("aria-disabled", "true");
+  await expect(codex).toHaveAttribute("title", "No Codex account yet: add one in Settings › Accounts");
+  await fresh.keyboard.press("Escape");
   await fresh.goto("/settings/accounts");
   await expect(fresh.getByText("None yet")).toHaveCount(3);
   await fresh.screenshot({ animations: "disabled", path: `${dir}/accounts-none-${test.info().project.name}.png` });

@@ -36,6 +36,7 @@ export function ModelSelector({
   onModel,
   onEffort,
   onAdvisor,
+  off,
 }: {
   providers: Provider[];
   provider: Provider;
@@ -50,6 +51,8 @@ export function ModelSelector({
   // Claude's advisor ("" none), and a new one: picked on another model than the current one, that model is picked too.
   advisor?: string | null;
   onAdvisor?: (advisor: string) => void;
+  // Why an agent can't be picked (New task: none of its accounts is signed in), or null; its models show, off.
+  off?: (provider: Provider) => string | null;
 }) {
   const lists = useZero((s) => s.models);
   // With the models the user added in Settings › Accounts, which zerod keeps in its settings.
@@ -171,9 +174,10 @@ export function ModelSelector({
                         <Combobox.Item
                           key={row.key}
                           value={row}
-                          title={row.name}
+                          disabled={!!off?.(row.provider)}
+                          title={off?.(row.provider) ?? row.name}
                           data-shown={row.key === shown.key || undefined}
-                          className="relative flex h-8 w-full cursor-default items-center gap-2 rounded-lg pr-2 pl-2 text-[13px] font-[450] whitespace-nowrap outline-none select-none data-shown:bg-menu-hover data-shown:text-menu-hot pointer-coarse:h-11 pointer-coarse:text-[15px]"
+                          className="relative flex h-8 w-full cursor-default items-center gap-2 rounded-lg pr-2 pl-2 text-[13px] font-[450] whitespace-nowrap outline-none select-none data-shown:bg-menu-hover data-shown:text-menu-hot data-disabled:opacity-45 pointer-coarse:h-11 pointer-coarse:text-[15px]"
                         >
                           <span className="min-w-0 flex-1 truncate">{row.name}</span>
                           {row.model?.provider && <span className="shrink-0 text-[12px] text-muted">{row.model.provider}</span>}

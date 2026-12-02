@@ -1,6 +1,6 @@
 import { useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
-import { type Permissions, startOptions } from "../lib/models";
+import { useEffect, useState } from "react";
+import { type Permissions, providerName, startOptions } from "../lib/models";
 import { type Provider, useZero, zero } from "../lib/zero";
 import { Composer } from "./Composer";
 import { ProjectPick } from "./Folders";
@@ -45,6 +45,18 @@ export function NewTask({ home }: { home?: boolean }) {
   const [advisor, setAdvisor] = useState(() => kept("advisor") ?? "");
   const accounts = useZero((s) => s.accounts);
   const chosen = workspaces.find((w) => w.id === workspace) ?? workspaces[0];
+  // An agent none of whose accounts is signed in can't start a task: offered off, with why. Unknown until listed.
+  const off = (p: Provider) =>
+    accounts && !accounts.signins.some((s) => s.cli === p && !s.pending) ? `No ${providerName[p] ?? p} account yet: add one in Settings › Accounts` : null;
+  const ready = providers.filter((p) => !off(p));
+  // The agent kept from last time has none now: the first that has one.
+  useEffect(() => {
+    if (!off(provider) || !ready.length) return;
+    const p = ready[0];
+    setProvider(p);
+    setModel(kept(`model.${p}`));
+    setEffort(kept(`effort.${p}`));
+  }, [accounts, provider]);
 
   return (
     <div data-home={home || undefined} className="flex h-full flex-col">
@@ -94,6 +106,7 @@ export function NewTask({ home }: { home?: boolean }) {
               )}
               <ModelSelector
                 providers={providers}
+                off={off}
                 provider={provider}
                 model={model}
                 effort={effort}

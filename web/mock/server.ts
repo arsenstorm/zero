@@ -673,7 +673,10 @@ type Account = { id: string; cli: string; kind: string; label: string; plan?: st
 const accounts: Account[] = [
   { id: "c-work", cli: "claude", kind: "claudeHome", label: "you@work.example", plan: "max" },
   { id: "c-home", cli: "claude", kind: "token", label: "you@home.example", plan: "pro" },
+  { id: "x-team", cli: "codex", kind: "codexHome", label: "team@chatgpt.example", plan: "plus" },
   { id: "x-new", cli: "codex", kind: "codexHome", label: "Codex", pending: true },
+  // New task offers an agent only with an account: one for each, so every agent's models can be picked.
+  { id: "o-go", cli: "opencode", kind: "apiKey", label: "OpenCode Go", variable: "OPENCODE_API_KEY" },
 ];
 const defaults: Record<string, string> = { claude: "c-work" };
 // Their usage as their CLIs last said it (model.rs Usage, Unix seconds): the default near its week's limit, the other at
