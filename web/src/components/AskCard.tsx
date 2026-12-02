@@ -176,9 +176,10 @@ function Row({ number, picked, off, onClick, children }: { number: number; picke
 export function One({ ask, task, said }: { ask: Ask; task?: string; said?: string }) {
   const { picked, error, act } = usePick();
   const [typing, setTyping] = useState<number | null>(null);
-  // An account change asked for through the relay is answered only on zero-beta's own machine: read-only elsewhere.
+  // An account change asked for through the relay, and an agent's MCP server, are answered only on zero-beta's own
+  // machine: read-only elsewhere.
   const relayed = useZero((s) => s.relayed) ?? false;
-  const here = !ask.onThisMachine || !relayed;
+  const here = !(ask.onThisMachine || ask.mcp) || !relayed;
   // Closed by its time: its rows go off until zerod takes it away, so a live Allow never shows after it ended.
   const left = useLeft(ask.onThisMachine && ask.state === "waiting" ? ask.expiresAt : undefined);
   const ended = left === 0;
@@ -238,7 +239,7 @@ export function One({ ask, task, said }: { ask: Ask; task?: string; said?: strin
           <span aria-hidden className="mt-px flex size-5 shrink-0 items-center justify-center">
             <Icon name="lock" className="size-4" />
           </span>
-          Answer this in Zero on the Mac itself.
+          {ask.mcp ? "Answer this in Zero on the Mac itself: an MCP server is added only there." : "Answer this in Zero on the Mac itself."}
         </p>
       ) : ask.options.length > 0 ? (
         <ol className="flex flex-col gap-2">

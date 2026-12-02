@@ -2546,6 +2546,28 @@ test("continue in the terminal: the bar in the composer's place, then back", asy
   await expect(page.getByLabel("Message")).toBeVisible();
 });
 
+// An agent's proposed MCP server: added from the page on zero-beta's machine; through the relay, read-only, with why.
+test("an MCP server an agent proposes is approved only on this machine", async () => {
+  await op({ op: "mockMcpAsk" });
+  await page.goto("/inbox");
+  const inbox = page.getByRole("region", { name: "Waiting on you" });
+  const title = "Add the MCP server Sentry?";
+  await openAsk(inbox, title);
+  const card = inbox.locator("li").filter({ has: page.getByRole("heading", { name: title }) });
+  await expect(card).toContainText("npx -y @sentry/mcp-server");
+  await expect(card.getByRole("button", { name: "Add it" })).toBeVisible();
+  await page.evaluate(() => localStorage.setItem("zero.checks.relayed", "1"));
+  await page.reload();
+  await openAsk(inbox, title);
+  await expect(card).toContainText("Answer this in Zero on the Mac itself: an MCP server is added only there.");
+  await expect(card.getByRole("button", { name: "Add it" })).toHaveCount(0);
+  await page.evaluate(() => localStorage.removeItem("zero.checks.relayed"));
+  await page.reload();
+  await openAsk(inbox, title);
+  await card.getByRole("button", { name: "Add it" }).click();
+  await expect(inbox.getByRole("heading", { name: title })).toHaveCount(0);
+});
+
 test("Settings › Devices: this browser removed", async () => {
   await page.goto("/settings/devices");
   const rows = page.locator('ul[aria-label="In this network"] li');

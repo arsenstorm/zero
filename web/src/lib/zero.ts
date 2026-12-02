@@ -176,6 +176,9 @@ export type Ask = {
   expiresAt?: string;
   // Answered only on zero-beta's own machine (an account change asked for through the relay): read-only over a relay.
   onThisMachine?: boolean;
+  // An MCP server its agent proposes (`zero mcp add`), its env and header names without their values: approved only
+  // on zero-beta's own page, as zerod refuses it through the relay (connection.rs).
+  mcp?: { name: string } | null;
 };
 
 // An archived task (archive.rs): when it went, its workers that went with it, its lead for a worker archived on its

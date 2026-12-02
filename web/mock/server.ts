@@ -1626,11 +1626,24 @@ const ops: Record<string, (ws: any, r: Json) => unknown> = {
     everyone({ event: "ask", ask });
     return { id: ask.id };
   },
+  // A check's switch: an agent's proposed MCP server (inbox.rs mcp_ask), as zerod words it, its env names without values.
+  mockMcpAsk: () => {
+    const ask = {
+      id: `ask-mcp-${now()}`, kind: "approve", title: "Add the MCP server Sentry?", body: "To read the crash reports, in the Acme Web workspace.",
+      command: "npx -y @sentry/mcp-server", options: ["Add it", "Reject", "Something else…"], state: "waiting", output: "",
+      mcp: { id: "", name: "Sentry", command: "npx", args: ["-y", "@sentry/mcp-server"], url: null, env: [{ name: "SENTRY_TOKEN", value: null, from: "keychain" }], headers: [], workspaces: ["acme"], enabled: true, lazy: false },
+      agent: { name: "zerod-s-dark", host: "mac" }, createdAt: iso(now()),
+    };
+    asks.push(ask);
+    everyone({ event: "ask", ask });
+    return { id: ask.id };
+  },
   // A check's switch: answers come as through the relay, so one on such an ask is refused (connection.rs).
   mockAnswerHere: (_ws, r) => ((answerHere = !!r.on), null),
   choose: (_ws, r) => {
     const ask = asks.find((a) => a.id === r.ask);
     if (ask?.onThisMachine && !answerHere) throw new Error("Answer it in zero-beta's page on its own machine");
+    if (ask?.mcp && !answerHere) throw new Error("An MCP server is approved in zero-beta's page on its own machine");
     const s = ask?.request && sessions.get(askTask(ask));
     const approval = s && s.approvals.find((a: Json) => a.id === ask.request);
     if (!approval) return answer(r.ask, ask?.options[r.option]);
