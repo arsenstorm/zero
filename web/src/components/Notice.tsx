@@ -1,0 +1,46 @@
+import { useNavigate, useRouterState } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
+
+declare module "@tanstack/react-router" {
+  interface HistoryState {
+    // The Later item a task was just saved as (TaskMenu's Save for later): the page it went to says so.
+    savedForLater?: string;
+  }
+}
+
+// What just happened and its one way on, in a pill ("Rewound · Undo"): placed by the caller.
+export function Notice({ text, action, onAction, className = "" }: { text: string; action: string; onAction: () => void; className?: string }) {
+  return (
+    <p role="status" className={`flex h-7 items-center gap-1.5 rounded-full border border-line bg-composer px-3 text-[13px] shadow-card ${className}`}>
+      <span className="text-muted">{text}</span>
+      <span className="text-faint">·</span>
+      {/* A finger's 44 px: the pill's 28 and 8 above and below. */}
+      <button type="button" onClick={onAction} className="relative font-medium hover:underline pointer-coarse:after:absolute pointer-coarse:after:-inset-x-3 pointer-coarse:after:-inset-y-2">
+        {action}
+      </button>
+    </p>
+  );
+}
+
+// "Saved to Later · Open" for 6 s after Save for later, which goes home: the task leaves the list, and this says where
+// it went. Placed twice: at the foot of New task beside the list, and on a phone (home is the list) at the window's.
+export function SavedForLater({ className }: { className: string }) {
+  const navigate = useNavigate();
+  const item = useRouterState({ select: (s) => s.location.state.savedForLater });
+  const [shown, setShown] = useState(item);
+  useEffect(() => {
+    setShown(item);
+    if (!item) return;
+    const gone = setTimeout(() => setShown(undefined), 6000);
+    return () => clearTimeout(gone);
+  }, [item]);
+  if (!shown) return null;
+  return (
+    <Notice
+      text="Saved to Later"
+      action="Open"
+      onAction={() => navigate({ to: "/later/$id", params: { id: shown } })}
+      className={className}
+    />
+  );
+}

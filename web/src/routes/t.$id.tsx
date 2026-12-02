@@ -6,6 +6,7 @@ import { Composer } from "../components/Composer";
 import { InTerminal } from "../components/InTerminal";
 import { Conversation, type Rewinds } from "../components/Conversation";
 import { IssueStrip } from "../components/IssueStrip";
+import { Notice } from "../components/Notice";
 import { PhoneBar } from "../components/PhoneBar";
 import { QueueStrip } from "../components/QueueStrip";
 import { Quoting } from "../components/MessageMenu";
@@ -280,13 +281,7 @@ function TaskPage() {
               )}
               {undoable && (
                 <div className="relative">
-                  <p role="status" className="absolute -top-10 left-1/2 flex h-7 -translate-x-1/2 items-center gap-1.5 rounded-full border border-line bg-composer px-3 text-[13px] shadow-card">
-                    <span className="text-muted">Rewound</span>
-                    <span className="text-faint">·</span>
-                    <button type="button" onClick={undoRewind} className="font-medium hover:underline">
-                      Undo
-                    </button>
-                  </p>
+                  <Notice text="Rewound" action="Undo" onAction={undoRewind} className="absolute -top-10 left-1/2 -translate-x-1/2" />
                 </div>
               )}
               {conversation?.terminal ? (

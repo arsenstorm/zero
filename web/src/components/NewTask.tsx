@@ -9,6 +9,7 @@ import { PermissionsPick } from "./RunAs";
 import { Logo } from "./Logo";
 import { PhoneBar } from "./PhoneBar";
 import { NoAccount } from "./NoAccount";
+import { SavedForLater } from "./Notice";
 import { AccountCard } from "./ZeroAccount";
 import { picked, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select";
 
@@ -59,7 +60,7 @@ export function NewTask({ home }: { home?: boolean }) {
   }, [accounts, provider]);
 
   return (
-    <div data-home={home || undefined} className="flex h-full flex-col">
+    <div data-home={home || undefined} className="relative flex h-full flex-col">
       <PhoneBar title="New task" />
       <div className="flex flex-1 flex-col justify-end px-4 md:justify-center pb-[max(16px,env(safe-area-inset-bottom))] md:px-9">
         <div className="mx-auto flex w-full max-w-[760px] flex-col gap-5">
@@ -149,6 +150,7 @@ export function NewTask({ home }: { home?: boolean }) {
           </div>
         </div>
       </div>
+      {home && <SavedForLater className="absolute bottom-6 left-1/2 -translate-x-1/2 max-md:hidden" />}
     </div>
   );
 }

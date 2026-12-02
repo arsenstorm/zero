@@ -3,6 +3,7 @@ import { createRootRoute, HeadContent, Outlet, Scripts, useRouter, useRouterStat
 import { type ReactNode, useEffect, useState } from "react";
 import { InboxSidebar } from "../components/InboxSidebar";
 import { LoopsSidebar } from "../components/Loops";
+import { SavedForLater } from "../components/Notice";
 import { PadsSidebar } from "../components/Pads";
 import { Pairing } from "../components/Pairing";
 import { Rail } from "../components/Rail";
@@ -77,6 +78,8 @@ function App() {
           </main>
         </div>
       </SidebarProvider>
+      {/* Above the list's Settings row (44 px, 8 from the foot). */}
+      <SavedForLater className="fixed bottom-[calc(60px+env(safe-area-inset-bottom))] left-1/2 z-40 -translate-x-1/2 md:hidden" />
     </TooltipProvider>
   );
 }
