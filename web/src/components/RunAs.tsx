@@ -15,7 +15,7 @@ export function PermissionsPick({ provider, value, pending, onChange }: { provid
         aria-label={named("Permissions", pending)}
         title={pending ? "From the next turn" : "What the agent may do without asking"}
         // First after Attach on a phone, where the rest scroll: most tasks start with it changed.
-        className={`max-md:order-first max-md:px-2.5 ${value === "unrestricted" ? "text-orange hover:text-orange data-popup-open:text-orange" : ""}`}
+        className={`max-md:order-first max-md:min-w-11 max-md:justify-center ${value === "unrestricted" ? "text-orange hover:text-orange data-popup-open:text-orange" : ""}`}
       >
         {pending && <Next />}
         <Icon name={value === "auto" ? "wand-sparkle" : "bolt-lightning"} className="size-3.5" />

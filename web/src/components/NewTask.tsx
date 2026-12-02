@@ -90,6 +90,10 @@ export function NewTask({ home }: { home?: boolean }) {
     options: workspaces.map((w) => [w.id, w.name]),
     onChange: zero.showWorkspace,
   };
+  const pickProject = (path: string | null) => {
+    setProject(path);
+    keep("project", path);
+  };
   const browserPick: Choice = {
     label: "Browser",
     icon: "globe",
@@ -100,7 +104,8 @@ export function NewTask({ home }: { home?: boolean }) {
 
   return (
     <div data-home={home || undefined} className="relative flex h-full flex-col">
-      <PhoneBar title="New task" />
+      {/* On a phone the folder is in the bar, as the iPhone's folder pill: the composer's row keeps the rest. */}
+      <PhoneBar title="New task" actions={<ProjectPick value={project} onChange={pickProject} />} />
       <div className="flex flex-1 flex-col justify-end px-4 md:justify-center pb-[max(16px,env(safe-area-inset-bottom))] md:px-9">
         <div className="mx-auto flex w-full max-w-[760px] flex-col gap-5">
           <h1 className="flex items-center gap-3 px-1 text-3xl font-semibold tracking-[-0.02em] max-md:hidden">
@@ -129,13 +134,7 @@ export function NewTask({ home }: { home?: boolean }) {
                 navigate({ to: "/t/$id", params: { id } });
               }}
             >
-              <ProjectPick
-                value={project}
-                onChange={(path) => {
-                  setProject(path);
-                  keep("project", path);
-                }}
-              />
+              <ProjectPick value={project} onChange={pickProject} className="max-md:hidden" />
               {workspaces.length > 0 && <Pick {...workspacePick} />}
               <ModelSelector
                 providers={providers}
@@ -222,7 +221,7 @@ function Folded({ picks }: { picks: Choice[] }) {
     ));
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger aria-label={picks.map((p) => p.label).join(" and ")} className={`${pill} max-md:px-2.5 md:hidden`}>
+      <DropdownMenuTrigger aria-label={picks.map((p) => p.label).join(" and ")} className={`${pill} min-w-11 justify-center md:hidden`}>
         <Icon name={picks.length === 1 ? picks[0].icon : "dots"} className="size-4" />
       </DropdownMenuTrigger>
       {/* A narrow window leaves it only so much room: a long name is cut. */}

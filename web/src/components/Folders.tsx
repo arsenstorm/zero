@@ -9,7 +9,7 @@ import { picked, Select, SelectContent, SelectItem, SelectSeparator, SelectTrigg
 const NEW = "new";
 const ADD = "add";
 
-export function ProjectPick({ value, onChange }: { value: string | null; onChange: (path: string | null) => void }) {
+export function ProjectPick({ value, onChange, className }: { value: string | null; onChange: (path: string | null) => void; className?: string }) {
   const projects = useZero((s) => s.projects) ?? [];
   const ready = useZero((s) => s.status === "ready");
   const [adding, setAdding] = useState(false);
@@ -23,7 +23,7 @@ export function ProjectPick({ value, onChange }: { value: string | null; onChang
   return (
     <>
       <Select items={items} value={chosen?.path ?? NEW} onValueChange={picked((v) => (v === ADD ? setAdding(true) : onChange(v === NEW ? null : v)))}>
-        <SelectTrigger ref={trigger} aria-label="Project" title={chosen?.path} className="max-md:min-w-18 max-md:shrink! max-md:px-2">
+        <SelectTrigger ref={trigger} aria-label="Project" title={chosen?.path} className={className}>
           <Icon name="folder" className="size-3.5 shrink-0" />
           <SelectValue />
         </SelectTrigger>
