@@ -2015,7 +2015,7 @@ test("the Inbox: an account change allowed only on this machine", async () => {
   await page.evaluate(() => localStorage.setItem("zero.checks.relayed", "1"));
   await page.reload();
   await openAsk(inbox, title);
-  await expect(card).toContainText("Answer this in Zero on the Mac itself.");
+  await expect(card).toContainText("Answer this in Zero on the machine itself.");
   await expect(card.getByRole("button", { name: "Allow", exact: true })).toHaveCount(0);
   await page.keyboard.press("1");
   await expect(card.getByRole("timer")).toBeVisible();
@@ -2024,7 +2024,7 @@ test("the Inbox: an account change allowed only on this machine", async () => {
   await page.goto("/settings/devices");
   const add = page.getByRole("button", { name: "Add device…" });
   await expect(add).toBeDisabled();
-  await expect(add).toHaveAttribute("title", /on the Mac itself/);
+  await expect(add).toHaveAttribute("title", /on the machine itself/);
   const rows = page.locator('ul[aria-label="In this network"] li');
   await rows.nth(1).getByRole("button", { name: /^More for / }).click();
   await expect(page.getByRole("menuitem", { name: "Remove…" })).toHaveAttribute("aria-disabled", "true");
@@ -2559,7 +2559,7 @@ test("an MCP server an agent proposes is approved only on this machine", async (
   await page.evaluate(() => localStorage.setItem("zero.checks.relayed", "1"));
   await page.reload();
   await openAsk(inbox, title);
-  await expect(card).toContainText("Answer this in Zero on the Mac itself: an MCP server is added only there.");
+  await expect(card).toContainText("Answer this in Zero on the machine itself: an MCP server is added only there.");
   await expect(card.getByRole("button", { name: "Add it" })).toHaveCount(0);
   await page.evaluate(() => localStorage.removeItem("zero.checks.relayed"));
   await page.reload();

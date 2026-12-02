@@ -162,27 +162,27 @@ test("a link cut after zerod took the code pairs by the key", async ({ browser }
 
 test("through the relay, what is done on zero-beta's machine is off, and says why", async () => {
   await answered(page);
-  await off(page.getByRole("button", { name: "Add device…" }), "Add a device in Zero on the Mac itself: not through the relay");
+  await off(page.getByRole("button", { name: "Add device…" }), "Add a device in Zero on the machine itself: not through the relay");
   // Another browser (paired earlier in this run): neither removed nor renamed from here.
   const rows = page.locator('ul[aria-label="In this network"] li');
   await expect(rows).not.toHaveCount(1);
   await rows.nth(1).getByRole("button", { name: /^More for / }).click();
-  await off(page.getByRole("menuitem", { name: "Remove…" }), "Remove other devices in Zero on the Mac itself: through the relay, only this browser");
-  await off(page.getByRole("menuitem", { name: "Rename…" }), "Rename other devices in Zero on the Mac itself: through the relay, only this browser");
+  await off(page.getByRole("menuitem", { name: "Remove…" }), "Remove other devices in Zero on the machine itself: through the relay, only this browser");
+  await off(page.getByRole("menuitem", { name: "Rename…" }), "Rename other devices in Zero on the machine itself: through the relay, only this browser");
   await page.keyboard.press("Escape");
 
   await page.goto("/settings/mcp");
-  await off(page.getByRole("button", { name: "Add server…" }), "Change servers in Zero on the Mac itself: they aren't changed through the relay");
+  await off(page.getByRole("button", { name: "Add server…" }), "Change servers in Zero on the machine itself: they aren't changed through the relay");
 
   await page.goto("/settings/accounts");
   await page.getByRole("button", { name: "Add account" }).first().click();
-  await off(page.getByRole("menuitem", { name: "Sign in with Claude" }), "Sign in with Claude in Zero on the Mac itself, or use a long-lived token");
-  await off(page.getByRole("menuitem", { name: "Anthropic API key" }), "Type a key in Zero on the Mac itself: a key isn't sent through the relay");
+  await off(page.getByRole("menuitem", { name: "Sign in with Claude" }), "Sign in with Claude in Zero on the machine itself, or use a long-lived token");
+  await off(page.getByRole("menuitem", { name: "Anthropic API key" }), "Type a key in Zero on the machine itself: a key isn't sent through the relay");
   await expect(page.getByRole("menuitem", { name: "Use a long-lived token…" })).not.toHaveAttribute("aria-disabled", "true");
   await page.keyboard.press("Escape");
 
   await page.goto("/settings/slack");
-  await off(page.getByRole("button", { name: "Connect…" }), "Paste a token in Zero on the Mac itself: a token isn't sent through the relay");
+  await off(page.getByRole("button", { name: "Connect…" }), "Paste a token in Zero on the machine itself: a token isn't sent through the relay");
 });
 
 // Scratchpads through the relay: nothing is off. A pad zero-beta's agent made opens, and a write by revision lands.

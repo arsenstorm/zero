@@ -14,7 +14,7 @@ test("another Mac's ids end with @ and its short id", () => {
 
 test("names as zerod says them, its fallback for one not listed", () => {
   expect(machineName("k1", [device("k1", "Mac mini")])).toBe("Mac mini");
-  expect(machineName("k2", [device("k1", "Mac mini")])).toBe("The other Mac");
+  expect(machineName("k2", [device("k1", "Mac mini")])).toBe("The other machine");
 });
 
 test("through the relay, a Mac named by its mirrored records; the devices list first; none, the fallback", () => {
@@ -24,7 +24,7 @@ test("through the relay, a Mac named by its mirrored records; the devices list f
   expect(names).toEqual([{ key: "k1", name: "Mac mini" }]);
   expect(machineName("k1", names)).toBe("Mac mini");
   // An older zerod sends no deviceName: as before.
-  expect(machineName("k2", names)).toBe("The other Mac");
+  expect(machineName("k2", names)).toBe("The other machine");
   // zero-beta's own page lists the Mac: its list wins.
   expect(machineName("k1", macNames([device("k1", "Studio")], records))).toBe("Studio");
 });
@@ -57,7 +57,7 @@ test("away is the Mac's, never a task offline on its own Mac; a Mac linked but n
 
 test("a Mac over its day's budget says until when; before it names its workspaces, its tasks flat with no label", () => {
   const [mini] = machines([row("a@k1", "docs", "k1"), row("b@k1", "zero", "k1")], [task("a@k1", "docs", "k1", { limitedUntil: 500 })]);
-  expect(mini).toMatchObject({ name: "The other Mac", away: false, limitedUntil: 500 });
+  expect(mini).toMatchObject({ name: "The other machine", away: false, limitedUntil: 500 });
   expect(mini.places.map((p) => [p.name, p.leads.length])).toEqual([[null, 2]]);
 });
 
@@ -70,7 +70,7 @@ test("Devices' one list: This Mac on its own page, the Macs by name, a pairing, 
   ];
   const pairings = [{ id: "p1", name: "MacBook Air", check: "482913" }];
   expect(deviceRows(devices, true, pairings).map((r) => [r.name, r.detail])).toEqual([
-    ["This Mac", "This page runs on it"],
+    ["This machine", "This page runs on it"],
     ["Mac mini", undefined],
     ["Studio", undefined],
     ["MacBook Air", "Waiting for you to check its code"],

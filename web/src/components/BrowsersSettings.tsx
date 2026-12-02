@@ -16,7 +16,7 @@ type Kept = { blocked: string[]; dialogs: boolean };
 type Attached = { id: string; name: string; version: string };
 
 const sample: Device = { key: "x", name: "Chrome on this Mac", kind: "extension", level: "work", addedAt: 0, state: "online", you: false };
-const readOnly = "Change this in zero-beta's page on its own machine: browser settings aren't changed through the relay";
+const readOnly = "Change this in Zero on the machine itself: browser settings aren't changed through the relay";
 
 export function BrowsersSettings() {
   const status = useZero((s) => s.status);

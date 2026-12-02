@@ -180,7 +180,7 @@ test("then a passkey; the first shows the backup code once", async () => {
   await expect(account().getByRole("list", { name: "Account", exact: true })).toContainText(email);
   await expect(account().getByRole("list", { name: "Account", exact: true })).toContainText("Backup code");
   await expect(account().getByRole("list", { name: "Machines" }).getByRole("listitem")).toHaveCount(1);
-  await expect(account().getByRole("list", { name: "Machines" })).toContainText("This Mac");
+  await expect(account().getByRole("list", { name: "Machines" })).toContainText("This machine");
   await expect(account().getByRole("list", { name: "Passkeys and security keys" }).getByRole("listitem")).toHaveCount(1);
   await shots("signed-in-keys");
   await mailTo(email, "A passkey was added");
@@ -229,12 +229,12 @@ test("a new Secret Key: the Mac must allow it, and it can't be dropped", async (
   await account().getByRole("button", { name: "New Secret Key…" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Make new key" }).click();
   const line = account().getByRole("status");
-  await expect(line).toHaveText(/Allow this in Zero on the Mac itself\./);
+  await expect(line).toHaveText(/Allow this in Zero on the machine itself\./);
   // The Mac may still keep it after the page lets go, so the page doesn't.
   await expect(line.getByRole("button", { name: "Cancel" })).toHaveCount(0);
   await shots("new-key-waiting");
   await onMac("refuse");
-  await expect(line).toHaveText(/It wasn't allowed on the Mac\./);
+  await expect(line).toHaveText(/It wasn't allowed on the machine\./);
   await shots("allow-refused");
   await line.getByRole("button", { name: "Try again" }).click();
   await onMac("allow");
@@ -357,13 +357,13 @@ test("attaching a Mac in another account says so, refused on the Mac or by the s
   await page.goto("/settings/account");
   await expect(account().getByRole("list", { name: "Account", exact: true })).toContainText(other);
   await account().getByRole("button", { name: "Add to account" }).click();
-  await expect(account().getByRole("status")).toHaveText(/Allow this in Zero on the Mac itself\./);
+  await expect(account().getByRole("status")).toHaveText(/Allow this in Zero on the machine itself\./);
   await onMac("refuse");
-  await expect(account().getByRole("alert")).toHaveText("This Mac is in another Zero account. Sign in to that account to add it.");
+  await expect(account().getByRole("alert")).toHaveText("This machine is in another Zero account. Sign in to that account to add it.");
   await shots("other-account");
   await account().getByRole("button", { name: "Add to account" }).click();
   await onMac("allow");
-  await expect(account().getByRole("alert")).toHaveText("This Mac is in another Zero account. Sign in to that account to add it.");
+  await expect(account().getByRole("alert")).toHaveText("This machine is in another Zero account. Sign in to that account to add it.");
   await expect(account().getByLabel("Secret Key")).toHaveCount(0);
 });
 

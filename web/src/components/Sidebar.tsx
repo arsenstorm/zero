@@ -236,7 +236,7 @@ export function Sidebar() {
         {(list) => (
         <SidebarMenu ref={fades} aria-label="Tasks" className="fades min-h-0 flex-1 overflow-y-auto px-2.5 pb-3">
           {/* With the sidebar's icons, under Tasks' own line: one line for each other Mac. */}
-          {others.length > 0 && <li className="icons:hidden">{machineLabel("here", "This Mac")}</li>}
+          {others.length > 0 && <li className="icons:hidden">{machineLabel("here", "This machine")}</li>}
           {list.map((lead) => leadRow(lead, elsewhere(lead), others.length > 0 && folded.has("here")))}
           {status === "ready" && !rows.length && !others.length && (
             <li className="px-3 py-2 text-sm text-muted icons:hidden">No tasks yet. Each task is an agent at work on one thing you asked.</li>

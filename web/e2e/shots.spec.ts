@@ -477,7 +477,7 @@ test("inbox-allow", async ({ page }) => {
   await page.evaluate(() => localStorage.setItem("zero.checks.relayed", "1"));
   await page.reload();
   if (!(await heading.isVisible().catch(() => false))) await inbox.getByRole("button", { name: title }).last().click();
-  await expect(inbox.getByText("Answer this in Zero on the Mac itself.")).toBeVisible();
+  await expect(inbox.getByText("Answer this in Zero on the machine itself.")).toBeVisible();
   await shot(page, "inbox-allow-relayed");
   await page.evaluate(() => localStorage.removeItem("zero.checks.relayed"));
   // Its time run out, before zerod takes it away: "Ended", its rows off.
@@ -688,11 +688,11 @@ test("network", async ({ page, isMobile }) => {
     const rows = page.locator('ul[aria-label="In this network"] > li');
     await expect(rows.filter({ hasText: "Mac mini" })).toContainText("Connected");
     await expect(rows.filter({ hasText: "Studio" })).toContainText("Not connected");
-    await expect(rows.first()).toContainText("This Mac");
+    await expect(rows.first()).toContainText("This machine");
     await shot(page, "network-devices");
     await page.getByRole("button", { name: "Add device…" }).click();
     const dialog = page.getByRole("dialog");
-    const mac = dialog.getByRole("region", { name: "Add a Mac" });
+    const mac = dialog.getByRole("region", { name: "Add a machine" });
     const level = async () => (await (await fetch(`${mock}/op`, { method: "POST", body: JSON.stringify({ op: "mockLevel" }) })).json()).result;
     // The link is made on Copy, at the level picked: Watch here, then Work for the link pasted.
     await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
@@ -707,10 +707,10 @@ test("network", async ({ page, isMobile }) => {
     await mac.getByRole("radio", { name: "Watch" }).press("ArrowLeft");
     await expect(mac.getByRole("radio", { name: "Work" })).toBeChecked();
     await expect(mac.getByRole("radio", { name: "Work" })).toBeFocused();
-    await expect(mac.getByText("Read and run tasks on this Mac.")).toBeVisible();
+    await expect(mac.getByText("Read and run tasks on this machine.")).toBeVisible();
     await expect(mac.getByRole("button", { name: "Copy link" })).toBeEnabled();
     await expect.poll(level).toBe("work");
-    await mac.getByLabel("Another Mac's link").fill("zero://pair?relay=wss%3A%2F%2Fr&mac=mac-air&key=K&code=1");
+    await mac.getByLabel("Another machine's link").fill("zero://pair?relay=wss%3A%2F%2Fr&mac=mac-air&key=K&code=1");
     // Done at the dialog's foot, under Add a Mac, always on screen; the body between scrolls to Next.
     const done = dialog.getByRole("button", { name: "Done" });
     await expect(done).toBeInViewport();
@@ -797,7 +797,7 @@ test("join", async ({ browser, baseURL }) => {
   await expect(row).toContainText("Not joined from this browser");
   await shot(page, "join-list");
   await row.getByRole("button", { name: "Join" }).click();
-  await expect(page.getByRole("heading", { name: "Join a Mac" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Join a machine" })).toBeVisible();
   await expect(page.getByText(/This page's code can read your Secret Key/)).toBeVisible();
   await shot(page, "join");
   const key = page.getByRole("textbox", { name: "Secret Key" });

@@ -42,14 +42,14 @@ async function link(level: "Work" | "Watch") {
     await page.goto("/settings/devices");
     await page.getByRole("button", { name: "Add device…" }).click();
   }
-  const mac = (page: Page) => page.getByRole("dialog").getByRole("region", { name: "Add a Mac" });
+  const mac = (page: Page) => page.getByRole("dialog").getByRole("region", { name: "Add a machine" });
   await expect(mac(a).getByRole("radio", { name: /Work/ })).toBeChecked();
   await mac(a).getByRole("button", { name: "Copy link" }).click();
   await expect(mac(a).getByRole("button", { name: "Copied" })).toBeVisible();
   const copied = await a.evaluate(() => navigator.clipboard.readText());
   expect(copied).toMatch(/^zero:\/\/pair\?/);
   await mac(b).getByRole("radio", { name: new RegExp(level) }).check();
-  await mac(b).getByLabel("Another Mac's link").fill(copied);
+  await mac(b).getByLabel("Another machine's link").fill(copied);
   await mac(b).getByRole("button", { name: "Next" }).click();
   // The same code on both pages before either says Add: A's opens by itself once its pairing waits.
   const code = (page: Page) => page.getByRole("dialog").getByLabel("The code");
@@ -60,7 +60,7 @@ async function link(level: "Work" | "Watch") {
   await b.getByRole("dialog").getByRole("button", { name: "Add", exact: true }).click();
   for (const page of [a, b]) {
     await expect(page.getByRole("dialog")).toHaveCount(0, { timeout: 20_000 });
-    await expect(rows(page).filter({ hasText: name }).filter({ hasNotText: "This Mac" })).toHaveCount(1);
+    await expect(rows(page).filter({ hasText: name }).filter({ hasNotText: "This machine" })).toHaveCount(1);
   }
 }
 
@@ -116,7 +116,7 @@ test("B stopped: A shows its tasks away; B back: open again", async () => {
 
 test("A removes B: both forget each other, and B's tasks leave A's list", async () => {
   await a.goto("/settings/devices");
-  const row = rows(a).filter({ hasText: name }).filter({ hasNotText: "This Mac" });
+  const row = rows(a).filter({ hasText: name }).filter({ hasNotText: "This machine" });
   await row.getByRole("button", { name: `More for ${name}` }).click();
   await expect(a.getByRole("menuitem", { name: "Rename…" })).toHaveCount(0);
   await a.getByRole("menuitem", { name: "Remove…" }).click();
@@ -133,13 +133,13 @@ test("a link copied, then another level picked: the first is withdrawn, and B is
     await page.goto("/settings/devices");
     await page.getByRole("button", { name: "Add device…" }).click();
   }
-  const mac = (page: Page) => page.getByRole("dialog").getByRole("region", { name: "Add a Mac" });
+  const mac = (page: Page) => page.getByRole("dialog").getByRole("region", { name: "Add a machine" });
   await mac(a).getByRole("button", { name: "Copy link" }).click();
   const first = await a.evaluate(() => navigator.clipboard.readText());
   await mac(a).getByRole("radio", { name: /Watch/ }).check();
   await expect(mac(a).getByRole("button", { name: "Copy link" })).toBeVisible();
   await a.waitForTimeout(1000);
-  await mac(b).getByLabel("Another Mac's link").fill(first);
+  await mac(b).getByLabel("Another machine's link").fill(first);
   await mac(b).getByRole("button", { name: "Next" }).click();
   await expect(mac(b).getByRole("alert")).toContainText("The other Mac refused the code", { timeout: 20_000 });
   for (const page of [a, b]) await page.keyboard.press("Escape");
@@ -166,7 +166,7 @@ test("through the relay, A's page adds no Mac, and says why", async ({ browser }
   await page.goto(`${at}/settings/devices`);
   const add = page.getByRole("button", { name: "Add device…" });
   await expect(add).toBeDisabled();
-  await expect(add).toHaveAttribute("title", "Add a device in Zero on the Mac itself: not through the relay");
+  await expect(add).toHaveAttribute("title", "Add a device in Zero on the machine itself: not through the relay");
   await expect(rows(page).filter({ hasText: name })).toHaveCount(0);
   await context.close();
 });

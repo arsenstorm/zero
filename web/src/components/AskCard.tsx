@@ -261,7 +261,7 @@ export function One({ ask, task, said }: { ask: Ask; task?: string; said?: strin
           <span aria-hidden className="mt-px flex size-5 shrink-0 items-center justify-center">
             <Icon name="lock" className="size-4" />
           </span>
-          {ask.mcp ? "Answer this in Zero on the Mac itself: an MCP server is added only there." : "Answer this in Zero on the Mac itself."}
+          {ask.mcp ? "Answer this in Zero on the machine itself: an MCP server is added only there." : "Answer this in Zero on the machine itself."}
         </p>
       ) : ask.options.length > 0 ? (
         <ol className="flex flex-col gap-2">

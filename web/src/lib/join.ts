@@ -36,7 +36,7 @@ export async function joinByKey(machine: Machine, typed: string): Promise<void> 
     refused: "The machine didn't take that Secret Key: check it against your Emergency Kit",
     // Closed after message 1: zerod keeps no Secret Key on a Mac until a page sets it there, or 10 asks and failed
     // proofs were made there in the past hour (PROTOCOL.md).
-    early: "That Mac didn't answer: it is off, keeps no Secret Key yet (set it on that Mac's account page), or had too many tries in the past hour. Ask on it instead, or try again later",
+    early: "That machine didn't answer: it is off, keeps no Secret Key yet (set it on that machine's account page), or had too many tries in the past hour. Ask on it instead, or try again later",
   });
 }
 
@@ -61,7 +61,7 @@ export async function joinByAsk(machine: Machine, shown: (code: string) => void,
     shown,
     refused: "The machine refused this browser, or no one answered in 5 minutes",
     // Closed after message 1: one request is open on it already, or 10 were made in the past hour.
-    early: "That Mac didn't answer: it is off, or has a request open already, or had too many. Try again later",
+    early: "That machine didn't answer: it is off, or has a request open already, or had too many. Try again later",
     signal,
   });
 }

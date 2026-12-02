@@ -30,5 +30,5 @@ const { Section, Row } = await import("./Settings");
 const machine = { signing: "c2lnbmluZw==", noise: "bm9pc2U=", relay: "https://relay.example", mac: "a1b2c3d4e5f60718" };
 const join = renderToString(h(Join, { machine, statement: null, back: () => {} }));
 const settings = renderToString(h(Section, { title: "A section", children: h(Row, { title: "A row" }) }));
-if (!join.includes("Join a Mac") || !settings.includes("A row")) throw new Error("rendered without its text");
+if (!join.includes("Join a machine") || !settings.includes("A row")) throw new Error("rendered without its text");
 console.log("rendered");

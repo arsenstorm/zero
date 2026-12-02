@@ -11,7 +11,7 @@ import { button, field, ghost, more, primary } from "./ui/look";
 
 // zerod takes a server saved or deleted only from its own machine's bridge (a value typed here would otherwise cross the
 // relay): through a relay the list is read-only.
-const relayedEdit = "Change servers in Zero on the Mac itself: they aren't changed through the relay";
+const relayedEdit = "Change servers in Zero on the machine itself: they aren't changed through the relay";
 
 // Until the list comes, Skullet draws two rows in its shape.
 const sample: McpServer[] = [1, 2].map((n) => ({ ...blankServer(), id: `${n}`, name: "A server", command: "npx", args: ["-y", "an-mcp-server"] }));
@@ -267,7 +267,7 @@ function Values({ title, values, setValues, kept }: { title: string; values: Mcp
                 className={`${field} max-md:order-last max-md:col-span-3`}
               />
             ) : (
-              <span className="truncate px-1 text-xs text-muted max-md:order-last max-md:col-span-3">{from === "keychain" ? "Set on the Mac" : "The server fetches it"}</span>
+              <span className="truncate px-1 text-xs text-muted max-md:order-last max-md:col-span-3">{from === "keychain" ? "Set on the machine" : "The server fetches it"}</span>
             )}
             <button type="button" aria-label={`Remove ${v.name || "it"}`} onClick={() => setValues(values.filter((_, i) => i !== at))} className={more}>
               <Icon name="xmark" className="size-4" />

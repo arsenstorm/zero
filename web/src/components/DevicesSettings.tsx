@@ -12,9 +12,9 @@ import { Skeleton } from "./ui/skeleton";
 import { button, field, ghost, more, primary } from "./ui/look";
 
 // Over a relay, a browser adds no device and removes only itself (devices.rs): that's for zero-beta's own machine.
-const relayedAdd = "Add a device in Zero on the Mac itself: not through the relay";
-const relayedRemove = "Remove other devices in Zero on the Mac itself: through the relay, only this browser";
-const relayedRename = "Rename other devices in Zero on the Mac itself: through the relay, only this browser";
+const relayedAdd = "Add a device in Zero on the machine itself: not through the relay";
+const relayedRemove = "Remove other devices in Zero on the machine itself: through the relay, only this browser";
+const relayedRename = "Rename other devices in Zero on the machine itself: through the relay, only this browser";
 const noRelayAdd = "Zero isn't on a relay: start it with --relay to add a browser elsewhere";
 
 // Until the list comes, Skullet draws two rows in its shape.
@@ -106,7 +106,7 @@ export function DevicesSettings() {
             removing.you
               ? "This page signs out of Zero. To come back, pair this browser again."
               : removing.kind === "mac"
-                ? "Both Macs forget each other, and its tasks leave this list. To link them again, use a new link."
+                ? "Both machines forget each other, and its tasks leave this list. To link them again, use a new link."
                 : removing.kind === "phone"
                 ? "It can't reach Zero until you add it again."
                 : "It can't reach Zero any more. To add it again, use a new link."
@@ -279,7 +279,7 @@ function AddExtension() {
   return (
     <section aria-label="Add a browser extension" className="flex flex-col gap-2 border-t border-line pt-4">
       <h3 className="text-sm font-semibold">Add a browser extension</h3>
-      <span className="text-[13px] text-muted text-pretty">Copy this link, then paste it in the Zero beta extension's Pair page in Chrome on this Mac.</span>
+      <span className="text-[13px] text-muted text-pretty">Copy this link, then paste it in the Zero beta extension's Pair page in Chrome on this machine.</span>
       <button type="button" onClick={copy} className={`${ghost} -ml-2.5 self-start`}>
         <Icon name={copied ? "check" : "copy"} className="size-4" />
         {copied ? "Copied" : "Copy link"}
@@ -290,7 +290,7 @@ function AddExtension() {
 }
 
 const levels: { id: MacLevel; name: string; detail: string }[] = [
-  { id: "work", name: "Work", detail: "Read and run tasks on this Mac." },
+  { id: "work", name: "Work", detail: "Read and run tasks on this machine." },
   { id: "watch", name: "Watch", detail: "Read only: it can't start or answer anything." },
 ];
 
@@ -351,8 +351,8 @@ function AddMac({ took }: { took: (pairing: Check) => void }) {
     }
   }
   return (
-    <section aria-label="Add a Mac" className="flex flex-col gap-3 border-t border-line pt-4">
-      <h3 className="text-sm font-semibold">Add a Mac</h3>
+    <section aria-label="Add a machine" className="flex flex-col gap-3 border-t border-line pt-4">
+      <h3 className="text-sm font-semibold">Add a machine</h3>
       <div className="flex flex-col gap-1.5">
         <div className="flex items-center gap-3">
           <span id="mac-level" className="text-[13px] text-muted">
@@ -397,7 +397,7 @@ function AddMac({ took }: { took: (pairing: Check) => void }) {
         </div>
       </div>
       <div className="flex items-center gap-3 text-[13px] text-pretty">
-        <span className="min-w-0 flex-1">On the other Mac: open its page's Settings › Devices › Add device, then paste this link.</span>
+        <span className="min-w-0 flex-1">On the other machine: open its page's Settings › Devices › Add device, then paste this link.</span>
         <button type="button" onClick={copy} disabled={making} className={`${ghost} shrink-0`}>
           <Icon name={copied ? "check" : "copy"} className="size-4" />
           {copied ? "Copied" : "Copy link"}
@@ -405,12 +405,12 @@ function AddMac({ took }: { took: (pairing: Check) => void }) {
       </div>
       <form onSubmit={take} className="flex flex-col gap-2">
         <label htmlFor="mac-link" className="text-[13px]">
-          Have a link from another Mac?
+          Have a link from another machine?
         </label>
         <div className="flex gap-2">
           <input
             id="mac-link"
-            aria-label="Another Mac's link"
+            aria-label="Another machine's link"
             placeholder="Paste its link"
             value={pasted}
             onChange={(e) => (setPasted(e.target.value), setError(null))}
@@ -462,14 +462,14 @@ function CheckCode({ pairing, onClose, again }: { pairing: Check; onClose: () =>
       <DialogContent className="w-[min(440px,calc(100vw-2rem))]">
         <div className="flex flex-col gap-1.5">
           <DialogTitle>Check the code</DialogTitle>
-          <DialogDescription>Check that {pairing.name || "the other Mac"} shows the same code, then choose Add on both Macs.</DialogDescription>
+          <DialogDescription>Check that {pairing.name || "the other machine"} shows the same code, then choose Add on both machines.</DialogDescription>
         </div>
         <p aria-label="The code" className="py-3 text-center font-mono text-[28px] font-medium tracking-wide tabular-nums">
           {`${pairing.check.slice(0, 3)} ${pairing.check.slice(3)}`}
         </p>
         <div className="flex items-center justify-between gap-2">
           <span role={error || gone ? "alert" : "status"} className="min-w-0 text-[13px] text-pretty text-muted">
-            {gone ? "The other Mac cancelled or ran out of time. Start again on both Macs." : error ? <span className="text-red">{error}</span> : adding ? "Waiting for the other Mac…" : ""}
+            {gone ? "The other machine cancelled or ran out of time. Start again on both machines." : error ? <span className="text-red">{error}</span> : adding ? "Waiting for the other machine…" : ""}
           </span>
           <div className="flex shrink-0 gap-2">
             {gone ? (

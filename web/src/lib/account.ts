@@ -61,7 +61,7 @@ function words(status: number, said?: string, code?: string) {
   if (code === "PASSWORD_NEEDED") return "That isn't the password you signed up with.";
   if (code === "INVALID_TOKEN" || code === "TOKEN_EXPIRED") return "That link has expired or was used. Ask for a new one.";
   // One account per Mac on each account server (its device table): zero-beta's Allow doesn't change that.
-  if (said === "that machine is on an account already") return "This Mac is in another Zero account already.";
+  if (said === "that machine is on an account already") return "This machine is in another Zero account already.";
   if (said?.toLowerCase().includes("password too short")) return "Use 12 characters or more for the password.";
   return said ? `${said.replace(/\.?$/, ".")}` : `The account server said no (${status}).`;
 }
@@ -94,13 +94,14 @@ async function mac<T>(op: string, fields: Record<string, unknown>, hold?: Hold, 
 /** zero-beta's words when the user didn't allow a step on the Mac, or no one did in time, in the page's: or null. */
 export function notAllowed(said: string): string | null {
   if (otherAccount(said)) return null;
-  if (said.endsWith(": no one allowed it on this Mac within 5 minutes")) return "No one allowed it on the Mac within 5 minutes.";
-  if (said.endsWith(": not allowed on this Mac")) return "It wasn't allowed on the Mac.";
+  if (said.endsWith(": no one allowed it on this Mac within 5 minutes")) return "No one allowed it on the machine within 5 minutes.";
+  if (said.endsWith(": not allowed on this Mac")) return "It wasn't allowed on the machine.";
   return null;
 }
 
-/** An attach refused because this Mac is in another account: by zero-beta (not allowed there), or by the server. */
-export const otherAccount = (said: string) => said.startsWith("This Mac is in another Zero account");
+/** An attach refused because this machine is in another account: by zero-beta (its words, "This Mac is…"), or by the
+ * server (the page's, "This machine is…"). */
+export const otherAccount = (said: string) => /^This (Mac|machine) is in another Zero account/.test(said);
 
 const address = (email: string) => email.trim().toLowerCase();
 

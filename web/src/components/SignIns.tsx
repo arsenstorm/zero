@@ -44,11 +44,11 @@ type Flow = "login" | "token" | "codex";
 type Way = { flow: Flow } | { flow: "key"; cli: Provider; provider?: (typeof openCode)[number] };
 
 // Why a key can't be typed here: off zero-beta's own machine, a value typed in the page isn't sent (PROTOCOL.md).
-const relayedKey = "Type a key in Zero on the Mac itself: a key isn't sent through the relay";
+const relayedKey = "Type a key in Zero on the machine itself: a key isn't sent through the relay";
 // Why Claude Code's /login isn't offered: zero-beta runs it only for its own machine's page (the token still is).
-const relayedLogin = "Sign in with Claude in Zero on the Mac itself, or use a long-lived token";
+const relayedLogin = "Sign in with Claude in Zero on the machine itself, or use a long-lived token";
 // Why Rename is off: zero-beta takes no sign-in op through the relay.
-const relayedRename = "Rename it in zero-beta's page on its own machine: accounts aren't changed through the relay";
+const relayedRename = "Rename it in Zero on the machine itself: accounts aren't changed through the relay";
 
 
 // Under its name: what kind of account it is, as the Mac says it.

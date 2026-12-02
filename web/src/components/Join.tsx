@@ -55,9 +55,9 @@ export function Join({ machine, statement, back }: { machine: Machine; statement
           <Icon name="chevron-right" className="size-3.5 rotate-180" />
           Zero account
         </button>
-        <h2 className="text-[17px] font-semibold">Join a Mac</h2>
+        <h2 className="text-[17px] font-semibold">Join a machine</h2>
         <p className="text-sm text-pretty text-muted">
-          This Mac is in your account, but your account alone doesn't let this browser in. Use your Secret Key, or ask on a machine already in.
+          This machine is in your account, but your account alone doesn't let this browser in. Use your Secret Key, or ask on a machine already in.
         </p>
         <p className="font-mono text-[13px] text-muted">{`${machine.mac.slice(0, 8)} · ${host(machine.relay)}`}</p>
       </div>
@@ -87,7 +87,7 @@ export function Join({ machine, statement, back }: { machine: Machine; statement
         <h3 className="text-[15px] font-semibold">Ask on a machine</h3>
         {code ? (
           <>
-            <p className="text-sm text-pretty text-muted">On your Mac, or in a browser already in, open the request in Zero's inbox and type this code to admit it.</p>
+            <p className="text-sm text-pretty text-muted">On your machine, or in a browser already in, open the request in Zero's inbox and type this code to admit it.</p>
             <p aria-label="The code" className="font-mono text-[28px] leading-none font-medium tracking-wide tabular-nums">
               {`${code.slice(0, 3)} ${code.slice(3)}`}
             </p>
@@ -102,7 +102,7 @@ export function Join({ machine, statement, back }: { machine: Machine; statement
           </>
         ) : (
           <>
-            <p className="text-sm text-pretty text-muted">Zero on that Mac, or a browser already in, gets your request in its inbox.</p>
+            <p className="text-sm text-pretty text-muted">Zero on that machine, or a browser already in, gets your request in its inbox.</p>
             {said("ask")}
             <div>
               <button type="button" disabled={!!busy} onClick={ask} className={outlined}>

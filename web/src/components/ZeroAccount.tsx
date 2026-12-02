@@ -128,7 +128,7 @@ function useAllow() {
 function AllowLine({ held }: { held: Held }) {
   return (
     <div role="status" className="flex h-9 min-w-0 items-center gap-2 text-sm text-muted max-md:w-full max-md:justify-between md:h-8">
-      <span className="min-w-0 truncate">{"waiting" in held ? "Allow this in Zero on the Mac itself." : held.said}</span>
+      <span className="min-w-0 truncate">{"waiting" in held ? "Allow this in Zero on the machine itself." : held.said}</span>
       {"waiting" in held
         ? held.cancel && (
             <button type="button" onClick={held.cancel} className={ghost}>
@@ -742,7 +742,7 @@ function SignedIn({
       },
       (e) => {
         if (again(e)) return sensitive.setAsking({ mode: again(e)!, retry: attach });
-        setError(otherAccount(e.message) ? "This Mac is in another Zero account. Sign in to that account to add it." : e.message);
+        setError(otherAccount(e.message) ? "This machine is in another Zero account. Sign in to that account to add it." : e.message);
       },
     );
   }
@@ -760,7 +760,7 @@ function SignedIn({
     setError(null);
     allow.run(
       (hold) => keepSecretKey(symbolsOf(typed)!, network!, email, hold),
-      () => (setHere((h) => h && { ...h, secretKey: true }), setSaid("This Mac keeps your Secret Key now. Browsers join it with that key.")),
+      () => (setHere((h) => h && { ...h, secretKey: true }), setSaid("This machine keeps your Secret Key now. Browsers join it with that key.")),
       (e) => setError(e.message),
     );
   }
@@ -802,7 +802,7 @@ function SignedIn({
               type="button"
               disabled={!network || keyless || allow.pending}
               title={
-                keyless ? "This Mac keeps no Secret Key yet: set yours on it first" : network ? undefined : "Open this page through the relay pairing of a Mac in this account"
+                keyless ? "This machine keeps no Secret Key yet: set yours on it first" : network ? undefined : "Open this page through the relay pairing of a machine in this account"
               }
               onClick={() => setAsk("key")}
               className={ghost}
@@ -820,9 +820,9 @@ function SignedIn({
               {listed.machines.map((m) => (
                 <Row
                   key={m.signing}
-                  title={m === thisMac ? "This Mac" : "A Mac"}
+                  title={m === thisMac ? "This machine" : "A machine"}
                   // Listed only: this browser reaches a machine once it joins it (its Secret Key or a member's approval).
-                  detail={`${m.mac.slice(0, 8)} · ${m !== thisMac ? "Not joined from this browser" : keyless ? "No Secret Key on this Mac" : new URL(m.relay).host}`}
+                  detail={`${m.mac.slice(0, 8)} · ${m !== thisMac ? "Not joined from this browser" : keyless ? "No Secret Key on this machine" : new URL(m.relay).host}`}
                 >
                   {m === thisMac &&
                     keyless &&
@@ -839,7 +839,7 @@ function SignedIn({
                 </Row>
               ))}
               {canAttach && (
-                <Row title="This Mac" detail="Paired with this browser, not in your account yet.">
+                <Row title="This machine" detail="Paired with this browser, not in your account yet.">
                   {held("attach") ?? (
                     <button type="button" disabled={allow.pending} onClick={attach} className={primary}>
                       Add to account
@@ -848,7 +848,7 @@ function SignedIn({
                 </Row>
               )}
               {!listed.machines.length && !canAttach && (
-                <Row title="None yet" detail="Open this page from a Mac's pair link to add that Mac." />
+                <Row title="None yet" detail="Open this page from a machine's pair link to add that machine." />
               )}
             </Section>
             <Section
@@ -924,8 +924,8 @@ function SignedIn({
       )}
       {ask === "set" && (
         <FormDialog
-          title="Set your Secret Key on this Mac"
-          detail="Type the Secret Key from your Emergency Kit. Browsers then join this Mac with it."
+          title="Set your Secret Key on this machine"
+          detail="Type the Secret Key from your Emergency Kit. Browsers then join this machine with it."
           action="Set"
           fields={[["secretKey", "Secret Key", "off"]]}
           onClose={() => setAsk(null)}
@@ -934,8 +934,8 @@ function SignedIn({
       )}
       {ask === "key" && (
         <Confirm
-          title="Make a new Secret Key for this Mac?"
-          detail="Browsers join this Mac with the new key only. Your other Macs keep the old one, and machines already in stay in."
+          title="Make a new Secret Key for this machine?"
+          detail="Browsers join this machine with the new key only. Your other machines keep the old one, and those already in stay in."
           action="Make new key"
           onClose={() => setAsk(null)}
           run={async () => renew()}
