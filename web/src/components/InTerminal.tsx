@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { providerName } from "../lib/models";
 import { type Conversation, errorText, useZero, zero } from "../lib/zero";
 import { DropdownMenuItem } from "./ui/dropdown-menu";
@@ -6,13 +6,9 @@ import { Icon } from "./ui/icon";
 import { ghost } from "./ui/look";
 
 // The terminal app zerod opens a task in (its setting, else Ghostty where installed, else Terminal), by its name: the
-// setting may be an .app's path. Read once, as the Settings page does.
+// setting may be an .app's path. Zero reads the settings when it's ready (zero.ts load).
 export function useTerminalName() {
   const app = useZero((s) => s.settings?.terminalApp);
-  const ready = useZero((s) => s.status === "ready");
-  useEffect(() => {
-    if (ready && !zero.state.settings) zero.loadSettings().catch(() => {});
-  }, [ready]);
   return app ? (app.split("/").pop() ?? app).replace(/\.app$/, "") : "the terminal";
 }
 
@@ -21,8 +17,7 @@ export function useTerminalName() {
 const here = (c: Conversation | undefined, relayed: boolean | undefined) => !!c && !relayed && !c.device;
 
 // The task menu's row (OpenIn.continueItem): its CLI in the terminal on its own resume, once the agent has a thread; Back
-// to Zero once it's there, which ends it. Its own component, drawn only with the menu open: a board of menus read the
-// settings once each.
+// to Zero once it's there, which ends it. Its own component, drawn only with the menu open.
 export function ContinueRow({ id, act }: { id: string; act: (what: string, op: string) => () => unknown }) {
   const conversation = useZero((s) => s.conversations[id]);
   const relayed = useZero((s) => s.relayed);

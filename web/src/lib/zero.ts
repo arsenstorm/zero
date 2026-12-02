@@ -463,6 +463,8 @@ class Zero {
     if (this.state.loops) await this.loopsList().then(() => this.set({ loopsSeen: (this.state.loopsSeen ?? 0) + 1 }));
     this.retries = 0;
     this.set({ status: "ready" });
+    // Read once here, so a row naming a setting (Continue in Ghostty) is right the first time it shows.
+    this.loadSettings().catch(() => {});
   }
 
   private closed(socket: WebSocket) {

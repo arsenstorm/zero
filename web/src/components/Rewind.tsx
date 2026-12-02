@@ -106,7 +106,12 @@ export default function RewindBar({
   return (
     <div ref={bar} role="group" aria-label="Rewind" data-rewind={goesBack.conversation(choice) ? "conversation" : "files"} className="my-2 rounded-2xl border border-line bg-composer shadow-card">
       <p className="flex h-12 items-center gap-1 truncate px-3.5 text-[13px]">
-        {!told ? (
+        {/* A failure in the first line, which keeps its height: the buttons below never move under the pointer. */}
+        {problem ? (
+          <span role="alert" title={problem} className="truncate text-red">
+            {problem}
+          </span>
+        ) : !told ? (
           <span className="text-faint">Looking at what changed</span>
         ) : (
           <>
@@ -133,11 +138,6 @@ export default function RewindBar({
             </li>
           ))}
         </ul>
-      )}
-      {problem && (
-        <p role="alert" className="px-3.5 pt-2 text-[13px] text-red">
-          {problem}
-        </p>
       )}
       <div className={`flex flex-wrap items-center gap-2 px-2 pb-2 ${listed ? "pt-2" : ""}`}>
         <Select items={Object.fromEntries(choices.map((c) => [c.id, c.name]))} value={choice} onValueChange={picked((c) => setChoice(c as Choice))} disabled={busy || choices.length < 2}>

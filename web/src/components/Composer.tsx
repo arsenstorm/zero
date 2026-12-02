@@ -1,10 +1,10 @@
-import { type FormEvent, lazy, type ReactNode, type Ref, Suspense, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
+import { type FormEvent, type ReactNode, type Ref, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import { insertAt } from "../lib/add";
 import { Icon } from "./ui/icon";
 import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip";
 
-const AddMenu = lazy(() => import("./AddMenu"));
+import AddMenu from "./AddMenu";
 
 // The box a message is written in: Enter sends (Shift+Enter for a new line, and on touch the return key is a
 // new line, the button sends), the box emptied at once and given back if it couldn't go. While the agent works
@@ -268,9 +268,7 @@ export function Composer({
               <Icon name="plus" className="size-[18px]" />
             </PopoverTrigger>
             <PopoverContent side="top" sideOffset={8} className="p-1.5">
-              <Suspense fallback={<div className="h-24 w-[min(360px,calc(100vw-2rem))]" />}>
-                <AddMenu session={session} images={upload ? () => (setAdding(false), picker.current?.click()) : undefined} insert={insert} />
-              </Suspense>
+              <AddMenu session={session} images={upload ? () => (setAdding(false), picker.current?.click()) : undefined} insert={insert} />
             </PopoverContent>
           </Popover>
           {upload && (

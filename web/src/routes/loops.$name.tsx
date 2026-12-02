@@ -139,12 +139,11 @@ function LoopView({ name }: { name: string }) {
                   onBlur={write}
                   className="h-[22px] min-w-0 bg-transparent text-base text-muted outline-none placeholder:text-faint md:text-[13px]"
                 />
-              </header>
-              {problem && (
-                <p role="alert" className="text-sm text-red">
+                {/* Its room kept: a failed save never pushes the text down while the user types. */}
+                <p role={problem ? "alert" : undefined} title={problem ?? undefined} className="h-5 truncate text-sm text-red">
                   {problem}
                 </p>
-              )}
+              </header>
               <textarea
                 aria-label="Markdown"
                 value={loop ? text : l.body}
