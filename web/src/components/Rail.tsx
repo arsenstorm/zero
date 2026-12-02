@@ -78,7 +78,8 @@ export function Rail() {
                   aria-label={w.name}
                   aria-current={shown ? "page" : undefined}
                   onClick={() => show(w.id)}
-                  className={w.color ? "hover:bg-transparent" : undefined}
+                  // Every tile its own fill: the pointer's would sit behind it.
+                  className="hover:bg-transparent"
                 >
                   <WorkspaceMark workspace={w} selected={shown} />
                   {needsYouIn(rows, w.id) && <Dot />}

@@ -35,17 +35,18 @@ export function WorkspaceGlyph({ glyph = "", fill, className }: { glyph?: string
 }
 
 // A workspace in the rail (the Mac's WorkspaceMark): with a colour, its glyph in white on a tile of that colour, lit from
-// the top; without, an outlined tile, filled when it's the one shown. The glyph is the filled one when shown.
+// the top; without, a grey tile (the stroke's grey as a fill: no outline, the user's call), its glyph darker when shown.
+// The glyph is the filled one when shown.
 export function WorkspaceMark({ workspace, selected }: { workspace: Pick<Workspace, "glyph" | "color">; selected: boolean }) {
   const tint = workspaceColors[workspace.color ?? ""];
   return (
     <span
       className={`relative flex size-[30px] items-center justify-center rounded-lg transition-colors duration-150 ${
-        tint ? "text-white" : selected ? "bg-chip text-ink" : "text-muted"
+        tint ? "text-white" : `bg-stroke ${selected ? "text-ink" : "text-muted"}`
       }`}
       style={tint ? { backgroundColor: tint } : undefined}
     >
-      <span aria-hidden className={`absolute inset-0 rounded-lg ${tint ? "bg-linear-to-b from-white/18 to-transparent" : "border border-stroke"}`} />
+      {tint && <span aria-hidden className="absolute inset-0 rounded-lg bg-linear-to-b from-white/18 to-transparent" />}
       <WorkspaceGlyph glyph={workspace.glyph} fill={selected ? "glyph" : "outline"} className="relative size-[17px]" />
     </span>
   );
