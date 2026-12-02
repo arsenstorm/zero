@@ -1,0 +1,149 @@
+import { Link } from "@tanstack/react-router";
+import { type FormEvent, useEffect, useState } from "react";
+import type { Device } from "../lib/settings";
+import { errorText, useZero, zero } from "../lib/zero";
+import { Frame, Row, Section, Switch } from "./Settings";
+import { Icon } from "./ui/icon";
+import { field, ghost } from "./ui/look";
+import { Skeleton } from "./ui/skeleton";
+
+// Settings › Browsers, as the Mac's: the browsers agents use (here, the Zero β extensions paired in Devices), whether
+// pages' dialogs are answered for them, and the sites no task may open, in every browser (browser.rs settings). The
+// side panel and the Mac's own Chrome, Firefox and Safari setup are Zero.app's. zero-beta saves these only from its
+// own page: through the relay they're read-only, as clearing a blocked site from afar would open it to agents.
+
+type Kept = { blocked: string[]; dialogs: boolean };
+type Attached = { id: string; name: string; version: string };
+
+const sample: Device = { key: "x", name: "Chrome on this Mac", kind: "extension", level: "work", addedAt: 0, state: "online", you: false };
+const readOnly = "Change this in zero-beta's page on its own machine: browser settings aren't changed through the relay";
+
+export function BrowsersSettings() {
+  const status = useZero((s) => s.status);
+  const relayed = useZero((s) => s.relayed);
+  const [kept, setKept] = useState<Kept | null>(null);
+  const [extensions, setExtensions] = useState<Device[] | null>(null);
+  const [attached, setAttached] = useState<Attached[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    if (status !== "ready") return;
+    zero.call("browserSettings").then(
+      (k) => setKept(k as Kept),
+      (e) => setError(`Zero couldn't read the browser settings: ${errorText(e)}`),
+    );
+    // Which extensions are connected now, read again while the page is open (the Mac's every 3 s).
+    const read = () => {
+      zero.call("devices").then((d) => setExtensions((d as Device[]).filter((x) => x.kind === "extension")), () => setExtensions([]));
+      zero.call("browsers").then((b) => setAttached(b as Attached[]), () => {});
+    };
+    read();
+    const every = setInterval(read, 3000);
+    return () => clearInterval(every);
+  }, [status]);
+
+  async function save(next: Kept) {
+    const before = kept;
+    setKept(next);
+    try {
+      await zero.call("saveBrowserSettings", { browser: next });
+      setError(null);
+    } catch (e) {
+      setKept(before);
+      setError(`Zero couldn't save it: ${errorText(e)}`);
+    }
+  }
+
+  // Unread, nothing to change: saving a list never read would clear the blocked sites.
+  const loaded = kept && extensions ? { kept, extensions } : null;
+  return (
+    <Frame title="Browsers" error={error}>
+      <Skeleton data={loaded} sample={{ kept: { blocked: ["bank.com"], dialogs: false }, extensions: [sample] }} label="Loading the browsers">
+        {({ kept: k, extensions: list }) => (
+          // Frame's gap between sections, as Skullet wraps them in its own box.
+          <div className="flex flex-col gap-8">
+            <Section
+              title="Agents' browsers"
+              accessory={
+                <Link to="/settings/devices" className={ghost}>
+                  <Icon name="plus" className="size-4" />
+                  Add in Devices
+                </Link>
+              }
+            >
+              {list.length ? (
+                list.map((d) => {
+                  const on = attached.find((a) => a.id === d.key);
+                  return (
+                    <Row key={d.key} title={d.name} detail={on ? `Connected${on.version ? ` · Zero β ${on.version}` : ""}` : "Not connected"}>
+                      <span className={`mr-2 size-2 shrink-0 rounded-full ${on ? "bg-green" : "bg-ink/20"}`} aria-hidden />
+                    </Row>
+                  );
+                })
+              ) : (
+                <li className="flex h-[60px] items-center px-4 text-sm text-muted md:h-[52px]">None yet</li>
+              )}
+            </Section>
+            <Section title="Dialogs">
+              <Row title="Replace pages' dialogs in agents' tabs" detail="Alerts and prompts answer at once; the agent is told.">
+                <span className="rounded-full bg-well px-2 py-0.5 text-xs font-medium text-muted">Experimental</span>
+                <Switch
+                  on={k.dialogs}
+                  label="Replace pages' dialogs in agents' tabs"
+                  disabled={relayed}
+                  title={relayed ? readOnly : undefined}
+                  onChange={(dialogs) => save({ ...k, dialogs })}
+                />
+              </Row>
+            </Section>
+            <BlockedSites sites={k.blocked} relayed={!!relayed} save={(blocked) => save({ ...k, blocked })} />
+          </div>
+        )}
+      </Skeleton>
+    </Frame>
+  );
+}
+
+// The sites no task may open, in every browser: one a row, removed from its row, added from the last.
+function BlockedSites({ sites, relayed, save }: { sites: string[]; relayed: boolean; save: (sites: string[]) => void }) {
+  const [adding, setAdding] = useState("");
+  function add(e: FormEvent) {
+    e.preventDefault();
+    const site = adding.trim().toLowerCase();
+    setAdding("");
+    if (site && !sites.includes(site)) save([...sites, site]);
+  }
+  return (
+    <Section title="Blocked sites">
+      {sites.map((site) => (
+        <Row key={site} title={site}>
+          <button
+            type="button"
+            aria-label={`Unblock ${site}`}
+            title={relayed ? readOnly : "Unblock it"}
+            disabled={relayed}
+            onClick={() => save(sites.filter((s) => s !== site))}
+            className="flex size-11 items-center justify-center rounded-lg text-muted transition-colors duration-150 hover:bg-hover hover:text-ink disabled:opacity-40 md:size-8"
+          >
+            <Icon name="xmark" className="size-4" />
+          </button>
+        </Row>
+      ))}
+      <li className="flex min-h-[60px] items-center px-2 md:min-h-[52px]">
+        <form onSubmit={add} className="flex-1">
+          <input
+            aria-label="Add a site"
+            placeholder="Add a site, such as bank.com"
+            value={adding}
+            disabled={relayed}
+            title={relayed ? readOnly : undefined}
+            onChange={(e) => setAdding(e.target.value)}
+            autoComplete="off"
+            spellCheck={false}
+            data-1p-ignore
+            className={`${field} w-full`}
+          />
+        </form>
+      </li>
+    </Section>
+  );
+}

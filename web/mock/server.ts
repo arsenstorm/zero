@@ -778,7 +778,11 @@ let relayed = true;
 const seededDevices = [
   { key: "phone-1", name: "iPhone", kind: "phone", level: "work", addedAt: (epoch - 9 * 86_400_000) / 1000, state: "offline", lastSeen: (epoch - 3 * 3_600_000) / 1000 },
   { key: "browser-2", name: "Firefox on Linux", kind: "browser", level: "work", addedAt: (epoch - 2 * 86_400_000) / 1000, state: "online", via: "relay" },
+  // A Zero β extension paired from Devices: its Chrome attached to zerod (browsers), so agents can use it.
+  { key: "ext-1", name: "Chrome on this Mac", kind: "extension", level: "work", addedAt: (epoch - 86_400_000) / 1000, state: "online", via: "direct" },
 ];
+// Settings › Browsers (browser.rs BrowserSettings): the sites no task may open, and pages' dialogs answered for agents.
+const browserKept = { blocked: ["bank.example"], dialogs: false };
 const pairedAt = new Map<string, number>();
 // Each paired browser's name: the one its page sent as it paired ("Chrome on macOS"), or one the user gave it.
 const names = new Map<string, string>();
@@ -1040,6 +1044,15 @@ const ops: Record<string, (ws: any, r: Json) => unknown> = {
   pairBrowser: () => {
     if (!relayed) throw new Error("zero-beta isn't on a relay: start it with --relay to pair a browser elsewhere");
     return { link: "https://withzero.dev/pair#k=mock-pair-link-0f3a9c", code: "731 204", until: Math.round(now() / 1000) + 300, console: null };
+  },
+  browsers: () => (seededDevices.some((d) => d.key === "ext-1") ? [{ id: "ext-1", name: "Chrome", version: "0.4.0", used: now() / 1000 }] : []),
+  browserSettings: () => browserKept,
+  // As zerod's: a field left out is kept.
+  saveBrowserSettings: (_ws, r) => {
+    const next = r.browser ?? {};
+    if (Array.isArray(next.blocked)) browserKept.blocked = next.blocked.map(String);
+    if (typeof next.dialogs === "boolean") browserKept.dialogs = next.dialogs;
+    return browserKept;
   },
   // A check's switch (not zero-beta's): whether this zero-beta is on a relay.
   mockRelay: (_ws, r) => ((relayed = !!r.on), null),

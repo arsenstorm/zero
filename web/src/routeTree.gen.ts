@@ -25,6 +25,7 @@ import { Route as SettingsIndexRouteImport } from './routes/settings.index'
 import { Route as SettingsAccountRouteImport } from './routes/settings.account'
 import { Route as SettingsAccountsRouteImport } from './routes/settings.accounts'
 import { Route as SettingsAgentsRouteImport } from './routes/settings.agents'
+import { Route as SettingsBrowsersRouteImport } from './routes/settings.browsers'
 import { Route as SettingsDevicesRouteImport } from './routes/settings.devices'
 import { Route as SettingsGithubRouteImport } from './routes/settings.github'
 import { Route as SettingsInboxRouteImport } from './routes/settings.inbox'
@@ -115,6 +116,11 @@ const SettingsAgentsRoute = SettingsAgentsRouteImport.update({
   path: '/settings/agents',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SettingsBrowsersRoute = SettingsBrowsersRouteImport.update({
+  id: '/settings/browsers',
+  path: '/settings/browsers',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SettingsDevicesRoute = SettingsDevicesRouteImport.update({
   id: '/settings/devices',
   path: '/settings/devices',
@@ -174,6 +180,7 @@ export interface FileRoutesByFullPath {
   '/settings/account': typeof SettingsAccountRoute
   '/settings/accounts': typeof SettingsAccountsRoute
   '/settings/agents': typeof SettingsAgentsRoute
+  '/settings/browsers': typeof SettingsBrowsersRoute
   '/settings/devices': typeof SettingsDevicesRoute
   '/settings/github': typeof SettingsGithubRoute
   '/settings/inbox': typeof SettingsInboxRoute
@@ -201,6 +208,7 @@ export interface FileRoutesByTo {
   '/settings/account': typeof SettingsAccountRoute
   '/settings/accounts': typeof SettingsAccountsRoute
   '/settings/agents': typeof SettingsAgentsRoute
+  '/settings/browsers': typeof SettingsBrowsersRoute
   '/settings/devices': typeof SettingsDevicesRoute
   '/settings/github': typeof SettingsGithubRoute
   '/settings/inbox': typeof SettingsInboxRoute
@@ -229,6 +237,7 @@ export interface FileRoutesById {
   '/settings/account': typeof SettingsAccountRoute
   '/settings/accounts': typeof SettingsAccountsRoute
   '/settings/agents': typeof SettingsAgentsRoute
+  '/settings/browsers': typeof SettingsBrowsersRoute
   '/settings/devices': typeof SettingsDevicesRoute
   '/settings/github': typeof SettingsGithubRoute
   '/settings/inbox': typeof SettingsInboxRoute
@@ -258,6 +267,7 @@ export interface FileRouteTypes {
     | '/settings/account'
     | '/settings/accounts'
     | '/settings/agents'
+    | '/settings/browsers'
     | '/settings/devices'
     | '/settings/github'
     | '/settings/inbox'
@@ -285,6 +295,7 @@ export interface FileRouteTypes {
     | '/settings/account'
     | '/settings/accounts'
     | '/settings/agents'
+    | '/settings/browsers'
     | '/settings/devices'
     | '/settings/github'
     | '/settings/inbox'
@@ -312,6 +323,7 @@ export interface FileRouteTypes {
     | '/settings/account'
     | '/settings/accounts'
     | '/settings/agents'
+    | '/settings/browsers'
     | '/settings/devices'
     | '/settings/github'
     | '/settings/inbox'
@@ -340,6 +352,7 @@ export interface RootRouteChildren {
   SettingsAccountRoute: typeof SettingsAccountRoute
   SettingsAccountsRoute: typeof SettingsAccountsRoute
   SettingsAgentsRoute: typeof SettingsAgentsRoute
+  SettingsBrowsersRoute: typeof SettingsBrowsersRoute
   SettingsDevicesRoute: typeof SettingsDevicesRoute
   SettingsGithubRoute: typeof SettingsGithubRoute
   SettingsInboxRoute: typeof SettingsInboxRoute
@@ -469,6 +482,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SettingsAgentsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/settings/browsers': {
+      id: '/settings/browsers'
+      path: '/settings/browsers'
+      fullPath: '/settings/browsers'
+      preLoaderRoute: typeof SettingsBrowsersRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/settings/devices': {
       id: '/settings/devices'
       path: '/settings/devices'
@@ -548,6 +568,7 @@ const rootRouteChildren: RootRouteChildren = {
   SettingsAccountRoute: SettingsAccountRoute,
   SettingsAccountsRoute: SettingsAccountsRoute,
   SettingsAgentsRoute: SettingsAgentsRoute,
+  SettingsBrowsersRoute: SettingsBrowsersRoute,
   SettingsDevicesRoute: SettingsDevicesRoute,
   SettingsGithubRoute: SettingsGithubRoute,
   SettingsInboxRoute: SettingsInboxRoute,

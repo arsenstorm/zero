@@ -158,7 +158,7 @@ export function slackAppUrl(posts: boolean) {
 export type Device = {
   key: string;
   name: string;
-  kind: "browser" | "phone" | "mac";
+  kind: "browser" | "phone" | "mac" | "extension";
   level: string;
   addedAt: number;
   state: "online" | "offline";
@@ -168,7 +168,7 @@ export type Device = {
 };
 // A pair link for one more browser (`pairBrowser`): once, until `until` (seconds); `console`, the console's URL for it.
 // A `device` event: one paired or removed, said to every device (`at` in seconds).
-export type DeviceNotice = { change: "added" | "removed"; name: string; kind: "browser" | "phone" | "mac"; at: number };
+export type DeviceNotice = { change: "added" | "removed"; name: string; kind: "browser" | "phone" | "mac" | "extension"; at: number };
 // Linking another zero-beta as a Mac: a link for it (`pairCode`), and a pairing waiting on the user to compare its
 // check code (`tunnel`; `pairWith` gives the same, as `pairing`).
 export type MacLink = { link: string; code: string; until: number };

@@ -48,6 +48,7 @@ export const pages = [
 ] as const;
 export const tools = [
   { to: "/settings/accounts", title: "Accounts", icon: "circle-user" },
+  { to: "/settings/browsers", title: "Browsers", icon: "globe" },
   { to: "/settings/mcp", title: "MCP servers", icon: "plug" },
 ] as const;
 export const connections = [

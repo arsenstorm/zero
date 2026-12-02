@@ -2568,6 +2568,31 @@ test("an MCP server an agent proposes is approved only on this machine", async (
   await expect(inbox.getByRole("heading", { name: title })).toHaveCount(0);
 });
 
+// Settings › Browsers: the paired extension and whether it's connected, the dialogs switch, a site blocked and unblocked.
+test("Settings › Browsers: the extension, dialogs, a site blocked and unblocked", async () => {
+  test.skip(!!process.env.ZERO_URL, "the mock seeds a paired extension and a blocked site");
+  await page.goto("/settings/browsers");
+  const browsers = page.getByRole("list", { name: "Agents' browsers" });
+  await expect(browsers.locator("li").filter({ hasText: "Chrome on this Mac" })).toContainText("Connected · Zero β 0.4.0");
+  const dialogs = page.getByRole("switch", { name: "Replace pages' dialogs in agents' tabs" });
+  await expect(dialogs).toHaveAttribute("aria-checked", "false");
+  await dialogs.click();
+  await expect(dialogs).toHaveAttribute("aria-checked", "true");
+  // Kept, typed as the user likes: trimmed and lower-cased.
+  const sites = page.getByRole("list", { name: "Blocked sites" });
+  await page.getByLabel("Add a site").fill(" News.Example ");
+  await page.getByLabel("Add a site").press("Enter");
+  await expect(sites.locator("li").filter({ hasText: /^news\.example$/ })).toHaveCount(1);
+  await page.reload();
+  await expect(dialogs).toHaveAttribute("aria-checked", "true");
+  await expect(sites.locator("li").filter({ hasText: /^news\.example$/ })).toHaveCount(1);
+  // And back, as the mock had it.
+  await sites.getByRole("button", { name: "Unblock news.example" }).click();
+  await expect(sites.locator("li").filter({ hasText: "news.example" })).toHaveCount(0);
+  await dialogs.click();
+  await expect(dialogs).toHaveAttribute("aria-checked", "false");
+});
+
 test("Settings › Devices: this browser removed", async () => {
   await page.goto("/settings/devices");
   const rows = page.locator('ul[aria-label="In this network"] li');

@@ -62,7 +62,7 @@ export function machines(rows: BoardRow[], tasks: (Summary & Mirrored)[], device
 // Settings › Devices' one list, as the Mac's (DeviceRows.swift): This Mac (on its own page, once another Mac is in the
 // list), the linked Macs by name,
 // pairings waiting for the user to check their code, then the browsers and phones, this browser first.
-export type DeviceRow = { id: string; name: string; kind: "browser" | "phone" | "mac"; detail?: string; device?: Device; pairing?: MacPairing };
+export type DeviceRow = { id: string; name: string; kind: Device["kind"]; detail?: string; device?: Device; pairing?: MacPairing };
 
 export function deviceRows(devices: Device[], local: boolean, pairings: MacPairing[] = []): DeviceRow[] {
   const macs: DeviceRow[] = devices
