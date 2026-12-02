@@ -2,7 +2,9 @@ import { Link } from "@tanstack/react-router";
 import { cn } from "cn";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { accountServed, session } from "../lib/account";
+import { CANT_KEEP } from "../lib/remote-link";
 import { useZero, zero } from "../lib/zero";
+import { useKeeps } from "./Join";
 import { Logo } from "./Logo";
 import { Icon } from "./ui/icon";
 import { field, primary } from "./ui/look";
@@ -24,6 +26,13 @@ function WithLink() {
   useEffect(() => {
     accountServed().then(async (served) => setAccount({ served, email: served ? (await session().catch(() => null))?.user.email : undefined }));
   }, []);
+  // A browser that can't keep the key pairs and joins in vain: said first, the ways in disabled in place.
+  const cant = useKeeps() === false;
+  const first = cant && (
+    <p role="alert" className="text-[15px] leading-relaxed text-pretty text-red">
+      {CANT_KEEP}
+    </p>
+  );
   const alert = refused && (
     <p role="alert" className="text-sm text-pretty text-red">
       {refused.replace(/\.?$/, ".")}
@@ -40,7 +49,7 @@ function WithLink() {
           ? "It prints two links. Open the one to console.withzero.dev in this browser. It works once, for 5 minutes."
           : "It prints a pair link that starts with zero://pair. Paste it here. It works once, for 5 minutes."}
       </p>
-      {!hosted && <PasteLink />}
+      {!hosted && <PasteLink cant={cant} />}
     </>
   );
   // Nothing until the account answers: signed in, the page leads with another screen, so neither shows and then swaps.
@@ -51,14 +60,21 @@ function WithLink() {
         <div className="flex w-full max-w-sm flex-col gap-3">
           <Logo className="size-9" />
           <h1 className="text-[28px] leading-tight font-semibold text-balance">Join your machines</h1>
+          {first}
           <p className="text-[15px] leading-relaxed text-muted text-pretty">
             You're signed in as <span className="font-medium text-ink">{account.email}</span>. Join one of your account's machines with your Secret
             Key, or ask on a machine already in.
           </p>
           {alert}
-          <Link to="/account" className={cn(primary, "mt-1 flex h-11 items-center justify-center md:h-9")}>
-            Join a machine
-          </Link>
+          {cant ? (
+            <span aria-disabled="true" title={CANT_KEEP} className={cn(primary, "mt-1 flex h-11 items-center justify-center opacity-60 md:h-9")}>
+              Join a machine
+            </span>
+          ) : (
+            <Link to="/account" className={cn(primary, "mt-1 flex h-11 items-center justify-center md:h-9")}>
+              Join a machine
+            </Link>
+          )}
           <section aria-label="Pair by a link" className="mt-3 flex flex-col gap-3 border-t border-line pt-5">
             <h2 className="text-[15px] font-semibold">Or pair by a link</h2>
             {pair}
@@ -71,14 +87,21 @@ function WithLink() {
       <div className="flex w-full max-w-sm flex-col gap-3">
         <Logo className="size-9" />
         <h1 className="text-[28px] leading-tight font-semibold text-balance">Pair this browser with Zero</h1>
+        {first}
         {pair}
         {alert}
         {account.served && (
           <p className="border-t border-line pt-4 text-[15px] leading-relaxed text-muted text-pretty">
             Have a Zero account?{" "}
-            <Link to="/account" hash="in" className="font-medium text-ink underline decoration-dashed decoration-1 underline-offset-4">
-              Sign in to join your machines
-            </Link>
+            {cant ? (
+              <span aria-disabled="true" title={CANT_KEEP} className="font-medium text-ink underline decoration-dashed decoration-1 underline-offset-4 opacity-40">
+                Sign in to join your machines
+              </span>
+            ) : (
+              <Link to="/account" hash="in" className="font-medium text-ink underline decoration-dashed decoration-1 underline-offset-4">
+                Sign in to join your machines
+              </Link>
+            )}
           </p>
         )}
       </div>
@@ -88,7 +111,7 @@ function WithLink() {
 
 // The pair link zero-beta prints, pasted: its query is taken from the page's fragment as the console's link gives it
 // (remote.ts), so the page opens again with it there.
-function PasteLink() {
+function PasteLink({ cant }: { cant: boolean }) {
   const [wrong, setWrong] = useState(false);
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -109,10 +132,12 @@ function PasteLink() {
           placeholder="zero://pair?relay=…"
           aria-label="Pair link"
           aria-invalid={wrong}
+          disabled={cant}
+          title={cant ? CANT_KEEP : undefined}
           onChange={() => setWrong(false)}
           className={`${field} min-w-0 flex-1 font-mono text-[13px]`}
         />
-        <button type="submit" className={cn(primary, "h-11 md:h-9")}>
+        <button type="submit" disabled={cant} title={cant ? CANT_KEEP : undefined} className={cn(primary, "h-11 md:h-9")}>
           Pair
         </button>
       </div>

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { committed, keep, type Pairing } from "./remote-link";
+import { canKeep, committed, keep, type Pairing } from "./remote-link";
 
 async function made(): Promise<Pairing> {
   const pair = (await crypto.subtle.generateKey({ name: "X25519" }, false, ["deriveBits"])) as CryptoKeyPair;
@@ -51,4 +51,27 @@ test("a write is done only once its transaction is: its request's success alone 
   const failing = committed(aborted, { error: null } as unknown as IDBRequest);
   aborted.onabort?.(new Event("abort"));
   await expect(failing).rejects.toThrow();
+});
+
+// A scratch store: `back` as the read gives it; `removed` once the entry is dropped.
+const scratch = (back: (kept: Pairing) => Pairing | undefined) => {
+  let kept: Pairing | undefined;
+  const s = { removed: false, put: async (value: Pairing) => void (kept = value), read: async () => back(kept!), remove: async () => void (s.removed = true) };
+  return s;
+};
+
+test("a browser that keeps a throwaway key and uses it again can keep Zero's; the entry is dropped", async () => {
+  const store = scratch((kept) => kept);
+  expect(await canKeep(store)).toBe(true);
+  expect(store.removed).toBe(true);
+});
+
+test("a browser that gives the throwaway key back empty can't; the entry is dropped all the same", async () => {
+  const store = scratch(() => undefined);
+  expect(await canKeep(store)).toBe(false);
+  expect(store.removed).toBe(true);
+});
+
+test("a browser whose storage fails can't", async () => {
+  expect(await canKeep({ put: () => Promise.reject(new Error("QuotaExceededError")), read: async () => undefined, remove: async () => {} })).toBe(false);
 });

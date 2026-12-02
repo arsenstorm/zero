@@ -62,6 +62,40 @@ export const pairing = {
 
 const KEEP = "This browser couldn't keep the key it joined with, so it can't stay in";
 
+/** Said first wherever a browser would pair or join, when canKeep says no. */
+export const CANT_KEEP = "This browser can't keep Zero's key. Open this page in Safari.";
+
+// canKeep's throwaway entry, beside the pairing.
+const SCRATCH = "keep-test";
+const scratch = {
+  put: (value: Pairing) => run<void>("readwrite", (store) => store.put(value, SCRATCH)),
+  read: () => run<Pairing | undefined>("readonly", (store) => store.get(SCRATCH)),
+  remove: () => run<void>("readwrite", (store) => store.delete(SCRATCH)).catch(() => {}),
+};
+
+/**
+ * Whether this browser keeps a key at all, before anyone signs in or pairs: a throwaway one kept, read back, used and
+ * dropped (Chrome on iPhone takes it and gives nothing back). The test decides, never the browser's name. One that
+ * hangs past 3 s keeps none.
+ */
+export async function canKeep(store: Pick<typeof pairing, "put" | "read" | "remove"> = scratch): Promise<boolean> {
+  try {
+    const pair = (await crypto.subtle.generateKey({ name: "X25519" }, false, ["deriveBits"])) as CryptoKeyPair;
+    const publicKey = btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.exportKey("raw", pair.publicKey))));
+    const late = new Promise<string>((done) => setTimeout(() => done("late"), 3000));
+    return (await Promise.race([keep({ relay: "", mac: "", macKey: "", privateKey: pair.privateKey, publicKey }, store), late])) === null;
+  } catch {
+    return false;
+  } finally {
+    // Not waited for: storage that hung above would hang here too.
+    void store.remove();
+  }
+}
+
+let keeps: Promise<boolean> | null = null;
+/** canKeep, once a page. */
+export const keepsKeys = () => (keeps ??= canKeep());
+
 // The key kept works: one X25519 with its own public half.
 async function usable(kept: Pairing) {
   const own = await crypto.subtle.importKey("raw", bytes(kept.publicKey), { name: "X25519" }, false, []);

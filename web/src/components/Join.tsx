@@ -1,6 +1,7 @@
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import type { Machine } from "../lib/account";
 import { joinByAsk, joinByKey, keyProblem } from "../lib/join";
+import { CANT_KEEP, keepsKeys } from "../lib/remote-link";
 
 import { Icon } from "./ui/icon";
 import { button, field, primary } from "./ui/look";
@@ -13,6 +14,9 @@ export function Join({ machine, statement, back }: { machine: Machine; statement
   // Each way's refusal under its own form.
   const [error, setError] = useState<{ way: "key" | "ask"; said: string } | null>(null);
   const [code, setCode] = useState<string | null>(null);
+  // A browser that can't keep the key joins in vain: said first, both ways disabled in place.
+  const cant = useKeeps() === false;
+  const why = cant ? CANT_KEEP : undefined;
   const asking = useRef<AbortController | null>(null);
   useEffect(() => () => asking.current?.abort(), []);
   const into = () => location.assign("/");
@@ -61,6 +65,11 @@ export function Join({ machine, statement, back }: { machine: Machine; statement
         </p>
         <p className="font-mono text-[13px] text-muted">{`${machine.mac.slice(0, 8)} · ${host(machine.relay)}`}</p>
       </div>
+      {cant && (
+        <p role="alert" className="-mt-4 text-sm text-pretty text-red">
+          {CANT_KEEP}
+        </p>
+      )}
       <form onSubmit={key} aria-label="With your Secret Key" className="flex max-w-sm flex-col gap-3">
         <h3 className="text-[15px] font-semibold">With your Secret Key</h3>
         <input
@@ -71,13 +80,14 @@ export function Join({ machine, statement, back }: { machine: Machine; statement
           autoCapitalize="characters"
           placeholder="Z1-XXXXXX-XXXXX-XXXXX-XXXXX-XXXXX"
           aria-label="Secret Key"
-          disabled={!!busy}
+          disabled={!!busy || cant}
+          title={why}
           onChange={() => error?.way === "key" && setError(null)}
           className={`${field} font-mono`}
         />
         {said("key")}
         <div>
-          <button type="submit" disabled={!!busy} className={primary}>
+          <button type="submit" disabled={!!busy || cant} title={why} className={primary}>
             {busy === "key" ? "Joining…" : "Join"}
           </button>
         </div>
@@ -105,7 +115,7 @@ export function Join({ machine, statement, back }: { machine: Machine; statement
             <p className="text-sm text-pretty text-muted">Zero on that machine, or a browser already in, gets your request in its inbox.</p>
             {said("ask")}
             <div>
-              <button type="button" disabled={!!busy} onClick={ask} className={outlined}>
+              <button type="button" disabled={!!busy || cant} title={why} onClick={ask} className={outlined}>
                 {busy === "ask" ? "Asking…" : "Ask…"}
               </button>
             </div>
@@ -114,6 +124,13 @@ export function Join({ machine, statement, back }: { machine: Machine; statement
       </section>
     </div>
   );
+}
+
+/** Whether this browser keeps Zero's key (remote-link.ts canKeep): null until its test answers. */
+export function useKeeps() {
+  const [keeps, setKeeps] = useState<boolean | null>(null);
+  useEffect(() => void keepsKeys().then(setKeeps), []);
+  return keeps;
 }
 
 const quietLink = "h-11 items-center gap-1 text-[13px] text-muted transition-colors duration-150 hover:text-ink disabled:opacity-40 md:h-7";
