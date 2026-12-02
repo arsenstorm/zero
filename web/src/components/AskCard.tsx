@@ -217,7 +217,7 @@ export function One({ ask, task, said }: { ask: Ask; task?: string; said?: strin
               to="/t/$id"
               params={{ id: askTask(ask) }}
               hash={ask.about.item}
-              className="truncate font-medium text-ink underline decoration-muted decoration-dashed underline-offset-[3px]"
+              className="truncate font-medium text-ink underline decoration-muted decoration-dashed underline-offset-[3px] transition-colors duration-150 hover:decoration-ink"
             >
               {ask.about.title}
             </Link>
@@ -403,7 +403,9 @@ function Words({ number, placeholder, busy, onSend }: { number?: number; placeho
         value={text}
         onChange={(e) => setText(e.target.value)}
         placeholder={placeholder}
-        autoFocus
+        // Picked ("Something else…"), it takes the words at once; a reply box that only showed waits on touch, where
+        // the keyboard would rise over the card.
+        autoFocus={number !== undefined || !matchMedia("(pointer: coarse)").matches}
         className="h-9 min-w-0 flex-1 bg-transparent text-base outline-none focus-visible:outline-none placeholder:text-faint md:text-[15px]"
       />
       <button

@@ -61,8 +61,8 @@ function InboxPage() {
   if (search.show === "answered") {
     const done = answered(all);
     return (
-      <Page title="Answered">
-        {done.length > 0 && (
+      <Page title="Answered" sub="Answered">
+        {done.length > 0 ? (
           <Table label="Answered">
             {done.map((ask) => (
               <li key={ask.id}>
@@ -81,6 +81,8 @@ function InboxPage() {
               </li>
             ))}
           </Table>
+        ) : (
+          status === "ready" && <EmptyState icon="circle-check" title="Nothing answered yet" detail="What you answer or approve shows here." />
         )}
       </Page>
     );
@@ -89,7 +91,7 @@ function InboxPage() {
   const asks = all.filter((a) => (waiting(a) || showsRun(a, ran)) && (!search.agent || askTask(a) === search.agent));
   const open = asks.find((a) => a.id === picked) ?? asks[0];
   return (
-    <Page title={search.agent ? plain(name(search.agent)) : "Waiting on you"}>
+    <Page title={search.agent ? plain(name(search.agent)) : "Waiting on you"} sub={search.agent ? plain(name(search.agent)) : undefined}>
       {asks.length ? (
         <Table label="Waiting on you" header={asks.length > 1}>
           {asks.map((ask) =>
@@ -121,10 +123,12 @@ function InboxPage() {
   );
 }
 
-function Page({ title, children }: { title: string; children: React.ReactNode }) {
+// `sub`: a list other than what waits on the user (Answered, one agent's), named in the phone's bar after "Inbox", as
+// the heading doesn't show there; back goes to the Inbox.
+function Page({ title, sub, children }: { title: string; sub?: string; children: React.ReactNode }) {
   return (
     <div className="flex h-full flex-col">
-      <PhoneBar title="Inbox" />
+      {sub ? <PhoneBar lead="Inbox" title={sub} back={{ to: "/inbox", label: "Inbox" }} /> : <PhoneBar title="Inbox" />}
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto flex min-h-full max-w-[832px] flex-col px-3 pt-6 pb-10 md:px-9 md:pt-10">
           <h1 className="px-2 text-[28px] leading-tight font-semibold max-md:hidden md:px-0">{title}</h1>
