@@ -411,7 +411,12 @@ function Title({ pad, renamed, fail }: { pad: Pad; renamed: (pad: Pad) => void; 
     const title = draft?.replace(/\s+/g, " ").trim();
     setDraft(null);
     if (!title || title === pad.title) return;
-    (zero.pad("rename", { pad: pad.id, title }) as Promise<Pad>).then((got) => renamed({ ...pad, title: got.title }), (e: Error) => fail(e.message));
+    // Shown at once, here and in the list (zero.guess); refused, the title it had, and why.
+    renamed({ ...pad, title });
+    (zero.pad("rename", { pad: pad.id, title }) as Promise<Pad>).then(
+      (got) => renamed({ ...pad, title: got.title }),
+      (e: Error) => (renamed(pad), fail(e.message)),
+    );
   };
   const key = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === "Enter") (e.preventDefault(), done());
