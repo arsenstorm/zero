@@ -517,6 +517,73 @@ fn run_asks_to_run_a_command_and_exits_with_its_code() {
 }
 
 #[test]
+fn run_the_user_stopped_exits_4() {
+    let done = done_ask(json!({"kind": "run", "state": "answered", "status": "stopped", "exitCode": 143}));
+    let zero = daemon("run-stopped", json!({}), json!({"create": [{"op": "created", "id": "abc234"}, {"op": "done", "ask": done}]}));
+    let ran = zero.run(&["run", "sleep 60", "--why", "to wait"], &AGENT, "");
+    assert!(ran.stderr.ends_with("\nzero: the user stopped the command while it ran\n"), "{}", ran.stderr);
+    assert_eq!(ran.code, Some(4));
+}
+
+/// `zero video` runs ffprobe and ffmpeg from PATH: the Rust zero alone, as the Swift one reads video with AVFoundation.
+fn video(zero: &Zero, args: &[&str], path: &str) -> Ran {
+    let program = PathBuf::from(env!("CARGO_BIN_EXE_zero"));
+    zero.run_with(&program, &[&["video"], args].concat(), &[("PATH", path)], "")
+}
+
+#[test]
+fn video_without_ffmpeg_names_its_install() {
+    let zero = daemon("video-none", json!({}), json!({}));
+    std::fs::write(zero.dir.join("cwd/clip.mp4"), "").unwrap();
+    let ran = video(&zero, &["clip.mp4"], &zero.path("home"));
+    assert_eq!((ran.stderr.as_str(), ran.code), ("zero: video needs ffmpeg (brew install ffmpeg, or your system's package)\n", Some(1)));
+    assert!(ran.sent.is_empty());
+}
+
+#[test]
+fn video_cuts_frames_with_ffmpeg() {
+    let path = format!("/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:{}", std::env::var("PATH").unwrap_or_default());
+    let has = |tool: &str| Command::new(tool).arg("-version").env("PATH", &path).output().is_ok_and(|o| o.status.success());
+    if !has("ffmpeg") || !has("ffprobe") {
+        eprintln!("video_cuts_frames_with_ffmpeg: skipped, ffmpeg or ffprobe isn't on PATH to make the clip");
+        return;
+    }
+    let zero = daemon("video", json!({}), json!({}));
+    let clip = zero.dir.join("cwd/clip.mp4");
+    let made = Command::new("ffmpeg")
+        .args(["-v", "error", "-f", "lavfi", "-i", "testsrc=duration=4:size=320x240:rate=25", "-pix_fmt", "yuv420p"])
+        .arg(&clip)
+        .env("PATH", &path)
+        .status()
+        .unwrap();
+    assert!(made.success());
+    let out = zero.dir.join("frames");
+    let ran = video(&zero, &["clip.mp4", "--frames", "2", "--out", &out.to_string_lossy()], &path);
+    let first = out.join("frame-0001.000.jpg");
+    let second = out.join("frame-0003.000.jpg");
+    let expected = format!("clip.mp4: 0:04.000 long, 320×240, 25 fps\n0:01.000  {}\n0:03.000  {}\n", first.display(), second.display());
+    assert_eq!((ran.stdout.as_str(), ran.stderr.as_str(), ran.code), (expected.as_str(), "", Some(0)));
+    assert!(std::fs::read(&first).unwrap().starts_with(&[0xff, 0xd8]), "a JPEG");
+    let ran = video(&zero, &["clip.mp4", "--at", "0.5,9", "--out", &out.to_string_lossy()], &path);
+    assert_eq!(ran.stdout.lines().skip(1).collect::<Vec<_>>(), [format!("0:00.500  {}", out.join("frame-0000.500.jpg").display())]);
+    let ran = video(&zero, &["clip.mp4", "--every", "0.00390625"], &path);
+    assert_eq!(ran.stderr, "zero: that's 1025 frames; take a shorter stretch, or a larger --every\n");
+    let ran = video(&zero, &["clip.mp4", "--at", "2"], &path);
+    let folder = zero.dir.join("video");
+    let made: Vec<_> = std::fs::read_dir(&folder).unwrap().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect();
+    assert!(made.len() == 1 && made[0].starts_with("clip-"), "{made:?} in the agent's folder");
+    assert!(ran.stdout.ends_with(&format!("{}\n", folder.join(&made[0]).join("frame-0002.000.jpg").display())), "{}", ran.stdout);
+    let ran = video(&zero, &["gone.mp4"], &path);
+    assert_eq!(
+        ran.stderr,
+        format!("zero: no video at {}\n", std::fs::canonicalize(zero.dir.join("cwd")).unwrap().join("gone.mp4").display())
+    );
+    std::fs::write(zero.dir.join("cwd/text.mp4"), "not a video").unwrap();
+    let ran = video(&zero, &["text.mp4"], &path);
+    assert_eq!((ran.stderr.as_str(), ran.code), ("zero: text.mp4 has no video in it\n", Some(1)));
+}
+
+#[test]
 fn approve_asks_yes_or_no() {
     let zero = daemon("approve", json!({}), json!({"create": {"op": "created", "id": "abc234"}}));
     let ran = zero.run(&["approve", "Merge it", "--body", "CI is green", "--code", "gh pr merge", "--async"], &AGENT, "");

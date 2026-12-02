@@ -1027,7 +1027,98 @@ mod clock {
     }
 }
 
-/// `zero video`: its frames come from AVFoundation, macOS's alone, so the Mac's Swift `zero` keeps it.
+/// `zero video`: a video as frames an agent can read, cut by ffmpeg (the Swift `zero` uses AVFoundation, the Mac's
+/// alone): the same times, names and lines as it.
 pub fn video() -> ! {
-    fail("zero: video isn't in this zero: its frames come from macOS's AVFoundation (the Mac's own zero has it)")
+    let Some(given) = positional().first() else { usage() };
+    let expanded = crate::asks::expand_tilde(given);
+    let video = if expanded.starts_with('/') { expanded } else { format!("{}/{expanded}", cwd()) };
+    let path = std::path::Path::new(&video);
+    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    if !path.is_file() {
+        fail(&format!("zero: no video at {video}"))
+    }
+    let probed = ffmpeg_tool("ffprobe")
+        .args(["-v", "error", "-select_streams", "v:0", "-show_entries"])
+        .arg("stream=width,height,r_frame_rate:stream_side_data=rotation:format=duration")
+        .args(["-of", "json"])
+        .arg(&video)
+        .output();
+    let probed = match probed {
+        Err(_) => fail("zero: video needs ffmpeg (brew install ffmpeg, or your system's package)"),
+        Ok(out) => serde_json::from_slice::<Value>(&out.stdout).unwrap_or_default(),
+    };
+    let stream = &probed["streams"][0];
+    let (Some(width), Some(height)) = (stream["width"].as_i64(), stream["height"].as_i64()) else {
+        fail(&format!("zero: {name} has no video in it"))
+    };
+    let turned = stream["side_data_list"].as_array().into_iter().flatten().any(|d| d["rotation"].as_i64().is_some_and(|r| r.abs() == 90));
+    let (width, height) = if turned { (height, width) } else { (width, height) };
+    let seconds = probed["format"]["duration"].as_str().and_then(|d| d.parse::<f64>().ok()).unwrap_or(0.0);
+    let fps = stream["r_frame_rate"]
+        .as_str()
+        .and_then(|r| r.split_once('/'))
+        .and_then(|(a, b)| Some(a.parse::<f64>().ok()? / b.parse::<f64>().ok()?));
+    let number = |key: &str| flag(key).and_then(|v| v.trim().parse::<f64>().ok());
+    let times: Vec<f64> = if let Some(at) = flag("at") {
+        at.split(',').filter_map(|t| t.trim().parse::<f64>().ok()).filter(|t| (0.0..=seconds).contains(t)).collect()
+    } else if let Some(step) = number("every") {
+        let (start, end) = (number("from").unwrap_or(0.0).max(0.0), number("to").unwrap_or(seconds).min(seconds));
+        let times: Vec<f64> = match step > 0.0 {
+            true => (0..).map(|i| start + f64::from(i) * step).take_while(|t| *t <= end).collect(),
+            false => vec![],
+        };
+        if times.len() > 600 {
+            fail(&format!("zero: that's {} frames; take a shorter stretch, or a larger --every", times.len()))
+        }
+        times
+    } else {
+        let count = number("frames").unwrap_or(12.0) as i32;
+        match count > 0 && seconds > 0.0 {
+            true => (0..count).map(|i| seconds * (f64::from(i) + 0.5) / f64::from(count)).collect(),
+            false => vec![],
+        }
+    };
+    let out = match flag("out") {
+        Some(out) => {
+            let out = crate::asks::expand_tilde(&out);
+            if out.starts_with('/') { out } else { format!("{}/{out}", cwd()) }
+        }
+        None => {
+            let stem = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+            let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+            wire::agent_dir().join(format!("video/{stem}-{now}")).to_string_lossy().into_owned()
+        }
+    };
+    if let Err(error) = std::fs::create_dir_all(&out) {
+        fail(&format!("zero: {error}"))
+    }
+    println!("{name}: {} long, {width}×{height}, {:.0} fps", stamp(seconds), fps.unwrap_or(0.0));
+    for at in times {
+        let file = format!("{}/frame-{at:08.3}.jpg", out.trim_end_matches('/'));
+        let cut = ffmpeg_tool("ffmpeg")
+            .args(["-v", "error", "-nostdin", "-y", "-ss", &at.to_string(), "-i", &video, "-frames:v", "1"])
+            .args(["-vf", "scale='min(1600,iw)':'min(1600,ih)':force_original_aspect_ratio=decrease", "-q:v", "3", &file])
+            .output();
+        match cut {
+            Err(_) => fail("zero: video needs ffmpeg (brew install ffmpeg, or your system's package)"),
+            Ok(cut) if !cut.status.success() => fail(&format!("zero: {}", String::from_utf8_lossy(&cut.stderr).trim())),
+            // A time at the very end can have no frame left to cut: left out, as the Swift `zero` leaves one it can't save.
+            Ok(_) if !std::path::Path::new(&file).exists() => {}
+            Ok(_) => println!("{}  {file}", stamp(at)),
+        }
+    }
+    std::process::exit(0)
+}
+
+/// ffprobe or ffmpeg, with nothing read from stdin.
+fn ffmpeg_tool(name: &str) -> std::process::Command {
+    let mut command = std::process::Command::new(name);
+    command.stdin(std::process::Stdio::null());
+    command
+}
+
+/// 1:05.250
+fn stamp(seconds: f64) -> String {
+    format!("{}:{:06.3}", (seconds as i64) / 60, seconds % 60.0)
 }
