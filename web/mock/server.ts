@@ -791,8 +791,9 @@ const seededDevices = [
 // Each task's browser, picked from its page or New task (browserPick).
 const browserPicks = new Map<string, string>();
 // Which browser drives which task now (browser.rs `driven`), whether the user holds its tabs, and whether its Stop
-// holds the task until the user writes (job 5). The lead drives Chrome on this Mac.
-const browserDriving = new Map<string, { browser: string; held: boolean; stopped: boolean }>([["s-lead", { browser: "ext-1", held: false, stopped: false }]]);
+// holds the task until the user writes (job 5). None until a check drives one (mockDrive): a strip on every task page
+// would add Stop buttons other checks don't expect.
+const browserDriving = new Map<string, { browser: string; held: boolean; stopped: boolean }>();
 // A paired extension by its key or its name (any case), as zerod reads `browser` in browserPick and start.
 const pairedBrowser = (want: string) => {
   const ext = seededDevices.filter((d) => d.kind === "extension");
@@ -1117,6 +1118,12 @@ const ops: Record<string, (ws: any, r: Json) => unknown> = {
   },
   // A check's switch (not zero-beta's): whether this zero-beta is on a relay.
   mockRelay: (_ws, r) => ((relayed = !!r.on), null),
+  // A check's switch: this browser drives the task now (job 5's strip), or with none, nothing does.
+  mockDrive: (_ws, r) => {
+    if (r.browser) browserDriving.set(String(r.session), { browser: String(r.browser), held: false, stopped: false });
+    else browserDriving.delete(String(r.session));
+    return null;
+  },
   mockClock: (_ws, r) => ((ahead += Number(r.ms ?? 0)), null),
   // zero-beta starts again on the same port: every connection closes, and the page connects again.
   restart: () => {

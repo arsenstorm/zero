@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useZero, zero } from "../lib/zero";
 import { Icon } from "./ui/icon";
 
@@ -10,9 +10,14 @@ type Row = { id: string; name: string; driving?: boolean; held?: boolean; stoppe
 export function BrowserStrip({ session, fail }: { session: string; fail: (e: unknown) => void }) {
   const status = useZero((s) => s.status);
   const [rows, setRows] = useState<Row[]>([]);
+  // A read sent before the last click answers with the state before it: dropped, so the strip doesn't flip back.
+  const clicked = useRef(0);
   useEffect(() => {
     if (status !== "ready") return;
-    const read = () => zero.call("browsers", { session }).then((list) => setRows(list as Row[]), () => {});
+    const read = () => {
+      const sent = Date.now();
+      zero.call("browsers", { session }).then((list) => sent > clicked.current && setRows(list as Row[]), () => {});
+    };
     read();
     const every = setInterval(read, 3000);
     return () => clearInterval(every);
@@ -20,6 +25,7 @@ export function BrowserStrip({ session, fail }: { session: string; fail: (e: unk
   const driving = rows.find((b) => b.driving);
   if (!driving) return null;
   function control(action: "stop" | "hold" | "release", next: Partial<Row>) {
+    clicked.current = Date.now();
     setRows(rows.map((b) => (b === driving ? { ...b, ...next } : b)));
     zero.call("browserControl", { session, action }).catch(fail);
   }
