@@ -134,7 +134,7 @@ export function ModelSelector({
         pickRow(row);
       }}
     >
-      <Combobox.Trigger aria-label={pending ? "Model, from the next turn" : "Model"} title={pending ? "From the next turn" : undefined} className={`${pill} max-md:shrink! max-md:px-2`}>
+      <Combobox.Trigger aria-label={pending ? "Model, from the next turn" : "Model"} title={pending ? "From the next turn" : undefined} className={`${pill} max-md:min-w-18 max-md:shrink! max-md:px-2`}>
         {pending && <Icon name="clock" className="size-3" />}
         <Mark provider={current.provider} />
         <span className="truncate">{chip(current) + (advising ? ` + ${capital(advising)}` : "")}</span>
