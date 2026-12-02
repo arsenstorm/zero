@@ -28,10 +28,9 @@ import {
   placeOf,
   type Queued,
   queueOf,
-  showsRun,
+  inInbox,
   teamOf,
   useZero,
-  waiting,
   zero,
 } from "../lib/zero";
 
@@ -78,7 +77,7 @@ function TaskPage() {
   // copy stays, as the web draws no card of its own for those.
   const approvals = conversation?.approvals ?? [];
   const open = asks.filter(
-    (a) => askTask(a) === id && (waiting(a) || showsRun(a, ran)) && !approvals.some((p) => p.id === a.request),
+    (a) => askTask(a) === id && inInbox(a, ran) && !approvals.some((p) => p.id === a.request),
   );
   const mine = sending.filter((s) => s.session === id);
   const rows = useZero((s) => s.rows);
