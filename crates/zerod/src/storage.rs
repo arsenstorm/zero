@@ -389,7 +389,7 @@ impl Place {
             all,
             takes: Some((takes, targets)),
             keeps,
-            why: "Active tasks rewind with them, or another Zero on this Mac made them",
+            why: "Active tasks rewind with them, or another Zero on this machine made them",
             sized: false,
             loses: Some("Archived tasks cannot rewind after git cleans the project, by default after two weeks"),
         }
