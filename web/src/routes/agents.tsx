@@ -1,7 +1,7 @@
 import { createFileRoute, Link, useLocation } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { Mark } from "../components/ModelSelector";
-import { AgentDefaults, Frame } from "../components/Settings";
+import { AgentDefaults, Frame, heading, headingText, rows as flat } from "../components/Settings";
 import { Accounts, link } from "../components/SignIns";
 import { ActivityCard } from "../components/Usage";
 import type { ActivityAnswer } from "../lib/activity";
@@ -52,7 +52,7 @@ function AgentsPage() {
 function Part({ id, title, children }: { id: string; title: string; children: React.ReactNode }) {
   return (
     <section id={id} aria-labelledby={`${id}-title`} className="flex scroll-mt-6 flex-col gap-4">
-      <h2 id={`${id}-title`} className="pl-1 text-[20px] font-semibold">
+      <h2 id={`${id}-title`} className="text-[20px] font-semibold">
         {title}
       </h2>
       {children}
@@ -81,12 +81,14 @@ function Running() {
   const tasks = useZero((s) => s.tasks);
   const by = [...runningBy(rows, tasks)];
   return (
-    <section aria-label="Running now" className="flex flex-col gap-2">
-      <h3 className="pl-1 text-[15px] font-semibold">Running now</h3>
-      <ul aria-label="Running now" className="divide-y divide-stroke rounded-2xl border border-stroke">
+    <section aria-label="Running now" className="flex flex-col gap-1">
+      <div className={heading}>
+        <h3 className={headingText}>Running now</h3>
+      </div>
+      <ul aria-label="Running now" className={flat}>
         {by.length ? (
           by.map(([cli, ids]) => (
-            <li key={cli} className="flex min-h-[52px] items-center gap-3 px-4 py-2.5">
+            <li key={cli} className="flex min-h-[52px] items-center gap-3 py-2.5">
               <Mark provider={cli} className="size-4" />
               <span className="w-28 shrink-0 text-sm font-medium">{providerName[cli] ?? cli}</span>
               <span className="flex min-w-0 flex-1 flex-wrap gap-x-4 gap-y-1 text-sm">

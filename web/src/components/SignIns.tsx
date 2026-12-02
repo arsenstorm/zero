@@ -7,6 +7,7 @@ import { errorText, type Provider, type SignIn, useZero, zero } from "../lib/zer
 import { Mark } from "./ModelSelector";
 import { NameDialog } from "./Pads";
 import { Skeleton } from "./ui/skeleton";
+import { heading, headingText, rows } from "./Settings";
 
 import { AccountUsage, UsageTiles } from "./Usage";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "./ui/dialog";
@@ -110,9 +111,9 @@ export function Accounts() {
             {agents.map(({ cli, title }) => {
               const mine = listed.signins.filter((s) => s.cli === cli);
               return (
-                <section key={cli} aria-label={title} className="flex flex-col gap-2">
-                  <div className="flex items-center justify-between gap-3 pl-1">
-                    <h2 className="flex items-center gap-2 text-[15px] font-semibold">
+                <section key={cli} aria-label={title} className="flex flex-col gap-1">
+                  <div className={heading}>
+                    <h2 className={`${headingText} flex items-center gap-2`}>
                       <Mark provider={cli} className="size-4" />
                       {title}
                     </h2>
@@ -124,7 +125,7 @@ export function Accounts() {
                       <AddMenu cli={cli} pick={(way, el) => (from(el), setAdding(way))} addModel={(el) => (from(el), setAddingModel(cli))} />
                     </div>
                   </div>
-                  <ul aria-label={`${title} accounts`} className="divide-y divide-stroke rounded-2xl border border-stroke">
+                  <ul aria-label={`${title} accounts`} className={rows}>
                     {mine.map((signin) => (
                       <Row
                         key={signin.id}
@@ -143,7 +144,7 @@ export function Accounts() {
                         <ModelRow key={model.id} model={model} note={availability(model, mine, listed.refused)} remove={(el) => (from(el), setRemovingModel(model))} />
                       ))}
                     {/* A row's height, so the first account or model to arrive moves nothing. */}
-                    {!mine.length && !added.some((m) => m.cli === cli) && <li className="flex h-[60px] items-center px-4 text-sm text-muted md:h-[52px]">None yet</li>}
+                    {!mine.length && !added.some((m) => m.cli === cli) && <li className="flex h-[60px] items-center text-sm text-muted md:h-[52px]">None yet</li>}
                   </ul>
                 </section>
               );
@@ -223,13 +224,13 @@ function Row({ signin, isDefault, usage, now, makeDefault, rename, remove }: { s
   return (
     <li className="flex flex-col">
       <RowMenu items={items}>
-        <div className="flex h-[60px] items-center gap-3 pr-2 md:h-[52px]">
+        <div className="flex h-[60px] items-center gap-3 md:h-[52px]">
           <button
             type="button"
             disabled={signin.pending}
             aria-expanded={signin.pending ? undefined : open}
             onClick={() => setOpen(!open)}
-            className="flex h-full min-w-0 flex-1 items-center gap-3 pl-4 text-left"
+            className="flex h-full min-w-0 flex-1 items-center gap-3 text-left"
           >
             <span className="flex min-w-0 flex-1 flex-col gap-0.5">
               <span className="truncate text-[15px] font-medium md:text-sm" title={signin.label}>
@@ -268,7 +269,7 @@ function Row({ signin, isDefault, usage, now, makeDefault, rename, remove }: { s
         </div>
       </RowMenu>
       {open && !signin.pending && (
-        <div className="px-4 pt-0.5 pb-4">
+        <div className="pt-0.5 pb-4">
           <UsageTiles usage={usage} now={now} />
         </div>
       )}
@@ -291,7 +292,7 @@ function ModelRow({ model, note, remove }: { model: CustomModel; note: string | 
   const items = <DropdownMenuItem onClick={() => remove(more.current)}>Remove…</DropdownMenuItem>;
   return (
     <RowMenu items={items}>
-      <li className="flex min-h-[60px] items-center gap-3 py-2.5 pr-2 pl-4 md:min-h-[52px]">
+      <li className="flex min-h-[60px] items-center gap-3 py-2.5 md:min-h-[52px]">
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="truncate text-[15px] font-medium md:text-sm" title={model.name}>
             {model.name}
