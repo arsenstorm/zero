@@ -1,6 +1,7 @@
 import { useNavigate } from "@tanstack/react-router";
 import { Icon } from "./ui/icon";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { folder } from "../files/ops";
 import { type BoardState, placeOf, useZero, zero } from "../lib/zero";
 import { ContinueRow } from "./InTerminal";
 import { NameDialog } from "./Pads";
@@ -25,7 +26,11 @@ Where is this task now? Answer in two or three lines, then post the same as a Ze
 // The states the user may set when its agent can't know (the last of it was the user's own work).
 const settable: BoardState[] = ["done", "waiting", "blocked"];
 
-type Asking = "archive" | "rename" | "restart" | "pair" | null;
+type Asking = "archive" | "rename" | "restart" | "pair" | "move" | null;
+
+// A folder zerod made for a task started without a project: its own, in ~/Zero (Projects.isTaskFolder).
+// ponytail: the home read from the path's shape (/Users/x or /home/x); zerod checks it again on setCwd.
+const ownFolder = (cwd?: string) => !!cwd && /^\/(Users|home)\/[^/]+\/Zero\/[^/]+$/.test(cwd);
 
 // A task's menu in its title bar, as the Mac's (TasksSidebar.swift TaskMenu): the task itself, then what its agent does,
 // then copying it, then putting it away. A worker's has no Later of its own, and leaves its lead instead of moving.
@@ -52,6 +57,21 @@ export function TaskMenu({ id, name, workers, files, details }: { id: string; na
   // Leads it could go under: the other leads of its machine and workspace (a task joins a tree at its lead).
   const leads = worker ? [] : rows.filter((r) => r.session !== id && (r.device ?? null) === (row?.device ?? null) && (r.workspace ?? "zero") === (row?.workspace ?? "zero"));
   const others = rows.filter((r) => r.session !== id);
+  // Out of its own ~/Zero folder into a project of zero-beta's machine (a joined Mac's projects are its own).
+  const movable = !worker && !row?.device && ownFolder(conversation?.cwd);
+  const projects = useZero((s) => s.projects);
+  const [moving, setMoving] = useState<{ path: string; name: string; files: number } | null>(null);
+  useEffect(() => {
+    if (movable && !projects) zero.projectFolders().catch(() => {});
+  }, [movable, projects]);
+  // Its files go with it: asked first when it has any (the Mac's MoveDialog), moved at once when it has none.
+  async function moveTo(project: { path: string; name: string }) {
+    const listed = await folder(id, "", true).catch(() => null);
+    const files = listed ? listed.entries.filter((e) => e.name !== ".git").length + (listed.more ?? 0) : 1;
+    if (!files) return act("move it", "setCwd", { cwd: project.path })();
+    setMoving({ ...project, files });
+    setAsking("move");
+  }
 
   // An op from the menu: its failure said in a dialog, as nothing else on the page shows it.
   const act = (what: string, op: string, fields: Record<string, unknown> = {}) => () =>
@@ -145,6 +165,31 @@ export function TaskMenu({ id, name, workers, files, details }: { id: string; na
               </DropdownMenuSub>
             )
           )}
+          {movable && (
+            <DropdownMenuSub>
+              <DropdownMenuSubTrigger>
+                <Icon name="folder" />
+                Move to project
+              </DropdownMenuSubTrigger>
+              <DropdownMenuContent side="right" align="start" sideOffset={4} className="max-h-80 max-w-72 overflow-y-auto">
+                {(projects ?? []).map((p) => (
+                  <DropdownMenuItem key={p.path} onClick={() => moveTo(p)} title={p.path}>
+                    <Icon name="folder" />
+                    <span className="truncate">{p.name}</span>
+                  </DropdownMenuItem>
+                ))}
+                {!!projects?.length && <DropdownMenuSeparator />}
+                <DropdownMenuItem
+                  onClick={() =>
+                    zero.addProjectFolder(conversation!.cwd).catch((e) => setFailed(`Zero couldn't make it a project: ${e instanceof Error ? e.message : String(e)}`))
+                  }
+                >
+                  <Icon name="folder-plus" />
+                  New project from this folder
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenuSub>
+          )}
           {others.length > 0 && (
             <DropdownMenuItem onClick={() => setAsking("pair")}>
               <Icon name="link" />
@@ -214,11 +259,19 @@ export function TaskMenu({ id, name, workers, files, details }: { id: string; na
 
       {asking === "rename" && <NameDialog title="Rename" label="Rename" value={name} onClose={() => setAsking(null)} save={(label) => rename(label)} />}
 
-      <Dialog open={asking === "archive" || asking === "restart"} onOpenChange={close}>
+      <Dialog open={asking === "archive" || asking === "restart" || asking === "move"} onOpenChange={close}>
         {/* Closed, the focus goes back to More: the menu item that opened it is gone. */}
         <DialogContent finalFocus={more} className="w-[min(340px,calc(100vw-2rem))]">
           <div className="flex flex-col gap-1.5">
-            {asking === "restart" ? (
+            {asking === "move" && moving ? (
+              <>
+                {/* The folder named once, in the title, cut at 2 lines: never a dialog grown by a long name. */}
+                <DialogTitle className="line-clamp-2">Move to “{moving.name}”?</DialogTitle>
+                <DialogDescription>
+                  Its {moving.files === 1 ? "file goes" : `${moving.files} files go`} with it. If a file there has the same name, nothing moves.
+                </DialogDescription>
+              </>
+            ) : asking === "restart" ? (
               <>
                 <DialogTitle>Restart agent?</DialogTitle>
                 <DialogDescription>Its current turn stops.</DialogDescription>
@@ -235,7 +288,7 @@ export function TaskMenu({ id, name, workers, files, details }: { id: string; na
           </div>
           {error && (
             <p role="alert" className="text-sm text-red">
-              Zero couldn't {asking === "restart" ? "restart it" : "archive it"}: {error}
+              Zero couldn't {asking === "move" ? "move it" : asking === "restart" ? "restart it" : "archive it"}: {error}
             </p>
           )}
           <div className="flex justify-end gap-2">
@@ -245,10 +298,16 @@ export function TaskMenu({ id, name, workers, files, details }: { id: string; na
             <button
               type="button"
               disabled={busy}
-              onClick={() => (asking === "restart" ? confirm(() => zero.call("restartAgent", { session: id })) : confirm(() => zero.archive(id), () => navigate({ to: "/" })))}
+              onClick={() =>
+                asking === "move" && moving
+                  ? confirm(() => zero.call("setCwd", { session: id, cwd: moving.path }))
+                  : asking === "restart"
+                    ? confirm(() => zero.call("restartAgent", { session: id }))
+                    : confirm(() => zero.archive(id), () => navigate({ to: "/" }))
+              }
               className={primary}
             >
-              {asking === "restart" ? "Restart" : "Archive"}
+              {asking === "move" ? "Move" : asking === "restart" ? "Restart" : "Archive"}
             </button>
           </div>
         </DialogContent>

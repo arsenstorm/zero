@@ -1009,6 +1009,9 @@ function apply(c: Conversation, change: Record<string, any>): Conversation {
       return { ...c, label: change.label, ticket: change.ticket };
     case "place":
       return { ...c, place: change.place };
+    // Moved out of its own folder into a project (Move to project): it works there from its next start.
+    case "moved":
+      return { ...c, cwd: change.cwd };
     case "attribute": {
       const { [change.name]: _, ...rest } = c.attributes ?? {};
       return { ...c, attributes: change.value == null ? rest : { ...rest, [change.name]: change.value } };

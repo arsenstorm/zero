@@ -2454,6 +2454,29 @@ test("the task's details: status, properties, links grouped by issue, unfollow, 
   await expect(pane).toHaveCount(0);
 });
 
+// Move to project: a task started without a project, in its own ~/Zero folder, moves into one; its files go with it,
+// asked first. Moved, it's in the project, and the menu offers it no more.
+test("Move to project: its files go with it, asked first", async () => {
+  test.skip(!!process.env.ZERO_URL, "the mock's release-notes task is in a folder of its own");
+  await page.goto("/t/s-notes");
+  const more = page.getByRole("button", { name: "More" });
+  await more.click();
+  await page.getByRole("menuitem", { name: "Move to project" }).click();
+  await page.getByRole("menuitem", { name: "acme-web" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("heading", { name: "Move to “acme-web”?" })).toBeVisible();
+  await expect(dialog).toContainText(/Its (file goes|\d+ files go) with it\. If a file there has the same name, nothing moves\./);
+  await dialog.getByRole("button", { name: "Move" }).click();
+  await expect(dialog).toHaveCount(0);
+  // Its details say where it works now.
+  await page.getByRole("button", { name: "The task's details" }).click();
+  await expect(page.getByRole("complementary", { name: "The task's details" })).toContainText("~/Code/acme-web");
+  await more.click();
+  await expect(page.getByRole("menuitem", { name: "Archive…" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Move to project" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+});
+
 test("the Tasks menu: sort by name, pause and resume all, what settled tasks left running", async () => {
   test.skip(!!process.env.ZERO_URL, "the mock's done task has things left running");
   await page.goto("/");

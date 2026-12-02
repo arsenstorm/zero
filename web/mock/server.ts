@@ -208,8 +208,8 @@ Object.assign(
     user("n1", "Write the release notes for 4.2.", minutes(200)),
     agent("n2", "Written in CHANGES.md.", minutes(199)),
   ]),
-  // One issue: its board is the strip alone.
-  { issues: [issue("REL-42", "over", "CHANGES.md is written for 4.2.", minutes(199), { needs: "Read it before the tag", pr: "https://github.com/you/zero/pull/415" })] },
+  // One issue: its board is the strip alone. Started without a project: in a folder of its own in ~/Zero, to move.
+  { cwd: "/Users/you/Zero/release-notes", issues: [issue("REL-42", "over", "CHANGES.md is written for 4.2.", minutes(199), { needs: "Read it before the tag", pr: "https://github.com/you/zero/pull/415" })] },
 );
 
 // Where it is: its latest note, else its last answer's first line (board.rs `now`); a note's `needs` hands it over.
@@ -661,7 +661,8 @@ const disk: Record<string, string[]> = {
   [`${home}/Code/zero-site`]: [],
   [`${home}/Desktop`]: [],
   [`${home}/Documents`]: [],
-  [`${home}/Zero`]: [],
+  [`${home}/Zero`]: ["release-notes"],
+  [`${home}/Zero/release-notes`]: [],
 };
 const projects = [
   { path: `${home}/Code/acme-web`, name: "acme-web" },
@@ -1298,6 +1299,19 @@ const ops: Record<string, (ws: any, r: Json) => unknown> = {
     });
   },
   // The task's CLI in the terminal on zero-beta's machine, and back (daemon/terminals.rs): here, only the change.
+  // Move to project (start.rs move_to): out of its own ~/Zero folder into a project, between turns.
+  setCwd: (_ws, r) => {
+    const s = sessions.get(r.session);
+    if (!s) throw new Error("No such task");
+    if (!/^\/Users\/you\/Zero\/[^/]+$/.test(s.cwd)) throw new Error("Only a task in a folder of its own in ~/Zero moves to a project");
+    if (!(r.cwd in disk) || r.cwd === s.cwd) throw new Error(`${r.cwd} isn't a folder to move it to`);
+    if (["working", "waiting", "starting"].includes(s.status)) throw new Error("It's in a turn: move it once the turn ends");
+    delete disk[s.cwd];
+    disk[`${home}/Zero`] = disk[`${home}/Zero`].filter((name) => `${home}/Zero/${name}` !== s.cwd);
+    s.cwd = r.cwd;
+    change(s, { type: "moved", cwd: r.cwd });
+    return null;
+  },
   openTerminal: (_ws, r) => {
     const s = sessions.get(r.session);
     if (!s) throw new Error("No such task");
