@@ -47,7 +47,7 @@ function NewWorkspace() {
               onChange={(e) => setName(e.target.value)}
               placeholder="Personal, a client, a side project"
               autoFocus
-              className="h-11 w-full rounded-lg bg-well px-3 text-base outline-none placeholder:text-faint md:h-[30px] md:text-sm pointer-coarse:text-base"
+              className="h-11 w-full rounded-lg bg-well px-3 text-base ring-inset outline-none placeholder:text-faint focus-visible:ring-[1.5px] focus-visible:ring-ink/70 md:h-[30px] md:text-sm pointer-coarse:text-base"
             />
           </label>
           <fieldset className="flex flex-col gap-2">
