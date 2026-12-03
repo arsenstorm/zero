@@ -168,6 +168,25 @@ async fn word_for_an_offline_lead_wakes_it() {
     assert!(resumed.said("user", 1).await[0]["message"]["content"].as_str().unwrap().contains("Worker Listing (WEB-7) finished:"));
 }
 
+/// A worker's report to its paused lead is kept through a zerod restart, and goes once the lead is resumed.
+#[tokio::test]
+async fn a_report_to_a_paused_lead_survives_a_restart_and_goes_on_resume() {
+    let w = world("leads-paused-restart");
+    let lead = start(&w.daemon, Provider::Claude, &w.project, "lead the work");
+    w.daemon.pause(std::slice::from_ref(&lead), Duration::from_millis(100)).await;
+    finished_worker(&w, &lead).await;
+    let report = "Worker Listing (WEB-7) finished:";
+    let pending = || std::fs::read_to_string(w.home.join("sessions").join(&lead).join("pending.json")).unwrap_or_default();
+    crate::common::eventually("the report kept for the paused lead", || pending().contains(report)).await;
+    // A new zerod on the same home.
+    let again = Daemon::open(&w.home, runtime(w.claude.clone())).unwrap();
+    assert!(again.is_paused(&lead), "still paused");
+    assert!(pending().contains(report), "still kept");
+    assert_eq!(again.unpause(std::slice::from_ref(&lead)).await, std::slice::from_ref(&lead));
+    let resumed = w.claude.lock().unwrap().last().unwrap().clone();
+    assert!(resumed.said("user", 1).await[0]["message"]["content"].as_str().unwrap().contains(report));
+}
+
 #[tokio::test]
 async fn a_lead_can_wait_on_its_workers_and_read_their_answers() {
     let w = world("leads-wait");
