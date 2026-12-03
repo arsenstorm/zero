@@ -1806,6 +1806,20 @@ public final class ZerodLink: @unchecked Sendable {
         /// Started when a task first calls it, not as the task starts: until then its tools are answered from what it
         /// said last time (zerod's). A command's server only; sent back with every save, as zerod keeps what it's given.
         public var lazy: Bool
+        /// Zero's own sign-in to it, for one at a URL with no Authorization of its own (nil for any other): zerod's
+        /// word, never sent back with a save.
+        public var signIn: SignIn? = nil
+
+        public enum SignIn: Equatable, Sendable {
+            case signedIn
+            /// Zero knows it wants one: tasks aren't given it until the user signs in.
+            case needed
+            /// Zero hasn't seen it ask for one.
+            case unknown
+        }
+
+        private enum CodingKeys: String, CodingKey { case id, name, command, args, url, env, headers, workspaces, enabled, lazy }
+        private enum SignInKeys: String, CodingKey { case signedIn, waiting }
 
         public struct Value: Codable, Equatable, Sendable {
             public var name: String
@@ -1828,7 +1842,7 @@ public final class ZerodLink: @unchecked Sendable {
             self.workspaces = workspaces; self.enabled = enabled; self.lazy = lazy
         }
 
-        /// As synthesized, but `lazy` may be missing (an older zerod's): off.
+        /// As synthesized, but `lazy` may be missing (an older zerod's): off; and the sign-in's state when zerod says it.
         public init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             id = try c.decode(String.self, forKey: .id)
@@ -1841,6 +1855,11 @@ public final class ZerodLink: @unchecked Sendable {
             workspaces = try c.decode([String].self, forKey: .workspaces)
             enabled = try c.decode(Bool.self, forKey: .enabled)
             lazy = try c.decodeIfPresent(Bool.self, forKey: .lazy) ?? false
+            let state = try decoder.container(keyedBy: SignInKeys.self)
+            if let signedIn = try state.decodeIfPresent(Bool.self, forKey: .signedIn) {
+                let waiting = try state.decodeIfPresent(Bool.self, forKey: .waiting) ?? false
+                signIn = signedIn ? .signedIn : waiting ? .needed : .unknown
+            }
         }
 
         /// The Keychain's service for its values; each value's account is "<id>.<name>" (as zerod reads them).

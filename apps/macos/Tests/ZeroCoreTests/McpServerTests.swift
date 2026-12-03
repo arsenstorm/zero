@@ -14,6 +14,20 @@ import Testing
     #expect(sent?["lazy"] as? Bool == true)
 }
 
+/// Zero's sign-in to a server at a URL, as zerod says it: signed in, needed, or not known; none for a server zerod says
+/// nothing of. It's zerod's word, never sent back with a save.
+@Test func anMcpServerSaysZerosSignInButNeverSendsIt() throws {
+    let base = #"{"id":"a","name":"amie","url":"https://x","args":[],"env":[],"headers":[],"workspaces":[],"enabled":true"#
+    let state = { (extra: String) in try JSONDecoder().decode(ZerodLink.McpServer.self, from: Data((base + extra + "}").utf8)).signIn }
+    #expect(try state("") == nil)
+    #expect(try state(#","signedIn":true,"waiting":false,"notNow":false"#) == .signedIn)
+    #expect(try state(#","signedIn":false,"waiting":true,"notNow":true"#) == .needed)
+    #expect(try state(#","signedIn":false,"waiting":false,"notNow":false"#) == .unknown)
+    let server = try JSONDecoder().decode(ZerodLink.McpServer.self, from: Data((base + #","signedIn":true}"#).utf8))
+    let sent = try JSONSerialization.jsonObject(with: JSONEncoder().encode(server)) as? [String: Any]
+    #expect(sent?["signedIn"] == nil && sent?["waiting"] == nil && sent?["url"] as? String == "https://x")
+}
+
 /// Switched on or off for one workspace: one every workspace has, turned off in one, is given to the rest; given back
 /// to the last, it's every workspace's again; off in its only one, it's off, kept as that workspace's.
 @Test func anMcpServerIsSwitchedOnAndOffWorkspaceByWorkspace() throws {

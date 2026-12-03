@@ -15,6 +15,8 @@ struct McpServersPage: View {
     @State private var claudes: [ClaudeMcpServers.Server] = []
     /// Servers whose sign-in page was opened: waiting for Claude Code to say they're signed in.
     @State private var signingIn: Set<String> = []
+    /// Zero's servers whose sign-in page was opened from here: waiting for zerod to hold their sign-in.
+    @State private var zeroSigningIn: Set<String> = []
 
     var body: some View {
         VStack(alignment: .leading, spacing: 32) {
@@ -41,6 +43,17 @@ struct McpServersPage: View {
                 }
                 .task {
                     await workspace.loadMcpServers(); await workspace.loadWorkspaces()
+                }
+                // zerod doesn't say when a sign-in ends: its list is read again every two seconds, for as long as zerod
+                // gives a sign-in (5 minutes).
+                .task(id: zeroSigningIn) {
+                    for _ in 0..<150 where !zeroSigningIn.isEmpty && !Task.isCancelled {
+                        try? await Task.sleep(for: .seconds(2))
+                        await workspace.loadMcpServers()
+                        zeroSigningIn = zeroSigningIn.filter { id in workspace.mcpServers.contains { $0.id == id && $0.signIn != .signedIn }
+                        }
+                    }
+                    if !Task.isCancelled { zeroSigningIn = [] }
                 }
                 .zeroDialog(item: $editing) { server in McpServerForm(server: server, workspace: workspace, given: given) }
                 if !claudes.isEmpty {
@@ -146,6 +159,15 @@ struct McpServersPage: View {
                 }
             }
             .fixedSize()
+            // Zero's sign-in to it: Sign in as the row's action while tasks wait for one, else in its ⋯.
+            if zeroSigningIn.contains(server.id) {
+                pill("Waiting for sign-in…")
+            } else if server.signIn == .needed {
+                pill("Needs sign-in")
+                DialogButton(title: "Sign in", size: .compact) { signIn(server, in: workspace) }
+            } else if server.signIn == .signedIn {
+                pill("Signed in")
+            }
             Switch(
                 isOn: Binding(
                     get: { server.enabled },
@@ -174,12 +196,28 @@ struct McpServersPage: View {
                             { Task { await workspace.reloadMcpServer(server) } }
                         ))
                 }
+                if let state = server.signIn, state != .needed {
+                    rows.append(
+                        (
+                            "signin", state == .signedIn ? "Sign in again" : "Sign in", "key",
+                            { signIn(server, in: workspace) }
+                        ))
+                }
                 return [rows]
             }
             // The ⋯'s dots on the card's ⋯ column (24 in), as in rows with a 10 inset: its 28 frame has room of its own.
             .padding(.trailing, -8)
         }
         .padding(.horizontal, 18).padding(.vertical, 12)
+    }
+
+    /// Zero's own sign-in, as the ask for it gives: its page opened in the browser, every task given it once it's done.
+    private func signIn(_ server: ZerodLink.McpServer, in workspace: Workspace) {
+        Task {
+            guard let page = await workspace.mcpSignIn(server.id, cwd: nil) else { return }
+            NSWorkspace.shared.open(page)
+            zeroSigningIn.insert(server.id)
+        }
     }
 
     private func pill(_ text: String) -> some View {

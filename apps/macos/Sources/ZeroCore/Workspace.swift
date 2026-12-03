@@ -655,7 +655,8 @@ public final class Workspace {
         } catch { return error.localizedDescription }
     }
 
-    /// Claude Code's sign-in page for one of its own servers (`cwd`: a project's), or nil with lastError said.
+    /// A server's sign-in page, or nil with lastError said: Zero's own sign-in for one of Zero's at a URL, else Claude
+    /// Code's for one of its own (`cwd`: a project's).
     public func mcpSignIn(_ server: String, cwd: String?) async -> URL? {
         await attempt { try await $0.mcpSignIn(server, cwd: cwd) } ?? nil
     }
