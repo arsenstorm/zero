@@ -4,7 +4,7 @@
 //! and its skills; other processes' arguments and environments; a connection to the beta's web port; and every write
 //! outside the task's folder, its git folder, temporary folders and the toolchains' caches. A task on a token or an API
 //! key reaches no Keychain either (F2); one on a Keychain sign-in (an account's /login folder, or the user's ~/.claude)
-//! still does, as Claude Code reads its sign-in there, until `KEYCHAIN_REFUSED` is turned on.
+//! still does, as Claude Code reads its sign-in there and saves it when refreshed, until `KEYCHAIN_REFUSED` is turned on.
 
 use std::path::{Path, PathBuf};
 
@@ -102,8 +102,10 @@ pub fn profile(places: &Places) -> String {
 ; A task on a token or a key: no Keychain, neither its files nor the services the security command and the Security
 ; framework reach it through (F2): securityd's, secd's (the data protection and iCloud keychains), the system
 ; keychain's, the stasher's, the keychain sharing ones, and the agent that would ask the user on screen. trustd stays:
-; TLS needs it.
-(if (equal? (param "KEYCHAIN") "closed")
+; TLS needs it. A task on a Keychain sign-in writes there: the Security framework writes the keychain's files itself, and
+; Claude Code saves its refreshed sign-in.
+(if (equal? (param "KEYCHAIN") "open")
+  (allow file-write* (subpath {keychains}))
   (begin
     (deny mach-lookup
       (global-name "com.apple.SecurityServer") (global-name "com.apple.securityd.systemkeychain")

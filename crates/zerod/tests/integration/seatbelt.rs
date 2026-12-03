@@ -358,9 +358,13 @@ fn a_task_on_a_token_reaches_no_keychain() {
         assert!(said.contains("SecKeychainSearchCreateFromAttributes"), "{}: a task searched the Keychain: {said}", signin.0);
     }
     // On a Keychain sign-in (its own Claude folder, or the user's ~/.claude) the Keychain stays open for now: Claude
-    // Code reads its sign-in there (seatbelt::KEYCHAIN_REFUSED).
+    // Code reads its sign-in there (seatbelt::KEYCHAIN_REFUSED), and saves it there when it refreshes it.
     assert!(output_of(&w, &w.repo, &[], &read).status.success(), "a task on a Keychain sign-in lost its Keychain");
     assert!(output_of(&w, &w.repo, &[], &list).status.success());
+    let save = format!("echo refreshed >> '{0}' && touch '{0}.sb-1'", keychain.display());
+    assert!(output_of(&w, &w.repo, &[], &save).status.success(), "a task on a Keychain sign-in can't save a refreshed sign-in");
+    let token = ("CLAUDE_CODE_OAUTH_TOKEN", "sk-ant-oat01-fake");
+    assert!(!output_of(&w, &w.repo, &[token], &save).status.success(), "a task on a token wrote to the Keychain");
 }
 
 /// F2: a task on a Keychain sign-in is told so (the page shows it on the account), and is refused once the switch is
