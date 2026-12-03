@@ -39,6 +39,10 @@
   --raised: oklch(0.965 0 0);
   --well: oklch(0.945 0 0);
   --hover: oklch(0 0 0 / 0.045);
+  /* A box sunk into its card (a command, its output); a number's key on a row; what dims the page under a dialog. */
+  --sunk: oklch(0 0 0 / 0.03);
+  --key: oklch(0 0 0 / 0.08);
+  --scrim: oklch(0 0 0 / 0.25);
   --selected: rgb(237 237 237);
   --line: oklch(0 0 0 / 0.08);
   --skullet-base: oklch(0 0 0 / 0.07);
@@ -87,6 +91,9 @@
   --raised: oklch(0.27 0 0);
   --well: oklch(0.31 0 0);
   --hover: oklch(1 0 0 / 0.05);
+  --sunk: oklch(0 0 0 / 0.35);
+  --key: oklch(1 0 0 / 0.1);
+  --scrim: oklch(0 0 0 / 0.5);
   --selected: rgb(56 56 56);
   --line: oklch(0.31 0 0);
   --skullet-base: oklch(1 0 0 / 0.08);
@@ -129,6 +136,9 @@
   --color-raised: var(--raised);
   --color-well: var(--well);
   --color-hover: var(--hover);
+  --color-sunk: var(--sunk);
+  --color-key: var(--key);
+  --color-scrim: var(--scrim);
   --color-selected: var(--selected);
   --color-line: var(--line);
   --color-token: var(--token);

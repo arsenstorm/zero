@@ -152,7 +152,7 @@ function Folded({ title, text }: { title?: string; text: string }) {
   };
   useLayoutEffect(measure, [text, all]);
   return (
-    <div className="flex min-h-0 flex-col gap-1.5 rounded-xl border border-stroke bg-black/[0.03] py-2.5 dark:bg-black/35">
+    <div className="flex min-h-0 flex-col gap-1.5 rounded-xl border border-stroke bg-sunk py-2.5">
       {title && (
         <p className="shrink-0 truncate px-3 text-[13px] font-medium" title={title}>
           {title}
@@ -342,7 +342,7 @@ function Run({ ask }: { ask: Ask }) {
         aria-label="Output"
         // Focusable, so a keyboard scrolls it too.
         tabIndex={0}
-        className="h-40 shrink-0 overflow-auto overscroll-contain rounded-xl border border-stroke bg-black/[0.03] px-3 py-2.5 font-mono text-[13px] leading-relaxed whitespace-pre dark:bg-black/35"
+        className="h-40 shrink-0 overflow-auto overscroll-contain rounded-xl border border-stroke bg-sunk px-3 py-2.5 font-mono text-[13px] leading-relaxed whitespace-pre"
       >
         <span className="text-muted">$ {ask.command}</span>
         {ask.output ? `\n${ask.output.replace(/\n$/, "")}` : ""}
@@ -407,7 +407,7 @@ function Key({ number, chosen }: { number: number; chosen: boolean }) {
     <span
       aria-hidden
       className={`mt-px flex size-5 shrink-0 items-center justify-center rounded-md text-xs font-semibold tabular-nums ${
-        chosen ? "bg-knob text-on-knob" : "bg-black/8 text-ink dark:bg-white/10"
+        chosen ? "bg-knob text-on-knob" : "bg-key text-ink"
       }`}
     >
       {chosen ? <Icon name="check" className="size-3" /> : number}
