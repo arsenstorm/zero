@@ -91,7 +91,7 @@ function SearchField({ query, setQuery, onKeyDown }: { query: string; setQuery: 
         onKeyDown={(e) => (e.key === "Escape" ? setQuery("") : onKeyDown(e))}
         autoComplete="off"
         spellCheck={false}
-        className="min-w-0 flex-1 bg-transparent text-base text-ink outline-none placeholder:text-muted md:text-[13px] [&::-webkit-search-cancel-button]:hidden"
+        className="min-w-0 flex-1 bg-transparent text-base text-ink outline-none placeholder:text-muted md:text-[13px] pointer-coarse:text-base [&::-webkit-search-cancel-button]:hidden"
       />
       {query && (
         <button type="button" aria-label="Clear" title="Clear" onClick={() => setQuery("")} className="flex size-5 items-center justify-center rounded text-muted transition-colors duration-150 hover:text-ink">

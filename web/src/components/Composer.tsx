@@ -247,7 +247,7 @@ export function Composer({
         autoFocus={autoFocus && !touch}
         rows={1}
         readOnly={sending && files.length > 0}
-        className="min-h-14 resize-none bg-transparent px-5 pt-4 text-base leading-normal outline-none focus-visible:outline-none placeholder:text-faint md:text-[15px]"
+        className="min-h-14 resize-none bg-transparent px-5 pt-4 text-base leading-normal outline-none focus-visible:outline-none placeholder:text-faint md:text-[15px] pointer-coarse:text-base"
       />
       {problem && (
         <p role="alert" className="px-5 pt-1 text-sm text-red">

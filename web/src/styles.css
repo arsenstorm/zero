@@ -329,6 +329,12 @@ textarea {
 .pad-text :is(h1, h2, h3, h4, h5, h6) + * {
   margin-top: 4px;
 }
+/* Under a finger a pad's words are 16 px (iOS zooms the page in on smaller words it can write in): their line stays 24 px. */
+@media (pointer: coarse) {
+  .prose-zero.pad-text {
+    line-height: 1.5;
+  }
+}
 
 /* A list's soft edge where more is beyond it (fades.ts sets the attributes; the Mac's 16 pt). */
 @property --fade-above {

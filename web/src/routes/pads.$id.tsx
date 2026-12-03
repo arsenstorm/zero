@@ -221,7 +221,7 @@ function PadView({ id }: { id: string }) {
               {pad ? <Toolbar editor={editor} shown={focused || linking} linking={linking} setLinking={setLinking} /> : <div className="-my-2 h-11 md:h-9" />}
               {/* The text: read until the editor is there, then written in, in the same place. */}
               <TextMenu pad={p}>
-                {!editor && <div className="prose-zero pad-text text-[15px]">{read0 ?? <Prose text={p.content} sections={p.sections} fold={p.title} />}</div>}
+                {!editor && <div className="prose-zero pad-text text-[15px] pointer-coarse:text-base">{read0 ?? <Prose text={p.content} sections={p.sections} fold={p.title} />}</div>}
                 {pad && (
                   <Suspense>
                     <PadEditor text={text.slice(head.length)} folded={head && pad.title} fresh={fresh.current} change={typedIn} fail={setProblem} ready={setEditor} focused={setFocused} link={() => setLinking(true)} />
@@ -315,7 +315,7 @@ function Toolbar({ editor, shown, linking, setLinking }: { editor: Editor | null
             if (e.key === "Enter") link(e.currentTarget.value.trim());
             if (e.key === "Escape") (setLinking(false), editor?.commands.focus());
           }}
-          className="block h-11 w-full bg-transparent text-[15px] outline-none placeholder:text-faint md:h-9"
+          className="block h-11 w-full bg-transparent text-[15px] outline-none pointer-coarse:text-base placeholder:text-faint md:h-9"
         />
       ) : (
         <div role="toolbar" aria-label="Formatting" className="-ml-[9px] flex items-center gap-0.5 overflow-x-auto py-1">

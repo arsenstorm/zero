@@ -447,7 +447,7 @@ function AddModel({ added, finalFocus, onClose }: { added: CustomModel[]; finalF
   }
   // A field as the agents above it: the well's fill, the same corners and height, the picked one's outline in focus.
   const label = "flex flex-col gap-1.5 text-[13px] font-medium text-muted";
-  const input = "h-11 w-full rounded-lg bg-well px-3 text-base text-ink ring-inset outline-none placeholder:text-faint focus-visible:ring-[1.5px] focus-visible:ring-ink/70 md:h-9 md:text-sm";
+  const input = "h-11 w-full rounded-lg bg-well px-3 text-base text-ink ring-inset outline-none placeholder:text-faint focus-visible:ring-[1.5px] focus-visible:ring-ink/70 md:h-9 md:text-sm pointer-coarse:text-base";
   return (
     <Sheet title="Add model" width="w-[min(440px,calc(100vw-2rem))]" finalFocus={finalFocus} onClose={onClose}>
       <form onSubmit={save} className="flex flex-col">

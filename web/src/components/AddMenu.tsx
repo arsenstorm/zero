@@ -126,7 +126,7 @@ function Pads({ back, insert }: { back: () => void; insert: (words: string) => v
               insert(padLink(found[0]));
             }
           }}
-          className="h-8 min-w-0 flex-1 bg-transparent px-1 text-base outline-none placeholder:text-faint md:text-[13px]"
+          className="h-8 min-w-0 flex-1 bg-transparent px-1 text-base outline-none placeholder:text-faint md:text-[13px] pointer-coarse:text-base"
         />
       </Header>
       <ul aria-label="Scratchpads" className="h-[264px] overflow-y-auto overscroll-contain">

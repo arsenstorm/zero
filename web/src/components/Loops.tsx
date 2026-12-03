@@ -57,7 +57,7 @@ export function LoopsPage() {
               onKeyDown={(e) => e.key === "Escape" && setSearch("")}
               spellCheck={false}
               autoComplete="off"
-              className="min-w-0 flex-1 bg-transparent text-base text-ink outline-none placeholder:text-muted md:text-[13px] [&::-webkit-search-cancel-button]:hidden"
+              className="min-w-0 flex-1 bg-transparent text-base text-ink outline-none placeholder:text-muted md:text-[13px] pointer-coarse:text-base [&::-webkit-search-cancel-button]:hidden"
             />
           </label>
           <ViewToggle view={view} set={setView} />

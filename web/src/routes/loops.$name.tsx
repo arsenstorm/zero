@@ -139,7 +139,7 @@ function LoopView({ name }: { name: string }) {
                   onChange={(e) => change("description", e.target.value)}
                   onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
                   onBlur={write}
-                  className="h-[22px] min-w-0 bg-transparent text-base text-muted outline-none placeholder:text-faint md:text-[13px]"
+                  className="h-[22px] min-w-0 bg-transparent text-base text-muted outline-none placeholder:text-faint md:text-[13px] pointer-coarse:text-base"
                 />
                 {/* Its room kept: a failed save never pushes the text down while the user types. */}
                 <p role="alert" title={problem ?? undefined} className="h-5 truncate text-sm text-red">
@@ -153,7 +153,7 @@ function LoopView({ name }: { name: string }) {
                 onBlur={write}
                 placeholder="Write in Markdown…"
                 spellCheck
-                className="field-sizing-content min-h-[40vh] w-full flex-1 resize-none bg-transparent p-0 font-mono text-base leading-relaxed outline-none placeholder:text-faint md:text-[13px]"
+                className="field-sizing-content min-h-[40vh] w-full flex-1 resize-none bg-transparent p-0 font-mono text-base leading-relaxed outline-none placeholder:text-faint md:text-[13px] pointer-coarse:text-base"
               />
               {(l.children.length > 0 || l.uses.length > 0) && <Footer loop={l} />}
             </article>

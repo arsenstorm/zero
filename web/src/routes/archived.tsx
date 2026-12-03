@@ -44,7 +44,7 @@ function ArchivedPage() {
             onChange={(e) => setSearch(e.target.value)}
             spellCheck={false}
             autoComplete="off"
-            className="h-11 rounded-xl border border-stroke bg-composer px-3.5 text-base outline-none placeholder:text-faint focus-visible:border-muted md:h-9 md:text-sm"
+            className="h-11 rounded-xl border border-stroke bg-composer px-3.5 text-base outline-none placeholder:text-faint focus-visible:border-muted md:h-9 md:text-sm pointer-coarse:text-base"
           />
           {error ? (
             <p role="alert" className="text-sm text-red">

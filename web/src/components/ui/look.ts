@@ -45,6 +45,6 @@ export const control =
   "relative after:absolute after:-inset-y-1 after:inset-x-0 md:after:hidden inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-[color-mix(in_oklab,var(--raised),var(--ink)_9%)] px-3.5 text-sm font-medium text-ink transition-[scale] duration-150 select-none before:pointer-events-none before:absolute before:inset-0 before:rounded-[inherit] before:bg-hover before:opacity-0 before:transition-opacity before:duration-150 hover:before:opacity-100 active:scale-[0.96] disabled:opacity-40 disabled:before:opacity-0 disabled:active:scale-100 data-[popup-open]:before:opacity-100 md:h-[30px] md:px-[13px] md:text-[13px]";
 
 // A text field: 16 px on a phone, so iOS doesn't zoom; `area` for several lines.
-const well = "w-full rounded-xl border border-stroke bg-composer px-3.5 text-base outline-none placeholder:text-faint focus-visible:border-muted disabled:opacity-50 md:text-sm";
+const well = "w-full rounded-xl border border-stroke bg-composer px-3.5 text-base outline-none placeholder:text-faint focus-visible:border-muted disabled:opacity-50 md:text-sm pointer-coarse:text-base";
 export const field = `${well} h-11 md:h-9`;
 export const area = `${well} py-2`;

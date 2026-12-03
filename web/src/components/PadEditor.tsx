@@ -112,7 +112,7 @@ export default function PadEditor(props: PadEditorProps) {
     immediatelyRender: false,
     autofocus: props.fresh ? "end" : false,
     editorProps: {
-      attributes: { class: "prose-zero pad-text text-[15px] outline-none", "aria-label": "Text", spellcheck: "true" },
+      attributes: { class: "prose-zero pad-text text-[15px] pointer-coarse:text-base outline-none", "aria-label": "Text", spellcheck: "true" },
       handleKeyDown: (view, e) => {
         if (e.key === "Escape") return ((view.dom as HTMLElement).blur(), true);
         if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") return (on.current.link(), true);

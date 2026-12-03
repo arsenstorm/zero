@@ -135,7 +135,7 @@ function PasteLink({ cant }: { cant: boolean }) {
           disabled={cant}
           title={cant ? CANT_KEEP : undefined}
           onChange={() => setWrong(false)}
-          className={`${field} min-w-0 flex-1 font-mono text-[13px]`}
+          className={`${field} min-w-0 flex-1 font-mono`}
         />
         <button type="submit" disabled={cant} title={cant ? CANT_KEEP : undefined} className={cn(primary, "h-11 md:h-9")}>
           Pair

@@ -432,7 +432,7 @@ function Words({ number, placeholder, busy, onSend }: { number?: number; placeho
         // Picked ("Something else…"), it takes the words at once; a reply box that only showed waits on touch, where
         // the keyboard would rise over the card.
         autoFocus={number !== undefined || !matchMedia("(pointer: coarse)").matches}
-        className="h-9 min-w-0 flex-1 bg-transparent text-base outline-none focus-visible:outline-none placeholder:text-faint md:text-[15px]"
+        className="h-9 min-w-0 flex-1 bg-transparent text-base outline-none focus-visible:outline-none placeholder:text-faint md:text-[15px] pointer-coarse:text-base"
       />
       <button
         type="submit"
