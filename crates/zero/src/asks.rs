@@ -180,6 +180,7 @@ pub fn run() -> ! {
     ask.insert("cwd".into(), json!(folder));
     set(&mut ask, "script", script(shell, &folder));
     set(&mut ask, "about", about());
+    // Kept as the CLI always sent it; zerod asks each run whatever it says (Inbox::create_as).
     if let Some(prefix) = flag("allow") {
         let rest = shell.strip_prefix(prefix.as_str()).map_or("", |r| r.trim_matches(is_space));
         if rest.is_empty() || !rest.chars().all(|c| c.is_ascii_alphanumeric() || "._/~-+@:,=".contains(c)) {
@@ -433,6 +434,9 @@ fn outcome(ask: &Value) {
             if ask["kind"] == "run" {
                 if ask["status"] == "stopped" {
                     fail_with("zero: the user stopped the command while it ran", 4)
+                }
+                if ask["status"] == "timeout" {
+                    fail_with("zero: Zero stopped the command: it ran past its time limit", 4)
                 }
                 std::process::exit(ask["exitCode"].as_i64().unwrap_or(0) as i32)
             }

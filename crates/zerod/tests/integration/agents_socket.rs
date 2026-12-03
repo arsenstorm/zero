@@ -116,3 +116,35 @@ async fn a_task_open_in_its_terminal_speaks_on_the_agents_socket() {
     let answered: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&answer).unwrap_or_default()).unwrap_or_default();
     assert_eq!(answered["ok"], true, "the terminal's zero wasn't answered: {answered}");
 }
+
+/// A run is the user's to approve (build-dev/web/brief-approved-runs.md): a task asks for one on the agents' socket,
+/// and answers none there, neither its own nor another task's; nor does it get the option that lets its next runs go
+/// without a card.
+#[tokio::test]
+async fn a_task_asks_for_a_run_and_approves_none() {
+    let (socket, zerod) = serving("agents-socket-runs").await;
+    // In a folder given: a task's own profile refuses a test the folder ~/Zero makes for one started without.
+    let folder = zerod.daemon.home().to_string_lossy().into_owned();
+    let start =
+        |name| zerod.daemon.start(Provider::Claude, name, zerod::daemon::Options { cwd: Some(folder.clone()), ..Default::default() });
+    let (own, other) = (start("own").unwrap(), start("other").unwrap());
+    let inside = own.clone();
+    zerod.daemon.set_inside(Arc::new(move |_, session| session == inside));
+    let run = json!({"tool": "run", "command": "cat notes.txt", "why": "To read it.", "allow": "cat "});
+    let made = call(&socket, json!({"op": "agentAsk", "args": run})).await.expect("its own run, asked for");
+    let mine = made["id"].as_str().unwrap().to_string();
+    let asked = zerod.inbox.ask(&mine).unwrap();
+    assert_eq!(asked.options, ["Run", "Reject", "Something else…"], "no option allows its kind for the task");
+    assert_eq!(asked.agent.reference.as_deref(), Some(own.as_str()), "asked as its own task");
+    let agent = zerod::ask::AgentIdentity { name: "other".into(), host: "mac".into(), session: Some(other), ..Default::default() };
+    let mut theirs = zerod::ask::Ask::new(zerod::ask::AskKind::Run, "Run a command", agent, 3600);
+    theirs.command = Some("true".into());
+    let theirs = zerod.inbox.create(theirs, false).id;
+    for id in [&mine, &theirs] {
+        for op in ["choose", "answerAsk", "reply", "deliver", "takeBack", "cancelRun", "create", "asks"] {
+            let answer = call(&socket, json!({"op": op, "ask": id, "option": 0, "text": "yes"})).await;
+            assert!(answer.as_ref().is_err_and(|e| e.contains("isn't one of the agents' ops")), "{op}: {answer:?}");
+        }
+        assert_eq!(zerod.inbox.ask(id).unwrap().state, zerod::ask::AskState::Waiting);
+    }
+}

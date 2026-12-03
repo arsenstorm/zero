@@ -2819,6 +2819,60 @@ pub(crate) mod isolated {
         assert_eq!(*added.lock().unwrap(), ["docs"], "the approved one added, nothing refused or declined");
     }
 
+    /// A task's run (`zero run`) is approved only in the page on this machine, as an MCP server is: zerod runs it
+    /// outside the task's limits, and its output goes to the task. Through the relay it's refused; Stop isn't.
+    #[tokio::test]
+    async fn a_run_is_approved_only_in_the_page_on_this_machine() {
+        let relay = crate::tunnel::relay().await;
+        let (port, zerod) = beta_with("web-run-approve", Arc::new(zerod::integrations::Commands::default())).await;
+        let (mac, theirs) = on_relay(&zerod, &relay).await;
+        let mut local = paired(port).await;
+        let mut elsewhere = through_relay(&mut local, &relay, &mac, theirs, "Elsewhere").await;
+        let marker = zerod.daemon.home().join("ran");
+        let agent = zerod::ask::AgentIdentity { name: "claude-1".into(), host: "mac".into(), ..Default::default() };
+        let mut run = zerod::ask::Ask::new(zerod::ask::AskKind::Run, "Run a command", agent, 3600);
+        run.options = vec!["Run".into(), "Reject".into()];
+        (run.command, run.cwd) = (Some(format!("touch {}", marker.display())), Some("/tmp".into()));
+        let id = zerod.inbox.create(run, false).id;
+        for op in ["choose", "answerAsk", "reply", "deliver", "takeBack"] {
+            let answer = elsewhere.call(json!({"op": op, "ask": id, "option": 0, "text": ""})).await;
+            assert!(answer.as_ref().is_err_and(|e| e.contains("Zero's page on its own machine")), "{op}: {answer:?}");
+            assert_eq!(zerod.inbox.ask(&id).unwrap().state, zerod::ask::AskState::Waiting, "{op} through the relay left it open");
+        }
+        assert_eq!(local.call("choose", json!({"ask": id, "option": 0})).await["ok"], true);
+        for _ in 0..2000 {
+            if zerod.inbox.ask(&id).unwrap().state == zerod::ask::AskState::Answered {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await
+        }
+        assert_eq!(zerod.inbox.ask(&id).unwrap().exit_code, Some(0), "approved on this machine, it ran");
+        assert!(marker.exists());
+        // Stop is anyone's who may work: a run under way is stopped through the relay too.
+        let agent = zerod::ask::AgentIdentity { name: "claude-1".into(), host: "mac".into(), ..Default::default() };
+        let mut slow = zerod::ask::Ask::new(zerod::ask::AskKind::Run, "Run a command", agent, 3600);
+        slow.options = vec!["Run".into(), "Reject".into()];
+        (slow.command, slow.cwd) = (Some("echo started; sleep 20".into()), Some("/tmp".into()));
+        let slow = zerod.inbox.create(slow, false).id;
+        assert_eq!(local.call("choose", json!({"ask": slow, "option": 0})).await["ok"], true);
+        let until = |test: fn(&zerod::ask::Ask) -> bool| {
+            let (zerod, slow) = (zerod.clone(), slow.clone());
+            async move {
+                for _ in 0..2000 {
+                    if zerod.inbox.ask(&slow).is_some_and(|a| test(&a)) {
+                        return;
+                    }
+                    tokio::time::sleep(Duration::from_millis(10)).await
+                }
+                panic!("it never came: {:?}", zerod.inbox.ask(&slow));
+            }
+        };
+        until(|a| a.state == zerod::ask::AskState::Running && a.run.is_some() && a.output.contains("started")).await;
+        elsewhere.call(json!({"op": "cancelRun", "ask": slow})).await.expect("Stop through the relay");
+        until(|a| a.state == zerod::ask::AskState::Answered).await;
+        assert_eq!(zerod.inbox.ask(&slow).unwrap().status.as_deref(), Some("stopped"));
+    }
+
     /// What a page reads before it sets the Secret Key on a later Mac (accountKept): this Mac's id on the relay, the
     /// account's e-mail and whether a Secret Key is kept, never the key's pair. Nothing secret, so on the loopback
     /// bridge and through the relay alike; never on an agent's socket.

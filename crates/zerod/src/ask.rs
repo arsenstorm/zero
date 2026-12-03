@@ -146,6 +146,10 @@ pub struct Ask {
     /// For a run of a script file: the script, so the user reads what will run.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub script: Option<String>,
+    /// A run's terms, in zerod's own words (Inbox::create_as), never an agent's: where it runs and where its output
+    /// goes. The card draws it apart from the agent's why.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub terms: Option<String>,
     /// A run asking exactly what another's open run asks: it shares that run's outcome.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub same_as: Option<String>,
@@ -266,6 +270,7 @@ impl Ask {
             context: None,
             images: vec![],
             script: None,
+            terms: None,
             same_as: None,
             request: None,
             needs: None,

@@ -1195,6 +1195,8 @@ async fn a_task_asks_runs_and_notes_through_zeros_tools_whatever_sandbox_its_age
     assert_eq!(question["agent"]["runtime"], "zerod", "the task's own ask, joining its approvals in the inbox");
     let run = asks.iter().find(|a| a["kind"] == "run" && a["command"] == "bin/prod-check").unwrap();
     assert_eq!((run["body"].as_str(), run["options"].clone()), (Some("the counts"), json!(["Run", "Reject", "Something else…"])));
+    // What approving it means, in zerod's words (inbox.rs's own test).
+    assert!(run["terms"].as_str().is_some_and(|t| t.starts_with("Runs as you, outside the task's limits, in ")), "{run}");
     // A tool call never waits for its answer: the answer goes to the task as a message, as for `zero ask --async`.
     assert!(asks.iter().filter(|a| a["kind"] == "choice" || a["kind"] == "run").all(|a| a["waits"] == false), "{asks:?}");
     assert!(asks.iter().any(|a| a["kind"] == "note" && a["status"] == "waiting"));

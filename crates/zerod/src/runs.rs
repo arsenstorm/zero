@@ -37,11 +37,21 @@ impl Runs {
             .stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::null())
             .stderr(std::process::Stdio::null());
-        if let Some(cwd) = cwd.filter(|c| Path::new(c).is_dir()) {
+        // In the folder its card named, or not at all.
+        if let Some(cwd) = cwd {
+            if !Path::new(cwd).is_dir() {
+                return Err(format!("Its folder isn't there: {cwd}"));
+            }
             start.current_dir(cwd);
         }
-        let started = start.status().map_err(|e| format!("The command didn't start: {e}"))?;
-        if !started.success() {
+        // In a process group of its own (this shell's id, kept): Stop reaches what the command left in the background,
+        // which nothing under it names any more, and never zerod's own group.
+        std::os::unix::process::CommandExt::process_group(&mut start, 0);
+        let mut starter = start.spawn().map_err(|e| format!("The command didn't start: {e}"))?;
+        if let Err(error) = std::fs::write(self.dir.join(format!("{id}.pgid")), starter.id().to_string()) {
+            eprintln!("zerod: run {id}'s process group wasn't kept ({error}): Stop reaches only what's under its shell");
+        }
+        if !starter.wait().is_ok_and(|s| s.success()) {
             return Err("The command didn't start".into());
         }
         Ok(format!("file:{id}"))
@@ -64,14 +74,27 @@ impl Runs {
         // Everything under it, held still so none goes on to what's next, asked to stop, then made to: its
         // shell is an interactive one (`zsh -lic`), which ignores a polite stop, and signalled only it and its
         // own children, the command's went on.
+        let group = handle.strip_prefix("file:").and_then(|id| self.number(id, "pgid")).filter(|&g| g > 1).map(|g| g as i32);
+        let all = |signal| {
+            if let Some(group) = group {
+                // Safety: a signal to the run's own process group, by its id.
+                unsafe { libc::killpg(group, signal) };
+            }
+        };
+        all(libc::SIGSTOP);
         let tree = tree(pid);
+        // A walk that found nothing under its shell (while it runs there's always its login shell) saw nothing: no
+        // pgrep, or it's refused. Then the group goes whole, at once, rather than its shell alone.
+        if tree.len() == 1 && group.is_some() {
+            return all(libc::SIGKILL);
+        }
         for &p in &tree {
             signal(p, "-STOP");
         }
         // The shells (whatever has a process under it) go at once: asked politely, an interactive one ignored
         // it, and as soon as the command under it ended it went on to the next one (`sleep 3; touch x`
         // touched x before the KILL below came). Then the commands themselves are asked to stop.
-        let parents: Vec<u32> = tree.iter().copied().filter(|&p| tree.iter().any(|&c| c != p && parent_of(c) == Some(p))).collect();
+        let parents: Vec<u32> = tree.iter().copied().filter(|&p| has_children(p)).collect();
         for &p in &parents {
             signal(p, "-KILL");
         }
@@ -85,6 +108,7 @@ impl Runs {
                 signal(p, "-KILL");
             }
         }
+        all(libc::SIGKILL);
     }
 
     /// Let go of, once its outcome is kept on its ask: its files gone.
@@ -93,18 +117,22 @@ impl Runs {
             let _ = std::fs::remove_file(&out);
             let _ = std::fs::remove_file(&exit);
             let _ = std::fs::remove_file(out.with_extension("pid"));
+            let _ = std::fs::remove_file(out.with_extension("pgid"));
         }
     }
 
     fn pid(&self, id: &str) -> Option<u32> {
-        std::fs::read_to_string(self.dir.join(format!("{id}.pid"))).ok()?.trim().parse().ok()
+        self.number(id, "pid")
+    }
+
+    fn number(&self, id: &str, file: &str) -> Option<u32> {
+        std::fs::read_to_string(self.dir.join(format!("{id}.{file}"))).ok()?.trim().parse().ok()
     }
 }
 
-/// A process's parent, by `ps`.
-fn parent_of(pid: u32) -> Option<u32> {
-    let out = std::process::Command::new("/bin/ps").args(["-o", "ppid=", "-p", &pid.to_string()]).output().ok()?;
-    String::from_utf8_lossy(&out.stdout).trim().parse().ok()
+/// Whether a process has any under it, by `pgrep` as `tree` (`ps` is refused inside a task's profile).
+fn has_children(pid: u32) -> bool {
+    std::process::Command::new("/usr/bin/pgrep").args(["-P", &pid.to_string()]).output().is_ok_and(|found| !found.stdout.is_empty())
 }
 
 /// A process and all under it.

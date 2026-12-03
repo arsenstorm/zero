@@ -96,6 +96,8 @@ struct State {
     agents: (Vec<String>, Vec<String>),
     ticks: u64,
     take_back: Duration,
+    /// How long a run may take before it's stopped.
+    run_limit: Duration,
     default_ttl: i64,
     /// The user's words to a task while one of its asks was open, by that ask: what the agent answers them is the ask's.
     said_on: Vec<(String, String)>,
@@ -157,6 +159,7 @@ impl Inbox {
                 agents: Default::default(),
                 ticks: 0,
                 take_back: Duration::from_secs(2),
+                run_limit: RUN_LIMIT,
                 default_ttl: 3600,
                 done_tokens: HashMap::new(),
                 said_on: vec![],
@@ -208,6 +211,11 @@ impl Inbox {
         state.default_ttl = default_ttl;
     }
 
+    /// How long a run may take before Zero stops it (RUN_LIMIT unless set).
+    pub fn limit_runs(&self, limit: Duration) {
+        self.lock().run_limit = limit;
+    }
+
     /// How to tell a worker, given once.
     pub fn know_workers(&self, test: WorkerTest) {
         let _ = self.workers.set(test);
@@ -237,8 +245,34 @@ impl Inbox {
         if matches!(ask.kind, AskKind::Question | AskKind::Choice) {
             Self::consequences(ask)?;
         }
+        if ask.kind == AskKind::Run {
+            Self::shown_whole(ask.command.as_deref().unwrap_or(""), "command", COMMAND, true)?;
+            // Its folder is in zerod's own line on the card: a path, never words or lines of its own there.
+            Self::shown_whole(ask.cwd.as_deref().unwrap_or(""), "folder", FOLDER, false)?;
+        }
         self.pictures(ask)?;
         self.about(ask)
+    }
+
+    /// A run's command is one its card shows whole, as it runs: short enough to be all in view, and without characters
+    /// that show as nothing or as something else (control characters but newline and tab, zero-width ones, the ones
+    /// that turn the direction of text).
+    fn shown_whole(text: &str, what: &str, cap: usize, lines: bool) -> Result<(), String> {
+        let count = text.chars().count();
+        if count > cap {
+            let more = if lines { ". Put the rest in a script file and run that" } else { "" };
+            return Err(format!(
+                "keep a run's {what} to {cap} characters (this is {count}): the user approves what the card shows whole{more}"
+            ));
+        }
+        let hidden = |c: char| {
+            (c.is_control() && !(lines && (c == '\n' || c == '\t')))
+                || matches!(c, '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{2069}' | '\u{feff}' | '\u{00ad}' | '\u{061c}')
+        };
+        match text.chars().find(|c| hidden(*c)) {
+            Some(c) => Err(format!("a run's {what} can't hold the character U+{:04X}: it doesn't show on the card", c as u32)),
+            None => Ok(()),
+        }
     }
 
     /// A choice's options as the user picks them, what each leads to beside them (`--option "Label|what it leads to"`),
@@ -423,7 +457,18 @@ impl Inbox {
         ask.confirmed = false;
         ask.done_check = false;
         ask.mcp_made = false;
-        ask.on_this_machine = on_this_machine;
+        // Nor a run's answer: only the user's, given after it was made. Nor its kind allowed for the task: each run
+        // is asked, as it goes outside its task's limits (no approval stands for a later run).
+        if ask.kind == AskKind::Run {
+            (ask.answer, ask.choice, ask.run, ask.exit_code, ask.allow) = (None, None, None, None, None);
+        }
+        // A run is approved on this machine only, and its card says what approving means in zerod's words, apart from
+        // the agent's why: where it runs and where its output goes.
+        ask.on_this_machine = on_this_machine || (RUNS_APPROVED_HERE_ONLY && ask.kind == AskKind::Run);
+        ask.terms = (ask.kind == AskKind::Run).then(|| {
+            let place = ask.cwd.as_deref().map(|cwd| format!(", in {cwd}")).unwrap_or_default();
+            format!("Runs as you, outside the task's limits{place}. Its output goes to the task: the task can do and read what you can.")
+        });
         if !keep_id || incoming.id.is_empty() || state.asks.iter().any(|a| a.id == incoming.id) {
             ask.id = crate::ask::new_id()
         }
@@ -909,10 +954,24 @@ impl Inbox {
                 return;
             };
             let (mut offset, mut carry) = (0u64, vec![]);
+            // ponytail: a run taken over from the zerod before starts its time again.
+            let started = tokio::time::Instant::now();
             loop {
                 let ended = exit.exists();
                 let printed = read_from(&out, &mut offset);
                 let Some(inbox) = me.upgrade() else { return };
+                let limit = inbox.lock().run_limit;
+                let over = |a: &mut Ask| {
+                    let late = a.state == AskState::Running && a.status.is_none();
+                    if late {
+                        a.status = Some("timeout".into())
+                    }
+                    late
+                };
+                if !ended && started.elapsed() > limit && inbox.update(&id, over) {
+                    inbox.append_output(&id, &format!("\n(Stopped: it ran past its {}.)\n", minutes(limit)));
+                    runs.stop(&handle).await;
+                }
                 if !printed.is_empty() {
                     inbox.append_output(&id, &crate::runs::plain(&mut carry, &printed))
                 }
@@ -960,8 +1019,8 @@ impl Inbox {
         if self.ask(id).is_some_and(|a| a.status.as_deref() == Some("withdrawn")) {
             return;
         }
-        // Stopped by the user: its end is known.
-        if self.ask(id).is_some_and(|a| a.status.as_deref() == Some("stopped")) {
+        // Stopped by the user, or by Zero at its time limit: its end is known.
+        if self.ask(id).is_some_and(|a| matches!(a.status.as_deref(), Some("stopped" | "timeout"))) {
             return self.finish(id, AskState::Answered, None);
         }
         self.update(id, |a| {
@@ -1092,6 +1151,9 @@ impl Inbox {
         let printed = if tail.is_empty() { "It printed nothing.".to_string() } else { format!("Last of its output:\n```\n{tail}\n```") };
         if ask.status.as_deref() == Some("stopped") {
             return format!("The user stopped your command {id} (`{command}`) while it ran. {printed}");
+        }
+        if ask.status.as_deref() == Some("timeout") {
+            return format!("Zero stopped your command {id} (`{command}`): it ran past its time limit. {printed}");
         }
         let code = ask.exit_code.unwrap_or(0);
         let verdict = if code == 0 { "It succeeded (exit 0).".to_string() } else { format!("It FAILED with exit {code}.") };
@@ -1459,6 +1521,26 @@ impl Inbox {
                 self.follow(&id, handle)
             }
         }
+    }
+}
+
+/// How long a run's command may be: all of it shows on its card, wrapped, with nothing folded or scrolled away.
+const COMMAND: usize = 1000;
+/// And its folder's path, which zerod's own line on the card names.
+const FOLDER: usize = 300;
+
+/// How long a run may take: past it Zero stops it, as the user's Stop does.
+pub const RUN_LIMIT: Duration = Duration::from_secs(30 * 60);
+
+/// A run is approved only on this machine (the page on the loopback bridge), never through the relay: the one check
+/// to lift for approving runs from other devices.
+pub const RUNS_APPROVED_HERE_ONLY: bool = true;
+
+/// A time limit in words: "30 minutes", "2 seconds".
+fn minutes(limit: Duration) -> String {
+    match limit.as_secs() {
+        s if s >= 60 => format!("{} minutes", s / 60),
+        s => format!("{s} seconds"),
     }
 }
 

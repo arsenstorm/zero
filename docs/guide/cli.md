@@ -38,14 +38,14 @@ Each of these puts a card in your inbox. By default, the command waits until you
 |---|---|---|
 | `zero ask "question?"` | `--option`, `--body`, `--title`, `--code`, `--block`, `--about` | A question, or a choice when there are options. Each `--option` adds one option. The first option is the one that the agent recommends. An option that ends in "…" opens a box for your own words. `--body` adds a few sentences of detail under the question. `--code` shows a command or snippet in the card for you to run yourself. |
 | `zero approve "what"` | `--body`, `--code`, `--about` | A request for your go-ahead, with **Yes**, **Reject** and **Something else…**. |
-| `zero run 'command'` | `--why`, `--cwd`, `--title`, `--allow`, `--about` | **Allow this command?**, with **Run**, **Reject** and **Something else…**. When you click **Run**, Zero runs the command on your Mac and gives its output back to the agent. `--why` is required: it says what the agent needs the output for. |
+| `zero run 'command'` | `--why`, `--cwd`, `--title`, `--about` | **Allow this command?**, with **Run**, **Reject** and **Something else…**. When you click **Run**, Zero runs the command on your Mac and gives its output back to the agent. `--why` is required: it says what the agent needs the output for. |
 | `zero withdraw <id>` | `--reason` | The ask leaves your inbox, because the agent no longer needs it. |
 
 Zero refuses an ask whose question is longer than 140 characters or whose detail is longer than 280, and tells the agent to shorten it. Zero also refuses a question with choices such as "(a) … (b) …" in its text, and tells the agent to use `--option`.
 
 **What an ask is about.** In a task Zero runs, the card shows **About** and a link to the agent's words just before the ask. Click it to go to those words in the conversation. With `--about "#bench-plan"`, the link goes to that heading of the agent's instead, by GitHub's anchor for it. Zero refuses an ask whose heading isn't in the conversation.
 
-**Repeated reads with `--allow`.** When an agent runs the same read-only command on different files, it can pass the start of the command as `--allow`, for example `zero run 'cat logs/today.txt' --allow 'cat'`. The card then also offers **Run, and allow the same for this task**. After you choose it, later commands of that kind from the same task, in the same folder, run without an ask.
+**Each run is asked.** The card shows the whole command, at most 1000 characters, and where it runs. A run is approved only in Zero's page on the Mac itself. Zero stops a run after 30 minutes.
 
 ### Settings for asks
 

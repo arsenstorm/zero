@@ -206,3 +206,24 @@ async fn waiting_again_after_a_hang_up_reads_the_answer_itself() {
     assert_eq!(again.next().await.unwrap()["ask"]["answer"], "now");
     assert_eq!(inbox.ask(&id).unwrap().delivery, None, "read on its connection, not typed in as well");
 }
+
+/// The CLI's socket makes asks and answers none: a run made there waits for the user (build-dev/web/brief-approved-runs.md).
+#[tokio::test]
+async fn the_cli_socket_answers_no_ask() {
+    let (inbox, socket) = serve("no-answers").await;
+    let mut run = ask("run", "Run a command", &["Run", "Reject"]);
+    (run["command"], run["state"], run["choice"], run["answer"]) = (json!("true"), json!("pending"), json!(0), json!("Run"));
+    run["allow"] = json!("tr");
+    let id = Line::open(&socket, json!({"op": "create", "ask": run, "wait": false})).await.next().await.unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    for op in ["choose", "answerAsk", "reply", "deliver", "takeBack", "cancelRun"] {
+        let answer = Line::open(&socket, json!({"op": op, "id": id, "option": 0, "text": "yes"})).await.next().await.unwrap();
+        assert!(answer["message"].as_str().is_some_and(|m| m.starts_with("unknown op")), "{op}: {answer}");
+    }
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let made = inbox.ask(&id).unwrap();
+    assert_eq!((made.state, made.choice, made.answer), (AskState::Waiting, None, None), "made answered, it still waits");
+    assert_eq!((made.options, made.allow), (vec!["Run".to_string(), "Reject".into()], None), "`zero run --allow`: asked each time");
+}

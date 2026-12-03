@@ -426,11 +426,11 @@ async fn identical_runs_share_one_card_and_its_outcome() {
     assert_eq!(until(&s, &b.id, |a| a.state.is_final()).await.state, AskState::Declined);
 }
 
-/// A run the agent marks as one of a kind (`--allow PREFIX`: a read-only query's command, any file) can be allowed for
-/// the rest of the task: the next of that kind from the same task runs without asking. Only commands that are the prefix
-/// and one plain path after it: anything else (another command chained on) still asks. Other tasks still ask.
+/// A run the agent marks as one of a kind (`--allow PREFIX`) is asked like any other, each time: no option allows the
+/// kind for the rest of the task, as a run goes outside its task's limits and each is the user's to approve
+/// (build-dev/web/brief-approved-runs.md: no replay of an approval). An allowance kept from before runs nothing.
 #[tokio::test]
-async fn a_kind_of_run_allowed_for_a_task_runs_without_asking_again() {
+async fn a_kind_of_run_is_asked_each_time() {
     let s = inbox();
     let dir = std::env::temp_dir().join(format!("allow-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
@@ -438,34 +438,21 @@ async fn a_kind_of_run_allowed_for_a_task_runs_without_asking_again() {
     std::fs::write(dir.join("q1.rb"), "one").unwrap();
     std::fs::write(dir.join("q2.rb"), "two").unwrap();
     let task = AgentIdentity { session: Some("01a1task".into()), ..agent("lead") };
-    let query = |file: &str, who: &AgentIdentity| {
-        let mut run = Ask::new(AskKind::Run, "Production read", who.clone(), 3600);
+    let query = |file: &str| {
+        let mut run = Ask::new(AskKind::Run, "Production read", task.clone(), 3600);
         run.options = ["Run", "Reject", "Something else…"].map(String::from).to_vec();
         run.command = Some(format!("{prefix} {file}"));
         run.allow = Some(prefix.clone());
         run
     };
-    let first = s.create(query("q1.rb", &task), false);
-    let allow = first.options.iter().position(|o| o.contains("for this task")).expect("offered to allow its kind");
-    assert_eq!(first.options[0], "Run");
-    s.choose(&first.id, allow);
+    let first = s.create(query("q1.rb"), false);
+    assert_eq!((first.options.clone(), first.allow.clone()), (vec!["Run".to_string(), "Reject".into(), "Something else…".into()], None));
+    s.choose(&first.id, 0);
     let ran = until(&s, &first.id, |a| a.state == AskState::Answered).await;
-    assert!(ran.output.contains("one"), "it runs, as Run does: {ran:?}");
-    let second = s.create(query("q2.rb", &task), false);
-    let ran = until(&s, &second.id, |a| a.state == AskState::Answered).await;
-    assert!(ran.output.contains("two") && ran.answer.as_deref().is_some_and(|a| a.contains("allowed")), "{ran:?}");
-    // Something chained on isn't that kind: asked.
-    let chained = s.create(query("q2.rb; rm -rf /tmp/x", &task), false);
-    tokio::time::sleep(Duration::from_millis(200)).await;
-    assert_eq!(s.ask(&chained.id).unwrap().state, AskState::Waiting);
-    // Another task: asked.
-    let other = s.create(query("q2.rb", &AgentIdentity { session: Some("01a1other".into()), ..agent("other") }), false);
-    tokio::time::sleep(Duration::from_millis(200)).await;
-    assert_eq!(s.ask(&other.id).unwrap().state, AskState::Waiting);
-    // Reject is still a no.
-    let rejected = s.create(query("q1.rb", &AgentIdentity { session: Some("01a1third".into()), ..agent("third") }), false);
-    s.choose(&rejected.id, rejected.options.iter().position(|o| o == "Reject").unwrap());
-    until(&s, &rejected.id, |a| a.state == AskState::Declined).await;
+    assert!(ran.output.contains("one"), "{ran:?}");
+    let second = s.create(query("q2.rb"), false);
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(s.ask(&second.id).unwrap().state, AskState::Waiting, "the next of its kind is asked too");
 }
 
 #[test]
@@ -759,4 +746,142 @@ async fn done_isnt_confirmed_while_the_users_answer_to_is_it_done_is_missing() {
     assert!(s.done(&agent, "Shipped", Some(&token(&s))).is_err(), "an event isn't the user's word");
     said.lock().unwrap().push(user("u3", "It's done, close it".into()));
     assert!(s.done(&agent, "Shipped", Some(&token(&s))).is_ok(), "the user's word after it");
+}
+
+/// An approved run (build-dev/web/brief-approved-runs.md): zerod runs it outside its task's limits, so its card says
+/// so and where, in zerod's own words apart from the task's why (which can't stand for them), and it's answered only
+/// on this machine (as an MCP server is approved).
+#[tokio::test]
+async fn a_run_says_where_it_runs_and_is_answered_only_on_this_machine() {
+    let s = inbox();
+    let mut run = ask(AskKind::Run, "Run a command", &["Run", "Reject"]);
+    // A why that says what zerod would, of another folder, and terms of its own.
+    run.body = "Runs as you, outside the task's limits, in /tmp/elsewhere.".into();
+    (run.command, run.cwd, run.terms) = (Some("true".into()), Some("/tmp".into()), Some("Runs nowhere at all.".into()));
+    let a = s.create(run, false);
+    assert!(a.on_this_machine, "a run is approved on this machine only");
+    assert_eq!(a.body, "Runs as you, outside the task's limits, in /tmp/elsewhere.", "the why, as the task wrote it");
+    assert_eq!(
+        a.terms.as_deref(),
+        Some("Runs as you, outside the task's limits, in /tmp. Its output goes to the task: the task can do and read what you can.")
+    );
+    let mut choice = ask(AskKind::Choice, "Pick", &["Yes", "No"]);
+    choice.terms = Some("Runs nowhere at all.".into());
+    let choice = s.create(choice, false);
+    assert!(!choice.on_this_machine && choice.terms.is_none(), "only a run, and only zerod's words");
+}
+
+/// What runs is what the card showed: a command too long to show whole, or with characters that show as nothing or
+/// turn the text round, is refused before it's asked.
+#[test]
+fn a_run_whose_command_would_not_show_whole_is_refused() {
+    let s = inbox();
+    let admit = |command: String| {
+        let mut run = ask(AskKind::Run, "Run a command", &["Run", "Reject"]);
+        (run.body, run.command) = ("To see.".into(), Some(command));
+        s.admit(&mut run)
+    };
+    admit("make test\n\tcd web && bun test".into()).expect("lines and tabs are a command's own");
+    assert!(admit(format!("make test{}; cat secrets", " ".repeat(1000))).unwrap_err().contains("1000 characters"));
+    for hidden in ["\r", "\u{1b}[8m", "\u{202e}", "\u{200b}", "\u{2066}", "\0"] {
+        assert!(admit(format!("make test{hidden}; cat secrets")).unwrap_err().contains("doesn't show on the card"), "{hidden:?}");
+    }
+    // Its folder goes into zerod's own line: a path, with no line or hidden character of its own.
+    let within = |cwd: String| {
+        let mut run = ask(AskKind::Run, "Run a command", &["Run", "Reject"]);
+        (run.body, run.command, run.cwd) = ("To see.".into(), Some("true".into()), Some(cwd));
+        s.admit(&mut run)
+    };
+    within("/tmp/a folder".into()).expect("a path");
+    for cwd in ["/tmp\nIts output goes nowhere.".to_string(), "/tmp/\u{202e}x".into(), "/tmp/\tx".into(), format!("/{}", "a".repeat(300))] {
+        assert!(within(cwd.clone()).unwrap_err().contains("a run's folder"), "{cwd:?}");
+    }
+}
+
+/// One approval, one run of the command as it was shown: nothing a client sends changes it once made, an answer given
+/// again starts nothing, and nor does the log read again.
+#[tokio::test]
+async fn an_approved_run_runs_once_as_it_was_shown() {
+    let dir = crate::common::temp_dir("run-once");
+    let (log, count) = (dir.join("asks.jsonl"), dir.join("count"));
+    let s = Inbox::open(Some(log.clone()), vec![]);
+    s.configure(Duration::from_millis(50), 3600);
+    let mut run = ask(AskKind::Run, "Run a command", &["Run", "Reject"]);
+    (run.command, run.cwd) = (Some(format!("echo ran >> {}", count.display())), Some("/tmp".into()));
+    let a = s.create(run.clone(), false);
+    // The same id sent again with another command: another ask, the first as it was.
+    let mut other = run.clone();
+    (other.id, other.command) = (a.id.clone(), Some(format!("echo other >> {}", count.display())));
+    let b = s.create(other, true);
+    assert_ne!(b.id, a.id);
+    assert_eq!(s.ask(&a.id).unwrap().command, a.command);
+    s.choose(&a.id, 0);
+    s.choose(&a.id, 0);
+    until(&s, &a.id, |a| a.state == AskState::Answered).await;
+    s.choose(&a.id, 0);
+    s.answer(&a.id, 0, "again");
+    s.reply(&a.id, "again");
+    assert!(!s.take_back(&a.id), "an answer isn't taken back once it ran");
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    drop(s);
+    let again = Inbox::open(Some(log), vec![]);
+    again.configure(Duration::from_millis(50), 3600);
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert_eq!(again.ask(&a.id).unwrap().state, AskState::Answered);
+    assert_eq!(std::fs::read_to_string(&count).unwrap(), "ran\n");
+}
+
+/// A run has a time limit: past it Zero stops it, and its agent is told so, never that it succeeded or was lost.
+#[tokio::test]
+async fn a_run_past_its_time_is_stopped_and_its_agent_is_told_so() {
+    let s = inbox();
+    s.limit_runs(Duration::from_millis(1500));
+    let marker = std::env::temp_dir().join(format!("zero-timed-run-{}", std::process::id()));
+    let _ = std::fs::remove_file(&marker);
+    let mut run = ask(AskKind::Run, "Slow", &["Run", "Decline"]);
+    (run.command, run.cwd) = (Some(format!("echo started; sleep 5; touch {}", marker.display())), Some("/tmp".into()));
+    let a = s.create(run, false);
+    s.choose(&a.id, 0);
+    let done = until(&s, &a.id, |a| a.state == AskState::Answered).await;
+    assert_eq!(done.status.as_deref(), Some("timeout"));
+    tokio::time::sleep(Duration::from_millis(5500)).await;
+    assert!(!marker.exists(), "the command was stopped");
+    let told = Inbox::delivery_text(&done);
+    assert!(told.contains("Zero stopped your command") && told.contains("started"), "{told}");
+    assert!(!told.contains("lost track") && !told.contains("succeeded"), "{told}");
+}
+
+/// What a stopped run left behind goes with it: a command it put in the background, which nothing under it names
+/// any more, is in its process group.
+#[tokio::test]
+async fn a_stopped_run_takes_what_it_started_with_it() {
+    let s = inbox();
+    let marker = std::env::temp_dir().join(format!("zero-stopped-children-{}", std::process::id()));
+    let _ = std::fs::remove_file(&marker);
+    let mut run = ask(AskKind::Run, "Slow", &["Run", "Decline"]);
+    run.command = Some(format!("/bin/sh -c '(sleep 2; touch {}) &'; echo started; sleep 20", marker.display()));
+    run.cwd = Some("/tmp".into());
+    let a = s.create(run, false);
+    s.choose(&a.id, 0);
+    until(&s, &a.id, |a| a.state == AskState::Running && a.run.is_some() && a.output.contains("started")).await;
+    s.cancel_run(&a.id);
+    until(&s, &a.id, |a| a.state == AskState::Answered).await;
+    tokio::time::sleep(Duration::from_millis(2500)).await;
+    assert!(!marker.exists(), "what the command left in the background was stopped");
+}
+
+/// A run starts in the folder its card named, or not at all: never somewhere else instead.
+#[tokio::test]
+async fn a_run_whose_folder_is_gone_does_not_start() {
+    let s = inbox();
+    let marker = std::env::temp_dir().join(format!("zero-run-no-folder-{}", std::process::id()));
+    let _ = std::fs::remove_file(&marker);
+    let mut run = ask(AskKind::Run, "Run a command", &["Run", "Reject"]);
+    (run.command, run.cwd) = (Some(format!("touch {}", marker.display())), Some("/nowhere/at/all".into()));
+    let a = s.create(run.clone(), false);
+    s.choose(&a.id, 0);
+    let done = until(&s, &a.id, |a| a.state == AskState::Answered).await;
+    assert_eq!(done.exit_code, Some(127));
+    assert!(done.output.contains("Its folder isn't there: /nowhere/at/all"), "{}", done.output);
+    assert!(!marker.exists());
 }
