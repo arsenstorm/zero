@@ -394,6 +394,7 @@ const without = (state: State, id: string): Partial<State> => {
 };
 /** The wait before the next try at a link gone: quickly at first (a restart, a dropped socket), then up to a minute,
  *  never every few seconds for good. */
+const LINK_WAIT = 20_000;
 export const backoff = (tries: number) => Math.min(60_000, 500 * 2 ** tries);
 
 // What each op is known to change, shown before zerod answers (zero.guess). What the page makes (a task, a pad, a Later
@@ -622,6 +623,7 @@ class Zero {
   private waiting = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void }>();
   private retry: ReturnType<typeof setTimeout> | null = null;
   private retries = 0;
+  private woken = false;
 
   subscribe = (listener: () => void) => {
     this.listeners.add(listener);
@@ -678,8 +680,15 @@ class Zero {
   // Paired through a relay (a pair link, remote.ts): the transport is the relay link, not /ws.
   private relay = false;
 
-  // Opens the socket and proves the key kept from pairing; with none kept, waits for the code.
+  // Opens the socket and proves the key kept from pairing; with none kept, waits for the code. Back in front or online
+  // again (a phone woken, a laptop opened), a link gone is tried at once, not after its backoff.
   connect() {
+    if (!this.woken && typeof window !== "undefined") {
+      this.woken = true;
+      const wake = () => document.visibilityState === "visible" && this.retryNow();
+      document.addEventListener("visibilitychange", wake);
+      window.addEventListener("online", wake);
+    }
     if (this.socket) return;
     // A secret from before keys: no longer proof of anything. That browser pairs again.
     localStorage.removeItem("zero.secret");
@@ -723,9 +732,14 @@ class Zero {
     this.socket = socket;
     socket.onmessage = (message) => this.receive(String(message.data));
     socket.onclose = () => this.closed(socket);
+    // Not in after this long (a relay that took the socket, a machine that stays silent): closed, so it's tried again
+    // and said, never Connecting for good.
+    const late = setTimeout(() => this.socket === socket && !this.proved && socket.close(), LINK_WAIT);
     return new Promise<void>((resolve, reject) => {
       this.authed = { resolve, reject };
-    }).then(() => this.load().catch(() => socket.close()));
+    })
+      .finally(() => clearTimeout(late))
+      .then(() => this.load().catch(() => socket.close()));
   }
 
   private async load() {

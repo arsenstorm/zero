@@ -64,6 +64,7 @@ export function Sidebar() {
   const current = useZero((s) => s.workspace);
   const status = useZero((s) => s.status);
   const tries = useZero((s) => s.tries ?? 0);
+  const relayed = useZero((s) => s.relayed);
   const read = useRead();
   const asks = useInboxCount();
   const devices = useMacNames();
@@ -161,14 +162,26 @@ export function Sidebar() {
           {(shown) => <h1 className="truncate text-[15px] font-semibold">{shown}</h1>}
         </Skeleton>
         <h1 className="truncate text-[15px] font-semibold md:hidden">Zero</h1>
-        {status === "offline" &&
-          (tries < 4 ? (
-            <span className="ml-auto text-[13px] text-muted">Reconnecting…</span>
-          ) : (
-            <button type="button" onClick={() => zero.retryNow()} className="ml-auto text-[13px] text-muted transition-colors duration-150 hover:text-ink">
-              Can't reach your machine · <span className="font-medium text-ink">Retry</span>
+        {status !== "ready" && tries >= 4 ? (
+          // Through a relay, joining again may be the way back (the machine removed this browser); the user picks it,
+          // and a join replaces the pairing only once it is in.
+          <span className="ml-auto flex items-center gap-1 text-[13px] text-muted">
+            Can't reach your machine ·
+            <button type="button" onClick={() => zero.retryNow()} className="font-medium text-ink">
+              Retry
             </button>
-          ))}
+            {relayed && /(^|\.)console\.withzero\.dev$/.test(location.hostname) && (
+              <>
+                ·
+                <Link to="/account" className="font-medium text-ink">
+                  Join again
+                </Link>
+              </>
+            )}
+          </span>
+        ) : (
+          status === "offline" && <span className="ml-auto text-[13px] text-muted">Reconnecting…</span>
+        )}
       </SidebarHeader>
       <SidebarGroup>
         <SidebarMenu>
