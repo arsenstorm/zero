@@ -171,7 +171,7 @@ export function Sidebar() {
         <Skeleton data={read || workspaces.length ? name : null} sample={nameBone} label="Loading the workspace" className="min-w-0 md:hidden">
           {(shown) => (
             <DropdownMenu>
-              <DropdownMenuTrigger aria-label={`Workspace: ${shown}`} className="-ml-1.5 flex h-11 min-w-0 items-center gap-2 rounded-lg px-1.5 text-[15px] font-semibold transition-colors duration-150 hover:bg-hover data-popup-open:bg-hover">
+              <DropdownMenuTrigger aria-label={`Workspace: ${shown}`} className="-ml-1.5 flex h-11 min-w-0 items-center gap-3 rounded-lg px-1.5 text-[15px] font-semibold transition-colors duration-150 hover:bg-hover data-popup-open:bg-hover">
                 {/* Its tile always, so the name doesn't move as the list comes; a dot when another workspace needs you. */}
                 <span className="relative shrink-0">
                   <WorkspaceMark workspace={shownSpace ?? {}} selected />

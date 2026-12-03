@@ -5,6 +5,8 @@ import { Skeleton } from "../components/ui/skeleton";
 import { LaterRowMenu, NewNote } from "../components/Later";
 import { PhoneBar } from "../components/PhoneBar";
 import { EmptyState } from "../components/EmptyState";
+import { useCount } from "../lib/shape";
+import { iconButton, searchField } from "../components/View";
 import { stamp } from "../lib/timeline";
 import { type LaterItem, useZero, zero } from "../lib/zero";
 
@@ -15,6 +17,9 @@ export const Route = createFileRoute("/later/")({ component: LaterPage });
 function LaterPage() {
   const status = useZero((s) => s.status);
   const items = useZero((s) => s.later);
+  // As many bones as it had notes the last time; none then, and nothing is drawn until the list is read.
+  const kept = useCount("later", items && items.filter((i) => !i.suggested || i.done).length, 3);
+  const [bones] = useState(() => sample.slice(0, kept));
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [unfolded, setUnfolded] = useState(false);
@@ -31,20 +36,7 @@ function LaterPage() {
   const words = search.trim().toLowerCase();
   return (
     <div className="flex h-full flex-col">
-      <PhoneBar
-        title="Later"
-        actions={
-          <button
-            type="button"
-            aria-label="New note"
-            title="New note"
-            onClick={() => setWriting(true)}
-            className="relative flex size-11 items-center justify-center rounded-lg text-muted transition-colors duration-150 hover:bg-hover hover:text-ink md:hidden"
-          >
-            <Icon name="compose" className="size-[18px]" />
-          </button>
-        }
-      />
+      <PhoneBar title="Later" />
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto flex max-w-[832px] flex-col gap-4 px-3 pt-4 pb-10 md:px-9 md:pt-10">
           <div className="flex items-center justify-between max-md:hidden">
@@ -58,6 +50,26 @@ function LaterPage() {
               New note
             </button>
           </div>
+          {/* A phone's: the field and New note on one line, as Scratchpads' and Loops'. */}
+          <div className="flex items-center gap-2 md:hidden">
+            <label className={searchField}>
+              <Icon name="magnifier" className="size-3.5 shrink-0" />
+              <input data-1p-ignore
+                type="search"
+                aria-label="Search Later"
+                placeholder="Search Later"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                onKeyDown={(e) => e.key === "Escape" && setSearch("")}
+                spellCheck={false}
+                autoComplete="off"
+                className="min-w-0 flex-1 bg-transparent text-base text-ink outline-none placeholder:text-muted [&::-webkit-search-cancel-button]:hidden"
+              />
+            </label>
+            <button type="button" aria-label="New note" title="New note" onClick={() => setWriting(true)} className={iconButton}>
+              <Icon name="compose" className="size-4" />
+            </button>
+          </div>
           <input data-1p-ignore
             type="search"
             aria-label="Search Later"
@@ -66,14 +78,14 @@ function LaterPage() {
             onChange={(e) => setSearch(e.target.value)}
             spellCheck={false}
             autoComplete="off"
-            className="h-11 rounded-xl border border-stroke bg-composer px-3.5 text-base outline-none placeholder:text-faint focus-visible:border-muted md:h-9 md:text-sm pointer-coarse:text-base"
+            className="h-9 rounded-xl border border-stroke bg-composer px-3.5 text-sm outline-none placeholder:text-faint focus-visible:border-muted max-md:hidden pointer-coarse:text-base"
           />
           {error ? (
             <p role="alert" className="text-sm text-red">
               Zero couldn't list them: {error}
             </p>
-          ) : (
-            <Skeleton data={items} sample={sample} label="Loading Later">
+          ) : !items && !kept ? null : (
+            <Skeleton data={items} sample={bones} label="Loading Later">
               {(list) => <Listed items={list} words={words} unfolded={unfolded} onUnfold={() => setUnfolded(!unfolded)} />}
             </Skeleton>
           )}
@@ -84,8 +96,8 @@ function LaterPage() {
   );
 }
 
-// Until the list comes, Skullet draws three rows' bars in its shape.
-const sample: LaterItem[] = [1, 2, 3].map((n) => ({ id: `${n}`, note: "A note saved for later", task: "The task it came from", links: [], files: [], created: 0, done: false, suggested: false, link: "" }));
+// Until the list comes, Skullet draws its rows' bars in its shape.
+const sample: LaterItem[] = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => ({ id: `${n}`, note: "A note saved for later", task: "The task it came from", links: [], files: [], created: 0, done: false, suggested: false, link: "" }));
 
 function Listed({ items, words, unfolded, onUnfold }: { items: LaterItem[]; words: string; unfolded: boolean; onUnfold: () => void }) {
   const found = items.filter((i) => !words || `${i.note}\n${i.task ?? ""}`.toLowerCase().includes(words));

@@ -10,6 +10,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { Icon } from "./ui/icon";
 import { Skeleton } from "./ui/skeleton";
 import { EmptyState } from "./EmptyState";
+import { useCount } from "../lib/shape";
 import { crumbs, iconButton, searchField, type View, ViewToggle, useView, views } from "./View";
 import { button, field, primary } from "./ui/look";
 
@@ -30,7 +31,7 @@ export function useLoops() {
   return { all, here: all && findLoops(all.filter((l) => l.workspace === workspace), ""), workspace };
 }
 
-const sample: Loop[] = [1, 2, 3].map((n) => ({ name: n % 2 ? `a-loop-${n}` : "a-longer-loop", description: "What this loop is for, in a line", body: "", workspace: "", children: [], uses: [] }));
+const sample: Loop[] = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => ({ name: n % 2 ? `a-loop-${n}` : "a-longer-loop", description: "What this loop is for, in a line", body: "", workspace: "", children: [], uses: [] }));
 // The page: the workspace's loops as cards in a grid, New loop and a search over names and descriptions at its top.
 export function LoopsPage() {
   const { all, here } = useLoops();
@@ -40,6 +41,10 @@ export function LoopsPage() {
   const [deleting, setDeleting] = useState<string | null>(null);
   const navigate = useNavigate();
   const found = here && findLoops(here, search);
+  // As many bones as it had loops the last time; none then, and nothing is drawn until the list is read: bones of
+  // cards that never come were a flash before the empty page.
+  const kept = useCount("loops", here?.length, 3);
+  const [bones] = useState(() => sample.slice(0, kept));
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
       <div className="mx-auto flex min-h-full max-w-[1040px] flex-col gap-6 px-3 pt-4 pb-10 md:px-9 md:pt-10">
@@ -67,8 +72,8 @@ export function LoopsPage() {
         </div>
         {here && !here.length ? (
           <EmptyState fill title="No loops yet" detail="A loop is an instruction an agent follows when a message names it as @name." />
-        ) : (
-          <Skeleton data={found ?? null} sample={sample} label="Loading the loops">
+        ) : !here && !kept ? null : (
+          <Skeleton data={found ?? null} sample={bones} label="Loading the loops">
             {(list) =>
               list.length ? (
                 <ul aria-label="Loops" className={views[view].list}>

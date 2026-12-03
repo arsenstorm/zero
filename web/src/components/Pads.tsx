@@ -18,6 +18,7 @@ import {
 } from "./ui/dropdown-menu";
 import { RowMenu } from "./ui/context-menu";
 import { Icon } from "./ui/icon";
+import { useCount } from "../lib/shape";
 import { crumb, crumbs, iconButton, searchField, type View, ViewToggle, useView, views } from "./View";
 import { Skeleton } from "./ui/skeleton";
 import { stamp } from "../lib/timeline";
@@ -87,12 +88,10 @@ export function PadsPage({ folder, open }: { folder: string; open: (folder: stri
   const bare = !!here && !here.pads.length && !here.folders.length && !trash.length;
   // As many bones as this folder had cards the last time (a folder and a pad are cards of one size): the cards land
   // where the bones were. Four the first time.
-  const shape = `zero.padsShown:${folder}`;
-  const [sampleList] = useState<Tree>(() => ({ pads: Array.from({ length: (typeof localStorage !== "undefined" && Number(localStorage.getItem(shape))) || 4 }, (_, i) => ({ ...samplePad(i + 1), folder })), folders: [] }));
   const cards = here && here.folders.filter((f) => parentOf(f) === folder).length + here.pads.filter((p) => p.folder === folder).length;
-  useEffect(() => {
-    if (cards) localStorage.setItem(shape, String(cards));
-  }, [cards, shape]);
+  // None the last time: nothing is drawn until the list is read, not bones of cards that never come.
+  const kept = useCount(`pads:${folder}`, cards, 4);
+  const [sampleList] = useState<Tree>(() => ({ pads: Array.from({ length: kept }, (_, i) => ({ ...samplePad(i + 1), folder })), folders: [] }));
   // The folders down to the one open, each a link back up.
   const trail = folder ? folder.split("/").map((_, i, parts) => parts.slice(0, i + 1).join("/")) : [];
   return (
@@ -175,7 +174,7 @@ export function PadsPage({ folder, open }: { folder: string; open: (folder: stri
           )}
           {bare ? (
             <EmptyState fill title="No scratchpads yet" detail="Notes you and your agents share: copy a pad's link to hand it to one." />
-          ) : (
+          ) : !here && !kept ? null : (
             <Skeleton data={here ?? null} sample={sampleList} label="Loading the scratchpads">
               {(list) => {
                 const folders = words ? [] : list.folders.filter((f) => parentOf(f) === folder);

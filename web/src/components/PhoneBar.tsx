@@ -24,12 +24,12 @@ export function PhoneBar({
       className="flex h-[calc(56px+env(safe-area-inset-top))] shrink-0 items-center gap-1 px-2 pt-[env(safe-area-inset-top)] md:hidden"
     >
       {back ? (
-        <Link to={back.to} aria-label={back.label} className="flex size-11 items-center justify-center rounded-lg transition-colors duration-150 hover:bg-hover">
+        <Link to={back.to} aria-label={back.label} className="mr-1.5 flex size-11 shrink-0 items-center justify-center rounded-lg transition-colors duration-150 hover:bg-hover">
           <Icon name="chevron-right" className="rotate-180 size-5" />
         </Link>
       ) : (
         // To the list (the phone's sidebar, a screen of its own): a round button, as a menu's.
-        <Link to="/" aria-label="Tasks" className="mr-1.5 ml-1 flex size-10 shrink-0 items-center justify-center rounded-full bg-well transition-[background-color,scale] duration-150 hover:bg-hover active:scale-[0.96]">
+        <Link to="/" aria-label="Tasks" className="relative mr-[3px] ml-[7px] flex size-10 shrink-0 after:absolute after:-inset-0.5 items-center justify-center rounded-full bg-well transition-[background-color,scale] duration-150 hover:bg-hover active:scale-[0.96]">
           <Icon name="menu-2" className="size-5" />
         </Link>
       )}

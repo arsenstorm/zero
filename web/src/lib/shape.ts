@@ -10,3 +10,17 @@ export function useShape(name: string, now: string | number | null | undefined, 
   }, [now, key]);
   return was;
 }
+
+// A list's count the last time, an empty list's 0 too: `now` null until it is read. With 0 kept, the page draws its
+// empty state's shape, not bones of rows that never come.
+export function useCount(name: string, now: number | null | undefined, first: number): number {
+  const key = `zero.count:${name}`;
+  const [was] = useState(() => {
+    const kept = typeof localStorage !== "undefined" ? localStorage.getItem(key) : null;
+    return kept === null ? first : Number(kept) || 0;
+  });
+  useEffect(() => {
+    if (now != null) localStorage.setItem(key, String(now));
+  }, [now, key]);
+  return was;
+}
