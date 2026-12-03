@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { held, padTitle, quoted } from "./message";
+import { held, padTitle, quoted, sendButton } from "./message";
 
 test("a quote puts each line after > and leaves room for the reply", () => {
   expect(quoted("One\n\nTwo")).toBe("> One\n> \n> Two\n\n");
@@ -24,4 +24,14 @@ test("a message the CLI holds waits behind what runs; a command can be stopped",
   const answer = { id: "a1", status: "done", kind: { type: "agent", text: "Done." } };
   expect(held(mine, [mine, answer])).toBeNull();
   expect(held(mine, [answer, mine])).toEqual({ written: 5, behind: "the model" });
+});
+
+test("the send button: off with nothing to send; off with the box's reason while it's off, words or not", () => {
+  const box = { text: "", files: 0, sending: false, queue: false };
+  expect(sendButton(box)).toEqual({ disabled: true, label: "Send" });
+  expect(sendButton({ ...box, text: "Hi" })).toEqual({ disabled: false, label: "Send" });
+  expect(sendButton({ ...box, files: 1, queue: true })).toEqual({ disabled: false, label: "Queue" });
+  expect(sendButton({ ...box, text: "Hi", sending: true }).disabled).toBe(true);
+  const lost = "Can't reach your machine. What you type stays here";
+  expect(sendButton({ ...box, text: "A draft", queue: true, off: lost })).toEqual({ disabled: true, label: lost });
 });

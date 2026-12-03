@@ -1,6 +1,13 @@
 // A message as a quote, as the Mac's DraftBox.quote: each line after "> ", room after it for the reply.
 export const quoted = (text: string) => `${text.split("\n").map((line) => `> ${line}`).join("\n")}\n\n`;
 
+// The composer's send button: off with nothing to send or while sending; off with its reason as its name while the box
+// is off (the link lost, another Mac away), however much the box holds, as the placeholder saying why is hidden then.
+export function sendButton(o: { text: string; files: number; sending: boolean; queue: boolean; off?: string }) {
+  if (o.off) return { disabled: true, label: o.off };
+  return { disabled: (!o.text.trim() && !o.files) || o.sending, label: o.queue ? "Queue" : "Send" };
+}
+
 // A scratchpad's name from a message (ConversationView.save): its first line, 60 characters at most, a slash made
 // one that names no folder, without Markdown's marks at its ends.
 export function padTitle(text: string) {

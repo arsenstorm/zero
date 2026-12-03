@@ -1,5 +1,6 @@
 import { type FormEvent, type ReactNode, type Ref, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import { insertAt } from "../lib/add";
+import { sendButton } from "../lib/message";
 import { Icon } from "./ui/icon";
 import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip";
@@ -158,11 +159,13 @@ export function Composer({
     },
   }));
 
+  const button = sendButton({ text, files: files.length, sending, queue: !!onQueue, off: disabled ? placeholder : undefined });
+
   async function submit(event?: FormEvent, now = false) {
     event?.preventDefault();
     const go = onQueue && !now ? onQueue : onSend;
     const words = text.trim();
-    if ((!words && !files.length) || sending) return;
+    if ((!words && !files.length) || sending || disabled) return;
     setSending(true);
     setError(null);
     const sent = files;
@@ -247,7 +250,7 @@ export function Composer({
         autoFocus={autoFocus && !touch}
         rows={1}
         readOnly={sending && files.length > 0}
-        className="min-h-14 resize-none bg-transparent px-5 pt-4 text-base leading-normal outline-none focus-visible:outline-none placeholder:text-faint md:text-[15px] pointer-coarse:text-base"
+        className="min-h-14 resize-none bg-transparent px-5 pt-4 text-base leading-normal outline-none focus-visible:outline-none placeholder:text-faint disabled:text-faint md:text-[15px] pointer-coarse:text-base"
       />
       {problem && (
         <p role="alert" className="px-5 pt-1 text-sm text-red">
@@ -305,15 +308,15 @@ export function Composer({
           <Tooltip>
             <TooltipTrigger
               // The button's own disabled: the trigger's prop would only keep the tip shut.
-              render={<button type="submit" disabled={(!text.trim() && !files.length) || sending} />}
-              aria-label={onQueue ? "Queue" : "Send"}
+              render={<button type="submit" disabled={button.disabled} title={disabled ? button.label : undefined} />}
+              aria-label={button.label}
               className="relative flex size-9 shrink-0 items-center justify-center rounded-full bg-knob text-on-knob transition-[scale] duration-150 ease-out before:absolute before:-inset-1 active:scale-[0.96] disabled:bg-send-idle disabled:text-white md:size-7 md:before:-inset-2"
             >
               {/* The Mac's solid paper plane, nudged off centre as there: its point is up and right. */}
               <Icon name="paper-plane" fill="glyph" className="size-4 translate-x-[-0.5px] translate-y-[0.5px] md:size-[13px]" />
             </TooltipTrigger>
             <TooltipContent>
-              {onQueue ? `Queue it for after this turn; ${mac ? "⌘↩" : "Ctrl+Enter"} sends it now` : `Send ${mac ? "↩" : "Enter"}`}
+              {disabled ? button.label : onQueue ? `Queue it for after this turn; ${mac ? "⌘↩" : "Ctrl+Enter"} sends it now` : `Send ${mac ? "↩" : "Enter"}`}
             </TooltipContent>
           </Tooltip>
         )}
