@@ -26,6 +26,7 @@ use crate::model::{Change, ChoiceKind, Conversation, Event, Item, ItemKind, Item
 use crate::{acp, claude, codex, now_ms};
 
 use pages::turn_start;
+pub(crate) use process::end_under;
 pub use process::{Handoff, Transport};
 pub use turns::{Message, ModelChoice};
 

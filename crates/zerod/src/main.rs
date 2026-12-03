@@ -186,12 +186,13 @@ async fn main() {
             }
         });
     }
-    // Codex processes end with the daemon: their input closes when it exits.
     tokio::select! {
         served = zerod::server::serve(zerod, args.socket.clone()) => if let Err(error) = served { eprintln!("zerod: {error}"); std::process::exit(1) },
         _ = terminate.recv() => {}
         _ = tokio::signal::ctrl_c() => {}
     }
+    // The agents end with the daemon, by their process groups: an input that closes ends no turn under way.
+    daemon.stop_agents();
     // Before the home goes (with `_lock`) to the zerod after this one: its node opens the folder as this one left it.
     mesh.stop();
     let _ = std::fs::remove_file(&args.socket);

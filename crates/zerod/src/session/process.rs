@@ -25,7 +25,64 @@ pub struct Handoff {
     pub zerod: Option<u32>,
 }
 
+/// The session's process, kept in its folder (agent.json) while it runs: its pid and when it started, so the zerod
+/// after one that ended without stopping it (killed, crashed) can end it, and never a process given its pid since.
+#[derive(serde::Serialize, serde::Deserialize)]
+struct Kept {
+    pid: i32,
+    start: u64,
+}
+
+const KEPT: &str = "agent.json";
+const SZOMB: u32 = 5;
+
+/// Ends everything under the process `pid`, itself left to its caller: a CLI runs each command in a process group of
+/// its own, which a signal to the CLI's group never reaches. Found by the kernel's parents first, as none has one after.
+pub(crate) fn end_under(pid: i32) {
+    let (mut all, mut stack) = (vec![], crate::uses::children(pid));
+    while let Some(under) = stack.pop() {
+        stack.extend(crate::uses::children(under));
+        // With its group when it leads one: what it left in the background has no parent to be found by.
+        all.push((under, crate::uses::info(under).is_some_and(|i| i.pgid == under as u32)));
+    }
+    for (under, leads) in all.into_iter().filter(|(under, _)| *under > 1) {
+        kill(if leads { -under } else { under }, SIGKILL);
+    }
+}
+
 impl Session {
+    /// Once zerod is up: ends the process an earlier zerod left running for this session (its group), unless it's the
+    /// one attached now. Only the very process kept: still there, started when it was, leading its own group. True
+    /// when it ended one.
+    pub fn end_left(&self) -> bool {
+        // Read under its lock, as attach writes it: a process attached meanwhile is never taken for one left.
+        let kept = {
+            let inner = self.lock();
+            let Some(file) = inner.dir.as_ref().map(|dir| dir.join(KEPT)) else { return false };
+            let Some(kept) = std::fs::read(&file).ok().and_then(|data| serde_json::from_slice::<Kept>(&data).ok()) else { return false };
+            if inner.pid == Some(kept.pid) {
+                return false;
+            }
+            let _ = std::fs::remove_file(&file);
+            kept
+        };
+        let there =
+            || crate::uses::info(kept.pid).is_some_and(|i| i.start_sec == kept.start && i.pgid == kept.pid as u32 && i.status != SZOMB);
+        if kept.pid <= 1 || !there() {
+            return false;
+        }
+        end_under(kept.pid);
+        kill(-kept.pid, SIGKILL);
+        // Gone before anything resumes the task: a moment, as the signal is the kernel's to deliver.
+        for _ in 0..200 {
+            if !there() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        true
+    }
+
     /// Ends the runtime's process; the session stays, offline, to be resumed.
     pub fn stop(&self) {
         let generation = {
@@ -75,6 +132,11 @@ impl Session {
             inner.out = Some(out);
             inner.child = child;
             inner.pid = pid;
+            if let (Some(pid), Some(dir)) = (pid, &inner.dir)
+                && let Some(info) = crate::uses::info(pid)
+            {
+                let _ = std::fs::write(dir.join(KEPT), serde_json::to_vec(&Kept { pid, start: info.start_sec }).unwrap_or_default());
+            }
             inner.fds = fds;
             inner.stop_reading = Some(stop);
             inner.writing = Some(writing);
@@ -256,6 +318,9 @@ impl Session {
             });
         }
         inner.pid = None;
+        if let Some(dir) = &inner.dir {
+            let _ = std::fs::remove_file(dir.join(KEPT));
+        }
         inner.fds = None;
         inner.child = None;
         let provider = inner.core().conversation().provider.title();

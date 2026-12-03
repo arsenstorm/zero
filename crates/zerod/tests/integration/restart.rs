@@ -627,3 +627,120 @@ async fn a_message_sent_while_the_first_turn_is_slow_to_begin_is_queued_and_give
     assert!(next["message"]["content"].as_str().unwrap_or_default().contains("and this"), "{next}");
     assert_eq!(starts.load(std::sync::atomic::Ordering::SeqCst), 1, "one process");
 }
+
+/// A real agent that outlives its input closing and a polite stop, with a command it started still running under
+/// it in a process group of its own (job control, as a CLI runs its commands): it says "echo 1", and keeps its pid
+/// and its command's in `home`/pids.
+fn stubborn(home: &std::path::Path) -> Runtime {
+    let script = home.join("stubborn.sh");
+    std::fs::write(
+        &script,
+        r#"trap '' TERM HUP
+set -m
+sleep 300 &
+echo "$$ $!" > "$1/pids"
+printf '{"type":"assistant","message":{"id":"m1","content":[{"type":"text","text":"echo 1"}]}}\n'
+while :; do sleep 1; done
+"#,
+    )
+    .unwrap();
+    let home = home.to_path_buf();
+    Arc::new(move |conversation: &Conversation, _: &std::path::Path, _: &[String]| {
+        zerod::process::spawn(
+            &["/bin/sh".into(), script.to_str().unwrap().into(), home.to_str().unwrap().into()],
+            std::path::Path::new(&conversation.cwd),
+            &conversation.id,
+            None,
+        )
+    })
+}
+
+/// The stubborn agent's pid and its command's.
+fn pids(home: &std::path::Path) -> (i32, i32) {
+    let kept = std::fs::read_to_string(home.join("pids")).unwrap();
+    let mut pids = kept.split_whitespace().map(|p| p.parse().unwrap());
+    (pids.next().unwrap(), pids.next().unwrap())
+}
+
+/// Whether the process is gone, within five seconds. The agent's command, not the agent: it is no child of this
+/// test's, so nothing here has to reap it first.
+async fn gone(pid: i32) -> bool {
+    for _ in 0..500 {
+        // Safety: signal 0 only asks whether the process is there.
+        if unsafe { libc::kill(pid, 0) } != 0 {
+            return true;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    false
+}
+
+async fn started_stubborn(home: &std::path::Path) -> (Arc<Daemon>, String) {
+    let daemon = Daemon::open(&home.join("zerod"), stubborn(home)).unwrap();
+    let id = daemon
+        .start(Provider::Claude, "build it", zerod::daemon::Options { cwd: Some(home.to_str().unwrap().into()), ..Default::default() })
+        .unwrap();
+    says(&daemon, &id, "echo 1").await;
+    (daemon, id)
+}
+
+#[tokio::test]
+async fn a_stopped_daemon_leaves_no_agent_process() {
+    // zerod told to end (launchd's bootout, a SIGTERM): its agents end with it, and what they started. An agent
+    // whose input closed went on with its turn before, writing in its folder with no zerod to see it.
+    let home = temp_dir("stop-agents");
+    let (daemon, id) = started_stubborn(&home).await;
+    let (_, command) = pids(&home);
+    // Another task on its account, its turn ended: the stop wakes nothing for it and starts no agent again.
+    let other = daemon
+        .start(Provider::Claude, "wait", zerod::daemon::Options { cwd: Some(home.to_str().unwrap().into()), ..Default::default() })
+        .unwrap();
+    says(&daemon, &other, "echo 1").await;
+    daemon.notify(&other, "A schedule came due").unwrap();
+    daemon.stop_agents();
+    assert!(gone(command).await, "the agent's command, in a group of its own, ended with the daemon");
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    for id in [&id, &other] {
+        assert!(!daemon.session(id).unwrap().is_attached(), "none started again");
+    }
+}
+
+#[tokio::test]
+async fn a_start_ends_the_agent_an_earlier_zerod_left() {
+    // A zerod that ended without stopping its agents (killed, crashed): the next one ends them as it starts, before
+    // it resumes anything, so no task ever has two agents.
+    let home = temp_dir("start-ends-left");
+    let (old, id) = started_stubborn(&home).await;
+    let (_, command) = pids(&home);
+    let kept = home.join("zerod/sessions").join(&id).join("agent.json");
+    assert!(kept.exists(), "its process is kept with the session while it runs");
+    std::mem::forget(old);
+
+    let new = Daemon::open(&home.join("zerod"), stubborn(&home)).unwrap();
+    assert!(new.take_over().is_empty(), "nothing was handed over");
+    assert!(gone(command).await, "ended before anything is resumed");
+    assert!(!kept.exists(), "and forgotten");
+}
+
+#[tokio::test]
+async fn a_pid_another_process_has_since_is_never_ended() {
+    // The pid comes from a file: only the very process it was written for is ended (its start time says), never one
+    // given the same pid since.
+    let home = temp_dir("start-spares-others");
+    let (old, id) = started_stubborn(&home).await;
+    let (agent, command) = pids(&home);
+    let kept = home.join("zerod/sessions").join(&id).join("agent.json");
+    let mut record: serde_json::Value = serde_json::from_slice(&std::fs::read(&kept).unwrap()).unwrap();
+    assert_eq!(record["pid"], agent);
+    record["start"] = (record["start"].as_u64().unwrap() - 1000).into();
+    std::fs::write(&kept, record.to_string()).unwrap();
+    std::mem::forget(old);
+
+    let new = Daemon::open(&home.join("zerod"), stubborn(&home)).unwrap();
+    new.take_over();
+    assert!(!kept.exists(), "forgotten");
+    // Safety: signal 0 asks whether it is there; then this test's own agent and its command are ended, by their pids.
+    assert_eq!(unsafe { libc::kill(command, 0) }, 0, "not the process the file was written for: left alone");
+    unsafe { libc::kill(-agent, libc::SIGKILL) };
+    unsafe { libc::kill(command, libc::SIGKILL) };
+}

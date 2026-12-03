@@ -19,7 +19,7 @@ impl Daemon {
     }
 
     /// Once zerod is up after a restart: the processes the zerod before handed over, each attached to its session as it
-    /// was. Gives the sessions taken over; a process that can't be is stopped, and its task resumed and told to carry
+    /// was; any other it left running is ended (Session::end_left), so no task is ever resumed beside its earlier agent. Gives the sessions taken over; a process that can't be is stopped, and its task resumed and told to carry
     /// on, as a restart that pauses tells it.
     pub fn take_over(&self) -> Vec<String> {
         let file = self.home.join(HANDOFF);
@@ -54,7 +54,28 @@ impl Daemon {
                 }
             }
         }
+        // And those no one handed over: left by a zerod that was killed or crashed, ended before anything is resumed.
+        for session in self.sessions() {
+            if session.end_left() {
+                eprintln!("zerod: ended the agent an earlier zerod left running for {}", session.id())
+            }
+        }
         taken
+    }
+
+    /// zerod is ending, not becoming a new build: every agent's process ends with it, and everything under it (its
+    /// group, and its commands in groups of their own). Its input closing is no end: a CLI mid-turn goes on with the
+    /// turn, and a build goes on writing, with no zerod to see them. Nothing is reported, resumed or started for it.
+    pub fn stop_agents(&self) {
+        self.begin_restart();
+        for session in self.sessions() {
+            if session.is_attached() {
+                if let Some(pid) = session.pid() {
+                    crate::session::end_under(pid)
+                }
+                session.stop()
+            }
+        }
     }
 
     /// Before zerod becomes a new build: every turn under way is paused between steps (a command running is left to
