@@ -107,6 +107,11 @@ export type McpServer = {
   workspaces: string[];
   enabled: boolean;
   lazy?: boolean;
+  // A server at a URL with no Authorization of its own (mcp_servers.rs): whether Zero holds its sign-in, knows it
+  // wants one, or was told Not now. All false: Zero knows nothing, and it may need none. Never sent back.
+  signedIn?: boolean;
+  waiting?: boolean;
+  notNow?: boolean;
 };
 export const blankServer = (): McpServer => ({ id: "", name: "", command: "", args: [], url: null, env: [], headers: [], workspaces: [], enabled: true, lazy: false });
 // What runs it, as its row says it.

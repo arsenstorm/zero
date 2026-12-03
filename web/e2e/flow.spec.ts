@@ -567,7 +567,7 @@ test("archive a task and bring it back", async () => {
   // Cancelled, the focus is back on More.
   const more = page.getByRole("button", { name: "More" });
   await more.click();
-  await page.getByRole("menuitem", { name: "Archive…" }).click();
+  await page.getByRole("menuitem", { name: "Archive" }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog).toContainText(`Archive “${name}”?`);
   await expect(dialog).toContainText("Its worker goes with it.");
@@ -576,7 +576,7 @@ test("archive a task and bring it back", async () => {
   await expect(more).toBeFocused();
 
   await more.click();
-  await page.getByRole("menuitem", { name: "Archive…" }).click();
+  await page.getByRole("menuitem", { name: "Archive" }).click();
   await dialog.getByRole("button", { name: "Archive" }).click();
   await expect(page).toHaveURL(/\/$/);
   await expect(row).toHaveCount(0);
@@ -891,7 +891,7 @@ test("Loops: the workspace's list, a new one, its words saved, its names and run
   await expect(page.getByRole("link", { name: "@review" }).last()).toBeVisible();
   await list.getByRole("link", { name: /@nightly-sweep/ }).hover();
   await page.getByRole("button", { name: "More for @nightly-sweep" }).click();
-  await page.getByRole("menuitem", { name: "Delete…" }).click();
+  await page.getByRole("menuitem", { name: "Delete" }).click();
   await expect(page.getByText("It goes at once: a loop has no trash.")).toBeVisible();
   await page.getByRole("button", { name: "Delete" }).click();
   await expect(list.getByRole("link", { name: /@nightly-sweep/ })).toHaveCount(0);
@@ -1081,10 +1081,10 @@ test("a task started in a project folder", async () => {
   await project.click();
   await expect(page.getByRole("option", { name: "New folder in ~/Zero" })).toBeVisible();
   if (!real) {
-    await expect(page.getByRole("option")).toHaveText(["acme-web", "billing-service", "New folder in ~/Zero", "Add folder…"]);
+    await expect(page.getByRole("option")).toHaveText(["acme-web", "billing-service", "New folder in ~/Zero", "Add folder"]);
     await shot(page, "project-menu");
   }
-  await page.getByRole("option", { name: "Add folder…" }).click();
+  await page.getByRole("option", { name: "Add folder" }).click();
   const dialog = page.getByRole("dialog", { name: "Add a folder" });
   const folders = dialog.getByRole("list", { name: "Folders" }).getByRole("button");
   await expect(dialog.getByText("~", { exact: true })).toBeVisible();
@@ -1228,7 +1228,7 @@ test("Later: notes, a suggestion and a task saved whole", async () => {
   await expect(item.getByText("Done", { exact: true })).toBeVisible();
   await more.click();
   await expect(page.getByRole("menuitem", { name: "Not done" })).toBeVisible();
-  await page.getByRole("menuitem", { name: "Delete…" }).click();
+  await page.getByRole("menuitem", { name: "Delete" }).click();
   const asking = page.getByRole("dialog", { name: "Delete “Read the relay's logs”?" });
   // Red, not the knob's fill: the two never share a class list.
   const fill = (css: string) => page.evaluate((css) => {
@@ -1527,7 +1527,7 @@ test("Accounts: sign in by the CLIs' own flows, a key, the default, Remove", asy
   ] as const) {
     const before = await accountsIn(list).count();
     await row.getByRole("button", { name: /^More for / }).click();
-    await page.getByRole("menuitem", { name: "Remove…" }).click();
+    await page.getByRole("menuitem", { name: "Remove" }).click();
     if (name) await expect(dialog.getByRole("heading")).toHaveText(`Remove ${name}?`);
     await dialog.getByRole("button", { name: "Remove" }).click();
     await expect(dialog).toBeHidden();
@@ -1563,7 +1563,7 @@ test("Accounts and models: usage opened, the limit, Rename, a model added and re
 
   // Rename, from its menu.
   await home.getByRole("button", { name: "More for you@home.example" }).click();
-  await page.getByRole("menuitem", { name: "Rename…" }).click();
+  await page.getByRole("menuitem", { name: "Rename" }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("heading", { name: "Rename" })).toBeVisible();
   await dialog.getByLabel("Name").fill("Home");
@@ -1573,7 +1573,7 @@ test("Accounts and models: usage opened, the limit, Rename, a model added and re
   await expect(renamed).toHaveCount(1);
   // And back, so the other tests find it by its email.
   await renamed.getByRole("button", { name: "More for Home" }).click();
-  await page.getByRole("menuitem", { name: "Rename…" }).click();
+  await page.getByRole("menuitem", { name: "Rename" }).click();
   await dialog.getByLabel("Name").fill("you@home.example");
   await dialog.getByRole("button", { name: "Rename" }).click();
   await expect(home).toHaveCount(1);
@@ -1584,7 +1584,7 @@ test("Accounts and models: usage opened, the limit, Rename, a model added and re
   await expect(fable).not.toContainText("Not on");
 
   // A model added: in the card, and in New task's picker after Claude Code's own.
-  await page.getByRole("region", { name: "Claude Code" }).getByRole("button", { name: "Add model…" }).click();
+  await page.getByRole("region", { name: "Claude Code" }).getByRole("button", { name: "Add model" }).click();
   await expect(dialog.getByRole("heading", { name: "Add a Claude Code model" })).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Add" })).toBeDisabled();
   await dialog.getByLabel("ID").fill("claude-mythos-5-2");
@@ -1601,7 +1601,7 @@ test("Accounts and models: usage opened, the limit, Rename, a model added and re
   // Removed, asked first.
   await page.goto("/settings/accounts");
   await mythos.getByRole("button", { name: "More for Mythos 5.2" }).click();
-  await page.getByRole("menuitem", { name: "Remove…" }).click();
+  await page.getByRole("menuitem", { name: "Remove" }).click();
   await expect(dialog.getByRole("heading", { name: "Remove Mythos 5.2?" })).toBeVisible();
   await dialog.getByRole("button", { name: "Remove" }).click();
   await expect(mythos).toHaveCount(0);
@@ -1651,7 +1651,7 @@ test("Settings: zerod's own, MCP servers, workspaces, connections", async () => 
   await plain.click();
   await expect(plain).toHaveAttribute("aria-checked", "false");
   await pick("When a command looks stuck", "Stop it");
-  await page.getByRole("region", { name: "Tasks" }).getByRole("button", { name: "Change…" }).click();
+  await page.getByRole("region", { name: "Tasks" }).getByRole("button", { name: "Change" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Never stop commands containing").fill("migrate, deploy");
   await dialog.getByRole("button", { name: "Save" }).click();
@@ -1690,11 +1690,11 @@ test("Settings: zerod's own, MCP servers, workspaces, connections", async () => 
     await expect(git.getByRole("switch", { name: "Agents commit as their own account" })).toHaveAttribute("aria-checked", "true");
     await expect(git).toContainText("Zero Agent · 1234+zero-agent@users.noreply.github.com");
     await expect(git.getByText("On zero-agent")).toBeVisible();
-    await git.getByRole("button", { name: "Change…" }).click();
+    await git.getByRole("button", { name: "Change" }).click();
     await dialog.getByLabel("GitHub account").fill("nobody");
     await dialog.getByRole("button", { name: "Use" }).click();
     await expect(git).toContainText("GitHub has no account nobody");
-    await git.getByRole("button", { name: "Change…" }).click();
+    await git.getByRole("button", { name: "Change" }).click();
     await dialog.getByLabel("GitHub account").fill("@octo");
     await dialog.getByRole("button", { name: "Use" }).click();
     await expect(git).toContainText("octo · 99+octo@users.noreply.github.com");
@@ -1702,7 +1702,7 @@ test("Settings: zerod's own, MCP servers, workspaces, connections", async () => 
     await again();
     await expect(git.getByText("Not on octo")).toBeVisible();
     await shot(page, "settings-agents-git");
-    await git.getByRole("button", { name: "Change…" }).click();
+    await git.getByRole("button", { name: "Change" }).click();
     await dialog.getByLabel("GitHub account").fill("zero-agent");
     await dialog.getByRole("button", { name: "Use" }).click();
     await expect(git.getByText("On zero-agent")).toBeVisible();
@@ -1712,7 +1712,7 @@ test("Settings: zerod's own, MCP servers, workspaces, connections", async () => 
   await nav.getByRole("link", { name: "MCP servers" }).click();
   const servers = page.getByRole("list", { name: "Zero's servers" });
   await expect(servers).toBeVisible();
-  await page.getByRole("button", { name: "Add server…" }).click();
+  await page.getByRole("button", { name: "Add server" }).click();
   await dialog.getByLabel("Name").fill("Web check");
   await dialog.getByLabel("Command").fill("node");
   await dialog.getByLabel("Arguments").fill("server.js --quiet");
@@ -1729,7 +1729,7 @@ test("Settings: zerod's own, MCP servers, workspaces, connections", async () => 
   await on.click();
   await expect(on).toHaveAttribute("aria-checked", "false");
   await row.getByRole("button", { name: "More for Web check" }).click();
-  await page.getByRole("menuitem", { name: "Edit…" }).click();
+  await page.getByRole("menuitem", { name: "Edit" }).click();
   await expect(dialog.getByLabel("Value of WEB_TOKEN")).toHaveAttribute("placeholder", "Kept (type to change)");
   await expect(dialog.getByLabel("Value of WEB_TOKEN")).toHaveValue("");
   await dialog.getByRole("button", { name: "Save" }).click();
@@ -1745,7 +1745,7 @@ test("Settings: zerod's own, MCP servers, workspaces, connections", async () => 
   // A URL server's sign-in: its page as a link, finished only in a browser on zero-beta's machine (Claude's: the mock's).
   if (!process.env.ZERO_URL) {
     await servers.locator("li").filter({ hasText: "Linear" }).getByRole("button", { name: "More for Linear" }).click();
-    await page.getByRole("menuitem", { name: "Sign in…" }).click();
+    await page.getByRole("menuitem", { name: "Sign in" }).click();
     await expect(dialog.getByRole("heading", { name: "Sign in to Linear" })).toBeVisible();
     await expect(dialog.getByRole("link", { name: "Open the sign-in page" })).toHaveAttribute("href", "https://mcp.example/authorize?server=linear");
     await expect(dialog).toContainText("finishes only in a browser here");
@@ -1754,7 +1754,7 @@ test("Settings: zerod's own, MCP servers, workspaces, connections", async () => 
     await expect(dialog).toBeHidden();
   }
   await row.getByRole("button", { name: "More for Web check" }).click();
-  await page.getByRole("menuitem", { name: "Delete…" }).click();
+  await page.getByRole("menuitem", { name: "Delete" }).click();
   await dialog.getByRole("button", { name: "Delete" }).click();
   await expect(row).toHaveCount(0);
   // The value went to zerod and stays there: no frame to the page carried it back.
@@ -1769,14 +1769,14 @@ test("Settings: zerod's own, MCP servers, workspaces, connections", async () => 
   await op({ op: "addProjectFolder", cwd: dir });
   await nav.getByRole("link", { name: "Workspaces" }).click();
   // Added as the user adds one (only the app or a page may: an agent's socket may not).
-  await page.getByRole("link", { name: "Add workspace…" }).click();
+  await page.getByRole("link", { name: "Add workspace" }).click();
   await page.getByLabel("Name").fill(space);
   await page.getByRole("button", { name: "Create workspace" }).click();
   await expect(page).not.toHaveURL(/\/workspaces\/new$/);
   await page.goto("/settings/workspaces");
   const rail = page.locator('ul[aria-label="In the rail"]');
   await rail.locator("li").filter({ hasText: space }).getByRole("button", { name: `More for ${space}` }).click();
-  await page.getByRole("menuitem", { name: "Edit…" }).click();
+  await page.getByRole("menuitem", { name: "Edit" }).click();
   await dialog.getByLabel("Name").fill(room);
   await dialog.getByRole("button", { name: "Save" }).click();
   const roomRow = rail.locator("li").filter({ hasText: room });
@@ -1788,7 +1788,7 @@ test("Settings: zerod's own, MCP servers, workspaces, connections", async () => 
   await expect.poll(at).toBe(before - 1);
   await shot(page, "settings-workspaces");
   await roomRow.getByRole("button", { name: `More for ${room}` }).click();
-  await page.getByRole("menuitem", { name: "Delete…" }).click();
+  await page.getByRole("menuitem", { name: "Delete" }).click();
   await dialog.getByRole("button", { name: "Delete" }).click();
   await expect(roomRow).toHaveCount(0);
   const project = page.locator('ul[aria-label="Projects"] li').filter({ hasText: folder });
@@ -1819,7 +1819,7 @@ test("Settings: zerod's own, MCP servers, workspaces, connections", async () => 
   await nav.getByRole("link", { name: "Slack" }).click();
   const teams = page.locator('ul[aria-label="Workspaces"]');
   await expect(teams.getByText("Acme", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Connect Slack…" }).click();
+  await page.getByRole("button", { name: "Connect Slack" }).click();
   await expect(dialog.getByRole("link", { name: "Open Slack" })).toHaveAttribute("href", /manifest_json=/);
   await dialog.getByPlaceholder("xoxp-…").fill("xoxp-bad");
   await dialog.getByRole("button", { name: "Connect" }).click();
@@ -1848,7 +1848,7 @@ test("Settings › Devices: the list, Remove, Add", async () => {
   const rows = list.locator("li");
   await expect(rows.first()).toContainText("This browser");
   const dialog = page.getByRole("dialog");
-  const add = page.getByRole("button", { name: "Add device…" });
+  const add = page.getByRole("button", { name: "Add device" });
   if (process.env.ZERO_URL) {
     // Started without --relay: hello says so, and Add is off from the start with zero-beta's words.
     await expect(add).toBeDisabled();
@@ -1856,7 +1856,7 @@ test("Settings › Devices: the list, Remove, Add", async () => {
     // Paired with its browser's name; renamed here, zero-beta keeps the new one and its devices event shows it.
     await expect(rows.first()).toContainText(/\S+ on \S+/);
     await rows.first().getByRole("button", { name: /^More for / }).click();
-    await page.getByRole("menuitem", { name: "Rename…" }).click();
+    await page.getByRole("menuitem", { name: "Rename" }).click();
     await dialog.getByLabel("Name").fill("Work  laptop");
     await dialog.getByRole("button", { name: "Save" }).click();
     await expect(rows.first()).toContainText("Work laptop");
@@ -1865,7 +1865,7 @@ test("Settings › Devices: the list, Remove, Add", async () => {
     const before = await rows.count();
     if (before > 1) {
       await rows.nth(1).getByRole("button", { name: /^More for / }).click();
-      await page.getByRole("menuitem", { name: "Remove…" }).click();
+      await page.getByRole("menuitem", { name: "Remove" }).click();
       await dialog.getByRole("button", { name: "Remove" }).click();
       await expect(rows).toHaveCount(before - 1);
     }
@@ -1903,7 +1903,7 @@ test("Settings › Devices: the list, Remove, Add", async () => {
   await expect(safari).toBeVisible();
   // Renamed.
   await safari.getByRole("button", { name: "More for Safari on macOS" }).click();
-  await page.getByRole("menuitem", { name: "Rename…" }).click();
+  await page.getByRole("menuitem", { name: "Rename" }).click();
   await dialog.getByLabel("Name").fill("Work laptop");
   await dialog.getByRole("button", { name: "Save" }).click();
   await expect(dialog).toBeHidden();
@@ -1915,12 +1915,12 @@ test("Settings › Devices: the list, Remove, Add", async () => {
 
   // Removing this browser would sign this page out: asked, and said so; kept here.
   await rows.first().getByRole("button", { name: /^More for / }).click();
-  await page.getByRole("menuitem", { name: "Remove…" }).click();
+  await page.getByRole("menuitem", { name: "Remove" }).click();
   await expect(dialog).toContainText("This page signs out of Zero");
   await dialog.getByRole("button", { name: "Cancel" }).click();
   const firefox = list.locator("li").filter({ hasText: "Firefox on Linux" });
   await firefox.getByRole("button", { name: "More for Firefox on Linux" }).click();
-  await page.getByRole("menuitem", { name: "Remove…" }).click();
+  await page.getByRole("menuitem", { name: "Remove" }).click();
   await expect(dialog).toContainText("It can't reach Zero any more");
   await dialog.getByRole("button", { name: "Remove" }).click();
   await expect(firefox).toHaveCount(0);
@@ -2015,16 +2015,16 @@ test("the Inbox: an account change allowed only on this machine", async () => {
   await shot(page, "inbox-allow-relayed");
   // The other gates over a relay: Add device and Remove for another device, and every MCP edit.
   await page.goto("/settings/devices");
-  const add = page.getByRole("button", { name: "Add device…" });
+  const add = page.getByRole("button", { name: "Add device" });
   await expect(add).toBeDisabled();
   await expect(add).toHaveAttribute("title", /on the machine itself/);
   const rows = page.locator('ul[aria-label="In this network"] li');
   await rows.nth(1).getByRole("button", { name: /^More for / }).click();
-  await expect(page.getByRole("menuitem", { name: "Remove…" })).toHaveAttribute("aria-disabled", "true");
-  await expect(page.getByRole("menuitem", { name: "Rename…" })).toHaveAttribute("aria-disabled", "true");
+  await expect(page.getByRole("menuitem", { name: "Remove" })).toHaveAttribute("aria-disabled", "true");
+  await expect(page.getByRole("menuitem", { name: "Rename" })).toHaveAttribute("aria-disabled", "true");
   await page.keyboard.press("Escape");
   await page.goto("/settings/mcp");
-  await expect(page.getByRole("button", { name: "Add server…" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Add server" })).toBeDisabled();
   await expect(page.getByRole("switch").first()).toBeDisabled();
   await page.evaluate(() => localStorage.removeItem("zero.checks.relayed"));
 
@@ -2159,7 +2159,7 @@ test("Scratchpads: read, write, a conflict, rename, move, the Trash", async () =
   await list.getByRole("button", { name: "More for Check plan" , exact: true }).click();
   await page.getByRole("menuitem", { name: "Move to Trash" }).click();
   await list.getByRole("button", { name: "More for Check plan" , exact: true }).click();
-  await page.getByRole("menuitem", { name: "Delete forever…" }).click();
+  await page.getByRole("menuitem", { name: "Delete forever" }).click();
   await expect(dialog).toContainText("It can't be put back.");
   await dialog.getByRole("button", { name: "Delete" }).click();
   await expect(list.getByText("Check plan")).toHaveCount(0);
@@ -2329,7 +2329,7 @@ test("the task's menu: rename, status, pause, a lead, a status update, copy, sav
 
   // Under another lead: its name before the task's, and Detach from lead in Move under's place.
   await more.click();
-  await item("Move under…").click();
+  await item("Move under").click();
   const lead = page.getByRole("menu").filter({ hasNot: item("Rename task") }).getByRole("menuitem").first();
   const leadName = (await lead.textContent())!.trim();
   await lead.click();
@@ -2346,7 +2346,7 @@ test("the task's menu: rename, status, pause, a lead, a status update, copy, sav
 
   // Work with another: picked from the other tasks, both told.
   await more.click();
-  await item("Work with…").click();
+  await item("Work with").click();
   await expect(dialog.getByRole("heading", { name: "Work with another task" })).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Work together" })).toBeDisabled();
   await dialog.getByRole("option").first().click();
@@ -2431,7 +2431,7 @@ test("Move to project: its files go with it, asked first", async () => {
   await dialog.getByRole("button", { name: "Move" }).click();
   await expect(dialog).toHaveCount(0);
   await more.click();
-  await expect(page.getByRole("menuitem", { name: "Archive…" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Archive" })).toBeVisible();
   await expect(page.getByRole("menuitem", { name: "Move to project" })).toHaveCount(0);
   await page.keyboard.press("Escape");
 });
@@ -2477,7 +2477,7 @@ test("the Tasks menu: sort by name, pause and resume all, what settled tasks lef
   // Back to by state, as the other checks expect; the archive from the same menu.
   await item("State").click();
   await menu.click();
-  await item("Archived tasks…").click();
+  await item("Archived tasks").click();
   await expect(page).toHaveURL(/\/archived$/);
 });
 
@@ -2622,7 +2622,7 @@ test("Settings › Devices: this browser removed", async () => {
   const rows = page.locator('ul[aria-label="In this network"] li');
   await expect(rows.first()).toContainText("This browser");
   await rows.first().getByRole("button", { name: /^More for / }).click();
-  await page.getByRole("menuitem", { name: "Remove…" }).click();
+  await page.getByRole("menuitem", { name: "Remove" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Remove" }).click();
   await expect(page.getByLabel("Pairing code")).toBeVisible({ timeout: 15_000 });
 });

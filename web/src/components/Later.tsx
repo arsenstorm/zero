@@ -158,7 +158,7 @@ function useLaterMenu(item: LaterItem, gone?: () => void): { items: ReactNode; d
       ) : waiting ? (
         <DropdownMenuItem onClick={remove("put it back")}>Put back</DropdownMenuItem>
       ) : (
-        <DropdownMenuItem onClick={() => setDeleting(true)}>Delete…</DropdownMenuItem>
+        <DropdownMenuItem onClick={() => setDeleting(true)}>Delete</DropdownMenuItem>
       )}
     </>
   );

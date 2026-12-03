@@ -535,7 +535,7 @@ function Agents({ settings, change }: { settings: ZeroSettings; change: (given: 
         {stuck.when !== "never" && (
           <Row setting="stuckThresholds" detail={thresholdsLine(stuck)}>
             <button type="button" onClick={() => setThresholds(true)} className={control}>
-              Change…
+              Change
             </button>
           </Row>
         )}
@@ -720,7 +720,7 @@ export function WorkspacesSettings() {
         accessory={
           <Link to="/workspaces/new" className={ghost}>
             <Icon name="plus" className="size-4" />
-            Add workspace…
+            Add workspace
           </Link>
         }
       >
@@ -928,7 +928,7 @@ export function SlackSettings() {
   const [connecting, setConnecting] = useState(false);
   const connect = (
     <button type="button" disabled={relayed} title={relayed ? relayedToken : undefined} onClick={() => setConnecting(true)} className={primary}>
-      Connect…
+      Connect
     </button>
   );
   return (
@@ -940,7 +940,7 @@ export function SlackSettings() {
           accessory={
             <button type="button" disabled={relayed} title={relayed ? relayedToken : undefined} onClick={() => setConnecting(true)} className={ghost}>
               <Icon name="plus" className="size-4" />
-              Connect Slack…
+              Connect Slack
             </button>
           }
         >

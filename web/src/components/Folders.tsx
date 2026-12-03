@@ -19,7 +19,7 @@ export function ProjectPick({ value, onChange, className }: { value: string | nu
     if (ready) zero.projectFolders().catch(() => {});
   }, [ready]);
   const chosen = projects.find((p) => p.path === value);
-  const items = { ...Object.fromEntries(projects.map((p) => [p.path, p.name])), [NEW]: "Project", [ADD]: "Add folder…" };
+  const items = { ...Object.fromEntries(projects.map((p) => [p.path, p.name])), [NEW]: "Project", [ADD]: "Add folder" };
   return (
     <>
       <Select items={items} value={chosen?.path ?? NEW} onValueChange={picked((v) => (v === ADD ? setAdding(true) : onChange(v === NEW ? null : v)))}>
@@ -38,7 +38,7 @@ export function ProjectPick({ value, onChange, className }: { value: string | nu
           <SelectItem value={ADD}>
             <span className="flex items-center gap-2">
               <Icon name="plus" className="size-4" />
-              Add folder…
+              Add folder
             </span>
           </SelectItem>
         </SelectContent>

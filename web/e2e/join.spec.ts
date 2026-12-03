@@ -96,7 +96,7 @@ test("by approval: refused, then admitted with the code the page shows", async (
   await row(page).getByRole("button", { name: "Join" }).click();
   const ask = member.getByRole("main").getByRole("listitem").filter({ has: member.getByRole("heading", { name: "A browser asks to join" }) });
   // Cancelled, the request leaves the member's inbox, and the next one isn't refused as one already open.
-  await page.getByRole("button", { name: "Ask…" }).click();
+  await page.getByRole("button", { name: "Ask" }).click();
   await expect(page.getByLabel("The code")).toHaveText(/^\d{3} \d{3}$/, { timeout: 20_000 });
   await member.goto("/inbox");
   await expect(ask).toBeVisible({ timeout: 20_000 });
@@ -104,13 +104,13 @@ test("by approval: refused, then admitted with the code the page shows", async (
   await expect(page.getByLabel("The code")).toHaveCount(0);
   await expect(ask).toHaveCount(0, { timeout: 20_000 });
 
-  await page.getByRole("button", { name: "Ask…" }).click();
+  await page.getByRole("button", { name: "Ask" }).click();
   await expect(page.getByLabel("The code")).toHaveText(/^\d{3} \d{3}$/, { timeout: 20_000 });
   await expect(ask).toBeVisible({ timeout: 20_000 });
   await ask.getByRole("button", { name: "Refuse" }).click();
   await expect(page.getByRole("alert")).toHaveText(/refused this browser/, { timeout: 20_000 });
 
-  await page.getByRole("button", { name: "Ask…" }).click();
+  await page.getByRole("button", { name: "Ask" }).click();
   const code = page.getByLabel("The code");
   await expect(code).toHaveText(/^\d{3} \d{3}$/, { timeout: 20_000 });
   await member.goto("/inbox");

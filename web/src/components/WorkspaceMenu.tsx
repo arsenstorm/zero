@@ -27,7 +27,7 @@ export function useWorkspaceMenu(fail: (said: string | null) => void) {
     const at = workspaces.findIndex((o) => o.id === w.id);
     return (
       <>
-        <DropdownMenuItem onClick={() => setEditing(w)}>Edit…</DropdownMenuItem>
+        <DropdownMenuItem onClick={() => setEditing(w)}>Edit</DropdownMenuItem>
         <DropdownMenuItem disabled={at <= 0} onClick={() => move(at, -1)}>
           Move up
         </DropdownMenuItem>
@@ -37,7 +37,7 @@ export function useWorkspaceMenu(fail: (said: string | null) => void) {
         {w.id !== "zero" && (
           <>
             <DropdownMenuSeparator />
-            <DropdownMenuItem onClick={() => setDeleting(w)}>Delete…</DropdownMenuItem>
+            <DropdownMenuItem onClick={() => setDeleting(w)}>Delete</DropdownMenuItem>
           </>
         )}
       </>

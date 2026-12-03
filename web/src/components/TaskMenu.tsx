@@ -165,7 +165,7 @@ function TaskItems({ id, ask, fail }: { id: string; ask: Ask; fail: Fail }) {
           <DropdownMenuSub>
             <DropdownMenuSubTrigger>
               <Icon name="unordered-list" />
-              Move under…
+              Move under
             </DropdownMenuSubTrigger>
             <DropdownMenuContent side="right" align="start" sideOffset={4} className="max-h-80 max-w-72 overflow-y-auto">
               {leads.map((r) => (
@@ -205,7 +205,7 @@ function TaskItems({ id, ask, fail }: { id: string; ask: Ask; fail: Fail }) {
       {others && (
         <DropdownMenuItem onClick={() => ask({ kind: "pair" })}>
           <Icon name="link" />
-          Work with…
+          Work with
         </DropdownMenuItem>
       )}
       <DropdownMenuSeparator />
@@ -275,7 +275,7 @@ function TaskItems({ id, ask, fail }: { id: string; ask: Ask; fail: Fail }) {
       )}
       <DropdownMenuItem onClick={() => ask({ kind: "archive" })}>
         <Icon name="archive" />
-        Archive…
+        Archive
       </DropdownMenuItem>
     </>
   );

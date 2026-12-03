@@ -777,13 +777,13 @@ function SignedIn({
         </Row>
         <Row title="Password" detail={strongIn ? "Set a new one: you signed in with a passkey or backup code." : "Change it with your current one."}>
           <button type="button" onClick={() => setAsk("password")} className={control}>
-            Change password…
+            Change password
           </button>
         </Row>
         {keysCount > 0 && (
           <Row title="Backup code" detail="Signs you in once if you lose your passkeys.">
             <button type="button" onClick={() => setAsk("code")} className={control}>
-              New backup code…
+              New backup code
             </button>
           </Row>
         )}
@@ -798,7 +798,7 @@ function SignedIn({
               onClick={() => setAsk("key")}
               className={control}
             >
-              New Secret Key…
+              New Secret Key
             </button>
           )}
         </Row>
@@ -819,7 +819,7 @@ function SignedIn({
                     keyless &&
                     (held("set") ?? (
                       <button type="button" disabled={allow.pending} onClick={() => setAsk("set")} className={control}>
-                        Set Secret Key…
+                        Set Secret Key
                       </button>
                     ))}
                   {joinable && (
@@ -847,7 +847,7 @@ function SignedIn({
               accessory={
                 <button type="button" disabled={!!adding} onClick={add} className={ghost}>
                   <Icon name="plus" className="size-4" />
-                  Add…
+                  Add
                 </button>
               }
             >
@@ -863,7 +863,7 @@ function SignedIn({
             <Section title="Delete account">
               <Row title="Delete your Zero account" detail="Your machines keep their data and their Secret Key.">
                 <button type="button" onClick={() => setAsk("delete")} className={dangerSoft}>
-                  Delete…
+                  Delete
                 </button>
               </Row>
             </Section>

@@ -39,7 +39,7 @@ export function GitSection({ settings, change }: { settings: ZeroSettings; chang
       {git.enabled && (
         <Row title={git.login || "Account"} detail={problem ?? (git.email ? `${git.name} · ${git.email}` : "The GitHub account that commits and signs.")}>
           <button type="button" onClick={() => setChoosing(true)} className={control}>
-            {git.login ? "Change…" : "Choose…"}
+            {git.login ? "Change" : "Choose"}
           </button>
         </Row>
       )}

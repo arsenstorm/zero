@@ -62,7 +62,7 @@ export function DevicesSettings() {
             accessory={
               <button type="button" disabled={!!off} title={off ?? undefined} onClick={() => setAdding(true)} className={ghost}>
                 <Icon name="plus" className="size-4" />
-                Add device…
+                Add device
               </button>
             }
           >
@@ -136,7 +136,7 @@ function DeviceLine({ row, relayed, check, renaming, rename, save, done, remove 
       </div>
       {row.pairing ? (
         <button type="button" onClick={() => check(row.pairing!)} className={control}>
-          Check…
+          Check
         </button>
       ) : (
         items && <DeviceMenu name={row.name} items={items} />
@@ -166,7 +166,7 @@ function DeviceItems({ d, relayed, rename, remove }: { d: Device; relayed: boole
         </DropdownMenuItem>
       )}
       <DropdownMenuItem disabled={relayed && !d.you} title={relayed && !d.you ? relayedRemove : undefined} onClick={() => remove(d)}>
-        Remove…
+        Remove
       </DropdownMenuItem>
     </>
   );

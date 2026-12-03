@@ -98,7 +98,7 @@ test("screens", async ({ page }) => {
   }
   // A project folder added from the home's folders, a level at a time.
   await page.getByRole("combobox", { name: "Project" }).click();
-  await page.getByRole("option", { name: "Add folder…" }).click();
+  await page.getByRole("option", { name: "Add folder" }).click();
   const dialog = page.getByRole("dialog", { name: "Add a folder" });
   await dialog.getByRole("button", { name: "Code" }).click();
   await expect(dialog.getByText("~/Code", { exact: true })).toBeVisible();
@@ -234,7 +234,7 @@ test("screens", async ({ page }) => {
   await shot(page, "task-done");
   // Archive, from the task's menu: asked first.
   await page.getByRole("button", { name: "More" }).click();
-  await page.getByRole("menuitem", { name: "Archive…" }).click();
+  await page.getByRole("menuitem", { name: "Archive" }).click();
   await expect(page.getByRole("dialog")).toContainText("Archive “Tidy the README”?");
   await shot(page, "archive-ask");
   await page.getByRole("button", { name: "Cancel" }).click();
@@ -355,7 +355,7 @@ test("accounts", async ({ page }) => {
   await shot(page, "sign-in-key");
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await claude.getByRole("button", { name: "More for you@home.example" }).click();
-  await page.getByRole("menuitem", { name: "Remove…" }).click();
+  await page.getByRole("menuitem", { name: "Remove" }).click();
   await expect(dialog.getByRole("heading")).toHaveText("Remove you@home.example?");
   await shot(page, "accounts-remove");
   await dialog.getByRole("button", { name: "Cancel" }).click();
@@ -439,17 +439,17 @@ test("settings", async ({ page, isMobile }) => {
   }
   await page.goto("/settings/mcp");
   await page.getByRole("button", { name: "More for CVE lookup" }).click();
-  await page.getByRole("menuitem", { name: "Edit…" }).click();
+  await page.getByRole("menuitem", { name: "Edit" }).click();
   await expect(dialog.getByLabel("Command")).toBeVisible();
   await shot(page, "settings-mcp-edit");
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await page.goto("/settings/slack");
-  await page.getByRole("button", { name: "Connect Slack…" }).click();
+  await page.getByRole("button", { name: "Connect Slack" }).click();
   await expect(dialog.getByRole("link", { name: "Open Slack" })).toBeVisible();
   await shot(page, "settings-slack-connect");
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await page.goto("/settings/devices");
-  await page.getByRole("button", { name: "Add device…" }).click();
+  await page.getByRole("button", { name: "Add device" }).click();
   await expect(dialog.getByRole("img", { name: "QR code of the link" })).toBeVisible();
   await shot(page, "settings-devices-add");
   await dialog.getByRole("button", { name: "Done" }).click();
@@ -522,7 +522,7 @@ test("task menu", async ({ page }) => {
   await page.getByRole("button", { name: "Pair" }).click();
   await expect(page.getByRole("main").getByText("Three workers are on it")).toBeVisible();
   await page.getByRole("button", { name: "More" }).click();
-  await expect(page.getByRole("menuitem", { name: "Archive…" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Archive" })).toBeVisible();
   await shot(page, "task-menu");
   await page.getByRole("menuitem", { name: "Status", exact: true }).click();
   await expect(page.getByRole("menuitem", { name: "Blocked", exact: true })).toBeVisible();
@@ -669,7 +669,7 @@ test("network", async ({ page, isMobile }) => {
     await expect(rows.filter({ hasText: "Studio" })).toContainText("Not connected");
     await expect(rows.first()).toContainText("This machine");
     await shot(page, "network-devices");
-    await page.getByRole("button", { name: "Add device…" }).click();
+    await page.getByRole("button", { name: "Add device" }).click();
     const dialog = page.getByRole("dialog");
     const mac = dialog.getByRole("region", { name: "Add a machine" });
     const level = async () => (await (await fetch(`${mock}/op`, { method: "POST", body: JSON.stringify({ op: "mockLevel" }) })).json()).result;
@@ -711,18 +711,18 @@ test("network", async ({ page, isMobile }) => {
     const waiting = rows.filter({ hasText: "Waiting for you to check its code" });
     await expect(waiting).toBeVisible();
     await shot(page, "network-waiting");
-    await waiting.getByRole("button", { name: "Check…" }).click();
+    await waiting.getByRole("button", { name: "Check" }).click();
     await expect(dialog.getByLabel("The code")).toHaveText("482 913");
     await dialog.getByRole("button", { name: "Cancel" }).click();
     await expect(waiting).toHaveCount(0);
     await rows.filter({ hasText: "MacBook Air" }).getByRole("button", { name: "More for MacBook Air" }).click();
-    await expect(page.getByRole("menuitem", { name: "Rename…" })).toHaveCount(0);
-    await page.getByRole("menuitem", { name: "Remove…" }).click();
+    await expect(page.getByRole("menuitem", { name: "Rename" })).toHaveCount(0);
+    await page.getByRole("menuitem", { name: "Remove" }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Remove" }).click();
     await expect(rows.filter({ hasText: "MacBook Air" })).toHaveCount(0);
     // A Mac removed: its tasks leave the list.
     await rows.filter({ hasText: "Mac mini" }).getByRole("button", { name: "More for Mac mini" }).click();
-    await page.getByRole("menuitem", { name: "Remove…" }).click();
+    await page.getByRole("menuitem", { name: "Remove" }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Remove" }).click();
     await expect(rows.filter({ hasText: "Mac mini" })).toHaveCount(0);
     await page.goto("/");
@@ -796,14 +796,14 @@ test("join", async ({ browser, baseURL }) => {
   const [second, asker] = await fresh();
   await asker.goto("/account");
   await asker.getByRole("main").locator("li").filter({ hasText: "a1b2c3d4" }).getByRole("button", { name: "Join" }).click();
-  await asker.getByRole("button", { name: "Ask…" }).click();
+  await asker.getByRole("button", { name: "Ask" }).click();
   await expect(asker.getByLabel("The code")).toHaveText("482 913");
   await expect(asker.getByRole("status")).toHaveText("Waiting for an answer…");
   await shot(asker, "join-asking");
   await op({ op: "mockJoinAnswer", ok: false });
   await expect(asker.getByRole("alert")).toHaveText("The machine refused this browser");
   await expect(asker.getByLabel("The code")).toHaveCount(0);
-  await asker.getByRole("button", { name: "Ask…" }).click();
+  await asker.getByRole("button", { name: "Ask" }).click();
   await expect(asker.getByLabel("The code")).toBeVisible();
   await op({ op: "mockJoinAnswer", ok: true });
   await expect(asker.getByRole("navigation", { name: "Tasks" })).toBeVisible();

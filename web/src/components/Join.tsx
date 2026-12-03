@@ -116,7 +116,7 @@ export function Join({ machine, statement, back }: { machine: Machine; statement
             {said("ask")}
             <div>
               <button type="button" disabled={!!busy || cant} title={why} onClick={ask} className={outlined}>
-                {busy === "ask" ? "Asking…" : "Ask…"}
+                {busy === "ask" ? "Asking…" : "Ask"}
               </button>
             </div>
           </>

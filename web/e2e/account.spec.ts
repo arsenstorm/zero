@@ -209,7 +209,7 @@ test("a strong change after a password sign-in asks for the passkey, then makes 
   await account().getByLabel("E-mail").fill(email);
   await account().getByLabel("Password").fill(password);
   await account().getByRole("button", { name: "Sign in" }).click();
-  await account().getByRole("button", { name: "New backup code…" }).click();
+  await account().getByRole("button", { name: "New backup code" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Make new code" }).click();
   const again = page.getByRole("dialog", { name: "Confirm it's you" });
   await expect(again).toContainText("Your account has a passkey: confirm with it.");
@@ -226,7 +226,7 @@ test("a strong change after a password sign-in asks for the passkey, then makes 
 });
 
 test("a new Secret Key: the Mac must allow it, and it can't be dropped", async () => {
-  await account().getByRole("button", { name: "New Secret Key…" }).click();
+  await account().getByRole("button", { name: "New Secret Key" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Make new key" }).click();
   const line = account().getByRole("status");
   await expect(line).toHaveText(/Allow this in Zero on the machine itself\./);
@@ -264,7 +264,7 @@ test("a passkey from an old sign-in: the page asks who it is, then adds it", asy
   const keys = account().getByRole("list", { name: "Passkeys and security keys" });
   // The server's own answer to an old sign-in (the gate's words), once: ten minutes can't pass in a test.
   await page.route("**/api/auth/passkey/generate-register-options", (route) => route.fulfill({ status: 403, json: { code: "SESSION_NOT_FRESH", message: "Sign in again to do this." } }), { times: 1 });
-  await account().getByRole("button", { name: "Add…" }).click();
+  await account().getByRole("button", { name: "Add" }).click();
   const again = page.getByRole("dialog", { name: "Confirm it's you" });
   await expect(again).toContainText("You signed in more than 10 minutes ago.");
   await expect(account().getByRole("alert")).toHaveCount(0);
@@ -284,7 +284,7 @@ test("adding a passkey shows Zero's own dialog; Cancel there adds none", async (
   const keys = account().getByRole("list", { name: "Passkeys and security keys" });
   let release = () => {};
   await page.route("**/api/auth/passkey/generate-register-options", async (route) => (await new Promise<void>((r) => (release = r)), route.continue()), { times: 1 });
-  await account().getByRole("button", { name: "Add…" }).click();
+  await account().getByRole("button", { name: "Add" }).click();
   const adding = page.getByRole("dialog", { name: "Adding a passkey" });
   await expect(adding).toContainText("Finish in your browser or your password manager.");
   await shots("adding-passkey");

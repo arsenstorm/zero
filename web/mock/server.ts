@@ -806,7 +806,8 @@ const settingKeys = ["takeBack", "ttl", "places", "archiveCompleted", "subagents
 const stuckDefaults = { when: "tell", hungMinutes: 3, times: 3, floorMinutes: 3, never: [] };
 // MCP servers (mcp_servers.rs), listed without their values (devices.rs hide_values); one in two workspaces, one off.
 const mcpServers: Json[] = [
-  { id: "linear", name: "Linear", url: "https://mcp.linear.app/mcp", command: null, args: [], env: [], headers: [], workspaces: [], enabled: true, lazy: false },
+  { id: "linear", name: "Linear", url: "https://mcp.linear.app/mcp", command: null, args: [], env: [], headers: [], workspaces: [], enabled: true, lazy: false, signedIn: false, waiting: true, notNow: false },
+  { id: "docs", name: "Docs", url: "https://mcp.docs.example/mcp", command: null, args: [], env: [], headers: [], workspaces: [], enabled: true, lazy: false, signedIn: false, waiting: false, notNow: false },
   {
     id: "cve-lookup", name: "CVE lookup", command: "npx", args: ["-y", "cve-mcp"], url: null, env: [{ name: "NVD_API_KEY", value: "kept-in-file", from: "file" }],
     headers: [], workspaces: ["acme", "billing"], enabled: true, lazy: true,
@@ -1244,6 +1245,8 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   mcpSignIn: (_ws, r) => {
     const server = mcpServers.find((s) => s.id === r.args?.server);
     if (!server?.url) throw new Error("Which server?");
+    // The mock's sign-in finishes at once: the row says so when the list is read again.
+    if ("signedIn" in server) Object.assign(server, { signedIn: true, waiting: false, notNow: false });
     return { page: `https://mcp.example/authorize?server=${server.id}` };
   },
   // As mcp_servers.rs save: a name, a command or a URL; a Keychain or command value never kept; a file value left out

@@ -1392,7 +1392,8 @@ class Zero {
   // MCP servers, without their values; one saved (no id: zerod makes one from its name), removed, or started again in
   // the running tasks that have it. zerod sends `mcp` after a save or a removal.
   loadMcpServers = async () => this.set({ mcpServers: ((await this.call("mcpServers")) as McpServer[]) ?? [] });
-  saveMcpServer = async (server: McpServer) => (await this.call("saveMcpServer", { server })) as McpServer;
+  // What Zero knows of the server's sign-in is its own to say: not sent back.
+  saveMcpServer = async ({ signedIn: _, waiting: __, notNow: ___, ...server }: McpServer) => (await this.call("saveMcpServer", { server })) as McpServer;
   deleteMcpServer = (id: string) => this.call("deleteMcpServer", { server: id });
   reloadMcpServer = (id: string) => this.call("reloadMcpServer", { server: id });
   // Connections: who each is connected as. Linear's page to connect at (its OAuth); Slack's token pasted here, over

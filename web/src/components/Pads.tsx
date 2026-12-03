@@ -338,7 +338,7 @@ function usePadMenu(pad: PadSummary, folders: string[], failed?: (said: string) 
       <DropdownMenuSeparator />
       <DropdownMenuItem onClick={() => setRenaming(true)}>
         <Icon name="pen" />
-        Rename…
+        Rename
       </DropdownMenuItem>
       {(elsewhere.length > 0 || workspaces.length > 1) && <DropdownMenuSeparator />}
       {elsewhere.length > 0 && (
@@ -397,7 +397,7 @@ function Trashed({ pad, look }: { pad: PadSummary; look: Look }) {
       </DropdownMenuItem>
       <DropdownMenuItem onClick={() => setPurging(true)}>
         <Icon name="trash" />
-        Delete forever…
+        Delete forever
       </DropdownMenuItem>
     </>
   );

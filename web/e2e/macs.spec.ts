@@ -40,7 +40,7 @@ const theirs = () => a.getByRole("navigation", { name: "Tasks" }).getByRole("lis
 async function link(level: "Work" | "Watch") {
   for (const page of [a, b]) {
     await page.goto("/settings/devices");
-    await page.getByRole("button", { name: "Add device…" }).click();
+    await page.getByRole("button", { name: "Add device" }).click();
   }
   const mac = (page: Page) => page.getByRole("dialog").getByRole("region", { name: "Add a machine" });
   await expect(mac(a).getByRole("radio", { name: /Work/ })).toBeChecked();
@@ -112,7 +112,7 @@ test("A removes B: both forget each other, and B's tasks leave A's list", async 
   const row = rows(a).filter({ hasText: name }).filter({ hasNotText: "This machine" });
   await row.getByRole("button", { name: `More for ${name}` }).click();
   await expect(a.getByRole("menuitem", { name: "Rename" })).toHaveCount(0);
-  await a.getByRole("menuitem", { name: "Remove…" }).click();
+  await a.getByRole("menuitem", { name: "Remove" }).click();
   await a.getByRole("dialog").getByRole("button", { name: "Remove" }).click();
   await expect(row).toHaveCount(0);
   await b.goto("/settings/devices");
@@ -124,7 +124,7 @@ test("A removes B: both forget each other, and B's tasks leave A's list", async 
 test("a link copied, then another level picked: the first is withdrawn, and B is refused it", async () => {
   for (const page of [a, b]) {
     await page.goto("/settings/devices");
-    await page.getByRole("button", { name: "Add device…" }).click();
+    await page.getByRole("button", { name: "Add device" }).click();
   }
   const mac = (page: Page) => page.getByRole("dialog").getByRole("region", { name: "Add a machine" });
   await mac(a).getByRole("button", { name: "Copy link" }).click();
@@ -155,7 +155,7 @@ test("through the relay, A's page adds no Mac, and says why", async ({ browser }
   await page.goto(`${at}/#${process.env.MAC_A_PAIR_LINK!.split("?")[1]}`);
   await expect(page.getByRole("navigation", { name: "Tasks" })).toBeVisible({ timeout: 20_000 });
   await page.goto(`${at}/settings/devices`);
-  const add = page.getByRole("button", { name: "Add device…" });
+  const add = page.getByRole("button", { name: "Add device" });
   await expect(add).toBeDisabled();
   await expect(add).toHaveAttribute("title", "Add a device in Zero on the machine itself: not through the relay");
   await expect(rows(page).filter({ hasText: name })).toHaveCount(0);

@@ -101,7 +101,7 @@ function LoopCard({ loop, look, remove }: { loop: Loop; look: (typeof views)[Vie
       <DropdownMenuSeparator />
       <DropdownMenuItem onClick={() => remove()}>
         <Icon name="trash" />
-        Delete…
+        Delete
       </DropdownMenuItem>
     </>
   );

@@ -35,7 +35,7 @@ const kept = (page: Page) =>
 async function answered(page: Page) {
   await page.goto("/settings/devices");
   await expect(page.locator("[aria-busy=true]")).toHaveCount(0, { timeout: 20_000 });
-  await expect(page.getByRole("button", { name: "Add device…" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Add device" })).toBeVisible();
   await expect(page.getByText("didn't take that pair link")).toHaveCount(0);
 }
 
@@ -162,17 +162,17 @@ test("a link cut after zerod took the code pairs by the key", async ({ browser }
 
 test("through the relay, what is done on zero-beta's machine is off, and says why", async () => {
   await answered(page);
-  await off(page.getByRole("button", { name: "Add device…" }), "Add a device in Zero on the machine itself: not through the relay");
+  await off(page.getByRole("button", { name: "Add device" }), "Add a device in Zero on the machine itself: not through the relay");
   // Another browser (paired earlier in this run): neither removed nor renamed from here.
   const rows = page.locator('ul[aria-label="In this network"] li');
   await expect(rows).not.toHaveCount(1);
   await rows.nth(1).getByRole("button", { name: /^More for / }).click();
-  await off(page.getByRole("menuitem", { name: "Remove…" }), "Remove other devices in Zero on the machine itself: through the relay, only this browser");
+  await off(page.getByRole("menuitem", { name: "Remove" }), "Remove other devices in Zero on the machine itself: through the relay, only this browser");
   await off(page.getByRole("menuitem", { name: "Rename" }), "Rename other devices in Zero on the machine itself: through the relay, only this browser");
   await page.keyboard.press("Escape");
 
   await page.goto("/settings/mcp");
-  await off(page.getByRole("button", { name: "Add server…" }), "Change servers in Zero on the machine itself: they aren't changed through the relay");
+  await off(page.getByRole("button", { name: "Add server" }), "Change servers in Zero on the machine itself: they aren't changed through the relay");
 
   await page.goto("/settings/accounts");
   await page.getByRole("button", { name: "Add account" }).first().click();
@@ -182,7 +182,7 @@ test("through the relay, what is done on zero-beta's machine is off, and says wh
   await page.keyboard.press("Escape");
 
   await page.goto("/settings/slack");
-  await off(page.getByRole("button", { name: "Connect…" }), "Paste a token in Zero on the machine itself: a token isn't sent through the relay");
+  await off(page.getByRole("button", { name: "Connect" }), "Paste a token in Zero on the machine itself: a token isn't sent through the relay");
 });
 
 // Scratchpads through the relay: nothing is off. A pad zero-beta's agent made opens, and a write by revision lands.

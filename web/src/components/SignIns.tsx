@@ -164,7 +164,7 @@ export function Accounts() {
 // The card's corners: 16 px, a 6 px inset, so a panel's 10 px corners are concentric with it.
 const sheetTitle = "text-[15px] font-semibold text-balance";
 const sheetSays = "text-sm text-muted text-pretty";
-const panel = "rounded-[10px] bg-page";
+export const panel = "rounded-[10px] bg-page";
 const about: Record<Provider, string> = {
   claude: "Your Claude subscription, or an Anthropic API key.",
   codex: "Your ChatGPT plan.",
@@ -173,7 +173,7 @@ const about: Record<Provider, string> = {
 
 // The sheet Add account and Add model share: the card's fill, a 6 px inset, its title and Close in a row, panels under.
 // Locked, it is left by what is in it alone (a form's Cancel): Esc or a click outside would lose what was typed.
-function Sheet({ title, mark, locked, width, finalFocus, onClose, children }: { title: string; mark?: Provider; locked?: boolean; width: string; finalFocus: RefObject<HTMLElement | null>; onClose: () => void; children: ReactNode }) {
+export function Sheet({ title, mark, locked, width, finalFocus, onClose, children }: { title: string; mark?: Provider; locked?: boolean; width: string; finalFocus?: RefObject<HTMLElement | null>; onClose: () => void; children: ReactNode }) {
   return (
     <Dialog open onOpenChange={(open) => !open && !locked && onClose()}>
       <DialogContent finalFocus={finalFocus} className={`top-[max(1rem,calc(50dvh-170px))] max-h-[min(85dvh,calc(50dvh+170px-1rem))] ${width} -translate-x-1/2 translate-y-0 gap-0 bg-raised p-1.5`}>
@@ -263,13 +263,14 @@ function Row({ signin, isDefault, usage, now, makeDefault, rename, remove }: { s
       {!signin.pending && (
         <>
           <DropdownMenuItem disabled={relayed} title={relayed ? relayedRename : undefined} onClick={() => rename(more.current)}>
-            Rename…
+            <Icon name="pen" />
+            Rename
           </DropdownMenuItem>
-          {!isDefault && <DropdownMenuItem onClick={makeDefault}>Make default</DropdownMenuItem>}
+          {!isDefault && <DropdownMenuItem onClick={makeDefault}><Icon name="circle-check" />Make default</DropdownMenuItem>}
           <DropdownMenuSeparator />
         </>
       )}
-      <DropdownMenuItem onClick={() => remove(more.current)}>{signin.pending ? "Stop signing in…" : "Remove…"}</DropdownMenuItem>
+      <DropdownMenuItem onClick={() => remove(more.current)}><Icon name={signin.pending ? "xmark" : "trash"} />{signin.pending ? "Stop signing in" : "Remove"}</DropdownMenuItem>
     </>
   );
   return (
@@ -386,7 +387,7 @@ function availability(model: CustomModel, accounts: SignIn[], refused: Record<st
 // A model the user added for this agent: its name in the pickers, its id, and who can't use it.
 function ModelRow({ model, note, remove }: { model: CustomModel; note: string | null; remove: (from: HTMLElement | null) => void }) {
   const more = useRef<HTMLButtonElement>(null);
-  const items = <DropdownMenuItem onClick={() => remove(more.current)}>Remove…</DropdownMenuItem>;
+  const items = <DropdownMenuItem onClick={() => remove(more.current)}><Icon name="trash" />Remove</DropdownMenuItem>;
   return (
     <RowMenu items={items}>
       <li className="flex min-h-[60px] items-center gap-3 py-2.5 md:min-h-[52px]">

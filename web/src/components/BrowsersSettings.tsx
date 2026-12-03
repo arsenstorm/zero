@@ -247,7 +247,7 @@ function ChromeExtension() {
             <Link to="/settings/devices" className="font-medium text-ink underline decoration-dashed underline-offset-4">
               Settings › Devices
             </Link>
-            , click Add device…, and Copy link under Add a browser extension. Paste the link in the extension's Pair page.
+            , click Add device, and Copy link under Add a browser extension. Paste the link in the extension's Pair page.
           </li>
         </ol>
       </li>

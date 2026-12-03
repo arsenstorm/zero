@@ -68,7 +68,7 @@ export function TasksMenu({ rows, sort, setSort, className }: { rows: BoardRow[]
           )}
           <DropdownMenuItem render={<Link to="/archived" />}>
             <Icon name="box-archive" />
-            Archived tasks…
+            Archived tasks
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>

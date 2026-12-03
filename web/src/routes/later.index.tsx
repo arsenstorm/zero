@@ -55,7 +55,7 @@ function LaterPage() {
               className="flex h-8 items-center gap-1.5 rounded-lg px-3 text-sm font-medium text-muted transition-colors duration-150 hover:bg-hover hover:text-ink"
             >
               <Icon name="compose" className="size-4" />
-              New note…
+              New note
             </button>
           </div>
           <input data-1p-ignore
