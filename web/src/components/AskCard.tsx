@@ -53,8 +53,8 @@ let carried = 0;
 const remember = () => (carried = document.activeElement?.matches("[data-ask] :focus-visible") ? Date.now() : 0);
 
 // The control that comes in its place takes the focus: an ask's first row, or a run's Stop. Checked on each render: a
-// run's button shows only once it starts. `on` false (a run waiting for its answer): nothing takes the focus and the
-// carry is dropped, so an Enter pressed after the last answer never approves a command.
+// run's button shows only once it starts. `on` false (a card that approves, carriesFocus): nothing takes the focus and the
+// carry is dropped, so an Enter pressed after the last answer never approves anything.
 function useCarried<T extends HTMLButtonElement>(on = true) {
   const ref = useRef<T>(null);
   useEffect(() => {
@@ -135,7 +135,7 @@ function Allow({ approval, session, pager }: { approval: Approval; session: stri
       <ol className="flex shrink-0 flex-col gap-1.5 pointer-coarse:gap-2">
         {approval.choices.map((choice, index) => (
           <li key={choice.id}>
-            <Row tight number={index + 1} picked={picked} onClick={() => pick(index)}>
+            <Row tight carry={carriesFocus(approval)} number={index + 1} picked={picked} onClick={() => pick(index)}>
               <span className="text-[15px]">{choice.label}</span>
             </Row>
           </li>

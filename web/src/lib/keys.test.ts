@@ -29,7 +29,10 @@ test("keys are written as the platform writes them", () => {
   expect(shortcutKeys(keys.rewind, true)).toEqual(["Esc", "Esc"]);
 });
 
-test("a run waiting for its answer never takes a carried focus; a choice and a run's Stop do", () => {
+test("nothing that approves takes a carried focus; a choice and a run's Stop do", () => {
+  expect(carriesFocus({ choices: [{ id: "allow", label: "Allow" }] })).toBe(false);
+  expect(carriesFocus({ kind: "choice", state: "waiting", mcp: { name: "docs" } })).toBe(false);
+  expect(carriesFocus({ kind: "choice", state: "waiting", onThisMachine: true })).toBe(false);
   expect(carriesFocus({ kind: "run", state: "waiting" })).toBe(false);
   expect(carriesFocus({ kind: "choice", state: "waiting" })).toBe(true);
   expect(carriesFocus({ kind: "run", state: "running" })).toBe(true);
