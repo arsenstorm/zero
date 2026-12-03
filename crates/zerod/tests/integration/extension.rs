@@ -114,7 +114,7 @@ async fn agents_socket(zerod: &zerod::server::Zerod) -> std::path::PathBuf {
 #[tokio::test]
 async fn an_agents_socket_attaches_no_browser() {
     let (port, zerod, mut page) = zero_beta("ext-agent-attach").await;
-    zerod.browsers.set_gate(std::sync::Arc::new(|_| Err("zero-beta attaches no browser on its socket".into())));
+    zerod.browsers.set_gate(std::sync::Arc::new(|_| Err("Zero attaches no browser on its socket".into())));
     let socket = agents_socket(&zerod).await;
     let attach = crate::tunnel::call(&socket, json!({"id": 1, "op": "browserAttach", "browser": {"id": "chrome-x"}})).await;
     assert!(attach.as_ref().is_err_and(|e| e.contains("Only a browser Zero set up may attach")), "{attach:?}");

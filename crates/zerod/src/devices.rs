@@ -279,7 +279,7 @@ pub const OWN_OPS: [&str; 28] = [
 /// it was.
 pub fn refused_args(op: &str, args: Option<&Value>) -> Option<&'static str> {
     let fresh = op == "restart" && args.is_some_and(|a| a["fresh"] == true);
-    (fresh && crate::beta::isolated()).then_some("A device restarts zero-beta as it was started, never fresh")
+    (fresh && crate::beta::isolated()).then_some("A device restarts Zero as it was started, never fresh")
 }
 
 /// A task's folder read (files.rs): a browser at Work or above, in an isolated build only for now (the direction

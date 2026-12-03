@@ -566,7 +566,7 @@ fn the_gate_zerod_sets_refuses_every_peer_in_zero_beta_and_checks_the_peer_other
     let token = zerod::peer::audit_token(std::os::fd::AsRawFd::as_raw_fd(&mine));
     for own in [true, false] {
         let beta = zerod::browser::gate_for(true, own).expect("zero-beta sets a gate");
-        assert!(beta(token).unwrap_err().contains("zero-beta"));
+        assert!(beta(token).unwrap_err().contains("attaches no browser"));
         assert!(beta(None).is_err());
     }
     let users = zerod::browser::gate_for(false, true).expect("the user's own zerod sets the peer gate");

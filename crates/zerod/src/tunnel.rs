@@ -434,13 +434,13 @@ pub fn console_link(link: &str) -> Option<String> {
 /// linked there (macs_pairing) are listed and removed there alone, and renamed nowhere.
 pub fn browsers_pairing(zerod: &Zerod, own: &str, op: &str, key: Option<&str>, name: Option<&str>, sealed: bool) -> Result<Value, String> {
     let shown = |d: &Device| sealed || d.kind != Kind::Mac;
-    let elsewhere = || Err("Add a device in zero-beta's page on its own machine".to_string());
+    let elsewhere = || Err("Add a device in Zero's page on its own machine".to_string());
     match op {
         "pairBrowser" | "pairExtension" if !sealed => elsewhere(),
         "removeDevice" if !sealed && key != Some(own) => elsewhere(),
         "pairBrowser" => {
             let tunnel = &zerod.integrations.tunnel;
-            let keys = tunnel.keys().ok_or("zero-beta isn't on a relay: start it with --relay to add a browser elsewhere")?;
+            let keys = tunnel.keys().ok_or("Zero isn't on a relay: start it with --relay to add a browser elsewhere")?;
             let public = keys.key().ok_or("This Mac's tunnel has no key")?.public();
             let code = tunnel.codes.lock().unwrap().offer_for(Level::Work, Some(Kind::Browser), crate::now());
             let link = Invite { relay: keys.relay, mac: keys.mac, key: public, code: code.clone() }.link();
@@ -483,10 +483,10 @@ pub fn browsers_pairing(zerod: &Zerod, own: &str, op: &str, key: Option<&str>, n
         "renameDevice" => {
             let key = key.ok_or("Which device?")?;
             if !sealed && key != own {
-                return Err("Rename another device in zero-beta's page on its own machine".into());
+                return Err("Rename another device in Zero's page on its own machine".into());
             }
             let mut device = zerod.integrations.devices.list().into_iter().find(|d| d.key == key && d.kind != Kind::Mac);
-            let device = device.as_mut().ok_or("Not a browser or phone paired with zero-beta")?;
+            let device = device.as_mut().ok_or("Not a browser or phone paired with Zero")?;
             device.name = name.and_then(crate::devices::plain_name).ok_or("A device's name is plain text, up to 64 characters")?;
             zerod.integrations.save_device(device.clone())?;
             let _ = zerod.notices.send("devices");
@@ -495,7 +495,7 @@ pub fn browsers_pairing(zerod: &Zerod, own: &str, op: &str, key: Option<&str>, n
         _ => {
             let key = key.ok_or("Which device?")?;
             let gone = zerod.integrations.devices.list().into_iter().find(|d| d.key == key && shown(d));
-            let gone = gone.ok_or("Not a browser or phone paired with zero-beta")?;
+            let gone = gone.ok_or("Not a browser or phone paired with Zero")?;
             zerod.integrations.remove_device(key)?;
             let _ = zerod.notices.send("devices");
             // A linked Mac is told, so it forgets this one too, as the app's removeDevice does.
@@ -512,14 +512,14 @@ pub fn browsers_pairing(zerod: &Zerod, own: &str, op: &str, key: Option<&str>, n
 /// at Watch or Work, never Owner (the old lead, job 24); `tunnel` only the pairings waiting on the user.
 pub async fn macs_pairing(zerod: &Zerod, op: &str, args: &Value, sealed: bool) -> Result<Value, String> {
     if !sealed || !crate::beta::isolated() {
-        return Err("Link a Mac in zero-beta's page on its own machine".into());
+        return Err("Link a Mac in Zero's page on its own machine".into());
     }
     let level = || match serde_json::from_value(args["level"].clone()).unwrap_or(Level::Work) {
-        Level::Owner => Err("A Mac linked in zero-beta's page is at Watch or Work, never Owner".to_string()),
+        Level::Owner => Err("A Mac linked in Zero's page is at Watch or Work, never Owner".to_string()),
         level => Ok(level),
     };
     match op {
-        "pairCode" if args["kind"] != "mac" => Err("zero-beta's page makes a code for a Mac only: Add a browser makes a browser's".into()),
+        "pairCode" if args["kind"] != "mac" => Err("Zero's page makes a code for a Mac only: Add a browser makes a browser's".into()),
         // One Mac code at a time: a new one (another level picked) withdraws the link shown before it.
         "pairCode" => {
             let level = level()?;

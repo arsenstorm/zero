@@ -36,7 +36,7 @@ fn origin(asked: &Value) -> Result<&str, String> {
             && p.bytes().all(|b| b.is_ascii_digit())
             && p.parse::<u32>().is_ok_and(|p| (1..=65535).contains(&p))
     });
-    (hosted || local).then_some(origin).ok_or_else(|| "Not an account server zero-beta signs for".into())
+    (hosted || local).then_some(origin).ok_or_else(|| "Not an account server Zero signs for".into())
 }
 
 /// 64 lowercase hex characters: a challenge, a digest.
@@ -116,7 +116,7 @@ fn notice(zerod: &Zerod, text: String) {
 
 /// How long the user has to allow a change asked over the relay.
 pub const ALLOW_WITHIN: i64 = 5 * 60;
-const ANSWER_HERE: &str = "Answer it in zero-beta's page on its own machine";
+const ANSWER_HERE: &str = "Answer it in Zero's page on its own machine";
 
 /// What a device through the relay asks for, allowed only by the user on this machine (`Ask::on_this_machine`): an
 /// ask in the inbox, `title` and what the device `asks`, open 5 minutes. Ok once the user picks Allow; a refusal or the
@@ -139,7 +139,7 @@ pub async fn allowed(zerod: &Zerod, device: &str, title: &str, asks: &str) -> Re
             };
         }
         if events.recv().await.is_err_and(|e| matches!(e, tokio::sync::broadcast::error::RecvError::Closed)) {
-            return Err("zero-beta's inbox closed".into());
+            return Err("Zero's inbox closed".into());
         }
     }
 }
@@ -157,8 +157,8 @@ pub async fn op(zerod: &Zerod, op: &str, asked: &Value, device: &str, sealed: bo
         }
         "accountStatement" => {
             let (origin, email, challenge) = (origin(asked)?, email(asked)?, hex64(asked, "challenge")?);
-            let keys = zerod.integrations.tunnel.keys().ok_or("zero-beta isn't on a relay")?;
-            let noise = base64(&keys.key().ok_or("zero-beta's tunnel has no key")?.public());
+            let keys = zerod.integrations.tunnel.keys().ok_or("Zero isn't on a relay")?;
+            let noise = base64(&keys.key().ok_or("Zero's tunnel has no key")?.public());
             // One account per Mac: another one's sign-up only with the user's Allow.
             if !sealed && let Some(kept) = kept_account(home).filter(|kept| *kept != email) {
                 let asks = format!("asks to sign this Mac up for the Zero account {email}. This Mac is in the Zero account {kept}.");

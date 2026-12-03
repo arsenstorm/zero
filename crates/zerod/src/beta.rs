@@ -121,7 +121,7 @@ pub fn agent_env(folder: &Path, bin: &Path) -> std::io::Result<PathBuf> {
     } else {
         let refusing = folder.join("no-zero");
         std::fs::create_dir_all(&refusing)?;
-        let says = format!("#!/bin/sh\necho \"zero-beta: no zero built from source in \"{} >&2\nexit 127\n", quoted(bin));
+        let says = format!("#!/bin/sh\necho \"zerod: no zero built from source in \"{} >&2\nexit 127\n", quoted(bin));
         std::fs::write(refusing.join("zero"), says)?;
         use std::os::unix::fs::PermissionsExt;
         std::fs::set_permissions(refusing.join("zero"), std::fs::Permissions::from_mode(0o755))?;

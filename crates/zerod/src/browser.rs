@@ -282,7 +282,7 @@ pub type Gate = Arc<dyn Fn(Option<[u32; 8]>) -> Result<(), String> + Send + Sync
 /// own zerod, a browser's native host or Zero Browser; on another home, none, as with `peers`.
 pub fn gate_for(beta: bool, own: bool) -> Option<Gate> {
     match (beta, own) {
-        (true, _) => Some(Arc::new(|_| Err("zero-beta attaches no browser on its socket".into()))),
+        (true, _) => Some(Arc::new(|_| Err("Zero attaches no browser on its socket".into()))),
         (false, true) => Some(Arc::new(crate::peer::may_attach_browser)),
         (false, false) => None,
     }
@@ -351,7 +351,7 @@ impl Browsers {
     /// zero-beta's pick for `session` (None: only checked): a paired browser by its key, connected or not, or a
     /// connected one by its device's name. zero-beta opens no browser.
     pub fn pick_for(&self, session: Option<&str>, want: &str) -> Result<String, String> {
-        let names = self.pinned.lock().unwrap().as_ref().map(|p| p.names.clone()).ok_or("A task's browser is picked in zero-beta")?;
+        let names = self.pinned.lock().unwrap().as_ref().map(|p| p.names.clone()).ok_or("A task's browser is picked in Zero")?;
         let mut state = self.state.lock().unwrap();
         let named: Vec<String> = state
             .browsers
@@ -971,7 +971,7 @@ impl Browsers {
                 }
                 // zero-beta opens no Chrome: one pairs its extension with it.
                 if crate::beta::ON {
-                    return Err("Zero for Chrome isn't connected to zero-beta. End your turn rather than retrying: Zero tells this task when it connects. If it's needed now, ask the user to open Chrome with the Zero beta extension paired (zero-beta's Settings › Devices › Add a browser extension).".into());
+                    return Err("Zero for Chrome isn't connected to Zero. End your turn rather than retrying: Zero tells this task when it connects. If it's needed now, ask the user to open Chrome with the Zero extension paired (Zero's Settings › Devices › Add a browser extension).".into());
                 }
                 return Err("Zero for Chrome isn't connected, though Zero opened Chrome (its extension may be off, or Chrome hasn't finished starting). End your turn rather than retrying: Zero tells this task when it connects. If it's needed now, ask the user to check Chrome has the Zero extension on (Zero's Settings › Browsers).".into());
             };

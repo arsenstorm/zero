@@ -100,7 +100,7 @@ async fn main() {
         let exe = std::env::current_exe().and_then(|exe| exe.canonicalize()).unwrap_or_default();
         match zerod::beta::tools_in(&args.beside, &exe, theirs) {
             Ok(tools) => zerod::beta::set_tools(tools),
-            Err(error) => eprintln!("zero-beta: couldn't write its agents' plugin folder: {error}"),
+            Err(error) => eprintln!("zerod: couldn't write its agents' plugin folder: {error}"),
         }
     }
     // zero-beta's Claude agents call the `zero` built from source in `bin` beside it (beta::agent_env).
@@ -109,11 +109,11 @@ async fn main() {
         let exe = std::env::current_exe().and_then(|exe| exe.canonicalize());
         let bin = exe.ok().and_then(|exe| Some(exe.parent()?.join("bin"))).unwrap_or_default();
         if !bin.join("zero").is_file() {
-            eprintln!("zero-beta: no zero built from source in {}: its agents' `zero` refuses", bin.display())
+            eprintln!("zerod: no zero built from source in {}: its agents' `zero` refuses", bin.display())
         }
         match zerod::beta::agent_env(&args.beside, &bin) {
             Ok(file) => zerod::beta::set_agent_env(&file),
-            Err(error) => eprintln!("zero-beta: couldn't write its agents' environment: {error}"),
+            Err(error) => eprintln!("zerod: couldn't write its agents' environment: {error}"),
         }
     }
     let daemon = open_daemon(&args);
@@ -182,7 +182,7 @@ async fn main() {
         let zerod = zerod.clone();
         tokio::spawn(async move {
             if let Err(error) = zerod::server::serve_agents(zerod, agents).await {
-                eprintln!("zero-beta: couldn't serve the agents' socket: {error}");
+                eprintln!("zerod: couldn't serve the agents' socket: {error}");
             }
         });
     }
@@ -348,7 +348,7 @@ impl Args {
                     eprintln!("usage: zerod [mcp] [--home DIR] [--socket PATH] [--cli-socket PATH] [--asks FILE]");
                     if zerod::beta::ON {
                         eprintln!(
-                            "       zero-beta serve [--port N] [--web DIR] [--fake-agent] [--code-file FILE] [--relay URL] [the flags above]"
+                            "       zerod serve [--port N] [--web DIR] [--fake-agent] [--code-file FILE] [--relay URL] [the flags above]"
                         );
                     }
                     std::process::exit(2);
@@ -494,14 +494,14 @@ async fn serve_web(zerod: zerod::server::Zerod, web: &WebArgs, args: &Args) {
     let listener = match tokio::net::TcpListener::bind(("127.0.0.1", web.port)).await {
         Ok(listener) => listener,
         Err(error) => {
-            eprintln!("zero-beta: can't listen on 127.0.0.1:{}: {error}", web.port);
+            eprintln!("zerod: can't listen on 127.0.0.1:{}: {error}", web.port);
             std::process::exit(1)
         }
     };
     let port = listener.local_addr().map(|a| a.port()).unwrap_or(web.port);
     // Where the user's Zero reads it, so its browser tools keep off this console too (browser::consoles).
     if let Err(error) = std::fs::write(zerod::beta::web_port_file(args.home.parent().unwrap_or(&args.home)), port.to_string()) {
-        eprintln!("zero-beta: couldn't note the port in {}: {error}", args.home.display())
+        eprintln!("zerod: couldn't note the port in {}: {error}", args.home.display())
     }
     let files = match &web.folder {
         Some(folder) => zerod::web::Files::Folder(folder.clone()),
@@ -514,15 +514,15 @@ async fn serve_web(zerod: zerod::server::Zerod, web: &WebArgs, args: &Args) {
     if let Some(file) = &web.code_file
         && let Err(error) = zerod::integrations::write_private(file, code.as_bytes())
     {
-        eprintln!("zero-beta: couldn't write the code to {}: {error}", file.display())
+        eprintln!("zerod: couldn't write the code to {}: {error}", file.display())
     }
     let admit = zerod::web::code(&code, zerod::web::CODE_LIFE);
     let again = zerod::web::again(&args.socket, web.code_file.as_deref());
-    println!("zero-beta: open http://{}:{port} and pair with code {} {}", zerod::web::NAME, &code[..3], &code[3..]);
-    println!("zero-beta: the code works once, for 10 minutes. Home: {}", args.home.display());
+    println!("zerod: open http://{}:{port} and pair with code {} {}", zerod::web::NAME, &code[..3], &code[3..]);
+    println!("zerod: the code works once, for 10 minutes. Home: {}", args.home.display());
     tokio::spawn(async move {
         if let Err(error) = zerod::web::serve(listener, Arc::new(zerod::web::Web { zerod, files, admit, again })).await {
-            eprintln!("zero-beta: the web bridge stopped: {error}")
+            eprintln!("zerod: the web bridge stopped: {error}")
         }
     });
 }
@@ -531,18 +531,18 @@ async fn serve_web(zerod: zerod::server::Zerod, web: &WebArgs, args: &Args) {
 /// not use stops it here.
 async fn serve_remote(zerod: &zerod::server::Zerod, relay: &str) {
     if let Err(error) = zerod::tunnel::start_remote(zerod, relay) {
-        eprintln!("zero-beta: {error}");
+        eprintln!("zerod: {error}");
         std::process::exit(2)
     }
     let level = serde_json::json!({"level": "work", "kind": "browser"});
     match zerod::tunnel::op(zerod, "pairCode", level).await {
         Ok(code) => {
             let link = code["link"].as_str().unwrap_or("");
-            println!("zero-beta: a browser elsewhere pairs with {link} (once, for 5 minutes)");
+            println!("zerod: a browser elsewhere pairs with {link} (once, for 5 minutes)");
             if let Some(console) = zerod::tunnel::console_link(link) {
-                println!("zero-beta: or opens {console}");
+                println!("zerod: or opens {console}");
             }
         }
-        Err(error) => eprintln!("zero-beta: no browser code: {error}"),
+        Err(error) => eprintln!("zerod: no browser code: {error}"),
     }
 }

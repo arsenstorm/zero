@@ -285,9 +285,7 @@ async fn pair(web: &Web, stream: &mut TcpStream, head: &Head, mut body: Vec<u8>)
     };
     match (web.admit)(body["code"].as_str().unwrap_or_default()) {
         Err(Refused::Wrong) => refuse(stream, "403 Forbidden", "That code isn't right.").await,
-        Err(Refused::Gone) => {
-            refuse(stream, "410 Gone", "That code was used or has expired. Start zero-beta serve again for a new one.").await
-        }
+        Err(Refused::Gone) => refuse(stream, "410 Gone", "That code was used or has expired. Start zerod serve again for a new one.").await,
         Ok(()) => {
             let device = crate::devices::Device {
                 key: device_key(&key),

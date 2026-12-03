@@ -83,7 +83,7 @@ fn allowed(root: &Path, home: &Path, inside: &Path) -> bool {
 /// The task's folder, and the snapshot of its last message that has one (its id and commit).
 fn task(zerod: &Zerod, session: Option<&str>) -> Result<(PathBuf, Option<(String, String)>), String> {
     if !crate::beta::isolated() {
-        return Err("A task's files are read in zero-beta only, for now".into());
+        return Err("A task's files are read in Zero's page only, for now".into());
     }
     let conversation = zerod.daemon.get(session.ok_or("Which session?")?).ok_or("No such task")?;
     // The folder held to the rule as a whole: a task may work in one no device may read.

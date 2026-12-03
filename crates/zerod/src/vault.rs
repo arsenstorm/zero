@@ -37,7 +37,7 @@ pub fn for_home(home: &Path, own: bool) -> (Vault, Vault) {
 }
 
 /// zero-beta never calls the Keychain: its secrets are in files in ~/.zero-beta.
-const NO_KEYCHAIN: &str = "zero-beta keeps nothing in the Keychain";
+const NO_KEYCHAIN: &str = "Zero keeps nothing in the Keychain";
 
 impl Vault {
     pub fn read(&self) -> Result<Option<Vec<u8>>, String> {

@@ -336,7 +336,7 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
                 let answer = if request.key.as_deref() == Some(key) {
                     crate::tunnel::browsers_pairing(&zerod, key, &request.op, Some(key), None, false)
                 } else {
-                    Err("An extension removes only itself: remove other devices in zero-beta's page".into())
+                    Err("An extension removes only itself: remove other devices in Zero's page".into())
                 };
                 let _ = out.send(match answer {
                     Ok(result) => json!({"id": request.id, "ok": true, "result": result}),
@@ -387,7 +387,7 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
                 && matches!(request.op.as_str(), "choose" | "answerAsk" | "reply" | "deliver" | "takeBack")
                 && request.ask().ok().and_then(|id| zerod.inbox.ask(&id)).is_some_and(|a| a.on_this_machine)
             {
-                let error = "Answer it in zero-beta's page on its own machine";
+                let error = "Answer it in Zero's page on its own machine";
                 let _ = out.send(json!({"id": request.id, "ok": false, "error": error}));
                 continue;
             }
@@ -402,13 +402,13 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
             }
             // A value typed in goes only the loopback bridge's way (devices::TYPED), from any device.
             if request.op == "saveSignIn" && !sealed && request.signin.as_ref().is_some_and(|s| !s["value"].is_null()) {
-                let error = "A key is typed only in zero-beta's page on this machine";
+                let error = "A key is typed only in Zero's page on this machine";
                 let _ = out.send(json!({"id": request.id, "ok": false, "error": error}));
                 continue;
             }
             // An account renamed from a browser: in the page on this machine only (the lead, 2026-12-02).
             if kind == crate::devices::Kind::Browser && request.op == "renameSignIn" && !sealed {
-                let error = "An account is renamed in zero-beta's page on its own machine";
+                let error = "An account is renamed in Zero's page on its own machine";
                 let _ = out.send(json!({"id": request.id, "ok": false, "error": error}));
                 continue;
             }
@@ -432,7 +432,7 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
                     .and_then(|id| zerod.daemon.signins.get(id))
                     .is_some_and(|s| s.kind == crate::signins::Kind::ClaudeHome)
             {
-                let error = "A Claude Code sign-in's code is typed only in zero-beta's page on this machine";
+                let error = "A Claude Code sign-in's code is typed only in Zero's page on this machine";
                 let _ = out.send(json!({"id": request.id, "ok": false, "error": error}));
                 continue;
             }
@@ -454,7 +454,7 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
                 let answering = matches!(request.op.as_str(), "choose" | "answerAsk" | "reply" | "deliver");
                 if answering && request.ask().ok().and_then(|id| zerod.inbox.ask(&id)).is_some_and(|a| a.mcp.is_some()) {
                     let error = match page_here {
-                        true => "An MCP server is approved in zero-beta's page on its own machine",
+                        true => "An MCP server is approved in Zero's page on its own machine",
                         false => "An MCP server is the owner's to add: this device's level is lower, set on this Mac",
                     };
                     let _ = out.send(json!({"id": request.id, "ok": false, "error": error}));
@@ -675,7 +675,9 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
                 let _ = out.send(json!({"id": request.id, "ok": false, "error": error}));
                 continue;
             }
-            if let Some(session) = (request.op == "send" && user).then(|| request.session().ok()).flatten().and_then(|s| zerod.daemon.resolve(&s).ok()) {
+            if let Some(session) =
+                (request.op == "send" && user).then(|| request.session().ok()).flatten().and_then(|s| zerod.daemon.resolve(&s).ok())
+            {
                 zerod.browsers.resume(&session)
             }
         }

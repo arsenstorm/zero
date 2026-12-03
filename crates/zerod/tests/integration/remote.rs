@@ -243,11 +243,11 @@ async fn a_browser_over_the_relay_is_refused_what_the_bridge_refuses_and_any_typ
         })
         .unwrap();
     let code = browser.call(json!({"op": "signInCode", "signin": {"id": login.id, "code": "good-code"}})).await;
-    let refused = if zerod::beta::isolated() { "only in zero-beta's page" } else { "isn't open to this device" };
+    let refused = if zerod::beta::isolated() { "only in Zero's page" } else { "isn't open to this device" };
     assert!(code.as_ref().is_err_and(|e| e.contains(refused)), "{code:?}");
     let key = json!({"op": "saveSignIn", "signin": {"cli": "claude", "kind": "apiKey", "label": "Typed", "value": "sk-ant-remote-marker"}});
     let answer = browser.call(key).await;
-    let typed = |e: &String| e.contains("isn't open to this device") || e.contains("typed only in zero-beta's page");
+    let typed = |e: &String| e.contains("isn't open to this device") || e.contains("typed only in Zero's page");
     assert!(answer.as_ref().is_err_and(typed), "a key typed in a remote page is refused: {answer:?}");
     let slack = browser.call(json!({"op": "connectSlack", "args": {"token": "xoxp-remote-marker"}})).await;
     assert!(slack.as_ref().is_err_and(|e| e.contains("isn't open to this device")), "{slack:?}");
@@ -523,7 +523,7 @@ async fn a_browser_over_the_relay_lists_the_beta_s_devices_and_removes_only_itse
     zerod.integrations.save_device(device("phone-key", "iPhone", zerod::devices::Kind::Phone)).unwrap();
     let invite = browser_code(&socket).await;
     let mut first = phone(&relay, &mac, theirs, &Key::random(), hello(Some(&invite.code))).await.unwrap();
-    let refused = "Add a device in zero-beta's page on its own machine";
+    let refused = "Add a device in Zero's page on its own machine";
     let answer = first.call(json!({"op": "pairBrowser"})).await;
     assert!(answer.as_ref().is_err_and(|e| e.contains(refused)), "one browser's session adds no lasting device: {answer:?}");
     let second_invite = browser_code(&socket).await;

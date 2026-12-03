@@ -2072,7 +2072,7 @@ pub(crate) mod isolated {
         );
         assert!(added["at"].as_i64().is_some_and(|at| (at - zerod::now()).abs() < 60), "{added}");
 
-        let refused = "Add a device in zero-beta's page on its own machine";
+        let refused = "Add a device in Zero's page on its own machine";
         let answer = elsewhere.call(json!({"op": "pairBrowser"})).await;
         assert!(answer.as_ref().is_err_and(|e| e.contains(refused)), "{answer:?}");
         let devices = elsewhere.call(json!({"op": "devices"})).await.unwrap();
@@ -2611,7 +2611,7 @@ pub(crate) mod isolated {
         let rename = |key: &str, name: &str| json!({"op": "renameDevice", "key": key, "name": name});
         assert_eq!(elsewhere.call(rename(&mine, "Work laptop")).await, Ok(Value::Null));
         let answer = elsewhere.call(rename(&page, "Mine now")).await;
-        assert_eq!(answer, Err("Rename another device in zero-beta's page on its own machine".into()));
+        assert_eq!(answer, Err("Rename another device in Zero's page on its own machine".into()));
         let answer = unnamed.call(rename(&mine, "Mine now")).await;
         assert!(answer.is_err(), "{answer:?}");
         let mut told = zerod.notices.subscribe();
@@ -2632,7 +2632,7 @@ pub(crate) mod isolated {
         };
         zerod.integrations.save_device(studio).unwrap();
         let answer = local.call("renameDevice", json!({"key": "mac-key", "name": "Mine"})).await;
-        assert_eq!(answer["error"], "Not a browser or phone paired with zero-beta", "{answer}");
+        assert_eq!(answer["error"], "Not a browser or phone paired with Zero", "{answer}");
         let answer = local.call("renameDevice", json!({"key": page, "name": " \u{1}\u{200b} "})).await;
         assert_eq!(answer["error"], "A device's name is plain text, up to 64 characters", "{answer}");
         let kept: Vec<_> = zerod.integrations.devices.list().into_iter().map(|d| d.name).collect();
@@ -2718,9 +2718,9 @@ pub(crate) mod isolated {
         let page = zerod.integrations.devices.list()[0].key.clone();
         let server = json!({"id": "", "name": "Docs", "url": "https://mcp.example.com", "enabled": true});
         for (request, refused) in [
-            (json!({"op": "pairBrowser"}), "Add a device in zero-beta's page on its own machine"),
-            (json!({"op": "removeDevice", "key": page}), "Add a device in zero-beta's page on its own machine"),
-            (json!({"op": "renameDevice", "key": page, "name": "Mine"}), "Rename another device in zero-beta's page on its own machine"),
+            (json!({"op": "pairBrowser"}), "Add a device in Zero's page on its own machine"),
+            (json!({"op": "removeDevice", "key": page}), "Add a device in Zero's page on its own machine"),
+            (json!({"op": "renameDevice", "key": page, "name": "Mine"}), "Rename another device in Zero's page on its own machine"),
             (json!({"op": "saveMcpServer", "server": server}), "Only on the Mac: saveMcpServer"),
             (json!({"op": "deleteMcpServer", "id": "docs"}), "Only on the Mac: deleteMcpServer"),
             (json!({"op": "claudeSignIn", "signin": {"label": "Work"}}), "claudeSignIn isn't open to this device"),
@@ -2767,7 +2767,7 @@ pub(crate) mod isolated {
         // Refusals first: through the relay, by any answer, and an agent on the socket.
         for op in ["choose", "answerAsk", "reply", "deliver"] {
             let answer = elsewhere.call(json!({"op": op, "ask": id, "option": 0, "text": ""})).await;
-            assert!(answer.as_ref().is_err_and(|e| e.contains("zero-beta's page on its own machine")), "{op}: {answer:?}");
+            assert!(answer.as_ref().is_err_and(|e| e.contains("Zero's page on its own machine")), "{op}: {answer:?}");
             assert!(waiting(&id), "{op} through the relay left it open");
         }
         for _ in 0..200 {
@@ -2867,7 +2867,7 @@ pub(crate) mod isolated {
         let mut asked = rename(&id, "Mine");
         asked["op"] = json!("renameSignIn");
         let answer = elsewhere.call(asked.clone()).await;
-        assert!(answer.as_ref().is_err_and(|e| e.contains("zero-beta's page on its own machine")), "{answer:?}");
+        assert!(answer.as_ref().is_err_and(|e| e.contains("Zero's page on its own machine")), "{answer:?}");
         let socket = zerod.daemon.home().join("zerod.sock");
         tokio::spawn(zerod::server::serve(zerod.clone(), socket.clone()));
         for _ in 0..200 {

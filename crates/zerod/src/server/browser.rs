@@ -47,10 +47,10 @@ pub(super) async fn handle(zerod: &Zerod, request: Request) -> Result<Value, Str
         }
         // The beta extension as a file, for a paired page to save: never served to an unpaired request (no route has it).
         "extensionZip" => {
-            let zip = crate::browser::EXTENSION_ZIP.ok_or("This zero-beta was built without its extension: build it with make beta")?;
+            let zip = crate::browser::EXTENSION_ZIP.ok_or("This Zero was built without its extension: build it with make beta")?;
             let version = crate::browser::EXTENSION_VERSION;
             Ok(json!({
-                "name": format!("zero-beta-chrome-{version}.zip"),
+                "name": format!("zero-chrome-{version}.zip"),
                 "id": crate::browser::BETA_EXTENSION,
                 "version": version,
                 "data": crate::images::base64(zip),
@@ -215,7 +215,10 @@ pub(super) async fn own_op(zerod: &Zerod, id: &str, op: &str, asked: &Value) -> 
         // How many tabs each task has open in this browser (its groups' and those given it), on attach and as they
         // open and close: a task drives it, for the strip, while it has one.
         "browserOpenTabs" => {
-            let tabs = asked["tabs"].as_object().filter(|t| t.len() <= 500).ok_or("tabs: each task's session and how many of its tabs are open")?;
+            let tabs = asked["tabs"]
+                .as_object()
+                .filter(|t| t.len() <= 500)
+                .ok_or("tabs: each task's session and how many of its tabs are open")?;
             let counts = tabs.iter().map(|(session, n)| Some((session.clone(), n.as_u64()?))).collect::<Option<_>>();
             zerod.browsers.open_tabs(id, counts.ok_or("tabs: each count a whole number")?);
             Ok(Value::Null)

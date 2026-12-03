@@ -168,7 +168,7 @@ async fn an_account_statement_is_refused_without_a_relay_for_another_origin_with
     // Off the relay, there's no address for the account server to keep.
     let alone = zerod_in(&temp_dir("account-no-relay"));
     let answer = zerod::account::op(&alone, "accountStatement", &good, "", true).await;
-    assert!(answer.as_ref().is_err_and(|e| e.contains("zero-beta isn't on a relay")), "{answer:?}");
+    assert!(answer.as_ref().is_err_and(|e| e.contains("Zero isn't on a relay")), "{answer:?}");
     drop(zerod);
 }
 

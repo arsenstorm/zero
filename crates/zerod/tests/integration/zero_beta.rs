@@ -194,7 +194,7 @@ fn a_published_page_keeps_two_publishes_of_assets_and_an_install_removes_it() {
     program(&built.join("bin/zero"), "source");
     let (ok, said) = run("install-beta.sh", &built);
     assert!(ok, "{said}");
-    assert!(!web.exists(), "a new zero-beta serves its own page: {said}");
+    assert!(!web.exists(), "a new zerod serves its own page: {said}");
 }
 
 /// A beta's Codex is told the PATH its commands get (shell_environment_policy.set.PATH): the one its login shell has
