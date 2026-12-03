@@ -1539,6 +1539,10 @@ export const inInbox = (ask: Ask, ran: string[]) => waiting(ask) || showsRun(ask
 export const useInboxCount = () => useZero((s) => s.asks.filter((a) => inInbox(a, s.ran)).length);
 
 export const zero = new Zero();
+
+// A hot update would make a second Zero that nothing connects, and every page it re-imports would read that one:
+// skeletons for good, no line saying why. The page loads again instead. The server's own copy (SSR) has no page.
+if (import.meta.hot && typeof window !== "undefined") import.meta.hot.accept(() => location.reload());
 // What a failed call says: zero.call rejects with zerod's error.
 export const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
