@@ -9,6 +9,7 @@ plugin({
   setup(build) {
     // bun reads `virtual:` as a namespace of its own.
     build.onLoad({ filter: /^nucleo\//, namespace: "virtual" }, () => ({ contents: "export default null;", loader: "js" }));
+    build.onLoad({ filter: /^lucide$/, namespace: "virtual" }, () => ({ contents: 'export * from "lucide-react";', loader: "js" }));
     build.onResolve({ filter: /\?(url|raw)$|\.css$/ }, (args) => ({ path: args.path, namespace: "stub" }));
     build.onLoad({ filter: /.*/, namespace: "stub" }, () => ({ contents: "export default \"\";", loader: "js" }));
   },

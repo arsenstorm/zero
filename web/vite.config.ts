@@ -48,6 +48,25 @@ const nucleo: Plugin = {
   },
 };
 
+// `virtual:lucide`: Lucide's icons for ui/icon.tsx, which names one beside every Nucleo icon. Only those drawn are in
+// the build: an icon with no Nucleo file here. The others are one empty component (29 KB less, with zero-private).
+const lucide: Plugin = {
+  name: "lucide",
+  resolveId: (id) => (id === "virtual:lucide" ? "\0virtual:lucide" : undefined),
+  load(id) {
+    if (id !== "\0virtual:lucide") return;
+    const table = readFileSync(fileURLToPath(new URL("./src/components/ui/icon.tsx", import.meta.url)), "utf8");
+    const has = new Map([...table.matchAll(/^import (\w+) from "virtual:nucleo\/([\w-]+)";$/gm)].map(([, name, file]) => [name, existsSync(`${icons}/${file}.svg`)]));
+    const names = table.match(/^import \{ ([^}]+) \} from "virtual:lucide";$/m)?.[1].split(", ") ?? [];
+    const rows = [...table.matchAll(/\[(\w+), (\w+|null), (\w+|null)\]/g)];
+    const drawn = new Set(rows.filter(([, , outline, glyph]) => !has.get(outline) && !has.get(glyph)).map(([, name]) => name));
+    // A name the table's rows don't account for stays real: an icon missing is worse than 300 bytes.
+    const real = names.filter((name) => drawn.has(name) || !rows.some(([, row]) => row === name));
+    const none = names.filter((name) => !real.includes(name));
+    return `export { ${real.join(", ")} } from "lucide-react";\nconst none = () => null;\nexport { ${none.map((name) => `none as ${name}`).join(", ")} };`;
+  },
+};
+
 export default defineConfig(({ command }) => ({
   // The dev page's origin, for the dev server alone: a build never holds it (package.json's build checks).
   define: command === "serve" && beta ? { "import.meta.env.VITE_ZERO_ORIGIN": JSON.stringify(beta) } : {},
@@ -74,5 +93,5 @@ export default defineConfig(({ command }) => ({
       "shiki/langs": fileURLToPath(new URL("./src/files/shiki-langs.ts", import.meta.url)),
     },
   },
-  plugins: [...(beta ? [door] : []), nucleo, tailwindcss(), tanstackStart({ spa: { enabled: true, prerender: { outputPath: "/index.html" } } }), react()],
+  plugins: [...(beta ? [door] : []), nucleo, lucide, tailwindcss(), tanstackStart({ spa: { enabled: true, prerender: { outputPath: "/index.html" } } }), react()],
 }));
