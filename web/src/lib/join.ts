@@ -194,7 +194,8 @@ async function dial(machine: Machine, way: 0 | 1, symbols: string, then: Way): P
       if (step > 0) return;
       refused = true;
       void fetch(`${relay.replace(/^ws/, "http")}/status`, { mode: "no-cors", cache: "no-store" }).then(
-        () => end(new Error("That machine isn't connected: it is off or asleep, or Zero isn't running on it. Try again once it is")),
+        // Opaque (no-cors): only that the relay answered at all, never its status, so the words claim no more.
+        () => end(new Error("The relay answered but wouldn't link to that machine: most likely it is off or asleep, or Zero isn't running on it. Try again once it is")),
         () => end(new Error("Zero couldn't reach that machine's relay: check this device's connection, then try again")),
       );
     };

@@ -59,7 +59,7 @@ test("a machine that isn't connected is told apart from a relay out of reach", a
     const stub = (status: (url: string) => Promise<Response>) =>
       (globalThis.fetch = ((url: string | URL, init?: RequestInit) => (String(url).endsWith("/status") ? status(String(url)) : real.fetch(url, init))) as typeof fetch);
     stub(async (url) => (asked.push(url), new Response(null)));
-    await expect(joinByKey(machine, makeSecretKey())).rejects.toThrow(/isn't connected/);
+    await expect(joinByKey(machine, makeSecretKey())).rejects.toThrow(/wouldn't link to that machine/);
     expect(asked).toEqual(["https://relay.example/status"]);
     stub(() => Promise.reject(new TypeError("Failed to fetch")));
     await expect(joinByKey(machine, makeSecretKey())).rejects.toThrow(/check this device's connection/);
