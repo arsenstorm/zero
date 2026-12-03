@@ -1701,7 +1701,10 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   // Two Claude accounts, the first the default; a Codex one still signing in (no task may take it).
   signIns: () => {
     for (const [id, f] of Object.entries(failed)) if (secs(now()) - f.at >= 600) delete failed[id];
-    return { signins: accounts, defaults, usage, refused, lastTurn, failed };
+    // The Claude accounts signed in by /login keep their sign-in in the Keychain (zero-beta's sandbox says so).
+    const note = { reason: "Its sign-in is in the Keychain, so its tasks can read the Keychain.", cure: "Run claude setup-token and add the token." };
+    const keychainOpen = { signins: Object.fromEntries(accounts.filter((a) => a.kind === "claudeHome" && !a.pending).map((a) => [a.id, note])) };
+    return { signins: accounts, defaults, usage, refused, lastTurn, failed, keychainOpen };
   },
   // As server/signins.rs, with stand-in values: Claude's setup-token takes "good-code"; Codex's device code is finished
   // by the checks (finishCodex, as the user on ChatGPT's page). No token is ever in an answer or event.
