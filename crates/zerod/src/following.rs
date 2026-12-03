@@ -658,7 +658,11 @@ impl Following {
                 kept.targets.get_mut(key).unwrap().next_poll = now() + interval;
             }
             Err(error) => {
-                eprintln!("zerod: following {key}: {error}");
+                // Said when it starts or changes: one that lasts (a follow left from before such were refused) would
+                // otherwise fill zerod.log every 15 minutes.
+                if before.2.as_ref() != Some(&error) {
+                    eprintln!("zerod: following {key}: {error}");
+                }
                 let interval = every(&kept, key);
                 let target = kept.targets.get_mut(key).unwrap();
                 target.fails = fails + 1;
