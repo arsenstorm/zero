@@ -747,16 +747,27 @@ class Zero {
 
   private async load() {
     // hello's flags first, so what is off over a relay (or without one) shows from the start.
-    const hello = (await this.call("hello").catch(() => null)) as { relay?: boolean; bridge?: boolean } | null;
-    this.set({ relayed: this.relay || hello?.bridge === false || checksRelayed(), onRelay: hello?.relay });
-    const rows = await this.call("board");
-    // `macs`: the other Macs' tasks too, their ids ending "@<that Mac>" (federation.rs; lib/network.ts).
-    const tasks = await this.call("list", { macs: true });
-    this.teams = teamsOf((rows as BoardRow[]) ?? []);
-    const workspaces = await this.call("workspaces");
-    this.set({ rows: (rows as BoardRow[]) ?? [], tasks: (tasks as Summary[]) ?? [], workspaces: (workspaces as Workspace[]) ?? [] });
+    // The first screen's data asked at once, one round trip: the board is subscribe's first event (connection.rs
+    // feed), not an op of its own. A change in the moment between list's read and its answer can be overwritten by it;
+    // asked in turn, every change in that whole round trip was missed instead.
+    const board = new Promise<BoardRow[]>((resolve) => (this.firstBoard = resolve));
+    const [hello, tasks, workspaces, rows] = await Promise.all([
+      this.call("hello").catch(() => null) as Promise<{ relay?: boolean; bridge?: boolean } | null>,
+      // `macs`: the other Macs' tasks too, their ids ending "@<that Mac>" (federation.rs; lib/network.ts).
+      this.call("list", { macs: true }),
+      this.call("workspaces"),
+      board,
+      this.call("subscribe", { lazy: true, macs: true }),
+    ]);
+    this.teams = teamsOf(rows);
+    this.set({
+      relayed: this.relay || hello?.bridge === false || checksRelayed(),
+      onRelay: hello?.relay,
+      rows,
+      tasks: (tasks as Summary[]) ?? [],
+      workspaces: (workspaces as Workspace[]) ?? [],
+    });
     this.network();
-    await this.call("subscribe", { lazy: true, macs: true });
     await this.call("inbox", { macs: true });
     // The tasks open here may have moved on while away.
     for (const id of Object.keys(this.truth.conversations)) await this.recent(id);
@@ -881,6 +892,8 @@ class Zero {
       }
       case "board": {
         const rows: BoardRow[] = message.rows ?? [];
+        // The first, while load() waits for it: it sets the board with the list it asked beside it.
+        if (this.firstBoard) return void (this.firstBoard(rows), (this.firstBoard = null));
         this.set({ rows });
         // Who leads whom changed (a worker started, put away, moved under another lead or made a task of its own):
         // the list again, for names and leads.
@@ -1137,6 +1150,7 @@ class Zero {
   private pictures = new Map<string, Promise<string>>();
   // ponytail: a worker renamed after it's listed keeps its old name here until its team changes or a reconnect.
   private teams = "";
+  private firstBoard: ((rows: BoardRow[]) => void) | null = null;
   private listing: Promise<unknown> | null = null;
   private again = false;
   // Other Macs' tasks listed: their names (the devices list) and each one's workspaces, asked once a Mac shows. An
