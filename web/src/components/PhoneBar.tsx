@@ -17,7 +17,7 @@ export function PhoneBar({
 }: { title: string | null; lead?: string; children?: ReactNode; actions?: ReactNode; back?: { to: string; label: string } }) {
   return (
     <header
-      className="flex h-14 shrink-0 items-center gap-1 border-b border-line px-2 pt-[env(safe-area-inset-top)] md:hidden"
+      className="flex h-[calc(56px+env(safe-area-inset-top))] shrink-0 items-center gap-1 border-b border-line px-2 pt-[env(safe-area-inset-top)] md:hidden"
     >
       <Link to={back?.to ?? "/"} aria-label={back?.label ?? "Tasks"} className="flex size-11 items-center justify-center rounded-lg transition-colors duration-150 hover:bg-hover">
         <Icon name="chevron-right" className="rotate-180 size-5" />
