@@ -1569,10 +1569,11 @@ const PART = 192_512;
 // A message's image, fetched at this side: 200 px high at 1.6 times as wide, at 2x.
 export const MESSAGE_SIDE = 640;
 
-// The task an ask belongs to: the id after `zerod-` in its agent's name.
-// Another Mac's ask: its agent's session as federation suffixed it, else its name's with the ask's "@<that Mac>".
+// The task an ask belongs to, as zerod says it: its agent's ref, else the id after `zerod-` in its name. Never its
+// session: that one is the asker's own word, and a card is drawn under the task this names.
+// Another Mac's ask: the same, with the ask's "@<that Mac>".
 export const askTask = (ask: Ask) => {
-  const id = ask.agent.session ?? ask.agent.name.replace(/^zerod-/, "");
+  const id = ask.agent.ref || ask.agent.name.replace(/^zerod-/, "");
   const mac = ask.device && ask.id.includes("@") ? ask.id.slice(ask.id.lastIndexOf("@")) : "";
   return id && mac && !id.includes("@") ? `${id}${mac}` : id;
 };
