@@ -51,8 +51,8 @@ impl Runs {
         // Safety: setsid is async-signal-safe, and all the child does before exec.
         unsafe {
             std::os::unix::process::CommandExt::pre_exec(&mut start, || {
-                libc::setsid();
-                Ok(())
+                // Or it doesn't start: the group id kept for Stop would name no group.
+                if libc::setsid() < 0 { Err(std::io::Error::last_os_error()) } else { Ok(()) }
             })
         };
         let mut starter = start.spawn().map_err(|e| format!("The command didn't start: {e}"))?;
