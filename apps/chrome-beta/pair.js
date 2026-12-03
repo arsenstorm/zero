@@ -1,4 +1,4 @@
-// The beta build's pairing page. Pairing starts only here, from a link the user pasted: a web page never pairs this
+// The link build's pairing page. Pairing starts only here, from a link the user pasted: a web page never pairs this
 // Chrome (it would pair it with its own daemon, which would then drive the user's sessions).
 
 import { newKey } from "./link.js";
@@ -50,7 +50,7 @@ $("form").addEventListener("submit", async (event) => {
   draw();
 });
 
-// zero-beta removes this Chrome's device, then the key is forgotten here. Removed, zero-beta closes the link at once,
+// zerod removes this Chrome's device, then the key is forgotten here. Removed, zerod closes the link at once,
 // so its answer may not come: a link that was up going away is the removal.
 $("unpair").addEventListener("click", async () => {
   const kept = await pairing.get();

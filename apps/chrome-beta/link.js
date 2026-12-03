@@ -1,4 +1,4 @@
-// The beta build's port to zero-beta (build-dev/web/remote-browser.md): Noise XX over a WebSocket to zero-beta's
+// The link build's port to zerod (build-dev/web/remote-browser.md): Noise XX over a WebSocket to zerod's
 // /link on this machine, else through its relay (job 4), as the page's relay link does it (web/src/lib/remote-link.ts, web/PROTOCOL.md "Through a relay"),
 // with web/noise's wasm. It stands where Chrome's native port does in the work build: the worker's messages
 // ({type: hello | answer | request}) become zerod's ops, and zerod's lines come back as the native host made them
@@ -8,9 +8,9 @@ import { addresses, pairing } from "./pairing.js";
 
 const KEEPALIVE = 20_000;
 // The relay's limits are per Mac and both ways (apps/relay/relay.js): 100 frames a second after a burst of 1000. This
-// Chrome keeps to half, so the page's and zero-beta's own frames still pass: a long answer (a recording) is paced.
+// Chrome keeps to half, so the page's and zerod's own frames still pass: a long answer (a recording) is paced.
 const PACE = { burst: 500, rate: 50 };
-// A video goes to zero-beta as one line, and a line is 64 MB at most (crates/zerod/src/noise.rs, MOST): recordings are
+// A video goes to zerod as one line, and a line is 64 MB at most (crates/zerod/src/noise.rs, MOST): recordings are
 // made at 2 Mbit/s (about 20 MB a minute as sent, not up to 160) and refused past 40 MB (tools.js, RECORD_BYTES).
 const BITRATE = 2_000_000;
 // Something on this machine's port that takes the socket and never answers: the relay is tried after this.
@@ -126,8 +126,8 @@ export function linkPort() {
     if (tell) for (const listener of gone) listener(port);
   }
 
-  /** One address tried. True once it proved to be the zero-beta this Chrome paired with (from then on this socket is
-   * the link, and its end is the port's); false if it wasn't reached, or isn't that zero-beta: the next is tried.
+  /** One address tried. True once it proved to be the zerod this Chrome paired with (from then on this socket is
+   * the link, and its end is the port's); false if it wasn't reached, or isn't that zerod: the next is tried.
    * The hello, and the pair code in it, go only to the paired key, so a stranger on this machine's port never sees it. */
   function attempt(url, kept, wrong) {
     return new Promise((settle) => {
@@ -162,7 +162,7 @@ export function linkPort() {
           const se = new Uint8Array(await crypto.subtle.deriveBits({ name: "X25519", public: theirs }, kept.privateKey, 256));
           mine.send(out(x.noise_third(put(se)[0], ...put(new TextEncoder().encode(JSON.stringify(hello))))));
           step = 2;
-          // Paired once zero-beta answers: it closes a link it won't serve without a word.
+          // Paired once zerod answers: it closes a link it won't serve without a word.
           return say({ id: "up", op: "hello" });
         }
         if (!frame.length) return;
@@ -190,7 +190,7 @@ export function linkPort() {
         if (step === 0) return settle(false);
         if (ended) return;
         if (step === 1) return end("The link to Zero broke");
-        // Closed before zero-beta answered, a code offered: the code wasn't taken. Its pairing goes.
+        // Closed before zerod answered, a code offered: the code wasn't taken. Its pairing goes.
         if (!port.up && kept.code) {
           await pairing.remove();
           return end("Zero didn't take that link: it was used, or has expired. Make a new one in its page");

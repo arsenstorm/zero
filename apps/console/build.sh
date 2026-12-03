@@ -1,5 +1,5 @@
 #!/bin/sh
-# The console's static build, into apps/console/dist (never web/dist: zero-beta's build embeds that). The UI is built
+# The console's static build, into apps/console/dist (never web/dist: zerod's build embeds that). The UI is built
 # from a copy of web/ in a folder of its own (TanStack Start's prerender writes dist/ beside its sources), with
 # Nucleo's icons from zero-private when it is beside this repo (else Lucide's are drawn), then static.mjs. Deploys nothing.
 #   sh apps/console/build.sh [out]   (default apps/console/dist; web's console check builds into a folder of its own)

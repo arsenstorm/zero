@@ -89,7 +89,7 @@ const STRONG = new Set([
 /** Always a sign-in by passkey or backup code: it sets a password without the old one. */
 const ALWAYS_STRONG = new Set(["/zero/password"]);
 
-// Longer than zero-beta's 5 minutes for an Allow on the Mac (a Mac kept in another account asks one before its
+// Longer than zerod's 5 minutes for an Allow on the Mac (a Mac kept in another account asks one before its
 // statement): an Allow near the end still finds the challenge alive.
 export const CHALLENGE_LIFE = 10 * 60 * 1000;
 const challengeId = (challenge: string) => `zero-challenge:${challenge}`;

@@ -70,7 +70,7 @@ async function draw() {
   if (!rows.length) about.textContent = "No tasks are open in Zero.";
 }
 
-/** Whether zero-beta has a newer version of this extension than this one: then where to get it. */
+/** Whether zerod has a newer version of this extension than this one: then where to get it. */
 async function drawUpdate() {
   const { version } = await ask("extensionVersion").catch(() => ({}));
   const parts = (v) =>

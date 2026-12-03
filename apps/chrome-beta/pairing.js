@@ -1,7 +1,7 @@
-// This Chrome's pairing with zero-beta, kept in the extension's IndexedDB (zero / keys / "link"): zero-beta's port
+// This Chrome's pairing with zerod, kept in the extension's IndexedDB (zero / keys / "link"): zerod's port
 // on its machine and its relay and relay id (either may be missing), its key (pinned), this Chrome's X25519 key (its
 // private half not extractable: the wasm is given only its public half and one DH), the name it pairs as, and the
-// link's code until zero-beta has taken it.
+// link's code until zerod has taken it.
 
 function db() {
   return new Promise((resolve, reject) => {
@@ -27,8 +27,8 @@ export const pairing = {
   remove: () => run("readwrite", (store) => store.delete("link")).catch(() => {}),
 };
 
-/** A pair link from zero-beta's page: `zero://pair?relay=…&mac=…&key=…&code=…&local=<port>`. Null if it isn't one
- * this build can use. `local` reaches zero-beta on this machine; `relay` and `mac` reach it from another (job 4), and
+/** A pair link from zerod's page: `zero://pair?relay=…&mac=…&key=…&code=…&local=<port>`. Null if it isn't one
+ * this build can use. `local` reaches zerod on this machine; `relay` and `mac` reach it from another (job 4), and
  * the relay is taken only as wss://<host> with a relay id, so a link can't send this Chrome anywhere else. */
 export function parseLink(text) {
   const query = String(text || "").trim().replace(/^zero:\/\/pair\?/, "");
@@ -47,7 +47,7 @@ export function parseLink(text) {
   return { macKey: key, code, local: local ? +local : 0, relay, mac: relay ? mac : "" };
 }
 
-/** Where zero-beta is tried, in turn: on this machine first, then through its relay. */
+/** Where zerod is tried, in turn: on this machine first, then through its relay. */
 export function addresses(kept) {
   return [
     kept.local ? `ws://127.0.0.1:${kept.local}/link` : null,

@@ -1,4 +1,4 @@
-// The beta build's pair links (job 4): a relay is taken only as wss:// with a relay id, and loopback comes first.
+// The link build's pair links (job 4): a relay is taken only as wss:// with a relay id, and loopback comes first.
 // Run: bun test apps/chrome-beta
 
 import { expect, test } from "bun:test";
@@ -8,7 +8,7 @@ const KEY = btoa(String.fromCharCode(...new Uint8Array(32).fill(7)));
 const MAC = "0123456789abcdef0123456789abcdef";
 const link = (fields) => `zero://pair?${new URLSearchParams({ key: KEY, code: "c0de", ...fields })}`;
 
-test("a link that names no way to zero-beta, or a relay that isn't wss:// with a relay id, is refused", () => {
+test("a link that names no way to zerod, or a relay that isn't wss:// with a relay id, is refused", () => {
   for (const fields of [
     {},
     { relay: "wss://relay.example" },

@@ -7,8 +7,8 @@ const encoder = new TextEncoder();
 /** A Mac's statement for its own row, signed by that Mac's key. */
 export const DEVICE = "zero account device";
 
-/** The one e-mail form both sides sign and compare: Unicode's default lowercase (zero-beta's to_lowercase is the same),
- *  nothing else: no trim, no NFC. vector.test.ts pins it with zero-beta's vector. */
+/** The one e-mail form both sides sign and compare: Unicode's default lowercase (zerod's to_lowercase is the same),
+ *  nothing else: no trim, no NFC. vector.test.ts pins it with zerod's vector. */
 export const normalEmail = (email: string) => email.toLowerCase();
 
 export function fromBase64(text: string): Uint8Array {

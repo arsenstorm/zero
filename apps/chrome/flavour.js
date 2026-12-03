@@ -1,5 +1,5 @@
-// Which Zero this build of the extension serves: the work Zero, through its native host (zerod itself). The beta
-// build (apps/chrome-beta) puts its own file here: zero-beta over its link, its own name and colour for tab groups, so
+// Which Zero this build of the extension serves: the app's Zero, through its native host (zerod itself). The link
+// build (apps/chrome-beta) puts its own file here: zerod over its link, its own name and colour for tab groups, so
 // the two Zeros' tabs are told apart and neither build can reach the other's daemon.
 
 /** The tab groups' name ("Zero: <task>") and colour. */

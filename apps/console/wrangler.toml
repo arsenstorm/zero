@@ -1,5 +1,5 @@
 # The web UI as a hosted console (build-dev/web/remote.md): apps/console/dist from build.sh, nothing else. It reaches a
-# zero-beta only through relay.withzero.dev (a pair link opened here); it has no /pair and no /ws of its own.
+# zerod only through relay.withzero.dev (a pair link opened here); it has no /pair and no /ws of its own.
 # Build: `sh apps/console/build.sh` (into apps/console/dist: the UI without Nucleo icons, inline scripts as files, _headers).
 # RETIRED 2026-12-03: console.withzero.dev is now apps/account/wrangler.toml (the account server and
 # these files, one Worker named zero-console). Deploying this file under that name would erase the account server, so it

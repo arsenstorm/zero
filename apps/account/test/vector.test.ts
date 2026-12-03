@@ -39,7 +39,7 @@ test("the machine statement's bytes and signature", async () => {
   expect(await verify(signing, signed, signature)).toBe(true);
 });
 
-// One e-mail form on both sides (zero-beta's account.rs pins the same): Unicode's default lowercase, final sigma
+// One e-mail form on both sides (zerod's account.rs pins the same): Unicode's default lowercase, final sigma
 // included, and nothing more.
 test("the e-mail's one form, and a statement for it", async () => {
   const email = normalEmail("Ünïcödé.ΟΔΥΣΣΕΑΣ@Example.COM");

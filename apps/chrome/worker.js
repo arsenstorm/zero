@@ -1,4 +1,4 @@
-// Zero for Chrome's service worker: the connection to Zero (flavour.js: the native host, which is zerod, or the beta
+// Zero for Chrome's service worker: the connection to Zero (flavour.js: the native host, which is zerod, or the link
 // build's link), and each call a task makes, run by tools.js. An open port keeps the worker alive; an alarm reconnects
 // it if it ever drops.
 
@@ -13,7 +13,7 @@ import { heldTabs, holdOf, noted, setHeld, setStopped } from "./control.js";
 const BROWSER = navigator.userAgent.includes("Firefox/") ? "Firefox" : "Chrome";
 
 let port = null;
-// Why the port last ended, as the beta build's link says it (the native port says nothing).
+// Why the port last ended, as the link build's link says it (the native port says nothing).
 let lastError = null;
 let wait = 1000;
 let asked = 0;
@@ -125,7 +125,7 @@ chrome.runtime.onMessage.addListener((message, sender, answer) => {
     answer({ connected: !!port && port.up !== false, error: lastError });
     return;
   }
-  // The beta build's pairing page: paired (or unpaired) just now, so the link starts again at once.
+  // The link build's pairing page: paired (or unpaired) just now, so the link starts again at once.
   if (message.type === "zero-reconnect") {
     port?.disconnect();
     port = null;
