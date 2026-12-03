@@ -9,7 +9,7 @@ import { type Choice, type Rewound, yours } from "../lib/rewind";
 import { MessageActions, MessageRowMenu } from "./MessageMenu";
 import { errorText, type Conversation as Held, type Item, MESSAGE_SIDE, type Sending, useZero, zero } from "../lib/zero";
 import { ChangeStep, Folder } from "../files/ChangeStep";
-import { Prose } from "./Prose";
+import { Linked, Prose } from "./Prose";
 import { MessageRail } from "./MessageRail";
 import { looking } from "../lib/notify";
 import { hit } from "./ui/look";
@@ -369,7 +369,7 @@ function Step({ item }: { item: Item }) {
       </div>
     );
   }
-  return kind.type === "notice" ? <p className="text-sm text-muted">{kind.text}</p> : null;
+  return kind.type === "notice" ? <p className="text-sm wrap-anywhere text-muted"><Linked text={kind.text} /></p> : null;
 }
 
 // A turn's work under one line: "Worked for 8m", opened for its steps; while live, its latest words and step show.
@@ -448,7 +448,7 @@ function StepLine({ item }: { item: Item }) {
     case "fileChange":
       return <ChangeStep changes={kind.changes} running={running} />;
     case "notice":
-      return <p className={`text-sm ${kind.error ? "text-red" : "text-muted"}`}>{kind.text}</p>;
+      return <p className={`text-sm wrap-anywhere ${kind.error ? "text-red" : "text-muted"}`}><Linked text={kind.text} /></p>;
     default:
       return null;
   }

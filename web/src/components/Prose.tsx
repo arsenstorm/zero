@@ -71,6 +71,22 @@ export function TickBox({ checked, tick }: { checked: boolean; tick?: () => void
 // A picture by its path on Zero's machine (an image pasted into a pad, kept in its .assets folder): drawn through zerod,
 // as the browser can't read the path; one with an address as it is. Its room kept until it comes.
 // ponytail: from this machine's zerod; another Mac's answer naming a path of its own shows the placeholder.
+// A line of Zero's own (a notice, an ask's words), which may name a page as Markdown does: [its words](https://…).
+// The words alone are drawn, as a link; the address, however long, is never on the page. Any other long word breaks.
+export function Linked({ text }: { text: string }) {
+  return text.split(/(\[[^\]\n]+\]\(https?:\/\/[^)\s]+\))/).map((piece, i) => {
+    const [, words, href] = (i % 2 && piece.match(/^\[(.+)\]\((.+)\)$/)) || [];
+    return href ? (
+      // biome-ignore lint/suspicious/noArrayIndexKey: the pieces of one text, in its order.
+      <a key={i} href={href} target="_blank" rel="noopener noreferrer" className="font-medium text-ink underline decoration-muted decoration-dashed underline-offset-[3px] transition-colors duration-150 hover:decoration-ink">
+        {words}
+      </a>
+    ) : (
+      piece
+    );
+  });
+}
+
 const PICTURE_SIDE = 1600;
 export function Picture({ node: _, src, alt, ...rest }: ComponentProps<"img"> & Node) {
   const path = typeof src === "string" && src.startsWith("/") ? src : null;

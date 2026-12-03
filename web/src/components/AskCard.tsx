@@ -4,6 +4,7 @@ import { type FormEvent, type ReactNode, useEffect, useLayoutEffect, useRef, use
 import { type Approval, type Ask, askTask, useZero, zero } from "../lib/zero";
 import { ApprovalChanges } from "../files/ChangeStep";
 import { pickedDigit } from "../lib/keys";
+import { Linked } from "./Prose";
 
 // An option that asks for words ("Something else…"): picked, it opens into a box with the same wording.
 const wantsWords = (option: string) => option.endsWith("…") || option.endsWith("...");
@@ -252,7 +253,7 @@ export function One({ ask, task, said }: { ask: Ask; task?: string; said?: strin
             </Link>
           </p>
         )}
-        {body && <p className="text-sm leading-relaxed text-muted text-pretty whitespace-pre-wrap">{body}</p>}
+        {body && <p className="text-sm leading-relaxed text-muted text-pretty wrap-anywhere whitespace-pre-wrap"><Linked text={body} /></p>}
       </div>
       {ask.kind === "run" && ask.state !== "waiting" ? (
         <Run ask={ask} />
