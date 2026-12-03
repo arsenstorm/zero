@@ -1,5 +1,5 @@
-//! A stand-in agent for zero-beta's checks (`zero-beta serve --fake-agent`): every task's runtime is this script, in
-//! zerod's own process, speaking Claude Code's stream-json, so the web UI's end-to-end run drives a real zero-beta
+//! A stand-in agent for the standalone's checks (`zerod serve --fake-agent`): every task's runtime is this script, in
+//! zerod's own process, speaking Claude Code's stream-json, so the web UI's end-to-end run drives a real standalone
 //! without a provider. Each message it gets, it answers by streaming "Fake reply to: <the message's first line>" word by
 //! word. What a message says changes that (web/PROTOCOL.md lists them):
 //! - "ask me": it asks first, as an agent's `zero ask` does (a choice, Yes or No, on zerod's CLI socket);

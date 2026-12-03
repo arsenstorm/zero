@@ -1,4 +1,4 @@
-//! The web UI's bridge (zero-beta serve): on 127.0.0.1 only, the UI's static files, `POST /pair`, and one WebSocket
+//! The web UI's bridge (zerod serve): on 127.0.0.1 only, the UI's static files, `POST /pair`, and one WebSocket
 //! (`/ws`) carrying the same JSON ops and events as a device's connection (server/connection.rs). web/PROTOCOL.md is
 //! the browser's side of it.
 //!
@@ -63,13 +63,13 @@ pub fn new_code() -> String {
     format!("{:06}", n % 1_000_000)
 }
 
-/// web/dist, built into zero-beta (build.rs); empty in any other build.
+/// web/dist, built into the standalone (build.rs); empty in any other build.
 pub static BUILT: &[(&str, &[u8])] = include!(concat!(env!("OUT_DIR"), "/web_files.rs"));
 
 /// The UI's files: a folder (in development), or the ones built into the binary.
 pub enum Files {
     Folder(PathBuf),
-    /// Published beside zero-beta (`published`): that folder's files while it has an index.html, else the built ones.
+    /// Published beside the standalone (`published`): that folder's files while it has an index.html, else the built ones.
     /// Looked at on every request, so a publish (its index last) needs no restart.
     Published(PathBuf, &'static [(&'static str, &'static [u8])]),
     Built(&'static [(&'static str, &'static [u8])]),
@@ -92,7 +92,7 @@ fn inside(folder: &Path, path: &str) -> Option<Vec<u8>> {
     file.starts_with(&root).then(|| std::fs::read(file).ok()).flatten()
 }
 
-/// Where a page is published for zero-beta (scripts/publish-beta-web.sh): `web` beside its own binary, found from that
+/// Where a page is published for the standalone (scripts/publish-beta-web.sh): `web` beside its own binary, found from that
 /// alone, so nothing a task or a request says points it elsewhere.
 pub fn published() -> Option<PathBuf> {
     Some(std::env::current_exe().ok()?.canonicalize().ok()?.parent()?.join("web"))
@@ -106,8 +106,8 @@ pub struct Web {
     pub again: Value,
 }
 
-/// How the user gets a new pair code, since one is made only as zero-beta starts: the restart on its own `socket`
-/// (graceful, however it was started), then where the code is: `code_file`'s, else zero-beta's output (`code` null).
+/// How the user gets a new pair code, since one is made only as the standalone starts: the restart on its own `socket`
+/// (graceful, however it was started), then where the code is: `code_file`'s, else the standalone's output (`code` null).
 /// Never a code, and asking makes none: a code made on a request would be any local process's to have.
 pub fn again(socket: &std::path::Path, code_file: Option<&std::path::Path>) -> Value {
     let shown = |path: &std::path::Path| {
@@ -255,7 +255,7 @@ async fn request(web: Arc<Web>, mut stream: TcpStream, port: u16, sealed: bool) 
         ("POST", "/pair") => pair(&web, &mut stream, &head, early).await,
         ("GET", "/pair") => respond(&mut stream, "200 OK", "application/json", web.again.to_string().as_bytes()).await,
         ("GET", "/ws") => socket(web, stream, &head, early, sealed).await,
-        // Zero for Chrome's beta build on this Mac, and nothing else: no page, no other extension.
+        // Zero for Chrome's link build on this Mac, and nothing else: no page, no other extension.
         ("GET", "/link") if head.header("origin") != Some(format!("chrome-extension://{}", crate::browser::BETA_EXTENSION).as_str()) => {
             refuse(&mut stream, "403 Forbidden", "Not Zero for Chrome's origin").await
         }
@@ -449,7 +449,7 @@ async fn socket(web: Arc<Web>, mut stream: TcpStream, head: &Head, early: Vec<u8
     let _ = writer.await;
 }
 
-/// Zero for Chrome's beta build (build-dev/web/remote-browser.md): Noise over a WebSocket, each binary message one of
+/// Zero for Chrome's link build (build-dev/web/remote-browser.md): Noise over a WebSocket, each binary message one of
 /// the tunnel's frames, answered as a device's straight here (tunnel::answer_link). The origin keeps pages out; the
 /// handshake, with the key the extension paired by, is the proof.
 async fn link(web: Arc<Web>, mut stream: TcpStream, head: &Head, early: Vec<u8>) {

@@ -45,7 +45,7 @@ pub(super) async fn handle(zerod: &Zerod, request: Request) -> Result<Value, Str
             let session = zerod.daemon.resolve(&request.session()?)?;
             zerod.browsers.control(&session, request.action.as_deref().ok_or("stop, hold or release?")?).map(|_| Value::Null)
         }
-        // The beta extension as a file, for a paired page to save: never served to an unpaired request (no route has it).
+        // The link extension as a file, for a paired page to save: never served to an unpaired request (no route has it).
         "extensionZip" => {
             let zip = crate::browser::EXTENSION_ZIP.ok_or("This Zero was built without its extension: build it with make beta")?;
             let version = crate::browser::EXTENSION_VERSION;
@@ -56,7 +56,7 @@ pub(super) async fn handle(zerod: &Zerod, request: Request) -> Result<Value, Str
                 "data": crate::images::base64(zip),
             }))
         }
-        // The extension asks which of it zero-beta has: newer, its popup says an update is in zero-beta's page.
+        // The extension asks which of it the standalone has: newer, its popup says an update is in the standalone's page.
         "extensionVersion" => Ok(json!({"version": crate::browser::EXTENSION_VERSION})),
         "browserPick" => {
             let session = request.session()?;

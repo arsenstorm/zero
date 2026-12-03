@@ -329,7 +329,7 @@ fn start(zerod: &Zerod, request: &Request) -> Result<Value, String> {
     // The caller's id for it, so a page draws it at once: zerod checks it as it makes it.
     options.id = request.new_session.clone();
     // Its browser, picked on New task: checked first, so a refusal starts nothing; kept before its first call. The work
-    // Zero picks none: a page's or zero-beta's pick sent to it starts on its default.
+    // Zero picks none: a page's or the standalone's pick sent to it starts on its default.
     let named = request.browser.as_ref().and_then(Value::as_str);
     let default = named.is_some() && !zerod.browsers.picks();
     let browser = named.filter(|_| !default).map(|b| zerod.browsers.pick_for(None, b)).transpose()?;

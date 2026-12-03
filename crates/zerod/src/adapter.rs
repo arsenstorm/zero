@@ -236,7 +236,7 @@ pub fn login_shell(args: &[&str]) -> Vec<String> {
     login_shell_with(crate::beta::agent_env_file().as_deref(), args)
 }
 
-/// As `login_shell`, `env_file` run after the user's set-up: a zero-beta's (beta::agent_env), so its agents' `zero` is
+/// As `login_shell`, `env_file` run after the user's set-up: a standalone's (beta::agent_env), so its agents' `zero` is
 /// the one built beside it whichever CLI they are.
 pub fn login_shell_with(env_file: Option<&std::path::Path>, args: &[&str]) -> Vec<String> {
     let (shell, flags) = shell();
@@ -248,7 +248,7 @@ pub fn login_shell_with(env_file: Option<&std::path::Path>, args: &[&str]) -> Ve
     [shell, flags, &run, name].iter().chain(args).map(|s| s.to_string()).collect()
 }
 
-/// Codex through `login_shell_with`. A zero-beta's is told the PATH its shell has after the beta's file, for every
+/// Codex through `login_shell_with`. A standalone's is told the PATH its shell has after the standalone's file, for every
 /// command it runs: Codex takes the user's shell set-up again for its commands (its shell snapshot), which would put
 /// the installed `zero` first once more.
 // ponytail: whether `set` wins over the snapshot is Codex's; proved by a real turn's `command -v zero`, not here.
@@ -383,7 +383,7 @@ impl Provider {
         }
         let own = if self == Provider::Claude { claude::terminal_tools(crate::beta::tools()) } else { vec![] };
         args.extend(own.iter().map(String::as_str));
-        // zero-beta's Claude agents run inside a Seatbelt profile (seatbelt.rs), in their terminal too.
+        // The standalone's Claude agents run inside a Seatbelt profile (seatbelt.rs), in their terminal too.
         Ok(if self == Provider::Claude { crate::seatbelt::login_shell(&args) } else { login_shell(&args) })
     }
 

@@ -1,20 +1,20 @@
-//! zero-beta: zerod built with the `beta` feature, run beside the user's Zero (build-dev/web/DIRECTION.md). It keeps
-//! to ~/.zero-beta and its own sockets, keeps its secrets in files there, and never touches the Keychain, launchd, the
-//! devices' port or the relay. `zero-beta serve` adds the web UI and its WebSocket bridge (web.rs).
+//! The standalone: zerod built with the `beta` feature (build-dev/web/DIRECTION.md), which is Zero since the cut. It
+//! keeps to ~/.zero and its own sockets, keeps its secrets in files there, and never touches the Keychain, launchd or
+//! the devices' port. `zerod serve` adds the web UI and its WebSocket bridge (web.rs).
 
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
-/// This build is zero-beta.
+/// This build is the standalone.
 pub const ON: bool = cfg!(feature = "beta");
 
-/// A build beside the user's Zero (Zero Dev's or zero-beta): nothing of the user's own, no Keychain, no LaunchAgent,
+/// A build beside the user's Zero (Zero Dev's or the standalone): nothing of the user's own, no Keychain, no LaunchAgent,
 /// no devices' port.
 pub const fn isolated() -> bool {
     cfg!(feature = "dev") || ON
 }
 
-/// Zero's folder in `home` for this build: ~/.zero, or Zero Dev's ~/.zero-dev. The beta build is Zero now and keeps
+/// Zero's folder in `home` for this build: ~/.zero, or Zero Dev's ~/.zero-dev. The standalone build is Zero now and keeps
 /// the app's paths (~/.zero/zerod.sock, ~/.zero/zerod/zerod.lock): a zerod of the retired app that is started beside
 /// it finds that socket answering or that lock held, and leaves (main.rs).
 pub fn zero_dir(home: &Path) -> PathBuf {
@@ -32,9 +32,9 @@ pub fn zero_home() -> PathBuf {
     zero_dir(Path::new(&std::env::var_os("HOME").unwrap_or_else(|| ".".into())))
 }
 
-/// The port `zero-beta serve` listens on unless told another.
+/// The port `zerod serve` listens on unless told another.
 pub const WEB_PORT: u16 = 47300;
-/// Where `serve` notes the port it listens on: in its Zero folder (~/.zero-beta, the parent of its zerod home), where
+/// Where `serve` notes the port it listens on: in its Zero folder (~/.zero, the parent of its zerod home), where
 /// the user's Zero reads it so its browser tools keep off that console (browser::consoles).
 pub fn web_port_file(zero_folder: &Path) -> PathBuf {
     zero_folder.join("web-port")
@@ -70,7 +70,7 @@ pub fn sockets() -> Vec<(String, String)> {
     SOCKETS.get().map(|s| s.to_vec()).unwrap_or_default()
 }
 
-/// zero-beta's own Zero tools for its Claude agents (switch-audit.md 3.2, A1): the MCP server this binary serves on
+/// The standalone's own Zero tools for its Claude agents (switch-audit.md 3.2, A1): the MCP server this binary serves on
 /// this zerod's socket, and a plugin folder with the `zero@zero` plugin's skills alone. That plugin's own server is
 /// the user's Zero's (`zerod mcp` on ~/.zero/zerod.sock), so its sessions turn it off (claude::settings).
 #[derive(Clone, Debug)]
@@ -105,17 +105,17 @@ pub fn set_tools(tools: Tools) {
     let _ = TOOLS.set(tools);
 }
 
-/// What `set_tools` set: none outside zero-beta.
+/// What `set_tools` set: none outside the standalone.
 pub fn tools() -> Option<&'static Tools> {
     TOOLS.get()
 }
 
 static AGENT_ENV: OnceLock<String> = OnceLock::new();
 
-/// The script a zero-beta's agents run after the user's shell set-up, which puts the installed `zero` first
+/// The script a standalone's agents run after the user's shell set-up, which puts the installed `zero` first
 /// (~/.local/bin): that one writes into ~/.zero. Claude Code is given it as CLAUDE_ENV_FILE and runs it ahead of every
 /// Bash command; every agent's login shell runs it before the CLI starts (adapter::login_shell). It puts `bin`, where
-/// the `zero` built from source beside zero-beta is, first on PATH; with none there, a `zero` that refuses.
+/// the `zero` built from source beside the standalone is, first on PATH; with none there, a `zero` that refuses.
 pub fn agent_env(folder: &Path, bin: &Path) -> std::io::Result<PathBuf> {
     let first = if bin.join("zero").is_file() {
         bin.to_path_buf()
@@ -143,7 +143,7 @@ pub fn agent_env(folder: &Path, bin: &Path) -> std::io::Result<PathBuf> {
     Ok(file)
 }
 
-/// `swift` for agents inside zero-beta's profile (seatbelt.rs): SwiftPM sandboxes its manifests with `sandbox-exec`,
+/// `swift` for agents inside the standalone's profile (seatbelt.rs): SwiftPM sandboxes its manifests with `sandbox-exec`,
 /// which can't start inside another profile, so its subcommands run with `--disable-sandbox`. Its own folder is named,
 /// not found: the profile refuses the folders above it, so `pwd -P` can't.
 const SWIFT: &str = r#"#!/bin/sh

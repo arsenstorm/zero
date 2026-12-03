@@ -27,9 +27,9 @@ pub enum Level {
 pub enum Kind {
     Mac,
     Phone,
-    /// A browser paired with zero-beta's web UI (web.rs): a phone's grant, and in an isolated build SIGN_INS.
+    /// A browser paired with the standalone's web UI (web.rs): a phone's grant, and in an isolated build SIGN_INS.
     Browser,
-    /// Zero for Chrome's beta build, paired with zero-beta (tunnel.rs, its link on loopback): EXTENSION's ops alone,
+    /// Zero for Chrome's link build, paired with the standalone (tunnel.rs, its link on loopback): EXTENSION's ops alone,
     /// whatever its level.
     Extension,
 }
@@ -239,7 +239,7 @@ pub const SIGN_INS: [&str; 6] = ["claudeToken", "codexSignIn", "signInCode", "de
 /// non-extractable key meets the bar): settings, workspaces, MCP servers, connections. Still refused to every
 /// connection not bound to a device (agents' `zero`, the local socket: APP_ONLY), and to phones. Not a value typed in
 /// the browser (a key in `saveSignIn`, a Slack token in `connectSlack`): those wait for sealing. With the Mac's
-/// Settings and Accounts (job 16): usage, Git's lookups, an MCP server's sign-in link, a restart as zero-beta was
+/// Settings and Accounts (job 16): usage, Git's lookups, an MCP server's sign-in link, a restart as the standalone was
 /// started (`refused_args`); none carries a value typed in, nor answers one. And another browser added without a
 /// restart, the browsers and phones paired, removing one (tunnel::browsers_pairing): never a Mac, nor the mesh. And
 /// what only this Mac signs for the Zero account (account.rs): over the relay too, as nothing in them is typed.
@@ -275,7 +275,7 @@ pub const OWN_OPS: [&str; 28] = [
 ];
 
 /// Why a device's op is refused for what it asks, whatever its grant, in an isolated build: a restart "fresh" leaves
-/// for launchd, which has no zero-beta, so zero-beta would end and no page could start it again. Zero itself is as
+/// for launchd, which has no standalone, so the standalone would end and no page could start it again. Zero itself is as
 /// it was.
 pub fn refused_args(op: &str, args: Option<&Value>) -> Option<&'static str> {
     let fresh = op == "restart" && args.is_some_and(|a| a["fresh"] == true);
@@ -286,7 +286,7 @@ pub fn refused_args(op: &str, args: Option<&Value>) -> Option<&'static str> {
 /// task, 2026-12-01); LEVELS has them at Never, so no other build gives them.
 pub const FILES: [&str; 6] = ["taskChanges", "fileDiff", "folder", "file", "watchFiles", "unwatchFiles"];
 
-/// What Zero for Chrome's beta build makes (build-dev/web/remote-browser.md), and nothing else: attaching as the
+/// What Zero for Chrome's link build makes (build-dev/web/remote-browser.md), and nothing else: attaching as the
 /// browser tasks call and answering their calls, `hello` (its keepalive), the open tasks a tab can be given to (their
 /// session and name alone), a tab given to one, and Stop on a task it drives. The last three are typed: zerod writes
 /// the words a task is told. A copied Chrome profile is this device: it reads what tasks do in this browser and can
@@ -307,7 +307,7 @@ pub const EXTENSION: [&str; 11] = [
 ];
 
 /// `allows`, for a device of `kind`: a phone or a browser at Work or above has PHONE's ops too, a browser in an
-/// isolated build SIGN_INS, OWN_OPS and FILES, and a linked zero-beta the FILES another Mac's are asked by (FORWARD:
+/// isolated build SIGN_INS, OWN_OPS and FILES, and a linked standalone the FILES another Mac's are asked by (FORWARD:
 /// its page reads this Mac's tasks' folders; it watches none).
 pub fn grants(kind: Kind, level: Level, op: &str) -> bool {
     if kind == Kind::Extension {
@@ -326,20 +326,20 @@ pub fn grants(kind: Kind, level: Level, op: &str) -> bool {
 /// The ops that carry a value typed in a browser's page: an API key (`saveSignIn`), a Slack token (`connectSlack`),
 /// and Claude's /login (`claudeSignIn`, whose code is typed in too; Claude Code keeps the login on this machine).
 /// "Sealed to the machine" is the path a value travels (the direction task, 2026-12-01): a browser makes them only
-/// over zero-beta's web bridge on loopback (web.rs), where the value never leaves this machine; never through the
+/// over the standalone's web bridge on loopback (web.rs), where the value never leaves this machine; never through the
 /// relay, nor from a phone.
 pub const TYPED: [&str; 3] = ["saveSignIn", "connectSlack", "claudeSignIn"];
 
 /// Linking another Mac from a browser, in an isolated build (tunnel::macs_pairing): a Mac's pair code, entering
-/// another's, saying Pair beside the check code, and the pairings waiting on that. Only zero-beta's page on its own
+/// another's, saying Pair beside the check code, and the pairings waiting on that. Only the standalone's page on its own
 /// machine, where the user reads the check code beside the other Mac's (the old lead, job 24); never through the relay.
 pub const MAC_LINK: [&str; 4] = ["pairCode", "pairWith", "pairConfirm", "tunnel"];
 
-/// Zero for Chrome's settings (blocked sites, dialogs), saved from zero-beta's page on its own machine, as Zero.app saves
-/// them on the user's Mac. Never through the relay: clearing blocked sites from afar would open those sites to agents.
+/// Zero for Chrome's settings (blocked sites, dialogs), saved from the standalone's page on its own machine, as Zero.app
+/// saves them on the user's Mac. Never through the relay: clearing blocked sites from afar would open those sites to agents.
 pub const PAGE_SETTINGS: [&str; 1] = ["saveBrowserSettings"];
 
-/// Clearing what Zero keeps on disk and removing a worktree (storage.rs): the user's alone, in zero-beta's page on its
+/// Clearing what Zero keeps on disk and removing a worktree (storage.rs): the user's alone, in the standalone's page on its
 /// own machine (the lead, job 35). Never in LEVELS above Never, so no paired Mac or phone makes them at any level.
 pub const PAGE_CLEARS: [&str; 2] = ["storageClear", "worktreeRemove"];
 
@@ -618,7 +618,7 @@ pub const LEVELS: &[(&str, Level)] = &[
     ("browserControl", Work),
     // A task's browser picked from the page (browser_select's, for the user).
     ("browserPick", Work),
-    // The beta extension, as a file for a paired page to save (job 4), and its version for the extension.
+    // The link extension, as a file for a paired page to save (job 4), and its version for the extension.
     ("extensionZip", Watch),
     ("extensionVersion", Never),
     // The Zero account's signatures (account.rs): OWN_OPS's, in an isolated build only; no socket's.

@@ -1,4 +1,4 @@
-//! zero-beta's side of the Zero account (build-dev/web/brief-accounts-2.md): what only this Mac can sign for the account
+//! The standalone's side of the Zero account (build-dev/web/brief-accounts-2.md): what only this Mac can sign for the account
 //! server, asked by a paired browser. A statement that attaches this Mac to an account (its keys and relay address, for
 //! this e-mail and challenge), and the Secret Key's public half kept with its endorsement. A change of a sign-in method
 //! is the website's own: this Mac signs none. The bytes are the account Worker's

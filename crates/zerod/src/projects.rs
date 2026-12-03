@@ -1,4 +1,4 @@
-//! New task's project folders, kept by zerod (projects.json in its home) so a client with no Mac app, zero-beta's web
+//! New task's project folders, kept by zerod (projects.json in its home) so a client with no Mac app, the standalone's web
 //! UI, has them: each a folder that exists, by its real full path, outside every Zero folder, with the name the user
 //! gave it (else its own). The Mac app keeps its own list still (ZeroCore's Projects).
 

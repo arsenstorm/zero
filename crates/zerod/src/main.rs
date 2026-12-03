@@ -42,10 +42,10 @@ async fn main() {
     if zerod::beta::isolated() {
         zerod::vault::no_prompts();
     }
-    // Zero Dev's zerod and zero-beta keep to a folder of their own, so nothing of the user's Zero is shared.
+    // Zero Dev's zerod and the standalone keep to a folder of their own, so nothing of the user's Zero is shared.
     let zero = zerod::beta::zero_home();
     let mut args = std::env::args().skip(1).peekable();
-    // `zero-beta serve [--port N] [--web DIR] [--fake-agent]`: the web UI and its bridge too (web.rs).
+    // `zerod serve [--port N] [--web DIR] [--fake-agent]`: the web UI and its bridge too (web.rs).
     let serve = zerod::beta::ON && args.next_if_eq("serve").is_some();
     // `zerod mcp`: the MCP server on stdio, for an agent, talking to the running zerod.
     let mcp = args.next_if_eq("mcp").is_some();
@@ -105,7 +105,7 @@ async fn main() {
             Err(error) => eprintln!("zerod: couldn't write its agents' plugin folder: {error}"),
         }
     }
-    // zero-beta's Claude agents call the `zero` built from source in `bin` beside it (beta::agent_env).
+    // The standalone's Claude agents call the `zero` built from source in `bin` beside it (beta::agent_env).
     if zerod::beta::ON {
         // Beside its own file, not a link's (macOS names the program by the path it was started as).
         let exe = std::env::current_exe().and_then(|exe| exe.canonicalize());
@@ -213,7 +213,7 @@ async fn main() {
 fn open_daemon(args: &Args) -> Arc<zerod::daemon::Daemon> {
     let home = &args.home;
     zerod::stuck::open(home);
-    // zero-beta's checks: every task's agent is the fake (fake_agent.rs), never a provider's CLI.
+    // The standalone's checks: every task's agent is the fake (fake_agent.rs), never a provider's CLI.
     let fake = args.web.as_ref().is_some_and(|w| w.fake_agent);
     let runtime = match fake {
         true => zerod::fake_agent::runtime(args.cli_socket.clone(), Duration::from_millis(40)),
@@ -269,14 +269,14 @@ fn open_inbox(daemon: &Arc<zerod::daemon::Daemon>, args: &Args) -> Arc<zerod::in
 fn zerod_for(args: &Args, daemon: &Arc<zerod::daemon::Daemon>, inbox: Arc<zerod::inbox::Inbox>, own: bool) -> zerod::server::Zerod {
     let (home, beside) = (&args.home, &args.beside);
     let (vault, mesh) = zerod::vault::for_home(home, own);
-    // zero-beta joins no network tonight: no mesh node, no relay.
+    // The standalone joins no network tonight: no mesh node, no relay.
     let mesh = Arc::new(if zerod::beta::ON { Default::default() } else { zerod::mesh::home::Mesh::start(home, mesh) });
     let integrations = zerod::integrations::Integrations::open_in(home, Arc::new(zerod::integrations::Commands::default()), vault);
     zerod::server::mcp_sign_ins(daemon, &integrations);
     if cfg!(feature = "dev") && !zerod::beta::ON {
         zerod::mesh::links::dev_relay(home, &integrations);
     }
-    // zero-beta has no app: the user acts through the browser (a device, web.rs), and nothing on its socket is them.
+    // The standalone has no app: the user acts through the browser (a device, web.rs), and nothing on its socket is them.
     let peers: zerod::server::Peers = match (zerod::beta::ON, own) {
         (true, _) => Arc::new(|_| false),
         (false, true) => Arc::new(zerod::peer::is_zero_app),
@@ -289,7 +289,7 @@ fn zerod_for(args: &Args, daemon: &Arc<zerod::daemon::Daemon>, inbox: Arc<zerod:
     daemon.set_following(following.clone());
     let browsers = open_browsers(home);
     browsers.follow(daemon.clone(), inbox.clone());
-    // Who on its socket may attach as a browser (browser::gate_for), and in zero-beta each task kept on its browser.
+    // Who on its socket may attach as a browser (browser::gate_for), and in the standalone each task kept on its browser.
     zerod::browser::set_up(&browsers, zerod::beta::ON, own, &integrations);
     let places = Arc::new(zerod::board::Places::default());
     tokio::spawn(places.clone().follow(home.clone()));
@@ -320,7 +320,7 @@ struct Args {
     asks_log: PathBuf,
     /// The folder the home is in: the `zero` CLI's socket, the inbox's log, scratchpads, later and loops by default.
     beside: PathBuf,
-    /// `zero-beta serve`: the web bridge's.
+    /// `zerod serve`: the web bridge's.
     web: Option<WebArgs>,
 }
 
@@ -475,8 +475,8 @@ fn open_browsers(home: &Path) -> Arc<zerod::browser::Browsers> {
     if let Some(zero_browser) = zerod::zero_browser::ZeroBrowser::bundled(home.join("zero-browser.log")) {
         browsers.set_zero_browser(zero_browser)
     }
-    // Zero Dev's zerod has Zero Browser alone, zero-beta none: neither opens or drives the user's Chrome, Firefox or Safari.
-    // Nor does a zerod off macOS: it finds and opens them the Mac's way.
+    // Zero Dev's zerod has Zero Browser alone, the standalone none: neither opens or drives the user's Chrome, Firefox or
+    // Safari. Nor does a zerod off macOS: it finds and opens them the Mac's way.
     if zerod::beta::isolated() || !cfg!(target_os = "macos") {
         return browsers;
     }
@@ -539,7 +539,7 @@ async fn serve_web(zerod: zerod::server::Zerod, web: &WebArgs, args: &Args) {
     });
 }
 
-/// `--relay`: the tunnel on that relay, and a browser code printed as its pair link (remote.md). A relay zero-beta may
+/// `--relay`: the tunnel on that relay, and a browser code printed as its pair link (remote.md). A relay the standalone may
 /// not use stops it here.
 async fn serve_remote(zerod: &zerod::server::Zerod, relay: &str) {
     if let Err(error) = zerod::tunnel::start_remote(zerod, relay) {

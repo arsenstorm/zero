@@ -18,7 +18,7 @@ impl Daemon {
     /// its own beside it (a lead for each of a list of issues), whose end the session isn't told of.
     pub fn spawn_as(&self, lead: &str, provider: Provider, prompt: &str, mut options: Options, own: bool) -> Result<String, String> {
         let parent = self.get(lead).ok_or_else(|| format!("No session {lead} to lead it"))?;
-        // zero-beta's agents run on Claude: a worker on a CLI with no sign-in here would only fail once started.
+        // The standalone's agents run on Claude: a worker on a CLI with no sign-in here would only fail once started.
         if crate::beta::isolated() && provider != Provider::Claude && !self.signins.list().iter().any(|s| s.cli == provider) {
             return Err(format!("{} isn't set up in this Zero: start the worker with Claude", provider.title()));
         }
@@ -126,7 +126,7 @@ impl Daemon {
         self.naming.store(true, Ordering::Relaxed)
     }
 
-    /// Its agents are the fake (`zero-beta serve --fake-agent`, the checks'): see `fake`.
+    /// Its agents are the fake (`zerod serve --fake-agent`, the checks'): see `fake`.
     pub fn plays_fake(&self) {
         self.fake.store(true, Ordering::Relaxed)
     }
@@ -505,7 +505,7 @@ impl Daemon {
             });
         }
         let signin = conversation.signin.as_deref().and_then(|id| self.signins.get(id));
-        // zero-beta's Claude tasks: one that would reach the Keychain is refused once that's switched on (seatbelt.rs).
+        // The standalone's Claude tasks: one that would reach the Keychain is refused once that's switched on (seatbelt.rs).
         if conversation.provider == Provider::Claude && crate::seatbelt::on() {
             crate::seatbelt::keychain_check(signin.as_ref(), crate::seatbelt::KEYCHAIN_REFUSED)?;
         }

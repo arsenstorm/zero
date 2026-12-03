@@ -1,4 +1,4 @@
-//! A browser joining this Mac, zero-beta's only (accounts-plan.md 3c; web/PROTOCOL.md "Joining by the Secret Key or a
+//! A browser joining this Mac, the standalone's only (accounts-plan.md 3c; web/PROTOCOL.md "Joining by the Secret Key or a
 //! member's approval"): by the Secret Key (3a), its proof checked under the admit key kept here, or by a member's
 //! approval (3b), the code the browser's page shows typed into this Mac's ask. Either way it is a Browser at Work.
 //! Every refusal is the link closed, nothing said.

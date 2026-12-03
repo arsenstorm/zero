@@ -1,8 +1,8 @@
-//! zero-beta's Claude agents inside a Seatbelt profile (build-dev/web/agent-safety.md, T3): an agent runs as the user,
+//! The standalone's Claude agents inside a Seatbelt profile (build-dev/web/agent-safety.md, T3): an agent runs as the user,
 //! so file modes stop nothing; the profile is what keeps it from Zero's own state. It refuses every Zero folder
-//! (~/.zero, ~/.zero-dev, ~/.zero-beta and this beta's own) but the agent's own Claude folder, its environment script
-//! and its skills; other processes' arguments and environments; a connection to the beta's web port; and every write
-//! outside the task's folder, its git folder, temporary folders and the toolchains' caches. A task on a token or an API
+//! (~/.zero, ~/.zero-dev, any other ~/.zero-* and this standalone's own) but the agent's own Claude folder, its environment
+//! script and its skills; other processes' arguments and environments; a connection to the standalone's web port; and every
+//! write outside the task's folder, its git folder, temporary folders and the toolchains' caches. A task on a token or an API
 //! key reaches no Keychain either (F2); one on a Keychain sign-in (an account's /login folder, or the user's ~/.claude)
 //! still does, as Claude Code reads its sign-in there and saves it when refreshed, until `KEYCHAIN_REFUSED` is turned on.
 
@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 /// commands on macOS.
 pub const SANDBOX_EXEC: &str = "/usr/bin/sandbox-exec";
 
-/// What a profile is made from: the user's HOME, the beta's folder (~/.zero-beta or the one it was given), its web
+/// What a profile is made from: the user's HOME, the standalone's folder (~/.zero or the one it was given), its web
 /// port when it serves one, and the program and `bin` an agent must not replace.
 pub struct Places {
     pub home: PathBuf,
@@ -48,7 +48,7 @@ pub fn profile(places: &Places) -> String {
         Some(port) => format!("(deny network-outbound (remote tcp \"localhost:{port}\"))\n"),
         None => String::new(),
     };
-    // zero-beta's folder, the beta's home and every folder they're in, themselves (what's in them is ruled on below).
+    // The standalone's folder, its home and every folder they're in, themselves (what's in them is ruled on below).
     let held: std::collections::BTreeSet<String> = [places.exe.parent().unwrap_or(Path::new("/")), places.beside.as_path()]
         .iter()
         .flat_map(|folder| Path::new(&real(folder)).ancestors().map(|a| a.to_string_lossy().into_owned()).collect::<Vec<_>>())
@@ -63,20 +63,20 @@ pub fn profile(places: &Places) -> String {
     format!(
         r#"(version 1)
 (allow default)
-; Zero's state: every ~/.zero* folder (every build's, and copies of them) and this beta's, but the agent's own Claude
+; Zero's state: every ~/.zero* folder (every build's, and copies of them) and this standalone's, but the agent's own Claude
 ; folder, environment and skills.
 (deny file-read* file-write* (regex #"^{home_re}/\.zero[^/]*(/|$)") (subpath {beside}))
 (allow file-read* (literal {env}) (subpath {plugin}) (subpath {no_zero}) (subpath {sealed}))
 (allow file-read* file-write* (subpath (param "OWN")))
-; Its git's signing key, hooks, credential helper and signer, wherever Zero keeps them (git.rs: in a Zero folder). zero-beta's
-; agents get no key file: they sign through zerod's ssh-agent (git.rs `through_agent`).
+; Its git's signing key, hooks, credential helper and signer, wherever Zero keeps them (git.rs: in a Zero folder). The
+; standalone's agents get no key file: they sign through zerod's ssh-agent (git.rs `through_agent`).
 (allow file-read* (literal (param "KEY")) (literal (string-append (param "KEY") ".pub")) (subpath (param "HOOKS")) (literal (param "HELPER"))
   (literal (param "SIGNER")))
 ; Other processes' arguments and environments (agents' MCP tokens are in theirs).
 (deny sysctl-read (sysctl-name-prefix "kern.procargs"))
 ; launchd starts jobs outside any profile.
 (deny process-exec (literal "/bin/launchctl"))
-; The beta's web port: its pairing.
+; The standalone's web port: its pairing.
 {port}; zerod's own sockets: its agents speak to it through the agents' sockets beside them, as their task (F1).
 {daemon}; Writes: the task's folders, temporary folders and the toolchains' caches (never their bin or toolchain folders: those
 ; run later outside); nothing that runs later outside.
@@ -98,7 +98,7 @@ pub fn profile(places: &Places) -> String {
   (regex #"^{home_re}/\.(zshenv|zprofile|zshrc|zlogin|zlogout|bashrc|bash_profile|bash_login|bash_logout|profile)$")
   (subpath {local_bin}) (subpath {launch_agents}) (subpath {ssh}) (literal {gitconfig}) (subpath {xdg_git})
   (regex #"^{claude_dir}/settings[^/]*\.json$") (subpath {claude_hooks}) (subpath {claude_plugins}) (subpath {claude_skills}))
-; zero-beta's folder, the beta's home and the folders they're in stay where they are: none moved away for a folder of
+; The standalone's folder, its home and the folders they're in stay where they are: none moved away for a folder of
 ; the task's own to take its place.
 (deny file-write* {held})
 ; A task on a token or a key: no Keychain, neither its files nor the services the security command and the Security
@@ -149,7 +149,7 @@ pub fn profile(places: &Places) -> String {
         keychains = at("Library/Keychains"),
         exe = quoted(&real(&places.exe)),
         bin = quoted(&real(&places.bin)),
-        // The page published beside it (web::published), which zero-beta serves.
+        // The page published beside it (web::published), which the standalone serves.
         web = quoted(&format!("{}/web", real(places.exe.parent().unwrap_or(Path::new("/"))))),
     )
 }
@@ -187,7 +187,7 @@ pub fn wrapped(file: &Path, args: &[&str]) -> Vec<String> {
     crate::adapter::login_shell(&all)
 }
 
-/// A zero-beta Claude agent's command: under a profile written beside the beta, made fresh for its web port. Any other
+/// A standalone Claude agent's command: under a profile written beside the standalone, made fresh for its web port. Any other
 /// build's, or where the profile can't be written, as before.
 pub fn login_shell(args: &[&str]) -> Vec<String> {
     match beta_profile() {
@@ -218,7 +218,7 @@ pub fn keychain_check(signin: Option<&crate::signins::SignIn>, refused: bool) ->
     }
 }
 
-/// Whether this zerod starts its Claude agents under the profile: zero-beta on macOS, unless `ZERO_NO_SEATBELT` is set.
+/// Whether this zerod starts its Claude agents under the profile: the standalone on macOS, unless `ZERO_NO_SEATBELT` is set.
 pub fn on() -> bool {
     crate::beta::ON && cfg!(target_os = "macos") && std::env::var_os("ZERO_NO_SEATBELT").is_none()
 }

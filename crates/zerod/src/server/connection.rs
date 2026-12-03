@@ -24,7 +24,7 @@ pub async fn serve(zerod: Zerod, socket: PathBuf) -> std::io::Result<()> {
     }));
     let starting = zerod.clone();
     zerod.browsers.set_zero_browser_starter(Arc::new(move || super::browser::start_zero_browser(&starting)));
-    // The devices' tunnel (tunnel.rs), once the app hands it over. Zero Dev's and zero-beta's have no devices' tunnel.
+    // The devices' tunnel (tunnel.rs), once the app hands it over. Zero Dev's and the standalone's have no devices' tunnel.
     if !crate::beta::isolated() {
         tokio::spawn(crate::tunnel::run(zerod.clone()));
         tokio::spawn(crate::alerts::run(zerod.clone()));
@@ -144,7 +144,7 @@ fn as_agent(daemon: &Daemon, task: &str, request: &mut super::Request) -> Result
     Ok(())
 }
 
-/// zero-beta's agents' socket (F1, build-dev/web/agent-safety.md): their one way to zerod, as their profile refuses
+/// The standalone's agents' socket (F1, build-dev/web/agent-safety.md): their one way to zerod, as their profile refuses
 /// zerod.sock (seatbelt.rs). A connection speaks for the task its peer runs inside (Daemon::task_of), with the agents'
 /// ops only; a peer inside no task, such as a process that left its task's tree, is answered nothing.
 pub async fn serve_agents(zerod: Zerod, socket: PathBuf) -> std::io::Result<()> {
@@ -232,7 +232,7 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
     let mut calls = vec![];
     let mut watching: HashMap<String, tokio::task::JoinHandle<()>> = HashMap::new();
     let mut lines = BufReader::new(read).lines();
-    // The devices as this connection last knew them: one added or removed is told to every device's (zero-beta).
+    // The devices as this connection last knew them: one added or removed is told to every device's (the standalone).
     let mut paired = zerod.integrations.devices.list();
     loop {
         let line = tokio::select! {
@@ -318,7 +318,7 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
                 let _ = out.send(json!({"id": request.id, "ok": false, "error": error}));
                 continue;
             }
-            // Another zero-beta linked as a Mac, from the page on this machine (grants_on): spawned, as pairConfirm
+            // Another standalone linked as a Mac, from the page on this machine (grants_on): spawned, as pairConfirm
             // waits for the other Mac's user. Never on to the app's own ops: no level but the page's.
             if kind == crate::devices::Kind::Browser && crate::devices::MAC_LINK.contains(&request.op.as_str()) {
                 let (zerod, out, id, args) = (zerod.clone(), out.clone(), request.id.clone(), request.args.clone().unwrap_or_default());
@@ -360,7 +360,7 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
                 });
                 continue;
             }
-            // zero-beta tells its page from the start whether it's on a relay and whether this is the loopback bridge.
+            // The standalone tells its page from the start whether it's on a relay and whether this is the loopback bridge.
             if request.op == "hello" && crate::beta::isolated() {
                 let relay = zerod.integrations.tunnel.keys().is_some();
                 let said = json!({"version": super::VERSION, "pid": std::process::id(), "relay": relay, "bridge": sealed});
@@ -448,7 +448,7 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
             if !crate::devices::grants(kind, level, "setPermissions") {
                 request.permissions = None;
             }
-            // zero-beta has no Zero.app: there a browser approves one in the page on this machine, as it pairs a browser.
+            // The standalone has no Zero.app: a browser approves one in the page on this machine, as it pairs a browser.
             let page_here = kind == crate::devices::Kind::Browser && crate::beta::isolated();
             if level < crate::devices::Level::Owner && !(page_here && sealed) {
                 let answering = matches!(request.op.as_str(), "choose" | "answerAsk" | "reply" | "deliver");
@@ -527,7 +527,7 @@ async fn lines<S: AsyncRead + AsyncWrite + Send + 'static>(
             let _ = out.send(json!({"id": request.id, "ok": true, "result": null}));
             continue;
         }
-        // The native host of a Chrome with Zero for Chrome, or the beta build's link: calls for it go down this
+        // The native host of a Chrome with Zero for Chrome, or the link build's link: calls for it go down this
         // connection, its answers come up it. An extension is named and known by its device, whatever it says.
         if request.op == "browserAttach" {
             // A socket's peer attaches only if the gate says it's a browser's (peer::may_attach_browser); a bound

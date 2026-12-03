@@ -151,7 +151,7 @@ pub fn set(settings: Option<AgentGit>, key: PathBuf) {
 pub fn variables(cwd: &Path) -> Variables {
     let Some((settings, key)) = CURRENT.lock().unwrap().clone() else { return vec![] };
     let vars = variables_for(&settings, &key, cwd);
-    // Under zero-beta's profile the key file is refused to agents (seatbelt.rs): they sign through zerod's ssh-agent.
+    // Under the standalone's profile the key file is refused to agents (seatbelt.rs): they sign through zerod's ssh-agent.
     if crate::seatbelt::on() { through_agent(vars, &key) } else { vars }
 }
 

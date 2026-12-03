@@ -79,7 +79,7 @@ fn name(sample: &Sample, zerod: i32, by_pid: &std::collections::HashMap<i32, &Sa
 }
 
 /// This machine's memory now: none while it's fine. The processes are listed only while it's short (a few ms for 800).
-// ponytail: macOS only; Linux reads /proc/meminfo and /proc/pressure/memory when zero-beta runs there for real.
+// ponytail: macOS only; Linux reads /proc/meminfo and /proc/pressure/memory when the standalone runs there for real.
 pub fn shortage() -> Option<Shortage> {
     #[cfg(target_os = "macos")]
     {

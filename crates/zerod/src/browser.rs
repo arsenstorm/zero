@@ -17,9 +17,9 @@ use tokio::sync::{mpsc, oneshot};
 pub const HOST: &str = "dev.zero.browser";
 /// Zero for Chrome's id: fixed by the key in its manifest, so the host manifest can name it.
 pub const EXTENSION: &str = "giejnhcegjmbeifdjmgonopallmoahje";
-/// Zero for Chrome's beta build's id (apps/chrome-beta/manifest.json's key): the one origin zero-beta's `/link` takes.
+/// Zero for Chrome's link build's id (apps/chrome-beta/manifest.json's key): the one origin the standalone's `/link` takes.
 pub const BETA_EXTENSION: &str = "jodbblimebolpomichflhefciboopife";
-/// The beta extension's version (its manifest's), and its zip when zero-beta was built with one (`make beta`).
+/// The link extension's version (its manifest's), and its zip when the standalone was built with one (`make beta`).
 pub const EXTENSION_VERSION: &str = env!("ZERO_EXTENSION_VERSION");
 pub const EXTENSION_ZIP: Option<&[u8]> = include!(concat!(env!("OUT_DIR"), "/extension_zip.rs"));
 /// How long a call may take: a page that loads slowly, a wait of ten seconds, a batch of several.
@@ -240,20 +240,20 @@ pub struct Browsers {
     compared: Mutex<HashMap<(String, String), i64>>,
     /// Who may attach as a browser (`may_attach`); unset, anyone, as in a test's zerod.
     gate: Mutex<Option<Gate>>,
-    /// zero-beta's: each task kept on its browser (`pin`). Unset, the work Zero's way: the first connected for the rest.
+    /// The standalone's: each task kept on its browser (`pin`). Unset, the app's way: the first connected for the rest.
     pinned: Mutex<Option<Pinned>>,
 }
 
 /// A paired browser's name by its device key; none once the device is removed.
 pub type Names = Arc<dyn Fn(&str) -> Option<String> + Send + Sync>;
 
-/// Picks kept to a file (a restart keeps them) and named by the devices, in zero-beta.
+/// Picks kept to a file (a restart keeps them) and named by the devices, in the standalone.
 struct Pinned {
     file: PathBuf,
     names: Names,
 }
 
-/// What a task's call goes to in zero-beta: a connected browser, or one that isn't (its name), or none paired.
+/// What a task's call goes to in the standalone: a connected browser, or one that isn't (its name), or none paired.
 enum Choice {
     Use(String),
     /// Its id and name.
@@ -261,7 +261,7 @@ enum Choice {
     Nothing,
 }
 
-/// Sets the browsers up as zerod runs (main.rs): the gate on its socket (`gate_for`), and in zero-beta each task kept
+/// Sets the browsers up as zerod runs (main.rs): the gate on its socket (`gate_for`), and in the standalone each task kept
 /// on its browser, named by the paired devices: browsers on other machines, with other sign-ins, are never swapped.
 pub fn set_up(browsers: &Browsers, beta: bool, own: bool, integrations: &Arc<crate::integrations::Integrations>) {
     if let Some(gate) = gate_for(beta, own) {
@@ -278,7 +278,7 @@ pub fn set_up(browsers: &Browsers, beta: bool, own: bool, integrations: &Arc<cra
 /// Whether a zerod.sock peer, by its audit token, may attach as a browser, and why not (peer::may_attach_browser).
 pub type Gate = Arc<dyn Fn(Option<[u32; 8]>) -> Result<(), String> + Send + Sync>;
 
-/// The gate zerod sets on its socket (main.rs): in zero-beta, no one (its extension links as a device); on the user's
+/// The gate zerod sets on its socket (main.rs): in the standalone, no one (its extension links as a device); on the user's
 /// own zerod, a browser's native host or Zero Browser; on another home, none, as with `peers`.
 pub fn gate_for(beta: bool, own: bool) -> Option<Gate> {
     match (beta, own) {
@@ -325,7 +325,7 @@ impl Browsers {
         })
     }
 
-    /// zero-beta's way from now on: a task keeps the browser of its first call (or of browser_select, or its lead's),
+    /// The standalone's way from now on: a task keeps the browser of its first call (or of browser_select, or its lead's),
     /// the default is the first in the user's `order`, and a pick not connected is refused, never moved to another.
     pub fn pin(&self, names: Names) {
         let file = self.file.with_file_name("browser-picks.json");
@@ -335,7 +335,7 @@ impl Browsers {
         *self.pinned.lock().unwrap() = Some(Pinned { file, names });
     }
 
-    /// A session's pick, kept; to the file too in zero-beta. ponytail: the whole file each time, a few hundred bytes.
+    /// A session's pick, kept; to the file too in the standalone. ponytail: the whole file each time, a few hundred bytes.
     fn choose(&self, state: &mut State, session: &str, id: &str) {
         state.chosen.insert(session.to_string(), id.to_string());
         if let Some(pinned) = self.pinned.lock().unwrap().as_ref() {
@@ -343,13 +343,13 @@ impl Browsers {
         }
     }
 
-    /// Whether a task's browser is picked here (zero-beta, `pin`); the work Zero's tasks use the first connected.
+    /// Whether a task's browser is picked here (the standalone, `pin`); the app's tasks use the first connected.
     pub fn picks(&self) -> bool {
         self.pinned.lock().unwrap().is_some()
     }
 
-    /// zero-beta's pick for `session` (None: only checked): a paired browser by its key, connected or not, or a
-    /// connected one by its device's name. zero-beta opens no browser.
+    /// The standalone's pick for `session` (None: only checked): a paired browser by its key, connected or not, or a
+    /// connected one by its device's name. The standalone opens no browser.
     pub fn pick_for(&self, session: Option<&str>, want: &str) -> Result<String, String> {
         let names = self.pinned.lock().unwrap().as_ref().map(|p| p.names.clone()).ok_or("A task's browser is picked in Zero")?;
         let mut state = self.state.lock().unwrap();
@@ -374,7 +374,7 @@ impl Browsers {
         Ok(id)
     }
 
-    /// In zero-beta, the browser a task's call goes to: its own pick, else its lead's, else the first in the user's
+    /// In the standalone, the browser a task's call goes to: its own pick, else its lead's, else the first in the user's
     /// order, else the first connected. A pick whose device was removed counts as none.
     fn choice(&self, state: &State, session: Option<&str>, lead: Option<&str>) -> Choice {
         let names = self.pinned.lock().unwrap().as_ref().map(|p| p.names.clone());
@@ -636,7 +636,7 @@ impl Browsers {
         if let Some(dialogs) = given["dialogs"].as_bool() {
             settings["dialogs"] = json!(dialogs);
         }
-        // zero-beta's default browsers, first first: paired devices' keys.
+        // The standalone's default browsers, first first: paired devices' keys.
         if let Some(order) = given["order"].as_array() {
             settings["order"] = json!(order.iter().filter_map(|k| k.as_str()).collect::<Vec<_>>());
         }
@@ -730,7 +730,7 @@ impl Browsers {
     }
 
     /// The sessions waiting for a Chrome to connect, to be told one has: taken, so each is told once.
-    /// In zero-beta, only those whose own browser is back (or that have none of their own).
+    /// In the standalone, only those whose own browser is back (or that have none of their own).
     pub fn take_waiting(&self) -> Vec<String> {
         let mut state = self.state.lock().unwrap();
         if self.pinned.lock().unwrap().is_none() {
@@ -850,7 +850,7 @@ impl Browsers {
         rows
     }
 
-    /// The connected Chromes, the one `session` uses marked; in zero-beta, each by its device's name as it is now.
+    /// The connected Chromes, the one `session` uses marked; in the standalone, each by its device's name as it is now.
     pub fn list(&self, session: Option<&str>) -> Value {
         let state = self.state.lock().unwrap();
         let names = self.pinned.lock().unwrap().as_ref().map(|p| p.names.clone());
@@ -866,7 +866,7 @@ impl Browsers {
             .iter()
             .map(|b| json!({"id": b.id, "name": name(b), "version": b.version, "used": Some(&b.id) == used.as_ref(), "connected": true}))
             .collect();
-        // In zero-beta, a task's pick (or the default) that isn't connected is listed too, so the page can say so.
+        // In the standalone, a task's pick (or the default) that isn't connected is listed too, so the page can say so.
         if let Choice::Gone(id, name) = &choice {
             rows.push(json!({"id": id, "name": name, "version": "", "used": true, "connected": false}));
         }
@@ -969,7 +969,7 @@ impl Browsers {
                 if let Some(session) = session.filter(|s| !s.is_empty()) {
                     state.waiting.insert(session.to_string());
                 }
-                // zero-beta opens no Chrome: one pairs its extension with it.
+                // The standalone opens no Chrome: one pairs its extension with it.
                 if crate::beta::ON {
                     return Err("Zero for Chrome isn't connected to Zero. End your turn rather than retrying: Zero tells this task when it connects. If it's needed now, ask the user to open Chrome with the Zero extension paired (Zero's Settings › Devices › Add a browser extension).".into());
                 }
@@ -1198,9 +1198,9 @@ fn default_port(scheme: &str) -> &'static str {
 }
 
 /// Zero's own consoles, which no browser tool opens, reads or acts on (DIRECTION.md: the user's own ops stay theirs):
-/// zero-beta's on 127.0.0.1 and localhost (its default port always, and the one `serve` wrote in Zero's folder), and
+/// The standalone's on 127.0.0.1 and localhost (its default port always, and the one `serve` wrote in Zero's folder), and
 /// Zero's hosted ones, subdomains too. `home` is the user's HOME.
-// ponytail: one port file, so two zero-betas on other ports at once protect only the last; a registry if that happens.
+// ponytail: one port file, so two standalones on other ports at once protect only the last; a registry if that happens.
 pub fn consoles(home: &Path) -> Vec<String> {
     let mut ports = vec![crate::beta::WEB_PORT];
     let written = std::fs::read_to_string(crate::beta::web_port_file(&crate::beta::zero_dir(home))).unwrap_or_default();

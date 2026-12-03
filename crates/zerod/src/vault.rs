@@ -36,7 +36,7 @@ pub fn for_home(home: &Path, own: bool) -> (Vault, Vault) {
     }
 }
 
-/// zero-beta never calls the Keychain: its secrets are in files in ~/.zero-beta.
+/// The standalone never calls the Keychain: its secrets are in files in its Zero folder.
 const NO_KEYCHAIN: &str = "Zero keeps nothing in the Keychain";
 
 impl Vault {

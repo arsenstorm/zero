@@ -393,14 +393,14 @@ impl Tunnel {
 pub async fn run(zerod: Zerod) {
     let tunnel = &zerod.integrations.tunnel;
     let mut changed = tunnel.changed.subscribe();
-    // zero-beta's tunnel serves browsers and the zero-betas linked in its page (job 24); never the mesh (remote.md).
+    // The standalone's tunnel serves browsers and the standalones linked in its page (job 24); never the mesh (remote.md).
     tokio::spawn(peers(zerod.clone()));
     if !crate::beta::isolated() {
         tokio::spawn(crate::mesh::links::keep(zerod.clone()));
     }
     loop {
         changed.borrow_and_update();
-        // zero-beta's, only a relay beta_relay allows, however it was set.
+        // The standalone's, only a relay beta_relay allows, however it was set.
         let allowed = |k: &Keys| !k.relay.is_empty() && (!crate::beta::isolated() || beta_relay(&k.relay).is_ok());
         let Some(keys) = tunnel.keys().filter(allowed) else {
             tunnel.say("off");
@@ -416,7 +416,7 @@ pub async fn run(zerod: Zerod) {
     }
 }
 
-/// The relay zero-beta may use besides one on this machine: Zero's hosted one, by its one name (remote.md).
+/// The relay the standalone may use besides one on this machine: Zero's hosted one, by its one name (remote.md).
 pub const BETA_RELAY: &str = "relay.withzero.dev";
 
 /// The hosted console's link to a pairing, for an invite on BETA_RELAY: the pair link's query as the page's fragment
@@ -426,10 +426,10 @@ pub fn console_link(link: &str) -> Option<String> {
     (Invite::parse(link)?.relay == format!("wss://{BETA_RELAY}")).then(|| format!("https://console.withzero.dev/#{query}"))
 }
 
-/// A paired browser's own pairing, in zero-beta (devices::OWN_OPS): `pairBrowser` a link for another browser (at
+/// A paired browser's own pairing, in the standalone (devices::OWN_OPS): `pairBrowser` a link for another browser (at
 /// Work, once, five minutes, as serve prints; no mesh code in it), `devices` the browsers and phones paired (their
 /// name, kind, level and state, nothing they told this Mac; `you` the asking one), `removeDevice` one of them.
-/// Adding one, or removing another, only in zero-beta's page on this machine (`sealed`, the loopback bridge): one
+/// Adding one, or removing another, only in the standalone's page on this machine (`sealed`, the loopback bridge): one
 /// browser's session elsewhere adds no lasting device (the old lead, until joining by approval lands). The Macs
 /// linked there (macs_pairing) are listed and removed there alone, and renamed nowhere.
 pub fn browsers_pairing(zerod: &Zerod, own: &str, op: &str, key: Option<&str>, name: Option<&str>, sealed: bool) -> Result<Value, String> {
@@ -446,9 +446,9 @@ pub fn browsers_pairing(zerod: &Zerod, own: &str, op: &str, key: Option<&str>, n
             let link = Invite { relay: keys.relay, mac: keys.mac, key: public, code: code.clone() }.link();
             Ok(json!({"link": link, "code": code, "until": crate::now() + CODE_LIFE, "console": console_link(&link)}))
         }
-        // Zero for Chrome's beta build, on this Mac: a link it takes pasted into its own page (never from a web page),
-        // at Work, once, five minutes. No relay needed: zero-beta's key is made here if it has none, and the page adds
-        // its own port (`local`), where the extension finds zero-beta's /link.
+        // Zero for Chrome's link build, on this Mac: a link it takes pasted into its own page (never from a web page),
+        // at Work, once, five minutes. No relay needed: the standalone's key is made here if it has none, and the page adds
+        // its own port (`local`), where the extension finds the standalone's /link.
         "pairExtension" => {
             let tunnel = &zerod.integrations.tunnel;
             if tunnel.keys().is_none() {
@@ -479,7 +479,7 @@ pub fn browsers_pairing(zerod: &Zerod, own: &str, op: &str, key: Option<&str>, n
             });
             Ok(json!(rows.collect::<Vec<_>>()))
         }
-        // Itself from anywhere; another only in zero-beta's page on this machine.
+        // Itself from anywhere; another only in the standalone's page on this machine.
         "renameDevice" => {
             let key = key.ok_or("Which device?")?;
             if !sealed && key != own {
@@ -507,7 +507,7 @@ pub fn browsers_pairing(zerod: &Zerod, own: &str, op: &str, key: Option<&str>, n
     }
 }
 
-/// Another zero-beta linked as a Mac, from zero-beta's page on this machine only (devices::MAC_LINK, sealed): as
+/// Another standalone linked as a Mac, from the standalone's page on this machine only (devices::MAC_LINK, sealed): as
 /// Zero.app pairs two Macs (pairCode for a Mac, pairWith, pairConfirm beside the check code both pages show), each
 /// at Watch or Work, never Owner (the old lead, job 24); `tunnel` only the pairings waiting on the user.
 pub async fn macs_pairing(zerod: &Zerod, op: &str, args: &Value, sealed: bool) -> Result<Value, String> {
@@ -533,8 +533,8 @@ pub async fn macs_pairing(zerod: &Zerod, op: &str, args: &Value, sealed: bool) -
     }
 }
 
-/// Whether zero-beta may use `relay`: ws:// to this machine, or wss:// to BETA_RELAY, nothing else. An allow-list, as
-/// the relay has more than one name (its workers.dev one, and the beta one it replaced): none of those.
+/// Whether the standalone may use `relay`: ws:// to this machine, or wss:// to BETA_RELAY, nothing else. An allow-list, as
+/// the relay has more than one name (its workers.dev one, and the beta-relay one it replaced): none of those.
 pub fn beta_relay(relay: &str) -> Result<(), String> {
     let refused = || format!("zero-beta reaches only a relay on this machine (ws://127.0.0.1:port) or wss://{BETA_RELAY}");
     let relay = relay.trim().trim_end_matches('/');
@@ -552,7 +552,7 @@ pub fn beta_relay(relay: &str) -> Result<(), String> {
     }
 }
 
-/// zero-beta's tunnel, started by `serve --relay` and only then: browsers reach it through `relay`, pairing with a
+/// The standalone's tunnel, started by `serve --relay` and only then: browsers reach it through `relay`, pairing with a
 /// browser code. Its keys are made here the first time and kept in its home's vault (never the app's, never the
 /// Keychain); its relay id and token are its own.
 pub fn start_remote(zerod: &Zerod, relay: &str) -> Result<(), String> {
@@ -879,7 +879,7 @@ pub async fn accept<S: AsyncRead + AsyncWrite + Send + 'static>(zerod: Zerod, st
 }
 
 /// Whether a Mac's link is dialled straight to `address`: only one on the user's own networks (a hello's addresses
-/// could point anywhere), and never in zero-beta, which dials its relay alone (remote.md).
+/// could point anywhere), and never in the standalone, which dials its relay alone (remote.md).
 pub fn direct(address: IpAddr) -> bool {
     !crate::beta::isolated() && near(address)
 }
@@ -1058,7 +1058,7 @@ async fn answer(zerod: Zerod, send: mpsc::Sender<Vec<u8>>, mut frames: mpsc::Rec
         let _ = zerod.notices.send("machines");
         return;
     }
-    // A browser joining by the Secret Key or a member's approval (join.rs): zero-beta's only. Zero's own build ignores
+    // A browser joining by the Secret Key or a member's approval (join.rs): the standalone's only. Zero's own build ignores
     // message 1's payload, as before.
     if crate::beta::isolated()
         && let Some(way) = crate::join::way(&opening)
@@ -1102,14 +1102,14 @@ async fn answer(zerod: Zerod, send: mpsc::Sender<Vec<u8>>, mut frames: mpsc::Rec
     let known = devices.list().into_iter().find(|d| d.key == device && d.level != Level::Never);
     // A known device's wrong code counts as a wrong try too: it's still served, but it can't guess on for ever.
     let offer = hello.code.as_deref().and_then(|code| tunnel.codes.lock().unwrap().take_for(code, crate::now()));
-    // zero-beta serves browsers, and Macs linked in its page (macs_pairing); no phone (remote.md).
+    // The standalone serves browsers, and Macs linked in its page (macs_pairing); no phone (remote.md).
     let allowed = |kind: Kind| !crate::beta::isolated() || kind != Kind::Phone;
     let Some((level, meant)) = offer else {
         if let Some(known) = known.filter(|known| allowed(known.kind)) {
             crate::join::seen(&zerod, &device);
             serve(zerod, reader, writer, device, known.kind, via(direct)).await
         } else if crate::beta::isolated() && !devices.list().iter().any(|d| d.key == device) {
-            // A key zero-beta doesn't know is told so, sealed, after its handshake: its page forgets its pairing on
+            // A key the standalone doesn't know is told so, sealed, after its handshake: its page forgets its pairing on
             // this word alone, never on a bare close. A device kept but refused (Never, a phone) isn't told, and Zero
             // keeps the bare close its apps expect.
             writer.say(br#"{"forgotten":true}"#).await;
@@ -1167,7 +1167,7 @@ async fn answer(zerod: Zerod, send: mpsc::Sender<Vec<u8>>, mut frames: mpsc::Rec
     serve(zerod, reader, writer, device, kind, via(direct)).await
 }
 
-/// Zero for Chrome's beta build on this Mac (web.rs's `/link`): its frames, as a device's straight here.
+/// Zero for Chrome's link build on this Mac (web.rs's `/link`): its frames, as a device's straight here.
 pub async fn answer_link(zerod: Zerod, send: mpsc::Sender<Vec<u8>>, frames: mpsc::Receiver<Vec<u8>>) {
     answer(zerod, send, frames, true).await
 }
@@ -1421,7 +1421,7 @@ async fn dial(
 ) -> Result<(Reader, Writer, [u8; 32], &'static str), String> {
     let key = keys.key().ok_or("This Mac's tunnel has no key")?;
     let mut tried = String::from("No way through");
-    // zero-beta dials only a relay beta_relay allows (remote.md).
+    // The standalone dials only a relay beta_relay allows (remote.md).
     if crate::beta::isolated() {
         beta_relay(relay)?;
     }

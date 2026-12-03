@@ -70,7 +70,7 @@ pub(super) async fn handle(zerod: &Zerod, request: Request) -> Result<Value, Str
             if removed.as_ref().is_some_and(|s| s.pending) {
                 cancel(daemon, id);
             }
-            // A Claude /login where zerod keeps no Keychain (a beta, off the Mac): Claude Code signs out of its folder
+            // A Claude /login where zerod keeps no Keychain (a standalone, off the Mac): Claude Code signs out of its folder
             // first, then the folder goes; the account goes now. Zero.app removes the folder's Keychain item itself.
             let login =
                 removed.is_some_and(|s| s.kind == crate::signins::Kind::ClaudeHome && !s.pending) && daemon.signins.values_in_file();
@@ -235,7 +235,7 @@ fn list(daemon: &Daemon) -> Value {
     listed
 }
 
-/// zero-beta's Claude accounts whose tasks still reach the Keychain (seatbelt.rs), by id, and the user's own ~/.claude
+/// The standalone's Claude accounts whose tasks still reach the Keychain (seatbelt.rs), by id, and the user's own ~/.claude
 /// (`fallback`) while Claude tasks use it: each with why and what to do.
 fn keychain_open(daemon: &Daemon, list: &[crate::signins::SignIn]) -> Value {
     let why = json!({"reason": crate::seatbelt::KEYCHAIN_OPEN, "cure": crate::seatbelt::KEYCHAIN_CURE});
