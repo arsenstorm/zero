@@ -19,14 +19,16 @@
     shadow.innerHTML = `
       <style>
         .border { position: fixed; inset: 0; box-shadow: inset 0 0 0 2px rgba(249, 115, 22, .9), inset 0 0 24px 4px rgba(249, 115, 22, .35); border-radius: 0; pointer-events: none; }
-        .pill { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 10px;
+        /* Centred by its margins, not left: 50%: that would cap its width at half the page and wrap its buttons. */
+        .pill { position: fixed; bottom: 16px; left: 16px; right: 16px; margin: 0 auto; width: fit-content; max-width: calc(100% - 32px); box-sizing: border-box; display: flex; align-items: center; gap: 10px;
                 padding: 6px 6px 6px 14px; border-radius: 999px; background: rgba(28, 28, 30, .92); color: #fff; pointer-events: none;
                 font: 500 13px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; box-shadow: 0 6px 24px rgba(0,0,0,.25); }
         .dot { width: 8px; height: 8px; border-radius: 50%; background: #f97316; animation: pulse 1.6s ease-in-out infinite; }
         @keyframes pulse { 50% { opacity: .35 } }
         @media (prefers-reduced-motion: reduce) { .dot { animation: none } }
-        .name { max-width: 320px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-        button { all: unset; cursor: pointer; padding: 5px 12px; border-radius: 999px; background: #fff; color: #1c1c1e; font-weight: 600; pointer-events: auto; }
+        .dot { flex: none; }
+        .name { min-width: 0; max-width: 320px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        button { all: unset; flex: none; white-space: nowrap; cursor: pointer; padding: 5px 12px; border-radius: 999px; background: #fff; color: #1c1c1e; font-weight: 600; pointer-events: auto; }
         .aside button { pointer-events: none; }
         button[hidden] { display: none; }
         .take:not(.primary) { background: transparent; color: #fff; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .35); }
@@ -36,7 +38,9 @@
       <div class="border"></div>
       <div class="pill"><span class="dot"></span><span class="name"></span><button class="take"></button><button class="stop">Stop</button></div>`;
     shadow.querySelector(".take").addEventListener("click", () => {
-      chrome.runtime.sendMessage({ type: held ? "zero-handback" : "zero-take" });
+      chrome.runtime.sendMessage({
+        type: held ? "zero-handback" : "zero-take",
+      });
     });
     shadow.querySelector(".stop").addEventListener("click", () => {
       chrome.runtime.sendMessage({ type: "zero-stop" });
@@ -51,8 +55,12 @@
       return;
     }
     if (!host) build();
-    shadow.querySelector(".name").textContent = held ? "You have this tab" : `${name} is using this tab`;
-    shadow.querySelector(".take").textContent = held ? "Hand back" : "Take over";
+    shadow.querySelector(".name").textContent = held
+      ? "You have this tab"
+      : `${name} is using this tab`;
+    shadow.querySelector(".take").textContent = held
+      ? "Hand back"
+      : "Take over";
     shadow.querySelector(".take").className = held ? "take primary" : "take";
     shadow.querySelector(".stop").hidden = held;
     for (const part of shadow.querySelectorAll(".border, .pill"))
