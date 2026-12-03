@@ -22,7 +22,7 @@ rm -rf "$work/zerod" "$work/state" "$work/d1" "$work/results" && mkdir -p "$work
   exec perl -e 'setpgrp(0,0); exec @ARGV or die' "$wrangler" dev -c wrangler.beta.toml \
   --ip 127.0.0.1 --port "$port" --inspector-port $((port + 1)) --persist-to "$work/state" > "$work/relay.log" 2>&1) &
 relay=$!
-(cd ../apps/account && npx wrangler d1 migrations apply zero-account-local --local --persist-to "$work/d1" > /dev/null)
+(cd ../apps/account && npx wrangler d1 migrations apply zero-account --local --persist-to "$work/d1" > /dev/null)
 secret=$(openssl rand -hex 32)
 (cd ../apps/account && WRANGLER_SEND_METRICS=false exec perl -e 'setpgrp(0,0); exec @ARGV or die' npx wrangler dev --port "$api" --ip 127.0.0.1 \
   --inspector-port 0 --local-upstream "localhost:$console" --persist-to "$work/d1" --assets "$out" --var "ORIGIN:http://localhost:$console" \

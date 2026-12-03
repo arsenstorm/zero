@@ -11,7 +11,7 @@ export type Env = MailEnv & {
   DB: D1Database;
   /** A Worker secret (`wrangler secret put BETTER_AUTH_SECRET`), never in D1 or the repo. */
   BETTER_AUTH_SECRET: string;
-  /** The console's origin, as the browser sends it: https://local.console.withzero.dev. */
+  /** The console's origin, as the browser sends it: https://console.withzero.dev. */
   ORIGIN: string;
   /** The passkeys' relying party: the console's host. */
   RP_ID: string;

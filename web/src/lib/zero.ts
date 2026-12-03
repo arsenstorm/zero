@@ -403,7 +403,7 @@ export const linkLost = (s: Pick<State, "status" | "tries">) => s.status !== "re
 // Lost on a console through a relay, or refused by it (the pairing forgotten, or one its link can't see): joining again
 // may be the way back. The user picks it, and a join replaces the pairing only once it is in.
 export const joinAgain = (s: Pick<State, "status" | "tries" | "relayed" | "refused">) =>
-  linkLost(s) && (!!s.relayed || !!s.refused) && /(^|\.)console\.withzero\.dev$/.test(location.hostname);
+  linkLost(s) && (!!s.relayed || !!s.refused) && /^console\.withzero\.dev$/.test(location.hostname);
 export const backoff = (tries: number) => Math.min(60_000, 500 * 2 ** tries);
 
 // What each op is known to change, shown before zerod answers (zero.guess). What the page makes (a task, a pad, a Later

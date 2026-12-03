@@ -72,7 +72,7 @@ export class Mac {
     readonly keys: CryptoKeyPair,
     readonly signing: string,
     readonly noise = toBase64(crypto.getRandomValues(new Uint8Array(32))),
-    readonly relay = "wss://beta-relay.withzero.dev",
+    readonly relay = "wss://relay.withzero.dev",
     readonly mac = [...crypto.getRandomValues(new Uint8Array(16))]
       .map((b) => b.toString(16).padStart(2, "0"))
       .join("")

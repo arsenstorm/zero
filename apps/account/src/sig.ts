@@ -1,6 +1,6 @@
 // The signature a Mac makes for the account server (build-dev/web/accounts-1b.md has zerod's side). It is
 // Ed25519 over zerod's mesh message shape: the context's length and name, a 32-byte scope, then the body. The scope is
-// SHA-256 of the server's origin, so a statement made for local.console never counts on console.withzero.dev.
+// SHA-256 of the server's origin, so a statement made for a server on this machine never counts on console.withzero.dev.
 
 const encoder = new TextEncoder();
 

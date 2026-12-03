@@ -1,25 +1,23 @@
 # Zero's console Worker with its account server (build-dev/web/accounts-plan.md): the API at /api/auth/* (src/), the
 # console's static files (apps/console/dist, built by apps/console/build.sh) for everything else.
 #
-# Two deploys, each with its own D1 and passkey relying party:
-# - local.console.withzero.dev: the top level here (`npx -y wrangler@latest deploy -c apps/account/wrangler.toml`)
-# - console.withzero.dev: [env.production] (`… deploy -c apps/account/wrangler.toml --env production`), which takes
-#   over the Worker apps/console/wrangler.toml deploys today (same name, zero-console).
-# Secrets, by name only: BETTER_AUTH_SECRET (`… secret put BETTER_AUTH_SECRET -c apps/account/wrangler.toml [--env production]`).
-# D1: apply migrations/ with `… d1 migrations apply <database> --remote -c apps/account/wrangler.toml [--env production]`.
+# One deploy, production: console.withzero.dev (`npx -y wrangler@latest deploy -c apps/account/wrangler.toml`), with
+# its own D1 and passkey relying party.
+# Secrets, by name only: BETTER_AUTH_SECRET (`… secret put BETTER_AUTH_SECRET -c apps/account/wrangler.toml`).
+# D1: apply migrations/ with `… d1 migrations apply zero-account --remote -c apps/account/wrangler.toml`.
 
-name = "zero-console-local"
+name = "zero-console"
 main = "src/index.ts"
 compatibility_date = "2026-10-01"
 compatibility_flags = ["nodejs_compat"]
 account_id = "8dd0864e5cce87fba700990f062744f0"
-routes = [{ pattern = "local.console.withzero.dev", custom_domain = true }]
+routes = [{ pattern = "console.withzero.dev", custom_domain = true }]
 workers_dev = false
 preview_urls = false
 
 [vars]
-ORIGIN = "https://local.console.withzero.dev"
-RP_ID = "local.console.withzero.dev"
+ORIGIN = "https://console.withzero.dev"
+RP_ID = "console.withzero.dev"
 MAIL_FROM = "no-reply@withzero.dev"
 
 [assets]
@@ -29,52 +27,23 @@ run_worker_first = ["/api/*"]
 
 [[d1_databases]]
 binding = "DB"
-database_name = "zero-account-local"
-database_id = "f491dcdd-e0e5-408b-aef9-da0dea9db4aa"
+database_name = "zero-account"
+database_id = "3a8c4d43-e1f0-4b80-8529-626d3b01a84d"
 migrations_dir = "migrations"
 
 # 10 tries a minute per address and path, and per e-mail for the routes that take one with no session.
 [[ratelimits]]
 name = "LIMIT"
-namespace_id = "1101"
+namespace_id = "1102"
 simple = { limit = 10, period = 60 }
 
 # Mail to one e-mail: 3 a minute.
 [[ratelimits]]
 name = "MAIL_LIMIT"
-namespace_id = "1103"
+namespace_id = "1104"
 simple = { limit = 3, period = 60 }
 
 # Transactional mail (Cloudflare Email Service). MAIL_FROM's domain must be onboarded to Email Sending first
 # (build-dev/web/report-accounts-2.md): until then every send fails and is logged, and sign-up can't be verified.
 [[send_email]]
 name = "EMAIL"
-
-[env.production]
-name = "zero-console"
-routes = [{ pattern = "console.withzero.dev", custom_domain = true }]
-
-[env.production.vars]
-ORIGIN = "https://console.withzero.dev"
-RP_ID = "console.withzero.dev"
-MAIL_FROM = "no-reply@withzero.dev"
-
-[[env.production.d1_databases]]
-binding = "DB"
-database_name = "zero-account"
-database_id = "3a8c4d43-e1f0-4b80-8529-626d3b01a84d"
-migrations_dir = "migrations"
-
-[[env.production.ratelimits]]
-name = "LIMIT"
-namespace_id = "1102"
-simple = { limit = 10, period = 60 }
-
-[[env.production.ratelimits]]
-name = "MAIL_LIMIT"
-namespace_id = "1104"
-simple = { limit = 3, period = 60 }
-
-[[env.production.send_email]]
-name = "EMAIL"
-

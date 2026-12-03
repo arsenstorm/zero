@@ -43,7 +43,7 @@ function WithLink() {
   const pair = (
     <>
       <p className="text-[15px] leading-relaxed text-muted text-pretty">On the machine where Zero runs, start it on the relay:</p>
-      <Command text="zerod serve --relay wss://beta-relay.withzero.dev" label="Copy the command" />
+      <Command text="zerod serve --relay wss://relay.withzero.dev" label="Copy the command" />
       <p className="text-[15px] leading-relaxed text-muted text-pretty">
         {hosted
           ? "It prints two links. Open the one to console.withzero.dev in this browser. It works once, for 5 minutes."

@@ -1,4 +1,4 @@
-// The Zero account, where the page is served with an account server (apps/account at /api/auth: local.console now).
+// The Zero account, where the page is served with an account server (apps/account at /api/auth: console.withzero.dev).
 // zero-beta's own loopback page and a console without one have none: `accountServed` says which. A website account
 // (accounts-plan.md, section 0): e-mail and password, passkeys, a backup code; the server asks for a fresh sign-in for
 // sensitive changes. The Mac is asked only to attach itself (accountStatement) and to keep the Secret Key's public half
@@ -33,7 +33,7 @@ export const pairScreen = (hostname: string, account: { served: boolean; email?:
     ? "code"
     : account.email
       ? "join"
-      : account.served || /(^|\.)console\.withzero\.dev$/.test(hostname)
+      : account.served || /^console\.withzero\.dev$/.test(hostname)
         ? "signIn"
         : "link";
 

@@ -26,7 +26,7 @@ export type Pairing = {
 
 // The step for a pairing this browser can't use: a console's browser came in by the Secret Key, any other by a link.
 export const again = (hostname: string) =>
-  /(^|\.)console\.withzero\.dev$/.test(hostname) ? "Join it again with your Secret Key" : "Pair it again";
+  /^console\.withzero\.dev$/.test(hostname) ? "Join it again with your Secret Key" : "Pair it again";
 
 // Tab to link, and back.
 // `ping`: whether this side sees the pairing (a SharedWorker may not see the tab's storage: WKWebView), answered `pong`.

@@ -84,7 +84,7 @@ test("a tab on a Zero console is refused to every tool that reads or acts on it"
 });
 
 test("localhost's form and the hosted consoles are refused too", async () => {
-  for (const url of ["http://localhost:47300/", "https://console.withzero.dev/", "https://local.console.withzero.dev/x"]) {
+  for (const url of ["http://localhost:47300/", "https://console.withzero.dev/"]) {
     tab.url = url;
     expect(await refused(run("browser_read", { tabId: 7 }, task)), url).toContain("is a Zero console");
   }

@@ -8,7 +8,7 @@
 //
 //   CARGO_TARGET_DIR=… cargo build --release --target wasm32-unknown-unknown   (in web/noise)
 //   cargo build -p zerod --features beta                                      (zero-beta)
-//   ZERO_BETA=<that zerod> CARGO_TARGET_DIR=… [RELAY=wss://beta-relay.withzero.dev] node web/noise/browser/remote.mjs
+//   ZERO_BETA=<that zerod> CARGO_TARGET_DIR=… [RELAY=wss://relay.withzero.dev] node web/noise/browser/remote.mjs
 // Exits 1 if any check fails.
 
 import { spawn } from "node:child_process";
@@ -61,7 +61,7 @@ function start(command, args, options, heard) {
 }
 
 const env = { ...process.env, WRANGLER_SEND_METRICS: "false", WRANGLER_LOG_PATH: join(work, "logs"), XDG_CONFIG_HOME: join(work, "config") };
-// RELAY=wss://beta-relay.withzero.dev runs against the deployed beta relay instead (a few frames a browser).
+// RELAY=wss://relay.withzero.dev runs against the deployed beta relay instead (a few frames a browser).
 const relay = process.env.RELAY ?? `ws://127.0.0.1:${relayPort}`;
 if (!process.env.RELAY) {
   await start(
@@ -241,7 +241,7 @@ async function inPage({ wasm, invite, steps }) {
 }
 
 // The page from a server on loopback, not page.route: Chromium counts a routed page as public, and its Local Network
-// Access rule then keeps it off the relay on 127.0.0.1 (a page from withzero.dev reaching beta-relay is public to
+// Access rule then keeps it off the relay on 127.0.0.1 (a page from withzero.dev reaching relay.withzero.dev is public to
 // public). 127.0.0.1 is a secure context, as WebCrypto needs.
 const server = createServer((_, response) => response.end("<!doctype html>"));
 await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));

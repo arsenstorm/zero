@@ -1,5 +1,5 @@
 // The vector zerod's side checks too (build-dev/web/accounts-1b.md): the Ed25519 key from seed 01..20, signing a
-// machine statement for https://local.console.withzero.dev. Either side changing its bytes fails here.
+// machine statement for https://console.withzero.dev. Either side changing its bytes fails here.
 
 import { expect, test } from "vitest";
 import { CHALLENGE_LIFE } from "../src/zero";
@@ -14,7 +14,7 @@ import {
 } from "../src/sig";
 
 const signing = "ebVWLo/mVPlAeLES6KmLp5AfhTrmlb7X4OORC60ElmQ=";
-const origin = "https://local.console.withzero.dev";
+const origin = "https://console.withzero.dev";
 const challenge = `${"00".repeat(31)}2a`;
 const noise = "//79/Pv6+fj39vX08/Lx8O/u7ezr6uno5+bl5OPi4eA=";
 
@@ -27,15 +27,15 @@ test("the machine statement's bytes and signature", async () => {
       challenge,
       signing,
       noise,
-      "wss://beta-relay.withzero.dev",
+      "wss://relay.withzero.dev",
       "0123456789abcdef0123456789abcdef",
     ])
   );
   expect(toHex(signed).slice(0, 104)).toBe(
-    "137a65726f206163636f756e7420646576696365a61ec84b88eeb4e50329829e3156a415cdc43fe4e9b4b5c5a103d349f75e3353"
+    "137a65726f206163636f756e74206465766963652622cd9495cf0161841955c4d8f04f5ab11351196c27dab0c0869a51804f8a58"
   );
   const signature =
-    "35eH5qS8dJXZgP9nzdy1unC8knB/lVykvtxmQ+w0uU8TfBfDHxAAuyQ8erKXP4LLHHMfx5I7K57zAwQQhQvHDQ==";
+    "g6xEku3gohI1ZnsPLcEUXFGxB+o9wzEvCl6hnH/BxZR4DuCjYYzsH4JaVCiA1QcKqqX9119R8kWPyHGpiDdlBg==";
   expect(await verify(signing, signed, signature)).toBe(true);
 });
 
@@ -49,10 +49,10 @@ test("the e-mail's one form, and a statement for it", async () => {
   const signed = message(
     DEVICE,
     await scope(origin),
-    fields([email, challenge, signing, noise, "wss://beta-relay.withzero.dev", "0123456789abcdef0123456789abcdef"])
+    fields([email, challenge, signing, noise, "wss://relay.withzero.dev", "0123456789abcdef0123456789abcdef"])
   );
   const signature =
-    "WBvHNmXglmHv8lcbbB09qYJDuX3wZQfdV4LHfnXxg/pnCGcqyDzc0n4IzAQDJyWxwDGPj/o7cKAATcuFSHXfDA==";
+    "DQsgH2gOVzNo0Np6Q8o8cRo+fjLSBAFBOdAKkU/S0zXG1cg/7L7klLlHagA7y2yrTOQ1mG0GKiN7K+z7LY0ADQ==";
   expect(await verify(signing, signed, signature)).toBe(true);
 });
 

@@ -4,7 +4,7 @@
 // link and get their own answers; a reload links again without a code; the used link is refused and forgotten.
 //
 //   sh web/noise/build.sh; cargo build -p zerod --features beta
-//   ZERO_BETA=<that zerod> [RELAY=wss://beta-relay.withzero.dev] node web/noise/browser/transport.mjs
+//   ZERO_BETA=<that zerod> [RELAY=wss://relay.withzero.dev] node web/noise/browser/transport.mjs
 // Exits 1 if any check fails.
 
 import { spawn } from "node:child_process";
@@ -175,7 +175,7 @@ try {
 
   // A link naming a relay zero-beta wouldn't use: not taken, and still taken off the address (nothing is dialled).
   const elsewhere = await (await browser.newContext()).newPage();
-  await elsewhere.goto(`${origin}/#${query.replace(/relay=[^&]*/, `relay=${encodeURIComponent("wss://relay.withzero.dev")}`)}`);
+  await elsewhere.goto(`${origin}/#${query.replace(/relay=[^&]*/, `relay=${encodeURIComponent("wss://beta-relay.withzero.dev")}`)}`);
   const foreign = await elsewhere.evaluate(async () => {
     const taken = await (await import("/src/lib/remote.ts")).relayPaired();
     return { taken, kept: !!(await (await import("/src/lib/remote-link.ts")).pairing.get()), hash: location.hash };

@@ -129,7 +129,7 @@ these: their `zero` reaches a socket that refuses them.
 Two zero-betas link as two Macs in Zero do: each then lists the other's tasks (Other Macs, below). Only in zero-beta's
 page on its own machine, on both machines: the loopback bridge. Through a relay each op is refused, "<op> isn't open
 to this device: …", and an agent's `zero` makes none. The fields are under `args`, as Zero.app sends them. Both
-zero-betas must be on a relay zero-beta reaches (`--relay`): one on this machine, or `wss://beta-relay.withzero.dev`.
+zero-betas must be on a relay zero-beta reaches (`--relay`): one on this machine, or `wss://relay.withzero.dev`.
 
 | Op | Fields (`args`) | Result |
 |---|---|---|
@@ -146,7 +146,7 @@ says Pair for the user.
 What only this Mac signs for the account server (account.rs; build-dev/web/accounts-1b.md has the bytes and the
 vectors). A change of a sign-in method is the website's own: this Mac signs none, and `signAccountChange` is refused
 like any op zerod doesn't have (brief-accounts-2.md). A paired browser at Work, on the bridge and over a relay; refused on every socket, agents' included.
-`origin` is `https://local.console.withzero.dev`, `https://console.withzero.dev`, or `http://localhost:<port>` or
+`origin` is `https://console.withzero.dev`, or `http://localhost:<port>` or
 `http://127.0.0.1:<port>` (1 to 65535, nothing after it). A challenge or digest is 64 lowercase hex characters.
 
 | Op | Fields | Result |
@@ -539,7 +539,7 @@ item, `running`), then `delta`s, then the same `item` again `done`.
 ## Through a relay (a browser elsewhere)
 
 `zero-beta serve --relay URL` also puts zero-beta on a relay (`apps/relay`): `ws://127.0.0.1:<port>` for one run on
-this machine, or `wss://beta-relay.withzero.dev`; any other relay stops it at start. It prints a pair link for a
+this machine, or `wss://relay.withzero.dev`; any other relay stops it at start. It prints a pair link for a
 browser elsewhere, once, good for 5 minutes and one browser:
 
 ```

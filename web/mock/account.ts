@@ -11,7 +11,7 @@ const keys = (await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign"
 const signing = toBase64(new Uint8Array(await crypto.subtle.exportKey("raw", keys.publicKey)));
 const noise = toBase64(crypto.getRandomValues(new Uint8Array(32)));
 const mac = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
-const relay = "wss://beta-relay.withzero.dev";
+const relay = "wss://relay.withzero.dev";
 
 // The Allows open on the Mac, oldest first, each answered by accountAllow in zero-beta's words.
 const open: { what: string; answer: (choice: string) => void }[] = [];
@@ -54,7 +54,7 @@ const notices: string[] = [];
 
 function origin(r: Json) {
   const o = String(r.origin ?? "");
-  if (/^https:\/\/(local\.)?console\.withzero\.dev$/.test(o) || /^http:\/\/(localhost|127\.0\.0\.1):\d{1,5}$/.test(o)) return o;
+  if (/^https:\/\/console\.withzero\.dev$/.test(o) || /^http:\/\/(localhost|127\.0\.0\.1):\d{1,5}$/.test(o)) return o;
   throw new Error("accountStatement isn't open for that origin");
 }
 

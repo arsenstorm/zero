@@ -14,12 +14,13 @@ test("this Mac's row: by its id, else the account's only machine", () => {
 });
 
 test("on a console the Pair screen is never zero-beta's code: signed in it is Join, signed out Sign in", () => {
-  for (const host of ["console.withzero.dev", "local.console.withzero.dev"]) {
-    expect(pairScreen(host, { served: true, email: "a@b.c" })).toBe("join");
-    expect(pairScreen(host, { served: true })).toBe("signIn");
-    // An account server that didn't answer (a weak connection): still Sign in, never the command first.
-    expect(pairScreen(host, { served: false })).toBe("signIn");
-  }
+  const host = "console.withzero.dev";
+  expect(pairScreen(host, { served: true, email: "a@b.c" })).toBe("join");
+  expect(pairScreen(host, { served: true })).toBe("signIn");
+  // An account server that didn't answer (a weak connection): still Sign in, never the command first.
+  expect(pairScreen(host, { served: false })).toBe("signIn");
+  // The one console: no other name under it is taken for it.
+  expect(pairScreen("local.console.withzero.dev", { served: false })).toBe("link");
   expect(pairScreen("zero.localhost", { served: false })).toBe("code");
   expect(pairScreen("zero.example.com", { served: false })).toBe("link");
 });

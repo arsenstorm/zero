@@ -1,7 +1,7 @@
 #!/bin/sh
 # The Zero account checks (account.spec.ts): the console's build, under its CSP, with the real account server beside
 # it (apps/account under `wrangler dev`, a fresh local D1 each run) at /api, and the mock as the paired Mac. Passkeys
-# come from Chromium's virtual authenticator. Nothing reaches local.console.withzero.dev: no rows are left there.
+# come from Chromium's virtual authenticator. Nothing reaches console.withzero.dev: no rows are left there.
 # Ports: MOCK_PORT (5494), CONSOLE_PORT (5495), ACCOUNT_PORT (5496).
 set -e
 cd "$(dirname "$0")/.."
@@ -15,7 +15,7 @@ done
 [ -n "$SKIP_BUILD" ] && [ -d "$out" ] || sh ../apps/console/build.sh "$out"
 rm -rf "$state"
 account=../apps/account
-(cd $account && npx wrangler d1 migrations apply zero-account-local --local --persist-to "$state" > /dev/null)
+(cd $account && npx wrangler d1 migrations apply zero-account --local --persist-to "$state" > /dev/null)
 # A secret for this run only, never a real one: the server refuses to start on the public default.
 secret=$(openssl rand -hex 32)
 # wrangler dev rewrites Host and Origin to its upstream (the route, else this): the page's own, as the Worker checks it.
