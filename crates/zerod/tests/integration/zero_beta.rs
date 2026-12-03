@@ -91,34 +91,47 @@ fn without_one_a_beta_codex_or_opencode_agent_reaches_no_zero() {
     assert!(!ran && !said.contains("installed"), "refused, never the installed one: {said}");
 }
 
-/// scripts/install-beta.sh from `make beta`'s build-beta, in a HOME of the test's own: zero-beta and bin/zero go to
-/// ~/.local/share/zero-beta, and only zero-beta is linked from ~/.local/bin; the user's own `zero` there stays theirs.
+/// scripts/install-beta.sh in a HOME of its own: the builds go into ~/.local/share/zero as `zerod` and `bin/zero`,
+/// with `zerod` linked from ~/.local/bin. Another Zero's `zero` there stays (the cut moves it); a free one, or the
+/// link an install before made, is linked. A build from before the rename (it names ~/.zero-beta) is refused.
 #[test]
-fn the_beta_install_links_zero_beta_only() {
+fn the_install_takes_zeros_names_and_leaves_another_zeros_zero() {
     let home = temp_dir("beta-install");
     let built = home.join("build-beta");
-    program(&built.join("zero-beta"), "beta");
+    program(&built.join("zero-beta"), "daemon");
     program(&built.join("bin/zero"), "source");
     program(&home.join(".local/bin/zero"), "installed");
     let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts/install-beta.sh");
-    let output = std::process::Command::new("/bin/sh")
-        .arg(&script)
-        .arg(&built)
-        .env_clear()
-        .env("HOME", &home)
-        .env("PATH", "/usr/bin:/bin")
-        .env("SYSTEMCTL", "true")
-        .output()
-        .unwrap();
-    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
-    let share = home.join(".local/share/zero-beta");
+    let install = || {
+        let output = std::process::Command::new("/bin/sh")
+            .arg(&script)
+            .arg(&built)
+            .env_clear()
+            .env("HOME", &home)
+            .env("PATH", "/usr/bin:/bin")
+            .env("SYSTEMCTL", "true")
+            .output()
+            .unwrap();
+        (output.status.success(), String::from_utf8_lossy(&output.stdout).to_string() + &String::from_utf8_lossy(&output.stderr))
+    };
+    let (ok, said) = install();
+    assert!(ok, "{said}");
+    let share = home.join(".local/share/zero");
     let run = |path: &Path| String::from_utf8_lossy(&std::process::Command::new(path).output().unwrap().stdout).trim().to_string();
-    assert_eq!((run(&share.join("zero-beta")), run(&share.join("bin/zero"))), ("beta".into(), "source".into()));
-    assert_eq!(std::fs::read_link(home.join(".local/bin/zero-beta")).unwrap(), share.join("zero-beta"));
+    assert_eq!((run(&share.join("zerod")), run(&share.join("bin/zero"))), ("daemon".into(), "source".into()));
+    assert_eq!(std::fs::read_link(home.join(".local/bin/zerod")).unwrap(), share.join("zerod"));
     let zero = home.join(".local/bin/zero");
-    assert!(!zero.is_symlink() && run(&zero) == "installed", "the user's zero is left as it was");
-    let linked: Vec<_> = std::fs::read_dir(home.join(".local/bin")).unwrap().flatten().map(|e| e.file_name()).collect();
-    assert_eq!(linked.len(), 2, "{linked:?}");
+    assert!(!zero.is_symlink() && run(&zero) == "installed" && said.contains("another Zero's"), "another Zero's zero is left: {said}");
+    // Free, it is linked; and an install after keeps the link.
+    std::fs::remove_file(&zero).unwrap();
+    for _ in 0..2 {
+        let (ok, said) = install();
+        assert!(ok, "{said}");
+        assert_eq!(std::fs::read_link(&zero).unwrap(), share.join("bin/zero"));
+    }
+    std::fs::write(built.join("zero-beta"), "#!/bin/sh\n# keeps to ~/.zero-beta\n").unwrap();
+    let (ok, said) = install();
+    assert!(!ok && said.contains("before the rename") && run(&share.join("zerod")) == "daemon", "{said}");
 }
 
 /// scripts/publish-beta-web.sh puts a built web/dist beside zero-beta (web::published): its assets kept for the two
@@ -127,7 +140,7 @@ fn the_beta_install_links_zero_beta_only() {
 #[test]
 fn a_published_page_keeps_two_publishes_of_assets_and_an_install_removes_it() {
     let home = temp_dir("beta-publish");
-    let share = home.join(".local/share/zero-beta");
+    let share = home.join(".local/share/zero");
     let web = share.join("web");
     let run = |script: &str, dir: &Path| {
         let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts").join(script);
@@ -222,159 +235,196 @@ fn a_beta_codex_is_given_the_path_with_its_zero_first() {
     assert_eq!(given(None), ["app-server", "-c", "features.multi_agent=false"]);
 }
 
-/// scripts/switch-to-beta.sh in a HOME of the test's own: a dry run by default that lists every file; --apply makes
-/// the user's `zero` and the plugin's Zero tools reach zero-beta, except for the work Zero's agents (ZERO_SESSION and
-/// no ZERO_DAEMON), which run only what ran before, failing closed; refused while a turn runs; --back puts the bytes
-/// back and removes its folder.
+/// scripts/switch-to-beta.sh, the cut, in a HOME of the test's own with stand-ins for launchd, the app and the
+/// builds: a dry run by default; --apply stops both Zeros (the retired one disabled first), looks twice that nothing
+/// runs from the app before a folder moves, sets the retired Zero's folder and app aside, carries pads and the lead,
+/// makes zero-beta's folder ~/.zero, installs under Zero's names and starts it; refused while a turn runs; --back
+/// puts every byte back, keeping what Zero made since in a folder of its own.
 #[test]
-fn the_switch_to_beta_keeps_the_work_zeros_agents_and_goes_back_byte_for_byte() {
+fn the_cut_makes_zero_beta_zero_and_goes_back_byte_for_byte() {
     use std::process::Command;
-    let home = temp_dir("beta-switch");
-    let (bin, share, plugins, beta, work) =
-        (home.join("bin"), home.join("share"), home.join("plugins"), home.join("zero-beta"), home.join("zero"));
-    let stand_in = |path: &Path, name: &str| {
+    let home = temp_dir("beta-cut").canonicalize().unwrap();
+    let write = |rel: &str, text: &str| {
+        let path = home.join(rel);
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        let body = format!("#!/bin/sh\necho {name}\nfor a in \"$@\"; do echo \"[$a]\"; done\necho \"daemon=${{ZERO_DAEMON:-}}\"\n");
-        std::fs::write(path, body).unwrap();
-        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        std::fs::write(&path, text).unwrap();
+        path
     };
-    let app = home.join("Zero.app");
-    stand_in(&app.join("zero-cli"), "work-zero");
-    stand_in(&app.join("zerod"), "work-zerod");
-    stand_in(&share.join("bin/zero"), "beta-zero");
-    stand_in(&share.join("zero-beta"), "beta-mcp");
-    std::fs::create_dir_all(&bin).unwrap();
-    std::os::unix::fs::symlink(app.join("zero-cli"), bin.join("zero")).unwrap();
-    let mcp = plugins.join("cache/zero/zero/0.7.0/.mcp.json");
-    std::fs::create_dir_all(mcp.parent().unwrap()).unwrap();
-    let before = format!(
-        "{{\n  \"mcpServers\": {{\n    \"zero\": {{ \"command\": \"{}\", \"args\": [\"mcp\"] }}\n  }}\n}}\n",
-        app.join("zerod").display()
+    let stand_in = |rel: &str, body: &str| {
+        let path = write(rel, &format!("#!/bin/sh\n{body}\n"));
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        path
+    };
+    let calls = home.join("calls");
+    let logs = |tool: &str| format!("echo {tool} \"$@\" >>'{}'", calls.display());
+    for tool in ["osascript", "open", "lsregister"] {
+        stand_in(&format!("tools/{tool}"), &logs(tool));
+    }
+    stand_in(
+        "tools/launchctl",
+        &format!(
+            "{}\n[ \"$1\" = print-disabled ] && grep -q 'launchctl disable' '{}' && echo '\t\"com.arsen.zero.zerod\" => disabled'\nexit 0",
+            logs("launchctl"),
+            calls.display()
+        ),
     );
-    std::fs::write(&mcp, &before).unwrap();
-    std::fs::create_dir_all(&work).unwrap();
+    stand_in("tools/ps", &format!("cat '{}' 2>/dev/null\nexit 0", home.join("running").display()));
+    stand_in("tools/curl", "printf 200");
+    stand_in("tools/claude", "exit 1");
+    let app = home.join("Zero.app");
+    stand_in("Zero.app/Contents/MacOS/zero-cli", "echo retired-zero");
+    stand_in("Zero.app/Contents/MacOS/zerod", "echo retired-zerod");
+    stand_in("build/zero-beta", "echo new-zerod \"$@\"");
+    stand_in("build/bin/zero", "echo new-zero \"$@\"");
+    std::fs::create_dir_all(home.join(".local/bin")).unwrap();
+    std::os::unix::fs::symlink(app.join("Contents/MacOS/zero-cli"), home.join(".local/bin/zero")).unwrap();
+    stand_in(".local/share/zero-beta/zero-beta", "echo beta");
+    std::os::unix::fs::symlink(home.join(".local/share/zero-beta/zero-beta"), home.join(".local/bin/zero-beta")).unwrap();
+    write("Library/LaunchAgents/dev.withzero.beta.plist", "<plist>beta</plist>");
+    let mcp = write(
+        "plugins/cache/zero/zero/0.7.0/.mcp.json",
+        &format!(
+            "{{\n  \"mcpServers\": {{\n    \"zero\": {{ \"command\": \"{}\", \"args\": [\"mcp\"] }}\n  }}\n}}\n",
+            app.join("Contents/MacOS/zerod").display()
+        ),
+    );
+    let host = write("Chrome Hosts/dev.zero.browser.json", &format!("{{\"path\":\"{}\"}}", app.join("Contents/MacOS/zerod").display()));
+    write("Chrome Hosts/other.json", "{}");
+    // The retired Zero: a lead, a pad, its signing key, follows. zero-beta: a file of its own, a signed-in folder.
+    let status = |status: &str| format!("{{\"change\":{{\"error\":null,\"status\":\"{status}\",\"turn\":null,\"type\":\"status\"}}}}\n");
+    write(".zero/zerod/sessions/lead1/meta.json", "{\"id\":\"lead1\",\"provider\":\"claude\",\"parent\":null}");
+    let transcript = write(".zero/zerod/sessions/lead1/transcript.jsonl", &status("idle"));
+    write(".zero/scratchpads/A.md", "# A");
+    let key = write(".zero/zerod/git-signing-key", "key");
+    std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o600)).unwrap();
+    write(".zero/zerod/following.json", "{}");
+    write(".zero-beta/zerod/marker", "zero-beta's own");
+    write(".zero-beta/zerod/signins.json", "{\"signins\":[{\"id\":\"acct1\",\"label\":\"work account\"}]}");
+    write(".zero-beta/zerod/claude-homes/acct1/.claude.json", "{}");
+
     let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts/switch-to-beta.sh");
-    let switch = |args: &[&str]| {
+    let cut = |args: &[&str]| {
+        let tool = |name: &str| (name.to_uppercase(), home.join("tools").join(name));
         let output = Command::new("/bin/sh")
             .arg(&script)
             .args(args)
             .env_clear()
-            .envs([("HOME", &home), ("BIN", &bin), ("SHARE", &share), ("PLUGINS", &plugins), ("BETA", &beta), ("WORK", &work)])
-            .env("AGENTS", home.join("agents"))
-            .env("LAUNCHCTL", "false")
-            .env("PATH", "/usr/bin:/bin")
+            .envs([("HOME", &home), ("APP", &app), ("HOSTS", &home.join("Chrome Hosts")), ("PLUGINS", &home.join("plugins"))])
+            .envs(["launchctl", "osascript", "open", "lsregister", "ps", "curl", "claude"].map(tool))
+            .envs([("WAIT", "0"), ("PORT", "47999"), ("PATH", "/usr/bin:/bin")])
             .output()
             .unwrap();
         (output.status.success(), String::from_utf8_lossy(&output.stdout).to_string() + &String::from_utf8_lossy(&output.stderr))
     };
-    let unchanged = || {
-        assert_eq!(std::fs::read_link(bin.join("zero")).unwrap(), app.join("zero-cli"));
-        assert_eq!(std::fs::read_to_string(&mcp).unwrap(), before);
-    };
-
-    let (ok, said) = switch(&[]);
-    assert!(ok, "{said}");
-    for file in [bin.join("zero"), mcp.clone()] {
-        assert!(said.contains(&format!("  {}:", file.display())), "the dry run lists {}: {said}", file.display());
+    let called = || std::fs::read_to_string(&calls).unwrap_or_default();
+    // Every file and link under the HOME but the tools' log: its path, bytes or target, and mode.
+    fn listed(dir: &Path, into: &mut Vec<(std::path::PathBuf, Vec<u8>, u32)>) {
+        for entry in std::fs::read_dir(dir).unwrap().flatten() {
+            let (path, meta) = (entry.path(), entry.path().symlink_metadata().unwrap());
+            if meta.is_symlink() {
+                into.push((path.clone(), std::fs::read_link(&path).unwrap().to_string_lossy().as_bytes().to_vec(), 0));
+            } else if meta.is_dir() {
+                listed(&path, into);
+            } else {
+                into.push((path.clone(), std::fs::read(&path).unwrap(), meta.permissions().mode()));
+            }
+        }
     }
-    assert!(said.contains("Dry run: nothing changed"), "{said}");
-    unchanged();
-    assert!(!share.join("switch").exists());
-
-    let (ok, said) = switch(&["--apply"]);
-    assert!(ok, "{said}");
-    assert_eq!(std::fs::read_link(bin.join("zero")).unwrap(), share.join("switch/zero"));
-    let server: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&mcp).unwrap()).unwrap();
-    let server = &server["mcpServers"]["zero"];
-    assert_eq!(server["args"], serde_json::json!([]), "{server}");
-    let mcp_command = server["command"].as_str().unwrap().to_string();
-
-    // Each dispatcher, as a work Zero agent, a zero-beta agent and the user's terminal see it.
-    let run = |program: &Path, env: &[(&str, &str)]| {
-        let output =
-            Command::new(program).args(["a b", "c"]).env_clear().env("PATH", "/usr/bin:/bin").envs(env.iter().copied()).output().unwrap();
-        (output.status.success(), String::from_utf8_lossy(&output.stdout).to_string() + &String::from_utf8_lossy(&output.stderr))
+    let snapshot = || {
+        let mut all = vec![];
+        listed(&home, &mut all);
+        all.retain(|(path, ..)| {
+            !["calls", "running", "Library/Caches", ".zero-cut-"].iter().any(|skip| path.to_string_lossy().contains(skip))
+        });
+        all.sort();
+        all
     };
-    let worker: &[(&str, &str)] = &[("ZERO_SESSION", "s1")];
-    let beta_agent: &[(&str, &str)] = &[("ZERO_SESSION", "s2"), ("ZERO_DAEMON", "/x/d.sock")];
-    let beta_socket = format!("daemon={}", beta.join("zerod.sock").display());
-    for (program, old, new) in [
-        (bin.join("zero"), "work-zero\n[a b]\n[c]\n", "beta-zero\n[a b]\n[c]\n"),
-        (Path::new(&mcp_command).to_path_buf(), "work-zerod\n[mcp]\n[a b]\n[c]\n", "beta-mcp\n[mcp]\n[--socket]\n"),
+    let before = snapshot();
+    let with_lead = ["--from", &home.join("build").to_string_lossy(), "--lead", "lead1"].map(String::from);
+    let args = |first: &[&str]| first.iter().map(|a| a.to_string()).chain(with_lead.clone()).collect::<Vec<_>>();
+    let run = |first: &[&str]| cut(&args(first).iter().map(String::as_str).collect::<Vec<_>>());
+
+    let (ok, said) = run(&[]);
+    assert!(ok, "{said}");
+    for line in [
+        ".zero-old/Zero.app.archived",
+        "the lead lead1",
+        "dev.withzero.zerod.plist",
+        "Don't run make install",
+        "joins again",
+        "Dry run: nothing changed",
     ] {
-        let (ok, said) = run(&program, worker);
-        assert!(ok && said.starts_with(old) && said.ends_with("daemon=\n"), "a work agent runs what ran before: {said}");
-        let (ok, said) = run(&program, beta_agent);
-        assert!(
-            ok && said.starts_with(new) && said.contains("/x/d.sock") && said.ends_with("daemon=/x/d.sock\n"),
-            "a zero-beta agent: {said}"
-        );
-        let (ok, said) = run(&program, &[]);
-        assert!(
-            ok && said.starts_with(new) && said.contains("[a b]\n[c]\n") && said.ends_with(&format!("{beta_socket}\n")),
-            "the terminal: {said}"
-        );
+        assert!(said.contains(line), "the dry run says {line}: {said}");
     }
+    assert!(snapshot() == before && called().is_empty(), "a dry run stops and changes nothing: {}", called());
 
-    // A work agent's MCP server with ZERO_SESSION scrubbed: under the work zerod (a `ps` that says so), still the work's.
-    let fake = home.join("fake-ps");
-    std::fs::create_dir_all(&fake).unwrap();
-    let ps = format!("#!/bin/sh\necho \"    1 {}\"\n", app.join("zerod").display());
-    std::fs::write(fake.join("ps"), ps).unwrap();
-    std::fs::set_permissions(fake.join("ps"), std::fs::Permissions::from_mode(0o755)).unwrap();
-    let path = format!("{}:/usr/bin:/bin", fake.display());
-    let (ok, said) = run(Path::new(&mcp_command), &[("PATH", &path)]);
-    assert!(ok && said.starts_with("work-zerod\n[mcp]\n[a b]\n[c]\n"), "an ancestor is the work zerod: {said}");
-    let (ok, said) = run(&bin.join("zero"), &[("PATH", &path)]);
-    assert!(ok && said.starts_with("beta-zero\n"), "the zero dispatcher walks no ancestors: {said}");
+    // Refused while a turn runs in the retired Zero, as its transcript has it, and nothing stopped; offline since: none.
+    std::fs::write(&transcript, status("idle") + &status("working")).unwrap();
+    let (ok, said) = run(&["--apply"]);
+    assert!(!ok && said.contains("the retired Zero has a turn running (task lead1)") && called().is_empty(), "{said}");
+    std::fs::write(&transcript, status("idle")).unwrap();
+    // Something still runs from the app after the stop: the cut stops before a folder moves.
+    std::fs::write(home.join("running"), format!("  77 {} mcp\n", app.join("Contents/MacOS/zerod").display())).unwrap();
+    let (ok, said) = run(&["--apply"]);
+    assert!(!ok && said.contains("1 a Claude Code session's Zero tools") && said.contains("nothing has moved"), "{said}");
+    assert!(snapshot() == before, "nothing moved");
+    std::fs::remove_file(home.join("running")).unwrap();
+    std::fs::remove_file(&calls).unwrap();
 
-    // Fail closed: a work agent with the record or its target gone stops, and never reaches zero-beta.
-    let record = share.join("switch/zero.old");
-    std::fs::rename(&record, home.join("moved")).unwrap();
-    let (ok, said) = run(&bin.join("zero"), worker);
-    assert!(!ok && !said.contains("beta-zero") && said.contains("record"), "{said}");
-    std::fs::rename(home.join("moved"), &record).unwrap();
-    std::fs::rename(app.join("zerod"), home.join("moved")).unwrap();
-    let (ok, said) = run(Path::new(&mcp_command), worker);
-    assert!(!ok && !said.contains("beta-mcp") && said.contains("missing"), "{said}");
-    std::fs::rename(home.join("moved"), app.join("zerod")).unwrap();
-
-    let (ok, said) = switch(&["--apply"]);
-    assert!(!ok && said.contains("already switched"), "{said}");
-
-    // Refused while either Zero has a turn running.
-    let socket = work.join("zerod.sock");
-    let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
-    let answering = std::thread::spawn(move || {
-        use std::io::{BufRead, Write};
-        let (stream, _) = listener.accept().unwrap();
-        let mut line = String::new();
-        std::io::BufReader::new(&stream).read_line(&mut line).unwrap();
-        (&stream).write_all(b"{\"id\":1,\"ok\":true,\"result\":[{\"id\":\"t1\",\"status\":\"working\"}]}\n").unwrap();
-        line
-    });
-    let (ok, said) = switch(&["--back"]);
-    assert!(!ok && said.contains("the work Zero has a turn running"), "{said}");
-    assert!(answering.join().unwrap().contains("\"op\":\"list\""));
-    // One that gives no list answer can't say: refused too.
-    std::fs::remove_file(&socket).unwrap();
-    let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
-    let silent = std::thread::spawn(move || drop(listener.accept().unwrap()));
-    let (ok, said) = switch(&["--back"]);
-    assert!(!ok && said.contains("can't tell whether the work Zero has a turn running"), "{said}");
-    silent.join().unwrap();
-    std::fs::remove_file(&socket).unwrap();
-    assert_eq!(std::fs::read_link(bin.join("zero")).unwrap(), share.join("switch/zero"), "nothing put back while refused");
-
-    let (ok, said) = switch(&["--back", "--dry-run"]);
-    assert!(ok && said.contains(&format!("{}: the link to {}", bin.join("zero").display(), app.join("zero-cli").display())), "{said}");
-    assert!(said.contains(&format!("{}: its", mcp.display())) && said.contains("removes"), "{said}");
-    assert!(share.join("switch").exists());
-
-    let (ok, said) = switch(&["--back"]);
+    let (ok, said) = run(&["--apply"]);
     assert!(ok, "{said}");
-    unchanged();
-    assert!(!share.join("switch").exists(), "its folder goes");
-    let (ok, said) = switch(&["--back"]);
+    let at = |call: &str| called().find(call).unwrap_or_else(|| panic!("{call} wasn't run: {}", called()));
+    let order = [
+        "launchctl disable gui/",
+        "launchctl bootout gui/",
+        "osascript -e",
+        "lsregister -u",
+        "launchctl print-disabled",
+        "launchctl bootstrap gui/",
+    ]
+    .map(at);
+    assert!(order.is_sorted(), "the retired zerod is disabled before anything else: {}", called());
+    assert!(called().contains("/dev.withzero.beta\n") && called().contains("dev.withzero.zerod.plist"), "{}", called());
+    let read = |rel: &str| std::fs::read_to_string(home.join(rel)).unwrap_or_else(|e| panic!("{rel}: {e}"));
+    assert!(!app.exists() && read(".zero-old/Zero.app.archived/Contents/MacOS/zerod").contains("retired-zerod"), "the app is no app");
+    assert_eq!(read(".zero-old/zerod/following.json"), "{}", "the retired Zero's folder, whole");
+    assert_eq!(read(".zero/zerod/marker"), "zero-beta's own");
+    assert!(!home.join(".zero-beta").exists() && !home.join(".zero/zerod/following.json").exists(), "no follows carried");
+    assert_eq!((read(".zero/scratchpads/A.md"), read(".zero/zerod/sessions/lead1/transcript.jsonl")), ("# A".to_string(), status("idle")));
+    assert_eq!(home.join(".zero/zerod/git-signing-key").metadata().unwrap().permissions().mode() & 0o777, 0o600);
+    let share = home.join(".local/share/zero");
+    assert_eq!(std::fs::read_link(home.join(".local/bin/zero")).unwrap(), share.join("bin/zero"));
+    assert_eq!(std::fs::read_link(home.join(".local/bin/zerod")).unwrap(), share.join("zerod"));
+    assert!(!home.join(".local/bin/zero-beta").exists() && !home.join("Library/LaunchAgents/dev.withzero.beta.plist").exists());
+    let agent = read("Library/LaunchAgents/dev.withzero.zerod.plist");
+    for part in [share.join("zerod").display().to_string(), "<string>47999</string>".into(), "wss://relay.withzero.dev".into()] {
+        assert!(agent.contains(&part), "the LaunchAgent has {part}: {agent}");
+    }
+    let server: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&mcp).unwrap()).unwrap();
+    assert_eq!(server["mcpServers"]["zero"], serde_json::json!({"command": share.join("zerod"), "args": ["mcp"]}));
+    assert!(!host.exists() && home.join("Chrome Hosts/other.json").exists(), "the retired Zero's browser host goes, no one else's");
+    assert!(said.contains("work account: SIGNED OUT") && said.contains("The lead lead1 is in the task list"), "{said}");
+
+    let (ok, said) = run(&["--apply"]);
+    assert!(!ok && said.contains("already cut"), "{said}");
+    // What Zero makes after the cut doesn't go back: it stays in a folder of its own.
+    write(".zero/zerod/sessions/new1/meta.json", "{}");
+    let (ok, said) = cut(&["--back", "--dry-run"]);
+    assert!(ok && said.contains("renamed back to") && said.contains("goes back into neither Zero"), "{said}");
+    assert!(home.join(".zero-old").exists() && !called().contains("launchctl enable"));
+    let (ok, said) = cut(&["--back"]);
+    assert!(ok, "{said}");
+    assert!(snapshot() == before, "every file, link and mode as before the cut");
+    let kept: Vec<_> =
+        std::fs::read_dir(&home).unwrap().flatten().filter(|e| e.file_name().to_string_lossy().starts_with(".zero-cut-")).collect();
+    assert!(kept.len() == 1 && kept[0].path().join("zerod/sessions/new1/meta.json").exists(), "what Zero made since is kept");
+    // The new zerod stopped first; then zero-beta's LaunchAgent, the app's links, its LaunchAgent enabled, the app.
+    let back = called();
+    let back = &back[back.rfind("/dev.withzero.zerod\n").expect("the new zerod is booted out")..];
+    let order = ["dev.withzero.beta.plist", "lsregister -f", "launchctl enable gui/", "open "]
+        .map(|call| back.find(call).unwrap_or_else(|| panic!("{call} wasn't run: {back}")));
+    assert!(order.is_sorted(), "{back}");
+    assert!(called().ends_with(&format!("open {}\n", app.display())), "{}", called());
+    let (ok, said) = cut(&["--back"]);
     assert!(!ok && said.contains("nothing to put back"), "{said}");
 }

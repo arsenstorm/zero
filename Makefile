@@ -53,7 +53,10 @@ bundle: build
 	$(CODESIGN) $(APP)
 
 # The app quits and opens again where you were; zerod, only when it changed, restarts gracefully (install.sh).
+# The Mac app is retired where the cut was made (scripts/switch-to-beta.sh: ~/.zero-old is its folder): installing it
+# there would start its zerod on the new Zero's folder.
 install: bundle
+	@[ ! -e "$(HOME)/.zero-old" ] || { echo "make install installs the retired Zero; Zero is ~/.zero now: see AGENTS.md"; exit 1; }
 	@sh $(MACOS)/Resources/install.sh $(APP) $$(cmp -s target/release/zerod build/zerod.installed && echo keep || echo restart)
 	@cp target/release/zerod build/zerod.installed
 
@@ -116,8 +119,8 @@ e2e:
 gallery:
 	@mkdir -p build-dev && lockf -k build-dev/e2e.lock $(MACOS)/scripts/gallery.sh
 
-# zero-beta (build-dev/web/DIRECTION.md): zerod beside the user's Zero, on ~/.zero-beta, serving the web UI built into
-# it from web/dist. Built in build-beta/ only, never the shared folders. Run: build-beta/zero-beta serve [--fake-agent]
+# zero-beta (build-dev/web/DIRECTION.md): the zerod that is Zero after the cut (scripts/switch-to-beta.sh), on ~/.zero,
+# serving the web UI built into it from web/dist. Built in build-beta/ only, never the shared folders. Run: build-beta/zero-beta serve [--fake-agent]
 BETA_CARGO = CARGO_TARGET_DIR=$(CURDIR)/build-beta/cargo cargo
 # Its agents' `zero`, built from source into build-beta/bin (beta::agent_env): the installed one writes into ~/.zero.
 # The Rust one (crates/zero), so it builds wherever zero-beta does.

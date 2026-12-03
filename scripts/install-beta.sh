@@ -1,20 +1,20 @@
 #!/bin/sh
-# Installs zero-beta and the Rust `zero` from a folder of builds. Not published; fetches nothing.
+# Installs Zero's daemon (`zerod`) and the Rust `zero` from a folder of builds. Not published; fetches nothing.
 #
 #   sh scripts/install-beta.sh DIR    DIR holds zero-<os>-<cpu> and zero-beta-<os>-<cpu> (os: linux|macos, cpu:
 #                                     arm64|x86_64), or is `make beta`'s build-beta (zero-beta, bin/zero)
 #
-# Puts them in ~/.local/share/zero-beta (zero-beta, and bin/zero beside it, where zero-beta gives its agents their
-# `zero`) and links ~/.local/bin/zero-beta only: the `zero` on the user's PATH stays theirs (the Mac app's). On Linux
-# it writes a systemd user unit (not enabled, not started). On a Mac it prints the LaunchAgent it would need and
-# writes nothing there. Never touches ~/.zero (the Mac app's own Zero).
+# Puts them in ~/.local/share/zero (zerod, and bin/zero beside it, where zerod gives its agents their `zero`) and
+# links ~/.local/bin/zerod. It links ~/.local/bin/zero too, unless another Zero's `zero` is there (a Mac with the
+# retired app: scripts/switch-to-beta.sh moves that one first). On Linux it writes a systemd user unit (not enabled,
+# not started). On a Mac it prints the LaunchAgent it would need and writes nothing there.
 # For a test: BIN, SHARE, UNIT_DIR and SYSTEMCTL override where it writes and what it runs.
 set -eu
 
 from=${1:?usage: sh scripts/install-beta.sh DIR}
 port=${ZERO_PORT:-47300}
 bin=${BIN:-$HOME/.local/bin}
-share=${SHARE:-$HOME/.local/share/zero-beta}
+share=${SHARE:-$HOME/.local/share/zero}
 
 case "$(uname -s)" in
   Linux) os=linux ;;
@@ -44,12 +44,22 @@ put() {
   chmod 755 "$2.new"
   mv -f "$2.new" "$2"
 }
-put "$beta" "$share/zero-beta"
+# A build from before the rename keeps its data in another folder: installed under these names it would start empty.
+if grep -a -q '\.zero-beta' "$beta"; then
+  echo "install-beta.sh: $beta is a build from before the rename (it names ~/.zero-beta): build again" >&2
+  exit 1
+fi
+put "$beta" "$share/zerod"
 put "$zero" "$share/bin/zero"
 # A page published for an older build (publish-beta-web.sh) would shadow this one's own.
 rm -rf "$share/web"
-ln -sf "$share/zero-beta" "$bin/zero-beta"
-echo "Installed zero-beta and its zero in $share; $bin/zero-beta links to it"
+ln -sf "$share/zerod" "$bin/zerod"
+echo "Installed zerod and its zero in $share; $bin/zerod links to it"
+if { [ ! -e "$bin/zero" ] && [ ! -L "$bin/zero" ]; } || [ "$(readlink "$bin/zero" 2>/dev/null)" = "$share/bin/zero" ]; then
+  ln -sf "$share/bin/zero" "$bin/zero"
+else
+  echo "$bin/zero is another Zero's and stays: scripts/switch-to-beta.sh moves it"
+fi
 case ":$PATH:" in
   *":$bin:"*) ;;
   *) [ $os = linux ] && echo "Log in again to have $bin on PATH (Ubuntu's ~/.profile adds it once it exists)" ||
@@ -59,43 +69,26 @@ esac
 if [ $os = linux ]; then
   units=${UNIT_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user}
   mkdir -p "$units"
-  cat >"$units/zero-beta.service" <<EOF
+  cat >"$units/zerod.service" <<EOF
 [Unit]
-Description=zero-beta: Zero's daemon and its web UI
+Description=zerod: Zero's daemon and its web UI
 
 [Service]
-EnvironmentFile=-%h/.config/zero-beta.env
-ExecStart=$share/zero-beta serve --port $port --code-file %h/.zero-beta/code \$FLAGS
+EnvironmentFile=-%h/.config/zerod.env
+ExecStart=$share/zerod serve --port $port --code-file %h/.zero/code \$FLAGS
 # A graceful restart: turns pause between steps, the same process becomes the build on disk.
-ExecReload=/bin/sh -c 'echo "{\\\\"op\\\\":\\\\"restart\\\\"}" | nc -NU %h/.zero-beta/zerod.sock'
+ExecReload=/bin/sh -c 'echo "{\\\\"op\\\\":\\\\"restart\\\\"}" | nc -NU %h/.zero/zerod.sock'
 Restart=on-failure
 
 [Install]
 WantedBy=default.target
 EOF
   ${SYSTEMCTL:-systemctl} --user daemon-reload
-  echo "Wrote $units/zero-beta.service. Start: systemctl --user start zero-beta"
-  echo "At boot without a login: loginctl enable-linger \$USER; systemctl --user enable zero-beta"
-  echo "Pairing code: cat ~/.zero-beta/code (or journalctl --user -u zero-beta)"
+  echo "Wrote $units/zerod.service. Start: systemctl --user start zerod"
+  echo "At boot without a login: loginctl enable-linger \$USER; systemctl --user enable zerod"
+  echo "Pairing code: cat ~/.zero/code (or journalctl --user -u zerod)"
 else
-  cat <<EOF
-On a Mac, zero-beta runs as a LaunchAgent. This script doesn't write one. To run it at login, save this as
-~/Library/LaunchAgents/dev.withzero.beta.plist and run: launchctl bootstrap gui/\$(id -u) <that file>
-
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0"><dict>
-  <key>Label</key><string>dev.withzero.beta</string>
-  <key>ProgramArguments</key><array>
-    <string>$share/zero-beta</string><string>serve</string><string>--port</string><string>$port</string>
-    <string>--code-file</string><string>$HOME/.zero-beta/code</string>
-  </array>
-  <key>RunAtLoad</key><true/>
-  <key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
-  <key>StandardErrorPath</key><string>$HOME/.zero-beta/zero-beta.log</string>
-</dict></plist>
-
-Stop: launchctl bootout gui/\$(id -u)/dev.withzero.beta
-Graceful restart: echo '{"op":"restart"}' | nc -U ~/.zero-beta/zerod.sock
-EOF
+  echo "On a Mac, zerod runs as the LaunchAgent dev.withzero.zerod, which scripts/switch-to-beta.sh writes at the cut."
+  echo "After an install: launchctl kickstart -k gui/$(id -u)/dev.withzero.zerod, or the graceful restart:"
+  echo "echo '{\"op\":\"restart\"}' | nc -U ~/.zero/zerod.sock"
 fi

@@ -3,7 +3,7 @@
 #
 #   sh scripts/publish-beta-web.sh DIR    DIR is a built web/dist (`cd web && bun run build`)
 #
-# zero-beta serves the files in <share>/web (~/.local/share/zero-beta/web, beside its binary) while that folder has an
+# zero-beta serves the files in <share>/web (~/.local/share/zero/web, beside its binary) while that folder has an
 # index.html, reading it afresh on each request; else the page built into it. So the assets go first and index.html
 # last, by a rename: a page loading meanwhile gets the old index (its assets are still there) or the new one, never half.
 # The assets of the two publishes before are kept, for pages still open on them; older ones are pruned.
@@ -12,7 +12,7 @@
 set -eu
 
 from=${1:?usage: sh scripts/publish-beta-web.sh DIR}
-share=${SHARE:-$HOME/.local/share/zero-beta}
+share=${SHARE:-$HOME/.local/share/zero}
 web="$share/web"
 [ -f "$from/index.html" ] || { echo "publish-beta-web.sh: $from has no index.html: build it first (cd web && bun run build)" >&2; exit 1; }
 
