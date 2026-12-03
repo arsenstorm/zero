@@ -17,7 +17,7 @@ const focus = "ring-(--focus) ring-inset has-[a:focus-visible,button[data-cover]
 export const views = {
   grid: {
     list: "grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-3 md:-mx-4",
-    item: `group/row relative flex h-[132px] flex-col rounded-2xl border border-stroke p-4 transition-[background-color] duration-150 hover:bg-hover ${focus}`,
+    item: `group/row relative flex h-[132px] flex-col rounded-2xl border border-stroke p-4 transition-[background-color] duration-150 hover:bg-hover active:bg-hover ${focus}`,
     icon: "size-5 text-muted",
     title: "mt-3 line-clamp-2 text-[15px] font-medium text-pretty md:text-sm",
     detail: "mt-0.5 line-clamp-2 text-[13px] text-pretty text-muted md:text-xs",
@@ -27,7 +27,7 @@ export const views = {
   },
   list: {
     list: "divide-y divide-stroke overflow-hidden rounded-2xl border border-stroke md:-mx-4",
-    item: `group/row relative flex h-[52px] items-center gap-3 px-4 transition-[background-color] duration-150 hover:bg-hover md:h-[41px] ${focus}`,
+    item: `group/row relative flex h-[52px] items-center gap-3 px-4 transition-[background-color] duration-150 hover:bg-hover active:bg-hover md:h-[41px] ${focus}`,
     icon: "size-4 text-muted",
     title: "min-w-0 truncate text-[15px] md:text-sm",
     detail: "min-w-0 flex-1 truncate text-[13px] text-muted md:text-xs",

@@ -86,7 +86,7 @@ function Row({ row, places }: { row: BoardRow; places: boolean }) {
   return (
     <TaskRowMenu id={row.session} name={row.task} workers={row.workers ?? 0}>
       <li className="group/row relative">
-        <Link to="/t/$id" params={{ id: row.session }} className={`${columns} min-h-[60px] px-4 py-2.5 text-[13px] hover:bg-hover md:min-h-10`}>
+        <Link to="/t/$id" params={{ id: row.session }} className={`${columns} min-h-[60px] px-4 py-2.5 text-[13px] hover:bg-hover active:bg-hover md:min-h-10`}>
           <span className="flex min-w-0 flex-col gap-px">
             <span className="flex min-w-0 items-baseline gap-1.5">
               <span className="truncate text-[15px] font-medium md:text-[13px]" title={row.task.includes("\n") ? row.task : undefined}>

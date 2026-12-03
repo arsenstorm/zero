@@ -71,7 +71,7 @@ function InboxPage() {
                   <Link
                     to="/t/$id"
                     params={{ id: askTask(ask) ?? "" }}
-                    className={`grid grid-cols-1 items-center gap-x-4 px-4 py-3 transition-colors duration-150 hover:bg-hover md:h-[41px] md:py-0 ${columns}`}
+                    className={`grid grid-cols-1 items-center gap-x-4 px-4 py-3 transition-colors duration-150 hover:bg-hover active:bg-hover md:h-[41px] md:py-0 ${columns}`}
                   >
                     <span className="flex min-w-0 items-center gap-2 text-[15px] md:text-sm">
                       {what(ask)}
@@ -108,7 +108,7 @@ function InboxPage() {
                   <button
                     type="button"
                     onClick={() => setPicked(ask.id)}
-                    className={`grid w-full grid-cols-1 items-center gap-x-4 px-4 py-3 text-left text-[15px] transition-colors duration-150 hover:bg-hover md:h-[41px] md:py-0 md:text-sm ${columns}`}
+                    className={`grid w-full grid-cols-1 items-center gap-x-4 px-4 py-3 text-left text-[15px] transition-colors duration-150 hover:bg-hover active:bg-hover md:h-[41px] md:py-0 md:text-sm ${columns}`}
                   >
                     {what(ask)}
                     {agent(ask)}

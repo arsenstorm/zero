@@ -131,7 +131,7 @@ function Items({ label, items }: { label: string; items: LaterItem[] }) {
             <Link
               to="/later/$id"
               params={{ id: item.id }}
-              className={`flex h-[60px] flex-col justify-center gap-0.5 px-4 transition-colors duration-150 hover:bg-hover md:h-[52px] ${item.done ? "opacity-55" : ""}`}
+              className={`flex h-[60px] flex-col justify-center gap-0.5 px-4 transition-colors duration-150 hover:bg-hover active:bg-hover md:h-[52px] ${item.done ? "opacity-55" : ""}`}
             >
               <span className={`truncate text-[15px] md:text-sm ${item.done ? "line-through decoration-muted" : ""}`}>{item.note}</span>
               <span className="truncate text-[13px] leading-4 text-muted tabular-nums md:text-xs">

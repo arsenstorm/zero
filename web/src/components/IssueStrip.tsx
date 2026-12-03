@@ -76,7 +76,7 @@ function Strip({ issues, opened, toggle, button }: { issues: Issue[]; opened: bo
   const all = counts(issues);
   const done = all.find((c) => c.state === "done")?.count ?? 0;
   return (
-    <button ref={button} type="button" aria-expanded={opened} onClick={toggle} className="flex h-11 w-full items-center gap-2.5 px-3.5 md:h-9 text-left text-[13px] transition-colors duration-150 hover:bg-hover">
+    <button ref={button} type="button" aria-expanded={opened} onClick={toggle} className="flex h-11 w-full items-center gap-2.5 px-3.5 md:h-9 text-left text-[13px] transition-colors duration-150 hover:bg-hover active:bg-hover">
       {/* How far they've come: a segment per state, done first, each as wide as its share. */}
       <span aria-hidden title={all.map((c) => `${c.count} ${stateTitle(boardState(c.state)).toLowerCase()}`).join(" · ")} className="flex h-[5px] w-[120px] shrink-0 gap-[1.5px] overflow-hidden rounded-full max-md:hidden">
         {[...all].reverse().map((c) => (

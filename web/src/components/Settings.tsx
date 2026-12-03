@@ -550,7 +550,7 @@ function Agents({ settings, change }: { settings: ZeroSettings; change: (given: 
               aria-expanded={advanced}
               onClick={() => setAdvanced(!advanced)}
               // Its focus ring inside it, with the card's corners where the row has them: the card clips one around it.
-              className={`flex min-h-[60px] w-full items-center gap-3 rounded-t-2xl px-4 py-2 text-left -outline-offset-2 transition-colors duration-150 hover:bg-hover md:min-h-[52px] ${advanced ? "" : "rounded-b-2xl"}`}
+              className={`flex min-h-[60px] w-full items-center gap-3 rounded-t-2xl px-4 py-2 text-left -outline-offset-2 transition-colors duration-150 hover:bg-hover active:bg-hover md:min-h-[52px] ${advanced ? "" : "rounded-b-2xl"}`}
             >
               <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                 <span className="text-[15px] font-medium md:text-sm">Advanced</span>

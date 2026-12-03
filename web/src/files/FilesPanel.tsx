@@ -193,7 +193,7 @@ function ChangeList({ changes, rows, base, open }: { changes: Changes | null; ro
         const slash = row.path.lastIndexOf("/");
         return (
           <li key={row.path}>
-            <button onClick={() => open(row.path)} className="flex h-9 w-full items-center gap-2.5 px-3 text-left text-[13px] hover:bg-hover pointer-coarse:h-11">
+            <button onClick={() => open(row.path)} className="flex h-9 w-full items-center gap-2.5 px-3 text-left text-[13px] hover:bg-hover active:bg-hover pointer-coarse:h-11">
               <Mark status={row.status} />
               <span className="flex min-w-0 flex-1" title={row.from ? `${row.from} → ${row.path}` : row.path}>
                 <span className="min-w-0 shrink-[0.01] truncate text-muted">{slash >= 0 ? row.path.slice(0, slash + 1) : ""}</span>
@@ -360,7 +360,7 @@ function Tree({ session, fresh, open }: { session: string; fresh: Fresh; open: (
           <button
             onClick={() => (dir ? toggle(full) : open(full))}
             aria-expanded={dir ? expanded.has(full) : undefined}
-            className={`flex h-8 w-full items-center gap-1.5 pr-3 text-left text-[13px] hover:bg-hover pointer-coarse:h-11 ${entry.ignored ? "text-faint" : ""}`}
+            className={`flex h-8 w-full items-center gap-1.5 pr-3 text-left text-[13px] hover:bg-hover active:bg-hover pointer-coarse:h-11 ${entry.ignored ? "text-faint" : ""}`}
             style={{ paddingLeft: 12 + depth * 14 }}
           >
             <Icon name={dir ? "chevron-right" : "code"} className={`size-3.5 shrink-0 text-faint ${dir && expanded.has(full) ? "rotate-90" : ""}`} />

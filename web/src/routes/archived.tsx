@@ -105,7 +105,7 @@ function Folded({ title, workers, ops }: { title: string; workers: Archived[]; o
   const [open, setOpen] = useState(false);
   return (
     <div>
-      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex h-11 w-full items-center gap-1.5 px-4 text-[13px] text-muted transition-colors duration-150 hover:bg-hover md:h-8">
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex h-11 w-full items-center gap-1.5 px-4 text-[13px] text-muted transition-colors duration-150 hover:bg-hover active:bg-hover md:h-8">
         <Icon name="chevron-right" className={`size-3.5 transition-transform duration-150 ${open ? "rotate-90" : ""}`} />
         {title}
       </button>
