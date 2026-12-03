@@ -113,7 +113,7 @@ async fn a_woken_session_numbers_on_from_where_it_was_parked() {
     let id = daemon
         .start(Provider::Claude, "go", zerod::daemon::Options { cwd: Some(home.to_str().unwrap().into()), ..Default::default() })
         .unwrap();
-    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    crate::common::attached(&daemon, &id).await;
     let session = daemon.session(&id).unwrap();
     let event = |e: serde_json::Value| serde_json::json!({"type": "stream_event", "api_message_id": "m1", "event": e}).to_string() + "\n";
     let mut lines = event(serde_json::json!({"type": "content_block_start", "index": 0, "content_block": {"type": "text", "text": ""}}));

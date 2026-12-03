@@ -399,7 +399,9 @@ async fn a_session_waiting_on_another_is_woken_when_that_one_ends_its_turn() {
     let fixer = daemon.spawn(&lead, Provider::Claude, "fix it", Default::default()).unwrap();
     let verifier = daemon.spawn(&lead, Provider::Claude, "verify it", Default::default()).unwrap();
     daemon.label(&fixer, Some("STA-1 logo"), None).unwrap();
-    tokio::time::sleep(Duration::from_millis(100)).await;
+    for id in [&fixer, &verifier] {
+        crate::common::attached(&daemon, id).await
+    }
     let told = || {
         let waiting = std::fs::read_to_string(home.join("zerod/sessions").join(&verifier).join("pending.json")).unwrap_or_default();
         waiting + &sent.lock().unwrap()

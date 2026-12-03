@@ -163,5 +163,6 @@ fn looking_costs_zerod_little_once_it_has_looked() {
     let first = crate::common::quickest(1, || drop(finder.processes(&roots)));
     let took = crate::common::quickest(5, || drop(finder.processes(&roots)));
     eprintln!("first look {first:?}, then {took:?}");
-    assert!(took < Duration::from_millis(50), "{took:?}");
+    // Or, on a busy machine where every look is slow, well under the first.
+    assert!(took < Duration::from_millis(50) || took < first / 2, "{took:?} after {first:?}");
 }

@@ -276,7 +276,9 @@ async fn a_run_that_prints_megabytes_keeps_only_its_end() {
     let a = s.create(run, false);
     s.choose(&a.id, 0);
     let done = until(&s, &a.id, |a| a.state == AskState::Answered).await;
-    assert!(done.output.len() <= 300_000, "{} bytes kept", done.output.len());
+    // The end kept (256 KiB) and what came since the last cut, at most 64 KiB (inbox.rs append_output): on a busy
+    // machine the output comes in bigger chunks, so where the last cut falls varies.
+    assert!(done.output.len() <= 320 * 1024 + 100, "{} bytes kept", done.output.len());
     assert!(done.output.trim_end().ends_with("THE-END"));
     assert!(done.output.starts_with("(Zero kept only the end"), "{}", &done.output[..80]);
 }
