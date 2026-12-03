@@ -100,7 +100,8 @@ function App() {
     <TooltipProvider>
       {/* On a wider screen, the Mac's window: the outer rail, then the sidebar and the page in one card, 4 px from the
           window's edges. The Inbox and Settings have sidebars of their own. */}
-      <SidebarProvider className="group/app flex h-dvh md:pr-1 md:pb-1">
+      {/* A phone on its side: clear of the notch and the corners at either end. */}
+      <SidebarProvider className="group/app flex h-dvh pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] md:pr-[max(4px,env(safe-area-inset-right))] md:pb-1">
         <Rail />
         <div className="flex min-w-0 flex-1 md:mt-1 md:overflow-hidden md:rounded-xl md:border md:border-stroke">
           {settings ? (
