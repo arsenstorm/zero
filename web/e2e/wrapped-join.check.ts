@@ -89,6 +89,24 @@ test("a browser that loses a plain X25519 key joins with it wrapped, and links a
   const answer = JSON.parse(heard.find((m) => m.type === "line").text);
   expect(answer).toMatchObject({ id: "mine", ok: true });
   expect(answer.result.find((d: { you: boolean }) => d.you).key).toBe(joined!.publicKey);
+
+  // A second tab on the same link: zerod sends a link's board once, to its first subscriber; the worker gives the
+  // second one the last board as it subscribes (load() waits for it).
+  const board = (lines: any[]) => lines.some((m) => m.type === "line" && JSON.parse(m.text).event === "board");
+  port1.postMessage({ type: "line", text: JSON.stringify({ op: "subscribe", lazy: true, id: "first" }) });
+  for (let i = 0; i < 50 && !board(heard); i++) await Bun.sleep(100);
+  expect(board(heard)).toBe(true);
+  const second = new MessageChannel();
+  serve(second.port2);
+  const heard2: any[] = [];
+  second.port1.onmessage = (event) => heard2.push(event.data);
+  second.port1.start();
+  second.port1.postMessage({ type: "open" });
+  for (let i = 0; i < 20 && !heard2.some((m) => m.type === "up"); i++) await Bun.sleep(50);
+  second.port1.postMessage({ type: "line", text: JSON.stringify({ op: "subscribe", lazy: true, id: "second" }) });
+  for (let i = 0; i < 50 && !board(heard2); i++) await Bun.sleep(100);
+  expect(board(heard2)).toBe(true);
+  second.port1.postMessage({ type: "close" });
   port1.postMessage({ type: "close" });
   joinedKey = joined!.publicKey;
 }, 60_000);

@@ -314,8 +314,12 @@ class Link {
       this.asked.delete(message.id as number);
       return this.tell({ type: "line", text: JSON.stringify({ ...message, id: asked.id }) }, asked.port);
     }
+    if (message.event === "board") this.board = text;
     if (typeof message.event === "string") this.tell({ type: "line", text });
   }
+  // zerod sends a link's board once, as its first subscriber subscribes (connection.rs feed): a tab subscribing later on
+  // the same link is given the last one here, as its load waits for it.
+  private board: string | null = null;
 
   private say(request: Record<string, unknown>) {
     const all = this.out(this.x!.noise_seal(...this.put(new TextEncoder().encode(JSON.stringify(request)))));
@@ -337,6 +341,7 @@ class Link {
       return;
     }
     if (!this.up) return;
+    if (request.op === "subscribe" && this.board) port.postMessage({ type: "line", text: this.board } satisfies FromLink);
     const id = ++this.next;
     this.asked.set(id, { port, id: request.id });
     this.say({ ...request, id });

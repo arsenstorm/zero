@@ -1423,9 +1423,12 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     return null;
   },
   // As zerod's feed: the board at once, then on each change.
+  // The feed's first events once per socket, as zerod starts a connection's feed once (connection.rs).
   subscribe: (ws, r) => {
+    const first = !ws.data.subscribed;
     ws.data.subscribed = true;
     ws.data.macs = r.macs === true;
+    if (!first) return null;
     send(ws, { event: "uses", tasks: uses });
     send(ws, { event: "left", tasks: left });
     send(ws, { event: "board", rows: rowsFor(ws) });

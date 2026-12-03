@@ -751,14 +751,18 @@ class Zero {
     // feed), not an op of its own. A change in the moment between list's read and its answer can be overwritten by it;
     // asked in turn, every change in that whole round trip was missed instead.
     const board = new Promise<BoardRow[]>((resolve) => (this.firstBoard = resolve));
+    const subscribed = this.call("subscribe", { lazy: true, macs: true });
+    // Bounded: a board that doesn't come in 3 s of the answer (a link whose first board went before) is asked for.
+    const late = subscribed.then(() => new Promise((wait) => setTimeout(wait, 3000))).then(() => this.firstBoard && this.call("board"));
     const [hello, tasks, workspaces, rows] = await Promise.all([
       this.call("hello").catch(() => null) as Promise<{ relay?: boolean; bridge?: boolean } | null>,
       // `macs`: the other Macs' tasks too, their ids ending "@<that Mac>" (federation.rs; lib/network.ts).
       this.call("list", { macs: true }),
       this.call("workspaces"),
-      board,
-      this.call("subscribe", { lazy: true, macs: true }),
+      Promise.race([board, late as Promise<BoardRow[]>]),
+      subscribed,
     ]);
+    this.firstBoard = null;
     this.teams = teamsOf(rows);
     this.set({
       relayed: this.relay || hello?.bridge === false || checksRelayed(),
