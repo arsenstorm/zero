@@ -13,7 +13,8 @@ import { StateIcon } from "./StateIcon";
 import { TaskRowMenu } from "./TaskMenu";
 import { TasksMenu } from "./TasksMenu";
 import { byOrder, setSort, toggleFolded, toggleOpened, useView } from "../lib/order";
-import { WorkspaceGlyph } from "./WorkspaceMark";
+import { WorkspaceGlyph, WorkspaceMark } from "./WorkspaceMark";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "./ui/dropdown-menu";
 import { fills, Skeleton, useRead } from "./ui/skeleton";
 import {
   Sidebar as Column,
@@ -79,7 +80,8 @@ export function Sidebar() {
   const sorted = rows.filter((row) => !row.device).sort(byUrgency);
   const others = machines(rows, tasks, devices, spaces);
   // With the rail (a wider screen), the workspace shown and only its tasks; a phone has no rail, and lists them all.
-  const name = workspaces.find((w) => w.id === current)?.name ?? "Zero";
+  const shownSpace = workspaces.find((w) => w.id === current);
+  const name = shownSpace?.name ?? "Zero";
   const elsewhere = (row: BoardRow) => (row.workspace ?? "zero") !== current;
   const here = sorted.filter((row) => !elsewhere(row)).length;
   const nameBone = useShape("workspace", read || workspaces.length ? name : null, "A workspace");
@@ -165,7 +167,28 @@ export function Sidebar() {
         <Skeleton data={read || workspaces.length ? name : null} sample={nameBone} label="Loading the workspace" className="min-w-0 max-md:hidden">
           {(shown) => <h1 className="truncate text-[15px] font-semibold">{shown}</h1>}
         </Skeleton>
-        <h1 className="truncate text-[15px] font-semibold md:hidden">Zero</h1>
+        {/* A phone has no rail: the workspace shown is picked here, the list's head. */}
+        <DropdownMenu>
+          <DropdownMenuTrigger aria-label={`Workspace: ${name}`} className="-ml-1.5 flex h-11 min-w-0 items-center gap-2 rounded-lg px-1.5 text-[15px] font-semibold transition-colors duration-150 hover:bg-hover data-popup-open:bg-hover md:hidden">
+            {shownSpace && <WorkspaceMark workspace={shownSpace} selected />}
+            <span className="truncate">{name}</span>
+            <Icon name="chevron-expand-y" className="size-3.5 shrink-0 text-muted" />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" className="max-h-[60dvh] w-[calc(100vw-1.5rem)] max-w-80 overflow-y-auto">
+            {workspaces.map((w) => (
+              <DropdownMenuItem key={w.id} onClick={() => zero.showWorkspace(w.id)}>
+                <WorkspaceGlyph glyph={w.glyph} fill="glyph" className="size-4 shrink-0 text-menu-icon" />
+                <span className="truncate">{w.name}</span>
+                {w.id === current && <Icon name="check" className="ml-auto" />}
+              </DropdownMenuItem>
+            ))}
+            <DropdownMenuSeparator />
+            <DropdownMenuItem render={<Link to="/workspaces/new" />}>
+              <Icon name="plus" />
+              New workspace
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
         {lost ? (
           <span className="ml-auto flex items-center gap-1 text-[13px] text-muted">
             Can't reach your machine ·
@@ -230,9 +253,9 @@ export function Sidebar() {
       <MemoryNotice />
       <SidebarGroup className="mt-3 mb-0.5">
         <SidebarGroupLabel>Tasks</SidebarGroupLabel>
-        {/* The tasks it lists: on a phone, every one of this Mac's; with the rail, the workspace shown. */}
+        {/* The tasks it lists: the workspace shown, picked in the rail or, on a phone, at the list's head. */}
         <TasksMenu
-          rows={sorted.filter((row) => !elsewhere(row) || (typeof matchMedia !== "undefined" && !matchMedia("(min-width: 768px)").matches))}
+          rows={sorted.filter((row) => !elsewhere(row))}
           sort={sort}
           setSort={setSort}
           className="absolute top-1.5 right-5 flex size-5 items-center justify-center rounded-[5px] text-muted transition-colors duration-150 before:absolute before:-inset-2.5 hover:bg-hover hover:text-ink data-popup-open:bg-hover data-popup-open:text-ink icons:hidden"
@@ -247,7 +270,7 @@ export function Sidebar() {
           {read && !rows.length && !others.length && (
             <li className="px-3 py-2 text-sm text-muted icons:hidden">No tasks yet. Each task is an agent at work on one thing you asked.</li>
           )}
-          {read && sorted.length > 0 && !here && !folded.has("here") && <li className="px-2.5 py-2 text-sm text-muted max-md:hidden icons:hidden">No tasks in {name} yet.</li>}
+          {read && sorted.length > 0 && !here && !folded.has("here") && <li className="px-2.5 py-2 text-sm text-muted icons:hidden">No tasks in {name} yet.</li>}
           {/* Another Mac: its name (away, since when; over its day's budget, until when), its workspaces, its tasks. */}
           {others.map((mac) => (
             <li key={mac.key}>
@@ -321,7 +344,7 @@ function Lead({ lead, elsewhere, hide, away, workers, shown, holder, holding, to
     onBlur: hover.leave,
   });
   return (
-    <SidebarMenuItem className={hide ? (elsewhere ? "hidden" : "hidden icons:block") : elsewhere ? "md:hidden" : undefined}>
+    <SidebarMenuItem className={hide ? (elsewhere ? "hidden" : "hidden icons:block") : elsewhere ? "hidden" : undefined}>
       <TaskRowMenu id={lead.session} name={lead.task} workers={workers.length}>
         <div className="relative" {...on(lead.session)}>
           <SidebarMenuButton
