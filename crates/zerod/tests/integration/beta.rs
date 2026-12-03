@@ -2429,9 +2429,8 @@ pub(crate) mod isolated {
         drop(link);
         let mut again = crate::tunnel::phone(&relay, &mac, theirs, &back, hello.clone()).await.expect("links again");
         again.call(json!({"op": "list"})).await.expect("served");
-        let (link, lost) = joins("Lost").await;
-        drop(link);
-        // Kept over a restart: in zerod's home.
+        // Lost keeps its join session open: that session isn't a link again.
+        let (mut lost_link, lost) = joins("Lost").await;
         let waiting = || std::fs::read_to_string(zerod.daemon.home().join("joined-waiting.json")).unwrap();
         let lost_key = zerod::images::base64(&lost.public());
         assert!(waiting().contains(&lost_key) && !waiting().contains(&zerod::images::base64(&back.public())), "{}", waiting());
@@ -2439,10 +2438,29 @@ pub(crate) mod isolated {
         assert!(known(&lost) && known(&back), "not yet");
         zerod::join::sweep(&zerod, zerod::now() + 11 * 60);
         assert!(!known(&lost), "never seen again: dropped");
+        assert!(lost_link.closes(Duration::from_secs(5)).await, "its live link closes");
         assert!(!waiting().contains(&lost_key), "{}", waiting());
         assert!(known(&back), "it came back: kept");
-        let note = zerod.inbox.asks().into_iter().find(|a| a.body.contains("Lost never came back")).expect("a note");
-        assert!(note.body.contains("removed it"), "{}", note.body);
+        zerod::join::sweep(&zerod, zerod::now() + 20 * 60);
+        let notes: Vec<_> = zerod.inbox.asks().into_iter().filter(|a| a.body.contains("Lost never came back")).collect();
+        assert_eq!(notes.len(), 1, "one note");
+        assert!(notes[0].body.contains("removed it"), "{}", notes[0].body);
+
+        // Over a restart: a zerod opened afresh on the same home still drops one that joined before it.
+        let (link, kept) = joins("Restarted").await;
+        drop(link);
+        let home = zerod.daemon.home().parent().unwrap().to_path_buf();
+        let restarted = zerod::server::Zerod {
+            integrations: zerod::integrations::Integrations::open(&home, Arc::new(zerod::integrations::Commands::default())),
+            ..zerod.clone()
+        };
+        let kept = zerod::images::base64(&kept.public());
+        let on = |z: &zerod::server::Zerod| z.integrations.devices.list().into_iter().any(|d| d.key == kept);
+        assert!(on(&restarted), "the device kept");
+        zerod::join::sweep(&restarted, zerod::now() + 9 * 60);
+        assert!(on(&restarted), "not yet");
+        zerod::join::sweep(&restarted, zerod::now() + 11 * 60);
+        assert!(!on(&restarted), "dropped after the restart");
     }
 
     /// 3b: a browser joins by a member's approval, typed as the code its page shows. The ask shows no code, and

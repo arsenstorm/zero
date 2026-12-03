@@ -105,21 +105,20 @@ pub fn seen(zerod: &Zerod, key: &str) {
 }
 
 /// Removes the joined browsers that never linked again within BACK_WITHIN of `now`, each with a note in the inbox.
+/// Under the joins lock, as `seen` is: a browser linked again before its drop is kept, whatever the timing.
 pub fn sweep(zerod: &Zerod, now: i64) {
     let home = zerod.daemon.home();
-    let gone: Vec<String> = {
-        let mut joins = zerod.integrations.tunnel.joins.lock().unwrap();
-        let waiting = joins.waiting(home);
-        let gone: Vec<String> = waiting.iter().filter(|(_, at)| now - **at >= BACK_WITHIN).map(|(key, _)| key.clone()).collect();
-        if gone.is_empty() {
-            return;
-        }
-        gone.iter().for_each(|key| _ = waiting.remove(key));
-        joins.keep(home);
-        gone
-    };
+    let mut joins = zerod.integrations.tunnel.joins.lock().unwrap();
+    let waiting = joins.waiting(home);
+    let gone: Vec<String> = waiting.iter().filter(|(_, at)| now - **at >= BACK_WITHIN).map(|(key, _)| key.clone()).collect();
+    if gone.is_empty() {
+        return;
+    }
+    gone.iter().for_each(|key| _ = waiting.remove(key));
+    joins.keep(home);
     for key in gone {
         let Some(device) = zerod.integrations.devices.list().into_iter().find(|d| d.key == key) else { continue };
+        // Removed, its live links close (devices' change).
         if zerod.integrations.remove_device(&key).is_err() {
             continue;
         }
