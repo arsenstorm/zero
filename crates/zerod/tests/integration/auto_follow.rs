@@ -70,7 +70,7 @@ async fn task(name: &str) -> (Arc<Daemon>, Arc<Following>, String, Arc<Mutex<Str
     let id = daemon
         .start(Provider::Claude, "hi", zerod::daemon::Options { cwd: Some(home.to_str().unwrap().into()), ..Default::default() })
         .unwrap();
-    tokio::time::sleep(Duration::from_millis(100)).await;
+    crate::common::attached(&daemon, &id).await;
     (daemon, following, id, sent)
 }
 
@@ -144,7 +144,7 @@ async fn a_workers_pull_requests_pass_to_its_lead_with_its_report() {
     let (daemon, following, lead, _) = task("auto-follow-worker").await;
     daemon.session(&lead).unwrap().change(Change::Status { status: Status::Idle, turn: None, error: None });
     let worker = daemon.spawn(&lead, Provider::Claude, "fix it", Default::default()).unwrap();
-    tokio::time::sleep(Duration::from_millis(100)).await;
+    crate::common::attached(&daemon, &worker).await;
     let session = daemon.session(&worker).unwrap();
     step(&session, "c1", command("gh pr create --fill", "https://github.com/o/r/pull/7"));
     settle().await;
@@ -191,7 +191,7 @@ async fn working_with_nothing_to_wake_it_is_told_once_with_its_two_choices() {
     // The user's message queued for after the turn starts the next one: that wakes it.
     let cwd = daemon.get(&id).unwrap().cwd;
     let other = daemon.start(Provider::Claude, "fix it", zerod::daemon::Options { cwd: Some(cwd), ..Default::default() }).unwrap();
-    tokio::time::sleep(Duration::from_millis(100)).await;
+    crate::common::attached(&daemon, &other).await;
     let session = daemon.session(&other).unwrap();
     session.change(Change::Status { status: Status::Working, turn: Some("t1".into()), error: None });
     tokio::time::sleep(Duration::from_millis(100)).await;
@@ -211,12 +211,12 @@ async fn a_workers_wait_is_quiet_only_when_something_will_wake_it() {
         (waiting + &sent.lock().unwrap()).matches(&format!("from: {worker} -->")).count()
     };
     let idle = daemon.spawn(&lead, Provider::Claude, "fix it", Default::default()).unwrap();
-    tokio::time::sleep(Duration::from_millis(100)).await;
+    crate::common::attached(&daemon, &idle).await;
     turn(&daemon.session(&idle).unwrap(), 1, "fix it", "[zero: waiting]").await;
     assert_eq!(told(&idle), 1, "nothing will wake it: {}", sent.lock().unwrap());
 
     let shipping = daemon.spawn(&lead, Provider::Claude, "ship it", Default::default()).unwrap();
-    tokio::time::sleep(Duration::from_millis(100)).await;
+    crate::common::attached(&daemon, &shipping).await;
     let session = daemon.session(&shipping).unwrap();
     step(&session, "c1", command("gh pr create --fill", "https://github.com/o/r/pull/7"));
     settle().await;
@@ -313,7 +313,7 @@ async fn a_worker_waiting_on_the_users_answer_wakes_its_lead() {
     let inbox = zerod::inbox::Inbox::open(None, vec![]);
     zerod::server::know_what_wakes(&daemon, &inbox);
     let worker = daemon.spawn(&id, Provider::Claude, "fix it", Default::default()).unwrap();
-    tokio::time::sleep(Duration::from_millis(100)).await;
+    crate::common::attached(&daemon, &worker).await;
     turn(&daemon.session(&worker).unwrap(), 1, "fix it", "Asked which branch.\n\n[zero: waiting]").await;
     let agent = zerod::ask::AgentIdentity { name: format!("zerod-{worker}"), reference: Some(worker.clone()), ..Default::default() };
     inbox.create(zerod::ask::Ask::new(zerod::ask::AskKind::Choice, "Which branch?", agent, 0), false);

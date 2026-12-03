@@ -30,8 +30,8 @@ async fn a_paused_task_is_parked_with_its_workers_and_stays_paused_across_a_rest
     let worker = daemon.spawn(&lead, Provider::Claude, "work", zerod::daemon::Options::default()).unwrap();
     let other =
         daemon.start(Provider::Claude, "something else", zerod::daemon::Options { cwd: Some(cwd.into()), ..Default::default() }).unwrap();
-    tokio::time::sleep(Duration::from_millis(100)).await; // their processes connect
     for id in [&lead, &worker, &other] {
+        crate::common::attached(&daemon, id).await;
         idle(&daemon, id)
     }
 
@@ -55,7 +55,7 @@ async fn pausing_nothing_in_particular_pauses_every_task() {
     let cwd = home.to_str().unwrap();
     let one = daemon.start(Provider::Claude, "one task", zerod::daemon::Options { cwd: Some(cwd.into()), ..Default::default() }).unwrap();
     let two = daemon.start(Provider::Claude, "two tasks", zerod::daemon::Options { cwd: Some(cwd.into()), ..Default::default() }).unwrap();
-    tokio::time::sleep(Duration::from_millis(100)).await;
+    crate::common::attached(&daemon, &two).await;
     for id in [&one, &two] {
         idle(&daemon, id)
     }
@@ -72,7 +72,7 @@ async fn words_for_a_paused_task_wait_until_it_is_resumed() {
     let id = daemon
         .start(Provider::Claude, "build it", zerod::daemon::Options { cwd: Some(home.to_str().unwrap().into()), ..Default::default() })
         .unwrap();
-    tokio::time::sleep(Duration::from_millis(100)).await;
+    crate::common::attached(&daemon, &id).await;
     idle(&daemon, &id);
     daemon.pause(std::slice::from_ref(&id), Duration::from_secs(1)).await;
 
@@ -93,7 +93,7 @@ async fn a_paused_task_with_nothing_waiting_stays_parked_when_resumed() {
     let id = daemon
         .start(Provider::Claude, "build it", zerod::daemon::Options { cwd: Some(home.to_str().unwrap().into()), ..Default::default() })
         .unwrap();
-    tokio::time::sleep(Duration::from_millis(100)).await;
+    crate::common::attached(&daemon, &id).await;
     idle(&daemon, &id);
     daemon.pause(std::slice::from_ref(&id), Duration::from_secs(1)).await;
     daemon.unpause(std::slice::from_ref(&id)).await;
@@ -108,7 +108,7 @@ async fn the_users_message_to_a_paused_task_waits_until_it_is_resumed() {
     let id = daemon
         .start(Provider::Claude, "build it", zerod::daemon::Options { cwd: Some(home.to_str().unwrap().into()), ..Default::default() })
         .unwrap();
-    tokio::time::sleep(Duration::from_millis(100)).await;
+    crate::common::attached(&daemon, &id).await;
     idle(&daemon, &id);
     daemon.pause(std::slice::from_ref(&id), Duration::from_secs(1)).await;
     daemon.send(&id, zerod::session::Message::text("back again"), Default::default()).await.unwrap();
@@ -124,7 +124,7 @@ async fn events_held_while_paused_show_in_the_conversation_counted_and_go_first_
     let id = daemon
         .start(Provider::Claude, "build it", zerod::daemon::Options { cwd: Some(home.to_str().unwrap().into()), ..Default::default() })
         .unwrap();
-    tokio::time::sleep(Duration::from_millis(100)).await;
+    crate::common::attached(&daemon, &id).await;
     idle(&daemon, &id);
     daemon.pause(std::slice::from_ref(&id), Duration::from_secs(1)).await;
     assert_eq!(daemon.held_while_paused(&id), 0);
@@ -155,20 +155,23 @@ async fn events_held_while_paused_show_in_the_conversation_counted_and_go_first_
 
     daemon.unpause(std::slice::from_ref(&id)).await;
     assert_eq!(daemon.held_while_paused(&id), 0, "cleared on resume");
-    tokio::time::sleep(Duration::from_millis(100)).await;
+    let said = || -> Vec<String> {
+        daemon
+            .session(&id)
+            .unwrap()
+            .snapshot()
+            .items
+            .iter()
+            .filter_map(|i| match &i.kind {
+                ItemKind::User { text, .. } if !text.contains("build it") => Some(text.clone()),
+                _ => None,
+            })
+            .collect()
+    };
+    crate::common::eventually("the held events to go", || !said().is_empty()).await;
     idle(&daemon, &id);
-    tokio::time::sleep(Duration::from_millis(200)).await;
-    let said: Vec<String> = daemon
-        .session(&id)
-        .unwrap()
-        .snapshot()
-        .items
-        .iter()
-        .filter_map(|i| match &i.kind {
-            ItemKind::User { text, .. } if !text.contains("build it") => Some(text.clone()),
-            _ => None,
-        })
-        .collect();
+    crate::common::eventually("the user's words to go", || said().len() > 1).await;
+    let said = said();
     assert!(said[0].contains("CI finished") && said[0].contains("Review came in"), "one wake, first: {said:?}");
     assert_eq!(said.last().map(String::as_str), Some("go on"), "the user's words after it: {said:?}");
 }
@@ -180,7 +183,7 @@ async fn a_working_task_is_asked_to_wrap_up_then_stopped_and_told_to_carry_on_wh
     let cwd = home.to_str().unwrap();
     let lead = daemon.start(Provider::Claude, "lead it", zerod::daemon::Options { cwd: Some(cwd.into()), ..Default::default() }).unwrap();
     let worker = daemon.spawn(&lead, Provider::Claude, "work", zerod::daemon::Options::default()).unwrap();
-    tokio::time::sleep(Duration::from_millis(100)).await;
+    crate::common::attached(&daemon, &worker).await;
     idle(&daemon, &lead);
     let session = daemon.session(&worker).unwrap();
     session.change(Change::Status { status: Status::Working, turn: Some("t1".into()), error: None });
@@ -208,7 +211,7 @@ async fn a_paused_task_shows_as_paused_on_the_board() {
     let cwd = home.to_str().unwrap();
     let lead = daemon.start(Provider::Claude, "lead it", zerod::daemon::Options { cwd: Some(cwd.into()), ..Default::default() }).unwrap();
     let worker = daemon.spawn(&lead, Provider::Claude, "work", zerod::daemon::Options::default()).unwrap();
-    tokio::time::sleep(Duration::from_millis(100)).await;
+    crate::common::attached(&daemon, &worker).await;
     for id in [&lead, &worker] {
         idle(&daemon, id)
     }
@@ -238,7 +241,7 @@ async fn restarting_the_agent_starts_a_fresh_process_on_the_same_conversation_at
     let id = daemon
         .start(Provider::Claude, "build it", zerod::daemon::Options { cwd: Some(home.to_str().unwrap().into()), ..Default::default() })
         .unwrap();
-    tokio::time::sleep(Duration::from_millis(100)).await;
+    crate::common::attached(&daemon, &id).await;
     let session = daemon.session(&id).unwrap();
     session.change(Change::Status { status: Status::Working, turn: Some("t1".into()), error: None });
     let thread = session.summary().thread;

@@ -71,8 +71,9 @@ impl Seen {
 
     /// What Zero said with this name, once it has: lines nothing answers (a Claude message, an ACP cancel) are
     /// sent before the fake has read them.
+    /// Waits up to twenty seconds: what it waits on may run through the login shell, slow on a busy machine.
     pub async fn said(&self, method: &str, count: usize) -> Vec<Value> {
-        for _ in 0..500 {
+        for _ in 0..2000 {
             let found: Vec<Value> = self.all().into_iter().filter(|m| name(m).as_deref() == Some(method)).collect();
             if found.len() >= count {
                 return found;
@@ -225,6 +226,57 @@ pub async fn until(session: &Session, test: impl Fn(&Conversation) -> bool) -> C
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
     panic!("timed out; the conversation is {:#?}", session.snapshot());
+}
+
+/// Waits up to ten seconds for `test`, then fails saying `what`: for a condition that comes late on a busy machine.
+pub async fn eventually(what: &str, test: impl Fn() -> bool) {
+    for _ in 0..1000 {
+        if test() {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    panic!("timed out waiting for {what}");
+}
+
+/// Waits for a task started or spawned on `daemon` to have its process: its first turn starts only once its folder is
+/// kept for rewind (daemon/start.rs start_first_turn), which a busy machine takes its time over.
+pub async fn attached(daemon: &zerod::daemon::Daemon, id: &str) {
+    eventually(&format!("{id}'s process"), || daemon.session(id).is_ok_and(|s| s.is_attached())).await
+}
+
+/// The quickest of `n` runs of `run`: what it costs, without the waits for a core a busy machine adds to some runs.
+pub fn quickest(n: usize, mut run: impl FnMut()) -> Duration {
+    (0..n)
+        .map(|_| {
+            let began = std::time::Instant::now();
+            run();
+            began.elapsed()
+        })
+        .min()
+        .unwrap_or_default()
+}
+
+/// A stand-in task's process tree, a shell with two children, killed with them when dropped: the test process's own
+/// tree is the whole suite's, which grows as other tests run.
+pub struct Tree(pub std::process::Child);
+
+impl Tree {
+    pub fn new() -> Tree {
+        use std::os::unix::process::CommandExt;
+        let child = std::process::Command::new("/bin/sh").args(["-c", "sleep 60 & sleep 60 & wait"]).process_group(0).spawn().unwrap();
+        Tree(child)
+    }
+    pub fn pid(&self) -> i32 {
+        self.0.id() as i32
+    }
+}
+
+impl Drop for Tree {
+    fn drop(&mut self) {
+        unsafe { libc::kill(-(self.0.id() as i32), libc::SIGKILL) };
+        let _ = self.0.wait();
+    }
 }
 
 /// A folder of its own under the system's temporary folder, empty.

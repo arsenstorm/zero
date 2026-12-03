@@ -158,13 +158,10 @@ fn a_simulator_is_the_tasks_that_booted_it() {
 #[test]
 fn looking_costs_zerod_little_once_it_has_looked() {
     let mut finder = Finder::default();
-    let roots: Vec<Root> = (0..50).map(|n| Root { session: format!("s{n}"), pid: Some(std::process::id() as i32), idle: true }).collect();
-    let began = std::time::Instant::now();
-    finder.processes(&roots);
-    let first = began.elapsed();
-    let began = std::time::Instant::now();
-    finder.processes(&roots);
-    let took = began.elapsed();
+    let tree = crate::common::Tree::new();
+    let roots: Vec<Root> = (0..50).map(|n| Root { session: format!("s{n}"), pid: Some(tree.pid()), idle: true }).collect();
+    let first = crate::common::quickest(1, || drop(finder.processes(&roots)));
+    let took = crate::common::quickest(5, || drop(finder.processes(&roots)));
     eprintln!("first look {first:?}, then {took:?}");
     assert!(took < Duration::from_millis(50), "{took:?}");
 }

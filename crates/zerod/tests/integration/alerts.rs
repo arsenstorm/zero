@@ -362,7 +362,7 @@ async fn mac_with_phones(name: &str) -> (PathBuf, zerod::server::Zerod, Key, Rel
     }
     let options = zerod::daemon::Options { cwd: Some(dir.to_str().unwrap().into()), label: Some("Ship it".into()), ..Default::default() };
     let id = zerod.daemon.start(zerod::model::Provider::Claude, "hi", options).unwrap();
-    tokio::time::sleep(Duration::from_millis(100)).await;
+    crate::common::attached(&zerod.daemon, &id).await;
     let idle = zerod::model::Change::Status { status: zerod::model::Status::Idle, turn: None, error: None };
     zerod.daemon.session(&id).unwrap().change(idle);
     // The board as it stands, taken in first.
@@ -430,7 +430,9 @@ async fn an_app_that_hasnt_said_where_the_user_is_still_decides_and_one_that_has
     // The app says the user is away from the Mac: zerod pushes from now on.
     call(&socket, json!({"op": "presence", "args": {"present": false, "input": 0}})).await.unwrap();
     ask(&zerod, &id, "Deploy it?");
-    assert_eq!(pushes_after(&relay, Duration::from_millis(1500)).await.iter().filter(|p| p["quiet"] != true).count(), 2);
+    let pushed = || relay.pushes.lock().unwrap().iter().filter(|p| p["quiet"] != true).count();
+    crate::common::eventually("a push to each phone", || pushed() >= 2).await;
+    assert_eq!(pushed(), 2);
     drop((write, lines));
 }
 

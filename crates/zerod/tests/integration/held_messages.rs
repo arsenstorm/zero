@@ -140,7 +140,7 @@ async fn words_a_restart_left_for_a_parked_task_go_once_zerod_is_up() {
     let sent = Arc::new(Mutex::new(String::new()));
     let daemon = Daemon::open(&home.join("zerod"), listening(sent.clone())).unwrap();
     let id = daemon.start(Provider::Claude, "hi", Options { cwd: Some(home.to_str().unwrap().into()), ..Default::default() }).unwrap();
-    tokio::time::sleep(Duration::from_millis(100)).await;
+    crate::common::attached(&daemon, &id).await;
     daemon.session(&id).unwrap().change(Change::Status { status: Status::Offline, turn: None, error: None });
     drop(daemon);
     let report = zerod::model::from_line("01a1other", "round 3 findings");

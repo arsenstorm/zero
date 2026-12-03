@@ -191,7 +191,7 @@ async fn failed_task(name: &str, error: &str) -> (std::sync::Arc<zerod::daemon::
     let id = daemon
         .start(Provider::Claude, "hi", zerod::daemon::Options { cwd: Some(home.to_str().unwrap().into()), ..Default::default() })
         .unwrap();
-    tokio::time::sleep(Duration::from_millis(100)).await;
+    crate::common::attached(&daemon, &id).await;
     fails(&daemon.session(&id).unwrap(), 1, error).await;
     (daemon, id, sent)
 }
@@ -238,7 +238,9 @@ async fn signed_out_holds_zeros_words_for_every_task_on_that_account_until_a_tur
             .unwrap()
     };
     let (failed, other) = (start(), start());
-    tokio::time::sleep(Duration::from_millis(100)).await;
+    for id in [&failed, &other] {
+        crate::common::attached(&daemon, id).await
+    }
     for id in [&failed, &other] {
         daemon.session(id).unwrap().change(zerod::model::Change::Status { status: Status::Idle, turn: None, error: None })
     }
@@ -253,8 +255,7 @@ async fn signed_out_holds_zeros_words_for_every_task_on_that_account_until_a_tur
     session.change(zerod::model::Change::Failed { failure: None });
     tokio::time::sleep(Duration::from_millis(100)).await;
     session.change(zerod::model::Change::Status { status: Status::Idle, turn: None, error: None });
-    tokio::time::sleep(Duration::from_millis(300)).await;
-    assert!(sent.lock().unwrap().contains("A schedule came due"));
+    crate::common::eventually("what was held to go", || sent.lock().unwrap().contains("A schedule came due")).await;
 }
 
 #[tokio::test]

@@ -100,7 +100,7 @@ async fn a_task_between_turns_with_a_run_in_the_background_carries_on_too() {
     let cwd = home.to_str().unwrap();
     let waiting =
         daemon.start(Provider::Claude, "verify it", zerod::daemon::Options { cwd: Some(cwd.into()), ..Default::default() }).unwrap();
-    tokio::time::sleep(Duration::from_millis(100)).await;
+    crate::common::attached(&daemon, &waiting).await;
     let session = daemon.session(&waiting).unwrap();
     session.change(command(ItemStatus::Running));
     session.change(Change::Status { status: Status::Idle, turn: None, error: None });
@@ -125,7 +125,7 @@ async fn a_task_waiting_on_the_user_is_told_its_question_went_with_the_restart()
     let cwd = home.to_str().unwrap();
     let waiting =
         daemon.start(Provider::Claude, "plan it", zerod::daemon::Options { cwd: Some(cwd.into()), ..Default::default() }).unwrap();
-    tokio::time::sleep(Duration::from_millis(100)).await;
+    crate::common::attached(&daemon, &waiting).await;
     daemon.session(&waiting).unwrap().change(Change::Status { status: Status::Waiting, turn: Some("t1".into()), error: None });
     let paused = tokio::time::timeout(Duration::from_secs(10), daemon.pause_for_restart()).await.unwrap();
     assert_eq!(paused, std::slice::from_ref(&waiting));
@@ -143,7 +143,7 @@ async fn a_restart_doesnt_wait_on_a_session_closed_while_its_command_ran() {
     let cwd = home.to_str().unwrap();
     let working =
         daemon.start(Provider::Claude, "build it", zerod::daemon::Options { cwd: Some(cwd.into()), ..Default::default() }).unwrap();
-    tokio::time::sleep(Duration::from_millis(100)).await;
+    crate::common::attached(&daemon, &working).await;
     let session = daemon.session(&working).unwrap();
     session.change(Change::Status { status: Status::Working, turn: Some("t1".into()), error: None });
     session.change(command(ItemStatus::Running));
@@ -167,7 +167,7 @@ async fn after_a_restart_only_what_it_paused_carries_on() {
     let paused =
         daemon.start(Provider::Claude, "build it", zerod::daemon::Options { cwd: Some(cwd.into()), ..Default::default() }).unwrap();
     let parked = daemon.start(Provider::Claude, "parked", zerod::daemon::Options { cwd: Some(cwd.into()), ..Default::default() }).unwrap();
-    tokio::time::sleep(Duration::from_millis(100)).await; // their processes connect
+    crate::common::attached(&daemon, &parked).await;
     daemon.session(&paused).unwrap().change(Change::Status { status: Status::Working, turn: Some("t1".into()), error: None });
     daemon.session(&parked).unwrap().change(Change::Status { status: Status::Offline, turn: None, error: None });
     // Words left for a parked task aren't carry_on's: deliver_stranded resumes it for them (held_messages.rs).
@@ -204,7 +204,7 @@ async fn a_turn_carried_on_after_a_restart_says_so_in_place_of_interrupted() {
     let id = daemon
         .start(Provider::Claude, "build it", zerod::daemon::Options { cwd: Some(home.to_str().unwrap().into()), ..Default::default() })
         .unwrap();
-    tokio::time::sleep(Duration::from_millis(100)).await;
+    crate::common::attached(&daemon, &id).await;
     let session = daemon.session(&id).unwrap();
     session.change(Change::Item {
         item: Item {
@@ -236,7 +236,7 @@ async fn a_turn_carried_on_after_a_restart_says_so_in_place_of_interrupted() {
     let other = again
         .start(Provider::Claude, "more", zerod::daemon::Options { cwd: Some(home.to_str().unwrap().into()), ..Default::default() })
         .unwrap();
-    tokio::time::sleep(Duration::from_millis(100)).await;
+    crate::common::attached(&again, &other).await;
     again.session(&other).unwrap().change(Change::Status { status: Status::Idle, turn: None, error: None });
     std::fs::write(home.join("zerod/paused.json"), serde_json::to_vec(std::slice::from_ref(&other)).unwrap()).unwrap();
     drop(again);
@@ -254,7 +254,7 @@ async fn a_worker_paused_for_a_restart_isnt_reported_to_its_lead_as_stopped() {
     let cwd = home.to_str().unwrap();
     let lead = daemon.start(Provider::Claude, "lead it", zerod::daemon::Options { cwd: Some(cwd.into()), ..Default::default() }).unwrap();
     let worker = daemon.spawn(&lead, Provider::Claude, "work", zerod::daemon::Options::default()).unwrap();
-    tokio::time::sleep(Duration::from_millis(100)).await; // their processes connect
+    crate::common::attached(&daemon, &worker).await;
     daemon.session(&lead).unwrap().change(Change::Status { status: Status::Working, turn: Some("l1".into()), error: None });
     let session = daemon.session(&worker).unwrap();
     session.change(Change::Status { status: Status::Working, turn: Some("t1".into()), error: None });
@@ -279,7 +279,7 @@ async fn a_turn_paused_for_an_update_says_so_once_however_its_agent_notes_the_st
     let id = daemon
         .start(Provider::Claude, "build it", zerod::daemon::Options { cwd: Some(home.to_str().unwrap().into()), ..Default::default() })
         .unwrap();
-    tokio::time::sleep(Duration::from_millis(100)).await;
+    crate::common::attached(&daemon, &id).await;
     let session = daemon.session(&id).unwrap();
     session.change(Change::Status { status: Status::Working, turn: Some("t1".into()), error: None });
     // Two restarts at once (the second asked for before the first had carried it on): told to carry on once.
@@ -433,7 +433,7 @@ async fn stop_on_a_task_that_reads_busy_with_nothing_running_puts_it_back_to_idl
     let id = daemon
         .start(Provider::Claude, "hi", zerod::daemon::Options { cwd: Some(home.to_str().unwrap().into()), ..Default::default() })
         .unwrap();
-    tokio::time::sleep(Duration::from_millis(100)).await;
+    crate::common::attached(&daemon, &id).await;
     daemon.session(&id).unwrap().change(Change::Status { status: Status::Working, turn: None, error: None });
     tokio::time::timeout(Duration::from_secs(5), daemon.interrupt(&id)).await.unwrap().expect("not refused");
     assert_eq!(daemon.get(&id).unwrap().status, Status::Idle);

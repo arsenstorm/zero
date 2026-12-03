@@ -57,7 +57,7 @@ async fn when_its_due_the_task_hears_it_as_zeros_word() {
             zerod::daemon::Options { cwd: Some(home.to_str().unwrap().into()), ..Default::default() },
         )
         .unwrap();
-    tokio::time::sleep(Duration::from_millis(100)).await;
+    crate::common::attached(&daemon, &id).await;
     daemon.session(&id).unwrap().change(Change::Status { status: Status::Working, turn: Some("t1".into()), error: None });
     daemon.schedule(&id, now() + 1, "Check the scan").unwrap();
     tokio::time::sleep(Duration::from_millis(2500)).await;
@@ -77,7 +77,7 @@ async fn one_due_while_zero_was_down_is_told_when_its_back_and_says_so() {
             zerod::daemon::Options { cwd: Some(home.to_str().unwrap().into()), ..Default::default() },
         )
         .unwrap();
-    tokio::time::sleep(Duration::from_millis(100)).await;
+    crate::common::attached(&daemon, &id).await;
     daemon.session(&id).unwrap().change(Change::Status { status: Status::Working, turn: Some("t1".into()), error: None });
     daemon.schedule(&id, now() + 3600, "Check the scan").unwrap();
     drop(daemon);

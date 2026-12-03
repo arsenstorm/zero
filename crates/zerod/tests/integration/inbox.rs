@@ -57,8 +57,9 @@ fn inbox_with(runtimes: Vec<Arc<dyn Runtime>>) -> Arc<Inbox> {
     inbox
 }
 
+/// Waits up to twenty seconds: a run starts through the login shell, slow on a busy machine.
 async fn until(inbox: &Inbox, id: &str, test: impl Fn(&Ask) -> bool) -> Ask {
-    for _ in 0..300 {
+    for _ in 0..2000 {
         if let Some(ask) = inbox.ask(id)
             && test(&ask)
         {

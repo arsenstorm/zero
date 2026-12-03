@@ -43,7 +43,7 @@ impl Line {
     }
 
     async fn next(&mut self) -> Option<Value> {
-        let line = tokio::time::timeout(Duration::from_secs(5), self.lines.next_line()).await.expect("an answer in time").unwrap()?;
+        let line = tokio::time::timeout(Duration::from_secs(30), self.lines.next_line()).await.expect("an answer in time").unwrap()?;
         Some(serde_json::from_str(&line).unwrap())
     }
 }

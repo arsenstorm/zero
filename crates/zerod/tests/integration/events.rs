@@ -186,7 +186,10 @@ async fn the_usage_view_has_each_providers_latest_limits_and_stops_new_agents_at
     let refused = w.daemon.spawn(&id, Provider::Claude, "more work", Options::default()).unwrap_err();
     assert!(refused.contains("usage limit"), "{refused}");
     assert!(w.daemon.spawn(&id, Provider::Claude, "more work", Options { force: true, ..Default::default() }).is_ok(), "unless forced");
-    assert!(w.daemon.spawn(&id, Provider::Codex, "other work", Options::default()).is_ok(), "another provider isn't limited");
+    let other = w.daemon.spawn(&id, Provider::Codex, "other work", Options::default());
+    // zero-beta refuses a worker on a CLI it has no sign-in for (daemon/start.rs), but never for Claude's limit.
+    let beta_without_codex = cfg!(feature = "beta") && other.as_ref().is_err_and(|e| e.contains("isn't set up"));
+    assert!(other.is_ok() || beta_without_codex, "another provider isn't limited: {other:?}");
 }
 
 #[tokio::test]

@@ -60,7 +60,7 @@ async fn task(home: &std::path::Path, provider: Provider) -> (Arc<Daemon>, Strin
     daemon.require_endings();
     let id =
         daemon.start(provider, "hi", zerod::daemon::Options { cwd: Some(home.to_str().unwrap().into()), ..Default::default() }).unwrap();
-    tokio::time::sleep(Duration::from_millis(100)).await;
+    crate::common::attached(&daemon, &id).await;
     (daemon, id, sent)
 }
 
@@ -110,7 +110,7 @@ async fn a_worker_ends_its_turn_as_a_task_does_and_its_lead_hears_once() {
     let home = temp_dir("endings-worker");
     let (daemon, lead, sent) = task(&home, Provider::Claude).await;
     let worker = daemon.spawn(&lead, Provider::Claude, "check it", Default::default()).unwrap();
-    tokio::time::sleep(Duration::from_millis(100)).await;
+    crate::common::attached(&daemon, &worker).await;
     let session = daemon.session(&worker).unwrap();
     turn(&session, 1, "Read the brief and do it.", "I stopped: the dump needs production. Say if you want to go that way.").await;
     assert_eq!(sent_back(&sent), 1, "sent back once");
@@ -233,7 +233,7 @@ async fn a_lead_told_of_an_issue_that_leaves_its_row_alone_is_reminded_once() {
     let worker = daemon
         .spawn(&lead, Provider::Claude, "fix ENG-7", zerod::daemon::Options { ticket: Some("ENG-7".into()), ..Default::default() })
         .unwrap();
-    tokio::time::sleep(Duration::from_millis(100)).await;
+    crate::common::attached(&daemon, &worker).await;
     let reminded = |sent: &Arc<std::sync::Mutex<String>>| sent.lock().unwrap().matches(zerod::daemon::ISSUE_ROW_MARK).count();
     let session = daemon.session(&lead).unwrap();
     turn(
@@ -296,7 +296,7 @@ async fn a_report_that_changes_nothing_needs_no_new_row_while_the_row_is_fresh()
     let worker = daemon
         .spawn(&lead, Provider::Claude, "fix ENG-8", zerod::daemon::Options { ticket: Some("ENG-8".into()), ..Default::default() })
         .unwrap();
-    tokio::time::sleep(Duration::from_millis(100)).await;
+    crate::common::attached(&daemon, &worker).await;
     daemon.set_issue(&lead, "ENG-8", zerod::model::IssueState::Working, "CI running").unwrap();
     tokio::time::sleep(Duration::from_millis(50)).await;
     let session = daemon.session(&lead).unwrap();
@@ -320,7 +320,9 @@ async fn a_done_worker_leaves_once_its_lead_has_its_report() {
     daemon.session(&lead).unwrap().change(Change::Status { status: Status::Idle, turn: None, error: None });
     let done = daemon.spawn(&lead, Provider::Claude, "check it", Default::default()).unwrap();
     let waiting = daemon.spawn(&lead, Provider::Claude, "watch CI", Default::default()).unwrap();
-    tokio::time::sleep(Duration::from_millis(100)).await;
+    for id in [&done, &waiting] {
+        crate::common::attached(&daemon, id).await
+    }
     turn(&daemon.session(&waiting).unwrap(), 1, "watch CI", "CI is still running.\n\n[zero: waiting]").await;
     turn(&daemon.session(&done).unwrap(), 1, "check it", "Checked: merged, deployed, all green.\n\n[zero: done]").await;
     for _ in 0..50 {
@@ -341,7 +343,7 @@ async fn a_worker_waiting_on_the_users_answer_is_reported_once() {
     let home = temp_dir("endings-worker-asked");
     let (daemon, lead, sent) = task(&home, Provider::Claude).await;
     let worker = daemon.spawn(&lead, Provider::Claude, "port it", Default::default()).unwrap();
-    tokio::time::sleep(Duration::from_millis(100)).await;
+    crate::common::attached(&daemon, &worker).await;
     let session = daemon.session(&worker).unwrap();
     let told = || {
         let waiting = std::fs::read_to_string(home.join("zerod/sessions").join(&lead).join("pending.json")).unwrap_or_default();
@@ -369,7 +371,7 @@ async fn a_worker_that_only_says_it_waits_doesnt_wake_its_lead() {
     let home = temp_dir("endings-worker-quiet");
     let (daemon, lead, sent) = task(&home, Provider::Claude).await;
     let worker = daemon.spawn(&lead, Provider::Claude, "fix it", Default::default()).unwrap();
-    tokio::time::sleep(Duration::from_millis(100)).await;
+    crate::common::attached(&daemon, &worker).await;
     let session = daemon.session(&worker).unwrap();
     let told = || {
         let waiting = std::fs::read_to_string(home.join("zerod/sessions").join(&lead).join("pending.json")).unwrap_or_default();
@@ -470,7 +472,7 @@ async fn done_must_be_confirmed_by_zero_done() {
     turn(&session, 2, "(sent back)", "It's done.\n\n[zero: done]").await;
     turn(&session, 3, "Is it shipped?", "Yes.\n\n[zero: done]").await;
     let worker = daemon.spawn(&id, Provider::Claude, "fix it", Default::default()).unwrap();
-    tokio::time::sleep(Duration::from_millis(100)).await;
+    crate::common::attached(&daemon, &worker).await;
     turn(&daemon.session(&worker).unwrap(), 1, "fix it", "Fixed and pushed.\n\n[zero: done]").await;
     assert_eq!(sent_back(&sent), 1, "{}", sent.lock().unwrap());
     // Notes are timed in seconds: the done confirmed a second after the user last spoke.
@@ -518,7 +520,7 @@ async fn a_worker_that_looks_stuck_reaches_its_lead_once() {
     let home = temp_dir("endings-worker-stuck");
     let (daemon, lead, sent) = task(&home, Provider::Claude).await;
     let worker = daemon.spawn(&lead, Provider::Claude, "fix it", Default::default()).unwrap();
-    tokio::time::sleep(Duration::from_millis(100)).await;
+    crate::common::attached(&daemon, &worker).await;
     let told = || {
         let waiting = std::fs::read_to_string(home.join("zerod/sessions").join(&lead).join("pending.json")).unwrap_or_default();
         waiting + &sent.lock().unwrap()

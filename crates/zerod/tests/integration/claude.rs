@@ -577,10 +577,15 @@ fn agents_compact_their_context_at_the_size_the_user_chose() {
     let mut codex = Conversation::new("s", Provider::Codex, "/w");
     codex.thread = Some("t1".into());
     let limit = "model_auto_compact_token_limit=400000";
-    zerod::adapter::set_compact_window(Some(400_000));
-    assert_eq!(variable().as_deref(), Some("400000"));
-    assert!(Provider::Codex.command(&codex, false, None, None).windows(2).any(|w| w == ["-c", limit]));
-    assert!(Provider::Codex.terminal(&codex).unwrap().windows(2).any(|w| w == ["-c", limit]));
+    // Another test's `configure` (server.rs, devices.rs…) applies its settings zerod-wide and may unset the window
+    // between two looks: set it again until one pass sees it in all three.
+    let everywhere = (0..50).any(|_| {
+        zerod::adapter::set_compact_window(Some(400_000));
+        variable().as_deref() == Some("400000")
+            && Provider::Codex.command(&codex, false, None, None).windows(2).any(|w| w == ["-c", limit])
+            && Provider::Codex.terminal(&codex).unwrap().windows(2).any(|w| w == ["-c", limit])
+    });
+    assert!(everywhere, "Claude Code's variable, Codex's command and its terminal have the window");
     zerod::adapter::set_compact_window(None);
     assert_eq!(variable(), None);
     assert!(!Provider::Codex.command(&codex, false, None, None).iter().any(|a| a.contains("compact")));

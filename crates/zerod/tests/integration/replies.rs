@@ -38,7 +38,7 @@ async fn a_reply_to_a_turn_zero_started_is_new_only_if_the_last_one_was_unread()
     let id = daemon
         .start(Provider::Claude, "hi", zerod::daemon::Options { cwd: Some(home.to_str().unwrap().into()), ..Default::default() })
         .unwrap();
-    tokio::time::sleep(Duration::from_millis(100)).await;
+    crate::common::attached(&daemon, &id).await;
     let session = daemon.session(&id).unwrap();
     turn(&session, 1, "Is the PR merged?").await;
     assert!(!daemon.has_read(&id), "a reply to the user is new");
@@ -60,7 +60,7 @@ async fn seeing_a_reply_shows_on_the_board_at_once() {
     let id = daemon
         .start(Provider::Claude, "hi", zerod::daemon::Options { cwd: Some(home.to_str().unwrap().into()), ..Default::default() })
         .unwrap();
-    tokio::time::sleep(Duration::from_millis(100)).await;
+    crate::common::attached(&daemon, &id).await;
     turn(&daemon.session(&id).unwrap(), 1, "Is the PR merged?").await;
     let mut board_moves = daemon.subscribe_queues();
     daemon.mark_seen(&id, None, None).unwrap();
@@ -75,7 +75,7 @@ async fn whether_a_parked_tasks_reply_was_read_leaves_it_out_of_memory() {
     let id = daemon
         .start(Provider::Claude, "hi", zerod::daemon::Options { cwd: Some(home.to_str().unwrap().into()), ..Default::default() })
         .unwrap();
-    tokio::time::sleep(Duration::from_millis(100)).await;
+    crate::common::attached(&daemon, &id).await;
     let session = daemon.session(&id).unwrap();
     turn(&session, 1, "Is the PR merged?").await;
     daemon.mark_seen(&id, None, None).unwrap();

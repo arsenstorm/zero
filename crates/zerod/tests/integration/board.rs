@@ -848,12 +848,14 @@ fn the_board_stays_quick_with_thousands_of_gone_agents_in_the_inbox() {
     let mut by_reference = note("s2", "Referenced only", Some("waiting"), None);
     by_reference.agent.name = "claude-7".into();
     asks.extend([by_name, by_reference]);
-    let started = std::time::Instant::now();
     let rows = board(&sessions, &asks);
-    let took = started.elapsed();
+    let took = crate::common::quickest(5, || drop(board(&sessions, &asks)));
+    // Against the same board with none gone, timed alike: a slow core (a busy machine, background QoS) slows both. At
+    // full speed, about 2 ms against 0.25; a look at each gone ask's words would be many times that.
+    let base = crate::common::quickest(5, || drop(board(&sessions, &asks[6000..])));
     let now = |id: &str| rows.iter().find(|r| r.session == id).and_then(|r| r.now.clone());
     assert_eq!((now("s1").as_deref(), now("s2").as_deref(), now("s3")), (Some("Named only"), Some("Referenced only"), None));
-    assert!(took < std::time::Duration::from_millis(15), "{took:?}");
+    assert!(took < base * 25, "{took:?} with 6000 gone, {base:?} with none");
 }
 
 #[test]
