@@ -159,15 +159,19 @@ struct McpServersPage: View {
                 }
             }
             .fixedSize()
-            // Zero's sign-in to it: Sign in as the row's action while tasks wait for one, else in its ⋯.
-            if zeroSigningIn.contains(server.id) {
-                pill("Waiting for sign-in…")
-            } else if server.signIn == .needed {
-                pill("Needs sign-in")
-                DialogButton(title: "Sign in", size: .compact) { signIn(server, in: workspace) }
-            } else if server.signIn == .signedIn {
-                pill("Signed in")
+            // Zero's sign-in to it: Sign in as the row's action while tasks wait for one, else in its ⋯. Its own width,
+            // as the workspace's pill: the URL gives way first.
+            Group {
+                if zeroSigningIn.contains(server.id) {
+                    pill("Waiting for sign-in…")
+                } else if server.signIn == .needed {
+                    pill("Needs sign-in")
+                    DialogButton(title: "Sign in", size: .compact) { signIn(server, in: workspace) }
+                } else if server.signIn == .signedIn {
+                    pill("Signed in")
+                }
             }
+            .fixedSize()
             Switch(
                 isOn: Binding(
                     get: { server.enabled },
@@ -196,10 +200,13 @@ struct McpServersPage: View {
                             { Task { await workspace.reloadMcpServer(server) } }
                         ))
                 }
-                if let state = server.signIn, state != .needed {
+                // Its page again while one is under way (a closed tab), or a new sign-in for one signed in. None for one
+                // Zero hasn't seen ask: a server without sign-ins would be left waiting for one.
+                let waiting = zeroSigningIn.contains(server.id)
+                if waiting || server.signIn == .signedIn {
                     rows.append(
                         (
-                            "signin", state == .signedIn ? "Sign in again" : "Sign in", "key",
+                            "signin", waiting ? "Open sign-in page" : "Sign in again", "key",
                             { signIn(server, in: workspace) }
                         ))
                 }
@@ -216,7 +223,8 @@ struct McpServersPage: View {
         Task {
             guard let page = await workspace.mcpSignIn(server.id, cwd: nil) else { return }
             NSWorkspace.shared.open(page)
-            zeroSigningIn.insert(server.id)
+            // Signed in already, it stays so until the new one replaces it: nothing to wait for here.
+            if server.signIn != .signedIn { zeroSigningIn.insert(server.id) }
         }
     }
 
