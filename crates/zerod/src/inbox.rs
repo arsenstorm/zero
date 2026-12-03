@@ -472,8 +472,8 @@ impl Inbox {
                 None => ask.options.push("Run".into()),
             }
         }
-        // A run is approved on this machine only, and its card says what approving means in zerod's words, apart from
-        // the agent's why: where it runs and where its output goes.
+        // A run's card says what approving means in zerod's words, apart from the agent's why: where it runs and
+        // where its output goes. (Approved on this machine only where RUNS_APPROVED_HERE_ONLY says so.)
         ask.on_this_machine = on_this_machine || (RUNS_APPROVED_HERE_ONLY && ask.kind == AskKind::Run);
         ask.terms = (ask.kind == AskKind::Run).then(|| {
             let place = ask.cwd.as_deref().map(|cwd| format!(", in {cwd}")).unwrap_or_default();
@@ -1544,9 +1544,10 @@ const FOLDER: usize = 300;
 /// How long a run may take: past it Zero stops it, as the user's Stop does.
 pub const RUN_LIMIT: Duration = Duration::from_secs(30 * 60);
 
-/// A run is approved only on this machine (the page on the loopback bridge), never through the relay: the one check
-/// to lift for approving runs from other devices.
-pub const RUNS_APPROVED_HERE_ONLY: bool = true;
+/// Whether a run is approved only on this machine (the page on the loopback bridge), never through the relay. Off
+/// (the user, 2026-12-03): any of their devices that may answer an ask (Work, devices.rs) approves a run, as it
+/// answers any other ask. An MCP server's approval stays on this machine (create_on_this_machine).
+pub const RUNS_APPROVED_HERE_ONLY: bool = false;
 
 /// A time limit in words: "30 minutes", "2 seconds".
 fn minutes(limit: Duration) -> String {

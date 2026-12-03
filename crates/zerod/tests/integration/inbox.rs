@@ -763,14 +763,14 @@ async fn done_isnt_confirmed_while_the_users_answer_to_is_it_done_is_missing() {
 /// so and where, in zerod's own words apart from the task's why (which can't stand for them), and it's answered only
 /// on this machine (as an MCP server is approved).
 #[tokio::test]
-async fn a_run_says_where_it_runs_and_is_answered_only_on_this_machine() {
+async fn a_run_says_where_it_runs_and_is_answered_from_any_of_the_users_devices() {
     let s = inbox();
     let mut run = ask(AskKind::Run, "Run a command", &["Run", "Reject"]);
     // A why that says what zerod would, of another folder, and terms of its own.
     run.body = "Runs as you, outside the task's limits, in /tmp/elsewhere.".into();
     (run.command, run.cwd, run.terms) = (Some("true".into()), Some("/tmp".into()), Some("Runs nowhere at all.".into()));
     let a = s.create(run, false);
-    assert!(a.on_this_machine, "a run is approved on this machine only");
+    assert!(!a.on_this_machine, "a run is the user's to approve from any device that may answer");
     assert_eq!(a.body, "Runs as you, outside the task's limits, in /tmp/elsewhere.", "the why, as the task wrote it");
     assert_eq!(
         a.terms.as_deref(),

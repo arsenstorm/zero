@@ -2819,10 +2819,11 @@ pub(crate) mod isolated {
         assert_eq!(*added.lock().unwrap(), ["docs"], "the approved one added, nothing refused or declined");
     }
 
-    /// A task's run (`zero run`) is approved only in the page on this machine, as an MCP server is: zerod runs it
-    /// outside the task's limits, and its output goes to the task. Through the relay it's refused; Stop isn't.
+    /// A task's run (`zero run`) is approved by the user from any of their devices that may answer: a paired
+    /// browser at Work through the relay, as the page on this machine. One below Work (Watch) answers none; Stop is
+    /// anyone's who may work.
     #[tokio::test]
-    async fn a_run_is_approved_only_in_the_page_on_this_machine() {
+    async fn a_run_is_approved_through_the_relay_at_work_and_never_below() {
         let relay = crate::tunnel::relay().await;
         let (port, zerod) = beta_with("web-run-approve", Arc::new(zerod::integrations::Commands::default())).await;
         let (mac, theirs) = on_relay(&zerod, &relay).await;
@@ -2834,19 +2835,35 @@ pub(crate) mod isolated {
         run.options = vec!["Run".into(), "Reject".into()];
         (run.command, run.cwd) = (Some(format!("touch {}", marker.display())), Some("/tmp".into()));
         let id = zerod.inbox.create(run, false).id;
+        // Below Work it answers nothing, by any of the ops that answer.
+        let level = |level| {
+            let devices = zerod.integrations.devices.list();
+            let mut device = devices.iter().find(|d| d.name == "Elsewhere").cloned().unwrap_or_else(|| panic!("{devices:?}"));
+            device.level = level;
+            zerod.integrations.save_device(device).unwrap();
+        };
+        for _ in 0..500 {
+            if zerod.integrations.devices.list().iter().any(|d| d.name == "Elsewhere") {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await
+        }
+        level(zerod::devices::Level::Watch);
         for op in ["choose", "answerAsk", "reply", "deliver", "takeBack"] {
             let answer = elsewhere.call(json!({"op": op, "ask": id, "option": 0, "text": ""})).await;
-            assert!(answer.as_ref().is_err_and(|e| e.contains("Zero's page on its own machine")), "{op}: {answer:?}");
-            assert_eq!(zerod.inbox.ask(&id).unwrap().state, zerod::ask::AskState::Waiting, "{op} through the relay left it open");
+            assert!(answer.as_ref().is_err_and(|e| e.contains("its level is Watch")), "{op} at Watch: {answer:?}");
+            assert_eq!(zerod.inbox.ask(&id).unwrap().state, zerod::ask::AskState::Waiting, "{op} at Watch left it open");
         }
-        assert_eq!(local.call("choose", json!({"ask": id, "option": 0})).await["ok"], true);
+        assert!(!marker.exists());
+        level(zerod::devices::Level::Work);
+        elsewhere.call(json!({"op": "choose", "ask": id, "option": 0})).await.expect("Run, through the relay at Work");
         for _ in 0..2000 {
             if zerod.inbox.ask(&id).unwrap().state == zerod::ask::AskState::Answered {
                 break;
             }
             tokio::time::sleep(Duration::from_millis(10)).await
         }
-        assert_eq!(zerod.inbox.ask(&id).unwrap().exit_code, Some(0), "approved on this machine, it ran");
+        assert_eq!(zerod.inbox.ask(&id).unwrap().exit_code, Some(0), "approved through the relay, it ran");
         assert!(marker.exists());
         // Stop is anyone's who may work: a run under way is stopped through the relay too.
         let agent = zerod::ask::AgentIdentity { name: "claude-1".into(), host: "mac".into(), ..Default::default() };

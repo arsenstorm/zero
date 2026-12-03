@@ -45,7 +45,7 @@ Zero refuses an ask whose question is longer than 140 characters or whose detail
 
 **What an ask is about.** In a task Zero runs, the card shows **About** and a link to the agent's words just before the ask. Click it to go to those words in the conversation. With `--about "#bench-plan"`, the link goes to that heading of the agent's instead, by GitHub's anchor for it. Zero refuses an ask whose heading isn't in the conversation.
 
-**Each run is asked.** The card shows the whole command, at most 1000 characters, and where it runs. A run is approved only in Zero's page on the Mac itself. Zero stops a run after 30 minutes.
+**Each run is asked.** The card shows the whole command, at most 1000 characters, and where it runs. You approve a run from any of your devices that can answer asks: Zero's page on the Mac, or a paired browser or phone at the Work level. Zero stops a run after 30 minutes.
 
 ### Settings for asks
 
