@@ -14,6 +14,8 @@ fn memory_is_short_by_the_kernels_word_or_the_compressor_or_swap() {
     assert!(is_short(1, ram / 2, 0, 0, ram), "half compressed");
     assert!(is_short(1, 0, 4 * GB, 5 * GB, ram), "swap 80% used and over a gigabyte");
     assert!(!is_short(1, 0, GB / 2, GB / 2, ram), "a full but small swap");
+    assert!(!is_short(1, 0, 0, u64::MAX, u64::MAX), "the largest sizes, nothing used: no overflow");
+    assert!(is_short(1, u64::MAX, u64::MAX, u64::MAX, u64::MAX), "saturated, still short");
 }
 
 #[test]

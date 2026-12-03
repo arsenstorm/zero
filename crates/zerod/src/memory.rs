@@ -38,7 +38,8 @@ pub struct Shortage {
 /// Short: the kernel says warning (2) or critical (4), or the compressor holds 40% of memory, or swap is 80% used and
 /// over a gigabyte (a Mac lagged with 23 of 48 GB compressed and 4.1 of 5.1 GB swapped while the kernel said normal).
 pub fn is_short(level: i32, compressed: u64, swap_used: u64, swap_total: u64, ram: u64) -> bool {
-    level >= 2 || compressed * 10 >= ram * 4 || (swap_used >= 1 << 30 && swap_used * 10 >= swap_total * 8)
+    let tenths = |bytes: u64| bytes.saturating_mul(10);
+    level >= 2 || tenths(compressed) >= ram.saturating_mul(4) || (swap_used >= 1 << 30 && tenths(swap_used) >= swap_total.saturating_mul(8))
 }
 
 /// Every process into its group, heaviest first. Under `zerod` (not zerod itself): a task's. Else the simulator's,
@@ -84,7 +85,7 @@ pub fn shortage() -> Option<Shortage> {
     {
         let level: i32 = sysctl("kern.memorystatus_vm_pressure_level").unwrap_or(1);
         let compressed: u64 = sysctl("vm.compressor_bytes_used").unwrap_or(0);
-        let ram: u64 = sysctl("hw.memsize").unwrap_or(u64::MAX);
+        let ram: u64 = sysctl("hw.memsize")?;
         let swap: libc::xsw_usage = sysctl("vm.swapusage")?;
         if !is_short(level, compressed, swap.xsu_used, swap.xsu_total, ram) {
             return None;

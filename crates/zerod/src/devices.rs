@@ -454,7 +454,6 @@ pub const LEVELS: &[(&str, Level)] = &[
     ("browserState", Watch),
     ("browserSettings", Watch),
     ("projectFolders", Watch),
-    ("memory", Watch),
     // A task's folder read: FILES, in an isolated build at Work (grants); none elsewhere.
     ("taskChanges", Never),
     ("fileDiff", Never),
@@ -469,6 +468,8 @@ pub const LEVELS: &[(&str, Level)] = &[
     // archiving them; and what the user keeps beside them (notes, Later, loops, follows, wake-ups). A start below owner
     // takes no permissions of its own, and an ask proposing an MCP server is left to an owner (connection.rs): both are
     // the owner's to set.
+    // The names of the user's other running apps: not for a watch.
+    ("memory", Work),
     ("choose", Work),
     ("answerAsk", Work),
     ("reply", Work),

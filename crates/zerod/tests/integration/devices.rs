@@ -448,12 +448,14 @@ async fn a_level_changed_or_a_device_removed_holds_on_its_live_connections() {
     assert!(again.call(json!({"op": "asDevice", "key": "bGl2ZQ=="})).await.is_err());
 }
 
-/// A device at Watch reads whether this machine's memory is short (the Mac app's notice, for a page).
+/// Whether this machine's memory is short, and the user's other apps holding it: read at Work, refused at Watch.
 #[tokio::test]
-async fn a_watching_device_reads_whether_memory_is_short() {
+async fn memory_is_read_at_work_and_refused_to_a_watching_device() {
     let (socket, _, _) = zerod("devices-memory").await;
     add(&socket, "bWVtb3J5", "watch").await;
     let mut phone = Client::device(&socket, "bWVtb3J5").await;
+    refused_for_level(phone.call(json!({"op": "memory"})).await, "memory as watch");
+    add(&socket, "bWVtb3J5", "work").await;
     let now = phone.call(json!({"op": "memory"})).await.unwrap();
     assert!(now.is_null() || now["groups"].is_array(), "{now}");
 }
