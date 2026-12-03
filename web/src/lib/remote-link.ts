@@ -24,6 +24,10 @@ export type Pairing = {
   previous?: Pairing;
 };
 
+// The step for a pairing this browser can't use: a console's browser came in by the Secret Key, any other by a link.
+export const again = (hostname: string) =>
+  /(^|\.)console\.withzero\.dev$/.test(hostname) ? "Join it again with your Secret Key" : "Pair it again";
+
 // Tab to link, and back.
 export type ToLink = { type: "open" } | { type: "line"; text: string } | { type: "close" };
 export type FromLink = { type: "up" } | { type: "line"; text: string } | { type: "down"; refused?: string };
@@ -233,11 +237,11 @@ class Link {
   // `bare`: the hello without the code, by the key alone (a second try, below).
   async open(bare = false) {
     const kept = await pairing.read().catch((error: Error) => error);
-    if (kept instanceof Error) return this.down(`This browser couldn't read its pairing: ${kept.message}`);
+    if (kept instanceof Error) return this.down(`This browser couldn't read its pairing: ${kept.message}. ${again(location.hostname)}`);
     if (!kept) return this.down("This browser has no relay pairing");
     // Final, said on the Pair screen: a key that won't unwrap won't later either.
     const key = await privateKeyOf(kept).catch((error: Error) => error);
-    if (key instanceof Error) return this.down(`This browser couldn't use the key it paired with: ${key.message}`);
+    if (key instanceof Error) return this.down(`This browser couldn't use the key it paired with: ${key.message}. ${again(location.hostname)}`);
     try {
       this.x = await session();
     } catch (error) {

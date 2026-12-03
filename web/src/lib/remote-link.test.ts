@@ -144,3 +144,10 @@ test("the relay key's private half is never exported: only public halves, as raw
     for (const call of source.match(/exportKey\([^)]*\)/g) ?? []) expect(call).toMatch(/^exportKey\("raw", [\w.]*publicKey\)$/);
   }
 });
+
+test("a pairing the browser can't use names the step its host has", async () => {
+  const { again } = await import("./remote-link");
+  expect(again("console.withzero.dev")).toBe("Join it again with your Secret Key");
+  expect(again("beta.console.withzero.dev")).toBe("Join it again with your Secret Key");
+  expect(again("zero.localhost")).toBe("Pair it again");
+});
