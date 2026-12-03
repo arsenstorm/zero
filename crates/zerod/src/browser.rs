@@ -1198,12 +1198,12 @@ fn default_port(scheme: &str) -> &'static str {
 }
 
 /// Zero's own consoles, which no browser tool opens, reads or acts on (DIRECTION.md: the user's own ops stay theirs):
-/// zero-beta's on 127.0.0.1 and localhost (its default port always, and the one `serve` wrote in ~/.zero-beta), and
+/// zero-beta's on 127.0.0.1 and localhost (its default port always, and the one `serve` wrote in Zero's folder), and
 /// Zero's hosted ones, subdomains too. `home` is the user's HOME.
 // ponytail: one port file, so two zero-betas on other ports at once protect only the last; a registry if that happens.
 pub fn consoles(home: &Path) -> Vec<String> {
     let mut ports = vec![crate::beta::WEB_PORT];
-    let written = std::fs::read_to_string(crate::beta::web_port_file(&home.join(".zero-beta"))).unwrap_or_default();
+    let written = std::fs::read_to_string(crate::beta::web_port_file(&crate::beta::zero_dir(home))).unwrap_or_default();
     ports.extend(written.trim().parse::<u16>().ok().filter(|p| *p != crate::beta::WEB_PORT));
     let mut consoles = vec!["console.withzero.dev".to_string()];
     for port in ports {

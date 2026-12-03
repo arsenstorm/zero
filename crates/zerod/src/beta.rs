@@ -14,21 +14,17 @@ pub const fn isolated() -> bool {
     cfg!(feature = "dev") || ON
 }
 
-/// Zero's folder in `home` for this build: ~/.zero, ~/.zero-dev or ~/.zero-beta.
+/// Zero's folder in `home` for this build: ~/.zero, or Zero Dev's ~/.zero-dev. The beta build is Zero now and keeps
+/// the app's paths (~/.zero/zerod.sock, ~/.zero/zerod/zerod.lock): a zerod of the retired app that is started beside
+/// it finds that socket answering or that lock held, and leaves (main.rs).
 pub fn zero_dir(home: &Path) -> PathBuf {
-    home.join(if ON {
-        ".zero-beta"
-    } else if cfg!(feature = "dev") {
-        ".zero-dev"
-    } else {
-        ".zero"
-    })
+    home.join(if cfg!(feature = "dev") { ".zero-dev" } else { ".zero" })
 }
 
-/// Whether `path` is in a Zero folder of any build (~/.zero, ~/.zero-dev, ~/.zero-beta): what an agent's shell sets
-/// CLAUDE_CONFIG_DIR or CODEX_HOME to, its account's folder there.
+/// Whether `path` is in a Zero folder of any build, or one set aside (~/.zero, ~/.zero-dev, ~/.zero-old): what an
+/// agent's shell sets CLAUDE_CONFIG_DIR or CODEX_HOME to, its account's folder there.
 pub fn in_a_zero_folder(path: &Path) -> bool {
-    path.components().any(|c| [".zero", ".zero-dev", ".zero-beta"].iter().any(|name| c.as_os_str() == *name))
+    path.components().any(|c| c.as_os_str().to_str().is_some_and(|name| name == ".zero" || name.starts_with(".zero-")))
 }
 
 /// Zero's folder in the account's HOME.

@@ -1376,7 +1376,7 @@ pub(crate) mod isolated {
     #[test]
     fn its_folder_is_its_own() {
         assert!(zerod::beta::isolated());
-        assert!(zerod::beta::zero_home().ends_with(".zero-beta"));
+        assert!(zerod::beta::zero_home().ends_with(".zero"));
     }
 
     #[test]
