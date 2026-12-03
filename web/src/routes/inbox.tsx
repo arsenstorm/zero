@@ -40,6 +40,8 @@ function ended(ask: Ask) {
   if (ask.state === "declined") return "Declined";
   if (ask.state === "expired") return "Expired";
   if (ask.kind === "run" && ask.status === "lost") return "Lost";
+  if (ask.kind === "run" && ask.status === "stopped") return "Stopped";
+  if (ask.kind === "run" && ask.status === "timeout") return "Timed out";
   if (ask.kind === "run") return ask.exitCode ? `Ran, exited ${ask.exitCode}` : "Ran";
   return null;
 }

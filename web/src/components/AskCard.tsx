@@ -138,6 +138,22 @@ function Allow({ approval, session }: { approval: Approval; session: string }) {
   );
 }
 
+// A run's command, whole: what the user approves is what runs, so nothing of it is folded or scrolled away. Long
+// lines wrap, spaces too; a wrapped line's rest is indented by a mark, so it doesn't read as a line of its own.
+// Drawn left to right whatever its characters are: the order on the card is the order of the bytes.
+function Whole({ text }: { text: string }) {
+  return (
+    <pre aria-label="Command" className="shrink-0 rounded-xl border border-stroke bg-sunk px-3 py-2.5 font-mono text-[13px] leading-relaxed">
+      {text.split("\n").map((line, index) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: lines of a text that never changes
+        <span key={index} dir="ltr" className="block border-l-2 border-transparent pl-4 -indent-4 whitespace-break-spaces break-all [unicode-bidi:bidi-override]">
+          {line || " "}
+        </span>
+      ))}
+    </pre>
+  );
+}
+
 // A command or a file's change, each line as it is (never wrapped: one line read as two is a different command),
 // scrolled sideways; its first lines only (8, 4 on a phone) until "Show all".
 function Folded({ title, text }: { title?: string; text: string }) {
@@ -210,7 +226,8 @@ export function One({ ask, task, said }: { ask: Ask; task?: string; said?: strin
   const relayed = useZero((s) => s.relayed) ?? false;
   const here = !(ask.onThisMachine || ask.mcp) || !relayed;
   // Closed by its time: its rows go off until zerod takes it away, so a live Allow never shows after it ended.
-  const left = useLeft(ask.onThisMachine && ask.state === "waiting" ? ask.expiresAt : undefined);
+  // A run waits as long as any ask: no clock on it.
+  const left = useLeft(ask.onThisMachine && ask.kind !== "run" && ask.state === "waiting" ? ask.expiresAt : undefined);
   const ended = left === 0;
   // zerod's body ends with the sentence the card says in its place (below).
   const body = ask.onThisMachine ? ask.body.replace(/\s*Answer it in (?:Zero|zero-beta)'s page on its own machine\.?\s*$/, "") : ask.body;
@@ -221,7 +238,8 @@ export function One({ ask, task, said }: { ask: Ask; task?: string; said?: strin
     act(index, () => zero.choose(ask.id, index));
   };
 
-  useNumberKeys(here && !ended ? ask.options.length : 0, pick);
+  // A run is picked where its options are, under its whole command: a number key would approve one scrolled away.
+  useNumberKeys(here && !ended && ask.kind !== "run" ? ask.options.length : 0, pick);
 
   const notes = (index: number) =>
     [ask.consequences?.[index], index === 0 && ask.why ? `Recommended: ${ask.why}` : null].filter((n): n is string => !!n);
@@ -259,7 +277,15 @@ export function One({ ask, task, said }: { ask: Ask; task?: string; said?: strin
         <Run ask={ask} />
       ) : (
         <>
-          {ask.command && <Folded text={ask.command} />}
+          {ask.command && (ask.kind === "run" ? <Whole text={ask.command} /> : <Folded text={ask.command} />)}
+          {ask.kind === "run" && ask.terms && (
+            <p className="flex items-start gap-3 rounded-xl bg-well px-3 py-2.5 text-sm leading-relaxed text-pretty wrap-anywhere">
+              <span aria-hidden className="mt-px flex size-5 shrink-0 items-center justify-center">
+                <Icon name="lock" className="size-4" />
+              </span>
+              {ask.terms}
+            </p>
+          )}
           {ask.output && <Folded title="Output" text={ask.output} />}
         </>
       )}
@@ -268,7 +294,11 @@ export function One({ ask, task, said }: { ask: Ask; task?: string; said?: strin
           <span aria-hidden className="mt-px flex size-5 shrink-0 items-center justify-center">
             <Icon name="lock" className="size-4" />
           </span>
-          {ask.mcp ? "Answer this in Zero on the machine itself: an MCP server is added only there." : "Answer this in Zero on the machine itself."}
+          {ask.mcp
+            ? "Answer this in Zero on the machine itself: an MCP server is added only there."
+            : ask.kind === "run"
+              ? "Answer this in Zero on the machine itself: a command is approved only there."
+              : "Answer this in Zero on the machine itself."}
         </p>
       ) : ask.options.length > 0 ? (
         <ol className="flex flex-col gap-2">
@@ -334,8 +364,8 @@ function Run({ ask }: { ask: Ask }) {
   const carry = useCarried<HTMLButtonElement>();
   const [stopError, setStopError] = useState<string | null>(null);
   const lost = ask.status === "lost";
-  // Stopped by the user: its exit code, if any, is the signal's, not a failure.
-  const failed = !lost && ask.status !== "stopped" && ask.state === "answered" && (ask.exitCode ?? 0) !== 0;
+  // Stopped by the user, or by Zero at its time limit: its exit code, if any, is the signal's, not a failure.
+  const failed = !lost && ask.status !== "stopped" && ask.status !== "timeout" && ask.state === "answered" && (ask.exitCode ?? 0) !== 0;
   return (
     <>
       <pre
@@ -382,15 +412,17 @@ function Run({ ask }: { ask: Ask }) {
   );
 }
 
-// Where a run is: about to start (the moment its pick can still be taken back), running, ran, stopped by the user, or
-// lost.
+// Where a run is: about to start (the moment its pick can still be taken back), running, ran, stopped by the user or
+// at its time limit, or lost.
 function RunPill({ ask }: { ask: Ask }) {
   const lost = ask.status === "lost";
   const words = lost
     ? "Lost"
     : ask.status === "stopped"
       ? "Stopped"
-      : ask.state === "answered"
+      : ask.status === "timeout"
+        ? "Timed out"
+        : ask.state === "answered"
         ? "Ran"
         : ask.state === "running"
           ? "Running"
