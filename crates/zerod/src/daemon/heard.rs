@@ -264,7 +264,9 @@ impl Daemon {
             conversation = session.snapshot()
         }
         // Before its lead hears of it: a lead on the same account holds the report rather than failing on it.
-        self.sign_in_heard(&conversation, came_to_an_end && conversation.failure.is_none());
+        if came_to_an_end {
+            self.sign_in_heard(&conversation)
+        }
         let mut carried = None;
         if came_to_an_end {
             self.carry_read(&conversation);

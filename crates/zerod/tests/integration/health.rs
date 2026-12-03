@@ -284,3 +284,40 @@ async fn a_failed_turn_says_whether_and_when_zero_tries_again_on_its_row() {
     let (daemon, id, _sent) = failed_task("health-again-other", "Something odd happened").await;
     assert_eq!(again(&daemon, &id).as_deref(), Some("Zero doesn't try again by itself. Send a message to try again."));
 }
+
+#[tokio::test]
+async fn a_task_that_failed_at_sign_in_hears_again_once_its_account_works() {
+    // The user signed in again and another task on the account works: the one that failed is no longer held on its
+    // own old failure (a worker's lead could never reach it, and only a new worker would do).
+    let expired = "Failed to authenticate: OAuth session expired and could not be refreshed";
+    let home = crate::common::temp_dir("health-account-back");
+    let sent = std::sync::Arc::new(std::sync::Mutex::new(String::new()));
+    let daemon = zerod::daemon::Daemon::open(&home.join("zerod"), crate::endings::listening(sent.clone())).unwrap();
+    let start = || {
+        daemon
+            .start(Provider::Claude, "hi", zerod::daemon::Options { cwd: Some(home.to_str().unwrap().into()), ..Default::default() })
+            .unwrap()
+    };
+    let (failed, other) = (start(), start());
+    for id in [&failed, &other] {
+        crate::common::attached(&daemon, id).await
+    }
+    for id in [&failed, &other] {
+        daemon.session(id).unwrap().change(zerod::model::Change::Status { status: Status::Idle, turn: None, error: None })
+    }
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    fails(&daemon.session(&failed).unwrap(), 1, expired).await;
+    daemon.notify(&failed, "A schedule came due").unwrap();
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(!sent.lock().unwrap().contains("A schedule came due"), "held while its account is signed out");
+    let held = daemon.notify_from(&failed, &other, "Are you there?").unwrap();
+    assert!(held.is_some_and(|why| why.contains("signed out")), "and its sender is told so");
+    // A turn of the other task's works: the account does.
+    let session = daemon.session(&other).unwrap();
+    session.change(zerod::model::Change::Status { status: Status::Working, turn: Some("t2".into()), error: None });
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    session.change(zerod::model::Change::Status { status: Status::Idle, turn: None, error: None });
+    crate::common::eventually("what was held for the failed task to go", || sent.lock().unwrap().contains("A schedule came due")).await;
+    // And words for it after that go at once, though its own failure is still the last thing it said.
+    assert_eq!(daemon.notify_from(&failed, &other, "Carry on").unwrap(), None, "not said to be held as signed out");
+}

@@ -752,27 +752,43 @@ impl Daemon {
         });
     }
 
-    /// Signed out, it or another task on its account: a turn of Zero's (an event, a watch, a schedule, a report) would
-    /// fail the same way, so only the user's words go (signed in again, say) until a turn works.
+    /// Signed out: its account as last heard of, from any task on it (its own failure, where nothing was heard). A turn
+    /// of Zero's (an event, a watch, a schedule, a report) would fail the same way, so only the user's words go (signed
+    /// in again, say) until a turn works on the account.
     pub(super) fn held_signed_out(&self, conversation: &Conversation) -> bool {
-        signed_out(conversation) || self.signed_out.lock().unwrap().contains(&account(conversation))
+        self.signed_out.lock().unwrap().get(&account(conversation)).copied().unwrap_or_else(|| signed_out(conversation))
     }
 
-    /// An account found signed out, or working again: what was held for its tasks goes.
-    pub(super) fn sign_in_heard(&self, conversation: &Conversation, turn_worked: bool) {
+    /// A turn ended: its account found signed out, or working again, when what was held for its tasks goes.
+    pub(super) fn sign_in_heard(&self, conversation: &Conversation) {
         let key = account(conversation);
         if signed_out(conversation) {
-            self.signed_out.lock().unwrap().insert(key);
+            self.signed_out.lock().unwrap().insert(key, true);
             return;
         }
-        if !turn_worked || !self.signed_out.lock().unwrap().remove(&key) {
+        if conversation.failure.is_some() || self.signed_out.lock().unwrap().insert(key.clone(), false) == Some(false) {
             return;
         }
-        // Parked ones too: what waited for them resumes them.
-        for other in self.sessions().iter().map(|s| s.summary()) {
-            if account(&other) == key {
-                self.wake(&other.id);
+        // zerod ending or becoming a new build: nothing is woken for it (the next zerod finds what waits).
+        if self.restarting.load(Ordering::Relaxed) {
+            return;
+        }
+        // Parked ones too: what waited for them resumes them. One that failed at the sign-in and sits between turns
+        // starts again first, as its process may hold the sign-in that failed.
+        for other in self.sessions() {
+            let summary = other.summary();
+            if account(&summary) != key {
+                continue;
             }
+            let Some(daemon) = self.me.upgrade().filter(|_| signed_out(&summary) && summary.status == Status::Idle && other.is_attached())
+            else {
+                self.wake(&summary.id);
+                continue;
+            };
+            tokio::spawn(async move {
+                daemon.take_offline(&other).await;
+                daemon.wake(&summary.id);
+            });
         }
     }
 

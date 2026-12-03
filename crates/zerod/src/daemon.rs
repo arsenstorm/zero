@@ -152,8 +152,9 @@ pub struct Daemon {
     archive_index: Mutex<Option<Vec<archive::Archived>>>,
     /// (lead, ticket) → when Zero last reminded the lead to set that row: once, until the row is set again.
     reminded_rows: Mutex<HashMap<(String, String), i64>>,
-    /// Accounts a task's CLI found signed out (`account`): Zero's words to any task on one wait for a turn that works.
-    signed_out: Mutex<HashSet<String>>,
+    /// What's known of each account (`account`) from its tasks' last turns: found signed out (true), when Zero's words
+    /// to any task on it wait; or working (false), when none waits, whatever its own last failure says.
+    signed_out: Mutex<HashMap<String, bool>>,
     /// Whether turns must end on Zero's ending (zerod turns it on; tests of other things run agents without one).
     endings: std::sync::atomic::AtomicBool,
     /// The turns a restart has paused, shown as paused until the new zerod carries them on.
