@@ -435,6 +435,37 @@ async fn a_spent_or_wrong_code_and_a_stranger_are_refused() {
     assert_eq!(call(&socket, json!({"op": "devices"})).await.unwrap().as_array().unwrap().len(), 1);
 }
 
+/// A key this Mac doesn't know is told so once the handshake is done, sealed, then closed: a page forgets its pairing
+/// on that word alone. Nothing is said before the handshake ends, and a known key is never told.
+#[tokio::test]
+async fn an_unknown_key_is_told_it_is_forgotten_sealed_after_the_handshake() {
+    let (dir, relay) = (temp_dir("tunnel-forgotten"), relay().await);
+    let (socket, _zerod, mac) = host(&dir, &relay, "m9").await;
+    let (send, mut frames) = relay_conn(&relay, "m9").await.unwrap();
+    let mut handshake = Handshake::new(true, Key::random());
+    send.send(handshake.write(&[]).unwrap()).unwrap();
+    let second = tokio::time::timeout(Duration::from_secs(5), frames.recv()).await.unwrap().unwrap();
+    assert!(handshake.read(&second).unwrap().is_empty(), "message 2 is the handshake's alone");
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert!(frames.try_recv().is_err(), "nothing else before message 3");
+    send.send(handshake.write(json!({"name": "Gone"}).to_string().as_bytes()).unwrap()).unwrap();
+    // Read through the link's own keys: sealed, never in the clear.
+    let mut gone = Phone::new(send, frames, handshake.split().unwrap());
+    assert_eq!(gone.line().await, Some(json!({"forgotten": true})));
+    assert!(gone.closes(Duration::from_secs(5)).await, "then closed");
+
+    let invite = code(&socket, "work").await;
+    let key = Key::random();
+    let mut paired = phone(&relay, "m9", mac.public(), &key, hello("Phone", &invite.code)).await.unwrap();
+    paired.call(json!({"op": "list"})).await.unwrap();
+    drop(paired);
+    let mut again = phone(&relay, "m9", mac.public(), &key, json!({"name": "Phone"})).await.unwrap();
+    again.call(json!({"op": "list"})).await.expect("a known key is served, not told");
+    call(&socket, json!({"op": "removeDevice", "key": base64(&key.public())})).await.unwrap();
+    let mut removed = phone(&relay, "m9", mac.public(), &key, json!({"name": "Phone"})).await.unwrap();
+    assert_eq!(removed.line().await, Some(json!({"forgotten": true})), "removed, it's unknown again");
+}
+
 /// Zero's own build serves no join (join.rs is zero-beta's): message 1's payload is ignored as before, so message 2
 /// says nothing, and a join's message 3, even with a code on offer, is closed with nothing added.
 #[cfg(not(feature = "beta"))]
