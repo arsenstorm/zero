@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { bytes, ranFor, type Followed, followTitle, followUrl, linkGroups, mentionedPR, ownLinks, shown } from "./details";
+import { bytes, memoryLines, memoryTip, ranFor, type Followed, followTitle, followUrl, linkGroups, mentionedPR, ownLinks, shown } from "./details";
 
 const f = (topic: string, summary: string, more: Partial<Followed> = {}): Followed => ({ session: "s", topic, at: 0, summary, lastPoll: 0, ...more });
 
@@ -64,4 +64,14 @@ test("ages and sizes, short", () => {
   expect(bytes(340 * 1024 ** 2)).toBe("340 MB");
   expect(bytes(2.1 * 1024 ** 3)).toBe("2.1 GB");
   expect(bytes(2 * 1024 ** 3)).toBe("2 GB");
+});
+
+test("memory short: the four heaviest apps, Zero's tasks added when lighter; the numbers in its tip", () => {
+  const group = (name: string, memory: number, tasks = false) => ({ name, memory, processes: 2, tasks });
+  const short = { critical: false, compressed: 3 * 1024 ** 3, swapUsed: 1024 ** 3, swapTotal: 4 * 1024 ** 3, groups: ["Chrome", "Slack", "Xcode", "Docker", "Mail"].map((n, i) => group(n, (9 - i) * 1024 ** 3)) };
+  expect(memoryLines(short).map((g) => g.name)).toEqual(["Chrome", "Slack", "Xcode", "Docker"]);
+  short.groups.push(group("Zero's tasks", 1024 ** 3, true));
+  expect(memoryLines(short).map((g) => g.name)).toEqual(["Chrome", "Slack", "Xcode", "Docker", "Zero's tasks"]);
+  expect(memoryTip(short)).toBe("3 GB compressed · swap 1 GB of 4 GB");
+  expect(memoryTip({ ...short, swapTotal: 0 })).toBe("3 GB compressed");
 });

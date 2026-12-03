@@ -12,6 +12,7 @@ const CODE = "483920";
 const keys = new Set<string>();
 const sockets = new Set<any>();
 let linkDown = false;
+let memoryShort: Json | null = null;
 let tries = 0;
 
 // The mock's clock: from a fixed moment, running on as it runs, so its seeds read the same in every run's shots. A
@@ -1173,6 +1174,17 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     return null;
   },
   mockClock: (_ws, r) => ((ahead += Number(r.ms ?? 0)), null),
+  // zerod's `memory`: null while memory is fine. A check's switch, and `make web`'s (curl -d '{"op":"mockMemory","short":true}'
+  // 127.0.0.1:5198/op): short, as a busy Mac is.
+  memory: () => memoryShort,
+  mockMemory: (_ws, r) => {
+    const GB = 1024 ** 3;
+    const group = (name: string, memory: number, processes: number, tasks = false) => ({ name, memory, processes, tasks });
+    memoryShort = r.short
+      ? { critical: !!r.critical, compressed: 6.2 * GB, swapUsed: 3.1 * GB, swapTotal: 4 * GB, groups: [group("Google Chrome", 9.4 * GB, 41), group("Xcode", 5.2 * GB, 6), group("Docker", 3.8 * GB, 3), group("Slack", 1.6 * GB, 5), group("Zero's tasks", 1.1 * GB, 12, true)] }
+      : null;
+    return null;
+  },
   // A check's switch, and `make web`'s (curl -d '{"op":"mockLink","down":true}' 127.0.0.1:5198/op): the link to zero-beta
   // gone, every socket closed and new ones refused, until `down` is false. Mock only: the build fails if its name
   // reaches dist.

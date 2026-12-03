@@ -136,4 +136,23 @@ export function bytes(count: number) {
   return unit < 3 ? `${Math.round(n)} ${units[unit]}` : `${n.toFixed(1).replace(/\.0$/, "")} ${units[unit]}`;
 }
 
+/** zerod's `memory` while memory is short (null while fine): what holds it, by app, heaviest first. */
+export type MemoryShortage = {
+  critical: boolean;
+  compressed: number;
+  swapUsed: number;
+  swapTotal: number;
+  groups: { name: string; memory: number; processes: number; tasks: boolean }[];
+};
+
+/** The notice's lines, as the Mac's MemoryNotice: the four heaviest, and Zero's tasks among them even when lighter. */
+export function memoryLines(short: MemoryShortage) {
+  const top = short.groups.slice(0, 4);
+  const tasks = short.groups.find((g) => g.tasks);
+  return tasks && !top.includes(tasks) ? [...top, tasks] : top;
+}
+
+export const memoryTip = (short: MemoryShortage) =>
+  `${bytes(short.compressed)} compressed${short.swapTotal > 0 ? ` · swap ${bytes(short.swapUsed)} of ${bytes(short.swapTotal)}` : ""}`;
+
 export const usesTotal = (u: Uses): Part => ({ memory: u.cli.memory + u.mcp.memory + u.commands.memory, cpu: u.cli.cpu + u.mcp.cpu + u.commands.cpu });

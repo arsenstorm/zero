@@ -3,6 +3,7 @@ import { Icon } from "./ui/icon";
 import { type FocusEvent, type PointerEvent, useEffect, useRef, useState } from "react";
 import { machines, mirrored, useMacNames } from "../lib/network";
 import { stamp } from "../lib/timeline";
+import { bytes, type MemoryShortage, memoryLines, memoryTip } from "../lib/details";
 import { type BoardRow, linkLost, nameOf, placeOf, stateTitle, type Summary, useInboxCount, useZero, workersOf, zero } from "../lib/zero";
 import { fades } from "./fades";
 import { Peek, type Seen } from "./Peek";
@@ -225,6 +226,7 @@ export function Sidebar() {
           </SidebarMenuItem>
         </SidebarMenu>
       </SidebarGroup>
+      <MemoryNotice />
       <SidebarGroup className="mt-3 mb-0.5">
         <SidebarGroupLabel>Tasks</SidebarGroupLabel>
         {/* The tasks it lists: on a phone, every one of this Mac's; with the rail, the workspace shown. */}
@@ -387,5 +389,44 @@ function Branch({ last }: { last: boolean }) {
       <span className={`absolute left-3.5 top-0 w-px bg-muted/35 ${last ? "h-1/2" : "h-full"}`} />
       <span className="absolute top-1/2 left-3.5 h-px w-2.5 bg-muted/35" />
     </span>
+  );
+}
+
+// Atop the Tasks list while the machine is short of memory (zerod's `memory`, as the Mac's MemoryNotice): what holds it,
+// by app, with its total. Read every 30 s, 10 s while short. Zero stops nothing itself.
+function MemoryNotice() {
+  const ready = useZero((s) => s.status === "ready");
+  const [short, setShort] = useState<MemoryShortage | null>(null);
+  useEffect(() => {
+    if (!ready) return;
+    let timer: ReturnType<typeof setTimeout>;
+    let gone = false;
+    const read = () =>
+      zero.call("memory").then(
+        (answer) => {
+          if (gone) return;
+          setShort(answer as MemoryShortage | null);
+          timer = setTimeout(read, answer ? 10_000 : 30_000);
+        },
+        // Refused (a zero-beta from before the op) or the link gone: asked again later, at the same cost.
+        () => !gone && (timer = setTimeout(read, 30_000)),
+      );
+    read();
+    return () => ((gone = true), clearTimeout(timer));
+  }, [ready]);
+  if (!short) return null;
+  return (
+    <section aria-label="Memory is short" title={memoryTip(short)} className="mx-2.5 mt-3 flex flex-col rounded-lg bg-well px-2.5 py-1.5 text-[12px] icons:hidden">
+      <h2 className="flex h-[18px] items-center gap-1.5 font-medium">
+        <Icon name="triangle-warning" className={`size-3 ${short.critical ? "text-red" : "text-orange"}`} />
+        Memory is short
+      </h2>
+      {memoryLines(short).map((g) => (
+        <p key={g.name} title={g.processes === 1 ? "1 process" : `${g.processes} processes`} className="flex h-[18px] items-center gap-1.5 pl-[18px] text-[11px] text-muted">
+          <span className="min-w-0 flex-1 truncate">{g.name}</span>
+          <span className="shrink-0 tabular-nums">{bytes(g.memory)}</span>
+        </p>
+      ))}
+    </section>
   );
 }
