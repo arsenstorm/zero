@@ -73,35 +73,53 @@ async function draw() {
 /** Whether zero-beta has a newer version of this extension than this one: then where to get it. */
 async function drawUpdate() {
   const { version } = await ask("extensionVersion").catch(() => ({}));
-  const parts = (v) => String(v || "").split(".").map(Number);
-  const [theirs, ours] = [parts(version), parts(chrome.runtime.getManifest().version)];
+  const parts = (v) =>
+    String(v || "")
+      .split(".")
+      .map(Number);
+  const [theirs, ours] = [
+    parts(version),
+    parts(chrome.runtime.getManifest().version),
+  ];
   const newer = theirs.findIndex((n, i) => n !== (ours[i] || 0));
   if (!version || newer < 0 || theirs[newer] < (ours[newer] || 0)) return;
   const update = document.getElementById("update");
-  update.textContent = `zero-beta has version ${version} of this extension. ${UPDATES}`;
+  update.textContent = `Zero has version ${version} of this extension. ${UPDATES}`;
   update.hidden = false;
 }
 
 // This Chrome's floor (floor.js): set here only, whatever Zero says.
 async function drawFloor() {
   const kept = await floor();
-  const save = (change) => chrome.storage.local.set({ floor: { ...kept, ...change } }).then(() => Object.assign(kept, change));
+  const save = (change) =>
+    chrome.storage.local
+      .set({ floor: { ...kept, ...change } })
+      .then(() => Object.assign(kept, change));
   const agents = document.getElementById("agents");
-  const until = typeof kept.agents === "number" && allowed(kept) ? new Date(kept.agents) : null;
+  const until =
+    typeof kept.agents === "number" && allowed(kept)
+      ? new Date(kept.agents)
+      : null;
   if (until) {
-    const option = new Option(`On until ${until.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`, "until");
+    const option = new Option(
+      `On until ${until.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`,
+      "until"
+    );
     agents.add(option, 0);
   }
   agents.value = until ? "until" : allowed(kept) ? "on" : "off";
   agents.onchange = () => {
-    const picked = { on: true, off: false, hour: Date.now() + 3600_000 }[agents.value];
+    const picked = { on: true, off: false, hour: Date.now() + 3600_000 }[
+      agents.value
+    ];
     if (picked !== undefined) save({ agents: picked });
   };
   if (!OWN_SITES) return;
   const blocked = document.getElementById("blocked");
   blocked.hidden = document.getElementById("sites").hidden = false;
   blocked.value = (kept.blocked || []).join("\n");
-  blocked.onchange = () => save({ blocked: blocked.value.split(/\s+/).filter(Boolean) });
+  blocked.onchange = () =>
+    save({ blocked: blocked.value.split(/\s+/).filter(Boolean) });
 }
 
 drawFloor();
