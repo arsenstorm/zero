@@ -107,10 +107,11 @@ impl Daemon {
         }
         // A first turn not yet begun (its folder being kept, its CLI given its MCP servers): the message waits for it,
         // so it goes after the prompt, to the same process. Sent unattached, it would start a second one beside it.
+        // Slower than that (a server slow to answer), it's queued, for once the first turn ends.
         let begins = tokio::time::Instant::now() + FIRST_TURN_WAIT;
         while self.first_turns.lock().unwrap().contains_key(id) {
             if tokio::time::Instant::now() >= begins {
-                return Err(format!("{id} is still starting: send it again in a moment"));
+                return self.queue_as(id, message.text, message.images, message.sent).map(|_| ());
             }
             tokio::time::sleep(Duration::from_millis(50)).await
         }

@@ -602,3 +602,28 @@ async fn a_message_sent_before_the_first_turn_begins_goes_after_the_prompt_to_th
     sending.await.unwrap().unwrap();
     assert_eq!(starts.load(std::sync::atomic::Ordering::SeqCst), 1, "one process");
 }
+
+/// One whose first turn is slower to begin than a message waits (a server slow to answer, a sign-in rate-limited):
+/// the message is queued, never refused, and given after the first turn, to the one process.
+#[tokio::test(start_paused = true)]
+async fn a_message_sent_while_the_first_turn_is_slow_to_begin_is_queued_and_given_after_it() {
+    use tokio::io::AsyncWriteExt;
+    let home = temp_dir("send-slow-first-turn");
+    let (daemon, id, (mut lines, mut write), set, starts) = stalled_on_mcp(&home.join("zerod"), &home).await;
+    let message = zerod::session::Message { text: "and this", ..Default::default() };
+    daemon.send(&id, message, Default::default()).await.expect("queued, not refused");
+    assert_eq!(daemon.queued(&id).0.len(), 1, "waiting in the queue");
+    tokio::time::sleep(Duration::from_secs(10)).await;
+    write.write_all(answered(&set).as_bytes()).await.unwrap();
+    let line = |text: Option<String>| -> serde_json::Value { serde_json::from_str(&text.unwrap()).unwrap() };
+    let prompt = line(tokio::time::timeout(Duration::from_secs(5), lines.next_line()).await.expect("its prompt went").unwrap());
+    assert_eq!(prompt["message"]["content"], "build it");
+    let early = tokio::time::timeout(Duration::from_secs(5), lines.next_line()).await;
+    assert!(early.is_err(), "not during the first turn: {early:?}");
+    let ended = serde_json::json!({"type": "result", "subtype": "success", "is_error": false, "result": "done", "session_id": "s"});
+    write.write_all(format!("{ended}\n").as_bytes()).await.unwrap();
+    let next = line(tokio::time::timeout(Duration::from_secs(5), lines.next_line()).await.expect("the queue drained").unwrap());
+    assert_eq!(next["type"], "user");
+    assert!(next["message"]["content"].as_str().unwrap_or_default().contains("and this"), "{next}");
+    assert_eq!(starts.load(std::sync::atomic::Ordering::SeqCst), 1, "one process");
+}
