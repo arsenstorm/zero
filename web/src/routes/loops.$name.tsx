@@ -175,7 +175,7 @@ function Footer({ loop }: { loop: Loop }) {
           <ul className="flex flex-wrap gap-1.5">
             {loop.children.map((child) => (
               <li key={child} className="min-w-0">
-                <Link to="/loops/$name" params={{ name: child }} className="block truncate rounded-[5px] bg-hover px-1.5 py-0.5 text-[12.5px] font-medium">
+                <Link to="/loops/$name" params={{ name: child }} className="block truncate rounded-[5px] bg-hover px-1.5 py-0.5 text-[12.5px] font-medium pointer-coarse:h-11 pointer-coarse:rounded-lg pointer-coarse:px-3 pointer-coarse:text-[14px] pointer-coarse:leading-10">
                   @{child}
                 </Link>
               </li>

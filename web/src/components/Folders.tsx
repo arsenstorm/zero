@@ -166,9 +166,10 @@ function AddFolder({
             type="button"
             disabled={busy || !at}
             onClick={add}
-            className="h-9 max-w-[60%] truncate rounded-lg bg-knob px-3.5 text-sm font-medium text-on-knob transition-[scale] duration-150 active:scale-[0.96] disabled:opacity-60 md:h-8"
+            className="relative after:absolute after:-inset-y-1 after:inset-x-0 md:after:hidden h-9 max-w-[60%] rounded-lg bg-knob px-3.5 text-sm font-medium text-on-knob transition-[scale] duration-150 active:scale-[0.96] disabled:opacity-60 md:h-8"
           >
-            Add {name ? `“${name}”` : "folder"}
+            {/* The words clipped in a span: clipped on the button, its 44 px to hit on a phone went with them. */}
+            <span className="block truncate">Add {name ? `“${name}”` : "folder"}</span>
           </button>
         </div>
       </DialogContent>
