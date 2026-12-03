@@ -367,21 +367,23 @@ fn the_cut_makes_zero_beta_zero_and_goes_back_byte_for_byte() {
     // folder moves, puts back what it changed and starts both Zeros again.
     std::fs::write(home.join("running"), format!("  77 {} mcp\n", app.join("Contents/MacOS/zerod").display())).unwrap();
     let (ok, said) = run(&["--apply"]);
-    assert!(!ok && said.contains("1 a Claude Code session's Zero tools") && said.contains("nothing has moved"), "{said}");
+    assert!(!ok && said.contains("1 a Claude Code session's Zero tools") && said.contains("no folder has moved"), "{said}");
     assert!(snapshot() == before, "nothing moved, and the plugin and the browser's host are back");
     assert!(called().contains("kill 77\n") && called().ends_with(&format!("open {}\n", app.display())), "{}", called());
     std::fs::remove_file(home.join("running")).unwrap();
     std::fs::remove_file(&calls).unwrap();
 
+    let uid = String::from_utf8(Command::new("id").arg("-u").output().unwrap().stdout).unwrap().trim().to_string();
     let (ok, said) = run(&["--apply"]);
     assert!(ok, "{said}");
     let at = |call: &str| called().find(call).unwrap_or_else(|| panic!("{call} wasn't run: {}", called()));
     let order = [
         "launchctl disable gui/",
-        "launchctl bootout gui/",
-        "osascript -e",
         "lsregister -u",
+        "osascript -e",
+        "launchctl kill SIGTERM gui/",
         "launchctl print-disabled",
+        "launchctl bootout gui/501/com.arsen.zero.zerod".replace("501", &uid).as_str(),
         "launchctl bootstrap gui/",
     ]
     .map(at);

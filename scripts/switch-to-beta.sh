@@ -50,6 +50,8 @@ beta_label=dev.withzero.beta
 work_label=com.arsen.zero.zerod
 domain="gui/$(id -u)"
 archived="$old/Zero.app.archived"
+# Where the app waits, no app any more, until the retired Zero's folder is $old: beside where it was.
+staged="$app.archived"
 
 fail() { echo "switch-to-beta.sh: $*" >&2; exit 1; }
 
@@ -95,7 +97,14 @@ host_files() {
 
 # What runs from the app, one process a line (pid and command): any of them can start the retired zerod again.
 from_app() {
-  "$ps" -axo pid=,command= | awk -v a="$app/Contents/MacOS/" -v b="$archived/Contents/MacOS/" 'index($2, a) == 1 || index($2, b) == 1' || true
+  "$ps" -axo pid=,command= | awk -v a="$app/Contents/MacOS/" -v b="$archived/Contents/MacOS/" -v c="$staged/Contents/MacOS/" 'index($2, a) == 1 || index($2, b) == 1 || index($2, c) == 1' || true
+}
+
+# What started `pid`, for a process that shouldn't be there: its parent's command.
+started_by() {
+  parent=$("$ps" -o ppid= -p "$1" 2>/dev/null | tr -d ' ' || true)
+  case $parent in '' | *[!0-9]*) return 0 ;; esac
+  echo ", started by pid $parent: $("$ps" -o command= -p "$parent" 2>/dev/null | cut -c1-70 || true)"
 }
 
 # What each of them is and what to do about it, for the user to read: a count and a line per kind.
@@ -105,8 +114,8 @@ explain() {
       *"/zerod mcp"*) echo "a Claude Code session's Zero tools, started before the cut: quit that Claude and start it again" ;;
       *"/zerod chrome-extension://"* | *"/zerod "*".json "*) echo "the old Zero browser extension's host: turn that extension off in the browser" ;;
       *"zero-beta answering"*) echo "zero-beta, still answering on its socket" ;;
-      *"/zerod"*) echo "the retired Zero's zerod (pid $pid)" ;;
-      *) echo "Zero.app or one of its programs (pid $pid)" ;;
+      *"/zerod"*) echo "the retired Zero's zerod (pid $pid$(started_by "$pid"))" ;;
+      *) echo "Zero.app or one of its programs (pid $pid$(started_by "$pid"))" ;;
     esac
   done | sort | uniq -c
 }
@@ -118,10 +127,18 @@ answers() {
   return 1
 }
 
-# Refuses while a task in `folder` (a Zero's, named `name`) has a turn running, read from outside: each live task's
-# transcript, whose last status line says so unless the task went offline after it. No call to a zerod that is
-# about to stop.
+# Refuses while a task in `folder` (a Zero's, named `name`) has a turn running: as its zerod lists its tasks, and,
+# for a zerod that is down, as each live task's transcript has it (its last status line, unless it went offline after).
 refuse_if_busy_in() {
+  # Its zerod knows first, while it runs: a turn begun by a wake-up or a message isn't in a transcript yet.
+  busy=$(printf '{"op":"list","id":1}\n' | nc -U -w 2 "$1/zerod.sock" 2>/dev/null | python3 -c '
+import json, sys
+try:
+    tasks = json.loads(sys.stdin.readline()).get("result") or []
+except ValueError:
+    tasks = []
+print(" ".join(t["id"] for t in tasks if isinstance(t, dict) and t.get("status") in ("working", "waiting", "starting")))' 2>/dev/null || true)
+  [ -z "$busy" ] || fail "$2 has a turn running (task $busy): try again once its tasks are idle"
   for transcript in "$1"/zerod/sessions/*/transcript.jsonl; do
     [ -f "$transcript" ] || continue
     last=$(grep -a -e '"type":"status"}}$' -e '^{"offline":true}$' "$transcript" | tail -n 1)
@@ -239,8 +256,18 @@ if [ $mode = back ] || [ $mode = back-dry ]; then
   [ -f "$agents/$beta_label.plist" ] && { "$launchctl" bootstrap "$domain" "$agents/$beta_label.plist" || echo "Couldn't load $beta_label: launchctl bootstrap $domain $agents/$beta_label.plist"; }
   "$lsregister" -f "$app" >/dev/null 2>&1 || echo "Couldn't register $app for its links: opening it does that too."
   "$launchctl" enable "$domain/$work_label" || fail "couldn't enable $work_label: $switch is kept"
-  # Booted out, it has nothing to kickstart: the app registers and starts it as it opens.
-  "$launchctl" kickstart "$domain/$work_label" >/dev/null 2>&1 || true
+  # Still loaded (a cut that halted), launchd starts it, and the app finds it running. Booted out (a cut that was
+  # made), launchd has nothing to start until the next login: the app starts a zerod of its own as it opens.
+  if "$launchctl" kickstart "$domain/$work_label" >/dev/null 2>&1; then
+    tries=0
+    until answers "$work/zerod.sock"; do
+      tries=$((tries + 1))
+      [ $tries -lt 10 ] || break
+      pause
+    done
+  else
+    echo "The retired Zero's zerod runs under its app until the next login: launchd loads its LaunchAgent again then."
+  fi
   "$open" "$app" || fail "couldn't open $app (it starts the retired Zero's zerod): $switch is kept"
   rm -rf "$switch"
   rmdir "$share/bin" "$share" 2>/dev/null || true
@@ -286,9 +313,10 @@ Would stop, for good:
   zero-beta ($beta_label): booted out; its LaunchAgent file is kept for --back and taken out of $agents
   $app: asked to quit, and taken off the apps that open zero:// links
   the browsers' host files of the retired Zero and the plugin's server (below) change first, so nothing starts it again
-  Then it looks, ends by its PID what outlived the retired zerod (its tasks' agents, their Zero tools, a browser's
-  host), waits $wait seconds and looks again: anything still running from the app stops the cut before a folder
-  moves, and both Zeros are started again as they were.
+  The app is renamed $staged as soon as it has quit, before its zerod stops: from then nothing can open it.
+  Then the zerod is stopped. The cut looks, ends by its PID what outlived it (its tasks' agents, their Zero tools, a
+  browser's host), waits $wait seconds and looks again: anything still running from the app stops the cut before a
+  folder moves; it then puts the app back under its name and starts both Zeros again as they were.
 Before --apply: turn off the old "Zero for Chrome" extension in each browser (chrome://extensions), and quit the
   Claude Code sessions in terminals; every task in both Zeros must be idle.
 Would move (nothing is deleted):
@@ -349,25 +377,51 @@ for file in $files; do
   mv -f "$file.switch" "$file"
 done
 
-# Stopped to stay stopped, before anything moves. The LaunchAgent is disabled first (launchd would start it again
-# as the app quits, and the app starts one when it finds none), then the app, then the app's claim on zero:// links.
-"$launchctl" disable "$domain/$work_label" || fail "couldn't disable $work_label: nothing changed"
-"$launchctl" bootout "$domain/$work_label" >/dev/null 2>&1 || true
-"$launchctl" bootout "$domain/$beta_label" >/dev/null 2>&1 || true
+# The stop, in the order that leaves nothing to start the retired Zero again. Its tool processes open the app when
+# their zerod goes (mcp.rs), a Claude Code starts a tool process again, and the app starts a zerod of its own. So the
+# target goes first: the LaunchAgent is disabled, the app is taken off the zero:// links, quit, and renamed so that it
+# is no app, all while its zerod still runs (a running program doesn't mind a rename). Only then is the zerod stopped.
+undo() { sh "$0" --back >&2 || echo "switch-to-beta.sh: the way back failed: run sh $0 --back" >&2; }
+"$launchctl" disable "$domain/$work_label" || { undo; fail "couldn't disable $work_label: the cut wasn't made"; }
+"$lsregister" -u "$app" >/dev/null 2>&1 || echo "Couldn't take $app off the zero:// links; it is no app once it is renamed."
 "$osascript" -e 'tell application id "com.arsen.zero" to quit' >/dev/null 2>&1 || true
-"$lsregister" -u "$app" >/dev/null 2>&1 || echo "Couldn't take $app off the zero:// links; it is no app once it is archived."
+app_pids() { from_app | awk -v program="$app/Contents/MacOS/Zero" '$2 == program { print $1 }'; }
+tries=0
+while [ -n "$(app_pids)" ]; do
+  tries=$((tries + 1))
+  # Asked, it didn't quit: ended by its PID.
+  [ $tries -ne 5 ] || for pid in $(app_pids); do "$kill" "$pid" 2>/dev/null || true; done
+  [ $tries -lt 15 ] || { undo; fail "Zero.app (pid $(app_pids | tr '\n' ' ')) doesn't quit: the cut wasn't made. Quit it, then run --apply again."; }
+  pause
+done
+move "$app" "$staged"
+# Its zerod, by launchd and by its PID (one the app started is no LaunchAgent's): asked to end, as a bootout asks. The
+# LaunchAgent stays loaded until the looks pass, so a halt can start it again as launchd's own.
+"$launchctl" kill SIGTERM "$domain/$work_label" >/dev/null 2>&1 || true
+from_app | while read -r pid command; do
+  case $command in "$app/Contents/MacOS/zerod --"*) "$kill" "$pid" 2>/dev/null || true ;; esac
+done
+"$launchctl" bootout "$domain/$beta_label" >/dev/null 2>&1 || true
+# The zerods of any build that serve a folder, one a line: who answers on a socket that should be silent.
+daemons() {
+  "$ps" -axo pid=,command= | awk '$2 ~ /\/zerod$/ && ($3 == "--launchd" || $3 == "--home" || $3 == "serve")' || true
+}
 stopped() {
   left=$(from_app)
-  answers "$work/zerod.sock" && left="$left
-0 $app/Contents/MacOS/zerod answering on $work/zerod.sock"
+  if answers "$work/zerod.sock"; then
+    serving=$(daemons)
+    left="$left
+${serving:-0 $app/Contents/MacOS/zerod answering on $work/zerod.sock}"
+  fi
   answers "$beta/zerod.sock" && left="$left
 0 zero-beta answering on $beta/zerod.sock"
+  left=$(echo "$left" | sed '/^$/d' | sort -u)
   [ -z "$left" ]
 }
 tries=0
 until stopped; do
   tries=$((tries + 1))
-  [ $tries -lt 30 ] || break
+  [ $tries -lt 10 ] || break
   pause
 done
 # What outlived its zerod is ended by its PID, never by a name: the tasks' agents noted above (parents first), then
@@ -384,27 +438,29 @@ if ! stopped; then
     pause
   done
 fi
-# When the cut stops here nothing has moved: it puts back what it changed and starts both Zeros again, as --back does.
+# When the cut stops here no folder has moved: it puts back what it changed (the app under its name) and starts both
+# Zeros again, as --back does.
 look() {
   stopped && return 0
   echo "switch-to-beta.sh: still running, $1:" >&2
   echo "$left" | explain >&2
-  echo "switch-to-beta.sh: nothing has moved; starting both Zeros again as they were:" >&2
-  sh "$0" --back >&2 || fail "the way back failed: run sh $0 --back"
+  echo "switch-to-beta.sh: no folder has moved; starting both Zeros again as they were:" >&2
+  undo
   fail "the cut wasn't made. Close what is listed above, then run --apply again."
 }
 look "after the stop"
 "$launchctl" print-disabled "$domain" 2>/dev/null | grep -F "\"$work_label\"" | grep -q -e disabled -e "=> true" ||
-  { sh "$0" --back >&2 || true; fail "launchd doesn't list $work_label as disabled: the cut wasn't made, both Zeros are started again"; }
+  { undo; fail "launchd doesn't list $work_label as disabled: the cut wasn't made, both Zeros are started again"; }
 sleep "$wait"
 look "$wait seconds later (something started it again)"
+"$launchctl" bootout "$domain/$work_label" >/dev/null 2>&1 || true
 
 # zero-beta's folder as it is now, for --back: a copy that shares its blocks. Its sockets are a stopped zerod's.
 find "$beta" -type s -exec rm -f {} +
 cp -cRp "$beta" "$switch/home" 2>/dev/null || cp -Rp "$beta" "$switch/home"
 
 move "$work" "$old"
-move "$app" "$archived"
+move "$staged" "$archived"
 
 # The small copy, while the new folder still has zero-beta's name (the copy refuses a folder named ~/.zero).
 lead_flags=
