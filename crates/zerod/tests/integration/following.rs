@@ -1349,3 +1349,34 @@ async fn a_push_or_a_failing_check_is_urgent() {
     let heard: Vec<Heard> = told.lock().unwrap().iter().map(|t| t.2).collect();
     assert_eq!(heard, [Heard::Urgent, Heard::Urgent, Heard::News], "a push, CI failing, a comment");
 }
+
+/// Follows carried from another Zero's folder (scripts/copy-to-beta.py --follows): each with a reading that holds
+/// nothing yet. The first poll is then what later ones are told against, so what happened before it wakes no one; and
+/// a follow whose integration isn't connected here yet is kept, with its trouble, for when it is.
+#[tokio::test]
+async fn carried_follows_start_quietly_and_wait_for_their_connection() {
+    let home = temp_dir("following-carried");
+    let follow = |topic: &str| json!({"session": "s1", "topic": topic, "mine": false, "about": [], "at": 1});
+    let carried = json!({
+        "follows": [follow("github/o/r/42"), follow("linear/U-1/thread"), follow("slack/C1")],
+        "targets": {"github/o/r/42": {}, "linear/U-1": {}, "slack/C1": {}},
+    });
+    std::fs::write(home.join("following.json"), carried.to_string()).unwrap();
+    let fetcher = canned(vec![
+        Ok(pr(vec![("c1", "sam", "Said while no Zero polled")], vec![], vec![], "aaa", "OPEN")),
+        Ok(pr(vec![("c1", "sam", "Said while no Zero polled"), ("c2", "sam", "Said since")], vec![], vec![], "aaa", "OPEN")),
+    ]);
+    let following = Following::open(&home, fetcher.clone(), Integrations::open(&home, fetcher));
+    let told: Told = Arc::default();
+    for _ in 0..5 {
+        following.hurry();
+        following.tick(|_| true, |_| false, listener(&told)).await;
+    }
+    let told = told.lock().unwrap();
+    assert_eq!(told.len(), 1, "the first reading tells nothing, and no connection is no news: {told:?}");
+    assert!(told[0].1.contains("Said since") && !told[0].1.contains("while no Zero polled"), "{}", told[0].1);
+    let listed = following.list(Some("s1"));
+    assert_eq!(listed.len(), 3, "kept, not dropped");
+    let trouble = |topic: &str| listed.iter().find(|f| f.follow.topic == topic).unwrap().error.clone().unwrap_or_default();
+    assert!(trouble("slack/C1").contains("isn't connected") && trouble("linear/U-1/thread").contains("isn't connected"), "{listed:?}");
+}
