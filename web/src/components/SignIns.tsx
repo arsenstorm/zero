@@ -1,7 +1,7 @@
 import { Icon } from "./ui/icon";
 import { type FormEvent, type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 import { capital, guessName } from "../lib/models";
-import { accountsOf, type KeychainNote, limited, type Usage } from "../lib/rail";
+import { accountsOf, limited, type Usage } from "../lib/rail";
 import type { CustomModel } from "../lib/settings";
 import { errorText, type Provider, type SignIn, useZero, zero } from "../lib/zero";
 import { Mark } from "./ModelSelector";
@@ -133,7 +133,6 @@ export function Accounts() {
                         signin={signin}
                         isDefault={listed.defaults[cli] === signin.id}
                         usage={listed.usage[signin.id]}
-                        keychain={listed.keychainOpen?.signins?.[signin.id]}
                         now={now}
                         makeDefault={() => makeDefault(signin)}
                         rename={(el) => (from(el), setRenaming(signin))}
@@ -144,15 +143,6 @@ export function Accounts() {
                 </section>
               );
             })}
-            {/* Claude with no account runs on the user's own sign-in, which is in the Keychain. */}
-            {listed.keychainOpen?.fallback && (
-              <p className="flex items-start gap-2 text-[13px] text-muted">
-                <Icon name="triangle-warning" className="mt-0.5 size-3.5 shrink-0 text-orange" />
-                <span>
-                  Claude has no account here, so its tasks run on your own sign-in. {listed.keychainOpen.fallback.reason} {listed.keychainOpen.fallback.cure}
-                </span>
-              </p>
-            )}
             {!listed.signins.length && <EmptyState card title="No accounts yet" detail="Add one to sign an agent in, or to give it an API key." />}
           </div>
         )}
@@ -260,7 +250,7 @@ function AddCard({ finalFocus, onClose }: { finalFocus: RefObject<HTMLElement | 
   );
 }
 
-function Row({ signin, isDefault, usage, keychain, now, makeDefault, rename, remove }: { signin: SignIn; isDefault: boolean; usage?: Usage; keychain?: KeychainNote; now: number; makeDefault: () => void; rename: (from: HTMLElement | null) => void; remove: (from: HTMLElement | null) => void }) {
+function Row({ signin, isDefault, usage, now, makeDefault, rename, remove }: { signin: SignIn; isDefault: boolean; usage?: Usage; now: number; makeDefault: () => void; rename: (from: HTMLElement | null) => void; remove: (from: HTMLElement | null) => void }) {
   // Opened, its usage under it in tiles (the Mac's AccountDetails).
   const [open, setOpen] = useState(false);
   const more = useRef<HTMLButtonElement>(null);
@@ -309,14 +299,6 @@ function Row({ signin, isDefault, usage, keychain, now, makeDefault, rename, rem
               </span>
             </span>
             {usage && limited(usage, now) && <span className="shrink-0 rounded-full bg-red/12 px-2 py-0.5 text-xs font-medium text-red">At its limit</span>}
-            {/* Why and what to do, on hover and in the row opened. */}
-            {keychain && !signin.pending && (
-              <span title={`${keychain.reason} ${keychain.cure}`} className="flex shrink-0 items-center gap-1 rounded-full bg-orange/12 px-2 py-0.5 text-xs font-medium text-orange max-md:px-1.5 max-md:py-1.5">
-                {/* On a phone its mark alone: the account's name keeps its room, the words are in the row opened. */}
-                <Icon name="triangle-warning" className="size-3 md:hidden" />
-                <span className="max-md:sr-only">Keychain open</span>
-              </span>
-            )}
             {isDefault && !signin.pending && (
               <span title="New tasks run as it unless you pick another" className="shrink-0 rounded-full bg-well px-2 py-0.5 text-xs font-medium text-muted">
                 Default
@@ -339,11 +321,6 @@ function Row({ signin, isDefault, usage, keychain, now, makeDefault, rename, rem
       </RowMenu>
       {open && !signin.pending && (
         <div className="flex flex-col gap-3 pt-0.5 pb-4">
-          {keychain && (
-            <p className="text-[13px] text-muted">
-              {keychain.reason} {keychain.cure}
-            </p>
-          )}
           <UsageTiles usage={usage} now={now} />
         </div>
       )}
