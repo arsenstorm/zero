@@ -818,6 +818,9 @@ async fn zero_signs_in_to_an_mcp_server_and_keeps_its_token_for_that_url_alone()
             printed(r#"{"access_token":"tok-1","refresh_token":"ref-1","expires_in":60}"#, 200, ""),
             // Refreshed before it runs out: a new access token, the refresh token kept.
             printed(r#"{"access_token":"tok-2","expires_in":120}"#, 200, ""),
+            // Not reached (the Mac just woke, offline), then the server down: kept, and tried again.
+            Err("curl: (6) Could not resolve host: auth.example".into()),
+            printed("<html>Bad gateway</html>", 502, ""),
             // Refused: the token is let go, and the next sign-in starts afresh.
             printed(r#"{"error":"invalid_grant"}"#, 400, ""),
         ]),
@@ -877,6 +880,10 @@ async fn zero_signs_in_to_an_mcp_server_and_keeps_its_token_for_that_url_alone()
     assert_eq!(integrations.mcp_access("docs", url), Some(Some("tok-2".into())));
     let refresh = fetcher.asked.lock().unwrap()[6].1.clone().unwrap();
     assert!(refresh.contains("grant_type=refresh_token") && refresh.contains("refresh_token=ref-1"), "{refresh}");
+    for _ in ["offline", "502"] {
+        assert_eq!(integrations.refresh_mcp().await, Vec::<String>::new(), "not refused: nothing changed");
+        assert_eq!(integrations.mcp_access("docs", url), Some(Some("tok-2".into())), "kept until the server refuses it");
+    }
     assert_eq!(integrations.refresh_mcp().await, vec!["docs".to_string()]);
     assert_eq!(integrations.mcp_access("docs", url), None, "refused: forgotten, so the next start says it needs signing in");
 }

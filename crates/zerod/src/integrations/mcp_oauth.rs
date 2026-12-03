@@ -125,7 +125,8 @@ impl Integrations {
     }
 
     /// Every sign-in running out within 5 minutes refreshed, once each; one refused is let go (its server is given as
-    /// it is, and says it needs signing in again). The servers whose token changed.
+    /// it is, and says it needs signing in again), one not refreshed for any other reason kept as it is. The servers
+    /// whose token changed.
     pub async fn refresh_mcp(&self) -> Vec<String> {
         let due: Vec<(String, McpToken)> = {
             let tokens = self.mcp.lock().unwrap();
@@ -144,11 +145,19 @@ impl Integrations {
                 ("client_id", &token.client_id),
                 ("resource", &token.resource),
             ]);
-            match self.tokens(token, &form).await {
+            let answer = call(&*self.fetcher, curl_config(&token.token_endpoint, None, &form, "application/x-www-form-urlencoded")).await;
+            // Refused is the token endpoint's OAuth error (RFC 6749 5.2). Not reached (a Mac just woken, offline) or a
+            // server down isn't: the token is kept and tried again.
+            let refused = matches!(&answer, Ok((400 | 401, _, reply)) if reply["error"].is_string());
+            match answer.and_then(|(status, _, reply)| took(token, status, &reply)) {
                 Ok(token) => self.keep_mcp(&id, Some(token)),
-                Err(error) => {
+                Err(error) if refused => {
                     eprintln!("zerod: couldn't refresh the sign-in to {id}: {error}");
                     self.keep_mcp(&id, None)
+                }
+                Err(error) => {
+                    eprintln!("zerod: couldn't refresh the sign-in to {id} yet, kept: {error}");
+                    continue;
                 }
             }
             changed.push(id)
@@ -179,17 +188,11 @@ impl Integrations {
         }
     }
 
-    /// `token` with what its token endpoint gives for `form`: a refresh token not given again is kept.
-    async fn tokens(&self, mut token: McpToken, form: &str) -> Result<McpToken, String> {
+    /// `token` with what its token endpoint gives for `form`.
+    async fn tokens(&self, token: McpToken, form: &str) -> Result<McpToken, String> {
         let (status, _, reply) =
             call(&*self.fetcher, curl_config(&token.token_endpoint, None, form, "application/x-www-form-urlencoded")).await?;
-        let access = reply["access_token"].as_str().filter(|_| status < 400).ok_or_else(|| {
-            reply["error_description"].as_str().or(reply["error"].as_str()).map_or(format!("no token ({status})"), String::from)
-        })?;
-        token.access = Some(access.into());
-        token.refresh = reply["refresh_token"].as_str().map(String::from).or(token.refresh);
-        token.expires = now() + reply["expires_in"].as_i64().unwrap_or(10 * 365 * 86400);
-        Ok(token)
+        took(token, status, &reply)
     }
 
     /// Where `url`'s sign-in is: its protected-resource metadata (named in its challenge, else at its well-known
@@ -216,6 +219,17 @@ impl Integrations {
             scopes: resource["scopes_supported"].as_array().into_iter().flatten().filter_map(|s| s.as_str().map(String::from)).collect(),
         })
     }
+}
+
+/// `token` with what its token endpoint answered (`status`, `reply`): a refresh token not given again is kept.
+fn took(mut token: McpToken, status: u16, reply: &Value) -> Result<McpToken, String> {
+    let access = reply["access_token"].as_str().filter(|_| status < 400).ok_or_else(|| {
+        reply["error_description"].as_str().or(reply["error"].as_str()).map_or(format!("no token ({status})"), String::from)
+    })?;
+    token.access = Some(access.into());
+    token.refresh = reply["refresh_token"].as_str().map(String::from).or(token.refresh);
+    token.expires = now() + reply["expires_in"].as_i64().unwrap_or(10 * 365 * 86400);
+    Ok(token)
 }
 
 /// One request (curl's config on its stdin): its status, its WWW-Authenticate, and its body as JSON (null if it isn't).

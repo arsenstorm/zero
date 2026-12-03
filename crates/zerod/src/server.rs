@@ -570,7 +570,8 @@ pub fn mcp_sign_ins(daemon: &Arc<Daemon>, integrations: &Arc<crate::integrations
     let tokens = integrations.clone();
     tokio::spawn(async move {
         loop {
-            let wait = tokens.mcp_refresh_due().map_or(60, |due| (due - crate::now()).clamp(1, 60));
+            // At least 30 s: one not refreshed yet (offline) is due still, and tried again then, not every second.
+            let wait = tokens.mcp_refresh_due().map_or(60, |due| (due - crate::now()).clamp(30, 60));
             tokio::time::sleep(std::time::Duration::from_secs(wait as u64)).await;
             let changed = tokens.refresh_mcp().await;
             let Some(daemon) = weak.upgrade() else { return };
