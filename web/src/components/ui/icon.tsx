@@ -1,13 +1,9 @@
-import { LayoutGrid, Menu, Archive, ArrowLeft, ArrowUpRight, ClipboardPaste, Download, Scissors, SquareDashedMousePointer, Bold, Italic, Strikethrough, Heading1, Heading2, Heading3, ListOrdered, SquareCheck, SquareCode, Table, Minus, FileText, FolderDown, FolderPlus, Link, Undo, ArrowUp, BadgeCheck, Link2Off, TextQuote, List, ListChecks, Play, RotateCw, Ban, BookOpen, Bookmark, Bot, Brain, Briefcase, Building2, Check, ChevronDown, ChevronRight, ChevronsUpDown, CircleCheck, Info, CircleMinus, CirclePause, CircleQuestionMark, CircleUser, CircleX, Clock, Code, Copy, CornerRightUp, Crown, Ellipsis, Eye, Flame, Folder, GitBranch, GitPullRequest, Globe, GraduationCap, Hash, Hand, HandPlatter, Heart, Hourglass, House, Image, Inbox, KeyRound, Keyboard, Layers, LoaderCircle, Lock, MessageSquareCheck, Monitor, Moon, NotepadText, Pen, Plug, Plus, Power, Puzzle, Repeat, Rocket, Search, Send, Server, Settings, Shield, SlidersHorizontal, Smartphone, Sparkles, Square, SquarePen, ArrowDownAZ, Terminal, Trash2, TriangleAlert, WandSparkles, X, Zap } from "virtual:lucide";
+import { Menu, ArrowLeft, ArrowUpRight, BadgeCheck, ListChecks, BookOpen, Bookmark, Bot, Brain, Briefcase, Building2, Check, ChevronDown, ChevronRight, ChevronsUpDown, CircleCheck, CircleMinus, CirclePause, CircleQuestionMark, Clock, Code, Crown, Ellipsis, Eye, Flame, Folder, GitBranch, Globe, GraduationCap, Hand, HandPlatter, Heart, Hourglass, House, Image, Inbox, KeyRound, Layers, LoaderCircle, Lock, MessageSquareCheck, Monitor, Moon, NotepadText, Pen, Plus, Power, Puzzle, Repeat, Rocket, Search, Send, Server, Settings, Shield, Smartphone, Sparkles, Square, SquarePen, Terminal, TriangleAlert, WandSparkles, X, Zap } from "virtual:lucide";
 import type { LucideIcon } from "lucide-react";
-import { createContext, useContext } from "react";
-import archive from "virtual:nucleo/archive-outline";
-import boxArchive from "virtual:nucleo/box-archive-outline";
-import arrowTurnUp2 from "virtual:nucleo/arrow-turn-up-2-outline";
-import arrowUp from "virtual:nucleo/arrow-up-outline";
+import { createContext, useContext, useSyncExternalStore } from "react";
+import type { icons as more } from "./icons-later";
 import badgeCheck from "virtual:nucleo/badge-check-outline";
 import badgeCheckGlyph from "virtual:nucleo/badge-check-glyph";
-import ban from "virtual:nucleo/ban-outline";
 import boltLightning from "virtual:nucleo/bolt-lightning-outline";
 import boltLightningGlyph from "virtual:nucleo/bolt-lightning-glyph";
 import bookOpen from "virtual:nucleo/book-open-outline";
@@ -21,32 +17,19 @@ import chevronDown from "virtual:nucleo/chevron-down-outline";
 import chevronExpandY from "virtual:nucleo/chevron-expand-y-outline";
 import chevronRight from "virtual:nucleo/chevron-right-outline";
 import circleCheck from "virtual:nucleo/circle-check-outline";
-import circleCheckGlyph from "virtual:nucleo/circle-check-glyph";
 import circleMinusGlyph from "virtual:nucleo/circle-minus-glyph";
 import circlePause from "virtual:nucleo/circle-pause-outline";
 import circlePauseGlyph from "virtual:nucleo/circle-pause-glyph";
-import circleInfo from "virtual:nucleo/circle-info-outline";
-import sortAlphaAscending from "virtual:nucleo/sort-alpha-ascending-outline";
 import circleQuestion from "virtual:nucleo/circle-question-outline";
-import circleQuestionGlyph from "virtual:nucleo/circle-question-glyph";
-import circleUser from "virtual:nucleo/circle-user-outline";
-import circleXmark from "virtual:nucleo/circle-xmark-outline";
-import circleXmarkGlyph from "virtual:nucleo/circle-xmark-glyph";
 import cityBuilding from "virtual:nucleo/city-building-outline";
 import cityBuildingGlyph from "virtual:nucleo/city-building-glyph";
 import clock from "virtual:nucleo/clock-outline";
-import clockGlyph from "virtual:nucleo/clock-glyph";
 import code from "virtual:nucleo/code-outline";
 import codeGlyph from "virtual:nucleo/code-glyph";
 import codeBranch from "virtual:nucleo/code-branch-outline";
 import codeBranchGlyph from "virtual:nucleo/code-branch-glyph";
 import compose from "virtual:nucleo/compose-outline";
-import copy from "virtual:nucleo/copy-outline";
 import arrowUpRight from "virtual:nucleo/arrow-up-right-outline";
-import clipboardArrowIn from "virtual:nucleo/clipboard-arrow-in-outline";
-import download from "virtual:nucleo/download-outline";
-import scissors from "virtual:nucleo/scissors-outline";
-import selectArea from "virtual:nucleo/select-area-outline";
 import crown from "virtual:nucleo/crown-outline";
 import crownGlyph from "virtual:nucleo/crown-glyph";
 import dots from "virtual:nucleo/dots-outline";
@@ -57,7 +40,6 @@ import fireGlyph from "virtual:nucleo/fire-glyph";
 import folder from "virtual:nucleo/folder-outline";
 import folderGlyph from "virtual:nucleo/folder-glyph";
 import gear from "virtual:nucleo/gear-outline";
-import keyboard from "virtual:nucleo/keyboard-outline";
 import gearGlyph from "virtual:nucleo/gear-glyph";
 import globe from "virtual:nucleo/globe-outline";
 import globeGlyph from "virtual:nucleo/globe-glyph";
@@ -110,141 +92,51 @@ import server from "virtual:nucleo/server-outline";
 import serverGlyph from "virtual:nucleo/server-glyph";
 import shield from "virtual:nucleo/shield-outline";
 import shieldGlyph from "virtual:nucleo/shield-glyph";
-import sliders from "virtual:nucleo/sliders-outline";
 import sparkle from "virtual:nucleo/sparkle-outline";
 import sparkleGlyph from "virtual:nucleo/sparkle-glyph";
 import suitcase from "virtual:nucleo/suitcase-outline";
 import suitcaseGlyph from "virtual:nucleo/suitcase-glyph";
 import terminal from "virtual:nucleo/terminal-outline";
 import terminalGlyph from "virtual:nucleo/terminal-glyph";
-import trash from "virtual:nucleo/trash-outline";
 import triangleWarning from "virtual:nucleo/triangle-warning-outline";
 import triangleWarningGlyph from "virtual:nucleo/triangle-warning-glyph";
 import wandSparkle from "virtual:nucleo/wand-sparkle-outline";
 import wandSparkleGlyph from "virtual:nucleo/wand-sparkle-glyph";
-import githubGlyph from "virtual:nucleo/github-glyph";
-import plug from "virtual:nucleo/plug-outline";
-import plugGlyph from "virtual:nucleo/plug-glyph";
-import slackGlyph from "virtual:nucleo/slack-glyph";
 import xmark from "virtual:nucleo/xmark-outline";
-import fileContent from "virtual:nucleo/file-content-outline";
-import folderDownload from "virtual:nucleo/folder-download-outline";
-import folderPlus from "virtual:nucleo/folder-plus-outline";
-import link from "virtual:nucleo/link-outline";
-import undo from "virtual:nucleo/undo-outline";
-import mediaPlay from "virtual:nucleo/media-play-outline";
-import mediaPlayGlyph from "virtual:nucleo/media-play-glyph";
-import arrowRotateClockwise from "virtual:nucleo/arrow-rotate-clockwise-outline";
 import repeat from "virtual:nucleo/repeat-outline";
 import arrowLeft from "virtual:nucleo/arrow-left-outline";
 import listCheckbox from "virtual:nucleo/list-checkbox-outline";
-import unorderedList from "virtual:nucleo/unordered-list-outline";
-import textBold from "virtual:nucleo/text-bold-outline";
-import textItalic from "virtual:nucleo/text-italic-outline";
-import textStrikethrough from "virtual:nucleo/text-strikethrough-outline";
-import heading1 from "virtual:nucleo/heading-1-outline";
-import heading2 from "virtual:nucleo/heading-2-outline";
-import heading3 from "virtual:nucleo/heading-3-outline";
-import orderedList from "virtual:nucleo/ordered-list-outline";
-import checkboxChecked from "virtual:nucleo/checkbox-checked-outline";
-import squareCode from "virtual:nucleo/square-code-outline";
-import table from "virtual:nucleo/table-outline";
-import minus from "virtual:nucleo/minus-outline";
-import grid from "virtual:nucleo/grid-outline";
 import menu2 from "virtual:nucleo/menu-2-outline";
 import loader from "virtual:nucleo/loader-outline";
-import linkSlash from "virtual:nucleo/link-slash-outline";
-import hashtag from "virtual:nucleo/hashtag-outline";
-import quote from "virtual:nucleo/quote-outline";
-import archiveGlyph from "virtual:nucleo/archive-glyph";
-import folderDownloadGlyph from "virtual:nucleo/folder-download-glyph";
-import folderPlusGlyph from "virtual:nucleo/folder-plus-glyph";
-import linkGlyph from "virtual:nucleo/link-glyph";
-import undoGlyph from "virtual:nucleo/undo-glyph";
-import arrowRotateClockwiseGlyph from "virtual:nucleo/arrow-rotate-clockwise-glyph";
-import repeatGlyph from "virtual:nucleo/repeat-glyph";
-import listCheckboxGlyph from "virtual:nucleo/list-checkbox-glyph";
-import linkSlashGlyph from "virtual:nucleo/link-slash-glyph";
-import unorderedListGlyph from "virtual:nucleo/unordered-list-glyph";
-import hashtagGlyph from "virtual:nucleo/hashtag-glyph";
-import quoteGlyph from "virtual:nucleo/quote-glyph";
-import boxArchiveGlyph from "virtual:nucleo/box-archive-glyph";
-import checkGlyph from "virtual:nucleo/check-glyph";
-import composeGlyph from "virtual:nucleo/compose-glyph";
-import copyGlyph from "virtual:nucleo/copy-glyph";
-import arrowUpRightGlyph from "virtual:nucleo/arrow-up-right-glyph";
-import clipboardArrowInGlyph from "virtual:nucleo/clipboard-arrow-in-glyph";
-import downloadGlyph from "virtual:nucleo/download-glyph";
-import scissorsGlyph from "virtual:nucleo/scissors-glyph";
-import selectAreaGlyph from "virtual:nucleo/select-area-glyph";
-import imageGlyph from "virtual:nucleo/image-glyph";
-import penGlyph from "virtual:nucleo/pen-glyph";
-import trashGlyph from "virtual:nucleo/trash-glyph";
 
 // Zero's icons by the names the Mac app gives them (apps/macos/scripts/lucide.txt): Nucleo's, from zero-private through
 // vite.config.ts's plugin, or in a build without it the closest of Lucide's. Each: [Lucide's, Nucleo outline, glyph].
+// The icons the first screen draws, in the forms it draws them (the rest in icons-later.ts). Each: [Lucide's, Nucleo
+// outline, glyph].
 const icons = {
-  "archive": [Archive, archive, archiveGlyph],
-  "file-content": [FileText, fileContent, null],
-  "folder-download": [FolderDown, folderDownload, folderDownloadGlyph],
-  "folder-plus": [FolderPlus, folderPlus, folderPlusGlyph],
-  "link": [Link, link, linkGlyph],
-  "undo": [Undo, undo, undoGlyph],
-  "media-play": [Play, mediaPlay, mediaPlayGlyph],
-  "arrow-rotate-clockwise": [RotateCw, arrowRotateClockwise, arrowRotateClockwiseGlyph],
-  "repeat": [Repeat, repeat, repeatGlyph],
+  "repeat": [Repeat, repeat, null],
   "arrow-left": [ArrowLeft, arrowLeft, null],
-  "list-checkbox": [ListChecks, listCheckbox, listCheckboxGlyph],
-  "link-slash": [Link2Off, linkSlash, linkSlashGlyph],
-  "unordered-list": [List, unorderedList, unorderedListGlyph],
-  // No Nucleo grid in zero-private yet: Lucide's until it has one.
-  grid: [LayoutGrid, grid, null],
+  "list-checkbox": [ListChecks, listCheckbox, null],
   "menu-2": [Menu, menu2, null],
-  "text-bold": [Bold, textBold, null],
-  "text-italic": [Italic, textItalic, null],
-  "text-strikethrough": [Strikethrough, textStrikethrough, null],
-  "heading-1": [Heading1, heading1, null],
-  "heading-2": [Heading2, heading2, null],
-  "heading-3": [Heading3, heading3, null],
-  "ordered-list": [ListOrdered, orderedList, null],
-  "checkbox-checked": [SquareCheck, checkboxChecked, null],
-  "square-code": [SquareCode, squareCode, null],
-  "table": [Table, table, null],
-  "minus": [Minus, minus, null],
-  "hashtag": [Hash, hashtag, hashtagGlyph],
-  "quote": [TextQuote, quote, quoteGlyph],
-  "box-archive": [Archive, boxArchive, boxArchiveGlyph],
-  "arrow-turn-up-2": [CornerRightUp, arrowTurnUp2, null],
-  "arrow-up": [ArrowUp, arrowUp, null],
   "badge-check": [BadgeCheck, badgeCheck, badgeCheckGlyph],
-  "ban": [Ban, ban, null],
   "bolt-lightning": [Zap, boltLightning, boltLightningGlyph],
   "book-open": [BookOpen, bookOpen, bookOpenGlyph],
   "bookmark": [Bookmark, bookmark, bookmarkGlyph],
   "brain": [Brain, brain, brainGlyph],
-  "check": [Check, check, checkGlyph],
+  "check": [Check, check, null],
   "chevron-down": [ChevronDown, chevronDown, null],
   "chevron-expand-y": [ChevronsUpDown, chevronExpandY, null],
   "chevron-right": [ChevronRight, chevronRight, null],
-  "circle-check": [CircleCheck, circleCheck, circleCheckGlyph],
+  "circle-check": [CircleCheck, circleCheck, null],
   "circle-minus": [CircleMinus, null, circleMinusGlyph],
   "circle-pause": [CirclePause, circlePause, circlePauseGlyph],
-  "circle-info": [Info, circleInfo, null],
-  "sort-alpha-ascending": [ArrowDownAZ, sortAlphaAscending, null],
-  "circle-question": [CircleQuestionMark, circleQuestion, circleQuestionGlyph],
-  "circle-user": [CircleUser, circleUser, null],
-  "circle-xmark": [CircleX, circleXmark, circleXmarkGlyph],
+  "circle-question": [CircleQuestionMark, circleQuestion, null],
   "city-building": [Building2, cityBuilding, cityBuildingGlyph],
-  "clock": [Clock, clock, clockGlyph],
+  "clock": [Clock, clock, null],
   "code": [Code, code, codeGlyph],
   "code-branch": [GitBranch, codeBranch, codeBranchGlyph],
-  "compose": [SquarePen, compose, composeGlyph],
-  "copy": [Copy, copy, copyGlyph],
-  "arrow-up-right": [ArrowUpRight, arrowUpRight, arrowUpRightGlyph],
-  "clipboard-arrow-in": [ClipboardPaste, clipboardArrowIn, clipboardArrowInGlyph],
-  "download": [Download, download, downloadGlyph],
-  "scissors": [Scissors, scissors, scissorsGlyph],
-  "select-area": [SquareDashedMousePointer, selectArea, selectAreaGlyph],
+  "compose": [SquarePen, compose, null],
+  "arrow-up-right": [ArrowUpRight, arrowUpRight, null],
   "crown": [Crown, crown, crownGlyph],
   "dots": [Ellipsis, dots, null],
   "eye": [Eye, eye, eyeGlyph],
@@ -258,10 +150,9 @@ const icons = {
   "heart": [Heart, heart, heartGlyph],
   "hourglass": [Hourglass, hourglass, hourglassGlyph],
   "house-4": [House, house4, house4Glyph],
-  "image": [Image, image, imageGlyph],
+  "image": [Image, image, null],
   "inbox": [Inbox, inbox, inboxGlyph],
   "key": [KeyRound, key, keyGlyph],
-  "keyboard": [Keyboard, keyboard, null],
   "layers": [Layers, layers, layersGlyph],
   "lock": [Lock, lock, lockGlyph],
   "magnifier": [Search, magnifier, magnifierGlyph],
@@ -272,7 +163,7 @@ const icons = {
   "moon": [Moon, moon, moonGlyph],
   "note-3": [NotepadText, note3, note3Glyph],
   "paper-plane": [Send, paperPlane, paperPlaneGlyph],
-  "pen": [Pen, pen, penGlyph],
+  "pen": [Pen, pen, null],
   "plus": [Plus, plus, null],
   "power-off": [Power, powerOff, powerOffGlyph],
   "puzzle-piece": [Puzzle, puzzlePiece, puzzlePieceGlyph],
@@ -280,22 +171,27 @@ const icons = {
   "rocket": [Rocket, rocket, rocketGlyph],
   "server": [Server, server, serverGlyph],
   "shield": [Shield, shield, shieldGlyph],
-  "sliders": [SlidersHorizontal, sliders, null],
   "sparkle": [Sparkles, sparkle, sparkleGlyph],
   "suitcase": [Briefcase, suitcase, suitcaseGlyph],
   "terminal": [Terminal, terminal, terminalGlyph],
-  "trash": [Trash2, trash, trashGlyph],
-  "github": [GitPullRequest, null, githubGlyph],
-  "plug": [Plug, plug, plugGlyph],
-  "slack": [Hash, null, slackGlyph],
   "triangle-warning": [TriangleAlert, triangleWarning, triangleWarningGlyph],
   "wand-sparkle": [WandSparkles, wandSparkle, wandSparkleGlyph],
   "xmark": [X, xmark, null],
-  loader: [LoaderCircle, loader, null],
+  "loader": [LoaderCircle, loader, null],
 } satisfies Record<string, [LucideIcon, string | null, string | null]>;
 
-export type IconName = keyof typeof icons;
-export const isIcon = (name: string): name is IconName => name in icons;
+// The rest, as the app starts: the root route waits for them on any page but home, and a menu opens later than this.
+let later: typeof more | null = null;
+const told = new Set<() => void>();
+export const laterIcons = import("./icons-later").then((m) => {
+  later = m.icons;
+  for (const tell of told) tell();
+});
+const subscribe = (tell: () => void) => (told.add(tell), () => told.delete(tell));
+const loaded = () => later !== null;
+
+export type IconName = keyof typeof icons | keyof typeof more;
+export const isIcon = (name: string): name is IconName => name in icons || (!!later && name in later);
 
 // Nucleo's 18 px grid and Lucide's 24 both drawn at the size given, a 1.5 stroke on one and 2 on the other: they draw as
 // heavy. `fill`: "glyph" for the filled form where Nucleo has one; either form stands in for a missing other. `className`
@@ -308,10 +204,17 @@ export const IconFill = createContext<"outline" | "glyph">("outline");
 export function Icon({ name, fill: asked, className = "", label }: { name: IconName; fill?: "outline" | "glyph"; className?: string; label?: string }) {
   const around = useContext(IconFill);
   const fill = asked ?? around;
-  const [Lucide, outline, glyph] = icons[name];
+  const ready = useSyncExternalStore(subscribe, loaded, loaded);
+  const first = (icons as Partial<Record<IconName, (typeof icons)[keyof typeof icons]>>)[name];
+  const rest = ready ? (later as Partial<Record<IconName, (typeof more)[keyof typeof more]>>)[name] : undefined;
+  const outline = first?.[1] ?? rest?.[1] ?? null;
+  const glyph = first?.[2] ?? rest?.[2] ?? null;
   const svg = fill === "glyph" ? (glyph ?? outline) : (outline ?? glyph);
   const size = /(^|\s|:)size-/.test(className) ? "" : "size-[1em]";
   const said = label ? { role: "img", "aria-label": label } : { "aria-hidden": true };
   if (svg) return <span {...said} className={`inline-block shrink-0 [&>svg]:size-full ${size} ${className}`} dangerouslySetInnerHTML={{ __html: svg }} />;
+  const Lucide = first?.[0] ?? rest?.[0];
+  // Not here yet (a menu opened as the app starts): its place kept, drawn when it comes.
+  if (!Lucide) return <span {...said} className={`inline-block shrink-0 ${size} ${className}`} />;
   return <Lucide {...said} className={`shrink-0 ${size} ${className}`} />;
 }

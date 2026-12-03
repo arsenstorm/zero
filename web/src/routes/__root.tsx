@@ -11,6 +11,7 @@ import { Sidebar as Frame, SidebarHeader, SidebarProvider } from "../components/
 import { TooltipProvider } from "../components/ui/tooltip";
 import { useNotifications } from "../lib/notify";
 import { useZero, zero } from "../lib/zero";
+import { laterIcons } from "../components/ui/icon";
 import css from "../styles.css?url";
 
 export const Route = createRootRoute({
@@ -23,6 +24,8 @@ export const Route = createRootRoute({
     ],
     links: [{ rel: "stylesheet", href: css }],
   }),
+  // The icons home's first screen doesn't draw come as the app starts; any other page waits for them, so none comes late.
+  loader: ({ location }) => (location.pathname === "/" ? undefined : laterIcons),
   shellComponent: Shell,
   component: Root,
 });

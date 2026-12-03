@@ -55,9 +55,10 @@ const lucide: Plugin = {
   resolveId: (id) => (id === "virtual:lucide" ? "\0virtual:lucide" : undefined),
   load(id) {
     if (id !== "\0virtual:lucide") return;
-    const table = readFileSync(fileURLToPath(new URL("./src/components/ui/icon.tsx", import.meta.url)), "utf8");
+    // Both tables: the first screen's (icon.tsx) and the rest (icons-later.ts).
+    const table = ["icon.tsx", "icons-later.ts"].map((file) => readFileSync(fileURLToPath(new URL(`./src/components/ui/${file}`, import.meta.url)), "utf8")).join("\n");
     const has = new Map([...table.matchAll(/^import (\w+) from "virtual:nucleo\/([\w-]+)";$/gm)].map(([, name, file]) => [name, existsSync(`${icons}/${file}.svg`)]));
-    const names = table.match(/^import \{ ([^}]+) \} from "virtual:lucide";$/m)?.[1].split(", ") ?? [];
+    const names = [...new Set([...table.matchAll(/^import \{ ([^}]+) \} from "virtual:lucide";$/gm)].flatMap((m) => m[1].split(", ")))];
     const rows = [...table.matchAll(/\[(\w+), (\w+|null), (\w+|null)\]/g)];
     const drawn = new Set(rows.filter(([, , outline, glyph]) => !has.get(outline) && !has.get(glyph)).map(([, name]) => name));
     // A name the table's rows don't account for stays real: an icon missing is worse than 300 bytes.
