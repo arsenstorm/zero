@@ -479,7 +479,11 @@ impl Daemon {
             endings: Default::default(),
             workspaces: crate::workspaces::Workspaces::open(home),
             mcp_servers: crate::mcp_servers::McpServers::open(home),
-            mcp_auth: crate::mcp_auth::McpAuth::new(crate::mcp_auth::runner()),
+            mcp_auth: {
+                let auth = crate::mcp_auth::McpAuth::new(crate::mcp_auth::runner());
+                auth.keep_in(home.join("mcp-asks.json"));
+                auth
+            },
             integrations: Default::default(),
             signins: crate::signins::SignIns::open(home),
             resuming: Mutex::new(HashMap::new()),

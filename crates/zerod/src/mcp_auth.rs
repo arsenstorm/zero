@@ -2,8 +2,9 @@
 //! CLI signs in, never Zero: a short-lived CLI of Zero's (claude -p, codex app-server) is asked for its sign-in link
 //! and hears the callback itself, so it doesn't matter whether the task that wanted it is still running. Once per
 //! server per zerod: its link goes to the user in the inbox (one ask, whichever tasks want it) and in each task that
-//! wants it; the ask is taken back once the server connects, and the tasks reconnect it. Settings' Sign in starts one
-//! whenever the user asks.
+//! wants it; the ask is taken back once the server connects, and the tasks reconnect it. Across restarts, once a day
+//! at most, and never again after Not now until a sign-in or a change to the server (`Asked`). Settings' Sign in
+//! starts one whenever the user asks.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock, Weak};
@@ -56,6 +57,16 @@ struct Attempt {
     over: bool,
 }
 
+/// What the user was asked of a server, kept across restarts (`keep_in`): one ask a day at most, none once they said
+/// Not now, until a sign-in (Settings') or a change to the server.
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Default)]
+struct Asked {
+    at: i64,
+    not_now: bool,
+}
+
+const ASKED_AGAIN_AFTER: i64 = 24 * 60 * 60;
+
 /// Whether a server is one Zero signs in to itself.
 pub type Owns = Arc<dyn Fn(&str) -> bool + Send + Sync>;
 
@@ -69,6 +80,9 @@ pub struct McpAuth {
     connectors: Mutex<std::collections::HashSet<String>>,
     /// The URLs of CLIs' own servers Zero found it can't sign in to itself: not asked again.
     declined: Mutex<std::collections::HashSet<String>>,
+    /// Where `asked` is kept, and what it holds.
+    kept: OnceLock<std::path::PathBuf>,
+    asked: Mutex<HashMap<String, Asked>>,
     me: Weak<McpAuth>,
 }
 
@@ -81,13 +95,50 @@ impl McpAuth {
             attempts: Mutex::default(),
             connectors: Mutex::default(),
             declined: Mutex::default(),
+            kept: OnceLock::new(),
+            asked: Mutex::default(),
             me: me.clone(),
         })
     }
 
-    /// Where its asks go, and how tasks are told: given once.
+    /// Where what the user was asked is kept (`file`), read from it now: given once.
+    pub fn keep_in(&self, file: std::path::PathBuf) {
+        let read = std::fs::read(&file).ok().and_then(|data| serde_json::from_slice(&data).ok());
+        *self.asked.lock().unwrap() = read.unwrap_or_default();
+        let _ = self.kept.set(file);
+    }
+
+    fn keep_asked(&self, change: impl FnOnce(&mut HashMap<String, Asked>)) {
+        let mut asked = self.asked.lock().unwrap();
+        change(&mut asked);
+        if let Some(file) = self.kept.get()
+            && let Err(error) =
+                serde_json::to_vec(&*asked).map_err(|e| e.to_string()).and_then(|data| crate::integrations::write_private(file, &data))
+        {
+            eprintln!("zerod: couldn't keep what the user was asked of MCP sign-ins: {error}")
+        }
+    }
+
+    /// Where its asks go, and how tasks are told: given once. Not now on one of its asks is kept.
     pub fn attach(&self, inbox: Arc<Inbox>, tell: Tell) {
+        let mut events = inbox.subscribe();
         let _ = self.inbox.set((inbox, tell));
+        let me = self.me.clone();
+        tokio::spawn(async move {
+            loop {
+                let ask = match events.recv().await {
+                    Ok(crate::inbox::InboxEvent::Ask(ask)) if ask.state == crate::ask::AskState::Declined => ask,
+                    Ok(_) | Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
+                    Err(_) => return,
+                };
+                let Some(me) = me.upgrade() else { return };
+                let server =
+                    me.attempts.lock().unwrap().iter().find(|(_, a)| a.ask.as_deref() == Some(ask.id.as_str())).map(|(s, _)| s.clone());
+                if let Some(server) = server {
+                    me.keep_asked(|asked| asked.entry(server).or_default().not_now = true)
+                }
+            }
+        });
     }
 
     /// A task's CLI says `job.server` needs signing in: signed in to the first time this zerod hears of it; a task that
@@ -103,6 +154,12 @@ impl McpAuth {
             }
             if !attempt.sessions.contains(&conversation.id) {
                 attempt.sessions.push(conversation.id.clone())
+            }
+            // Said Not now, or asked today already (before a restart): Settings' Sign in is there.
+            let held = self.asked.lock().unwrap().get(&server).is_some_and(|a| a.not_now || crate::now() - a.at < ASKED_AGAIN_AFTER);
+            if fresh && held {
+                attempt.over = true;
+                return;
             }
             if fresh {
                 drop(attempts);
@@ -143,10 +200,15 @@ impl McpAuth {
 
     /// A server's config changed: a sign-in that ended for the old one no longer stops a new one.
     pub fn forget(&self, server: &str) {
-        let mut attempts = self.attempts.lock().unwrap();
-        if attempts.get(server).is_some_and(|a| a.over) {
-            attempts.remove(server);
+        {
+            let mut attempts = self.attempts.lock().unwrap();
+            if attempts.get(server).is_some_and(|a| a.over) {
+                attempts.remove(server);
+            }
         }
+        self.keep_asked(|asked| {
+            asked.remove(server);
+        });
     }
 
     /// A task's Claude says claude.ai connector `server` needs connecting: told once per zerod, in the first task.
@@ -231,6 +293,7 @@ impl McpAuth {
             ask.link = Some(url.into());
             let id = inbox.create(ask, false).id;
             self.attempts.lock().unwrap().entry(server.into()).or_default().ask = Some(id);
+            self.keep_asked(|asked| *asked.entry(server.into()).or_default() = Asked { at: crate::now(), not_now: false });
         }
         for session in &sessions {
             tell(session, server, News::Link(url))
@@ -244,6 +307,12 @@ impl McpAuth {
             attempt.over = true;
             (attempt.ask.take(), attempt.sessions.clone())
         };
+        // Signed in (from the ask or Settings): asked again if it's ever lost.
+        if outcome.is_ok() {
+            self.keep_asked(|asked| {
+                asked.remove(server);
+            })
+        }
         let Some((inbox, tell)) = self.inbox.get() else { return };
         if let Some(id) = ask {
             let reason = match &outcome {

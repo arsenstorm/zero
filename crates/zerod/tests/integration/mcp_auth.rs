@@ -207,3 +207,68 @@ async fn a_claude_ai_connector_is_never_signed_in_to_and_said_once() {
     assert!(inbox.open_asks().is_empty(), "no ask");
     assert_eq!(*told.lock().unwrap(), ["a claude.ai Amazonomics Connector"], "once per zerod, in the task that first hit it");
 }
+
+/// A Zero's sign-ins, its inbox, the sign-ins it ran and how the test ends them.
+type Started = (Arc<McpAuth>, Arc<zerod::inbox::Inbox>, Arc<Mutex<Vec<String>>>, Ends);
+
+/// A Zero with its asks' memory in `home`, as each start makes one.
+fn zero_in(home: &std::path::Path) -> Started {
+    let (run, runs, ends) = runner();
+    let inbox = zerod::inbox::Inbox::open(None, vec![]);
+    inbox.configure(Duration::from_millis(10), 3600);
+    let auth = McpAuth::new(run);
+    auth.keep_in(home.join("mcp-asks.json"));
+    auth.attach(inbox.clone(), Box::new(|_: &str, _: &str, _: News| {}));
+    (auth, inbox, runs, ends)
+}
+
+#[tokio::test]
+async fn not_now_is_kept_across_restarts_until_a_sign_in_from_settings_or_a_change() {
+    let home = crate::common::temp_dir("mcp-auth-not-now");
+    let a = Conversation::new("a", Provider::Claude, "/work/a");
+    let (auth, inbox, _, _) = zero_in(&home);
+    auth.wanted(&a, job(&a, "amie"));
+    until(|| inbox.open_asks().len() == 1).await;
+    let id = inbox.open_asks()[0].id.clone();
+    inbox.choose(&id, 1);
+    until(|| inbox.ask(&id).is_some_and(|a| a.state == AskState::Declined)).await;
+    tokio::time::sleep(Duration::from_millis(50)).await;
+
+    // Zero restarts: not asked again, and no sign-in run for it.
+    let (auth, inbox, runs, ends) = zero_in(&home);
+    auth.wanted(&a, job(&a, "amie"));
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    assert_eq!((runs.lock().unwrap().len(), inbox.open_asks().len()), (0, 0), "declined: no second ask after a restart");
+
+    // Signed in from Settings: asked again the next time it's lost.
+    auth.sign_in(job(&a, "amie")).await.unwrap();
+    ends.lock().unwrap().remove(0).send(Ok(())).unwrap();
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    let (auth, inbox, _, _) = zero_in(&home);
+    auth.wanted(&a, job(&a, "amie"));
+    until(|| inbox.open_asks().len() == 1).await;
+    inbox.choose(&inbox.open_asks()[0].id.clone(), 1);
+    tokio::time::sleep(Duration::from_millis(50)).await;
+
+    // The server's settings changed: asked again.
+    let (auth, inbox, _, _) = zero_in(&home);
+    auth.forget("amie");
+    auth.wanted(&a, job(&a, "amie"));
+    until(|| inbox.open_asks().len() == 1).await;
+}
+
+#[tokio::test]
+async fn an_ask_unanswered_isnt_made_again_by_a_restart_the_same_day() {
+    let home = crate::common::temp_dir("mcp-auth-once-a-day");
+    let a = Conversation::new("a", Provider::Claude, "/work/a");
+    let (auth, inbox, _, ends) = zero_in(&home);
+    auth.wanted(&a, job(&a, "amie"));
+    until(|| inbox.open_asks().len() == 1).await;
+    ends.lock().unwrap().remove(0).send(Err("the sign-in wasn't finished".into())).unwrap();
+    until(|| inbox.open_asks().is_empty()).await;
+
+    let (auth, inbox, runs, _) = zero_in(&home);
+    auth.wanted(&a, job(&a, "amie"));
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    assert_eq!((runs.lock().unwrap().len(), inbox.open_asks().len()), (0, 0), "asked today already");
+}
