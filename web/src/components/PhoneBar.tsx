@@ -38,7 +38,7 @@ export function PhoneBar({
       </h1>
       {lost && (
         <button type="button" onClick={() => zero.retryNow()} title="Can't reach your machine" className="h-11 shrink-0 px-2 text-[13px] text-muted">
-          Offline · <span className="font-medium text-ink">Retry</span>
+          Can't reach · <span className="font-medium text-ink">Retry</span>
         </button>
       )}
       {actions}

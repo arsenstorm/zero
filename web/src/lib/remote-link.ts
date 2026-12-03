@@ -107,7 +107,7 @@ export async function privateKeyOf(kept: Pairing): Promise<CryptoKey> {
 const KEEP = "This browser couldn't keep the key it joined with, so it can't stay in";
 
 /** Said first wherever a browser would pair or join, when canKeep says no. */
-export const FORGOTTEN = "Your machine has forgotten this browser: it was removed in Devices, or not seen for a while after joining. Join it again";
+export const FORGOTTEN = "Your machine has forgotten this browser: it was removed in Devices, or it joined and didn't come back within 10 minutes. Join or pair it again";
 export const CANT_KEEP = "This browser can't keep Zero's key, so it can't stay paired with your machines.";
 
 // The probes' throwaway entries, beside the pairing.

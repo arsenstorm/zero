@@ -67,6 +67,8 @@ export async function joinByAsk(machine: Machine, shown: (code: string) => void,
   });
 }
 
+const UNREACHED = "Zero couldn't reach that machine's relay: check this device's connection, then try again";
+
 /** How long a step of the join waits for the machine's word, in ms: then it ends saying so, to be tried again. An ask
  *  waits for a member's answer, which the machine gives up on after 5 minutes. */
 export const WAIT = { answer: 20_000, ask: 6 * 60_000 };
@@ -131,7 +133,7 @@ async function dial(machine: Machine, way: 0 | 1, symbols: string, then: Way): P
         at += 4 + n;
       }
     };
-    waitFor(WAIT.answer, "Zero couldn't reach that machine's relay");
+    waitFor(WAIT.answer, UNREACHED);
     then.signal?.addEventListener("abort", () => end(new DOMException("Cancelled", "AbortError")));
     socket.onopen = () => {
       const [mine] = put(fromBase64(publicKey));
@@ -196,10 +198,10 @@ async function dial(machine: Machine, way: 0 | 1, symbols: string, then: Way): P
       void fetch(`${relay.replace(/^ws/, "http")}/status`, { mode: "no-cors", cache: "no-store" }).then(
         // Opaque (no-cors): only that the relay answered at all, never its status, so the words claim no more.
         () => end(new Error("The relay answered but wouldn't link to that machine: most likely it is off or asleep, or Zero isn't running on it. Try again once it is")),
-        () => end(new Error("Zero couldn't reach that machine's relay: check this device's connection, then try again")),
+        () => end(new Error(UNREACHED)),
       );
     };
     // After removeDevice, the link closed is its answer (zerod sends a removed device nothing more): forgotten.
-    socket.onclose = () => refused || end(leaving ? unkept(true) : new Error(step === 0 ? "Zero couldn't reach that machine's relay" : step === 1 ? then.early : then.refused));
+    socket.onclose = () => refused || end(leaving ? unkept(true) : new Error(step === 0 ? UNREACHED : step === 1 ? then.early : then.refused));
   });
 }
