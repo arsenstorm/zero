@@ -980,6 +980,10 @@ class Zero {
       conversation = { ...conversation, items: [...held.items.slice(0, overlap), ...conversation.items] };
       earlier = Math.max(0, earlier - overlap);
     }
+    // Not going on from what was held (a gap while away, a rewind's cut): the kept outline may miss marks, so it's read
+    // again. outline.ts extend takes the items held as unbroken since it was read.
+    const newest = held?.items.at(-1)?.id;
+    if (!newest || !conversation.items.some((i) => i.id === newest)) this.outlines.delete(conversation.id);
     const sent = new Set(conversation.items.map((i) => (i.kind.type === "user" ? i.kind.sent : undefined)));
     this.set({
       conversations: { ...this.truth.conversations, [conversation.id]: conversation },
@@ -1000,8 +1004,6 @@ class Zero {
     if (seq <= held.seq) return;
     if (seq !== held.seq + 1) return void this.recent(session);
     // A rewind undone, or one back past what's held: the conversation as zerod has it now.
-    // A rewind takes marks the kept outline has: read again.
-    if (change.type === "rewound" || change.type === "unrewound") this.outlines.delete(session);
     if (change.type === "unrewound" || (change.type === "rewound" && !held.items.some((i) => i.id === change.before))) return void this.recent(session);
     const next = apply({ ...held, seq }, change);
     this.keep(next, this.truth.earlier[session] ?? 0);

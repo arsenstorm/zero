@@ -109,3 +109,34 @@ test("outline, on a task its workers drive: read once, though the user's last me
   expect(a).toEqual(first);
   expect(b).toEqual(first);
 }, 40_000);
+
+test("outline after a gap: what came while the link was down is read again, once", async () => {
+  const { zero } = await import("../src/lib/zero");
+  const op = (body: Record<string, unknown>) => fetch(`${page}/op`, { method: "POST", body: JSON.stringify(body) }).then((r) => r.json());
+  await zero.recent("s-readme");
+  const outlines = () => sent.filter((s) => s.op === "outline").length;
+  const before = outlines();
+  const first = await zero.outline("s-readme");
+  expect(outlines()).toBe(before + 1);
+
+  // Away: a message of the user's from another device, then enough reports to take it past the 40 the page reads back.
+  await op({ op: "mockLink", down: true });
+  await until(() => zero.state.status === "offline", 5000);
+  const phone = `From the phone ${Date.now()}`;
+  await op({ op: "send", session: "s-readme", text: phone });
+  await Bun.sleep(15);
+  for (let n = 0; n < 16; n++) await op({ op: "send", session: "s-readme", text: `<!-- from: worker -->\naway ${n}` }), await Bun.sleep(15);
+  for (let end = Date.now() + 15_000; ; await Bun.sleep(100)) {
+    const items = (await op({ op: "recent", session: "s-readme" })).result.conversation.items as any[];
+    if (!items.some((i) => i.kind.text === phone) && items.at(-1).kind.type === "agent" && items.at(-1).status === "done") break;
+    if (Date.now() > end) throw new Error("The reports didn't end");
+  }
+
+  await op({ op: "mockLink", down: false });
+  zero.retryNow();
+  await until(() => zero.state.status === "ready", 5000);
+  const now = await zero.outline("s-readme");
+  expect(outlines()).toBe(before + 2);
+  expect(now.length).toBe(first.length + 1);
+  expect(now.at(-1)!.text).toBe(phone);
+}, 40_000);
