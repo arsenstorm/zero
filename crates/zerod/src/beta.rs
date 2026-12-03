@@ -51,17 +51,18 @@ pub fn set_sockets(cli: &Path, daemon: &Path) {
         .set([("ZERO_SOCKET".into(), cli.to_string_lossy().into_owned()), ("ZERO_DAEMON".into(), daemon.to_string_lossy().into_owned())]);
 }
 
-static OWN_SOCKET: OnceLock<PathBuf> = OnceLock::new();
+static OWN_SOCKETS: OnceLock<Vec<PathBuf>> = OnceLock::new();
 
-/// zerod's own socket, when its agents are given another (F1: the agents' socket, server::serve_agents): what their
-/// profile refuses (seatbelt.rs). Set once, at start.
-pub fn set_own_socket(socket: &Path) {
-    let _ = OWN_SOCKET.set(std::path::absolute(socket).unwrap_or(socket.into()));
+/// zerod's own sockets, when its agents are given others that answer a task only (F1: the agents' socket,
+/// server::serve_agents, and the agents' asks socket, cli::serve_for): what their profile refuses (seatbelt.rs). Set
+/// once, at start.
+pub fn set_own_sockets(sockets: &[&Path]) {
+    let _ = OWN_SOCKETS.set(sockets.iter().map(|socket| std::path::absolute(socket).unwrap_or(socket.into())).collect());
 }
 
-/// What `set_own_socket` set.
-pub fn own_socket() -> Option<&'static Path> {
-    OWN_SOCKET.get().map(PathBuf::as_path)
+/// What `set_own_sockets` set.
+pub fn own_sockets() -> &'static [PathBuf] {
+    OWN_SOCKETS.get().map(Vec::as_slice).unwrap_or_default()
 }
 
 /// What `set_sockets` set, for a session's environment (process.rs).

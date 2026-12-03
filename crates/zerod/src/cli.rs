@@ -42,13 +42,30 @@ struct Response {
     message: Option<String>,
 }
 
+/// The task a connection's peer runs inside, from the kernel's word of who it is (Daemon::task_of); none for a
+/// process of the user's own.
+pub type Peer = Arc<dyn Fn(Option<[u32; 8]>) -> Option<String> + Send + Sync>;
+
+/// The socket with no word on its peers: every connection as the user's own.
 pub async fn serve(inbox: Arc<Inbox>, socket: PathBuf) -> std::io::Result<()> {
+    serve_for(inbox, socket, Arc::new(|_| None), false).await
+}
+
+/// The socket answering each connection as the task its peer runs inside: its own asks, under its own name, whatever
+/// it sends (a name is only a claim). A peer inside no task is the user's own process, answered as ever; with
+/// `tasks_only` (the socket profiled agents get, their profile refusing the other) it is answered nothing, as a
+/// process that left its task's tree is still inside its profile.
+pub async fn serve_for(inbox: Arc<Inbox>, socket: PathBuf, peer: Peer, tasks_only: bool) -> std::io::Result<()> {
     let _ = std::fs::remove_file(&socket);
     let listener = UnixListener::bind(&socket)?;
     std::fs::set_permissions(&socket, std::fs::Permissions::from_mode(0o600))?;
     loop {
         let stream = crate::server::next_connection(&listener).await;
-        tokio::spawn(connection(inbox.clone(), stream));
+        let (inbox, peer) = (inbox.clone(), peer.clone());
+        tokio::spawn(async move {
+            let task = peer(crate::peer::audit_token(std::os::fd::AsRawFd::as_raw_fd(&stream)));
+            connection(inbox, stream, task, tasks_only).await
+        });
     }
 }
 
@@ -62,17 +79,51 @@ fn error(message: String) -> Response {
     Response { op: "error", message: Some(message), ..Default::default() }
 }
 
-async fn connection(inbox: Arc<Inbox>, stream: UnixStream) {
+/// The name a task's asks go by (bridge::identity).
+fn name_of(task: &str) -> String {
+    format!("zerod-{task}")
+}
+
+/// `ask` as `task`'s own, whoever it says it is from: what names its asker on a card (its task, title, session,
+/// how to start it) is zerod's to say, as for its own asks (bridge::identity); what zerod knows of the task fills
+/// the rest (Inbox::create).
+fn as_task(ask: &mut Ask, task: Option<&str>) {
+    if let Some(task) = task {
+        let agent = &mut ask.agent;
+        agent.name = name_of(task);
+        (agent.runtime, agent.reference) = (Some("zerod".into()), Some(task.into()));
+        (agent.session, agent.label, agent.launch) = (None, None, None);
+    }
+}
+
+async fn connection(inbox: Arc<Inbox>, stream: UnixStream, task: Option<String>, tasks_only: bool) {
     let (read, mut out) = stream.into_split();
     let mut lines = BufReader::new(read).lines();
+    // Its request read before any refusal, so the answer isn't lost to a write on a closed socket.
     let Ok(Some(line)) = lines.next_line().await else { return };
-    let request: Request = match serde_json::from_str(&line) {
+    if tasks_only && task.is_none() {
+        send(&mut out, error("This socket answers a Zero task's own `zero`, run inside it".into())).await;
+        return;
+    }
+    let mut request: Request = match serde_json::from_str(&line) {
         Ok(request) => request,
         Err(e) => {
             send(&mut out, error(format!("not a request: {e}"))).await;
             return;
         }
     };
+    let task = task.as_deref();
+    if let Some(ask) = request.ask.as_mut() {
+        as_task(ask, task)
+    }
+    // Another task's ask is no ask of this one's: not there, as far as it is told.
+    let own = |ask: &Ask| task.is_none_or(|task| ask.agent.name == name_of(task));
+    if let (Some(id), "wait" | "status" | "withdraw") = (&request.id, request.op.as_str())
+        && inbox.ask(id).is_some_and(|ask| !own(&ask))
+    {
+        send(&mut out, error(format!("no such ask {id}"))).await;
+        return;
+    }
     match request.op.as_str() {
         "create" => {
             let Some(mut incoming) = request.ask else {
@@ -159,8 +210,13 @@ async fn connection(inbox: Arc<Inbox>, stream: UnixStream) {
             send(&mut out, Response { op: "prompt", message: Some(source.into()), ..Default::default() }).await;
         }
         "list" => {
-            let asks = if request.open == Some(true) { inbox.open_asks() } else { inbox.asks() };
+            let mut asks = if request.open == Some(true) { inbox.open_asks() } else { inbox.asks() };
+            asks.retain(own);
             send(&mut out, Response { op: "asks", asks: Some(asks), ..Default::default() }).await;
+        }
+        // The user's words are the user's: a task writes to another as itself (`zero send`).
+        "message" if task.is_some() => {
+            send(&mut out, error("Only the user writes as the user: zero send <task> \"…\"".into())).await;
         }
         "message" => {
             let (Some(agent), Some(text)) = (request.agent, request.text) else {

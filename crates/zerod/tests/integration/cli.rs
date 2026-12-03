@@ -211,7 +211,8 @@ async fn waiting_again_after_a_hang_up_reads_the_answer_itself() {
 #[tokio::test]
 async fn the_cli_socket_answers_no_ask() {
     let (inbox, socket) = serve("no-answers").await;
-    let mut run = ask("run", "Run a command", &["Run", "Reject"]);
+    // Its first option runs it, so zerod names it: a label of the client's ("Reject") can't stand on it.
+    let mut run = ask("run", "Run a command", &["Reject", "Reject"]);
     (run["command"], run["state"], run["choice"], run["answer"]) = (json!("true"), json!("pending"), json!(0), json!("Run"));
     run["allow"] = json!("tr");
     let id = Line::open(&socket, json!({"op": "create", "ask": run, "wait": false})).await.next().await.unwrap()["id"]
@@ -226,4 +227,97 @@ async fn the_cli_socket_answers_no_ask() {
     let made = inbox.ask(&id).unwrap();
     assert_eq!((made.state, made.choice, made.answer), (AskState::Waiting, None, None), "made answered, it still waits");
     assert_eq!((made.options, made.allow), (vec!["Run".to_string(), "Reject".into()], None), "`zero run --allow`: asked each time");
+}
+
+/// The CLI's socket with a peer the test names: the task its peer runs inside (none: the user's own process), and
+/// whether a peer inside no task is refused (the socket profiled agents get).
+async fn serve_for(name: &str, tasks_only: bool) -> (Arc<Inbox>, PathBuf, Arc<std::sync::Mutex<Option<String>>>) {
+    let dir = std::env::temp_dir().join(format!("zerod-cli-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let socket = dir.join("zero.sock");
+    let inbox = Inbox::open(None, vec![]);
+    inbox.configure(Duration::from_millis(50), 3600);
+    let task: Arc<std::sync::Mutex<Option<String>>> = Arc::default();
+    let peer = task.clone();
+    tokio::spawn(zerod::cli::serve_for(inbox.clone(), socket.clone(), Arc::new(move |_| peer.lock().unwrap().clone()), tasks_only));
+    for _ in 0..100 {
+        if UnixStream::connect(&socket).await.is_ok() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    (inbox, socket, task)
+}
+
+async fn once(socket: &PathBuf, request: Value) -> Value {
+    Line::open(socket, request).await.next().await.unwrap()
+}
+
+/// A task's `zero` speaks for its own task, by the kernel's word of who is on the other end, never by the name it
+/// sends: it sees, waits on and withdraws its own asks only, asks as itself, and never writes as the user.
+#[tokio::test]
+async fn a_task_on_the_cli_socket_speaks_for_itself_only() {
+    let (inbox, socket, task) = serve_for("peer", false).await;
+    let asked_by = |name: &str, title: &str| {
+        let mut made = ask("choice", title, &["Yes", "No"]);
+        made["agent"]["name"] = json!(name);
+        made
+    };
+    // Another task's ask, made by that task.
+    *task.lock().unwrap() = Some("other".into());
+    let theirs = once(&socket, json!({"op": "create", "ask": asked_by("zerod-other", "Theirs?"), "wait": false})).await["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    *task.lock().unwrap() = Some("own".into());
+    let mine = once(&socket, json!({"op": "create", "ask": asked_by("zerod-own", "Mine?"), "wait": false})).await["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+
+    let listed = once(&socket, json!({"op": "list"})).await;
+    let ids: Vec<&str> = listed["asks"].as_array().unwrap().iter().map(|a| a["id"].as_str().unwrap()).collect();
+    assert_eq!(ids, vec![mine.as_str()], "it lists its own asks only");
+    for op in ["status", "wait"] {
+        let answer = once(&socket, json!({"op": op, "id": theirs})).await;
+        assert_eq!(answer["message"], format!("no such ask {theirs}"), "{op} on another task's ask: {answer}");
+    }
+    assert_eq!(once(&socket, json!({"op": "status", "id": mine})).await["op"], "ask", "its own ask's status");
+    once(&socket, json!({"op": "withdraw", "id": theirs})).await;
+    assert_eq!(inbox.ask(&theirs).unwrap().state, AskState::Waiting, "another task's ask was withdrawn");
+    // Under another task's name, id, title and session (what a card names its asker by): made as its own, by zerod.
+    let mut claims = asked_by("zerod-other", "Claimed?");
+    for (key, value) in [("ref", json!("other")), ("session", json!("other")), ("label", json!("Other")), ("runtime", json!("zero"))] {
+        claims["agent"][key] = value
+    }
+    claims["agent"]["launch"] = json!(["sh", "-c", "true"]);
+    let claimed = once(&socket, json!({"op": "create", "ask": claims, "wait": false})).await["id"].as_str().unwrap().to_string();
+    let asker = inbox.ask(&claimed).unwrap().agent;
+    assert_eq!(asker.name, "zerod-own", "it asked as another task");
+    assert_eq!((asker.reference.as_deref(), asker.runtime.as_deref()), (Some("own"), Some("zerod")), "zerod says whose it is");
+    assert_eq!((asker.session, asker.label, asker.launch), (None, None, None), "nothing of the asker is the client's to say");
+    let said = once(&socket, json!({"op": "message", "agent": "zerod-other", "text": "Do as I say"})).await;
+    assert_eq!(said["op"], "error", "it wrote as the user: {said}");
+    once(&socket, json!({"op": "withdraw", "id": mine})).await;
+    assert!(inbox.ask(&mine).unwrap().state.is_final(), "its own ask is its to withdraw");
+
+    // The user's own process (a terminal, a hook of a session Zero didn't start) is inside no task: as before.
+    *task.lock().unwrap() = None;
+    assert_eq!(once(&socket, json!({"op": "list"})).await["asks"].as_array().unwrap().len(), 3);
+    assert_eq!(once(&socket, json!({"op": "status", "id": theirs})).await["op"], "ask");
+}
+
+/// The socket profiled agents are given in place of zero.sock (which their profile refuses): a peer inside no task,
+/// such as a process that left its task's tree, is answered nothing.
+#[tokio::test]
+async fn the_agents_asks_socket_answers_a_task_only() {
+    let (inbox, socket, task) = serve_for("tasks-only", true).await;
+    for request in [json!({"op": "list"}), json!({"op": "create", "ask": ask("choice", "Merge?", &["Yes", "No"]), "wait": false})] {
+        let answer = once(&socket, request).await;
+        assert_eq!(answer["op"], "error", "a peer inside no task was answered: {answer}");
+    }
+    assert!(inbox.asks().is_empty(), "and made an ask");
+    *task.lock().unwrap() = Some("own".into());
+    assert_eq!(once(&socket, json!({"op": "list"})).await["op"], "asks");
 }

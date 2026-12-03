@@ -55,7 +55,7 @@ fn world(name: &str) -> World {
         port: Some(port),
         exe: build.join("zero-beta"),
         bin: build.join("bin"),
-        daemon: Some(beside.join("zerod.sock")),
+        refused: vec![beside.join("zerod.sock"), beside.join("zero.sock")],
     };
     let file = root.join("agent.sb");
     std::fs::write(&file, profile(&places)).unwrap();
@@ -332,11 +332,14 @@ fn an_agent_still_reaches_the_beta_s_sockets() {
         let connect = "import socket, sys; socket.socket(socket.AF_UNIX).connect(sys.argv[1])";
         runs(&w, &format!("python3 -I -c '{connect}' '{}'", path.display()))
     };
-    // F1: zerod's own socket is refused by its path; the agents' socket beside it (and the CLI's) stay open.
-    let (daemon, agents, cli) = (listening("zerod.sock"), listening("agents.sock"), listening("zero.sock"));
+    // F1: zerod's own sockets are refused by their paths (the CLI's answers a peer inside no task as the user's own
+    // process, which one that left its task's tree would be); the agents' sockets beside them stay open.
+    let (daemon, cli) = (listening("zerod.sock"), listening("zero.sock"));
+    let (agents, asks) = (listening("agents.sock"), listening("asks.sock"));
     assert!(!reaches(&daemon), "an agent reached zerod's own socket");
+    assert!(!reaches(&cli), "an agent reached the CLI's own socket");
     assert!(reaches(&agents), "an agent couldn't reach the agents' socket");
-    assert!(reaches(&cli), "an agent couldn't reach the CLI's socket");
+    assert!(reaches(&asks), "an agent couldn't reach the agents' asks socket");
     assert!(runs(&w, &format!(". '{}' && [ \"$AGENT_ENV\" = 1 ]", w.beside.join("agent-env.sh").display())));
 }
 
@@ -473,7 +476,7 @@ fn write_profile() {
         home,
         exe: beside.join("zero-beta"),
         bin: beside.join("bin"),
-        daemon: Some(beside.join("zerod.sock")),
+        refused: vec![beside.join("zerod.sock"), beside.join("zero.sock")],
         beside,
         port: None,
     };

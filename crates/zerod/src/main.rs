@@ -92,9 +92,11 @@ async fn main() {
     let agents = zerod::seatbelt::on().then(|| args.socket.with_file_name("agents.sock"));
     if zerod::beta::isolated() {
         let theirs = agents.as_deref().unwrap_or(&args.socket);
-        zerod::beta::set_sockets(&args.cli_socket, theirs);
+        // And ask on one of their own (asks.sock), which answers a task only: their profile refuses zero.sock too.
+        let asks = agents.as_ref().map(|agents| agents.with_file_name("asks.sock"));
+        zerod::beta::set_sockets(asks.as_deref().unwrap_or(&args.cli_socket), theirs);
         if agents.is_some() {
-            zerod::beta::set_own_socket(&args.socket);
+            zerod::beta::set_own_sockets(&[&args.socket, &args.cli_socket]);
         }
         // Its Claude agents' Zero tools from this binary on this socket, never the plugin's (the user's Zero's).
         let exe = std::env::current_exe().and_then(|exe| exe.canonicalize()).unwrap_or_default();
@@ -119,12 +121,21 @@ async fn main() {
     let daemon = open_daemon(&args);
     let inbox = open_inbox(&daemon, &args);
     keep_liveness(&inbox);
-    let (cli, cli_socket) = (inbox.clone(), args.cli_socket.clone());
-    tokio::spawn(async move {
-        if let Err(error) = zerod::cli::serve(cli, cli_socket).await {
-            eprintln!("zerod: the CLI socket stopped: {error}")
-        }
-    });
+    // The CLI's socket answers a task's `zero` as that task, by who the kernel says its peer is; a peer inside no
+    // task is the user's own process. Profiled agents get asks.sock, which answers a task only.
+    let peer: zerod::cli::Peer = {
+        let daemon = daemon.clone();
+        Arc::new(move |token| daemon.task_of(token))
+    };
+    let asks = agents.as_ref().map(|agents| (agents.with_file_name("asks.sock"), true));
+    for (socket, tasks_only) in [(args.cli_socket.clone(), false)].into_iter().chain(asks) {
+        let (cli, peer) = (inbox.clone(), peer.clone());
+        tokio::spawn(async move {
+            if let Err(error) = zerod::cli::serve_for(cli, socket.clone(), peer, tasks_only).await {
+                eprintln!("zerod: the CLI socket {} stopped: {error}", socket.display())
+            }
+        });
+    }
     let mut terminate = signal(SignalKind::terminate()).expect("a SIGTERM handler");
     eprintln!("zerod: {} sessions, listening on {}", daemon.list().len(), args.socket.display());
     let zerod = zerod_for(&args, &daemon, inbox, own);

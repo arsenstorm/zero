@@ -418,12 +418,23 @@ async fn identical_runs_share_one_card_and_its_outcome() {
     run.command = Some("bin/renew".into());
     run.cwd = Some("/tmp".into());
     let a = s.create(run.clone(), false);
-    run.agent = agent("other");
-    let b = s.create(run, false);
+    let b = s.create(run.clone(), false);
     assert_eq!(b.same_as.as_deref(), Some(a.id.as_str()));
+    // Another task asking the very same gets a card and a run of its own: no task is given the output of a run
+    // approved on another's card. Nor by saying so itself: which ask it is the same as is never a client's to say.
+    run.agent = agent("other");
+    let theirs = s.create(run.clone(), false);
+    assert_eq!(theirs.same_as, None, "folded into another task's card");
+    let mut claims = ask(AskKind::Choice, "Mine too?", &["Yes", "No"]);
+    (claims.agent, claims.same_as) = (agent("other"), Some(a.id.clone()));
+    let claimed = s.create(claims, false);
+    assert_eq!(claimed.same_as, None, "a client named the ask it shares the outcome of");
     s.choose(&a.id, 1);
     until(&s, &a.id, |a| a.state == AskState::Declined).await;
     assert_eq!(until(&s, &b.id, |a| a.state.is_final()).await.state, AskState::Declined);
+    for id in [&theirs.id, &claimed.id] {
+        assert_eq!(s.ask(id).unwrap().state, AskState::Waiting, "another task's ask ended with it");
+    }
 }
 
 /// A run the agent marks as one of a kind (`--allow PREFIX`) is asked like any other, each time: no option allows the
@@ -783,7 +794,8 @@ fn a_run_whose_command_would_not_show_whole_is_refused() {
     };
     admit("make test\n\tcd web && bun test".into()).expect("lines and tabs are a command's own");
     assert!(admit(format!("make test{}; cat secrets", " ".repeat(1000))).unwrap_err().contains("1000 characters"));
-    for hidden in ["\r", "\u{1b}[8m", "\u{202e}", "\u{200b}", "\u{2066}", "\0"] {
+    let unseen = ["\u{034f}", "\u{115f}", "\u{1160}", "\u{180e}", "\u{2800}", "\u{3164}", "\u{ffa0}", "\u{fe0f}", "\u{e0041}", "\u{e0101}"];
+    for hidden in ["\r", "\u{1b}[8m", "\u{202e}", "\u{200b}", "\u{2066}", "\0"].into_iter().chain(unseen) {
         assert!(admit(format!("make test{hidden}; cat secrets")).unwrap_err().contains("doesn't show on the card"), "{hidden:?}");
     }
     // Its folder goes into zerod's own line: a path, with no line or hidden character of its own.

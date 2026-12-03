@@ -268,6 +268,9 @@ impl Inbox {
         let hidden = |c: char| {
             (c.is_control() && !(lines && (c == '\n' || c == '\t')))
                 || matches!(c, '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{2069}' | '\u{feff}' | '\u{00ad}' | '\u{061c}')
+                // Drawn as nothing, or as a blank: combining joiner, fillers, the blank Braille cell, variation selectors, tags.
+                || matches!(c, '\u{034f}' | '\u{115f}' | '\u{1160}' | '\u{180e}' | '\u{2800}' | '\u{3164}' | '\u{ffa0}'
+                    | '\u{fe00}'..='\u{fe0f}' | '\u{e0000}'..='\u{e007f}' | '\u{e0100}'..='\u{e01ef}')
         };
         match text.chars().find(|c| hidden(*c)) {
             Some(c) => Err(format!("a run's {what} can't hold the character U+{:04X}: it doesn't show on the card", c as u32)),
@@ -455,12 +458,19 @@ impl Inbox {
         let mut state = self.lock();
         // Done is confirmed through `done` alone (its token, or the user's word): never taken as a client sent it.
         ask.confirmed = false;
+        // Nor which ask it shares the outcome of: zerod's own to find (a run its own task already asks for).
+        ask.same_as = None;
         ask.done_check = false;
         ask.mcp_made = false;
         // Nor a run's answer: only the user's, given after it was made. Nor its kind allowed for the task: each run
         // is asked, as it goes outside its task's limits (no approval stands for a later run).
         if ask.kind == AskKind::Run {
             (ask.answer, ask.choice, ask.run, ask.exit_code, ask.allow) = (None, None, None, None, None);
+            // Its first option is the one that runs it (`declines`), so it says so, whatever label the client sent.
+            match ask.options.first_mut() {
+                Some(first) => *first = "Run".into(),
+                None => ask.options.push("Run".into()),
+            }
         }
         // A run is approved on this machine only, and its card says what approving means in zerod's words, apart from
         // the agent's why: where it runs and where its output goes.
@@ -533,10 +543,12 @@ impl Inbox {
             }
             ask.options.insert(1, ALLOW_FOR_TASK.into());
         }
-        // A run another agent already asks for, unanswered: one card, one run, both told the outcome.
+        // A run its task already asks for, unanswered: one card, one run, both asks told the outcome. Another task's
+        // is never folded in: a run's output goes to the task whose card the user approved, and no other.
         if ask.kind == AskKind::Run
             && let Some(original) = state.asks.iter().rev().find(|a| {
                 a.kind == AskKind::Run
+                    && a.agent.name == ask.agent.name
                     && a.state == AskState::Waiting
                     && a.same_as.is_none()
                     && a.command == ask.command
