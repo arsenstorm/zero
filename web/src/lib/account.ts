@@ -23,6 +23,12 @@ export function accountServed(): Promise<boolean> {
   return served;
 }
 
+/** The Pair screen for a page with no pairing: zero-beta's own page takes its code; a console leads to the account,
+ *  Join when signed in, Sign in when not (a phone there has no terminal for zero-beta's command); with no account
+ *  server, the pair link alone. */
+export const pairScreen = (hostname: string, account: { served: boolean; email?: string }) =>
+  /^(zero\.localhost|127\.0\.0\.1|localhost|\[::1\])$/.test(hostname) ? "code" : account.email ? "join" : account.served ? "signIn" : "link";
+
 /** The server's no, in the page's words, with its code: SESSION_NOT_FRESH and PASSKEY_NEEDED ask who it is again. */
 export class AccountError extends Error {
   constructor(

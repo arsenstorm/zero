@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { type Machine, thisMachine } from "./account";
+import { type Machine, pairScreen, thisMachine } from "./account";
 
 const machine = (mac: string): Machine => ({ signing: `s-${mac}`, noise: "n", relay: "wss://relay.example", mac });
 
@@ -11,4 +11,14 @@ test("this Mac's row: by its id, else the account's only machine", () => {
   expect(thisMachine([machine("a1")], null)?.mac).toBe("a1");
   expect(thisMachine(two, "c3")).toBeUndefined();
   expect(thisMachine(undefined, "a1")).toBeUndefined();
+});
+
+test("on a console the Pair screen is never zero-beta's code: signed in it is Join, signed out Sign in", () => {
+  for (const host of ["console.withzero.dev", "local.console.withzero.dev"]) {
+    expect(pairScreen(host, { served: true, email: "a@b.c" })).toBe("join");
+    expect(pairScreen(host, { served: true })).toBe("signIn");
+    // An account server that didn't answer: the pair link, never the code.
+    expect(pairScreen(host, { served: false })).toBe("link");
+  }
+  expect(pairScreen("zero.localhost", { served: false })).toBe("code");
 });

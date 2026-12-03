@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { cn } from "cn";
 import { type FormEvent, useEffect, useRef, useState } from "react";
-import { accountServed, session } from "../lib/account";
+import { accountServed, pairScreen, session } from "../lib/account";
 import { CANT_KEEP } from "../lib/remote-link";
 import { useZero, zero } from "../lib/zero";
 import { useKeeps } from "./Join";
@@ -12,7 +12,7 @@ import { field, primary } from "./ui/look";
 // zero-beta takes a code at /pair only on this machine (its Host check; its page's name is zero.localhost): a page
 // from anywhere else, such as the console at console.withzero.dev, pairs by the link zero-beta prints.
 export function Pairing() {
-  return /^(zero\.localhost|127\.0\.0\.1|localhost|\[::1\])$/.test(location.hostname) ? <WithCode /> : <WithLink />;
+  return pairScreen(location.hostname, { served: false }) === "code" ? <WithCode /> : <WithLink />;
 }
 
 // How to get a new code, as zero-beta says it (`GET /pair`): the command that restarts it, and the one that reads the
@@ -52,58 +52,55 @@ function WithLink() {
       {!hosted && <PasteLink cant={cant} />}
     </>
   );
-  // Nothing until the account answers: signed in, the page leads with another screen, so neither shows and then swaps.
+  // Nothing until the account answers: signed in or not, a console leads with another screen, so neither shows and then
+  // swaps.
   if (!account) return <main className="min-h-dvh bg-page" />;
-  if (account.email)
+  const screen = pairScreen(location.hostname, account);
+  if (screen === "link")
     return (
       <main className="flex min-h-dvh items-center justify-center bg-page px-6">
         <div className="flex w-full max-w-sm flex-col gap-3">
           <Logo className="size-9" />
-          <h1 className="text-[28px] leading-tight font-semibold text-balance">Join your machines</h1>
+          <h1 className="text-[28px] leading-tight font-semibold text-balance">Pair this browser with Zero</h1>
           {first}
-          <p className="text-[15px] leading-relaxed text-muted text-pretty">
-            You're signed in as <span className="font-medium text-ink">{account.email}</span>. Join one of your account's machines with your Secret
-            Key, or ask on a machine already in.
-          </p>
+          {pair}
           {alert}
-          {cant ? (
-            <span aria-disabled="true" title={CANT_KEEP} className={cn(primary, "mt-1 flex h-11 items-center justify-center opacity-60 md:h-9")}>
-              Join a machine
-            </span>
-          ) : (
-            <Link to="/account" className={cn(primary, "mt-1 flex h-11 items-center justify-center md:h-9")}>
-              Join a machine
-            </Link>
-          )}
-          <section aria-label="Pair by a link" className="mt-3 flex flex-col gap-3 border-t border-line pt-5">
-            <h2 className="text-[15px] font-semibold">Or pair by a link</h2>
-            {pair}
-          </section>
         </div>
       </main>
     );
+  // A console: the account first, with why this browser is here again; zero-beta's command only after, for a machine
+  // at hand.
+  const disabled = cn(primary, "mt-1 flex h-11 items-center justify-center opacity-60 md:h-9");
   return (
     <main className="flex min-h-dvh items-center justify-center bg-page px-6">
       <div className="flex w-full max-w-sm flex-col gap-3">
         <Logo className="size-9" />
-        <h1 className="text-[28px] leading-tight font-semibold text-balance">Pair this browser with Zero</h1>
+        <h1 className="text-[28px] leading-tight font-semibold text-balance">Join your machines</h1>
         {first}
-        {pair}
+        <p className="text-[15px] leading-relaxed text-muted text-pretty">
+          {account.email ? (
+            <>
+              You're signed in as <span className="font-medium text-ink">{account.email}</span>. Join one of your account's machines with your
+              Secret Key, or ask on a machine already in.
+            </>
+          ) : (
+            "Sign in to your Zero account, then join one of its machines with your Secret Key, or ask on a machine already in."
+          )}
+        </p>
         {alert}
-        {account.served && (
-          <p className="border-t border-line pt-4 text-[15px] leading-relaxed text-muted text-pretty">
-            Have a Zero account?{" "}
-            {cant ? (
-              <span aria-disabled="true" title={CANT_KEEP} className="font-medium text-ink underline decoration-dashed decoration-1 underline-offset-4 opacity-40">
-                Sign in to join your machines
-              </span>
-            ) : (
-              <Link to="/account" hash="in" className="font-medium text-ink underline decoration-dashed decoration-1 underline-offset-4">
-                Sign in to join your machines
-              </Link>
-            )}
-          </p>
+        {cant ? (
+          <span aria-disabled="true" title={CANT_KEEP} className={disabled}>
+            {account.email ? "Join a machine" : "Sign in"}
+          </span>
+        ) : (
+          <Link to="/account" hash={account.email ? undefined : "in"} className={cn(primary, "mt-1 flex h-11 items-center justify-center md:h-9")}>
+            {account.email ? "Join a machine" : "Sign in"}
+          </Link>
         )}
+        <section aria-label="Pair by a link" className="mt-3 flex flex-col gap-3 border-t border-line pt-5">
+          <h2 className="text-[15px] font-semibold">Or pair by a link</h2>
+          {pair}
+        </section>
       </div>
     </main>
   );
