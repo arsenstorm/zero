@@ -395,6 +395,8 @@ const without = (state: State, id: string): Partial<State> => {
 /** The wait before the next try at a link gone: quickly at first (a restart, a dropped socket), then up to a minute,
  *  never every few seconds for good. */
 const LINK_WAIT = 20_000;
+/** The machine out of reach a while (past a blip's few tries): said where the page is, its composer off in place. */
+export const linkLost = (s: Pick<State, "status" | "tries">) => s.status !== "ready" && (s.tries ?? 0) >= 4;
 export const backoff = (tries: number) => Math.min(60_000, 500 * 2 ** tries);
 
 // What each op is known to change, shown before zerod answers (zero.guess). What the page makes (a task, a pad, a Later

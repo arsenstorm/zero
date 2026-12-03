@@ -30,6 +30,7 @@ import {
   type Queued,
   queueOf,
   inInbox,
+  linkLost,
   teamOf,
   useZero,
   zero,
@@ -182,6 +183,8 @@ function TaskPage() {
   const machine = own?.device ?? conversation?.device;
   const macName = machine ? machineName(machine, devices) : null;
   const away = awayWith(own);
+  // The link to the machine lost a while: off in place, the words typed kept in the box (and its draft).
+  const lost = useZero(linkLost);
   const since = own?.since ? stamp(own.since * 1000) : null;
   const name = row?.task ?? (conversation ? taskName(conversation) : own ? nameOf(own) : "");
   // In both bars: held while it loads, said when Zero can't open it.
@@ -282,8 +285,16 @@ function TaskPage() {
                 ref={composer}
                 key={id}
                 label="Message"
-                placeholder={away ? `${macName} is offline${since ? ` since ${since}` : ""}` : working ? "Steer it while it works" : "Reply"}
-                disabled={away}
+                placeholder={
+                  lost
+                    ? "Can't reach your machine. What you type stays here"
+                    : away
+                      ? `${macName} is offline${since ? ` since ${since}` : ""}`
+                      : working
+                        ? "Steer it while it works"
+                        : "Reply"
+                }
+                disabled={away || lost}
                 onSend={(text, images, previews) => zero.send(id, text, images, previews)}
                 onQueue={busy && !away ? queue : undefined}
                 upload={away ? undefined : (file) => zero.upload(file, conversation?.device)}

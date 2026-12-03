@@ -3,7 +3,7 @@ import { Icon } from "./ui/icon";
 import { type FocusEvent, type PointerEvent, useEffect, useRef, useState } from "react";
 import { machines, mirrored, useMacNames } from "../lib/network";
 import { stamp } from "../lib/timeline";
-import { type BoardRow, nameOf, placeOf, stateTitle, type Summary, useInboxCount, useZero, workersOf, zero } from "../lib/zero";
+import { type BoardRow, linkLost, nameOf, placeOf, stateTitle, type Summary, useInboxCount, useZero, workersOf, zero } from "../lib/zero";
 import { fades } from "./fades";
 import { Peek, type Seen } from "./Peek";
 import { plain } from "../lib/plain";
@@ -63,7 +63,7 @@ export function Sidebar() {
   const workspaces = useZero((s) => s.workspaces);
   const current = useZero((s) => s.workspace);
   const status = useZero((s) => s.status);
-  const tries = useZero((s) => s.tries ?? 0);
+  const lost = useZero(linkLost);
   const relayed = useZero((s) => s.relayed);
   const read = useRead();
   const asks = useInboxCount();
@@ -162,7 +162,7 @@ export function Sidebar() {
           {(shown) => <h1 className="truncate text-[15px] font-semibold">{shown}</h1>}
         </Skeleton>
         <h1 className="truncate text-[15px] font-semibold md:hidden">Zero</h1>
-        {status !== "ready" && tries >= 4 ? (
+        {lost ? (
           // Through a relay, joining again may be the way back (the machine removed this browser); the user picks it,
           // and a join replaces the pairing only once it is in.
           <span className="ml-auto flex items-center gap-1 text-[13px] text-muted">

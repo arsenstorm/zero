@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { backoff, type BoardRow, markWaits, sessionId, shortId, workspaceId, zero } from "./zero";
+import { backoff, type BoardRow, linkLost, markWaits, sessionId, shortId, workspaceId, zero } from "./zero";
 
 // What the page sends zerod: the ops and their fields, as the socket gets them.
 test("the advisor is in the start request and in setAdvisor", async () => {
@@ -458,4 +458,11 @@ test("a link gone is tried again quickly, then less often, up to a minute: never
   expect([0, 1, 2, 3].map(backoff)).toEqual([500, 1000, 2000, 4000]);
   expect(backoff(7)).toBe(60_000);
   expect(backoff(40)).toBe(60_000);
+});
+
+test("the link counts as lost only past a blip's few tries, and never once in", () => {
+  expect(linkLost({ status: "offline", tries: 1 })).toBe(false);
+  expect(linkLost({ status: "connecting", tries: 4 })).toBe(true);
+  expect(linkLost({ status: "offline", tries: 9 })).toBe(true);
+  expect(linkLost({ status: "ready", tries: 9 })).toBe(false);
 });
