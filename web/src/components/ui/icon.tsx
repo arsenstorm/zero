@@ -1,5 +1,6 @@
 import { LayoutGrid, Archive, ArrowLeft, ArrowUpRight, ClipboardPaste, Download, Scissors, SquareDashedMousePointer, Bold, Italic, Strikethrough, Heading1, Heading2, Heading3, ListOrdered, SquareCheck, SquareCode, Table, Minus, FileText, FolderDown, FolderPlus, Link, Undo, ArrowUp, BadgeCheck, Link2Off, TextQuote, List, ListChecks, Play, RotateCw, Ban, BookOpen, Bookmark, Bot, Brain, Briefcase, Building2, Check, ChevronDown, ChevronRight, ChevronsUpDown, CircleCheck, Info, CircleMinus, CirclePause, CircleQuestionMark, CircleUser, CircleX, Clock, Code, Copy, CornerRightUp, Crown, Ellipsis, Eye, Flame, Folder, GitBranch, GitPullRequest, Globe, GraduationCap, Hash, Hand, HandPlatter, Heart, Hourglass, House, Image, Inbox, KeyRound, Keyboard, Layers, LoaderCircle, Lock, MessageSquareCheck, Monitor, Moon, NotepadText, Pen, Plug, Plus, Power, Puzzle, Repeat, Rocket, Search, Send, Server, Settings, Shield, SlidersHorizontal, Smartphone, Sparkles, Square, SquarePen, ArrowDownAZ, Terminal, Trash2, TriangleAlert, WandSparkles, X, Zap } from "virtual:lucide";
 import type { LucideIcon } from "lucide-react";
+import { createContext, useContext } from "react";
 import archive from "virtual:nucleo/archive-outline";
 import boxArchive from "virtual:nucleo/box-archive-outline";
 import arrowTurnUp2 from "virtual:nucleo/arrow-turn-up-2-outline";
@@ -154,23 +155,47 @@ import loader from "virtual:nucleo/loader-outline";
 import linkSlash from "virtual:nucleo/link-slash-outline";
 import hashtag from "virtual:nucleo/hashtag-outline";
 import quote from "virtual:nucleo/quote-outline";
+import archiveGlyph from "virtual:nucleo/archive-glyph";
+import folderDownloadGlyph from "virtual:nucleo/folder-download-glyph";
+import folderPlusGlyph from "virtual:nucleo/folder-plus-glyph";
+import linkGlyph from "virtual:nucleo/link-glyph";
+import undoGlyph from "virtual:nucleo/undo-glyph";
+import arrowRotateClockwiseGlyph from "virtual:nucleo/arrow-rotate-clockwise-glyph";
+import repeatGlyph from "virtual:nucleo/repeat-glyph";
+import listCheckboxGlyph from "virtual:nucleo/list-checkbox-glyph";
+import linkSlashGlyph from "virtual:nucleo/link-slash-glyph";
+import unorderedListGlyph from "virtual:nucleo/unordered-list-glyph";
+import hashtagGlyph from "virtual:nucleo/hashtag-glyph";
+import quoteGlyph from "virtual:nucleo/quote-glyph";
+import boxArchiveGlyph from "virtual:nucleo/box-archive-glyph";
+import checkGlyph from "virtual:nucleo/check-glyph";
+import composeGlyph from "virtual:nucleo/compose-glyph";
+import copyGlyph from "virtual:nucleo/copy-glyph";
+import arrowUpRightGlyph from "virtual:nucleo/arrow-up-right-glyph";
+import clipboardArrowInGlyph from "virtual:nucleo/clipboard-arrow-in-glyph";
+import downloadGlyph from "virtual:nucleo/download-glyph";
+import scissorsGlyph from "virtual:nucleo/scissors-glyph";
+import selectAreaGlyph from "virtual:nucleo/select-area-glyph";
+import imageGlyph from "virtual:nucleo/image-glyph";
+import penGlyph from "virtual:nucleo/pen-glyph";
+import trashGlyph from "virtual:nucleo/trash-glyph";
 
 // Zero's icons by the names the Mac app gives them (apps/macos/scripts/lucide.txt): Nucleo's, from zero-private through
 // vite.config.ts's plugin, or in a build without it the closest of Lucide's. Each: [Lucide's, Nucleo outline, glyph].
 const icons = {
-  "archive": [Archive, archive, null],
+  "archive": [Archive, archive, archiveGlyph],
   "file-content": [FileText, fileContent, null],
-  "folder-download": [FolderDown, folderDownload, null],
-  "folder-plus": [FolderPlus, folderPlus, null],
-  "link": [Link, link, null],
-  "undo": [Undo, undo, null],
+  "folder-download": [FolderDown, folderDownload, folderDownloadGlyph],
+  "folder-plus": [FolderPlus, folderPlus, folderPlusGlyph],
+  "link": [Link, link, linkGlyph],
+  "undo": [Undo, undo, undoGlyph],
   "media-play": [Play, mediaPlay, mediaPlayGlyph],
-  "arrow-rotate-clockwise": [RotateCw, arrowRotateClockwise, null],
-  "repeat": [Repeat, repeat, null],
+  "arrow-rotate-clockwise": [RotateCw, arrowRotateClockwise, arrowRotateClockwiseGlyph],
+  "repeat": [Repeat, repeat, repeatGlyph],
   "arrow-left": [ArrowLeft, arrowLeft, null],
-  "list-checkbox": [ListChecks, listCheckbox, null],
-  "link-slash": [Link2Off, linkSlash, null],
-  "unordered-list": [List, unorderedList, null],
+  "list-checkbox": [ListChecks, listCheckbox, listCheckboxGlyph],
+  "link-slash": [Link2Off, linkSlash, linkSlashGlyph],
+  "unordered-list": [List, unorderedList, unorderedListGlyph],
   // No Nucleo grid in zero-private yet: Lucide's until it has one.
   grid: [LayoutGrid, grid, null],
   "text-bold": [Bold, textBold, null],
@@ -184,9 +209,9 @@ const icons = {
   "square-code": [SquareCode, squareCode, null],
   "table": [Table, table, null],
   "minus": [Minus, minus, null],
-  "hashtag": [Hash, hashtag, null],
-  "quote": [TextQuote, quote, null],
-  "box-archive": [Archive, boxArchive, null],
+  "hashtag": [Hash, hashtag, hashtagGlyph],
+  "quote": [TextQuote, quote, quoteGlyph],
+  "box-archive": [Archive, boxArchive, boxArchiveGlyph],
   "arrow-turn-up-2": [CornerRightUp, arrowTurnUp2, null],
   "arrow-up": [ArrowUp, arrowUp, null],
   "badge-check": [BadgeCheck, badgeCheck, badgeCheckGlyph],
@@ -195,7 +220,7 @@ const icons = {
   "book-open": [BookOpen, bookOpen, bookOpenGlyph],
   "bookmark": [Bookmark, bookmark, bookmarkGlyph],
   "brain": [Brain, brain, brainGlyph],
-  "check": [Check, check, null],
+  "check": [Check, check, checkGlyph],
   "chevron-down": [ChevronDown, chevronDown, null],
   "chevron-expand-y": [ChevronsUpDown, chevronExpandY, null],
   "chevron-right": [ChevronRight, chevronRight, null],
@@ -211,13 +236,13 @@ const icons = {
   "clock": [Clock, clock, clockGlyph],
   "code": [Code, code, codeGlyph],
   "code-branch": [GitBranch, codeBranch, codeBranchGlyph],
-  "compose": [SquarePen, compose, null],
-  "copy": [Copy, copy, null],
-  "arrow-up-right": [ArrowUpRight, arrowUpRight, null],
-  "clipboard-arrow-in": [ClipboardPaste, clipboardArrowIn, null],
-  "download": [Download, download, null],
-  "scissors": [Scissors, scissors, null],
-  "select-area": [SquareDashedMousePointer, selectArea, null],
+  "compose": [SquarePen, compose, composeGlyph],
+  "copy": [Copy, copy, copyGlyph],
+  "arrow-up-right": [ArrowUpRight, arrowUpRight, arrowUpRightGlyph],
+  "clipboard-arrow-in": [ClipboardPaste, clipboardArrowIn, clipboardArrowInGlyph],
+  "download": [Download, download, downloadGlyph],
+  "scissors": [Scissors, scissors, scissorsGlyph],
+  "select-area": [SquareDashedMousePointer, selectArea, selectAreaGlyph],
   "crown": [Crown, crown, crownGlyph],
   "dots": [Ellipsis, dots, null],
   "eye": [Eye, eye, eyeGlyph],
@@ -231,7 +256,7 @@ const icons = {
   "heart": [Heart, heart, heartGlyph],
   "hourglass": [Hourglass, hourglass, hourglassGlyph],
   "house-4": [House, house4, house4Glyph],
-  "image": [Image, image, null],
+  "image": [Image, image, imageGlyph],
   "inbox": [Inbox, inbox, inboxGlyph],
   "key": [KeyRound, key, keyGlyph],
   "keyboard": [Keyboard, keyboard, null],
@@ -245,7 +270,7 @@ const icons = {
   "moon": [Moon, moon, moonGlyph],
   "note-3": [NotepadText, note3, note3Glyph],
   "paper-plane": [Send, paperPlane, paperPlaneGlyph],
-  "pen": [Pen, pen, null],
+  "pen": [Pen, pen, penGlyph],
   "plus": [Plus, plus, null],
   "power-off": [Power, powerOff, powerOffGlyph],
   "puzzle-piece": [Puzzle, puzzlePiece, puzzlePieceGlyph],
@@ -257,7 +282,7 @@ const icons = {
   "sparkle": [Sparkles, sparkle, sparkleGlyph],
   "suitcase": [Briefcase, suitcase, suitcaseGlyph],
   "terminal": [Terminal, terminal, terminalGlyph],
-  "trash": [Trash2, trash, null],
+  "trash": [Trash2, trash, trashGlyph],
   "github": [GitPullRequest, null, githubGlyph],
   "plug": [Plug, plug, plugGlyph],
   "slack": [Hash, null, slackGlyph],
@@ -274,7 +299,13 @@ export const isIcon = (name: string): name is IconName => name in icons;
 // heavy. `fill`: "glyph" for the filled form where Nucleo has one; either form stands in for a missing other. `className`
 // sizes and colours it (size-[17px], text-muted); without a size it takes 1em. `label`: what it says to a screen reader,
 // when nothing beside it does (a spinner's "Loading").
-export function Icon({ name, fill = "outline", className = "", label }: { name: IconName; fill?: "outline" | "glyph"; className?: string; label?: string }) {
+// The fill an icon takes where none is asked for: a menu's are glyphs (ui/dropdown-menu.tsx, ui/context-menu.tsx),
+// which read as marks beside their words at 16 px; everywhere else, outlines.
+export const IconFill = createContext<"outline" | "glyph">("outline");
+
+export function Icon({ name, fill: asked, className = "", label }: { name: IconName; fill?: "outline" | "glyph"; className?: string; label?: string }) {
+  const around = useContext(IconFill);
+  const fill = asked ?? around;
   const [Lucide, outline, glyph] = icons[name];
   const svg = fill === "glyph" ? (glyph ?? outline) : (outline ?? glyph);
   const size = /(^|\s|:)size-/.test(className) ? "" : "size-[1em]";

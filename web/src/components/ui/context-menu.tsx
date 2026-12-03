@@ -3,7 +3,7 @@ import { cn } from "cn";
 import { Children, type KeyboardEvent, type ReactElement, type ReactNode, useEffect, useRef, useState } from "react";
 import { type Content as Offered, contentOf, imageName, type PageMenu as Offer, pageMenu } from "../../lib/page-menu";
 import { Drill, DropdownMenuItem, DropdownMenuSeparator } from "./dropdown-menu";
-import { Icon } from "./icon";
+import { Icon, IconFill } from "./icon";
 import { card } from "./look";
 
 // Zero's own menu where the browser's would show: a row's ⋯ items at the pointer (RowMenu), and the page's own for
@@ -16,7 +16,7 @@ function Content({ children, className }: { children: ReactNode; className?: str
     <Primitive.Portal>
       <Primitive.Positioner className="z-50">
         <Primitive.Popup className={cn(card, className)}>
-          <Drill>{children}</Drill>
+          <IconFill.Provider value="glyph"><Drill>{children}</Drill></IconFill.Provider>
         </Primitive.Popup>
       </Primitive.Positioner>
     </Primitive.Portal>

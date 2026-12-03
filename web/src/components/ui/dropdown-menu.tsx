@@ -2,7 +2,7 @@ import { Menu as MenuPrimitive } from "@base-ui/react/menu";
 import { cn } from "cn";
 import { Children, createContext, type ReactNode, useContext, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Icon } from "./icon";
+import { Icon, IconFill } from "./icon";
 import { card, line, row } from "./look";
 
 const DropdownMenu = MenuPrimitive.Root;
@@ -20,7 +20,7 @@ function MenuContent({
     <MenuPrimitive.Portal>
       <MenuPrimitive.Positioner side={side} align={align} sideOffset={sideOffset} className="z-50">
         <MenuPrimitive.Popup className={cn(card, className)} {...props}>
-          <Drill>{props.children as ReactNode}</Drill>
+          <IconFill.Provider value="glyph"><Drill>{props.children as ReactNode}</Drill></IconFill.Provider>
         </MenuPrimitive.Popup>
       </MenuPrimitive.Positioner>
     </MenuPrimitive.Portal>
