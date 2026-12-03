@@ -435,8 +435,9 @@ async fn a_spent_or_wrong_code_and_a_stranger_are_refused() {
     assert_eq!(call(&socket, json!({"op": "devices"})).await.unwrap().as_array().unwrap().len(), 1);
 }
 
-/// A key this Mac doesn't know is told so once the handshake is done, sealed, then closed: a page forgets its pairing
-/// on that word alone. Nothing is said before the handshake ends, and a known key is never told.
+/// A key zero-beta doesn't know is told so once the handshake is done, sealed, then closed: its page forgets its
+/// pairing on that word alone. Nothing is said before the handshake ends, and a known key is never told.
+#[cfg(feature = "beta")]
 #[tokio::test]
 async fn an_unknown_key_is_told_it_is_forgotten_sealed_after_the_handshake() {
     let (dir, relay) = (temp_dir("tunnel-forgotten"), relay().await);
@@ -464,6 +465,16 @@ async fn an_unknown_key_is_told_it_is_forgotten_sealed_after_the_handshake() {
     call(&socket, json!({"op": "removeDevice", "key": base64(&key.public())})).await.unwrap();
     let mut removed = phone(&relay, "m9", mac.public(), &key, json!({"name": "Phone"})).await.unwrap();
     assert_eq!(removed.line().await, Some(json!({"forgotten": true})), "removed, it's unknown again");
+}
+
+/// Zero keeps the bare close its apps expect: an unknown key is told nothing.
+#[cfg(not(feature = "beta"))]
+#[tokio::test]
+async fn zero_closes_an_unknown_key_with_nothing_said() {
+    let (dir, relay) = (temp_dir("tunnel-bare-close"), relay().await);
+    let (_socket, _zerod, mac) = host(&dir, &relay, "m10").await;
+    let mut stranger = phone(&relay, "m10", mac.public(), &Key::random(), json!({"name": "Gone"})).await.unwrap();
+    assert_eq!(stranger.line().await, None, "closed, nothing said");
 }
 
 /// Zero's own build serves no join (join.rs is zero-beta's): message 1's payload is ignored as before, so message 2
