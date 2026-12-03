@@ -8,7 +8,7 @@ fn main() {
     println!("cargo:rerun-if-env-changed=ZERO_WEB_DIST");
     let dist = std::env::var_os("ZERO_WEB_DIST")
         .map(PathBuf::from)
-        .unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web/dist"));
+        .unwrap_or_else(|| PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("../../web/dist"));
     println!("cargo:rerun-if-changed=build.rs");
     let mut files = vec![];
     // Only a beta build watches web/dist: any other never rebuilds for the UI.
@@ -42,7 +42,7 @@ fn main() {
 /// Zero for Chrome's beta build, zipped by apps/chrome-beta/build.sh (`make beta` runs it): built into a beta zerod,
 /// which hands it to a paired page (browser.rs, `extensionZip`). Its version is the beta manifest's, in every build.
 fn extension() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let root = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("../..");
     let manifest = root.join("apps/chrome-beta/manifest.json");
     println!("cargo:rerun-if-changed={}", manifest.display());
     let text = std::fs::read_to_string(&manifest).unwrap_or_default();
