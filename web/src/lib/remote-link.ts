@@ -30,7 +30,8 @@ export const again = (hostname: string) =>
 
 // Tab to link, and back.
 // `ping`: whether this side sees the pairing (a SharedWorker may not see the tab's storage: WKWebView), answered `pong`.
-export type ToLink = { type: "open" } | { type: "line"; text: string } | { type: "close" } | { type: "ping" };
+// `drop`: the link itself closed (a tab gave up on it: answers that never came), so the next open makes a new one.
+export type ToLink = { type: "open" } | { type: "line"; text: string } | { type: "close" } | { type: "ping" } | { type: "drop" };
 export type FromLink = { type: "up" } | { type: "line"; text: string } | { type: "down"; refused?: string } | { type: "pong"; paired: boolean };
 
 const STORE = "relay";
@@ -348,6 +349,11 @@ class Link {
     this.say({ ...request, id });
   }
 
+  // Dropped by a tab: down for every tab, each opens a new link.
+  drop() {
+    this.down();
+  }
+
   private ended = false;
 
   // Forgotten by zero-beta's word: ended at once (its close, just after, says nothing more), then this browser's
@@ -404,6 +410,7 @@ export function serve(port: MessagePort) {
   port.onmessage = (event: MessageEvent<ToLink>) => {
     const message = event.data;
     if (message.type === "close") return void ports.delete(port);
+    if (message.type === "drop") return void link?.drop();
     if (message.type === "ping") {
       const pong = (paired: boolean) => port.postMessage({ type: "pong", paired } satisfies FromLink);
       return void pairing.read().then((kept) => pong(!!kept), () => pong(false));

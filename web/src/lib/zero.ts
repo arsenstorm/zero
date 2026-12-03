@@ -774,7 +774,8 @@ class Zero {
       if (done === null || !again) {
         // Given up: said as lost at once (closed() counts this try), not after three more.
         if (done === false) this.retries = Math.max(this.retries, 3);
-        return socket.close();
+        // Over the relay, the link itself goes too (remote.ts drop), so Retry makes a new one.
+        return socket instanceof RemoteSocket ? socket.drop() : socket.close();
       }
     }
   }

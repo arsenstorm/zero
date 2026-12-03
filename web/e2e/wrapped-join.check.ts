@@ -130,6 +130,38 @@ test("/diag's Link checks pass on a joined browser", async () => {
   ]);
 }, 60_000);
 
+// A SharedWorker that works, as desktop browsers have it: its far side the real link code (remote-link.ts serve), which
+// sees the pairing; and one that won't start, which leaves the link to the tab.
+test("a worker that sees the pairing runs the link; one that won't start leaves it to the tab", async () => {
+  const { link } = await import("../src/lib/diag");
+  const { PROBE } = await import("../src/lib/remote");
+  const { serve } = await import("../src/lib/remote-link");
+  class Worker {
+    port: MessagePort;
+    constructor() {
+      const { port1, port2 } = new MessageChannel();
+      serve(port2);
+      this.port = port1;
+    }
+  }
+  Object.assign(globalThis, { SharedWorker: Worker });
+  Object.assign(PROBE, { ms: 2000, inTab: null });
+  let lines = await link();
+  expect(lines.filter((l) => l.ok === false)).toEqual([]);
+  expect(lines.find((l) => l.name === "Link: runs in")?.said).toBe("the SharedWorker (shared by this browser's tabs)");
+  Object.assign(globalThis, {
+    SharedWorker: class {
+      constructor() {
+        throw new Error("SecurityError");
+      }
+    },
+  });
+  Object.assign(PROBE, { inTab: null });
+  lines = await link();
+  expect(lines.filter((l) => l.ok === false)).toEqual([]);
+  expect(lines.find((l) => l.name === "Link: runs in")?.said).toBe("this tab (the worker didn't start: SecurityError)");
+}, 60_000);
+
 // Chrome on iOS (WKWebView): a SharedWorker that doesn't see the tab's storage, or one that never answers. The link
 // runs in the tab instead, and says why.
 test("a worker without the pairing, then one that never answers: the link runs in the tab", async () => {
@@ -162,6 +194,39 @@ test("a refusal that comes back each time ends as the lost line", async () => {
   expect(linkLost(zero.state)).toBe(true);
   expect(zero.state.refused).toBe("This browser has no relay pairing");
 }, 30_000);
+
+// The app itself, in Chrome on iOS: its worker without the pairing, so its link runs in the tab, through the relay to
+// the machine, and its first screen comes. Then a link given up on (load's bound) is dropped, not reused: the next
+// open makes a new one, and the app is back.
+test("the app through the tab's own link: ready with its data; a dropped link is made anew", async () => {
+  const { PROBE } = await import("../src/lib/remote");
+  const { linkLost, zero } = await import("../src/lib/zero");
+  Object.assign(globalThis, { SharedWorker: fakeSharedWorker(false) });
+  Object.assign(PROBE, { ms: 200, inTab: null });
+  zero.retryNow();
+  for (let i = 0; i < 150 && zero.state.status !== "ready"; i++) await Bun.sleep(100);
+  expect(zero.state.status).toBe("ready");
+  expect(zero.state.workspaces.length).toBeGreaterThan(0);
+  expect(PROBE.inTab).toBe("the worker has no pairing");
+
+  const { serve } = await import("../src/lib/remote-link");
+  const { port1, port2 } = new MessageChannel();
+  serve(port2);
+  const heard: any[] = [];
+  port1.onmessage = (event) => heard.push(event.data);
+  port1.start();
+  port1.postMessage({ type: "open" });
+  for (let i = 0; i < 50 && !heard.some((m) => m.type === "up"); i++) await Bun.sleep(50);
+  port1.postMessage({ type: "drop" });
+  for (let i = 0; i < 50 && !heard.some((m) => m.type === "down"); i++) await Bun.sleep(50);
+  expect(heard.find((m) => m.type === "down")).toEqual({ type: "down" });
+  port1.postMessage({ type: "close" });
+  // The app saw it go, and comes back on a new link.
+  for (let i = 0; i < 100 && !(zero.state.status === "ready" && !linkLost(zero.state)); i++) await Bun.sleep(100);
+  expect(zero.state.status).toBe("ready");
+  // The app stops here: its retry would meet `forgotten` before the next test's own link does.
+  (zero as unknown as { close(): void }).close();
+}, 60_000);
 
 // zerod says `forgotten` (sealed, after the handshake) for a key it doesn't know (c9536229). A zero-beta from before that
 // word closes bare, and then the page keeps its pairing, as a bare close may be a restart or a dropped socket:

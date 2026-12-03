@@ -57,7 +57,13 @@ export const shared = () => typeof SharedWorker !== "undefined";
 export const PROBE = { ms: 3000, inTab: null as string | null };
 export async function linkPort(): Promise<{ port: MessagePort; runs: string }> {
   if (shared() && !PROBE.inTab) {
-    const worker = new SharedWorker(new URL("./remote-worker.ts", import.meta.url), { type: "module", name: "zero-relay" }).port;
+    let worker: MessagePort;
+    try {
+      worker = new SharedWorker(new URL("./remote-worker.ts", import.meta.url), { type: "module", name: "zero-relay" }).port;
+    } catch (e) {
+      PROBE.inTab = `the worker didn't start: ${e instanceof Error ? e.message : String(e)}`;
+      return linkPort();
+    }
     const pong = await new Promise<boolean | null>((resolve) => {
       const timer = setTimeout(() => resolve(null), PROBE.ms);
       worker.onmessage = (event: MessageEvent<FromLink>) => event.data.type === "pong" && (clearTimeout(timer), resolve(event.data.paired));
@@ -113,6 +119,13 @@ export class RemoteSocket {
   }
 
   close() {
+    this.ended();
+  }
+
+  // The link given up on, not only this tab's use of it: a link that stopped answering would otherwise be the one
+  // every Retry got back.
+  drop() {
+    this.post({ type: "drop" });
     this.ended();
   }
 
