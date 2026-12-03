@@ -4,7 +4,7 @@
 // link and get their own answers; a reload links again without a code; the used link is refused and forgotten.
 //
 //   sh web/noise/build.sh; cargo build -p zerod --features beta
-//   ZERO_BETA=<that zerod> [RELAY=wss://relay.withzero.dev] node web/noise/browser/transport.mjs
+//   ZEROD=<that zerod> [RELAY=wss://relay.withzero.dev] node web/noise/browser/transport.mjs
 // Exits 1 if any check fails.
 
 import { spawn } from "node:child_process";
@@ -16,8 +16,8 @@ import { chromium } from "playwright";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, "../../..");
-const zeroBeta = process.env.ZERO_BETA;
-if (!zeroBeta || !existsSync(zeroBeta)) throw new Error("ZERO_BETA: the zerod built with --features beta");
+const zerod = process.env.ZEROD;
+if (!zerod || !existsSync(zerod)) throw new Error("ZEROD: the zerod built with --features beta");
 const [relayPort, inspectorPort, vitePort] = [48711, 48712, 48720];
 const work = join(root, "build-beta/relay-d2");
 mkdirSync(work, { recursive: true });
@@ -62,7 +62,7 @@ if (!process.env.RELAY) {
   );
 }
 const link = await start(
-  zeroBeta,
+  zerod,
   ["serve", "--port", "0", "--fake-agent", "--home", join(run, "zerod"), "--socket", join(run, "zerod.sock"), "--relay", relay],
   { env: { ...process.env, HOME: run } },
   (line) => line.split(/\s+/).find((word) => word.startsWith("zero://pair?")),

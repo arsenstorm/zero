@@ -12,13 +12,13 @@ const target = process.env.ZERO_URL ?? `http://127.0.0.1:${process.env.MOCK_PORT
 const port = Number(process.env.WEB_PORT ?? 5199);
 // A zerod (`make web-live`) takes only its own name and origin: the proxy presents them, behind `door`, and the dev
 // page signs that origin (lib/zero.ts sign).
-const beta = process.env.ZERO_URL ? `http://${devHost(Number(new URL(process.env.ZERO_URL).port))}` : null;
-const asBeta = beta ? { changeOrigin: true, headers: { origin: beta } } : {};
+const daemon = process.env.ZERO_URL ? `http://${devHost(Number(new URL(process.env.ZERO_URL).port))}` : null;
+const asDaemon = daemon ? { changeOrigin: true, headers: { origin: daemon } } : {};
 
 // Before the proxy: a socket or a pairing from any page but the dev page's own is refused here, so no other page gets
 // zerod's origin. The socket's path is changed as well, so neither the proxy nor Vite's own socket takes it.
 const door: Plugin = {
-  name: "zero-beta-door",
+  name: "zero-door",
   configureServer(server) {
     server.httpServer?.prependListener("upgrade", (req, socket) => {
       if (!req.url?.startsWith("/ws") || fromPage(req.headers, port)) return;
@@ -70,14 +70,14 @@ const lucide: Plugin = {
 
 export default defineConfig(({ command }) => ({
   // The dev page's origin, for the dev server alone: a build never holds it (package.json's build checks).
-  define: command === "serve" && beta ? { "import.meta.env.VITE_ZERO_ORIGIN": JSON.stringify(beta) } : {},
+  define: command === "serve" && daemon ? { "import.meta.env.VITE_ZERO_ORIGIN": JSON.stringify(daemon) } : {},
   server: {
     port,
     strictPort: true,
     // This machine only: under web-live the port is a door to zerod.
     host: "127.0.0.1",
     // /op for the checks only: the mock's own ops (a join, under zero.checks.join), never in a build.
-    proxy: { "/ws": { target, ws: true, ...asBeta }, "/pair": { target, ...asBeta }, ...(process.env.ZERO_CHECKS && { "/op": { target } }) },
+    proxy: { "/ws": { target, ws: true, ...asDaemon }, "/pair": { target, ...asDaemon }, ...(process.env.ZERO_CHECKS && { "/op": { target } }) },
     // For the checks (playwright.config.ts): the code as it was when they started. Other tasks edit this tree too, and
     // a reload mid-check from their saves reads as the check failing.
     ...(process.env.ZERO_CHECKS && { watch: null, hmr: false }),
@@ -94,5 +94,5 @@ export default defineConfig(({ command }) => ({
       "shiki/langs": fileURLToPath(new URL("./src/files/shiki-langs.ts", import.meta.url)),
     },
   },
-  plugins: [...(beta ? [door] : []), nucleo, lucide, tailwindcss(), tanstackStart({ spa: { enabled: true, prerender: { outputPath: "/index.html" } } }), react()],
+  plugins: [...(daemon ? [door] : []), nucleo, lucide, tailwindcss(), tanstackStart({ spa: { enabled: true, prerender: { outputPath: "/index.html" } } }), react()],
 }));

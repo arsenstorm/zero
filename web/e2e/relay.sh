@@ -1,13 +1,13 @@
 #!/bin/sh
 # The relay checks (relay.spec.ts): wrangler dev of apps/relay on this machine, zerod on it serving a built page,
-# and the page opened from zerod's pair link, so all of it goes through the relay. ZERO_BETA: the zerod to run;
+# and the page opened from zerod's pair link, so all of it goes through the relay. ZEROD: the zerod to run;
 # ZERO_WEB: a built page (a web/dist). Its own folder (RELAY_WORK) and ports (RELAY_PORT, 48711, the next one for
 # its inspector and the one after for zerod's page, the same across zerod's restart);
 # never the user's zerod. WRANGLER: a wrangler to run, else the newest in npx's cache (nothing fetched).
 # ZERO_WEB needs the Noise wasm in it: build web/noise (web/noise/build.sh) before the page.
 set -e
 cd "$(dirname "$0")/.."
-beta=${ZERO_BETA:?the zerod to run} web=${ZERO_WEB:?a built page, as web/dist}
+zerod=${ZEROD:?the zerod to run} web=${ZERO_WEB:?a built page, as web/dist}
 work=${RELAY_WORK:-${TMPDIR:-/tmp}/zero-web-relay} port=${RELAY_PORT:-48711}
 for p in "$port" $((port + 1)) $((port + 2)); do
   if lsof -ti tcp:"$p" -sTCP:LISTEN > /dev/null; then echo "Port $p is in use: set RELAY_PORT" >&2; exit 1; fi
@@ -20,17 +20,17 @@ rm -rf "$work" && mkdir -p "$work"
   --ip 127.0.0.1 --port "$port" --inspector-port $((port + 1)) --persist-to "$work/state" > "$work/relay.log" 2>&1) &
 relay=$!
 # zerod leads a process group of its own: stopped by the PID the loop kept, once the loop is gone.
-trap 'kill -TERM -- -$relay ${served:+-$served} 2>/dev/null; sleep 0.5; [ -f "$work/zero-beta.pid" ] && kill $(cat "$work/zero-beta.pid") 2>/dev/null' EXIT
+trap 'kill -TERM -- -$relay ${served:+-$served} 2>/dev/null; sleep 0.5; [ -f "$work/zerod.pid" ] && kill $(cat "$work/zerod.pid") 2>/dev/null' EXIT
 for _ in $(seq 1 90); do grep -q "Ready on" "$work/relay.log" && break; sleep 1; done
 grep -q "Ready on" "$work/relay.log" || { cat "$work/relay.log" >&2; exit 1; }
 # zerod started again whenever it stops, as its LaunchAgent does (the checks stop it to drop the relay's links).
-(HOME="$work" PIDS="$work/zero-beta.pid" exec perl -e 'setpgrp(0,0); exec @ARGV or die' \
-  sh -c 'while :; do "$@" & echo $! > "$PIDS"; wait $!; sleep 0.5; done' sh "$beta" serve \
+(HOME="$work" PIDS="$work/zerod.pid" exec perl -e 'setpgrp(0,0); exec @ARGV or die' \
+  sh -c 'while :; do "$@" & echo $! > "$PIDS"; wait $!; sleep 0.5; done' sh "$zerod" serve \
   --fake-agent --port $((port + 2)) --web "$web" --home "$work/zerod" --socket "$work/zerod.sock" \
-  --cli-socket "$work/zero.sock" --code-file "$work/code" --relay "ws://127.0.0.1:$port" >> "$work/zero-beta.log" 2>&1) &
+  --cli-socket "$work/zero.sock" --code-file "$work/code" --relay "ws://127.0.0.1:$port" >> "$work/zerod.log" 2>&1) &
 served=$!
-for _ in $(seq 1 60); do grep -q "zero://pair" "$work/zero-beta.log" && break; sleep 0.5; done
-grep -q "zero://pair" "$work/zero-beta.log" || { cat "$work/zero-beta.log" >&2; exit 1; }
-ZERO_URL=$(grep -o 'http://zero.localhost:[0-9]*' "$work/zero-beta.log" | head -1) \
-  ZERO_SOCKET="$work/zerod.sock" ZERO_LOG="$work/zero-beta.log" ZERO_PAIR_LINK=$(grep -o 'zero://pair?[^ ]*' "$work/zero-beta.log" | head -1) \
+for _ in $(seq 1 60); do grep -q "zero://pair" "$work/zerod.log" && break; sleep 0.5; done
+grep -q "zero://pair" "$work/zerod.log" || { cat "$work/zerod.log" >&2; exit 1; }
+ZERO_URL=$(grep -o 'http://zero.localhost:[0-9]*' "$work/zerod.log" | head -1) \
+  ZERO_SOCKET="$work/zerod.sock" ZERO_LOG="$work/zerod.log" ZERO_PAIR_LINK=$(grep -o 'zero://pair?[^ ]*' "$work/zerod.log" | head -1) \
   bunx playwright test --project relay --output "$work/results"

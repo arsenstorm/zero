@@ -472,7 +472,7 @@ const files = new Map<string, string>([
 ]);
 const parts = new Map<string, Buffer[]>();
 const keep = (name: string, data: string) => {
-  const path = `/Users/you/.zero-beta/uploads/${now()}-${name.split("/").pop()}`;
+  const path = `/Users/you/.zero/uploads/${now()}-${name.split("/").pop()}`;
   files.set(path, data);
   return path;
 };
@@ -1961,7 +1961,7 @@ if (import.meta.main) Bun.serve<Socket>({
   async fetch(req, server) {
     const path = new URL(req.url).pathname;
     // How to get a new code, as zerod answers it (web.rs `again`): never a code.
-    if (path === "/pair" && req.method === "GET") return Response.json({ restart: "echo '{\"op\":\"restart\"}' | nc -U ~/.zero-beta/zerod.sock", code: "cat ~/.zero-beta/code" });
+    if (path === "/pair" && req.method === "GET") return Response.json({ restart: "echo '{\"op\":\"restart\"}' | nc -U ~/.zero/zerod.sock", code: "cat ~/.zero/code" });
     if (path === "/pair" && req.method === "POST") {
       const { code, key, name } = (await req.json()) as { code: string; key: string; name?: string };
       const valid = await crypto.subtle.importKey("raw", bytes(String(key ?? "")), { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]).then(

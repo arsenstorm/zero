@@ -8,7 +8,7 @@
 //
 //   CARGO_TARGET_DIR=… cargo build --release --target wasm32-unknown-unknown   (in web/noise)
 //   cargo build -p zerod --features beta                                      (zerod)
-//   ZERO_BETA=<that zerod> CARGO_TARGET_DIR=… [RELAY=wss://relay.withzero.dev] node web/noise/browser/remote.mjs
+//   ZEROD=<that zerod> CARGO_TARGET_DIR=… [RELAY=wss://relay.withzero.dev] node web/noise/browser/remote.mjs
 // Exits 1 if any check fails.
 
 import { spawn } from "node:child_process";
@@ -23,8 +23,8 @@ const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, "../../..");
 const target = process.env.CARGO_TARGET_DIR ?? join(here, "../target");
 const wasm = readFileSync(join(target, "wasm32-unknown-unknown/release/zero_noise.wasm")).toString("base64");
-const zeroBeta = process.env.ZERO_BETA;
-if (!zeroBeta || !existsSync(zeroBeta)) throw new Error("ZERO_BETA: the zerod built with --features beta");
+const zerod = process.env.ZEROD;
+if (!zerod || !existsSync(zerod)) throw new Error("ZEROD: the zerod built with --features beta");
 const [relayPort, inspectorPort] = [48711, 48712];
 const work = join(root, "build-beta/relay-d2");
 mkdirSync(work, { recursive: true });
@@ -72,7 +72,7 @@ if (!process.env.RELAY) {
   );
 }
 const link = await start(
-  zeroBeta,
+  zerod,
   ["serve", "--port", "0", "--fake-agent", "--home", join(run, "zerod"), "--socket", join(run, "zerod.sock"), "--relay", relay],
   { env: { ...process.env, HOME: run } },
   (line) => line.split(/\s+/).find((word) => word.startsWith("zero://pair?")),
@@ -278,7 +278,7 @@ for (const kind of [chromium, firefox, webkit]) {
 /** A new browser code: zerod prints one at start only, so a second zerod on the same home and relay id. */
 async function freshInvite() {
   // The one before gone first: a second on the same home would find it still running.
-  const before = children.filter((child) => child.spawnfile === zeroBeta);
+  const before = children.filter((child) => child.spawnfile === zerod);
   children.splice(0, children.length, ...children.filter((child) => !before.includes(child)));
   for (const child of before) {
     if (child.exitCode !== null || child.signalCode !== null) continue;
@@ -289,7 +289,7 @@ async function freshInvite() {
     await gone;
   }
   const link = await start(
-    zeroBeta,
+    zerod,
     ["serve", "--port", "0", "--fake-agent", "--home", join(run, "zerod"), "--socket", join(run, "zerod.sock"), "--relay", relay],
     { env: { ...process.env, HOME: run } },
     (line) => line.split(/\s+/).find((word) => word.startsWith("zero://pair?")),

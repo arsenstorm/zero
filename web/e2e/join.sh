@@ -2,12 +2,12 @@
 # The join checks (join.spec.ts): a signed-in browser joins a machine of its account, by the Secret Key and by a
 # member's approval, all of it real. wrangler dev of apps/relay and zerod on it (as relay.sh), and the console's
 # build under its CSP with the account server beside it (as account.sh), the local relay allowed in its CSP.
-# ZERO_BETA: the zerod to run; CONSOLE_OUT: a console build with the Noise wasm in it (apps/console/build.sh), made
+# ZEROD: the zerod to run; CONSOLE_OUT: a console build with the Noise wasm in it (apps/console/build.sh), made
 # here when missing. Its own folder (JOIN_WORK) and ports (JOIN_PORT, 48831: the relay, its inspector, zerod's page,
 # the account server, the console); never the user's zerod. WRANGLER: as relay.sh.
 set -e
 cd "$(dirname "$0")/.."
-beta=${ZERO_BETA:?the zerod to run}
+zerod=${ZEROD:?the zerod to run}
 work=${JOIN_WORK:-${TMPDIR:-/tmp}/zero-web-join} port=${JOIN_PORT:-48831}
 out="${CONSOLE_OUT:-$work/console}"
 api=$((port + 3)) console=$((port + 4))
@@ -30,15 +30,15 @@ secret=$(openssl rand -hex 32)
 account=$!
 RELAY_URL="ws://127.0.0.1:$port" ACCOUNT_URL="http://127.0.0.1:$api" MOCK_PORT=1 bun e2e/console.ts "$out" "$console" > "$work/console.log" 2>&1 &
 served=$!
-trap 'kill -TERM -- -$relay -$account ${beta_pid:+-$beta_pid} 2>/dev/null; kill $served 2>/dev/null; sleep 0.5; [ -f "$work/zero-beta.pid" ] && kill $(cat "$work/zero-beta.pid") 2>/dev/null; true' EXIT
+trap 'kill -TERM -- -$relay -$account ${zerod_pid:+-$zerod_pid} 2>/dev/null; kill $served 2>/dev/null; sleep 0.5; [ -f "$work/zerod.pid" ] && kill $(cat "$work/zerod.pid") 2>/dev/null; true' EXIT
 for _ in $(seq 1 90); do grep -q "Ready on" "$work/relay.log" && break; sleep 1; done
 grep -q "Ready on" "$work/relay.log" || { cat "$work/relay.log" >&2; exit 1; }
-(HOME="$work" exec perl -e 'setpgrp(0,0); exec @ARGV or die' sh -c '"$@" & echo $! > "$0/zero-beta.pid"; wait' "$work" "$beta" serve \
+(HOME="$work" exec perl -e 'setpgrp(0,0); exec @ARGV or die' sh -c '"$@" & echo $! > "$0/zerod.pid"; wait' "$work" "$zerod" serve \
   --fake-agent --port $((port + 2)) --web "$out" --home "$work/zerod" --socket "$work/zerod.sock" \
-  --cli-socket "$work/zero.sock" --code-file "$work/code" --relay "ws://127.0.0.1:$port" > "$work/zero-beta.log" 2>&1) &
-beta_pid=$!
-for _ in $(seq 1 60); do grep -q "zero://pair" "$work/zero-beta.log" && break; sleep 0.5; done
-grep -q "zero://pair" "$work/zero-beta.log" || { cat "$work/zero-beta.log" >&2; exit 1; }
+  --cli-socket "$work/zero.sock" --code-file "$work/code" --relay "ws://127.0.0.1:$port" > "$work/zerod.log" 2>&1) &
+zerod_pid=$!
+for _ in $(seq 1 60); do grep -q "zero://pair" "$work/zerod.log" && break; sleep 0.5; done
+grep -q "zero://pair" "$work/zerod.log" || { cat "$work/zerod.log" >&2; exit 1; }
 for _ in $(seq 60); do curl -sf "http://127.0.0.1:$api/api/auth/ok" > /dev/null && break; sleep 0.5; done
-ZERO_URL="http://localhost:$console" ZERO_SOCKET="$work/zerod.sock" ZERO_PAIR_LINK=$(grep -o 'zero://pair?[^ ]*' "$work/zero-beta.log" | head -1) \
+ZERO_URL="http://localhost:$console" ZERO_SOCKET="$work/zerod.sock" ZERO_PAIR_LINK=$(grep -o 'zero://pair?[^ ]*' "$work/zerod.log" | head -1) \
   SHOTS="${SHOTS:-$work/shots}" bunx playwright test --project join --output "$work/results" "$@"
