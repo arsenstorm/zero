@@ -85,6 +85,14 @@ export function PadsPage({ folder, open }: { folder: string; open: (folder: stri
   const words = search.trim().toLowerCase();
   // Nothing at all (no pad, folder or Trash): the empty page, with the one way to start.
   const bare = !!here && !here.pads.length && !here.folders.length && !trash.length;
+  // As many bones as this folder had cards the last time (a folder and a pad are cards of one size): the cards land
+  // where the bones were. Four the first time.
+  const shape = `zero.padsShown:${folder}`;
+  const [sampleList] = useState<Tree>(() => ({ pads: Array.from({ length: (typeof localStorage !== "undefined" && Number(localStorage.getItem(shape))) || 4 }, (_, i) => ({ ...samplePad(i + 1), folder })), folders: [] }));
+  const cards = here && here.folders.filter((f) => parentOf(f) === folder).length + here.pads.filter((p) => p.folder === folder).length;
+  useEffect(() => {
+    if (cards) localStorage.setItem(shape, String(cards));
+  }, [cards, shape]);
   // The folders down to the one open, each a link back up.
   const trail = folder ? folder.split("/").map((_, i, parts) => parts.slice(0, i + 1).join("/")) : [];
   return (
@@ -237,7 +245,6 @@ function Dots({ label, items, className }: { label: string; items: ReactNode; cl
 type Look = (typeof views)[View];
 type Tree = { pads: PadSummary[]; folders: string[] };
 const samplePad = (n: number): PadSummary => ({ id: `s${n}`, title: n % 2 ? "A scratchpad" : "A scratchpad's title", folder: "", link: "", updated: 0, workspace: "" });
-const sampleList: Tree = { pads: [1, 2, 3, 4].map(samplePad), folders: [] };
 
 // A pad's card: its title, when it last changed (its folder too, in a search's answer), its ⋯.
 function PadCard({ pad, folders, withFolder, look }: { pad: PadSummary; folders: string[]; withFolder: boolean; look: Look }) {
