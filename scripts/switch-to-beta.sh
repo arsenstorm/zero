@@ -15,7 +15,7 @@
 # --lead: a live lead of the retired Zero to carry into the new one with its history (copy-to-beta.py), beside the
 # pads, Later, loops and the git signing key. Refuses while either Zero has a turn running.
 # For a test: BIN, SHARE, OLD_SHARE, PLUGINS, BETA, WORK, OLD, AGENTS, APP, HOSTS, PORT, RELAY, LAUNCHCTL, OSASCRIPT,
-# OPEN, LSREGISTER, PS, CURL, CLAUDE and WAIT override where it reads and writes, what it runs and how long it waits.
+# OPEN, LSREGISTER, PS, KILL, CURL, CLAUDE and WAIT override where it reads and writes, what it runs and how long it waits.
 set -eu
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -39,6 +39,7 @@ lsregister=${LSREGISTER:-/System/Library/Frameworks/CoreServices.framework/Frame
 ps=${PS:-ps}
 curl=${CURL:-curl}
 claude=${CLAUDE:-claude}
+kill=${KILL:-kill}
 wait=${WAIT:-30}
 # Between two looks at something that is stopping or starting; none under WAIT=0 (the tests).
 pause() { [ "$wait" = 0 ] || sleep 2; }
@@ -70,8 +71,8 @@ done
 # launchctl, the app and the process list are the account's, whatever HOME says: a rehearsal in a HOME of its own
 # names stand-ins for all of them, or it would stop the real Zero.
 if [ "$HOME" != "$(eval echo "~$(id -un)")" ]; then
-  [ -n "${LAUNCHCTL:-}" ] && [ -n "${OSASCRIPT:-}" ] && [ -n "${OPEN:-}" ] && [ -n "${LSREGISTER:-}" ] && [ -n "${PS:-}" ] && [ -n "${APP:-}" ] ||
-    fail "HOME isn't this account's own: name LAUNCHCTL, OSASCRIPT, OPEN, LSREGISTER, PS and APP too"
+  [ -n "${LAUNCHCTL:-}" ] && [ -n "${OSASCRIPT:-}" ] && [ -n "${OPEN:-}" ] && [ -n "${LSREGISTER:-}" ] && [ -n "${PS:-}" ] && [ -n "${KILL:-}" ] && [ -n "${APP:-}" ] ||
+    fail "HOME isn't this account's own: name LAUNCHCTL, OSASCRIPT, OPEN, LSREGISTER, PS, KILL and APP too"
 fi
 
 # The Zero tools' servers in the zero@zero plugin as Claude Code installed it: one .mcp.json per version kept.
@@ -94,7 +95,7 @@ host_files() {
 
 # What runs from the app, one process a line (pid and command): any of them can start the retired zerod again.
 from_app() {
-  "$ps" -axo pid=,command= | grep -F -e "$app/Contents/MacOS/" -e "$archived/Contents/MacOS/" | grep -v -e "grep -F" || true
+  "$ps" -axo pid=,command= | awk -v a="$app/Contents/MacOS/" -v b="$archived/Contents/MacOS/" 'index($2, a) == 1 || index($2, b) == 1' || true
 }
 
 # What each of them is and what to do about it, for the user to read: a count and a line per kind.
@@ -284,12 +285,18 @@ Would stop, for good:
   the retired Zero's zerod: its LaunchAgent $work_label disabled (a login or restart doesn't load it), then booted out
   zero-beta ($beta_label): booted out; its LaunchAgent file is kept for --back and taken out of $agents
   $app: asked to quit, and taken off the apps that open zero:// links
-  Then it looks, waits $wait seconds and looks again: anything still running from the app stops the cut before a folder moves.
+  the browsers' host files of the retired Zero and the plugin's server (below) change first, so nothing starts it again
+  Then it looks, ends by its PID what outlived the retired zerod (its tasks' agents, their Zero tools, a browser's
+  host), waits $wait seconds and looks again: anything still running from the app stops the cut before a folder
+  moves, and both Zeros are started again as they were.
+Before --apply: turn off the old "Zero for Chrome" extension in each browser (chrome://extensions), and quit the
+  Claude Code sessions in terminals; every task in both Zeros must be idle.
 Would move (nothing is deleted):
   $work -> $old (the retired Zero's folder: your old tasks, read there)
   $app -> $archived (no app any more: nothing opens it by mistake)
   $beta -> $work (a copy of it as it is now is kept for --back)
 Would carry from the retired Zero into the new one: pads, Later, loops, the git signing key$([ -n "$leads" ] && echo ", and the lead$leads with its history").
+  Settings, workspaces and MCP server names come too only where zero-beta has none of its own (it keeps its own).
 Would install, from $from:
   $share/zerod and $share/bin/zero; $bin/zerod and $bin/zero link to them; $bin/zero-beta goes
   $agents/$label.plist: zerod serve on port $port, relay $relay; loaded and started
@@ -320,6 +327,28 @@ fi
 refuse_if_busy_in "$work" "the retired Zero"
 refuse_if_busy_in "$beta" "zero-beta"
 
+# What the retired Zero started and what starts it for a browser or a Claude Code go first, so nothing that the stop
+# ends comes back from the app: the processes under anything of the app's are noted (its tasks' agents; they end as
+# their zerod does, and one that doesn't is ended below by its PID), the browsers' host files are removed and the
+# plugin's server becomes the new zerod (not there yet: a Claude Code that asks meanwhile gets none).
+under=$("$ps" -axo pid=,ppid=,command= | awk -v app="$app/Contents/MacOS/" '
+  { pid[NR] = $1; parent[NR] = $2; if (index($3, app) == 1) inside[$1] = 1 }
+  END { do { more = 0; for (i = 1; i <= NR; i++) if (!(pid[i] in inside) && (parent[i] in inside)) { inside[pid[i]] = 1; found = found " " pid[i]; more = 1 } } while (more); print found }')
+mkdir -p "$switch"
+: >"$record"
+while read -r file; do
+  [ -n "$file" ] || continue
+  keep "$file"
+  rm -f "$file"
+done <<EOF
+$manifests
+EOF
+for file in $files; do
+  keep "$file"
+  printf '{\n  "mcpServers": {\n    "zero": { "command": "%s", "args": ["mcp"] }\n  }\n}\n' "$share/zerod" >"$file.switch"
+  mv -f "$file.switch" "$file"
+done
+
 # Stopped to stay stopped, before anything moves. The LaunchAgent is disabled first (launchd would start it again
 # as the app quits, and the app starts one when it finds none), then the app, then the app's claim on zero:// links.
 "$launchctl" disable "$domain/$work_label" || fail "couldn't disable $work_label: nothing changed"
@@ -341,35 +370,41 @@ until stopped; do
   [ $tries -lt 30 ] || break
   pause
 done
-# What it says when the cut stops here: nothing has moved, and both Zeros are down until --apply again or --back.
-restart="Close those, then run --apply again. To start both Zeros as they were instead: launchctl enable $domain/$work_label; open $app; launchctl bootstrap $domain $agents/$beta_label.plist"
+# What outlived its zerod is ended by its PID, never by a name: the tasks' agents noted above (parents first), then
+# the app's zerod programs themselves (a Claude Code's Zero tools, a browser's host: neither can start again now).
+if ! stopped; then
+  for pid in $under; do "$ps" -o pid= -p "$pid" >/dev/null 2>&1 && "$kill" "$pid" 2>/dev/null || true; done
+  from_app | while read -r pid command; do
+    case $command in "$app/Contents/MacOS/zerod "* | "$app/Contents/MacOS/zerod") "$kill" "$pid" 2>/dev/null || true ;; esac
+  done
+  tries=0
+  until stopped; do
+    tries=$((tries + 1))
+    [ $tries -lt 5 ] || break
+    pause
+  done
+fi
+# When the cut stops here nothing has moved: it puts back what it changed and starts both Zeros again, as --back does.
 look() {
   stopped && return 0
   echo "switch-to-beta.sh: still running, $1:" >&2
   echo "$left" | explain >&2
-  fail "nothing has moved. $restart"
+  echo "switch-to-beta.sh: nothing has moved; starting both Zeros again as they were:" >&2
+  sh "$0" --back >&2 || fail "the way back failed: run sh $0 --back"
+  fail "the cut wasn't made. Close what is listed above, then run --apply again."
 }
 look "after the stop"
 "$launchctl" print-disabled "$domain" 2>/dev/null | grep -F "\"$work_label\"" | grep -q -e disabled -e "=> true" ||
-  fail "launchd doesn't list $work_label as disabled: nothing has moved. $restart"
+  { sh "$0" --back >&2 || true; fail "launchd doesn't list $work_label as disabled: the cut wasn't made, both Zeros are started again"; }
 sleep "$wait"
 look "$wait seconds later (something started it again)"
 
-mkdir -p "$switch"
-: >"$record"
 # zero-beta's folder as it is now, for --back: a copy that shares its blocks. Its sockets are a stopped zerod's.
 find "$beta" -type s -exec rm -f {} +
 cp -cRp "$beta" "$switch/home" 2>/dev/null || cp -Rp "$beta" "$switch/home"
 
 move "$work" "$old"
 move "$app" "$archived"
-while read -r file; do
-  [ -n "$file" ] || continue
-  keep "$file"
-  rm -f "$file"
-done <<EOF
-$manifests
-EOF
 
 # The small copy, while the new folder still has zero-beta's name (the copy refuses a folder named ~/.zero).
 lead_flags=
@@ -387,11 +422,6 @@ writes "$share/zerod"
 writes "$share/bin/zero"
 BIN="$bin" SHARE="$share" sh "$here/install-beta.sh" "$from" >/dev/null || fail "the install from $from failed: run --back"
 [ "$(readlink "$zero")" = "$share/bin/zero" ] || fail "$zero isn't the new zero: run --back"
-for file in $files; do
-  keep "$file"
-  printf '{\n  "mcpServers": {\n    "zero": { "command": "%s", "args": ["mcp"] }\n  }\n}\n' "$share/zerod" >"$file.switch"
-  mv -f "$file.switch" "$file"
-done
 if [ -f "$agents/$beta_label.plist" ]; then keep "$agents/$beta_label.plist"; rm -f "$agents/$beta_label.plist"; fi
 mkdir -p "$agents"
 writes "$agents/$label.plist"

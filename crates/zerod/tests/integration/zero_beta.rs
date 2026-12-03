@@ -257,7 +257,7 @@ fn the_cut_makes_zero_beta_zero_and_goes_back_byte_for_byte() {
     };
     let calls = home.join("calls");
     let logs = |tool: &str| format!("echo {tool} \"$@\" >>'{}'", calls.display());
-    for tool in ["osascript", "open", "lsregister"] {
+    for tool in ["osascript", "open", "lsregister", "kill"] {
         stand_in(&format!("tools/{tool}"), &logs(tool));
     }
     stand_in(
@@ -310,7 +310,7 @@ fn the_cut_makes_zero_beta_zero_and_goes_back_byte_for_byte() {
             .args(args)
             .env_clear()
             .envs([("HOME", &home), ("APP", &app), ("HOSTS", &home.join("Chrome Hosts")), ("PLUGINS", &home.join("plugins"))])
-            .envs(["launchctl", "osascript", "open", "lsregister", "ps", "curl", "claude"].map(tool))
+            .envs(["launchctl", "osascript", "open", "lsregister", "ps", "kill", "curl", "claude"].map(tool))
             .envs([("WAIT", "0"), ("PORT", "47999"), ("PATH", "/usr/bin:/bin")])
             .output()
             .unwrap();
@@ -363,11 +363,13 @@ fn the_cut_makes_zero_beta_zero_and_goes_back_byte_for_byte() {
     let (ok, said) = run(&["--apply"]);
     assert!(!ok && said.contains("the retired Zero has a turn running (task lead1)") && called().is_empty(), "{said}");
     std::fs::write(&transcript, status("idle")).unwrap();
-    // Something still runs from the app after the stop: the cut stops before a folder moves.
+    // Something still runs from the app after the stop: it is ended by its PID; still there, the cut stops before a
+    // folder moves, puts back what it changed and starts both Zeros again.
     std::fs::write(home.join("running"), format!("  77 {} mcp\n", app.join("Contents/MacOS/zerod").display())).unwrap();
     let (ok, said) = run(&["--apply"]);
     assert!(!ok && said.contains("1 a Claude Code session's Zero tools") && said.contains("nothing has moved"), "{said}");
-    assert!(snapshot() == before, "nothing moved");
+    assert!(snapshot() == before, "nothing moved, and the plugin and the browser's host are back");
+    assert!(called().contains("kill 77\n") && called().ends_with(&format!("open {}\n", app.display())), "{}", called());
     std::fs::remove_file(home.join("running")).unwrap();
     std::fs::remove_file(&calls).unwrap();
 
