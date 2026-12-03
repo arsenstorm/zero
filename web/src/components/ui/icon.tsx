@@ -149,6 +149,9 @@ import checkboxChecked from "virtual:nucleo/checkbox-checked-outline";
 import squareCode from "virtual:nucleo/square-code-outline";
 import table from "virtual:nucleo/table-outline";
 import minus from "virtual:nucleo/minus-outline";
+import grid from "virtual:nucleo/grid-outline";
+import loader from "virtual:nucleo/loader-outline";
+import linkSlash from "virtual:nucleo/link-slash-outline";
 import hashtag from "virtual:nucleo/hashtag-outline";
 import quote from "virtual:nucleo/quote-outline";
 
@@ -166,10 +169,10 @@ const icons = {
   "repeat": [Repeat, repeat, null],
   "arrow-left": [ArrowLeft, arrowLeft, null],
   "list-checkbox": [ListChecks, listCheckbox, null],
-  "link-slash": [Link2Off, null, null],
+  "link-slash": [Link2Off, linkSlash, null],
   "unordered-list": [List, unorderedList, null],
   // No Nucleo grid in zero-private yet: Lucide's until it has one.
-  grid: [LayoutGrid, null, null],
+  grid: [LayoutGrid, grid, null],
   "text-bold": [Bold, textBold, null],
   "text-italic": [Italic, textItalic, null],
   "text-strikethrough": [Strikethrough, textStrikethrough, null],
@@ -261,7 +264,7 @@ const icons = {
   "triangle-warning": [TriangleAlert, triangleWarning, triangleWarningGlyph],
   "wand-sparkle": [WandSparkles, wandSparkle, wandSparkleGlyph],
   "xmark": [X, xmark, null],
-  loader: [LoaderCircle, null, null],
+  loader: [LoaderCircle, loader, null],
 } satisfies Record<string, [LucideIcon, string | null, string | null]>;
 
 export type IconName = keyof typeof icons;
