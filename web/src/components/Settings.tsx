@@ -554,7 +554,7 @@ function Agents({ settings, change }: { settings: ZeroSettings; change: (given: 
             >
               <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                 <span className="text-[15px] font-medium md:text-sm">Advanced</span>
-                <span className="text-[13px] leading-[18px] text-pretty text-muted md:text-xs md:leading-4">Subagents, summarising, the shared build cache and the places command.</span>
+                <span className="text-[13px] leading-[18px] text-pretty text-muted md:text-xs md:leading-4">Settings you rarely need.</span>
               </span>
               <Icon name="chevron-right" className={`size-4 shrink-0 text-muted transition-transform duration-150 ${advanced ? "rotate-90" : ""}`} />
             </button>
@@ -588,7 +588,7 @@ function Agents({ settings, change }: { settings: ZeroSettings; change: (given: 
 }
 
 const thresholdsLine = (s: Stuck) =>
-  `Hung after ${s.hungMinutes} min; past ${s.times}× its usual time, at least ${s.floorMinutes} min.${s.never.length ? ` Never stopped: ${s.never.join(", ")}.` : ""}`;
+  `${s.hungMinutes} min with no output, or ${s.times}× its usual time.${s.never.length ? ` Never stopped: ${s.never.join(", ")}.` : ""}`;
 
 // Off (the CLIs' own size), a common size, or one typed ("350k").
 function CompactWindow({ kept, save }: { kept: number; save: (tokens: number) => void }) {

@@ -1663,7 +1663,7 @@ test("Settings: zerod's own, MCP servers, workspaces, connections", async () => 
   await again();
   await expect(plain).toHaveAttribute("aria-checked", "false");
   await expect(choice("When a command looks stuck")).toHaveText("Stop it");
-  await expect(page.getByText("Hung after 3 min; past 3× its usual time, at least 3 min. Never stopped: migrate, deploy.")).toBeVisible();
+  await expect(page.getByText("3 min with no output, or 3× its usual time. Never stopped: migrate, deploy.")).toBeVisible();
   await page.getByRole("button", { name: /^Advanced/ }).click();
   await expect(page.getByLabel("Context size")).toHaveValue("350k");
   await shot(page, "settings-agents");
