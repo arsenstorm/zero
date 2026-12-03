@@ -67,6 +67,10 @@ export async function joinByAsk(machine: Machine, shown: (code: string) => void,
   });
 }
 
+/** How long a step of the join waits for the machine's word, in ms: then it ends saying so, to be tried again. An ask
+ *  waits for a member's answer, which the machine gives up on after 5 minutes. */
+export const WAIT = { answer: 20_000, ask: 6 * 60_000 };
+
 type Way = {
   // 3b: the six digits, once message 3 is sent.
   shown?: (code: string) => void;
@@ -103,9 +107,16 @@ async function dial(machine: Machine, way: 0 | 1, symbols: string, then: Way): P
     // Joined but not kept: why, while the Mac is asked to forget this browser.
     let leaving: string | null = null;
     const unkept = (forgotten: boolean) => new Error(`${leaving}. ${forgotten ? "Your machine has forgotten this browser" : "Remove this browser in Devices on your machine"}`);
+    let quiet: ReturnType<typeof setTimeout> | undefined;
+    const waitFor = (ms: number, why: string) => {
+      clearTimeout(quiet);
+      quiet = setTimeout(() => end(new Error(why)), ms);
+    };
+    const silent = "That machine didn't answer in time: it may be busy, or its link stalled. Try again";
     const end = (error?: Error) => {
       if (ended) return;
       ended = true;
+      clearTimeout(quiet);
       socket.close();
       error ? reject(error) : resolve();
     };
@@ -120,6 +131,7 @@ async function dial(machine: Machine, way: 0 | 1, symbols: string, then: Way): P
         at += 4 + n;
       }
     };
+    waitFor(WAIT.answer, "Zero couldn't reach that machine's relay");
     then.signal?.addEventListener("abort", () => end(new DOMException("Cancelled", "AbortError")));
     socket.onopen = () => {
       const [mine] = put(fromBase64(publicKey));
@@ -130,6 +142,7 @@ async function dial(machine: Machine, way: 0 | 1, symbols: string, then: Way): P
       if (!first) return end(notListed());
       step = 1;
       socket.send(first);
+      waitFor(WAIT.answer, silent);
     };
     socket.onmessage = async (event) => {
       const frame = new Uint8Array(event.data as ArrayBuffer);
@@ -144,6 +157,7 @@ async function dial(machine: Machine, way: 0 | 1, symbols: string, then: Way): P
           if (!third) return end(new Error(then.refused));
           socket.send(third);
           step = 3;
+          waitFor(then.shown ? WAIT.ask : WAIT.answer, then.shown ? then.refused : silent);
           if (then.shown) then.shown(new TextDecoder().decode(out(x.noise_join_code())!));
           return;
         }
