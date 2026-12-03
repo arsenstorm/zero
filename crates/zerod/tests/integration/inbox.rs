@@ -882,6 +882,25 @@ async fn a_stopped_run_takes_what_it_started_with_it() {
     assert!(!marker.exists(), "what the command left in the background was stopped");
 }
 
+/// A run is in a session of its own, with no terminal: where zerod has one (started by hand in a terminal), the run's
+/// interactive shell would otherwise take it for its own, turn job control on and put each command in a process
+/// group of its own, which Stop's group kill then misses (seen 2026-12-03: `zsh: suspended (signal) sleep 3`).
+#[tokio::test]
+async fn a_run_is_in_a_session_of_its_own_whatever_terminal_zerod_has() {
+    let s = inbox();
+    let mut run = ask(AskKind::Run, "Slow", &["Run", "Decline"]);
+    (run.command, run.cwd) = (Some("echo pid $$ started; sleep 20".into()), Some("/tmp".into()));
+    let a = s.create(run, false);
+    s.choose(&a.id, 0);
+    let running = until(&s, &a.id, |a| a.state == AskState::Running && a.output.contains("started")).await;
+    let pid: i32 = running.output.split_whitespace().skip_while(|word| *word != "pid").nth(1).unwrap().parse().unwrap();
+    // Safety: both only read a process's session id.
+    let (its, ours) = unsafe { (libc::getsid(pid), libc::getsid(0)) };
+    s.cancel_run(&a.id);
+    until(&s, &a.id, |a| a.state == AskState::Answered).await;
+    assert!(its > 0 && its != ours, "the run's shell is in zerod's own session ({its}), so on its terminal");
+}
+
 /// A run starts in the folder its card named, or not at all: never somewhere else instead.
 #[tokio::test]
 async fn a_run_whose_folder_is_gone_does_not_start() {

@@ -104,7 +104,14 @@ pub fn descends_from(pid: i32, ancestor: i32) -> bool {
 #[cfg(target_os = "macos")]
 /// The parent of the process `pid`, as the kernel says.
 fn parent(pid: i32) -> Option<i32> {
-    bsd_info(pid).map(|info| info.pbi_ppid as i32)
+    // The short form: the kernel gives it of any user's process, the full one (bsd_info) of the caller's own only. A
+    // chain through root's `login` (a terminal's) or `sudo` stopped there, and a real descendant read as none.
+    let mut info: libc::proc_bsdshortinfo = unsafe { std::mem::zeroed() };
+    let size = std::mem::size_of::<libc::proc_bsdshortinfo>() as i32;
+    // Safety: the buffer is a proc_bsdshortinfo of the size said, filled whole when that size comes back.
+    let read =
+        unsafe { libc::proc_pidinfo(pid, libc::PROC_PIDT_SHORTBSDINFO, 0, (&mut info as *mut libc::proc_bsdshortinfo).cast(), size) };
+    (read == size).then_some(info.pbsi_ppid as i32)
 }
 
 #[cfg(target_os = "macos")]

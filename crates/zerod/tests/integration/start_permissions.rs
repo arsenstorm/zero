@@ -92,6 +92,10 @@ fn a_process_descends_from_its_parents_only() {
     assert!(zerod::peer::descends_from(me, me));
     assert!(zerod::peer::descends_from(me, parent));
     assert!(zerod::peer::descends_from(me, 1), "every process descends from launchd");
+    // Through another user's process too (root's `login` under a terminal, `sudo`): one of root's that launchd started.
+    let found = std::process::Command::new("/usr/bin/pgrep").args(["-u", "0", "-P", "1"]).output().unwrap();
+    let roots: i32 = String::from_utf8_lossy(&found.stdout).lines().next().expect("a process of root's").trim().parse().unwrap();
+    assert!(zerod::peer::descends_from(roots, 1), "a parent is read of any user's process");
     let child = std::process::Command::new("/bin/sleep").arg("5").spawn().unwrap();
     assert!(!zerod::peer::descends_from(me, child.id() as i32), "not from its own child");
     assert!(zerod::peer::descends_from(child.id() as i32, me));

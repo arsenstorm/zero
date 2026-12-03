@@ -44,9 +44,17 @@ impl Runs {
             }
             start.current_dir(cwd);
         }
-        // In a process group of its own (this shell's id, kept): Stop reaches what the command left in the background,
-        // which nothing under it names any more, and never zerod's own group.
-        std::os::unix::process::CommandExt::process_group(&mut start, 0);
+        // In a session and a process group of its own (this shell's id, kept): Stop reaches what the command left in
+        // the background, which nothing under it names any more, and never zerod's own group. A session, not a group
+        // alone: with zerod's terminal (one started by hand) the run's interactive shell turns job control on and puts
+        // each command in a group of its own, which the group kill misses.
+        // Safety: setsid is async-signal-safe, and all the child does before exec.
+        unsafe {
+            std::os::unix::process::CommandExt::pre_exec(&mut start, || {
+                libc::setsid();
+                Ok(())
+            })
+        };
         let mut starter = start.spawn().map_err(|e| format!("The command didn't start: {e}"))?;
         if let Err(error) = std::fs::write(self.dir.join(format!("{id}.pgid")), starter.id().to_string()) {
             eprintln!("zerod: run {id}'s process group wasn't kept ({error}): Stop reaches only what's under its shell");
