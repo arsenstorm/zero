@@ -345,12 +345,16 @@ export function One({ ask, task, said, docked, pager }: { ask: Ask; task?: strin
               {!(ask.kind === "run" && ask.terms) && lock}
               {onlyThere}
             </p>
-          ) : typing !== null ? (
-            <div className="basis-full">
-              <Words placeholder={ask.options[typing]} busy={picked === typing} onSend={(text) => act(typing, () => zero.answer(ask.id, typing, text))} />
-            </div>
           ) : (
-            <Answers options={ask.options} picked={picked} pick={pick} />
+            <>
+              {/* The option that asks for words opens into its box, the others still there to pick. */}
+              {typing !== null && (
+                <div className="basis-full">
+                  <Words placeholder={ask.options[typing]} busy={picked === typing} onSend={(text) => act(typing, () => zero.answer(ask.id, typing, text))} />
+                </div>
+              )}
+              <Answers options={ask.options} open={typing} picked={picked} pick={pick} />
+            </>
           )}
         </div>
       ) : !here ? (
@@ -423,7 +427,7 @@ function Why({ text }: { text: string }) {
           type="button"
           aria-expanded={all}
           onClick={() => setAll(!all)}
-          className="relative shrink-0 text-[13px] font-medium text-muted transition-colors duration-150 before:absolute before:-inset-x-2 before:-top-1 before:-bottom-2 pointer-coarse:before:-bottom-4 hover:text-ink"
+          className="relative shrink-0 text-[13px] font-medium text-muted transition-colors duration-150 before:absolute before:-inset-x-3 before:-top-px before:-bottom-2 hover:text-ink"
         >
           {all ? "Less" : "More"}
         </button>
@@ -434,7 +438,8 @@ function Why({ text }: { text: string }) {
 
 // A docked run's answers, as buttons on one line: Run last, where the hand ends; the option that asks for words
 // named without its "…". No numbers: no key picks a run.
-function Answers({ options, picked, pick }: { options: string[]; picked: number | null; pick: (index: number) => void }) {
+// `open`: the option whose words box is open above them, left out here.
+function Answers({ options, open, picked, pick }: { options: string[]; open: number | null; picked: number | null; pick: (index: number) => void }) {
   const first = useCarried<HTMLButtonElement>();
   const button = (index: number) => (
     <button
@@ -451,8 +456,8 @@ function Answers({ options, picked, pick }: { options: string[]; picked: number 
     </button>
   );
   return (
-    <div className="flex shrink-0 flex-wrap justify-end gap-1">
-      {options.slice(1).map((_, index) => button(index + 1))}
+    <div className="flex max-w-full flex-wrap justify-end gap-1">
+      {options.slice(1).map((_, index) => index + 1 !== open && button(index + 1))}
       {options.length > 0 && button(0)}
     </div>
   );

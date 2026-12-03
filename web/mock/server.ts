@@ -62,7 +62,7 @@ asks.push({
   // zerod's own sentence (inbox.rs, create_as), with a folder as long as a real one.
   terms: "Runs as you, outside the task's limits, in /Users/sam/Documents/work/shop. Its output goes to the task: the task can do and read what you can.",
   options: ["Run", "Reject", "Something else…"], state: "waiting", output: "", agent: { name: "zerod-s-dark", host: "mac" }, createdAt: iso(minutes(3)),
-  about: { item: "d4", title: "The switch is in. One thing first: should the old toggle in…" },
+  about: { item: "d2", title: "Looking at how Settings stores its preferences." },
 });
 session("s-spec", "Fix the flaky checkout spec", "working", [
   user("f1", "The checkout spec fails one run in five. Find out why and fix it.", minutes(17)),
