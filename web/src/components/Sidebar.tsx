@@ -5,7 +5,7 @@ import { type FocusEvent, type PointerEvent, useEffect, useRef, useState } from 
 import { machines, mirrored, useMacNames } from "../lib/network";
 import { stamp } from "../lib/timeline";
 import { bytes, type MemoryShortage, memoryLines, memoryTip } from "../lib/details";
-import { type BoardRow, linkLost, nameOf, placeOf, stateTitle, type Summary, useInboxCount, useZero, workersOf, zero } from "../lib/zero";
+import { type BoardRow, joinAgain, linkLost, nameOf, placeOf, stateTitle, type Summary, useInboxCount, useZero, workersOf, zero } from "../lib/zero";
 import { fades } from "./fades";
 import { Peek, type Seen } from "./Peek";
 import { plain } from "../lib/plain";
@@ -66,7 +66,7 @@ export function Sidebar() {
   const current = useZero((s) => s.workspace);
   const status = useZero((s) => s.status);
   const lost = useZero(linkLost);
-  const relayed = useZero((s) => s.relayed);
+  const join = useZero(joinAgain);
   const read = useRead();
   const asks = useInboxCount();
   const devices = useMacNames();
@@ -167,14 +167,12 @@ export function Sidebar() {
         </Skeleton>
         <h1 className="truncate text-[15px] font-semibold md:hidden">Zero</h1>
         {lost ? (
-          // Through a relay, joining again may be the way back (the machine removed this browser); the user picks it,
-          // and a join replaces the pairing only once it is in.
           <span className="ml-auto flex items-center gap-1 text-[13px] text-muted">
             Can't reach your machine ·
             <button type="button" onClick={() => zero.retryNow()} className="font-medium text-ink">
               Retry
             </button>
-            {relayed && /(^|\.)console\.withzero\.dev$/.test(location.hostname) && (
+            {join && (
               <>
                 ·
                 <Link to="/account" className="font-medium text-ink">

@@ -193,6 +193,12 @@ test("a refusal that comes back each time ends as the lost line", async () => {
   for (let i = 0; i < 150 && !linkLost(zero.state); i++) await Bun.sleep(100);
   expect(linkLost(zero.state)).toBe(true);
   expect(zero.state.refused).toBe("This browser has no relay pairing");
+  // On the console, the lost line offers Join again (the pairing refused); on any other host, Retry alone.
+  const { joinAgain } = await import("../src/lib/zero");
+  expect(joinAgain(zero.state)).toBe(false);
+  Object.assign(location, { hostname: "console.withzero.dev" });
+  expect(joinAgain({ ...zero.state, relayed: false })).toBe(true);
+  Object.assign(location, { hostname: "console.example" });
 }, 30_000);
 
 // The app itself, in Chrome on iOS: its worker without the pairing, so its link runs in the tab, through the relay to
@@ -222,8 +228,11 @@ test("the app through the tab's own link: ready with its data; a dropped link is
   expect(heard.find((m) => m.type === "down")).toEqual({ type: "down" });
   port1.postMessage({ type: "close" });
   // The app saw it go, and comes back on a new link.
+  for (let i = 0; i < 50 && zero.state.status === "ready"; i++) await Bun.sleep(20);
+  expect(zero.state.status).not.toBe("ready");
   for (let i = 0; i < 100 && !(zero.state.status === "ready" && !linkLost(zero.state)); i++) await Bun.sleep(100);
   expect(zero.state.status).toBe("ready");
+  expect(zero.state.workspaces.length).toBeGreaterThan(0);
   // The app stops here: its retry would meet `forgotten` before the next test's own link does.
   (zero as unknown as { close(): void }).close();
 }, 60_000);

@@ -3,7 +3,7 @@ import { Icon } from "./ui/icon";
 import type { ReactNode } from "react";
 import { plain } from "../lib/plain";
 import { Skeleton } from "./ui/skeleton";
-import { linkLost, useZero, zero } from "../lib/zero";
+import { joinAgain, linkLost, useZero, zero } from "../lib/zero";
 
 // A page's top line on a phone: back to the list, the title and its state. A wider screen has TopBar instead.
 // `title` null: still loading, its place held. `lead`: on a worker's page, its lead's name before its own, quieter,
@@ -18,6 +18,7 @@ export function PhoneBar({
 }: { title: string | null; lead?: string; children?: ReactNode; actions?: ReactNode; back?: { to: string; label: string } }) {
   // The machine out of reach a while (the list's line, hidden here): said, with a Retry, in the bar's own height.
   const lost = useZero(linkLost);
+  const join = useZero(joinAgain);
   return (
     <header
       className="flex h-[calc(56px+env(safe-area-inset-top))] shrink-0 items-center gap-1 border-b border-line px-2 pt-[env(safe-area-inset-top)] md:hidden"
@@ -37,9 +38,20 @@ export function PhoneBar({
         </Skeleton>
       </h1>
       {lost && (
-        <button type="button" onClick={() => zero.retryNow()} title="Can't reach your machine" className="h-11 shrink-0 px-2 text-[13px] text-muted">
-          Can't reach · <span className="font-medium text-ink">Retry</span>
-        </button>
+        <span title="Can't reach your machine" className="flex h-11 shrink-0 items-center px-2 text-[13px] text-muted">
+          Can't reach ·&nbsp;
+          <button type="button" onClick={() => zero.retryNow()} className="h-11 font-medium text-ink">
+            Retry
+          </button>
+          {join && (
+            <>
+              &nbsp;·&nbsp;
+              <Link to="/account" className="flex h-11 items-center font-medium text-ink">
+                Join again
+              </Link>
+            </>
+          )}
+        </span>
       )}
       {actions}
       {/* A 44 px slot, as the back button's at the other end, so its icon sits as far in. */}
