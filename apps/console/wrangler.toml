@@ -1,11 +1,12 @@
 # The web UI as a hosted console (build-dev/web/remote.md): apps/console/dist from build.sh, nothing else. It reaches a
 # zero-beta only through beta-relay.withzero.dev (a pair link opened here); it has no /pair and no /ws of its own.
 # Build: `sh apps/console/build.sh` (into apps/console/dist: the UI without Nucleo icons, inline scripts as files, _headers).
-# Deploy: `npx wrangler deploy -c apps/console/wrangler.toml`.
-name = "zero-console"
+# RETIRED 2026-12-03: console.withzero.dev is now apps/account/wrangler.toml's [env.production] (the account server and
+# these files, one Worker named zero-console). Deploying this file under that name would erase the account server, so it
+# has another name and no route. The last static version, to roll back to: 126adc59-ce60-4d6c-828b-bd9805eabd21.
+name = "zero-console-static-retired"
 compatibility_date = "2026-10-01"
 account_id = "8dd0864e5cce87fba700990f062744f0"
-routes = [{ pattern = "console.withzero.dev", custom_domain = true }]
 workers_dev = false
 preview_urls = false
 
