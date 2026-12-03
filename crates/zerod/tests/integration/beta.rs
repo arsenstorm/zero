@@ -1379,6 +1379,18 @@ pub(crate) mod isolated {
         assert!(zerod::beta::zero_home().ends_with(".zero"));
     }
 
+    /// Its home is the user's own now (~/.zero/zerod), and still nothing of the retired Zero's is its: its tokens and
+    /// mesh keys are files in its home, never the Keychain items; launchd's rules for the app's zerod aren't its.
+    #[test]
+    fn on_the_users_own_home_it_still_keeps_out_of_the_keychain() {
+        let home = zerod::beta::zero_home().join("zerod");
+        let (tokens, mesh) = zerod::vault::for_home(&home, true);
+        assert!(matches!(tokens, zerod::vault::Vault::File(file) if file == home.join("secrets.json")));
+        assert!(matches!(mesh, zerod::vault::Vault::File(file) if file == home.join("mesh.json")));
+        assert!(!zerod::launchd::is_default_home(&home));
+        assert!(zerod::browser::gate_for(true, true).is_some_and(|gate| gate(None).is_err()));
+    }
+
     #[test]
     fn it_never_calls_the_keychain() {
         let refused = zerod::vault::Vault::Keychain(None, zerod::vault::TOKENS).read();
