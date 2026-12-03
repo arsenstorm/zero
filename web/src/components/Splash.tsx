@@ -1,12 +1,11 @@
 import { useEffect, useState } from "react";
-import mark from "../../../apps/macos/Resources/logo/mark-small.svg?raw";
 import { useZero } from "../lib/zero";
+import { markParts } from "./Logo";
 
 // Zero's mark traced while the first data comes (dqnamo's logo trace loader, drawn here): its outline faint, a dash
 // running round each of its four shapes, then the mark filled as the page fades in. In the prerendered shell, so it is
 // the first paint, before any script; its first render reads nothing of the browser's, to hydrate as it was drawn.
-const viewBox = mark.match(/viewBox="([^"]+)"/)?.[1];
-const shape = mark.match(/ d="([^"]+)"/)?.[1] ?? "";
+const { viewBox, shape } = markParts;
 // The rim and the three faces, each closed: a dash for each, all at one pace.
 const shapes = shape.match(/M[^M]*/g) ?? [];
 
