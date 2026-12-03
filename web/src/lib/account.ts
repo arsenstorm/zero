@@ -19,15 +19,23 @@ let served: Promise<boolean> | null = null;
 export function accountServed(): Promise<boolean> {
   served ??= fetch(`${API}/ok`, { credentials: "same-origin" })
     .then(async (r) => r.ok && (r.headers.get("content-type") ?? "").includes("json") && (await r.json()).ok === true)
-    .catch(() => false);
+    .catch(() => false)
+    // A no is asked again next time: a weak connection's failure isn't the answer for good.
+    .then((ok) => ((served = ok ? served : null), ok));
   return served;
 }
 
 /** The Pair screen for a page with no pairing: zero-beta's own page takes its code; a console leads to the account,
- *  Join when signed in, Sign in when not (a phone there has no terminal for zero-beta's command); with no account
- *  server, the pair link alone. */
+ *  Join when signed in, Sign in when not (a phone there has no terminal for zero-beta's command), even while its account
+ *  server doesn't answer; elsewhere with no account server, the pair link alone. */
 export const pairScreen = (hostname: string, account: { served: boolean; email?: string }) =>
-  /^(zero\.localhost|127\.0\.0\.1|localhost|\[::1\])$/.test(hostname) ? "code" : account.email ? "join" : account.served ? "signIn" : "link";
+  /^(zero\.localhost|127\.0\.0\.1|localhost|\[::1\])$/.test(hostname)
+    ? "code"
+    : account.email
+      ? "join"
+      : account.served || /(^|\.)console\.withzero\.dev$/.test(hostname)
+        ? "signIn"
+        : "link";
 
 /** The server's no, in the page's words, with its code: SESSION_NOT_FRESH and PASSKEY_NEEDED ask who it is again. */
 export class AccountError extends Error {
