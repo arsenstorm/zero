@@ -249,7 +249,7 @@ function Offer({ onClose, noRelay, macs, here, took }: {
       <DialogContent className="max-h-[calc(100dvh-32px)] w-[min(440px,calc(100vw-2rem))] gap-0 overflow-hidden p-0">
         <div className="flex flex-col gap-1.5 p-5 pb-4">
           <DialogTitle>Add a device</DialogTitle>
-          <DialogDescription>Another browser, at Work: it can read and run tasks, not add or remove devices.</DialogDescription>
+          <DialogDescription>Another browser, at Work: it can read and run tasks and approve commands that run as you on this machine, not add or remove devices.</DialogDescription>
         </div>
         <div className="min-h-0 overflow-y-auto overscroll-contain px-5">
           <div className="flex flex-col gap-4">
@@ -334,7 +334,7 @@ function AddExtension() {
 }
 
 const levels: { id: MacLevel; name: string; detail: string }[] = [
-  { id: "work", name: "Work", detail: "Read and run tasks on this machine." },
+  { id: "work", name: "Work", detail: "Read and run tasks on this machine, and approve commands that run as you, outside a task's limits." },
   { id: "watch", name: "Watch", detail: "Read only: it can't start or answer anything." },
 ];
 
