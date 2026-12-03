@@ -350,7 +350,7 @@ export async function prfRoundTrip(): Promise<Line[]> {
 // first screen's ops through it, each with its time and size, or the machine's refusal, or no answer. Only sizes and
 // times are shown, never what came.
 export async function link(wait = { open: 20_000, answer: 15_000, board: 5_000 }): Promise<Line[]> {
-  const { JOINED, pairing, port, shared } = { ...(await import("./remote")), ...(await import("./remote-link")) };
+  const { JOINED, linkPort, pairing } = { ...(await import("./remote")), ...(await import("./remote-link")) };
   const lines: Line[] = [];
   // Bounded: a read IndexedDB never answers would hang every check after it, and the app's connect with it.
   const late = new Promise<never>((_, fail) => setTimeout(() => fail(new Error(`no answer from IndexedDB in ${wait.open / 1000} s`)), wait.open));
@@ -358,10 +358,11 @@ export async function link(wait = { open: 20_000, answer: 15_000, board: 5_000 }
   if (kept instanceof Error) return [{ name: "Link: the pairing", ok: false, said: `can't be read: ${said(kept)}` }];
   if (!kept) return [{ name: "Link", ok: localStorage.getItem(JOINED) ? false : null, said: localStorage.getItem(JOINED) ? "this browser joined, but its pairing is gone" : "this browser isn't joined, nor paired by a link" }];
   lines.push({ name: "Link: the pairing", ok: true, said: `kept: ${kept.wrap ? "wrapped key" : kept.privateKey ? "plain key" : "no private key"}${kept.code ? ", pair link not taken yet" : ""}` });
-  lines.push({ name: "Link: runs in", ok: null, said: shared() ? "the SharedWorker (shared by this browser's tabs)" : "this tab (no SharedWorker here)" });
   let link: MessagePort;
   try {
-    link = port();
+    const opened = await linkPort();
+    link = opened.port;
+    lines.push({ name: "Link: runs in", ok: null, said: opened.runs });
   } catch (e) {
     return [...lines, { name: "Link: opened", ok: false, said: said(e) }];
   }

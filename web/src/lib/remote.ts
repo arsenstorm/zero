@@ -48,15 +48,30 @@ export const JOINED = "zero.joined";
 
 export const forgetRelay = () => (localStorage.removeItem(JOINED), pairing.remove());
 
-// The link's port: the browser's SharedWorker, else a link of this tab's own (/diag's Link checks open it too).
+// The link's port: the browser's SharedWorker (one link for every tab), else a link of this tab's own. The worker is
+// asked once, within `PROBE.ms`, whether it sees the pairing: in Chrome on iOS (WKWebView) it doesn't see the tab's
+// storage, and an older worker (a dev server's, from before) doesn't answer. Either way this tab runs its own link from
+// then on, and `runs` says where and why (/diag shows it).
 export const shared = () => typeof SharedWorker !== "undefined";
-export function port(): MessagePort {
-  if (shared()) {
-    return new SharedWorker(new URL("./remote-worker.ts", import.meta.url), { type: "module", name: "zero-relay" }).port;
+// `inTab`: why this tab runs its own link, once found (kept for the page's life).
+export const PROBE = { ms: 3000, inTab: null as string | null };
+export async function linkPort(): Promise<{ port: MessagePort; runs: string }> {
+  if (shared() && !PROBE.inTab) {
+    const worker = new SharedWorker(new URL("./remote-worker.ts", import.meta.url), { type: "module", name: "zero-relay" }).port;
+    const pong = await new Promise<boolean | null>((resolve) => {
+      const timer = setTimeout(() => resolve(null), PROBE.ms);
+      worker.onmessage = (event: MessageEvent<FromLink>) => event.data.type === "pong" && (clearTimeout(timer), resolve(event.data.paired));
+      worker.start();
+      worker.postMessage({ type: "ping" } satisfies ToLink);
+    });
+    if (pong) return (worker.onmessage = null), { port: worker, runs: "the SharedWorker (shared by this browser's tabs)" };
+    worker.postMessage({ type: "close" } satisfies ToLink);
+    worker.close();
+    PROBE.inTab = pong === false ? "the worker has no pairing" : `the worker didn't answer in ${PROBE.ms / 1000} s`;
   }
   const channel = new MessageChannel();
   serve(channel.port2);
-  return channel.port1;
+  return { port: channel.port1, runs: `this tab (${PROBE.inTab ?? "no SharedWorker here"})` };
 }
 
 // What zero.ts uses of a WebSocket, over the relay link.
@@ -64,16 +79,21 @@ export class RemoteSocket {
   readyState: number = WebSocket.CONNECTING;
   onmessage: ((message: { data: string }) => void) | null = null;
   onclose: (() => void) | null = null;
-  private port = port();
+  private port: MessagePort | null = null;
 
   constructor() {
-    this.port.onmessage = (event: MessageEvent<FromLink>) => this.heard(event.data);
-    this.port.start();
-    this.post({ type: "open" });
+    void linkPort().then(({ port }) => {
+      this.port = port;
+      // Closed while the worker was asked: let go of it at once.
+      if (this.readyState === WebSocket.CLOSED) return void (port.postMessage({ type: "close" } satisfies ToLink), port.close());
+      port.onmessage = (event: MessageEvent<FromLink>) => this.heard(event.data);
+      port.start();
+      this.post({ type: "open" });
+    });
   }
 
   private post(message: ToLink) {
-    this.port.postMessage(message);
+    this.port?.postMessage(message);
   }
 
   private heard(message: FromLink) {
@@ -83,6 +103,7 @@ export class RemoteSocket {
       return this.onmessage?.({ data: JSON.stringify({ event: "authed" }) });
     }
     if (message.type === "line") return this.onmessage?.({ data: message.text });
+    if (message.type === "pong") return;
     if (message.refused) this.onmessage?.({ data: JSON.stringify({ event: "refused", error: message.refused }) });
     this.ended();
   }
@@ -99,7 +120,7 @@ export class RemoteSocket {
     if (this.readyState === WebSocket.CLOSED) return;
     this.readyState = WebSocket.CLOSED;
     this.post({ type: "close" });
-    this.port.close();
+    this.port?.close();
     queueMicrotask(() => this.onclose?.());
   }
 }

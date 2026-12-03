@@ -3,7 +3,7 @@
 // does today (bug 328001), so the page's own probe picks the wrapped key: nothing forces it.
 import { expect, test } from "bun:test";
 
-import { webkitIndexedDB } from "./fake-browser";
+import { fakeSharedWorker, webkitIndexedDB } from "./fake-browser";
 
 const idb = webkitIndexedDB();
 const kept = new Map<string, string>();
@@ -128,6 +128,21 @@ test("/diag's Link checks pass on a joined browser", async () => {
     "Link: the board (subscribe's first event)",
     "Link: devices",
   ]);
+}, 60_000);
+
+// Chrome on iOS (WKWebView): a SharedWorker that doesn't see the tab's storage, or one that never answers. The link
+// runs in the tab instead, and says why.
+test("a worker without the pairing, then one that never answers: the link runs in the tab", async () => {
+  const { link } = await import("../src/lib/diag");
+  const { PROBE } = await import("../src/lib/remote");
+  for (const [pong, why] of [[false, "the worker has no pairing"], [null, "the worker didn't answer in 0.2 s"]] as const) {
+    Object.assign(globalThis, { SharedWorker: fakeSharedWorker(pong) });
+    Object.assign(PROBE, { ms: 200, inTab: null });
+    const lines = await link();
+    expect(lines.filter((l) => l.ok === false)).toEqual([]);
+    expect(lines.find((l) => l.name === "Link: runs in")?.said).toBe(`this tab (${why})`);
+    expect(lines.some((l) => l.name === "Link: devices" && l.ok)).toBe(true);
+  }
 }, 60_000);
 
 // zerod says `forgotten` (sealed, after the handshake) for a key it doesn't know (c9536229). A zero-beta from before that

@@ -29,8 +29,9 @@ export const again = (hostname: string) =>
   /(^|\.)console\.withzero\.dev$/.test(hostname) ? "Join it again with your Secret Key" : "Pair it again";
 
 // Tab to link, and back.
-export type ToLink = { type: "open" } | { type: "line"; text: string } | { type: "close" };
-export type FromLink = { type: "up" } | { type: "line"; text: string } | { type: "down"; refused?: string };
+// `ping`: whether this side sees the pairing (a SharedWorker may not see the tab's storage: WKWebView), answered `pong`.
+export type ToLink = { type: "open" } | { type: "line"; text: string } | { type: "close" } | { type: "ping" };
+export type FromLink = { type: "up" } | { type: "line"; text: string } | { type: "down"; refused?: string } | { type: "pong"; paired: boolean };
 
 const STORE = "relay";
 
@@ -403,6 +404,10 @@ export function serve(port: MessagePort) {
   port.onmessage = (event: MessageEvent<ToLink>) => {
     const message = event.data;
     if (message.type === "close") return void ports.delete(port);
+    if (message.type === "ping") {
+      const pong = (paired: boolean) => port.postMessage({ type: "pong", paired } satisfies FromLink);
+      return void pairing.read().then((kept) => pong(!!kept), () => pong(false));
+    }
     if (message.type === "line") return link?.ask(port, message.text);
     if (link?.up) return port.postMessage({ type: "up" } satisfies FromLink);
     if (!link) {

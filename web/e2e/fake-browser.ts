@@ -74,3 +74,22 @@ export function installPage(origin: string) {
     WebSocket: OriginSocket,
   });
 }
+
+// A SharedWorker as a page sees one, its far side played here. `pong`: its answer to the link's ping, as a worker that
+// sees the pairing (true) or doesn't (false: WKWebView's, which doesn't see the tab's storage); null never answers (an
+// older worker). `refuse`: what it says when opened anyway, as remote-link.ts's says with no pairing.
+export function fakeSharedWorker(pong: boolean | null, refuse = "This browser has no relay pairing") {
+  return class {
+    port: MessagePort;
+    constructor() {
+      const { port1, port2 } = new MessageChannel();
+      this.port = port1;
+      port2.onmessage = (event: MessageEvent<{ type: string }>) => {
+        if (pong === null) return;
+        if (event.data.type === "ping") port2.postMessage({ type: "pong", paired: pong });
+        if (event.data.type === "open") port2.postMessage({ type: "down", refused: refuse });
+      };
+      port2.start();
+    }
+  };
+}
