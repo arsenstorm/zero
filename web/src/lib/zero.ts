@@ -396,6 +396,8 @@ const without = (state: State, id: string): Partial<State> => {
 /** The wait before the next try at a link gone: quickly at first (a restart, a dropped socket), then up to a minute,
  *  never every few seconds for good. */
 const LINK_WAIT = 20_000;
+// How long load() may take once the link is in (`load`): past it, it runs once more, then the link counts as lost.
+export const WAIT = { load: 15_000 };
 /** The machine out of reach a while (past a blip's few tries): said where the page is, its composer off in place. */
 export const linkLost = (s: Pick<State, "status" | "tries">) => s.status !== "ready" && (s.tries ?? 0) >= 4;
 export const backoff = (tries: number) => Math.min(60_000, 500 * 2 ** tries);
@@ -742,7 +744,24 @@ class Zero {
       this.authed = { resolve, reject };
     })
       .finally(() => clearTimeout(late))
-      .then(() => this.load().catch(() => socket.close()));
+      .then(() => this.loaded(socket));
+  }
+
+  // load(), bounded: an answer that never comes (hello, the list, the board) leaves no skeletons for good. Not done in
+  // WAIT.load, it runs once more on the same link; then the link is given up as lost, with its Retry.
+  private async loaded(socket: WebSocket) {
+    for (const again of [true, false]) {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const late = new Promise<false>((resolve) => (timer = setTimeout(() => resolve(false), WAIT.load)));
+      const done = await Promise.race([this.load().then(() => true), late]).catch(() => null);
+      clearTimeout(timer);
+      if (done || this.socket !== socket) return;
+      if (done === null || !again) {
+        // Given up: said as lost at once (closed() counts this try), not after three more.
+        if (done === false) this.retries = Math.max(this.retries, 3);
+        return socket.close();
+      }
+    }
   }
 
   private async load() {
@@ -788,10 +807,7 @@ class Zero {
   private closed(socket: WebSocket) {
     if (this.socket !== socket) return;
     this.socket = null;
-    this.authed?.reject(new Error("Zero closed the connection"));
-    this.authed = null;
-    for (const { reject } of this.waiting.values()) reject(new Error("Zero closed the connection"));
-    this.waiting.clear();
+    this.settle();
     if (this.truth.status === "pairing") return;
     this.set({ status: "offline", tries: ++this.retries });
     this.retry = setTimeout(() => this.connect(), backoff(this.retries - 1));
@@ -809,7 +825,17 @@ class Zero {
     if (this.retry) clearTimeout(this.retry);
     const socket = this.socket;
     this.socket = null;
+    // Its close comes after it's no longer this.socket, so closed() won't: what waits on it is settled here.
+    this.settle();
     socket?.close();
+  }
+
+  // Every call and proof waiting on the socket gone, refused: none waits for good.
+  private settle() {
+    this.authed?.reject(new Error("Zero closed the connection"));
+    this.authed = null;
+    for (const { reject } of this.waiting.values()) reject(new Error("Zero closed the connection"));
+    this.waiting.clear();
   }
 
   // What the page is making, by the id it gave, to the id zerod made it under (null: refused). A read of it waits until

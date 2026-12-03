@@ -12,6 +12,7 @@ const CODE = "483920";
 const keys = new Set<string>();
 const sockets = new Set<any>();
 let linkDown = false;
+let silent = new Set<string>();
 let memoryShort: Json | null = null;
 let tries = 0;
 
@@ -1194,6 +1195,8 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     if (linkDown) sockets.forEach((s) => s.close());
     return null;
   },
+  // A check's switch: these ops are never answered (a reply lost, zerod stuck on one), until `ops` is empty again.
+  mockSilent: (_ws, r) => ((silent = new Set(r.ops ?? [])), null),
   // zero-beta starts again on the same port: every connection closes, and the page connects again.
   restart: () => {
     setTimeout(() => sockets.forEach((s) => s.close()), 50);
@@ -2008,6 +2011,7 @@ if (import.meta.main) Bun.serve<Socket>({
       }
       const reply = (result: unknown) => send(ws, { id: r.id, ok: true, result });
       const refuse = (error: string) => send(ws, { id: r.id, ok: false, error });
+      if (silent.has(r.op)) return;
       const op = ops[r.op];
       // Not zerod's refusal: a page asked for an op the mock lacks (lib/mock.test.ts should have caught it).
       if (!op) return refuse(`The mock has no ${r.op} (mock/server.ts)`);
