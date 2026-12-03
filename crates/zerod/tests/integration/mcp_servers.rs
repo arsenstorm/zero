@@ -231,3 +231,45 @@ fn a_tasks_own_remote_server_is_zeros_to_sign_in_to_only_when_its_plain_http_und
         assert!(adoptable(&listed(name, scope, config.clone()), "work").is_none(), "{name} {scope} {config}");
     }
 }
+
+#[tokio::test]
+async fn zeros_list_says_which_remote_servers_it_holds_a_sign_in_for_never_the_token() {
+    let home = temp_dir("mcp-servers-signed-in");
+    let tokens = serde_json::json!({"mcp": {"docs": {"resource": "https://docs.example/mcp", "access": "tok-41"},
+                                            "amie": {"resource": "https://amie.example/mcp"}}});
+    std::fs::write(home.join("secrets.json"), tokens.to_string()).unwrap();
+    std::fs::write(home.join("mcp-asks.json"), r#"{"linear": {"at": 0, "not_now": true}}"#).unwrap();
+    let quiet: zerod::daemon::Runtime =
+        std::sync::Arc::new(|_, _, _| Ok(zerod::session::Transport::new(tokio::io::empty(), tokio::io::sink())));
+    let daemon = zerod::daemon::Daemon::open(&home, quiet).unwrap();
+    let integrations = zerod::integrations::Integrations::open(&home, std::sync::Arc::new(zerod::integrations::Commands::default()));
+    zerod::server::mcp_sign_ins(&daemon, &integrations);
+    let remote = |name: &str, url: &str| McpServer { command: None, args: vec![], url: Some(url.into()), ..server(name, &[]) };
+    for saved in [
+        remote("Docs", "https://docs.example/mcp"),
+        remote("Amie", "https://amie.example/mcp"),
+        remote("Linear", "https://linear.example/mcp"),
+        remote("Open", "https://open.example/mcp"),
+        McpServer {
+            headers: vec![Value { name: "Authorization".into(), value: Some("Bearer own".into()), from: Source::File }],
+            ..remote("Own", "https://own.example/mcp")
+        },
+        server("Local", &[]),
+    ] {
+        daemon.mcp_servers.save(saved).unwrap();
+    }
+    let listed = daemon.mcp_listed();
+    let state = |id: &str| {
+        let s = listed.iter().find(|s| s["id"] == id).unwrap();
+        (s.get("signedIn").cloned(), s.get("waiting").cloned(), s.get("notNow").cloned())
+    };
+    let (yes, no) = (Some(serde_json::json!(true)), Some(serde_json::json!(false)));
+    assert_eq!(state("docs"), (yes.clone(), no.clone(), no.clone()), "Zero holds its token");
+    assert_eq!(state("amie"), (no.clone(), yes.clone(), no.clone()), "Zero waits for the user's sign-in");
+    assert_eq!(state("linear"), (no.clone(), yes.clone(), yes.clone()), "asked, and the user said Not now");
+    assert_eq!(state("open"), (no.clone(), no.clone(), no.clone()), "nothing known: maybe no sign-in at all");
+    assert_eq!(state("own"), (None, None, None), "its own Authorization: not Zero's to sign in to");
+    assert_eq!(state("local"), (None, None, None), "a command, no URL");
+    let text = serde_json::Value::Array(listed).to_string();
+    assert!(!text.contains("tok-41"), "Zero's sign-in stays Zero's: {text}");
+}

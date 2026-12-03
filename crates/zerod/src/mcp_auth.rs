@@ -108,6 +108,11 @@ impl McpAuth {
         let _ = self.kept.set(file);
     }
 
+    /// Whether the user was asked to sign in to `server` (and since, nothing signed in to it), and said Not now.
+    pub fn asked(&self, server: &str) -> Option<bool> {
+        self.asked.lock().unwrap().get(server).map(|a| a.not_now)
+    }
+
     fn keep_asked(&self, change: impl FnOnce(&mut HashMap<String, Asked>)) {
         let mut asked = self.asked.lock().unwrap();
         change(&mut asked);

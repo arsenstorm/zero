@@ -837,7 +837,7 @@ fn setup(zerod: &Zerod, request: Request) -> Result<Value, String> {
     let daemon = &zerod.daemon;
     match request.op.as_str() {
         // MCP servers set up in Zero: each task's CLI gets its workspace's as it starts.
-        "mcpServers" => Ok(json!(daemon.mcp_servers.list())),
+        "mcpServers" => Ok(json!(daemon.mcp_listed())),
         "saveMcpServer" => {
             let server =
                 serde_json::from_value(request.server.clone().ok_or("Which server?")?).map_err(|e| format!("Not a server: {e}"))?;

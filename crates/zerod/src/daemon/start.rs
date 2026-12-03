@@ -299,6 +299,27 @@ impl Daemon {
         self.mcp_changed(&saved.id);
     }
 
+    /// Zero's servers as Settings lists them: one at a URL that Zero signs in to (no Authorization of its own) with
+    /// whether Zero holds its sign-in (`signedIn`), knows it wants one (`waiting`: Zero's record, or the user was
+    /// asked) and the user said Not now (`notNow`). Never a token.
+    pub fn mcp_listed(&self) -> Vec<serde_json::Value> {
+        let tokens = self.integrations.get();
+        let listed = self.mcp_servers.list().into_iter().map(|server| {
+            let mut listed = serde_json::json!(server);
+            let own = server.headers.iter().any(|h| h.name.eq_ignore_ascii_case("authorization"));
+            if let Some(url) = server.url.as_deref().filter(|_| !own) {
+                let access = tokens.and_then(|t| t.mcp_access(&server.id, url));
+                let signed_in = matches!(access, Some(Some(_)));
+                let asked = self.mcp_auth.asked(&server.id).filter(|_| !signed_in);
+                listed["signedIn"] = signed_in.into();
+                listed["waiting"] = (!signed_in && (access.is_some() || asked.is_some())).into();
+                listed["notNow"] = asked.unwrap_or(false).into();
+            }
+            listed
+        });
+        listed.collect()
+    }
+
     /// Whether Zero has a token for a server it keeps, for its URL.
     pub fn mcp_signed_in(&self, id: &str) -> bool {
         let (Some(tokens), Some(url)) =
