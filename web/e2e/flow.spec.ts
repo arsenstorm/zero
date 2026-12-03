@@ -9,8 +9,8 @@ const mock = `http://127.0.0.1:${process.env.MOCK_PORT ?? 5198}`;
 
 // The slice end to end, as the user does it: pair, start a task, find it in the list, open it, send it a message and
 // watch the reply stream, answer its ask; then an approval, Stop, and a long conversation's earlier messages. Against
-// zero-beta's fake agent (or the mock, which acts the same). One page for all: a pairing code works once.
-// ZERO_CODE_FILE: the file zero-beta wrote its code to (`--code-file`), read as the user would.
+// zerod's fake agent (or the mock, which acts the same). One page for all: a pairing code works once.
+// ZERO_CODE_FILE: the file zerod wrote its code to (`--code-file`), read as the user would.
 const code = process.env.ZERO_CODE ?? (process.env.ZERO_CODE_FILE ? readFileSync(process.env.ZERO_CODE_FILE, "utf8").trim() : "483920");
 // What the run saw, for review beside the screens' shots: flow-<step>.png.
 const shot = (page: Page, step: string) =>
@@ -56,7 +56,7 @@ async function pairWithCode(tasks: Locator) {
   await page.goto(from ?? "/");
   if (from) await expect(page).toHaveURL(new URL("/", process.env.ZERO_URL).href);
   const field = page.getByLabel("Pairing code");
-  // How to get a new code, as zero-beta says it (GET /pair, from job 23's zero-beta on): both commands, each to copy.
+  // How to get a new code, as zerod says it (GET /pair, from job 23's zerod on): both commands, each to copy.
   const again = await page.request.get("/pair").then((r) => (r.ok() && r.headers()["content-type"]?.includes("json") ? r.json() : null));
   if (from) expect(again?.restart).toBeTruthy();
   if (again) {
@@ -95,7 +95,7 @@ async function pairWithCode(tasks: Locator) {
 
 test("pair, start, list, open, send, answer", async () => {
   const tasks = page.getByRole("navigation", { name: "Tasks" });
-  // Through a relay: zero-beta's pair link opened here (its query as the fragment), once; then all of it goes that way.
+  // Through a relay: zerod's pair link opened here (its query as the fragment), once; then all of it goes that way.
   const link = process.env.ZERO_PAIR_LINK;
   if (link) {
     await page.goto(`/#${link.split("?")[1]}`);
@@ -383,7 +383,7 @@ test("workers under their lead", async () => {
 const spawn = async (lead: string, prompt: string, label: string) =>
   ((await op({ op: "spawn", session: lead, prompt, label })) as { session: string }).session;
 
-// An op as an agent or the Mac makes it, never the page: on zero-beta's own socket, or the mock's door for the checks.
+// An op as an agent or the Mac makes it, never the page: on zerod's own socket, or the mock's door for the checks.
 async function op(request: Record<string, unknown>): Promise<unknown> {
   const answer = (
     process.env.ZERO_URL
@@ -394,10 +394,10 @@ async function op(request: Record<string, unknown>): Promise<unknown> {
   return answer.result;
 }
 
-// A note from a task's agent, as `zero note "…" [--needs "…"]` posts it on zero-beta's CLI socket.
+// A note from a task's agent, as `zero note "…" [--needs "…"]` posts it on zerod's CLI socket.
 const note = (session: string, body: string, needs?: string) => create(session, { kind: "note", title: "Update", body, options: [], needs });
 
-// An ask or note from a task's agent, as the CLI posts it on zero-beta's own socket.
+// An ask or note from a task's agent, as the CLI posts it on zerod's own socket.
 async function create(session: string, fields: Record<string, unknown>) {
   const at = Date.now();
   const iso = (ms: number) => new Date(ms).toISOString().replace(/\.\d+Z$/, "Z");
@@ -412,7 +412,7 @@ async function create(session: string, fields: Record<string, unknown>) {
   if (reply.op !== "created") throw new Error(JSON.stringify(reply));
 }
 
-// One request on a socket of zero-beta's, its one-line answer.
+// One request on a socket of zerod's, its one-line answer.
 function talk(path: string, request: unknown): Promise<unknown> {
   return new Promise((resolve, reject) => {
     const socket = connect(path);
@@ -796,7 +796,7 @@ test("a task's model, effort and permissions, at start and mid-task", async () =
   const modelPick = page.getByRole("combobox", { name: /^Model/ });
   await expect(permissions).toHaveText("Unrestricted");
   await effortIs("High");
-  // zero-beta's fake agent reports a model of its own ("fake") as it starts: the one picked shows on the mock only.
+  // zerod's fake agent reports a model of its own ("fake") as it starts: the one picked shows on the mock only.
   if (!process.env.ZERO_URL) await expect(modelPick).toHaveText(model);
   await shot(page, "run-as");
 
@@ -838,7 +838,7 @@ test("a task's model, effort and permissions, at start and mid-task", async () =
 });
 
 // The account a task runs as, when its agent has more than one: another taken between turns, kept by zerod; during a
-// turn the pick is off. On zero-beta, two API-key accounts are typed in first (throwaway values, its own home), as only
+// turn the pick is off. On zerod, two API-key accounts are typed in first (throwaway values, its own home), as only
 // a paired page may: on a connection of the page's own, proved with its key.
 // Claude's advisor (`--advisor`), in the model's selector under its effort, as the Mac's: picked in New task, the task
 // starts with it; between turns it changes at once; mid-turn it's kept for the next turn, the chip saying so.
@@ -1063,7 +1063,7 @@ test("a worker's model, for its next turn", async () => {
 });
 
 // The folder a task starts in: a project folder zerod keeps, or one added from the user's home a level at a time. On
-// zero-beta the home is the user's own: its list is counted, never named, shot or gone into, and the task starts in a
+// zerod the home is the user's own: its list is counted, never named, shot or gone into, and the task starts in a
 // throwaway folder added on zerod's socket.
 test("a task started in a project folder", async () => {
   const real = !!process.env.ZERO_URL;
@@ -1383,9 +1383,9 @@ test("the sidebar resizes and snaps to its icons", async () => {
   await page.reload();
 });
 
-// Settings › Accounts: a Claude token and a Codex login made by their CLIs' own flows (zero-beta's stand-ins, or the
+// Settings › Accounts: a Claude token and a Codex login made by their CLIs' own flows (zerod's stand-ins, or the
 // mock's), a key typed in, the default, Remove asked first. The browser shows the page to open and the code to type;
-// the token never reaches it: in no frame it receives, nowhere on the page. On a zero-beta with no account yet, New
+// the token never reaches it: in no frame it receives, nowhere on the page. On a zerod with no account yet, New
 // task says where to add one. Runs alone too (`--grep Accounts`): it pairs if the page hasn't.
 test("Accounts: sign in by the CLIs' own flows, a key, the default, Remove", async () => {
   // Run alone, /new's code is still held back for the first test's typing.
@@ -1432,7 +1432,7 @@ test("Accounts: sign in by the CLIs' own flows, a key, the default, Remove", asy
     await dialog.getByRole("button", { name: "Continue" }).click();
   };
 
-  // Claude's /login: its page in a new tab; signed in there on zero-beta's machine, or by the code the page shows
+  // Claude's /login: its page in a new tab; signed in there on zerod's machine, or by the code the page shows
   // elsewhere, typed here. The login stays with Claude Code; the account takes its email, no name asked.
   await add("Claude", "Sign in with Claude");
   await expect(dialog.getByLabel("Name")).toHaveCount(0);
@@ -1462,7 +1462,7 @@ test("Accounts: sign in by the CLIs' own flows, a key, the default, Remove", asy
   const field = dialog.getByLabel("2. Paste the code Claude shows.");
   await field.fill("wrong-code");
   await dialog.getByRole("button", { name: "Send" }).click();
-  // Why, in zero-beta's words.
+  // Why, in zerod's words.
   await expect(dialog.getByRole("alert")).toHaveText(process.env.ZERO_URL ? /\. Try again for a new page and code\.$/ : "Claude Code's sign-in ended without a token. Try again for a new page and code.");
   await expect(claude.getByText("Signing in…")).toHaveCount(0);
   await dialog.getByRole("button", { name: "Try again" }).click();
@@ -1498,7 +1498,7 @@ test("Accounts: sign in by the CLIs' own flows, a key, the default, Remove", asy
   const login = process.env.ZERO_URL ? codex.locator("li").last() : codex.locator("li").filter({ hasText: "you@chatgpt.example" });
   await expect(login).not.toContainText("Signing in…");
 
-  // Keys, typed here over zero-beta's own bridge: Claude's, and OpenCode's for a provider.
+  // Keys, typed here over zerod's own bridge: Claude's, and OpenCode's for a provider.
   await add("Claude", "Anthropic API key");
   await dialog.getByLabel("Name").fill("Web key");
   await dialog.getByLabel("Key").fill("sk-ant-web-check");
@@ -1544,7 +1544,7 @@ test("Accounts: sign in by the CLIs' own flows, a key, the default, Remove", asy
 // The rest of Accounts and models: an account opened shows its usage in tiles, one at its limit says so; Rename names
 // it; a model added shows in its agent's card and in the picker, says which accounts can't use it, and goes on Remove.
 test("Accounts and models: usage opened, the limit, Rename, a model added and removed", async () => {
-  test.skip(!!process.env.ZERO_URL, "zero-beta has no renameSignIn yet, and the mock's accounts have the usage to show");
+  test.skip(!!process.env.ZERO_URL, "zerod has no renameSignIn yet, and the mock's accounts have the usage to show");
   await page.goto("/settings/accounts");
   const claude = page.locator('ul[aria-label="Claude Code accounts"]:not([inert] *)');
   // Its own row, not the added model's note that names it.
@@ -1673,7 +1673,7 @@ test("Settings: zerod's own, MCP servers, workspaces, connections", async () => 
   await expect(page.getByLabel("Context size")).toHaveCount(0);
 
   // Git: who agents commit as, looked up on GitHub, and whether their key is on that account (GitHub: the mock's only).
-  // On zero-beta: the switch saved whole through configure and read back; no key, so the row says agents commit as you.
+  // On zerod: the switch saved whole through configure and read back; no key, so the row says agents commit as you.
   if (process.env.ZERO_URL) {
     const git = page.getByRole("region", { name: "Git" });
     const own = git.getByRole("switch", { name: "Agents commit as their own account" });
@@ -1742,7 +1742,7 @@ test("Settings: zerod's own, MCP servers, workspaces, connections", async () => 
     expect(kept?.env.find((v) => v.name === "WEB_TOKEN")?.value).toBe("web-check-value");
   }
   await shot(page, "settings-mcp");
-  // A URL server's sign-in: its page as a link, finished only in a browser on zero-beta's machine (Claude's: the mock's).
+  // A URL server's sign-in: its page as a link, finished only in a browser on zerod's machine (Claude's: the mock's).
   if (!process.env.ZERO_URL) {
     await servers.locator("li").filter({ hasText: "Linear" }).getByRole("button", { name: "More for Linear" }).click();
     await page.getByRole("menuitem", { name: "Sign in" }).click();
@@ -1763,7 +1763,7 @@ test("Settings: zerod's own, MCP servers, workspaces, connections", async () => 
   // Workspaces: one renamed, moved and deleted; a project folder removed from Zero.
   // Named for this run, so a run cut short leaves nothing the next one trips on.
   const [space, room] = ["space", "room"].map((n) => `Web check ${n} ${Date.now() % 100_000}`);
-  // On zero-beta a throwaway folder; on the mock, one of its canned home's.
+  // On zerod a throwaway folder; on the mock, one of its canned home's.
   const dir = process.env.ZERO_URL ? mkdtempSync(`${tmpdir()}/web-check-`) : "/Users/you/Desktop";
   const folder = dir.slice(dir.lastIndexOf("/") + 1);
   await op({ op: "addProjectFolder", cwd: dir });
@@ -1841,7 +1841,7 @@ test("Settings: zerod's own, MCP servers, workspaces, connections", async () => 
 });
 
 // Devices: one list (this browser first), another removed, and one Add: a link for 5 minutes, its QR code and code. A
-// zero-beta not on a relay refuses a link, and Add stays off with its reason.
+// zerod not on a relay refuses a link, and Add stays off with its reason.
 test("Settings › Devices: the list, Remove, Add", async () => {
   await page.goto("/settings/devices");
   const list = page.locator('ul[aria-label="In this network"]');
@@ -1850,10 +1850,10 @@ test("Settings › Devices: the list, Remove, Add", async () => {
   const dialog = page.getByRole("dialog");
   const add = page.getByRole("button", { name: "Add device" });
   if (process.env.ZERO_URL) {
-    // Started without --relay: hello says so, and Add is off from the start with zero-beta's words.
+    // Started without --relay: hello says so, and Add is off from the start with zerod's words.
     await expect(add).toBeDisabled();
     await expect(add).toHaveAttribute("title", /isn't on a relay/);
-    // Paired with its browser's name; renamed here, zero-beta keeps the new one and its devices event shows it.
+    // Paired with its browser's name; renamed here, zerod keeps the new one and its devices event shows it.
     await expect(rows.first()).toContainText(/\S+ on \S+/);
     await rows.first().getByRole("button", { name: /^More for / }).click();
     await page.getByRole("menuitem", { name: "Rename" }).click();
@@ -1861,7 +1861,7 @@ test("Settings › Devices: the list, Remove, Add", async () => {
     await dialog.getByRole("button", { name: "Save" }).click();
     await expect(rows.first()).toContainText("Work laptop");
     await shot(page, "settings-devices");
-    // Another browser removed: zero-beta's devices event lists one fewer.
+    // Another browser removed: zerod's devices event lists one fewer.
     const before = await rows.count();
     if (before > 1) {
       await rows.nth(1).getByRole("button", { name: /^More for / }).click();
@@ -1939,8 +1939,8 @@ test("Settings › Devices: the list, Remove, Add", async () => {
   await op({ op: "mockRelay", on: true });
 });
 
-// Restart zero-beta, at once as the Mac does: the page's connection closes and it connects again by itself.
-test("Settings › Agents: Restart zero-beta", async () => {
+// Restart zerod, at once as the Mac does: the page's connection closes and it connects again by itself.
+test("Settings › Agents: Restart zerod", async () => {
   await page.goto("/settings/agents");
   // Connected again: a new socket proved this browser's key.
   let authed = 0;
@@ -1961,7 +1961,7 @@ test("Settings › Agents: Restart zero-beta", async () => {
 });
 
 // Accounts: the turns by day above the agents (each day's by account on hover), and each account's usage as its rings,
-// its figures in words on hover. zero-beta's fake agents have no usage: its turns only.
+// its figures in words on hover. zerod's fake agents have no usage: its turns only.
 test("Settings › Accounts: activity and usage", async () => {
   await page.goto("/settings/accounts");
   const graph = page.getByRole("img", { name: /^Turns by day: / });
@@ -1982,7 +1982,7 @@ test("Settings › Accounts: activity and usage", async () => {
   await shot(page, "settings-accounts-activity");
 });
 
-// An account change a browser asked for through the relay: only zero-beta's own page answers it (account.rs `allowed`).
+// An account change a browser asked for through the relay: only zerod's own page answers it (account.rs `allowed`).
 // Here (loopback) it has Allow and Don't allow and its 5 minutes; an answer zerod refuses says why in the card. As a
 // page through the relay (the checks' switch, dev builds only), it is read-only, and so are the other relay gates.
 test("the Inbox: an account change allowed only on this machine", async () => {
@@ -2050,7 +2050,7 @@ test("the Inbox: an account change allowed only on this machine", async () => {
 // rename, search, a new folder and pad, a move, the Trash. Its pads are made by an agent's tools, so it runs on both.
 test("Scratchpads: read, write, a conflict, rename, move, the Trash", async () => {
   const tool = (name: string, args: Record<string, unknown>) => op({ op: "pad", tool: name, args }) as Promise<{ id: string; content: string; folder: string }>;
-  // Folders of this run's own: zero-beta keeps pads between runs.
+  // Folders of this run's own: zerod keeps pads between runs.
   const run = Date.now().toString(36);
   const [checks, ideas] = [`Checks ${run}`, `Ideas ${run}`];
   const notes = await tool("create", { title: "Check notes", folder: checks, content: "# Check notes\n\nIntro.\n\n## Findings\n\nRead more than written.\n" });
@@ -2404,7 +2404,7 @@ test("a message's actions: copy, quote in reply, save to a scratchpad", async ()
 // the command, the model reads the message and the turn goes on. The mock's alone: the fake agent's CLI says nothing of
 // delivery.
 test("a message held behind a running command, and Stop it", async () => {
-  test.skip(!!process.env.ZERO_URL, "zero-beta's fake agent reports no delivery");
+  test.skip(!!process.env.ZERO_URL, "zerod's fake agent reports no delivery");
   await start("Run a long command");
   const main = page.getByRole("main");
   const box = page.getByLabel("Message");
@@ -2505,7 +2505,7 @@ test("continue in the terminal: the bar in the composer's place, then back", asy
   await expect(page.getByLabel("Message")).toBeVisible();
 });
 
-// An agent's proposed MCP server: added from the page on zero-beta's machine; through the relay, read-only, with why.
+// An agent's proposed MCP server: added from the page on zerod's machine; through the relay, read-only, with why.
 test("an MCP server an agent proposes is approved only on this machine", async () => {
   await op({ op: "mockMcpAsk" });
   await page.goto("/inbox");
@@ -2527,14 +2527,14 @@ test("an MCP server an agent proposes is approved only on this machine", async (
   await expect(inbox.getByRole("heading", { name: title })).toHaveCount(0);
 });
 
-// Settings › Browsers: the paired extension and whether it's connected, zero-beta's extension to download, the dialogs
+// Settings › Browsers: the paired extension and whether it's connected, zerod's extension to download, the dialogs
 // switch, a site blocked and unblocked.
 test("Settings › Browsers: the extension, dialogs, a site blocked and unblocked", async () => {
   test.skip(!!process.env.ZERO_URL, "the mock seeds a paired extension and a blocked site");
   await page.goto("/settings/browsers");
   const browsers = page.getByRole("list", { name: "Agents' browsers" });
   await expect(browsers.locator("li").filter({ hasText: "Chrome on this Mac" })).toContainText("Connected · Zero 0.4.0");
-  // zero-beta's own extension, a file to load unpacked, with the ID to expect.
+  // zerod's own extension, a file to load unpacked, with the ID to expect.
   const chrome = page.getByRole("list", { name: "Zero for Chrome" });
   await expect(chrome).toContainText("Version 0.6.3");
   await expect(chrome).toContainText("jodbblimebolpomichflhefciboopife");
@@ -2560,7 +2560,7 @@ test("Settings › Browsers: the extension, dialogs, a site blocked and unblocke
   await expect(dialogs).toHaveAttribute("aria-checked", "false");
 });
 
-// A task's browser (zero-beta's paired extensions, three in the mock, one asleep): the order made in Settings (each
+// A task's browser (zerod's paired extensions, three in the mock, one asleep): the order made in Settings (each
 // row's menu), New task's choice of the connected ones, and on the task page the one it uses, refused while its
 // default sleeps, another picked, and an asleep one picked.
 test("a task's browser: the order, New task's choice", async () => {

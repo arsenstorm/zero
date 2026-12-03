@@ -24,7 +24,7 @@ export type Machine = { key: string; name: string; away: boolean; since: number 
 type Named = Pick<Device, "key" | "name">;
 
 /**
- * The Macs' names the page knows: the devices list (zero-beta's own page lists Macs), then the names the mirrored
+ * The Macs' names the page knows: the devices list (zerod's own page lists Macs), then the names the mirrored
  * records carry (`deviceName`: through the relay, where the devices list holds no Mac).
  */
 export function macNames(devices: Named[] = [], records: Mirrored[] = []): Named[] {

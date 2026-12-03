@@ -110,7 +110,7 @@ function TaskItems({ id, ask, fail }: { id: string; ask: Ask; fail: Fail }) {
   // Leads it could go under: the other leads of its machine and workspace (a task joins a tree at its lead).
   const leads = worker ? [] : rows.filter((r) => r.session !== id && (r.device ?? null) === (row?.device ?? null) && (r.workspace ?? "zero") === (row?.workspace ?? "zero"));
   const others = rows.some((r) => r.session !== id);
-  // Out of its own ~/Zero folder into a project of zero-beta's machine (a joined Mac's projects are its own).
+  // Out of its own ~/Zero folder into a project of zerod's machine (a joined Mac's projects are its own).
   const movable = !worker && !row?.device && ownFolder(conversation?.cwd);
   const projects = useZero((s) => s.projects);
   useEffect(() => {

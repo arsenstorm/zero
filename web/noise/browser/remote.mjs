@@ -1,5 +1,5 @@
 // The remote path end to end on this machine, deploying nothing (build-dev/web/remote.md): apps/relay/relay.js run by
-// `wrangler dev` from wrangler.beta.toml (its own ports and state folder), a zero-beta with a home of its own and the
+// `wrangler dev` from wrangler.beta.toml (its own ports and state folder), a zerod with a home of its own and the
 // fake agent on that relay, and Playwright's headless browsers (never the user's Chrome) that pair and speak
 // Noise_XX through the relay's /phone side, the static key a non-extractable WebCrypto X25519 key that the wasm never
 // sees (it is given the key's public half and its one DH). Each browser: pairs, lists tasks, starts one and reads the
@@ -7,7 +7,7 @@
 // no third message.
 //
 //   CARGO_TARGET_DIR=… cargo build --release --target wasm32-unknown-unknown   (in web/noise)
-//   cargo build -p zerod --features beta                                      (zero-beta)
+//   cargo build -p zerod --features beta                                      (zerod)
 //   ZERO_BETA=<that zerod> CARGO_TARGET_DIR=… [RELAY=wss://relay.withzero.dev] node web/noise/browser/remote.mjs
 // Exits 1 if any check fails.
 
@@ -61,7 +61,7 @@ function start(command, args, options, heard) {
 }
 
 const env = { ...process.env, WRANGLER_SEND_METRICS: "false", WRANGLER_LOG_PATH: join(work, "logs"), XDG_CONFIG_HOME: join(work, "config") };
-// RELAY=wss://relay.withzero.dev runs against the deployed beta relay instead (a few frames a browser).
+// RELAY=wss://relay.withzero.dev runs against the deployed relay instead (a few frames a browser).
 const relay = process.env.RELAY ?? `ws://127.0.0.1:${relayPort}`;
 if (!process.env.RELAY) {
   await start(
@@ -80,7 +80,7 @@ const link = await start(
 const invite = Object.fromEntries(new URL(link.replace("zero://", "https://x/")).searchParams);
 await onRelay(invite);
 
-/** Until the relay holds zero-beta's socket: it refuses a phone side before. */
+/** Until the relay holds zerod's socket: it refuses a phone side before. */
 async function onRelay({ relay, mac }) {
   for (const until = Date.now() + 30_000; Date.now() < until; await new Promise((r) => setTimeout(r, 250))) {
     const opened = await new Promise((resolve) => {
@@ -90,7 +90,7 @@ async function onRelay({ relay, mac }) {
     });
     if (opened) return;
   }
-  throw new Error("zero-beta never reached the relay");
+  throw new Error("zerod never reached the relay");
 }
 
 // In the page: everything below runs in the browser.
@@ -114,7 +114,7 @@ async function inPage({ wasm, invite, steps }) {
       return [at, data.length];
     };
     const out = (len) => (len < 0 ? null : new Uint8Array(x.memory.buffer, x.noise_out(), len).slice());
-    // zero-beta prints its link before its relay socket is up: the relay refuses a phone side until then.
+    // zerod prints its link before its relay socket is up: the relay refuses a phone side until then.
     let ws;
     for (const until = Date.now() + 15000; ; ) {
       ws = new WebSocket(`${invite.relay}/phone/${invite.mac}`);
@@ -275,7 +275,7 @@ for (const kind of [chromium, firefox, webkit]) {
   }
 }
 
-/** A new browser code: zero-beta prints one at start only, so a second zero-beta on the same home and relay id. */
+/** A new browser code: zerod prints one at start only, so a second zerod on the same home and relay id. */
 async function freshInvite() {
   // The one before gone first: a second on the same home would find it still running.
   const before = children.filter((child) => child.spawnfile === zeroBeta);

@@ -25,7 +25,7 @@ test("through the relay, a Mac named by its mirrored records; the devices list f
   expect(machineName("k1", names)).toBe("Mac mini");
   // An older zerod sends no deviceName: as before.
   expect(machineName("k2", names)).toBe("The other machine");
-  // zero-beta's own page lists the Mac: its list wins.
+  // zerod's own page lists the Mac: its list wins.
   expect(machineName("k1", macNames([device("k1", "Studio")], records))).toBe("Studio");
 });
 

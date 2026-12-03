@@ -14,7 +14,7 @@ export function ProjectPick({ value, onChange, className }: { value: string | nu
   const ready = useZero((s) => s.status === "ready");
   const [adding, setAdding] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
-  // An older zero-beta has no project folders: the pick then offers a new folder, and Add folder… says why it can't.
+  // An older zerod has no project folders: the pick then offers a new folder, and Add folder… says why it can't.
   useEffect(() => {
     if (ready) zero.projectFolders().catch(() => {});
   }, [ready]);

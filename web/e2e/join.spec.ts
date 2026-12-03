@@ -1,5 +1,5 @@
 // A signed-in browser joins a machine of its account (join.sh): the console's build with the real account server,
-// zero-beta on a relay on this machine. The first browser pairs by zero-beta's pair link, signs up, adds the Mac to the
+// zerod on a relay on this machine. The first browser pairs by zerod's pair link, signs up, adds the Mac to the
 // account and makes the Secret Key; others sign in and join, by the key or by the first one's approval in its inbox.
 import { type BrowserContext, expect, type Page, test } from "@playwright/test";
 import { browserName } from "../src/lib/browser-name";
@@ -28,7 +28,7 @@ async function fresh(browser: import("@playwright/test").Browser) {
 const account = (page: Page) => page.getByRole("main").and(page.locator(":not(:has([inert]))"));
 
 // Where the console's pairing page links ("Sign in to join your machines", checked in shots.spec.ts: here the console
-// is on localhost, which pairs by a code as zero-beta's own page, since the account server records mail only there).
+// is on localhost, which pairs by a code as zerod's own page, since the account server records mail only there).
 async function signIn(page: Page) {
   await page.goto("/account#in");
   await expect(account(page).getByRole("button", { name: "Sign in", exact: true })).toBeVisible();

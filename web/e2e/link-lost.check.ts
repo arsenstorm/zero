@@ -1,4 +1,4 @@
-// The link to zero-beta lost and back, against the mock (its mockLink switch), in bun: no browser. What the page shows
+// The link to zerod lost and back, against the mock (its mockLink switch), in bun: no browser. What the page shows
 // while it's lost reads linkLost (the list's line, the phone bar, the composer off with its words kept in it); this
 // drives that state through zero.ts as the page does. Run: bun test ./e2e/link-lost.check.ts
 import { afterAll, expect, test } from "bun:test";

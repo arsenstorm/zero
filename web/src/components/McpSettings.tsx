@@ -322,7 +322,7 @@ function ServerMark({ server, site: asked }: { server: McpServer; site: boolean 
   );
 }
 
-// A remote server's sign-in: its page, which answers zero-beta on its own machine, so it finishes only in a browser
+// A remote server's sign-in: its page, which answers zerod on its own machine, so it finishes only in a browser
 // there. Agents get the server signed in from their next start.
 function SignIn({ name, page, relayed, onClose }: { name: string; page: string; relayed: boolean; onClose: () => void }) {
   return (

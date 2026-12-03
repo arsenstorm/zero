@@ -28,7 +28,7 @@ export function GeneralSettings() {
           </Section>
         )}
       </Skeleton>
-      {/* The Mac restarts zerod from Settings › General's Health, at once: here, zero-beta, on the same port. */}
+      {/* The Mac restarts zerod from Settings › General's Health, at once: here, zerod, on the same port. */}
       <Section title="Health">
         <Row setting="restart">
           <button type="button" disabled={restarting} onClick={() => (setRestarting(true), zero.restart().finally(() => setRestarting(false)))} className={control}>

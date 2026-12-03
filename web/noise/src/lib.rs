@@ -50,7 +50,7 @@ pub unsafe extern "C" fn check(kind: u32, ptr: *const u8, len: usize) -> u32 {
     u32::from(held.is_err())
 }
 
-/// The page's one Noise session (an instance per connection): the handshake as the initiator, zero-beta's key pinned,
+/// The page's one Noise session (an instance per connection): the handshake as the initiator, zerod's key pinned,
 /// then the link's two ciphers. Ended by any failure: the page starts again.
 struct Session {
     handshake: noise::Handshake,
@@ -96,7 +96,7 @@ fn session<T>(step: impl FnOnce(&mut Session) -> Result<T, String>) -> Result<T,
 }
 
 /// A new session: the browser's static public key (its private half stays in WebCrypto), 32 random bytes from the
-/// page for the ephemeral key, and the key zero-beta must have (from the pair link). Gives message 1.
+/// page for the ephemeral key, and the key zerod must have (from the pair link). Gives message 1.
 ///
 /// # Safety
 /// Each pointer at 32 bytes the page wrote.
@@ -109,7 +109,7 @@ pub unsafe extern "C" fn noise_start(public: *const u8, ephemeral: *const u8, pi
     answer(first)
 }
 
-/// Message 2: refused (-1) unless it is from the pinned key. Gives zero-beta's ephemeral key, for the page's one DH.
+/// Message 2: refused (-1) unless it is from the pinned key. Gives zerod's ephemeral key, for the page's one DH.
 ///
 /// # Safety
 /// `ptr` and `len` as `alloc` gave them, the bytes written.
@@ -125,7 +125,7 @@ pub unsafe extern "C" fn noise_second(ptr: *const u8, len: usize) -> i32 {
     }))
 }
 
-/// Message 3, with the page's DH (its static key with zero-beta's ephemeral one) and the hello; the link is up after.
+/// Message 3, with the page's DH (its static key with zerod's ephemeral one) and the hello; the link is up after.
 ///
 /// # Safety
 /// `se` at 32 bytes, `ptr` and `len` as `alloc` gave them, all written.
@@ -154,7 +154,7 @@ pub unsafe extern "C" fn noise_seal(ptr: *const u8, len: usize) -> i32 {
     }))
 }
 
-/// A frame from zero-beta: the whole line once its last piece is in, -2 before, -1 if it doesn't open.
+/// A frame from zerod: the whole line once its last piece is in, -2 before, -1 if it doesn't open.
 ///
 /// # Safety
 /// `ptr` and `len` as `alloc` gave them, the bytes written.

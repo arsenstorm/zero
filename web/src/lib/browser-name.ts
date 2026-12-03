@@ -1,4 +1,4 @@
-// What this browser is called in zero-beta's Devices: "Browser on System", from the user agent. No version and no other
+// What this browser is called in zerod's Devices: "Browser on System", from the user agent. No version and no other
 // detail, so the name says what it is and nothing that tells one person's browser from another's.
 export function browserName(agent: string): string {
   const browser = /Edg(e|A|iOS)?\//.test(agent)

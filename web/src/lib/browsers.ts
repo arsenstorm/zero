@@ -1,6 +1,6 @@
 import type { Device } from "./settings";
 
-// The browsers a task can use in zero-beta: the paired Zero β extensions, in the user's order (Settings › Browsers),
+// The browsers a task can use in zerod: the paired Zero extensions, in the user's order (Settings › Browsers),
 // those not in it after, as paired. zerod's rule for the default (browser.rs, job 3): the first in the order, connected
 // or not (a task is refused rather than moved); with none of the order still paired, the first paired one in zerod's list of
 // the connected (browser.rs `choice`).

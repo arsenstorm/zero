@@ -1,5 +1,5 @@
 // The Zero account, where the page is served with an account server (apps/account at /api/auth: console.withzero.dev).
-// zero-beta's own loopback page and a console without one have none: `accountServed` says which. A website account
+// zerod's own loopback page and a console without one have none: `accountServed` says which. A website account
 // (accounts-plan.md, section 0): e-mail and password, passkeys, a backup code; the server asks for a fresh sign-in for
 // sensitive changes. The Mac is asked only to attach itself (accountStatement) and to keep the Secret Key's public half
 // (accountSecretKey). The password goes to the account server only; the Secret Key goes nowhere (secret-key.ts).
@@ -25,8 +25,8 @@ export function accountServed(): Promise<boolean> {
   return served;
 }
 
-/** The Pair screen for a page with no pairing: zero-beta's own page takes its code; a console leads to the account,
- *  Join when signed in, Sign in when not (a phone there has no terminal for zero-beta's command), even while its account
+/** The Pair screen for a page with no pairing: zerod's own page takes its code; a console leads to the account,
+ *  Join when signed in, Sign in when not (a phone there has no terminal for zerod's command), even while its account
  *  server doesn't answer; elsewhere with no account server, the pair link alone. */
 export const pairScreen = (hostname: string, account: { served: boolean; email?: string }) =>
   /^(zero\.localhost|127\.0\.0\.1|localhost|\[::1\])$/.test(hostname)
@@ -74,7 +74,7 @@ function words(status: number, said?: string, code?: string) {
   if (code === "INVALID_PASSWORD") return "That isn't your current password.";
   if (code === "PASSWORD_NEEDED") return "That isn't the password you signed up with.";
   if (code === "INVALID_TOKEN" || code === "TOKEN_EXPIRED") return "That link has expired or was used. Ask for a new one.";
-  // One account per Mac on each account server (its device table): zero-beta's Allow doesn't change that.
+  // One account per Mac on each account server (its device table): zerod's Allow doesn't change that.
   if (said === "that machine is on an account already") return "This machine is in another Zero account already.";
   if (said?.toLowerCase().includes("password too short")) return "Use 12 characters or more for the password.";
   return said ? `${said.replace(/\.?$/, ".")}` : `The account server said no (${status}).`;
@@ -85,8 +85,8 @@ function words(status: number, said?: string, code?: string) {
  *  anything reaches the account server. */
 export type Hold = { waiting: (cancellable: boolean) => void; answered: () => void; signal: AbortSignal };
 
-// A call that zero-beta may hold for the user's Allow on its own machine (5 minutes), through the relay. The Allow is
-// an inbox ask (approve, on this machine) zero-beta sends before it waits, to this connection too: one new after the
+// A call that zerod may hold for the user's Allow on its own machine (5 minutes), through the relay. The Allow is
+// an inbox ask (approve, on this machine) zerod sends before it waits, to this connection too: one new after the
 // call went out is the sign it waits.
 // ponytail: an Allow another browser opened at the same moment would show the line here too; a call id on the ask if
 // that ever matters.
@@ -105,7 +105,7 @@ async function mac<T>(op: string, fields: Record<string, unknown>, hold?: Hold, 
   }
 }
 
-/** zero-beta's words when the user didn't allow a step on the Mac, or no one did in time, in the page's: or null. */
+/** zerod's words when the user didn't allow a step on the Mac, or no one did in time, in the page's: or null. */
 export function notAllowed(said: string): string | null {
   if (otherAccount(said)) return null;
   if (said.endsWith(": no one allowed it on this Mac within 5 minutes")) return "No one allowed it on the machine within 5 minutes.";
@@ -113,7 +113,7 @@ export function notAllowed(said: string): string | null {
   return null;
 }
 
-/** An attach refused because this machine is in another account: by zero-beta (its words, "This Mac is…"), or by the
+/** An attach refused because this machine is in another account: by zerod (its words, "This Mac is…"), or by the
  * server (the page's, "This machine is…"). */
 export const otherAccount = (said: string) => /^This (Mac|machine) is in another Zero account/.test(said);
 
@@ -164,7 +164,7 @@ export const changeEmail = (newEmail: string) => api("/change-email", { body: { 
 export const deleteAccount = () => api("/delete-user", { body: {} });
 export const removePasskey = (id: string) => api("/passkey/delete-passkey", { body: { id } });
 
-/** This Mac, attached to the signed-in account: its statement over the e-mail and the server's challenge. zero-beta
+/** This Mac, attached to the signed-in account: its statement over the e-mail and the server's challenge. zerod
  *  asks the user first when it is kept in another account. `first` when the account had no machine: the Secret Key is
  *  made then, for this Mac's network (its signing key). */
 export async function attachThisMac(email: string, hold?: Hold): Promise<{ first: boolean; network: string }> {
@@ -181,7 +181,7 @@ export async function keepSecretKey(symbols: string, network: string, email: str
 }
 
 /** What the Mac this page talks to keeps for the account (accountKept): its id, the e-mail kept, and whether it keeps a
- *  Secret Key. `mac` null before it has a relay; the whole null from a zero-beta without the op. */
+ *  Secret Key. `mac` null before it has a relay; the whole null from a zerod without the op. */
 export type Kept = { mac: string | null; email: string | null; secretKey: boolean };
 export const keptHere = () => zero.call("accountKept", {}).then((k) => k as Kept, () => null);
 

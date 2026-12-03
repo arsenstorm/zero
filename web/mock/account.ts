@@ -1,7 +1,7 @@
-// The Mac's side of the Zero account (build-dev/web/accounts-1b.md), as zero-beta answers it through the relay: a real
+// The Mac's side of the Zero account (build-dev/web/accounts-1b.md), as zerod answers it through the relay: a real
 // Ed25519 key, so the real account server (apps/account under wrangler dev) takes what the mock signs. Kept only in
-// memory. As zero-beta's account.rs, attaching a Mac kept in another account and replacing the Secret Key wait for the
-// user's Allow on the Mac: here the checks answer it with the mock-only op accountAllow (zero-beta asks in its own inbox).
+// memory. As zerod's account.rs, attaching a Mac kept in another account and replacing the Secret Key wait for the
+// user's Allow on the Mac: here the checks answer it with the mock-only op accountAllow (zerod asks in its own inbox).
 
 import { fields, fromBase64, message, toBase64 } from "../src/lib/signing";
 
@@ -13,12 +13,12 @@ const noise = toBase64(crypto.getRandomValues(new Uint8Array(32)));
 const mac = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
 const relay = "wss://relay.withzero.dev";
 
-// The Allows open on the Mac, oldest first, each answered by accountAllow in zero-beta's words.
+// The Allows open on the Mac, oldest first, each answered by accountAllow in zerod's words.
 const open: { what: string; answer: (choice: string) => void }[] = [];
 const What = (what: string) => what[0].toUpperCase() + what.slice(1);
 let allows = 0;
 // As account.rs `allowed`: the Allow is an inbox ask (approve, on this machine) sent before the op waits, to the asking
-// connection too (zero-beta sends it to every subscribed one), and sent again as it ends. Refused or run out, in
+// connection too (zerod sends it to every subscribed one), and sent again as it ends. Refused or run out, in
 // PROTOCOL.md's words: "<What>: not allowed on this Mac", "<What>: no one allowed it on this Mac within 5 minutes".
 const allowed = (ws: Socket, what: string) =>
   new Promise<void>((yes, no) => {
@@ -49,7 +49,7 @@ const allowed = (ws: Socket, what: string) =>
 
 /** What the Mac keeps of the Secret Key: its admit key's public half and E. */
 const kept: { admit?: string; endorsement?: string; email?: string } = {};
-/** The notices the ops posted (zero-beta shows them in its inbox). */
+/** The notices the ops posted (zerod shows them in its inbox). */
 const notices: string[] = [];
 
 function origin(r: Json) {

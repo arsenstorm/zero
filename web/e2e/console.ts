@@ -8,7 +8,7 @@ import { join, resolve } from "node:path";
 const [given, port = "5293"] = process.argv.slice(2);
 const dist = resolve(given);
 const mock = `127.0.0.1:${process.env.MOCK_PORT ?? 5198}`;
-// ACCOUNT_URL: where an account server answers /api/* (e2e/account.sh), else the console has none, as zero-beta's page.
+// ACCOUNT_URL: where an account server answers /api/* (e2e/account.sh), else the console has none, as zerod's page.
 const account = process.env.ACCOUNT_URL;
 const headers: Record<string, string> = {};
 for (const line of readFileSync(join(dist, "_headers"), "utf8").split("\n").slice(1)) {

@@ -1,6 +1,6 @@
 import { defineConfig, devices } from "@playwright/test";
 
-// Against a running zero-beta (ZERO_URL and ZERO_CODE, as `zero-beta serve` printed them), else against the mock
+// Against a running zerod (ZERO_URL and ZERO_CODE, as `zerod serve` printed them), else against the mock
 // behind the dev server. Headless always: nothing on the user's screen.
 // MOCK_PORT and WEB_PORT: other ports for the mock and the dev server, when another task's checks hold these.
 const [mockPort, webPort] = [Number(process.env.MOCK_PORT ?? 5198), Number(process.env.WEB_PORT ?? 5199)];

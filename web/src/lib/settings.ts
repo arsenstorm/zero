@@ -1,4 +1,4 @@
-// Settings a browser reads and sets in zero-beta: zerod's own (server.rs Settings, `settings` and `configure`), its MCP
+// Settings a browser reads and sets in zerod: zerod's own (server.rs Settings, `settings` and `configure`), its MCP
 // servers (mcp_servers.rs) and its connections (server/integrations.rs). What the Mac keeps in its own defaults (the
 // bar, the hot key, notifications) isn't zerod's, so it isn't here. Pure: the calls are zero.ts's.
 import type { Provider } from "./zero";
@@ -38,7 +38,7 @@ export type ZeroSettings = {
   linearChanges?: boolean;
   // Who agents commit as (git.rs AgentGit): sent whole to `configure`, so every field read is sent back.
   git?: AgentGit;
-  // The agents' signing key, chosen on zero-beta's machine only (gitKey isn't open to a browser).
+  // The agents' signing key, chosen on zerod's machine only (gitKey isn't open to a browser).
   gitPublicKey?: string;
 };
 
@@ -159,7 +159,7 @@ export function slackAppUrl(posts: boolean) {
   return `https://api.slack.com/apps?new_app=1&manifest_json=${encodeURIComponent(JSON.stringify(manifest))}`;
 }
 
-// A browser or phone paired with zero-beta (devices.rs): `you` is the one asking. Times in seconds.
+// A browser or phone paired with zerod (devices.rs): `you` is the one asking. Times in seconds.
 export type Device = {
   key: string;
   name: string;
@@ -174,7 +174,7 @@ export type Device = {
 // A pair link for one more browser (`pairBrowser`): once, until `until` (seconds); `console`, the console's URL for it.
 // A `device` event: one paired or removed, said to every device (`at` in seconds).
 export type DeviceNotice = { change: "added" | "removed"; name: string; kind: "browser" | "phone" | "mac" | "extension"; at: number };
-// Linking another zero-beta as a Mac: a link for it (`pairCode`), and a pairing waiting on the user to compare its
+// Linking another zerod as a Mac: a link for it (`pairCode`), and a pairing waiting on the user to compare its
 // check code (`tunnel`; `pairWith` gives the same, as `pairing`).
 export type MacLink = { link: string; code: string; until: number };
 export type MacPairing = { id: string; name: string; check: string };

@@ -1,11 +1,11 @@
 #!/bin/sh
-# Two zero-betas linked as Macs from their pages (macs.spec.ts): wrangler dev of apps/relay on this machine, and zero-beta
-# A and B on it, each with its own HOME, home, sockets, code file and port. ZERO_BETA: the zero-beta to run; ZERO_WEB: a
+# Two zerods linked as Macs from their pages (macs.spec.ts): wrangler dev of apps/relay on this machine, and zerod
+# A and B on it, each with its own HOME, home, sockets, code file and port. ZERO_BETA: the zerod to run; ZERO_WEB: a
 # built page with the Noise wasm in it (web/noise/build.sh before the page). Its own folder (MACS_WORK) and ports
-# (MACS_PORT, 48741: the relay, its inspector, then A's page and B's); never the user's zero-beta. WRANGLER: as relay.sh.
+# (MACS_PORT, 48741: the relay, its inspector, then A's page and B's); never the user's zerod. WRANGLER: as relay.sh.
 set -e
 cd "$(dirname "$0")/.."
-beta=${ZERO_BETA:?the zero-beta to run} web=${ZERO_WEB:?a built page, as web/dist}
+beta=${ZERO_BETA:?the zerod to run} web=${ZERO_WEB:?a built page, as web/dist}
 work=${MACS_WORK:-${TMPDIR:-/tmp}/zero-web-macs} port=${MACS_PORT:-48741}
 for p in "$port" $((port + 1)) $((port + 2)) $((port + 3)); do
   if lsof -ti tcp:"$p" -sTCP:LISTEN > /dev/null; then echo "Port $p is in use: set MACS_PORT" >&2; exit 1; fi

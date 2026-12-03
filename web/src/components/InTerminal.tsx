@@ -12,7 +12,7 @@ function useTerminalName() {
   return app ? (app.split("/").pop() ?? app).replace(/\.app$/, "") : "the terminal";
 }
 
-// The terminal opens on zero-beta's own machine: only its own page offers it (a relay refuses both ops), never for
+// The terminal opens on zerod's own machine: only its own page offers it (a relay refuses both ops), never for
 // another Mac's task.
 const here = (c: Conversation | undefined, relayed: boolean | undefined) => !!c && !relayed && !c.device;
 

@@ -1,5 +1,5 @@
 // web/src/lib/remote.ts in a headless Chromium (never the user's Chrome): the page from vite on 127.0.0.1, a
-// zero-beta with a home of its own and the fake agent on a relay (wrangler dev of apps/relay, or RELAY=wss://…).
+// zerod with a home of its own and the fake agent on a relay (wrangler dev of apps/relay, or RELAY=wss://…).
 // Checks: a pair link in the address pairs and leaves the address; the key isn't extractable; two tabs share one
 // link and get their own answers; a reload links again without a code; the used link is refused and forgotten.
 //
@@ -173,7 +173,7 @@ try {
   check("and its pairing forgotten", !refused.kept, refused);
   await other.close();
 
-  // A link naming a relay zero-beta wouldn't use: not taken, and still taken off the address (nothing is dialled).
+  // A link naming a relay zerod wouldn't use: not taken, and still taken off the address (nothing is dialled).
   const elsewhere = await (await browser.newContext()).newPage();
   await elsewhere.goto(`${origin}/#${query.replace(/relay=[^&]*/, `relay=${encodeURIComponent("wss://beta-relay.withzero.dev")}`)}`);
   const foreign = await elsewhere.evaluate(async () => {

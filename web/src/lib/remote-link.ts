@@ -1,4 +1,4 @@
-// The browser's one link to zero-beta through a relay (web/PROTOCOL.md, "Through a relay"): a WebSocket to the relay's
+// The browser's one link to zerod through a relay (web/PROTOCOL.md, "Through a relay"): a WebSocket to the relay's
 // /phone side, Noise_XX in web/noise's wasm, then the same JSON lines as /ws. It runs in a SharedWorker, so a browser
 // holds one link (the relay counts each against its cap of phones), or in the tab where there is none. Tabs reach it
 // through MessagePorts: their request ids are mapped to the link's own, answers go back to the tab that asked, and
@@ -6,10 +6,10 @@
 
 import { browserName } from "./browser-name";
 
-// A relay pairing, as kept in IndexedDB (zero / keys / "relay"): zero-beta's relay, id and key (pinned), this
+// A relay pairing, as kept in IndexedDB (zero / keys / "relay"): zerod's relay, id and key (pinned), this
 // browser's X25519 key (its private half wrapped, `wrap`; one kept before the wrap is a plain non-extractable
 // `privateKey`, still read as it is: the wasm is given only its public half and one DH), and the pairing code until
-// zero-beta has taken it. While a new link pairs, the pairing that worked before it is kept as
+// zerod has taken it. While a new link pairs, the pairing that worked before it is kept as
 // `previous`: a code refused gives it back, never drops it.
 export type Pairing = {
   relay: string;
@@ -278,7 +278,7 @@ class Link {
         const theirs = await crypto.subtle.importKey("raw", re, { name: "X25519" }, false, []);
         const se = new Uint8Array(await crypto.subtle.deriveBits({ name: "X25519", public: theirs }, key, 256));
         socket.send(this.out(this.x!.noise_third(this.put(se)[0], ...this.put(hello)))!);
-        // Paired once zero-beta answers: it closes a link it won't serve without a word.
+        // Paired once zerod answers: it closes a link it won't serve without a word.
         step = 2;
         return this.say({ id: 0, op: "hello" });
       }
@@ -289,10 +289,10 @@ class Link {
       if (!line) return socket.close();
       this.heard(new TextDecoder().decode(line), kept);
     };
-    // Closed once up: the link just ended (the relay's idle close, sleep, zero-beta stopping), and comes back by the
-    // key. Closed before zero-beta answered, a code offered: either the code wasn't taken, or the link ended after
-    // zero-beta took it. One more try by the key alone tells which; only then is the code refused.
-    // A bare close keeps the pairing whatever its moment (a restart, the relay, a phone's sleep): only zero-beta's word,
+    // Closed once up: the link just ended (the relay's idle close, sleep, zerod stopping), and comes back by the
+    // key. Closed before zerod answered, a code offered: either the code wasn't taken, or the link ended after
+    // zerod took it. One more try by the key alone tells which; only then is the code refused.
+    // A bare close keeps the pairing whatever its moment (a restart, the relay, a phone's sleep): only zerod's word,
     // `forgotten` (heard), drops it. With a code offered, one more try by the key alone tells a code not taken.
     socket.onclose = () => {
       if (this.ended || this.socket !== socket) return;
@@ -309,7 +309,7 @@ class Link {
     } catch {
       return;
     }
-    // zero-beta's word, sealed after the handshake, for a key it doesn't know: a pair link's code not taken, or this
+    // zerod's word, sealed after the handshake, for a key it doesn't know: a pair link's code not taken, or this
     // browser removed (in Devices, or a join never seen again).
     if (message.forgotten === true && !this.up) {
       if (kept.code) return this.down("Zero didn't take that pair link: it was used, or has expired", kept);
@@ -365,7 +365,7 @@ class Link {
 
   private ended = false;
 
-  // Forgotten by zero-beta's word: ended at once (its close, just after, says nothing more), then this browser's
+  // Forgotten by zerod's word: ended at once (its close, just after, says nothing more), then this browser's
   // pairing goes (if still this one), and every tab is told why.
   private forgotten(kept: Pairing) {
     if (this.ended) return;

@@ -13,7 +13,7 @@ test("this Mac's row: by its id, else the account's only machine", () => {
   expect(thisMachine(undefined, "a1")).toBeUndefined();
 });
 
-test("on a console the Pair screen is never zero-beta's code: signed in it is Join, signed out Sign in", () => {
+test("on a console the Pair screen is never zerod's code: signed in it is Join, signed out Sign in", () => {
   const host = "console.withzero.dev";
   expect(pairScreen(host, { served: true, email: "a@b.c" })).toBe("join");
   expect(pairScreen(host, { served: true })).toBe("signIn");

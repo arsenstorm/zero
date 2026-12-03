@@ -1,5 +1,5 @@
-// The page through a relay on this machine (relay.sh): zero-beta's pair link opened here, so every op goes through
-// the relay. What the page keeps for zero-beta's own machine is off, its reason on hover; zerod refuses the same ops
+// The page through a relay on this machine (relay.sh): zerod's pair link opened here, so every op goes through
+// the relay. What the page keeps for zerod's own machine is off, its reason on hover; zerod refuses the same ops
 // through the relay (beta.rs the_pages_relay_gates_have_zerods_refusal_behind_each).
 import { readFileSync } from "node:fs";
 import { connect } from "node:net";
@@ -39,7 +39,7 @@ async function answered(page: Page) {
   await expect(page.getByText("didn't take that pair link")).toHaveCount(0);
 }
 
-// One request on zero-beta's own socket, its one-line answer.
+// One request on zerod's own socket, its one-line answer.
 const talk = (request: unknown) =>
   new Promise<string>((resolve, reject) => {
     const socket = connect(process.env.ZERO_SOCKET!);
@@ -52,7 +52,7 @@ const talk = (request: unknown) =>
     socket.write(`${JSON.stringify(request)}\n`);
   });
 
-// Paired by a pair link, a browser stays paired whatever ends its link: the relay dropping it (zero-beta restarting),
+// Paired by a pair link, a browser stays paired whatever ends its link: the relay dropping it (zerod restarting),
 // a reload, a second tab, and the used link opened again. It comes back by its key, never the used code.
 test("paired by a link, the page comes back paired, with no code", async () => {
   await page.goto(link());
@@ -60,7 +60,7 @@ test("paired by a link, the page comes back paired, with no code", async () => {
   await expect.poll(() => kept(page).then((k) => k?.code)).toBeNull();
   const key = (await kept(page))!.publicKey;
 
-  // The link that paired dropped under the page, before any reload: zero-beta stops (the relay closes this browser's link: "The Mac went away") and is
+  // The link that paired dropped under the page, before any reload: zerod stops (the relay closes this browser's link: "The Mac went away") and is
   // started again, as its LaunchAgent does.
   const pid = (JSON.parse(await talk({ id: 1, op: "hello" })) as { result: { pid: number } }).result.pid;
   process.kill(pid, "SIGTERM");
@@ -86,7 +86,7 @@ test("paired by a link, the page comes back paired, with no code", async () => {
   await answered(page);
   expect(await kept(page)).toEqual({ publicKey: key, code: null });
 
-  // A link this zero-beta refuses (another key, a code it never made): the pairing that worked comes back.
+  // A link this zerod refuses (another key, a code it never made): the pairing that worked comes back.
   const other = new URLSearchParams(process.env.ZERO_PAIR_LINK!.split("?")[1]);
   other.set("key", btoa(String.fromCharCode(...Array.from({ length: 32 }, (_, n) => n + 1))));
   other.set("code", "000000");
@@ -94,7 +94,7 @@ test("paired by a link, the page comes back paired, with no code", async () => {
   await expect.poll(() => kept(page)).toEqual({ publicKey: key, code: null });
   await answered(page);
 
-  // A new link from the same zero-beta (it printed one as it started again): taken, a new key paired by it.
+  // A new link from the same zerod (it printed one as it started again): taken, a new key paired by it.
   const fresh = links()[links().length - 1];
   expect(fresh).not.toBe(process.env.ZERO_PAIR_LINK);
   await page.goto(`/#${fresh.split("?")[1]}`);
@@ -108,10 +108,10 @@ const off = async (control: Locator, why: string) => {
   expect((await control.getAttribute("aria-disabled")) === "true" || (await control.isDisabled())).toBe(true);
 };
 
-// The pair links zero-beta printed, one as it started each time.
+// The pair links zerod printed, one as it started each time.
 const links = () => readFileSync(process.env.ZERO_LOG!, "utf8").match(/zero:\/\/pair\?\S+/g) ?? [];
 
-// zero-beta stopped and started again: the link it prints then.
+// zerod stopped and started again: the link it prints then.
 async function nextLink() {
   const seen = links().length;
   const pid = (JSON.parse(await talk({ id: 1, op: "hello" })) as { result: { pid: number } }).result.pid;
@@ -160,7 +160,7 @@ test("a link cut after zerod took the code pairs by the key", async ({ browser }
   await stranger.close();
 });
 
-test("through the relay, what is done on zero-beta's machine is off, and says why", async () => {
+test("through the relay, what is done on zerod's machine is off, and says why", async () => {
   await answered(page);
   await off(page.getByRole("button", { name: "Add device" }), "Add a device in Zero on the machine itself: not through the relay");
   // Another browser (paired earlier in this run): neither removed nor renamed from here.
@@ -185,7 +185,7 @@ test("through the relay, what is done on zero-beta's machine is off, and says wh
   await off(page.getByRole("button", { name: "Connect" }), "Paste a token in Zero on the machine itself: a token isn't sent through the relay");
 });
 
-// Scratchpads through the relay: nothing is off. A pad zero-beta's agent made opens, and a write by revision lands.
+// Scratchpads through the relay: nothing is off. A pad zerod's agent made opens, and a write by revision lands.
 test("through the relay, a pad opens and is written", async () => {
   const pad = async (id: number, tool: string, args: Record<string, unknown>) =>
     (JSON.parse(await talk({ id, op: "pad", tool, args })) as { result: { id: string; content: string } }).result;

@@ -19,7 +19,7 @@ import { button, danger, field, ghost, primary } from "./ui/look";
 
 // The Agents page's accounts, as the Mac's Settings › Accounts: the accounts each agent runs as (zerod's signins.rs,
 // never their values), each agent's default, Add and Remove. An account is signed in by its CLI's own flow, run by
-// zero-beta on its machine: this page shows the page to open and the code to type, and the token stays with zero-beta.
+// zerod on its machine: this page shows the page to open and the code to type, and the token stays with zerod.
 
 // A part of the Agents page: its title.
 export const partTitle = "text-[20px] font-semibold";
@@ -48,9 +48,9 @@ const openCode = [
 type Flow = "login" | "token" | "codex";
 type Way = { flow: Flow } | { flow: "key"; cli: Provider; provider?: (typeof openCode)[number] };
 
-// Why a key can't be typed here: off zero-beta's own machine, a value typed in the page isn't sent (PROTOCOL.md).
+// Why a key can't be typed here: off zerod's own machine, a value typed in the page isn't sent (PROTOCOL.md).
 const relayedKey = "Type a key in Zero on the machine itself: a key isn't sent through the relay";
-// Why Rename is off: zero-beta takes no sign-in op through the relay.
+// Why Rename is off: zerod takes no sign-in op through the relay.
 const relayedRename = "Rename it in Zero on the machine itself: accounts aren't changed through the relay";
 
 
@@ -158,9 +158,9 @@ export function Accounts() {
 }
 
 // Add account: a sheet in two steps. A tile per agent, one picked, and under them the one or two ways its account is
-// added (its own sign-in, an API key); then that way's own form. A key is offered only in zero-beta's own page; elsewhere it
-// stays, off, and says why. Claude's sign-in is Claude Code's /login in zero-beta's own page and its year-long token
-// elsewhere: zero-beta runs /login only for its own machine's page.
+// added (its own sign-in, an API key); then that way's own form. A key is offered only in zerod's own page; elsewhere it
+// stays, off, and says why. Claude's sign-in is Claude Code's /login in zerod's own page and its year-long token
+// elsewhere: zerod runs /login only for its own machine's page.
 // The card's corners: 16 px, a 6 px inset, so a panel's 10 px corners are concentric with it.
 const sheetTitle = "text-[15px] font-semibold text-balance";
 const sheetSays = "text-sm text-muted text-pretty";
@@ -498,7 +498,7 @@ function AddModel({ added, finalFocus, onClose }: { added: CustomModel[]; finalF
 // An account's name, as the Mac's NameSheet: asked as "Whose account is this?" while it has only its agent's name.
 // Renamed at once (zero.guess); a refusal in the page's error line.
 function RenameAccount({ signin, finalFocus, onClose, fail }: { signin: SignIn; finalFocus: RefObject<HTMLElement | null>; onClose: () => void; fail: (e: unknown) => void }) {
-  // zero-beta's name for an account it knows nothing more of.
+  // zerod's name for an account it knows nothing more of.
   const unnamed = ["Claude", "Codex"].includes(signin.label);
   return (
     <NameDialog finalFocus={finalFocus}
@@ -618,7 +618,7 @@ function RemoveAccount({ signin, finalFocus, onClose, fail }: { signin: SignIn; 
   );
 }
 
-// A sign-in under way: zero-beta's answer (the page, and Codex's code), then the code sent (Claude), then its end.
+// A sign-in under way: zerod's answer (the page, and Codex's code), then the code sent (Claude), then its end.
 type Started = { id: string; page: string | null; code?: string | null };
 
 function AddAccount({ way, onClose }: { way: Way; onClose: () => void }) {
@@ -626,9 +626,9 @@ function AddAccount({ way, onClose }: { way: Way; onClose: () => void }) {
   return <SignInFlow flow={way.flow} onClose={onClose} />;
 }
 
-// Claude Code's /login or setup-token, or Codex's device code, run by zero-beta (the last two under the name typed
-// first: a token has no email, and Codex's device sign-in keeps its name until zero-beta next starts). Done when its sign-in is no
-// longer pending; failed when it's gone from the list, saying why as zero-beta does (signIns' `failed`).
+// Claude Code's /login or setup-token, or Codex's device code, run by zerod (the last two under the name typed
+// first: a token has no email, and Codex's device sign-in keeps its name until zerod next starts). Done when its sign-in is no
+// longer pending; failed when it's gone from the list, saying why as zerod does (signIns' `failed`).
 function SignInFlow({ flow, onClose }: { flow: Flow; onClose: () => void }) {
   const claude = flow !== "codex";
   const [label, setLabel] = useState("");
@@ -638,9 +638,9 @@ function SignInFlow({ flow, onClose }: { flow: Flow; onClose: () => void }) {
   const [sent, setSent] = useState(false);
   const [sending, setSending] = useState(false);
   const [copied, setCopied] = useState(false);
-  // A code zero-beta didn't take (not one line): the CLI still waits, so it's said under the field.
+  // A code zerod didn't take (not one line): the CLI still waits, so it's said under the field.
   const [refused, setRefused] = useState<string | null>(null);
-  // Attempt 0 asks the name: a token's, which zero-beta can't name. Claude Code's /login and Codex's sign-in start at
+  // Attempt 0 asks the name: a token's, which zerod can't name. Claude Code's /login and Codex's sign-in start at
   // once, each account named by its email.
   const [attempt, setAttempt] = useState(flow === "token" ? 0 : 1);
   const listed = useZero((s) => s.accounts?.signins.find((a) => a.id === started?.id));
@@ -854,7 +854,7 @@ function SignInFlow({ flow, onClose }: { flow: Flow; onClose: () => void }) {
   );
 }
 
-// An API key typed here: Claude's (Anthropic) or OpenCode's, for one provider. zero-beta takes it only on its own
+// An API key typed here: Claude's (Anthropic) or OpenCode's, for one provider. zerod takes it only on its own
 // machine, keeps it in a file only the user reads, and never shows it again.
 function KeyForm({ cli, provider: first, onClose }: { cli: Provider; provider?: (typeof openCode)[number]; onClose: () => void }) {
   // OpenCode's key: whose, picked here.

@@ -22,7 +22,7 @@ export function Splash() {
       return () => clearTimeout(gone);
     }
     if (phase !== "on") return;
-    // The account's page needs no zero-beta; pairing and offline have pages of their own.
+    // The account's page needs no zerod; pairing and offline have pages of their own.
     if (status !== "connecting" || location.pathname === "/account" || location.pathname === "/diag") return setPhase("leaving");
     const late = setTimeout(() => setPhase("leaving"), longest);
     return () => clearTimeout(late);

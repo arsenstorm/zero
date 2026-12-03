@@ -307,7 +307,7 @@ async function choicesSeen(page: Page) {
   }
 }
 
-// From anywhere but this machine (the console), zero-beta takes no code: the page says to open its pair link.
+// From anywhere but this machine (the console), zerod takes no code: the page says to open its pair link.
 test("the console's pairing", async ({ page, baseURL }) => {
   await page.route("http://console.test/**", async (route) => route.fulfill({ response: await route.fetch({ url: route.request().url().replace("http://console.test", baseURL!) }) }));
   await page.goto("http://console.test/");
@@ -317,7 +317,7 @@ test("the console's pairing", async ({ page, baseURL }) => {
   await shot(page, "pairing-console");
 });
 
-// Settings › Accounts and its dialogs, and New task on a zero-beta with no account yet (the mock's accounts hidden from
+// Settings › Accounts and its dialogs, and New task on a zerod with no account yet (the mock's accounts hidden from
 // that page's socket). Every sign-in started here is cancelled, so the shared mock is left as it was.
 test("accounts", async ({ page }) => {
   await page.clock.setFixedTime((await (await fetch(`${mock}/now`)).json()).epoch);

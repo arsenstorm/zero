@@ -6,17 +6,17 @@ import { fileURLToPath } from "node:url";
 import { defineConfig, type Plugin } from "vite";
 import { devHost, fromPage } from "./src/lib/door";
 
-// In dev, the WebSocket goes to whatever serves zerod's side: the mock (bun mock) or a zero-beta (ZERO_URL).
+// In dev, the WebSocket goes to whatever serves zerod's side: the mock (bun mock) or a zerod (ZERO_URL).
 // MOCK_PORT and WEB_PORT move both, so two tasks' checks can run side by side.
 const target = process.env.ZERO_URL ?? `http://127.0.0.1:${process.env.MOCK_PORT ?? 5198}`;
 const port = Number(process.env.WEB_PORT ?? 5199);
-// A zero-beta (`make web-live`) takes only its own name and origin: the proxy presents them, behind `door`, and the dev
+// A zerod (`make web-live`) takes only its own name and origin: the proxy presents them, behind `door`, and the dev
 // page signs that origin (lib/zero.ts sign).
 const beta = process.env.ZERO_URL ? `http://${devHost(Number(new URL(process.env.ZERO_URL).port))}` : null;
 const asBeta = beta ? { changeOrigin: true, headers: { origin: beta } } : {};
 
 // Before the proxy: a socket or a pairing from any page but the dev page's own is refused here, so no other page gets
-// zero-beta's origin. The socket's path is changed as well, so neither the proxy nor Vite's own socket takes it.
+// zerod's origin. The socket's path is changed as well, so neither the proxy nor Vite's own socket takes it.
 const door: Plugin = {
   name: "zero-beta-door",
   configureServer(server) {
@@ -74,7 +74,7 @@ export default defineConfig(({ command }) => ({
   server: {
     port,
     strictPort: true,
-    // This machine only: under web-live the port is a door to zero-beta.
+    // This machine only: under web-live the port is a door to zerod.
     host: "127.0.0.1",
     // /op for the checks only: the mock's own ops (a join, under zero.checks.join), never in a build.
     proxy: { "/ws": { target, ws: true, ...asBeta }, "/pair": { target, ...asBeta }, ...(process.env.ZERO_CHECKS && { "/op": { target } }) },

@@ -29,13 +29,13 @@ export type Accounts = {
   refused: Record<string, string[]>;
   lastTurn: Record<string, number>;
   failed: Record<string, { cli: string; reason: string; at: number }>;
-  /** zero-beta with its sandbox on: the Claude accounts whose sign-in is in the Keychain, so their tasks can read it,
+  /** zerod with its sandbox on: the Claude accounts whose sign-in is in the Keychain, so their tasks can read it,
    *  each with why and what to do; `fallback` when Claude has no account and its tasks run on the user's own. */
   keychainOpen?: { signins?: Record<string, KeychainNote>; fallback?: KeychainNote };
 };
 export type KeychainNote = { reason: string; cure: string };
 
-// signIns' answer with what an older zero-beta leaves out filled in empty.
+// signIns' answer with what an older zerod leaves out filled in empty.
 export const accountsOf = (answer: Partial<Accounts> | null | undefined): Accounts => ({
   signins: answer?.signins ?? [],
   defaults: answer?.defaults ?? {},

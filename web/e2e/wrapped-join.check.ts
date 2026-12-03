@@ -1,4 +1,4 @@
-// The join by the Secret Key, then the later re-link, with the browser's key kept wrapped, against a real zero-beta
+// The join by the Secret Key, then the later re-link, with the browser's key kept wrapped, against a real zerod
 // and relay (run by wrapped-join.sh; no browser). This bun's IndexedDB gives a plain X25519 key back as null, as WebKit
 // does today (bug 328001), so the page's own probe picks the wrapped key: nothing forces it.
 import { expect, test } from "bun:test";
@@ -12,10 +12,10 @@ Object.assign(globalThis, {
   localStorage: { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) },
 });
 
-// --- zero-beta's own page: this test pairs on it first, as the Mac's page does, to set the Secret Key ---
+// --- zerod's own page: this test pairs on it first, as the Mac's page does, to set the Secret Key ---
 
 const page = process.env.ZERO_PAGE!;
-// The page's own name: zero-beta pairs only a page served under it (web.rs NAME).
+// The page's own name: zerod pairs only a page served under it (web.rs NAME).
 const origin = page.replace("127.0.0.1", "zero.localhost");
 const b64 = (bytes: ArrayBuffer) => btoa(String.fromCharCode(...new Uint8Array(bytes)));
 
@@ -237,9 +237,9 @@ test("the app through the tab's own link: ready with its data; a dropped link is
   (zero as unknown as { close(): void }).close();
 }, 60_000);
 
-// zerod says `forgotten` (sealed, after the handshake) for a key it doesn't know (c9536229). A zero-beta from before that
+// zerod says `forgotten` (sealed, after the handshake) for a key it doesn't know (c9536229). A zerod from before that
 // word closes bare, and then the page keeps its pairing, as a bare close may be a restart or a dropped socket:
-// ZERO_FORGOTTEN=0 checks that against such a zero-beta.
+// ZERO_FORGOTTEN=0 checks that against such a zerod.
 test("a joined browser the Mac removes: its pairing goes only on zerod's word", async () => {
   const { FORGOTTEN, pairing, serve } = await import("../src/lib/remote-link");
   expect(joinedKey).not.toBe("");

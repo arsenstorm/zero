@@ -1,11 +1,11 @@
-# zero-beta's web protocol
+# zerod's web protocol
 
-The browser talks to `zero-beta serve` the way a paired phone talks to zerod: the same JSON ops and events
+The browser talks to `zerod serve` the way a paired phone talks to zerod: the same JSON ops and events
 (`crates/zerod/src/server.rs`, `server/connection.rs`), over one WebSocket. This file is what the web UI needs of it.
 
 ## Where
 
-- `zero-beta serve` listens on 127.0.0.1, port 47300 (`--port N` for another; `--port 0` picks a free one). The page
+- `zerod serve` listens on 127.0.0.1, port 47300 (`--port N` for another; `--port 0` picks a free one). The page
   is at `http://zero.localhost:<port>`: browsers resolve `*.localhost` to loopback themselves, and it is a secure
   context, as 127.0.0.1 is. It prints that URL and a pairing code.
 - One name, because the browser's key is bound to the page's origin. A page asked for on `127.0.0.1:<port>` or
@@ -21,7 +21,7 @@ The browser talks to `zero-beta serve` the way a paired phone talks to zerod: th
 At pairing, the browser makes a key pair with WebCrypto: ECDSA, curve P-256, the private key **not extractable**
 (`generateKey({name: "ECDSA", namedCurve: "P-256"}, false, ["sign"])`). It keeps the `CryptoKey` in IndexedDB
 (database `zero`, store `keys`, key `browser`). The private key never leaves the browser, and nothing secret is sent
-or stored anywhere else. zero-beta keeps only the public key, as the browser's device.
+or stored anywhere else. zerod keeps only the public key, as the browser's device.
 
 - The public key goes as base64 of `exportKey("raw", publicKey)`: the uncompressed point, 65 bytes.
 - A signature is base64 of what `sign({name: "ECDSA", hash: "SHA-256"}, privateKey, message)` returns: r and s, 64
@@ -35,25 +35,25 @@ POST /pair            {"code": "483 920", "key": "<public key>", "name": "Safari
 200                   {"paired": true}
 400                   {"error": "That isn't a P-256 public key."}   (no try used)
 403                   {"error": "That code isn't right."}          (a try used; 5 wrong tries burn the code)
-410                   {"error": "That code was used or has expired. Start zero-beta serve again for a new one."}
+410                   {"error": "That code was used or has expired. Start zerod serve again for a new one."}
 ```
 
 The code is 6 digits, works once, and expires 10 minutes after `serve` printed it. Keep the key only once the answer
-is 200. A code is made only when zero-beta starts. For a new one, the user restarts zero-beta; the unpaired page
+is 200. A code is made only when zerod starts. For a new one, the user restarts zerod; the unpaired page
 shows them how, read from `GET /pair`:
 
 ```
-GET /pair             200 {"restart": "echo '{\"op\":\"restart\"}' | nc -U ~/.zero-beta/zerod.sock",
-                           "code": "cat ~/.zero-beta/code"}
+GET /pair             200 {"restart": "echo '{\"op\":\"restart\"}' | nc -U ~/.zero/zerod.sock",
+                           "code": "cat ~/.zero/code"}
 ```
 
-`restart` is the exact command for this zero-beta's socket (a graceful restart, however it was started), and `code`
-reads the code file it was started with, or is `null` when it has none: then the code is in zero-beta's output. The
+`restart` is the exact command for this zerod's socket (a graceful restart, however it was started), and `code`
+reads the code file it was started with, or is `null` when it has none: then the code is in zerod's output. The
 answer never holds a code, and asking makes none. Show both commands, each with Copy, under the code field.
 
 ## The connection
 
-Open `ws://<same host>/ws`. zero-beta sends a fresh challenge first, one per connection:
+Open `ws://<same host>/ws`. zerod sends a fresh challenge first, one per connection:
 
 ```json
 {"event": "challenge", "challenge": "<64 hex chars>"}
@@ -88,7 +88,7 @@ After that, every message is one JSON object, as a text frame.
 - An event, unasked: `{"event": "…", …}`.
 
 The browser has Work: it reads, speaks to, starts and stops tasks, and answers asks and approvals. It also has
-`signIns`, `mcpServers` (values hidden) and `setPermissions`, as a phone does. In zero-beta it also has:
+`signIns`, `mcpServers` (values hidden) and `setPermissions`, as a phone does. In zerod it also has:
 
 - the sign-in ops: `claudeToken`, `codexSignIn`, `signInCode`, `deleteSignIn` and `defaultSignIn`;
 - settings: `configure`;
@@ -97,48 +97,48 @@ The browser has Work: it reads, speaks to, starts and stops tasks, and answers a
 - connections: `connectLinear` (its OAuth page's URL back), `disconnectLinear`, `disconnectSlack` and `refreshSlack`;
 - Accounts and Git: `readUsage` (`null`: each account's usage is read again, then a `signins` event), `accountActivity`
   (`{"hours", "accounts"}`), `gitAccount` (`args: {"login"}` → `{"login", "name", "email"}`), `gitCheck`
-  (`args: {"login"}` → `{"title"}`), `gitTokenStatus` (`{"configured": false}` in zero-beta: it keeps no token);
+  (`args: {"login"}` → `{"title"}`), `gitTokenStatus` (`{"configured": false}` in zerod: it keeps no token);
 - `mcpSignIn` (`args: {"server", "cwd"?}` → `{"page"}`): the server's sign-in page as a link to open. Claude Code
   hears the page's answer on this Mac, so the sign-in finishes only in a browser on this Mac;
-- `restart` (`{"restarting": true}`): zero-beta starts again as it was started, on the same port, and prints a new
+- `restart` (`{"restarting": true}`): zerod starts again as it was started, on the same port, and prints a new
   code. The page's connection closes: connect again. Paired browsers and phones stay paired, as they do when
-  zero-beta is stopped and started. `args: {"fresh": true}` is refused;
+  zerod is stopped and started. `args: {"fresh": true}` is refused;
 - a task's files (below);
 - adding a browser and the devices paired (below);
-- linking another zero-beta as a Mac (below), on the loopback bridge only;
+- linking another zerod as a Mac (below), on the loopback bridge only;
 - the Zero account's signatures: `accountStatement` and `accountSecretKey` (below).
 
 - values typed in the page: `saveSignIn` with an API key, `connectSlack` with a pasted token, `claudeSignIn` (below).
 
 None of these carries a value typed in or answers one, except the typed ones, which cross only the loopback bridge.
 Still refused: a key in `codexSignIn`, and the mesh (`mesh`, `machines`, …). A refusal is
-answered `{"ok": false, "error": "<op> isn't open to this device: …"}`. Zero-beta's own agents never make any of
+answered `{"ok": false, "error": "<op> isn't open to this device: …"}`. zerod's own agents never make any of
 these: their `zero` reaches a socket that refuses them.
 
 ### Adding a browser, and the devices paired
 
 | Op | Fields | Result |
 |---|---|---|
-| `pairBrowser` | | `{"link", "code", "until" (seconds), "console"}`: a new pair link for another browser, at Work, once, for 5 minutes, as `serve --relay` prints (`console`: the console's URL for it, `null` off Zero's relay). Only in zero-beta's page on its own machine (the loopback bridge): over a relay it is refused, "Add a device in zero-beta's page on its own machine". Without `--relay` it is refused: "zero-beta isn't on a relay: …" |
-| `devices` | | `[{"key", "name", "kind": "browser" \| "phone", "level", "addedAt" (seconds), "state": "online" \| "offline", "via"?, "lastSeen"?, "you"}]`: the browsers and phones paired with zero-beta; `you` is the one asking. On the loopback bridge, the linked Macs too (`"kind": "mac"`, below); through a relay, never a Mac |
-| `renameDevice` | `key`, `name` | `null`, and a `devices` event. A browser or phone only, never a Mac. Over a relay a browser renames only itself (`you`); another is refused, "Rename another device in zero-beta's page on its own machine". On the loopback bridge, any. The name is kept as plain text: words one space apart, no control or invisible format characters, at most 64 characters; nothing left is refused, "A device's name is plain text, up to 64 characters" |
+| `pairBrowser` | | `{"link", "code", "until" (seconds), "console"}`: a new pair link for another browser, at Work, once, for 5 minutes, as `serve --relay` prints (`console`: the console's URL for it, `null` off Zero's relay). Only in zerod's page on its own machine (the loopback bridge): over a relay it is refused, "Add a device in zerod's page on its own machine". Without `--relay` it is refused: "zerod isn't on a relay: …" |
+| `devices` | | `[{"key", "name", "kind": "browser" \| "phone", "level", "addedAt" (seconds), "state": "online" \| "offline", "via"?, "lastSeen"?, "you"}]`: the browsers and phones paired with zerod; `you` is the one asking. On the loopback bridge, the linked Macs too (`"kind": "mac"`, below); through a relay, never a Mac |
+| `renameDevice` | `key`, `name` | `null`, and a `devices` event. A browser or phone only, never a Mac. Over a relay a browser renames only itself (`you`); another is refused, "Rename another device in zerod's page on its own machine". On the loopback bridge, any. The name is kept as plain text: words one space apart, no control or invisible format characters, at most 64 characters; nothing left is refused, "A device's name is plain text, up to 64 characters" |
 | `removeDevice` | `key` | `null`, and a `devices` event. A browser or phone; on the loopback bridge a linked Mac too, and that Mac forgets this one as well (both can link again). Removed, its connection closes. Over a relay a browser removes only itself (`you`); another is refused as `pairBrowser` is. Removing `you` ends this page's pairing: the connection closes, and the answer may not arrive |
 
-### Linking another zero-beta (a Mac)
+### Linking another zerod (a Mac)
 
-Two zero-betas link as two Macs in Zero do: each then lists the other's tasks (Other Macs, below). Only in zero-beta's
+Two zerods link as two Macs in Zero do: each then lists the other's tasks (Other Macs, below). Only in zerod's
 page on its own machine, on both machines: the loopback bridge. Through a relay each op is refused, "<op> isn't open
 to this device: …", and an agent's `zero` makes none. The fields are under `args`, as Zero.app sends them. Both
-zero-betas must be on a relay zero-beta reaches (`--relay`): one on this machine, or `wss://relay.withzero.dev`.
+zerods must be on a relay zerod reaches (`--relay`): one on this machine, or `wss://relay.withzero.dev`.
 
 | Op | Fields (`args`) | Result |
 |---|---|---|
-| `pairCode` | `kind: "mac"`, `level` (`"watch"` or `"work"`, else `"work"`) | `{"link", "code", "until" (seconds)}`: a link for the other zero-beta, once, for 5 minutes. `level` is what the other Mac may do here. A new `pairCode` withdraws the link before it: only the last one pairs. Another `kind`, or none, is refused: "zero-beta's page makes a code for a Mac only: …". `"owner"` is refused: "A Mac linked in zero-beta's page is at Watch or Work, never Owner" |
-| `pairWith` | `link` (the other's `pairCode` link), `level` (as `pairCode`) | `{"pairing", "check", "name"}`: linked to the other zero-beta, nothing kept yet. `level` is what that Mac may do here. A link on a relay zero-beta doesn't reach is refused ("zero-beta reaches only a relay on this machine …"); a used or expired code, "The other Mac refused the code: …" |
+| `pairCode` | `kind: "mac"`, `level` (`"watch"` or `"work"`, else `"work"`) | `{"link", "code", "until" (seconds)}`: a link for the other zerod, once, for 5 minutes. `level` is what the other Mac may do here. A new `pairCode` withdraws the link before it: only the last one pairs. Another `kind`, or none, is refused: "zerod's page makes a code for a Mac only: …". `"owner"` is refused: "A Mac linked in zerod's page is at Watch or Work, never Owner" |
+| `pairWith` | `link` (the other's `pairCode` link), `level` (as `pairCode`) | `{"pairing", "check", "name"}`: linked to the other zerod, nothing kept yet. `level` is what that Mac may do here. A link on a relay zerod doesn't reach is refused ("zerod reaches only a relay on this machine …"); a used or expired code, "The other Mac refused the code: …" |
 | `tunnel` | | `{"pairings": [{"id", "name", "check"}]}`: the pairings waiting on this page's user, on both sides: the side that made the code finds its pairing here (poll it while the code is shown); the side that entered it sees its `pairWith` answer's `pairing` as `id`. A pairing leaves both sides' lists once it is saved, cancelled or 5 minutes old |
 | `pairConfirm` | `pairing` (`pairing` or `id` above), `ok` (`true` Pair, `false` Cancel) | The other Mac, as kept here (`{"key", "name", "kind": "mac", "level", …}`), once both pages said Pair; a `devices` event. Show the check code on both pages and ask the user to compare them before Pair. Either Cancel, or 5 minutes: refused, and neither keeps the other. The answer waits for the other page's user |
 
-The check code is the pairing's proof: the same on both pages only if no one is between the two zero-betas. Nothing
+The check code is the pairing's proof: the same on both pages only if no one is between the two zerods. Nothing
 says Pair for the user.
 
 ### The Zero account
@@ -151,10 +151,10 @@ like any op zerod doesn't have (brief-accounts-2.md). A paired browser at Work, 
 
 | Op | Fields | Result |
 |---|---|---|
-| `accountStatement` | `origin`, `email` (3 to 254 characters, one `@`, no space; lowercased), `challenge` | `{"signing", "noise", "relay", "mac", "challenge", "signature"}`: send it unchanged as `X-Zero-Machine` (JSON). Refused without `--relay`: "zero-beta isn't on a relay". Over the relay, for another e-mail than the account this Mac keeps a Secret Key for: only with the user's Allow (below), else "This Mac is in another Zero account: not allowed on this Mac" |
+| `accountStatement` | `origin`, `email` (3 to 254 characters, one `@`, no space; lowercased), `challenge` | `{"signing", "noise", "relay", "mac", "challenge", "signature"}`: send it unchanged as `X-Zero-Machine` (JSON). Refused without `--relay`: "zerod isn't on a relay". Over the relay, for another e-mail than the account this Mac keeps a Secret Key for: only with the user's Allow (below), else "This Mac is in another Zero account: not allowed on this Mac" |
 | `accountSecretKey` | `admit` (base64, 32 bytes), `endorsement` (base64, 64 bytes), `email` (the account's, as for `accountStatement`) | `null`: kept with `email` (replacing any before) when the endorsement checks under `admit` for this Mac's network (its `signing` key). The inbox gets a notice. One that doesn't check is refused and nothing is kept. Over the relay, the first at once; a replacing one only with the user's Allow (below) |
 
-`signing` is the same key on every start (the mesh's own, kept in zero-beta's home); it is never the tunnel's key.
+`signing` is the same key on every start (the mesh's own, kept in zerod's home); it is never the tunnel's key.
 An e-mail is lowercased as JavaScript's `toLowerCase()` does it (Unicode's default, a final sigma included), and
 nothing else: `Ünïcödé.ΟΔΥΣΣΕΑΣ@Example.COM` is `ünïcödé.οδυσσεας@example.com`. The Worker's tests and zerod's check
 the same vector (account.rs `the_vectors_sign_as_the_account_worker_checks`).
@@ -162,15 +162,15 @@ the same vector (account.rs `the_vectors_sign_as_the_account_worker_checks`).
 **The user's Allow.** Another account's statement and a Secret Key in place of one are made through the relay only
 once the user allows it on this machine. The op stays open while zerod puts an ask in the inbox: kind `approve`, title `Allow
 <what>?`, the device, the account (the one this Mac is in) and the change in its body, options `Allow` and `Don't
-allow`, and `onThisMachine: true`. It closes in 5 minutes. Only zero-beta's page on the loopback bridge (or Zero.app) answers
-it: `choose`, `answerAsk`, `reply`, `deliver` and `takeBack` on it through the relay answer "Answer it in zero-beta's
+allow`, and `onThisMachine: true`. It closes in 5 minutes. Only zerod's page on the loopback bridge (or Zero.app) answers
+it: `choose`, `answerAsk`, `reply`, `deliver` and `takeBack` on it through the relay answer "Answer it in zerod's
 page on its own machine". Show it there read-only with that sentence. Allow signs, and the op answers as above.
 Don't allow answers "<What>: not allowed on this Mac" ("A new Secret Key: …" or "This Mac is in another Zero
 account: …"); no answer in 5 minutes, "<What>: no one allowed it on this Mac within 5 minutes". On the loopback bridge every op signs at once.
 
 ### Joining by the Secret Key or a member's approval
 
-A signed-in browser joins one of the account's Macs it isn't paired with (accounts-plan.md section 3, the beta's form
+A signed-in browser joins one of the account's Macs it isn't paired with (accounts-plan.md section 3, this build's form
 in 3c): by the Secret Key (3a) or by a member's approval (3b). The relay's `/phone/<mac>` socket and its frames, as a
 pair link's; Noise XX with the browser as the initiator. Take `signing`, `noise`, `relay` and `mac` from the account's
 list, and trust none of it until message 2 checks. Signed bytes are as everywhere here: the context's length (1 byte),
@@ -223,17 +223,17 @@ option: 0, text: "<code>"}` (spaces ignored); `choose` option 0, or another code
 browser's page shows to admit it" and the ask stays open. A paired browser at Work answers it through the relay, or
 the page on the loopback bridge. It closes in 5 minutes.
 
-### What the beta doesn't defend against
+### What zerod doesn't defend against
 
-zero-beta's own agents run as the same user as zero-beta. They can read the code file and the sign-ins' values
-(`zerod/signins-secrets.json`, `slack.json`), and they can restart zero-beta (its socket's `restart`), which makes a
-new code. So a code, and what the beta keeps in its home, is no safer than that user's files. The fix is agents under
-another user or in a sandbox, later. What the beta does hold: no code is ever in an HTTP answer or made on a request,
+zerod's own agents run as the same user as zerod. They can read the code file and the sign-ins' values
+(`zerod/signins-secrets.json`, `slack.json`), and they can restart zerod (its socket's `restart`), which makes a
+new code. So a code, and what zerod keeps in its home, is no safer than that user's files. The fix is agents under
+another user or in a sandbox, later. What zerod does hold: no code is ever in an HTTP answer or made on a request,
 and no network op returns or makes one.
 
 ## Values typed in the page
 
-"Sealed to the machine" is the path a value travels: zero-beta's bridge listens on 127.0.0.1 only and checks Host
+"Sealed to the machine" is the path a value travels: zerod's bridge listens on 127.0.0.1 only and checks Host
 and Origin, so a value typed in its page never leaves the machine. Only over that bridge does a paired browser send
 one. A bridge bound to any other address, or a browser reached any other way, is refused both ops.
 
@@ -250,13 +250,13 @@ one. A bridge bound to any other address, or a browser reached any other way, is
 
 ## Sign-ins
 
-A Claude account (a `/login` or a token) or a Codex account is made by its own CLI, run by zero-beta. The browser gets a page to open and,
-for Codex, a code to type there. The token or login the CLI makes stays in zero-beta: it is in no answer, event,
+A Claude account (a `/login` or a token) or a Codex account is made by its own CLI, run by zerod. The browser gets a page to open and,
+for Codex, a code to type there. The token or login the CLI makes stays in zerod: it is in no answer, event,
 list or error.
 
 | Op | Fields | Result |
 |---|---|---|
-| `claudeSignIn` | `signin`?: `{"label"?}` | `{"id", "page"}`: Claude Code's own `/login` (`claude auth login`) runs in a folder of the account's own. `page` is its sign-in page, or `null` if none showed in 30 s. On this Mac, Claude Code opens the page in the default browser itself and finishes on its own when the page comes back; `signInCode` only if its page shows a code. Only on zero-beta's page on this machine (the loopback bridge): over a relay it is refused with `claudeSignIn isn't open to this device: …`, and so is the code for one |
+| `claudeSignIn` | `signin`?: `{"label"?}` | `{"id", "page"}`: Claude Code's own `/login` (`claude auth login`) runs in a folder of the account's own. `page` is its sign-in page, or `null` if none showed in 30 s. On this Mac, Claude Code opens the page in the default browser itself and finishes on its own when the page comes back; `signInCode` only if its page shows a code. Only on zerod's page on this machine (the loopback bridge): over a relay it is refused with `claudeSignIn isn't open to this device: …`, and so is the code for one |
 | `claudeToken` | `signin`?: `{"label"?}` | `{"id", "page"}`: `claude setup-token` runs. `page` is its sign-in page, or `null` if none showed in 30 s. On this Mac, Claude Code opens the page in the default browser itself |
 | `codexSignIn` | `signin`: `{"device": true, "label"?}` | `{"id", "page", "code"}`: `codex login --device-auth` runs. Open `page` and type `code` there. Either can be `null` if Codex showed none in 30 s |
 | `signInCode` | `signin`: `{"id", "code"}` | `null`: the code the Claude page shows, typed into its CLI as one line |
@@ -264,7 +264,7 @@ list or error.
 | `defaultSignIn` | `signin`: `{"cli", "id"}` | `null`: new tasks of that CLI start as that account |
 
 - `label` names the account as it starts, so two accounts differ ("Work", "Personal"). Without one it's `Claude` or
-  `Codex`; a `/login` without one is named by its email once signed in, and gets its plan and usage as the Mac's do. A Codex account still called `Codex` is renamed to its email when zero-beta next names Codex's accounts
+  `Codex`; a `/login` without one is named by its email once signed in, and gets its plan and usage as the Mac's do. A Codex account still called `Codex` is renamed to its email when zerod next names Codex's accounts
   (as it starts); a label given stays.
 - A sign-in starts `pending` in `signIns` and stays so until its CLI has signed in (15 minutes at most). Then it
   turns into an account, or goes.
@@ -272,14 +272,14 @@ list or error.
   that is empty, longer than 2048 characters or holds a line break or a control character. A wrong code ends the
   sign-in: start again.
 - One that goes without signing in is listed in `signIns`' `failed` for ten minutes, by id: `{"cli", "reason",
-  "at"}`. `reason` is in zero-beta's words, such as `Claude Code's sign-in ended without a token` or `the sign-in
+  "at"}`. `reason` is in zerod's words, such as `Claude Code's sign-in ended without a token` or `the sign-in
   wasn't finished`, never what the CLI showed. A cancelled one isn't listed there.
 
 ## Ops for tonight's screens
 
 | Op | Fields | Result |
 |---|---|---|
-| `hello` | | `{"version": 1, "pid": …}`; to a paired browser in zero-beta also `"relay"` (zero-beta is on a relay: Add device can work) and `"bridge"` (this connection is the loopback bridge, zero-beta's page on its own machine; `false` through a relay). Ask it first, to show what is off and why from the start |
+| `hello` | | `{"version": 1, "pid": …}`; to a paired browser in zerod also `"relay"` (zerod is on a relay: Add device can work) and `"bridge"` (this connection is the loopback bridge, zerod's page on its own machine; `false` through a relay). Ask it first, to show what is off and why from the start |
 | `list` | | `[Summary]`: every task, no items |
 | `workspaces` | | `[{"id", "name", "glyph", "color"}]`, the user's order; `"zero"` is the default |
 | `subscribe` | `"lazy": true` | `null`; then `session`, `change`, `board` events (below) |
@@ -309,7 +309,7 @@ Start with `list`, `workspaces`, `subscribe {"lazy": true}` and `inbox`. Open a 
 
 ## New task's pickers
 
-What the Mac's New task offers, kept by zero-beta itself, so the pickers work with no Mac app.
+What the Mac's New task offers, kept by zerod itself, so the pickers work with no Mac app.
 
 | Op | Fields | Result |
 |---|---|---|
@@ -339,7 +339,7 @@ As a phone sends and reads them (device_ops.rs). A message's images are paths on
 
 | Op | Fields | Result |
 |---|---|---|
-| `upload` | `name` (a file name: a path is cut to its name), `data` (base64) | the path it was kept at, in zero-beta's `uploads` folder |
+| `upload` | `name` (a file name: a path is cut to its name), `data` (base64) | the path it was kept at, in zerod's `uploads` folder |
 | `uploadPart` | `upload` (a UUID of your own: 8-4-4-4-12 hex), `at` (a byte offset, a multiple of 192,512), `data` (base64, at most 192,512 bytes) | `null` |
 | `uploadDone` | `upload`, `size` (the whole file's bytes), `name` | the path it was kept at |
 | `downloadPart` | `path`, `at` | `{"size": bytes, "data": base64 of up to 192,512 bytes from at}` |
@@ -349,14 +349,14 @@ As a phone sends and reads them (device_ops.rs). A message's images are paths on
   10 MB in parts.
 - A browser keeps 4 GiB of uploads at most, finished and in parts. Parts untouched for a day are dropped.
 - `downloadPart` and `image` read only images and videos (png, jpg, jpeg, gif, heic, heif, webp, tif, tiff, bmp,
-  mov, mp4, m4v, avi, mkv, webm, 3gp) in zero-beta's folder or a task's folder, by an absolute path. Anything else is
+  mov, mp4, m4v, avi, mkv, webm, 3gp) in zerod's folder or a task's folder, by an absolute path. Anything else is
   answered `{"ok": false, "error": "Not a file a device may read"}`.
 - A user item's `images` (Item, below) are such paths: show them with `image`, and give the whole file with
   `downloadPart`.
 
 ## A task's files
 
-A task's folder (its cwd or worktree), read only (files.rs). zero-beta and Zero Dev only, for a browser at Work or
+A task's folder (its cwd or worktree), read only (files.rs). zerod and Zero Dev only, for a browser at Work or
 above, on the loopback bridge and over a relay; Zero itself refuses them all. Every `path` is relative to the
 task's folder (`""` is the folder). Paths are resolved, links followed, and must stay inside the folder: never
 `..`, an absolute path, `.git`, a Zero folder, or a folder of credentials (`.ssh`, `.aws`, `.gnupg`, …), in any
@@ -435,10 +435,10 @@ The Macs in this one's network mirror their tasks here (federation.rs). The page
   `session` events, and a `board` event only if the board changed (none when that Mac has no board rows).
 - An op on its task or ask (by its suffixed id, or `device`) goes to that Mac. Away, it is refused: "<name> is
   offline since HH:MM". A task's files (`taskChanges`, `fileDiff`, `folder`, `file`) go to that Mac by the suffixed
-  `session`, read there if it grants them (a linked zero-beta at Work does; Zero never). `watchFiles` doesn't go:
+  `session`, read there if it grants them (a linked zerod at Work does; Zero never). `watchFiles` doesn't go:
   read another Mac's task's changes again instead. What this Mac's user may do there is at most what that Mac gives
   this one (`pairCode`'s `level` there): at Watch it is read only.
-- The Devices page's Add a Mac is `pairCode`, `pairWith`, `tunnel` and `pairConfirm` (Linking another zero-beta,
+- The Devices page's Add a Mac is `pairCode`, `pairWith`, `tunnel` and `pairConfirm` (Linking another zerod,
   above), on the loopback bridge only. Its Macs come from `devices` (`"kind": "mac"`); Remove is `removeDevice`.
 
 ## Shapes
@@ -507,7 +507,7 @@ the copy or the original settles both.
 | `later` | | Later's items changed: ask `list` again |
 | `pads` | | A scratchpad changed (by anyone, this page too): ask `list` and `trash` again, and `read` the open pad; keep text not yet written, and compare revisions |
 | `devices` | | A device was paired or removed: ask `devices` again (after `subscribe`) |
-| `device` | `change` (`added` or `removed`), `name`, `kind` (`browser`, `phone` or `mac`), `at` (seconds) | A device was paired or removed: show it. Only what `devices` lists to this device: sent to a paired browser's connection (subscribed or not); about a Mac (`"kind": "mac"`) only on the loopback bridge; zero-beta only |
+| `device` | `change` (`added` or `removed`), `name`, `kind` (`browser`, `phone` or `mac`), `at` (seconds) | A device was paired or removed: show it. Only what `devices` lists to this device: sent to a paired browser's connection (subscribed or not); about a Mac (`"kind": "mac"`) only on the loopback bridge; zerod only |
 | `signins` | | The accounts changed: one was added, removed, renamed, signed in or failed. Ask `signIns` again |
 | `files` | `session`, `paths` | Files in that watched task's folder changed (relative paths, at most 1000): ask `taskChanges`, and again for an open file or diff. `paths: []`: HEAD moved (a commit, a checkout) or a new message's snapshot was kept, so `taskChanges` (`head` and `turn`) changed |
 
@@ -538,7 +538,7 @@ item, `running`), then `delta`s, then the same `item` again `done`.
 
 ## Through a relay (a browser elsewhere)
 
-`zero-beta serve --relay URL` also puts zero-beta on a relay (`apps/relay`): `ws://127.0.0.1:<port>` for one run on
+`zerod serve --relay URL` also puts zerod on a relay (`apps/relay`): `ws://127.0.0.1:<port>` for one run on
 this machine, or `wss://relay.withzero.dev`; any other relay stops it at start. It prints a pair link for a
 browser elsewhere, once, good for 5 minutes and one browser:
 
@@ -546,14 +546,14 @@ browser elsewhere, once, good for 5 minutes and one browser:
 zerod: a browser elsewhere pairs with zero://pair?relay=…&mac=…&key=…&code=… (once, for 5 minutes)
 ```
 
-`relay`, `mac` (zero-beta's id there), `key` (base64 of zero-beta's X25519 public key: pin it) and `code`, each
+`relay`, `mac` (zerod's id there), `key` (base64 of zerod's X25519 public key: pin it) and `code`, each
 URL-escaped. Without `--relay` there is no relay socket; its id and key are kept in its home for the next run.
 
 - **The browser's key**: WebCrypto X25519, not extractable (`generateKey({name: "X25519"}, false, ["deriveBits"])`),
-  kept in IndexedDB like the bridge's ECDSA key. zero-beta knows the browser by its public key (`exportKey("raw")`,
+  kept in IndexedDB like the bridge's ECDSA key. zerod knows the browser by its public key (`exportKey("raw")`,
   32 bytes). A browser without X25519 in WebCrypto can't pair this way: say so, keep no key in the clear.
 - **The socket**: `new WebSocket(relay + "/phone/" + mac)`, binary frames (`binaryType = "arraybuffer"`). The relay
-  refuses it while zero-beta isn't on it: try again after a moment.
+  refuses it while zerod isn't on it: try again after a moment.
 - **Noise_XX_25519_ChaChaPoly_SHA256**, the browser starting it, in `web/noise`'s wasm (a new instance per socket;
   `cargo build --release --target wasm32-unknown-unknown` there). Its exports: `alloc(len)`/`release(ptr, len)` for
   bytes in, `noise_out()` for where the last answer is (its length is what the call returned; -1 is refused, and the
@@ -561,7 +561,7 @@ URL-escaped. Without `--relay` there is no relay socket; its id and key are kept
   1. `noise_start(public, ephemeral, pinned)`: the browser's public key, 32 bytes of `crypto.getRandomValues`, the
      link's `key`. Send what it gives (message 1).
   2. `noise_second(ptr, len)` on the first frame back. -1 if it isn't from the pinned key: close, send nothing more.
-     Otherwise it gives zero-beta's ephemeral key: `deriveBits({name: "X25519", public: <that key, imported raw>},
+     Otherwise it gives zerod's ephemeral key: `deriveBits({name: "X25519", public: <that key, imported raw>},
      privateKey, 256)` is the only use of the browser's private key.
   3. `noise_third(se, ptr, len)` with those 32 bytes and the hello, UTF-8 JSON: `{"name", "kind": "browser",
      "code"}` (the code only when pairing; a paired browser comes back without one, and is served by its key if it
@@ -579,7 +579,7 @@ URL-escaped. Without `--relay` there is no relay socket; its id and key are kept
 
 ## The fake agent (for the checks)
 
-`zero-beta serve --fake-agent` starts no real CLI: every task's agent is a script inside zero-beta, speaking Claude
+`zerod serve --fake-agent` starts no real CLI: every task's agent is a script inside zerod, speaking Claude
 Code's protocol. It keeps reading while it replies, and runs messages in order. What it does, by what the message
 says (case doesn't matter):
 
@@ -608,10 +608,10 @@ build-beta/zero-beta serve --fake-agent --port 47301 --web web/dist \
   --code-file build-beta/e2e/code
 ```
 
-- `--home`, `--socket`, `--cli-socket`: a throwaway home, so runs share nothing with `~/.zero-beta`. Delete
+- `--home`, `--socket`, `--cli-socket`: a throwaway home, so runs share nothing with `~/.zero`. Delete
   `build-beta/e2e` before each run for a fresh state. Keep the sockets' paths short (macOS caps them near 100 bytes).
 - `--code-file`: the pairing code is also written there (6 digits, owner-only), so the run reads it without a
   terminal. It is ready once the file exists; the server is listening by then.
-- `--web DIR` serves that folder instead of the files built in, so a UI change needs no rebuild of zero-beta.
+- `--web DIR` serves that folder instead of the files built in, so a UI change needs no rebuild of zerod.
 - `--port 0` picks a free port; the line `zerod: open http://zero.localhost:<port> …` on stdout says which.
 - Stop it with SIGTERM.

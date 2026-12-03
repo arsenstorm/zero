@@ -1,5 +1,5 @@
 //! The page's Noise session, through the C-ABI exports as the page calls them, against zerod's own responder: the
-//! browser's static key outside the wasm (only its public half and its DH go in), zero-beta's key pinned inside it.
+//! browser's static key outside the wasm (only its public half and its DH go in), zerod's key pinned inside it.
 //! One test: the exports keep one session, so these steps run in order.
 
 use zero_noise::noise::{Handshake, Joiner, Key, pieces};

@@ -12,7 +12,7 @@ import { Icon } from "./ui/icon";
 import { Skeleton } from "./ui/skeleton";
 import { button, control, field, ghost, more, primary } from "./ui/look";
 
-// Over a relay, a browser adds no device and removes only itself (devices.rs): that's for zero-beta's own machine.
+// Over a relay, a browser adds no device and removes only itself (devices.rs): that's for zerod's own machine.
 const relayedAdd = "Add a device in Zero on the machine itself: not through the relay";
 const relayedRemove = "Remove other devices in Zero on the machine itself: through the relay, only this browser";
 const relayedRename = "Rename other devices in Zero on the machine itself: through the relay, only this browser";
@@ -24,7 +24,7 @@ const sample: Device[] = ["This browser", "A phone"].map((name, n) => ({ key: `$
 // A pairing with another Mac to check: `listed` once `tunnel` has shown it, so its leaving there means it ended.
 type Check = MacPairing & { listed?: boolean };
 
-// Settings › Devices: one list of what's linked to zero-beta: This Mac and the other Macs (on its own page), then the
+// Settings › Devices: one list of what's linked to zerod: This Mac and the other Macs (on its own page), then the
 // browsers and phones paired with it (this browser first); one Add.
 export function DevicesSettings() {
   const status = useZero((s) => s.status);
@@ -42,7 +42,7 @@ export function DevicesSettings() {
     if (status !== "ready") return;
     zero.loadDevices().catch((e: Error) => setError(`Zero couldn't list the devices: ${e.message}`));
     // A Mac's pairing waits on this page's user (it took this one's link, maybe in another tab): read every 3 s, as
-    // the Mac's page does. Only zero-beta's page on its own machine links Macs.
+    // the Mac's page does. Only zerod's page on its own machine links Macs.
     if (zero.state.relayed) return;
     const read = () => zero.loadMacPairings().catch(() => {});
     read();
@@ -178,7 +178,7 @@ function DeviceItems({ d, relayed, rename, remove }: { d: Device; relayed: boole
 function detail(d: Device) {
   if (d.you) return "This browser";
   if (d.state === "online") return d.via === "relay" ? "Connected through the relay" : "Connected";
-  // zero-beta names every browser "Browser": when it was added tells them apart.
+  // zerod names every browser "Browser": when it was added tells them apart.
   return d.lastSeen ? `Not connected · seen ${ago(d.lastSeen)}` : `Not connected · added ${ago(d.addedAt)}`;
 }
 
@@ -193,7 +193,7 @@ function ago(seconds: number) {
 
 // Add device: a link for one more browser, at Work, once, for 5 minutes: its QR code for a phone's camera, the link to
 // copy, and the code it asks for. Made again in place once it ends.
-// With `macs` (zero-beta's page on its own machine), Add a Mac too, as the Mac's Add device: a link for the other Mac
+// With `macs` (zerod's page on its own machine), Add a Mac too, as the Mac's Add device: a link for the other Mac
 // to paste, or the other Mac's link pasted here; then both pages show one code, and the user compares them.
 function AddDevice({ onClose, noRelay, macs, here, checking, setChecking }: {
   onClose: () => void;
@@ -212,7 +212,7 @@ function AddDevice({ onClose, noRelay, macs, here, checking, setChecking }: {
   return <Offer onClose={onClose} noRelay={noRelay} macs={macs} here={here} took={setChecking} />;
 }
 
-// Not on a relay (or the link refused), zero-beta's reason stands where the link would be, and a browser extension
+// Not on a relay (or the link refused), zerod's reason stands where the link would be, and a browser extension
 // can still be added below.
 function Offer({ onClose, noRelay, macs, here, took }: {
   onClose: () => void;
@@ -306,7 +306,7 @@ function Offer({ onClose, noRelay, macs, here, took }: {
   );
 }
 
-// Chrome's Zero beta extension: a link copied here, pasted into the extension's Pair page. It links on this machine
+// Chrome's Zero extension: a link copied here, pasted into the extension's Pair page. It links on this machine
 // alone, at Work, and makes only a browser's own ops.
 function AddExtension() {
   const [copied, setCopied] = useState(false);
@@ -553,7 +553,7 @@ function QrCode({ text }: { text: string }) {
   );
 }
 
-// The devices paired or removed in the last minute (zero-beta tells every device), a line each, the newest first.
+// The devices paired or removed in the last minute (zerod tells every device), a line each, the newest first.
 function Lately() {
   const notices = useZero((s) => s.deviceNotices) ?? [];
   const [now, setNow] = useState(() => Date.now() / 1000);

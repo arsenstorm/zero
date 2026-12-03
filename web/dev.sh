@@ -1,7 +1,7 @@
 #!/bin/sh
-# `make web` (the mock) and `make web-live` (zero-beta): Vite's dev server with hot reload, no cargo, no zerod.
+# `make web` (the mock) and `make web-live` (zerod): Vite's dev server with hot reload, no cargo, no zerod.
 # Runs from the main checkout or any git worktree of it: node_modules and ../zero-private come from the main one.
-# WEB_PORT moves the page; MOCK_PORT the mock (default WEB_PORT - 1); ZERO_URL the zero-beta for live.
+# WEB_PORT moves the page; MOCK_PORT the mock (default WEB_PORT - 1); ZERO_URL the zerod for live.
 set -e
 web=$(cd "$(dirname "$0")" && pwd)
 main=$(cd "$(git -C "$web" rev-parse --path-format=absolute --git-common-dir)/.." && pwd)
@@ -18,7 +18,7 @@ trap 'stop; exit 143' TERM
 
 if [ "$1" = live ]; then
   export WEB_PORT="${WEB_PORT:-5189}" ZERO_URL="${ZERO_URL:-http://127.0.0.1:47300}"
-  echo "Against zero-beta at $ZERO_URL. The first time, pair this page with a code from zero-beta."
+  echo "Against zerod at $ZERO_URL. The first time, pair this page with a code from zerod."
 else
   export WEB_PORT="${WEB_PORT:-5199}"
   export MOCK_PORT="${MOCK_PORT:-$((WEB_PORT - 1))}"

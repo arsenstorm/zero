@@ -57,7 +57,7 @@ test("the accounts shown: the last used first, then the most used, those at a li
   expect(byCli(shown(accounts, now)).map((g) => g.map((r) => r.signin.id))).toEqual([["recent"], ["busy", "full"], ["key"]]);
 });
 
-test("an older zero-beta's answer, without usage, reads as none", () => {
+test("an older zerod's answer, without usage, reads as none", () => {
   expect(accountsOf({ signins: [], defaults: {} })).toEqual({ signins: [], defaults: {}, usage: {}, refused: {}, lastTurn: {}, failed: {} });
 });
 

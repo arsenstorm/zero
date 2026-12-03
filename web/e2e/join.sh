@@ -1,13 +1,13 @@
 #!/bin/sh
 # The join checks (join.spec.ts): a signed-in browser joins a machine of its account, by the Secret Key and by a
-# member's approval, all of it real. wrangler dev of apps/relay and zero-beta on it (as relay.sh), and the console's
+# member's approval, all of it real. wrangler dev of apps/relay and zerod on it (as relay.sh), and the console's
 # build under its CSP with the account server beside it (as account.sh), the local relay allowed in its CSP.
-# ZERO_BETA: the zero-beta to run; CONSOLE_OUT: a console build with the Noise wasm in it (apps/console/build.sh), made
-# here when missing. Its own folder (JOIN_WORK) and ports (JOIN_PORT, 48831: the relay, its inspector, zero-beta's page,
-# the account server, the console); never the user's zero-beta. WRANGLER: as relay.sh.
+# ZERO_BETA: the zerod to run; CONSOLE_OUT: a console build with the Noise wasm in it (apps/console/build.sh), made
+# here when missing. Its own folder (JOIN_WORK) and ports (JOIN_PORT, 48831: the relay, its inspector, zerod's page,
+# the account server, the console); never the user's zerod. WRANGLER: as relay.sh.
 set -e
 cd "$(dirname "$0")/.."
-beta=${ZERO_BETA:?the zero-beta to run}
+beta=${ZERO_BETA:?the zerod to run}
 work=${JOIN_WORK:-${TMPDIR:-/tmp}/zero-web-join} port=${JOIN_PORT:-48831}
 out="${CONSOLE_OUT:-$work/console}"
 api=$((port + 3)) console=$((port + 4))

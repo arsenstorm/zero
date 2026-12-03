@@ -61,7 +61,7 @@ export type Conversation = {
   attributes?: Record<string, string>;
   // Its agent's own id for the conversation, once there is one: what continuing in the terminal resumes.
   thread?: string | null;
-  // While it's open in the terminal on zero-beta's machine (model.rs Opened): the CLI's process there.
+  // While it's open in the terminal on zerod's machine (model.rs Opened): the CLI's process there.
   terminal?: { id: string; mark: number } | null;
   seq: number;
 };
@@ -175,12 +175,12 @@ export type Ask = {
   about?: { item: string; title: string } | null;
   // When it closes unanswered (ISO 8601).
   expiresAt?: string;
-  // Answered only on zero-beta's own machine (an account change asked for through the relay): read-only over a relay.
+  // Answered only on zerod's own machine (an account change asked for through the relay): read-only over a relay.
   onThisMachine?: boolean;
   // A run's terms, in zerod's own words: where it runs and where its output goes.
   terms?: string | null;
   // An MCP server its agent proposes (`zero mcp add`), its env and header names without their values: approved only
-  // on zero-beta's own page, as zerod refuses it through the relay (connection.rs).
+  // on zerod's own page, as zerod refuses it through the relay (connection.rs).
   mcp?: { name: string } | null;
 };
 
@@ -223,11 +223,11 @@ type State = {
   ran: string[];
   // Why the last pair link wasn't taken, for the console's pairing page.
   refused?: string;
-  // Tries since the link went (offline): past a few, the page says it can't reach zero-beta, with a Retry.
+  // Tries since the link went (offline): past a few, the page says it can't reach zerod, with a Retry.
   tries?: number;
-  // Reached through a relay, not zero-beta's loopback bridge: a key typed here isn't sent (PROTOCOL.md).
+  // Reached through a relay, not zerod's loopback bridge: a key typed here isn't sent (PROTOCOL.md).
   relayed?: boolean;
-  // Whether zero-beta is on a relay (hello's `relay`), so Add device can work; unknown from a zerod that doesn't say.
+  // Whether zerod is on a relay (hello's `relay`), so Add device can work; unknown from a zerod that doesn't say.
   onRelay?: boolean;
   // Each agent's models, once asked for.
   models: Partial<Record<Provider, Model[]>>;
@@ -242,7 +242,7 @@ type State = {
   settings?: ZeroSettings;
   mcpServers?: McpServer[];
   integrations?: Integrations;
-  // The browsers and phones paired with zero-beta (again on each `devices` event), once Settings › Devices asks.
+  // The browsers and phones paired with zerod (again on each `devices` event), once Settings › Devices asks.
   devices?: Device[];
   // Pairings with another Mac waiting on this page's user (`tunnel`), read while Settings › Devices shows.
   macPairings?: MacPairing[];
@@ -337,7 +337,7 @@ async function newKey(): Promise<Key> {
 }
 
 // The challenge, bound to this use and this page's origin, as zerod checks it. Under `make web-live` the dev server
-// stands in for zero-beta's page and presents its origin (vite.config.ts): in a dev build only, that one is signed.
+// stands in for zerod's page and presents its origin (vite.config.ts): in a dev build only, that one is signed.
 async function sign(key: Key, challenge: string) {
   const origin = (import.meta.env.DEV && import.meta.env.VITE_ZERO_ORIGIN) || location.origin;
   const message = new TextEncoder().encode(`zero web auth v1\n${origin}\n${challenge}`);
@@ -728,7 +728,7 @@ class Zero {
     this.retry = setTimeout(() => this.connect(), backoff(this.retries - 1));
   }
 
-  // The code `zero-beta serve` printed, given with this browser's new public key: from now on it proves that key.
+  // The code `zerod serve` printed, given with this browser's new public key: from now on it proves that key.
   async pair(code: string) {
     const key = await newKey();
     const response = await fetch("/pair", {
@@ -1064,7 +1064,7 @@ class Zero {
     const answer = this.truth.conversations[session]?.items.findLast((i) => i.kind.type === "agent" && i.kind.finalAnswer)?.id;
     if (!answer || this.told.get(session) === answer || this.truth.status !== "ready") return;
     this.told.set(session, answer);
-    // Refused (another Mac's task, as an older zero-beta answers), it isn't asked again for this answer.
+    // Refused (another Mac's task, as an older zerod answers), it isn't asked again for this answer.
     this.call("seen", { session, answer }).catch(() => {});
     this.events.dispatchEvent(new CustomEvent("seen", { detail: session }));
   }
@@ -1363,11 +1363,11 @@ class Zero {
   branch = async (session: string, message: string) => (await this.call("branch", { session, message })) as Rewound;
   // The accounts, asked for again each time a task's page shows its pick (one may have been added meanwhile).
   signIns = async () => this.set({ accounts: accountsOf((await this.call("signIns")) as Partial<Accounts>) });
-  // Signing an account in by its CLI's own flow, run by zero-beta: Claude's setup-token (its page; the code it shows,
+  // Signing an account in by its CLI's own flow, run by zerod: Claude's setup-token (its page; the code it shows,
   // typed here, goes to the CLI) or Codex's device code (its page and the code to type there). The token stays with
-  // zero-beta: none of these answers carries it.
-  // `label` names the account as it starts; none, zero-beta calls it Claude or Codex. claudeSignIn is Claude Code's
-  // /login, run on zero-beta's machine (the login stays there); claudeToken its year-long setup-token.
+  // zerod: none of these answers carries it.
+  // `label` names the account as it starts; none, zerod calls it Claude or Codex. claudeSignIn is Claude Code's
+  // /login, run on zerod's machine (the login stays there); claudeToken its year-long setup-token.
   claudeSignIn = async (label?: string) => (await this.call("claudeSignIn", { signin: { label } })) as { id: string; page: string | null };
   claudeToken = async (label?: string) => (await this.call("claudeToken", { signin: { label } })) as { id: string; page: string | null };
   codexDevice = async (label?: string) =>
@@ -1446,7 +1446,7 @@ class Zero {
   deleteMcpServer = (id: string) => this.call("deleteMcpServer", { server: id });
   reloadMcpServer = (id: string) => this.call("reloadMcpServer", { server: id });
   // Connections: who each is connected as. Linear's page to connect at (its OAuth); Slack's token pasted here, over
-  // zero-beta's own bridge only (a relay refuses it). Each answers the connections as they are after it.
+  // zerod's own bridge only (a relay refuses it). Each answers the connections as they are after it.
   private connections = async (op: string, fields: Record<string, unknown> = {}) => {
     const integrations = (await this.call(op, fields)) as Integrations;
     this.set({ integrations });
@@ -1461,7 +1461,7 @@ class Zero {
 
   // Devices: the browsers and phones paired, one removed (this browser's own pairing ends with it), and a link for one
   // more browser, at Work, for 5 minutes (only through a relay).
-  // Linking another zero-beta as a Mac (PROTOCOL.md), on the loopback bridge only, its fields under `args`. `level`:
+  // Linking another zerod as a Mac (PROTOCOL.md), on the loopback bridge only, its fields under `args`. `level`:
   // what the other Mac may do on this one, never Owner.
   macLink = (level: MacLevel) => this.call("pairCode", { args: { kind: "mac", level: macLevel(level) } }) as Promise<MacLink>;
   takeMacLink = (link: string, level: MacLevel) => this.call("pairWith", { args: { link, level: macLevel(level) } }) as Promise<{ pairing: string; check: string; name: string }>;
@@ -1477,7 +1477,7 @@ class Zero {
   // Over a relay, only this browser (`you`); on the loopback bridge, any browser or phone.
   renameDevice = (key: string, name: string) => this.call("renameDevice", { key, name });
   pairBrowser = async () => (await this.call("pairBrowser")) as PairLink;
-  // A link for Chrome's Zero beta extension, made only on the page on zero-beta's own machine: it finds zero-beta at
+  // A link for Chrome's Zero extension, made only on the page on zerod's own machine: it finds zerod at
   // this page's port (`local`), on loopback.
   extensionLink = async () => {
     const made = (await this.call("pairExtension")) as MacLink;
@@ -1486,12 +1486,12 @@ class Zero {
   // Git: who a login is on GitHub, and whether it can push (a check's title).
   gitAccount = async (login: string) => (await this.call("gitAccount", { args: { login } })) as { login: string; name?: string | null; email?: string | null };
   gitCheck = async (login: string) => ((await this.call("gitCheck", { args: { login } })) as { title: string }).title;
-  // A remote MCP server's sign-in page: Claude Code hears its answer on zero-beta's machine only.
+  // A remote MCP server's sign-in page: Claude Code hears its answer on zerod's machine only.
   mcpSignIn = async (server: string) => ((await this.call("mcpSignIn", { args: { server } })) as { page: string }).page;
   // Accounts: each account's usage read again now (a signins event follows), and its turns by the hour.
   readUsage = () => this.call("readUsage");
   accountActivity = async () => (await this.call("accountActivity")) as ActivityAnswer;
-  // zero-beta starts again on the same port; this page's connection closes and connects again.
+  // zerod starts again on the same port; this page's connection closes and connects again.
   restart = () => this.call("restart");
 }
 

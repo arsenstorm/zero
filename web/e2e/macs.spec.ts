@@ -1,4 +1,4 @@
-// Two zero-betas linked as Macs from their pages (macs.sh): each page on its own machine's loopback, paired by the code
+// Two zerods linked as Macs from their pages (macs.sh): each page on its own machine's loopback, paired by the code
 // file's code. A links B by the link A's page copies and B's page takes; both pages show the same check code before
 // either says Add. Then A reads and works B's task, sees B away and back, removes it, links it at Watch and is refused,
 // and through the relay, A's page offers no Add at all.
@@ -6,7 +6,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { type BrowserContext, expect, type Page, test } from "@playwright/test";
 
-test.skip(!process.env.MAC_A, "only with two zero-betas (macs.sh)");
+test.skip(!process.env.MAC_A, "only with two zerods (macs.sh)");
 test.describe.configure({ mode: "serial" });
 const work = process.env.MACS_WORK!;
 const name = process.env.MAC_NAME!;
@@ -24,7 +24,7 @@ async function paired(context: BrowserContext, url: string, side: "a" | "b") {
 }
 
 test.beforeAll(async ({ browser }) => {
-  // Each page on its own zero-beta's one name (zero.localhost:<port>), where 127.0.0.1 sends it.
+  // Each page on its own zerod's one name (zero.localhost:<port>), where 127.0.0.1 sends it.
   const own = (url: string) => browser.newContext({ baseURL: url.replace("127.0.0.1", "zero.localhost") });
   contexts = [await own(process.env.MAC_A!), await own(process.env.MAC_B!)];
   for (const c of contexts) await c.grantPermissions(["clipboard-read", "clipboard-write"]);

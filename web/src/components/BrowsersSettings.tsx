@@ -10,9 +10,9 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { field, ghost, more } from "./ui/look";
 import { Skeleton } from "./ui/skeleton";
 
-// Settings › Browsers, as the Mac's: the browsers agents use (here, the Zero β extensions paired in Devices), whether
+// Settings › Browsers, as the Mac's: the browsers agents use (here, the Zero extensions paired in Devices), whether
 // pages' dialogs are answered for them, and the sites no task may open, in every browser (browser.rs settings). The
-// side panel and the Mac's own Chrome, Firefox and Safari setup are Zero.app's. zero-beta saves these only from its
+// side panel and the Mac's own Chrome, Firefox and Safari setup are Zero.app's. zerod saves these only from its
 // own page: through the relay they're read-only, as clearing a blocked site from afar would open it to agents.
 
 // `order`: the paired extensions' keys, the default first; absent until the user picks one (job 3).
@@ -199,8 +199,8 @@ function BlockedSites({ sites, relayed, save }: { sites: string[]; relayed: bool
   );
 }
 
-// zero-beta's own Chrome extension, as a file to load unpacked (extensionZip, Watch): its version, Download, and the
-// steps to load and pair it. The extension's popup sends the user here when zero-beta has a newer one.
+// zerod's own Chrome extension, as a file to load unpacked (extensionZip, Watch): its version, Download, and the
+// steps to load and pair it. The extension's popup sends the user here when zerod has a newer one.
 type Zip = { name: string; id: string; version: string; data: string };
 // Read once a page load: the file is large, and Skullet draws the section twice (its sample, then the page).
 let zipOnce: Promise<Zip> | null = null;

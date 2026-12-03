@@ -1,10 +1,10 @@
-// zero-beta through a relay, as zero.ts sees it: `relayPaired()` says whether this browser talks to zero-beta that
+// zerod through a relay, as zero.ts sees it: `relayPaired()` says whether this browser talks to zerod that
 // way (taking a pair link from the page's address first), and `RemoteSocket` stands where the loopback bridge's
 // WebSocket does: the same JSON lines in and out, `authed` once the link is up, `refused` when a pair link wasn't
 // taken. The link itself is remote-link.ts, one per browser (a SharedWorker), or one per tab where there's none.
 import { type FromLink, newKey, pairing, serve, type ToLink } from "./remote-link";
 
-// A pair link opened here: zero-beta's `zero://pair?relay=…&mac=…&key=…&code=…`, its query as the page's fragment
+// A pair link opened here: zerod's `zero://pair?relay=…&mac=…&key=…&code=…`, its query as the page's fragment
 // (`/#relay=…&mac=…&key=…&code=…`). The fragment never reaches a server, and is taken off the address at once.
 function linkInAddress() {
   const fields = new URLSearchParams(location.hash.slice(1));
@@ -12,7 +12,7 @@ function linkInAddress() {
   // Another page's fragment (the account's confirm and reset links) is that page's to read and take off.
   if (!relay && !mac && !key && !code) return null;
   history.replaceState(history.state, "", location.pathname + location.search);
-  // zero-beta's relays only, as zerod's beta_relay allows them: a link naming another isn't taken.
+  // zerod's relays only, as zerod's beta_relay allows them: a link naming another isn't taken.
   if (!relay || !mac || !key || !code || !/^(ws:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d+)?|wss:\/\/relay\.withzero\.dev)$/.test(relay)) return null;
   return { relay, mac, key, code };
 }
@@ -32,7 +32,7 @@ export async function relayPaired(): Promise<boolean> {
     throw new Error("This browser lost the key it joined your machine with. Join it again from your account");
   }
   // The very link this browser paired by (opened again from a message or history): its pairing holds. A new link from
-  // the same zero-beta (a new code) pairs again, as after this browser was removed.
+  // the same zerod (a new code) pairs again, as after this browser was removed.
   const same = kept && !kept.code && kept.pairedBy === link.code && kept.relay === link.relay && kept.mac === link.mac;
   if (same && kept.macKey === link.key) return true;
   const { publicKey, kept: key } = await newKey();

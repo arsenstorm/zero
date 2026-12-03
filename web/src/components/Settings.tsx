@@ -41,7 +41,7 @@ import { session } from "../lib/account";
 import { pageTitles, search, setting, type SettingId, slug } from "../lib/settingsIndex";
 import { keys, pressed } from "../lib/keys";
 
-// Settings, as the Mac's pages have them, for what zero-beta lets a paired browser read and set: zerod's own settings,
+// Settings, as the Mac's pages have them, for what zerod lets a paired browser read and set: zerod's own settings,
 // its devices, its MCP servers, its workspaces and its connections. The Mac's own (the bar, the hot key, notifications)
 // aren't zerod's.
 
@@ -701,7 +701,7 @@ export function WorkspacesSettings() {
   const projects = useZero((s) => s.projects);
   const [error, setError] = useState<string | null>(null);
   const menu = useWorkspaceMenu(setError);
-  // An older zero-beta keeps no project folders: then none, not a placeholder for good.
+  // An older zerod keeps no project folders: then none, not a placeholder for good.
   const [noProjects, setNoProjects] = useState(false);
   useEffect(() => {
     if (status === "ready") zero.projectFolders().catch(() => setNoProjects(true));
@@ -920,7 +920,7 @@ export function LinearSettings() {
   );
 }
 
-// Why a token can't be pasted here: off zero-beta's own machine, a value typed in the page isn't sent (PROTOCOL.md).
+// Why a token can't be pasted here: off zerod's own machine, a value typed in the page isn't sent (PROTOCOL.md).
 const relayedToken = "Paste a token in Zero on the machine itself: a token isn't sent through the relay";
 
 export function SlackSettings() {
@@ -972,7 +972,7 @@ export function SlackSettings() {
 }
 
 // Zero's Slack app made in the workspace from its manifest (Slack's page, filled in), then its user token pasted here:
-// sent over zero-beta's own bridge only, kept on its machine, never shown again.
+// sent over zerod's own bridge only, kept on its machine, never shown again.
 function SlackConnect({ onClose }: { onClose: () => void }) {
   const posts = useZero((s) => s.settings?.slackPosts ?? false);
   const [token, setToken] = useState("");

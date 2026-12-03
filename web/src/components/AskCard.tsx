@@ -235,7 +235,7 @@ function Row({ number, picked, off, tight, carry, onClick, children }: { number:
 export function One({ ask, task, said, docked, pager }: { ask: Ask; task?: string; said?: string; docked?: boolean; pager?: ReactNode }) {
   const { picked, error, act } = usePick(ask.id);
   const [typing, setTyping] = useState<number | null>(null);
-  // An account change asked for through the relay, and an agent's MCP server, are answered only on zero-beta's own
+  // An account change asked for through the relay, and an agent's MCP server, are answered only on zerod's own
   // machine: read-only elsewhere.
   const relayed = useZero((s) => s.relayed) ?? false;
   const here = !(ask.onThisMachine || ask.mcp) || !relayed;

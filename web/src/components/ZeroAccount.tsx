@@ -661,7 +661,7 @@ function SignedIn({
   const [mac, setMac] = useState<string | null>(null);
   // Whether this browser is paired with a machine at all: by a relay pairing, or connected (paired by code).
   const [kept, setKept] = useState<boolean | null>(null);
-  // What the Mac this page talks to keeps (accountKept): null from a zero-beta without the op.
+  // What the Mac this page talks to keeps (accountKept): null from a zerod without the op.
   const [here, setHere] = useState<Kept | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [said, setSaid] = useState<string | null>(note ?? null);
@@ -700,7 +700,7 @@ function SignedIn({
   }
   const keysCount = listed?.keys.length ?? 0;
   // The Mac this browser is paired with: by its Mac id (the relay pairing's, else its own word); paired by code with no
-  // id, the account's only machine. A wrong guess is safe: the server keeps one account per Mac, and zero-beta checks E
+  // id, the account's only machine. A wrong guess is safe: the server keeps one account per Mac, and zerod checks E
   // under its own key.
   const paired = kept === null ? null : kept || ready;
   const id = mac ?? here?.mac;
@@ -710,7 +710,7 @@ function SignedIn({
   const canAttach = ready && !thisMac && (!!id || listed?.machines.length === 0);
   // Attached, and the key not yet kept: a retry keeps that key, never attaches again.
   const made = useRef<{ first: boolean; network: string; key: string } | null>(null);
-  // This Mac's network: its signing key, from its row. A wrong one is safe: zero-beta checks E under its own key.
+  // This Mac's network: its signing key, from its row. A wrong one is safe: zerod checks E under its own key.
   const network = thisMac?.signing ?? made.current?.network;
   // A Mac other than the account's first keeps no Secret Key until the user types theirs here (accounts-plan 3c).
   const keyless = !!network && here?.secretKey === false;

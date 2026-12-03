@@ -9,14 +9,14 @@ import { Logo } from "./Logo";
 import { Icon } from "./ui/icon";
 import { field, primary } from "./ui/look";
 
-// zero-beta takes a code at /pair only on this machine (its Host check; its page's name is zero.localhost): a page
-// from anywhere else, such as the console at console.withzero.dev, pairs by the link zero-beta prints.
+// zerod takes a code at /pair only on this machine (its Host check; its page's name is zero.localhost): a page
+// from anywhere else, such as the console at console.withzero.dev, pairs by the link zerod prints.
 export function Pairing() {
   return pairScreen(location.hostname, { served: false }) === "code" ? <WithCode /> : <WithLink />;
 }
 
-// How to get a new code, as zero-beta says it (`GET /pair`): the command that restarts it, and the one that reads the
-// code it then makes (null: the code is in its output). A code is made only as zero-beta starts.
+// How to get a new code, as zerod says it (`GET /pair`): the command that restarts it, and the one that reads the
+// code it then makes (null: the code is in its output). A code is made only as zerod starts.
 type Again = { restart: string; code: string | null };
 
 function WithLink() {
@@ -38,7 +38,7 @@ function WithLink() {
       {refused.replace(/\.?$/, ".")}
     </p>
   );
-  // zero-beta prints a link to console.withzero.dev alone; any other page takes the pair link pasted.
+  // zerod prints a link to console.withzero.dev alone; any other page takes the pair link pasted.
   const hosted = location.host === "console.withzero.dev";
   const pair = (
     <>
@@ -68,7 +68,7 @@ function WithLink() {
         </div>
       </main>
     );
-  // A console: the account first, with why this browser is here again; zero-beta's command only after, for a machine
+  // A console: the account first, with why this browser is here again; zerod's command only after, for a machine
   // at hand.
   const disabled = cn(primary, "mt-1 flex h-11 items-center justify-center opacity-60 md:h-9");
   return (
@@ -106,7 +106,7 @@ function WithLink() {
   );
 }
 
-// The pair link zero-beta prints, pasted: its query is taken from the page's fragment as the console's link gives it
+// The pair link zerod prints, pasted: its query is taken from the page's fragment as the console's link gives it
 // (remote.ts), so the page opens again with it there.
 function PasteLink({ cant }: { cant: boolean }) {
   const [wrong, setWrong] = useState(false);

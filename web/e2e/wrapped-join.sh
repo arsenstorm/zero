@@ -1,12 +1,12 @@
 #!/bin/sh
-# The join and the later re-link with the key kept wrapped, against a real zero-beta and relay, in bun (no browser):
+# The join and the later re-link with the key kept wrapped, against a real zerod and relay, in bun (no browser):
 # wrapped-join.check.ts. Its IndexedDB gives a plain X25519 key back as null, as WebKit does today, so the page wraps
-# its key on its own (remote-link.ts keepsPlain); no switch forces it. wrangler dev of apps/relay and zero-beta on it,
-# in their own folder (WRAP_WORK) and ports (WRAP_PORT, 48841: the relay, its inspector, zero-beta's page); never the
-# user's zero-beta. ZERO_BETA: the zero-beta to run; WRANGLER: as relay.sh.
+# its key on its own (remote-link.ts keepsPlain); no switch forces it. wrangler dev of apps/relay and zerod on it,
+# in their own folder (WRAP_WORK) and ports (WRAP_PORT, 48841: the relay, its inspector, zerod's page); never the
+# user's zerod. ZERO_BETA: the zerod to run; WRANGLER: as relay.sh.
 set -e
 cd "$(dirname "$0")/.."
-beta=${ZERO_BETA:?the zero-beta to run}
+beta=${ZERO_BETA:?the zerod to run}
 work=${WRAP_WORK:-${TMPDIR:-/tmp}/zero-web-wrap} port=${WRAP_PORT:-48841}
 for p in "$port" $((port + 1)) $((port + 2)); do
   if lsof -ti tcp:"$p" -sTCP:LISTEN > /dev/null; then echo "Port $p is in use: set WRAP_PORT" >&2; exit 1; fi

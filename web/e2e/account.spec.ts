@@ -14,7 +14,7 @@ let backupCode = "";
 
 test.describe.configure({ mode: "serial" });
 let page: Page;
-// The Mac's first answer to accountSecretKey, refused once while this is set (a zero-beta that couldn't keep it).
+// The Mac's first answer to accountSecretKey, refused once while this is set (a zerod that couldn't keep it).
 let refuseKeep = false;
 // The user's answer on the Mac to its oldest open Allow (the mock's accountAllow, sent beside the page's own asks).
 let toMac: (frame: string) => void = () => {};
@@ -351,7 +351,7 @@ test("forgot password: a passkey account gets no link, a password account resets
   await expect(page.getByRole("list", { name: "Account", exact: true })).toContainText(other);
 });
 
-// One account per Mac: zero-beta asks before it states itself for another account, and the server keeps one account
+// One account per Mac: zerod asks before it states itself for another account, and the server keeps one account
 // per Mac either way.
 test("attaching a Mac in another account says so, refused on the Mac or by the server", async () => {
   await page.goto("/settings/account");
@@ -369,7 +369,7 @@ test("attaching a Mac in another account says so, refused on the Mac or by the s
 
 test("a page without an account server shows none of it", async ({ browser }) => {
   const other = await browser.newPage();
-  // As zero-beta's own page answers /api/auth/ok: with its HTML.
+  // As zerod's own page answers /api/auth/ok: with its HTML.
   await other.route("**/api/auth/**", (route) => route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html>" }));
   await other.goto("/");
   await other.getByLabel("Pairing code").fill(code);

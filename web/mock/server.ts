@@ -1,4 +1,4 @@
-// A stand-in for zero-beta while it's built: the ops the web UI uses, answered as zerod answers a device, and an agent
+// A stand-in for zerod while it's built: the ops the web UI uses, answered as zerod answers a device, and an agent
 // that streams a reply to every message. `bun mock` (port 5198); the dev server proxies /ws here.
 import { png } from "./png";
 import { edit, fileOps, sampleChanges } from "./repo";
@@ -8,7 +8,7 @@ import { sectionsOf } from "../src/lib/pads";
 type Json = Record<string, any>;
 
 const CODE = "483920";
-// The paired browsers' public keys (base64 of the raw P-256 point), as zero-beta keeps them.
+// The paired browsers' public keys (base64 of the raw P-256 point), as zerod keeps them.
 const keys = new Set<string>();
 const sockets = new Set<any>();
 let linkDown = false;
@@ -185,7 +185,7 @@ const uses: Record<string, Json> = {
   "s-lead": { cli: { memory: 412 * 1024 ** 2, cpu: 12 }, mcp: { memory: 80 * 1024 ** 2, cpu: 1 }, commands: { memory: 150 * 1024 ** 2, cpu: 30 } },
 };
 Object.assign(session("s-w-ui", "Web UI", "working", [user("wu1", "Build the browser UI.", minutes(230))]), { parent: "s-lead" });
-Object.assign(session("s-w-beta", "Beta daemon", "idle", [user("wb1", "Build zero-beta's device ops.", minutes(229))]), { parent: "s-lead" });
+Object.assign(session("s-w-beta", "Beta daemon", "idle", [user("wb1", "Build zerod's device ops.", minutes(229))]), { parent: "s-lead" });
 Object.assign(session("s-w-linux", "Linux track", "idle", [user("wl1", "Build zerod on Linux.", minutes(228))]), { parent: "s-lead", done: true });
 Object.assign(session("s-w-grant", "Grant table", "working", [user("wg1", "Write grant.md.", minutes(100))]), { parent: "s-w-beta" });
 asks.push({
@@ -418,7 +418,7 @@ async function turn(s: Session, reply: string, pace = 40) {
   drain(s);
 }
 
-// As zero-beta's fake agent: "ask me" asks Yes or No first, "approve me" asks to run a command, "slow" answers at
+// As zerod's fake agent: "ask me" asks Yes or No first, "approve me" asks to run a command, "slow" answers at
 // length and slowly (for Stop); anything else is answered "Fake reply to: <words>". The mock's own: "markdown"
 // streams a reply with bold, code, a link and an image in it.
 function respond(s: Session, text: string) {
@@ -463,7 +463,7 @@ function respond(s: Session, text: string) {
   board();
 }
 
-// Kept images by path (base64), and uploads in parts by their id, as zero-beta's uploads folder holds them.
+// Kept images by path (base64), and uploads in parts by their id, as zerod's uploads folder holds them.
 // A pad's pasted image, as the Mac keeps it (PadDocument.swift PadImages): in the pads' hidden .assets folder.
 const padImage = "/Users/you/.zero/scratchpads/.assets/5c1e0a2b.png";
 const files = new Map<string, string>([
@@ -755,7 +755,7 @@ const lastTurn: Record<string, number> = { "c-work": secs(minutes(3)), "c-home":
 const refused: Record<string, string[]> = { "c-home": ["claude-fable-5-2", "claude-fable-5-2[1m]"] };
 // Sign-ins waiting for the code their page shows (Claude's), and Codex's waiting to be finished on its page.
 const awaitingCode = new Set<string>();
-// Those that went without signing in, for ten minutes, in zero-beta's words (signins.rs `failed`): never a cancelled one.
+// Those that went without signing in, for ten minutes, in zerod's words (signins.rs `failed`): never a cancelled one.
 const failed: Record<string, Json> = {};
 const signins = () => everyone({ event: "signins" });
 let signinIds = 0;
@@ -768,7 +768,7 @@ function pendingSignIn(cli: string, kind: string, label: string) {
 }
 // A /login's account as Claude Code reports it: its email (unless named at the start) and plan.
 const loggedIn = (a: Account) => ({ ...(a.label === "Claude" && { label: "you@login.example" }), plan: "max" });
-// Its end: signed in as `as`, or gone, saying why (zero-beta lets a sign-in go when its CLI ends without one).
+// Its end: signed in as `as`, or gone, saying why (zerod lets a sign-in go when its CLI ends without one).
 function endSignIn(id: string, as?: Partial<Account>, reason = "the sign-in wasn't finished") {
   const at = accounts.findIndex((a) => a.id === id);
   if (at < 0) return;
@@ -826,12 +826,12 @@ const mcpChanged = () => everyone({ event: "mcp" });
 const integrations: Json = { github: "you", linear: null, linearTeams: [], slack: [{ team: { id: "T1", name: "Acme", domain: "acme" }, channels: [] }] };
 
 // Settings › Devices: the browsers and phones paired (each browser paired here, and two seeded), as devices.rs lists
-// them; never a Mac. `relayed`: whether this zero-beta is on a relay, so pairBrowser gives a link (the checks switch it).
+// them; never a Mac. `relayed`: whether this zerod is on a relay, so pairBrowser gives a link (the checks switch it).
 let relayed = true;
 const seededDevices = [
   { key: "phone-1", name: "iPhone", kind: "phone", level: "work", addedAt: (epoch - 9 * 86_400_000) / 1000, state: "offline", lastSeen: (epoch - 3 * 3_600_000) / 1000 },
   { key: "browser-2", name: "Firefox on Linux", kind: "browser", level: "work", addedAt: (epoch - 2 * 86_400_000) / 1000, state: "online", via: "relay" },
-  // A Zero β extension paired from Devices: its Chrome attached to zerod (browsers), so agents can use it.
+  // A Zero extension paired from Devices: its Chrome attached to zerod (browsers), so agents can use it.
   { key: "ext-1", name: "Chrome on this Mac", kind: "extension", level: "work", addedAt: (epoch - 86_400_000) / 1000, state: "online", via: "direct" },
   // A second, on another machine and asleep; a third connected: two connected, so New task offers the choice.
   { key: "ext-2", name: "Chrome on M1", kind: "extension", level: "work", addedAt: (epoch - 3_600_000) / 1000, state: "offline", via: "relay" },
@@ -914,13 +914,13 @@ const macWorkspaces = (device: string) => {
   if (!mac) throw new Error(`Mac ${device} isn't paired with this one`);
   return mac.workspaces;
 };
-// The linked Macs in `devices`, as zerod lists them to zero-beta's page on its own machine (never through a relay).
+// The linked Macs in `devices`, as zerod lists them to zerod's page on its own machine (never through a relay).
 const macDevices = () =>
   macsLinked
     ? [...macs, ...joined].filter((m) => !m.removed).map((m) => ({ key: m.key, name: m.name, kind: "mac", level: "work", addedAt: (epoch - 20 * 86_400_000) / 1000, state: m.online ? "online" : "offline", ...(m.online ? { via: "relay" } : { lastSeen: studioSeen }), you: false }))
     : [];
 
-// Linking another Mac (PROTOCOL.md, "Linking another zero-beta"), as two real zero-betas answered it: a link at a level
+// Linking another Mac (PROTOCOL.md, "Linking another zerod"), as two real zerods answered it: a link at a level
 // (`pairCode`), the other's link taken (`pairWith`), the pairing waiting in `tunnel` on both sides, then each page's
 // `pairConfirm`. Here the other page says Pair at once; "MacBook Air" joins.
 type MockPairing = { id: string; name: string; check: string };
@@ -1089,7 +1089,7 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     everyone({ event: "devices" });
     return null;
   },
-  // A check's: another device paired elsewhere, as zero-beta tells it.
+  // A check's: another device paired elsewhere, as zerod tells it.
   mockDeviceAdded: (_ws, r) => {
     seededDevices.push({ key: `added-${seededDevices.length}`, name: String(r.name), kind: String(r.kind ?? "browser"), level: "work", addedAt: now() / 1000, state: "online", via: "direct" } as any);
     everyone({ event: "devices" });
@@ -1154,7 +1154,7 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     else throw new Error("stop, hold, release or resume?");
     return null;
   },
-  // As zerod's (dde4a082): zero-beta's own Chrome extension, a zip to load unpacked (here an empty one).
+  // As zerod's (dde4a082): zerod's own Chrome extension, a zip to load unpacked (here an empty one).
   extensionZip: () => ({
     name: "zero-chrome-0.6.3.zip",
     id: "jodbblimebolpomichflhefciboopife",
@@ -1172,7 +1172,7 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   // A check's switch: every op from a page waits `ms` before it runs (a slow relay), and those in `fail` are refused
   // then, changing nothing (the optimistic changes' undo). With neither, back to at once.
   mockSlow: (_ws, r) => ((slow = { ms: Number(r.ms ?? 0), fail: r.fail ?? [] }), null),
-  // A check's switch (not zero-beta's): whether this zero-beta is on a relay.
+  // A check's switch (not zerod's): whether this zerod is on a relay.
   mockRelay: (_ws, r) => ((relayed = !!r.on), null),
   // A check's switch: this browser drives the task now (job 5's strip), or with none, nothing does.
   mockDrive: (_ws, r) => {
@@ -1192,7 +1192,7 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
       : null;
     return null;
   },
-  // A check's switch, and `make web`'s (curl -d '{"op":"mockLink","down":true}' 127.0.0.1:5198/op): the link to zero-beta
+  // A check's switch, and `make web`'s (curl -d '{"op":"mockLink","down":true}' 127.0.0.1:5198/op): the link to zerod
   // gone, every socket closed and new ones refused, until `down` is false. Mock only: the build fails if its name
   // reaches dist.
   mockLink: (_ws, r) => {
@@ -1202,7 +1202,7 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   },
   // A check's switch: these ops are never answered (a reply lost, zerod stuck on one), until `ops` is empty again.
   mockSilent: (_ws, r) => ((silent = new Set(r.ops ?? [])), null),
-  // zero-beta starts again on the same port: every connection closes, and the page connects again.
+  // zerod starts again on the same port: every connection closes, and the page connects again.
   restart: () => {
     setTimeout(() => sockets.forEach((s) => s.close()), 50);
     return { restarting: true };
@@ -1249,7 +1249,7 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   // Each account's usage read again (signins.rs read_now), then a signins event.
   readUsage: () => (setTimeout(signins, 30), null),
   accountActivity: () => ({ hours: activity, accounts: Object.fromEntries(accounts.map((a) => [a.id, a])) }),
-  // A URL server's sign-in page (server.rs mcp_sign_in): it finishes in a browser on zero-beta's machine.
+  // A URL server's sign-in page (server.rs mcp_sign_in): it finishes in a browser on zerod's machine.
   mcpSignIn: (_ws, r) => {
     const server = mcpServers.find((s) => s.id === r.args?.server);
     if (!server?.url) throw new Error("Which server?");
@@ -1488,7 +1488,7 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
       return [{ id: i.id, text: i.kind.text.slice(0, 300), answer: answer?.slice(0, 400) ?? null }];
     });
   },
-  // The task's CLI in the terminal on zero-beta's machine, and back (daemon/terminals.rs): here, only the change.
+  // The task's CLI in the terminal on zerod's machine, and back (daemon/terminals.rs): here, only the change.
   // Move to project (start.rs move_to): out of its own ~/Zero folder into a project, between turns.
   setCwd: (_ws, r) => {
     const s = sessions.get(r.session);
@@ -1727,7 +1727,7 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
   // Two Claude accounts, the first the default; a Codex one still signing in (no task may take it).
   signIns: () => {
     for (const [id, f] of Object.entries(failed)) if (secs(now()) - f.at >= 600) delete failed[id];
-    // The Claude accounts signed in by /login keep their sign-in in the Keychain (zero-beta's sandbox says so).
+    // The Claude accounts signed in by /login keep their sign-in in the Keychain (zerod's sandbox says so).
     const note = { reason: "Its sign-in is in the Keychain, so its tasks can read the Keychain.", cure: "Run claude setup-token and add the token." };
     const keychainOpen = { signins: Object.fromEntries(accounts.filter((a) => a.kind === "claudeHome" && !a.pending).map((a) => [a.id, note])) };
     return { signins: accounts, defaults, usage, refused, lastTurn, failed, keychainOpen };
@@ -1739,7 +1739,7 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     awaitingCode.add(id);
     return { id, page: "https://claude.example/oauth/authorize?code=true" };
   },
-  // Claude Code's /login: done once the user signs in on its page (finishClaude, as when the page is on zero-beta's own
+  // Claude Code's /login: done once the user signs in on its page (finishClaude, as when the page is on zerod's own
   // machine), or by the code the page shows elsewhere. Its account takes the email Claude Code reports, unless named.
   claudeSignIn: (_ws, r) => {
     const { id } = pendingSignIn("claude", "claudeHome", String(r.signin?.label ?? "").trim() || "Claude");
@@ -1819,7 +1819,7 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     return null;
   },
   // An account change a browser asked for through the relay, as account.rs `allowed` puts it in the inbox: answered only
-  // on zero-beta's own machine, open 5 minutes.
+  // on zerod's own machine, open 5 minutes.
   mockAllowAsk: () => {
     const ask = {
       id: `allow-${now()}`, kind: "approve", title: "Allow changing your Zero account's password?",
@@ -1875,7 +1875,7 @@ export const ops: Record<string, (ws: any, r: Json) => unknown> = {
     everyone({ event: "ask", ask });
     return null;
   },
-  // Zero for Chrome's link, as zero-beta's own page makes it (BrowsersSettings).
+  // Zero for Chrome's link, as zerod's own page makes it (BrowsersSettings).
   pairExtension: () => ({ link: `zero://pair?relay=&mac=mac-self-0000&key=AAAA&code=${CODE}`, code: CODE, until: Math.round(now() / 1000) + 300 }),
 };
 
@@ -1942,7 +1942,7 @@ type Socket = { proved: boolean; subscribed: boolean; origin: string; challenge:
 
 const bytes = (base64: string) => Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
 
-// zero-beta's check: a paired key's ECDSA P-256 signature over the challenge, bound to this use and the page's origin.
+// zerod's check: a paired key's ECDSA P-256 signature over the challenge, bound to this use and the page's origin.
 async function proves(r: Json, data: Socket) {
   if (r.op !== "auth" || typeof r.key !== "string" || typeof r.signature !== "string" || !keys.has(r.key)) return false;
   try {
@@ -1960,7 +1960,7 @@ if (import.meta.main) Bun.serve<Socket>({
   hostname: "127.0.0.1",
   async fetch(req, server) {
     const path = new URL(req.url).pathname;
-    // How to get a new code, as zero-beta answers it (web.rs `again`): never a code.
+    // How to get a new code, as zerod answers it (web.rs `again`): never a code.
     if (path === "/pair" && req.method === "GET") return Response.json({ restart: "echo '{\"op\":\"restart\"}' | nc -U ~/.zero-beta/zerod.sock", code: "cat ~/.zero-beta/code" });
     if (path === "/pair" && req.method === "POST") {
       const { code, key, name } = (await req.json()) as { code: string; key: string; name?: string };
@@ -1981,7 +1981,7 @@ if (import.meta.main) Bun.serve<Socket>({
       return Response.json({ paired: true });
     }
     const challenge = Array.from(crypto.getRandomValues(new Uint8Array(32)), (b) => b.toString(16).padStart(2, "0")).join("");
-    // For the checks: an op as an agent or the Mac makes it (`zero spawn`, a worker put away), which zero-beta takes on
+    // For the checks: an op as an agent or the Mac makes it (`zero spawn`, a worker put away), which zerod takes on
     // its own socket. Answered as that socket answers.
     if (path === "/now") return Response.json({ now: now(), epoch });
     if (path === "/op" && req.method === "POST") {
@@ -1995,7 +1995,7 @@ if (import.meta.main) Bun.serve<Socket>({
     const origin = req.headers.get("origin") ?? "";
     if (path === "/ws" && linkDown) return new Response("Zero isn't running", { status: 503 });
     if (path === "/ws" && server.upgrade(req, { data: { proved: false, subscribed: false, origin, challenge } })) return;
-    // The built UI, as zero-beta serves it: a file if there is one, else index.html for the app's own routes.
+    // The built UI, as zerod serves it: a file if there is one, else index.html for the app's own routes.
     const file = Bun.file(`${import.meta.dir}/../dist${path}`);
     return new Response(path !== "/" && (await file.exists()) ? file : Bun.file(`${import.meta.dir}/../dist/index.html`));
   },
